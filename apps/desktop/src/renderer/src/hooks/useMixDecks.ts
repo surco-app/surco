@@ -112,13 +112,14 @@ export interface MixDeckControls {
 export interface MixDecks {
   a: MixDeckControls
   b: MixDeckControls
-  // Puts a track on A. A deck that was playing goes on playing the new one, in step with B.
+  // Puts a track on the deck stopped at its start, as djay does: the deck plays only when the
+  // DJ starts it, and the other deck goes on untouched.
   loadA: (track: DeckTrack) => void
-  // Puts a track on B lined up on A's drop and plays the two; while A plays, B comes in on
-  // its beat and A goes on.
   loadB: (track: DeckTrack) => void
-  // Puts a track on B, stopped, for the DJ to place.
-  load: (track: DeckTrack) => void
+  // Matching's «Probar la mezcla», the one load that plays: the pair on A and B lined up on
+  // their drops and both started; while A already plays the pair's track, B comes in on its
+  // beat and A goes on.
+  tryMix: (a: DeckTrack, b: DeckTrack) => void
   // Moves the deck that follows so its next drop lands on the master's at the tempos heard.
   alignDrops: () => void
   // The deck a synced deck follows.
@@ -278,7 +279,7 @@ const NO_DECK = { cues: [], grid: [], durationMs: 0, bpm: undefined, drops: [] }
 
 // Two decks the way a DJ tries a mix on a pair of CDJs: any track on A, any on B, each
 // played, stopped and moved on its own, with quantize keeping jumps on the groove and sync
-// holding B at A's tempo and beat. loadB() is the shortcut to try a candidate: both cued the
+// holding B at A's tempo and beat. tryMix() is the shortcut to try a candidate: both cued the
 // same bars before their drops, so they break together.
 export function useMixDecks(onStart: () => void): MixDecks {
   const [info, setInfo] = useState<Record<Which, DeckInfo | null>>({ a: null, b: null })
@@ -290,8 +291,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
     deck: { a: { ...DECK }, b: { ...DECK, sync: true } },
   }))
   const [loops, setLoops] = useState<Record<Which, boolean>>({ a: false, b: false })
-  // The drop of each deck the last mix lined up.
-  const settings = useRef({ dropIndex: { a: 0, b: 0 }, quantize, fade, pair: pairOf(pair) })
+  const settings = useRef({ quantize, fade, pair: pairOf(pair) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
   const context = useRef<AudioContext | null>(null)
   const levelsOut = useRef<Record<Which, [number, number]>>({ a: [0, 0], b: [0, 0] })
@@ -792,15 +792,14 @@ export function useMixDecks(onStart: () => void): MixDecks {
     return rateOf('b', pair, bpms()) / rateOf('a', pair, bpms())
   }, [bpms])
 
-  // Cues both decks the run-up before the drops chosen, so the two break on the same beat.
+  // Cues both decks the run-up before their first drops and starts them, so the two break on
+  // the same beat.
   const lineUp = useCallback(
-    (andPlay: boolean): boolean => {
-      const { a, b } = decks.current
-      if (!a?.el || !b?.el || !a.info || !b.info) return false
-      const index = settings.current.dropIndex
-      const dropA = a.info.drops[index.a]
-      const dropB = b.info.drops[index.b]
-      if (dropA === undefined || dropB === undefined) return false
+    (a: Deck, b: Deck) => {
+      if (!a.el || !b.el || !a.info || !b.info) return
+      const dropA = a.info.drops[0]
+      const dropB = b.info.drops[0]
+      if (dropA === undefined || dropB === undefined) return
       // B's tempo as the plan reads it: whatever makes its run-up last as long as A's at the
       // rates the two play at, which synced is B's own.
       const plan = mixPlan(
@@ -813,18 +812,11 @@ export function useMixDecks(onStart: () => void): MixDecks {
       a.cueMs = positionOf(a)
       b.cueMs = positionOf(b)
       setAnchor()
-      if (andPlay) {
-        start(a)
-        start(b)
-      }
-      return true
+      start(a)
+      start(b)
     },
     [ratioBA, setAnchor, start],
   )
-
-  const pickDrops = useCallback((index: Record<Which, number>) => {
-    settings.current.dropIndex = index
-  }, [])
 
   // The deck that holds the track already, or a new one with it.
   const put = useCallback(
@@ -838,46 +830,11 @@ export function useMixDecks(onStart: () => void): MixDecks {
     [close, open],
   )
 
-  const load = useCallback((track: DeckTrack) => put('b', track), [put])
-
-  const loadA = useCallback(
-    (track: DeckTrack) => {
-      const before = decks.current.a
-      const wasRolling = rolling(before)
-      const a = put('a', track)
-      if (!a || a === before || !wasRolling) return
-      whenReady(a, () => {
-        const b = decks.current.b
-        if (!a.info || !a.el) return
-        // B goes on as it was: the new A comes in where its first drop lands on the one B
-        // is heading to, at the tempos the two play at.
-        if (rolling(b) && b?.info && b.el && a.info.drops.length > 0 && b.info.drops.length > 0) {
-          const at = positionOf(b)
-          const ahead = b.info.drops.findIndex((d) => d >= at)
-          const indexB = ahead >= 0 ? ahead : b.info.drops.length - 1
-          pickDrops({ a: 0, b: indexB })
-          const plan = mixPlan(
-            { dropMs: b.info.drops[indexB], bpm: b.info.bpm, leadMs: b.leadMs },
-            {
-              dropMs: a.info.drops[0],
-              bpm: b.info.bpm && b.info.bpm * ratioBA(),
-              leadMs: a.leadMs,
-            },
-            0,
-          )
-          a.el.currentTime = candidateAt(plan, b.el.currentTime)
-        } else place(a, 0)
-        start(a)
-      })
-    },
-    [put, whenReady, pickDrops, ratioBA, place, start],
-  )
-
-  const loadB = useCallback(
-    (track: DeckTrack) => {
-      const a = decks.current.a
+  const tryMix = useCallback(
+    (seed: DeckTrack, partner: DeckTrack) => {
+      const a = put('a', seed)
       const aRolling = !!a && a.loaded && rolling(a)
-      const b = put('b', track)
+      const b = put('b', partner)
       if (!b) return
       if (!a) {
         whenReady(b, () => {
@@ -901,7 +858,6 @@ export function useMixDecks(onStart: () => void): MixDecks {
             const at = positionOf(a)
             const ahead = a.info.drops.findIndex((d) => d >= at)
             const indexA = ahead >= 0 ? ahead : a.info.drops.length - 1
-            pickDrops({ a: indexA, b: 0 })
             const plan = mixPlan(
               { dropMs: a.info.drops[indexA], bpm: a.info.bpm, leadMs: a.leadMs },
               {
@@ -915,12 +871,11 @@ export function useMixDecks(onStart: () => void): MixDecks {
             start(b)
             return
           }
-          pickDrops({ a: 0, b: 0 })
-          lineUp(true)
+          lineUp(a, b)
         }),
       )
     },
-    [put, whenReady, halt, place, start, pickDrops, lineUp, ratioBA],
+    [put, whenReady, halt, place, start, lineUp, ratioBA],
   )
 
   // The deck that follows goes where its drop lands on the master's next one at the rates
@@ -1020,6 +975,21 @@ export function useMixDecks(onStart: () => void): MixDecks {
     },
     [settle, retune],
   )
+
+  // A CDJ hands the master on when its track changes: a synced deck playing would otherwise
+  // jump to the new track's tempo under the room's ears.
+  const loadOn = useCallback(
+    (which: Which, track: DeckTrack) => {
+      const other = otherOf(which)
+      if (settings.current.pair.master === which && rolling(decks.current[other])) setMaster(other)
+      put(which, track)
+    },
+    [put, setMaster],
+  )
+
+  const loadA = useCallback((track: DeckTrack) => loadOn('a', track), [loadOn])
+
+  const loadB = useCallback((track: DeckTrack) => loadOn('b', track), [loadOn])
 
   const setKeyLock = useCallback(
     (which: Which, on: boolean) => {
@@ -1155,7 +1125,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
       b,
       loadA,
       loadB,
-      load,
+      tryMix,
       alignDrops,
       master: pair.master,
       setMaster,
@@ -1169,7 +1139,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
       b,
       loadA,
       loadB,
-      load,
+      tryMix,
       alignDrops,
       pair.master,
       setMaster,

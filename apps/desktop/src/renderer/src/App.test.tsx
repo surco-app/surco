@@ -14391,10 +14391,10 @@ describe('App player mode', () => {
       expect(screen.getByTestId('player-pill')).toBeInTheDocument()
     })
 
-    // Over a playing A the dropped row comes in on B on the beat, as ⇧→ brings it, so the DJ
-    // hears the pair at once instead of starting B by hand.
-    it('loads the dragged row on B, on the bar when A plays', async () => {
-      await playA()
+    // Vicent: with A playing, a track put on B started sounding over it. As on djay the dropped
+    // row waits on B, stopped, until the DJ presses B's Play, and A plays on.
+    it('loads the dragged row on B stopped while A plays on', async () => {
+      const deckA = await playA()
       fireEvent.dragStart(screen.getAllByTestId(/^track-drag-/)[0], {
         dataTransfer: fakeDataTransfer(),
       })
@@ -14405,8 +14405,12 @@ describe('App player mode', () => {
       act(() => {
         for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
       })
-      await waitFor(() =>
-        expect(within(deckB).getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'true'),
+      await act(async () => {})
+      expect(within(deckB).getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'false')
+      expect(elements.filter((el) => !el.paused)).toEqual([deckA])
+      expect(within(screen.getByTestId('mix-deck-a')).getByTestId('cues-play')).toHaveAttribute(
+        'aria-pressed',
+        'true',
       )
     })
 

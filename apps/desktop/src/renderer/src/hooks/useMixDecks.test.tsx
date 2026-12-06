@@ -216,7 +216,7 @@ async function loaded(a = ga, b = gb, onStart = () => {}) {
   const hook = renderHook(() => useMixDecks(onStart))
   act(() => {
     hook.result.current.loadA(a)
-    hook.result.current.load(b)
+    hook.result.current.loadB(b)
   })
   await waitFor(() => expect(created).toHaveLength(2))
   act(() => {
@@ -229,8 +229,7 @@ async function loaded(a = ga, b = gb, onStart = () => {}) {
 async function startMix(other = cand, onStart = () => {}) {
   const hook = renderHook(() => useMixDecks(onStart))
   act(() => {
-    hook.result.current.loadA(seed)
-    hook.result.current.loadB(other)
+    hook.result.current.tryMix(seed, other)
   })
   await waitFor(() => expect(created.length).toBeGreaterThan(1))
   act(() => {
@@ -271,14 +270,13 @@ describe('useMixDecks: two decks', () => {
     expect(hook.result.current.b.track).toBeNull()
   })
 
-  // The full screen loads the candidate a row's ▶ has just started mixing; loading it again
+  // The DJ loads on B the candidate Matching's ▶ has just started mixing; loading it again
   // before its cues are read must not tear down the mix on its way.
   it('keeps the candidate on its way when it is loaded again', async () => {
     const hook = renderHook(() => useMixDecks(() => {}))
     act(() => {
-      hook.result.current.loadA(seed)
+      hook.result.current.tryMix(seed, cand)
       hook.result.current.loadB(cand)
-      hook.result.current.load(cand)
     })
     await waitFor(() => expect(created).toHaveLength(2))
     act(() => {
@@ -504,6 +502,93 @@ describe('useMixDecks: two decks', () => {
   })
 })
 
+describe('useMixDecks: loading a deck', () => {
+  // Vicent mixes as on djay: a track put on a deck waits there, stopped at its start, until
+  // he presses that deck's Play. The deck already playing is what the room hears, so loading
+  // the other one must not stop it, move it or change its tempo.
+  it('loads B stopped while A plays on where it was, at its tempo', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    a.currentTime = 42
+    const rate = a.playbackRate
+    act(() => hook.result.current.loadB(cand))
+    await waitFor(() => expect(hook.result.current.b.track?.contentId).toBe('cand'))
+    act(() => audioOf('cand').onloadedmetadata?.())
+    await act(async () => {})
+    expect(audioOf('cand').play).not.toHaveBeenCalled()
+    expect(audioOf('cand').currentTime).toBe(0)
+    expect(hook.result.current.b.playing).toBe(false)
+    expect(a.paused).toBe(false)
+    expect(a.currentTime).toBe(42)
+    expect(a.playbackRate).toBe(rate)
+    expect(hook.result.current.a.playing).toBe(true)
+  })
+
+  // The other way round B follows A's tempo with sync: a new track on A must not drag the
+  // tempo of the B the room is hearing, so B takes the lead as a CDJ hands the master on.
+  it('loads A stopped while B plays on where it was, at its tempo', async () => {
+    const hook = await loaded()
+    const b = audioOf('gb')
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    b.currentTime = 42
+    const rate = b.playbackRate
+    act(() => hook.result.current.loadA(cand))
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('cand'))
+    act(() => audioOf('cand').onloadedmetadata?.())
+    await act(async () => {})
+    expect(audioOf('cand').play).not.toHaveBeenCalled()
+    expect(audioOf('cand').currentTime).toBe(0)
+    expect(hook.result.current.a.playing).toBe(false)
+    expect(b.paused).toBe(false)
+    expect(b.currentTime).toBe(42)
+    expect(b.playbackRate).toBeCloseTo(rate, 9)
+    expect(hook.result.current.b.liveBpm).toBeCloseTo(120, 9)
+    expect(hook.result.current.b.playing).toBe(true)
+  })
+
+  it('plays nothing when tracks are loaded on an empty pair', async () => {
+    const onStart = vi.fn()
+    const hook = await loaded(seed, cand, onStart)
+    await act(async () => {})
+    for (const el of created) expect(el.play).not.toHaveBeenCalled()
+    expect(hook.result.current.a.playing).toBe(false)
+    expect(hook.result.current.b.playing).toBe(false)
+    expect(onStart).not.toHaveBeenCalled()
+  })
+
+  // A new track on a deck that is playing replaces what it played: it waits stopped too.
+  it('loads a new track on a playing deck stopped at its start', async () => {
+    const hook = await loaded(seed, cand)
+    const first = audioOf('seed')
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    act(() => hook.result.current.loadA(track('next', 140)))
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('next'))
+    act(() => audioOf('next').onloadedmetadata?.())
+    await act(async () => {})
+    expect(first.paused).toBe(true)
+    expect(audioOf('next').play).not.toHaveBeenCalled()
+    expect(audioOf('next').currentTime).toBe(0)
+    expect(hook.result.current.a.playing).toBe(false)
+  })
+
+  it('starts a loaded deck when the DJ presses its Play', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    act(() => hook.result.current.loadB(cand))
+    await waitFor(() => expect(hook.result.current.b.track?.contentId).toBe('cand'))
+    act(() => audioOf('cand').onloadedmetadata?.())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(audioOf('cand').paused).toBe(false)
+    expect(audioOf('cand').currentTime).toBe(0)
+  })
+})
+
 describe('useMixDecks: mix', () => {
   // The DJ wants to hear whether the two break well together: both play at once, B at the
   // editor track's tempo with its key kept, each from 16 bars before its drop, so the drops
@@ -564,8 +649,7 @@ describe('useMixDecks: mix', () => {
       { initialProps: { editing: seed } },
     )
     act(() => {
-      hook.result.current.loadA(seed)
-      hook.result.current.loadB(cand)
+      hook.result.current.tryMix(seed, cand)
     })
     await waitFor(() => expect(created).toHaveLength(2))
     act(() => {
@@ -580,14 +664,14 @@ describe('useMixDecks: mix', () => {
 
   const runUp = (bars: number) => (bars * 4 * 60) / 140
 
-  // Trying candidates one after another is the point: A keeps playing and the next one comes
-  // in on the same beat, so the DJ compares them at the same moment.
-  it('swaps B without stopping A, still on its beat', async () => {
+  // Trying Matching's candidates one after another is the point: A keeps playing and the next
+  // one comes in on the same beat, so the DJ compares them at the same moment.
+  it('tries the next candidate without stopping A, still on its beat', async () => {
     const hook = await startMix()
     const a = audioOf('seed')
     const first = audioOf('cand')
     a.currentTime = 120 - runUp(4)
-    act(() => hook.result.current.loadB(track('next', 140)))
+    act(() => hook.result.current.tryMix(seed, track('next', 140)))
     await waitFor(() => expect(created).toHaveLength(3))
     act(() => created[2].onloadedmetadata?.())
     await waitFor(() => expect(heardOnB(hook.result.current)).toBe('next'))
@@ -611,25 +695,6 @@ describe('useMixDecks: mix', () => {
     expect(b.src).toContain('gb.wav')
     expect(b.currentTime).toBe(12)
     expect(created).toHaveLength(3)
-  })
-
-  // Changing A while the mix plays is the other half of trying pairs: B keeps playing and
-  // the new A comes in so its drop lands on the one B is heading to.
-  it('swaps A on the bar while it plays', async () => {
-    const hook = await startMix()
-    const [first, b] = [audioOf('seed'), audioOf('cand')]
-    b.currentTime = 80
-    act(() => hook.result.current.loadA(track('next', 140)))
-    await waitFor(() => expect(created).toHaveLength(3))
-    act(() => created[2].onloadedmetadata?.())
-    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('next'))
-    await waitFor(() => expect(created[2].paused).toBe(false))
-    expect(first.paused).toBe(true)
-    expect(b.paused).toBe(false)
-    expect(b.currentTime).toBe(80)
-    expect(heardOnB(hook.result.current)).toBe('cand')
-    const heard = 10 / b.playbackRate
-    expect(created[2].currentTime).toBeCloseTo(60 - heard, 3)
   })
 })
 
@@ -759,7 +824,7 @@ describe('useMixDecks: the mixer', () => {
     const hook = await loaded()
     act(() => hook.result.current.b.play())
     const before = strip(audioOf('gb'))
-    act(() => hook.result.current.load(cand))
+    act(() => hook.result.current.loadB(cand))
     expect(before.xfade.disconnect).toHaveBeenCalled()
   })
 })

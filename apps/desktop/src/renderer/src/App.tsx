@@ -4714,8 +4714,7 @@ export default function App(): React.JSX.Element {
       ? partner.contentId
       : programEntryIds.get(partner.path.normalize('NFC'))
     if (!contentId) return
-    mix.loadA(mixSeed)
-    mix.loadB({ ...partner, contentId, program: mixSeed.program })
+    mix.tryMix(mixSeed, { ...partner, contentId, program: mixSeed.program })
     setPlayerMode(true)
   })
   const rowDeckTrack = (id: string): DeckTrack | undefined => {
@@ -4732,13 +4731,9 @@ export default function App(): React.JSX.Element {
     const track = rowDeckTrack(id)
     if (track) mix.loadA(track)
   })
-  // While A plays the row comes in on its beat; with the decks stopped it waits on B for the
-  // DJ to start them, so loading never makes a sound on its own.
   const loadRowB = useStableCallback((id: string) => {
     const track = rowDeckTrack(id)
-    if (!track) return
-    if (mix.a.playing) mix.loadB(track)
-    else mix.load(track)
+    if (track) mix.loadB(track)
   })
   const deckA = mix.a.track
   const deckB = mix.b.track

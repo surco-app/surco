@@ -103,7 +103,7 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     b: { ...deckOf(ALIKE[0], [cue(6_000, 0), cue(10_000, 2)]), sync: true },
     loadA: vi.fn(),
     loadB: vi.fn(),
-    load: vi.fn(),
+    tryMix: vi.fn(),
     alignDrops: vi.fn(),
     master: 'a',
     setMaster: vi.fn(),
@@ -1666,7 +1666,7 @@ describe('the decks in the player', () => {
     renderPlayer(mix)
     expect(mix.loadA).not.toHaveBeenCalled()
     expect(mix.loadB).not.toHaveBeenCalled()
-    expect(mix.load).not.toHaveBeenCalled()
+    expect(mix.tryMix).not.toHaveBeenCalled()
   })
 })
 
