@@ -305,13 +305,17 @@ function FilterChip({
   onRemove: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const words = useRef<HTMLSpanElement>(null)
   return (
     <li
       data-testid={testid}
-      className="flex h-[22px] min-w-0 items-center gap-1 rounded-full bg-[var(--color-accent-soft)] pr-0.5 pl-2 text-label text-fg"
+      className="relative flex h-[22px] min-w-0 items-center gap-1 rounded-full bg-[var(--color-accent-soft)] pr-0.5 pl-2 text-label text-fg"
     >
       <Icon className="size-3 shrink-0" aria-hidden="true" />
-      <span className="max-w-[12rem] truncate">{label}</span>
+      <span ref={words} data-testid={`${testid}-label`} className="max-w-[12rem] truncate">
+        {label}
+      </span>
+      <Tooltip label={label} showIf={() => isCut(words.current)} />
       <button
         type="button"
         data-testid={`${testid}-remove`}
@@ -352,19 +356,29 @@ function LeadPill({
   label: string
   onClick: () => void
 }): React.JSX.Element {
+  const words = useRef<HTMLSpanElement>(null)
   return (
     <li className="flex min-w-0">
       <button
         type="button"
         data-testid={testid}
         onClick={onClick}
-        className="press flex h-[22px] min-w-0 max-w-[14rem] items-center gap-1 rounded-full bg-[var(--color-panel-2)] px-2 text-label text-fg-dim outline-none hover:text-fg focus-visible:text-fg"
+        className="press relative flex h-[22px] min-w-0 max-w-[14rem] items-center gap-1 rounded-full bg-[var(--color-panel-2)] px-2 text-label text-fg-dim outline-none hover:text-fg focus-visible:text-fg"
       >
         <Icon className="size-3 shrink-0" aria-hidden="true" />
-        <span className="truncate">{label}</span>
+        <span ref={words} data-testid={`${testid}-label`} className="truncate">
+          {label}
+        </span>
+        <Tooltip label={label} showIf={() => isCut(words.current)} />
       </button>
     </li>
   )
+}
+
+// A tooltip repeating the words already in sight is noise: only a chip or pill cut short by a
+// narrow row needs its whole text one hover away.
+function isCut(el: HTMLElement | null): boolean {
+  return el !== null && el.scrollWidth > el.clientWidth
 }
 
 // A Similar to list on the toolbar row, beside the sort: the trigger cannot say that the

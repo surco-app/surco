@@ -1244,6 +1244,34 @@ describe('SimilarLead in Match', () => {
   })
 })
 
+describe('SimilarLead cut short', () => {
+  // At 1080 px a stale Match shows two pills beside its chip and all three end in «…»; the
+  // whole title has to be one hover away, and only then, or the tooltip just repeats the pill.
+  it('shows the whole text of a cut chip or pill on hover, and only when cut', () => {
+    render(
+      <SimilarLead
+        similar={{
+          title: 'Match de Everybody',
+          onClose: vi.fn(),
+          match: true,
+          refresh: { label: 'Match de Strings of Life', onPick: vi.fn() },
+        }}
+      />,
+    )
+    for (const [trigger, label, text] of [
+      ['match-refresh', 'match-refresh-label', 'Match de Strings of Life'],
+      ['active-filter-similar', 'active-filter-similar-label', 'Match de Everybody'],
+    ] as const) {
+      const words = screen.getByTestId(label)
+      vi.spyOn(words, 'clientWidth', 'get').mockReturnValue(80)
+      vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(80)
+      expect(hoverTooltip(screen.getByTestId(trigger))).toBeNull()
+      vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(140)
+      expect(hoverTooltip(screen.getByTestId(trigger))).toBe(text)
+    }
+  })
+})
+
 describe('QualityFilterBar search', () => {
   const type = (text: string): void => {
     for (const key of text) fireEvent.keyDown(document.activeElement as Element, { key })
