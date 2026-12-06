@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  FoldHorizontal,
   Lock,
   LockOpen,
   Minus,
@@ -44,7 +45,7 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { createDragDepth } from '../lib/dragDepth'
 import { formatTime } from '../lib/duration'
 import { isTypingTarget } from '../lib/keymap'
-import { barBeat, barsToDrop, dropMeeting, keyHint } from '../lib/mixTest'
+import { barBeat, barsToDrop, keyHint } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
 import { carriesOnlyFiles, clearDraggedRows, grabbedRow, ownRowsDropped } from '../lib/reorderDrag'
 import { cueLetter } from '../lib/rowCues'
@@ -316,7 +317,7 @@ function Lane({
   zoom: number
   onZoom: (dir: 'in' | 'out') => void
   testid?: string
-  // Off on the deck's own wave: the waves on top and the drops pill already say it.
+  // Off on the deck's own wave: the waves on top already say it.
   countdown?: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -402,97 +403,24 @@ function Lane({
   )
 }
 
-// What the two decks say to each other while both play: whether their drops land together,
-// above the waves.
-function useMeeting(a: DeckView, b: DeckView): string {
-  const both = a.deck.playing && b.deck.playing
-  return useBothHeads(a.head, b.head, (aMs, bMs) => {
-    if (!both)
-      return a.loaded &&
-        b.loaded &&
-        a.deck.drops.some((d) => d > aMs) &&
-        b.deck.drops.some((d) => d > bMs)
-        ? 'l'
-        : ''
-    const meeting = dropMeeting(
-      { beats: a.beats, drops: a.deck.drops, ms: aMs, rate: 1 + a.deck.pitch / 100 },
-      { beats: b.beats, drops: b.deck.drops, ms: bMs, rate: 1 + b.deck.pitch / 100 },
-    )
-    if (!meeting) return ''
-    return meeting.together ? `t${meeting.bars}` : `o${Math.round(meeting.beats * 10) / 10}`
-  })
-}
-
-// One line always: in Catalan at 1080 px the countdown wrapped and spilled out of its 24 px.
-const PILL =
-  'flex h-6 min-w-0 max-w-full items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold empty:hidden'
-
-// The drops' pill: green while they land together; apart, or with a deck stopped, it is the
-// button that lines them up, so the DJ fixes what it says from where they read it. With a
-// deck empty there is nothing to line up: the button stays in its place, dimmed. It reads the
-// playheads itself, so what it says changing draws the pill alone and not the decks.
-function DropsPill({
-  a,
-  b,
-  off,
-  onAlign,
-}: {
-  a: DeckView
-  b: DeckView
-  off: boolean
-  onAlign: () => void
-}): React.JSX.Element {
-  const drops = useMeeting(a, b)
-  const { t: tr, i18n } = useTranslation()
-  const kind = off ? 'l' : drops.slice(0, 1)
-  const value = Number(drops.slice(1))
+// Lines the drops up: where the two next drops meet is for the DJ's ear, so it speaks only as
+// an icon. With a deck empty there is nothing to line up: the button stays in its place,
+// dimmed.
+function AlignDrops({ off, onAlign }: { off: boolean; onAlign: () => void }): React.JSX.Element {
+  const { t: tr } = useTranslation()
   const lineUp = tr('editor.matchingMixLineUp')
-  // In the middle it has the middle's width and no more: its longest words, French «Les deux
-  // drops dans 16 mesures», are cut there and said whole on hover.
-  const together = tr('editor.matchingMixTogether', { count: value })
   return (
-    <div className="flex h-6 min-w-0 max-w-full items-center">
-      {kind === 'o' || kind === 'l' ? (
-        <button
-          type="button"
-          data-testid="mix-drops"
-          data-together={kind === 'o' ? false : undefined}
-          aria-label={lineUp}
-          aria-disabled={off || undefined}
-          onClick={off ? undefined : onAlign}
-          className={`press relative ${PILL} aria-disabled:pointer-events-none aria-disabled:opacity-40 ${
-            kind === 'o'
-              ? 'bg-[var(--color-warn)]/15 text-[var(--color-warn-label)] hover:bg-[var(--color-warn)]/25'
-              : 'bg-[var(--color-panel-2)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg'
-          }`}
-        >
-          {kind === 'o' && <Tooltip label={lineUp} />}
-          <span data-testid="mix-drops-words" className="truncate">
-            {kind === 'o'
-              ? tr(value > 0 ? 'editor.matchingMixLate' : 'editor.matchingMixEarly', {
-                  beats: formatFixed(Math.abs(value), 1, i18n.language),
-                })
-              : lineUp}
-          </span>
-        </button>
-      ) : (
-        <span
-          data-testid="mix-drops"
-          data-together={kind === 't' ? true : undefined}
-          aria-live="polite"
-          className={`relative ${PILL} bg-[var(--color-good)]/15 text-[var(--color-good-label)]`}
-        >
-          {kind === 't' && (
-            <>
-              <Tooltip label={together} />
-              <span data-testid="mix-drops-words" className="truncate">
-                {together}
-              </span>
-            </>
-          )}
-        </span>
-      )}
-    </div>
+    <button
+      type="button"
+      data-testid="mix-drops"
+      aria-label={lineUp}
+      aria-disabled={off || undefined}
+      onClick={off ? undefined : onAlign}
+      className={`${TOGGLE_BASE} w-7`}
+    >
+      <Tooltip label={lineUp} />
+      <FoldHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
   )
 }
 
@@ -509,7 +437,7 @@ function useBarBeats(a: DeckView, b: DeckView): { a: BarBeat; b: BarBeat } {
   return { a: beat(key[0]), b: beat(key[1]) }
 }
 
-// Spans the room it is given in the middle, beside Quantize. It reads the playheads itself, so
+// Spans the room it is given in the middle, between the pair and Quantize. It reads the playheads itself, so
 // a new beat draws the meter alone and not the decks and the mixer around it.
 function BeatMeter({ a: viewA, b: viewB }: { a: DeckView; b: DeckView }): React.JSX.Element {
   const { a, b } = useBarBeats(viewA, viewB)
@@ -1685,7 +1613,8 @@ function Crossfader({ mix }: { mix: Decks }): React.JSX.Element {
   )
 }
 
-// The pair is A and B together, so it is saved from between them, with the track on B.
+// The pair is A and B together, so it is saved from between them, with the track on B. An icon,
+// as djay 6's: its tooltip says what it does, or why it cannot.
 function SavePair({
   track,
   off,
@@ -1697,11 +1626,12 @@ function SavePair({
   onSave: (track: CollectionTrack) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const words = useRef<HTMLSpanElement>(null)
+  const save = tr('editor.matchingMixSave')
   return (
     <button
       type="button"
       data-testid="mix-save-pair"
+      aria-label={save}
       aria-disabled={!track || off !== undefined || undefined}
       aria-description={off}
       onClick={() => {
@@ -1709,23 +1639,14 @@ function SavePair({
       }}
       // Dimmed with a reason it still takes the hover, as CoverPicker's do, or the tooltip
       // saying why could never show.
-      className={`press relative flex h-8 w-full min-w-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--color-panel-2)] px-2.5 text-xs font-semibold text-fg ${
+      className={`${TOGGLE_BASE} w-7 ${
         off
           ? 'cursor-not-allowed opacity-40'
-          : 'hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
+          : 'aria-disabled:pointer-events-none aria-disabled:opacity-40'
       }`}
     >
-      <MatchingIcon size={13} />
-      <span ref={words} data-testid="mix-save-pair-label" className="min-w-0 truncate">
-        {tr('editor.matchingMixSave')}
-      </span>
-      <Tooltip
-        label={off ?? tr('editor.matchingMixSave')}
-        showIf={() =>
-          off !== undefined ||
-          (words.current !== null && words.current.scrollWidth > words.current.clientWidth)
-        }
-      />
+      <MatchingIcon size={14} />
+      <Tooltip label={off ?? save} />
     </button>
   )
 }
@@ -1894,33 +1815,25 @@ export function MixDecks({
           data-testid="mix-center"
           className="relative z-10 col-start-2 row-start-1 flex min-h-0 flex-col gap-1.5"
         >
-          {/* Its words never widen the middle, which would narrow the decks in one language
-              and not another. */}
-          <div className="flex flex-col items-stretch gap-1.5 contain-inline-size">
-            {onSave && (
-              <SavePair
-                track={b.track}
-                off={
-                  !mix.a.track
-                    ? tr('player.needsA')
-                    : otherPrograms
-                      ? tr('player.otherPrograms')
-                      : undefined
-                }
-                onSave={onSave}
-              />
-            )}
-            {/* What acts on both decks sits between them under the pair, as djay's: the beat
-                meter, Quantize and the drops. The drops' pill takes a line of its own, always
-                held so nothing moves when it speaks. */}
-            <div data-testid="mix-bar" className="flex flex-col gap-1">
-              <div data-testid="mix-bar-row" className="flex h-6 items-center gap-2">
-                <BeatMeter a={a} b={b} />
-                <MixQuantize mix={mix} />
-              </div>
-              <div className="flex h-6 min-w-0 justify-center">
-                <DropsPill a={a} b={b} off={!a.loaded || !b.loaded} onAlign={mix.alignDrops} />
-              </div>
+          {/* What acts on both decks is one centred row over the mixer, as djay 6's. */}
+          <div data-testid="mix-bar" className="flex flex-col contain-inline-size">
+            <div data-testid="mix-bar-row" className="flex h-8 items-center justify-center gap-2">
+              {onSave && (
+                <SavePair
+                  track={b.track}
+                  off={
+                    !mix.a.track
+                      ? tr('player.needsA')
+                      : otherPrograms
+                        ? tr('player.otherPrograms')
+                        : undefined
+                  }
+                  onSave={onSave}
+                />
+              )}
+              <BeatMeter a={a} b={b} />
+              <MixQuantize mix={mix} />
+              <AlignDrops off={!a.loaded || !b.loaded} onAlign={mix.alignDrops} />
             </div>
           </div>
           <Mixer mix={mix} compact={compact} />

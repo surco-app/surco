@@ -340,34 +340,46 @@ describe('the two decks', () => {
     renderDecks(mixOf())
     const bar = screen.getByTestId('mix-bar')
     expect(screen.getByTestId('mix-center')).toContainElement(bar)
-    for (const id of ['mix-beat-a', 'mix-quantize', 'mix-drops'])
+    for (const id of ['mix-save-pair', 'mix-beat-a', 'mix-quantize', 'mix-drops'])
       expect(within(bar).getByTestId(id)).toBeInTheDocument()
   })
 
-  // Between the tempo columns the pill has the middle's width and no more: its longest words,
-  // French «Les deux drops dans 16 mesures», are cut and said whole on hover, instead of
-  // running over the BPM beside it.
-  it('keeps the drops pill inside the middle, its words whole on hover', async () => {
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
-    mix.b = { ...mix.b, playing: true, drops: [17_300], position: () => 1_000 }
-    renderDecks(mix)
-    const words = i18n.t('editor.matchingMixTogether', { count: 8 })
-    await waitFor(() => expect(screen.getByTestId('mix-drops')).toHaveTextContent(words))
-    const pill = screen.getByTestId('mix-drops')
-    expect(within(pill).getByTestId('mix-drops-words')).toHaveTextContent(words)
-    expect(hoverTooltip(pill)).toBe(words)
+  // djay 6's top of the middle is one centred row of what acts on both decks: the pair as an
+  // icon, the beat meter, Quantize and the drops' aligner as an icon.
+  it('lays the pair, the beat meter, Quantize and the aligner in one row', () => {
+    renderDecks(mixOf())
+    const bar = screen.getByTestId('mix-bar')
+    const row = within(bar).getByTestId('mix-bar-row')
+    expect(bar.children).toHaveLength(1)
+    expect(bar.firstElementChild).toBe(row)
+    expect(row.children).toHaveLength(4)
+    expect(row.children[0]).toBe(within(row).getByTestId('mix-save-pair'))
+    expect(row.children[1]).toContainElement(within(row).getByTestId('mix-beat-a'))
+    expect(row.children[2]).toBe(within(row).getByTestId('mix-quantize'))
+    expect(row.children[3]).toBe(within(row).getByTestId('mix-drops'))
   })
 
-  // Lining the drops up needs both decks: with one empty the pill stays where it is, dimmed,
-  // instead of vanishing and leaving the DJ to wonder where it went.
-  it('dims the drops pill in its place while a deck is empty', () => {
+  // The words of the drops pill were irrelevant to Vicent and filled the middle: the aligner is
+  // an icon, and what it does is said on hover and to a screen reader.
+  it('aligns the drops from an icon whose tooltip says what it does', () => {
+    renderDecks(mixOf())
+    const align = screen.getByTestId('mix-drops')
+    expect(align.tagName).toBe('BUTTON')
+    expect(align.querySelector('svg')).not.toBeNull()
+    expect(align).toHaveTextContent(/^$/)
+    expect(align).toHaveAccessibleName(i18n.t('editor.matchingMixLineUp'))
+    expect(hoverTooltip(align)).toBe(i18n.t('editor.matchingMixLineUp'))
+  })
+
+  // Lining the drops up needs both decks: with one empty the aligner stays where it is,
+  // dimmed, instead of vanishing and leaving the DJ to wonder where it went.
+  it('dims the drops aligner in its place while a deck is empty', () => {
     const mix = mixOf({ b: deckOf(undefined) })
     renderDecks(mix)
-    const pill = screen.getByTestId('mix-drops')
-    expect(pill).toHaveTextContent(i18n.t('editor.matchingMixLineUp'))
-    expect(pill).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(pill)
+    const align = screen.getByTestId('mix-drops')
+    expect(align).toHaveAccessibleName(i18n.t('editor.matchingMixLineUp'))
+    expect(align).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(align)
     expect(mix.alignDrops).not.toHaveBeenCalled()
   })
 
@@ -923,70 +935,34 @@ describe('the two decks', () => {
     expect(lane('a').getByTestId('cue-detail')).toHaveStyle({ minHeight: '0' })
   })
 
-  // Both drops breaking together is what the DJ is trying: told so while both play, or how
-  // far off B is so they know which way to move it.
-  it('tells whether the two drops land together while both play', async () => {
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
-    mix.b = { ...mix.b, playing: true, drops: [17_300], position: () => 1_000 }
-    renderDecks(mix)
-    await waitFor(() =>
-      expect(screen.getByTestId('mix-drops')).toHaveTextContent(
-        i18n.t('editor.matchingMixTogether', { count: 8 }),
-      ),
-    )
-    expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'true')
-    expect(screen.getByTestId('mix-drops').tagName).not.toBe('BUTTON')
-    fireEvent.click(screen.getByTestId('mix-drops'))
-    expect(mix.alignDrops).not.toHaveBeenCalled()
+  // Together, apart or stopped, the aligner does one thing: it lines the drops up, from the same
+  // place whatever the decks are doing.
+  it('lines the drops up from the aligner whatever the decks are doing', () => {
+    for (const [drops, playing] of [
+      [17_300, true],
+      [17_750, true],
+      [17_300, false],
+    ] as const) {
+      const mix = mixOf()
+      mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
+      mix.b = { ...mix.b, playing, drops: [drops], position: () => 1_000 }
+      renderDecks(mix)
+      fireEvent.click(screen.getByTestId('mix-drops'))
+      expect(mix.alignDrops).toHaveBeenCalledTimes(1)
+      cleanup()
+    }
   })
 
-  it('says how late B lands when the drops are apart', async () => {
+  // The text that said how late B lands and whether the drops met is gone, with its words.
+  it('says nothing in words about the drops', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
     mix.b = { ...mix.b, playing: true, drops: [17_750], position: () => 1_000 }
     renderDecks(mix)
-    await waitFor(() =>
-      expect(screen.getByTestId('mix-drops')).toHaveTextContent(
-        i18n.t('editor.matchingMixLate', { beats: '1.5' }),
-      ),
-    )
-    expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'false')
-  })
-
-  // Told the drops are apart, the DJ fixes it from the same place: the pill lines them up.
-  it('lines the drops up from the pill when they are apart', async () => {
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
-    mix.b = { ...mix.b, playing: true, drops: [17_750], position: () => 1_000 }
-    renderDecks(mix)
-    await waitFor(() => expect(screen.getByTestId('mix-drops').tagName).toBe('BUTTON'))
-    expect(screen.getByTestId('mix-drops')).toHaveAccessibleName(i18n.t('editor.matchingMixLineUp'))
-    fireEvent.click(screen.getByTestId('mix-drops'))
-    expect(mix.alignDrops).toHaveBeenCalledTimes(1)
-  })
-
-  // Before pressing play the DJ can already put both decks where their drops will meet.
-  it('offers to line the drops up while a deck is stopped', async () => {
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
-    mix.b = { ...mix.b, drops: [17_300], position: () => 1_000 }
-    renderDecks(mix)
-    await waitFor(() =>
-      expect(screen.getByTestId('mix-drops')).toHaveTextContent(i18n.t('editor.matchingMixLineUp')),
-    )
-    expect(screen.getByTestId('mix-drops')).not.toHaveAttribute('data-together')
-    fireEvent.click(screen.getByTestId('mix-drops'))
-    expect(mix.alignDrops).toHaveBeenCalledTimes(1)
-  })
-
-  it('says nothing about the drops when a deck has no drop ahead', async () => {
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
-    mix.b = { ...mix.b, drops: [500], position: () => 1_000 }
-    renderDecks(mix)
-    await waitFor(() => expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('4:56.0'))
-    expect(screen.getByTestId('mix-drops')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('mix-drops')).toHaveTextContent(/^$/)
+    expect(screen.queryByTestId('mix-drops-words')).toBeNull()
+    for (const key of ['matchingMixTogether', 'matchingMixLate', 'matchingMixEarly'])
+      expect(i18n.exists(`editor.${key}`)).toBe(false)
   })
 
   // The CDJ shows the beat of the bar, so the DJ puts both decks' 1 together by eye; a deck
@@ -1070,23 +1046,19 @@ describe('the two decks', () => {
   it('saves the pair with the track on B', () => {
     const { onSave } = renderDecks(mixOf())
     const save = screen.getByTestId('mix-save-pair')
-    expect(save).toHaveTextContent(i18n.t('editor.matchingMixSave'))
+    expect(save).toHaveAccessibleName(i18n.t('editor.matchingMixSave'))
+    expect(save).toHaveTextContent(/^$/)
     fireEvent.click(save)
     expect(onSave).toHaveBeenCalledWith(onDeck(ALIKE[0]))
     expect(deck('a').queryByTestId('mix-save-pair')).toBeNull()
     expect(screen.queryByTestId('mix-match')).toBeNull()
   })
 
-  // A tooltip repeating the words already on the button is noise: it only comes up once a
-  // narrow middle has cut them short.
-  it('raises the pair tooltip only while its words are cut', () => {
+  // An icon says nothing by itself: its tooltip always says what it does.
+  it('says what the icon-only pair button does when hovered', () => {
     renderDecks(mixOf())
     const save = screen.getByTestId('mix-save-pair')
-    const words = within(save).getByTestId('mix-save-pair-label')
-    vi.spyOn(words, 'clientWidth', 'get').mockReturnValue(96)
-    vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(96)
-    expect(hoverTooltip(save)).toBeNull()
-    vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(120)
+    expect(save.querySelector('svg')).not.toBeNull()
     expect(hoverTooltip(save)).toBe(i18n.t('editor.matchingMixSave'))
   })
 
@@ -1245,8 +1217,8 @@ describe('the two decks', () => {
 })
 
 // Both decks playing pass a beat four times a second each: the mixer, the decks and their
-// faders drawn again on every one cost the renderer for nothing, since only the beat meter and
-// the drops' pill read it.
+// faders drawn again on every one cost the renderer for nothing, since only the beat meter
+// reads it.
 describe('what draws again while the decks play', () => {
   let frames: FrameRequestCallback[] = []
   let clock = 0
@@ -1271,7 +1243,7 @@ describe('what draws again while the decks play', () => {
 
   // Five seconds of frames over the whole player take about 2 s alone and more than the
   // default 5 s with the full suite running beside it.
-  it('a new beat redraws the beat meter and the drops, not the mixer', () => {
+  it('a new beat redraws the beat meter, not the mixer', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true, drops: [60_000], position: () => clock }
     mix.b = { ...mix.b, playing: true, drops: [40_000], position: () => clock * 1.01 }
@@ -1279,16 +1251,12 @@ describe('what draws again while the decks play', () => {
     at(0)
     const before = knobRenders.count
     const lit = new Set<string>()
-    const said = new Set<string>()
     for (let ms = 16; ms <= 5_000; ms += 16) {
       at(ms)
       const on = screen.getByTestId('mix-beat-a').querySelector('[data-on]')
       if (on) lit.add(on.getAttribute('data-testid') ?? '')
-      said.add(screen.getByTestId('mix-drops-words').textContent ?? '')
     }
     expect(lit.size).toBe(4)
-    expect(said.size).toBeGreaterThan(1)
-    expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'false')
     expect(knobRenders.count).toBe(before)
   }, 20_000)
 })
@@ -1664,7 +1632,7 @@ describe('the decks laid out as djay', () => {
       ).toBeInTheDocument()
   })
 
-  // The waves on top and the drops pill already count down to the drop: the deck's own wave
+  // The waves on top already count down to the drop: the deck's own wave
   // saying it again was noise.
   it("keeps the drop countdown off each deck's own wave", () => {
     const mix = mixOf()
@@ -1803,22 +1771,16 @@ describe('the decks in a short window', () => {
     expect(bar.getByTestId('mix-quantize')).toBeInTheDocument()
   })
 
-  // The middle reads as one column under the pair button: the beat meter and Quantize span
-  // the button's width, Quantize at its end, and the drops' pill takes a line of its own so
-  // its words never spill over the decks' overviews.
-  it('lays the beat meter and Quantize under the pair button, the drops on a line below', () => {
+  // The middle's first row is the pair as an icon, the beat meter, Quantize and the drops'
+  // aligner as an icon, in that order, at any height.
+  it('keeps the pair, the beat meter, Quantize and the aligner in one row when short', () => {
     windowHeight(620)
     renderDecks(mixOf())
-    const bar = screen.getByTestId('mix-bar')
-    const row = within(bar).getByTestId('mix-bar-row')
-    expect(row.firstElementChild).toContainElement(within(row).getByTestId('mix-beat-a'))
-    expect(row.lastElementChild).toBe(within(row).getByTestId('mix-quantize'))
-    expect(within(row).queryByTestId('mix-drops')).toBeNull()
-    expect(within(bar).getByTestId('mix-drops')).toBeInTheDocument()
-    expect(
-      screen.getByTestId('mix-save-pair').compareDocumentPosition(bar) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    const row = within(screen.getByTestId('mix-bar')).getByTestId('mix-bar-row')
+    expect(row.firstElementChild).toBe(within(row).getByTestId('mix-save-pair'))
+    expect(row.children[1]).toContainElement(within(row).getByTestId('mix-beat-a'))
+    expect(row.children[2]).toBe(within(row).getByTestId('mix-quantize'))
+    expect(row.lastElementChild).toBe(within(row).getByTestId('mix-drops'))
   })
 
   // Growing the window back must not leave the decks squeezed for no reason.
