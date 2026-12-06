@@ -68,6 +68,7 @@ import {
 } from './cutoff'
 import { declickRepairedArgs, parseDeclickedSamples, parseProgressSeconds } from './declick'
 import { isPcmOverrun, slimDecodeError } from './decodeError'
+import { stripPaths } from './errorReport'
 import { floatsFrom } from './ffmpegStream'
 import { measureBands } from './fftBands'
 import { carryFlacBlocks } from './flacCarry'
@@ -856,24 +857,31 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
 }
 
 const loggedReadFailures = new Set<string>()
+const LOGGED_READ_FAILURES_MAX = 1000
 
 // A user's report carries only error entries, and without this line it showed the refusal to
-// write but never which file failed to read nor why. Once per file: a failed read is never
-// cached, so each later look at the row reads it again. A cancel or a moved file is no fault
-// of the file, and the row already says it is missing.
+// write but never which file failed to read nor why. Once per file and reason: a failed read
+// is never cached, so each later look at the row reads it again. A moved file is no fault of
+// the file, and the row already says it is missing. Only file names leave the reason: ffprobe
+// quotes whole paths, the source's or a repaired WAV's temp copy, and a report must not carry
+// the DJ's user name and folders. The decoder's address in "[mp3 @ 0x…]" changes on every run
+// and would make the same fault look new each time.
 function logReadFailure(input: string, err: unknown): void {
-  if (isAbortError(err) || errorKeyOf(String((err as Error)?.message)) === 'fileMissing') return
-  if (loggedReadFailures.has(input)) return
-  loggedReadFailures.add(input)
+  if (errorKeyOf(String((err as Error)?.message)) === 'fileMissing') return
   const stderr = String((err as { stderr?: unknown })?.stderr ?? '').trim()
   const message = String((err as Error)?.message ?? err)
     .split('\n')[0]
     .replace(/^Command failed:.*/, '')
   const timedOut = (err as { killed?: unknown })?.killed === true ? 'timed out' : ''
-  const reason = firstErrorLine(stderr) || message || timedOut || 'unknown'
-  log.error(
-    `metadata read failed for ${basename(input)}: ${reason.replaceAll(input, basename(input))}`,
+  const reason = stripPaths(timedOut || firstErrorLine(stderr) || message || 'unknown').replace(
+    / @ 0x[0-9a-f]+/g,
+    '',
   )
+  const key = `${input}\n${reason}`
+  if (loggedReadFailures.has(key)) return
+  if (loggedReadFailures.size >= LOGGED_READ_FAILURES_MAX) loggedReadFailures.clear()
+  loggedReadFailures.add(key)
+  log.error(`metadata read failed for ${basename(input)}: ${reason}`)
 }
 
 // Every value of the tags ffmpeg listed by one (see foreignListsOf), and the rows it left out.

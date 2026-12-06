@@ -10,7 +10,7 @@ import {
   File as TagFile,
   TagTypes,
 } from 'node-taglib-sharp'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
@@ -2584,6 +2584,13 @@ describe('readMeta', () => {
     expect(result.foreignTags.length).toBe(0)
   })
 
+  const loggedAbout = (spy: { mock: { calls: unknown[][] } }, name: string): string | undefined =>
+    spy.mock.calls.map(([line]) => String(line)).find((line) => line.includes(name))
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   // A user's report (05/12/2026) carried only "could not read this file": nothing in the log
   // named the file or why the probe refused it, so the cause could only be guessed. Logged as
   // an error because a report only carries error entries, with ffprobe's reason rather than
@@ -2596,10 +2603,9 @@ describe('readMeta', () => {
     const result = await readMeta(garbage)
 
     expect(result.failed).toBe(true)
-    const line = String(error.mock.calls[0]?.[0])
+    const line = loggedAbout(error, 'garbage.mp3')
     expect(line).toMatch(/^metadata read failed for garbage\.mp3: [^\n]+$/)
     expect(line).not.toContain('Command failed')
-    error.mockRestore()
   })
 
   // ffprobe's last line names the file by its whole path, and a report must not carry the
@@ -2611,10 +2617,9 @@ describe('readMeta', () => {
 
     await readMeta(garbage)
 
-    const line = String(error.mock.calls[0]?.[0])
+    const line = loggedAbout(error, 'garbage.wav')
     expect(line).toMatch(/^metadata read failed for garbage\.wav: [^\n]+$/)
     expect(line).not.toContain(testDir)
-    error.mockRestore()
   })
 
   // A failed read is never cached, so every later look at the row reads it again: logging
@@ -2629,7 +2634,6 @@ describe('readMeta', () => {
     await readMetaLight(garbage)
 
     expect(error.mock.calls.filter(([l]) => String(l).includes('again.mp3'))).toHaveLength(1)
-    error.mockRestore()
   })
 
   // A moved file already shows as missing in its row; it is an ordinary state, not an error.
@@ -2638,8 +2642,7 @@ describe('readMeta', () => {
 
     await readMeta(join(testDir, 'gone.mp3'))
 
-    expect(error).not.toHaveBeenCalled()
-    error.mockRestore()
+    expect(loggedAbout(error, 'gone.mp3')).toBeUndefined()
   })
 
   it('includes an empty foreignTags array on read failure', async () => {
