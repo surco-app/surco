@@ -37,7 +37,14 @@ import * as triage from '../lib/triage'
 import { fakeDataTransfer, installDragEvent } from '../test/drag'
 import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
-import { estimatedRowPx, ROW_GAP_PX, rowBox, rowTextHeight } from './ListRow'
+import {
+  COLUMN_ROW,
+  COVER_SIZE,
+  estimatedRowPx,
+  ROW_GAP_PX,
+  rowBox,
+  rowTextHeight,
+} from './ListRow'
 import { TrackContextMenu } from './TrackContextMenu'
 import { TrackList } from './TrackList'
 
@@ -84,6 +91,9 @@ function rowPxFromClasses(waves: boolean, compact: boolean): number {
     ROW_GAP_PX
   )
 }
+// A row in columns is one line as tall as its cover, plus its padding and the gap under it.
+const columnRowPx = (): number =>
+  classPx(COVER_SIZE.row, 'h', true) + 2 * classPx(COLUMN_ROW, 'py', true) + ROW_GAP_PX
 const ROW_SIZES = [
   { waves: true, compact: false },
   { waves: true, compact: true },
@@ -150,6 +160,7 @@ function renderList(
     swipe = true,
     fitsKey,
     player = false,
+    columns = false,
     onDeckA,
     onDeckB,
     offDeck,
@@ -180,6 +191,7 @@ function renderList(
     swipe?: boolean
     fitsKey?: string
     player?: boolean
+    columns?: boolean
     onDeckA?: string
     onDeckB?: string
     offDeck?: ReadonlySet<string>
@@ -234,6 +246,7 @@ function renderList(
       fitsKey={fitsKey}
       onLoadA={player ? onLoadA : undefined}
       onLoadB={player ? onLoadB : undefined}
+      columns={columns}
       onDeckA={onDeckA}
       onDeckB={onDeckB}
       offDeck={offDeck}
@@ -1552,6 +1565,116 @@ describe('TrackList', () => {
     const { onPrefetch } = renderList([track({ id: 'a' })])
     fireEvent.focus(screen.getByTestId('track-row'))
     expect(onPrefetch).toHaveBeenCalledWith('a')
+  })
+})
+
+// Under the decks the list reads like djay's: one line per track in columns, so the DJ scans
+// tempo, key and how each row sits with A down a column instead of hunting them on two lines,
+// and more rows fit in the little room the decks leave.
+describe('TrackList in columns', () => {
+  const cell = (row: HTMLElement, column: string): HTMLElement =>
+    within(row).getByTestId(`row-col-${column}`)
+
+  it('draws each row as one line with a cell per column', () => {
+    renderList(
+      [
+        track({
+          id: 'a',
+          meta: { title: 'Rock 2 The Rhythm', artist: 'NeckBreakaz', genre: 'Breaks' },
+          duration: 403,
+        }),
+      ],
+      null,
+      [],
+      { player: true, columns: true },
+    )
+    const row = screen.getByTestId('track-row')
+    expect(cell(row, 'title')).toHaveTextContent('Rock 2 The Rhythm')
+    expect(cell(row, 'artist')).toHaveTextContent('NeckBreakaz')
+    expect(cell(row, 'genre')).toHaveTextContent('Breaks')
+    for (const column of ['time', 'bpm', 'key', 'vs-a', 'format']) cell(row, column)
+    expect(within(row).queryByTestId('track-title-line')).toBeNull()
+    expect(within(row).queryByTestId('track-detail-line')).toBeNull()
+  })
+
+  it('keeps BPM, key, time and format in their own columns', () => {
+    renderList([track({ id: 'a', meta: { bpm: '128', key: '8A' }, duration: 347 })], null, [], {
+      player: true,
+      columns: true,
+    })
+    const row = screen.getByTestId('track-row')
+    expect(cell(row, 'bpm')).toHaveTextContent('128')
+    expect(within(cell(row, 'key')).getByTestId('track-key')).toHaveTextContent('8A')
+    expect(within(cell(row, 'time')).getByTestId('track-duration')).toHaveTextContent('5:47')
+    expect(within(cell(row, 'format')).getByTestId('track-format')).toHaveTextContent('WAV')
+  })
+
+  // What the row says about A, B and the pair keeps its meaning in columns: the shift and why
+  // a row is suggested under vs A, the fit dot by the key, and the deck mark last.
+  it('keeps each mark in the column it speaks to', () => {
+    renderList(
+      [
+        track({ id: 'paired', meta: { bpm: '148', key: '9A' } }),
+        track({ id: 'onb', meta: { bpm: '144', key: '3B' } }),
+        track({ id: 'why', meta: { key: '8A' }, metaReadFailed: true }),
+      ],
+      null,
+      [],
+      {
+        player: true,
+        columns: true,
+        onDeckB: 'onb',
+        deckA: { bpm: 144.44, key: '8A' },
+        pairedWithA: new Set(['paired']),
+        matchReason: new Map([['why', 'sounds']]),
+      },
+    )
+    const [paired, onb, why] = screen.getAllByTestId('track-row')
+    expect(within(cell(paired, 'vs-a')).getByTestId('row-bpm-shift').textContent).toMatch(
+      /^[−-]2[.,]4 ?%$/,
+    )
+    within(cell(paired, 'vs-a')).getByTestId('row-pair')
+    expect(within(cell(paired, 'key')).getByTestId('row-key-fit')).toHaveAttribute(
+      'data-fit',
+      'fits',
+    )
+    expect(within(cell(onb, 'deck')).getByTestId('row-on-b')).toHaveTextContent(
+      i18n.t('player.onB'),
+    )
+    within(cell(why, 'vs-a')).getByTestId('row-match-reason')
+    within(cell(why, 'title')).getByTestId('track-meta-failed')
+    expect(screen.queryByTestId('row-bpm-slot')).toBeNull()
+  })
+
+  // The columns hold still while A comes and goes, so the list never shifts under the DJ.
+  it('keeps the vs A column while A is empty', () => {
+    renderList([track({ id: 'a', meta: { bpm: '128' } })], null, [], {
+      player: true,
+      columns: true,
+    })
+    const row = screen.getByTestId('track-row')
+    expect(cell(row, 'vs-a')).toBeEmptyDOMElement()
+    expect(cell(row, 'bpm')).toHaveTextContent('128')
+  })
+
+  // The rules are the list's, not the layout's: the keys still load a column row onto a deck.
+  it('loads a column row on B with Return', () => {
+    const { onLoadB } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'], {
+      player: true,
+      columns: true,
+    })
+    fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Enter' })
+    expect(onLoadB).toHaveBeenCalledWith('b')
+  })
+
+  // Lista keeps its two lines: the columns are the player's alone.
+  it('leaves the rows of Lista as they were', () => {
+    renderList([track({ id: 'a', meta: { genre: 'House' } })], null, [], { player: true })
+    const row = screen.getByTestId('track-row')
+    within(row).getByTestId('track-title-line')
+    within(row).getByTestId('track-detail-line')
+    expect(within(row).queryByTestId('row-col-title')).toBeNull()
+    expect(within(row).queryByTestId('row-col-genre')).toBeNull()
   })
 })
 
@@ -3398,6 +3521,7 @@ describe('TrackList past a few hundred rows', () => {
       selectedId?: string
       showWaves?: boolean
       density?: Density
+      columns?: boolean
     } = {},
   ) {
     const scrollRootRef = { current: null as HTMLDivElement | null }
@@ -3440,6 +3564,7 @@ describe('TrackList past a few hundred rows', () => {
           revealRowRef={revealRowRef}
           separatorBefore={extra.separatorBefore}
           showWaves={showWaves}
+          columns={extra.columns}
         />
       </div>
     )
@@ -3475,6 +3600,15 @@ describe('TrackList past a few hundred rows', () => {
       expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
     },
   )
+
+  // The player's rows in columns are shorter than any other, and the scrollbar must know it.
+  it('sizes the whole list as rows in columns really measure', () => {
+    rowPx = columnRowPx()
+    renderScrolled(many(1000), { showWaves: false, columns: true })
+    expect(rowPx).toBe(estimatedRowPx(false, true, true))
+    expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
+    expect(screen.getAllByTestId('track-row').length).toBeLessThan(40)
+  })
 
   // Every row changes height at once. The list remembers the rows it measured off the
   // estimate (those holding a separator, 24 px taller: its 22 plus the gap), and the ones

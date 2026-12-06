@@ -318,6 +318,7 @@
     },
     "search": {
       "placeholder": "Search tracks",
+      "short": "Search",
       "clear": "Clear search",
       "empty": "No tracks match.",
       "away": "Its files can't be found.",
@@ -822,7 +823,19 @@
     "gridPartlyLate": "Grid {{ms}} ms late in part of the track",
     "gridTempo": "The grid's BPM doesn't match the audio",
     "gridTempoShort": "BPM",
-    "played": "Played"
+    "played": "Played",
+    "headCount_one": "{{shown}} track",
+    "headCount_other": "{{shown}} tracks",
+    "columns": {
+      "title": "Title",
+      "artist": "Artist",
+      "genre": "Genre",
+      "time": "Time",
+      "bpm": "BPM",
+      "key": "Key",
+      "vsA": "vs A",
+      "format": "Format"
+    }
   },
   "editor": {
     "showRest_one": "Show {{count}} more result",

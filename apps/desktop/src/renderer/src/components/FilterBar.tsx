@@ -464,6 +464,8 @@ interface Props {
   // Controls that share the row, between the filter trigger and the position counter.
   children?: React.ReactNode
   inline?: boolean
+  // When an inline trigger's label shows, as a container query on the row around it.
+  labelClass?: string
   counterTestId: string
   visibleCount: number
   selectedPosition: number | null
@@ -487,6 +489,7 @@ export function FilterBar({
   options,
   children,
   inline = false,
+  labelClass = 'hidden @[27rem]:block',
   counterTestId,
   visibleCount,
   selectedPosition,
@@ -586,7 +589,7 @@ export function FilterBar({
               />
             )}
           </span>
-          <span className={`min-w-0 truncate text-left ${inline ? 'hidden @[27rem]:block' : ''}`}>
+          <span className={`min-w-0 truncate text-left ${inline ? labelClass : ''}`}>
             {trigger.label}
           </span>
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />

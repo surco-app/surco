@@ -318,6 +318,7 @@
     },
     "search": {
       "placeholder": "トラックを検索",
+      "short": "検索",
       "clear": "検索をクリア",
       "empty": "トラックが一致しません。",
       "away": "ファイルが見つかりません。",
@@ -822,7 +823,19 @@
     "gridPartlyLate": "グリッドが曲の一部で {{ms}} ms 遅い",
     "gridTempo": "グリッドの BPM が音声と合わない",
     "gridTempoShort": "BPM",
-    "played": "再生済み"
+    "played": "再生済み",
+    "headCount_one": "{{shown}} トラック",
+    "headCount_other": "{{shown}} トラック",
+    "columns": {
+      "title": "タイトル",
+      "artist": "アーティスト",
+      "genre": "ジャンル",
+      "time": "時間",
+      "bpm": "BPM",
+      "key": "キー",
+      "vsA": "A比",
+      "format": "フォーマット"
+    }
   },
   "editor": {
     "showRest_one": "他の {{count}} 件を表示",

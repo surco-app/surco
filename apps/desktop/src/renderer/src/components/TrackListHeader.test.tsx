@@ -853,3 +853,74 @@ describe('TrackListHeader filters against A', () => {
     expect(screen.queryByTestId('active-filters')).toBeNull()
   })
 })
+
+// Under the decks the list gets the room djay gives it: one header row with the playlist, its
+// count, the filters and a small search at the end, and the column names over the rows.
+describe('TrackListHeader in the player', () => {
+  it('puts the playlist, its count, the filters and the search on one row', () => {
+    renderHeader({
+      player: true,
+      name: 'Recently added',
+      tracks: [track, { id: 't2' } as TrackItem],
+    })
+    const toolbar = screen.getByTestId('track-list-toolbar')
+    const head = within(toolbar).getByTestId('list-head-title')
+    expect(head).toHaveTextContent('Recently added')
+    expect(head).toHaveTextContent(i18n.t('trackList.headCount', { count: 2, shown: '2' }))
+    expect(toolbar).toContainElement(screen.getByTestId('track-search'))
+    expect(toolbar).toContainElement(screen.getByTestId('quality-filter-trigger'))
+    expect(toolbar).toContainElement(screen.getByTestId('track-sort'))
+  })
+
+  // The small search is too narrow for «Rechercher des morceaux»: it says just «search» and
+  // keeps the whole name for a screen reader.
+  it('gives the small search a short placeholder and its full name', () => {
+    renderHeader({ player: true, name: 'Recently added' })
+    const search = screen.getByTestId('track-search')
+    expect(search).toHaveAttribute('placeholder', i18n.t('sidebar.search.short'))
+    expect(search).toHaveAccessibleName(i18n.t('sidebar.search.placeholder'))
+  })
+
+  it('names the columns over the rows', () => {
+    renderHeader({ player: true, name: 'Recently added' })
+    const columns = screen.getByTestId('list-columns')
+    for (const key of ['title', 'artist', 'genre', 'time', 'bpm', 'key', 'vsA', 'format'])
+      expect(columns).toHaveTextContent(i18n.t(`trackList.columns.${key}`))
+  })
+
+  // Match and Similar name the list with their chip, and its A|B and pills need the row's room.
+  it('lets the Match chip and its pills take the title place on the one row', () => {
+    renderHeader({
+      player: true,
+      name: 'Recently added',
+      similar: {
+        title: 'Match de Alpha',
+        onClose: vi.fn(),
+        match: true,
+        seed: { deck: 'a', loaded: { a: true, b: true }, onPick: vi.fn() },
+        refresh: { label: 'Match de Beta', onPick: vi.fn() },
+        enableSimilar: vi.fn(),
+      },
+    })
+    const toolbar = screen.getByTestId('track-list-toolbar')
+    for (const id of [
+      'similar-seed-a',
+      'active-filter-similar',
+      'match-refresh',
+      'match-enable-similar',
+      'track-search',
+    ])
+      expect(toolbar).toContainElement(screen.getByTestId(id))
+    expect(screen.queryByTestId('list-head-title')).toBeNull()
+  })
+
+  // Lista keeps its full-width search over the toolbar and draws no column names.
+  it('leaves Lista with its search row and no columns', () => {
+    renderHeader({ name: 'Recently added' })
+    expect(screen.getByTestId('track-list-toolbar')).not.toContainElement(
+      screen.getByTestId('track-search'),
+    )
+    expect(screen.queryByTestId('list-head-title')).toBeNull()
+    expect(screen.queryByTestId('list-columns')).toBeNull()
+  })
+})

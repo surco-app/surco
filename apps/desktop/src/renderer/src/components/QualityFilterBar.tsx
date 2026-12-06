@@ -517,6 +517,7 @@ interface Props {
   // action appears exactly when the DJ is looking at the fakes it would purge.
   onTrashSuspects: () => void
   onReviewIncomplete?: () => void
+  labelClass?: React.ComponentProps<typeof FilterBar>['labelClass']
   // Controls that share the filter row — the track sort and its direction toggle — sitting
   // beside the filter trigger so the search box above can take the full width.
   children?: React.ReactNode
@@ -550,6 +551,7 @@ export function QualityFilterBar({
   onReviewIncomplete,
   gridMeasure,
   libraryMeasure,
+  labelClass,
   children,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -704,6 +706,7 @@ export function QualityFilterBar({
       testid="quality-filter"
       filterRef={filterRef}
       inline
+      labelClass={labelClass}
       trigger={{ ...trigger, dot: triggerDot }}
       listLabel={tr('sidebar.filter.label')}
       options={(close) => (

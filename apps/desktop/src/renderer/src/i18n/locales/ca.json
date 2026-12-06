@@ -318,6 +318,7 @@
     },
     "search": {
       "placeholder": "Cercar pistes",
+      "short": "Cerca",
       "clear": "Esborrar la cerca",
       "empty": "Cap pista no coincideix.",
       "away": "No es troben els seus fitxers.",
@@ -822,7 +823,19 @@
     "gridPartlyLate": "Graella {{ms}} ms endarrerida en part del tema",
     "gridTempo": "El BPM de la graella no encaixa amb l'àudio",
     "gridTempoShort": "BPM",
-    "played": "Escoltada"
+    "played": "Escoltada",
+    "headCount_one": "{{shown}} pista",
+    "headCount_other": "{{shown}} pistes",
+    "columns": {
+      "title": "Títol",
+      "artist": "Artista",
+      "genre": "Gènere",
+      "time": "Temps",
+      "bpm": "BPM",
+      "key": "To",
+      "vsA": "vs A",
+      "format": "Format"
+    }
   },
   "editor": {
     "showRest_one": "Veure {{count}} resultat més",

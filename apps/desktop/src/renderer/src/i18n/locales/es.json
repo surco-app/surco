@@ -318,6 +318,7 @@
     },
     "search": {
       "placeholder": "Buscar pistas",
+      "short": "Buscar",
       "clear": "Borrar búsqueda",
       "empty": "Ninguna pista coincide.",
       "away": "No se encuentran sus archivos.",
@@ -822,7 +823,19 @@
     "gridPartlyLate": "Rejilla {{ms}} ms retrasada en parte del tema",
     "gridTempo": "El BPM de la rejilla no encaja con el audio",
     "gridTempoShort": "BPM",
-    "played": "Escuchada"
+    "played": "Escuchada",
+    "headCount_one": "{{shown}} pista",
+    "headCount_other": "{{shown}} pistas",
+    "columns": {
+      "title": "Título",
+      "artist": "Artista",
+      "genre": "Género",
+      "time": "Tiempo",
+      "bpm": "BPM",
+      "key": "Tono",
+      "vsA": "vs A",
+      "format": "Formato"
+    }
   },
   "editor": {
     "showRest_one": "Ver {{count}} resultado más",

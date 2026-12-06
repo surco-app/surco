@@ -6315,6 +6315,7 @@ export default function App(): React.JSX.Element {
                           label={tr('sources.loadingPlaylist')}
                           showWaves={listWaves}
                           showLocation={!showSidebar}
+                          columns={inPlayer}
                         />
                       ) : browser.entriesFailed && browser.source ? (
                         // A failed read is not an empty playlist either. The tree's own failure
@@ -6399,6 +6400,10 @@ export default function App(): React.JSX.Element {
                             setFilterSelection={setFilterSelection}
                             deckALoaded={loadedA}
                             player={inPlayer}
+                            name={
+                              browser.playlist?.name ??
+                              (browser.source ? tr(`sources.${browser.source}`) : undefined)
+                            }
                             librarySource={librarySource}
                             similar={
                               similarTo
@@ -6566,7 +6571,7 @@ export default function App(): React.JSX.Element {
                           ) : (
                             <TrackList
                               showWaves={listWaves}
-                              dense={inPlayer}
+                              columns={inPlayer}
                               tracks={visibleRows}
                               selectedId={selectedId}
                               selectedIds={selectedIdSet}

@@ -318,6 +318,7 @@
     },
     "search": {
       "placeholder": "Buscar faixas",
+      "short": "Buscar",
       "clear": "Limpar busca",
       "empty": "Nenhuma faixa corresponde.",
       "away": "Os arquivos não foram encontrados.",
@@ -822,7 +823,19 @@
     "gridPartlyLate": "Grade {{ms}} ms atrasada em parte da faixa",
     "gridTempo": "O BPM da grade não bate com o áudio",
     "gridTempoShort": "BPM",
-    "played": "Ouvida"
+    "played": "Ouvida",
+    "headCount_one": "{{shown}} faixa",
+    "headCount_other": "{{shown}} faixas",
+    "columns": {
+      "title": "Título",
+      "artist": "Artista",
+      "genre": "Gênero",
+      "time": "Tempo",
+      "bpm": "BPM",
+      "key": "Tom",
+      "vsA": "vs A",
+      "format": "Formato"
+    }
   },
   "editor": {
     "showRest_one": "Mostrar mais {{count}} resultado",

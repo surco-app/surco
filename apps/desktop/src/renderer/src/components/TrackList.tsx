@@ -73,6 +73,7 @@ import { bpmOf, sourceFormat, type TrackQuality, trackQuality, unanalysedIn } fr
 import type { TrackItem } from '../types'
 import { CleanSpark } from './CleanSpark'
 import {
+  COLUMN_ROW,
   COVER_SIZE,
   CoverPlaceholder,
   estimatedRowPx,
@@ -99,8 +100,9 @@ interface Props {
   selectedIds: ReadonlySet<string>
   outputFormat: OutputFormat
   showWaves?: boolean
-  // The player packs its rows tight under the decks, whatever density the DJ keeps for Lista.
-  dense?: boolean
+  // The player lays its rows as djay's, one line in columns, packed tight under the decks
+  // whatever density the DJ keeps for Lista.
+  columns?: boolean
   // The effective key bindings (defaults + the user's overrides), read by the row to
   // resolve Shift+F10 (or whatever it's been rebound to) to the track-menu command.
   bindings: Map<string, Chord>
@@ -386,6 +388,8 @@ interface RowProps {
   outputFormat: OutputFormat
   showWaves: boolean
   density: Density
+  // The player's one-line row in columns (see COLUMN_ROW) instead of the two-line row.
+  columns: boolean
   position?: number
   onSelect: (id: string, mods: ClickMods) => void
   onActivate: (track: TrackItem) => void
@@ -504,6 +508,7 @@ const TrackRow = memo(function TrackRow({
   outputFormat,
   showWaves,
   density,
+  columns,
   position,
   onSelect,
   onActivate,
@@ -748,6 +753,442 @@ const TrackRow = memo(function TrackRow({
       onVisible?.(t.id, visible)
     })
   }, [t.id, onVisible, observeRow])
+  // The cover doubles as the scan target — DJs recognise a track by its art faster than by its
+  // name — so the leading slot shows the artwork with the processing status demoted to a small
+  // ringed dot on its corner. While a conversion runs the cover rounds into a disc and a ring
+  // closes round it phase by phase, the way the App Store draws a download, instead of a bar
+  // under the stage text.
+  const coverSize = showWaves ? 'large' : columns ? 'row' : 'medium'
+  const statusSlot = (
+    <span data-testid="track-status" className="group/dot relative shrink-0">
+      {converting && (
+        <span
+          data-testid="track-progress-ring"
+          aria-hidden="true"
+          className="progress-ring"
+          style={{ '--progress': STAGE_PROGRESS[stage] } as React.CSSProperties}
+        />
+      )}
+      {shown.cover ? (
+        <img
+          data-testid="track-cover"
+          src={shown.cover}
+          alt=""
+          // Covers are base64 JPEGs; without these two the browser decodes each one
+          // synchronously on the main thread the moment its row is first painted —
+          // which, combined with content-visibility below, lands mid-scroll and janks.
+          loading="lazy"
+          decoding="async"
+          data-waves={showWaves ? 'true' : 'false'}
+          className={`${COVER_SIZE[coverSize]} object-cover outline outline-1 -outline-offset-1 outline-on-scrim/10 transition-[border-radius] duration-120 ${
+            converting ? 'rounded-full' : 'rounded-md'
+          }`}
+        />
+      ) : (
+        <CoverPlaceholder
+          testid="track-cover-placeholder"
+          round={converting}
+          size={coverSize}
+          hideNote={density === 'compact' && !converting && position !== undefined && !showWaves}
+        />
+      )}
+      {!converting && position !== undefined && (
+        <span
+          data-testid="track-number"
+          className="pointer-events-none absolute bottom-0.5 left-0.5 min-w-3.5 rounded bg-scrim/80 px-0.5 text-center text-label font-semibold leading-3.5 tabular-nums text-on-scrim"
+        >
+          {position}
+        </span>
+      )}
+      {!converting && <StatusBadge track={t} stale={stale} />}
+      <Tooltip label={statusLabel} align="start" scope="dot" />
+      {/* The badge is an unlabelled shape and the tooltip only shows on hover, so the
+                state is spoken from here. Idle draws no badge and stays silent unless it was
+                skipped, when the reason is spoken instead. */}
+      {(stale || t.status !== 'idle' || t.skipReason !== undefined) && (
+        <span className="sr-only">{statusLabel}</span>
+      )}
+    </span>
+  )
+  const titleText = (
+    <span ref={titleFit.ref} data-testid="track-title" dir="auto" className={ROW_TITLE}>
+      <Tooltip label={rowTooltip(t, tr)} showIf={() => rowTextCut(textRef.current)} />
+      {titleFit.text === shown.title ? (
+        shown.title
+      ) : (
+        <>
+          <span data-testid="track-title-fit" data-full-text={shown.title} aria-hidden="true">
+            {titleFit.text}
+          </span>
+          <span className="sr-only">{shown.title}</span>
+        </>
+      )}
+    </span>
+  )
+  const artistText = (
+    <span
+      data-testid="track-artist"
+      dir="auto"
+      className="relative block w-fit max-w-full truncate"
+    >
+      <Tooltip label={rowTooltip(t, tr)} showIf={() => rowTextCut(textRef.current)} />
+      {shown.artist || tr('trackList.noArtist')}
+    </span>
+  )
+  const formatSlot = (
+    <span
+      data-testid="track-format-slot"
+      className="flex w-[50px] shrink-0 text-center [&>*]:w-full [&>*]:justify-center"
+    >
+      {quality !== 'unanalyzed' ? (
+        <QualityPill verdict={quality} format={format} label={tr(qualityLabel[quality])} />
+      ) : t.analyzing ? (
+        <span
+          data-testid="track-quality-loading"
+          className="group/dot relative flex h-4 items-center rounded px-[5px] text-fg-faint ring-1 ring-current ring-inset"
+        >
+          {format ? (
+            <span className="text-label font-semibold leading-4">{format}</span>
+          ) : (
+            <span className="h-2 w-2 rounded-full ring-[1.5px] ring-current ring-inset" />
+          )}
+          <Tooltip label={tr('editor.analyzing')} align="end" scope="dot" />
+        </span>
+      ) : (
+        format && (
+          <span data-testid="track-format" className="text-label font-medium leading-4 text-fg-dim">
+            {format}
+          </span>
+        )
+      )}
+    </span>
+  )
+  const lineMarks = (
+    <>
+      {!showWaves && cuesUnsaved && (
+        <span
+          data-testid="track-cues-unsaved"
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-warn)]"
+        >
+          <span className="sr-only">{tr('trackList.cuesUnsaved')}</span>
+        </span>
+      )}
+      {!showWaves &&
+        (autoMark?.kind === 'proposed' ? (
+          <span
+            data-testid="track-auto-mark"
+            className="shrink-0 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)]"
+          >
+            {tr('trackList.autoMark.proposed', { count: autoMark.proposals.length })}
+          </span>
+        ) : (
+          autoMark && (
+            <span data-testid="track-auto-mark-status" className="sr-only">
+              {tr(`trackList.autoMark.${autoMark.kind}`)}
+            </span>
+          )
+        ))}
+    </>
+  )
+  const noteMark = note && (
+    <span data-testid="track-note" className="ml-auto shrink-0 tabular-nums text-xs text-warn">
+      <Tooltip label={note.title} />
+      {note.text}
+    </span>
+  )
+  const pairSlot = (vsA || matchReason) && (
+    <span data-testid="row-pair-slot" className="flex w-3 shrink-0 items-center">
+      {matchReason ? (
+        <MatchReasonMark reason={matchReason} />
+      ) : (
+        pairedWithA && (
+          <span
+            data-testid="row-pair"
+            role="img"
+            aria-label={tr('player.pairedWithA')}
+            className="group/dot relative flex items-center text-fg-faint"
+          >
+            <MatchingIcon size={12} />
+            <Tooltip label={tr('player.pairedWithA')} align="end" scope="dot" />
+          </span>
+        )
+      )}
+    </span>
+  )
+  const fitSlot = vsA && (
+    <span className="flex w-1.5 shrink-0 items-center">
+      {keyFit && (
+        <span
+          data-testid="row-key-fit"
+          data-fit={keyFit}
+          role="img"
+          aria-label={fitLabel}
+          className={`group/dot relative h-1.5 w-1.5 rounded-full ${
+            keyFit === 'fits' ? 'bg-[var(--color-good-label)]' : 'bg-[var(--color-warn-label)]'
+          }`}
+        >
+          <Tooltip label={fitLabel} align="end" scope="dot" />
+        </span>
+      )}
+    </span>
+  )
+  const keyPill = key && (
+    <span
+      data-testid="track-key"
+      data-fits={fits || undefined}
+      className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
+        fits
+          ? 'text-[var(--color-accent)] ring-[var(--color-accent)]/60'
+          : 'text-fg-dim ring-[var(--color-line-strong)]'
+      }`}
+    >
+      {camelotOf(t.meta.key) === null && <Tooltip label={key} align="end" scope="dot" />}
+      {key}
+    </span>
+  )
+  const onB = onDeck === 'b' && (
+    <span
+      data-testid="row-on-b"
+      className="shrink-0 text-xs font-semibold text-[var(--color-warn-label)]"
+    >
+      {tr('player.onB')}
+    </span>
+  )
+  const marks = (
+    <>
+      <span
+        ref={marksRef}
+        data-testid="track-marks"
+        className="relative flex h-4 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden"
+      >
+        {/* A failed tag read leaves the row showing only its file-name parse; the mark
+                      tells that apart from a file that genuinely carries no tags. */}
+        {readFailedLabel && (
+          <span
+            data-testid={t.analyzeFailed ? 'track-audio-failed' : 'track-meta-failed'}
+            data-mark-label={readFailedLabel}
+            className="group/dot relative flex shrink-0 items-center text-warn"
+          >
+            <TriangleAlert className="h-3 w-3" aria-hidden="true" />
+            <Tooltip label={readFailedLabel} align="end" scope="dot" />
+            <span className="sr-only">{readFailedLabel}</span>
+          </span>
+        )}
+        {/* The re-read after converting found something wrong: the same amber as the
+                      batch line's "no cuadran", so the rows it counts are found by eye. */}
+        {t.verification?.status === 'mismatch' && (
+          <span
+            data-mark-label={tr('trackList.verifyMismatch')}
+            className="group/dot relative flex shrink-0 items-center"
+          >
+            <span
+              data-testid="verify-dot"
+              role="img"
+              aria-label={tr('trackList.verifyMismatch')}
+              className="h-1.5 w-1.5 rounded-full bg-warn"
+            />
+            <Tooltip label={tr('trackList.verifyMismatch')} align="end" scope="dot" />
+          </span>
+        )}
+        {unsaved && (
+          <span
+            data-testid="track-unsaved"
+            data-mark-label={tr('trackList.unsaved')}
+            className="group/dot relative flex shrink-0 items-center"
+          >
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]" />
+            <Tooltip label={tr('trackList.unsaved')} align="end" scope="dot" />
+            <span className="sr-only">{tr('trackList.unsaved')}</span>
+          </span>
+        )}
+        {played && (
+          <span
+            data-testid="track-played"
+            data-mark-label={tr('trackList.played')}
+            className="group/dot relative flex shrink-0 items-center text-fg-faint"
+          >
+            <Headphones className="h-3 w-3" aria-hidden="true" />
+            <Tooltip label={tr('trackList.played')} align="end" scope="dot" />
+            <span className="sr-only">{tr('trackList.played')}</span>
+          </span>
+        )}
+        {backupAt !== undefined && (
+          <span
+            data-testid="track-backup"
+            data-mark-label={backupLabel}
+            data-backup-mark
+            className="group/dot relative flex shrink-0 items-center text-fg-faint"
+          >
+            <Undo2 className="h-3 w-3" aria-hidden="true" />
+            <Tooltip label={backupLabel} align="end" scope="dot" />
+            <span className="sr-only">{backupLabel}</span>
+          </span>
+        )}
+        {t.autoMatched ? (
+          <span
+            data-testid="track-automatched"
+            data-mark-label={autoMatchLabel}
+            data-confidence="high"
+            className="group/dot relative flex shrink-0 items-center text-fg-dim"
+          >
+            <Spark />
+            <Tooltip label={autoMatchLabel} align="end" scope="dot" />
+            <span className="sr-only">{autoMatchLabel}</span>
+          </span>
+        ) : (
+          reviewPending && !columns && <span className="w-3 shrink-0" />
+        )}
+        {cleaned && (
+          <span
+            data-testid="track-cleaned"
+            data-mark-label={tr('trackList.cleaned')}
+            className="group/dot relative flex shrink-0 items-center text-good"
+          >
+            <CleanSpark />
+            <Tooltip label={tr('trackList.cleaned')} align="end" scope="dot" />
+            <span className="sr-only">{tr('trackList.cleaned')}</span>
+          </span>
+        )}
+        {duplicate && (
+          <span
+            data-testid="track-duplicate"
+            data-mark-label={duplicateLabel}
+            data-rank={duplicate.rank}
+            className={`group/dot relative flex shrink-0 items-center ${duplicate.rank === 'best' ? 'text-good' : 'text-fg-faint'}`}
+          >
+            {duplicate.rank === 'best' ? (
+              <CopyCheck className="h-3 w-3" aria-hidden="true" />
+            ) : duplicate.rank === 'worse' ? (
+              <Copy className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <CopyMinus className="h-3 w-3" aria-hidden="true" />
+            )}
+            <Tooltip label={duplicateLabel} align="end" scope="dot" />
+            <span className="sr-only">{duplicateLabel}</span>
+          </span>
+        )}
+        {/* A fixed slot, right-aligned under the duration, so the two read as one
+                      trailing column and the review sparkle's place never moves. The pill fills the
+                      slot, so a narrow WAV leaves no gap before the key and every key sits in one column. */}
+        {matched && (
+          <span
+            data-testid="track-matching"
+            data-mark-label={tr('trackList.matchingPartner')}
+            className="flex shrink-0 items-center"
+          >
+            <MatchingIcon size={12} className="text-[var(--color-accent)]" />
+            <span className="sr-only">{tr('trackList.matchingPartner')}</span>
+          </span>
+        )}
+        {t.keptInPlace && (
+          <span
+            data-testid="track-kept-in-place"
+            data-mark-label={tr(`trackList.keptInPlace.${t.keptInPlace}`)}
+            data-state={t.keptInPlace}
+            role="img"
+            aria-label={tr(`trackList.keptInPlace.${t.keptInPlace}`)}
+            className="group/dot relative flex shrink-0 items-center text-fg-dim"
+          >
+            <Library className="h-3 w-3" aria-hidden="true" />
+            <Tooltip label={tr(`trackList.keptInPlace.${t.keptInPlace}`)} align="end" scope="dot" />
+          </span>
+        )}
+        {replaced && (
+          <span
+            data-testid="track-replaced"
+            data-mark-label={tr(
+              'moved' in replaced
+                ? 'trackList.cuesMoved'
+                : 'lined' in replaced
+                  ? 'trackList.cuesLined'
+                  : 'trackList.cuesNotMoved',
+            )}
+            data-state={
+              'moved' in replaced
+                ? 'moved'
+                : 'lined' in replaced
+                  ? 'lined'
+                  : 'offBy' in replaced
+                    ? 'offBy'
+                    : 'unmoved'
+            }
+            role="img"
+            aria-label={tr(
+              'moved' in replaced
+                ? 'trackList.cuesMoved'
+                : 'lined' in replaced
+                  ? 'trackList.cuesLined'
+                  : 'trackList.cuesNotMoved',
+            )}
+            className="flex shrink-0 items-center"
+          >
+            {'moved' in replaced || 'lined' in replaced ? (
+              <CircleCheck className="h-3 w-3 text-good" aria-hidden="true" />
+            ) : (
+              <CircleAlert className="h-3 w-3 text-warn" aria-hidden="true" />
+            )}
+          </span>
+        )}
+      </span>
+      {foldedMarks.length > 0 && (
+        <span
+          data-testid="track-marks-more"
+          aria-hidden="true"
+          className="group/dot relative shrink-0 text-label font-semibold leading-4 text-fg-faint"
+        >
+          {`+${foldedMarks.length}`}
+          <Tooltip label={foldedMarks.join(' · ')} align="end" scope="dot" />
+        </span>
+      )}
+    </>
+  )
+  const shiftMark = tempoShift !== null && (
+    <span data-testid="row-bpm-shift" className="text-label text-fg-faint">
+      {tr('editor.matchingMixPitch', {
+        pitch: `${tempoShift >= 0.05 ? '+' : tempoShift <= -0.05 ? '−' : ''}${
+          // Past 99 % the tempo is another question (half or double), and
+          // the figure would spill out of the slot.
+          Math.abs(tempoShift) >= MAX_SHOWN_SHIFT
+            ? '99+'
+            : formatFixed(Math.abs(tempoShift), 1, i18n.language)
+        }`,
+      })}
+    </span>
+  )
+  const stageSpoken = converting && (
+    <span data-testid="track-stage" className="sr-only">
+      {tr(`trackList.stage.${stage}`, {
+        format: (t.format ?? outputFormat).toUpperCase(),
+      })}{' '}
+      {tr('trackList.progress', { percent: Math.round(STAGE_PROGRESS[stage] * 100) })}
+    </span>
+  )
+  const bpm = bpmOf(t)
+  const duration = shown.duration !== undefined && (
+    <span data-testid="track-duration">{formatTime(shown.duration)}</span>
+  )
+  const reviewSpark = (
+    <button
+      type="button"
+      data-testid="track-match-review"
+      data-confidence="review"
+      aria-label={tr('commands.acceptReview')}
+      tabIndex={-1}
+      onClick={() => onAcceptReview(t.id)}
+      className={`group/dot press flex h-6 w-6 items-center justify-center text-warn ${
+        columns
+          ? 'pointer-events-auto col-start-2 -mr-1.5 justify-self-end'
+          : `absolute right-[58px] top-[23px] ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'}`
+      }`}
+    >
+      <Spark />
+      <Tooltip
+        label={matchTooltip(tr('commands.acceptReview'), t.matchConfidence)}
+        align="end"
+        scope="dot"
+      />
+    </button>
+  )
   // Every selected row gets the soft fill; only the primary (the one in the editor)
   // wears the accent bar, so a multi-selection still shows which track is being edited.
   return (
@@ -790,7 +1231,7 @@ const TrackRow = memo(function TrackRow({
         style={
           deferPaint
             ? {
-                containIntrinsicSize: `auto ${estimatedRowPx(showWaves, density === 'compact') - ROW_GAP_PX}px`,
+                containIntrinsicSize: `auto ${estimatedRowPx(showWaves, density === 'compact', columns) - ROW_GAP_PX}px`,
               }
             : undefined
         }
@@ -930,7 +1371,7 @@ const TrackRow = memo(function TrackRow({
           // settle to Remove or back to 0: while a swipe's wheel events arrive the row follows
           // the fingers with no easing (inline transition: none).
           data-waves={showWaves ? 'true' : 'false'}
-          className={`${listRowClass(primary, selected, !showWaves)}${(outsideFilter || t.metaFileMissing) && !selected ? ' opacity-50' : ''}`}
+          className={`${listRowClass(primary, selected, !showWaves, columns)}${(outsideFilter || t.metaFileMissing) && !selected ? ' opacity-50' : ''}`}
         >
           {/* Severity stripe at the left edge: ambient, scannable — a page of rows shows which
               ones want attention before you read a single glyph. Hidden on the primary row,
@@ -943,557 +1384,204 @@ const TrackRow = memo(function TrackRow({
               className={`absolute top-1/2 left-0 h-6 w-[3px] -translate-y-1/2 rounded-r-full ${stripeClass[qualityTone[quality] as Exclude<RowTone, 'good'>]}`}
             />
           )}
-          {/* The cover doubles as the scan target — DJs recognise a track by its art faster
-              than by its name — so the leading slot shows the artwork with the processing
-              status demoted to a small ringed dot on its corner. While a conversion runs the
-              cover rounds into a disc and a ring closes round it phase by phase, the way the
-              App Store draws a download, instead of a bar under the stage text. */}
-          <span data-testid="track-status" className="group/dot relative shrink-0">
-            {converting && (
-              <span
-                data-testid="track-progress-ring"
-                aria-hidden="true"
-                className="progress-ring"
-                style={{ '--progress': STAGE_PROGRESS[stage] } as React.CSSProperties}
-              />
-            )}
-            {shown.cover ? (
-              <img
-                data-testid="track-cover"
-                src={shown.cover}
-                alt=""
-                // Covers are base64 JPEGs; without these two the browser decodes each one
-                // synchronously on the main thread the moment its row is first painted —
-                // which, combined with content-visibility below, lands mid-scroll and janks.
-                loading="lazy"
-                decoding="async"
-                data-waves={showWaves ? 'true' : 'false'}
-                className={`${COVER_SIZE[showWaves ? 'large' : 'medium']} object-cover outline outline-1 -outline-offset-1 outline-on-scrim/10 transition-[border-radius] duration-120 ${
-                  converting ? 'rounded-full' : 'rounded-md'
-                }`}
-              />
-            ) : (
-              <CoverPlaceholder
-                testid="track-cover-placeholder"
-                round={converting}
-                size={showWaves ? 'large' : 'medium'}
-                hideNote={
-                  density === 'compact' && !converting && position !== undefined && !showWaves
-                }
-              />
-            )}
-            {!converting && position !== undefined && (
-              <span
-                data-testid="track-number"
-                className="pointer-events-none absolute bottom-0.5 left-0.5 min-w-3.5 rounded bg-scrim/80 px-0.5 text-center text-label font-semibold leading-3.5 tabular-nums text-on-scrim"
-              >
-                {position}
+          {statusSlot}
+          {columns ? (
+            // One data-fit box with no box of its own, so the cells stay items of the row's
+            // grid while the primary row's colours and the cut-name tooltip still find the text.
+            <span ref={textRef} data-fit className="contents">
+              <span data-testid="row-col-title" className="flex min-w-0 items-center gap-2">
+                {/* Sized by the cell, not by the title: the middle cut measures this box, and one
+                    that hugged its cut shrank and cut again for good. */}
+                <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
+                {lineMarks}
+                {/* The marks end the title's cell, and the review spark's room ends them, so
+                    the spark laid over the row lands on the cell's end (see below). */}
+                <span className="flex shrink-0 items-center gap-2">
+                  {noteMark}
+                  {marks}
+                  {reviewPending && <span className="w-3 shrink-0" />}
+                </span>
               </span>
-            )}
-            {!converting && <StatusBadge track={t} stale={stale} />}
-            <Tooltip label={statusLabel} align="start" scope="dot" />
-            {/* The badge is an unlabelled shape and the tooltip only shows on hover, so the
-                state is spoken from here. Idle draws no badge and stays silent unless it was
-                skipped, when the reason is spoken instead. */}
-            {(stale || t.status !== 'idle' || t.skipReason !== undefined) && (
-              <span className="sr-only">{statusLabel}</span>
-            )}
-          </span>
-          {/* The row tooltip (frozen listLabel — not the editable meta.title — so it matches
+              <span data-testid="row-col-artist" className={ROW_DETAIL}>
+                {artistText}
+              </span>
+              <span data-testid="row-col-genre" dir="auto" className={ROW_DETAIL}>
+                {t.meta.genre}
+              </span>
+              <span data-testid="row-col-time" className={ROW_TRAILING}>
+                {duration}
+              </span>
+              <span data-testid="row-col-bpm" className={ROW_TRAILING}>
+                {bpm !== null && Math.round(bpm)}
+              </span>
+              <span data-testid="row-col-key" className="flex min-w-0 items-center gap-1">
+                {fitSlot}
+                {keyPill}
+              </span>
+              <span data-testid="row-col-vs-a" className="flex items-center justify-end gap-1">
+                {pairSlot}
+                {shiftMark}
+              </span>
+              <span data-testid="row-col-format" className="flex">
+                {formatSlot}
+              </span>
+              <span data-testid="row-col-deck" className="min-w-0 truncate text-right">
+                {onB}
+              </span>
+              {stageSpoken}
+            </span>
+          ) : (
+            <>
+              {/* The row tooltip (frozen listLabel — not the editable meta.title — so it matches
               what the row shows) only appears when the title or artist is cut, as in Finder,
               where the name is repeated just when it cannot be read whole. It is scoped to the
               text itself, not this flex-1 layout slot: anchored to the slot, it fired across
               the whole empty tail to the right of a short title. The title and the artist each
               carry their own copy, each width-fit to its words, so hovering the gap beside the
               text, or the wave under it, raises nothing. */}
-          <span
-            ref={textRef}
-            data-fit
-            className={`relative ml-0.5 flex min-w-0 flex-1 flex-col justify-between ${rowTextHeight(showWaves)}`}
-          >
-            <span className="flex flex-col gap-px">
-              {/* The duration rides the title line, the way Mail puts the time beside the
+              <span
+                ref={textRef}
+                data-fit
+                className={`relative ml-0.5 flex min-w-0 flex-1 flex-col justify-between ${rowTextHeight(showWaves)}`}
+              >
+                <span className="flex flex-col gap-px">
+                  {/* The duration rides the title line, the way Mail puts the time beside the
                 sender: on the artist line it was one of six fixed columns that left the
                 artist a few letters. */}
-              <span data-testid="track-title-line" className="flex h-[18px] items-center gap-2">
-                <span className="relative block min-w-0 flex-1 truncate">
-                  <span
-                    ref={titleFit.ref}
-                    data-testid="track-title"
-                    dir="auto"
-                    className={ROW_TITLE}
-                  >
-                    <Tooltip label={rowTooltip(t, tr)} showIf={() => rowTextCut(textRef.current)} />
-                    {titleFit.text === shown.title ? (
-                      shown.title
-                    ) : (
-                      <>
-                        <span
-                          data-testid="track-title-fit"
-                          data-full-text={shown.title}
-                          aria-hidden="true"
-                        >
-                          {titleFit.text}
-                        </span>
-                        <span className="sr-only">{shown.title}</span>
-                      </>
+                  <span data-testid="track-title-line" className="flex h-[18px] items-center gap-2">
+                    <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
+                    {vsA && (
+                      <span
+                        data-testid="row-bpm-slot"
+                        className={`flex w-[4.75rem] items-baseline justify-end gap-1 ${ROW_TRAILING}`}
+                      >
+                        {tempoShift !== null && (
+                          <>
+                            <span>{Math.round(bpmOf(t) ?? 0)}</span>
+                            {shiftMark}
+                          </>
+                        )}
+                      </span>
                     )}
+                    <span
+                      data-testid="track-duration-slot"
+                      className={`min-w-[34px] ${ROW_TRAILING}`}
+                    >
+                      {duration}
+                    </span>
+                  </span>
+                  <span data-testid="track-detail-line" className="flex h-4 items-center gap-2">
+                    <span className={ROW_DETAIL.replace('min-w-0', 'min-w-12')}>{artistText}</span>
+                    {lineMarks}
+                    {noteMark}
+                    {marks}
+                    {pairSlot}
+                    {fitSlot}
+                    {keyPill}
+                    {formatSlot}
                   </span>
                 </span>
-                {vsA && (
+                {showWaves ? (
                   <span
-                    data-testid="row-bpm-slot"
-                    className={`flex w-[4.75rem] items-baseline justify-end gap-1 ${ROW_TRAILING}`}
+                    data-testid="track-wave-line"
+                    className={`relative block ${ROW_WAVE_HEIGHT}`}
                   >
-                    {tempoShift !== null && (
-                      <>
-                        <span>{Math.round(bpmOf(t) ?? 0)}</span>
-                        <span data-testid="row-bpm-shift" className="text-label text-fg-faint">
-                          {tr('editor.matchingMixPitch', {
-                            pitch: `${tempoShift >= 0.05 ? '+' : tempoShift <= -0.05 ? '−' : ''}${
-                              // Past 99 % the tempo is another question (half or double), and
-                              // the figure would spill out of the slot.
-                              Math.abs(tempoShift) >= MAX_SHOWN_SHIFT
-                                ? '99+'
-                                : formatFixed(Math.abs(tempoShift), 1, i18n.language)
-                            }`,
+                    {shown.waiting ? (
+                      <span
+                        data-testid="track-loading"
+                        className="skeleton-sweep-row mt-2 block h-2.5 w-28 rounded bg-[var(--color-panel-2)]"
+                      />
+                    ) : converting ? (
+                      <span
+                        data-testid="track-stage"
+                        className="group/dot relative block h-full"
+                        {...waveHandoff}
+                      >
+                        <RowWave
+                          request={{
+                            path: t.inputPath,
+                            analysisPath: t.sourcePreview?.analysisPath,
+                          }}
+                          cues={t.sourcePreview?.cues ?? []}
+                          durationSec={shown.duration}
+                          pending={cuesPending}
+                          active={seen}
+                          unanalyzed={unanalyzed}
+                          progress={STAGE_PROGRESS[stage]}
+                        />
+                        <Tooltip label={stageLabel} align="start" scope="dot" />
+                        {/* Text, not role="progressbar": an option's children are presentational,
+                      so a nested role would be flattened away and the amount never spoken. */}
+                        <span data-testid="track-stage-spoken" className="sr-only">
+                          {stageLabel}{' '}
+                          {tr('trackList.progress', {
+                            percent: Math.round(STAGE_PROGRESS[stage] * 100),
                           })}
                         </span>
-                      </>
-                    )}
-                  </span>
-                )}
-                <span data-testid="track-duration-slot" className={`min-w-[34px] ${ROW_TRAILING}`}>
-                  {shown.duration !== undefined && (
-                    <span data-testid="track-duration">{formatTime(shown.duration)}</span>
-                  )}
-                </span>
-              </span>
-              <span data-testid="track-detail-line" className="flex h-4 items-center gap-2">
-                <span className={ROW_DETAIL.replace('min-w-0', 'min-w-12')}>
-                  <span
-                    data-testid="track-artist"
-                    dir="auto"
-                    className="relative block w-fit max-w-full truncate"
-                  >
-                    <Tooltip label={rowTooltip(t, tr)} showIf={() => rowTextCut(textRef.current)} />
-                    {shown.artist || tr('trackList.noArtist')}
-                  </span>
-                </span>
-                {!showWaves && cuesUnsaved && (
-                  <span
-                    data-testid="track-cues-unsaved"
-                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-warn)]"
-                  >
-                    <span className="sr-only">{tr('trackList.cuesUnsaved')}</span>
-                  </span>
-                )}
-                {!showWaves &&
-                  (autoMark?.kind === 'proposed' ? (
-                    <span
-                      data-testid="track-auto-mark"
-                      className="shrink-0 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)]"
-                    >
-                      {tr('trackList.autoMark.proposed', { count: autoMark.proposals.length })}
-                    </span>
-                  ) : (
-                    autoMark && (
-                      <span data-testid="track-auto-mark-status" className="sr-only">
-                        {tr(`trackList.autoMark.${autoMark.kind}`)}
                       </span>
-                    )
-                  ))}
-                {note && (
-                  <span
-                    data-testid="track-note"
-                    className="ml-auto shrink-0 tabular-nums text-xs text-warn"
-                  >
-                    <Tooltip label={note.title} />
-                    {note.text}
-                  </span>
-                )}
-                <span
-                  ref={marksRef}
-                  data-testid="track-marks"
-                  className="relative flex h-4 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden"
-                >
-                  {/* A failed tag read leaves the row showing only its file-name parse; the mark
-                      tells that apart from a file that genuinely carries no tags. */}
-                  {readFailedLabel && (
-                    <span
-                      data-testid={t.analyzeFailed ? 'track-audio-failed' : 'track-meta-failed'}
-                      data-mark-label={readFailedLabel}
-                      className="group/dot relative flex shrink-0 items-center text-warn"
-                    >
-                      <TriangleAlert className="h-3 w-3" aria-hidden="true" />
-                      <Tooltip label={readFailedLabel} align="end" scope="dot" />
-                      <span className="sr-only">{readFailedLabel}</span>
-                    </span>
-                  )}
-                  {/* The re-read after converting found something wrong: the same amber as the
-                      batch line's "no cuadran", so the rows it counts are found by eye. */}
-                  {t.verification?.status === 'mismatch' && (
-                    <span
-                      data-mark-label={tr('trackList.verifyMismatch')}
-                      className="group/dot relative flex shrink-0 items-center"
-                    >
-                      <span
-                        data-testid="verify-dot"
-                        role="img"
-                        aria-label={tr('trackList.verifyMismatch')}
-                        className="h-1.5 w-1.5 rounded-full bg-warn"
-                      />
-                      <Tooltip label={tr('trackList.verifyMismatch')} align="end" scope="dot" />
-                    </span>
-                  )}
-                  {unsaved && (
-                    <span
-                      data-testid="track-unsaved"
-                      data-mark-label={tr('trackList.unsaved')}
-                      className="group/dot relative flex shrink-0 items-center"
-                    >
-                      <span
-                        aria-hidden
-                        className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]"
-                      />
-                      <Tooltip label={tr('trackList.unsaved')} align="end" scope="dot" />
-                      <span className="sr-only">{tr('trackList.unsaved')}</span>
-                    </span>
-                  )}
-                  {played && (
-                    <span
-                      data-testid="track-played"
-                      data-mark-label={tr('trackList.played')}
-                      className="group/dot relative flex shrink-0 items-center text-fg-faint"
-                    >
-                      <Headphones className="h-3 w-3" aria-hidden="true" />
-                      <Tooltip label={tr('trackList.played')} align="end" scope="dot" />
-                      <span className="sr-only">{tr('trackList.played')}</span>
-                    </span>
-                  )}
-                  {backupAt !== undefined && (
-                    <span
-                      data-testid="track-backup"
-                      data-mark-label={backupLabel}
-                      data-backup-mark
-                      className="group/dot relative flex shrink-0 items-center text-fg-faint"
-                    >
-                      <Undo2 className="h-3 w-3" aria-hidden="true" />
-                      <Tooltip label={backupLabel} align="end" scope="dot" />
-                      <span className="sr-only">{backupLabel}</span>
-                    </span>
-                  )}
-                  {t.autoMatched ? (
-                    <span
-                      data-testid="track-automatched"
-                      data-mark-label={autoMatchLabel}
-                      data-confidence="high"
-                      className="group/dot relative flex shrink-0 items-center text-fg-dim"
-                    >
-                      <Spark />
-                      <Tooltip label={autoMatchLabel} align="end" scope="dot" />
-                      <span className="sr-only">{autoMatchLabel}</span>
-                    </span>
-                  ) : (
-                    reviewPending && <span className="w-3 shrink-0" />
-                  )}
-                  {cleaned && (
-                    <span
-                      data-testid="track-cleaned"
-                      data-mark-label={tr('trackList.cleaned')}
-                      className="group/dot relative flex shrink-0 items-center text-good"
-                    >
-                      <CleanSpark />
-                      <Tooltip label={tr('trackList.cleaned')} align="end" scope="dot" />
-                      <span className="sr-only">{tr('trackList.cleaned')}</span>
-                    </span>
-                  )}
-                  {duplicate && (
-                    <span
-                      data-testid="track-duplicate"
-                      data-mark-label={duplicateLabel}
-                      data-rank={duplicate.rank}
-                      className={`group/dot relative flex shrink-0 items-center ${duplicate.rank === 'best' ? 'text-good' : 'text-fg-faint'}`}
-                    >
-                      {duplicate.rank === 'best' ? (
-                        <CopyCheck className="h-3 w-3" aria-hidden="true" />
-                      ) : duplicate.rank === 'worse' ? (
-                        <Copy className="h-3 w-3" aria-hidden="true" />
-                      ) : (
-                        <CopyMinus className="h-3 w-3" aria-hidden="true" />
-                      )}
-                      <Tooltip label={duplicateLabel} align="end" scope="dot" />
-                      <span className="sr-only">{duplicateLabel}</span>
-                    </span>
-                  )}
-                  {/* A fixed slot, right-aligned under the duration, so the two read as one
-                      trailing column and the review sparkle's place never moves. The pill fills the
-                      slot, so a narrow WAV leaves no gap before the key and every key sits in one column. */}
-                  {matched && (
-                    <span
-                      data-testid="track-matching"
-                      data-mark-label={tr('trackList.matchingPartner')}
-                      className="flex shrink-0 items-center"
-                    >
-                      <MatchingIcon size={12} className="text-[var(--color-accent)]" />
-                      <span className="sr-only">{tr('trackList.matchingPartner')}</span>
-                    </span>
-                  )}
-                  {t.keptInPlace && (
-                    <span
-                      data-testid="track-kept-in-place"
-                      data-mark-label={tr(`trackList.keptInPlace.${t.keptInPlace}`)}
-                      data-state={t.keptInPlace}
-                      role="img"
-                      aria-label={tr(`trackList.keptInPlace.${t.keptInPlace}`)}
-                      className="group/dot relative flex shrink-0 items-center text-fg-dim"
-                    >
-                      <Library className="h-3 w-3" aria-hidden="true" />
-                      <Tooltip
-                        label={tr(`trackList.keptInPlace.${t.keptInPlace}`)}
-                        align="end"
-                        scope="dot"
-                      />
-                    </span>
-                  )}
-                  {replaced && (
-                    <span
-                      data-testid="track-replaced"
-                      data-mark-label={tr(
-                        'moved' in replaced
-                          ? 'trackList.cuesMoved'
-                          : 'lined' in replaced
-                            ? 'trackList.cuesLined'
-                            : 'trackList.cuesNotMoved',
-                      )}
-                      data-state={
-                        'moved' in replaced
-                          ? 'moved'
-                          : 'lined' in replaced
-                            ? 'lined'
-                            : 'offBy' in replaced
-                              ? 'offBy'
-                              : 'unmoved'
-                      }
-                      role="img"
-                      aria-label={tr(
-                        'moved' in replaced
-                          ? 'trackList.cuesMoved'
-                          : 'lined' in replaced
-                            ? 'trackList.cuesLined'
-                            : 'trackList.cuesNotMoved',
-                      )}
-                      className="flex shrink-0 items-center"
-                    >
-                      {'moved' in replaced || 'lined' in replaced ? (
-                        <CircleCheck className="h-3 w-3 text-good" aria-hidden="true" />
-                      ) : (
-                        <CircleAlert className="h-3 w-3 text-warn" aria-hidden="true" />
-                      )}
-                    </span>
-                  )}
-                </span>
-                {foldedMarks.length > 0 && (
-                  <span
-                    data-testid="track-marks-more"
-                    aria-hidden="true"
-                    className="group/dot relative shrink-0 text-label font-semibold leading-4 text-fg-faint"
-                  >
-                    {`+${foldedMarks.length}`}
-                    <Tooltip label={foldedMarks.join(' · ')} align="end" scope="dot" />
-                  </span>
-                )}
-                {(vsA || matchReason) && (
-                  <span data-testid="row-pair-slot" className="flex w-3 shrink-0 items-center">
-                    {matchReason ? (
-                      <MatchReasonMark reason={matchReason} />
                     ) : (
-                      pairedWithA && (
-                        <span
-                          data-testid="row-pair"
-                          role="img"
-                          aria-label={tr('player.pairedWithA')}
-                          className="group/dot relative flex items-center text-fg-faint"
-                        >
-                          <MatchingIcon size={12} />
-                          <Tooltip label={tr('player.pairedWithA')} align="end" scope="dot" />
+                      <span
+                        data-testid="track-wave-content"
+                        className="flex h-full items-center gap-1.5"
+                        {...waveHandoff}
+                      >
+                        <span className="relative block h-full min-w-0 flex-1">
+                          <RowWave
+                            request={{
+                              path: t.inputPath,
+                              analysisPath: t.sourcePreview?.analysisPath,
+                            }}
+                            cues={t.sourcePreview?.cues ?? []}
+                            durationSec={shown.duration}
+                            pending={cuesPending}
+                            active={seen}
+                            unanalyzed={unanalyzed}
+                            proposals={
+                              autoMark?.kind === 'proposed'
+                                ? autoMark.proposals.map((p) => p.ms)
+                                : undefined
+                            }
+                          />
+                          {cuesUnsaved && (
+                            <span
+                              data-testid="track-cues-unsaved"
+                              className={`absolute top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--color-warn)] ${
+                                // Clear of the dashed ring RowWave puts at the end of an unanalysed
+                                // track's cues, so the dot does not read as part of it.
+                                unanalyzed && (t.sourcePreview?.cues.length ?? 0) > 0
+                                  ? 'right-5'
+                                  : 'right-0'
+                              }`}
+                            >
+                              <span className="sr-only">{tr('trackList.cuesUnsaved')}</span>
+                            </span>
+                          )}
                         </span>
-                      )
-                    )}
-                  </span>
-                )}
-                {vsA && (
-                  <span className="flex w-1.5 shrink-0 items-center">
-                    {keyFit && (
-                      <span
-                        data-testid="row-key-fit"
-                        data-fit={keyFit}
-                        role="img"
-                        aria-label={fitLabel}
-                        className={`group/dot relative h-1.5 w-1.5 rounded-full ${
-                          keyFit === 'fits'
-                            ? 'bg-[var(--color-good-label)]'
-                            : 'bg-[var(--color-warn-label)]'
-                        }`}
-                      >
-                        <Tooltip label={fitLabel} align="end" scope="dot" />
+                        {autoMark?.kind === 'proposed' ? (
+                          <span
+                            data-testid="track-auto-mark"
+                            className="shrink-0 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)]"
+                          >
+                            {tr('trackList.autoMark.proposed', {
+                              count: autoMark.proposals.length,
+                            })}
+                          </span>
+                        ) : (
+                          autoMark && (
+                            <span data-testid="track-auto-mark-status" className="sr-only">
+                              {tr(`trackList.autoMark.${autoMark.kind}`)}
+                            </span>
+                          )
+                        )}
                       </span>
                     )}
-                  </span>
-                )}
-                {key && (
-                  <span
-                    data-testid="track-key"
-                    data-fits={fits || undefined}
-                    className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
-                      fits
-                        ? 'text-[var(--color-accent)] ring-[var(--color-accent)]/60'
-                        : 'text-fg-dim ring-[var(--color-line-strong)]'
-                    }`}
-                  >
-                    {camelotOf(t.meta.key) === null && (
-                      <Tooltip label={key} align="end" scope="dot" />
-                    )}
-                    {key}
-                  </span>
-                )}
-                <span
-                  data-testid="track-format-slot"
-                  className="flex w-[50px] shrink-0 text-center [&>*]:w-full [&>*]:justify-center"
-                >
-                  {quality !== 'unanalyzed' ? (
-                    <QualityPill
-                      verdict={quality}
-                      format={format}
-                      label={tr(qualityLabel[quality])}
-                    />
-                  ) : t.analyzing ? (
-                    <span
-                      data-testid="track-quality-loading"
-                      className="group/dot relative flex h-4 items-center rounded px-[5px] text-fg-faint ring-1 ring-current ring-inset"
-                    >
-                      {format ? (
-                        <span className="text-label font-semibold leading-4">{format}</span>
-                      ) : (
-                        <span className="h-2 w-2 rounded-full ring-[1.5px] ring-current ring-inset" />
-                      )}
-                      <Tooltip label={tr('editor.analyzing')} align="end" scope="dot" />
-                    </span>
-                  ) : (
-                    format && (
-                      <span
-                        data-testid="track-format"
-                        className="text-label font-medium leading-4 text-fg-dim"
-                      >
-                        {format}
-                      </span>
-                    )
-                  )}
-                </span>
-              </span>
-            </span>
-            {showWaves ? (
-              <span data-testid="track-wave-line" className={`relative block ${ROW_WAVE_HEIGHT}`}>
-                {shown.waiting ? (
-                  <span
-                    data-testid="track-loading"
-                    className="skeleton-sweep-row mt-2 block h-2.5 w-28 rounded bg-[var(--color-panel-2)]"
-                  />
-                ) : converting ? (
-                  <span
-                    data-testid="track-stage"
-                    className="group/dot relative block h-full"
-                    {...waveHandoff}
-                  >
-                    <RowWave
-                      request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}
-                      cues={t.sourcePreview?.cues ?? []}
-                      durationSec={shown.duration}
-                      pending={cuesPending}
-                      active={seen}
-                      unanalyzed={unanalyzed}
-                      progress={STAGE_PROGRESS[stage]}
-                    />
-                    <Tooltip label={stageLabel} align="start" scope="dot" />
-                    {/* Text, not role="progressbar": an option's children are presentational,
-                      so a nested role would be flattened away and the amount never spoken. */}
-                    <span data-testid="track-stage-spoken" className="sr-only">
-                      {stageLabel}{' '}
-                      {tr('trackList.progress', {
-                        percent: Math.round(STAGE_PROGRESS[stage] * 100),
-                      })}
-                    </span>
                   </span>
                 ) : (
-                  <span
-                    data-testid="track-wave-content"
-                    className="flex h-full items-center gap-1.5"
-                    {...waveHandoff}
-                  >
-                    <span className="relative block h-full min-w-0 flex-1">
-                      <RowWave
-                        request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}
-                        cues={t.sourcePreview?.cues ?? []}
-                        durationSec={shown.duration}
-                        pending={cuesPending}
-                        active={seen}
-                        unanalyzed={unanalyzed}
-                        proposals={
-                          autoMark?.kind === 'proposed'
-                            ? autoMark.proposals.map((p) => p.ms)
-                            : undefined
-                        }
-                      />
-                      {cuesUnsaved && (
-                        <span
-                          data-testid="track-cues-unsaved"
-                          className={`absolute top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--color-warn)] ${
-                            // Clear of the dashed ring RowWave puts at the end of an unanalysed
-                            // track's cues, so the dot does not read as part of it.
-                            unanalyzed && (t.sourcePreview?.cues.length ?? 0) > 0
-                              ? 'right-5'
-                              : 'right-0'
-                          }`}
-                        >
-                          <span className="sr-only">{tr('trackList.cuesUnsaved')}</span>
-                        </span>
-                      )}
-                    </span>
-                    {autoMark?.kind === 'proposed' ? (
-                      <span
-                        data-testid="track-auto-mark"
-                        className="shrink-0 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)]"
-                      >
-                        {tr('trackList.autoMark.proposed', { count: autoMark.proposals.length })}
-                      </span>
-                    ) : (
-                      autoMark && (
-                        <span data-testid="track-auto-mark-status" className="sr-only">
-                          {tr(`trackList.autoMark.${autoMark.kind}`)}
-                        </span>
-                      )
-                    )}
-                  </span>
+                  stageSpoken
                 )}
               </span>
-            ) : (
-              converting && (
-                <span data-testid="track-stage" className="sr-only">
-                  {tr(`trackList.stage.${stage}`, {
-                    format: (t.format ?? outputFormat).toUpperCase(),
-                  })}{' '}
-                  {tr('trackList.progress', { percent: Math.round(STAGE_PROGRESS[stage] * 100) })}
-                </span>
-              )
-            )}
-          </span>
-          {onDeck === 'b' && (
-            <span
-              data-testid="row-on-b"
-              className="shrink-0 text-xs font-semibold text-[var(--color-warn-label)]"
-            >
-              {tr('player.onB')}
-            </span>
+              {onB}
+            </>
           )}
         </button>
         {/* A review-tier suggestion the user hasn't acted on yet: amber, distinct from the
@@ -1506,24 +1594,19 @@ const TrackRow = memo(function TrackRow({
             title line, its 1px gap and half the 16px artist line). The button is a 24px
             target (WCAG 2.5.8) centred there, at 58px and 23px, so the 12px glyph lands where
             the slot would have drawn it. Hidden while the file is read or converted. */}
-        {!t.loadingMeta && !converting && reviewPending && swipe === 0 && (
-          <button
-            type="button"
-            data-testid="track-match-review"
-            data-confidence="review"
-            aria-label={tr('commands.acceptReview')}
-            tabIndex={-1}
-            onClick={() => onAcceptReview(t.id)}
-            className={`group/dot press absolute right-[58px] top-[23px] flex h-6 w-6 ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'} items-center justify-center text-warn`}
-          >
-            <Spark />
-            <Tooltip
-              label={matchTooltip(tr('commands.acceptReview'), t.matchConfidence)}
-              align="end"
-              scope="dot"
-            />
-          </button>
-        )}
+        {!t.loadingMeta &&
+          !converting &&
+          reviewPending &&
+          swipe === 0 &&
+          (columns ? (
+            // Laid over the row in the row's own grid, on the end of the title's cell where
+            // the marks keep its room, however wide the window makes that cell.
+            <div className={`pointer-events-none absolute inset-0 ${COLUMN_ROW}`}>
+              {reviewSpark}
+            </div>
+          ) : (
+            reviewSpark
+          ))}
         {/* A ▶ overlay over the cover makes play discoverable — double-click and Space are
             the only other ways in, and neither shows itself. A sibling of the row button
             (not a child) so it stays a valid nested-button-free control, like Remove.
@@ -1542,9 +1625,12 @@ const TrackRow = memo(function TrackRow({
             // overlay to a render surface even at opacity-0, and dozens of backdrop-filter
             // layers inside the scroller are a known compositor jank source. A slightly
             // denser plain fill keeps the glyph readable over any cover.
-            className={`absolute top-1/2 left-2.5 flex ${showWaves ? 'h-16 w-16 compact:h-12 compact:w-12' : 'h-10 w-10 compact:h-8 compact:w-8'} -translate-y-1/2 items-center justify-center rounded-md bg-scrim/65 text-on-scrim opacity-0 transition-[opacity,scale] motion-safe:active:scale-[0.97] pointer-events-none hover:bg-scrim/75 group-hover:pointer-events-auto group-hover:opacity-100`}
+            className={`absolute top-1/2 left-2.5 flex ${showWaves ? 'h-16 w-16 compact:h-12 compact:w-12' : columns ? 'h-7 w-7' : 'h-10 w-10 compact:h-8 compact:w-8'} -translate-y-1/2 items-center justify-center rounded-md bg-scrim/65 text-on-scrim opacity-0 transition-[opacity,scale] motion-safe:active:scale-[0.97] pointer-events-none hover:bg-scrim/75 group-hover:pointer-events-auto group-hover:opacity-100`}
           >
-            <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+            <Play
+              className={`${columns ? 'h-3.5 w-3.5' : 'h-5 w-5'} fill-current`}
+              aria-hidden="true"
+            />
           </button>
         )}
         {/* What the swipe uncovers, in the strip the row slid out of. Grey, not Mail's red:
@@ -1587,7 +1673,7 @@ export const TrackList = memo(function TrackList({
   selectedIds,
   outputFormat,
   showWaves = true,
-  dense = false,
+  columns = false,
   bindings,
   onSelect,
   onActivate,
@@ -1889,9 +1975,9 @@ export const TrackList = memo(function TrackList({
   const windowRef = useRef<HTMLDivElement>(null)
   const virtual = !!scrollRootRef && tracks.length >= VIRTUALIZE_MIN_ROWS
   const settingsDensity = useAppSettings().density
-  const density = dense ? 'compact' : settingsDensity
+  const density = columns ? 'compact' : settingsDensity
   const compact = density === 'compact'
-  const rowPx = estimatedRowPx(showWaves, compact)
+  const rowPx = estimatedRowPx(showWaves, compact, columns)
   const [scrollMargin, setScrollMargin] = useState(0)
   const virtualizer = useVirtualizer({
     count: virtual ? tracks.length : 0,
@@ -1907,13 +1993,13 @@ export const TrackList = memo(function TrackList({
   useEffect(() => {
     if (virtual) remeasure()
   }, [virtual])
-  // Waves and density change every row's height at once. The sizes the virtualizer measured
-  // before would stay in its cache for the rows scrolled out of the window, so the scrollbar
-  // would keep counting them at their old height until each one came back into view.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: showWaves and compact are the re-run triggers; the effect only tells the virtualizer to forget its sizes.
+  // Waves, density and columns change every row's height at once. The sizes the virtualizer
+  // measured before would stay in its cache for the rows scrolled out of the window, so the
+  // scrollbar would keep counting them at their old height until each one came back into view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: showWaves, compact and columns are the re-run triggers; the effect only tells the virtualizer to forget its sizes.
   useEffect(() => {
     if (virtual) virtualizer.measure()
-  }, [virtual, virtualizer, showWaves, compact])
+  }, [virtual, virtualizer, showWaves, compact, columns])
   useLayoutEffect(() => {
     const root = scrollRootRef?.current
     const top = windowRef.current
@@ -1972,6 +2058,7 @@ export const TrackList = memo(function TrackList({
         outputFormat={outputFormat}
         showWaves={showWaves}
         density={density}
+        columns={columns}
         position={positions?.[i]}
         onSelect={onSelect}
         onActivate={onActivate}

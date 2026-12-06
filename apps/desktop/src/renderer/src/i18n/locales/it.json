@@ -318,6 +318,7 @@
     },
     "search": {
       "placeholder": "Cerca brani",
+      "short": "Cerca",
       "clear": "Cancella la ricerca",
       "empty": "Nessun brano corrisponde.",
       "away": "I suoi file non si trovano.",
@@ -822,7 +823,19 @@
     "gridPartlyLate": "Griglia in ritardo di {{ms}} ms in parte del brano",
     "gridTempo": "Il BPM della griglia non corrisponde all'audio",
     "gridTempoShort": "BPM",
-    "played": "Ascoltato"
+    "played": "Ascoltato",
+    "headCount_one": "{{shown}} brano",
+    "headCount_other": "{{shown}} brani",
+    "columns": {
+      "title": "Titolo",
+      "artist": "Artista",
+      "genre": "Genere",
+      "time": "Durata",
+      "bpm": "BPM",
+      "key": "Tono",
+      "vsA": "vs A",
+      "format": "Formato"
+    }
   },
   "editor": {
     "showRest_one": "Mostra {{count}} altro risultato",

@@ -4289,6 +4289,7 @@ describe('App source rail', () => {
     const loading = await screen.findByTestId('source-playlist-loading')
     expect(within(loading).getByTestId('track-list-header-skeleton')).toBeInTheDocument()
     expect(within(loading).queryByTestId('track-list-location-skeleton')).toBeNull()
+    expect(within(loading).queryByTestId('list-columns-skeleton')).toBeNull()
     expect(screen.queryByTestId('track-search')).toBeNull()
   })
 
@@ -13373,6 +13374,29 @@ describe('App player mode', () => {
     expect(screen.getAllByTestId('track-row')[0].closest('[data-density="compact"]')).toBeNull()
   })
 
+  // Under the decks the list is djay's: the playlist and its count head one row with the small
+  // search ⌘F reaches, and the rows go one line in columns; Lista keeps its own look.
+  it('heads the list with the playlist and lays the rows in columns in the player only', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    const head = screen.getByTestId('list-head-title')
+    expect(head).toHaveTextContent('Saturday')
+    expect(head).toHaveTextContent(i18n.t('trackList.headCount', { count: 2, shown: '2' }))
+    screen.getByTestId('list-columns')
+    within(screen.getAllByTestId('track-row')[0]).getByTestId('row-col-title')
+    // The tests run as Windows, where ⌘F is Ctrl+F.
+    fireEvent.keyDown(window, { key: 'f', ctrlKey: true })
+    expect(screen.getByTestId('track-search')).toHaveFocus()
+    expect(screen.getByTestId('track-list-toolbar')).toContainElement(
+      screen.getByTestId('track-search'),
+    )
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    expect(screen.queryByTestId('list-head-title')).toBeNull()
+    expect(screen.queryByTestId('list-columns')).toBeNull()
+    within(screen.getAllByTestId('track-row')[0]).getByTestId('track-detail-line')
+  })
+
   // A DJ who enters before the program's collection has been read must still find the picked
   // track on A once it arrives: seen in the app, A stayed empty for good.
   it('loads the picked track on A once the collection arrives after entering', async () => {
@@ -13449,6 +13473,12 @@ describe('App player mode', () => {
     const loading = await screen.findByTestId('source-playlist-loading')
     expect(loading.closest('[data-density="compact"]')).not.toBeNull()
     expect(within(loading).queryByTestId('track-row-skeleton-wave')).toBeNull()
+    // The loading rows take the one-line columns and the header its one row and column names.
+    within(loading).getByTestId('list-columns-skeleton')
+    expect(within(loading).getAllByTestId('track-row-skeleton')[0]).toHaveAttribute(
+      'data-columns',
+      'true',
+    )
     await act(async () => land([entry('/m/a.wav'), entry('/m/b.wav')]))
   })
 
