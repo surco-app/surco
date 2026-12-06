@@ -1575,7 +1575,13 @@ export function MixDecks({
           master={mix.master === 'b'}
           onMaster={() => mix.setMaster('b')}
           onSave={onSave}
-          saveOff={otherPrograms ? tr('player.otherPrograms') : undefined}
+          saveOff={
+            !mix.a.track
+              ? tr('player.needsA')
+              : otherPrograms
+                ? tr('player.otherPrograms')
+                : undefined
+          }
           onEdit={edit.b}
           compact={compact}
           short={short}

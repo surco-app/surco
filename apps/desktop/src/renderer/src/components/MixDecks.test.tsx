@@ -1149,6 +1149,25 @@ describe('the decks in the player', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
+  // A pair is A and B: with A empty the button looked ready and then saved nothing. It stays
+  // where it is, dimmed, saying what is missing.
+  it('keeps the pair button off while A is empty', () => {
+    const onSave = vi.fn()
+    const mix = mixOf()
+    mix.a = { ...mix.a, track: null }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MixDecksView mix={mix} compact={false} onList={vi.fn()} onSave={onSave} />
+      </QueryClientProvider>,
+    )
+    const save = deck('b').getByTestId('mix-save-pair')
+    expect(save).toHaveAttribute('aria-disabled', 'true')
+    expect(save).toHaveAccessibleDescription(i18n.t('player.needsA'))
+    expect(hoverTooltip(save)).toBe(i18n.t('player.needsA'))
+    fireEvent.click(save)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   // In the player the decks are not a full screen to leave but one of the tab's two views, so
   // the bar's way out names the view it goes back to.
   it('goes back to the list from the bar, which reads Lista', () => {
