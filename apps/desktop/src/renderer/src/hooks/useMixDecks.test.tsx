@@ -491,18 +491,28 @@ describe('useMixDecks: two decks', () => {
     expect(rafQueue).toHaveLength(0)
   })
 
-  // The crossfader: in the middle both are full, as on a mixer, and each end silences the
-  // other deck.
-  it('blends the two with the crossfader, both full in the middle', async () => {
+  // The crossfader keeps the power of the mix: two tracks both full in the middle summed
+  // 6 dB over one and peaked at +3.9 dBFS in the app, clipped. Equal power holds the room's
+  // level across the whole fade, and each end still silences the other deck.
+  it('blends the two with an equal-power crossfader', async () => {
     const hook = await loaded()
     act(() => hook.result.current.a.play())
     act(() => hook.result.current.b.play())
     const [a, b] = [strip(audioOf('ga')).xfade, strip(audioOf('gb')).xfade]
-    expect([a.gain.value, b.gain.value]).toEqual([1, 1])
-    act(() => hook.result.current.setFade(0))
-    expect([a.gain.value, b.gain.value]).toEqual([1, 0])
+    expect(a.gain.value).toBeCloseTo(Math.SQRT1_2, 6)
+    expect(b.gain.value).toBeCloseTo(Math.SQRT1_2, 6)
+    for (const fade of [0.1, 0.3, 0.75, 0.9]) {
+      act(() => hook.result.current.setFade(fade))
+      expect(a.gain.value ** 2 + b.gain.value ** 2).toBeCloseTo(1, 6)
+    }
     act(() => hook.result.current.setFade(0.75))
-    expect([a.gain.value, b.gain.value]).toEqual([0.5, 1])
+    expect(b.gain.value).toBeGreaterThan(a.gain.value)
+    act(() => hook.result.current.setFade(0))
+    expect(a.gain.value).toBeCloseTo(1, 6)
+    expect(b.gain.value).toBeCloseTo(0, 6)
+    act(() => hook.result.current.setFade(1))
+    expect(a.gain.value).toBeCloseTo(0, 6)
+    expect(b.gain.value).toBeCloseTo(1, 6)
     expect(audioOf('ga').volume).toBe(1)
   })
 

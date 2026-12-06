@@ -216,10 +216,12 @@ const DECK: DeckSettings = {
   loopBeats: 8,
 }
 
-// A mixer's crossfader: both full in the middle, each end silences the other deck.
+// A mixer's crossfader, equal power: both full in the middle summed 6 dB over one track and
+// clipped, while √½ each keeps two tracks as loud as one across the whole fade. Each end
+// silences the other deck.
 const volumes = (fade: number): [number, number] => [
-  Math.min(1, 2 * (1 - fade)),
-  Math.min(1, 2 * fade),
+  Math.cos((fade * Math.PI) / 2),
+  Math.sin((fade * Math.PI) / 2),
 ]
 
 const otherOf = (which: Which): Which => (which === 'a' ? 'b' : 'a')
