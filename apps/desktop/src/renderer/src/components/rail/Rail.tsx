@@ -201,7 +201,7 @@ export function Rail({
   )
 }
 
-export function RailItem({
+function RailItem({
   id,
   label,
   icon,
