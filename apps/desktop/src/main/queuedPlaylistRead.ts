@@ -1,4 +1,5 @@
 import type { DjReadMain } from '../shared/djApi'
+import { mediaPathFromUrl } from '../shared/media'
 import { isQueuedId, queuedPlaylistId } from '../shared/queuedIds'
 import { subtreeIds } from '../shared/playlistTree'
 import type { PlaylistTrackRef, SourcePlaylistEntry } from '../shared/types'
@@ -62,7 +63,12 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
           })
         }
         const resolved = await slot
-        deps.allowMedia?.(resolved.flatMap((e) => (e?.path && !e.separator ? [e.path] : [])))
+        deps.allowMedia?.(
+          resolved.flatMap((e) => [
+            ...(e?.path && !e.separator ? [e.path] : []),
+            ...(e?.preview?.coverUrl ? [mediaPathFromUrl(e.preview.coverUrl)] : []),
+          ]),
+        )
         found.set(op.id, resolved)
       }),
     )

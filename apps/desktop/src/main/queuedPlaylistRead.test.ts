@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DjReadMain } from '../shared/djApi'
+import { mediaUrl } from '../shared/media'
 import { queuedLinkId, queuedPlaylistId } from '../shared/queuedIds'
 import type {
   PlaylistTrackRef,
@@ -32,7 +33,10 @@ const TREE: SourceNode[] = [
   { id: '1', name: 'One', kind: 'playlist', count: 1 },
   { id: '2', name: 'Two', kind: 'playlist', count: 2 },
 ]
-const A = row('', 'A', '/m/a.wav')
+const A: SourcePlaylistEntry = {
+  ...row('', 'A', '/m/a.wav'),
+  preview: { title: 'A', artist: '', durationSec: 1, coverUrl: mediaUrl('/share/a.jpg'), cues: [] },
+}
 
 function setup(ops: QueueOp[]) {
   const base = {
@@ -122,6 +126,7 @@ describe('readWithQueuedEdits', () => {
     const { read, allowed } = setup([ADD])
     await read.playlist('2')
     expect(allowed.flat()).toContain('/m/a.wav')
+    expect(allowed.flat()).toContain('/share/a.jpg')
   })
 
   it('asks for the rows of an edit once, however many times the list is read', async () => {
