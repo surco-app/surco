@@ -92,7 +92,7 @@ export function Knob({
         if (dir === 0) return
         e.preventDefault()
         e.stopPropagation()
-        onChange(clamp(value + dir * STEP))
+        onChange(clamp(Math.round((value + dir * STEP) / STEP) * STEP))
       }}
       className="flex shrink-0 cursor-ns-resize touch-none select-none flex-col items-center gap-px rounded-md"
     >

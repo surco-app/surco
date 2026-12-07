@@ -44,6 +44,39 @@ describe('Knob', () => {
     expect(onChange).toHaveBeenLastCalledWith(0)
   })
 
+  // Stepping by 0.05 piles up float error (0.5 down ten times leaves 6.9e-17), and a knob that
+  // stops a hair above zero never reaches the kill the keyboard is meant to land on.
+  it('reaches the kill exactly after ten steps down from the centre', () => {
+    let value = 0.5
+    const onChange = vi.fn((v: number) => {
+      value = v
+    })
+    const { rerender } = render(
+      <Knob
+        testid="knob"
+        label="HI"
+        name="HI, deck A"
+        value={value}
+        topDb={6}
+        onChange={onChange}
+      />,
+    )
+    for (let i = 0; i < 10; i++) {
+      fireEvent.keyDown(screen.getByTestId('knob'), { key: 'ArrowDown' })
+      rerender(
+        <Knob
+          testid="knob"
+          label="HI"
+          name="HI, deck A"
+          value={value}
+          topDb={6}
+          onChange={onChange}
+        />,
+      )
+    }
+    expect(value).toBe(0)
+  })
+
   // Back to flat in one gesture: the DJ resets an EQ the moment the transition is done.
   it('goes back to the centre on a double click', () => {
     const { onChange, knob } = renderKnob(0.1)
