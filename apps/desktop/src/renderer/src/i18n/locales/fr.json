@@ -343,7 +343,7 @@
       "dateAdded": "Ajoutée",
       "loudness": "Loudness",
       "album": "Album",
-      "bestWithA": "Meilleur avec A"
+      "fit": "Accord"
     },
     "position": "Morceau {{current}} sur {{total}}",
     "selectedCount_one": "{{count}} sélectionné",
@@ -565,7 +565,6 @@
     "fileMissing": "Impossible d’ouvrir {{title}}. Vérifie que le fichier est toujours là.",
     "reasonSaved": "Paire enregistrée",
     "reasonPlayed": "Tu les passes ensemble",
-    "reasonSounds": "Sonne bien avec ce morceau",
     "back": "Revenir aux platines",
     "stopDecks": "Arrêter les deux platines",
     "edit": "Modifier",
@@ -578,7 +577,9 @@
     "jump": "Saut",
     "loopHalve": "Diviser la boucle par deux",
     "loopDouble": "Doubler la boucle",
-    "dropHere": "Lâche pour charger"
+    "dropHere": "Lâche pour charger",
+    "fitWith": "Accord avec",
+    "fitAuto": "Auto"
   },
   "commands": {
     "add": "Ajouter des fichiers",
@@ -825,8 +826,19 @@
       "time": "Durée",
       "bpm": "BPM",
       "key": "Ton",
-      "vsA": "vs A",
-      "format": "Format"
+      "fit": "Accord"
+    },
+    "fit": {
+      "typeVocalOnBase": "Voix sur ton instrumental",
+      "typeBaseForVocal": "Instrumental pour ta voix",
+      "typeSame": "même type",
+      "keyFits": "la tonalité s’accorde",
+      "keyClashes": "la tonalité dissone",
+      "tempo": "{{pitch}} % de tempo",
+      "historySaved": "paire enregistrée",
+      "historyPlayed": "tu les passes ensemble",
+      "vocal": "Voix",
+      "unknown": "Pas encore écouté"
     }
   },
   "editor": {

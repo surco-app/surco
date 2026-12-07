@@ -343,7 +343,7 @@
       "dateAdded": "Hinzugefügt",
       "loudness": "Lautheit",
       "album": "Album",
-      "bestWithA": "Beste mit A"
+      "fit": "Passung"
     },
     "position": "Track {{current}} von {{total}}",
     "selectedCount_one": "{{count}} ausgewählt",
@@ -565,7 +565,6 @@
     "fileMissing": "{{title}} lässt sich nicht öffnen. Prüfe, ob die Datei noch da ist.",
     "reasonSaved": "Gespeichertes Paar",
     "reasonPlayed": "Du legst sie zusammen auf",
-    "reasonSounds": "Klingt gut dazu",
     "back": "Zurück zu den Decks",
     "stopDecks": "Beide Decks stoppen",
     "edit": "Bearbeiten",
@@ -578,7 +577,9 @@
     "jump": "Sprung",
     "loopHalve": "Loop halbieren",
     "loopDouble": "Loop verdoppeln",
-    "dropHere": "Zum Laden loslassen"
+    "dropHere": "Zum Laden loslassen",
+    "fitWith": "Passung mit",
+    "fitAuto": "Auto"
   },
   "commands": {
     "add": "Dateien hinzufügen",
@@ -825,8 +826,19 @@
       "time": "Zeit",
       "bpm": "BPM",
       "key": "Tonart",
-      "vsA": "vs A",
-      "format": "Format"
+      "fit": "Passung"
+    },
+    "fit": {
+      "typeVocalOnBase": "Gesang auf deinem Instrumental",
+      "typeBaseForVocal": "Instrumental für deinen Gesang",
+      "typeSame": "gleicher Typ",
+      "keyFits": "die Tonart passt",
+      "keyClashes": "die Tonart beißt sich",
+      "tempo": "{{pitch}} % Tempo",
+      "historySaved": "gespeichertes Paar",
+      "historyPlayed": "du legst sie zusammen auf",
+      "vocal": "Gesang",
+      "unknown": "Noch nicht gehört"
     }
   },
   "editor": {

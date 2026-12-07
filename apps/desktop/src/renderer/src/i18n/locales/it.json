@@ -343,7 +343,7 @@
       "dateAdded": "Aggiunto",
       "loudness": "Loudness",
       "album": "Album",
-      "bestWithA": "Migliore con A"
+      "fit": "Intesa"
     },
     "position": "Brano {{current}} di {{total}}",
     "selectedCount_one": "{{count}} selezionato",
@@ -565,7 +565,6 @@
     "fileMissing": "Impossibile aprire {{title}}. Controlla che il file sia ancora al suo posto.",
     "reasonSaved": "Coppia salvata",
     "reasonPlayed": "Li metti insieme",
-    "reasonSounds": "Suona bene con questo brano",
     "back": "Torna ai deck",
     "stopDecks": "Ferma i due deck",
     "edit": "Modifica",
@@ -578,7 +577,9 @@
     "jump": "Salto",
     "loopHalve": "Dimezza il loop",
     "loopDouble": "Raddoppia il loop",
-    "dropHere": "Rilascia per caricare"
+    "dropHere": "Rilascia per caricare",
+    "fitWith": "Intesa con",
+    "fitAuto": "Auto"
   },
   "commands": {
     "add": "Aggiungi file",
@@ -825,8 +826,19 @@
       "time": "Durata",
       "bpm": "BPM",
       "key": "Tono",
-      "vsA": "vs A",
-      "format": "Formato"
+      "fit": "Intesa"
+    },
+    "fit": {
+      "typeVocalOnBase": "Vocale sopra la tua base",
+      "typeBaseForVocal": "Base per la tua vocale",
+      "typeSame": "stesso tipo",
+      "keyFits": "la tonalità si sposa",
+      "keyClashes": "la tonalità stona",
+      "tempo": "{{pitch}}% di tempo",
+      "historySaved": "coppia salvata",
+      "historyPlayed": "li metti insieme",
+      "vocal": "Vocale",
+      "unknown": "Non ancora ascoltato"
     }
   },
   "editor": {

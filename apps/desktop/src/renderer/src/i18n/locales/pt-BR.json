@@ -343,7 +343,7 @@
       "dateAdded": "Adicionada",
       "loudness": "Volume",
       "album": "Álbum",
-      "bestWithA": "Melhor com A"
+      "fit": "Encaixe"
     },
     "position": "Faixa {{current}} de {{total}}",
     "selectedCount_one": "{{count}} selecionada",
@@ -565,7 +565,6 @@
     "fileMissing": "Não foi possível abrir {{title}}. Confira se o arquivo ainda está lá.",
     "reasonSaved": "Par salvo",
     "reasonPlayed": "Você toca as duas juntas",
-    "reasonSounds": "Soa bem com ela",
     "back": "Voltar aos decks",
     "stopDecks": "Parar os dois decks",
     "edit": "Editar",
@@ -578,7 +577,9 @@
     "jump": "Salto",
     "loopHalve": "Reduzir o loop à metade",
     "loopDouble": "Dobrar o loop",
-    "dropHere": "Solte para carregar"
+    "dropHere": "Solte para carregar",
+    "fitWith": "Encaixe com",
+    "fitAuto": "Auto"
   },
   "commands": {
     "add": "Adicionar arquivos",
@@ -825,8 +826,19 @@
       "time": "Tempo",
       "bpm": "BPM",
       "key": "Tom",
-      "vsA": "vs A",
-      "format": "Formato"
+      "fit": "Encaixe"
+    },
+    "fit": {
+      "typeVocalOnBase": "Cantada sobre a sua base",
+      "typeBaseForVocal": "Base para a sua cantada",
+      "typeSame": "mesmo tipo",
+      "keyFits": "o tom combina",
+      "keyClashes": "o tom destoa",
+      "tempo": "{{pitch}}% de tempo",
+      "historySaved": "par salvo",
+      "historyPlayed": "você toca as duas juntas",
+      "vocal": "Cantada",
+      "unknown": "Ainda não ouvida"
     }
   },
   "editor": {

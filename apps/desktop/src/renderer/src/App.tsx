@@ -2791,10 +2791,21 @@ export default function App(): React.JSX.Element {
   const decksPlaying = mix.a.playing || mix.b.playing
   decksPlayingRef.current = decksPlaying
   const loadedA = mix.a.track !== null
-  const loadedDecks = loadedA || mix.b.track !== null
+  const loadedB = mix.b.track !== null
+  const loadedDecks = loadedA || loadedB
   const filterActive = filterNarrows(filterSelection)
+  // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
+  // library to read its wave and grid from, so the player opens on a DJ program and Files and
+  // Music show the list whatever it says. A review and Copias take the window as in Lista:
+  // the review's detail lives where the editor does, which the player hides. The player comes
+  // back when they close.
+  const [playerMode, setPlayerMode] = useState(false)
+  const inPlayer = playerMode && sourceProgram !== null && review === null && !copiesOpen
+  // A filter set in Lista is for tidying a list, and the player has nowhere to show or clear it:
+  // the player lists the whole playlist, narrowed only by the search.
+  const appliedFilter = inPlayer ? EMPTY_FILTER : filterSelection
   const [fitMode, setFitMode] = useState<FitMode>('auto')
-  const referenceWhich = referenceDeck(fitMode, mix.master, { a: loadedA, b: mix.b.track !== null })
+  const referenceWhich = referenceDeck(fitMode, mix.master, { a: loadedA, b: loadedB })
   const referenceTrack = referenceWhich ? mix[referenceWhich].track : null
   const referencePath = referenceTrack?.path ?? undefined
   const referenceBpm = referenceTrack?.bpm
@@ -3101,7 +3112,7 @@ export default function App(): React.JSX.Element {
   // renders when a pick made under the pointer is still waiting for the order to catch up.
   const listHovered = useRef(false)
   const [heldRelease, setHeldRelease] = useState(0)
-  const filterKey = filterSessionKey(filterSelection)
+  const filterKey = filterSessionKey(appliedFilter)
   // The reference track's saved and played pairs arrive from reads made further down, so they
   // come back up in state. None of them is waited for: a row gains its score as they arrive, and
   // the order catches up once the pointer is off the list.
@@ -3135,7 +3146,7 @@ export default function App(): React.JSX.Element {
       stickyFilter.current = filterKey
       stickyIds.current = new Set()
     }
-    const filtered = filterWithSticky(scopeRows, filterSelection, stickyIds.current, filterFacts)
+    const filtered = filterWithSticky(scopeRows, appliedFilter, stickyIds.current, filterFacts)
     const shown = new Set(filtered)
     // A Similar to view opened in Matching lists a ranking, not Matching's blocks.
     const found =
@@ -3163,7 +3174,7 @@ export default function App(): React.JSX.Element {
     }
   }, [
     scopeRows,
-    filterSelection,
+    appliedFilter,
     filterKey,
     filterFacts,
     deferredSearch,
@@ -3247,8 +3258,8 @@ export default function App(): React.JSX.Element {
     setAnnouncedResults({ ...resultsNow.current, key: searchedKey })
   }, [searchedKey])
   const outsideFilterIds = useMemo(
-    () => outsideFilter(visibleTracks, filterSelection, filterFacts),
-    [visibleTracks, filterSelection, filterFacts],
+    () => outsideFilter(visibleTracks, appliedFilter, filterFacts),
+    [visibleTracks, appliedFilter, filterFacts],
   )
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
@@ -4676,15 +4687,8 @@ export default function App(): React.JSX.Element {
       ),
     [programAll],
   )
-  // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
-  // library to read its wave and grid from, so the player opens on a DJ program and Files and
-  // Music show the list whatever it says. A review and Copias take the window as in Lista:
-  // the review's detail lives where the editor does, which the player hides. The player comes
-  // back when they close.
-  const [playerMode, setPlayerMode] = useState(false)
   const djSources = browser.sources.filter((s): s is DjProgram => s !== 'appleMusic')
   const playerOff = djSources.length === 0 ? tr('player.needsLibrary') : undefined
-  const inPlayer = playerMode && sourceProgram !== null && review === null && !copiesOpen
   // Only for the session: entering the player from Files or Music opens the program the DJ
   // was last in, and Lista gives back the tab they left.
   const lastProgram = useRef<DjProgram | null>(null)
@@ -6370,16 +6374,6 @@ export default function App(): React.JSX.Element {
                       // with no rows, so its search and header stay where the DJ expects them.
                       null : (
                         <div data-testid="track-list-content" {...listHandoff}>
-                          <select
-                            hidden
-                            data-testid="fit-mode"
-                            value={fitMode}
-                            onChange={(e) => setFitMode(e.target.value as FitMode)}
-                          >
-                            <option value="auto">auto</option>
-                            <option value="a">a</option>
-                            <option value="b">b</option>
-                          </select>
                           <TrackListHeader
                             viewAction={
                               inMatching &&
@@ -6454,6 +6448,12 @@ export default function App(): React.JSX.Element {
                             setFilterSelection={setFilterSelection}
                             deckALoaded={loadedDecks}
                             player={inPlayer}
+                            fit={{
+                              mode: fitMode,
+                              onMode: setFitMode,
+                              following: referenceWhich,
+                              loaded: { a: loadedA, b: loadedB },
+                            }}
                             name={
                               browser.playlist?.name ??
                               (browser.source ? tr(`sources.${browser.source}`) : undefined)
@@ -6648,8 +6648,9 @@ export default function App(): React.JSX.Element {
                               onDeckA={onDeckA}
                               onDeckB={onDeckB}
                               offDeck={offDeck}
-                              deckA={fitReference ?? undefined}
+                              reference={fitReference ?? undefined}
                               matchReason={fitHistory}
+                              fitOf={inPlayer ? fitScores : undefined}
                             />
                           )}
                         </div>

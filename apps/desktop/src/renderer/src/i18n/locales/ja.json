@@ -343,7 +343,7 @@
       "dateAdded": "追加",
       "loudness": "ラウドネス",
       "album": "アルバム",
-      "bestWithA": "Aに最適"
+      "fit": "相性"
     },
     "position": "トラック {{current}} / {{total}}",
     "selectedCount_one": "{{count}} 件選択中",
@@ -565,7 +565,6 @@
     "fileMissing": "{{title}} を開けません。ファイルがまだあるか確認して。",
     "reasonSaved": "保存したペア",
     "reasonPlayed": "いつも一緒にかけている",
-    "reasonSounds": "一緒に鳴らすと合う",
     "back": "デッキに戻る",
     "stopDecks": "両方のデッキを停止",
     "edit": "編集",
@@ -578,7 +577,9 @@
     "jump": "ジャンプ",
     "loopHalve": "ループを半分に",
     "loopDouble": "ループを倍に",
-    "dropHere": "ドロップして読み込む"
+    "dropHere": "ドロップして読み込む",
+    "fitWith": "相性の相手",
+    "fitAuto": "自動"
   },
   "commands": {
     "add": "ファイル追加",
@@ -825,8 +826,19 @@
       "time": "時間",
       "bpm": "BPM",
       "key": "キー",
-      "vsA": "A比",
-      "format": "フォーマット"
+      "fit": "相性"
+    },
+    "fit": {
+      "typeVocalOnBase": "インストに重ねるボーカル",
+      "typeBaseForVocal": "ボーカルに合わせるインスト",
+      "typeSame": "同じタイプ",
+      "keyFits": "キーが合う",
+      "keyClashes": "キーが合わない",
+      "tempo": "テンポ{{pitch}}%",
+      "historySaved": "保存したペア",
+      "historyPlayed": "いつも一緒にかけている",
+      "vocal": "ボーカル",
+      "unknown": "未試聴"
     }
   },
   "editor": {

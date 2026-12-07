@@ -343,7 +343,7 @@
       "dateAdded": "Added",
       "loudness": "Loudness",
       "album": "Album",
-      "bestWithA": "Best with A"
+      "fit": "Fit"
     },
     "position": "Track {{current}} of {{total}}",
     "selectedCount_one": "{{count}} selected",
@@ -565,7 +565,6 @@
     "fileMissing": "Cannot open {{title}}. Check the file is still there.",
     "reasonSaved": "Saved pair",
     "reasonPlayed": "You play them together",
-    "reasonSounds": "Sounds good with it",
     "back": "Back to the decks",
     "stopDecks": "Stop both decks",
     "edit": "Edit",
@@ -578,7 +577,9 @@
     "jump": "Jump",
     "loopHalve": "Halve the loop",
     "loopDouble": "Double the loop",
-    "dropHere": "Drop to load"
+    "dropHere": "Drop to load",
+    "fitWith": "Fit with",
+    "fitAuto": "Auto"
   },
   "commands": {
     "add": "Add files",
@@ -825,8 +826,19 @@
       "time": "Time",
       "bpm": "BPM",
       "key": "Key",
-      "vsA": "vs A",
-      "format": "Format"
+      "fit": "Fit"
+    },
+    "fit": {
+      "typeVocalOnBase": "Vocal over your instrumental",
+      "typeBaseForVocal": "Instrumental for your vocal",
+      "typeSame": "same type",
+      "keyFits": "the key fits",
+      "keyClashes": "the key clashes",
+      "tempo": "{{pitch}}% tempo",
+      "historySaved": "saved pair",
+      "historyPlayed": "you play them together",
+      "vocal": "Vocal",
+      "unknown": "Not heard yet"
     }
   },
   "editor": {

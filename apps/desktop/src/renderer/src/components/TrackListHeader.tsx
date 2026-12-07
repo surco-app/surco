@@ -1,8 +1,10 @@
 import type { TFunction } from 'i18next'
 import {
   Activity,
+  ArrowDown,
   ArrowDownNarrowWide,
   ArrowDownUp,
+  ArrowUp,
   ArrowUpNarrowWide,
   Calendar,
   CalendarPlus,
@@ -46,6 +48,7 @@ import type { FilterSelection, FilterTab, TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { COLUMN_GRID } from './ListRow'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
+import { FitReference, type FitReferenceProps } from './FitReference'
 import { ActiveFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
 import { SearchInput } from './SearchInput'
 import { Select } from './Select'
@@ -73,6 +76,8 @@ interface Props {
   // shifts when a track lands on A. The header is djay's there: one row, the column names
   // under it.
   player?: boolean
+  // The deck the player's Encaje column and shifts are measured against.
+  fit?: FitReferenceProps
   // The open playlist, which heads the player's one row with its count.
   name?: string
   librarySource: LibrarySource
@@ -189,6 +194,66 @@ function MenuAction({
   )
 }
 
+// The player's columns after the cover, left to right. The type column has no name and no sort:
+// its icon says what it is.
+const COLUMNS: { id: string; sort: TrackSort | null; align: 'left' | 'right' }[] = [
+  { id: 'title', sort: 'name', align: 'left' },
+  { id: 'artist', sort: 'artist', align: 'left' },
+  { id: 'genre', sort: 'genre', align: 'left' },
+  { id: 'time', sort: 'duration', align: 'right' },
+  { id: 'bpm', sort: 'bpm', align: 'right' },
+  { id: 'key', sort: 'key', align: 'left' },
+  { id: 'type', sort: null, align: 'left' },
+  { id: 'fit', sort: 'fit', align: 'right' },
+]
+
+function ColumnName({
+  id,
+  sort,
+  label,
+  align,
+  start,
+  sortBy,
+  sortDir,
+  onPress,
+}: {
+  id: string
+  sort: TrackSort
+  label: string
+  align: 'left' | 'right'
+  start: boolean
+  sortBy: TrackSort
+  sortDir: 'asc' | 'desc'
+  onPress: () => void
+}): React.JSX.Element {
+  const active = sortBy === sort
+  // Encaje reads high to low, so its best first is the arrow down although the order stores it
+  // as the ascending one, as it does for stars.
+  const down = sort === 'fit' ? sortDir === 'asc' : sortDir === 'desc'
+  const Arrow = down ? ArrowDown : ArrowUp
+  return (
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the name is the button that sorts, so it is the one that says which way
+    <button
+      type="button"
+      data-testid={`list-column-${id}`}
+      aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
+      onClick={onPress}
+      className={`press flex min-w-0 items-center gap-0.5 rounded outline-none hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
+        align === 'right' ? 'justify-end' : ''
+      } ${start ? 'col-start-2' : ''} ${active ? 'text-fg' : ''}`}
+    >
+      <span className="truncate">{label}</span>
+      {/* Always laid out, so a click on a name never moves the names beside it. */}
+      <Arrow
+        data-testid={`list-column-${id}-arrow`}
+        data-active={active}
+        aria-hidden="true"
+        className={`h-3 w-3 shrink-0 ${active ? '' : 'opacity-0'}`}
+      />
+    </button>
+  )
+}
+
 // The track column's sticky header: search, the quality/format filter, the sort control and
 // the list actions. Pure presentation — every handler is owned by App, which is where the
 // state they act on lives. Split out of App because it was 175 lines of markup wedged into
@@ -210,6 +275,7 @@ export function TrackListHeader({
   setFilterSelection,
   deckALoaded = false,
   player = false,
+  fit,
   name,
   librarySource,
   similar,
@@ -344,11 +410,11 @@ export function TrackListHeader({
       clearLabel={tr('sidebar.search.clear')}
     />
   )
-  // The Similar to chip shares the player's one row: below about 1280 px Todas and Orden keep
-  // to their icons there and the search narrows, so the chip stays legible.
-  const crowded = player && similar !== undefined
+  // The Similar to chip shares the player's one row with the reference control, so the search
+  // narrows to keep the chip legible.
+  const crowded = similar !== undefined
   const noDirection = sortBy === 'import' || sortBy === 'fit'
-  const triggerLabel = crowded ? 'hidden @[60rem]:block' : 'hidden @[27rem]:block'
+  const triggerLabel = 'hidden @[27rem]:block'
   const filterBar = (
     <QualityFilterBar
       librarySource={librarySource}
@@ -382,6 +448,7 @@ export function TrackListHeader({
           { value: 'import', label: tr('sidebar.sort.import'), icon: ArrowDownUp },
           { value: 'name', label: tr('sidebar.sort.name'), icon: CaseSensitive },
           { value: 'artist', label: tr('sidebar.sort.artist'), icon: User },
+          { value: 'genre', label: tr('trackList.columns.genre'), icon: Tag },
           { value: 'album', label: tr('sidebar.sort.album'), icon: Disc3 },
           { value: 'duration', label: tr('sidebar.sort.duration'), icon: Clock },
           { value: 'format', label: tr('sidebar.sort.format'), icon: FileAudio },
@@ -400,7 +467,7 @@ export function TrackListHeader({
           },
           {
             value: 'fit',
-            label: tr('sidebar.sort.bestWithA'),
+            label: tr('sidebar.sort.fit'),
             icon: Sparkles,
             disabled: !deckALoaded,
             note: deckALoaded ? undefined : tr('player.needsA'),
@@ -452,7 +519,7 @@ export function TrackListHeader({
         </button>
       )}
       {listAction}
-      {tracks.length > 0 && (
+      {tracks.length > 0 && !player && (
         <div ref={moreRef} className="shrink-0">
           <button
             type="button"
@@ -605,7 +672,7 @@ export function TrackListHeader({
         </button>
       )}
       {player ? (
-        <div data-testid="track-list-toolbar" className="flex items-center gap-x-0.5 px-1.5 pt-1">
+        <div data-testid="track-list-toolbar" className="flex items-center gap-x-2 px-1.5 pt-1">
           {/* Similar to names the list with its chip, which needs the room. */}
           {!similar && (
             <h2
@@ -621,7 +688,9 @@ export function TrackListHeader({
               </span>
             </h2>
           )}
-          <div className={similar ? 'min-w-0 flex-auto' : 'min-w-0 shrink-0'}>{filterBar}</div>
+          {similar && <SimilarLead similar={similar} />}
+          {viewAction}
+          {fit && <FitReference {...fit} />}
           {searchField(crowded ? 'w-32 shrink-0' : 'w-40 shrink-0')}
           {trailing}
         </div>
@@ -637,26 +706,36 @@ export function TrackListHeader({
           </div>
         </>
       )}
-      <ActiveFilters
-        value={filterSelection}
-        onChange={setFilterSelection}
-        librarySource={librarySource}
-      />
+      {!player && (
+        <ActiveFilters
+          value={filterSelection}
+          onChange={setFilterSelection}
+          librarySource={librarySource}
+        />
+      )}
       {/* Under the filters in use, so the column names sit right over their cells. */}
       {player && (
         <div
           data-testid="list-columns"
-          aria-hidden="true"
           className={`mx-2 h-6 px-2.5 ${COLUMN_GRID} grid items-center gap-2 text-label font-medium text-fg-faint`}
         >
-          <span className="col-start-2 truncate">{tr('trackList.columns.title')}</span>
-          <span className="truncate">{tr('trackList.columns.artist')}</span>
-          <span className="truncate">{tr('trackList.columns.genre')}</span>
-          <span className="truncate text-right">{tr('trackList.columns.time')}</span>
-          <span className="truncate text-right">{tr('trackList.columns.bpm')}</span>
-          <span className="truncate">{tr('trackList.columns.key')}</span>
-          <span className="truncate text-right">{tr('trackList.columns.vsA')}</span>
-          <span className="truncate text-center">{tr('trackList.columns.format')}</span>
+          {COLUMNS.map(({ id, sort, align }, at) =>
+            sort === null ? (
+              <span key={id} aria-hidden="true" />
+            ) : (
+              <ColumnName
+                key={id}
+                id={id}
+                sort={sort}
+                label={tr(`trackList.columns.${id}`)}
+                align={align}
+                start={at === 0}
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onPress={() => (sortBy === sort ? toggleSortDir() : setSortBy(sort))}
+              />
+            ),
+          )}
         </div>
       )}
       {viewMenu && (

@@ -343,7 +343,7 @@
       "dateAdded": "Añadida",
       "loudness": "Sonoridad",
       "album": "Álbum",
-      "bestWithA": "Mejor con A"
+      "fit": "Encaje"
     },
     "position": "Pista {{current}} de {{total}}",
     "selectedCount_one": "{{count}} seleccionada",
@@ -565,7 +565,6 @@
     "fileMissing": "No se puede abrir {{title}}. Comprueba que el archivo sigue ahí.",
     "reasonSaved": "Pareja guardada",
     "reasonPlayed": "La pinchas con ella",
-    "reasonSounds": "Suena bien con ella",
     "back": "Volver a los decks",
     "stopDecks": "Parar los dos decks",
     "edit": "Editar",
@@ -578,7 +577,9 @@
     "jump": "Salto",
     "loopHalve": "Loop a la mitad",
     "loopDouble": "Loop al doble",
-    "dropHere": "Suelta para cargar"
+    "dropHere": "Suelta para cargar",
+    "fitWith": "Encaje con",
+    "fitAuto": "Auto"
   },
   "commands": {
     "add": "Añadir archivos",
@@ -825,8 +826,19 @@
       "time": "Tiempo",
       "bpm": "BPM",
       "key": "Tono",
-      "vsA": "vs A",
-      "format": "Formato"
+      "fit": "Encaje"
+    },
+    "fit": {
+      "typeVocalOnBase": "Cantadita sobre tu base",
+      "typeBaseForVocal": "Base para tu cantadita",
+      "typeSame": "mismo tipo",
+      "keyFits": "el tono encaja",
+      "keyClashes": "el tono choca",
+      "tempo": "{{pitch}} % de tempo",
+      "historySaved": "pareja guardada",
+      "historyPlayed": "la pinchas con ella",
+      "vocal": "Cantadita",
+      "unknown": "Sin escuchar"
     }
   },
   "editor": {

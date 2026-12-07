@@ -1,6 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
-  AudioWaveform,
   Check,
   CircleAlert,
   CircleCheck,
@@ -48,11 +47,12 @@ import type { DuplicateRank } from '../lib/duplicateRanks'
 import { formatTime } from '../lib/duration'
 import { edgeScrollStep } from '../lib/edgeScroll'
 import type { GridNote } from '../lib/gridNote'
+import type { RowFit } from '../hooks/useFitScores'
 import type { MatchReason } from '../lib/matchReasons'
 import { bpmShift, keyHint } from '../lib/mixTest'
 import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum'
 import { prefersReducedMotion } from '../lib/motion'
-import { formatFixed } from '../lib/numberFormat'
+import { signedShift } from '../lib/fitSentence'
 import { isMacOS } from '../lib/platform'
 import { moveBefore } from '../lib/playlistEdits'
 import { orderKeysOf, rowKeys } from '../lib/playlistView'
@@ -91,6 +91,7 @@ import {
 } from './ListRow'
 import { RowWave } from './RowWave'
 import { MatchingIcon } from './SourceIcons'
+import { FitMark, TypeMark } from './FitCells'
 import { Tooltip } from './Tooltip'
 
 const isMac = isMacOS()
@@ -188,10 +189,13 @@ interface Props {
   onDeckB?: string
   // Rows the decks cannot take: not a track of the open program's library.
   offDeck?: ReadonlySet<string>
-  // The track on deck A, in Lista as in the player: each row then says how it sits with it.
-  deckA?: { bpm?: number; key?: string }
-  // Why each row is a B for the track on A, by track id.
+  // The reference deck's track, in Lista as in the player: each row then says how it sits with it.
+  reference?: { bpm?: number; key?: string }
+  // Why each row is a B for the reference, by track id. Lista's rows mark them; the player's
+  // Encaje cell carries the same marks.
   matchReason?: ReadonlyMap<string, MatchReason>
+  // Each row's score against the reference, drawn in the player's Encaje and type columns.
+  fitOf?: ReadonlyMap<string, RowFit>
 }
 
 export type MenuState = {
@@ -442,12 +446,14 @@ interface RowProps {
   onLoadB?: (id: string) => void
   onDeck?: 'a' | 'b'
   offDeck: boolean
-  // Against the track on A, only while A holds one: the pitch this row would need and
-  // whether its key sits with A's. Primitives, so the memoized row skips A's other changes.
-  vsA: boolean
+  // Against the reference deck's track, only while a deck holds one: the pitch this row would
+  // need and whether its key sits with its. The score is the one object the fit map holds for
+  // this row, so the memoized row skips every other row's change.
+  vsReference: boolean
   tempoShift: number | null
   keyFit: 'fits' | 'clashes' | null
   matchReason: MatchReason | undefined
+  fit: RowFit | undefined
   // The gap above this row offers a separator there.
   onInsertAbove?: (rowKey: string) => void
 }
@@ -455,7 +461,6 @@ interface RowProps {
 const MATCH_REASON = {
   saved: { Icon: Star, label: 'player.reasonSaved' },
   played: { Icon: History, label: 'player.reasonPlayed' },
-  sounds: { Icon: AudioWaveform, label: 'player.reasonSounds' },
 } as const
 
 function MatchReasonMark({ reason }: { reason: MatchReason }): React.JSX.Element {
@@ -474,9 +479,6 @@ function MatchReasonMark({ reason }: { reason: MatchReason }): React.JSX.Element
     </span>
   )
 }
-
-// The widest tempo shift the BPM slot shows in full: 99.95 would round to 100.0.
-const MAX_SHOWN_SHIFT = 99.95
 
 // Laid over the edge of the row or separator it points at, never in the flow between them:
 // a line taking 2 px of its own pushed every row below it down mid-drag, the one under the
@@ -554,10 +556,11 @@ const TrackRow = memo(function TrackRow({
   onLoadB,
   onDeck,
   offDeck,
-  vsA,
+  vsReference,
   tempoShift,
   keyFit,
   matchReason,
+  fit,
   onInsertAbove,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -908,12 +911,12 @@ const TrackRow = memo(function TrackRow({
       {note.text}
     </span>
   )
-  const pairSlot = vsA && (
+  const pairSlot = vsReference && (
     <span data-testid="row-pair-slot" className="flex w-3 shrink-0 items-center">
       {matchReason && <MatchReasonMark reason={matchReason} />}
     </span>
   )
-  const fitSlot = vsA && (
+  const fitSlot = (vsReference || columns) && (
     <span className="flex w-1.5 shrink-0 items-center">
       {keyFit && (
         <span
@@ -1138,16 +1141,11 @@ const TrackRow = memo(function TrackRow({
     </>
   )
   const shiftMark = tempoShift !== null && (
-    <span data-testid="row-bpm-shift" className="text-label text-fg-faint">
-      {tr('editor.matchingMixPitch', {
-        pitch: `${tempoShift >= 0.05 ? '+' : tempoShift <= -0.05 ? '−' : ''}${
-          // Past 99 % the tempo is another question (half or double), and
-          // the figure would spill out of the slot.
-          Math.abs(tempoShift) >= MAX_SHOWN_SHIFT
-            ? '99+'
-            : formatFixed(Math.abs(tempoShift), 1, i18n.language)
-        }`,
-      })}
+    <span
+      data-testid={columns ? 'row-tempo-shift' : 'row-bpm-shift'}
+      className="text-label text-fg-faint"
+    >
+      {tr('editor.matchingMixPitch', { pitch: signedShift(tempoShift, i18n.language) })}
     </span>
   )
   const stageSpoken = converting && (
@@ -1408,19 +1406,22 @@ const TrackRow = memo(function TrackRow({
               <span data-testid="row-col-time" className={ROW_TRAILING}>
                 {duration}
               </span>
-              <span data-testid="row-col-bpm" className={ROW_TRAILING}>
-                {bpm !== null && Math.round(bpm)}
+              <span
+                data-testid="row-col-bpm"
+                className={`flex items-baseline justify-end gap-1 ${ROW_TRAILING}`}
+              >
+                {bpm !== null && <span>{Math.round(bpm)}</span>}
+                {shiftMark}
               </span>
               <span data-testid="row-col-key" className="flex min-w-0 items-center gap-1">
                 {fitSlot}
                 {keyPill}
               </span>
-              <span data-testid="row-col-vs-a" className="flex items-center justify-end gap-1">
-                {pairSlot}
-                {shiftMark}
+              <span data-testid="row-col-type" className="flex justify-center">
+                <TypeMark fit={fit} />
               </span>
-              <span data-testid="row-col-format" className="flex">
-                {formatSlot}
+              <span data-testid="row-col-fit" className="flex justify-end">
+                <FitMark fit={fit} />
               </span>
               <span data-testid="row-col-deck" className="min-w-0 truncate text-right">
                 {onB}
@@ -1447,7 +1448,7 @@ const TrackRow = memo(function TrackRow({
                       artist a few letters. */}
                   <span data-testid="track-title-line" className="flex h-[18px] items-center gap-2">
                     <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
-                    {vsA && (
+                    {vsReference && (
                       <span
                         data-testid="row-bpm-slot"
                         className={`flex w-[4.75rem] items-baseline justify-end gap-1 ${ROW_TRAILING}`}
@@ -1747,8 +1748,9 @@ export const TrackList = memo(function TrackList({
   onDeckA,
   onDeckB,
   offDeck,
-  deckA,
+  reference,
   matchReason,
+  fitOf,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [refocusId, setRefocusId] = useState<string | null>(null)
@@ -2130,10 +2132,11 @@ export const TrackList = memo(function TrackList({
         onLoadB={onLoadB}
         onDeck={t.id === onDeckB ? 'b' : t.id === onDeckA ? 'a' : undefined}
         offDeck={offDeck?.has(t.id) ?? false}
-        vsA={deckA !== undefined}
-        tempoShift={deckA ? bpmShift(bpmOf(t) ?? undefined, deckA.bpm) : null}
-        keyFit={deckA ? keyHint(t.meta.key, deckA.key) : null}
+        vsReference={reference !== undefined}
+        tempoShift={reference ? bpmShift(bpmOf(t) ?? undefined, reference.bpm) : null}
+        keyFit={reference ? keyHint(t.meta.key, reference.key) : null}
         matchReason={matchReason?.get(t.id)}
+        fit={fitOf?.get(t.id)}
         onInsertAbove={
           i > 0 && !separatorBefore?.get(keys[i])?.length ? reorder?.onInsertSeparator : undefined
         }

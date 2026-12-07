@@ -17,3 +17,8 @@ export function formatUpTo(value: number, digits: number, language: string): str
     useGrouping: false,
   }).format(value)
 }
+
+// A 0 to 100 score as the language writes a percentage: "91%" in English, "91 %" in Spanish.
+export function formatPercent(score: number, language: string): string {
+  return new Intl.NumberFormat(language, { style: 'percent' }).format(score / 100)
+}

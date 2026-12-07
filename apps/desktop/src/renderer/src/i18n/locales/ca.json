@@ -343,7 +343,7 @@
       "dateAdded": "Afegida",
       "loudness": "Sonoritat",
       "album": "Àlbum",
-      "bestWithA": "Millor amb A"
+      "fit": "Encaix"
     },
     "position": "Pista {{current}} de {{total}}",
     "selectedCount_one": "{{count}} seleccionada",
@@ -565,7 +565,6 @@
     "fileMissing": "No es pot obrir {{title}}. Comprova que el fitxer continua al seu lloc.",
     "reasonSaved": "Parella desada",
     "reasonPlayed": "Les punxes juntes",
-    "reasonSounds": "Sona bé amb ella",
     "back": "Tornar als decks",
     "stopDecks": "Aturar els dos decks",
     "edit": "Editar",
@@ -578,7 +577,9 @@
     "jump": "Salt",
     "loopHalve": "Loop a la meitat",
     "loopDouble": "Loop al doble",
-    "dropHere": "Deixa anar per carregar"
+    "dropHere": "Deixa anar per carregar",
+    "fitWith": "Encaix amb",
+    "fitAuto": "Auto"
   },
   "commands": {
     "add": "Afegir fitxers",
@@ -825,8 +826,19 @@
       "time": "Temps",
       "bpm": "BPM",
       "key": "To",
-      "vsA": "vs A",
-      "format": "Format"
+      "fit": "Encaix"
+    },
+    "fit": {
+      "typeVocalOnBase": "Vocal sobre la teva base",
+      "typeBaseForVocal": "Base per a la teva vocal",
+      "typeSame": "el mateix tipus",
+      "keyFits": "el to encaixa",
+      "keyClashes": "el to xoca",
+      "tempo": "{{pitch}} % de tempo",
+      "historySaved": "parella desada",
+      "historyPlayed": "les punxes juntes",
+      "vocal": "Vocal",
+      "unknown": "Sense escoltar"
     }
   },
   "editor": {

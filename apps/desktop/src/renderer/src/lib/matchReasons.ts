@@ -1,1 +1,1 @@
-export type MatchReason = 'saved' | 'played' | 'sounds'
+export type MatchReason = 'saved' | 'played'

@@ -60,6 +60,7 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
       showWaves
       showPositions
       showSidebar
+      fit={{ mode: 'auto', onMode: () => {}, following: 'a', loaded: { a: true, b: true } }}
       {...handlers}
       {...over}
     />,
@@ -784,7 +785,7 @@ describe('TrackListHeader best with A', () => {
     renderHeader({ setSortBy, deckALoaded: true })
     fireEvent.click(screen.getByTestId('track-sort'))
     const option = screen.getByTestId('track-sort-option-fit')
-    expect(option).toHaveTextContent(i18n.t('sidebar.sort.bestWithA'))
+    expect(option).toHaveTextContent(i18n.t('sidebar.sort.fit'))
     expect(option).not.toHaveAttribute('aria-disabled')
     fireEvent.click(option)
     expect(setSortBy).toHaveBeenCalledWith('fit')
@@ -818,7 +819,7 @@ describe('TrackListHeader best with A', () => {
       cleanup()
       return found
     }
-    expect(sizers('import')).toContain(i18n.t('sidebar.sort.bestWithA'))
+    expect(sizers('import')).toContain(i18n.t('sidebar.sort.fit'))
     expect(sizers('fit')).toEqual(sizers('import'))
     expect(sizers('duration')).toEqual(sizers('import'))
   })
@@ -848,8 +849,48 @@ describe('TrackListHeader in the player', () => {
     expect(head).toHaveTextContent('Recently added')
     expect(head).toHaveTextContent(i18n.t('trackList.headCount', { count: 2, shown: '2' }))
     expect(toolbar).toContainElement(screen.getByTestId('track-search'))
-    expect(toolbar).toContainElement(screen.getByTestId('quality-filter-trigger'))
-    expect(toolbar).toContainElement(screen.getByTestId('track-sort'))
+    expect(toolbar).toContainElement(screen.getByTestId('fit-reference'))
+  })
+
+  // Mixing needs the playlist, which deck it is compared with and the search, nothing else: the
+  // filter, the order menu, the counter and the edit menu are for tidying a list, in Lista.
+  it('holds only the title, the reference and the search', () => {
+    renderHeader({ player: true, name: 'Recently added', selectedIds: ['t1', 't2'] })
+    for (const id of [
+      'quality-filter-trigger',
+      'track-sort',
+      'track-sort-direction',
+      'track-selected-count',
+      'track-position',
+      'list-actions-more',
+    ])
+      expect(screen.queryByTestId(id)).toBeNull()
+  })
+
+  // A filter set in Lista does not narrow the player's list, so its chips would name a narrowing
+  // that is not there.
+  it('draws no chips for a filter the player does not apply', () => {
+    const filters = { ...EMPTY_FILTER, quality: 'suspect', tags: 'noCover' } as typeof EMPTY_FILTER
+    renderHeader({ player: true, filterSelection: filters })
+    expect(screen.queryByTestId('active-filters')).toBeNull()
+    cleanup()
+    renderHeader({ filterSelection: filters })
+    screen.getByTestId('active-filters')
+  })
+
+  // Lista keeps the bar it has: the filter, the order menu with its direction, the counter, the
+  // menu and the full-width search, and none of the player's controls.
+  it('leaves Lista with its filter, order, counter and menu', () => {
+    renderHeader({ name: 'Recently added' })
+    for (const id of [
+      'quality-filter-trigger',
+      'track-sort',
+      'track-sort-direction',
+      'track-position',
+      'list-actions-more',
+    ])
+      screen.getByTestId(id)
+    expect(screen.queryByTestId('fit-reference')).toBeNull()
   })
 
   // The small search is too narrow for «Rechercher des morceaux»: it says just «search» and
@@ -861,11 +902,149 @@ describe('TrackListHeader in the player', () => {
     expect(search).toHaveAccessibleName(i18n.t('sidebar.search.placeholder'))
   })
 
-  it('names the columns over the rows', () => {
+  it('names the columns over the rows as buttons, the type column without a name', () => {
     renderHeader({ player: true, name: 'Recently added' })
     const columns = screen.getByTestId('list-columns')
-    for (const key of ['title', 'artist', 'genre', 'time', 'bpm', 'key', 'vsA', 'format'])
-      expect(columns).toHaveTextContent(i18n.t(`trackList.columns.${key}`))
+    for (const [id, key] of [
+      ['title', 'title'],
+      ['artist', 'artist'],
+      ['genre', 'genre'],
+      ['time', 'time'],
+      ['bpm', 'bpm'],
+      ['key', 'key'],
+      ['fit', 'fit'],
+    ]) {
+      const column = within(columns).getByTestId(`list-column-${id}`)
+      expect(column.tagName).toBe('BUTTON')
+      expect(column).toHaveTextContent(i18n.t(`trackList.columns.${key}`))
+    }
+    expect(within(columns).queryByTestId('list-column-type')).toBeNull()
+    expect(columns).not.toHaveTextContent(i18n.t('sidebar.sort.format'))
+    expect(columns).not.toHaveTextContent('vs A')
+  })
+
+  // A column name sorts by it, the way rekordbox does: the first click picks the column, the
+  // second reverses it.
+  it('sorts by a column on the first click and reverses it on the second', () => {
+    const setSortBy = vi.fn()
+    const toggleSortDir = vi.fn()
+    renderHeader({ player: true, setSortBy, toggleSortDir })
+    fireEvent.click(screen.getByTestId('list-column-bpm'))
+    expect(setSortBy).toHaveBeenCalledWith('bpm')
+    expect(toggleSortDir).not.toHaveBeenCalled()
+    cleanup()
+    renderHeader({ player: true, sortBy: 'bpm', sortDir: 'desc', toggleSortDir })
+    fireEvent.click(screen.getByTestId('list-column-bpm'))
+    expect(toggleSortDir).toHaveBeenCalledTimes(1)
+  })
+
+  it('maps each column to its sort', () => {
+    const setSortBy = vi.fn()
+    renderHeader({ player: true, setSortBy })
+    for (const id of ['title', 'artist', 'genre', 'time', 'bpm', 'key', 'fit'])
+      fireEvent.click(screen.getByTestId(`list-column-${id}`))
+    expect(setSortBy.mock.calls.map(([sort]) => sort)).toEqual([
+      'name',
+      'artist',
+      'genre',
+      'duration',
+      'bpm',
+      'key',
+      'fit',
+    ])
+  })
+
+  it('says which column sorts and which way with aria-sort', () => {
+    renderHeader({ player: true, sortBy: 'artist', sortDir: 'asc' })
+    expect(screen.getByTestId('list-column-artist')).toHaveAttribute('aria-sort', 'ascending')
+    expect(screen.getByTestId('list-column-title')).toHaveAttribute('aria-sort', 'none')
+    cleanup()
+    renderHeader({ player: true, sortBy: 'artist', sortDir: 'desc' })
+    expect(screen.getByTestId('list-column-artist')).toHaveAttribute('aria-sort', 'descending')
+  })
+
+  // Encaje reads high to low, so best first is the arrow down, even though the order stores it as
+  // the ascending one (as stars do).
+  it('shows best first on Fit as descending', () => {
+    renderHeader({ player: true, sortBy: 'fit', sortDir: 'asc' })
+    expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending')
+    cleanup()
+    renderHeader({ player: true, sortBy: 'fit', sortDir: 'desc' })
+    expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'ascending')
+  })
+
+  // The arrow's room is always taken, so a click on a name never moves the names beside it.
+  it('keeps the arrow slot in every column, shown only on the active one', () => {
+    renderHeader({ player: true, sortBy: 'bpm', sortDir: 'desc' })
+    for (const id of ['title', 'artist', 'genre', 'time', 'bpm', 'key', 'fit'])
+      expect(screen.getByTestId(`list-column-${id}-arrow`)).toHaveAttribute(
+        'data-active',
+        String(id === 'bpm'),
+      )
+  })
+
+  describe('reference control', () => {
+    const decks = { a: true, b: true }
+    const fitProps = (
+      over: Partial<NonNullable<Parameters<typeof TrackListHeader>[0]['fit']>> = {},
+    ) => ({
+      mode: 'auto' as const,
+      onMode: vi.fn(),
+      following: 'a' as const,
+      loaded: decks,
+      ...over,
+    })
+
+    it('is a radio group named Fit with, with Auto, A and B', () => {
+      renderHeader({ player: true, fit: fitProps() })
+      const group = screen.getByTestId('fit-reference')
+      expect(group).toHaveAttribute('role', 'radiogroup')
+      expect(group).toHaveAccessibleName(i18n.t('player.fitWith'))
+      expect(screen.getByTestId('fit-reference-auto')).toHaveTextContent(i18n.t('player.fitAuto'))
+      for (const id of ['auto', 'a', 'b'])
+        expect(screen.getByTestId(`fit-reference-${id}`)).toHaveAttribute('role', 'radio')
+    })
+
+    it('checks the picked mode and fixes the mode on a click', () => {
+      const props = fitProps({ mode: 'a' })
+      renderHeader({ player: true, fit: props })
+      expect(screen.getByTestId('fit-reference-a')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('aria-checked', 'false')
+      fireEvent.click(screen.getByTestId('fit-reference-b'))
+      expect(props.onMode).toHaveBeenCalledWith('b')
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
+      expect(props.onMode).toHaveBeenCalledWith('auto')
+    })
+
+    // In Auto the list follows the master, which changes under the DJ's hands: a line under the
+    // letter says which deck it is now.
+    it('marks the deck Auto follows, only in Auto', () => {
+      renderHeader({ player: true, fit: fitProps({ following: 'b' }) })
+      expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('data-following', 'true')
+      expect(screen.getByTestId('fit-reference-a')).not.toHaveAttribute('data-following')
+      cleanup()
+      renderHeader({ player: true, fit: fitProps({ mode: 'b', following: 'b' }) })
+      expect(screen.getByTestId('fit-reference-b')).not.toHaveAttribute('data-following')
+    })
+
+    // Nothing changes size when the first track lands on a deck: the control is there, dimmed.
+    it('stays in place, dimmed and disabled, with no deck loaded', () => {
+      renderHeader({
+        player: true,
+        fit: fitProps({ following: null, loaded: { a: false, b: false } }),
+      })
+      const group = screen.getByTestId('fit-reference')
+      expect(group).toHaveAttribute('aria-disabled', 'true')
+      for (const id of ['auto', 'a', 'b']) screen.getByTestId(`fit-reference-${id}`)
+      cleanup()
+      renderHeader({ player: true, fit: fitProps() })
+      expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('aria-disabled')
+    })
+
+    it('draws no control in Lista', () => {
+      renderHeader({ fit: fitProps() })
+      expect(screen.queryByTestId('fit-reference')).toBeNull()
+    })
   })
 
   // Similar to names the list with its chip, which takes the title place on the one row.
@@ -876,7 +1055,7 @@ describe('TrackListHeader in the player', () => {
       similar: { title: 'Parecidas a Alpha', onClose: vi.fn() },
     })
     const toolbar = screen.getByTestId('track-list-toolbar')
-    for (const id of ['active-filter-similar', 'track-search'])
+    for (const id of ['active-filter-similar', 'track-search', 'fit-reference'])
       expect(toolbar).toContainElement(screen.getByTestId(id))
     expect(screen.queryByTestId('list-head-title')).toBeNull()
   })

@@ -29,6 +29,7 @@ import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
+import type { RowFit } from '../hooks/useFitScores'
 import type { MatchReason } from '../lib/matchReasons'
 import { clearDraggedRows, draggedRows } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
@@ -164,8 +165,9 @@ function renderList(
     onDeckA,
     onDeckB,
     offDeck,
-    deckA,
+    reference,
     matchReason,
+    fitOf,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -195,8 +197,9 @@ function renderList(
     onDeckA?: string
     onDeckB?: string
     offDeck?: ReadonlySet<string>
-    deckA?: { bpm?: number; key?: string }
+    reference?: { bpm?: number; key?: string }
     matchReason?: ReadonlyMap<string, MatchReason>
+    fitOf?: ReadonlyMap<string, RowFit>
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -249,8 +252,9 @@ function renderList(
       onDeckA={onDeckA}
       onDeckB={onDeckB}
       offDeck={offDeck}
-      deckA={deckA}
+      reference={reference}
       matchReason={matchReason}
+      fitOf={fitOf}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1390,7 +1394,7 @@ describe('TrackList', () => {
       ],
       null,
       [],
-      { player: true, deckA: { bpm: 144.44, key: '8A' } },
+      { player: true, reference: { bpm: 144.44, key: '8A' } },
     )
     const [fast, clash, bare] = screen.getAllByTestId('track-row')
     expect(within(fast).getByTestId('row-bpm-shift').textContent).toMatch(/^[−-]2[.,]4 ?%$/)
@@ -1411,7 +1415,7 @@ describe('TrackList', () => {
       [track({ id: 'paired', meta: { key: '8A' } }), track({ id: 'other', meta: { key: '8A' } })],
       null,
       [],
-      { player: true, deckA: { key: '8A' }, matchReason: new Map([['paired', 'saved']]) },
+      { player: true, reference: { key: '8A' }, matchReason: new Map([['paired', 'saved']]) },
     )
     const [paired, other] = screen.getAllByTestId('track-row')
     expect(within(paired).getByTestId('row-match-reason')).toHaveAccessibleName(
@@ -1421,33 +1425,26 @@ describe('TrackList', () => {
     expect(screen.getAllByTestId('row-pair-slot')).toHaveLength(2)
   })
 
-  // Best with A mixes saved pairs, the history and the engine's guesses in one order: each row
-  // says which, so the DJ knows how sure a B is before trying it.
+  // Lista keeps the marks for the pairs the DJ saved and the ones they play together.
   it('a row shows why it is a B for A', () => {
     renderList(
-      [
-        track({ id: 'saved', meta: { key: '8A' } }),
-        track({ id: 'played', meta: { key: '8A' } }),
-        track({ id: 'sounds', meta: { key: '8A' } }),
-      ],
+      [track({ id: 'saved', meta: { key: '8A' } }), track({ id: 'played', meta: { key: '8A' } })],
       null,
       [],
       {
         player: true,
-        deckA: { key: '8A' },
+        reference: { key: '8A' },
         matchReason: new Map([
           ['saved', 'saved'],
           ['played', 'played'],
-          ['sounds', 'sounds'],
         ]),
       },
     )
     const reasons = screen.getAllByTestId('row-match-reason')
-    expect(reasons.map((r) => r.getAttribute('data-reason'))).toEqual(['saved', 'played', 'sounds'])
+    expect(reasons.map((r) => r.getAttribute('data-reason'))).toEqual(['saved', 'played'])
     expect(reasons.map((r) => r.getAttribute('aria-label'))).toEqual([
       i18n.t('player.reasonSaved'),
       i18n.t('player.reasonPlayed'),
-      i18n.t('player.reasonSounds'),
     ])
     expect(hoverTooltip(reasons[1])).toContain(i18n.t('player.reasonPlayed'))
   })
@@ -1457,7 +1454,7 @@ describe('TrackList', () => {
   it('caps the tempo shift the slot can show', () => {
     renderList([track({ id: 'slow', meta: { bpm: '60' } })], null, [], {
       player: true,
-      deckA: { bpm: 128 },
+      reference: { bpm: 128 },
     })
     expect(screen.getByTestId('row-bpm-shift').textContent).toMatch(/^\+99\+ ?%$/)
   })
@@ -1588,12 +1585,12 @@ describe('TrackList in columns', () => {
     expect(cell(row, 'title')).toHaveTextContent('Rock 2 The Rhythm')
     expect(cell(row, 'artist')).toHaveTextContent('NeckBreakaz')
     expect(cell(row, 'genre')).toHaveTextContent('Breaks')
-    for (const column of ['time', 'bpm', 'key', 'vs-a', 'format']) cell(row, column)
+    for (const column of ['time', 'bpm', 'key', 'type', 'fit']) cell(row, column)
     expect(within(row).queryByTestId('track-title-line')).toBeNull()
     expect(within(row).queryByTestId('track-detail-line')).toBeNull()
   })
 
-  it('keeps BPM, key, time and format in their own columns', () => {
+  it('keeps BPM, key and time in their own columns, with no format column', () => {
     renderList([track({ id: 'a', meta: { bpm: '128', key: '8A' }, duration: 347 })], null, [], {
       player: true,
       columns: true,
@@ -1602,57 +1599,175 @@ describe('TrackList in columns', () => {
     expect(cell(row, 'bpm')).toHaveTextContent('128')
     expect(within(cell(row, 'key')).getByTestId('track-key')).toHaveTextContent('8A')
     expect(within(cell(row, 'time')).getByTestId('track-duration')).toHaveTextContent('5:47')
-    expect(within(cell(row, 'format')).getByTestId('track-format')).toHaveTextContent('WAV')
+    expect(within(row).queryByTestId('track-format')).toBeNull()
+    expect(within(row).queryByTestId('row-col-format')).toBeNull()
   })
 
-  // What the row says about A, B and the pair keeps its meaning in columns: the shift and why
-  // a row is suggested under vs A, the fit dot by the key, and the deck mark last.
-  it('keeps each mark in the column it speaks to', () => {
+  const fitOfRows = (rows: Record<string, RowFit>): ReadonlyMap<string, RowFit> =>
+    new Map(Object.entries(rows))
+
+  // The tempo shift rides beside the BPM, small and muted, and the key keeps its fit dot, both
+  // against the reference deck; the deck mark stays last.
+  it('shows the shift beside the BPM and the fit dot by the key', () => {
     renderList(
       [
-        track({ id: 'paired', meta: { bpm: '148', key: '9A' } }),
+        track({ id: 'fast', meta: { bpm: '148', key: '9A' } }),
         track({ id: 'onb', meta: { bpm: '144', key: '3B' } }),
-        track({ id: 'why', meta: { key: '8A' }, metaReadFailed: true }),
       ],
       null,
       [],
-      {
-        player: true,
-        columns: true,
-        onDeckB: 'onb',
-        deckA: { bpm: 144.44, key: '8A' },
-        matchReason: new Map([
-          ['paired', 'saved'],
-          ['why', 'sounds'],
-        ]),
-      },
+      { player: true, columns: true, onDeckB: 'onb', reference: { bpm: 144.44, key: '8A' } },
     )
-    const [paired, onb, why] = screen.getAllByTestId('track-row')
-    expect(within(cell(paired, 'vs-a')).getByTestId('row-bpm-shift').textContent).toMatch(
+    const [fast, onb] = screen.getAllByTestId('track-row')
+    expect(within(cell(fast, 'bpm')).getByTestId('row-tempo-shift').textContent).toMatch(
       /^[−-]2[.,]4 ?%$/,
     )
-    within(cell(paired, 'vs-a')).getByTestId('row-match-reason')
-    expect(within(cell(paired, 'key')).getByTestId('row-key-fit')).toHaveAttribute(
-      'data-fit',
-      'fits',
-    )
+    expect(cell(fast, 'bpm')).toHaveTextContent('148')
+    expect(within(cell(fast, 'key')).getByTestId('row-key-fit')).toHaveAttribute('data-fit', 'fits')
     expect(within(cell(onb, 'deck')).getByTestId('row-on-b')).toHaveTextContent(
       i18n.t('player.onB'),
     )
-    within(cell(why, 'vs-a')).getByTestId('row-match-reason')
-    within(cell(why, 'title')).getByTestId('track-meta-failed')
-    expect(screen.queryByTestId('row-bpm-slot')).toBeNull()
   })
 
-  // The columns hold still while A comes and goes, so the list never shifts under the DJ.
-  it('keeps the vs A column while A is empty', () => {
-    renderList([track({ id: 'a', meta: { bpm: '128' } })], null, [], {
+  it('draws no pair slot, vs A column or match reason in columns', () => {
+    renderList([track({ id: 'a', meta: { key: '8A' } })], null, [], {
       player: true,
       columns: true,
+      reference: { key: '8A' },
+      matchReason: new Map([['a', 'saved']]),
     })
-    const row = screen.getByTestId('track-row')
-    expect(cell(row, 'vs-a')).toBeEmptyDOMElement()
-    expect(cell(row, 'bpm')).toHaveTextContent('128')
+    for (const id of ['row-pair-slot', 'row-col-vs-a', 'row-match-reason', 'row-bpm-slot'])
+      expect(screen.queryByTestId(id)).toBeNull()
+  })
+
+  describe('Encaje cell', () => {
+    const sung: RowFit = {
+      score: 91,
+      vocal: true,
+      referenceVocal: false,
+      shift: -0.7,
+      keyFit: 'fits',
+    }
+
+    it('shows the score as a bar and a percentage, with the parts in words', () => {
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({ a: sung }),
+      })
+      const fit = screen.getByTestId('row-fit')
+      expect(fit).toHaveAttribute('data-score', '91')
+      expect(fit).toHaveTextContent('91%')
+      expect(fit).toHaveAccessibleName(
+        'Fit 91% · Vocal over your instrumental · the key fits · −0.7% tempo',
+      )
+      expect(hoverTooltip(fit)).toContain(i18n.t('trackList.fit.keyFits'))
+    })
+
+    // The saved pair is the DJ's own word and the played mark says they have mixed them: both
+    // sit inside the cell so the bar keeps its place down the column.
+    it('marks a saved pair and a pair played together', () => {
+      renderList([track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' })], null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({
+          a: { ...sung, history: 'saved' },
+          b: { ...sung, history: 'played' },
+          c: sung,
+        }),
+      })
+      const [a, b, c] = screen.getAllByTestId('row-fit')
+      expect(within(a).getByTestId('row-fit-history')).toHaveAttribute('data-history', 'saved')
+      expect(within(a).getByTestId('row-fit-history')).toHaveAccessibleName(
+        i18n.t('player.reasonSaved'),
+      )
+      expect(within(b).getByTestId('row-fit-history')).toHaveAttribute('data-history', 'played')
+      expect(within(c).queryByTestId('row-fit-history')).toBeNull()
+    })
+
+    // The reference's own row, and a row with nothing to judge, have no score: a dash, not 0 %.
+    it('shows a dash when the row has no score', () => {
+      renderList([track({ id: 'self' })], null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({ self: { score: null, shift: null, keyFit: null } }),
+      })
+      const fit = screen.getByTestId('row-fit')
+      expect(fit).toHaveAttribute('data-score', '')
+      expect(fit).toHaveTextContent('–')
+      expect(fit).not.toHaveTextContent('%')
+    })
+
+    // With no deck loaded the slots hold their place, empty, so nothing moves when one loads.
+    it('keeps the Encaje, type and shift slots, empty, with no reference', () => {
+      renderList([track({ id: 'a', meta: { bpm: '128', key: '8A' } })], null, [], {
+        player: true,
+        columns: true,
+      })
+      const row = screen.getByTestId('track-row')
+      expect(within(row).getByTestId('row-fit')).toBeEmptyDOMElement()
+      expect(within(row).getByTestId('row-type')).toBeEmptyDOMElement()
+      expect(within(row).getByTestId('row-type')).not.toHaveAttribute('data-type')
+      expect(within(row).getByTestId('row-fit')).not.toHaveAttribute('data-score')
+      expect(cell(row, 'bpm')).toHaveTextContent('128')
+      expect(within(row).queryByTestId('row-tempo-shift')).toBeNull()
+    })
+
+    it('draws the slots in the same cells loaded or not', () => {
+      const cellsOf = (over: object) => {
+        renderList([track({ id: 'a', meta: { bpm: '128' } })], null, [], {
+          player: true,
+          columns: true,
+          ...over,
+        })
+        const row = screen.getByTestId('track-row')
+        const ids = [...row.querySelectorAll('[data-testid^="row-col-"]')].map((n) =>
+          n.getAttribute('data-testid'),
+        )
+        cleanup()
+        return ids
+      }
+      expect(cellsOf({ reference: { bpm: 128 }, fitOf: fitOfRows({ a: sung }) })).toEqual(
+        cellsOf({}),
+      )
+    })
+  })
+
+  describe('type cell', () => {
+    const typeOf = (vocal: boolean | undefined) => {
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({
+          a: { score: 50, ...(vocal === undefined ? {} : { vocal }), shift: null, keyFit: null },
+        }),
+      })
+      return screen.getByTestId('row-type')
+    }
+
+    it('draws a microphone with its name for a vocal', () => {
+      const type = typeOf(true)
+      expect(type).toHaveAttribute('data-type', 'vocal')
+      expect(type).toHaveAccessibleName(i18n.t('trackList.fit.vocal'))
+    })
+
+    it('leaves a base empty', () => {
+      const type = typeOf(false)
+      expect(type).toHaveAttribute('data-type', 'base')
+      expect(type).toBeEmptyDOMElement()
+    })
+
+    // Not heard yet is not a base: the dash says the type does not count in the score.
+    it('draws a dash for a track that has not been heard', () => {
+      const type = typeOf(undefined)
+      expect(type).toHaveAttribute('data-type', 'unknown')
+      expect(type).toHaveTextContent('–')
+      expect(type).toHaveAccessibleName(i18n.t('trackList.fit.unknown'))
+    })
   })
 
   // The rules are the list's, not the layout's: the keys still load a column row onto a deck.
