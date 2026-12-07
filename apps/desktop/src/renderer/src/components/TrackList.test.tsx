@@ -1360,7 +1360,7 @@ describe('TrackList', () => {
       [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c', metaFileMissing: true })],
       null,
       [],
-      { player: true, onDeckA: 'a', onDeckB: 'b' },
+      { player: true, columns: true, onDeckA: 'a', onDeckB: 'b' },
     )
     const rows = screen.getAllByTestId('track-row')
     expect(rows[0]).toHaveAttribute('data-on-deck', 'a')
@@ -1396,49 +1396,15 @@ describe('TrackList', () => {
     expect(onLoadB).not.toHaveBeenCalled()
   })
 
-  // With A loaded every row says what it takes to mix it in: the pitch B would need and
-  // whether its key sits with A's, so the DJ reads the candidates without trying each one.
-  // A row missing either keeps the room, so the rows' columns still line up.
-  it("shows each row's tempo shift and key fit against A", () => {
-    renderList(
-      [
-        track({ id: 'fast', meta: { bpm: '148', key: '9A' } }),
-        track({ id: 'clash', meta: { bpm: '144', key: '3B' } }),
-        track({ id: 'bare' }),
-      ],
-      null,
-      [],
-      { player: true, reference: { bpm: 144.44, key: '8A' } },
-    )
-    const [fast, clash, bare] = screen.getAllByTestId('track-row')
-    expect(within(fast).getByTestId('row-bpm-shift').textContent).toMatch(/^[−-]2[.,]4 ?%$/)
-    expect(within(fast).getByTestId('row-key-fit')).toHaveAttribute('data-fit', 'fits')
-    expect(within(fast).getByTestId('row-key-fit')).toHaveAccessibleName(
-      i18n.t('editor.matchingMixFits'),
-    )
-    expect(within(clash).getByTestId('row-key-fit')).toHaveAttribute('data-fit', 'clashes')
-    expect(within(bare).queryByTestId('row-bpm-shift')).toBeNull()
-    expect(within(bare).queryByTestId('row-key-fit')).toBeNull()
-    expect(screen.getAllByTestId('row-bpm-slot')).toHaveLength(3)
-  })
-
   // Half or double tempo is a different question than pitching: past ±99 % the row says so in
   // a short form that keeps inside the slot instead of spilling into the duration.
   it('caps the tempo shift the slot can show', () => {
     renderList([track({ id: 'slow', meta: { bpm: '60' } })], null, [], {
       player: true,
+      columns: true,
       reference: { bpm: 128 },
     })
-    expect(screen.getByTestId('row-bpm-shift').textContent).toMatch(/^\+99\+ ?%$/)
-  })
-
-  // With nothing on A there is nothing to compare against, so the rows carry no A columns
-  // and no room for them, in Lista as in the player.
-  it('hides the A columns while A is empty', () => {
-    renderList([track({ id: 'a', meta: { bpm: '128', key: '8A' } })], null, [], { player: true })
-    expect(screen.queryByTestId('row-bpm-slot')).toBeNull()
-    expect(screen.queryByTestId('row-bpm-shift')).toBeNull()
-    expect(screen.queryByTestId('row-key-fit')).toBeNull()
+    expect(screen.getByTestId('row-tempo-shift').textContent).toMatch(/^\+99\+ ?%$/)
   })
 
   // Outside the player the decks are not on screen, so Return keeps sounding the row in the
@@ -1600,16 +1566,6 @@ describe('TrackList in columns', () => {
     expect(within(cell(onb, 'deck')).getByTestId('row-on-b')).toHaveTextContent(
       i18n.t('player.onB'),
     )
-  })
-
-  it('draws no vs A column or bpm slot in columns', () => {
-    renderList([track({ id: 'a', meta: { key: '8A' } })], null, [], {
-      player: true,
-      columns: true,
-      reference: { key: '8A' },
-    })
-    for (const id of ['row-col-vs-a', 'row-bpm-slot'])
-      expect(screen.queryByTestId(id)).toBeNull()
   })
 
   describe('Encaje cell', () => {

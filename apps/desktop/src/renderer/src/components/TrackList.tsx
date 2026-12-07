@@ -186,7 +186,7 @@ interface Props {
   onDeckB?: string
   // Rows the decks cannot take: not a track of the open program's library.
   offDeck?: ReadonlySet<string>
-  // The reference deck's track, in Lista as in the player: each row then says how it sits with it.
+  // The reference deck's track, only in the player: each row then says how it sits with it.
   reference?: { bpm?: number; key?: string }
   // Each row's score against the reference, drawn in the player's Encaje and type columns.
   fitOf?: ReadonlyMap<string, RowFit>
@@ -444,7 +444,6 @@ interface RowProps {
   // need and whether its key sits with its. The score is the object the fit map holds for this
   // row, and the map keeps an unchanged row's object across recomputes, so the memoized row
   // skips a recompute that did not change it.
-  vsReference: boolean
   tempoShift: number | null
   keyFit: 'fits' | 'clashes' | null
   fit: RowFit | undefined
@@ -528,7 +527,6 @@ const TrackRow = memo(function TrackRow({
   onLoadB,
   onDeck,
   offDeck,
-  vsReference,
   tempoShift,
   keyFit,
   fit,
@@ -882,7 +880,7 @@ const TrackRow = memo(function TrackRow({
       {note.text}
     </span>
   )
-  const fitSlot = (vsReference || columns) && (
+  const fitSlot = columns && (
     <span className="flex w-1.5 shrink-0 items-center">
       {keyFit && (
         <span
@@ -1108,7 +1106,7 @@ const TrackRow = memo(function TrackRow({
   )
   const shiftMark = tempoShift !== null && (
     <span
-      data-testid={columns ? 'row-tempo-shift' : 'row-bpm-shift'}
+      data-testid="row-tempo-shift"
       className="text-label text-fg-faint"
     >
       {tr('editor.matchingMixPitch', { pitch: signedShift(tempoShift, i18n.language) })}
@@ -1414,19 +1412,6 @@ const TrackRow = memo(function TrackRow({
                       artist a few letters. */}
                   <span data-testid="track-title-line" className="flex h-[18px] items-center gap-2">
                     <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
-                    {vsReference && (
-                      <span
-                        data-testid="row-bpm-slot"
-                        className={`flex w-[4.75rem] items-baseline justify-end gap-1 ${ROW_TRAILING}`}
-                      >
-                        {tempoShift !== null && (
-                          <>
-                            <span>{Math.round(bpmOf(t) ?? 0)}</span>
-                            {shiftMark}
-                          </>
-                        )}
-                      </span>
-                    )}
                     <span
                       data-testid="track-duration-slot"
                       className={`min-w-[34px] ${ROW_TRAILING}`}
@@ -1439,7 +1424,6 @@ const TrackRow = memo(function TrackRow({
                     {lineMarks}
                     {noteMark}
                     {marks}
-                    {fitSlot}
                     {keyPill}
                     {formatSlot}
                   </span>
@@ -1543,7 +1527,6 @@ const TrackRow = memo(function TrackRow({
                   stageSpoken
                 )}
               </span>
-              {onB}
             </>
           )}
         </button>
@@ -2096,7 +2079,6 @@ export const TrackList = memo(function TrackList({
         onLoadB={onLoadB}
         onDeck={t.id === onDeckB ? 'b' : t.id === onDeckA ? 'a' : undefined}
         offDeck={offDeck?.has(t.id) ?? false}
-        vsReference={reference !== undefined}
         tempoShift={reference ? bpmShift(bpmOf(t) ?? undefined, reference.bpm) : null}
         keyFit={reference ? keyHint(t.meta.key, reference.key) : null}
         fit={fitOf?.get(t.id)}
