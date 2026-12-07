@@ -15,7 +15,7 @@ describe('fitScore', () => {
 
   it('leaves out a missing part and rescales the rest so a track without a key is not punished', () => {
     expect(fitScore({ keyFits: true, tempoShift: 0 })).toBe(100)
-    expect(fitScore({ keyFits: false, tempoShift: 0 })).toBe(Math.round((100 * 0.25) / 0.55))
+    expect(fitScore({ keyFits: false, tempoShift: 0 })).toBe(Math.round((100 * 0.25) / 0.45))
   })
 
   it('has no score when nothing can be compared, even for a track already played', () => {

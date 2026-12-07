@@ -5,11 +5,10 @@ export interface FitWeights {
   sound: number
 }
 
-// Measured on 07/12/2026 against 2214 pairs from the owner's saved Matching pairs and his session
-// history (scripts/measure-fit.mjs): inside a playlist-sized list no weighting beat chance by more
-// than a point, and the best of 1771 combinations did not beat these by 2 points of top-10 rate,
-// so they stay as chosen by hand instead of fitting noise.
-export const FIT_WEIGHTS: FitWeights = { type: 0.35, key: 0.3, tempo: 0.25, sound: 0.1 }
+// Judgment from 07/12/2026, not a fit: the DJ's session history cannot tell orderings apart (every
+// one is at chance inside a playlist), while his saved pairs are 86 % complementary in type and only
+// 15 % fit in key, so type weighs most and key least of the tonal parts.
+export const FIT_WEIGHTS: FitWeights = { type: 0.45, key: 0.2, tempo: 0.25, sound: 0.1 }
 
 // Past this shift in % the pitch change is audible, so the tempo part is worth nothing.
 export const TEMPO_LIMIT = 6
