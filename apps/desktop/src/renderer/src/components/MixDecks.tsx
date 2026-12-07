@@ -640,6 +640,7 @@ function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }):
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
   const label = tr('editor.matchingMixRange')
+  const held = `${label} ±${deck.range}`
   const menu = useSplitMenu()
   const { open, menuRef } = menu
   useEffect(() => {
@@ -666,13 +667,13 @@ function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }):
           type="button"
           ref={menu.toggleRef}
           data-testid="mix-pitch-menu"
-          aria-label={label}
+          aria-label={held}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => menu.setOpen((v) => !v)}
           className={`${BARE} h-[18px] w-4 hover:bg-[var(--color-hover)]`}
         >
-          <Tooltip label={`${label} ±${deck.range}`} />
+          <Tooltip label={held} />
           <ChevronDown className="h-3 w-3" aria-hidden="true" />
         </button>
         {open && (
@@ -1035,7 +1036,9 @@ function DeckPanel({
   const heading = (
     <div
       data-testid={`mix-head-${id}`}
-      className="grid min-w-0 shrink-0 grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_auto] grid-rows-[2.5rem] items-center gap-x-2.5"
+      // Under 24 rem of deck the key leaves its own slot and the rule goes, so the title keeps
+      // the room: at the window's 1080 px minimum the slot left it 73 px.
+      className="group/head grid min-w-0 shrink-0 grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_auto] grid-rows-[2.5rem] items-center gap-x-2.5 @max-[24rem]:grid-cols-[auto_auto_minmax(0,1fr)_auto]"
     >
       {/* The letter is plain text left of the cover, as djay's: a filled square on the cover's
           corner was taken for hot cue A right under it. Its room is held, loaded or empty. */}
@@ -1064,10 +1067,12 @@ function DeckPanel({
             aria-disabled={!onEdit || undefined}
             aria-description={track && !onEdit ? tr('player.editOff') : undefined}
             onClick={onEdit}
-            className={`press flex h-5 w-6 shrink-0 items-center justify-center rounded-md text-fg-muted ${
+            // On a narrow deck the pencil shows only while the head is hovered or has focus
+            // inside it; its room stays, so the title never moves.
+            className={`press flex h-5 w-6 shrink-0 items-center justify-center rounded-md text-fg-muted @max-[24rem]:opacity-0 @max-[24rem]:group-focus-within/head:opacity-100 ${
               onEdit
-                ? 'hover:bg-[var(--color-hover)] hover:text-fg'
-                : 'cursor-not-allowed opacity-40'
+                ? 'hover:bg-[var(--color-hover)] hover:text-fg @max-[24rem]:group-hover/head:opacity-100'
+                : 'cursor-not-allowed opacity-40 @max-[24rem]:group-hover/head:opacity-40'
             }`}
           >
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1079,13 +1084,46 @@ function DeckPanel({
       <div
         data-testid={`mix-head-time-${id}`}
         style={{ minWidth: '7ch' }}
-        className="col-start-4 row-start-1 flex shrink-0 flex-col items-end tabular-nums"
+        className="relative col-start-4 row-start-1 flex shrink-0 flex-col items-end tabular-nums"
       >
         <span className="h-5 text-base leading-5 font-semibold text-fg">
           {loaded && <Remaining head={head} durationMs={deck.durationMs} />}
         </span>
-        <span className="h-4 text-xs leading-4 text-fg-dim">
+        <span className="flex h-4 items-center justify-end text-xs leading-4 text-fg-dim @max-[24rem]:min-w-[11ch]">
           {loaded && <span data-testid="mix-duration">{formatTime(deck.durationMs / 1000)}</span>}
+          {/* Where djay puts KEY: wide, in a slot of its own after the rule, the key large; narrow,
+              after the total time on this line. Held in the time block so one element serves
+              both, and out of the flow when wide so it takes no width from the time. */}
+          <span className="absolute top-2 left-full ml-2.5 flex h-5 w-12 items-center justify-center text-base leading-5 font-semibold @max-[24rem]:static @max-[24rem]:ml-1 @max-[24rem]:h-4 @max-[24rem]:w-auto @max-[24rem]:text-xs @max-[24rem]:leading-4">
+            {track?.key && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="hidden font-normal text-fg-dim @max-[24rem]:inline"
+                >
+                  ·&nbsp;
+                </span>
+                <span
+                  data-testid="mix-key"
+                  data-fits={hint === null ? undefined : hint === 'fits'}
+                  className={
+                    hint === 'fits'
+                      ? 'text-[var(--color-good-label)]'
+                      : hint === 'clashes'
+                        ? 'text-[var(--color-warn-label)]'
+                        : 'text-fg'
+                  }
+                >
+                  {keyIn(track.key, keyNotation)}
+                </span>
+              </>
+            )}
+            {hint && (
+              <span data-testid="mix-key-hint" data-fits={hint === 'fits'} className="sr-only">
+                {tr(hint === 'fits' ? 'editor.matchingMixFits' : 'editor.matchingMixClashes')}
+              </span>
+            )}
+          </span>
         </span>
       </div>
       <span
@@ -1093,33 +1131,12 @@ function DeckPanel({
         aria-hidden="true"
         // It stands in the gap between the time and the key and takes no width of its own,
         // on whole pixels so it is drawn sharp: 11 px more narrowed the title at 1080 px.
-        className="col-start-5 row-start-1 -mr-[5px] -ml-[6px] h-8 w-px shrink-0 bg-[var(--color-line)]"
+        className="col-start-5 row-start-1 -mr-[5px] -ml-[6px] h-8 w-px shrink-0 bg-[var(--color-line)] @max-[24rem]:hidden"
       />
-      {/* Where djay puts KEY: the key large, in the fit's colour on B. */}
-      <div className="col-start-6 row-start-1 flex w-12 shrink-0 flex-col items-center">
-        <span className="flex h-5 items-center text-base leading-5 font-semibold">
-          {track?.key && (
-            <span
-              data-testid="mix-key"
-              data-fits={hint === null ? undefined : hint === 'fits'}
-              className={
-                hint === 'fits'
-                  ? 'text-[var(--color-good-label)]'
-                  : hint === 'clashes'
-                    ? 'text-[var(--color-warn-label)]'
-                    : 'text-fg'
-              }
-            >
-              {keyIn(track.key, keyNotation)}
-            </span>
-          )}
-          {hint && (
-            <span data-testid="mix-key-hint" data-fits={hint === 'fits'} className="sr-only">
-              {tr(hint === 'fits' ? 'editor.matchingMixFits' : 'editor.matchingMixClashes')}
-            </span>
-          )}
-        </span>
-      </div>
+      <span
+        aria-hidden="true"
+        className="col-start-6 row-start-1 w-12 shrink-0 @max-[24rem]:hidden"
+      />
     </div>
   )
   const overview = (
@@ -1352,7 +1369,7 @@ function DeckPanel({
       // The deck's own wave takes what the rest leaves of it, down to the transport row, which
       // is the deck grid's second row and not part of this stack.
       style={{ height }}
-      className="col-start-1 row-start-1 flex min-w-0 flex-col gap-1"
+      className="@container col-start-1 row-start-1 flex min-w-0 flex-col gap-1"
     >
       {heading}
       <span

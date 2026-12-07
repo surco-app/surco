@@ -1172,7 +1172,6 @@ describe('the two decks', () => {
           `mix-title-${letter}`,
           `mix-head-time-${letter}`,
           `mix-head-rule-${letter}`,
-          'mix-key',
         ]),
       ).toBe(true)
     expect(within(head).getByTestId('mix-key')).toHaveTextContent('9A')
@@ -1370,7 +1369,7 @@ describe('the two decks', () => {
       i18n.t('editor.matchingMixTempo'),
     )
     expect(deck('b').getByTestId('mix-pitch-menu')).toHaveAccessibleName(
-      i18n.t('editor.matchingMixRange'),
+      `${i18n.t('editor.matchingMixRange')} ±10`,
     )
     expect(screen.getByTestId('mix-channel-a')).toHaveAccessibleName(
       i18n.t('editor.matchingMixOnDeck', {
@@ -1614,6 +1613,21 @@ describe('the decks laid out as djay', () => {
     }
   })
 
+  // The key is a second line of the time block after the total time, so a narrow deck gives its
+  // own slot to the title; it keeps its testid and its verdict colour wherever it is drawn.
+  it('reads the key after the total time, in the time block', () => {
+    renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
+    for (const letter of ['a', 'b'] as const) {
+      const time = within(deck(letter).getByTestId(`mix-head-time-${letter}`))
+      if (letter === 'a') expect(time.getByTestId('mix-key')).toHaveTextContent('8A')
+      else {
+        expect(time.getByTestId('mix-key')).toHaveTextContent('9A')
+        expect(time.getByTestId('mix-key')).toHaveAttribute('data-fits', 'true')
+      }
+      expect(follows(time.getByTestId('mix-duration'), time.getByTestId('mix-key'))).toBe(true)
+    }
+  })
+
   it('says the range it holds in the ▾ tooltip', () => {
     renderDecks(mixOf())
     expect(hoverTooltip(deck('a').getByTestId('mix-pitch-menu'))).toBe(
@@ -1852,7 +1866,7 @@ describe('the decks laid out as djay', () => {
       expect(head.getByTestId('mix-remaining')).toHaveTextContent('−5:00.0')
       const rule = head.getByTestId(`mix-head-rule-${letter}`)
       expect(follows(head.getByTestId('mix-remaining'), rule)).toBe(true)
-      expect(follows(rule, head.getByTestId('mix-key'))).toBe(true)
+      expect(follows(head.getByTestId('mix-duration'), head.getByTestId('mix-key'))).toBe(true)
       const line = deck(letter).getByTestId(`mix-head-line-${letter}`)
       expect(follows(deck(letter).getByTestId(`mix-head-${letter}`), line)).toBe(true)
       expect(follows(line, deck(letter).getByTestId(`mix-overview-${letter}`))).toBe(true)
