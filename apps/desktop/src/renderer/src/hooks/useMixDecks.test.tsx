@@ -188,6 +188,8 @@ const READS: Record<string, Read> = {
   },
   // B's own hot cue, on its grid.
   gc: { cues: [cue(20_000, 1)], grid: beats(400, 150), durationMs: 300_000 },
+  // The same at half the master's tempo.
+  gk: { cues: [cue(20_000, 1)], grid: beats(800, 75), durationMs: 300_000 },
   go: {
     cues: [cue(30_130, 0), cue(60_270, 0), cue(45_190, 1)],
     grid: beats(500, 120).slice(0, 601),
@@ -237,6 +239,7 @@ const na = track('na', 0)
 const nb = track('nb', 0)
 const go = track('go', 120)
 const gc = track('gc', 150)
+const gk = track('gk', 75)
 
 const audioOf = (id: string) =>
   created.filter((a) => a.src.includes(`${id}.wav`)).at(-1) as FakeAudio
@@ -573,6 +576,45 @@ describe('useMixDecks: two decks', () => {
     b.currentTime = 4.08
     act(() => hook.result.current.a.jumpHot(0))
     expect(a.currentTime).toBeCloseTo(45.1, 6)
+  })
+
+  // The landing is never before the mark: the sound ahead of a cue is not what the DJ asked
+  // for, and a cue at the start of a loop or of the track has nothing before it to land on.
+  it('lands a synced hot cue after the cue, never before it', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.35
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20.28, 6)
+  })
+
+  // A track at half the master's tempo is held one beat to two of the master's: its place in
+  // the beat is counted the same way, or the jump left the slip sync then held.
+  it('lands a hot cue in the beat of a master at twice the tempo', async () => {
+    const hook = await loaded(ga, gk)
+    const [a, b] = [audioOf('ga'), audioOf('gk')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20.08, 6)
+  })
+
+  // Quantize off is the DJ asking for jumps where they aim them, as on a CDJ.
+  it('lands a synced hot cue exactly on the cue with quantize off', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20, 6)
   })
 
   it('lands a hot cue exactly on the cue with sync off, the other deck playing', async () => {
