@@ -541,16 +541,35 @@ describe('CuesSection maximized', () => {
     expect(position()).toBe('1:40.0')
   })
 
+  // The rectangle slides by transform, a percentage of its own width, so where it starts on the strip is that times its width.
+  const viewStart = () => {
+    const view = screen.getByTestId('cue-wave-view')
+    const slid = Number(/translateX\((-?[\d.]+)%\)/.exec(view.style.transform)?.[1])
+    return (slid * Number.parseFloat(view.style.width)) / 100
+  }
+
   it('shows on the overview the part the zoomed wave shows, and follows the zoom', async () => {
     setup()
     await maximize()
     seek(56000)
-    expect(screen.getByTestId('cue-wave-view').style.left).toBe('10%')
+    expect(viewStart()).toBeCloseTo(10, 3)
     expect(screen.getByTestId('cue-wave-view').style.width).toBe('8%')
     editor().focus()
     key('+')
-    expect(screen.getByTestId('cue-wave-view').style.left).toBe('12%')
+    expect(viewStart()).toBeCloseTo(12, 3)
     expect(screen.getByTestId('cue-wave-view').style.width).toBe('4%')
+  })
+
+  it('slides the overview rectangle with the playhead by transform, so a frame of playing asks for no layout', async () => {
+    setup()
+    await maximize()
+    seek(56000)
+    const view = screen.getByTestId('cue-wave-view')
+    const width = view.style.width
+    seek(60000)
+    expect(view.style.left).toBe('0px')
+    expect(view.style.width).toBe(width)
+    expect(view.style.transform).toMatch(/^translateX\(/)
   })
 
   it('zooms with the buttons beside the zoomed wave as with the keys, and goes back to 16 bars with reset', async () => {

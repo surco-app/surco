@@ -1321,6 +1321,19 @@ describe('what draws again while the decks play', () => {
     rect.mockRestore()
   }, 20_000)
 
+  // A width asks the browser for a layout on every frame of playing, and a layout makes it
+  // test where the pointer is; a scale is the compositor's alone.
+  it('grows the played part of the overview by scale, not by width', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, position: () => clock }
+    renderDecks(mix)
+    at(0)
+    const played = within(screen.getByTestId('mix-overview-a')).getByTestId('mix-played')
+    at(150_000)
+    expect(played.style.transform).toBe('scaleX(0.5)')
+    expect(played.style.width).toBe('')
+  })
+
   it('a new beat redraws the beat meter, not the mixer', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true, drops: [60_000], position: () => clock }

@@ -432,7 +432,13 @@ function BeatMeter({ a: viewA, b: viewB }: { a: DeckView; b: DeckView }): React.
 
 // djay's clock: minutes and seconds large, the tenths small after them. Its text is written
 // straight from the playhead, so the ten changes a second draw no component.
-function Remaining({ head, durationMs }: { head: Playhead; durationMs: number }): React.JSX.Element {
+function Remaining({
+  head,
+  durationMs,
+}: {
+  head: Playhead
+  durationMs: number
+}): React.JSX.Element {
   const whole = useRef<HTMLSpanElement>(null)
   const tenths = useRef<HTMLSpanElement>(null)
   const split = (): [string, string] => {
@@ -466,7 +472,7 @@ function Played({ head, durationMs }: { head: Playhead; durationMs: number }): R
   useLayoutEffect(() => {
     const paint = (): void => {
       if (ref.current)
-        ref.current.style.width = `${Math.min(100, (head.get() / Math.max(durationMs, 1)) * 100)}%`
+        ref.current.style.transform = `scaleX(${Math.min(1, head.get() / Math.max(durationMs, 1))})`
     }
     paint()
     return head.subscribe(paint)
@@ -476,7 +482,7 @@ function Played({ head, durationMs }: { head: Playhead; durationMs: number }): R
       ref={ref}
       data-testid="mix-played"
       aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 left-0 bg-[var(--color-panel)]/50"
+      className="pointer-events-none absolute inset-0 origin-left bg-[var(--color-panel)]/50 will-change-transform"
     />
   )
 }

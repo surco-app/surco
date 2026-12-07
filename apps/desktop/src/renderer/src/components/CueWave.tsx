@@ -180,8 +180,11 @@ export function CueWave({
     const rect = viewRef.current
     if (!rect || !viewOf) return
     const shown = shownOf(viewOf(ms), durationMs)
-    rect.style.left = viewPctOf(shown.from, durationMs)
-    rect.style.width = viewPctOf(shown.to - shown.from, durationMs)
+    const width = viewPctOf(shown.to - shown.from, durationMs)
+    if (rect.style.width !== width) rect.style.width = width
+    // Slid by transform, whose percentage is of the rectangle's own width, so the strip moving
+    // with every frame of playing costs the compositor a move and no layout or paint.
+    rect.style.transform = `translateX(${((shown.to - shown.from > 0 ? shown.from / (shown.to - shown.from) : 0) * 100).toFixed(4)}%)`
   }
   useLayoutEffect(() => follow.current())
   useLayoutEffect(() => head?.subscribe(() => follow.current()), [head])
@@ -329,7 +332,7 @@ export function CueWave({
             style={
               shown
                 ? { left: viewPct(shown.from), width: viewPct(shown.to - shown.from) }
-                : undefined
+                : { left: 0, willChange: 'transform' }
             }
             className="absolute top-0 bottom-0 bg-[var(--color-fg)]/10"
           />
