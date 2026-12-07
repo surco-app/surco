@@ -2876,6 +2876,13 @@ export default function App(): React.JSX.Element {
       { sortBy: current, sortDir: currentDir },
       orderBeforeDecks.current,
     )
+    // The decks emptying under a Similar to view: the order it saved was fit, which the playlist
+    // must not get back when the view ends, but the DJ's own from before the decks.
+    const saved = sortBeforeSimilar.current
+    if (similarTo !== null && saved) {
+      const back = orderOnDecks(wasLoadedDecks.current, loadedDecks, saved, orderBeforeDecks.current)
+      if (back.apply) sortBeforeSimilar.current = back.apply
+    }
     wasLoadedDecks.current = loadedDecks
     // Under a Similar to view the order seen is the one the view forced; the one the playlist
     // gets back when it ends is what fit must be compared against and give back.

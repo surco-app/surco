@@ -23286,6 +23286,27 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
     })
 
+    // The decks fill under the DJ's name order, then a Similar to view opens and the DJ leaves the
+    // player: the decks empty under the view, and closing it must give back the name order, not
+    // the fit order the view had saved.
+    it('gives back the order the DJ had before the decks when a Similar to view outlives them', async () => {
+      matchApi({ saturday: everything })
+      await openSaturday(allFive)
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      await findSimilarOfAlpha()
+      await waitFor(() => expect(screen.getByTestId('similar-lead')).toBeInTheDocument())
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() => expect(screen.getByTestId('track-sort')).toHaveTextContent('Name'))
+      expect(titles()).toEqual(allFive)
+    })
+
     // Loading A from a row leaves the pointer on the list, and the row under it must not move:
     // the switch to Best with A, and the new A's order, wait for the pointer to leave.
     it('holds the order the new A brings while the pointer is over the list', async () => {
