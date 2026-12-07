@@ -2867,6 +2867,10 @@ export default function App(): React.JSX.Element {
   // The sort the decks last set by themselves. Under the pointer only that one is held back: an order the
   // DJ picks in the header, which sits inside the list pane, must re-sort at once.
   const sortSetByDecks = useRef('')
+  // Turning Encaje on is the DJ's own pick, like a column: it sorts at once even though the
+  // switch sits inside the list pane, under the pointer. Set only when a deck is there to
+  // take the order, so a later first load still counts as the decks'.
+  const fitSwitchedOn = useRef(false)
   useEffect(() => {
     const { sortBy: current, sortDir: currentDir } = store.getState()
     const { apply, before } = orderOnDecks(
@@ -2879,12 +2883,7 @@ export default function App(): React.JSX.Element {
     // must not get back when the view ends, but the DJ's own from before the decks.
     const saved = sortBeforeSimilar.current
     if (similarTo !== null && saved) {
-      const back = orderOnDecks(
-        wasFitActive.current,
-        fitActive,
-        saved,
-        orderBeforeFit.current,
-      )
+      const back = orderOnDecks(wasFitActive.current, fitActive, saved, orderBeforeFit.current)
       if (back.apply) sortBeforeSimilar.current = back.apply
     }
     wasFitActive.current = fitActive
@@ -2893,9 +2892,10 @@ export default function App(): React.JSX.Element {
     orderBeforeFit.current =
       apply && similarTo !== null ? (sortBeforeSimilar.current ?? before) : before
     if (apply && similarTo === null) {
-      sortSetByDecks.current = `${apply.sortBy}|${apply.sortDir}`
+      if (!fitSwitchedOn.current) sortSetByDecks.current = `${apply.sortBy}|${apply.sortDir}`
       store.setState(apply)
     }
+    fitSwitchedOn.current = false
     // The takeover the decks asked for under a Similar to view waits for it to end, unless the DJ
     // picked another order meanwhile.
     if (apply && similarTo !== null) takeOverAfterSimilar.current = true
@@ -3149,12 +3149,7 @@ export default function App(): React.JSX.Element {
   // The rows are walked on the settled scope: a playlist reading row by row must not pay for a
   // pass over every row per batch.
   const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
-  const fitScores = useFitScores(
-    fitReference,
-    settledScope ?? undefined,
-    pairsOfReference,
-    fitOn,
-  )
+  const fitScores = useFitScores(fitReference, settledScope ?? undefined, pairsOfReference, fitOn)
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -3247,7 +3242,9 @@ export default function App(): React.JSX.Element {
         content: contentKey,
         selected: selectedId,
         fit: fitScores,
-        sort: sortKey,
+        // A fit order drawn before any score exists has not been seen yet: the first scores to land
+        // are not a re-sort under the pointer but the order the DJ asked for.
+        sort: sortBy === 'fit' && !fitScores ? '' : sortKey,
       }
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
@@ -6567,7 +6564,10 @@ export default function App(): React.JSX.Element {
                             player={inPlayer}
                             fit={{
                               on: fitOn,
-                              onToggle: () => setFitOn((on) => !on),
+                              onToggle: () => {
+                                fitSwitchedOn.current = !fitOn && loadedDecks
+                                setFitOn(!fitOn)
+                              },
                               mode: fitMode,
                               onMode: setFitMode,
                               following: referenceWhich,

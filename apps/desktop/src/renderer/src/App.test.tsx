@@ -14536,7 +14536,7 @@ describe('App player mode', () => {
   // Finding a B is reading the list against A: each row says how it sits with A, and the list
   // puts the ones that fit first by itself, nothing hidden.
   describe('best with A', () => {
-    const loadedOnA = async (over: Record<string, unknown> = {}) => {
+    const loadedOnA = async (over: Record<string, unknown> = {}, turnOn = true) => {
       setApi({
         ...over,
         pickFiles: vi.fn().mockResolvedValue(['/m/b.wav', '/m/c.wav', '/m/a.wav']),
@@ -14566,7 +14566,7 @@ describe('App player mode', () => {
       await openPlaylist(3)
       fireEvent.click(screen.getAllByTestId('track-row')[2])
       toPlayer()
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      if (turnOn) fireEvent.click(screen.getByTestId('fit-toggle'))
     }
     const titles = () => screen.getAllByTestId('track-title').map((t) => t.textContent)
 
@@ -14581,6 +14581,17 @@ describe('App player mode', () => {
         'clashes',
         'fits',
       ])
+    })
+
+    // The switch sits inside the list pane, so the pointer is over the list when the DJ turns it
+    // on: like picking a column, it is their own pick and sorts at once, not when the pointer leaves.
+    it('sorts at once when the DJ turns Encaje on with the pointer over the list', async () => {
+      await loadedOnA({}, false)
+      await act(async () => {})
+      expect(titles()).toEqual(['b', 'c', 'a'])
+      fireEvent.pointerEnter(screen.getByTestId('track-list-scroll'))
+      fireEvent.click(screen.getByTestId('fit-toggle'))
+      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
     })
 
     // Leaving on the fit order: Lista has no Encaje, so the commit that shows it must already read
@@ -23848,22 +23859,24 @@ describe('App Similar to list', () => {
       expect(scrollTo).toHaveBeenCalled()
     })
 
-    // Loading A from a row leaves the pointer on the list, and the row under it must not move:
-    // the switch to Best with A, and the new A's order, wait for the pointer to leave.
-    it('holds the order the new A brings while the pointer is over the list', async () => {
+    // With Encaje already on, a deck taking its first track is the decks acting by themselves: the
+    // load leaves the pointer on the list, and the row under it must not move until it leaves.
+    it('holds the order a deck load brings while Encaje is on and the pointer is over the list', async () => {
       matchApi({ saturday: everything })
       await openSaturday(allFive)
-      fireEvent.click(screen.getAllByTestId('track-row')[0])
-      pointerOverList()
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
       fireEvent.click(screen.getByTestId('fit-toggle'))
+      pointerOverList()
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-load-a'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
       await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
       await act(async () => {})
       expect(titles()).toEqual(allFive)
       pointerOffList()
       await waitFor(() => expect(titles()).toEqual(bestFirst))
     })
+
 
     // The pairs are read from the library, not heard: without the engine the order still puts
     // the saved pair first, and the engine is never asked.
