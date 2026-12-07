@@ -1745,6 +1745,7 @@ describe('the decks laid out as djay', () => {
   it('keeps the tempo fader and the readings on an empty deck', () => {
     renderDecks(mixOf({ b: deckOf(undefined) }))
     const column = within(deck('b').getByTestId('mix-tempo-column-b'))
+    expect(column.getByTestId('mix-pitch-menu')).toHaveAttribute('aria-disabled', 'true')
     expect(column.getByTestId('mix-tempo')).toBeInTheDocument()
     expect(column.queryByTestId('mix-bpm')).toBeNull()
     expect(column.getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')

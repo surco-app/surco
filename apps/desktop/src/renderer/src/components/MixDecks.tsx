@@ -767,8 +767,8 @@ function TempoColumn({
   const { letter, deck, track } = view
   const id = letter.toLowerCase()
   const pitch = deck.pitch
-  // Without a BPM there is no tempo to read and the range scales nothing; an empty deck keeps
-  // its slot blank, as it has no track to blame.
+  // Without a BPM there is no tempo to read and the range scales nothing: a track says so with
+  // a dash, an empty deck keeps its slot blank, and both dim the range chevron.
   const noBpm = track !== undefined && deck.liveBpm === undefined
   const armed = track ? ON[letter] : ARMED[letter]
   const lit = (pressed: boolean) => (pressed ? (track ? 'fill' : 'text') : undefined)
@@ -826,7 +826,7 @@ function TempoColumn({
             </span>
           )}
         </Slot>
-        <RangeMenu letter={letter} deck={deck} off={noBpm} />
+        <RangeMenu letter={letter} deck={deck} off={deck.liveBpm === undefined} />
       </div>
       <button
         type="button"
