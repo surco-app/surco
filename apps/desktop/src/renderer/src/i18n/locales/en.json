@@ -3754,7 +3754,7 @@
   },
   "cueWave": {
     "notAnalysed": "This track is not analysed in {{program}}. Analyse it there to set cues",
-    "provisionalGrid": "Surco's grid. {{program}} has not analyzed this track yet",
+    "provisionalGrid": "Surco's grid. {{program}} has not analysed this track yet",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL at {{time}}",
     "label": "Cue waveform"
