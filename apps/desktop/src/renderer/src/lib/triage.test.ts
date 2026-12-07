@@ -1661,3 +1661,22 @@ describe('filterNarrows', () => {
     expect(filterNarrows(EMPTY_FILTER)).toBe(false)
   })
 })
+
+describe('sortTracks genre', () => {
+  const row = (id: string, genre?: string) =>
+    ({ id, status: 'idle', listLabel: id, meta: { genre } }) as unknown as TrackItem
+  const ids = (dir: 'asc' | 'desc') =>
+    sortTracks([row('house', 'House'), row('none'), row('breaks', 'Breaks')], 'genre', dir).map(
+      (t) => t.id,
+    )
+
+  // The player's Genre column is a name like Title, so it reads A to Z first.
+  it('sorts by genre, A to Z first', () => {
+    expect(ids('asc')).toEqual(['breaks', 'house', 'none'])
+  })
+
+  // A track with no genre is noise to keep out of the way, whichever way the list reads.
+  it('keeps rows without a genre last when descending', () => {
+    expect(ids('desc')).toEqual(['house', 'breaks', 'none'])
+  })
+})

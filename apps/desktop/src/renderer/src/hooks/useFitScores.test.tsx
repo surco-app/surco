@@ -68,6 +68,20 @@ describe('useFitScores', () => {
     expect(result.current?.get('bare')?.vocal).toBe(false)
   })
 
+  // The tooltip says «cantadita sobre tu base», which needs what the reference is, not only the row.
+  it('carries the type of the reference on every scored row', async () => {
+    const { wrapper } = setUp({ seedVocal: true, rows: [{ id: '/m/bare.mp3', vocal: false }] })
+    const { result } = renderHook(
+      () => useFitScores(REFERENCE, scopeOf([row('bare', { key: '8A' })]), undefined),
+      { wrapper },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('bare')?.vocal).toBe(false))
+    expect(result.current?.get('bare')?.referenceVocal).toBe(true)
+  })
+
   // Before the engine answers, or without it, a row is judged on what the DJ can see.
   it('scores from key and tempo alone while the sound is off, and never asks the engine', async () => {
     const { wrapper, fitCall } = setUp({ seedVocal: false, rows: [] }, { state: 'off' })

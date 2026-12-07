@@ -91,6 +91,7 @@ const SORTS: Record<TrackSort, true> = {
   import: true,
   name: true,
   artist: true,
+  genre: true,
   album: true,
   duration: true,
   format: true,

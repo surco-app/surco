@@ -483,6 +483,7 @@ export type TrackSort =
   | 'import'
   | 'name'
   | 'artist'
+  | 'genre'
   | 'album'
   | 'duration'
   | 'format'
@@ -630,6 +631,7 @@ export function sortTracks(
   return [...tracks].sort((a, b) => {
     if (sort === 'name') return sign * collator.compare(a.listLabel, b.listLabel)
     if (sort === 'artist') return compareText(a.meta.artist, b.meta.artist, sign)
+    if (sort === 'genre') return compareText(a.meta.genre, b.meta.genre, sign)
     if (sort === 'format') return compareText(sourceFormat(a), sourceFormat(b), sign)
     if (sort === 'album')
       return compareText(a.meta.album, b.meta.album, sign) || compareRunningOrder(a, b, 1)
