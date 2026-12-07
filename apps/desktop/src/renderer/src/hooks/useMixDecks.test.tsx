@@ -859,10 +859,14 @@ describe('useMixDecks: two decks', () => {
     frame()
     expect(rafQueue).toHaveLength(0)
     act(() => hook.result.current.a.play())
+    // A gave the master up when it stopped, so it follows B now: with sync off on both, neither
+    // is touched.
+    act(() => hook.result.current.a.setSync(false))
     act(() => hook.result.current.b.setSync(false))
     a.currentTime = 20
     b.currentTime = 3
     frame()
+    expect(a.currentTime).toBe(20)
     expect(b.currentTime).toBe(3)
     expect(rafQueue).toHaveLength(0)
   })
@@ -1046,7 +1050,7 @@ describe('useMixDecks: loading a deck', () => {
     await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
     expect(hook.result.current.master).toBe('a')
     act(() => hook.result.current.a.pause())
-    await waitFor(() => expect(hook.result.current.master).toBe('b'))
+    expect(hook.result.current.master).toBe('b')
   })
 
   it('hands the master on when the master track runs out', async () => {
@@ -1059,9 +1063,8 @@ describe('useMixDecks: loading a deck', () => {
     await waitFor(() => expect(hook.result.current.master).toBe('b'))
   })
 
-  // With nothing else sounding there is no one to hand it to, and a deck the DJ made master
-  // while it was stopped stays master: only a stop hands it on.
-  it('keeps the master on a deck that stops alone, and on a stopped deck chosen by hand', async () => {
+  // With nothing else sounding there is no one to hand it to.
+  it('keeps the master on a deck that stops alone', async () => {
     const hook = await loaded()
     act(() => hook.result.current.a.play())
     await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
@@ -1070,8 +1073,38 @@ describe('useMixDecks: loading a deck', () => {
     act(() => hook.result.current.b.play())
     await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
     expect(hook.result.current.master).toBe('a')
+  })
+
+  // The DJ who makes a stopped deck the master means it: checking its cue point with a held
+  // CUE is not playing it, so letting go does not give the master away.
+  it('keeps a master chosen by hand on a stopped deck through a CUE preview', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    act(() => hook.result.current.a.pause())
+    expect(hook.result.current.master).toBe('b')
     act(() => hook.result.current.setMaster('a'))
     expect(hook.result.current.master).toBe('a')
+    act(() => hook.result.current.a.cue())
+    act(() => hook.result.current.a.cueRelease())
+    expect(hook.result.current.master).toBe('a')
+    expect(hook.result.current.b.playing).toBe(true)
+  })
+
+  // The deck that gave the master up follows the new one, so a trial after the hand-over
+  // still has a deck following the other and the next track on it comes in at the room's tempo.
+  it('leaves the deck that gave up the master following the new one', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(hook.result.current.a.sync).toBe(false)
+    act(() => hook.result.current.a.pause())
+    expect(hook.result.current.master).toBe('b')
+    expect(hook.result.current.a.sync).toBe(true)
   })
 
   it('hands the master on to a deck still starting', async () => {

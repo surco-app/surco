@@ -625,6 +625,9 @@ export function useMixDecks(
     if (frame.current === null && needed()) frame.current = requestAnimationFrame(run)
   }, [goRound, bpms, applyRates])
 
+  // Filled in once setMaster exists, further down.
+  const handOn = useRef<(which: Which) => void>(() => {})
+
   const halt = useCallback(
     (deck: Deck) => {
       deck.ticket++
@@ -635,6 +638,16 @@ export function useMixDecks(
       sleepSoon()
     },
     [mark, sleepSoon],
+  )
+
+  // A stop the DJ makes, or the track's end: the one kind of stop that hands the master on.
+  const stop = useCallback(
+    (deck: Deck) => {
+      const played = rolling(deck) && !deck.previewing
+      halt(deck)
+      if (played) handOn.current(deck.which)
+    },
+    [halt],
   )
 
   // On Windows an open element blocks a conversion's rename of its file, paused or not. The
@@ -733,7 +746,7 @@ export function useMixDecks(
             deck.loaded = true
             for (const run of deck.queue.splice(0)) run()
           }
-          el.onended = () => halt(deck)
+          el.onended = () => stop(deck)
           el.onerror = () => {
             // A deck that let go on purpose has no source, and the empty source's own error is not
             // a file that is gone.
@@ -750,7 +763,7 @@ export function useMixDecks(
         })
       return deck
     },
-    [applyRates, halt, letGo],
+    [applyRates, stop, letGo],
   )
 
   // Runs `fn` once the deck's element can be seeked and played, reopening a file a
@@ -913,9 +926,9 @@ export function useMixDecks(
   const pause = useCallback(
     (which: Which) => {
       const deck = decks.current[which]
-      if (deck) halt(deck)
+      if (deck) stop(deck)
     },
-    [halt],
+    [stop],
   )
 
   const toggle = useCallback(
@@ -923,10 +936,10 @@ export function useMixDecks(
       const deck = decks.current[which]
       // PLAY pressed under a held CUE keeps the deck going once CUE is let go, as on a CDJ.
       if (deck?.previewing) deck.previewing = false
-      else if (deck && heard(deck)) halt(deck)
+      else if (deck && heard(deck)) stop(deck)
       else play(which)
     },
-    [halt, play],
+    [stop, play],
   )
 
   // A CDJ's CUE: playing, back to the cue point and stopped there; stopped elsewhere, the cue
@@ -940,7 +953,7 @@ export function useMixDecks(
         // Let go before the file answered: the press is over.
         if (!deck.cueHeld) return
         if (heard(deck)) {
-          halt(deck)
+          stop(deck)
           place(deck, deck.cueMs)
           return
         }
@@ -954,7 +967,7 @@ export function useMixDecks(
         deck.previewing = true
       })
     },
-    [whenReady, halt, place, start],
+    [whenReady, stop, place, start],
   )
 
   const cueRelease = useCallback(
@@ -1266,17 +1279,18 @@ export function useMixDecks(
     [settle, retune],
   )
 
-  // The master that stops hands the lead to the deck the room still hears, as a CDJ does: left
-  // on the silent deck, it would pull the playing one back to a tempo nobody hears. Only the
-  // stop does it, so a stopped deck the DJ makes master by hand stays master.
-  const wasPlaying = useRef(playing)
-  useEffect(() => {
-    const before = wasPlaying.current
-    wasPlaying.current = playing
-    const lead = settings.current.pair.master
-    const other = otherOf(lead)
-    if (before[lead] && !playing[lead] && heard(decks.current[other])) setMaster(other)
-  }, [playing, setMaster])
+  // The master the DJ stops, or that runs out, hands the lead to the deck the room still hears,
+  // as a CDJ does: left on the silent deck, it would pull the playing one back to a tempo
+  // nobody hears. It then follows the new master, so the next track played on it comes in at
+  // the room's tempo. Only a real stop does it: a CUE preview let go, a failed start or a deck
+  // the trial replaces leaves the master where the DJ put it.
+  handOn.current = (which: Which) => {
+    const other = otherOf(which)
+    if (settings.current.pair.master !== which || !heard(decks.current[other])) return
+    setMaster(other)
+    settings.current.pair.deck[which].sync = true
+    publish()
+  }
 
   // A CDJ hands the master on when its track changes: a synced deck playing would otherwise
   // jump to the new track's tempo under the room's ears.
