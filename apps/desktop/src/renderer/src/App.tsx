@@ -178,6 +178,7 @@ import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
 import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
+import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
@@ -262,9 +263,10 @@ import {
   sharedPartners,
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
-import { type MatchReason, matchReasons } from './lib/matchReasons'
+import { type FitMode, referenceDeck } from './lib/fitReference'
+import type { MatchReason } from './lib/matchReasons'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
-import { type Order, orderOnDeckA } from './lib/orderOnDeckA'
+import { type Order, orderOnDecks } from './lib/orderOnDecks'
 import { outputNamePatches, renderOutputName, titleFormatSummary } from './lib/outputName'
 import {
   type CopiesOpening,
@@ -684,14 +686,14 @@ export default function App(): React.JSX.Element {
   // column shows what you look for first rather than inheriting the previous column's.
   const setSortBy = useCallback(
     (v: TrackSort) => {
-      sortSetByA.current = ''
+      sortSetByDecks.current = ''
       store.setState({ sortBy: v, sortDir: initialSortDir(v) })
     },
     [store],
   )
   const sortDir = useAppStore(store, (s) => s.sortDir)
   const toggleSortDir = useCallback(() => {
-    sortSetByA.current = ''
+    sortSetByDecks.current = ''
     store.setState({ sortDir: store.getState().sortDir === 'asc' ? 'desc' : 'asc' })
   }, [store])
   const [similarTo, setSimilarTo] = useState<{
@@ -2788,13 +2790,21 @@ export default function App(): React.JSX.Element {
   stopDecksRef.current = stopDecks
   const decksPlaying = mix.a.playing || mix.b.playing
   decksPlayingRef.current = decksPlaying
-  const bpmA = mix.a.track?.bpm
-  const keyA = mix.a.track?.key
   const loadedA = mix.a.track !== null
+  const loadedDecks = loadedA || mix.b.track !== null
   const filterActive = filterNarrows(filterSelection)
-  const deckAFacts = useMemo(
-    () => (loadedA ? { bpm: bpmA, key: keyA } : null),
-    [loadedA, bpmA, keyA],
+  const [fitMode, setFitMode] = useState<FitMode>('auto')
+  const referenceWhich = referenceDeck(fitMode, mix.master, { a: loadedA, b: mix.b.track !== null })
+  const referenceTrack = referenceWhich ? mix[referenceWhich].track : null
+  const referencePath = referenceTrack?.path ?? undefined
+  const referenceBpm = referenceTrack?.bpm
+  const referenceKey = referenceTrack?.key
+  const fitReference = useMemo(
+    () =>
+      referencePath === undefined
+        ? null
+        : { path: referencePath, bpm: referenceBpm, key: referenceKey },
+    [referencePath, referenceBpm, referenceKey],
   )
   const {
     hasAddedDates,
@@ -2823,52 +2833,52 @@ export default function App(): React.JSX.Element {
     librarySource,
     sourceProgram,
     selectedTracks,
-    deckALoaded: loadedA,
+    decksLoaded: loadedDecks,
   })
-  // The list answers A as it fills: Best with A takes over once, the order the DJ had comes
-  // back when A empties, and an order picked in between stays. A Similar to view lists a
+  // The list answers the decks as they fill: fit takes over once, the order the DJ had comes
+  // back when both empty, and an order picked in between stays. A Similar to view lists a
   // ranking of its own, which an order switched under it would scramble.
-  const orderBeforeA = useRef<Order | null>(null)
-  const wasLoadedA = useRef(false)
+  const orderBeforeDecks = useRef<Order | null>(null)
+  const wasLoadedDecks = useRef(false)
   const takeOverAfterSimilar = useRef(false)
-  // The sort A last set by itself. Under the pointer only that one is held back: an order the
+  // The sort the decks last set by themselves. Under the pointer only that one is held back: an order the
   // DJ picks in the header, which sits inside the list pane, must re-sort at once.
-  const sortSetByA = useRef('')
+  const sortSetByDecks = useRef('')
   useEffect(() => {
     const { sortBy: current, sortDir: currentDir } = store.getState()
-    const { apply, before } = orderOnDeckA(
-      wasLoadedA.current,
-      loadedA,
+    const { apply, before } = orderOnDecks(
+      wasLoadedDecks.current,
+      loadedDecks,
       { sortBy: current, sortDir: currentDir },
-      orderBeforeA.current,
+      orderBeforeDecks.current,
     )
-    wasLoadedA.current = loadedA
+    wasLoadedDecks.current = loadedDecks
     // Under a Similar to view the order seen is the one the view forced; the one the playlist
-    // gets back when it ends is what Best with A must be compared against and give back.
-    orderBeforeA.current =
+    // gets back when it ends is what fit must be compared against and give back.
+    orderBeforeDecks.current =
       apply && similarTo !== null ? (sortBeforeSimilar.current ?? before) : before
     if (apply && similarTo === null) {
-      sortSetByA.current = `${apply.sortBy}|${apply.sortDir}`
+      sortSetByDecks.current = `${apply.sortBy}|${apply.sortDir}`
       store.setState(apply)
     }
-    // The takeover A asked for under a Similar to view waits for it to end, unless the DJ picked
-    // another order meanwhile.
+    // The takeover the decks asked for under a Similar to view waits for it to end, unless the DJ
+    // picked another order meanwhile.
     if (apply && similarTo !== null) takeOverAfterSimilar.current = true
-    if (!loadedA) {
+    if (!loadedDecks) {
       takeOverAfterSimilar.current = false
-      sortSetByA.current = ''
+      sortSetByDecks.current = ''
     }
     if (takeOverAfterSimilar.current && similarTo === null) {
       takeOverAfterSimilar.current = false
-      const held = orderBeforeA.current
+      const held = orderBeforeDecks.current
       const untouched = held && held.sortBy === current && held.sortDir === currentDir
       if (untouched) {
-        const taken = orderOnDeckA(false, true, held, null).apply ?? held
-        sortSetByA.current = `${taken.sortBy}|${taken.sortDir}`
+        const taken = orderOnDecks(false, true, held, null).apply ?? held
+        sortSetByDecks.current = `${taken.sortBy}|${taken.sortDir}`
         store.setState(taken)
       }
     }
-  }, [loadedA, similarTo, store])
+  }, [loadedDecks, similarTo, store])
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:
   // the others stay in the collection, and selected they would reach the row menu and
@@ -3084,76 +3094,30 @@ export default function App(): React.JSX.Element {
     view: string
     content: string
     selected: string | null
-    reasons: ReadonlyMap<string, MatchReason> | undefined
+    fit: ReadonlyMap<string, RowFit> | undefined
     sort: string
-  }>({ view: '', content: '', selected: null, reasons: undefined, sort: '' })
+  }>({ view: '', content: '', selected: null, fit: undefined, sort: '' })
   // A ref, not state: entering or leaving the list must not re-render App. Leaving only
   // renders when a pick made under the pointer is still waiting for the order to catch up.
   const listHovered = useRef(false)
   const [heldRelease, setHeldRelease] = useState(0)
   const filterKey = filterSessionKey(filterSelection)
-  // A's saved and played pairs arrive from reads made further down, so they come back up in
-  // state; the sound-alikes are asked of the engine for the open playlist's files only. None of
-  // them is waited for: a row gains its reason as it arrives, and the order catches up once the
-  // pointer is off the list.
-  const [pairsOfA, setPairsOfA] = useState<{ saved: string[]; played: string[] } | undefined>(
-    undefined,
-  )
-  // The engine ranks in the main process, so a DJ flicking through tracks on A must not queue
-  // one rank per stop, and a playlist reading row by row must not rebuild its candidates on
-  // every row: both wait until they hold still.
-  const settledSeed = useDebouncedValue(mix.a.track?.path ?? undefined, SOUNDS_SETTLE_MS)
-  const soundsSeed = similarStatus.state === 'ready' ? settledSeed : undefined
+  // The reference track's saved and played pairs arrive from reads made further down, so they
+  // come back up in state. None of them is waited for: a row gains its score as they arrive, and
+  // the order catches up once the pointer is off the list.
+  const [pairsOfReference, setPairsOfReference] = useState<
+    { saved: string[]; played: string[] } | undefined
+  >(undefined)
+  // The rows are walked on the settled scope: a playlist reading row by row must not pay for a
+  // pass over every row per batch.
   const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
-  const soundCandidates = useRef<CollectionTrack[] | undefined>(undefined)
-  const playlistCollection = useMemo(() => {
-    if (!soundsSeed || !settledScope || settledScope.rowPathOf.size === 0) {
-      soundCandidates.current = undefined
-      return undefined
-    }
-    const before = soundCandidates.current
-    // Rows read one by one hand over a new scope each time: the same files keep the same
-    // collection, or the engine would be asked about them again on every read.
-    if (before?.length === settledScope.rowPathOf.size) {
-      let i = 0
-      let same = true
-      for (const path of settledScope.rowPathOf.values()) {
-        if (before[i++].path !== path) {
-          same = false
-          break
-        }
-      }
-      if (same) return before
-    }
-    const next = [...settledScope.rowPathOf].map(([id, path]) => ({
-      contentId: id,
-      path,
-      title: '',
-      artist: '',
-    }))
-    soundCandidates.current = next
-    return next
-  }, [soundsSeed, settledScope])
-  const soundAlikes = useSimilarTracks(soundsSeed, playlistCollection, SIMILAR_VIEW_LIMIT)
-  // The rows are walked on the settled scope, like the candidates: a playlist reading row by row
-  // must not pay for a pass over every row per batch. The sound-alikes were ranked for the
-  // settled seed, so they only count while it is still the track on A.
-  const bestReasons = useMemo(() => {
-    const seed = mix.a.track?.path
-    if (!seed || !settledScope) return undefined
-    const reasons = matchReasons(seed, {
-      saved: pairsOfA?.saved ?? [],
-      played: pairsOfA?.played ?? [],
-      sounds: settledSeed === seed ? (soundAlikes ?? []).flatMap((t) => t.path ?? []) : [],
-    })
-    if (reasons.size === 0) return undefined
-    const byId = new Map<string, MatchReason>()
-    for (const [id, path] of settledScope.rowPathOf) {
-      const reason = reasons.get(path.normalize('NFC'))
-      if (reason) byId.set(id, reason)
-    }
-    return byId
-  }, [mix.a.track?.path, settledScope, settledSeed, pairsOfA, soundAlikes])
+  const fitScores = useFitScores(fitReference, settledScope ?? undefined, pairsOfReference)
+  const fitHistory = useMemo(() => {
+    if (!fitScores) return undefined
+    const history = new Map<string, MatchReason>()
+    for (const [id, { history: reason }] of fitScores) if (reason) history.set(id, reason)
+    return history.size > 0 ? history : undefined
+  }, [fitScores])
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -3189,7 +3153,7 @@ export default function App(): React.JSX.Element {
         sortBy,
         sortDir,
         playlistScope?.addedOf,
-        deckAFacts && { deckA: deckAFacts, reasons: bestReasons },
+        fitScores,
       ),
       separatorBefore: found.separatorBefore,
       hidesNone: filtered.length === scopeRows.length,
@@ -3207,14 +3171,14 @@ export default function App(): React.JSX.Element {
     similarTo,
     playlistScope?.separatorBefore,
     playlistScope?.addedOf,
-    deckAFacts,
-    bestReasons,
+    fitScores,
   ])
-  // Best with A is a new question whenever A holds another track, so the order held for the
-  // picked row is let go then too.
-  const againstA = sortBy === 'bestWithA' ? `${deckAFacts?.bpm}|${deckAFacts?.key}` : ''
+  // Fit is a new question whenever the reference deck holds another track, so the order held for
+  // the picked row is let go then too.
+  const againstReference =
+    sortBy === 'fit' ? `${referencePath}|${referenceBpm}|${referenceKey}` : ''
   const contentKey = `${filterKey}|${deferredSearch}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
-  const viewKey = `${contentKey}|${sortBy}|${sortDir}|${againstA}`
+  const viewKey = `${contentKey}|${sortBy}|${sortDir}|${againstReference}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: heldRelease is the re-run trigger for the pointer leaving the list; the hover itself is read from its ref.
   const visibleRows = useMemo(() => {
     // While the same track stays selected under the same view, edits re-sort nothing: the
@@ -3225,31 +3189,31 @@ export default function App(): React.JSX.Element {
     // double-click lands on whatever slid into place. The order catches up when it leaves.
     // The open playlist is part of the view: another playlist with the same tracks in its
     // own order must show that order, or its separators land between the wrong rows.
-    // Reasons landing in Best with A re-sort even for a row that stays picked, but never under
-    // the pointer: the order catches up as it leaves the list.
-    const reasonsMoved = sortBy === 'bestWithA' && heldOrder.current.reasons !== bestReasons
-    // A new A (or its late facts, or the switch to Best with A it brings) changes the sort but
+    // Scores landing for fit re-sort even for a row that stays picked, but never under the
+    // pointer: the order catches up as it leaves the list.
+    const scoresMoved = sortBy === 'fit' && heldOrder.current.fit !== fitScores
+    // A new reference (or its late facts, or the switch to fit it brings) changes the sort but
     // leaves the pointer where the click that loaded it left it: the row under it stays put.
     // Only the Order menu, which has the pointer in the header, re-sorts at once.
     const sortKey = `${sortBy}|${sortDir}`
     const hold = listHovered.current
       ? heldOrder.current.content === contentKey &&
-        (heldOrder.current.sort === sortKey || sortSetByA.current === sortKey)
+        (heldOrder.current.sort === sortKey || sortSetByDecks.current === sortKey)
       : heldOrder.current.view === viewKey &&
         heldOrder.current.selected === selectedId &&
-        !reasonsMoved
+        !scoresMoved
     const next = hold ? holdOrder(prevVisibleTracks.current, sortedTracks) : sortedTracks
     if (!hold)
       heldOrder.current = {
         view: viewKey,
         content: contentKey,
         selected: selectedId,
-        reasons: bestReasons,
+        fit: fitScores,
         sort: sortKey,
       }
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
-  }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, bestReasons])
+  }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
   const listPositions = useMemo(
     () => (numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined),
@@ -4839,31 +4803,32 @@ export default function App(): React.JSX.Element {
         : pathPartnersOf?.(self),
     [inRekordbox, afterQueue, matchingEntries, writtenPairs, collectionById, pathPartnersOf],
   )
-  const selfA = selfOf(deckA)
-  // A's saved pairs, as the DJ chose them, and the ones the history suggests: read here, below
-  // the reads they come from, and handed back up to the order that ranks the rows by them.
-  const savedWithA = useMemo(
-    () => (selfA ? savedPairsOf(selfA)?.map((p) => p.path) : undefined),
-    [selfA, savedPairsOf],
+  const selfReference = selfOf(referenceTrack)
+  // The reference track's saved pairs, as the DJ chose them, and the ones the history suggests:
+  // read here, below the reads they come from, and handed back up to the order that ranks the
+  // rows by them.
+  const savedWithReference = useMemo(
+    () => (selfReference ? savedPairsOf(selfReference)?.map((p) => p.path) : undefined),
+    [selfReference, savedPairsOf],
   )
-  const playedWithA = useMemo(
+  const playedWithReference = useMemo(
     () =>
-      selfA
+      selfReference
         ? matchingSuggestions.flatMap(({ pair: [a, b] }) => {
-            const other = a === selfA ? b : b === selfA ? a : null
+            const other = a === selfReference ? b : b === selfReference ? a : null
             return (other && suggestionTracks.get(other)?.path) || []
           })
         : undefined,
-    [selfA, matchingSuggestions, suggestionTracks],
+    [selfReference, matchingSuggestions, suggestionTracks],
   )
   useEffect(
     () =>
-      setPairsOfA(
-        savedWithA || playedWithA
-          ? { saved: savedWithA ?? [], played: playedWithA ?? [] }
+      setPairsOfReference(
+        savedWithReference || playedWithReference
+          ? { saved: savedWithReference ?? [], played: playedWithReference ?? [] }
           : undefined,
       ),
-    [savedWithA, playedWithA],
+    [savedWithReference, playedWithReference],
   )
   const [onDeckA, onDeckB] = useMemo(() => {
     const rowOf = (track: DeckTrack | null): string | undefined => {
@@ -6358,7 +6323,7 @@ export default function App(): React.JSX.Element {
                         if (
                           heldOrder.current.view !== viewKey ||
                           heldOrder.current.selected !== selectedId ||
-                          (sortBy === 'bestWithA' && heldOrder.current.reasons !== bestReasons)
+                          (sortBy === 'fit' && heldOrder.current.fit !== fitScores)
                         )
                           setHeldRelease((n) => n + 1)
                       }}
@@ -6398,6 +6363,16 @@ export default function App(): React.JSX.Element {
                       // with no rows, so its search and header stay where the DJ expects them.
                       null : (
                         <div data-testid="track-list-content" {...listHandoff}>
+                          <select
+                            hidden
+                            data-testid="fit-mode"
+                            value={fitMode}
+                            onChange={(e) => setFitMode(e.target.value as FitMode)}
+                          >
+                            <option value="auto">auto</option>
+                            <option value="a">a</option>
+                            <option value="b">b</option>
+                          </select>
                           <TrackListHeader
                             viewAction={
                               inMatching &&
@@ -6470,7 +6445,7 @@ export default function App(): React.JSX.Element {
                             scrollRootRef={listScrollRef}
                             filterSelection={filterSelection}
                             setFilterSelection={setFilterSelection}
-                            deckALoaded={loadedA}
+                            deckALoaded={loadedDecks}
                             player={inPlayer}
                             name={
                               browser.playlist?.name ??
@@ -6666,8 +6641,8 @@ export default function App(): React.JSX.Element {
                               onDeckA={onDeckA}
                               onDeckB={onDeckB}
                               offDeck={offDeck}
-                              deckA={deckAFacts ?? undefined}
-                              matchReason={bestReasons}
+                              deckA={fitReference ?? undefined}
+                              matchReason={fitHistory}
                             />
                           )}
                         </div>

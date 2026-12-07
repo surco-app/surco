@@ -347,7 +347,7 @@ export function TrackListHeader({
   // The Similar to chip shares the player's one row: below about 1280 px Todas and Orden keep
   // to their icons there and the search narrows, so the chip stays legible.
   const crowded = player && similar !== undefined
-  const noDirection = sortBy === 'import' || sortBy === 'bestWithA'
+  const noDirection = sortBy === 'import' || sortBy === 'fit'
   const triggerLabel = crowded ? 'hidden @[60rem]:block' : 'hidden @[27rem]:block'
   const filterBar = (
     <QualityFilterBar
@@ -399,7 +399,7 @@ export function TrackListHeader({
             disabled: !hasAddedDates,
           },
           {
-            value: 'bestWithA',
+            value: 'fit',
             label: tr('sidebar.sort.bestWithA'),
             icon: Sparkles,
             disabled: !deckALoaded,
