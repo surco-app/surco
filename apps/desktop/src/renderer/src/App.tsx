@@ -6640,6 +6640,15 @@ export default function App(): React.JSX.Element {
                                   {tr('sidebar.search.reset')}
                                 </button>
                               </div>
+                            ) : inPlayer && browser.entries?.length === 0 ? (
+                              // Lista says it beside the list, in the editor's pane, which the
+                              // player does not have: here it would be a blank under the columns.
+                              <p
+                                data-testid="player-empty-playlist"
+                                className="p-6 text-center text-xs text-fg-faint"
+                              >
+                                {tr('sources.emptyPlaylist')}
+                              </p>
                             ) : null
                           ) : (
                             <TrackList

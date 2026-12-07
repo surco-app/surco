@@ -13760,6 +13760,25 @@ describe('App player mode', () => {
     expect(screen.queryByText(i18n.t('sidebar.search.empty'))).toBeNull()
   })
 
+  // Lista says an empty playlist in the pane beside the list, which the player does not have, so
+  // the list was left blank under its column names and looked as if it had not loaded.
+  it('says an empty playlist is empty in the player, with the line Lista shows', async () => {
+    openTraktor(undefined, vi.fn<ProgramReads['playlist']>().mockResolvedValue([]), [
+      { id: 'u1', name: 'Saturday', kind: 'playlist', count: 0 },
+    ])
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    expect(await screen.findByTestId('source-empty-playlist')).toBeInTheDocument()
+    expect(screen.queryByTestId('player-empty-playlist')).toBeNull()
+    toPlayer()
+    await waitFor(() => expect(screen.getByTestId('list-columns')).toBeInTheDocument())
+    expect(await screen.findByTestId('player-empty-playlist')).toHaveTextContent(
+      i18n.t('sources.emptyPlaylist'),
+    )
+    expect(screen.queryByText(i18n.t('sidebar.search.empty'))).toBeNull()
+  })
+
   // A track landing on A must not push the list's toolbar along: the reference control is in the
   // bar from the start, dimmed while no deck holds a track.
   it('keeps the reference control in the bar before a deck holds a track', async () => {
