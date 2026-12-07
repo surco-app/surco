@@ -6053,6 +6053,24 @@ describe('App source playlists', () => {
       await waitingRows()
     })
 
+    it('keeps All tracks open when the tree arrives before its count, so Show tracks never reads as a deleted playlist', async () => {
+      await openWaiting()
+      let countRead: (n: number) => void = () => undefined
+      vi.mocked(window.api.dj.trackCount).mockImplementation(
+        () => new Promise<number>((resolve) => (countRead = resolve)),
+      )
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      fireEvent.click(screen.getByTestId('rekordbox-awaiting-show'))
+      await screen.findByTestId('source-node-f')
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
+      expect(screen.queryByTestId('app-notice')).toBeNull()
+      await act(async () => countRead(3))
+      await waitingRows()
+      expect(screen.queryByTestId('app-notice')).toBeNull()
+    })
+
     it('shows a waiting track that is not among the recently added ones', async () => {
       await openWaiting()
       fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
