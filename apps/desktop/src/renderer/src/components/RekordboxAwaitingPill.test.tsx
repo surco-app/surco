@@ -10,7 +10,10 @@ afterEach(cleanup)
 
 const STATE: AwaitingState = { tracks: 12, withCues: 3, paths: ['/m/a.wav'] }
 
-function setup(state = STATE, extra: { running?: boolean; canOpen?: boolean } = {}) {
+function setup(
+  state = STATE,
+  extra: { running?: boolean; canOpen?: boolean; canShow?: boolean } = {},
+) {
   const onShow = vi.fn()
   const onOpen = vi.fn()
   render(
@@ -18,6 +21,7 @@ function setup(state = STATE, extra: { running?: boolean; canOpen?: boolean } = 
       state={state}
       running={extra.running ?? false}
       canOpen={extra.canOpen ?? true}
+      canShow={extra.canShow ?? true}
       onShow={onShow}
       onOpen={onOpen}
     />,
@@ -75,6 +79,7 @@ describe('RekordboxAwaitingPill', () => {
         state={STATE}
         running={false}
         canOpen
+        canShow
         onShow={vi.fn()}
         onOpen={vi.fn()}
         onMenuOpen={onMenuOpen}
@@ -119,12 +124,23 @@ describe('RekordboxAwaitingPill', () => {
     expect(onOpen).not.toHaveBeenCalled()
   })
 
+  it('keeps the show button there and dimmed when the rekordbox tab is hidden, since there is no tab to show the tracks in', () => {
+    const { onShow } = setup(STATE, { canShow: false })
+    fireEvent.click(screen.getByTestId('rekordbox-awaiting-pill'))
+    const show = screen.getByTestId('rekordbox-awaiting-show')
+    expect(show).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(show)
+    expect(onShow).not.toHaveBeenCalled()
+    expect(screen.getByTestId('rekordbox-awaiting-menu')).toBeInTheDocument()
+  })
+
   it('closes when the last track stops waiting', () => {
     const view = render(
       <RekordboxAwaitingPill
         state={STATE}
         running={false}
         canOpen
+        canShow
         onShow={vi.fn()}
         onOpen={vi.fn()}
       />,
@@ -136,6 +152,7 @@ describe('RekordboxAwaitingPill', () => {
         state={none}
         running={false}
         canOpen
+        canShow
         onShow={vi.fn()}
         onOpen={vi.fn()}
       />,
@@ -145,6 +162,7 @@ describe('RekordboxAwaitingPill', () => {
         state={STATE}
         running={false}
         canOpen
+        canShow
         onShow={vi.fn()}
         onOpen={vi.fn()}
       />,

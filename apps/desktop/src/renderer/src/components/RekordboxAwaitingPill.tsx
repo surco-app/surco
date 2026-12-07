@@ -8,6 +8,7 @@ export function RekordboxAwaitingPill({
   state,
   running,
   canOpen,
+  canShow,
   onShow,
   onOpen,
   onMenuOpen,
@@ -15,6 +16,7 @@ export function RekordboxAwaitingPill({
   state: AwaitingState
   running: boolean
   canOpen: boolean
+  canShow: boolean
   onShow: () => void
   onOpen: () => void
   onMenuOpen?: () => void
@@ -83,11 +85,13 @@ export function RekordboxAwaitingPill({
             <button
               type="button"
               data-testid="rekordbox-awaiting-show"
+              aria-disabled={!canShow}
               onClick={() => {
+                if (!canShow) return
                 setOpen(false)
                 onShow()
               }}
-              className="press rounded px-2 py-1 text-fg-muted hover:bg-[var(--color-hover)]"
+              className="press rounded px-2 py-1 text-fg-muted hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
             >
               {tr('rekordboxAwaiting.show')}
             </button>

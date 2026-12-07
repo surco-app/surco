@@ -2914,8 +2914,19 @@ export default function App(): React.JSX.Element {
       .then(setRekordboxRunning)
       .catch(() => setRekordboxRunning(false))
   })
-  const [showingAwaiting, setShowingAwaiting] = useState(false)
-  const showAwaitingTracks = useStableCallback(() => setShowingAwaiting(true))
+  // The pill counts every unanalysed track Surco added, however long ago, and only All tracks
+  // has no age window. Its tree row appears once the track count is read, so the node is made
+  // here: the playlist is read by id either way.
+  const showAwaitingTracks = useStableCallback(() => {
+    goToPlaylist(
+      'rekordbox',
+      { id: ALL_TRACKS_ID, name: tr('sources.allTracks'), kind: 'playlist', count: 0 },
+      [],
+    )
+    setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
+    setSearch('')
+  })
+  const canShowAwaiting = browser.sources.includes('rekordbox')
   const openRekordbox = useStableCallback(() => {
     void window.api.dj.openRekordbox()
   })
@@ -2925,6 +2936,7 @@ export default function App(): React.JSX.Element {
         state={awaitingRekordbox}
         running={rekordboxRunning}
         canOpen={!isWindows()}
+        canShow={canShowAwaiting}
         onShow={showAwaitingTracks}
         onOpen={openRekordbox}
         onMenuOpen={refreshRekordboxRunning}
@@ -2933,6 +2945,7 @@ export default function App(): React.JSX.Element {
     [
       awaitingRekordbox,
       rekordboxRunning,
+      canShowAwaiting,
       showAwaitingTracks,
       openRekordbox,
       refreshRekordboxRunning,
@@ -5562,31 +5575,6 @@ export default function App(): React.JSX.Element {
     setMaximized,
     setSelection,
   ])
-  // The pill counts every unanalysed track Surco added, however long ago, and only All tracks
-  // has no age window. Its tree row appears once the track count is read, so the node is made
-  // here when it is not there yet: the playlist is read by id either way.
-  useEffect(() => {
-    if (!showingAwaiting) return
-    if (browser.source !== 'rekordbox') {
-      selectSource('rekordbox')
-      return
-    }
-    if (browser.playlist?.id !== ALL_TRACKS_ID) {
-      selectPlaylist(
-        browser.tree?.find((n) => n.id === ALL_TRACKS_ID) ?? {
-          id: ALL_TRACKS_ID,
-          name: tr('sources.allTracks'),
-          kind: 'playlist',
-          count: 0,
-        },
-        [],
-      )
-      return
-    }
-    setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
-    setSearch('')
-    setShowingAwaiting(false)
-  }, [showingAwaiting, browser, selectSource, selectPlaylist, setFilterSelection, setSearch, tr])
   const onRevealIn = useStableCallback((source: PlaylistSource) => {
     if (selected) setRevealingTrack({ source, trackId: selected.id })
   })

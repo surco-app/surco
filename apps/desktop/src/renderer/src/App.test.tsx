@@ -5999,7 +5999,10 @@ describe('App source playlists', () => {
   describe('the pill of tracks waiting for rekordbox', () => {
     const waiting = (paths: string[]) => ({ tracks: 3, withCues: 0, paths })
 
-    async function openWaiting(state = waiting(['/m/a.wav', '/m/c.wav'])) {
+    async function openWaiting(
+      state = waiting(['/m/a.wav', '/m/c.wav']),
+      over: Partial<Settings> = {},
+    ) {
       const dj = djReads({
         rekordbox: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
@@ -6021,6 +6024,7 @@ describe('App source playlists', () => {
       })
       setApi({
         platform: 'darwin',
+        getSettings: vi.fn().mockResolvedValue(settings(over)),
         pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav', '/m/c.wav']),
         readTags: vi.fn(async (path: string) => ({ title: TITLES[path], artist: 'DJ' })),
         dj,
@@ -6067,6 +6071,19 @@ describe('App source playlists', () => {
       fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
       fireEvent.click(screen.getByTestId('rekordbox-awaiting-show'))
       await waitingRows()
+    })
+
+    it('dims Show tracks when the rekordbox tab is hidden, and a click there leaves the list as it was', async () => {
+      await openWaiting(undefined, { hiddenSources: ['rekordbox'] })
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      const show = screen.getByTestId('rekordbox-awaiting-show')
+      expect(show).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(show)
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
+      expect(screen.getAllByTestId('track-row')).toHaveLength(3)
+      expect(screen.queryByTestId('source-rail-rekordbox')).toBeNull()
     })
 
     it('asks whether rekordbox is running when the menu opens, and dims the open button if it is', async () => {
