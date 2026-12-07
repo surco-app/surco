@@ -23134,6 +23134,25 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual(allFive))
     })
 
+    // Only the order A set by itself is held under the pointer: once the DJ has picked from the
+    // header, picking that very order again is theirs too and re-sorts at once.
+    it('re-sorts at once when the DJ re-picks the order A had set', async () => {
+      matchApi({ saturday: everything })
+      await toPlayerWithAlpha(allFive)
+      await waitFor(() =>
+        expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair', 'Alpha']),
+      )
+      pointerOverList()
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      await waitFor(() => expect(titles()).toEqual(allFive))
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-bestWithA'))
+      await waitFor(() =>
+        expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair', 'Alpha']),
+      )
+    })
+
     // The view forces its own order, but the one the playlist gets back when it ends is the
     // DJ's: Best with A must still take over from it, not wait for an order that never returns.
     it('applies Best with A when the Similar to view ends and gives back an order the DJ had picked', async () => {

@@ -683,14 +683,17 @@ export default function App(): React.JSX.Element {
   // Picking a sort key resets the direction to that field's natural one, so a freshly-chosen
   // column shows what you look for first rather than inheriting the previous column's.
   const setSortBy = useCallback(
-    (v: TrackSort) => store.setState({ sortBy: v, sortDir: initialSortDir(v) }),
+    (v: TrackSort) => {
+      sortSetByA.current = ''
+      store.setState({ sortBy: v, sortDir: initialSortDir(v) })
+    },
     [store],
   )
   const sortDir = useAppStore(store, (s) => s.sortDir)
-  const toggleSortDir = useCallback(
-    () => store.setState({ sortDir: store.getState().sortDir === 'asc' ? 'desc' : 'asc' }),
-    [store],
-  )
+  const toggleSortDir = useCallback(() => {
+    sortSetByA.current = ''
+    store.setState({ sortDir: store.getState().sortDir === 'asc' ? 'desc' : 'asc' })
+  }, [store])
   const [similarTo, setSimilarTo] = useState<{
     seedId: string
     seedPath: string
@@ -2851,7 +2854,10 @@ export default function App(): React.JSX.Element {
     // The takeover A asked for under a Similar to view waits for it to end, unless the DJ picked
     // another order meanwhile.
     if (apply && similarTo !== null) takeOverAfterSimilar.current = true
-    if (!loadedA) takeOverAfterSimilar.current = false
+    if (!loadedA) {
+      takeOverAfterSimilar.current = false
+      sortSetByA.current = ''
+    }
     if (takeOverAfterSimilar.current && similarTo === null) {
       takeOverAfterSimilar.current = false
       const held = orderBeforeA.current
