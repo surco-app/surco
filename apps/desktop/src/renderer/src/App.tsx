@@ -388,7 +388,8 @@ const QUEUE_PILL_ORDER = CUE_PROGRAMS
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
 // The rows are scored again on every settled edit, so the Map's identity says nothing. What moves
 // the order is a row other than the picked one gaining or changing its fit (an answer arriving, a
-// tag read landing); the picked track's own edit must not, or its row jumps while it is corrected.
+// tag read landing); a write landing on the picked track itself (an analysis, an auto-match) must
+// not, or its row jumps under the DJ.
 // A recompute hands back the object a row already had when its values did not change.
 function fitMovedBesides(
   held: ReadonlyMap<string, RowFit> | undefined,
@@ -2854,7 +2855,9 @@ export default function App(): React.JSX.Element {
     librarySource,
     sourceProgram,
     selectedTracks,
-    decksLoaded: loadedDecks,
+    // Still true on the commit that leaves the player, since the decks empty in an effect after it:
+    // read as empty there, Lista never paints one frame ranked by an order it does not offer.
+    decksLoaded: loadedDecks && playerMode,
   })
   // The list answers the decks as they fill: fit takes over once, the order the DJ had comes
   // back when both empty, and an order picked in between stays. A Similar to view lists a
@@ -4765,8 +4768,9 @@ export default function App(): React.JSX.Element {
   }, [inPlayer, mixSeed, selectedId])
   const togglePlayer = useStableCallback(() => (inPlayer ? leavePlayer() : enterPlayer()))
   const onPlayer = useStableCallback((on: boolean) => (on ? enterPlayer() : leavePlayer()))
-  // The editor lives in Lista: a row or a deck goes there picked, and leaving the player ejects the decks. The
-  // row belongs to the program on show, so the tab the DJ came from is not given back.
+  // The editor lives in Lista: a row or a deck goes there picked, and leaving the player ejects
+  // the decks. The row belongs to the program on show, so the tab the DJ came from is not given
+  // back.
   const editTrack = useStableCallback((id: string) => {
     playerLeftFrom.current = null
     setPlayerMode(false)

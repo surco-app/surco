@@ -14353,6 +14353,47 @@ describe('App player mode', () => {
       ])
     })
 
+    // Leaving on the fit order: Lista has no Encaje, so the commit that shows it must already read
+    // the order the DJ had, not a blank Order menu. The DOM is sampled as React mutates it, since
+    // act would only show the state after the decks have been ejected.
+    it('shows the earlier order in Lista on the commit that leaves the player on fit', async () => {
+      await loadedOnA()
+      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+      const seen: { label: string | null }[] = []
+      const sample = () => {
+        const trigger = screen.queryByTestId('track-sort')
+        if (trigger) seen.push({ label: trigger.textContent })
+      }
+      const { appendChild, insertBefore, removeChild } = Node.prototype
+      Node.prototype.appendChild = function patched<T extends Node>(this: Node, node: T): T {
+        const result = appendChild.call(this, node) as T
+        sample()
+        return result
+      }
+      Node.prototype.insertBefore = function patched<T extends Node>(
+        this: Node,
+        node: T,
+        before: Node | null,
+      ): T {
+        const result = insertBefore.call(this, node, before) as T
+        sample()
+        return result
+      }
+      Node.prototype.removeChild = function patched<T extends Node>(this: Node, node: T): T {
+        const result = removeChild.call(this, node) as T
+        sample()
+        return result
+      }
+      try {
+        fireEvent.click(screen.getByTestId('player-switch-list'))
+      } finally {
+        Object.assign(Node.prototype, { appendChild, insertBefore, removeChild })
+      }
+      expect(seen.length).toBeGreaterThan(0)
+      for (const frame of seen) expect(frame.label).toBe('Order')
+      expect(titles()).toEqual(['b', 'c', 'a'])
+    })
+
     // A filter set in Lista is for tidying a list, and the player has no filter to show or clear:
     // it lists the whole playlist, and Lista still has the filter when the DJ goes back.
     it('lists the whole playlist in the player whatever the filter says, and gives it back in Lista', async () => {
