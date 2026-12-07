@@ -8,6 +8,8 @@ export interface DeckVoice {
   readonly paused: boolean
   readonly duration: number
   onended: (() => void) | null
+  // The file failing after the voice was built; a voice decoded in memory never reads it again.
+  onerror: ((error: Error) => void) | null
   play(): Promise<void>
   pause(): void
   setLoop(loop: { start: number; end: number } | null): void
@@ -250,6 +252,7 @@ export async function createDeckVoice(
     },
     duration,
     onended: null,
+    onerror: null,
     play() {
       if (clock.running) return Promise.resolve()
       const now = ctx.currentTime

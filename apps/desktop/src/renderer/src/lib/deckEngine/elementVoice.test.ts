@@ -285,6 +285,58 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(el.currentTime).toBeCloseTo(10.2, 9)
   })
 
+  // Chromium does not pause on a read that fails mid-play (a NAS dropping out): the deck would
+  // read as playing in silence. The voice tells the deck once, and keeps its place readable so
+  // the deck reopens the file where it was.
+  it('tells the deck once when the file fails while it plays, keeping its place', async () => {
+    const { voice, el } = await ready()
+    const failed = vi.fn()
+    voice.onerror = failed
+    voice.currentTime = 1_234
+    await voice.play()
+    el.onerror?.()
+    el.onerror?.()
+    expect(failed).toHaveBeenCalledOnce()
+    expect(failed.mock.calls[0][0]).toBeInstanceOf(Error)
+    expect(voice.currentTime).toBe(1_234)
+  })
+
+  // A voice let go of is the deck's choice: the element's empty-source error that follows is
+  // no file gone.
+  it('tells the deck nothing once it is let go of', async () => {
+    const { voice, el } = await ready()
+    const failed = vi.fn()
+    voice.onerror = failed
+    const onerror = el.onerror
+    voice.dispose()
+    el.onerror?.()
+    onerror?.()
+    expect(failed).not.toHaveBeenCalled()
+  })
+
+  // A pause landing while the loop's restart at the track's end is still pending makes the
+  // element turn that play down: expected, and never an unhandled rejection in the renderer.
+  it('lets a pause turn down the restart of a loop closed at the end', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      const { voice, el } = await ready()
+      voice.currentTime = 3_996
+      await voice.play()
+      voice.setLoop({ start: 3_996, end: 4_000 })
+      el.play.mockImplementationOnce(() =>
+        Promise.reject(new DOMException('interrupted by pause', 'AbortError')),
+      )
+      el.currentTime = 4_000
+      el.runOut()
+      voice.pause()
+      await new Promise((done) => setTimeout(done, 0))
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
+  })
+
   // On Windows an open file blocks a conversion's rename of it: a voice let go of closes the
   // file and leaves the mixer.
   it('lets go of the file and leaves the mixer when disposed', async () => {

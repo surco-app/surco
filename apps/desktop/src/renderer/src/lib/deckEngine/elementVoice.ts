@@ -25,6 +25,7 @@ export function createElementVoice(
 
   let loop: Loop | null = null
   let frame: number | null = null
+  let released = false
 
   // Wrapped before the frame sends the element back: the place never reads past the loop's end.
   const wrapped = (t: number): number =>
@@ -48,6 +49,7 @@ export function createElementVoice(
   }
 
   const letGo = (): void => {
+    released = true
     unwatch()
     el.onloadedmetadata = null
     el.onerror = null
@@ -55,7 +57,10 @@ export function createElementVoice(
     el.pause()
     el.removeAttribute('src')
     el.load()
+    source.disconnect()
   }
+  const failure = (): Error =>
+    new Error(`the media element could not read the file (code ${el.error?.code ?? '?'})`)
 
   const voice: DeckVoice = {
     get currentTime() {
@@ -81,6 +86,7 @@ export function createElementVoice(
       return el.duration
     },
     onended: null,
+    onerror: null,
     async play() {
       await el.play()
       watch()
@@ -97,14 +103,12 @@ export function createElementVoice(
     output: source,
     dispose() {
       letGo()
-      source.disconnect()
     },
   }
 
   return new Promise((resolve, reject) => {
     const abandon = (): void => {
       letGo()
-      source.disconnect()
       reject(signal?.reason ?? new Error('abandoned'))
     }
     if (signal?.aborted) {
@@ -115,13 +119,21 @@ export function createElementVoice(
     el.onloadedmetadata = () => {
       signal?.removeEventListener('abort', abandon)
       el.onloadedmetadata = null
-      el.onerror = null
+      // Chromium does not pause on a read failing mid-play: left alone the deck would read as
+      // playing in silence. The element is left as it is, so the deck can still read where it
+      // was before it lets go of it.
+      el.onerror = () => {
+        if (released) return
+        el.onerror = null
+        voice.onerror?.(failure())
+      }
       el.onended = () => {
         // A loop closed at the track's end goes round, as the memory voice's does, instead of
         // the deck stopping.
         if (loop) {
           el.currentTime = loop.start
-          void voice.play()
+          // A pause landing before this play settles turns it down: the deck stopped on purpose.
+          voice.play().catch(() => {})
           return
         }
         unwatch()
@@ -131,10 +143,9 @@ export function createElementVoice(
     }
     el.onerror = () => {
       signal?.removeEventListener('abort', abandon)
-      const code = el.error?.code
+      const error = failure()
       letGo()
-      source.disconnect()
-      reject(new Error(`the media element could not read the file (code ${code ?? '?'})`))
+      reject(error)
     }
   })
 }
