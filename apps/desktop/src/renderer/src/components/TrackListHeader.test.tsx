@@ -1203,3 +1203,13 @@ describe('TrackListHeader renumber menu', () => {
     expect(order()).toHaveAttribute('aria-disabled', 'true')
   })
 })
+
+// The numbers under the # are right-aligned against the covers, so the # is too: it names them
+// from the same edge. The pixel alignment itself is only checked by eye in a capture.
+describe('TrackListHeader # alignment', () => {
+  it('right-aligns the # like the figures it heads', () => {
+    renderHeader({ player: true })
+    expect(screen.getByTestId('list-column-order')).toHaveAttribute('data-align', 'right')
+    expect(screen.getByTestId('list-column-title')).toHaveAttribute('data-align', 'left')
+  })
+})

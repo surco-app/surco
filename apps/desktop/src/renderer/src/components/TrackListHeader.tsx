@@ -261,7 +261,7 @@ function RenumberMenu({
 // the list nothing went back to it. It sits over the row numbers, not over the covers. The cover
 // and type columns have no name and no sort: the type's icon says what it is.
 const COLUMNS: { id: string; sort: TrackSort | null; align: 'left' | 'right' }[] = [
-  { id: 'order', sort: 'import', align: 'left' },
+  { id: 'order', sort: 'import', align: 'right' },
   { id: 'cover', sort: null, align: 'left' },
   { id: 'title', sort: 'name', align: 'left' },
   { id: 'artist', sort: 'artist', align: 'left' },
@@ -313,6 +313,7 @@ function ColumnName({
     <button
       type="button"
       ref={buttonRef}
+      data-align={align}
       data-testid={`list-column-${id}`}
       aria-label={name}
       aria-haspopup={onMenu ? 'menu' : undefined}
@@ -336,19 +337,20 @@ function ColumnName({
       aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
       aria-disabled={disabled || fixed || undefined}
       onClick={disabled || fixed ? undefined : onPress}
-      className={`flex min-w-0 items-center gap-0.5 rounded outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
+      className={`relative flex min-w-0 items-center gap-0.5 rounded outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
         fixed
           ? 'cursor-default'
           : 'press hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:text-fg-faint'
       } ${align === 'right' ? 'justify-end' : ''} ${active ? 'text-fg' : ''}`}
     >
       <span className="truncate">{label}</span>
-      {/* Always laid out, so a click on a name never moves the names beside it. */}
+      {/* Always laid out, so a click on a name never moves the names beside it. The playlist's
+          own order never shows one, so its arrow takes no room and the # ends on the digits' edge. */}
       <Arrow
         data-testid={`list-column-${id}-arrow`}
         data-active={active && !fixed}
         aria-hidden="true"
-        className={`h-3 w-3 shrink-0 ${active && !fixed ? '' : 'opacity-0'}`}
+        className={`h-3 w-3 shrink-0 ${sort === 'import' ? 'absolute left-full' : ''} ${active && !fixed ? '' : 'opacity-0'}`}
       />
     </button>
   )
