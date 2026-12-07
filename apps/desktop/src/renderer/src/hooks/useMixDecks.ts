@@ -46,7 +46,7 @@ const MEMORY = 0
 // A CALL nearer than this is the one the deck is on: stepping from it has to reach the one
 // beyond, not the same one again.
 const ON_CALL_BEATS = 0.6
-// A stopped deck this near its cue point is on it: CUE there previews instead of moving it.
+// A stopped deck this near its cue point is on it: CUE there only previews instead of moving it.
 const AT_CUE_MS = 20
 // A CDJ's jog bend: enough to walk a flamming kick back onto the beat in a bar or two,
 // little enough that the DJ never hears the tempo move.
@@ -917,14 +917,15 @@ export function useMixDecks(onStart: () => void): MixDecks {
         }
         const at = positionOf(deck)
         if (Math.abs(at - deck.cueMs) > AT_CUE_MS) {
-          place(deck, quantized(deck, at))
-          return
+          // The cue point is a beat of this track's own grid, not of wherever the other deck is.
+          const grid = deck.info?.grid.map((b) => b.ms) ?? []
+          place(deck, settings.current.quantize ? quantizeTo(grid, at, 0) : at)
         }
         start(deck)
         deck.previewing = true
       })
     },
-    [whenReady, halt, place, quantized, start],
+    [whenReady, halt, place, start],
   )
 
   const cueRelease = useCallback(

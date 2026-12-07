@@ -491,6 +491,54 @@ describe('useMixDecks: two decks', () => {
     expect(a.paused).toBe(true)
   })
 
+  // As on a CDJ, the press that sets the new cue also plays from it while it is held, and letting
+  // go takes the deck back to it, stopped.
+  it('previews from the cue point it has just set while CUE is held', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    a.currentTime = 31
+    act(() => hook.result.current.a.pause())
+    act(() => hook.result.current.a.cue())
+    expect(a.paused).toBe(false)
+    a.currentTime = 33
+    act(() => hook.result.current.a.cueRelease())
+    expect(a.paused).toBe(true)
+    expect(a.currentTime).toBeCloseTo(31, 6)
+  })
+
+  // The cue point is a beat of the deck's own track: cueing B while A plays must not hang it on A's
+  // phase, or every return to the cue lands off B's grid.
+  it('snaps a new cue point to the deck own beat, whatever the other deck plays', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    b.currentTime = 4.1
+    act(() => hook.result.current.b.pause())
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.cue())
+    act(() => hook.result.current.b.cueRelease())
+    expect(b.currentTime).toBeCloseTo(4, 6)
+  })
+
+  it('keeps the new cue point where the deck is with Quantize off', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    a.currentTime = 31.2
+    act(() => hook.result.current.a.pause())
+    act(() => hook.result.current.a.cue())
+    act(() => hook.result.current.a.cueRelease())
+    expect(a.currentTime).toBeCloseTo(31.2, 6)
+  })
+
   // With Quantize on the new cue point lands on the beat, as rekordbox's does.
   it('snaps the new cue point to the beat with quantize on', async () => {
     const hook = await loaded()
