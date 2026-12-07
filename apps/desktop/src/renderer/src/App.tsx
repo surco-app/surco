@@ -2793,7 +2793,6 @@ export default function App(): React.JSX.Element {
   const loadedA = mix.a.track !== null
   const loadedB = mix.b.track !== null
   const loadedDecks = loadedA || loadedB
-  const filterActive = filterNarrows(filterSelection)
   // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
   // library to read its wave and grid from, so the player opens on a DJ program and Files and
   // Music show the list whatever it says. A review and Copias take the window as in Lista:
@@ -2804,6 +2803,7 @@ export default function App(): React.JSX.Element {
   // A filter set in Lista is for tidying a list, and the player has nowhere to show or clear it:
   // the player lists the whole playlist, narrowed only by the search.
   const appliedFilter = inPlayer ? EMPTY_FILTER : filterSelection
+  const filterActive = filterNarrows(appliedFilter)
   const [fitMode, setFitMode] = useState<FitMode>('auto')
   const referenceWhich = referenceDeck(fitMode, mix.master, { a: loadedA, b: loadedB })
   const referenceTrack = referenceWhich ? mix[referenceWhich].track : null
@@ -2840,7 +2840,7 @@ export default function App(): React.JSX.Element {
     showListPositions,
     autoAnalyze: settings?.autoAnalyze,
     analyzeAsked,
-    filterSelection,
+    filterSelection: appliedFilter,
     librarySource,
     sourceProgram,
     selectedTracks,
@@ -2985,7 +2985,7 @@ export default function App(): React.JSX.Element {
     measuringLibrary,
   )
   const gridNoteOf = useMemo(() => {
-    if (filterSelection.attention !== 'badGrid') return undefined
+    if (appliedFilter.attention !== 'badGrid') return undefined
     return (t: TrackItem) => {
       const contentId = playlistContentOf?.get(t.id)
       const check = contentId === undefined ? undefined : gridCheckOf(contentId)
@@ -2999,7 +2999,7 @@ export default function App(): React.JSX.Element {
         : undefined
     }
   }, [
-    filterSelection.attention,
+    appliedFilter.attention,
     gridCheckOf,
     playlistContentOf,
     settings?.cueGridTolerance,
@@ -3008,7 +3008,7 @@ export default function App(): React.JSX.Element {
   ])
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
-  const filteredSelection = filterSelection.selection ? selectedIdSet : null
+  const filteredSelection = appliedFilter.selection ? selectedIdSet : null
   const autoMarks = useAutoMarks()
   const deferredAutoMarks = useDeferredValue(autoMarks)
   const openList = `${browser.source ?? ''}\t${browser.playlist?.id ?? ''}`
@@ -3064,16 +3064,16 @@ export default function App(): React.JSX.Element {
   const autoMatchScope = useMemo(() => {
     const searched = searchMatcher(deferredSearch)
     return (t: TrackItem): boolean =>
-      sweepScope(t) && searched(t) && matchesFilter(t, filterSelection, filterFactsRef.current)
-  }, [sweepScope, deferredSearch, filterSelection])
+      sweepScope(t) && searched(t) && matchesFilter(t, appliedFilter, filterFactsRef.current)
+  }, [sweepScope, deferredSearch, appliedFilter])
   useEffect(() => {
     scopeAutoMatch(autoMatchScope)
   }, [autoMatchScope, scopeAutoMatch])
   // A row whose art is not read yet is not known to have none, so the filter leaves it out
   // until it is: picking it reads the art of every row of the list in the background.
   useEffect(() => {
-    if (filterSelection.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
-  }, [filterSelection.tags, scopeTracks, readCoversInBackground])
+    if (appliedFilter.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
+  }, [appliedFilter.tags, scopeTracks, readCoversInBackground])
   const qualityTally = useMemo(
     () => qualityCounts(scopeTracks, filterFacts),
     [scopeTracks, filterFacts],
@@ -3339,7 +3339,7 @@ export default function App(): React.JSX.Element {
     return i < 0 ? null : i + 1
   }, [visibleTracks, selectedId])
   usePruneSelection({
-    filterSelection,
+    filterSelection: appliedFilter,
     deferredSearch,
     source: browser.source,
     playlistIds,

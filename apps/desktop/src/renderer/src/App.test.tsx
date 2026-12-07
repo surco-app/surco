@@ -13731,6 +13731,25 @@ describe('App player mode', () => {
     }
   })
 
+  // The player has no filter to show or clear, so a filter left in Lista must not make an empty
+  // playlist read «no match» there: only a search hides rows in the player.
+  it('does not call an empty playlist in the player filtered by a Lista filter', async () => {
+    openTraktor(undefined, vi.fn<ProgramReads['playlist']>().mockResolvedValue([]), [
+      { id: 'u1', name: 'Saturday', kind: 'playlist', count: 0 },
+    ])
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    await screen.findByTestId('quality-filter-trigger')
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    await screen.findByText(i18n.t('sidebar.search.empty'))
+    toPlayer()
+    await waitFor(() => expect(screen.getByTestId('list-columns')).toBeInTheDocument())
+    expect(screen.queryByText(i18n.t('sidebar.search.empty'))).toBeNull()
+  })
+
   // A track landing on A must not push the list's toolbar along: the reference control is in the
   // bar from the start, dimmed while no deck holds a track.
   it('keeps the reference control in the bar before a deck holds a track', async () => {
