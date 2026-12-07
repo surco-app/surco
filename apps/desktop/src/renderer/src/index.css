@@ -1215,7 +1215,8 @@ button:hover > .process-fill {
 .is-primary [data-testid="track-quality-loading"],
 .is-primary [data-testid="track-automatched"],
 .is-primary [data-testid="track-match-review"],
-.is-primary [data-testid="track-backup"] {
+.is-primary [data-testid="track-backup"],
+.is-primary [data-testid="row-on-b"] {
   color: var(--color-on-row-selected);
 }
 /* The quality verdict is the exception: it keeps its colour on the row the DJ has open
