@@ -10,12 +10,19 @@ describe('fitScore', () => {
   it('lowers the tempo part in a straight line up to the limit and clamps beyond it', () => {
     expect(fitScore({ tempoShift: 3 })).toBe(50)
     expect(fitScore({ tempoShift: -3 })).toBe(50)
-    expect(fitScore({ tempoShift: -9 })).toBe(0)
+    expect(fitScore({ tempoShift: -9 })).toBe(38)
   })
 
-  it('leaves out a missing part and rescales the rest so a track without a key is not punished', () => {
-    expect(fitScore({ keyFits: true, tempoShift: 0 })).toBe(100)
-    expect(fitScore({ keyFits: false, tempoShift: 0 })).toBe(Math.round((100 * 0.25) / 0.45))
+  it('counts a part that cannot be judged as neutral, halfway, so an unknown beats a clash but never a good fit', () => {
+    expect(fitScore({ keyFits: true, tempoShift: 0 })).toBe(73)
+    expect(fitScore({ keyFits: false, tempoShift: 0 })).toBe(53)
+    expect(fitScore({ tempoShift: 0 })).toBeGreaterThan(fitScore({ keyFits: false, tempoShift: 0 }) as number)
+  })
+
+  it('never ranks a track with parts missing above one whose parts are all good', () => {
+    const unanalysed = fitScore({ keyFits: true, tempoShift: 0 }) as number
+    const judged = fitScore({ complementary: true, keyFits: true, tempoShift: 0, sound: 0.9 }) as number
+    expect(unanalysed).toBeLessThan(judged)
   })
 
   it('has no score when nothing can be compared, even for a track already played', () => {
@@ -29,12 +36,12 @@ describe('fitScore', () => {
   })
 
   it('lifts a track already played with it halfway to 100', () => {
-    expect(fitScore({ history: 'played', tempoShift: 3.6 })).toBe(70)
+    expect(fitScore({ history: 'played', tempoShift: 3.6 })).toBe(74)
   })
 
   it('counts a tempo shift that is not a number as missing instead of returning NaN', () => {
     expect(fitScore({ tempoShift: Number.NaN })).toBeNull()
-    expect(fitScore({ keyFits: true, tempoShift: Number.NaN })).toBe(100)
+    expect(fitScore({ keyFits: true, tempoShift: Number.NaN })).toBe(60)
   })
 
   it('weighs the parts with the weights it is given so they can be tuned without touching the rule', () => {

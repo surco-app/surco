@@ -44,7 +44,7 @@ Vicent, verbatim: «Lo que tenemos que ser capaces es de poder ordenar por ese p
 | Tempo | 1 at a 0 % shift, falling in a straight line to 0 at ±6 % and beyond (`bpmShift`) | either has no BPM |
 | Sound | the sound-alike similarity, scaled over the playlist | either has no fingerprint |
 
-- A part that cannot be judged is left out and the remaining weights are rescaled, so a track without a fingerprint is scored on key and tempo alone.
+- A part that cannot be judged counts as neutral, 0.5, instead of dropping out, so an unanalysed track can never outrank a fully judged good one and an unknown still beats a known clash. A row with no judged part at all has no score.
 - A track with no part to judge has no score: the cell shows «–» and it sorts last in both directions.
 - History is applied after the mean, as fixed rules (my call, not measured, because history is also the ground truth of the measurement):
   - a saved pair scores 100 %;

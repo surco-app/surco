@@ -23,18 +23,29 @@ export interface FitParts {
 
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n))
 
+// A part that cannot be judged counts as neutral (halfway) instead of dropping out and letting the
+// rest rescale: dropping it let a track missing its key or sound outrank a fully judged good one,
+// while neutral keeps an unknown above a known clash and below a known fit. Only a row with no
+// judged part at all has no score.
 export function fitScore(parts: FitParts, weights: FitWeights = FIT_WEIGHTS): number | null {
-  const present: [number, number][] = []
-  if (parts.complementary !== undefined) present.push([weights.type, parts.complementary ? 1 : 0])
-  if (parts.keyFits !== undefined) present.push([weights.key, parts.keyFits ? 1 : 0])
-  if (parts.tempoShift !== undefined && Number.isFinite(parts.tempoShift))
-    present.push([weights.tempo, clamp01(1 - Math.abs(parts.tempoShift) / TEMPO_LIMIT)])
-  if (parts.sound !== undefined && Number.isFinite(parts.sound))
-    present.push([weights.sound, clamp01(parts.sound)])
-
+  const judged = {
+    type: parts.complementary === undefined ? null : parts.complementary ? 1 : 0,
+    key: parts.keyFits === undefined ? null : parts.keyFits ? 1 : 0,
+    tempo:
+      parts.tempoShift !== undefined && Number.isFinite(parts.tempoShift)
+        ? clamp01(1 - Math.abs(parts.tempoShift) / TEMPO_LIMIT)
+        : null,
+    sound:
+      parts.sound !== undefined && Number.isFinite(parts.sound) ? clamp01(parts.sound) : null,
+  }
   if (parts.history === 'saved') return 100
-  const total = present.reduce((sum, [w]) => sum + w, 0)
+  if (Object.values(judged).every((v) => v === null)) return null
+  const total = weights.type + weights.key + weights.tempo + weights.sound
   if (total === 0) return null
-  const mean = present.reduce((sum, [w, v]) => sum + w * v, 0) / total
+  const sum = (Object.keys(judged) as (keyof typeof judged)[]).reduce(
+    (acc, k) => acc + weights[k] * (judged[k] ?? 0.5),
+    0,
+  )
+  const mean = sum / total
   return Math.round(100 * (parts.history === 'played' ? (mean + 1) / 2 : mean))
 }

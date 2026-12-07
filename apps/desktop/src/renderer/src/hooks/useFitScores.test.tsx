@@ -108,8 +108,8 @@ describe('useFitScores', () => {
       await vi.advanceTimersByTimeAsync(500)
     })
     expect(fitCall).not.toHaveBeenCalled()
-    expect(result.current?.get('near')?.score).toBe(100)
-    expect(result.current?.get('far')?.score).toBe(0)
+    expect(result.current?.get('near')?.score).toBe(73)
+    expect(result.current?.get('far')?.score).toBe(38)
     expect(result.current?.get('far')?.keyFit).toBeNull()
   })
 
@@ -141,7 +141,7 @@ describe('useFitScores', () => {
       { wrapper },
     )
     expect(result.current?.get('saved')).toMatchObject({ score: 100, history: 'saved' })
-    expect(result.current?.get('played')).toMatchObject({ score: 50, history: 'played' })
+    expect(result.current?.get('played')).toMatchObject({ score: 69, history: 'played' })
   })
 
   // A path may reach the pairs and the rows in different Unicode forms (macOS names).

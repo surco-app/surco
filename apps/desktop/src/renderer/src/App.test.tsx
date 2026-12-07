@@ -23339,7 +23339,7 @@ describe('App Similar to list', () => {
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
       await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
       fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-master'))
-      const againstB = ['Eclair', 'Delta', 'Charlie', 'Alpha', 'Bravo']
+      const againstB = ['Eclair', 'Delta', 'Alpha', 'Charlie', 'Bravo']
       await waitFor(() => expect(titles()).toEqual(againstB))
       fireEvent.click(screen.getByTestId('fit-reference-a'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
