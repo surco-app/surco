@@ -691,6 +691,9 @@ export default function App(): React.JSX.Element {
   const setSortBy = useCallback(
     (v: TrackSort) => {
       sortSetByDecks.current = ''
+      // An order picked by hand ends the wait for the switch's first scores, or a later first
+      // scoring would be let through under the pointer.
+      awaitingFitScores.current = false
       store.setState({ sortBy: v, sortDir: initialSortDir(v) })
     },
     [store],
@@ -698,6 +701,7 @@ export default function App(): React.JSX.Element {
   const sortDir = useAppStore(store, (s) => s.sortDir)
   const toggleSortDir = useCallback(() => {
     sortSetByDecks.current = ''
+    awaitingFitScores.current = false
     store.setState({ sortDir: store.getState().sortDir === 'asc' ? 'desc' : 'asc' })
   }, [store])
   const [similarTo, setSimilarTo] = useState<{
