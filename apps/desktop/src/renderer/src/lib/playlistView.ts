@@ -122,6 +122,18 @@ export function hasUnshownTracks(
   return entries.some((e) => !e.separator && e.linkId !== undefined && !shownLinks.has(e.linkId))
 }
 
+// A Serato crate that lives on two disks is one playlist in two crate files, and the writer
+// refuses a move or a reorder across them. The link id is `index:crateFile:path`, so the
+// renderer can tell from the entries it already has.
+export function seratoCrateSpansDisks(entries: readonly SourcePlaylistEntry[]): boolean {
+  const files = new Set<string>()
+  for (const e of entries) {
+    const file = e.linkId?.match(/^\d+:([^:]+):[^:]+$/)?.[1]
+    if (file !== undefined) files.add(file)
+  }
+  return files.size > 1
+}
+
 export type RenumberReason = 'locked' | 'search' | 'unshown' | 'inOrder'
 
 // Why Renumerar cannot run now, in the order the DJ can act on them. The rows it names are the

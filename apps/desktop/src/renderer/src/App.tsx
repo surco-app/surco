@@ -299,6 +299,7 @@ import {
   hasUnshownTracks,
   playlistPositions,
   renumberReason as renumberReasonOf,
+  seratoCrateSpansDisks,
   playlistView,
   rowKeys,
   toolbarScopeFlags,
@@ -5319,7 +5320,10 @@ export default function App(): React.JSX.Element {
     )
   })
   const renumberReason = renumberReasonOf({
-    canReorder: crateOpen && canEdit(sourceEdit, 'move'),
+    canReorder:
+      crateOpen &&
+      canEdit(sourceEdit, 'move') &&
+      !(sourceProgram === 'serato' && seratoCrateSpansDisks(browser.entries ?? [])),
     search,
     deferredSearch,
     sortBy,

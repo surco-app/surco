@@ -11,6 +11,7 @@ import {
   blocksWith,
   distinctById,
   hasUnshownTracks,
+  seratoCrateSpansDisks,
   type ListScopeContext,
   listScopeFlags,
   type OpenPlaylistEditsContext,
@@ -900,5 +901,20 @@ describe('hasUnshownTracks', () => {
     expect(
       hasUnshownTracks([entry('/m/A.wav', false, 'l1'), entry(SEP, true, 's1')], links('l1')),
     ).toBe(false)
+  })
+})
+
+describe('seratoCrateSpansDisks', () => {
+  const at = (index: number, crateFile: string) =>
+    entry(`/m/${index}.wav`, false, `${index}:${encodeURIComponent(crateFile)}:${index}.wav`)
+
+  // The writer refuses a move or reorder that touches more than one crate file as stale, so the
+  // DJ would be offered an action that can only fail.
+  it('is true when the rows of one crate live in two crate files', () => {
+    expect(seratoCrateSpansDisks([at(0, 'Set.crate'), at(1, 'Disk2/Set.crate')])).toBe(true)
+  })
+
+  it('is false for a crate in one file', () => {
+    expect(seratoCrateSpansDisks([at(0, 'Set.crate'), at(1, 'Set.crate')])).toBe(false)
   })
 })
