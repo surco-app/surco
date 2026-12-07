@@ -51,6 +51,15 @@ describe('Knob', () => {
     expect(onChange).toHaveBeenCalledWith(0.5)
   })
 
+  // A killed band reads as no signal, not as a number of dB a DJ would take for a deep cut.
+  it('reads a killed band as minus infinity', () => {
+    const { knob } = renderKnob(0)
+    expect(knob.getAttribute('aria-valuetext')).toContain('−∞')
+    cleanup()
+    const { knob: cutOnly } = renderKnob(0.1)
+    expect(cutOnly.getAttribute('aria-valuetext')).not.toContain('∞')
+  })
+
   it('steps with the arrow keys', () => {
     const { onChange, knob } = renderKnob(0.5)
     fireEvent.keyDown(knob, { key: 'ArrowUp' })

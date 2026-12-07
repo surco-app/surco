@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { knobDb } from '../lib/mixTest'
+import { KILLED_DB, knobDb } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
 
 // Pixels of drag from one end of the knob to the other: a DJM knob turns in about a third
@@ -51,7 +51,10 @@ export function Knob({
   const [x, y] = pointAt(deg, R - 4)
   const db = knobDb(value, topDb)
   const cut = value <= 0
-  const signed = `${db > 0.05 ? '+' : db < -0.05 ? '−' : ''}${formatFixed(Math.abs(db), 1, i18n.language)}`
+  const signed =
+    db <= KILLED_DB
+      ? '−∞'
+      : `${db > 0.05 ? '+' : db < -0.05 ? '−' : ''}${formatFixed(Math.abs(db), 1, i18n.language)}`
   return (
     <div
       data-testid={testid}

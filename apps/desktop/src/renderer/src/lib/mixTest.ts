@@ -70,12 +70,17 @@ export function tempoRate(own: TempoSide, master: TempoSide | null): number {
   return 1 + own.tempo / 100
 }
 
-// Where a DJM's EQ cut bottoms out: deep enough that the band is gone under the other track.
+// Where a DJM's EQ cut bottoms out before the end stop: deep enough that the band is mostly gone
+// under the other track.
 const KILL_DB = 26
+// The end stop is a true kill, what a bass swap needs: 80 dB down is silence, and a filter's
+// gain cannot be minus infinity.
+export const KILLED_DB = -80
 
-// A mixer knob (0..1, centre detent at 0.5) in dB: flat in the middle, the kill at full
-// left, `topDb` at full right, linear in dB on each side as the knob is heard.
+// A mixer knob (0..1, centre detent at 0.5) in dB: flat in the middle, the kill at the end
+// stop, `topDb` at full right, linear in dB on each side as the knob is heard.
 export function knobDb(value: number, topDb: number): number {
+  if (value <= 0) return KILLED_DB
   return value >= 0.5 ? (value - 0.5) * 2 * topDb : -KILL_DB * (1 - value * 2)
 }
 

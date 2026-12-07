@@ -165,6 +165,14 @@ describe('knobDb', () => {
     expect(knobDb(0.75, 6)).toBeCloseTo(3, 6)
     expect(knobDb(0.25, 6)).toBeLessThan(0)
   })
+
+  // At -26 dB a bass that is meant to be gone still rumbles under the other track's kick, so
+  // the end stop is a real kill, as on djay and Traktor; one notch off it is still a cut.
+  it('kills the band at the end stop and only there', () => {
+    expect(knobDb(0, 6)).toBeLessThanOrEqual(-60)
+    expect(knobDb(0.01, 6)).toBeGreaterThan(-30)
+    expect(knobDb(0.01, 6)).toBeLessThan(-20)
+  })
 })
 
 describe('barBeat', () => {
