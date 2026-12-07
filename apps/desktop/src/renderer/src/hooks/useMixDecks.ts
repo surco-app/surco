@@ -44,6 +44,8 @@ const MEMORY = 0
 // A CALL nearer than this is the one the deck is on: stepping from it has to reach the one
 // beyond, not the same one again.
 const ON_CALL_BEATS = 0.6
+// A stopped deck this near its cue point is on it: CUE there previews instead of moving it.
+const AT_CUE_MS = 20
 // A CDJ's jog bend: enough to walk a flamming kick back onto the beat in a bar or two,
 // little enough that the DJ never hears the tempo move.
 const NUDGE = 0.04
@@ -127,7 +129,10 @@ export interface MixDeckControls {
   toggle: () => void
   // Track ms on the program clock, as the cues are.
   seek: (ms: number, exact?: boolean) => void
+  // CUE is held, as on a CDJ: pressed it goes back to the cue point while the deck plays, moves
+  // the cue point to where a stopped deck is, or, already on it, plays from it until released.
   cue: () => void
+  cueRelease: () => void
   jumpCall: (step: 1 | -1) => void
   // 0 is hot cue A.
   jumpHot: (letter: number) => void
@@ -186,6 +191,9 @@ interface Deck {
   ticket: number
   // Pressed to play and not yet playing: its file reopening or the context waking.
   starting: boolean
+  // CUE is down, and whether it is playing the deck from the cue point until it is let go.
+  cueHeld: boolean
+  previewing: boolean
 }
 
 // A DJM channel, in the order the signal meets it.
@@ -594,6 +602,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
     (deck: Deck) => {
       deck.ticket++
       deck.starting = false
+      deck.previewing = false
       deck.el?.pause()
       if (live(deck)) mark(deck.which, false)
       sleepSoon()
@@ -662,6 +671,8 @@ export function useMixDecks(onStart: () => void): MixDecks {
         loop: null,
         ticket: 0,
         starting: false,
+        cueHeld: false,
+        previewing: false,
       }
       decks.current[which] = deck
       void Promise.all([
@@ -729,6 +740,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const start = useCallback(
     (deck: Deck) => {
       const ticket = ++deck.ticket
+      deck.previewing = false
       deck.starting = true
       mark(deck.which, true)
       wake()
@@ -842,24 +854,51 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const toggle = useCallback(
     (which: Which) => {
       const deck = decks.current[which]
-      if (deck && heard(deck)) halt(deck)
+      // PLAY pressed under a held CUE keeps the deck going once CUE is let go, as on a CDJ.
+      if (deck?.previewing) deck.previewing = false
+      else if (deck && heard(deck)) halt(deck)
       else play(which)
     },
     [halt, play],
   )
 
-  // A CDJ's CUE, kept to its simplest: back to where the deck was last placed while
-  // stopped, and stopped there.
+  // A CDJ's CUE: playing, back to the cue point and stopped there; stopped elsewhere, the cue
+  // point moves here (on the beat with Quantize); stopped on it, it plays while held.
   const cue = useCallback(
     (which: Which) => {
       const deck = decks.current[which]
       if (!deck) return
+      deck.cueHeld = true
       whenReady(deck, () => {
-        halt(deck)
-        place(deck, deck.cueMs)
+        // Let go before the file answered: the press is over.
+        if (!deck.cueHeld) return
+        if (heard(deck)) {
+          halt(deck)
+          place(deck, deck.cueMs)
+          return
+        }
+        const at = positionOf(deck)
+        if (Math.abs(at - deck.cueMs) > AT_CUE_MS) {
+          place(deck, quantized(deck, at))
+          return
+        }
+        start(deck)
+        deck.previewing = true
       })
     },
-    [whenReady, halt, place],
+    [whenReady, halt, place, quantized, start],
+  )
+
+  const cueRelease = useCallback(
+    (which: Which) => {
+      const deck = decks.current[which]
+      if (!deck) return
+      deck.cueHeld = false
+      if (!deck.previewing) return
+      halt(deck)
+      place(deck, deck.cueMs)
+    },
+    [halt, place],
   )
 
   const jumpCall = useCallback(
@@ -1255,6 +1294,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
       toggle: () => toggle(which),
       seek: (ms, exact) => seek(which, ms, exact),
       cue: () => cue(which),
+      cueRelease: () => cueRelease(which),
       jumpCall: (step) => jumpCall(which, step),
       jumpHot: (letter) => jumpHot(which, letter),
       position: () => {

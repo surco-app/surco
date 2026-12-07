@@ -469,6 +469,83 @@ describe('useMixDecks: two decks', () => {
     expect(hook.result.current.a.playing).toBe(false)
   })
 
+  // A CDJ's CUE while stopped away from the cue point makes the place it stopped at the new cue
+  // point, so the DJ marks where to start again without clicking the wave.
+  it('makes the place a stopped deck is at the new cue point', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.seek(20_000))
+    act(() => hook.result.current.a.play())
+    a.currentTime = 31
+    act(() => hook.result.current.a.pause())
+    act(() => hook.result.current.a.cue())
+    act(() => hook.result.current.a.cueRelease())
+    expect(a.paused).toBe(true)
+    expect(a.currentTime).toBeCloseTo(31, 6)
+    act(() => hook.result.current.a.play())
+    a.currentTime = 50
+    act(() => hook.result.current.a.cue())
+    expect(a.currentTime).toBeCloseTo(31, 6)
+    expect(a.paused).toBe(true)
+  })
+
+  // With Quantize on the new cue point lands on the beat, as rekordbox's does.
+  it('snaps the new cue point to the beat with quantize on', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.seek(20_000))
+    act(() => hook.result.current.a.play())
+    a.currentTime = 31.2
+    act(() => hook.result.current.a.pause())
+    act(() => hook.result.current.a.cue())
+    act(() => hook.result.current.a.cueRelease())
+    expect(a.currentTime).toBeCloseTo(31, 6)
+  })
+
+  // Held on the cue point, CUE plays from it and letting go takes the deck back, stopped: the
+  // DJ hears the next downbeat without committing to it.
+  it('previews from the cue point while CUE is held and returns on release', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.seek(20_000))
+    act(() => hook.result.current.a.cue())
+    await waitFor(() => expect(a.paused).toBe(false))
+    a.currentTime = 22
+    act(() => hook.result.current.a.cueRelease())
+    expect(a.paused).toBe(true)
+    expect(a.currentTime).toBeCloseTo(20, 6)
+    expect(hook.result.current.a.playing).toBe(false)
+  })
+
+  // As on a CDJ, PLAY pressed while CUE is held keeps the deck playing after CUE is let go.
+  it('keeps playing when PLAY is pressed during a CUE preview', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.seek(20_000))
+    act(() => hook.result.current.a.cue())
+    await waitFor(() => expect(a.paused).toBe(false))
+    act(() => hook.result.current.a.toggle())
+    act(() => hook.result.current.a.cueRelease())
+    expect(a.paused).toBe(false)
+    expect(hook.result.current.a.playing).toBe(true)
+  })
+
+  // The press that went back to the cue while the deck played started no preview, so its
+  // release must not stop or move anything.
+  it('does nothing on release after a CUE that did not preview', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.seek(20_000))
+    act(() => hook.result.current.a.play())
+    a.currentTime = 31
+    act(() => hook.result.current.a.cue())
+    act(() => hook.result.current.a.play())
+    a.currentTime = 33
+    act(() => hook.result.current.a.cueRelease())
+    expect(a.paused).toBe(false)
+    expect(a.currentTime).toBe(33)
+  })
+
   // Sync brings B to A's tempo; off, B keeps its own and the DJ rides it by ear.
   it('plays B at the tempo of A with sync, at its own without', async () => {
     const hook = await loaded()

@@ -780,6 +780,7 @@ function DeckPlay({
 interface DeckActions {
   play?: () => void
   cue?: () => void
+  cueRelease?: () => void
   sync?: () => void
   pads: ((() => void) | undefined)[]
 }
@@ -792,12 +793,61 @@ function deckActions(view: DeckView, master: boolean): DeckActions {
   return {
     play: loaded ? moved(deck.toggle) : undefined,
     cue: loaded ? moved(deck.cue) : undefined,
+    cueRelease: loaded ? moved(deck.cueRelease) : undefined,
     // The master sets the tempo the other follows, so it has nothing to sync to.
     sync: master ? undefined : () => deck.setSync(!deck.sync),
     pads: HOT_KINDS.map((kind, index) =>
       view.cues.some((c) => c.kind === kind) ? moved(() => deck.jumpHot(index)) : undefined,
     ),
   }
+}
+
+// CUE is held on a CDJ: down it cues or previews, up it takes the deck back. A press that never
+// began (the pointer only leaving) has nothing to let go of.
+function CueButton({
+  letter,
+  actions,
+}: {
+  letter: Letter
+  actions: DeckActions
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const held = useRef(false)
+  const press = (): void => {
+    if (held.current) return
+    held.current = true
+    actions.cue?.()
+  }
+  const release = (): void => {
+    if (!held.current) return
+    held.current = false
+    actions.cueRelease?.()
+  }
+  return (
+    <button
+      type="button"
+      data-testid="mix-cue"
+      aria-label={tr('editor.matchingMixCue')}
+      aria-disabled={!actions.cue || undefined}
+      onPointerDown={press}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onPointerCancel={release}
+      onBlur={release}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        press()
+      }}
+      onKeyUp={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') release()
+      }}
+      className={`${FLAT} ${TEXT[letter]} h-7 w-12`}
+    >
+      <Tooltip label={tr('editor.matchingMixCue')} />
+      Cue
+    </button>
+  )
 }
 
 // A transport group with its small name under it, as djay's; a group with no name keeps the
@@ -1188,17 +1238,7 @@ function DeckPanel({
       <Named testid="mix-call" label={tr('player.call')}>
         <div className={GROUP}>
           {callStep('prev')}
-          <button
-            type="button"
-            data-testid="mix-cue"
-            aria-label={tr('editor.matchingMixCue')}
-            aria-disabled={!actions.cue || undefined}
-            onClick={actions.cue}
-            className={`${FLAT} ${TEXT[letter]} h-7 w-12`}
-          >
-            <Tooltip label={tr('editor.matchingMixCue')} />
-            Cue
-          </button>
+          <CueButton letter={letter} actions={actions} />
           {callStep('next')}
         </div>
       </Named>
@@ -1654,10 +1694,24 @@ function useMixKeys(mix: Decks, a: DeckActions, b: DeckActions): void {
     const press =
       (letter: 'a' | 'b', pick: (actions: DeckActions) => (() => void) | undefined) => () =>
         pick(decks.current[letter])?.()
+    // CUE's key is held like its button: the deck keeps previewing until a key comes up, or the
+    // window loses focus with it down.
+    const holdCue = (letter: 'a' | 'b') => () => {
+      const deck = decks.current[letter]
+      if (!deck.cue) return
+      deck.cue()
+      const letGo = (): void => {
+        window.removeEventListener('keyup', letGo, true)
+        window.removeEventListener('blur', letGo)
+        deck.cueRelease?.()
+      }
+      window.addEventListener('keyup', letGo, true)
+      window.addEventListener('blur', letGo)
+    }
     const keys = Object.fromEntries(
       (['a', 'b'] as const).flatMap((letter) => [
         [`player-${letter}-play`, press(letter, (d) => d.play)],
-        [`player-${letter}-cue`, press(letter, (d) => d.cue)],
+        [`player-${letter}-cue`, holdCue(letter)],
         [`player-${letter}-sync`, press(letter, (d) => d.sync)],
         ...(['a', 'b', 'c', 'd'] as const).map(
           (pad, index) =>

@@ -93,6 +93,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     toggle: vi.fn(),
     seek: vi.fn(),
     cue: vi.fn(),
+    cueRelease: vi.fn(),
     jumpCall: vi.fn(),
     jumpHot: vi.fn(),
     position: () => 0,
@@ -315,14 +316,43 @@ describe('the two decks', () => {
     fireEvent.click(deck('b').getByTestId('cues-play'))
     expect(mix.b.toggle).toHaveBeenCalled()
     expect(within(screen.getByTestId('mix-mixer')).queryByTestId('cues-play')).toBeNull()
-    fireEvent.click(deck('b').getByTestId('mix-cue'))
+    fireEvent.pointerDown(deck('b').getByTestId('mix-cue'))
     expect(mix.b.cue).toHaveBeenCalled()
+    expect(mix.b.cueRelease).not.toHaveBeenCalled()
+    fireEvent.pointerUp(deck('b').getByTestId('mix-cue'))
+    expect(mix.b.cueRelease).toHaveBeenCalledOnce()
+    expect(mix.a.cue).not.toHaveBeenCalled()
     fireEvent.click(deck('b').getByTestId('mix-call-prev'))
     expect(mix.b.jumpCall).toHaveBeenCalledWith(-1)
     fireEvent.click(deck('a').getByTestId('mix-call-next'))
     expect(mix.a.jumpCall).toHaveBeenCalledWith(1)
     fireEvent.click(deck('b').getByTestId('mix-pad-B'))
     expect(mix.b.jumpHot).toHaveBeenCalledWith(1)
+  })
+
+  // A focused CUE answers Enter and Space as a press and a release, since a click would give
+  // the deck a press with no end.
+  it('holds CUE from the keyboard while Enter or Space is down', () => {
+    const mix = mixOf()
+    renderDecks(mix)
+    const button = deck('a').getByTestId('mix-cue')
+    fireEvent.keyDown(button, { key: 'Enter' })
+    expect(mix.a.cue).toHaveBeenCalledOnce()
+    fireEvent.keyDown(button, { key: 'Enter', repeat: true })
+    expect(mix.a.cue).toHaveBeenCalledOnce()
+    fireEvent.keyUp(button, { key: 'Enter' })
+    expect(mix.a.cueRelease).toHaveBeenCalledOnce()
+  })
+
+  // Dragging off the button with CUE down is letting go of it, or the deck would preview for good.
+  it('lets go of CUE when the pointer leaves the button', () => {
+    const mix = mixOf()
+    renderDecks(mix)
+    const button = deck('a').getByTestId('mix-cue')
+    fireEvent.pointerDown(button)
+    fireEvent.pointerLeave(button)
+    fireEvent.pointerUp(button)
+    expect(mix.a.cueRelease).toHaveBeenCalledOnce()
   })
 
   it('stops both from the keyboard when either plays', () => {
@@ -1212,7 +1242,9 @@ describe('the two decks', () => {
     mix.b = { ...mix.b, cues: [cue(6_000, 0), cue(9_000, 1)] }
     renderDecks(mix)
     for (const letter of ['a', 'b'] as const) {
-      for (const id of ['mix-cue', 'mix-sync', 'mix-pad-A', 'mix-loop'])
+      fireEvent.pointerDown(deck(letter).getByTestId('mix-cue'))
+      fireEvent.pointerUp(deck(letter).getByTestId('mix-cue'))
+      for (const id of ['mix-sync', 'mix-pad-A', 'mix-loop'])
         fireEvent.click(deck(letter).getByTestId(id))
       fireEvent.click(deck(letter).getByTestId('mix-call-next'))
     }
@@ -2195,6 +2227,19 @@ describe("the decks under rekordbox's keys", () => {
     expect(mix.a.setSync).not.toHaveBeenCalled()
     press('y')
     expect(mix.b.setSync).toHaveBeenCalledWith(false)
+  })
+
+  // CUE is held on a CDJ, so its key keeps the deck previewing until it is let go.
+  it('lets go of CUE when its key comes up, and only then', () => {
+    const mix = mixOf()
+    renderWithKeys(mix)
+    press('a')
+    expect(mix.a.cue).toHaveBeenCalledOnce()
+    expect(mix.a.cueRelease).not.toHaveBeenCalled()
+    fireEvent.keyUp(document.body, { key: 'a' })
+    expect(mix.a.cueRelease).toHaveBeenCalledOnce()
+    fireEvent.keyUp(document.body, { key: 'a' })
+    expect(mix.a.cueRelease).toHaveBeenCalledOnce()
   })
 
   // An empty deck's PLAY and CUE are off, so their keys are too.
