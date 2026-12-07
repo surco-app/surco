@@ -211,6 +211,27 @@ describe('queued ids resolved when the queue is written', () => {
     expect(contentsOf(path, '3000')).toEqual(['102', '110'])
   })
 
+  it('refuses only the move of a playlist rekordbox no longer has, when it goes into a folder made in the queue', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit('c1', { kind: 'create', parentId: 'root', name: 'Bolo', folder: true }),
+      edit('x1', {
+        kind: 'moveNode',
+        playlistId: '9999',
+        parentId: queuedPlaylistId('c1'),
+        beforeId: null,
+      }),
+      edit('a1', { kind: 'add', playlistId: '3000', tracks: [NIGHT] }),
+    ])
+    expect(outcomes.map((o) => [o.applied, o.reason])).toEqual([
+      [true, undefined],
+      [false, 'stale'],
+      [true, undefined],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110', '101'])
+    expect(idOf(path, 'Bolo')).toBeTruthy()
+  })
+
   it('never lets a queued id stand for a row of a different op', async () => {
     const path = await collection()
     const outcomes = await run(path, [

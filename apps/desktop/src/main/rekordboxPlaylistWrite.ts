@@ -517,9 +517,11 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
     return done()
   }
   if (edit.kind === 'moveNode') {
-    const { ParentID } = db
-      .prepare('SELECT ParentID FROM djmdPlaylist WHERE ID = ?')
-      .get(edit.playlistId) as { ParentID: string }
+    const row = db.prepare('SELECT ParentID FROM djmdPlaylist WHERE ID = ?').get(edit.playlistId) as
+      | { ParentID: string }
+      | undefined
+    if (!row) throw new EditRefused('stale')
+    const { ParentID } = row
     moveNode(db, edit.playlistId, edit.parentId, edit.beforeId, ctx)
     if (draft.xml !== null && ParentID !== edit.parentId)
       draft.xml = withNodeParent(draft.xml, edit.playlistId, edit.parentId)
