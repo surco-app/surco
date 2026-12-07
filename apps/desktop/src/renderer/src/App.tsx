@@ -2875,6 +2875,10 @@ export default function App(): React.JSX.Element {
   // The first scores to land after that switch are the order the DJ asked for, not a re-sort
   // under the pointer; a deck loaded later brings scores that are held as usual.
   const awaitingFitScores = useRef(false)
+  // The switch as the last click left it, ahead of the render: two clicks in one batch are an on and
+  // an off, and only the on has a marker to set.
+  const fitOnNow = useRef(false)
+  fitOnNow.current = fitOn
   useEffect(() => {
     const { sortBy: current, sortDir: currentDir } = store.getState()
     const { apply, before } = orderOnDecks(
@@ -6572,9 +6576,11 @@ export default function App(): React.JSX.Element {
                             fit={{
                               on: fitOn,
                               onToggle: () => {
-                                fitSwitchedOn.current = !fitOn && loadedDecks
-                                awaitingFitScores.current = !fitOn && loadedDecks
-                                setFitOn(!fitOn)
+                                const turningOn = !fitOnNow.current
+                                fitOnNow.current = turningOn
+                                fitSwitchedOn.current = turningOn && loadedDecks
+                                awaitingFitScores.current = turningOn && loadedDecks
+                                setFitOn((on) => !on)
                               },
                               mode: fitMode,
                               onMode: setFitMode,

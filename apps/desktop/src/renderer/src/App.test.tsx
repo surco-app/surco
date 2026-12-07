@@ -23905,6 +23905,18 @@ describe('App Similar to list', () => {
       expect(titles()[0]).toBe('Charlie')
     })
 
+    // A click is one activation: two in the same batch are an on and an off, not two ons.
+    it('leaves Encaje off after two clicks in the same batch', async () => {
+      matchApi({ saturday: everything })
+      await loadAlphaOnA()
+      const toggle = screen.getByTestId('fit-toggle')
+      act(() => {
+        fireEvent.click(toggle)
+        fireEvent.click(toggle)
+      })
+      expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    })
+
     // With Encaje already on, a deck taking its first track is the decks acting by themselves: the
     // load leaves the pointer on the list, and the row under it must not move until it leaves.
     it('holds the order a deck load brings while Encaje is on and the pointer is over the list', async () => {
