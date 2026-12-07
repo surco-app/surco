@@ -193,9 +193,12 @@ function MenuAction({
   )
 }
 
-// The player's columns after the cover, left to right. The type column has no name and no sort:
-// its icon says what it is.
+// The player's columns, left to right. Over the covers a «#» gives back the playlist's own
+// order, as the first column of rekordbox does: it is the DJ's set, and once a column had sorted
+// the list nothing went back to it. The type column has no name and no sort: its icon says what
+// it is.
 const COLUMNS: { id: string; sort: TrackSort | null; align: 'left' | 'right' }[] = [
+  { id: 'order', sort: 'import', align: 'left' },
   { id: 'title', sort: 'name', align: 'left' },
   { id: 'artist', sort: 'artist', align: 'left' },
   { id: 'genre', sort: 'genre', align: 'left' },
@@ -210,8 +213,8 @@ function ColumnName({
   id,
   sort,
   label,
+  name,
   align,
-  start,
   sortBy,
   sortDir,
   disabled,
@@ -220,8 +223,9 @@ function ColumnName({
   id: string
   sort: TrackSort
   label: string
+  // What a screen reader says where the label is a sign.
+  name?: string
   align: 'left' | 'right'
-  start: boolean
   sortBy: TrackSort
   sortDir: 'asc' | 'desc'
   disabled: boolean
@@ -230,19 +234,21 @@ function ColumnName({
   const active = sortBy === sort
   // Encaje reads high to low, so its best first is the arrow down although the order stores it
   // as the ascending one, as it does for stars.
-  const down = sort === 'fit' ? sortDir === 'asc' : sortDir === 'desc'
+  // The playlist's own order has one direction.
+  const down = sort === 'import' ? false : sort === 'fit' ? sortDir === 'asc' : sortDir === 'desc'
   const Arrow = down ? ArrowDown : ArrowUp
   return (
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the name is the button that sorts, so it is the one that says which way
     <button
       type="button"
       data-testid={`list-column-${id}`}
+      aria-label={name}
       aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
       aria-disabled={disabled || undefined}
       onClick={disabled ? undefined : onPress}
       className={`press flex min-w-0 items-center gap-0.5 rounded outline-none hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:text-fg-faint focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
         align === 'right' ? 'justify-end' : ''
-      } ${start ? 'col-start-2' : ''} ${active ? 'text-fg' : ''}`}
+      } ${active ? 'text-fg' : ''}`}
     >
       <span className="truncate">{label}</span>
       {/* Always laid out, so a click on a name never moves the names beside it. */}
@@ -716,7 +722,7 @@ export function TrackListHeader({
           data-testid="list-columns"
           className={`mx-2 h-6 px-2.5 ${COLUMN_GRID} grid items-center gap-2 text-label font-medium text-fg-faint`}
         >
-          {COLUMNS.map(({ id, sort, align }, at) =>
+          {COLUMNS.map(({ id, sort, align }) =>
             sort === null ? (
               <span key={id} aria-hidden="true" />
             ) : (
@@ -724,13 +730,16 @@ export function TrackListHeader({
                 key={id}
                 id={id}
                 sort={sort}
-                label={tr(`trackList.columns.${id}`)}
+                label={sort === 'import' ? '#' : tr(`trackList.columns.${id}`)}
+                name={sort === 'import' ? tr('sidebar.sort.import') : undefined}
                 align={align}
-                start={at === 0}
                 sortBy={sortBy}
                 sortDir={sortDir}
                 disabled={sort === 'fit' && !deckALoaded}
-                onPress={() => (sortBy === sort ? toggleSortDir() : setSortBy(sort))}
+                onPress={() => {
+                  if (sortBy !== sort) setSortBy(sort)
+                  else if (sort !== 'import') toggleSortDir()
+                }}
               />
             ),
           )}

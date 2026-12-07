@@ -962,6 +962,32 @@ describe('TrackListHeader in the player', () => {
     expect(screen.getByTestId('list-column-fit')).not.toHaveAttribute('aria-disabled')
   })
 
+  // Vicent, 07/12: «echo en falta poder ordenar por la posición natural de rekordbox». Once a
+  // column sorted the list, nothing in the player went back to the playlist's own order, which
+  // is the DJ's set. A «#» over the covers does, as the first column of rekordbox does.
+  it('goes back to the order of the playlist from the # over the covers', () => {
+    const setSortBy = vi.fn()
+    renderHeader({ player: true, sortBy: 'artist', sortDir: 'desc', setSortBy })
+    const order = screen.getByTestId('list-column-order')
+    expect(order).toHaveTextContent('#')
+    expect(order).toHaveAccessibleName('Order')
+    expect(order).toHaveAttribute('aria-sort', 'none')
+    fireEvent.click(order)
+    expect(setSortBy).toHaveBeenCalledWith('import')
+  })
+
+  // The playlist's order has one direction: a second click leaves it as it is.
+  it('marks the # as the order in use and does not turn it round', () => {
+    const setSortBy = vi.fn()
+    const toggleSortDir = vi.fn()
+    renderHeader({ player: true, sortBy: 'import', sortDir: 'desc', setSortBy, toggleSortDir })
+    const order = screen.getByTestId('list-column-order')
+    expect(order).toHaveAttribute('aria-sort', 'ascending')
+    fireEvent.click(order)
+    expect(toggleSortDir).not.toHaveBeenCalled()
+    expect(setSortBy).not.toHaveBeenCalled()
+  })
+
   it('says which column sorts and which way with aria-sort', () => {
     renderHeader({ player: true, sortBy: 'artist', sortDir: 'asc' })
     expect(screen.getByTestId('list-column-artist')).toHaveAttribute('aria-sort', 'ascending')
