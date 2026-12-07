@@ -62,7 +62,14 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
       showWaves
       showPositions
       showSidebar
-      fit={{ mode: 'auto', onMode: () => {}, following: 'a', loaded: { a: true, b: true } }}
+      fit={{
+        on: true,
+        onToggle: () => {},
+        mode: 'auto',
+        onMode: () => {},
+        following: 'a',
+        loaded: { a: true, b: true },
+      }}
       {...handlers}
       {...over}
       {...extra}
@@ -1030,6 +1037,8 @@ describe('TrackListHeader in the player', () => {
     const fitProps = (
       over: Partial<NonNullable<Parameters<typeof TrackListHeader>[0]['fit']>> = {},
     ) => ({
+      on: true,
+      onToggle: vi.fn(),
       mode: 'auto' as const,
       onMode: vi.fn(),
       following: 'a' as const,
@@ -1039,7 +1048,7 @@ describe('TrackListHeader in the player', () => {
 
     it('is a radio group named Fit with, with Auto, A and B', () => {
       renderHeader({ player: true, fit: fitProps() })
-      const group = screen.getByTestId('fit-reference')
+      const group = screen.getByTestId('fit-segments')
       expect(group).toHaveAttribute('role', 'radiogroup')
       expect(group).toHaveAccessibleName(i18n.t('player.fitWith'))
       expect(screen.getByTestId('fit-reference-auto')).toHaveTextContent(i18n.t('player.fitAuto'))
@@ -1100,6 +1109,56 @@ describe('TrackListHeader in the player', () => {
       cleanup()
       renderHeader({ player: true, fit: fitProps() })
       expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
+    })
+
+    // Fit is a switch the DJ turns on: loading a track must never reorder a playlist numbered
+    // by hand, so the words «Fit with» are the button that turns it on.
+    it('has the Fit with label as a switch that says whether it is on', () => {
+      const props = fitProps({ on: false })
+      renderHeader({ player: true, fit: props })
+      const toggle = screen.getByTestId('fit-toggle')
+      expect(toggle).toHaveRole('button')
+      expect(toggle).toHaveAccessibleName(i18n.t('player.fitWith'))
+      expect(toggle).toHaveAttribute('aria-pressed', 'false')
+      fireEvent.click(toggle)
+      expect(props.onToggle).toHaveBeenCalledTimes(1)
+      cleanup()
+      renderHeader({ player: true, fit: fitProps() })
+      expect(screen.getByTestId('fit-toggle')).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    // The segments never leave, so nothing changes size between on and off; off, they are
+    // dimmed and take neither clicks nor keys, and no deck is marked as followed.
+    it('keeps Auto, A and B in place but inert and unmarked while off', () => {
+      const props = fitProps({ on: false })
+      renderHeader({ player: true, fit: props })
+      expect(screen.getByTestId('fit-segments')).toHaveAttribute('aria-disabled', 'true')
+      for (const id of ['auto', 'a', 'b'])
+        expect(screen.getByTestId(`fit-reference-${id}`)).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(screen.getByTestId('fit-reference-b'))
+      fireEvent.keyDown(screen.getByTestId('fit-reference-auto'), { key: 'ArrowRight' })
+      expect(props.onMode).not.toHaveBeenCalled()
+      expect(screen.getByTestId('fit-reference-a')).not.toHaveAttribute('data-following')
+      expect(screen.getByTestId('fit-reference-a').querySelector('[aria-hidden]')).toBeNull()
+    })
+
+    it('leaves the segments live while on', () => {
+      renderHeader({ player: true, fit: fitProps() })
+      expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('aria-disabled')
+    })
+
+    it('dims the Encaje column name and makes it inert while off, even with a deck loaded', () => {
+      const setSortBy = vi.fn()
+      renderHeader({
+        player: true,
+        setSortBy,
+        deckALoaded: true,
+        fit: fitProps({ on: false }),
+      })
+      const name = screen.getByTestId('list-column-fit')
+      expect(name).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(name)
+      expect(setSortBy).not.toHaveBeenCalled()
     })
 
     it('draws no control in Lista', () => {

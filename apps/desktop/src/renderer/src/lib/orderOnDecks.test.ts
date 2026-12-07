@@ -5,8 +5,9 @@ const BPM = { sortBy: 'bpm', sortDir: 'desc' } as const
 const FIT = { sortBy: 'fit', sortDir: 'asc' } as const
 const IMPORT = { sortBy: 'import', sortDir: 'asc' } as const
 
+// `loaded` here means Encaje is on and a deck holds a track.
 describe('orderOnDecks', () => {
-  // The list answers the question the DJ is asking the moment a deck holds a track.
+  // With Encaje on, the list answers the question the DJ is asking the moment a deck holds a track.
   it('switches to fit when a deck takes a track, remembering the order it leaves', () => {
     expect(orderOnDecks(false, true, BPM, null)).toEqual({ apply: FIT, before: BPM })
   })

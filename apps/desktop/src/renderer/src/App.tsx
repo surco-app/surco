@@ -2808,6 +2808,9 @@ export default function App(): React.JSX.Element {
   // the player lists the whole playlist, narrowed only by the search.
   const appliedFilter = inPlayer ? EMPTY_FILTER : filterSelection
   const filterActive = filterNarrows(appliedFilter)
+  // Off whenever the player is entered: loading a track must not reorder a playlist the DJ
+  // numbered by hand, so Encaje is something they turn on.
+  const [fitOn, setFitOn] = useState(false)
   const [fitMode, setFitMode] = useState<FitMode>('auto')
   const referenceWhich = referenceDeck(fitMode, mix.master, { a: loadedA, b: loadedB })
   const referenceTrack = referenceWhich ? mix[referenceWhich].track : null
@@ -2854,11 +2857,12 @@ export default function App(): React.JSX.Element {
     // or Music reached from Copias drop the program a commit before playerMode follows.
     decksLoaded: loadedDecks && playerMode && sourceProgram !== null,
   })
-  // The list answers the decks as they fill: fit takes over once, the order the DJ had comes
-  // back when both empty, and an order picked in between stays. A Similar to view lists a
+  // With Encaje on, the list answers the decks as they fill: fit takes over once, the order the
+  // DJ had comes back when both empty or the switch goes off, and an order picked in between stays. A Similar to view lists a
   // ranking of its own, which an order switched under it would scramble.
-  const orderBeforeDecks = useRef<Order | null>(null)
-  const wasLoadedDecks = useRef(false)
+  const fitActive = fitOn && loadedDecks
+  const orderBeforeFit = useRef<Order | null>(null)
+  const wasFitActive = useRef(false)
   const takeOverAfterSimilar = useRef(false)
   // The sort the decks last set by themselves. Under the pointer only that one is held back: an order the
   // DJ picks in the header, which sits inside the list pane, must re-sort at once.
@@ -2866,27 +2870,27 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const { sortBy: current, sortDir: currentDir } = store.getState()
     const { apply, before } = orderOnDecks(
-      wasLoadedDecks.current,
-      loadedDecks,
+      wasFitActive.current,
+      fitActive,
       { sortBy: current, sortDir: currentDir },
-      orderBeforeDecks.current,
+      orderBeforeFit.current,
     )
     // The decks emptying under a Similar to view: the order it saved was fit, which the playlist
     // must not get back when the view ends, but the DJ's own from before the decks.
     const saved = sortBeforeSimilar.current
     if (similarTo !== null && saved) {
       const back = orderOnDecks(
-        wasLoadedDecks.current,
-        loadedDecks,
+        wasFitActive.current,
+        fitActive,
         saved,
-        orderBeforeDecks.current,
+        orderBeforeFit.current,
       )
       if (back.apply) sortBeforeSimilar.current = back.apply
     }
-    wasLoadedDecks.current = loadedDecks
+    wasFitActive.current = fitActive
     // Under a Similar to view the order seen is the one the view forced; the one the playlist
     // gets back when it ends is what fit must be compared against and give back.
-    orderBeforeDecks.current =
+    orderBeforeFit.current =
       apply && similarTo !== null ? (sortBeforeSimilar.current ?? before) : before
     if (apply && similarTo === null) {
       sortSetByDecks.current = `${apply.sortBy}|${apply.sortDir}`
@@ -2895,13 +2899,13 @@ export default function App(): React.JSX.Element {
     // The takeover the decks asked for under a Similar to view waits for it to end, unless the DJ
     // picked another order meanwhile.
     if (apply && similarTo !== null) takeOverAfterSimilar.current = true
-    if (!loadedDecks) {
+    if (!fitActive) {
       takeOverAfterSimilar.current = false
       sortSetByDecks.current = ''
     }
     if (takeOverAfterSimilar.current && similarTo === null) {
       takeOverAfterSimilar.current = false
-      const held = orderBeforeDecks.current
+      const held = orderBeforeFit.current
       const untouched = held && held.sortBy === current && held.sortDir === currentDir
       if (untouched) {
         const taken = orderOnDecks(false, true, held, null).apply ?? held
@@ -2909,7 +2913,7 @@ export default function App(): React.JSX.Element {
         store.setState(taken)
       }
     }
-  }, [loadedDecks, similarTo, store])
+  }, [fitActive, similarTo, store])
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:
   // the others stay in the collection, and selected they would reach the row menu and
@@ -3145,7 +3149,12 @@ export default function App(): React.JSX.Element {
   // The rows are walked on the settled scope: a playlist reading row by row must not pay for a
   // pass over every row per batch.
   const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
-  const fitScores = useFitScores(fitReference, settledScope ?? undefined, pairsOfReference)
+  const fitScores = useFitScores(
+    fitReference,
+    settledScope ?? undefined,
+    pairsOfReference,
+    fitOn,
+  )
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -4747,6 +4756,7 @@ export default function App(): React.JSX.Element {
     if (wasPlayerMode.current && !playerMode) {
       mix.eject()
       setFitMode('auto')
+      setFitOn(false)
     }
     wasPlayerMode.current = playerMode
   }, [playerMode, mix.eject])
@@ -6556,6 +6566,8 @@ export default function App(): React.JSX.Element {
                             deckALoaded={loadedDecks}
                             player={inPlayer}
                             fit={{
+                              on: fitOn,
+                              onToggle: () => setFitOn((on) => !on),
                               mode: fitMode,
                               onMode: setFitMode,
                               following: referenceWhich,

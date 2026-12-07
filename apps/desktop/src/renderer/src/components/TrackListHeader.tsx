@@ -836,7 +836,7 @@ export function TrackListHeader({
                 align={align}
                 sortBy={sortBy}
                 sortDir={sortDir}
-                disabled={sort === 'fit' && !deckALoaded}
+                disabled={sort === 'fit' && !(fit?.on && deckALoaded)}
                 onPress={() => (sortBy === sort ? toggleSortDir() : setSortBy(sort))}
                 onMenu={sort === 'import' && renumber ? setRenumberMenu : undefined}
                 buttonRef={sort === 'import' ? orderRef : undefined}

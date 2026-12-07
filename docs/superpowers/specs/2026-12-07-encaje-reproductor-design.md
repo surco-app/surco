@@ -62,12 +62,18 @@ Vicent, verbatim: «Lo que tenemos que ser capaces es de poder ordenar por ese p
 
 ## The reference deck
 
-A segmented control in the bar: «Encaje con  Auto · A · B».
+A switch and a segmented control in the bar: «**Encaje con**  Auto · A · B». The words «Encaje con» are the switch, a button with `aria-pressed`.
 
+Why the switch (Vicent, 07/12/2026, verbatim): «si yo estoy en una playlist que la tengo ordenada del 1 al 10 y pongo una canción, automáticamente se me reordenan por ese matching que hemos hecho. Entonces, eso no está bien. Creo que es mejor que esa funcionalidad esté on u off y después ya Fit with Auto A B.»
+
+- **Off** (default each time the player is entered, never persisted): no score is computed or shown, the Encaje cells are empty, the column name is dimmed and inert, and the list keeps the order it has. If the order on screen was Encaje, it goes back to the order remembered when the switch was turned on, or to the playlist's own order. An order the DJ picked by hand meanwhile is left alone.
+- **On**: the percentages show and the list sorts by Encaje, best first, remembering the order it had. With no deck loaded the switch can be turned on, the cells stay empty and the column name stays dimmed; the order changes once a deck holds a track. An order the DJ picks by hand while it is on is theirs.
+- The BPM shift and the key dot against the reference deck do not depend on the switch.
+- Auto · A · B never leave the bar, so nothing changes size. Off, they are dimmed and inert, and the line under A or B is not drawn.
 - **Auto** (default): the Master deck. If the Master is empty, the deck that holds a track. A line under A or B shows which deck Auto is following.
 - **A** or **B**: fixed on that deck, also while it is stopped.
-- With no deck loaded the control and the column stay visible and dimmed, and the cells are empty. Nothing changes size.
-- The choice is remembered for the session, not persisted.
+- With no deck loaded the control and the column stay visible and dimmed, and the cells are empty.
+- The choice is remembered for the session, not persisted; leaving the player puts the switch off and Auto back.
 - When the reference track changes, the scores and the order update, held while the pointer is over the list as today.
 
 ## The list bar and columns in the player
@@ -81,7 +87,7 @@ Columns: cover, Title, Artist, Genre, Time, BPM, Key, type icon, Encaje.
 - **Type** is an icon with an aria-label and tooltip: a microphone for a cantadita, nothing for a base, a dash when the track has no fingerprint.
 - **Encaje** shows a small bar, the percentage and the history mark (star for a saved pair, clock for played together). Its tooltip names the parts in words: «Cantadita sobre tu base · el tono encaja · −0,7 % de tempo».
 - **Sorting:** clicking a column name sorts by it, clicking again reverses it, and the active column shows an arrow. Column names are buttons with `aria-sort`. Encaje starts best first.
-- When a deck first holds a track, the list switches to Encaje best first, and returns to the DJ's earlier order when both decks are empty. An order the DJ picks meanwhile is kept. This generalises today's `orderOnDeckA`.
+- Loading a track on a deck never changes the order by itself. Encaje is a switch, off by default each time the player is entered; turned on, the list sorts by Encaje best first and remembers the order it had, which comes back when it is turned off or both decks are empty. An order the DJ picks meanwhile is kept. This replaces the automatic switch, rejected on 07/12/2026 (see «The reference deck»).
 
 Leaving the player, and staying in «Lista»:
 

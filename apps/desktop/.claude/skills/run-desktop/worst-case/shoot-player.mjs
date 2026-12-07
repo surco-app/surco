@@ -224,6 +224,7 @@ if (set !== 'empty') await page.locator('[data-testid="track-row"]').first().wai
 await sleep(big ? 12000 : 2500)
 
 await q(page.locator('[data-testid="player-switch-player"]').click({ timeout: 10000 }), 'open player')
+await q(page.locator('[data-testid="fit-toggle"]').click({ timeout: 10000 }), 'turn Encaje on')
 await sleep(3000)
 const rowOf = (text) => page.locator('[data-testid="track-row"]', { hasText: text }).first()
 const loadOn = async (text, deck) => {
