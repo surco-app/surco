@@ -56,6 +56,10 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
                 : []
           slot = deps.rows({ refs, surcoSeparator: op.separator?.path })
           slots.set(op.id, slot)
+          const made = slot
+          made.catch(() => {
+            if (slots.get(op.id) === made) slots.delete(op.id)
+          })
         }
         const resolved = await slot
         deps.allowMedia?.(resolved.flatMap((e) => (e?.path && !e.separator ? [e.path] : [])))

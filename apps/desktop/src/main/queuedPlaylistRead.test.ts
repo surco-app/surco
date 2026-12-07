@@ -154,6 +154,18 @@ describe('readWithQueuedEdits', () => {
     expect(rows).toHaveBeenCalledTimes(2)
   })
 
+  it('asks for the rows again after a read that failed, instead of holding the failure until the edit leaves the queue', async () => {
+    const { read, rows } = setup([ADD])
+    rows.mockRejectedValueOnce(new Error('collection mid-write'))
+    await expect(read.playlist('2')).rejects.toThrow('mid-write')
+    expect((await read.playlist('2')).map((e) => e.path)).toEqual([
+      '/m/y.wav',
+      '/m/z.wav',
+      '/m/a.wav',
+    ])
+    expect(await read.tree()).toBeDefined()
+  })
+
   it('moves a row the library had, and the list shows it moved', async () => {
     const move = edit('m1', {
       kind: 'move',
