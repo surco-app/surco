@@ -502,12 +502,24 @@ describe('the two decks', () => {
   // Aligning before the grid lands would line the drops up at the wrong tempo, so the aligner
   // waits, dimmed in its place, for the deck that is still being measured.
   it('dims aligning the drops while a deck is still being measured', () => {
-    const mix = mixOf({ b: { ...deckOf(ALIKE[0]), grid: [], measuring: true } })
-    renderDecks(mix)
-    const align = screen.getByTestId('mix-drops')
-    expect(align).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(align)
-    expect(mix.alignDrops).not.toHaveBeenCalled()
+    const measuring = { ...deckOf(ALIKE[0]), grid: [], measuring: true }
+    for (const [mix, dimmed] of [
+      [mixOf({ a: measuring }), true],
+      [mixOf({ b: measuring }), true],
+      [mixOf(), false],
+    ] as const) {
+      const { unmount } = renderDecks(mix)
+      const align = screen.getByTestId('mix-drops')
+      fireEvent.click(align)
+      if (dimmed) {
+        expect(align).toHaveAttribute('aria-disabled', 'true')
+        expect(mix.alignDrops).not.toHaveBeenCalled()
+      } else {
+        expect(align).not.toHaveAttribute('aria-disabled')
+        expect(mix.alignDrops).toHaveBeenCalledTimes(1)
+      }
+      unmount()
+    }
   })
 
   // The DJ goes back to Lista to edit what plays, and the music has to go on meanwhile: the
@@ -1174,21 +1186,29 @@ describe('the two decks', () => {
   // The mark comes and goes as the grid lands: a tempo that jumped aside each time would be
   // read as the number changing. Its slot is there either way, the same in both states.
   it('keeps the tempo where it is whether the mark is there or not', () => {
-    const shape = (provisional: boolean) => {
-      const { unmount } = renderDecks(mixOf({ a: { ...deckOf(SEED), provisional } }))
-      const column = deck('a').getByTestId('mix-tempo-column-a')
-      const slot = within(column).getByTestId('deck-a-provisional-slot')
-      const bpm = within(column).getByTestId('mix-bpm-slot')
+    const seen = (letter: 'a' | 'b', provisional: boolean) => {
+      const base = deckOf(SEED)
+      const { unmount } = renderDecks(
+        mixOf({ [letter]: { ...base, provisional } } as Partial<
+          Record<'a' | 'b', MixDeckControls>
+        >),
+      )
+      const bpmSlot = deck(letter).getByTestId('mix-bpm-slot')
+      const slot = within(bpmSlot).getByTestId(`deck-${letter}-provisional-slot`)
+      const bpm = within(bpmSlot).getByTestId('mix-bpm')
       const out = {
-        slotClass: slot.className,
-        slotParent: slot.parentElement === bpm,
-        bpmClass: bpm.className,
-        bpmText: within(bpm).getByTestId('mix-bpm').textContent,
+        side: slot.getAttribute('data-side'),
+        bpmParent: bpm.parentElement === bpmSlot,
+        bpmIndex: Array.from(bpmSlot.children).indexOf(bpm),
+        bpmText: bpm.textContent,
       }
       unmount()
       return out
     }
-    expect(shape(true)).toEqual(shape(false))
+    for (const letter of ['a', 'b'] as const) {
+      expect(seen(letter, true)).toEqual(seen(letter, false))
+    }
+    expect(seen('a', false).side).not.toBe(seen('b', false).side)
   })
 
   // The line for now crosses both lanes at their middle, where the sentence is centred, so the

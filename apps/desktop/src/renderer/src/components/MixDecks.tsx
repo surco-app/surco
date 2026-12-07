@@ -803,11 +803,12 @@ function TempoColumn({
             –
           </span>
         )}
+        {/* Taken out of the flow and always there, ring or no ring, so the tempo never moves when
+            the mark comes or goes. It stands on the mixer's side of the tempo, mirrored for B. */}
         <span
           data-testid={`deck-${id}-provisional-slot`}
-          // Taken out of the flow and always there, ring or no ring, so the tempo never moves when
-          // the mark comes or goes. It stands on the side of the tempo that mirrors the other deck's.
-          className={`absolute top-1/2 flex h-3.5 w-3.5 -translate-y-1/2 items-center justify-center ${letter === 'B' ? 'right-full mr-1' : 'left-full ml-1'}`}
+          data-side={letter === 'B' ? 'left' : 'right'}
+          className={`absolute top-1/2 flex h-3 w-3 -translate-y-1/2 items-center justify-center ${letter === 'B' ? 'right-full mr-0.5' : 'left-full ml-0.5'}`}
         >
           {deck.provisional && track && (
             <span
@@ -816,7 +817,7 @@ function TempoColumn({
               aria-label={provisionalNote}
               className="flex"
             >
-              <UnanalyzedRing aria-hidden="true" />
+              <UnanalyzedRing className="h-3 w-3" aria-hidden="true" />
               <Tooltip label={provisionalNote} scope="dot" />
             </span>
           )}
