@@ -1201,16 +1201,16 @@ export function useMixDecks(
 
   // A deck leaving sync, or becoming master, keeps the tempo it was synced to, as rekordbox
   // does, so nothing jumps under the DJ's ears. The range widens to the smallest that holds
-  // that tempo, so the next touch of the slider starts where the sound is; past ±16 the tempo
-  // is kept all the same and only the slider's position (clamped where it is drawn) stops
-  // short of it, so nothing is heard until the DJ moves it.
+  // that tempo, so the next touch of the slider starts where the sound is; past ±16 the range
+  // goes to 16 and the tempo is kept all the same: only the slider's position (clamped where it
+  // is drawn) stops at its end, so nothing is heard until the DJ moves it.
   const settle = useCallback(
     (which: Which) => {
       const { pair } = settings.current
       if (followerOf(pair) !== which) return
       const own = pair.deck[which]
       own.tempo = (rateOf(which, pair, bpms()) - 1) * 100
-      own.range = TEMPO_RANGES.find((r) => r >= own.range && r >= Math.abs(own.tempo)) ?? own.range
+      own.range = TEMPO_RANGES.find((r) => r >= own.range && r >= Math.abs(own.tempo)) ?? 16
     },
     [bpms],
   )

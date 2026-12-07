@@ -1538,19 +1538,19 @@ describe('useMixDecks: tempo and sync', () => {
     const hook = await loaded()
     act(() => hook.result.current.b.setSync(false))
     expect(audioOf('gb').playbackRate).toBeCloseTo(0.8, 6)
-    expect(hook.result.current.b.tempo).toBeCloseTo(-10, 6)
+    expect(hook.result.current.b.tempo).toBeCloseTo(-16, 6)
   })
 
   // The tempo settled can be further out than the slider reaches (a 120 BPM master under a 150
-  // BPM deck is -20%, and the widest range is ±16): the deck keeps playing at it, the slider
-  // sits at its end, and nothing is heard until the DJ moves it.
+  // BPM deck is -20%, and the widest range is ±16): the range goes to the widest, the deck keeps
+  // playing at it, the slider sits at its end, and nothing is heard until the DJ moves it.
   it('keeps the audible tempo when it lies beyond the widest range, with the slider at its end', async () => {
     const hook = await loaded()
     act(() => hook.result.current.b.setSync(false))
-    expect(hook.result.current.b.range).toBe(10)
+    expect(hook.result.current.b.range).toBe(16)
     expect(audioOf('gb').playbackRate).toBeCloseTo(0.8, 6)
     act(() => hook.result.current.b.setTempo(hook.result.current.b.tempo))
-    expect(audioOf('gb').playbackRate).toBeCloseTo(0.9, 6)
+    expect(audioOf('gb').playbackRate).toBeCloseTo(0.84, 6)
   })
 
   // As rekordbox does: a tempo that fits a wider range than the deck's widens it to the
