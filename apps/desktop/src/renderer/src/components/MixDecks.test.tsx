@@ -1077,6 +1077,21 @@ describe('the two decks', () => {
     expect(numbers[1]).toHaveAttribute('data-ms', '3000')
   })
 
+  // A time cut mid-digit reads as another time (1:00:0 for 1:00:00), so a time with hours, which
+  // needs a wider cell than m:ss, gives its place up at a wider cell than the short one does.
+  it('lets a hot cue time with hours hide at a wider cell than a short one', () => {
+    const mix = mixOf({
+      a: { ...deckOf(SEED, [cue(3_600_000, 1), cue(8_000, 2)]), durationMs: 7_980_000 },
+    })
+    renderDecks(mix)
+    const long = within(deck('a').getByTestId('mix-pad-A')).getByTestId('mix-pad-time')
+    const short = within(deck('a').getByTestId('mix-pad-B')).getByTestId('mix-pad-time')
+    expect(long).toHaveTextContent('1:00:00')
+    expect(long).toHaveAttribute('data-hides-under', 'hours')
+    expect(short).toHaveTextContent('0:08')
+    expect(short).toHaveAttribute('data-hides-under', 'minutes')
+  })
+
   // The sentence sends the DJ to analyse the track, so it must name the program that holds the
   // track: a Traktor track is not analysed in rekordbox, and rekordbox may not be installed.
   it('names the program of the track in the not analysed sentence of its lane', () => {

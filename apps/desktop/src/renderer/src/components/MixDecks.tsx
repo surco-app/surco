@@ -1203,6 +1203,7 @@ function DeckPanel({
         const name = hot ? deck.cues.find((c) => c.kind === kind)?.name : undefined
         const padLetter = cueLetter(kind)
         const at = hot ? formatTime(hot.ms / 1000) : ''
+        const withHours = at.split(':').length > 2
         return (
           <button
             key={kind}
@@ -1235,9 +1236,19 @@ function DeckPanel({
             >
               {padLetter}
             </span>
-            {/* A narrow cell keeps its letter and colour; the time is still in its tooltip. */}
+            {/* A narrow cell keeps its letter and colour; the time is still in its tooltip. A time
+                with hours is three characters wider, so it gives its place up sooner than m:ss:
+                a time is never shown cut, as 1:00:0 would read as another time. */}
             {hot && (
-              <span className="shrink-0 text-fg-dim tabular-nums @max-[2.75rem]:hidden">{at}</span>
+              <span
+                data-testid="mix-pad-time"
+                data-hides-under={withHours ? 'hours' : 'minutes'}
+                className={`shrink-0 text-fg-dim tabular-nums ${
+                  withHours ? '@max-[4rem]:hidden' : '@max-[2.75rem]:hidden'
+                }`}
+              >
+                {at}
+              </span>
             )}
           </button>
         )
