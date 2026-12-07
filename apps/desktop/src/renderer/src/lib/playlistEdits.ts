@@ -4,30 +4,17 @@ import type {
   RekordboxEditResult,
   RekordboxPlaylistEdit,
   SourceNode,
-  SourcePlaylistEntry,
 } from '../../../shared/types'
 import type { EditMessagePrefix } from './sourcePrograms'
 
-// The move rule of the writer (rekordboxPlaylistEdit.moveInPlaylist, which applies it in
-// SQL in main), written once for the renderer: the moved items keep their order and land
-// before the target, every other item keeps its place. The optimistic reorder below and
-// the list's drop (TrackList) both use it, so what the list draws is what main writes.
-export function moveBefore<T>(
-  items: readonly T[],
-  keyOf: (item: T) => string | undefined,
-  moving: ReadonlySet<string>,
-  before: string | null,
-): T[] | null {
-  const isMoving = (item: T): boolean => {
-    const key = keyOf(item)
-    return key !== undefined && moving.has(key)
-  }
-  const moved = items.filter(isMoving)
-  const rest = items.filter((item) => !isMoving(item))
-  const at = before === null ? rest.length : rest.findIndex((item) => keyOf(item) === before)
-  if (at === -1) return null
-  return [...rest.slice(0, at), ...moved, ...rest.slice(at)]
-}
+export { movedEntries, moveBefore, reorderedEntries } from '../../../shared/playlistOrder'
+export {
+  editedTree,
+  isPendingNode,
+  movedCrateId,
+  PENDING_NODE,
+  subtreeIds,
+} from '../../../shared/playlistTree'
 
 // The drop target that moves `moving` one line up or down, so ⌥⌘↑/↓ writes what a drag
 // would: null for the end, undefined when the block already sits at that edge. Down lands
@@ -44,27 +31,6 @@ export function stepBefore(
   const j = order.findLastIndex((k) => moving.has(k))
   if (j === -1 || j === order.length - 1) return undefined
   return order.slice(j + 2).find((k) => !moving.has(k)) ?? null
-}
-
-// The playlist as it will read once a move is written.
-export function movedEntries(
-  entries: SourcePlaylistEntry[],
-  linkIds: string[],
-  beforeLinkId: string | null,
-): SourcePlaylistEntry[] {
-  return moveBefore(entries, (e) => e.linkId, new Set(linkIds), beforeLinkId) ?? entries
-}
-
-// The playlist as it will read once a reorder is written: the rows named first, in that order,
-// every other row after them in the order it had.
-export function reorderedEntries(
-  entries: SourcePlaylistEntry[],
-  linkIds: string[],
-): SourcePlaylistEntry[] {
-  const byLink = new Map(entries.flatMap((e) => (e.linkId ? [[e.linkId, e] as const] : [])))
-  const named = linkIds.flatMap((id) => byLink.get(id) ?? [])
-  const first = new Set(linkIds)
-  return [...named, ...entries.filter((e) => !e.linkId || !first.has(e.linkId))]
 }
 
 const REFUSED: Record<Exclude<RekordboxEditRefusal, 'nothing-to-add'>, string> = {
@@ -131,19 +97,6 @@ export function editMessage(
   return { text: parts.join('. '), tone: 'neutral' }
 }
 
-export const PENDING_NODE = 'pending:'
-
-export const isPendingNode = (id: string): boolean => id.startsWith(PENDING_NODE)
-
-export function subtreeIds(nodes: readonly SourceNode[], id: string): string[] {
-  const node = findNode(nodes, id)
-  return node ? walkIds(node) : []
-}
-
-function walkIds(node: SourceNode): string[] {
-  return [node.id, ...(node.children ?? []).flatMap(walkIds)]
-}
-
 export function reopenedPlaylist(
   open: { id: string; name: string; folders: string[] } | null,
   node: SourceNode,
@@ -164,104 +117,4 @@ export function reopenedPlaylist(
     },
     folders: [...to.folders, to.name, ...open.folders.slice(depth + 1)],
   }
-}
-
-export function movedCrateId(id: string, parentId: string): string {
-  const name = id.split('%%').at(-1) ?? id
-  return parentId === 'root' ? name : `${parentId}%%${name}`
-}
-
-function renamedCrates(node: SourceNode, from: string, to: string): SourceNode {
-  const next: SourceNode = { ...node, id: to + node.id.slice(from.length) }
-  if (node.children) next.children = node.children.map((c) => renamedCrates(c, from, to))
-  return next
-}
-
-function findNode(nodes: readonly SourceNode[], id: string): SourceNode | undefined {
-  for (const node of nodes) {
-    if (node.id === id) return node
-    const inside = findNode(node.children ?? [], id)
-    if (inside) return inside
-  }
-  return undefined
-}
-
-function mapNode(
-  nodes: readonly SourceNode[],
-  id: string,
-  change: (node: SourceNode) => SourceNode,
-): SourceNode[] {
-  return nodes.map((node) => {
-    if (node.id === id) return change(node)
-    if (!node.children) return node
-    return { ...node, children: mapNode(node.children, id, change) }
-  })
-}
-
-function withoutNode(nodes: readonly SourceNode[], id: string): SourceNode[] {
-  return nodes
-    .filter((node) => node.id !== id)
-    .map((node) => (node.children ? { ...node, children: withoutNode(node.children, id) } : node))
-}
-
-function intoChildren(
-  nodes: readonly SourceNode[],
-  parentId: string,
-  place: (siblings: SourceNode[]) => SourceNode[] | null,
-): SourceNode[] | null {
-  if (parentId === 'root') return place([...nodes])
-  if (!findNode(nodes, parentId)) return null
-  let failed = false
-  const next = mapNode(nodes, parentId, (parent) => {
-    const placed = place([...(parent.children ?? [])])
-    if (!placed) {
-      failed = true
-      return parent
-    }
-    return { ...parent, children: placed }
-  })
-  return failed ? null : next
-}
-
-const byName = (a: SourceNode, b: SourceNode): number =>
-  a.name.toLowerCase().localeCompare(b.name.toLowerCase())
-
-export function editedTree(
-  nodes: SourceNode[],
-  edit: RekordboxPlaylistEdit,
-  options: { crates?: boolean } = {},
-): SourceNode[] | null {
-  if (edit.kind === 'create') {
-    const created: SourceNode = {
-      id: `${PENDING_NODE}${crypto.randomUUID()}`,
-      name: edit.name,
-      kind: edit.folder ? 'folder' : 'playlist',
-      count: 0,
-      ...(edit.folder ? { children: [] } : {}),
-    }
-    return intoChildren(nodes, edit.parentId, (siblings) => [...siblings, created])
-  }
-  if (edit.kind === 'rename') {
-    if (!findNode(nodes, edit.playlistId)) return null
-    return mapNode(nodes, edit.playlistId, (node) => ({
-      ...node,
-      name: edit.name,
-    }))
-  }
-  if (edit.kind === 'delete') {
-    if (!findNode(nodes, edit.playlistId)) return null
-    return withoutNode(nodes, edit.playlistId)
-  }
-  if (edit.kind !== 'moveNode') return null
-  const moving = findNode(nodes, edit.playlistId)
-  if (!moving) return null
-  if (subtreeIds(nodes, moving.id).includes(edit.parentId)) return null
-  const rest = withoutNode(nodes, moving.id)
-  return intoChildren(rest, edit.parentId, (siblings) => {
-    if (options.crates) {
-      const renamed = renamedCrates(moving, moving.id, movedCrateId(moving.id, edit.parentId))
-      return [...siblings, renamed].sort(byName)
-    }
-    return moveBefore([...siblings, moving], (n) => n.id, new Set([moving.id]), edit.beforeId)
-  })
 }
