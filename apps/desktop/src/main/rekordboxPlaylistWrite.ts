@@ -13,7 +13,13 @@ import {
 } from '../shared/cueRules'
 import { GRID_BPM_MAX, GRID_BPM_MIN, gridBeats, gridTempos } from '../shared/gridEdit'
 import { phrasedComment } from '../shared/phraseCount'
-import { namesQueued, queuedLinkId, queuedPlaylistId, resolvedEdit } from '../shared/queuedIds'
+import {
+  isQueuedId,
+  namesQueued,
+  queuedLinkId,
+  queuedPlaylistId,
+  resolvedEdit,
+} from '../shared/queuedIds'
 import type {
   PlaylistAddReport,
   RekordboxEditRefusal,
@@ -177,6 +183,9 @@ interface Planned {
     adds: string[]
     removes: string[]
     names: string[]
+    // Playlists the queue makes, named by the id it gave them; mapped once they exist.
+    queuedAdds: { id: string; name: string }[]
+    queuedRemoves: string[]
     notices: RekordboxQueueNotice[]
   }
   cues?: CueChangeSet
@@ -253,7 +262,13 @@ function planEdit(probe: Db, xml: string | null, op: EditOp, find: FindOptions):
   return { op }
 }
 
-function planTrack(probe: Db, xml: string | null, op: TrackOp, find: FindOptions): Plan {
+function planTrack(
+  probe: Db,
+  xml: string | null,
+  op: TrackOp,
+  find: FindOptions,
+  batch: readonly QueueOp[],
+): Plan {
   const notices: RekordboxQueueNotice[] = []
   const finish = (applied: boolean): Plan => ({ outcome: { id: op.id, applied, notices } })
   const resolved = resolveTracks(probe, [{ contentId: op.contentId, paths: [op.path] }], find)
@@ -271,7 +286,21 @@ function planTrack(probe: Db, xml: string | null, op: TrackOp, find: FindOptions
   const changed = (pid: string): boolean =>
     xml !== null && op.stamps[pid] !== undefined && nodeTimestamp(xml, pid) !== op.stamps[pid]
   const current = entry ? trackPlaylists(probe, entry) : []
-  const targetIds = [...new Set(op.wanted.flatMap((t) => (t.id ? [t.id] : [])))]
+  const allTargetIds = [...new Set(op.wanted.flatMap((t) => (t.id ? [t.id] : [])))]
+  const targetIds = allTargetIds.filter((id) => !isQueuedId(id))
+  const queuedAdds = allTargetIds
+    .filter(isQueuedId)
+    .map((id) => ({ id, name: op.wanted.find((t) => t.id === id)?.name ?? id }))
+  const queuedRemoves = op.known.filter((id) => isQueuedId(id) && !allTargetIds.includes(id))
+  // The editor was shown the library with these edits applied, so a playlist they empty or
+  // delete is not one it knew the track in.
+  const takenOut = new Set(
+    batch.flatMap((b) =>
+      b.kind === 'edit' && (b.edit.kind === 'remove' || b.edit.kind === 'delete')
+        ? [b.edit.playlistId]
+        : [],
+    ),
+  )
   const typed = [...new Set(op.wanted.flatMap((t) => (t.id ? [] : [t.name.trim()])))].filter(
     (n) => n !== '',
   )
@@ -294,6 +323,7 @@ function planTrack(probe: Db, xml: string | null, op: TrackOp, find: FindOptions
   const removes: string[] = []
   for (const pid of current) {
     if (wantedIds.includes(pid)) continue
+    if (takenOut.has(pid) && !op.known.includes(pid)) continue
     if (!op.known.includes(pid) || changed(pid))
       notices.push({
         code: 'playlist-changed',
@@ -302,9 +332,16 @@ function planTrack(probe: Db, xml: string | null, op: TrackOp, find: FindOptions
       })
     else removes.push(pid)
   }
-  if (adds.length === 0 && removes.length === 0 && names.length === 0 && !op.add)
+  if (
+    adds.length === 0 &&
+    removes.length === 0 &&
+    names.length === 0 &&
+    queuedAdds.length === 0 &&
+    queuedRemoves.length === 0 &&
+    !op.add
+  )
     return finish(!!entry)
-  return { op, track: { entry, adds, removes, names, notices } }
+  return { op, track: { entry, adds, removes, names, queuedAdds, queuedRemoves, notices } }
 }
 
 export function queuedWanted(op: CuesOp, read: TrackCues): WantedCue[] | null {
@@ -373,8 +410,9 @@ function planOp(
   op: QueueOp,
   find: FindOptions,
   shareDir: string,
+  batch: readonly QueueOp[],
 ): Plan {
-  if (op.kind === 'track') return planTrack(probe, xml, op, find)
+  if (op.kind === 'track') return planTrack(probe, xml, op, find, batch)
   if (op.kind === 'cues') return planCuesOp(probe, op, shareDir)
   if (op.kind === 'tags')
     return { outcome: { id: op.id, applied: false, reason: 'write-failed', notices: [] } }
@@ -580,15 +618,24 @@ function writeTrack(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOut
     draft.created.set(name, pid)
     if (!trackPlaylists(db, entry).includes(pid)) adds.push(pid)
   }
+  const notices = [...plan.notices]
+  for (const { id, name } of plan.queuedAdds) {
+    const pid = draft.placeholders.get(id)
+    if (pid === undefined) notices.push({ code: 'playlist-gone', track: op.label, playlist: name })
+    else if (!trackPlaylists(db, entry).includes(pid)) adds.push(pid)
+  }
   for (const pid of adds) {
     addToPlaylist(db, pid, [entry], ctx)
     bumpNode(draft, pid)
   }
-  for (const pid of plan.removes) {
+  for (const pid of [
+    ...plan.removes,
+    ...plan.queuedRemoves.flatMap((id) => draft.placeholders.get(id) ?? []),
+  ]) {
     removeTrackFromPlaylist(db, pid, entry, ctx)
     bumpNode(draft, pid)
   }
-  return { id: op.id, applied: true, notices: plan.notices, contentId: entry }
+  return { id: op.id, applied: true, notices, contentId: entry }
 }
 
 function writeOp(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutcome {
@@ -645,7 +692,7 @@ export async function applyRekordboxBatch(
     const current = hasXml ? await readFile(xmlPath, 'utf8') : null
     for (const [i, op] of ops.entries()) {
       if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
-      const plan = planOp(probe, current, op, deps, shareDir)
+      const plan = planOp(probe, current, op, deps, shareDir, ops)
       if ('outcome' in plan) outcomes.set(op.id, plan.outcome)
       else planned.push(plan)
     }
@@ -685,7 +732,7 @@ export async function applyRekordboxBatch(
       continue
     }
     if (p.op.kind !== 'edit') {
-      const again = planOp(db, xml, p.op, deps, shareDir)
+      const again = planOp(db, xml, p.op, deps, shareDir, ops)
       if ('outcome' in again) outcomes.set(p.op.id, again.outcome)
       else stillPlanned.push(again)
       continue
