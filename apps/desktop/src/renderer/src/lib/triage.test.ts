@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GridCheck } from '../../../shared/gridAudit'
 import type { SpectrumResult, TrackMetadata } from '../../../shared/types'
 import type { Verification } from '../../../shared/verification'
+import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem, TrackStatus } from '../types'
 import type { CopyVerdict } from './bestCopy'
 import * as normalizeText from './normalizeText'
@@ -1608,143 +1609,49 @@ describe('initialSortDir', () => {
   ] as const)('starts %s ascending', (sort) => expect(initialSortDir(sort)).toBe('asc'))
 })
 
-describe('sortTracks best with A', () => {
-  const row = (id: string, meta: { bpm?: string; key?: string }) =>
-    ({ id, status: 'idle', meta: { bpm: '', key: '', ...meta } }) as unknown as TrackItem
-  const deckA = { bpm: 144, key: '8A' }
-  const order = (tracks: TrackItem[], against: { bpm?: number; key?: string } | null = deckA) =>
-    sortTracks(tracks, 'bestWithA', 'asc', undefined, against && { deckA: against }).map(
-      (t) => t.id,
-    )
+describe('sortTracks fit', () => {
+  const row = (id: string) =>
+    ({ id, status: 'idle', meta: { bpm: '', key: '' } }) as unknown as TrackItem
+  const fits = (scores: Record<string, number | null>): ReadonlyMap<string, RowFit> =>
+    new Map(Object.entries(scores).map(([id, score]) => [id, { score, shift: null, keyFit: null }]))
+  const order = (
+    tracks: TrackItem[],
+    dir: 'asc' | 'desc',
+    scores: Record<string, number | null> | null,
+  ) => sortTracks(tracks, 'fit', dir, undefined, scores && fits(scores)).map((t) => t.id)
+  const tracks = [row('mid'), row('top'), row('low')]
+  const scores = { mid: 50, top: 90, low: 10 }
 
-  // The same two rules the row's dots and tempo column show: the fit dot and the pitch.
-  it('puts keys that fit A first, then the smallest tempo gap to A', () => {
-    const tracks = [
-      row('clash-near', { key: '3B', bpm: '144' }),
-      row('fits-far', { key: '8A', bpm: '160' }),
-      row('fits-near', { key: '9A', bpm: '146' }),
-      row('clash-far', { key: '3B', bpm: '100' }),
-    ]
-    expect(order(tracks)).toEqual(['fits-near', 'fits-far', 'clash-near', 'clash-far'])
+  // Ascending reads best first, as rating does, so the first click on Fit shows the best match on top.
+  it('puts the best fit first when ascending', () => {
+    expect(order(tracks, 'asc', scores)).toEqual(['top', 'mid', 'low'])
   })
 
-  it('measures the gap in the same percentage the vs A column shows, either side of A', () => {
-    const tracks = [
-      row('fast', { key: '8A', bpm: '150' }),
-      row('slow', { key: '8A', bpm: '141' }),
-      row('exact', { key: '8A', bpm: '144' }),
-    ]
-    expect(order(tracks)).toEqual(['exact', 'slow', 'fast'])
+  it('puts the worst fit first when descending', () => {
+    expect(order(tracks, 'desc', scores)).toEqual(['low', 'mid', 'top'])
   })
 
-  // A row with no key or no tempo cannot be judged, so it waits behind every row that can.
-  it('sends rows without a key or a tempo last, in their own order', () => {
-    const tracks = [
-      row('no-key', { bpm: '144' }),
-      row('clash', { key: '3B', bpm: '100' }),
-      row('no-bpm', { key: '8A' }),
-      row('nothing', {}),
-      row('fits', { key: '8A', bpm: '150' }),
-    ]
-    expect(order(tracks)).toEqual(['fits', 'clash', 'no-key', 'no-bpm', 'nothing'])
+  // A row that cannot be judged is noise to keep out of the way, whichever way the list reads.
+  it('keeps rows without a score last in both directions', () => {
+    const all = [row('none'), ...tracks]
+    const withGap = { ...scores, none: null }
+    expect(order(all, 'asc', withGap)).toEqual(['top', 'mid', 'low', 'none'])
+    expect(order(all, 'desc', withGap)).toEqual(['low', 'mid', 'top', 'none'])
   })
 
-  // A with a key but no tempo can still tell which keys fit, and the other way round: the
-  // rule A can judge by is used, not the list order.
-  it('ranks by key fit alone when A has no tempo', () => {
-    const tracks = [row('clash', { key: '3B', bpm: '144' }), row('fits', { key: '8A', bpm: '170' })]
-    expect(order(tracks, { key: '8A' })).toEqual(['fits', 'clash'])
+  it('keeps the list order between equal scores, in both directions', () => {
+    const tied = [row('first'), row('second')]
+    expect(order(tied, 'asc', { first: 70, second: 70 })).toEqual(['first', 'second'])
+    expect(order(tied, 'desc', { first: 70, second: 70 })).toEqual(['first', 'second'])
   })
 
-  it('ranks by the tempo gap alone when A has no key', () => {
-    const tracks = [row('far', { key: '8A', bpm: '160' }), row('near', { key: '3B', bpm: '145' })]
-    expect(order(tracks, { bpm: 144 })).toEqual(['near', 'far'])
+  // With nothing on a deck there is nothing to fit: the list stays as it came.
+  it('leaves the list as it came while there are no scores', () => {
+    expect(order(tracks, 'asc', null)).toEqual(['mid', 'top', 'low'])
   })
 
-  it('keeps the list order between equal rows', () => {
-    const tracks = [
-      row('first', { key: '8A', bpm: '144' }),
-      row('second', { key: '8A', bpm: '144' }),
-    ]
-    expect(order(tracks)).toEqual(['first', 'second'])
-  })
-
-  it('ignores the direction, which has no meaning for a best-first order', () => {
-    const tracks = [row('far', { key: '8A', bpm: '160' }), row('near', { key: '8A', bpm: '145' })]
-    expect(sortTracks(tracks, 'bestWithA', 'desc', undefined, { deckA }).map((t) => t.id)).toEqual([
-      'near',
-      'far',
-    ])
-  })
-
-  // With nothing on A there is nothing to be best with: the list stays as it came.
-  it('leaves the list as it came while A is empty', () => {
-    const tracks = [row('b', { key: '8A', bpm: '150' }), row('a', { key: '8A', bpm: '144' })]
-    expect(order(tracks, null)).toEqual(['b', 'a'])
-  })
-
-  describe('with reasons to be A’s B', () => {
-    const reasoned = (
-      tracks: TrackItem[],
-      reasons: [string, 'saved' | 'played' | 'sounds'][],
-    ): string[] =>
-      sortTracks(tracks, 'bestWithA', 'asc', undefined, {
-        deckA,
-        reasons: new Map(reasons),
-      }).map((t) => t.id)
-
-    // The surest B first: a pair the DJ saved, then the history, then what sounds alike, even
-    // when a row with no reason sits closer in key and tempo.
-    it('puts the rows with a reason first, the surest reason first', () => {
-      const tracks = [
-        row('plain', { key: '8A', bpm: '144' }),
-        row('sounds', { key: '3B', bpm: '100' }),
-        row('played', { key: '3B', bpm: '100' }),
-        row('saved', { key: '3B', bpm: '100' }),
-      ]
-      expect(
-        reasoned(tracks, [
-          ['sounds', 'sounds'],
-          ['played', 'played'],
-          ['saved', 'saved'],
-        ]),
-      ).toEqual(['saved', 'played', 'sounds', 'plain'])
-    })
-
-    it('ranks by key fit and tempo gap inside each group, and for the rows with no reason', () => {
-      const tracks = [
-        row('plain-clash', { key: '3B', bpm: '144' }),
-        row('sounds-far', { key: '8A', bpm: '160' }),
-        row('sounds-near', { key: '8A', bpm: '145' }),
-        row('plain-fits', { key: '8A', bpm: '150' }),
-        row('sounds-clash', { key: '3B', bpm: '144' }),
-      ]
-      expect(
-        reasoned(tracks, [
-          ['sounds-far', 'sounds'],
-          ['sounds-near', 'sounds'],
-          ['sounds-clash', 'sounds'],
-        ]),
-      ).toEqual(['sounds-near', 'sounds-far', 'sounds-clash', 'plain-fits', 'plain-clash'])
-    })
-
-    it('puts a row of a group that has no key or tempo after the rows of its group that have', () => {
-      const tracks = [
-        row('plain', { key: '8A', bpm: '144' }),
-        row('saved-bare', {}),
-        row('saved-full', { key: '3B', bpm: '100' }),
-      ]
-      expect(
-        reasoned(tracks, [
-          ['saved-bare', 'saved'],
-          ['saved-full', 'saved'],
-        ]),
-      ).toEqual(['saved-full', 'saved-bare', 'plain'])
-    })
-  })
-
-  it('starts ascending, as a sort with no direction does', () => {
-    expect(initialSortDir('bestWithA')).toBe('asc')
+  it('starts ascending, best first', () => {
+    expect(initialSortDir('fit')).toBe('asc')
   })
 })
 

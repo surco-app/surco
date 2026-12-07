@@ -102,7 +102,7 @@ const SORTS: Record<TrackSort, true> = {
   rating: true,
   dateAdded: true,
   loudness: true,
-  bestWithA: true,
+  fit: true,
 }
 const QUALITY: Record<QualityFilter, true> = {
   suspect: true,
@@ -177,7 +177,7 @@ export function parseSessionView(raw: unknown): SessionView | null {
     selectedPaths: parsePaths(view.selectedPaths),
     playback: parsePlayback(view.playback),
     search: typeof view.search === 'string' ? view.search : '',
-    sortBy: known(SORTS, view.sortBy) ?? 'import',
+    sortBy: (view.sortBy === 'bestWithA' ? 'fit' : known(SORTS, view.sortBy)) ?? 'import',
     sortDir: view.sortDir === 'desc' ? 'desc' : 'asc',
     filters: {
       quality: known(QUALITY, filters.quality),

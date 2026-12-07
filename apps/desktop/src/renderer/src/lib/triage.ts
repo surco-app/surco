@@ -10,10 +10,9 @@ import {
 import { bpmText } from '../../../shared/metadata'
 import { isFrom } from '../../../shared/trackOrigin'
 import type { PlaylistSource } from '../../../shared/types'
+import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem } from '../types'
 import type { CopyVerdict } from './bestCopy'
-import type { MatchReason } from './matchReasons'
-import { bpmShift, keyHint } from './mixTest'
 import { foldText } from './normalizeText'
 import { gradedExt, isLowResCover, isTranscode, qualityVerdict, type Verdict } from './quality'
 
@@ -478,8 +477,8 @@ export function searchMatcher(query: string): (track: TrackItem) => boolean {
 
 // The list sort modes: the drop order ('import'), or by name, artist, length, source
 // format (which groups a mixed crate by container), album order (disc, then track), tempo,
-// key (around the Camelot wheel), year or quality verdict. 'bestWithA' ranks the rows against
-// the track on deck A (see bestWithA) and has no direction: best first is its only order.
+// key (around the Camelot wheel), year or quality verdict. 'fit' ranks the rows by their score
+// against the reference deck's track; ascending reads best first, as rating does.
 export type TrackSort =
   | 'import'
   | 'name'
@@ -495,7 +494,7 @@ export type TrackSort =
   | 'rating'
   | 'dateAdded'
   | 'loudness'
-  | 'bestWithA'
+  | 'fit'
 
 // The sort direction. 'import' has none (it's the drop order), so the toggle is hidden
 // there; every other mode flips between ascending and descending.
@@ -583,55 +582,6 @@ const NUMERIC_SORTS: Partial<Record<TrackSort, (track: TrackItem) => number | nu
   },
 }
 
-export interface DeckAFacts {
-  bpm?: number
-  key?: string
-}
-
-// What Best with A ranks against: the track on A and, once read, why a row is a B for it.
-export interface AgainstA {
-  deckA: DeckAFacts
-  reasons?: ReadonlyMap<string, MatchReason>
-}
-
-const REASON_ORDER: Record<MatchReason | 'none', number> = {
-  saved: 0,
-  played: 1,
-  sounds: 2,
-  none: 3,
-}
-
-// The rows that sit best with the track on A first. The ones with a reason to be its B come
-// before the rest, the surest reason first (the pair the DJ saved, then what the history pairs
-// with it, then what sounds alike); inside each group a key that fits goes first, then the
-// smallest tempo gap. Both are read with the functions the row's own fit dot and tempo column
-// use, so the order and what the rows show never disagree. A row with no key or no tempo
-// cannot be judged and goes after every row of its group that can, in its list order, as
-// sorts here keep their gaps last.
-function bestWithA(tracks: TrackItem[], { deckA, reasons }: AgainstA): TrackItem[] {
-  const byKey = deckA.key !== undefined
-  const byTempo = deckA.bpm !== undefined
-  return tracks
-    .map((track) => {
-      const fit = keyHint(track.meta?.key, deckA.key)
-      const shift = bpmShift(bpmOf(track) ?? undefined, deckA.bpm)
-      const judged = (byKey || byTempo) && (!byKey || fit !== null) && (!byTempo || shift !== null)
-      return {
-        track,
-        group: REASON_ORDER[reasons?.get(track.id) ?? 'none'],
-        rank: judged ? { fits: fit === 'fits', shift: shift ?? 0 } : null,
-      }
-    })
-    .sort((a, b) => {
-      if (a.group !== b.group) return a.group - b.group
-      if (a.rank === null || b.rank === null)
-        return (a.rank === null ? 1 : 0) - (b.rank === null ? 1 : 0)
-      if (byKey && a.rank.fits !== b.rank.fits) return a.rank.fits ? -1 : 1
-      return Math.abs(a.rank.shift) - Math.abs(b.rank.shift)
-    })
-    .map((entry) => entry.track)
-}
-
 // Orders the (already filtered) list for display. 'import' returns the list untouched so the
 // drop order survives verbatim; the rest sort a copy. Array.sort is stable, so equal rows
 // keep their import order and toggling sorts never scrambles ties. Untagged artists,
@@ -644,10 +594,21 @@ export function sortTracks(
   sort: TrackSort,
   dir: SortDir = 'asc',
   addedOf?: ReadonlyMap<string, number>,
-  against?: AgainstA | null,
+  fit?: ReadonlyMap<string, RowFit> | null,
 ): TrackItem[] {
   if (sort === 'import') return tracks
-  if (sort === 'bestWithA') return against ? bestWithA(tracks, against) : tracks
+  if (sort === 'fit') {
+    if (!fit) return tracks
+    const sign = dir === 'desc' ? 1 : -1
+    return tracks
+      .map((track) => ({ track, value: fit.get(track.id)?.score ?? null }))
+      .sort((a, b) => {
+        if (a.value === null || b.value === null)
+          return (a.value === null ? 1 : 0) - (b.value === null ? 1 : 0)
+        return sign * (a.value - b.value)
+      })
+      .map((entry) => entry.track)
+  }
   const sign = dir === 'desc' ? -1 : 1
   const sortValue =
     sort === 'dateAdded'

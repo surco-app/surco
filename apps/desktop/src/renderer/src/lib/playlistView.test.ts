@@ -492,18 +492,16 @@ describe('listScopeFlags', () => {
     librarySource: null,
     sourceProgram: null,
     selectedTracks: [],
-    deckALoaded: false,
+    decksLoaded: false,
     ...over,
   })
 
   // Sorting by date added needs dates to sort by: a list without them (Files, or a
   // playlist whose program keeps none) would sort into noise, so it falls back to import.
-  // A view reopened on Best with A has no A to rank against until a track is loaded on it.
-  it('sorts best with A only while A holds a track', () => {
-    expect(listScopeFlags(ctx({ pickedSort: 'bestWithA' })).sortBy).toBe('import')
-    expect(listScopeFlags(ctx({ pickedSort: 'bestWithA', deckALoaded: true })).sortBy).toBe(
-      'bestWithA',
-    )
+  // A view reopened on fit has no deck to rank against until a track is loaded on one.
+  it('sorts by fit only while a deck holds a track', () => {
+    expect(listScopeFlags(ctx({ pickedSort: 'fit' })).sortBy).toBe('import')
+    expect(listScopeFlags(ctx({ pickedSort: 'fit', decksLoaded: true })).sortBy).toBe('fit')
   })
 
   it('sorts by date added only where the playlist carries the dates', () => {

@@ -75,13 +75,18 @@ describe('sessionView', () => {
   // so a view saved with them on must open as if they were off, never with an empty list.
   it('lets go of the retired filters against A without touching the rest of the view', () => {
     const view = parseSessionView({
-      sortBy: 'bestWithA',
+      sortBy: 'fit',
       filters: { keyFits: 'keyFits', bpmNear: 'bpmNear', library: 'notInLibrary' },
     })
     expect(view?.filters).toEqual({ ...EMPTY_FILTER, library: 'notInLibrary' })
-    expect(view?.sortBy).toBe('bestWithA')
+    expect(view?.sortBy).toBe('fit')
     expect(viewPatch(view as NonNullable<typeof view>)).not.toHaveProperty('keyFitsFilter')
     expect(viewPatch(view as NonNullable<typeof view>)).not.toHaveProperty('bpmNearFilter')
+  })
+
+  // Fit replaced Best with A: a view saved on the old order must open on the new one, not on the drop order.
+  it('opens a view saved on the retired best with A order on fit', () => {
+    expect(parseSessionView({ sortBy: 'bestWithA', sortDir: 'asc' })?.sortBy).toBe('fit')
   })
 
   it('keeps the padded bits and upsampled filters on reopen instead of letting them go as unknown', () => {
