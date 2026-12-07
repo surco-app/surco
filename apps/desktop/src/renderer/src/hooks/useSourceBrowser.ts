@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import { DJ_PROGRAMS, type DjProgram, RAIL_PROGRAMS } from '../../../shared/djProgram'
 import { MATCHING_ID } from '../../../shared/matching'
+import { isQueuedId } from '../../../shared/queuedIds'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID, type ToReviewEntry } from '../../../shared/toReview'
 import type { PlaylistSource, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
@@ -24,6 +25,7 @@ import { useRekordboxMatching } from './useRekordboxMatching'
 const NO_PAIRS: readonly (readonly [string, string])[] = []
 const NO_REPLACED: readonly ToReviewEntry[] = []
 const NO_PATHS: ReadonlySet<string> = new Set()
+const QUEUED_GRACE_MS = 3000
 
 import { useStableCallback } from './useStableCallback'
 import { useWindowFocus } from './useWindowFocus'
@@ -359,9 +361,20 @@ export function useSourceBrowser({
     }
     if (arriving.current.has(playlist.id)) return
     if (playlist.id === ALL_TRACKS_ID && allTracksUncounted) return
-    setPlaylists(({ [source]: _, ...rest }) => rest)
-    if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id))
-      onPlaylistGoneRef.current(playlist.name, source)
+    const close = (): void => {
+      setPlaylists(({ [source]: _, ...rest }) => rest)
+      if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id))
+        onPlaylistGoneRef.current(playlist.name, source)
+    }
+    // A read that started before the queue was written can land with neither the queued node
+    // nor the real one; the refetch after the write brings the real one, and the rename of
+    // the open playlist (which clears this wait) comes with it. A queued playlist that never
+    // turns up, such as one whose queue was discarded, is closed after all.
+    if (isQueuedId(playlist.id)) {
+      const wait = setTimeout(close, QUEUED_GRACE_MS)
+      return () => clearTimeout(wait)
+    }
+    close()
   }, [playlist, source, shownTree, allTracksUncounted])
 
   // All tracks read only to count To review: a focus marks it stale instead of reading a
