@@ -448,7 +448,9 @@ export function TrackListHeader({
           { value: 'import', label: tr('sidebar.sort.import'), icon: ArrowDownUp },
           { value: 'name', label: tr('sidebar.sort.name'), icon: CaseSensitive },
           { value: 'artist', label: tr('sidebar.sort.artist'), icon: User },
-          { value: 'genre', label: tr('trackList.columns.genre'), icon: Tag },
+          ...(sortBy === 'genre'
+            ? [{ value: 'genre', label: tr('trackList.columns.genre'), icon: Tag }]
+            : []),
           { value: 'album', label: tr('sidebar.sort.album'), icon: Disc3 },
           { value: 'duration', label: tr('sidebar.sort.duration'), icon: Clock },
           { value: 'format', label: tr('sidebar.sort.format'), icon: FileAudio },

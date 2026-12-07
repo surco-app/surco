@@ -867,6 +867,38 @@ describe('TrackListHeader in the player', () => {
       expect(screen.queryByTestId(id)).toBeNull()
   })
 
+  // Lista offers the orders it always did; Genre is a column of the player's, so it shows in the
+  // menu only while it is the order, which keeps the trigger from going blank on return.
+  it("keeps Lista's Order menu as it was, with Genre only while it is the order", () => {
+    const options = (sortBy: 'import' | 'genre') => {
+      renderHeader({ sortBy })
+      fireEvent.click(screen.getByTestId('track-sort'))
+      const found = screen
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('data-testid')?.replace('track-sort-option-', ''))
+      cleanup()
+      return found
+    }
+    expect(options('import')).toEqual([
+      'import',
+      'name',
+      'artist',
+      'album',
+      'duration',
+      'format',
+      'trackNumber',
+      'bpm',
+      'key',
+      'year',
+      'quality',
+      'loudness',
+      'rating',
+      'dateAdded',
+      'fit',
+    ])
+    expect(options('genre')).toContain('genre')
+  })
+
   // A filter set in Lista does not narrow the player's list, so its chips would name a narrowing
   // that is not there.
   it('draws no chips for a filter the player does not apply', () => {
@@ -1027,18 +1059,21 @@ describe('TrackListHeader in the player', () => {
       expect(screen.getByTestId('fit-reference-b')).not.toHaveAttribute('data-following')
     })
 
-    // Nothing changes size when the first track lands on a deck: the control is there, dimmed.
-    it('stays in place, dimmed and disabled, with no deck loaded', () => {
-      renderHeader({
-        player: true,
-        fit: fitProps({ following: null, loaded: { a: false, b: false } }),
-      })
+    // Nothing changes size when the first track lands on a deck: the control is there, dimmed,
+    // and still takes clicks and keys so the DJ can pick B before loading it.
+    it('stays in place and dimmed with no deck loaded, and still takes picks', () => {
+      const props = fitProps({ following: null, loaded: { a: false, b: false } })
+      renderHeader({ player: true, fit: props })
       const group = screen.getByTestId('fit-reference')
-      expect(group).toHaveAttribute('aria-disabled', 'true')
-      for (const id of ['auto', 'a', 'b']) screen.getByTestId(`fit-reference-${id}`)
+      expect(group).toHaveAttribute('data-idle', 'true')
+      expect(group).not.toHaveAttribute('aria-disabled')
+      fireEvent.click(screen.getByTestId('fit-reference-b'))
+      expect(props.onMode).toHaveBeenCalledWith('b')
+      fireEvent.keyDown(screen.getByTestId('fit-reference-auto'), { key: 'ArrowRight' })
+      expect(props.onMode).toHaveBeenCalledWith('a')
       cleanup()
       renderHeader({ player: true, fit: fitProps() })
-      expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('aria-disabled')
+      expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
     })
 
     it('draws no control in Lista', () => {

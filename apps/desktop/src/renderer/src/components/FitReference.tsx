@@ -24,7 +24,8 @@ const CHECKED = {
 const LINE = { a: 'bg-[var(--color-accent)]', b: 'bg-[var(--color-warn)]' } as const
 
 // Which deck the Encaje column and the shifts are measured against. With no deck loaded it keeps
-// its place, dimmed, so nothing in the bar changes size when the first track lands.
+// its place, dimmed but working, so nothing in the bar changes size when the first track lands
+// and the DJ can pick B before loading it.
 export function FitReference({
   mode,
   onMode,
@@ -33,17 +34,14 @@ export function FitReference({
 }: FitReferenceProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
-  const disabled = !loaded.a && !loaded.b
-  const pick = (next: FitMode): void => {
-    if (!disabled) onMode(next)
-  }
+  const idle = !loaded.a && !loaded.b
   return (
     <div
       role="radiogroup"
       data-testid="fit-reference"
       aria-label={tr('player.fitWith')}
-      aria-disabled={disabled || undefined}
-      className="flex shrink-0 items-center gap-2 aria-disabled:opacity-40"
+      data-idle={idle || undefined}
+      className="flex shrink-0 items-center gap-2 data-[idle]:opacity-40"
     >
       <span aria-hidden="true" className="hidden text-xs text-fg-faint @[44rem]:block">
         {tr('player.fitWith')}
@@ -64,13 +62,13 @@ export function FitReference({
               id !== 'auto' && mode === 'auto' && following === id ? 'true' : undefined
             }
             tabIndex={mode === id ? 0 : -1}
-            onClick={() => pick(id)}
+            onClick={() => onMode(id)}
             onKeyDown={(e) => {
               const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
               if (step === 0) return
               e.preventDefault()
               const next = MODES[(at + step + MODES.length) % MODES.length]
-              pick(next)
+              onMode(next)
               buttons.current[MODES.indexOf(next)]?.focus()
             }}
             className={`press relative h-6 min-w-8 rounded px-2 text-xs font-medium outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
