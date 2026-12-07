@@ -816,6 +816,12 @@
     "played": "Gehört",
     "headCount_one": "{{shown}} Track",
     "headCount_other": "{{shown}} Tracks",
+    "renumber": {
+      "label": "Reihenfolge neu nummerieren",
+      "inOrder": "Die Liste hat schon die Reihenfolge der Playlist",
+      "search": "Leere die Suche, um neu zu nummerieren",
+      "locked": "Diese Liste lässt sich nicht umsortieren"
+    },
     "columns": {
       "title": "Titel",
       "artist": "Künstler",

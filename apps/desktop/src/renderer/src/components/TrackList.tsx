@@ -743,6 +743,8 @@ const TrackRow = memo(function TrackRow({
   // closes round it phase by phase, the way the App Store draws a download, instead of a bar
   // under the stage text.
   const coverSize = showWaves ? 'large' : columns ? 'row' : 'medium'
+  // A row in columns has its own number cell, so the cover carries none.
+  const coverNumber = columns ? undefined : position
   const statusSlot = (
     <span data-testid="track-status" className="group/dot relative shrink-0">
       {converting && (
@@ -773,15 +775,15 @@ const TrackRow = memo(function TrackRow({
           testid="track-cover-placeholder"
           round={converting}
           size={coverSize}
-          hideNote={density === 'compact' && !converting && position !== undefined && !showWaves}
+          hideNote={density === 'compact' && !converting && coverNumber !== undefined && !showWaves}
         />
       )}
-      {!converting && position !== undefined && (
+      {!converting && coverNumber !== undefined && (
         <span
           data-testid="track-number"
           className="pointer-events-none absolute bottom-0.5 left-0.5 min-w-3.5 rounded bg-scrim/80 px-0.5 text-center text-label font-semibold leading-3.5 tabular-nums text-on-scrim"
         >
-          {position}
+          {coverNumber}
         </span>
       )}
       {!converting && <StatusBadge track={t} stale={stale} />}
@@ -1131,7 +1133,7 @@ const TrackRow = memo(function TrackRow({
       onClick={() => onAcceptReview(t.id)}
       className={`group/dot press flex h-6 w-6 items-center justify-center text-warn ${
         columns
-          ? 'pointer-events-auto col-start-2 -mr-1.5 justify-self-end'
+          ? 'pointer-events-auto col-start-3 -mr-1.5 justify-self-end'
           : `absolute right-[58px] top-[23px] ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'}`
       }`}
     >
@@ -1337,6 +1339,14 @@ const TrackRow = memo(function TrackRow({
               data-tone={qualityTone[quality]}
               className={`absolute top-1/2 left-0 h-6 w-[3px] -translate-y-1/2 rounded-r-full ${stripeClass[qualityTone[quality] as Exclude<RowTone, 'good'>]}`}
             />
+          )}
+          {columns && (
+            <span
+              data-testid="list-position"
+              className="overflow-hidden whitespace-nowrap text-right text-label tabular-nums text-fg-faint"
+            >
+              {position}
+            </span>
           )}
           {statusSlot}
           {columns ? (
@@ -1568,7 +1578,7 @@ const TrackRow = memo(function TrackRow({
             // overlay to a render surface even at opacity-0, and dozens of backdrop-filter
             // layers inside the scroller are a known compositor jank source. A slightly
             // denser plain fill keeps the glyph readable over any cover.
-            className={`absolute top-1/2 left-2.5 flex ${showWaves ? 'h-16 w-16 compact:h-12 compact:w-12' : columns ? 'h-7 w-7' : 'h-10 w-10 compact:h-8 compact:w-8'} -translate-y-1/2 items-center justify-center rounded-md bg-scrim/65 text-on-scrim opacity-0 transition-[opacity,scale] motion-safe:active:scale-[0.97] pointer-events-none hover:bg-scrim/75 group-hover:pointer-events-auto group-hover:opacity-100`}
+            className={`absolute top-1/2 ${columns ? 'left-[3.125rem]' : 'left-2.5'} flex ${showWaves ? 'h-16 w-16 compact:h-12 compact:w-12' : columns ? 'h-7 w-7' : 'h-10 w-10 compact:h-8 compact:w-8'} -translate-y-1/2 items-center justify-center rounded-md bg-scrim/65 text-on-scrim opacity-0 transition-[opacity,scale] motion-safe:active:scale-[0.97] pointer-events-none hover:bg-scrim/75 group-hover:pointer-events-auto group-hover:opacity-100`}
           >
             <Play
               className={`${columns ? 'h-3.5 w-3.5' : 'h-5 w-5'} fill-current`}

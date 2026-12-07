@@ -36,7 +36,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Command } from '../lib/commands'
@@ -123,6 +123,8 @@ interface Props {
   onToggleWaves?: () => void
   showPositions: boolean
   onTogglePositions: () => void
+  // The player's «Renumerar», offered from the «#»: the reason it cannot run now, or null.
+  renumber?: { reason: 'inOrder' | 'search' | 'locked' | null; onRun: () => void }
   showSidebar: boolean
   onToggleSidebar: () => void
   location?: string
@@ -193,12 +195,74 @@ function MenuAction({
   )
 }
 
+function RenumberMenu({
+  at,
+  renumber,
+  label,
+  onClose,
+}: {
+  at: { x: number; y: number }
+  renumber: NonNullable<Props['renumber']>
+  label: string
+  onClose: () => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const itemRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    itemRef.current?.querySelector('button')?.focus()
+  }, [])
+  return createPortal(
+    <div className="fixed inset-0 z-50">
+      <button
+        type="button"
+        data-testid="list-column-order-menu-backdrop"
+        aria-label={tr('common.close')}
+        onClick={onClose}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          onClose()
+        }}
+        className="absolute inset-0"
+      />
+      <div
+        ref={itemRef}
+        role="menu"
+        aria-label={label}
+        data-testid="list-column-order-menu"
+        onClickCapture={ignoreDisabledClick}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' && e.key !== 'Tab') return
+          e.preventDefault()
+          e.stopPropagation()
+          onClose()
+        }}
+        style={{ top: at.y, left: at.x }}
+        className="absolute w-max max-w-[calc(100vw-1rem)] rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+      >
+        <MenuAction
+          testid="renumber"
+          icon={ListOrdered}
+          label={label}
+          detail={renumber.reason ? tr(`trackList.renumber.${renumber.reason}`) : undefined}
+          disabled={renumber.reason !== null}
+          onClick={() => {
+            onClose()
+            renumber.onRun()
+          }}
+        />
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 // The player's columns, left to right. Over the covers a «#» gives back the playlist's own
 // order, as the first column of rekordbox does: it is the DJ's set, and once a column had sorted
-// the list nothing went back to it. The type column has no name and no sort: its icon says what
-// it is.
+// the list nothing went back to it. It sits over the row numbers, not over the covers. The cover
+// and type columns have no name and no sort: the type's icon says what it is.
 const COLUMNS: { id: string; sort: TrackSort | null; align: 'left' | 'right' }[] = [
   { id: 'order', sort: 'import', align: 'left' },
+  { id: 'cover', sort: null, align: 'left' },
   { id: 'title', sort: 'name', align: 'left' },
   { id: 'artist', sort: 'artist', align: 'left' },
   { id: 'genre', sort: 'genre', align: 'left' },
@@ -219,6 +283,8 @@ function ColumnName({
   sortDir,
   disabled,
   onPress,
+  onMenu,
+  buttonRef,
 }: {
   id: string
   sort: TrackSort
@@ -230,6 +296,9 @@ function ColumnName({
   sortDir: 'asc' | 'desc'
   disabled: boolean
   onPress: () => void
+  // Opens the column's menu at a point, from a right click or from the menu keys.
+  onMenu?: (at: { x: number; y: number }) => void
+  buttonRef?: React.Ref<HTMLButtonElement>
 }): React.JSX.Element {
   const active = sortBy === sort
   // The playlist's own order has one direction: in use, its name is no button to press and
@@ -243,8 +312,27 @@ function ColumnName({
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the name is the button that sorts, so it is the one that says which way
     <button
       type="button"
+      ref={buttonRef}
       data-testid={`list-column-${id}`}
       aria-label={name}
+      aria-haspopup={onMenu ? 'menu' : undefined}
+      onContextMenu={
+        onMenu &&
+        ((e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          onMenu({ x: e.clientX, y: e.clientY })
+        })
+      }
+      onKeyDown={
+        onMenu &&
+        ((e) => {
+          if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
+          e.preventDefault()
+          const r = e.currentTarget.getBoundingClientRect()
+          onMenu({ x: r.left, y: r.bottom })
+        })
+      }
       aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
       aria-disabled={disabled || fixed || undefined}
       onClick={disabled || fixed ? undefined : onPress}
@@ -327,6 +415,7 @@ export function TrackListHeader({
   onToggleWaves,
   showPositions,
   onTogglePositions,
+  renumber,
   showSidebar,
   onToggleSidebar,
   location,
@@ -344,6 +433,8 @@ export function TrackListHeader({
   useKeepInWindow(open, menuPos, menuRef, setMenuPos)
   const [scrolled, setScrolled] = useState(false)
   const [viewMenu, setViewMenu] = useState<{ x: number; y: number } | null>(null)
+  const [renumberMenu, setRenumberMenu] = useState<{ x: number; y: number } | null>(null)
+  const orderRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const root = scrollRootRef?.current
@@ -741,10 +832,23 @@ export function TrackListHeader({
                 sortDir={sortDir}
                 disabled={sort === 'fit' && !deckALoaded}
                 onPress={() => (sortBy === sort ? toggleSortDir() : setSortBy(sort))}
+                onMenu={sort === 'import' && renumber ? setRenumberMenu : undefined}
+                buttonRef={sort === 'import' ? orderRef : undefined}
               />
             ),
           )}
         </div>
+      )}
+      {renumberMenu && renumber && (
+        <RenumberMenu
+          at={renumberMenu}
+          renumber={renumber}
+          label={tr('trackList.renumber.label')}
+          onClose={() => {
+            setRenumberMenu(null)
+            orderRef.current?.focus()
+          }}
+        />
       )}
       {viewMenu && (
         <ViewMenu

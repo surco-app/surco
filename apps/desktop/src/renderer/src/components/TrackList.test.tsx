@@ -361,6 +361,30 @@ describe('TrackList', () => {
     expect(screen.getAllByTestId('track-number')).toHaveLength(1)
   })
 
+  // The player's list is read by the numbers over its rows, as rekordbox's is, and a list with
+  // none keeps the room so the titles do not slide when a playlist is opened.
+  it('shows each player row its place in a number cell left of the cover', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+      player: true,
+      columns: true,
+      positions: [7, 128],
+    })
+    const rows = screen.getAllByTestId('track-row')
+    const first = within(rows[0]).getByTestId('list-position')
+    expect(first).toHaveTextContent(/^7$/)
+    expect(within(rows[1]).getByTestId('list-position')).toHaveTextContent(/^128$/)
+    expect(
+      first.compareDocumentPosition(within(rows[0]).getByTestId('track-status')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(within(rows[0]).queryByTestId('track-number')).toBeNull()
+  })
+
+  it('keeps an empty number cell in a player row outside a playlist', () => {
+    renderList([track({ id: 'a' })], null, [], { player: true, columns: true })
+    expect(screen.getByTestId('list-position')).toBeEmptyDOMElement()
+  })
+
   describe('a track in two Matching blocks', () => {
     const rows = () => [
       track({ id: 'a' }),

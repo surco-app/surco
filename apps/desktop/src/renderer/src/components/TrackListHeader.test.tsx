@@ -1126,3 +1126,80 @@ describe('TrackListHeader in the player', () => {
     expect(screen.queryByTestId('list-columns')).toBeNull()
   })
 })
+
+// Renumbering writes the order on screen into the playlist, so it sits where rekordbox puts it,
+// on the «#» that names that order, and works whether or not that order is the one in use.
+describe('TrackListHeader renumber menu', () => {
+  const ready = { reason: null, onRun: vi.fn() } as const
+  const order = () => screen.getByTestId('list-column-order')
+
+  it('opens on a right click of the # and runs Renumerar', () => {
+    const onRun = vi.fn()
+    renderHeader({ player: true, sortBy: 'name', renumber: { reason: null, onRun } })
+    fireEvent.contextMenu(order())
+    const menu = screen.getByTestId('list-column-order-menu')
+    expect(menu).toHaveAttribute('role', 'menu')
+    expect(screen.queryByTestId('view-menu')).toBeNull()
+    fireEvent.click(within(menu).getByTestId('renumber'))
+    expect(onRun).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('list-column-order-menu')).toBeNull()
+  })
+
+  it.each([
+    ['Shift+F10', { key: 'F10', shiftKey: true }],
+    ['the menu key', { key: 'ContextMenu' }],
+  ])('opens from the keyboard with %s', (_name, key) => {
+    renderHeader({ player: true, sortBy: 'name', renumber: ready })
+    order().focus()
+    fireEvent.keyDown(order(), key)
+    expect(screen.getByTestId('list-column-order-menu')).toBeInTheDocument()
+  })
+
+  it('closes on Escape and gives the focus back to the #', () => {
+    renderHeader({ player: true, renumber: ready })
+    order().focus()
+    fireEvent.keyDown(order(), { key: 'ContextMenu' })
+    fireEvent.keyDown(screen.getByTestId('renumber'), { key: 'Escape' })
+    expect(screen.queryByTestId('list-column-order-menu')).toBeNull()
+    expect(order()).toHaveFocus()
+  })
+
+  it("stays available, dimmed with its reason, when the order is already the playlist's own", () => {
+    const onRun = vi.fn()
+    renderHeader({ player: true, renumber: { reason: 'inOrder', onRun } })
+    fireEvent.contextMenu(order())
+    const item = screen.getByTestId('renumber')
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('renumber-detail')).toHaveTextContent(
+      i18n.t('trackList.renumber.inOrder'),
+    )
+    fireEvent.click(item)
+    expect(onRun).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['search', 'trackList.renumber.search'],
+    ['locked', 'trackList.renumber.locked'],
+  ] as const)('says why it cannot run when the reason is %s', (reason, key) => {
+    renderHeader({ player: true, sortBy: 'name', renumber: { reason, onRun: vi.fn() } })
+    fireEvent.contextMenu(order())
+    expect(screen.getByTestId('renumber')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('renumber-detail')).toHaveTextContent(i18n.t(key))
+  })
+
+  it('names the item Renumerar', () => {
+    renderHeader({ player: true, renumber: ready })
+    fireEvent.contextMenu(order())
+    expect(screen.getByRole('menuitem', { name: i18n.t('trackList.renumber.label') })).toBe(
+      screen.getByTestId('renumber'),
+    )
+  })
+
+  it('keeps the # inert as the order in use while it opens the menu', () => {
+    const setSortBy = vi.fn()
+    renderHeader({ player: true, setSortBy, renumber: ready })
+    fireEvent.click(order())
+    expect(setSortBy).not.toHaveBeenCalled()
+    expect(order()).toHaveAttribute('aria-disabled', 'true')
+  })
+})

@@ -816,6 +816,12 @@
     "played": "再生済み",
     "headCount_one": "{{shown}} トラック",
     "headCount_other": "{{shown}} トラック",
+    "renumber": {
+      "label": "曲順を振り直す",
+      "inOrder": "リストはすでにプレイリストの順序です",
+      "search": "検索を空にすると振り直せます",
+      "locked": "このリストは並べ替えできません"
+    },
     "columns": {
       "title": "タイトル",
       "artist": "アーティスト",

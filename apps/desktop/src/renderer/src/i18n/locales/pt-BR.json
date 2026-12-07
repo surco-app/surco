@@ -816,6 +816,12 @@
     "played": "Ouvida",
     "headCount_one": "{{shown}} faixa",
     "headCount_other": "{{shown}} faixas",
+    "renumber": {
+      "label": "Renumerar",
+      "inOrder": "A lista já está na ordem da playlist",
+      "search": "Limpa a busca para renumerar",
+      "locked": "Esta lista não pode ser reordenada"
+    },
     "columns": {
       "title": "Título",
       "artist": "Artista",

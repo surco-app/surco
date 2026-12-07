@@ -816,6 +816,12 @@
     "played": "Écouté",
     "headCount_one": "{{shown}} morceau",
     "headCount_other": "{{shown}} morceaux",
+    "renumber": {
+      "label": "Renuméroter",
+      "inOrder": "La liste est déjà dans l'ordre de la playlist",
+      "search": "Vide la recherche pour renuméroter",
+      "locked": "Cette liste ne peut pas être réordonnée"
+    },
     "columns": {
       "title": "Titre",
       "artist": "Artiste",
