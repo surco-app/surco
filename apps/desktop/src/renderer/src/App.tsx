@@ -255,7 +255,12 @@ import {
   ownsKeystroke,
 } from './lib/keymap'
 import { lazyChunk, preloadChunkWhenIdle, preloadLazyWhenIdle } from './lib/lazyChunk'
-import type { LibraryCopyRef } from './lib/libraryCopy'
+import {
+  type LibraryCopyRef,
+  type TrackPick,
+  type TrackPicks,
+  withTrackPick,
+} from './lib/libraryCopy'
 import { librarySourceOf } from './lib/librarySource'
 import { listReviewSource } from './lib/listReviewSource'
 import {
@@ -293,18 +298,18 @@ import {
   blockGroupsOf,
   blocksWith,
   distinctById,
+  hasUnshownTracks,
   listScopeFlags,
   openPlaylistEditsOf,
   orderKeysOf,
+  ownPositions,
   type PlaylistScope,
   playlistMembership,
-  ownPositions,
-  hasUnshownTracks,
   playlistPositions,
-  renumberReason as renumberReasonOf,
-  seratoCrateSpansDisks,
   playlistView,
+  renumberReason as renumberReasonOf,
   rowKeys,
+  seratoCrateSpansDisks,
   toolbarScopeFlags,
 } from './lib/playlistView'
 import { needsDiscogsPrefetch } from './lib/prefetch'
@@ -3832,6 +3837,12 @@ export default function App(): React.JSX.Element {
   const onLibraryCopyAction = useStableCallback((libraryCopyAction: LibraryCopyAction) =>
     saveSettings({ libraryCopyAction }),
   )
+  // Here and not in the editor, which is remounted on every track switch and would forget
+  // that a copy was only to be retagged.
+  const [libraryCopyPicks, setLibraryCopyPicks] = useState<TrackPicks>({})
+  const onLibraryCopyPick = useStableCallback((key: string, pick: TrackPick | undefined) =>
+    setLibraryCopyPicks((picks) => withTrackPick(picks, key, pick)),
+  )
   const onUpdateLibraryCopy = useStableCallback((copy: LibraryCopyRef) => {
     if (selected) void updateLibraryCopy(selected.id, copy)
   })
@@ -6943,6 +6954,8 @@ export default function App(): React.JSX.Element {
                               onCueSaveThen={onCueSaveThen}
                               libraryCopyAction={settings?.libraryCopyAction}
                               onLibraryCopyAction={onLibraryCopyAction}
+                              libraryCopyPicks={libraryCopyPicks}
+                              onLibraryCopyPick={onLibraryCopyPick}
                               onUpdateLibraryCopy={onUpdateLibraryCopy}
                               onLibraryRunChange={onLibraryRunChange}
                               onStepTrack={onCueStepTrack}

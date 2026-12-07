@@ -139,11 +139,13 @@ import {
   isAnotherVersion,
   type LibraryCopyRef,
   libraryCopyOfferOf,
-  withTrackPick,
   libraryTargetOf,
   musicCopyOf,
   pickedCopyOf,
   replaceCopyPatch,
+  type TrackPick,
+  type TrackPicks,
+  trackPickKey,
   versionCopyIn,
   versionCopyPath,
 } from '../lib/libraryCopy'
@@ -267,6 +269,8 @@ interface Props {
   // this file. The user picks it and App remembers it; the copy's verdict can't tell which.
   libraryCopyAction?: LibraryCopyAction
   onLibraryCopyAction?: (action: LibraryCopyAction) => void
+  libraryCopyPicks?: TrackPicks
+  onLibraryCopyPick?: (key: string, pick: TrackPick | undefined) => void
   onUpdateLibraryCopy?: (copy: LibraryCopyRef) => void
   // Hands App the body's library action so ⌘⏎ runs what the body says; null while the body
   // only converts.
@@ -375,6 +379,7 @@ interface Props {
   // source; the trim section's own onKeyDown reads it to resolve its five commands.
 }
 
+const NO_PICKS: TrackPicks = {}
 const NARROW_EDITOR_PX = 400
 
 // The maximized overlay is itself an aria-modal dialog: Escape closes it unless another dialog
@@ -460,6 +465,8 @@ export const Editor = memo(function Editor({
   onProcess,
   libraryCopyAction = 'update',
   onLibraryCopyAction,
+  libraryCopyPicks = NO_PICKS,
+  onLibraryCopyPick,
   onUpdateLibraryCopy,
   onLibraryRunChange,
   onCancel,
@@ -2259,23 +2266,26 @@ export const Editor = memo(function Editor({
   // on it would update or replace the very file. Until main answers, the press waits.
   const pickedIsThisFile = useSameFile(item.inputPath, pickedCopy?.path ?? '')
   const { libraryTarget, keptFormat } = libraryTargetOf({ pickedCopy, pickedIsThisFile })
-  // Kept per track and copy: another version, or a file better than its copy, gets its
-  // default from the copy, so a pick against it must hold on coming back to the track and must
-  // not turn the remembered action of every other copy. Recorded for every copy, since one
-  // still compared may yet prove to be either.
-  const [trackPicks, setTrackPicks] = useState<Record<string, LibraryCopyAction>>({})
-  const trackPickKey = libraryTarget ? `${item.inputPath}\n${libraryTarget.path}` : ''
-  const ownDefault = !!libraryTarget?.otherVersion || !!libraryTarget?.fileBetter
+  // The picks live above the editor, which is remounted on every track switch: another
+  // version, or a file better than its copy, gets its default from the copy, so a pick against
+  // it must still hold on coming back to the track.
+  const pickKey = libraryTarget ? trackPickKey(item.inputPath, libraryTarget) : ''
   const { copyAction, libraryCopy } = libraryCopyOfferOf({
     libraryTarget,
     keptFormat,
     libraryCopyAction,
-    pickedAction: trackPicks[trackPickKey],
+    pick: libraryCopyPicks[pickKey],
   })
-  // No action is the menu's Convert, offered over another version alone.
+  // No action is the menu's Convert, offered over another version alone. The pick is
+  // remembered for every other copy only once this one is known to follow the remembered
+  // action: still compared, it may yet prove another version or the worse of the two, whose
+  // pick is this track's alone.
   const pickLibraryCopyAction = (action: LibraryCopyAction | undefined) => {
-    setTrackPicks((picks) => withTrackPick(picks, trackPickKey, action))
-    if (action && !ownDefault) onLibraryCopyAction?.(action)
+    if (!libraryTarget) return
+    const otherVersion = !!libraryTarget.otherVersion
+    onLibraryCopyPick?.(pickKey, action && { action, otherVersion })
+    if (action && !otherVersion && !libraryTarget.fileBetter && !libraryTarget.held)
+      onLibraryCopyAction?.(action)
   }
   const runLibraryAction = (action: LibraryCopyAction, onStarted?: () => void) => {
     if (!libraryTarget || libraryTarget.held) return

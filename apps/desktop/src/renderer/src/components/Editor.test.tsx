@@ -53,6 +53,7 @@ vi.hoisted(() => {
   ;(globalThis.window as unknown as { api: unknown }).api = { platform: 'win32' }
 })
 
+import { type TrackPicks, withTrackPick } from '../lib/libraryCopy'
 import { djReads, type ProgramReads } from '../test/api'
 import { hoverTooltip } from '../test/tooltip'
 import { Editor } from './Editor'
@@ -299,6 +300,7 @@ function renderEditor(
   setFilesOpen: (filesOpen: boolean) => void
   setResultsFolded: (folded: boolean) => void
   rerenderItem: (next: typeof over) => void
+  remount: () => void
   rerenderCue: (cue: (typeof props)['rekordboxCue']) => void
   unmount: () => void
 } {
@@ -327,6 +329,10 @@ function renderEditor(
   const onCopyMeta = vi.fn()
   const onPasteMeta = vi.fn()
   const onExportCollection = vi.fn()
+  // The picks live in App, which remounts the editor on every track switch: the helper
+  // holds them the same way, and remount() is that switch away and back.
+  let picks: TrackPicks = {}
+  let mount = 0
   // The panel reads "open Settings" from context now, so the spy rides a provider
   // exactly as App mounts it.
   const ui = (
@@ -336,6 +342,7 @@ function renderEditor(
   ) => (
     <OpenSettingsProvider open={onOpenSettings}>
       <Editor
+        key={mount}
         item={item(current)}
         libraryIndex={props.libraryIndex ?? null}
         libraryLoading={props.libraryLoading}
@@ -346,6 +353,11 @@ function renderEditor(
         libraryCopyAction={props.libraryCopyAction}
         onUpdateLibraryCopy={onUpdateLibraryCopy}
         onLibraryCopyAction={onLibraryCopyAction}
+        libraryCopyPicks={picks}
+        onLibraryCopyPick={(key, pick) => {
+          picks = withTrackPick(picks, key, pick)
+          rerenderUi(ui(props.filesOpen ?? true))
+        }}
         onLibraryRunChange={onLibraryRunChange}
         onFormatChange={onFormatChange}
         onDestinationChange={onDestinationChange}
@@ -452,6 +464,10 @@ function renderEditor(
       rerenderUi(ui(props.filesOpen ?? true))
     },
     rerenderItem: (next: typeof over) => rerenderUi(ui(props.filesOpen ?? true, next)),
+    remount: () => {
+      mount += 1
+      rerenderUi(ui(props.filesOpen ?? true))
+    },
     rerenderCue: (rekordboxCue) => rerenderUi(ui(props.filesOpen ?? true, over, { rekordboxCue })),
     unmount,
   }
@@ -7097,8 +7113,10 @@ describe('Editor Apple Music library section', () => {
     onProcess: ReturnType<typeof vi.fn>
     onChange: ReturnType<typeof vi.fn>
     onUpdateLibraryCopy: ReturnType<typeof vi.fn>
+    onLibraryCopyAction: ReturnType<typeof vi.fn>
     setFilesOpen: (filesOpen: boolean) => void
     rerenderItem: ReturnType<typeof renderEditor>['rerenderItem']
+    remount: () => void
   } {
     setApi(platform)
     const api = window.api as unknown as Record<string, unknown>
@@ -7140,7 +7158,15 @@ describe('Editor Apple Music library section', () => {
     api.readDuration = vi.fn(async (path: string) =>
       path === '/Music/Strobe.wav' ? libraryDuration : (hereDuration ?? null),
     )
-    const { onProcess, onChange, onUpdateLibraryCopy, setFilesOpen, rerenderItem } = renderEditor(
+    const {
+      onProcess,
+      onChange,
+      onUpdateLibraryCopy,
+      onLibraryCopyAction,
+      setFilesOpen,
+      rerenderItem,
+      remount,
+    } = renderEditor(
       {
         id: 'a',
         inputPath: herePath,
@@ -7160,7 +7186,16 @@ describe('Editor Apple Music library section', () => {
         libraryCopyAction,
       },
     )
-    return { api, onProcess, onChange, onUpdateLibraryCopy, setFilesOpen, rerenderItem }
+    return {
+      api,
+      onProcess,
+      onChange,
+      onUpdateLibraryCopy,
+      onLibraryCopyAction,
+      setFilesOpen,
+      rerenderItem,
+      remount,
+    }
   }
 
   // An exact match beside a weaker «(Radio Edit)» is no tie: the exact entry is the copy, so
@@ -7742,7 +7777,7 @@ describe('Editor Apple Music library section', () => {
   // just said to only retag.
   it('keeps an Update picked while comparing once this file measures better', async () => {
     let finish: (pair: unknown) => void = () => {}
-    const { onProcess, onUpdateLibraryCopy } = renderWithLibraryCopy({
+    const { onProcess, onUpdateLibraryCopy, onLibraryCopyAction } = renderWithLibraryCopy({
       here: aifLoudness,
       library: wavLoudness,
       hereDuration: 300,
@@ -7766,6 +7801,31 @@ describe('Editor Apple Music library section', () => {
     fireEvent.click(body)
     expect(onUpdateLibraryCopy).toHaveBeenCalled()
     expect(onProcess).not.toHaveBeenCalled()
+    // This track's alone: saved as the remembered action it turned every other copy to Update.
+    expect(onLibraryCopyAction).not.toHaveBeenCalled()
+  })
+
+  // App remounts the editor on every track switch. With the pick held inside it, coming back
+  // to the track put the body on Replace again, over a copy the DJ had said to only retag.
+  it('still only updates the copy after leaving the track and coming back', async () => {
+    const { remount } = renderWithLibraryCopy({
+      here: aifLoudness,
+      library: wavLoudness,
+      hereDuration: 300,
+      libraryDuration: 300,
+    })
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/))
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('library-copy-update'))
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+    remount()
+    await waitFor(() =>
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'here'),
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('process-btn')).not.toHaveAttribute('aria-disabled'),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
   })
 
   // Until the comparison is done the copy may yet be another version, so the press waits.

@@ -482,28 +482,44 @@ function libraryCopyActionOf(
   if (libraryTarget && !libraryTarget.replaceable) return 'update'
   if (!updatable) return 'replace'
   if (libraryTarget?.fileBetter) return pickedAction ?? 'replace'
-  return libraryCopyAction
+  return pickedAction ?? libraryCopyAction
+}
+
+// What the DJ picked from the menu for one track and one copy, with what that copy was taken
+// for at the time: a pick made over a copy still compared must not act on it once it proves
+// to be another version, which converts until picked for as such.
+export interface TrackPick {
+  action: LibraryCopyAction
+  otherVersion: boolean
+}
+
+export type TrackPicks = Readonly<Record<string, TrackPick>>
+
+// Apple Music's copy has no path while Music still looks it up, so its entry names it: a pick
+// made meanwhile was dropped when the path came.
+export function trackPickKey(inputPath: string, target: LibraryCopyTarget): string {
+  const ref = copyRefOf(target)
+  return `${inputPath}\n${ref.musicPersistentId ?? ref.path}`
 }
 
 // Each track keeps its own pick: with a single one, picking on a second track dropped the
 // first's, whose body went back to replacing a copy the DJ had said to only retag.
 export function withTrackPick(
-  picks: Readonly<Record<string, LibraryCopyAction>>,
+  picks: TrackPicks,
   key: string,
-  action: LibraryCopyAction | undefined,
-): Record<string, LibraryCopyAction> {
+  pick: TrackPick | undefined,
+): Record<string, TrackPick> {
   const { [key]: _dropped, ...rest } = picks
-  return action ? { ...rest, [key]: action } : rest
+  return pick ? { ...rest, [key]: pick } : rest
 }
 
 export interface LibraryCopyOfferContext {
   libraryTarget: LibraryCopyTarget | null
   keptFormat: OutputFormat | undefined
   libraryCopyAction: LibraryCopyAction
-  // The action picked from the menu for this track and this copy. It decides where the
-  // default comes from the copy itself (another version, a better file) rather than from the
-  // remembered action.
-  pickedAction?: LibraryCopyAction
+  // What was picked from the menu for this track and this copy, which outranks the remembered
+  // action and the copy's own default.
+  pick?: TrackPick
 }
 
 export interface LibraryCopyOfferResult {
@@ -515,13 +531,15 @@ export function libraryCopyOfferOf({
   libraryTarget,
   keptFormat,
   libraryCopyAction,
-  pickedAction,
+  pick,
 }: LibraryCopyOfferContext): LibraryCopyOfferResult {
   // A copy in no format Surco writes can't be updated in place, but it is still the track, so
   // the body replaces it: offering nothing let the body say Convert and add a second entry
   // beside it. Apple Music's copy with no path yet has no format to judge, so the pick holds.
   const updatable = !!keptFormat || !libraryTarget?.path
   // pickLibraryCopy never targets a copy that is neither updatable nor replaceable.
+  const pickedAction =
+    pick && pick.otherVersion === !!libraryTarget?.otherVersion ? pick.action : undefined
   const copyAction = libraryCopyActionOf(libraryTarget, updatable, libraryCopyAction, pickedAction)
   const libraryCopy: LibraryCopyOffer | undefined = libraryTarget
     ? {

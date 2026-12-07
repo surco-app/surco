@@ -3735,7 +3735,8 @@ escribirla — pero en un solo paso (`processTrack.ts:321`).
 grabación en Apple Music o en un programa de DJ (la que elige `pickLibraryCopy`,
 `lib/libraryCopy.ts`; Apple Music primero), el menú del botón de convertir empieza por esa
 copia, con su programa y su formato de cabecera, y dos opciones: «Actualizar» («Mantiene su audio»)
-y «Sustituir» («Con este archivo») (`FormatDestinationMenu.tsx:63-99`). Con varias pistas no hay
+y «Sustituir» («Con este archivo»); sobre otra versión las precede una tercera, «Convertir»
+(`FormatDestinationMenu.tsx`). Con varias pistas no hay
 copia que elegir (`pickedCopyOf`, `:426`).
 - **Elegir en el menú no ejecuta nada**, solo cambia lo que hace el botón, que pasa a decir
   «Actualizar» o «Sustituir»; desde v1.46.0, si la copia de la biblioteca es mejor, «Sustituir»
@@ -3743,7 +3744,11 @@ copia que elegir (`pickedCopyOf`, `:426`).
   (`exportLabel.ts:52-57`, `ExportButton.tsx:266-267`, `:492`); hasta v1.45.x decía «Sustituir igualmente»
   (`pickLibraryAction`, `ExportButton.tsx`; `pickLibraryCopyAction`, `Editor.tsx`).
   La elección se guarda en los ajustes y vale para las pistas siguientes; de fábrica es
-  «Actualizar» (`libraryCopyAction`, `main/settings.ts:106`, `:420-421`).
+  «Actualizar» (`libraryCopyAction`, `main/settings.ts:106`, `:420-421`). No se guarda si se elige
+  sobre otra versión, sobre una copia peor que el archivo abierto o mientras la copia aún se
+  compara: ahí vale solo para esa pista y esa copia. Lo elegido para una pista manda en ella sobre
+  la elección guardada durante la sesión (`TrackPick`, `trackPickKey`, `lib/libraryCopy.ts`;
+  `libraryCopyPicks`, `App.tsx`, porque el editor se remonta al cambiar de pista).
 - **Actualizar** reescribe las etiquetas y la carátula de la copia en su ruta exacta, sin tocar su
   audio ni el archivo abierto (`updateLibraryCopy`, `useTrackProcessing.ts:691-740`;
   `tagsInPlace`). La copia conserva su formato, y ni el volumen, ni los clics, ni el recorte, ni los
@@ -3764,14 +3769,14 @@ copia que elegir (`pickedCopyOf`, `:426`).
   el menú enseña tres filas sobre ella: «Convertir» («Como pista nueva»), marcada mientras sea lo
   que hace el botón, «Actualizar» y «Sustituir». Decidir si es la misma pista es cosa del DJ; lo
   que se elija vale solo para esa pista y esa copia, y volver a elegir «Convertir» lo deshace
-  (`otherVersionOf`, `libraryCopyActionOf`, `withTrackPick`, `lib/libraryCopy.ts`; `trackPicks`,
-  `Editor.tsx`; fila `library-copy-convert`, `FormatDestinationMenu.tsx`). Hasta el 07/12 las dos
+  (`otherVersionOf`, `libraryCopyActionOf`, `withTrackPick`, `lib/libraryCopy.ts`;
+  `libraryCopyPicks`, `App.tsx`; fila `library-copy-convert`, `FormatDestinationMenu.tsx`). Hasta el 07/12 las dos
   filas salían sin marcar bajo un botón que decía «Convertir», y se leía como un fallo.
 - **Archivo mejor que la copia.** Si la copia es la misma grabación y la comparación mide mejor el
   archivo abierto, el botón dice «Sustituir» aunque la elección guardada sea «Actualizar» (desde el
   07/12). Elegir «Actualizar» en el menú vale solo para esa pista y esa copia, se recuerda al
   volver a la pista y no cambia la elección guardada; también vale si se eligió mientras la copia
-  aún se comparaba (`fileBetter`, `libraryCopyActionOf`, `lib/libraryCopy.ts`).
+  aún se comparaba, salvo que resulte ser otra versión, que vuelve a «Convertir» (`fileBetter`, `libraryCopyActionOf`, `lib/libraryCopy.ts`).
 
 **El orden es lo que no se puede equivocar:** la ruta vieja se lee **antes** de tocar
 Apple Music, o el repunte apuntaría al fichero del que se quería salir; y en Music se
