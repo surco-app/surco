@@ -370,6 +370,74 @@ describe('applyVirtualdjListOps', () => {
     ])
   })
 
+  describe('reorder', () => {
+    const paths = (lib: ReturnType<typeof library>, id: string) =>
+      virtualdjPlaylist(readVirtualdjLibrary(lib.roots()), id).map((e) => e.path)
+
+    it('puts the rows named first in the given order and keeps every other row after, in its order', async () => {
+      const lib = library()
+      const links = lib.links('Surco prueba')
+      const before = paths(lib, 'Surco prueba')
+      const result = await lib.run({
+        kind: 'reorder',
+        playlistId: 'Surco prueba',
+        linkIds: [links[3], links[1]],
+      })
+      expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+      expect(paths(lib, 'Surco prueba')).toEqual([
+        before[3],
+        before[1],
+        before[0],
+        before[2],
+        before[4],
+      ])
+      expect(
+        [...lib.text('Surco prueba.vdjfolder').matchAll(/idx="(\d+)"/g)].map((m) => m[1]),
+      ).toEqual(['0', '1', '2', '3', '4'])
+    })
+
+    it('keeps both links of a file the list holds twice', async () => {
+      const lib = library()
+      const rows = ['/Music/a.mp3', '/Music/b.mp3', '/Music/a.mp3']
+      writeFileSync(
+        lib.at('Surco escrita.vdjfolder'),
+        `${LIST_HEAD}${rows.map((p, i) => `\t<song path="${p}" size="1" idx="${i}" />\r\n`).join('')}</VirtualFolder>\r\n`,
+      )
+      const [a0, b, a2] = lib.links('Surco escrita')
+      await lib.run({ kind: 'reorder', playlistId: 'Surco escrita', linkIds: [b, a2] })
+      expect(paths(lib, 'Surco escrita')).toEqual(['/Music/b.mp3', '/Music/a.mp3', '/Music/a.mp3'])
+      expect(a0).not.toBe(a2)
+    })
+
+    it('refuses a row the list does not have or one named twice, and writes nothing', async () => {
+      const lib = library()
+      const links = lib.links('Surco prueba')
+      const before = lib.bytes('Surco prueba.vdjfolder')
+      for (const linkIds of [[`${links[0]}x`], [links[0], links[0]]]) {
+        expect(
+          await lib.run({ kind: 'reorder', playlistId: 'Surco prueba', linkIds }),
+        ).toMatchObject({
+          ok: true,
+          outcomes: [{ applied: false, reason: 'stale' }],
+        })
+      }
+      expect(lib.bytes('Surco prueba.vdjfolder')).toEqual(before)
+      expect(lib.backups()).toEqual([])
+    })
+
+    it('writes and backs up nothing when the order is the stored one', async () => {
+      const lib = library()
+      const links = lib.links('Surco prueba')
+      const result = await lib.run({
+        kind: 'reorder',
+        playlistId: 'Surco prueba',
+        linkIds: [links[0], links[1]],
+      })
+      expect(result).toMatchObject({ ok: true, wrote: false, outcomes: [{ applied: true }] })
+      expect(lib.backups()).toEqual([])
+    })
+  })
+
   it('refuses a queued folder delete when a list was added inside it in VirtualDJ meanwhile, so that list is not wiped', async () => {
     const lib = library()
     const op = lib.op({ kind: 'delete', playlistId: 'Carpeta' })
