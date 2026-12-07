@@ -122,7 +122,7 @@ export default function App() {
             id={SCENE_ANCHORS.matching}
             view={SECTION_VIEWS.matching}
             copy="matching"
-            points={['programs', 'mixes', 'alike']}
+            points={['programs', 'mixes', 'try']}
             scene={<MatchingScene />}
           >
             <PairingScene />

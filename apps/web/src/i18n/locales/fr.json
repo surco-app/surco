@@ -1483,7 +1483,7 @@
     },
     "matching": {
       "title": "Les morceaux qui se mixent bien, tous réunis.",
-      "lede": "Marque les morceaux qui se mixent bien dans rekordbox ou directement dans Surco. Surco te montre tes paires en blocs, te propose celles que tu enchaînes déjà et trouve dans ta musique les morceaux qui sonnent pareil. En un clic, tes blocs deviennent une playlist.",
+      "lede": "Marque les morceaux qui se mixent bien dans rekordbox ou directement dans Surco. Surco te montre tes paires en blocs, te propose celles que tu enchaînes déjà et te laisse les essayer dans le Lecteur. En un clic, tes blocs deviennent une playlist.",
       "button": "Créer une playlist",
       "playlist": "Playlist Matching",
       "points": {
@@ -1495,15 +1495,13 @@
           "title": "Ceux que tu enchaînes déjà",
           "text": "Surco lit tes playlists de mix et te propose les paires que tu répètes le plus. Tu les acceptes en un clic, ou tu choisis plusieurs morceaux et tu les associes entre eux."
         },
-        "alike": {
-          "title": "Sonnent pareil",
-          "text": "Active-le et Surco écoute ta musique sur ton ordinateur pour trouver les morceaux qui sonnent pareil. Une tonalité compatible s’affiche en bleu."
+        "try": {
+          "title": "Essaie-les dans le Lecteur",
+          "text": "Survole une suggestion et un bouton lecture apparaît. Il charge la paire dans le Lecteur à côté du morceau de l’éditeur, pour entendre le mix avant de l’accepter."
         }
       },
       "editor": {
         "suggested": "Tu les enchaînes souvent",
-        "alike": "Sonnent pareil",
-        "more": "Afficher plus",
         "search": "Rechercher dans rekordbox"
       }
     },

@@ -1481,7 +1481,7 @@
     },
     "matching": {
       "title": "Els temes que combinen, tots junts.",
-      "lede": "Marques els temes que sonen bé junts a rekordbox o des de Surco. Surco t’ensenya les teves parelles en blocs, et proposa les que ja punxes seguides i troba en la teva música les que sonen semblant. Amb un clic, els teus blocs són una playlist.",
+      "lede": "Marques els temes que sonen bé junts a rekordbox o des de Surco. Surco t’ensenya les teves parelles en blocs, et proposa les que ja punxes seguides i et deixa provar-les al Reproductor. Amb un clic, els teus blocs són una playlist.",
       "button": "Crear playlist",
       "playlist": "Playlist Matching",
       "points": {
@@ -1493,15 +1493,13 @@
           "title": "Les que ja punxes juntes",
           "text": "Surco llegeix les teves playlists de sessions i et proposa les parelles que més repeteixes. Les acceptes amb un clic, o tries diverses pistes i les aparelles entre si."
         },
-        "alike": {
-          "title": "Sonen semblant",
-          "text": "Activa-ho i Surco escolta la teva música al teu ordinador per trobar les pistes que sonen semblant. La tonalitat que encaixa surt en blau."
+        "try": {
+          "title": "Prova-les al Reproductor",
+          "text": "En passar per un suggeriment apareix un botó de reproduir. Carrega la parella al Reproductor al costat de la pista de l’editor, per sentir la mescla abans d’acceptar-la."
         }
       },
       "editor": {
         "suggested": "Les punxes juntes sovint",
-        "alike": "Sonen semblant",
-        "more": "Mostra’n més",
         "search": "Cerca a rekordbox"
       }
     },

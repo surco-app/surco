@@ -1483,7 +1483,7 @@
     },
     "matching": {
       "title": "Die Tracks, die zusammenpassen, alle an einem Ort.",
-      "lede": "Markiere die Tracks, die gut zusammenpassen, in rekordbox oder direkt in Surco. Surco zeigt dir deine Paare in Blöcken, schlägt dir die vor, die du schon hintereinander spielst, und findet in deiner Musik die Tracks, die ähnlich klingen. Mit einem Klick werden deine Blöcke zur Playlist.",
+      "lede": "Markiere die Tracks, die gut zusammenpassen, in rekordbox oder direkt in Surco. Surco zeigt dir deine Paare in Blöcken, schlägt dir die vor, die du schon hintereinander spielst, und lässt dich sie im Player anhören. Mit einem Klick werden deine Blöcke zur Playlist.",
       "button": "Playlist erstellen",
       "playlist": "Playlist Matching",
       "points": {
@@ -1495,15 +1495,13 @@
           "title": "Was du schon zusammen spielst",
           "text": "Surco liest deine Mix-Playlists und schlägt dir die Paare vor, die du am häufigsten spielst. Du nimmst sie mit einem Klick an oder wählst mehrere Tracks und paarst sie untereinander."
         },
-        "alike": {
-          "title": "Klingt ähnlich",
-          "text": "Schalte es ein und Surco hört sich deine Musik auf deinem Computer an, um die Tracks zu finden, die ähnlich klingen. Eine passende Tonart erscheint in Blau."
+        "try": {
+          "title": "Im Player anhören",
+          "text": "Fährst du über einen Vorschlag, erscheint eine Play-Taste. Sie lädt das Paar im Player neben den Track im Editor, damit du den Mix hörst, bevor du ihn annimmst."
         }
       },
       "editor": {
         "suggested": "Spielst du oft zusammen",
-        "alike": "Klingt ähnlich",
-        "more": "Mehr anzeigen",
         "search": "In rekordbox suchen"
       }
     },

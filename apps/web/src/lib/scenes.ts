@@ -498,17 +498,14 @@ export function matchingFrame(t: number): MatchingFrame {
 
 /* ------------------------------------------------------- 11b · matching in the editor */
 
-// The Matching section of the editor for the first block's lead track: its partners,
-// one suggestion from the DJ's mix playlists and the tracks that sound like it. A
-// sound-alike is paired first, then the suggestion, the two ways in that the section
-// gained after the blocks. The sound-alike paired is not the one whose key fits, so the
-// blue key the copy promises is still there in the last frame, the one a visitor with
-// reduced motion gets.
+// The Matching section of the editor for the first block's lead track, as the app draws it
+// now: the partners with their key, then the pairs the DJ plays together often, each with a
+// button that pairs it. A track leaves the suggestions as it becomes a partner. The section no
+// longer lists sound-alikes or marks tempos, so neither does the scene.
 export const PAIRING_TRACK = 'sash'
 export const PAIRING_PARTNERS = ['milk', 'sylver'] as const
 export const PAIRING_SUGGESTED = ['lasgo'] as const
-export const PAIRING_ALIKE = ['transfer', 'lasgo2', 'bullet'] as const
-export const PAIRING_SECONDS = 8
+export const PAIRING_SECONDS = 6
 
 // Key and tempo as rekordbox analysed these files in the DJ's own library, rounded as the
 // app rounds a tempo.
@@ -534,29 +531,18 @@ export function pairingKeyFits(key: string, seed: string): boolean {
   return a.letter === b.letter ? steps <= 1 : steps === 0
 }
 
-export function pairingTempoNear(bpm: number, seed: number): boolean {
-  return Math.abs(bpm - seed) / seed <= 0.06
-}
-
-type PairingKey =
-  | (typeof PAIRING_PARTNERS)[number]
-  | (typeof PAIRING_SUGGESTED)[number]
-  | (typeof PAIRING_ALIKE)[number]
+type PairingKey = (typeof PAIRING_PARTNERS)[number] | (typeof PAIRING_SUGGESTED)[number]
 
 export interface PairingFrame {
   partners: PairingKey[]
   suggested: PairingKey[]
-  alike: PairingKey[]
   hover: PairingKey | null
   pressed: PairingKey | null
 }
 
-export const PAIRING_PICKS = [PAIRING_ALIKE[1], PAIRING_SUGGESTED[0]] as const
+export const PAIRING_PICKS = [PAIRING_SUGGESTED[0]] as const
 
-const PAIRING_STEPS = [
-  { key: PAIRING_PICKS[0], hover: 1.6, press: 2.4 },
-  { key: PAIRING_PICKS[1], hover: 4.2, press: 5 },
-] as const
+const PAIRING_STEPS = [{ key: PAIRING_PICKS[0], hover: 1.6, press: 2.4 }] as const
 const PAIRING_PRESS_HOLD = 0.2
 
 export function pairingFrame(t: number): PairingFrame {
@@ -570,7 +556,6 @@ export function pairingFrame(t: number): PairingFrame {
   return {
     partners: [...PAIRING_PARTNERS, ...paired],
     suggested: left(PAIRING_SUGGESTED),
-    alike: left(PAIRING_ALIKE),
     hover: step ? step.key : null,
     pressed: pressing,
   }

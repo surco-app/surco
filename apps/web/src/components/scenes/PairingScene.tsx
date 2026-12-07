@@ -2,7 +2,6 @@ import { type ReactNode, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CRATE } from '../../lib/crate'
 import {
-  PAIRING_ALIKE,
   PAIRING_PARTNERS,
   PAIRING_PICKS,
   PAIRING_SECONDS,
@@ -10,8 +9,6 @@ import {
   PAIRING_TONES,
   PAIRING_TRACK,
   pairingFrame,
-  pairingKeyFits,
-  pairingTempoNear,
 } from '../../lib/scenes'
 import { useSceneProgress } from '../../lib/useSceneProgress'
 import { Cover, EASE, Glyph, ICONS } from './AppChrome'
@@ -46,12 +43,11 @@ function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   )
 }
 
-function KeyPill({ tone, fits = false }: { tone: string; fits?: boolean }) {
+function KeyPill({ tone }: { tone: string }) {
   return (
     <span
-      className={`rounded px-[5px] text-[11px] leading-4 ring-1 ring-inset ${
-        fits ? 'text-blue ring-blue/60' : 'text-muted ring-line'
-      }`}
+      data-testid="pairing-key"
+      className="rounded px-[5px] text-[11px] leading-4 text-muted ring-1 ring-line ring-inset"
     >
       {tone}
     </span>
@@ -129,6 +125,7 @@ export default function PairingScene() {
           {[...PAIRING_PARTNERS, ...PAIRING_PICKS].map((key, i) => (
             <Fold key={key} open={frame.partners.includes(key)}>
               <div
+                data-testid="pairing-partner"
                 className={`flex items-center gap-3 bg-surface px-3 py-2 ${i > 0 ? 'border-t border-line' : ''}`}
               >
                 <span className="text-blue">
@@ -144,7 +141,11 @@ export default function PairingScene() {
         <Fold open={frame.suggested.length > 0}>
           <Heading>{t('home.matching.editor.suggested')}</Heading>
           {PAIRING_SUGGESTED.map((key) => (
-            <div key={key} className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-3">
+            <div
+              key={key}
+              data-testid="pairing-suggested"
+              className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-3"
+            >
               <Line track={key} />
               <span className="min-w-[22px] text-right text-xs text-muted tabular-nums">
                 {SUGGESTED_TIMES}×
@@ -153,30 +154,6 @@ export default function PairingScene() {
             </div>
           ))}
         </Fold>
-
-        <Heading>{t('home.matching.editor.alike')}</Heading>
-        {PAIRING_ALIKE.map((key) => {
-          const tone = PAIRING_TONES[key]
-          return (
-            <Fold key={key} open={frame.alike.includes(key)}>
-              <div className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-3">
-                <Line track={key} />
-                <span className="flex w-10 justify-end">
-                  <KeyPill tone={tone.key} fits={pairingKeyFits(tone.key, SEED_TONE.key)} />
-                </span>
-                <span
-                  className={`w-[26px] text-right text-xs tabular-nums ${
-                    pairingTempoNear(tone.bpm, SEED_TONE.bpm) ? 'text-muted' : 'text-faint'
-                  }`}
-                >
-                  {tone.bpm}
-                </span>
-                <MatchButton hover={frame.hover === key} pressed={frame.pressed === key} />
-              </div>
-            </Fold>
-          )
-        })}
-        <p className="px-3 pt-0.5 text-xs text-muted">{t('home.matching.editor.more')}</p>
 
         <div className="mt-3 flex h-8 items-center gap-2 rounded-md border border-line bg-field px-2.5 text-[12.5px] text-faint">
           <Glyph size={13}>{ICONS.search}</Glyph>

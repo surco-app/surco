@@ -1481,7 +1481,7 @@
     },
     "matching": {
       "title": "As faixas que combinam, todas juntas.",
-      "lede": "Marque as faixas que combinam no rekordbox ou direto no Surco. O Surco mostra seus pares em blocos, sugere os que você já toca em sequência e encontra na sua música as faixas que soam parecido. Com um clique, seus blocos viram uma playlist.",
+      "lede": "Marque as faixas que combinam no rekordbox ou direto no Surco. O Surco mostra seus pares em blocos, sugere os que você já toca em sequência e deixa você testá-las no Player. Com um clique, seus blocos viram uma playlist.",
       "button": "Criar playlist",
       "playlist": "Playlist Matching",
       "points": {
@@ -1493,15 +1493,13 @@
           "title": "As que você já toca juntas",
           "text": "O Surco lê suas playlists de mixagens e sugere os pares que você mais repete. Aceite com um clique, ou escolha várias faixas e junte todas entre si."
         },
-        "alike": {
-          "title": "Soam parecido",
-          "text": "Ative e o Surco escuta sua música no seu computador para encontrar as faixas que soam parecido. Um tom que combina aparece em azul."
+        "try": {
+          "title": "Teste-as no Player",
+          "text": "Passe o mouse sobre uma sugestão e aparece um botão de tocar. Ele carrega o par no Player ao lado da faixa do editor, para ouvir a mixagem antes de aceitá-la."
         }
       },
       "editor": {
         "suggested": "Você toca juntas com frequência",
-        "alike": "Soam parecido",
-        "more": "Mostrar mais",
         "search": "Buscar no rekordbox"
       }
     },

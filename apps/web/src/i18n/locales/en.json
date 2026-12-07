@@ -1481,7 +1481,7 @@
     },
     "matching": {
       "title": "The tracks that mix well, all in one place.",
-      "lede": "Mark the tracks that mix well in rekordbox or right in Surco. Surco shows your pairs in blocks, suggests the ones you already play back to back and finds the tracks in your music that sound alike. One click turns your blocks into a playlist.",
+      "lede": "Mark the tracks that mix well in rekordbox or right in Surco. Surco shows your pairs in blocks, suggests the ones you already play back to back and lets you try them in the Player. One click turns your blocks into a playlist.",
       "button": "Create playlist",
       "playlist": "Matching playlist",
       "points": {
@@ -1493,15 +1493,13 @@
           "title": "The ones you already play together",
           "text": "Surco reads your mix playlists and suggests the pairs you repeat most. Accept one with a click, or select several tracks and pair them all."
         },
-        "alike": {
-          "title": "Sound alike",
-          "text": "Turn it on and Surco listens to your music on your computer to find the tracks that sound alike. A key that fits shows in blue."
+        "try": {
+          "title": "Try them in the Player",
+          "text": "Hover a suggestion and a play button appears. It loads the pair in the Player next to the track in the editor, so you hear the mix before you accept it."
         }
       },
       "editor": {
         "suggested": "You often play these together",
-        "alike": "Sound alike",
-        "more": "Show more",
         "search": "Search rekordbox"
       }
     },

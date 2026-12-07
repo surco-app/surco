@@ -1481,7 +1481,7 @@
     },
     "matching": {
       "title": "I brani che stanno bene insieme, tutti in un posto.",
-      "lede": "Segna i brani che stanno bene insieme in rekordbox o direttamente in Surco. Surco ti mostra le tue coppie in blocchi, ti propone quelle che metti già una dopo l’altra e trova nella tua musica i brani che suonano simili. Con un clic, i tuoi blocchi diventano una playlist.",
+      "lede": "Segna i brani che stanno bene insieme in rekordbox o direttamente in Surco. Surco ti mostra le tue coppie in blocchi, ti propone quelle che metti già una dopo l’altra e ti lascia provarle nel Player. Con un clic, i tuoi blocchi diventano una playlist.",
       "button": "Crea playlist",
       "playlist": "Playlist Matching",
       "points": {
@@ -1493,15 +1493,13 @@
           "title": "Quelli che metti già insieme",
           "text": "Surco legge le tue playlist di mix e ti propone le coppie che ripeti di più. Le accetti con un clic, oppure scegli più brani e li abbini tra loro."
         },
-        "alike": {
-          "title": "Suonano simili",
-          "text": "Attivalo e Surco ascolta la tua musica sul tuo computer per trovare i brani che suonano simili. Una tonalità compatibile compare in blu."
+        "try": {
+          "title": "Provale nel Player",
+          "text": "Passa sopra un suggerimento e compare un pulsante di riproduzione. Carica la coppia nel Player accanto al brano dell’editor, per sentire il mix prima di accettarla."
         }
       },
       "editor": {
         "suggested": "Li metti spesso insieme",
-        "alike": "Suonano simili",
-        "more": "Mostra altri",
         "search": "Cerca in rekordbox"
       }
     },

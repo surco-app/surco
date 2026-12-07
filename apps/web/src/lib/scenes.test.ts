@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { bpmShift } from '../../../desktop/src/renderer/src/lib/mixTest'
+import { keyIn } from '../../../desktop/src/shared/camelot'
 import { MY_FLOW } from '../../../desktop/src/shared/cueFlows'
 import { cueGridDrift, DEFAULT_CUE_GRID_TOLERANCE } from '../../../desktop/src/shared/cueGrid'
 import { flowOutcome, HOT_KINDS } from '../../../desktop/src/shared/cueRules'
-import { fitScore, TEMPO_LIMIT } from '../../../desktop/src/shared/fit'
+import { fitScore } from '../../../desktop/src/shared/fit'
 import { keysFit } from '../../../desktop/src/shared/mixable'
 import {
   BATCH_QUEUE,
@@ -21,7 +22,6 @@ import {
   gridFrame,
   MATCHING_CHAINS,
   matchingFrame,
-  PAIRING_ALIKE,
   PAIRING_PARTNERS,
   PAIRING_PICKS,
   PAIRING_SUGGESTED,
@@ -34,7 +34,6 @@ import {
   PLAYER_SECONDS,
   pairingFrame,
   pairingKeyFits,
-  pairingTempoNear,
   playerFrame,
   playerShift,
   playerTone,
@@ -719,28 +718,21 @@ describe('pairingFrame', () => {
     expect(pairingFrame(0)).toMatchObject({
       partners: [...PAIRING_PARTNERS],
       suggested: [...PAIRING_SUGGESTED],
-      alike: [...PAIRING_ALIKE],
       pressed: null,
     })
   })
 
-  // A sound-alike and a suggestion each end up as partners: those are the two ways in
-  // that are new to the section, and the scene exists to show both landing.
-  it('ends with the sound-alike and the suggestion among the partners', () => {
+  // The section now has two ways in, the partners and the suggestions: the scene shows a
+  // suggestion becoming a partner, and nothing else lists candidates.
+  it('ends with the suggestion among the partners and none left to suggest', () => {
     const end = pairingFrame(1)
     expect(end.partners).toEqual([...PAIRING_PARTNERS, ...picks])
-    expect(end.alike).not.toContain(picks[0])
     expect(end.suggested).toEqual([])
-  })
-
-  it('leaves a sound-alike whose key fits in the last frame', () => {
-    const seed = PAIRING_TONES[PAIRING_TRACK].key
-    expect(pairingFrame(1).alike.some((k) => pairingKeyFits(PAIRING_TONES[k].key, seed))).toBe(true)
   })
 
   it('never shows a track in two lists at once', () => {
     for (const f of frames) {
-      const all = [...f.partners, ...f.suggested, ...f.alike]
+      const all = [...f.partners, ...f.suggested]
       expect(new Set(all).size).toBe(all.length)
     }
   })
@@ -764,9 +756,10 @@ describe('pairingFrame', () => {
   })
 })
 
-// The scene paints keys and tempos the way the app does next to the chosen track, with
-// rekordbox's own analysis of these files, so each rule is checked against the app's.
-describe('pairing keys and tempos', () => {
+// The partners' keys are drawn as the app draws a partner's: the key as stored, in Camelot,
+// in a neutral pill. The scene keeps the Camelot rule for the player's list, so it is held to
+// the app's here.
+describe('pairing keys', () => {
   const seed = PAIRING_TONES[PAIRING_TRACK]
 
   it('fits a key that is the same, one step round the wheel or its relative', () => {
@@ -781,29 +774,15 @@ describe('pairing keys and tempos', () => {
     expect(pairingKeyFits('11B', '10A')).toBe(false)
   })
 
-  it('calls a tempo near within 6 % of the chosen track', () => {
-    expect(pairingTempoNear(140, 134)).toBe(true)
-    expect(pairingTempoNear(147, 134)).toBe(false)
-  })
-
-  // The home copies the app's rules, so a change there must show up here as a failure.
-  // The app dropped its tempoNear helper when Matching stopped marking tempos, so the
-  // tempo side is held to the limit its fit score still uses.
-  it('agrees with the app on every key and tempo the scene paints', () => {
+  it('agrees with the app on every key the scene compares', () => {
     const keys = Array.from({ length: 12 }, (_, i) => [`${i + 1}A`, `${i + 1}B`]).flat()
     for (const key of keys) expect(pairingKeyFits(key, seed.key)).toBe(keysFit(key, seed.key))
-    for (let bpm = 120; bpm <= 150; bpm++)
-      expect(pairingTempoNear(bpm, seed.bpm)).toBe(
-        (Math.abs(bpm - seed.bpm) / seed.bpm) * 100 <= TEMPO_LIMIT,
-      )
   })
 
-  // One sound-alike of each kind, so the blue key and the dimmed tempo both show.
-  it('shows a sound-alike whose key fits and one whose tempo is far', () => {
-    const tones = PAIRING_ALIKE.map((k) => PAIRING_TONES[k])
-    expect(tones.some((t) => pairingKeyFits(t.key, seed.key))).toBe(true)
-    expect(tones.some((t) => !pairingKeyFits(t.key, seed.key))).toBe(true)
-    expect(tones.some((t) => !pairingTempoNear(t.bpm, seed.bpm))).toBe(true)
+  it('writes each partner key as the app would in Camelot', () => {
+    for (const key of PAIRING_PARTNERS) {
+      expect(keyIn(PAIRING_TONES[key].key, 'camelot')).toBe(PAIRING_TONES[key].key)
+    }
   })
 })
 
