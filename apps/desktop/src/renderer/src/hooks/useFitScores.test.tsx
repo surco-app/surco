@@ -317,4 +317,43 @@ describe('useFitScores', () => {
     expect(values.mock.calls.length).toBe(before)
     expect(before).toBeGreaterThan(0)
   })
+
+  // The row of the track on the deck says what the track is, so its type column does not read
+  // «not heard» when the engine does know it; with no fingerprint it stays a dash.
+  it("carries the reference's own type on its own row", async () => {
+    const own: SettledScope = {
+      tracks: [row('self')],
+      rowPathOf: new Map([['self', REFERENCE.path]]),
+    }
+    const { wrapper } = setUp({ seedVocal: true, rows: [] })
+    const { result } = renderHook(() => useFitScores(REFERENCE, own, undefined), { wrapper })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('self')?.vocal).toBe(true))
+  })
+
+  it('carries a base reference as a base on its own row and leaves a reference with no fingerprint without a type', async () => {
+    const own: SettledScope = {
+      tracks: [row('self')],
+      rowPathOf: new Map([['self', REFERENCE.path]]),
+    }
+    const base = setUp({ seedVocal: false, rows: [] })
+    const first = renderHook(() => useFitScores(REFERENCE, own, undefined), {
+      wrapper: base.wrapper,
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(first.result.current?.get('self')?.vocal).toBe(false))
+    const none = setUp({ seedVocal: null, rows: [] })
+    const second = renderHook(() => useFitScores(REFERENCE, own, undefined), {
+      wrapper: none.wrapper,
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(none.fitCall).toHaveBeenCalled())
+    expect(second.result.current?.get('self')).not.toHaveProperty('vocal')
+  })
 })

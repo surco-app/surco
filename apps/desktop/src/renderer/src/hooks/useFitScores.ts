@@ -93,7 +93,13 @@ export function useFitScores(
       const path = scope.rowPathOf.get(track.id)
       const nfc = path?.normalize('NFC')
       if (nfc === self) {
-        fits.set(track.id, reuse(before.get(track.id), { score: null, shift: null, keyFit: null }))
+        const own: RowFit = {
+          score: null,
+          ...(sounds?.seedVocal == null ? {} : { vocal: sounds.seedVocal }),
+          shift: null,
+          keyFit: null,
+        }
+        fits.set(track.id, reuse(before.get(track.id), own))
         continue
       }
       const shift = bpmShift(bpmOf(track) ?? undefined, reference.bpm)
