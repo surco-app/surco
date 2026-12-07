@@ -6007,12 +6007,15 @@ describe('App source playlists', () => {
             .fn<ProgramReads['tree']>()
             .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 3 }]),
           recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(3),
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(3),
           playlist: vi
             .fn<ProgramReads['playlist']>()
             .mockImplementation(async (id) =>
-              id === RECENTLY_ADDED_ID
-                ? [linked('/m/a.wav', 'r1'), linked('/m/b.wav', 'r2'), linked('/m/c.wav', 'r3')]
-                : [linked('/m/a.wav', 'l1'), linked('/m/b.wav', 'l2')],
+              id === ALL_TRACKS_ID
+                ? [linked('/m/a.wav', 'x1'), linked('/m/b.wav', 'x2'), linked('/m/c.wav', 'x3')]
+                : id === RECENTLY_ADDED_ID
+                  ? [linked('/m/a.wav', 'r1'), linked('/m/b.wav', 'r2')]
+                  : [linked('/m/a.wav', 'l1'), linked('/m/b.wav', 'l2')],
             ),
         },
       })
@@ -6046,7 +6049,17 @@ describe('App source playlists', () => {
       await waitingRows()
     })
 
-    it('leaves the playlist that was open for the node that holds the waiting tracks', async () => {
+    it('shows a waiting track that is not among the recently added ones', async () => {
+      await openWaiting()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId(`source-node-${RECENTLY_ADDED_ID}`))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      fireEvent.click(screen.getByTestId('rekordbox-awaiting-show'))
+      await waitingRows()
+    })
+
+    it('leaves the playlist that was open for All tracks, which holds every waiting track', async () => {
       await openWaiting()
       fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
       fireEvent.click(await screen.findByTestId('source-node-f'))

@@ -5562,24 +5562,31 @@ export default function App(): React.JSX.Element {
     setMaximized,
     setSelection,
   ])
-  // Tracks Surco just added are recently added by definition, so the filter is set on that
-  // node whatever was open before; the steps wait for the tree like the cue reveal does.
+  // The pill counts every unanalysed track Surco added, however long ago, and only All tracks
+  // has no age window. Its tree row appears once the track count is read, so the node is made
+  // here when it is not there yet: the playlist is read by id either way.
   useEffect(() => {
     if (!showingAwaiting) return
     if (browser.source !== 'rekordbox') {
       selectSource('rekordbox')
       return
     }
-    if (browser.playlist?.id !== RECENTLY_ADDED_ID) {
-      const recent = browser.tree?.find((n) => n.id === RECENTLY_ADDED_ID)
-      if (recent) selectPlaylist(recent, [])
-      else if (browser.tree) setShowingAwaiting(false)
+    if (browser.playlist?.id !== ALL_TRACKS_ID) {
+      selectPlaylist(
+        browser.tree?.find((n) => n.id === ALL_TRACKS_ID) ?? {
+          id: ALL_TRACKS_ID,
+          name: tr('sources.allTracks'),
+          kind: 'playlist',
+          count: 0,
+        },
+        [],
+      )
       return
     }
     setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
     setSearch('')
     setShowingAwaiting(false)
-  }, [showingAwaiting, browser, selectSource, selectPlaylist, setFilterSelection, setSearch])
+  }, [showingAwaiting, browser, selectSource, selectPlaylist, setFilterSelection, setSearch, tr])
   const onRevealIn = useStableCallback((source: PlaylistSource) => {
     if (selected) setRevealingTrack({ source, trackId: selected.id })
   })
