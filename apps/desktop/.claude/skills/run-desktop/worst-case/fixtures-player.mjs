@@ -1,17 +1,23 @@
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative, resolve } from 'node:path'
 const ffmpeg = createRequire(resolve(import.meta.dirname, '../../../../../../package.json'))('ffmpeg-static')
-const root = process.argv[2] ?? join(process.env.WORST_DIR ?? '/tmp/surco-worst-case', 'fx')
-const base = join(root, 'player')
+const root = join(process.env.WORST_DIR ?? '/tmp/surco-worst-case', 'fx')
+const base = resolve(root, 'player')
+// This script deletes `base` and everything under it, so it only runs inside a temporary folder.
+const temporary = [tmpdir(), realpathSync(tmpdir()), '/tmp', '/private/tmp'].map((t) => resolve(t))
+if (!temporary.some((t) => !relative(t, base).startsWith('..') && relative(t, base) !== '')) {
+  throw new Error(`refusing to delete ${base}: it is not under a temporary folder`)
+}
 const music = join(base, 'music')
 rmSync(base, { recursive: true, force: true })
 mkdirSync(music, { recursive: true })
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const MINOR_FROM = 12
-const keyIdx = { '8A': MINOR_FROM + 9, '11B': 4, '4A': MINOR_FROM + 5, '6A': MINOR_FROM + 7, '9B': 11 }
+const keyIdx = { '8A': MINOR_FROM + 9, '11B': 4, '4A': MINOR_FROM + 5, '6A': MINOR_FROM + 7, '9B': 11, '1A': MINOR_FROM + 8 }
 
 const cue = (n, name, ms, type = 0) =>
   `<CUE_V2 NAME="${esc(name)}" DISPL_ORDER="0" TYPE="${type}" START="${ms}" LEN="0.000000" REPEATS="-1" HOTCUE="${n}"></CUE_V2>`
@@ -35,7 +41,7 @@ const T = {
     title: 'Strings of Life (Derrick May & Carl Craig Re-Edit - Extended Unreleased Club Dub Mix) [2024 Remaster]',
     artist: 'Rhythim Is Rhythim feat. Kenny Larkin, Juan Atkins, Kevin Saunderson, Blake Baxter & Eddie Fowlkes',
     genre: 'Detroit Techno', key: '8A', bpm: 126.42, cover: 'square',
-    cues: longCueNames.map((n, i) => cue(i + 1, n, 8000 + i * 40000)), grid: 126.42,
+    cues: longCueNames.slice(0, 7).map((n, i) => cue(i + 1, n, 8000 + i * 40000)), grid: 126.42,
   },
   one: { file: '02-u.mp3', secs: 214, title: 'U', artist: 'Jo', genre: 'House', key: '11B', bpm: 124, cover: 'square', cues: [cue(1, 'In', 4000)], grid: 124 },
   cjk: {
