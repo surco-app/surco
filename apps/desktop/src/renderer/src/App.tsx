@@ -6582,7 +6582,7 @@ export default function App(): React.JSX.Element {
                                   data-testid="reset-view"
                                   onClick={() => {
                                     setSearch('')
-                                    setFilterSelection(EMPTY_FILTER)
+                                    if (!inPlayer) setFilterSelection(EMPTY_FILTER)
                                   }}
                                   className="press rounded-md border border-[var(--color-line)] bg-[var(--color-field)] px-2.5 py-1 text-xs text-fg-dim outline-none hover:text-fg focus:border-[var(--color-accent)]"
                                 >

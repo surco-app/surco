@@ -14369,6 +14369,24 @@ describe('App player mode', () => {
       expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
     })
 
+    // In the player an empty list comes only from the search, so the reset clears it alone: the
+    // filter set in Lista is the DJ's and is still there when they go back.
+    it('resets only the search in the player and leaves the Lista filter', async () => {
+      await loadedOnA()
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+      fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+      toPlayer()
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zzzz' } })
+      fireEvent.click(await screen.findByTestId('reset-view'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+    })
+
     // The reference track is on its deck, not a candidate: its own row has no score, a dash and
     // not 0 %, and the other rows keep theirs.
     it("shows a dash in the reference track's own row", async () => {
