@@ -135,6 +135,7 @@ import { useDuplicateRanks } from './hooks/useDuplicateRanks'
 import { LiveLabel, useEditorPicks } from './hooks/useEditorPicks'
 import { editorSectionOpen, useMaximizedSection } from './hooks/useEditorSections'
 import { useExitPresence } from './hooks/useExitPresence'
+import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { useGridChecks } from './hooks/useGridChecks'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLaunchModals } from './hooks/useLaunchModals'
@@ -178,7 +179,6 @@ import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
 import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
-import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
@@ -238,6 +238,8 @@ import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
 import { parseFileName } from './lib/filename'
 import { fillMeasuredPatches } from './lib/fillMeasured'
+import { fitMovedBesides } from './lib/fitMovedBesides'
+import { type FitMode, referenceDeck } from './lib/fitReference'
 import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
 import { pushImportNotice } from './lib/importNotices'
@@ -263,8 +265,6 @@ import {
   sharedPartners,
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
-import { fitMovedBesides } from './lib/fitMovedBesides'
-import { type FitMode, referenceDeck } from './lib/fitReference'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
 import { type Order, orderOnDecks } from './lib/orderOnDecks'
 import { outputNamePatches, renderOutputName, titleFormatSummary } from './lib/outputName'
@@ -2870,7 +2870,12 @@ export default function App(): React.JSX.Element {
     // must not get back when the view ends, but the DJ's own from before the decks.
     const saved = sortBeforeSimilar.current
     if (similarTo !== null && saved) {
-      const back = orderOnDecks(wasLoadedDecks.current, loadedDecks, saved, orderBeforeDecks.current)
+      const back = orderOnDecks(
+        wasLoadedDecks.current,
+        loadedDecks,
+        saved,
+        orderBeforeDecks.current,
+      )
       if (back.apply) sortBeforeSimilar.current = back.apply
     }
     wasLoadedDecks.current = loadedDecks
@@ -4752,6 +4757,7 @@ export default function App(): React.JSX.Element {
   // picked track goes on an empty A; picking rows while in it loads nothing. The row picked on
   // arrival waits for the program's collection when it has not been read yet, or A stayed empty.
   const arrivedOn = useRef<string | null>(null)
+  const revealAfterRestore = useRef(false)
   // The rows change height with the mode and the player leaves the list about five of them,
   // so the picked row is brought back into view both ways. Leaving on the fit order, the DJ's
   // earlier order only comes back once the decks have emptied, two commits on: the row is brought
@@ -4759,9 +4765,19 @@ export default function App(): React.JSX.Element {
   // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player arms the load; the row is read as it is then.
   useEffect(() => {
     arrivedOn.current = inPlayer ? selectedId : null
-    if (!inPlayer && pickedSort === 'fit') pendingRestoredReveal.current = selectedId
+    if (!inPlayer && pickedSort === 'fit') {
+      pendingRestoredReveal.current = selectedId
+      revealAfterRestore.current = true
+    }
     revealSelectedNow()
   }, [inPlayer])
+  // The reveal armed above is spent with the order's return, whether that moved rows or not: left
+  // armed, a later change of rows with the same row picked would scroll the list under the DJ.
+  useEffect(() => {
+    if (!revealAfterRestore.current || pickedSort === 'fit') return
+    revealAfterRestore.current = false
+    pendingRestoredReveal.current = null
+  }, [pickedSort])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
   useEffect(() => {
     if (!inPlayer || arrivedOn.current === null) return
@@ -6368,7 +6384,8 @@ export default function App(): React.JSX.Element {
                         if (
                           heldOrder.current.view !== viewKey ||
                           heldOrder.current.selected !== selectedId ||
-                          (sortBy === 'fit' && fitMovedBesides(heldOrder.current.fit, fitScores, selectedId))
+                          (sortBy === 'fit' &&
+                            fitMovedBesides(heldOrder.current.fit, fitScores, selectedId))
                         )
                           setHeldRelease((n) => n + 1)
                       }}

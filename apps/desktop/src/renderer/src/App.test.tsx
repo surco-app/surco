@@ -23416,6 +23416,45 @@ describe('App Similar to list', () => {
       for (const label of seen) expect(label).toBe('Order')
     })
 
+    // The reveal armed for the order coming back is spent with that order: when it comes back to
+    // the very same list, a later change of rows with the same row picked must not scroll it.
+    it('does not scroll the list later when the order restored on leaving fit changed nothing', async () => {
+      matchApi({ saturday: everything })
+      await toPlayerWithAlpha(allFive)
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      const scrollTo = vi.fn()
+      const rect = (top: number) => ({ top, bottom: top + 40, height: 40, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) })
+      const measured = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function measure(this: HTMLElement) {
+          if (this.dataset.testid !== 'track-row') return rect(0)
+          const rows = [...document.querySelectorAll('[data-testid="track-row"]')]
+          return rect(rows.indexOf(this) * 40)
+        })
+      const height = vi
+        .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+        .mockImplementation(function viewport(this: HTMLElement) {
+          return this.dataset.testid === 'track-list-scroll' ? 100 : 0
+        })
+      Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+      onTestFinished(() => {
+        measured.mockRestore()
+        height.mockRestore()
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+      })
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      await waitFor(() => expect(titles()).toEqual(allFive))
+      await act(async () => {})
+      await waitFor(() => expect(screen.getByTestId('track-sort')).toHaveTextContent('Order'))
+      scrollTo.mockClear()
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      fireEvent.click(screen.getByTestId('track-sort-direction'))
+      await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
+      await act(async () => {})
+      expect(scrollTo).not.toHaveBeenCalled()
+    })
+
     // The decks fill under the DJ's name order, then a Similar to view opens and the DJ leaves the
     // player: the decks empty under the view, and closing it must give back the name order, not
     // the fit order the view had saved.
