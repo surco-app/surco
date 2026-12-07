@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { withBars } from '../../../shared/barPhase'
 import { HOT_KINDS } from '../../../shared/cueRules'
@@ -16,6 +17,7 @@ import {
   quantizeTo,
   tempoRate,
 } from '../lib/mixTest'
+import { surcoGridQuery } from './useTrackCues'
 
 export type Which = 'a' | 'b'
 // The two decks may hold the same file, a DJ doubling a track: starting one must not stop the other.
@@ -92,7 +94,15 @@ interface DeckInfo {
   provisional: boolean
   // Surco is measuring that grid: until it lands the deck plays with none.
   measuring: boolean
+  // The grid landed while the pair played. Its tempo is shown, but the rates and sync's hold
+  // work from the tempo the deck had and no grid, as before it landed, until the DJ takes the
+  // rates again (PLAY, SYNC, the tempo, a load): nothing changes under a deck the room hears.
+  held?: { bpm: number | undefined }
 }
+
+// The tempo a deck's rates are worked from.
+const tempoOf = (info: DeckInfo | null | undefined): number | undefined =>
+  info?.held ? info.held.bpm : info?.bpm
 
 export interface MixDeckControls {
   track: DeckTrack | null
@@ -327,6 +337,10 @@ const beatsOf = (deck: Deck | null): readonly number[] => {
   return beats
 }
 
+// The beats sync holds a deck by: none while its grid is held back from the rates.
+const syncBeatsOf = (deck: Deck | null): readonly number[] =>
+  deck?.info?.held ? [] : beatsOf(deck)
+
 const rolling = (deck: Deck | null): boolean => !!deck?.el && !deck.el.paused
 
 const heard = (deck: Deck | null): boolean => !!deck?.starting || rolling(deck)
@@ -414,6 +428,7 @@ export function useMixDecks(
   // file and opens it again on the same element has to find its old one.
   const sources = useRef(new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>())
   const decks = useRef<Record<Which, Deck | null>>({ a: null, b: null })
+  const queryClient = useQueryClient()
   const onStartRef = useRef(onStart)
   onStartRef.current = onStart
   const onMissingRef = useRef(onMissing)
@@ -451,11 +466,21 @@ export function useMixDecks(
 
   const bpms = useCallback(
     (): Record<Which, number | undefined> => ({
-      a: decks.current.a?.info?.bpm,
-      b: decks.current.b?.info?.bpm,
+      a: tempoOf(decks.current.a?.info),
+      b: tempoOf(decks.current.b?.info),
     }),
     [],
   )
+
+  const takeTempos = useCallback(() => {
+    for (const which of ['a', 'b'] as const) {
+      const deck = decks.current[which]
+      if (!deck?.info?.held) continue
+      const taken = { ...deck.info, held: undefined }
+      deck.info = taken
+      setInfo((i) => ({ ...i, [which]: taken }))
+    }
+  }, [])
 
   const applyRates = useCallback(() => {
     const { pair } = settings.current
@@ -587,11 +612,11 @@ export function useMixDecks(
       anchor.current = null
       return
     }
-    const [beatsA, beatsB] = [beatsOf(a), beatsOf(b)]
+    const [beatsA, beatsB] = [syncBeatsOf(a), syncBeatsOf(b)]
     // With a tempo missing the decks play unmatched, and beats held one to one would fight
     // the rates every frame.
     anchor.current =
-      beatsA.length >= 2 && beatsB.length >= 2 && a.info?.bpm && b.info?.bpm
+      beatsA.length >= 2 && beatsB.length >= 2 && tempoOf(a.info) && tempoOf(b.info)
         ? { a: beatAt(beatsA, positionOf(a)), b: beatAt(beatsB, positionOf(b)), beats: true }
         : { a: a.el.currentTime, b: b.el.currentTime, beats: false }
   }, [])
@@ -660,7 +685,7 @@ export function useMixDecks(
         let base = ratio * rateM
         let expected: number
         if (anchor.current.beats) {
-          const [beatsM, beatsF] = [beatsOf(m), beatsOf(f)]
+          const [beatsM, beatsF] = [syncBeatsOf(m), syncBeatsOf(f)]
           const beatM = beatAt(beatsM, positionOf(m))
           // The tempo each track has here, from its grid: the follower runs at the one that
           // keeps its beats under the master's, so the bend only walks back what slips. Run
@@ -851,25 +876,34 @@ export function useMixDecks(
           setInfo((i) => ({ ...i, [which]: deckInfo }))
           if (!measuring) return
           // The deck plays meanwhile, and keeps this grid until it is loaded again: a grid that
-          // moved under it later (rekordbox analysing the track) would throw its loop and sync off.
-          void window.api.cues
-            .surcoGrid(track.contentId)
+          // moved under it later (rekordbox analysing the track, the editor reading it again)
+          // would throw its loop and sync off. The measure is the cue editor's own query, so a
+          // track open in both is measured once.
+          void queryClient
+            .fetchQuery(surcoGridQuery(track.contentId))
             .catch(() => null)
             .then((surco) => {
               if (!live(deck)) return
               try {
                 if (!surco?.grid.length) return
+                const sounding = heard(decks.current.a) || heard(decks.current.b)
                 const measured: DeckInfo = {
                   ...deckInfo,
-                  grid: withBars(surco.grid, surco.words),
+                  // With no bass to place the bar on, bars count from the first beat: a beat 0
+                  // leaves the deck's beat meter blank and a bar jump nothing to stand on.
+                  grid: surco.words?.length
+                    ? withBars(surco.grid, surco.words)
+                    : surco.grid.map((b, i) => ({ ...b, beat: (i % 4) + 1 })),
                   bpm: surco.bpm,
                   provisional: true,
                   measuring: false,
+                  held: sounding ? { bpm: deckInfo.bpm } : undefined,
                 }
                 deck.info = measured
                 setInfo((i) => ({ ...i, [which]: measured }))
-                // A new tempo for the rates, and sync's offset taken in beats from where the decks
-                // are: nothing moves, a sync already on holds the deck from here.
+                if (sounding) return
+                // A stopped pair takes the new tempo at once, and sync's offset in beats from
+                // where the decks are: nothing moves.
                 applyRates()
                 setAnchor()
                 kick()
@@ -884,7 +918,11 @@ export function useMixDecks(
               }
             })
             // An answer that cannot be read is no grid: the deck plays on without one.
-            .catch(() => {})
+            .catch((e: unknown) =>
+              window.api.logError(
+                `mix deck: Surco's grid for ${track.contentId} unreadable (${e instanceof Error ? e.message : String(e)})`,
+              ),
+            )
         })
         .catch(() => {
           // The deck kept the old track on show while these reads ran: never beside the new one.
@@ -892,7 +930,7 @@ export function useMixDecks(
         })
       return deck
     },
-    [applyRates, stop, letGo, setAnchor, kick],
+    [applyRates, stop, letGo, setAnchor, kick, queryClient],
   )
 
   const whenMeasured = useCallback((deck: Deck, fn: () => void) => {
@@ -1053,10 +1091,11 @@ export function useMixDecks(
   const play = useCallback(
     (which: Which) => {
       trial.current++
+      takeTempos()
       const deck = deckOf(which)
       if (deck) start(deck, true)
     },
-    [deckOf, start],
+    [deckOf, start, takeTempos],
   )
 
   const pause = useCallback(
@@ -1263,6 +1302,7 @@ export function useMixDecks(
   const tryMix = useCallback(
     (seed: DeckTrack, partner: DeckTrack) => {
       const mine = ++trial.current
+      takeTempos()
       const a = put('a', seed)
       const aRolling = !!a && a.loaded && rolling(a)
       // After a hand-over B is the master: a new candidate there would drag the seed the room
@@ -1286,6 +1326,15 @@ export function useMixDecks(
       // still measuring, for a while.
       whenReady(a, () =>
         whenReady(b, () => {
+          if (!a.info || !b.info || !a.el || !b.el) return
+          // The drops come from the cues, not the grid: with one missing there is nothing to
+          // line up and nothing to wait for.
+          if (a.info.drops.length === 0 || b.info.drops.length === 0) {
+            halt(a)
+            place(b, 0)
+            start(b)
+            return
+          }
           let done = false
           const go = (): void => {
             if (done) return
@@ -1293,12 +1342,6 @@ export function useMixDecks(
             clearTimeout(timer)
             if (trial.current !== mine || decks.current.a !== a || decks.current.b !== b) return
             if (!a.info || !b.info || !a.el || !b.el) return
-            if (a.info.drops.length === 0 || b.info.drops.length === 0) {
-              halt(a)
-              place(b, 0)
-              start(b)
-              return
-            }
             // A keeps playing under a candidate swapped in mid-run: B comes in where it would
             // be had it started with A, against the drop A is heading to.
             if (aRolling && !a.el.paused) {
@@ -1327,7 +1370,7 @@ export function useMixDecks(
         }),
       )
     },
-    [put, whenReady, whenMeasured, halt, place, start, lineUp, ratioBA, leaveLoop],
+    [put, whenReady, whenMeasured, halt, place, start, lineUp, ratioBA, leaveLoop, takeTempos],
   )
 
   // The deck that follows goes where its drop lands on the master's next one at the rates
@@ -1377,13 +1420,14 @@ export function useMixDecks(
   // measures from here.
   const retune = useCallback(
     (keep = false) => {
+      takeTempos()
       bend.current = 0
       applyRates()
       if (!keep || !anchor.current?.beats) setAnchor()
       kick()
       publish()
     },
-    [applyRates, setAnchor, kick, publish],
+    [takeTempos, applyRates, setAnchor, kick, publish],
   )
 
   // A deck leaving sync, or becoming master, keeps the tempo it was synced to, as rekordbox
@@ -1468,6 +1512,7 @@ export function useMixDecks(
   // jump to the new track's tempo under the room's ears.
   const loadOn = useCallback(
     (which: Which, track: DeckTrack) => {
+      takeTempos()
       const other = otherOf(which)
       if (
         settings.current.pair.master === which &&
@@ -1477,7 +1522,7 @@ export function useMixDecks(
         setMaster(other)
       put(which, track)
     },
-    [put, setMaster],
+    [put, setMaster, takeTempos],
   )
 
   const loadA = useCallback((track: DeckTrack) => loadOn('a', track), [loadOn])
@@ -1553,7 +1598,7 @@ export function useMixDecks(
   const controls = (which: Which): MixDeckControls => {
     const deckInfo = info[which]
     const own = pair.deck[which]
-    const rate = rateOf(which, pair, { a: info.a?.bpm, b: info.b?.bpm })
+    const rate = rateOf(which, pair, { a: tempoOf(info.a), b: tempoOf(info.b) })
     return {
       ...NO_DECK,
       ...deckInfo,

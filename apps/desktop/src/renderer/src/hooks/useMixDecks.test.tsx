@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { SurcoGrid, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
+import { surcoGridQuery } from './useTrackCues'
 
 class FakeAudio {
   paused = true
@@ -146,6 +149,12 @@ class FakeContext {
   }
 }
 
+// The app's query client, which the cue editor shares: a measure asked by both is made once.
+let client: QueryClient
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={client}>{children}</QueryClientProvider>
+)
+
 let created: FakeAudio[] = []
 let contexts: FakeContext[] = []
 let rafQueue: FrameRequestCallback[] = []
@@ -195,6 +204,7 @@ const READS: Record<string, Read> = {
   // Tracks rekordbox has not analysed yet: no grid of its own until Surco measures one.
   ua: { analysed: false, cues: [cue(60_000, 0)], grid: [], durationMs: 300_000 },
   ub: { analysed: false, cues: [cue(40_000, 0)], grid: [], durationMs: 300_000 },
+  uc: { analysed: false, cues: [], grid: [], durationMs: 300_000 },
   'engine:7': { analysed: false, cues: [], grid: [], durationMs: 300_000 },
 }
 // The grid Surco measures, 150 BPM, with the bass coming in on beat 41: that is where a bar
@@ -226,6 +236,7 @@ beforeEach(() => {
   rafQueue = []
   leads = {}
   measures = {}
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   vi.stubGlobal('Audio', FakeAudio)
   vi.stubGlobal('AudioContext', FakeContext)
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => rafQueue.push(cb))
@@ -240,6 +251,7 @@ beforeEach(() => {
       auditionLead: vi.fn(async (id: string) => leads[id] ?? 0),
       surcoGrid: vi.fn((id: string) => measures[id] ?? Promise.resolve(null)),
     },
+    logError: vi.fn(),
   } as unknown as typeof window.api
 })
 
@@ -302,7 +314,7 @@ const frame = () =>
   })
 
 async function loaded(a = ga, b = gb, onStart = () => {}) {
-  const hook = renderHook(() => useMixDecks(onStart))
+  const hook = renderHook(() => useMixDecks(onStart), { wrapper })
   act(() => {
     hook.result.current.loadA(a)
     hook.result.current.loadB(b)
@@ -316,7 +328,7 @@ async function loaded(a = ga, b = gb, onStart = () => {}) {
 }
 
 async function startMix(other = cand, onStart = () => {}) {
-  const hook = renderHook(() => useMixDecks(onStart))
+  const hook = renderHook(() => useMixDecks(onStart), { wrapper })
   act(() => {
     hook.result.current.tryMix(seed, other)
   })
@@ -396,7 +408,7 @@ describe('useMixDecks: two decks', () => {
   // The DJ leaves while a track is still being read: the read landing afterwards must not put
   // it back on a deck of a player that is no longer there.
   it('puts nothing on a deck when the reads of a load in flight land after eject', async () => {
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     let land: (read: Read) => void = () => {}
     vi.mocked(window.api.cues.trackCues).mockImplementationOnce(
       () => new Promise((resolve) => (land = resolve as (read: Read) => void)) as never,
@@ -413,7 +425,7 @@ describe('useMixDecks: two decks', () => {
   // A track put on A shows its wave and cues before anything plays or any candidate is there
   // to load, so the DJ sees where the track breaks from the start.
   it('opens A alone when there is nothing on B', async () => {
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(hook.result.current.a.durationMs).toBe(300_000))
     expect(created).toHaveLength(1)
@@ -423,7 +435,7 @@ describe('useMixDecks: two decks', () => {
   // The deck keeps the track it leaves on show while the new one is read, so the list does not
   // see A empty and back; once the new one lands nothing of the old one is left.
   it('shows the new track and its tempo as soon as its reads land, with nothing of the old one', async () => {
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('ga'))
     let land: (read: Read) => void = () => {}
@@ -440,7 +452,7 @@ describe('useMixDecks: two decks', () => {
 
   // A read that fails must not leave the old track on show while the deck holds the new one.
   it('empties the deck when the reads of the track put on it fail', async () => {
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('ga'))
     vi.mocked(window.api.cues.trackCues).mockRejectedValueOnce(new Error('unreadable'))
@@ -452,7 +464,7 @@ describe('useMixDecks: two decks', () => {
   // The DJ loads on B the candidate Matching's ▶ has just started mixing; loading it again
   // before its cues are read must not tear down the mix on its way.
   it('keeps the candidate on its way when it is loaded again', async () => {
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => {
       hook.result.current.tryMix(seed, cand)
       hook.result.current.loadB(cand)
@@ -1424,7 +1436,7 @@ describe('useMixDecks: mix', () => {
         void editing
         return useMixDecks(onStart)
       },
-      { initialProps: { editing: seed } },
+      { initialProps: { editing: seed }, wrapper },
     )
     act(() => {
       hook.result.current.tryMix(seed, cand)
@@ -1966,7 +1978,7 @@ describe('useMixDecks: a file that cannot be opened', () => {
   // broken Play button.
   it('reports a deck whose file fails to open', async () => {
     const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing))
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     act(() => created[0].onerror?.())
@@ -1978,7 +1990,7 @@ describe('useMixDecks: a file that cannot be opened', () => {
   // that follows is not a missing file.
   it('does not report a deck that let go of its file on purpose', async () => {
     const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing))
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     act(() => created[0].onloadedmetadata?.())
@@ -2317,7 +2329,7 @@ describe("useMixDecks: Surco's grid", () => {
   // Surco's measure only adds the grid when it is ready.
   it('plays a track rekordbox has not analysed before Surco has measured its grid', async () => {
     measuring('ua')
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ua))
     await shown(hook, 'ua')
     expect(hook.result.current.a.measuring).toBe(true)
@@ -2331,7 +2343,7 @@ describe("useMixDecks: Surco's grid", () => {
   // grid is not rekordbox's.
   it("takes Surco's grid once measured and says it is provisional", async () => {
     const measure = measuring('ua')
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ua))
     await shown(hook, 'ua')
     await act(async () => measure.land(surcoMeasured()))
@@ -2347,7 +2359,7 @@ describe("useMixDecks: Surco's grid", () => {
   // changes, not from whatever beat the measure began on.
   it("numbers the bars of Surco's grid", async () => {
     measures.ua = Promise.resolve(surcoMeasured())
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ua))
     await waitFor(() => expect(hook.result.current.a.provisional).toBe(true))
     const { grid } = hook.result.current.a
@@ -2356,11 +2368,40 @@ describe("useMixDecks: Surco's grid", () => {
     expect(grid[45].beat).toBe(1)
   })
 
+  // With no bass to read the bar cannot be placed, but the deck still counts in bars: a beat 0
+  // would leave its beat meter blank and a jump of a bar nothing to stand on.
+  it('counts the bars from the first beat when Surco has no bass to read', async () => {
+    measures.ua = Promise.resolve({ ...surcoMeasured(), words: null })
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ua))
+    await waitFor(() => expect(hook.result.current.a.provisional).toBe(true))
+    const { grid } = hook.result.current.a
+    expect(grid.slice(0, 5).map((b) => b.beat)).toEqual([1, 2, 3, 4, 1])
+  })
+
+  // The cue editor measures the same track when it is open there: one measure of the file
+  // serves both, and the deck keeps the grid it took even when the editor reads it again.
+  it('shares the measure with the cue editor and keeps its grid when the editor reads again', async () => {
+    const measure = measuring('ua')
+    void client.fetchQuery(surcoGridQuery('ua'))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ua))
+    await shown(hook, 'ua')
+    await act(async () => measure.land(surcoMeasured()))
+    expect(hook.result.current.a.provisional).toBe(true)
+    expect(window.api.cues.surcoGrid).toHaveBeenCalledTimes(1)
+    measures.ua = Promise.resolve({ ...surcoMeasured(), bpm: 128 })
+    await act(async () => {
+      await client.refetchQueries({ queryKey: surcoGridQuery('ua').queryKey })
+    })
+    expect(hook.result.current.a.bpm).toBe(150)
+  })
+
   // Measuring takes seconds: by then the DJ may have left the player or put another track on
   // the deck, and the old track's grid must not land on it.
   it('drops a grid that arrives after the deck was ejected or loaded again', async () => {
     const first = measuring('ua')
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ua))
     await shown(hook, 'ua')
     act(() => hook.result.current.eject())
@@ -2368,9 +2409,9 @@ describe("useMixDecks: Surco's grid", () => {
     expect(hook.result.current.a.track).toBeNull()
     expect(hook.result.current.a.grid).toEqual([])
 
-    const second = measuring('ua')
-    act(() => hook.result.current.loadA(ua))
-    await shown(hook, 'ua')
+    const second = measuring('ub')
+    act(() => hook.result.current.loadA(ub))
+    await shown(hook, 'ub')
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('ga'))
     await act(async () => second.land(surcoMeasured()))
@@ -2383,7 +2424,7 @@ describe("useMixDecks: Surco's grid", () => {
   // off: the deck keeps the grid it loaded with until the DJ loads it again.
   it('keeps the grid it loaded with when rekordbox analyses the track meanwhile', async () => {
     measures.ua = Promise.resolve(surcoMeasured())
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ua))
     await waitFor(() => expect(hook.result.current.a.provisional).toBe(true))
     const unanalysed = READS.ua
@@ -2407,7 +2448,7 @@ describe("useMixDecks: Surco's grid", () => {
   // never waits for Surco, nor plays on a grid of Surco's.
   it('never asks Surco for a grid of a track its program has analysed', async () => {
     measures.ga = Promise.resolve(surcoMeasured())
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('ga'))
     await act(async () => {})
@@ -2437,7 +2478,7 @@ describe("useMixDecks: Surco's grid", () => {
   // Engine and Serato keep their own grid to themselves and Surco measures none for them:
   // asking would only leave the deck waiting for nothing.
   it('does not ask Surco for a grid when the program has none to give', async () => {
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(onEngine))
     await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('engine:7'))
     expect(window.api.cues.surcoGrid).not.toHaveBeenCalled()
@@ -2449,7 +2490,7 @@ describe("useMixDecks: Surco's grid", () => {
   // comes, the pair still starts, as it does for any track with no grid.
   it("waits for both grids before aligning a pair to try, and starts it the way a grid-less one starts when Surco's grid never comes", async () => {
     const measure = measuring('seed')
-    const hook = renderHook(() => useMixDecks(() => {}))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.tryMix(seed, cand))
     await waitFor(() => expect(created).toHaveLength(2))
     act(() => {
@@ -2463,9 +2504,10 @@ describe("useMixDecks: Surco's grid", () => {
     expect(audioOf('seed').currentTime).toBeCloseTo(120 - (16 * 4 * 60) / 150, 3)
     expect(audioOf('seed').paused).toBe(false)
     hook.unmount()
+    client.clear()
 
     const never = measuring('seed')
-    const again = renderHook(() => useMixDecks(() => {}))
+    const again = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => again.result.current.tryMix(seed, cand))
     await waitFor(() => expect(created).toHaveLength(4))
     act(() => {
@@ -2487,7 +2529,7 @@ describe("useMixDecks: Surco's grid", () => {
   describe('a try waiting for a grid', () => {
     async function waiting() {
       const measure = measuring('seed')
-      const hook = renderHook(() => useMixDecks(() => {}))
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
       act(() => hook.result.current.tryMix(seed, cand))
       await waitFor(() => expect(created).toHaveLength(2))
       act(() => {
@@ -2496,6 +2538,27 @@ describe("useMixDecks: Surco's grid", () => {
       await act(async () => {})
       return { hook, measure }
     }
+
+    // A pair with no drop to line up is not lined up at all: B plays from its start alone, as
+    // soon as it can, whatever its grid. Waiting for the grid left A sounding for seconds.
+    it('swaps in a candidate with no drops at once, without waiting for its grid', async () => {
+      const hook = await startMix()
+      const measure = measuring('uc')
+      act(() => hook.result.current.tryMix(seed, track('uc', 0)))
+      await waitFor(() => expect(audioOf('uc')).toBeDefined())
+      act(() => audioOf('uc').onloadedmetadata?.())
+      await act(async () => {})
+      expect(hook.result.current.b.measuring).toBe(true)
+      expect(audioOf('seed').paused).toBe(true)
+      expect(heardOnB(hook.result.current)).toBe('uc')
+      expect(audioOf('uc').currentTime).toBe(0)
+      audioOf('uc').currentTime = 3
+      await act(async () => measure.land(surcoMeasured()))
+      expect(hook.result.current.b.provisional).toBe(true)
+      expect(audioOf('seed').paused).toBe(true)
+      expect(heardOnB(hook.result.current)).toBe('uc')
+      expect(audioOf('uc').currentTime).toBe(3)
+    })
 
     it('is dropped when the DJ loads another track on B', async () => {
       const { hook, measure } = await waiting()
@@ -2538,7 +2601,7 @@ describe("useMixDecks: Surco's grid", () => {
     it('starts the pair after ten seconds and takes the grid when it lands later', async () => {
       const { hook, measure } = await (async () => {
         const measure = measuring('seed')
-        const hook = renderHook(() => useMixDecks(() => {}))
+        const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
         act(() => hook.result.current.tryMix(seed, cand))
         await waitFor(() => expect(created).toHaveLength(2))
         await act(async () => {})
@@ -2561,10 +2624,12 @@ describe("useMixDecks: Surco's grid", () => {
       expect(a.currentTime).toBeCloseTo(120 - (16 * 4 * 60) / 140, 3)
       expect(hook.result.current.a.measuring).toBe(true)
       a.currentTime = 70
+      const rate = audioOf('cand').playbackRate
       await act(async () => measure.land(surcoMeasured()))
       expect(hook.result.current.a.provisional).toBe(true)
       expect(a.currentTime).toBe(70)
       expect(a.play).toHaveBeenCalledTimes(1)
+      expect(audioOf('cand').playbackRate).toBe(rate)
     })
 
     // An answer the deck cannot read must not leave it measuring for good, nor the try waiting.
@@ -2573,11 +2638,12 @@ describe("useMixDecks: Surco's grid", () => {
       const hook = await startMix()
       expect(hook.result.current.a.measuring).toBe(false)
       expect(hook.result.current.a.provisional).toBe(false)
+      expect(window.api.logError).toHaveBeenCalledWith(expect.stringMatching(/seed.*\(.+\)/))
     })
   })
 
-  // The controls a deck lacked come on as the grid lands, with the deck where it was: sync
-  // already pressed holds B from where it is rather than throwing it onto A's beat.
+  // The controls a deck lacked come on as the grid lands, with the deck where it was and at the
+  // rate it plays: sync takes Surco's tempo and beat when the DJ presses it.
   it("lets a loop, a beat jump and sync work on Surco's grid", async () => {
     const measure = measuring('ub')
     const hook = await loaded(ga, ub)
@@ -2587,25 +2653,72 @@ describe("useMixDecks: Surco's grid", () => {
     await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
     expect(hook.result.current.b.sync).toBe(true)
     a.currentTime = 10
-    b.currentTime = 4.8
+    act(() => hook.result.current.b.seek(4800, true))
     act(() => hook.result.current.b.jump(16))
     act(() => hook.result.current.b.loop())
-    expect(b.currentTime).toBe(4.8)
+    expect(b.currentTime).toBeCloseTo(4.8, 6)
     expect(hook.result.current.b.loopState.on).toBe(false)
     expect(b.playbackRate).toBe(1)
 
     await act(async () => measure.land(surcoMeasured()))
-    expect(b.currentTime).toBe(4.8)
-    expect(b.playbackRate).toBeCloseTo(0.8, 6)
+    expect(b.currentTime).toBeCloseTo(4.8, 6)
+    expect(b.playbackRate).toBe(1)
     frame()
     expect(b.currentTime).toBeCloseTo(4.8, 6)
-    a.currentTime = 12
-    b.currentTime = 6.25
-    frame()
-    expect(b.currentTime).toBeCloseTo(6.4, 6)
     act(() => hook.result.current.b.jump(16))
+    expect(b.currentTime).toBeCloseTo(11.2, 6)
+    act(() => hook.result.current.b.setSync(true))
+    expect(b.playbackRate).toBeCloseTo(0.8, 6)
+    a.currentTime = 12
+    b.currentTime = 12.65
+    frame()
     expect(b.currentTime).toBeCloseTo(12.8, 6)
     act(() => hook.result.current.b.loop())
     expect(hook.result.current.b.loopState.on).toBe(true)
+  })
+
+  // Nothing changes on the fly under a deck the room hears: a grid landing while the pair plays
+  // leaves every rate as it is, and the tempo it brings is taken where the DJ takes rates again.
+  describe('a grid landing while the pair plays', () => {
+    it("keeps the follower's rate and place when its own grid lands, until SYNC is pressed", async () => {
+      const measure = measuring('ub')
+      const hook = await loaded(ga, track('ub', 140))
+      const b = audioOf('ub')
+      act(() => hook.result.current.a.play())
+      act(() => hook.result.current.b.play())
+      await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+      expect(b.playbackRate).toBeCloseTo(120 / 140, 6)
+      b.currentTime = 7
+      await act(async () => measure.land(surcoMeasured()))
+      expect(hook.result.current.b.bpm).toBe(150)
+      expect(b.playbackRate).toBeCloseTo(120 / 140, 6)
+      expect(b.currentTime).toBe(7)
+      act(() => hook.result.current.b.setSync(true))
+      expect(b.playbackRate).toBeCloseTo(0.8, 6)
+    })
+
+    it("keeps the follower's rate when the master's grid lands, until SYNC is pressed", async () => {
+      const measure = measuring('ua')
+      const hook = await loaded(track('ua', 140), gb)
+      const b = audioOf('gb')
+      act(() => hook.result.current.a.play())
+      act(() => hook.result.current.b.play())
+      await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+      expect(b.playbackRate).toBeCloseTo(140 / 150, 6)
+      await act(async () => measure.land(surcoMeasured()))
+      expect(hook.result.current.a.bpm).toBe(150)
+      expect(b.playbackRate).toBeCloseTo(140 / 150, 6)
+      act(() => hook.result.current.b.setSync(true))
+      expect(b.playbackRate).toBeCloseTo(1, 6)
+    })
+
+    it('takes the tempo at once on a pair that is stopped', async () => {
+      const measure = measuring('ub')
+      await loaded(ga, track('ub', 140))
+      const b = audioOf('ub')
+      expect(b.playbackRate).toBeCloseTo(120 / 140, 6)
+      await act(async () => measure.land(surcoMeasured()))
+      expect(b.playbackRate).toBeCloseTo(0.8, 6)
+    })
   })
 })
