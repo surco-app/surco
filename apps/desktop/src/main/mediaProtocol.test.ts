@@ -200,6 +200,18 @@ describe('serveMedia', () => {
     expect(deps.deckPcm).not.toHaveBeenCalled()
   })
 
+  // ffmpeg takes whatever rate it is handed: "abc" reached it as NaN, and a rate it cannot
+  // make fails the decode with no word of why the deck stayed silent.
+  it('refuses a deck decode at a rate that is not a whole positive number', async () => {
+    const { deps } = fakeDeps([track])
+
+    for (const rate of ['abc', '0', '-44100', '44100.5', '']) {
+      const res = await serveMedia(get(`${mediaUrl(track)}?pcm=${rate}`), deps)
+      expect(res.status, rate).toBe(400)
+    }
+    expect(deps.deckPcm).not.toHaveBeenCalled()
+  })
+
   // The deck engine fetches the decode whole, from a page on another origin, and reads it as
   // raw floats: no range, no signature, nothing the element's path needs.
   it('streams the deck decode of a granted path at the asked rate, readable by the page', async () => {

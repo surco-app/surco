@@ -3,10 +3,12 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import log from 'electron-log/main'
 import ffmpegStatic from 'ffmpeg-static'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('electron-log/main', () => ({ default: { warn: vi.fn() } }))
 
 const spawned = vi.hoisted(() => [] as ChildProcess[])
 vi.mock('node:child_process', async (importOriginal) => {
@@ -215,6 +217,38 @@ describe('deckPcmStream', () => {
     await expect(reader.read()).rejects.toBeDefined()
     await exited(child)
     expect(gone(child.pid)).toBe(true)
+  })
+
+  // A deck left silent by a file ffmpeg cannot read must say why in the log: a user's report
+  // with nothing there cannot be told from a deck that never asked.
+  it('logs the file and what ffmpeg said when a decode fails', async () => {
+    const broken = join(dir, 'broken.flac')
+    writeFileSync(broken, Buffer.from('not audio at all'))
+    vi.mocked(log.warn).mockClear()
+
+    await expect(
+      bytesOf(deckPcmStream(broken, RATE, new AbortController().signal)),
+    ).rejects.toThrow()
+
+    expect(log.warn).toHaveBeenCalledTimes(1)
+    const [line, reason] = vi.mocked(log.warn).mock.calls[0]
+    expect(line).toContain(broken)
+    expect(String(reason)).toMatch(/cannot determine format|invalid data/i)
+  })
+
+  // Leaving a deck mid-load is the DJ moving on, not a file that failed.
+  it('logs nothing when the decode is abandoned', async () => {
+    vi.mocked(log.warn).mockClear()
+    const abort = new AbortController()
+    const before = spawned.length
+    const reader = deckPcmStream(stalled('quiet.wav'), 48000, abort.signal).getReader()
+    const child = await spawnedChild(before)
+
+    abort.abort()
+    await reader.read().catch(() => {})
+    await exited(child)
+
+    expect(log.warn).not.toHaveBeenCalled()
   })
 
   it('kills ffmpeg when the reader gives up on the stream', async () => {

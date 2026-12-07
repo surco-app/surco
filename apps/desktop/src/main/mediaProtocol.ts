@@ -60,6 +60,10 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
   // Every refusal of a track has no body: Chromium feeds an error response's body to the
   // decoder as media.
   if (!deps.isAllowed(requested)) return new Response(null, { status: 403 })
+  // ffmpeg takes any rate it is handed, NaN included, and then fails with nothing to show why.
+  const pcmRate = deckPcmRateOf(req.url)
+  if (pcmRate !== null && !(Number.isInteger(pcmRate) && pcmRate > 0))
+    return new Response(null, { status: 400 })
   // A track deleted or moved while it plays, or a recovery ffmpeg cannot make, is answered
   // as a failed request. A thrown handler left the element retrying without ever raising an
   // error, silent with Pause on the button, so the player could never come to rest.
@@ -69,7 +73,6 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
     await deps.mediaWriteSettled(requested)
     // A deck fetches its whole track as raw floats to hold in memory: no range to seek by and
     // no element to keep on one header, so none of serveTrack's care applies.
-    const pcmRate = deckPcmRateOf(req.url)
     if (pcmRate !== null)
       return new Response(deps.deckPcm(requested, pcmRate, req.signal), {
         headers: { 'Content-Type': 'application/octet-stream', ...READABLE },

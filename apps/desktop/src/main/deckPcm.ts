@@ -1,6 +1,9 @@
 import { spawn } from 'node:child_process'
+import log from 'electron-log/main'
 import { forcedInputArgs } from '../shared/inputFormat'
 import { ffmpegPath } from './binaries'
+
+const STDERR_KEPT = 2000
 
 // The decks play ffmpeg's decode because the waveform is drawn from ffmpeg's decode too:
 // each program's shift onto its timeline (deckLead) is the one the waveform already uses, so
@@ -31,7 +34,7 @@ export function deckPcmStream(
       'f32le',
       '-',
     ],
-    { stdio: ['ignore', 'pipe', 'ignore'] },
+    { stdio: ['ignore', 'pipe', 'pipe'] },
   )
   // Once the reader is gone the stream can take nothing more, and ffmpeg may still be
   // flushing: the pipe is cut so no late chunk is enqueued on a finished stream.
@@ -57,12 +60,23 @@ export function deckPcmStream(
         controller.enqueue(chunk)
         if ((controller.desiredSize ?? 0) <= 0) child.stdout.pause()
       })
-      child.on('error', fail)
+      // A deck left silent must say why in the log: ffmpeg's own words, kept to their end,
+      // where the reason is.
+      let said = ''
+      child.stderr.on('data', (chunk: Buffer) => {
+        said = (said + chunk.toString()).slice(-STDERR_KEPT)
+      })
+      const broke = (reason: string) => {
+        if (over) return
+        log.warn(`media: deck decode of ${file} failed`, reason)
+        fail(new Error(`deck decode of ${file} failed: ${reason}`))
+      }
+      child.on('error', (err) => broke(String(err)))
       child.on('close', (code) => {
         if (code === 0 && !over) {
           over = true
           controller.close()
-        } else fail(new Error(`deck decode of ${file} ended with code ${code}`))
+        } else broke(said.trim() || `ffmpeg ended with code ${code}`)
       })
     },
     pull() {
