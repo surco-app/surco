@@ -165,6 +165,20 @@ const measure = () =>
       // The short decks take height from the detail wave, which may not go under 64 px.
       waveTallEnough: ['a', 'b'].every((l) => { const w = document.querySelector(`[data-testid="mix-deck-wave-${l}"]`); return !w || box(w).height >= 64 }),
     }
+    // How wide a hot cue time really is in the chip's own type, to set the width at which the
+    // chip may show it whole.
+    const chip = document.querySelector('[data-testid="mix-pad-A"]')
+    if (chip) {
+      const probe = document.createElement('span')
+      probe.className = 'tabular-nums'
+      probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap'
+      chip.appendChild(probe)
+      out.chipTimeW = {}
+      for (const t of ['0:08', '59:59', '1:00:00', '10:00:00']) { probe.textContent = t; out.chipTimeW[t] = probe.getBoundingClientRect().width }
+      probe.remove()
+      out.chipW = chip.getBoundingClientRect().width
+      out.chipInnerW = chip.clientWidth - 8
+    }
     out.emptyText = document.querySelector('[data-testid="track-list-scroll"]')?.textContent?.slice(0, 200) ?? null
     return out
   })

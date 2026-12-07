@@ -1288,13 +1288,14 @@ function DeckPanel({
               {padLetter}
             </span>
             {/* A narrow cell keeps its letter and colour; the time is still in its tooltip. A time
-                with hours is three characters wider, so it gives its place up sooner than m:ss:
+                with hours is wider (1:00:00 is 42 px and 10:00:00 49.5 px at 11 px, beside a 14 px
+                letter and a 4 px gap), so it gives its place up sooner than m:ss:
                 a time is never shown cut, as 1:00:0 would read as another time. */}
             {hot && (
               <span
                 data-testid="mix-pad-time"
                 data-hides-under={withHours ? 'hours' : 'minutes'}
-                className="shrink-0 text-fg-dim tabular-nums data-[hides-under=hours]:@max-[4rem]:hidden data-[hides-under=minutes]:@max-[2.75rem]:hidden"
+                className="shrink-0 text-fg-dim tabular-nums data-[hides-under=hours]:@max-[4.25rem]:hidden data-[hides-under=minutes]:@max-[2.75rem]:hidden"
               >
                 {at}
               </span>
