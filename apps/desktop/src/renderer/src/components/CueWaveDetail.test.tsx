@@ -2,11 +2,13 @@
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
+import { Profiler } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import { RotateCcw, Search } from 'lucide-react'
 import { hotCueColor, MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
 import { HOT_MARK_PX, WAVE_MARK_LANE_PX } from '../lib/cueMarks'
+import { playheadStore } from '../lib/cuePlayhead'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
@@ -1860,5 +1862,105 @@ describe('CueWaveDetail bar numbers', () => {
     const early = numberGaps()
     rerender({ playheadMs: bar(150) })
     expect(numberGaps()).toEqual(early)
+  })
+})
+
+// A deck playing moves its playhead sixty times a second. Each of those ticks used to render
+// the whole strip, and those renders starved every deferred update of the app: a search took 5 s.
+describe('CueWaveDetail following a playhead', () => {
+  const WIDTH = 400
+  const SPAN = 16 * 2000
+  const fake = { clearRect: vi.fn(), fillRect: vi.fn(), setTransform: vi.fn(), fillStyle: '' }
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fake as never)
+  })
+
+  function follow(over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {}) {
+    const head = playheadStore(bar(32))
+    const renders = vi.fn()
+    render(
+      <Profiler id="strip" onRender={renders}>
+        <CueWaveDetail
+          source={null}
+          grid={GRID}
+          cues={[]}
+          selected={null}
+          head={head}
+          bars={16}
+          quantize="bar"
+          onScrub={vi.fn()}
+          onZoom={vi.fn()}
+          {...over}
+        />
+      </Profiler>,
+    )
+    renders.mockClear()
+    const tick = (ms: number) => act(() => head.set(ms))
+    const layers = () => screen.getAllByTestId('cue-detail-layer')
+    const shift = () => Number.parseFloat(layers()[0].style.transform.replace('translateX(', ''))
+    return { head, renders, tick, layers, shift }
+  }
+
+  it('draws nothing in React while the playhead moves inside its window, and slides the lines by the distance travelled', () => {
+    const { renders, tick, shift } = follow()
+    expect(shift()).toBeCloseTo(0)
+    for (let i = 1; i <= 60; i++) tick(bar(32) + i * 16)
+    expect(renders).not.toHaveBeenCalled()
+    expect(shift()).toBeCloseTo(-(960 / SPAN) * WIDTH, 6)
+  })
+
+  it('moves every layer by the same distance, so the marks stay on their beats', () => {
+    const { tick, layers } = follow({
+      cues: [{ key: 'a', ms: bar(32) + 4000, kind: 1, color: null, pending: false }],
+    })
+    tick(bar(32) + 3000)
+    expect(layers()).toHaveLength(2)
+    expect(layers()[1].style.transform).toBe(layers()[0].style.transform)
+    expect(layers()[1]).toContainElement(screen.getByTestId('cue-detail-hot-A'))
+  })
+
+  it('draws the window again around the playhead once it has gone half a window, without a gap at either edge', () => {
+    const { renders, tick, layers } = follow()
+    tick(bar(32) + SPAN * 0.6)
+    expect(renders).toHaveBeenCalledTimes(1)
+    expect(layers()[0].style.transform).toBe('translateX(0px)')
+    const shown = screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+    const from = bar(32) + SPAN * 0.6 - SPAN / 2
+    expect(shown.some((ms) => ms <= from + bar(1))).toBe(true)
+    expect(shown.some((ms) => ms >= from + SPAN - bar(1))).toBe(true)
+  })
+
+  it('keeps the bars of the half window ahead drawn, so what slides into view is already there', () => {
+    const { tick } = follow()
+    tick(bar(32) + SPAN * 0.45)
+    const shown = screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+    expect(Math.max(...shown)).toBeGreaterThan(bar(32) + SPAN * 0.45 + SPAN / 2 - bar(1))
+    expect(Math.min(...shown)).toBeLessThan(bar(32) + SPAN * 0.45 - SPAN / 2 + bar(1))
+  })
+
+  it('follows a seek by drawing the window around the new place', () => {
+    const { renders, tick, shift } = follow()
+    tick(bar(100))
+    expect(renders).toHaveBeenCalledTimes(1)
+    expect(shift()).toBeCloseTo(0)
+    expect(screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))).toContain(
+      bar(100),
+    )
+  })
+
+  it('steps a playing wave by device pixels, as it does when the parent draws every frame', () => {
+    vi.stubGlobal('devicePixelRatio', 2)
+    const { tick, shift } = follow({ playing: true })
+    tick(bar(32) + 10)
+    expect(shift() * 2).toBeCloseTo(Math.round(shift() * 2), 6)
+    vi.unstubAllGlobals()
+  })
+
+  it('scrubs from the live playhead, not from the one it was drawn with', () => {
+    const onScrub = vi.fn()
+    const { tick } = follow({ onScrub })
+    tick(bar(32) + 3000)
+    fireEvent.wheel(screen.getByTestId('cue-detail'), { deltaX: 100, deltaY: 0 })
+    expect(onScrub.mock.calls[0][0]).toBeGreaterThan(bar(32) + 3000)
   })
 })

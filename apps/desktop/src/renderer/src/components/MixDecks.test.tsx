@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { type ComponentProps, StrictMode } from 'react'
+import { type ComponentProps, Profiler, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
@@ -16,6 +16,7 @@ import { MixDecks as MixDecksView, PlayerDecks } from './MixDecks'
 import { PlayerDecksPlaceholder } from './PlayerDecksFrame'
 
 const knobRenders = vi.hoisted(() => ({ count: 0 }))
+const playerCommits = vi.hoisted(() => ({ count: 0 }))
 vi.mock('./Knob', async (load) => {
   const real = await load<typeof import('./Knob')>()
   return {
@@ -163,7 +164,9 @@ function renderDecks(
   const tree = (decks: MixDecks) => (
     <Wrap>
       <QueryClientProvider client={client}>
-        <PlayerDecks mix={decks} onSave={onSave} edit={edit} rows={rows} />
+        <Profiler id="player" onRender={() => playerCommits.count++}>
+          <PlayerDecks mix={decks} onSave={onSave} edit={edit} rows={rows} />
+        </Profiler>
       </QueryClientProvider>
     </Wrap>
   )
@@ -1289,6 +1292,35 @@ describe('what draws again while the decks play', () => {
 
   // Five seconds of frames over the whole player take about 2 s alone and more than the
   // default 5 s with the full suite running beside it.
+  // A deck playing ticks its playhead every frame. Any component that draws again on a tick
+  // keeps the main thread's React queue busy, and a search typed meanwhile took 5 s to land.
+  it('draws no component on a playhead tick, only on a new beat, while the clock and the wave still move', () => {
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      setTransform: vi.fn(),
+    } as never)
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 400,
+      height: 120,
+    } as DOMRect)
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, drops: [60_000], position: () => clock }
+    mix.b = { ...mix.b, playing: true, drops: [40_000], position: () => clock }
+    renderDecks(mix)
+    at(0)
+    const remaining = deck('a').getByTestId('mix-remaining')
+    const before = playerCommits.count
+    const detail = screen.getAllByTestId('cue-detail-layer')[0].style.transform
+    for (let ms = 16; ms <= 1_900; ms += 16) at(ms)
+    const frames = Math.floor(1_900 / 16)
+    expect(playerCommits.count - before).toBeLessThanOrEqual(frames / 10)
+    expect(remaining).toHaveTextContent('4:58.')
+    expect(screen.getAllByTestId('cue-detail-layer')[0].style.transform).not.toBe(detail)
+    canvas.mockRestore()
+    rect.mockRestore()
+  }, 20_000)
+
   it('a new beat redraws the beat meter, not the mixer', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true, drops: [60_000], position: () => clock }

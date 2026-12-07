@@ -1,6 +1,6 @@
 import { Check, Minus, Plus, Search, X } from 'lucide-react'
 import type React from 'react'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DropProposal } from '../../../shared/autoCue'
 import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
@@ -24,6 +24,7 @@ import {
 import {
   DEFAULT_ZOOM_BARS,
   detailWindow,
+  type Playhead,
   snapToBeat,
   wheelZoom,
   zoomStep,
@@ -62,6 +63,28 @@ const BAR_NUMBER_DIGIT_PX = 6
 const CALL_MARK_HALF_PX = 5
 const ZOOM_BUTTON =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
+
+function Layer({
+  on,
+  layerRef,
+  children,
+}: {
+  on: boolean
+  layerRef: React.RefObject<HTMLDivElement | null>
+  children: React.ReactNode
+}): React.ReactNode {
+  return on ? (
+    <div
+      ref={layerRef}
+      data-testid="cue-detail-layer"
+      className="absolute inset-0 will-change-transform"
+    >
+      {children}
+    </div>
+  ) : (
+    children
+  )
+}
 
 export function CueZoom({
   bars,
@@ -120,6 +143,13 @@ export function CueZoom({
 }
 
 const SAME_TEMPO = 0.01
+// How far, in windows, a followed playhead may move before the window is drawn around it again.
+const FOLLOW_REACH = 0.5
+
+function spanAt(beats: number[], ms: number, bars: number): number {
+  const window = detailWindow(beats, ms, bars)
+  return window.toMs - window.fromMs
+}
 
 function onDevicePixel(playheadMs: number, span: number, width: number): number {
   if (!(width > 0) || !(span > 0)) return playheadMs
@@ -133,6 +163,7 @@ export function CueWaveDetail({
   cues,
   selected,
   playheadMs,
+  head,
   playing,
   bars,
   quantize,
@@ -162,7 +193,8 @@ export function CueWaveDetail({
   grid: { ms: number; beat: number }[]
   cues: WaveCue[]
   selected: string | null
-  playheadMs: number
+  playheadMs?: number
+  head?: Playhead
   playing?: boolean
   bars: number
   quantize: CueQuantize
@@ -209,22 +241,52 @@ export function CueWaveDetail({
     width: number
     height: number
   } | null>(null)
-  const local = detailWindow(beats, playheadMs, bars)
-  const localSpan = local.toMs - local.fromMs
-  const kept = useRef({ beats, bars, span: localSpan })
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const nowMs = (): number => (head ? head.get() : (playheadMs ?? 0))
+  // With a playhead to follow, the window is drawn around where the playhead was when it last
+  // had to be, and the layers slide by the distance since, so a frame of playing draws nothing
+  // in React.
+  const anchor = useRef<number | null>(null)
+  const kept = useRef<{ beats: number[]; bars: number; span: number } | null>(null)
+  const live = nowMs()
   if (
+    head &&
+    (anchor.current === null ||
+      Math.abs(live - anchor.current) >
+        FOLLOW_REACH * (kept.current?.span ?? spanAt(beats, live, bars)))
+  )
+    anchor.current = live
+  const drawnAt = head ? (anchor.current as number) : (playheadMs ?? 0)
+  const local = detailWindow(beats, drawnAt, bars)
+  const localSpan = local.toMs - local.fromMs
+  if (
+    kept.current === null ||
     kept.current.beats !== beats ||
     kept.current.bars !== bars ||
     Math.abs(localSpan - kept.current.span) > kept.current.span * SAME_TEMPO
   )
     kept.current = { beats, bars, span: localSpan }
   const span = kept.current.span
-  const viewMs = playing ? onDevicePixel(playheadMs, span, painter.current?.width ?? 0) : playheadMs
+  const viewMs =
+    playing && !head ? onDevicePixel(drawnAt, span, painter.current?.width ?? 0) : drawnAt
   const fromMs = viewMs - span / 2
   const toMs = viewMs + span / 2
+  const reach = head ? span * FOLLOW_REACH : 0
+  const lo = fromMs - reach
+  const hi = toMs + reach
   const snapMs = useMemo(() => quantizePoints(grid, quantize), [grid, quantize])
-  const latest = useRef({ span, beats, playheadMs, onScrub, onZoom, onPlace, onHover, gridDrag })
-  latest.current = { span, beats, playheadMs, onScrub, onZoom, onPlace, onHover, gridDrag }
+  const latest = useRef({
+    span,
+    beats,
+    nowMs,
+    playing,
+    onScrub,
+    onZoom,
+    onPlace,
+    onHover,
+    gridDrag,
+  })
+  latest.current = { span, beats, nowMs, playing, onScrub, onZoom, onPlace, onHover, gridDrag }
   const [drag, setDrag] = useState<{
     x0: number
     ms0: number
@@ -496,7 +558,8 @@ export function CueWaveDetail({
       else if (swipe.shrinking >= MOMENTUM_STEPS) swipe.coasting = true
       swipe.last = size
       if (swipe.coasting) return
-      const { span, beats, playheadMs } = latest.current
+      const { span, beats } = latest.current
+      const playheadMs = latest.current.nowMs()
       const deltaMs = (e.deltaX / stage.getBoundingClientRect().width) * span
       // The swipe keeps what it has not yet moved, so the small steps of a slow swipe add up, and
       // counts from the live playhead, so playback during the swipe is never thrown away. It
@@ -619,6 +682,41 @@ export function CueWaveDetail({
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
+  const underRef = useRef<HTMLDivElement>(null)
+  const overRef = useRef<HTMLDivElement>(null)
+  const slide = (now: number) => {
+    const at = anchor.current
+    const { span, playing } = latest.current
+    if (at === null || !(span > 0)) return
+    const dpr = globalThis.devicePixelRatio || 1
+    const px = -((now - at) / span) * (painter.current?.width ?? 0)
+    const shift = `translateX(${playing ? Math.round(px * dpr) / dpr : px}px)`
+    for (const layer of [underRef.current, overRef.current])
+      if (layer) layer.style.transform = shift
+  }
+  const slideLatest = useRef(slide)
+  slideLatest.current = slide
+  useLayoutEffect(() => {
+    if (head) slideLatest.current(head.get())
+  })
+  useLayoutEffect(() => {
+    if (!head) return
+    return head.subscribe(() => {
+      const now = head.get()
+      const { span } = latest.current
+      const was = strip.current
+      if (
+        anchor.current === null ||
+        Math.abs(now - anchor.current) > FOLLOW_REACH * span ||
+        (was && (now - span / 2 < was.fromMs || now + span / 2 > was.toMs))
+      ) {
+        anchor.current = now
+        redraw()
+        return
+      }
+      slideLatest.current(now)
+    })
+  }, [head])
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || typeof ResizeObserver === 'undefined') return
@@ -632,6 +730,7 @@ export function CueWaveDetail({
   const { hot, calls } = placeCues(
     cues.map((c) => ({ ...c, ms: c.ms - fromMs })),
     span,
+    reach,
   )
   const pendingOf = new Map(cues.map((c) => [c.key, c.pending]))
   // A bar number under a cue's mark read as part of it («F 29» for bar 129, «▼29» for a CALL):
@@ -646,20 +745,22 @@ export function CueWaveDetail({
       ...calls.map((c) => ({ at: c.at, half: CALL_MARK_HALF_PX })),
     ]
     return marks.some((m) => {
-      const centre = Math.min(
-        Math.max((m.at / 100) * stageWidth, MARK_HALF_PX),
-        stageWidth - MARK_HALF_PX,
-      )
+      const centre = head
+        ? (m.at / 100) * stageWidth
+        : Math.min(Math.max((m.at / 100) * stageWidth, MARK_HALF_PX), stageWidth - MARK_HALF_PX)
       return x < centre + m.half && end > centre - m.half
     })
   }
   const ghost = visibleGhost(rawGhost, cues)
+  // A layer that slides carries its marks off the edge with it, where a still window pins them to it.
+  const markAt = (at: number) => (head ? { ...markStyle(at), left: `${at}%` } : markStyle(at))
   const pct = (ms: number): string => `${((ms - fromMs) / span) * 100}%`
   const gone = new Set(ghost?.gone ?? [])
   const ghostMarks = ghost
     ? placeCues(
         ghost.added.map((c) => ({ ...c, ms: c.ms - fromMs })),
         span,
+        reach,
       )
     : null
   const markMenu = (key: string, e: React.MouseEvent) => {
@@ -706,7 +807,7 @@ export function CueWaveDetail({
             }
             setDrag({
               x0: e.clientX,
-              ms0: playheadMs,
+              ms0: nowMs(),
               width: rect.width,
               pick: onPlace && !onMark ? snapAt(e.clientX, rect) : null,
             })
@@ -763,116 +864,118 @@ export function CueWaveDetail({
           className="relative w-full shrink-0 select-none overflow-hidden"
         >
           {/* Lines go over the wave: under it the opaque columns hid them, the red read as dark maroon. */}
-          <canvas
-            ref={canvasRef}
-            style={{
-              top: `${WAVE_MARK_LANE_PX}px`,
-              height: `calc(100% - ${WAVE_MARK_LANE_PX}px)`,
-            }}
-            className="absolute"
-          />
-          {beatsShown &&
-            drawn
-              .filter((b) => b.beat !== 1 && b.ms >= fromMs && b.ms <= toMs)
-              .map((b) => {
-                const whole = gridGrab !== null || b.ms === grabbedLine
-                return (
-                  <span
-                    key={b.ms}
-                    data-testid="cue-detail-beat"
-                    data-grabbed={b.ms === grabbedLine ? 'true' : undefined}
-                    data-snapped={snapped ? 'true' : undefined}
-                    aria-hidden="true"
-                    style={{
-                      left: pct(b.ms),
-                      top: `${WAVE_MARK_LANE_PX}px`,
-                      width: b.ms === grabbedLine ? '2px' : '1px',
-                      ...(whole
-                        ? {
-                            backgroundColor: snapped ? 'var(--color-good)' : 'var(--color-accent)',
-                            opacity: b.ms === grabbedLine ? 1 : BEAT_LINE_OPACITY,
-                          }
-                        : {}),
-                      ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
-                    }}
-                    className="absolute bottom-0"
-                  >
-                    {!whole &&
-                      (['top', 'bottom'] as const).map((end) => (
-                        <span
-                          key={end}
-                          data-testid="cue-detail-notch"
-                          style={{
-                            position: 'absolute',
-                            left: 0,
-                            [end]: 0,
-                            width: '1px',
-                            height: `${NOTCH_PX}px`,
-                            backgroundColor: 'var(--color-fg-dim)',
-                            opacity: NOTCH_OPACITY,
-                          }}
-                        />
-                      ))}
-                  </span>
+          <Layer on={head !== undefined} layerRef={underRef}>
+            <canvas
+              ref={canvasRef}
+              style={{
+                top: `${WAVE_MARK_LANE_PX}px`,
+                height: `calc(100% - ${WAVE_MARK_LANE_PX}px)`,
+              }}
+              className="absolute"
+            />
+            {beatsShown &&
+              drawn
+                .filter((b) => b.beat !== 1 && b.ms >= lo && b.ms <= hi)
+                .map((b) => {
+                  const whole = gridGrab !== null || b.ms === grabbedLine
+                  return (
+                    <span
+                      key={b.ms}
+                      data-testid="cue-detail-beat"
+                      data-grabbed={b.ms === grabbedLine ? 'true' : undefined}
+                      data-snapped={snapped ? 'true' : undefined}
+                      aria-hidden="true"
+                      style={{
+                        left: pct(b.ms),
+                        top: `${WAVE_MARK_LANE_PX}px`,
+                        width: b.ms === grabbedLine ? '2px' : '1px',
+                        ...(whole
+                          ? {
+                              backgroundColor: snapped
+                                ? 'var(--color-good)'
+                                : 'var(--color-accent)',
+                              opacity: b.ms === grabbedLine ? 1 : BEAT_LINE_OPACITY,
+                            }
+                          : {}),
+                        ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
+                      }}
+                      className="absolute bottom-0"
+                    >
+                      {!whole &&
+                        (['top', 'bottom'] as const).map((end) => (
+                          <span
+                            key={end}
+                            data-testid="cue-detail-notch"
+                            style={{
+                              position: 'absolute',
+                              left: 0,
+                              [end]: 0,
+                              width: '1px',
+                              height: `${NOTCH_PX}px`,
+                              backgroundColor: 'var(--color-fg-dim)',
+                              opacity: NOTCH_OPACITY,
+                            }}
+                          />
+                        ))}
+                    </span>
+                  )
+                })}
+            {barNumbers &&
+              lines
+                .filter(
+                  (ms, i) =>
+                    ms >= lo &&
+                    ms <= hi &&
+                    i % numberEvery === 0 &&
+                    barNumberOf.has(ms) &&
+                    !underMark(ms),
                 )
-              })}
-          {barNumbers &&
-            lines
-              .filter(
-                (ms, i) =>
-                  ms >= fromMs &&
-                  ms <= toMs &&
-                  i % numberEvery === 0 &&
-                  barNumberOf.has(ms) &&
-                  !underMark(ms),
-              )
+                .map((ms) => (
+                  <span
+                    key={`n${ms}`}
+                    data-testid="mix-bar-number"
+                    data-ms={ms}
+                    aria-hidden="true"
+                    style={{ left: `calc(${pct(ms)} + ${BAR_NUMBER_INSET_PX}px)` }}
+                    className="pointer-events-none absolute top-[3px] text-[10px] leading-none text-[var(--color-fg)]/45 tabular-nums"
+                  >
+                    {barNumberOf.get(ms)}
+                  </span>
+                ))}
+            {lines
+              .filter((ms, i) => ms >= lo && ms <= hi && (i % barEvery === 0 || ms === grabbedLine))
               .map((ms) => (
                 <span
-                  key={`n${ms}`}
-                  data-testid="mix-bar-number"
+                  key={ms}
+                  data-testid="cue-detail-bar"
                   data-ms={ms}
+                  data-first="true"
+                  data-grabbed={ms === grabbedLine ? 'true' : undefined}
                   aria-hidden="true"
-                  style={{ left: `calc(${pct(ms)} + ${BAR_NUMBER_INSET_PX}px)` }}
-                  className="pointer-events-none absolute top-[3px] text-[10px] leading-none text-[var(--color-fg)]/45 tabular-nums"
-                >
-                  {barNumberOf.get(ms)}
-                </span>
+                  style={{
+                    left: pct(ms),
+                    top: `${WAVE_MARK_LANE_PX}px`,
+                    width: ms === grabbedLine ? '2px' : '1px',
+                    // A 1 px line centred by half a pixel straddled two device pixels at half intensity each.
+                    ...(ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
+                    backgroundColor: 'var(--color-danger)',
+                    opacity: BAR_LINE_OPACITY,
+                  }}
+                  className="absolute bottom-0"
+                />
               ))}
-          {lines
-            .filter(
-              (ms, i) => ms >= fromMs && ms <= toMs && (i % barEvery === 0 || ms === grabbedLine),
-            )
-            .map((ms) => (
-              <span
-                key={ms}
-                data-testid="cue-detail-bar"
-                data-ms={ms}
-                data-first="true"
-                data-grabbed={ms === grabbedLine ? 'true' : undefined}
-                aria-hidden="true"
-                style={{
-                  left: pct(ms),
-                  top: `${WAVE_MARK_LANE_PX}px`,
-                  width: ms === grabbedLine ? '2px' : '1px',
-                  // A 1 px line centred by half a pixel straddled two device pixels at half intensity each.
-                  ...(ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
-                  backgroundColor: 'var(--color-danger)',
-                  opacity: BAR_LINE_OPACITY,
-                }}
-                className="absolute bottom-0"
-              />
-            ))}
-          {(anchors ?? [])
-            .filter((ms) => ms >= fromMs && ms <= toMs)
-            .map((ms) => (
-              <span
-                key={`anchor${ms}`}
-                data-testid={`cue-detail-anchor-${Math.round(ms)}`}
-                aria-hidden="true"
-                style={{ left: pct(ms), top: 0 }}
-                className="pointer-events-none absolute bottom-0 w-0.5 bg-[var(--color-accent)]"
-              />
-            ))}
+            {(anchors ?? [])
+              .filter((ms) => ms >= lo && ms <= hi)
+              .map((ms) => (
+                <span
+                  key={`anchor${ms}`}
+                  data-testid={`cue-detail-anchor-${Math.round(ms)}`}
+                  aria-hidden="true"
+                  style={{ left: pct(ms), top: 0 }}
+                  className="pointer-events-none absolute bottom-0 w-0.5 bg-[var(--color-accent)]"
+                />
+              ))}
+          </Layer>
           {fit ? (
             <span
               data-testid="cue-detail-played"
@@ -894,179 +997,184 @@ export function CueWaveDetail({
               className="pointer-events-none absolute bottom-0 left-1/2 w-px bg-[var(--color-fg)]"
             />
           )}
-          {cursorMs !== undefined && (
-            <span
-              data-testid="cue-detail-cursor"
-              aria-hidden="true"
-              style={{ left: pct(cursorMs), top: `${WAVE_MARK_LANE_PX}px` }}
-              className="pointer-events-none absolute bottom-0 w-px bg-[var(--color-fg)]/40"
-            />
-          )}
-          {calls.map((c) => (
-            <span
-              key={`c${c.key}`}
-              role="img"
-              data-testid={`cue-detail-call-${c.ms + fromMs}`}
-              data-mark="true"
-              data-off-grid={offGrid?.includes(c.key) ? 'true' : 'false'}
-              data-gone={gone.has(c.key) ? 'true' : 'false'}
-              data-pending={pendingOf.get(c.key) ? 'true' : 'false'}
-              aria-hidden="true"
-              onContextMenu={(e) => markMenu(c.key, e)}
-              {...grab(c.key)}
-              style={{
-                ...markStyle(c.at),
-                borderTopColor: offGrid?.includes(c.key) ? 'var(--color-warn)' : MEMORY_CUE_COLOR,
-                ...(movable?.includes(c.key) && onMoveMark ? { cursor: 'ew-resize' } : {}),
-                ...(gone.has(c.key) ? { opacity: GONE_OPACITY } : {}),
-              }}
-              className="absolute z-10 h-0 w-0 border-x-[5px] border-x-transparent border-t-[7px]"
-            />
-          ))}
-          {hot.map((h) => {
-            return (
+          <Layer on={head !== undefined} layerRef={overRef}>
+            {cursorMs !== undefined && (
               <span
-                key={`h${h.key}`}
-                role="img"
-                data-testid={`cue-detail-hot-${h.letter}`}
-                data-mark="true"
-                data-off-grid={offGrid?.includes(h.key) ? 'true' : 'false'}
-                data-gone={gone.has(h.key) ? 'true' : 'false'}
-                data-pending={pendingOf.get(h.key) ? 'true' : 'false'}
-                data-selected={selected === h.key ? 'true' : 'false'}
+                data-testid="cue-detail-cursor"
                 aria-hidden="true"
-                onContextMenu={(e) => markMenu(h.key, e)}
-                {...grab(h.key)}
+                style={{ left: pct(cursorMs), top: `${WAVE_MARK_LANE_PX}px` }}
+                className="pointer-events-none absolute bottom-0 w-px bg-[var(--color-fg)]/40"
+              />
+            )}
+            {calls.map((c) => (
+              <span
+                key={`c${c.key}`}
+                role="img"
+                data-testid={`cue-detail-call-${c.ms + fromMs}`}
+                data-mark="true"
+                data-off-grid={offGrid?.includes(c.key) ? 'true' : 'false'}
+                data-gone={gone.has(c.key) ? 'true' : 'false'}
+                data-pending={pendingOf.get(c.key) ? 'true' : 'false'}
+                aria-hidden="true"
+                onContextMenu={(e) => markMenu(c.key, e)}
+                {...grab(c.key)}
                 style={{
-                  ...markStyle(h.at),
-                  backgroundColor: h.colour,
-                  color: '#000',
-                  ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
-                  ...(movable?.includes(h.key) && onMoveMark ? { cursor: 'ew-resize' } : {}),
+                  ...markAt(c.at),
+                  borderTopColor: offGrid?.includes(c.key) ? 'var(--color-warn)' : MEMORY_CUE_COLOR,
+                  ...(movable?.includes(c.key) && onMoveMark ? { cursor: 'ew-resize' } : {}),
+                  ...(gone.has(c.key) ? { opacity: GONE_OPACITY } : {}),
                 }}
-                className={`absolute z-10 h-3.5 w-3.5 rounded-[3px] text-center text-label font-semibold leading-[14px] ${
-                  selected === h.key
-                    ? 'ring-2 ring-[var(--color-fg)]'
-                    : offGrid?.includes(h.key)
-                      ? 'ring-2 ring-[var(--color-warn)]'
-                      : ''
-                }`}
+                className="absolute z-10 h-0 w-0 border-x-[5px] border-x-transparent border-t-[7px]"
+              />
+            ))}
+            {hot.map((h) => {
+              return (
+                <span
+                  key={`h${h.key}`}
+                  role="img"
+                  data-testid={`cue-detail-hot-${h.letter}`}
+                  data-mark="true"
+                  data-off-grid={offGrid?.includes(h.key) ? 'true' : 'false'}
+                  data-gone={gone.has(h.key) ? 'true' : 'false'}
+                  data-pending={pendingOf.get(h.key) ? 'true' : 'false'}
+                  data-selected={selected === h.key ? 'true' : 'false'}
+                  aria-hidden="true"
+                  onContextMenu={(e) => markMenu(h.key, e)}
+                  {...grab(h.key)}
+                  style={{
+                    ...markAt(h.at),
+                    backgroundColor: h.colour,
+                    color: '#000',
+                    ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
+                    ...(movable?.includes(h.key) && onMoveMark ? { cursor: 'ew-resize' } : {}),
+                  }}
+                  className={`absolute z-10 h-3.5 w-3.5 rounded-[3px] text-center text-label font-semibold leading-[14px] ${
+                    selected === h.key
+                      ? 'ring-2 ring-[var(--color-fg)]'
+                      : offGrid?.includes(h.key)
+                        ? 'ring-2 ring-[var(--color-warn)]'
+                        : ''
+                  }`}
+                >
+                  {h.letter}
+                </span>
+              )
+            })}
+            {ghostMarks?.calls.map((c) => (
+              <span
+                key={`gc${c.key}`}
+                data-testid={`cue-detail-ghost-call-${c.ms + fromMs}`}
+                aria-hidden="true"
+                style={{
+                  ...markAt(c.at),
+                  borderTopColor: MEMORY_CUE_COLOR,
+                  opacity: GHOST_OPACITY,
+                }}
+                className="pointer-events-none absolute z-10 h-0 w-0 border-x-[5px] border-x-transparent border-t-[7px]"
+              />
+            ))}
+            {ghostMarks?.hot.map((h) => (
+              <span
+                key={`gh${h.key}`}
+                data-testid={`cue-detail-ghost-hot-${h.letter}`}
+                aria-hidden="true"
+                style={{
+                  ...markAt(h.at),
+                  backgroundColor: 'var(--color-panel-2)',
+                  borderColor: h.colour,
+                  borderStyle: 'solid',
+                  borderWidth: '1.5px',
+                }}
+                className="pointer-events-none absolute z-10 h-3.5 w-3.5 rounded-[3px] text-center text-label font-semibold leading-[11px] text-[var(--color-fg)]"
               >
                 {h.letter}
               </span>
-            )
-          })}
-          {ghostMarks?.calls.map((c) => (
-            <span
-              key={`gc${c.key}`}
-              data-testid={`cue-detail-ghost-call-${c.ms + fromMs}`}
-              aria-hidden="true"
-              style={{
-                ...markStyle(c.at),
-                borderTopColor: MEMORY_CUE_COLOR,
-                opacity: GHOST_OPACITY,
-              }}
-              className="pointer-events-none absolute z-10 h-0 w-0 border-x-[5px] border-x-transparent border-t-[7px]"
-            />
-          ))}
-          {ghostMarks?.hot.map((h) => (
-            <span
-              key={`gh${h.key}`}
-              data-testid={`cue-detail-ghost-hot-${h.letter}`}
-              aria-hidden="true"
-              style={{
-                ...markStyle(h.at),
-                backgroundColor: 'var(--color-panel-2)',
-                borderColor: h.colour,
-                borderStyle: 'solid',
-                borderWidth: '1.5px',
-              }}
-              className="pointer-events-none absolute z-10 h-3.5 w-3.5 rounded-[3px] text-center text-label font-semibold leading-[11px] text-[var(--color-fg)]"
-            >
-              {h.letter}
-            </span>
-          ))}
-          {(ghost?.rejected ?? [])
-            .filter(
-              (r, i, all) =>
-                r.ms >= fromMs && r.ms <= toMs && all.findIndex((o) => o.ms === r.ms) === i,
-            )
-            .map((r) => (
-              <span
-                key={`gd${r.ms}`}
-                data-testid={`cue-detail-ghost-dropped-${r.ms}`}
-                aria-hidden="true"
-                style={droppedStyle(((r.ms - fromMs) / span) * 100, r)}
-                className="pointer-events-none absolute z-10 h-3.5 w-3.5 rounded-[3px] border"
-              />
             ))}
-          {(proposals ?? [])
-            .filter(({ ms }) => ms >= fromMs && ms <= toMs)
-            .map(({ ms, sure, quietBars }) => (
-              <Fragment key={`p${ms}`}>
+            {(ghost?.rejected ?? [])
+              .filter(
+                (r, i, all) =>
+                  r.ms >= lo && r.ms <= hi && all.findIndex((o) => o.ms === r.ms) === i,
+              )
+              .map((r) => (
                 <span
-                  data-testid={`cue-detail-proposal-${ms}`}
-                  data-sure={sure ? 'true' : 'false'}
+                  key={`gd${r.ms}`}
+                  data-testid={`cue-detail-ghost-dropped-${r.ms}`}
                   aria-hidden="true"
-                  style={{ left: pct(ms), top: `${WAVE_MARK_LANE_PX}px` }}
-                  className={`pointer-events-none absolute bottom-0 border-l border-[var(--color-accent)] ${
-                    sure ? '' : 'border-dashed'
-                  }`}
-                />
-                <span
-                  role="toolbar"
-                  data-testid={`cue-proposal-${ms}`}
-                  data-sure={sure ? 'true' : 'false'}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onMouseMove={(e) => e.stopPropagation()}
-                  onMouseEnter={() => onHover?.(null)}
                   style={{
-                    ...(ms - fromMs > span / 2
-                      ? { right: `${100 - ((ms - fromMs) / span) * 100}%` }
-                      : { left: pct(ms) }),
-                    top: `${WAVE_MARK_LANE_PX + 4}px`,
+                    ...droppedStyle(((r.ms - fromMs) / span) * 100, r),
+                    ...(head ? { left: pct(r.ms) } : {}),
                   }}
-                  className={`absolute z-20 flex cursor-default items-center gap-1 whitespace-nowrap rounded-full border border-[var(--color-accent)] bg-[var(--color-panel)] py-0.5 pr-0.5 pl-2 text-label font-semibold text-[var(--color-accent)] ${
-                    sure ? '' : 'border-dashed'
-                  } ${ms - fromMs > span / 2 ? 'mr-1.5' : 'ml-1.5'}`}
-                >
-                  {t(sure ? 'editor.cues.auto.sure' : 'editor.cues.auto.ask', {
-                    time: formatTime(ms / 1000),
-                  })}
-                  {!compact && (
-                    <span
-                      data-testid={`cue-proposal-why-${ms}`}
-                      className="font-normal text-fg-dim"
+                  className="pointer-events-none absolute z-10 h-3.5 w-3.5 rounded-[3px] border"
+                />
+              ))}
+            {(proposals ?? [])
+              .filter(({ ms }) => ms >= lo && ms <= hi)
+              .map(({ ms, sure, quietBars }) => (
+                <Fragment key={`p${ms}`}>
+                  <span
+                    data-testid={`cue-detail-proposal-${ms}`}
+                    data-sure={sure ? 'true' : 'false'}
+                    aria-hidden="true"
+                    style={{ left: pct(ms), top: `${WAVE_MARK_LANE_PX}px` }}
+                    className={`pointer-events-none absolute bottom-0 border-l border-[var(--color-accent)] ${
+                      sure ? '' : 'border-dashed'
+                    }`}
+                  />
+                  <span
+                    role="toolbar"
+                    data-testid={`cue-proposal-${ms}`}
+                    data-sure={sure ? 'true' : 'false'}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onMouseMove={(e) => e.stopPropagation()}
+                    onMouseEnter={() => onHover?.(null)}
+                    style={{
+                      ...(ms - fromMs > span / 2
+                        ? { right: `${100 - ((ms - fromMs) / span) * 100}%` }
+                        : { left: pct(ms) }),
+                      top: `${WAVE_MARK_LANE_PX + 4}px`,
+                    }}
+                    className={`absolute z-20 flex cursor-default items-center gap-1 whitespace-nowrap rounded-full border border-[var(--color-accent)] bg-[var(--color-panel)] py-0.5 pr-0.5 pl-2 text-label font-semibold text-[var(--color-accent)] ${
+                      sure ? '' : 'border-dashed'
+                    } ${ms - fromMs > span / 2 ? 'mr-1.5' : 'ml-1.5'}`}
+                  >
+                    {t(sure ? 'editor.cues.auto.sure' : 'editor.cues.auto.ask', {
+                      time: formatTime(ms / 1000),
+                    })}
+                    {!compact && (
+                      <span
+                        data-testid={`cue-proposal-why-${ms}`}
+                        className="font-normal text-fg-dim"
+                      >
+                        ·{' '}
+                        {quietBars > 0
+                          ? t('editor.cues.auto.why', { count: quietBars })
+                          : t('editor.cues.auto.whyNone')}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      data-testid={`cue-proposal-accept-${ms}`}
+                      aria-label={t('editor.cues.auto.acceptOne')}
+                      onClick={() => onAcceptProposal?.(ms)}
+                      className="press relative flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] after:absolute after:-inset-1 after:content-['']"
                     >
-                      ·{' '}
-                      {quietBars > 0
-                        ? t('editor.cues.auto.why', { count: quietBars })
-                        : t('editor.cues.auto.whyNone')}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    data-testid={`cue-proposal-accept-${ms}`}
-                    aria-label={t('editor.cues.auto.acceptOne')}
-                    onClick={() => onAcceptProposal?.(ms)}
-                    className="press relative flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] after:absolute after:-inset-1 after:content-['']"
-                  >
-                    <Tooltip label={t('editor.cues.auto.acceptOne')} />
-                    <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    data-testid={`cue-proposal-drop-${ms}`}
-                    aria-label={t('editor.cues.auto.drop')}
-                    onClick={() => onDropProposal?.(ms)}
-                    className="press relative flex h-4 w-4 items-center justify-center rounded-full text-fg-dim after:absolute after:-inset-1 after:content-[''] hover:text-fg"
-                  >
-                    <Tooltip label={t('editor.cues.auto.drop')} />
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </span>
-              </Fragment>
-            ))}
+                      <Tooltip label={t('editor.cues.auto.acceptOne')} />
+                      <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`cue-proposal-drop-${ms}`}
+                      aria-label={t('editor.cues.auto.drop')}
+                      onClick={() => onDropProposal?.(ms)}
+                      className="press relative flex h-4 w-4 items-center justify-center rounded-full text-fg-dim after:absolute after:-inset-1 after:content-[''] hover:text-fg"
+                    >
+                      <Tooltip label={t('editor.cues.auto.drop')} />
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                </Fragment>
+              ))}
+          </Layer>
           {gridMoved !== null && gridGrab !== null && (
             <span
               data-testid="cue-detail-grid-delta"

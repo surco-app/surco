@@ -90,9 +90,10 @@ export const GONE_EDGE_SHARE = 55
 export function placeCues(
   cues: MarkInput[],
   spanMs: number,
+  reachMs = 0,
 ): { hot: HotMark[]; calls: CallMark[] } {
   if (!(spanMs > 0)) return { hot: [], calls: [] }
-  const inside = cues.filter((c) => c.ms >= 0 && c.ms <= spanMs)
+  const inside = cues.filter((c) => c.ms >= -reachMs && c.ms <= spanMs + reachMs)
   const hotCues = inside.filter((c) => c.kind !== 0)
   const hot = hotCues.map((c) => ({
     key: c.key,

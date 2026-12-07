@@ -62,7 +62,6 @@ import {
   type VuZone,
   zoneOf,
 } from '../lib/vuMeter'
-import { AtHead } from './CuesSection'
 import { CueWave, type WaveCue } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { Knob } from './Knob'
@@ -95,7 +94,6 @@ const DETENT = 0.01
 // The DJM's trim reaches +9 dB and its EQ +6 dB at full right.
 const TRIM_TOP_DB = 9
 const EQ_TOP_DB = 6
-const atMs = (ms: number): number => ms
 
 const STEP =
   'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
@@ -331,25 +329,21 @@ function Lane({
             style={{ opacity: shown ? 1 : 0, transitionProperty: shown ? undefined : 'none' }}
             className="flex min-h-0 flex-1 flex-col transition-opacity duration-120 motion-reduce:transition-none"
           >
-            <AtHead head={head} of={atMs}>
-              {(playheadMs) => (
-                <CueWaveDetail
-                  source={view.source}
-                  grid={deck.grid}
-                  cues={view.cues}
-                  selected={null}
-                  playheadMs={playheadMs}
-                  playing={deck.playing}
-                  bars={zoom}
-                  quantize="beat"
-                  tone={letter === 'B' ? 'amber' : 'accent'}
-                  onScrub={view.seek}
-                  onZoom={onZoom}
-                  fit
-                  barNumbers
-                />
-              )}
-            </AtHead>
+            <CueWaveDetail
+              source={view.source}
+              grid={deck.grid}
+              cues={view.cues}
+              selected={null}
+              head={head}
+              playing={deck.playing}
+              bars={zoom}
+              quantize="beat"
+              tone={letter === 'B' ? 'amber' : 'accent'}
+              onScrub={view.seek}
+              onZoom={onZoom}
+              fit
+              barNumbers
+            />
           </div>
         ) : loading ? (
           <WaveformSkeleton testid="mix-skeleton-detail" />
@@ -433,6 +427,36 @@ function BeatMeter({ a: viewA, b: viewB }: { a: DeckView; b: DeckView }): React.
         {row('B', b)}
       </div>
     </div>
+  )
+}
+
+// djay's clock: minutes and seconds large, the tenths small after them. Its text is written
+// straight from the playhead, so the ten changes a second draw no component.
+function Remaining({ head, durationMs }: { head: Playhead; durationMs: number }): React.JSX.Element {
+  const whole = useRef<HTMLSpanElement>(null)
+  const tenths = useRef<HTMLSpanElement>(null)
+  const split = (): [string, string] => {
+    const clock = cueClock(durationMs - head.get())
+    const dot = clock.lastIndexOf('.')
+    return [clock.slice(0, dot), clock.slice(dot)]
+  }
+  const [wholeText, tenthsText] = split()
+  useLayoutEffect(() => {
+    const paint = (): void => {
+      const [w, t] = split()
+      if (whole.current && whole.current.textContent !== w) whole.current.textContent = w
+      if (tenths.current && tenths.current.textContent !== t) tenths.current.textContent = t
+    }
+    paint()
+    return head.subscribe(paint)
+  })
+  return (
+    <span data-testid="mix-remaining">
+      −<span ref={whole}>{wholeText}</span>
+      <span ref={tenths} data-testid="mix-remaining-tenths" className="text-xs font-medium">
+        {tenthsText}
+      </span>
+    </span>
   )
 }
 
@@ -964,23 +988,7 @@ function DeckPanel({
         className="col-start-4 row-start-1 flex shrink-0 flex-col items-end tabular-nums"
       >
         <span className="h-5 text-base leading-5 font-semibold text-fg">
-          {loaded && (
-            <AtHead head={head} of={atMs}>
-              {(playheadMs) => {
-                // djay's clock: minutes and seconds large, the tenths small after them.
-                const clock = cueClock(deck.durationMs - playheadMs)
-                const dot = clock.lastIndexOf('.')
-                return (
-                  <span data-testid="mix-remaining">
-                    −{clock.slice(0, dot)}
-                    <span data-testid="mix-remaining-tenths" className="text-xs font-medium">
-                      {clock.slice(dot)}
-                    </span>
-                  </span>
-                )
-              }}
-            </AtHead>
-          )}
+          {loaded && <Remaining head={head} durationMs={deck.durationMs} />}
         </span>
         <span className="h-4 text-xs leading-4 text-fg-dim">
           {loaded && <span data-testid="mix-duration">{formatTime(deck.durationMs / 1000)}</span>}
