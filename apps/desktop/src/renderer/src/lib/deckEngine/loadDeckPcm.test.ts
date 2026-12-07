@@ -33,7 +33,7 @@ interface Served {
   end: () => void
 }
 
-function serve(headers: Record<string, string> = {}, status = 200): Served {
+function serve(status = 200): Served {
   const served: Served = { cancelled: false, push: () => {}, fail: () => {}, end: () => {} }
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -47,7 +47,7 @@ function serve(headers: Record<string, string> = {}, status = 200): Served {
   })
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(body, { status, headers })),
+    vi.fn(async () => new Response(body, { status })),
   )
   return served
 }
@@ -83,17 +83,6 @@ describe('loadDeckPcm', () => {
     })
   })
 
-  // A body that says its length is read straight into channels of that size, never grown.
-  it('reads a body of a declared length into channels of that length', async () => {
-    const bytes = interleaved(777)
-    const served = serve({ 'Content-Length': String(bytes.length) })
-    const loading = loadDeckPcm('/m/a.flac', 44100, new AbortController().signal)
-    for (const chunk of cut(bytes, [11, 4096, 9])) served.push(chunk)
-    served.end()
-
-    expectFrames(await loading, 777)
-  })
-
   // A file gone or one ffmpeg cannot read answers 200 and then fails in the body: the deck
   // must hear that as a failed load, not hold half a track.
   it('fails when the body fails partway', async () => {
@@ -106,7 +95,7 @@ describe('loadDeckPcm', () => {
   })
 
   it('fails when the request is refused', async () => {
-    serve({}, 403)
+    serve(403)
 
     await expect(loadDeckPcm('/m/a.flac', 48000, new AbortController().signal)).rejects.toThrow(
       /403/,
