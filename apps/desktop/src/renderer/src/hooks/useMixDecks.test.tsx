@@ -324,6 +324,41 @@ describe('useMixDecks: two decks', () => {
     expect(hook.result.current.quantize).toBe(false)
   })
 
+  // A loop or a held nudge left running would come back with the next tracks, pulling a deck
+  // round a loop its new track never had.
+  it('ejects a deck that loops and is nudged, leaving no loop on either', async () => {
+    const bare = READS.seed
+    READS.seed = { ...bare, grid: beats(500, 120) }
+    onTestFinished(() => {
+      READS.seed = bare
+    })
+    const hook = await startMix()
+    await act(async () => hook.result.current.a.seek(10_000))
+    await act(async () => hook.result.current.a.loop())
+    expect(hook.result.current.a.loopState.on).toBe(true)
+    act(() => hook.result.current.b.nudge(1, true))
+    act(() => hook.result.current.eject())
+    expect(hook.result.current.a.loopState.on).toBe(false)
+    expect(hook.result.current.a.track).toBeNull()
+    expect(hook.result.current.b.track).toBeNull()
+  })
+
+  // The DJ leaves while a track is still being read: the read landing afterwards must not put
+  // it back on a deck of a player that is no longer there.
+  it('puts nothing on a deck when the reads of a load in flight land after eject', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}))
+    let land: (read: Read) => void = () => {}
+    vi.mocked(window.api.cues.trackCues).mockImplementationOnce(
+      () => new Promise((resolve) => (land = resolve as (read: Read) => void)) as never,
+    )
+    act(() => hook.result.current.loadA(ga))
+    act(() => hook.result.current.eject())
+    await act(async () => land(READS.ga))
+    await act(async () => {})
+    expect(hook.result.current.a.track).toBeNull()
+    expect(created.filter((el) => el.src !== '')).toHaveLength(0)
+  })
+
   // The view draws both tracks with their cues and beats, and the tempo B is brought to.
   // A track put on A shows its wave and cues before anything plays or any candidate is there
   // to load, so the DJ sees where the track breaks from the start.
