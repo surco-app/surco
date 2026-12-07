@@ -141,6 +141,7 @@ function renderSimilar(
       compute: async () => false,
       missing: async () => [],
       rank: async () => [],
+      fit: async () => ({ seedVocal: null, rows: [] }),
       heard,
     },
   })
@@ -375,6 +376,7 @@ describe('EditorTab sound engine checkbox', () => {
         compute: async () => false,
         missing: async () => [],
         rank: async () => [],
+        fit: async () => ({ seedVocal: null, rows: [] }),
         heard: vi.fn().mockResolvedValue(0),
       },
     })
@@ -407,6 +409,7 @@ describe('EditorTab sound engine checkbox', () => {
         compute: async () => false,
         missing: async () => [],
         rank: async () => [],
+        fit: async () => ({ seedVocal: null, rows: [] }),
         heard: vi.fn().mockResolvedValueOnce(500).mockResolvedValue(0),
       },
     })

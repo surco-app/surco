@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
 import log from 'electron-log/main'
 import { EMBEDDING_ASSETS, EMBEDDING_MODEL } from '../shared/embeddingAssets'
-import { rankSimilar, type SimilarStatus } from '../shared/similar'
+import { fitSounds, rankSimilar, type SimilarStatus } from '../shared/similar'
 import { isVocal } from '../shared/voice'
 import { analysisLimiter } from './analysisLimiter'
 import {
@@ -318,6 +318,15 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
       }
     },
   )
+
+  ipcMain.handle('similar:fit', async (_event, seedPath: string, paths: string[]) => {
+    try {
+      return fitSounds(seedPath, (await store()).entries(), paths, isVocal)
+    } catch (error) {
+      log.warn('similar: fit failed', String(error))
+      return { seedVocal: null, rows: [] }
+    }
+  })
 
   return {
     started,

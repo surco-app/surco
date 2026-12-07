@@ -238,6 +238,7 @@ const api: Api = {
     heard: () => ipcRenderer.invoke('similar:heard'),
     rank: (seedPath: string, paths: string[], limit: number) =>
       ipcRenderer.invoke('similar:rank', seedPath, paths, limit),
+    fit: (seedPath: string, paths: string[]) => ipcRenderer.invoke('similar:fit', seedPath, paths),
   },
   djAppRunning: (): Promise<boolean> => ipcRenderer.invoke('djApps:running'),
   matchingPairs: (): Promise<[string, string][]> => ipcRenderer.invoke('matching:list'),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rankSimilar } from './similar'
+import { fitSounds, rankSimilar } from './similar'
 import { isVocal } from './voice'
 
 const DIMS = 1024
@@ -203,5 +203,65 @@ describe('rankSimilar', () => {
       const top = rankSimilar('seed', vectors, ids, 3, voiced).map((r) => r.id)
       expect(top).toEqual(at(3, 9, 20))
     })
+  })
+})
+
+describe('fitSounds', () => {
+  const store = () => {
+    const vectors = new Map<string, Float32Array>()
+    for (let n = 0; n < 3; n++) {
+      vectors.set(`a${n}`, clusterVec(0, n))
+      vectors.set(`b${n}`, clusterVec(1, n + 10))
+    }
+    return vectors
+  }
+  const never = () => false
+
+  it('puts the nearest at 1 and the farthest at 0 so the DJ reads sound as a share of the playlist', () => {
+    const { rows } = fitSounds('a0', store(), ['b0', 'a1', 'b1', 'a2'], never)
+    const sound = Object.fromEntries(rows.map((r) => [r.id, r.sound]))
+    expect(Math.max(...Object.values(sound).map(Number))).toBe(1)
+    expect(Math.min(...Object.values(sound).map(Number))).toBe(0)
+    expect(sound.a1).toBeGreaterThan(sound.b0 as number)
+    expect(sound.a2).toBeGreaterThan(sound.b1 as number)
+  })
+
+  it('leaves out candidates without a fingerprint, duplicates and the seed itself', () => {
+    const { rows } = fitSounds('a0', store(), ['a0', 'a1', 'a1', 'unseen', 'b0'], never)
+    expect(rows.map((r) => r.id)).toEqual(['a1', 'b0'])
+  })
+
+  it('gives a lone candidate sound 1 since there is nothing to compare it with', () => {
+    expect(fitSounds('a0', store(), ['b0'], never).rows).toEqual([
+      { id: 'b0', vocal: false, sound: 1 },
+    ])
+  })
+
+  it('reports each track as vocal or not with the detector it is given', () => {
+    const vectors = store()
+    const vocalB = (v: Float32Array) => v === vectors.get('b0') || v === vectors.get('a0')
+    const result = fitSounds('a0', vectors, ['b0', 'a1'], vocalB)
+    expect(result.seedVocal).toBe(true)
+    expect(result.rows.map((r) => [r.id, r.vocal])).toEqual([
+      ['b0', true],
+      ['a1', false],
+    ])
+  })
+
+  it('still tells the type of each candidate, with no sound, when the seed has no fingerprint', () => {
+    const result = fitSounds('unseen', store(), ['a1', 'nope'], never)
+    expect(result.seedVocal).toBeNull()
+    expect(result.rows).toEqual([{ id: 'a1', vocal: false }])
+  })
+
+  it('scores sound as rankSimilar orders it', () => {
+    const vectors = store()
+    const ids = ['b0', 'a1', 'b1', 'a2', 'b2']
+    const ranked = rankSimilar('a0', vectors, ids, 10, never).map((r) => r.id)
+    const bySound = fitSounds('a0', vectors, ids, never)
+      .rows.slice()
+      .sort((x, y) => (y.sound as number) - (x.sound as number))
+      .map((r) => r.id)
+    expect(bySound.slice(0, 2).sort()).toEqual(ranked.slice(0, 2).sort())
   })
 })

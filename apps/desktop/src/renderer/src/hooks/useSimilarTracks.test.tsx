@@ -39,6 +39,7 @@ function withRank(rank: Rank): void {
       missing: async () => [],
       heard: async () => 0,
       rank,
+      fit: async () => ({ seedVocal: null, rows: [] }),
     },
   })
 }

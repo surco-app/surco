@@ -603,6 +603,42 @@ describe('similar:rank', () => {
   })
 })
 
+describe('similar:fit', () => {
+  it('answers type and sound from the vectors in memory and never decodes', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const seed = await makeFile()
+    const near = await makeFile()
+    const far = await makeFile()
+    const unseen = await makeFile()
+    vi.mocked(embedInWorker)
+      .mockResolvedValueOnce(vector(1))
+      .mockResolvedValueOnce(vector(1.001))
+      .mockResolvedValueOnce(vector(7))
+    for (const p of [seed, near, far]) await invoke('similar:compute', p)
+    vi.mocked(decodeMono16k).mockClear()
+
+    const fit = (await invoke('similar:fit', seed, [far, near, unseen])) as {
+      seedVocal: boolean | null
+      rows: { id: string; vocal: boolean; sound: number }[]
+    }
+
+    expect(typeof fit.seedVocal).toBe('boolean')
+    expect(fit.rows.map((r) => [r.id, r.sound])).toEqual([
+      [far, 0],
+      [near, 1],
+    ])
+    expect(decodeMono16k).not.toHaveBeenCalled()
+  })
+
+  it('answers an empty fit instead of rejecting when the request is malformed', async () => {
+    await start({ assetsPresent: true, setting: true })
+    expect(await invoke('similar:fit', await makeFile(), null as never)).toEqual({
+      seedVocal: null,
+      rows: [],
+    })
+  })
+})
+
 describe('races between switching off and the rest', () => {
   it('stores no vector for a track that finishes embedding while the switch is being turned off', async () => {
     let finish: (v: Float32Array) => void = () => {}
