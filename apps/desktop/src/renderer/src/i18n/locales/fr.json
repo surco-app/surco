@@ -4119,11 +4119,11 @@
     }
   },
   "rekordboxAwaiting": {
-    "pill_one": "{{count}} morceau attend que rekordbox l'analyse",
+    "pill_one": "{{count}} morceau attend que rekordbox l’analyse",
     "pill_other": "{{count}} morceaux attendent que rekordbox les analyse",
     "title_one": "{{count}} morceau non analysé dans rekordbox",
     "title_other": "{{count}} morceaux non analysés dans rekordbox",
-    "withCues_one": "{{count}} a des cues posés sur la grille de Surco. Ils se recaleront tout seuls dès que rekordbox l'aura analysé.",
+    "withCues_one": "{{count}} a des cues posés sur la grille de Surco. Ils se recaleront tout seuls dès que rekordbox l’aura analysé.",
     "withCues_other": "{{count}} ont des cues posés sur la grille de Surco. Ils se recaleront tout seuls dès que rekordbox les aura analysés.",
     "show": "Voir les morceaux",
     "open": "Ouvrir rekordbox"
