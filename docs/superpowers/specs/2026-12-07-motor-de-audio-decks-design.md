@@ -1,0 +1,107 @@
+# The decks' own audio engine
+
+Decided with Vicent on 07/12/2026. Not built yet: this is the design to approve.
+
+## Why
+
+With SYNC on, the two decks of the player do not stay beat on beat. Vicent: «aunque tengas el sync, no coinciden y se escuchan descuadradas, no hemos conseguido aún que funcione perfecto». The same two tracks stay locked in rekordbox.
+
+The cause was measured, not guessed. A click track played through the same Chromium media element the decks use, comparing when each click is heard with when the element's clock says it is due:
+
+| Case | Each click moves by | Delay of the sound |
+|---|---|---|
+| Key lock off, any tempo | ±1.5 ms | 48 ms, fixed |
+| Key lock on, tempo moved (today) | ±13 to ±15 ms | 29 to 39 ms, wandering |
+| Tracks in memory, own key lock | ±1 ms | 50 ms, fixed |
+
+Chromium's key lock moves every hit by up to 30 ms on its own, differently on each deck, and its clock does not show it, so sync cannot correct it. Vicent confirmed by ear: «quitando ♪ va muchísimo mejor».
+
+A key lock of our own fed by the media element was measured too (±1.3 ms) and rejected: it has to wait for the audio it needs ahead, 120 ms of delay on PLAY and CUE. Vicent: «120 ms es una barbaridad». rekordbox, djay and Traktor have no such delay because they hold the whole track decoded in memory and read ahead of the playhead. Measured the same way with two click tracks at 120 and 124 BPM held in memory: no added delay on PLAY (2 ms over the machine's own 48), and the two decks within ±0.25 ms of each other with nothing correcting them.
+
+Vicent on the bar for this work: «no quiero dejar nada flojo, tenemos que salir con un producto potente».
+
+## Goals
+
+1. Two synced decks stay beat on beat, key lock on or off, at any tempo in range: the kicks of a click test within 2 ms of each other, for as long as they play.
+2. Key lock adds no delay the DJ can feel: PLAY, CUE and a hot cue sound as soon with ♪ on as with it off.
+3. Jumps, hot cues and loops land on the sample they aim at.
+4. What is drawn and what is heard are the same place: the waveform, the grid and the cues under the playhead match the sound for every format Surco plays.
+5. Nothing the player does today is lost: every control, shortcut and behaviour of the decks keeps working, and the existing tests of the decks keep their meaning.
+
+## Non-goals
+
+- No change to the editor's player, the list's audition or any other sound in Surco: only the two decks of the player.
+- No new controls and no visible change, except the deck's loading state lasting until its track is decoded.
+- No scratching, no slip mode, no effects.
+- No change to how grids, cues or waveforms are read or stored. No cache namespace bump.
+
+## Anti-goals
+
+- A key lock that sounds worse than today's on real music. Timing bought with smeared kicks is a loss.
+- A deck that takes the whole app's memory, or a load that blocks the window.
+- Two engines kept alive side by side for ordinary tracks. The media element stays in the decks only for a track too long to hold in memory (see My calls).
+- Sound from a deck after the player is left (the standing rule: leaving the player unmounts it).
+
+## How it works
+
+**The track in memory.** Loading a track on a deck decodes it whole to PCM, off the main thread, and the deck is ready when the decode ends. Until then it shows as loading, as it does today while its file opens; PLAY pressed meanwhile starts it when ready, as today.
+
+**Two voices per deck, one position.**
+- *Plain*: the decoded buffer played by the Web Audio buffer source, with the tempo as its playback rate. No processing at all: bit for bit the file, at the speed asked. Used whenever key lock is off, and whenever the tempo is exactly 0 % (nothing to correct).
+- *Locked*: the same buffer through a time stretcher that changes the tempo and keeps the key, reading ahead of the playhead so its own latency is hidden. Used when key lock is on and the tempo is not 0 %.
+- Switching between them (♪ pressed, or the tempo crossing 0 %) happens at the same position with a short crossfade, with no jump in the beat.
+
+**One clock.** A deck's position is counted from the audio context's clock and the rates it has played at since it last started or jumped, not read back from an element. Both decks count on the same clock, so two decks at matched tempo cannot drift, and SYNC becomes: set the follower's rate, start or move it at a time on that clock.
+
+**SYNC.** The rules decided so far stay: the follower's tempo follows the master's, beat for beat, half or double; the decks are held beat on beat by their grids, also where a grid wanders; a nudge or quantize off leaves the decks as the DJ put them; a cue jump with sync and quantize lands at the other deck's place in the beat. The correction loop that bends the follower stays only for what can still move the decks apart (a wandering grid, the DJ's nudge released), and no longer has a clock's noise to fight.
+
+**Loops and jumps.** A loop goes round on the engine, on the sample, not on a frame of the screen. A jump is a new start at a time on the clock.
+
+**Decoding and the timeline.** The decoder must be one whose offset to the program's timeline (where rekordbox, Traktor and the others say beat one is) is known and already tested in Surco, for every format the decks play, so that goal 4 holds by construction. Today's per-file lead (`auditionLead`, the element's decoder against the program) and the waveform's own shift (ffmpeg against the program) are the two known ones.
+
+## Approaches
+
+1. **A key lock of our own on the media element's output.** Small change, ±1.3 ms measured. Rejected by Vicent: 120 ms of delay on PLAY and CUE with ♪ on, which cannot be hidden without the audio ahead.
+2. **The decks' own engine, track in memory.** Chosen («sí»). No added delay, ±0.25 ms between decks measured, sample-exact jumps and loops, and the clock noise that sync fights today is gone. Costs: the decks' transport is rebuilt, a load takes 1 to 2 s, and each deck holds its track in memory.
+3. **Key lock off by default and a finer sync.** Already done for the part that helps (sync now trims slips of a few ms). Does nothing with ♪ on.
+
+## My calls (not Vicent's; say if any is wrong)
+
+- **The stretcher is Signalsmith Stretch** (MIT, WASM in an AudioWorklet): the one measured. If the listening check below fails on real music, the fallback to try is Rubber Band's real-time engine (GPL: licence to check before use) before giving up on the approach.
+- **Plain voice at 0 % and with ♪ off**, so most of what a DJ plays is never processed. The measurement showed the stretcher is not transparent even at unity (clicks came out 45 % higher), which is why it must be bypassed when it has nothing to do.
+- **The hook keeps its shape.** `useMixDecks` talks to a deck voice through the small surface it uses of the media element today (position, rate, play, pause, ended, key lock), so the rules written and tested this month (master hand-over, cue preview, quantize, loops, sync by grid) are kept, not rewritten, and their tests stay valid.
+- **Decode in the main process with ffmpeg**, streamed to the renderer as PCM, unless the builder measures that Chromium's `decodeAudioData` has exactly the element's offsets for every format. Reason: ffmpeg is what draws the waveform, so sound and picture share one timeline.
+- **Memory budget: 250 MB per deck at most** for a 10 minute track, measured in the built app; the stretcher is fed a window around the playhead rather than a second whole copy. A track too long for the budget (a recorded set) plays through today's element path with key lock off, and its ♪ is dimmed. If measuring shows the budget cannot be met, I come back before going on.
+- **Load time budget: 2 s for a 7 minute MP3 on this Mac, never blocking the window.** The cover, title and waveform show as today while it decodes.
+- **Tempo moved while a locked deck plays** is applied on the engine at a time on the clock, with the position formula kept exact across the change (tested with a tempo ramp).
+
+## Order of work
+
+1. **Listening check first, before anything else is built.** A throwaway harness in the built app: two tracks of Vicent's choosing in memory, ♪ on, tempo moved, with a switch between today's key lock and the new one. He listens for sound quality and for the beat. Nothing else starts until he says the new one is at least as good to the ear. Also measured there: CPU of two locked decks, memory per deck, decode time.
+2. The decode path and its timeline, with the codec fixtures the repo already has.
+3. The deck voice (plain and locked, one position), under the hook's existing tests.
+4. Sync, jumps and loops on the engine's clock.
+5. The media element kept only for tracks over the memory budget, the click measurement repeated in the built app as the acceptance test of goals 1 and 2.
+
+## Acceptance
+
+- The click measurement, run against the built engine: two decks at 120 and 124 BPM synced, ♪ on and off, tempo at 0 %, +1.9 %, +3.4 % and −4 %: every pair of kicks within 2 ms; the first sound after PLAY no later than 5 ms over the machine's own output delay.
+- A hot cue, a beat jump and a loop land within one sample of their target.
+- For MP3, AAC/M4A, FLAC, WAV and AIFF fixtures, a click placed at a known program time is heard under the playhead within 1 ms of where the waveform draws it.
+- The whole suite green, exit code 0; the decks' existing behaviour tests unchanged in meaning (any assertion that must change is reported with what the app stops doing, before the commit).
+- Vicent mixes two real tracks with ♪ on in the built app and says it holds.
+
+## Constraints
+
+- Tests first, by exported functions and data-testid, never CSS classes. Comments say why.
+- Zero React renders per playhead frame still holds.
+- Tests and tools never touch a real library, the home directory or ~/Library; synthetic fixtures only.
+- One heavy task at a time under `lockf /tmp/surco-heavy.lock`; a /code-review before main; lint, type build and the full suite on the merge result.
+- No forced reanalysis; nothing persisted changes format.
+
+## Left to the builder
+
+- The exact shape of the deck voice interface and how the worklet and WASM are bundled by electron-vite and allowed by the app's content security policy.
+- The crossfade length between the two voices.
+- How PCM travels from main to the renderer (protocol stream or transferable buffers) and at what sample format.
+- How a wandering grid's local tempo is fed to the engine (scheduled rate changes against per-frame trims).
