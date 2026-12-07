@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -2863,6 +2863,23 @@ describe("useMixDecks: Surco's grid", () => {
     act(() => hook.result.current.loadA(ua))
     await waitFor(() => expect(hook.result.current.a.provisional).toBe(true))
     expect(window.api.cues.surcoGrid).toHaveBeenCalledTimes(3)
+  })
+
+  // The cue editor open on the same track keeps the miss it read: a deck load that gets the
+  // same miss must not send the editor back to measuring a heavy file again.
+  it('leaves the cue editor with its miss when a deck load of the same track gets one', async () => {
+    const hook = renderHook(
+      () => ({ mix: useMixDecks(() => {}), editor: useQuery(surcoGridQuery('ua')) }),
+      { wrapper },
+    )
+    await waitFor(() => expect(hook.result.current.editor.isSuccess).toBe(true))
+    act(() => hook.result.current.mix.loadA(ua))
+    await waitFor(() => expect(hook.result.current.mix.a.track?.contentId).toBe('ua'))
+    await waitFor(() => expect(hook.result.current.mix.a.measuring).toBe(false))
+    await act(async () => {})
+    expect(hook.result.current.editor.data).toBeNull()
+    expect(hook.result.current.editor.isFetching).toBe(false)
+    expect(window.api.cues.surcoGrid).toHaveBeenCalledTimes(1)
   })
 
   // The log has to say which went wrong: the grid Surco sent, or the try that waited for it.

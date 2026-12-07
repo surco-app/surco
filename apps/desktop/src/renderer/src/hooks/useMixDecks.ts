@@ -900,7 +900,14 @@ export function useMixDecks(
             .catch(() => null)
             .then((surco) => {
               // A miss may be a grid next time (a file back on its NAS): the next load asks again.
-              if (!surco) queryClient.removeQueries({ queryKey: query.queryKey, exact: true })
+              // Marked stale, not removed: the cue editor open on the track keeps its miss
+              // instead of measuring the file again.
+              if (!surco)
+                queryClient.invalidateQueries({
+                  queryKey: query.queryKey,
+                  exact: true,
+                  refetchType: 'none',
+                })
               if (!live(deck)) return
               try {
                 if (!surco?.grid.length) return
