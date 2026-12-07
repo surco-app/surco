@@ -96,6 +96,8 @@ const DETENT = 0.01
 // The DJM's trim reaches +9 dB and its EQ +6 dB at full right.
 const TRIM_TOP_DB = 9
 const EQ_TOP_DB = 6
+// Two bars of 5 px and the 1 px between them: wide enough to read from across the booth.
+const METER_PX = 11
 
 const STEP =
   'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
@@ -1483,7 +1485,8 @@ function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): Rea
       ref={ref}
       data-testid={`mix-meter-${id}`}
       aria-hidden="true"
-      className="flex w-[7px] shrink-0 gap-px"
+      style={{ width: METER_PX }}
+      className="flex shrink-0 gap-px"
     >
       {(['l', 'r'] as const).map((side) => (
         <div
@@ -1588,7 +1591,8 @@ function Channel({
     <div
       key="level"
       data-testid={`mix-channel-level-${id}`}
-      className="flex min-h-0 shrink-0 gap-2"
+      style={{ columnGap: 8 }}
+      className="flex min-h-0 shrink-0"
     >
       {letter === 'B' ? [fader, meter] : [meter, fader]}
     </div>

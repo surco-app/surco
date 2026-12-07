@@ -1957,6 +1957,16 @@ describe('the decks laid out as djay', () => {
     for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true)
   })
 
+  // A wider meter than the first one, two bars of 5 px that read from across the booth, and 8
+  // px from the fader beside it.
+  it('draws each channel meter two 5 px bars wide, 8 px from its fader', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      expect(screen.getByTestId(`mix-meter-${letter}`)).toHaveStyle({ width: '11px' })
+      expect(screen.getByTestId(`mix-channel-level-${letter}`)).toHaveStyle({ columnGap: '8px' })
+    }
+  })
+
   // The mixer is a panel of its own, with a line on each outer edge and one down the middle,
   // so it reads as a different thing from the decks beside it.
   it('draws the mixer as a panel with a line on each edge and one down the middle', () => {
