@@ -1068,11 +1068,13 @@ function DeckPanel({
             aria-description={track && !onEdit ? tr('player.editOff') : undefined}
             onClick={onEdit}
             // On a narrow deck the pencil shows only while the head is hovered or has focus
-            // inside it; its room stays, so the title never moves.
-            className={`press flex h-5 w-6 shrink-0 items-center justify-center rounded-md text-fg-muted @max-[24rem]:opacity-0 @max-[24rem]:group-focus-within/head:opacity-100 ${
+            // inside it; its room stays, so the title never moves. Only where there is a
+            // pointer to hover with: on touch it stays visible, since a tap on an unseen
+            // button would edit. A disabled pencil keeps its dimmed look throughout.
+            className={`press flex h-5 w-6 shrink-0 items-center justify-center rounded-md text-fg-muted ${
               onEdit
-                ? 'hover:bg-[var(--color-hover)] hover:text-fg @max-[24rem]:group-hover/head:opacity-100'
-                : 'cursor-not-allowed opacity-40 @max-[24rem]:group-hover/head:opacity-40'
+                ? 'hover:bg-[var(--color-hover)] hover:text-fg [@media(hover:hover)]:@max-[24rem]:opacity-0 [@media(hover:hover)]:@max-[24rem]:group-hover/head:opacity-100 [@media(hover:hover)]:@max-[24rem]:group-focus-within/head:opacity-100'
+                : 'cursor-not-allowed opacity-40'
             }`}
           >
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1089,8 +1091,11 @@ function DeckPanel({
         <span className="h-5 text-base leading-5 font-semibold text-fg">
           {loaded && <Remaining head={head} durationMs={deck.durationMs} />}
         </span>
-        <span className="flex h-4 items-center justify-end text-xs leading-4 text-fg-dim @max-[24rem]:min-w-[11ch]">
+        <span className="flex h-4 items-center justify-end text-xs leading-4 text-fg-dim @max-[24rem]:w-0 @max-[24rem]:min-w-full">
           {loaded && <span data-testid="mix-duration">{formatTime(deck.durationMs / 1000)}</span>}
+          {/* This line never sets the block's width when narrow (zero wide, as wide as the
+              block): the time sets it, so a long total or a key like 12A spills into the gap
+              on its left and the title absorbs it, with no shift on load. */}
           {/* Where djay puts KEY: wide, in a slot of its own after the rule, the key large; narrow,
               after the total time on this line. Held in the time block so one element serves
               both, and out of the flow when wide so it takes no width from the time. */}
