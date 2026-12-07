@@ -626,7 +626,7 @@ function Nudge({
       onPointerLeave={release}
       onPointerCancel={release}
       // djay's − and + are bare marks under the fader, not buttons in a box.
-      className={`${BARE} ${HELD[letter]} h-6 flex-1 touch-none`}
+      className={`${BARE} ${HELD[letter]} h-7 flex-1 touch-none`}
     >
       <Tooltip label={label} />
       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -686,9 +686,9 @@ function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }):
             style={{ animationDuration: 'var(--duration-fast)' }}
             tabIndex={-1}
             onKeyDown={menu.onMenuKeyDown}
-            // Centred under the ▾ so it opens inside the window on B, whose column is at the
-            // window's edge: its 22 px past the column fit in the window's padding.
-            className="animate-pop-flat absolute top-full left-1/2 z-50 mt-1.5 -translate-x-1/2 origin-top rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] p-1.5 shadow-[var(--shadow-float)]"
+            // Its right edge on the ▾'s: B's column stands at the window's edge, and opening
+            // towards the right there would leave the window.
+            className="animate-pop-flat absolute top-full right-0 z-50 mt-1.5 origin-top-right rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] p-1.5 shadow-[var(--shadow-float)]"
           >
             <fieldset
               data-testid="mix-range"
@@ -826,7 +826,7 @@ function TempoColumn({
       <div
         // The same 8 px of air as the transport row's, so the nudges stand level with its buttons.
         style={{ height: TRANSPORT_ROW_PX }}
-        className="flex shrink-0 items-center self-stretch pt-2"
+        className="flex shrink-0 items-start self-stretch pt-2"
       >
         <Nudge letter={letter} deck={deck} dir={-1} />
         <Nudge letter={letter} deck={deck} dir={1} />
