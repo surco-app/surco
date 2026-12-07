@@ -977,6 +977,48 @@ describe('useSourceBrowser', () => {
     expect(onPlaylistGone).toHaveBeenCalledWith('House', 'rekordbox')
   })
 
+  // A playlist made while rekordbox was open is open under the id the queue gave it; when the
+  // queue is written it has the program's id, and the list must stay where it was instead of
+  // closing as if the playlist had been deleted.
+  it('keeps a queued playlist open when the queue is written and its id becomes the real one', async () => {
+    const loadRekordboxTree = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: 'queued:op1', name: 'New', kind: 'playlist', count: 2 }])
+      .mockResolvedValue([{ id: '4711', name: 'New', kind: 'playlist', count: 2 }])
+    const onPlaylistGone = vi.fn()
+    const { result, focus } = setup(
+      { dj: { rekordbox: { tree: loadRekordboxTree } } },
+      'darwin',
+      onPlaylistGone,
+    )
+    act(() => result.current.selectSource('rekordbox'))
+    await waitFor(() => expect(result.current.tree).toHaveLength(1))
+    act(() =>
+      result.current.selectPlaylist(
+        { id: 'queued:op1', name: 'New', kind: 'playlist', count: 2 },
+        [],
+      ),
+    )
+    act(() => result.current.renamePlaylist('rekordbox', 'queued:op1', '4711'))
+    expect(result.current.playlist).toEqual({ id: '4711', name: 'New', folders: [] })
+    act(() => focus())
+    await waitFor(() => expect(result.current.tree?.[0].id).toBe('4711'))
+    expect(result.current.playlist?.id).toBe('4711')
+    expect(onPlaylistGone).not.toHaveBeenCalled()
+  })
+
+  it('leaves a playlist of another source or another id alone when a queued id is renamed', async () => {
+    const { result } = setup({})
+    act(() => result.current.selectSource('rekordbox'))
+    await waitFor(() => expect(result.current.tree).toHaveLength(1))
+    act(() =>
+      result.current.selectPlaylist({ id: 'house', name: 'House', kind: 'playlist', count: 1 }, []),
+    )
+    act(() => result.current.renamePlaylist('rekordbox', 'queued:other', '4711'))
+    act(() => result.current.renamePlaylist('engine', 'house', '4711'))
+    expect(result.current.playlist?.id).toBe('house')
+  })
+
   it('closes a playlist Surco itself deleted without saying it went away in rekordbox', async () => {
     const loadRekordboxTree = vi
       .fn()

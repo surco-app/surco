@@ -43,6 +43,7 @@ export interface SourceBrowser {
   canInsertSeparator: boolean
   selectSource: (source: PlaylistSource | null) => void
   selectPlaylist: (node: SourceNode, folders: string[]) => void
+  renamePlaylist: (source: PlaylistSource, from: string, to: string) => void
   openPlaylist: (source: PlaylistSource, node: SourceNode, folders: string[]) => void
   loadTrees: () => Promise<{ source: PlaylistSource; tree: SourceNode[] }[]>
 }
@@ -337,6 +338,11 @@ export function useSourceBrowser({
     staleTime: Number.POSITIVE_INFINITY,
   })
 
+  // A playlist made while the program was open is shown under an id of the queue's; once the
+  // queue is written it is renamed to the program's, which the tree read before that does not
+  // hold yet. It is waited for, not taken for a deleted playlist.
+  const arriving = useRef(new Set<string>())
+
   // A playlist deleted in rekordbox while it was open: once the re-read tree no longer
   // holds it, the list goes back to the tree instead of showing rows of a playlist that is
   // gone. The tree stays open where it was, which is the "back to the folder" of the spec,
@@ -344,7 +350,12 @@ export function useSourceBrowser({
   // re-read keeps the tree it had, so it never reads as a deletion. To review empties
   // because the DJ reviewed its last track, which is no deletion to tell them about.
   useEffect(() => {
-    if (!playlist || !source || !shownTree || containsNode(shownTree, playlist.id)) return
+    if (!playlist || !source || !shownTree) return
+    if (containsNode(shownTree, playlist.id)) {
+      arriving.current.delete(playlist.id)
+      return
+    }
+    if (arriving.current.has(playlist.id)) return
     setPlaylists(({ [source]: _, ...rest }) => rest)
     if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id))
       onPlaylistGoneRef.current(playlist.name, source)
@@ -431,6 +442,11 @@ export function useSourceBrowser({
     selectPlaylist: (node, folders) => {
       if (!source) return
       setPlaylists((all) => ({ ...all, [source]: { id: node.id, name: node.name, folders } }))
+    },
+    renamePlaylist: (renamed, from, to) => {
+      if (playlists[renamed]?.id !== from) return
+      arriving.current.add(to)
+      setPlaylists((all) => ({ ...all, [renamed]: { ...all[renamed], id: to } }))
     },
     openPlaylist: (next, node, folders) => {
       setSource(next)
