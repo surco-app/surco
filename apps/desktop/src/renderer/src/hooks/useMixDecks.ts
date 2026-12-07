@@ -1420,7 +1420,9 @@ export function useMixDecks(
             lineUp(a, b)
           }
           const timer = setTimeout(go, TRY_WAIT_MS)
-          whenMeasured(a, () => whenMeasured(b, go))
+          // A playing under a candidate keeps its own tempo whatever grid lands on it.
+          if (aRolling && !a.el.paused) whenMeasured(b, go)
+          else whenMeasured(a, () => whenMeasured(b, go))
         }),
       )
     },

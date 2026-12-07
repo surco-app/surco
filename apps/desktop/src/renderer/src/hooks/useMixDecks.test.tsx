@@ -2560,6 +2560,33 @@ describe("useMixDecks: Surco's grid", () => {
       expect(audioOf('uc').currentTime).toBe(3)
     })
 
+    // A playing under a candidate keeps its own tempo whatever grid lands on it, so the try has
+    // only B's grid to wait for.
+    it("swaps a candidate in under a playing seed at once, without waiting for the seed's grid", async () => {
+      measuring('ua')
+      const seedA = track('ua', 140)
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      act(() => hook.result.current.loadA(seedA))
+      await waitFor(() => expect(audioOf('ua')).toBeDefined())
+      const a = audioOf('ua')
+      act(() => a.onloadedmetadata?.())
+      act(() => hook.result.current.a.play())
+      await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+      expect(hook.result.current.a.measuring).toBe(true)
+      a.currentTime = 30
+      frame()
+      const rateA = a.playbackRate
+      act(() => hook.result.current.tryMix(seedA, gb))
+      await waitFor(() => expect(audioOf('gb')).toBeDefined())
+      act(() => audioOf('gb').onloadedmetadata?.())
+      await act(async () => {})
+      expect(heardOnB(hook.result.current)).toBe('gb')
+      frame()
+      expect(a.playbackRate).toBe(rateA)
+      expect(a.currentTime).toBe(30)
+      expect(a.paused).toBe(false)
+    })
+
     it('is dropped when the DJ loads another track on B', async () => {
       const { hook, measure } = await waiting()
       act(() => hook.result.current.loadB(gb))
