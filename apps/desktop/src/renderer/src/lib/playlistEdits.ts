@@ -55,6 +55,18 @@ export function movedEntries(
   return moveBefore(entries, (e) => e.linkId, new Set(linkIds), beforeLinkId) ?? entries
 }
 
+// The playlist as it will read once a reorder is written: the rows named first, in that order,
+// every other row after them in the order it had.
+export function reorderedEntries(
+  entries: SourcePlaylistEntry[],
+  linkIds: string[],
+): SourcePlaylistEntry[] {
+  const byLink = new Map(entries.map((e) => [e.linkId, e]))
+  const named = linkIds.flatMap((id) => byLink.get(id) ?? [])
+  const first = new Set(linkIds)
+  return [...named, ...entries.filter((e) => !first.has(e.linkId))]
+}
+
 const REFUSED: Record<Exclude<RekordboxEditRefusal, 'nothing-to-add'>, string> = {
   cancelled: 'sources.edit.refused.cancelled',
   'rekordbox-running': 'sources.edit.refused.running',
