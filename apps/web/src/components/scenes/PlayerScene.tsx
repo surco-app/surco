@@ -2,12 +2,13 @@ import { createRef, type ReactNode, type RefObject, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CRATE } from '../../lib/crate'
 import {
-  PLAYER_BASE,
+  PLAYER_DECK_A,
   PLAYER_ORDER,
   PLAYER_ROWS,
   PLAYER_SCORES,
   PLAYER_SECONDS,
   type PlayerKey,
+  pairingKeyFits,
   playerFrame,
   playerShift,
   playerTone,
@@ -28,6 +29,9 @@ const CUE_COLOURS: Record<string, string[]> = {
 }
 const REVERSED_OVERVIEW = [...CUES_TRACK_ENVELOPE].reverse()
 const REVERSED_DETAIL = [...CUES_ZOOM_ENVELOPE].reverse()
+const TICKS = Array.from({ length: 11 }, (_, i) => i)
+// The range the app opens a deck on, which scales how far the cap sits from its centre.
+const TEMPO_RANGE = 10
 const BEAT_LINES = Array.from({ length: 16 }, (_, i) => i)
 
 type Which = 'a' | 'b'
@@ -109,8 +113,8 @@ function Deck({
 }) {
   const crate = track ? CRATE[track] : null
   const tone = track ? playerTone(track) : null
-  const base = playerTone(PLAYER_BASE)
-  const keyFits = which === 'b' && tone && base ? tone.key === base.key : false
+  const base = playerTone(PLAYER_DECK_A)
+  const keyFits = which === 'b' && tone && base ? pairingKeyFits(tone.key, base.key) : false
   const cues = CUE_COLOURS[which]
   const wave = which === 'a' ? CUES_TRACK_ENVELOPE : REVERSED_OVERVIEW
   const close = which === 'a' ? CUES_ZOOM_ENVELOPE : REVERSED_DETAIL
@@ -221,7 +225,7 @@ function Deck({
 // must carry to get there; until then both decks read their own file's tempo.
 function tempoOf(which: Which, track: PlayerKey | null, synced: boolean) {
   const own = track ? playerTone(track) : null
-  const reference = playerTone(PLAYER_BASE)
+  const reference = playerTone(PLAYER_DECK_A)
   const follows = which === 'b' && synced && reference
   return {
     bpm: follows ? reference.bpm : own?.bpm,
@@ -277,6 +281,7 @@ function Tempo({
   language: string
 }) {
   const { bpm, shift, lit, master } = tempoOf(which, track, synced)
+  const at = (shift / TEMPO_RANGE) * 50
   return (
     <div className="flex w-16 flex-none flex-col items-center gap-1.5 pt-2">
       <span
@@ -301,24 +306,53 @@ function Tempo({
       >
         Master
       </span>
-      <span className="relative mt-1 h-24 w-full">
-        <i className="absolute inset-y-0 left-1/2 block w-[3px] -translate-x-1/2 rounded-full bg-line" />
-        <i className="absolute top-1/2 left-1 block size-[3px] -translate-y-1/2 rounded-full bg-faint/50" />
-        <i
-          className="absolute left-1/2 block h-3 w-9 -translate-x-1/2 -translate-y-1/2 rounded-[3px] bg-edge/80"
-          style={{
-            top: `${50 - (shift / 10) * 50}%`,
-            transition: `top 0.6s ${EASE}`,
-          }}
-        >
-          <b
-            className={`absolute inset-x-2 top-1/2 block h-px -translate-y-1/2 ${TONE[which].bg}`}
+      <span className="flex h-24 w-full">
+        <span className="flex w-4 flex-none items-center justify-center">
+          <i className="block size-1 rounded-full bg-faint/60" />
+        </span>
+        <span className="relative flex flex-1 justify-center">
+          <span className="pointer-events-none absolute inset-y-1 inset-x-0 flex flex-col justify-between">
+            {TICKS.map((n) => (
+              <i
+                key={n}
+                className={`block h-px self-center bg-line ${n === 5 ? 'w-full' : 'w-3/4'}`}
+              />
+            ))}
+          </span>
+          <i className="absolute inset-y-0 block w-1 rounded-full bg-line" />
+          <i
+            className={`absolute block w-1 rounded-full ${TONE[which].bg}`}
+            style={{
+              top: `${50 + Math.min(at, 0)}%`,
+              height: `${Math.abs(at)}%`,
+              transition: `top 0.6s ${EASE}, height 0.6s ${EASE}`,
+            }}
           />
-        </i>
+          <i
+            className="absolute left-1/2 block h-3 w-10 -translate-x-1/2 -translate-y-1/2 rounded-[3px] bg-[color-mix(in_srgb,var(--color-fg)_38%,var(--color-bg))]"
+            style={{ top: `${50 + at}%`, transition: `top 0.6s ${EASE}` }}
+          >
+            <b
+              className={`absolute top-1/2 left-1/2 block h-0.5 w-3 -translate-x-1/2 -translate-y-1/2 ${TONE[which].bg}`}
+            />
+          </i>
+        </span>
         <span
-          className={`absolute -right-1 bottom-1 ${TONE[which].text} ${track ? '' : 'opacity-40'}`}
+          className={`flex w-5 flex-none items-center justify-center ${TONE[which].text} ${track ? '' : 'opacity-40'}`}
         >
-          <Glyph size={11}>{ICONS.note}</Glyph>
+          <Glyph size={14}>{ICONS.note}</Glyph>
+        </span>
+      </span>
+      <span className="flex w-full justify-center gap-1 text-faint">
+        <span className="grid h-6 flex-1 place-items-center rounded-md bg-bg2">
+          <Glyph size={11}>
+            <path d="M5 12h14" />
+          </Glyph>
+        </span>
+        <span className="grid h-6 flex-1 place-items-center rounded-md bg-bg2">
+          <Glyph size={11}>
+            <path d="M5 12h14M12 5v14" />
+          </Glyph>
         </span>
       </span>
     </div>
@@ -389,11 +423,13 @@ function ListRow({
   const { t } = useTranslation()
   const crate = CRATE[rowKey]
   const tone = playerTone(rowKey)
-  const base = playerTone(PLAYER_BASE)
+  const base = playerTone(PLAYER_DECK_A)
   const score = PLAYER_SCORES[rowKey]
-  const shift = referenced && rowKey !== PLAYER_BASE ? playerShift(rowKey) : null
+  const shift = referenced && rowKey !== PLAYER_DECK_A ? playerShift(rowKey) : null
   const keyFits =
-    referenced && rowKey !== PLAYER_BASE && tone && base ? tone.key === base.key : null
+    referenced && rowKey !== PLAYER_DECK_A && tone && base
+      ? pairingKeyFits(tone.key, base.key)
+      : null
   const vocal = referenced && playerVocal(rowKey)
   const shown = fitShown && score !== null
   return (
@@ -493,9 +529,9 @@ export default function PlayerScene() {
   ).current as Record<PlayerKey, RefObject<HTMLDivElement | null>>
   const frame = playerFrame(useSceneProgress(ref, PLAYER_SECONDS * 1000))
   const order = PLAYER_ORDER(frame)
-  const scored = PLAYER_ROWS.filter((r) => r.key !== PLAYER_BASE).map((r) => r.key)
+  const scored = PLAYER_ROWS.filter((r) => r.key !== PLAYER_DECK_A).map((r) => r.key)
   const onB: PlayerKey | null = frame.b ? order[0] : null
-  const deckA: PlayerKey | null = frame.a ? PLAYER_BASE : null
+  const deckA: PlayerKey | null = frame.a ? PLAYER_DECK_A : null
   const ui = (key: string) => t(`home.player.ui.${key}`)
   const labels = { call: ui('call'), loop: ui('loop'), jump: ui('jump'), drop: ui('drop') }
   const target =
@@ -504,7 +540,7 @@ export default function PlayerScene() {
       : frame.cursor === 'deckA'
         ? detailA
         : frame.cursor === 'baseRow'
-          ? rows[PLAYER_BASE]
+          ? rows[PLAYER_DECK_A]
           : rows[order[0]]
   const playing = { a: frame.a && frame.run > 0, b: frame.b && frame.run > 0 }
 
@@ -587,7 +623,7 @@ export default function PlayerScene() {
                 key={key}
                 rowKey={key}
                 index={order.indexOf(key)}
-                fitShown={key === PLAYER_BASE ? frame.a : scored.indexOf(key) < frame.fits}
+                fitShown={key === PLAYER_DECK_A ? frame.a : scored.indexOf(key) < frame.fits}
                 referenced={frame.a}
                 sorted={frame.sorted}
                 onB={onB === key}

@@ -27,7 +27,7 @@ import {
   PAIRING_SUGGESTED,
   PAIRING_TONES,
   PAIRING_TRACK,
-  PLAYER_BASE,
+  PLAYER_DECK_A,
   PLAYER_ORDER,
   PLAYER_ROWS,
   PLAYER_SCORES,
@@ -846,16 +846,16 @@ describe('playerFrame', () => {
     expect(playerFrame(1)).toMatchObject({ a: true, b: true, sync: true, sorted: true, run: 1 })
   })
 
-  it('raises every vocal over every base once sorted, which is what the copy promises', () => {
+  // A sung track plays on A, so the complement is the base: it must outrank every other sung track.
+  it('raises the base over every sung track once sorted, which is what the copy promises', () => {
+    expect(playerVocal(PLAYER_DECK_A)).toBe(true)
     const order = PLAYER_ORDER(playerFrame(1))
-    const rows = order.map((k) => PLAYER_ROWS.find((r) => r.key === k))
-    const lastVocal = rows.map((r) => r?.vocal).lastIndexOf(true)
-    const firstBase = rows.findIndex((r) => r?.vocal === false && r.key !== PLAYER_BASE)
-    expect(lastVocal).toBeLessThan(firstBase)
+    const firstBase = order.findIndex((k) => !playerVocal(k))
+    expect(firstBase).toBe(0)
   })
 
-  it('sends the loaded base to the bottom, as the app sorts a row with no score last', () => {
-    expect(PLAYER_ORDER(playerFrame(1)).at(-1)).toBe(PLAYER_BASE)
+  it('sends the track on A to the bottom, as the app sorts a row with no score last', () => {
+    expect(PLAYER_ORDER(playerFrame(1)).at(-1)).toBe(PLAYER_DECK_A)
   })
 
   it('puts the highest score on top, which is the row the cursor takes to B', () => {
@@ -872,11 +872,11 @@ describe('playerFrame', () => {
 })
 
 describe('player fit scores', () => {
-  const base = playerTone(PLAYER_BASE)
+  const base = playerTone(PLAYER_DECK_A)
 
   // The scene's percentages are illustrative, but the rule behind them is the app's: each
   // one has to be what fitScore says for that row's real key and tempo against the base.
-  it.each(PLAYER_ROWS.filter((r) => r.key !== PLAYER_BASE))(
+  it.each(PLAYER_ROWS.filter((r) => r.key !== PLAYER_DECK_A))(
     'gives $key the score desktop computes for it',
     (row) => {
       const tone = playerTone(row.key)
@@ -884,7 +884,7 @@ describe('player fit scores', () => {
       const shift = tone && base ? bpmShift(tone.bpm, base.bpm) : null
       expect(
         fitScore({
-          complementary: row.vocal !== playerVocal(PLAYER_BASE),
+          complementary: row.vocal !== playerVocal(PLAYER_DECK_A),
           keyFits: keyFit,
           tempoShift: shift ?? undefined,
         }),
@@ -895,12 +895,27 @@ describe('player fit scores', () => {
   it('shows the shift the app shows, the pitch change the row needs to reach the deck', () => {
     for (const row of PLAYER_ROWS) {
       const tone = playerTone(row.key)
-      if (!tone || !base || row.key === PLAYER_BASE) continue
+      if (!tone || !base || row.key === PLAYER_DECK_A) continue
       expect(playerShift(row.key)).toBeCloseTo(bpmShift(tone.bpm, base.bpm) ?? Number.NaN, 10)
     }
   })
 
-  it('leaves a row with no real key or tempo blank instead of inventing them', () => {
-    expect(playerTone('tukan')).toBeNull()
+  it('gives every row the real key and tempo the pairing scene already carries', () => {
+    for (const row of PLAYER_ROWS) expect(playerTone(row.key)).toEqual(PAIRING_TONES[row.key])
+  })
+
+  // The app's probe, not memory, decided who is sung: one expected verdict per crate file,
+  // taken from isVocal over the stored fingerprints on 07/12/2026.
+  it('casts the tracks as the vocal probe of the app judged their files', () => {
+    const verdict = {
+      sash: true,
+      milk: true,
+      sylver: true,
+      lasgo: true,
+      lasgo2: true,
+      transfer: true,
+      bullet: false,
+    }
+    for (const row of PLAYER_ROWS) expect(row.vocal).toBe(verdict[row.key])
   })
 })

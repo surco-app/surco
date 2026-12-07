@@ -578,36 +578,37 @@ export function pairingFrame(t: number): PairingFrame {
 
 /* ------------------------------------------------------------- 12 · the player */
 
-// The Reproductor with a base on deck A and the playlist ranked by Encaje. Every track is a
+// The Reproductor with a track on deck A and the playlist ranked by Encaje. Every track is a
 // real one from the crate; its key and tempo are the ones the pairing scene already carries
-// (rekordbox's analysis), and a track with none, tukan, shows none rather than a made-up pair.
-// A vocal is marked only where the single is known to be sung: Sash!, Milk Inc., Sylver and the
-// two Lasgo are vocal trance and dance singles; Transfer, the base on A, and Tukan are instrumental trance.
-export const PLAYER_BASE = 'transfer'
+// (rekordbox's analysis). Which tracks are sung is not memory: it is the verdict of the app's own
+// vocal probe (desktop's isVocal) over the fingerprints it stores for these very files. Of the
+// crate only Bulletproof's Say Yeah reads as an instrumental, so a sung track plays on A and the
+// one base rises over the other sung ones, which is the second half of the copy's promise.
+export const PLAYER_DECK_A = 'sylver'
 export const PLAYER_ROWS = [
-  { key: 'tukan', vocal: false },
+  { key: 'sash', vocal: true },
   { key: 'milk', vocal: true },
   { key: 'lasgo', vocal: true },
-  { key: 'sash', vocal: true },
-  { key: 'sylver', vocal: true },
+  { key: 'bullet', vocal: false },
   { key: 'lasgo2', vocal: true },
-  { key: PLAYER_BASE, vocal: false },
+  { key: 'transfer', vocal: true },
+  { key: PLAYER_DECK_A, vocal: true },
 ] as const
 
 export type PlayerKey = (typeof PLAYER_ROWS)[number]['key']
 
-// What desktop's fitScore gives each row against the base: a vocal over an instrumental
+// What desktop's fitScore gives each row against the track on A: a base under a vocal
 // scores the type part in full, the key counts when it fits and the tempo falls away
 // towards the 6 % limit. The sound part has no value here, so it counts neutral as in the app
 // for a row not yet heard. The scene's test holds these numbers to that function.
 export const PLAYER_SCORES: Record<PlayerKey, number | null> = {
-  sash: 89,
-  milk: 86,
-  lasgo: 63,
-  lasgo2: 63,
-  sylver: 60,
-  tukan: 28,
-  transfer: null,
+  bullet: 58,
+  lasgo2: 47,
+  lasgo: 27,
+  milk: 24,
+  transfer: 15,
+  sash: 8,
+  sylver: null,
 }
 
 export const PLAYER_SECONDS = 12
@@ -623,7 +624,7 @@ export function playerVocal(key: PlayerKey): boolean {
 // The pitch change a row needs to reach the base, as the app prints it beside the BPM.
 export function playerShift(key: PlayerKey): number | null {
   const tone = playerTone(key)
-  const base = playerTone(PLAYER_BASE)
+  const base = playerTone(PLAYER_DECK_A)
   return tone && base ? (base.bpm / tone.bpm - 1) * 100 : null
 }
 

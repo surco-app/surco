@@ -6,7 +6,7 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadI18n } from '../i18n'
 import { CRATE } from '../lib/crate'
-import { PLAYER_BASE, PLAYER_ORDER, PLAYER_ROWS, PLAYER_SCORES, playerFrame } from '../lib/scenes'
+import { PLAYER_DECK_A, PLAYER_ORDER, PLAYER_ROWS, PLAYER_SCORES, playerFrame } from '../lib/scenes'
 import PlayerScene from './scenes/PlayerScene'
 
 let root: Root | null = null
@@ -73,7 +73,7 @@ describe('player scene', () => {
       expect(row.dataset.fit).toBe(String(PLAYER_SCORES[row.dataset.key as never] ?? ''))
     }
     expect(container.querySelector('[data-testid="player-deck-a"]')?.textContent).toContain(
-      CRATE[PLAYER_BASE].title,
+      CRATE[PLAYER_DECK_A].title,
     )
     expect(container.querySelector('[data-testid="player-deck-b"]')?.textContent).toContain(
       CRATE[PLAYER_ORDER(final)[0]].title,
