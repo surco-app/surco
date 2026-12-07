@@ -4837,6 +4837,18 @@ export default function App(): React.JSX.Element {
     () => ({ a: hintFor('player-load-a'), b: hintFor('player-load-b') }),
     [hintFor],
   )
+  const deckKeys = useMemo(
+    () =>
+      Object.fromEntries(
+        ['a', 'b'].flatMap((letter) =>
+          ['play', 'cue', 'sync', 'pad-a', 'pad-b', 'pad-c', 'pad-d'].map((name) => {
+            const id = `player-${letter}-${name}`
+            return [id, hintFor(id)]
+          }),
+        ),
+      ),
+    [hintFor],
+  )
   const offDeck = useMemo(
     () =>
       inPlayer
@@ -6176,6 +6188,7 @@ export default function App(): React.JSX.Element {
                     edit={deckEdit}
                     rows={deckRows}
                     loadKeys={deckLoadKeys}
+                    deckKeys={deckKeys}
                   />
                 </Suspense>
               )}

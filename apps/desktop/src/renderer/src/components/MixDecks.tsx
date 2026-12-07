@@ -743,11 +743,13 @@ function DeckPlay({
   letter,
   playing,
   onClick,
+  hint,
 }: {
   letter: Letter
   playing: boolean
   // Missing while the deck has nothing to play.
   onClick?: () => void
+  hint?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
@@ -762,7 +764,7 @@ function DeckPlay({
       style={{ boxShadow: `inset 0 0 0 1px ${TONE[letter]}` }}
       className={`${FLAT} ${ON[letter]} h-7 w-12 text-fg`}
     >
-      <Tooltip label={tr('editor.cues.play')} />
+      <Tooltip label={tr('editor.cues.play')} hint={hint} />
       {playing ? (
         <Pause className="h-5 w-5" fill="currentColor" strokeWidth={0} aria-hidden="true" />
       ) : (
@@ -807,9 +809,11 @@ function deckActions(view: DeckView, master: boolean): DeckActions {
 function CueButton({
   letter,
   actions,
+  hint,
 }: {
   letter: Letter
   actions: DeckActions
+  hint?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const held = useRef(false)
@@ -844,7 +848,7 @@ function CueButton({
       }}
       className={`${FLAT} ${TEXT[letter]} h-7 w-12`}
     >
-      <Tooltip label={tr('editor.matchingMixCue')} />
+      <Tooltip label={tr('editor.matchingMixCue')} hint={hint} />
       Cue
     </button>
   )
@@ -886,6 +890,7 @@ function DeckPanel({
   onEdit,
   onRow,
   loadKey,
+  keys,
   height,
 }: {
   view: DeckView
@@ -902,6 +907,8 @@ function DeckPanel({
   onRow?: { takes: (id: string) => boolean; load: (id: string) => void }
   // The key that loads the picked row here, empty when the DJ unbound it.
   loadKey?: string
+  // The keys bound to this deck's PLAY, CUE, SYNC and pads, by command id, for the tooltips.
+  keys?: Record<string, string>
   // The deck's fixed height: as tall as djay's mixer channel needs, less on a short window.
   height: number
 }): React.JSX.Element {
@@ -912,6 +919,7 @@ function DeckPanel({
   // say the same thing twice.
   const hint = letter === 'B' && track && other ? keyHint(track.key, other.key) : null
   const id = letter.toLowerCase()
+  const keyOf = (name: string): string | undefined => keys?.[`player-${id}-${name}`] || undefined
   const [rowOver, setRowOver] = useState(false)
   // Chromium often gives an OS drag's leave no relatedTarget, so crossing onto one of the
   // deck's own controls read as leaving it: the enters and leaves are counted instead.
@@ -1020,7 +1028,7 @@ function DeckPanel({
             data-lit={lit(!master && deck.sync)}
             className={`${CHIP} ${armed}`}
           >
-            <Tooltip label={tr('editor.matchingMixSync')} />
+            <Tooltip label={tr('editor.matchingMixSync')} hint={keyOf('sync')} />
             Sync
           </button>
           <button
@@ -1152,7 +1160,12 @@ function DeckPanel({
             }`}
           >
             {/* A cell is too narrow for the cue's name: it is said on hover, with the time. */}
-            {hot && <Tooltip label={name ? `${name} · ${at}` : at} />}
+            {hot && (
+              <Tooltip
+                label={name ? `${name} · ${at}` : at}
+                hint={index < 4 ? keyOf(`pad-${'abcd'[index]}`) : undefined}
+              />
+            )}
             <span
               style={
                 hot
@@ -1232,12 +1245,17 @@ function DeckPanel({
       className="col-start-1 row-start-2 flex items-start justify-between gap-1.5 pt-2"
     >
       <Named>
-        <DeckPlay letter={letter} playing={deck.playing} onClick={actions.play} />
+        <DeckPlay
+          letter={letter}
+          playing={deck.playing}
+          onClick={actions.play}
+          hint={keyOf('play')}
+        />
       </Named>
       <Named testid="mix-call" label={tr('player.call')}>
         <div className={GROUP}>
           {callStep('prev')}
-          <CueButton letter={letter} actions={actions} />
+          <CueButton letter={letter} actions={actions} hint={keyOf('cue')} />
           {callStep('next')}
         </div>
       </Named>
@@ -1746,6 +1764,7 @@ export function MixDecks({
   edit = {},
   rows,
   loadKeys,
+  deckKeys,
   compact,
   short = false,
 }: {
@@ -1754,6 +1773,7 @@ export function MixDecks({
   edit?: { a?: () => void; b?: () => void }
   rows?: RowDrop
   loadKeys?: { a: string; b: string }
+  deckKeys?: Record<string, string>
   compact: boolean
   short?: boolean
 }): React.JSX.Element {
@@ -1821,6 +1841,7 @@ export function MixDecks({
           onEdit={edit.a}
           onRow={rows && { takes: rows.takes, load: rows.a }}
           loadKey={loadKeys?.a}
+          keys={deckKeys}
           height={deckHeight}
         />
         <div
@@ -1884,6 +1905,7 @@ export function MixDecks({
           onEdit={edit.b}
           onRow={rows && { takes: rows.takes, load: rows.b }}
           loadKey={loadKeys?.b}
+          keys={deckKeys}
           height={deckHeight}
         />
       </div>
@@ -1899,12 +1921,14 @@ export const PlayerDecks = memo(function PlayerDecks({
   edit,
   rows,
   loadKeys,
+  deckKeys,
 }: {
   mix: Decks
   onSave: (track: CollectionTrack) => void
   edit: { a?: () => void; b?: () => void }
   rows?: RowDrop
   loadKeys?: { a: string; b: string }
+  deckKeys?: Record<string, string>
 }): React.JSX.Element {
   const compact = useCompactDecks()
   const short = useShortDecks()
@@ -1918,6 +1942,7 @@ export const PlayerDecks = memo(function PlayerDecks({
         edit={edit}
         rows={rows}
         loadKeys={loadKeys}
+        deckKeys={deckKeys}
       />
     </PlayerDecksFrame>
   )

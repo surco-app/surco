@@ -261,6 +261,33 @@ describe('the two decks', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
+  // The deck's keys are in its tooltips, so a DJ finds PLAY, CUE, SYNC and the pads' keys by
+  // hovering what they press, as rekordbox shows them.
+  it('names the key of each control in its tooltip', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PlayerDecks
+          mix={mixOf({ b: { ...deckOf(ALIKE[0], [cue(6_000, 0), cue(10_000, 2)]), sync: true } })}
+          onSave={vi.fn()}
+          edit={{}}
+          deckKeys={{
+            'player-a-play': 'Z',
+            'player-a-cue': 'A',
+            'player-b-sync': 'Y',
+            'player-a-pad-a': '1',
+            'player-b-pad-b': '7',
+          }}
+        />
+      </QueryClientProvider>,
+    )
+    expect(hoverTooltip(deck('a').getByTestId('cues-play'))).toContain('Z')
+    expect(hoverTooltip(deck('a').getByTestId('mix-cue'))).toContain('A')
+    expect(hoverTooltip(deck('b').getByTestId('mix-sync'))).toContain('Y')
+    expect(hoverTooltip(deck('a').getByTestId('mix-pad-A'))).toContain('1')
+    expect(hoverTooltip(deck('b').getByTestId('mix-pad-B'))).toContain('7')
+    expect(hoverTooltip(deck('b').getByTestId('cues-play'))).toBe(i18n.t('editor.cues.play'))
+  })
+
   // The rows lost their →A and →B: an empty deck says how a track gets there, by dragging it
   // or with its own key.
   it('the empty deck says how to load it', () => {
