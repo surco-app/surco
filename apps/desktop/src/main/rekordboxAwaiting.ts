@@ -29,7 +29,7 @@ export function noteSettled(
     (result.tracks > 0 || result.changes > 0) &&
     awaiting.state().tracks > 0
   )
-    void awaiting.settle()
+    void awaiting.settle({ byIdOnly: true })
   const added = settledAdditions(program, result)
   if (added.length === 0) return
   awaiting.add(added)
@@ -45,8 +45,9 @@ export interface AwaitingList {
   // tracks with cues does when the provisional list changes.
   tell: () => void
   // Drops the tracks rekordbox has analysed or no longer lists. A collection that cannot be
-  // read leaves the list as it was.
-  settle: () => Promise<void>
+  // read leaves the list as it was. By id only, it follows just the entries whose row it knows
+  // and keeps the others as they are, without reading every row of the collection.
+  settle: (options?: { byIdOnly?: boolean }) => Promise<void>
   // Settles again only when the last settle could not read the collection.
   retry: () => Promise<void>
 }
@@ -140,7 +141,7 @@ export function createAwaitingList(deps: {
     },
     state,
     tell,
-    async settle() {
+    async settle(options) {
       const had = paths.length
       adopt(deps.collection())
       if (paths.length === 0) {
@@ -184,6 +185,10 @@ export function createAwaitingList(deps: {
               ) {
                 if (known.done !== 1)
                   still.push({ path: entryPath(known.FolderPath, deps.platform), id })
+                continue
+              }
+              if (options?.byIdOnly) {
+                still.push({ path, id: id ?? '' })
                 continue
               }
               finder ??= trackFinder(db)

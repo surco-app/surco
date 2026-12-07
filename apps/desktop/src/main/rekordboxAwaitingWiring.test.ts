@@ -96,6 +96,7 @@ describe('noteSettled after a write that moved waiting tracks', () => {
     const waiting = list(1)
     noteSettled('rekordbox', wrote({ tracks: 1 }), waiting, watch)
     expect(waiting.settle).toHaveBeenCalledTimes(1)
+    expect(waiting.settle).toHaveBeenCalledWith({ byIdOnly: true })
     const edited = list(1)
     noteSettled('rekordbox', wrote({ tracks: 0, changes: 1 }), edited, watch)
     expect(edited.settle).toHaveBeenCalledTimes(1)
@@ -113,6 +114,40 @@ describe('noteSettled after a write that moved waiting tracks', () => {
       noteSettled(program, result, waiting, watch)
       expect(waiting.settle).not.toHaveBeenCalled()
     }
+  })
+})
+
+describe('noteSettled with a real waiting list', () => {
+  // The settle a write starts reads the collection after the write's new tracks were added:
+  // a settle that replaced the list with what it read before them would drop them.
+  it('keeps both the track that waited and the one the write added', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-awaiting-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const real = createAwaitingList({
+      store: { read: () => null, write: () => {}, setAside: () => {} },
+      collection: () => path,
+      provisional: () => [],
+      key: async () => undefined,
+      onChange: vi.fn(),
+    })
+    real.add([{ path: '/Volumes/Public/Music/Gowan.wav', contentId: '103' }])
+    let settling: Promise<void> = Promise.resolve()
+    const awaiting: Parameters<typeof noteSettled>[2] = {
+      add: real.add,
+      state: real.state,
+      settle: (options) => (settling = real.settle(options)),
+    }
+    noteSettled(
+      'rekordbox',
+      applied([{ path: '/Volumes/Public/Music/Vacation.wav', contentId: '104' }]),
+      awaiting,
+      { poke: vi.fn() },
+    )
+    await settling
+    expect(real.state().paths).toEqual([
+      '/Volumes/Public/Music/Gowan.wav',
+      '/Volumes/Public/Music/Vacation.wav',
+    ])
   })
 })
 

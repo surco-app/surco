@@ -271,6 +271,22 @@ describe('createAwaitingList', () => {
     expect(trackFinder).not.toHaveBeenCalled()
   })
 
+  // The settle after each write Surco applies runs on the main thread while the DJ works: a
+  // read of every row there would block the window on a big library. The full lookup is left
+  // to the close of rekordbox and to launch.
+  it('leaves an entry without id as it is in a settle by id, and resolves it at the full settle', async () => {
+    const path = await collection({ analysed: ['103'] })
+    const store = memoryStore(JSON.stringify({ version: 1, collection: path, paths: [GOWAN] }))
+    const { list } = listOver(path, store)
+    vi.mocked(trackFinder).mockClear()
+    await list.settle({ byIdOnly: true })
+    expect(trackFinder).not.toHaveBeenCalled()
+    expect(list.state().paths).toEqual([GOWAN])
+    await list.settle()
+    expect(trackFinder).toHaveBeenCalled()
+    expect(list.state().paths).toEqual([])
+  })
+
   it('keeps the ids across a restart, so the cues line is right while rekordbox holds the collection', async () => {
     const path = await collection()
     const store = memoryStore()
