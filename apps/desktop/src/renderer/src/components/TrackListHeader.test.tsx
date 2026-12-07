@@ -972,7 +972,7 @@ describe('TrackListHeader in the player', () => {
 
   it('maps each column to its sort', () => {
     const setSortBy = vi.fn()
-    renderHeader({ player: true, setSortBy })
+    renderHeader({ player: true, setSortBy, deckALoaded: true })
     for (const id of ['title', 'artist', 'genre', 'time', 'bpm', 'key', 'fit'])
       fireEvent.click(screen.getByTestId(`list-column-${id}`))
     expect(setSortBy.mock.calls.map(([sort]) => sort)).toEqual([
@@ -984,6 +984,26 @@ describe('TrackListHeader in the player', () => {
       'key',
       'fit',
     ])
+  })
+
+  // With both decks empty there is nothing to fit against, and a click would throw away the order
+  // the DJ has for one that cannot be built: the name is dimmed like Lista's menu option.
+  it('dims the Fit column name and ignores its clicks while no deck is loaded', () => {
+    const setSortBy = vi.fn()
+    const toggleSortDir = vi.fn()
+    renderHeader({ player: true, setSortBy, toggleSortDir, sortBy: 'fit' })
+    const column = screen.getByTestId('list-column-fit')
+    expect(column).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(column)
+    expect(setSortBy).not.toHaveBeenCalled()
+    expect(toggleSortDir).not.toHaveBeenCalled()
+    expect(screen.getByTestId('list-column-bpm')).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('lets the Fit column name sort once a deck is loaded', () => {
+    const setSortBy = vi.fn()
+    renderHeader({ player: true, setSortBy, deckALoaded: true })
+    expect(screen.getByTestId('list-column-fit')).not.toHaveAttribute('aria-disabled')
   })
 
   it('says which column sorts and which way with aria-sort', () => {

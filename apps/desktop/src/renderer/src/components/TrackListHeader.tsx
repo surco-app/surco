@@ -215,6 +215,7 @@ function ColumnName({
   start,
   sortBy,
   sortDir,
+  disabled,
   onPress,
 }: {
   id: string
@@ -224,6 +225,7 @@ function ColumnName({
   start: boolean
   sortBy: TrackSort
   sortDir: 'asc' | 'desc'
+  disabled: boolean
   onPress: () => void
 }): React.JSX.Element {
   const active = sortBy === sort
@@ -237,8 +239,9 @@ function ColumnName({
       type="button"
       data-testid={`list-column-${id}`}
       aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
-      onClick={onPress}
-      className={`press flex min-w-0 items-center gap-0.5 rounded outline-none hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onPress}
+      className={`press flex min-w-0 items-center gap-0.5 rounded outline-none hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:text-fg-faint focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
         align === 'right' ? 'justify-end' : ''
       } ${start ? 'col-start-2' : ''} ${active ? 'text-fg' : ''}`}
     >
@@ -734,6 +737,7 @@ export function TrackListHeader({
                 start={at === 0}
                 sortBy={sortBy}
                 sortDir={sortDir}
+                disabled={sort === 'fit' && !deckALoaded}
                 onPress={() => (sortBy === sort ? toggleSortDir() : setSortBy(sort))}
               />
             ),
