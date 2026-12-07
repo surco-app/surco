@@ -60,12 +60,55 @@ describe('noteSettled', () => {
     noteSettled(
       'rekordbox',
       applied([{ path: '/m/a.wav', contentId: '7' }]),
-      { add: (p) => waiting.push(...p) },
+      {
+        add: (p) => waiting.push(...p),
+        settle: async () => {},
+        state: () => ({ tracks: waiting.length, withCues: 0, paths: [] }),
+      },
       watch,
     )
     await vi.advanceTimersByTimeAsync(10000)
     expect(onClosed).toHaveBeenCalledTimes(1)
     watch.stop()
+  })
+})
+
+describe('noteSettled after a write that moved waiting tracks', () => {
+  const list = (tracks: number) => ({
+    add: vi.fn(),
+    settle: vi.fn(async () => {}),
+    state: () => ({ tracks, withCues: 0, paths: [] }),
+  })
+  const watch = { poke: vi.fn() }
+  const wrote = (over: Partial<Extract<QueueApply, { status: 'applied' }>>): QueueApply => ({
+    ...applied(),
+    ...over,
+  })
+
+  // Surco repoints a moved, renamed or converted file in rekordbox itself, with rekordbox
+  // closed: the collection reads, and the pill and Show tracks must agree on the new path now,
+  // not at the next close of rekordbox.
+  it('settles the waiting list when a rekordbox write changed tracks', () => {
+    const waiting = list(1)
+    noteSettled('rekordbox', wrote({ tracks: 1 }), waiting, watch)
+    expect(waiting.settle).toHaveBeenCalledTimes(1)
+    const edited = list(1)
+    noteSettled('rekordbox', wrote({ tracks: 0, changes: 1 }), edited, watch)
+    expect(edited.settle).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not read the collection when nothing waits, the write changed nothing, or it was not rekordbox', () => {
+    for (const [program, result, tracks] of [
+      ['rekordbox', wrote({ tracks: 1 }), 0],
+      ['rekordbox', wrote({ tracks: 0, changes: 0 }), 1],
+      ['engine', wrote({ tracks: 1 }), 1],
+      ['rekordbox', { status: 'refused', reason: 'cancelled' }, 1],
+      ['rekordbox', 'threw', 1],
+    ] as const) {
+      const waiting = list(tracks)
+      noteSettled(program, result, waiting, watch)
+      expect(waiting.settle).not.toHaveBeenCalled()
+    }
   })
 })
 

@@ -16,9 +16,20 @@ export function settledAdditions(program: string, result: QueueApply | 'threw'):
 export function noteSettled(
   program: string,
   result: QueueApply | 'threw',
-  awaiting: Pick<AwaitingList, 'add'>,
+  awaiting: Pick<AwaitingList, 'add' | 'settle' | 'state'>,
   watch: { poke: () => void },
 ): void {
+  // A write Surco applies may repoint a waiting track to its moved, renamed or converted file.
+  // The result does not say which tracks were repointed, so any change is read again now,
+  // with rekordbox closed, instead of at its next close.
+  if (
+    program === 'rekordbox' &&
+    result !== 'threw' &&
+    result.status === 'applied' &&
+    (result.tracks > 0 || result.changes > 0) &&
+    awaiting.state().tracks > 0
+  )
+    void awaiting.settle()
   const added = settledAdditions(program, result)
   if (added.length === 0) return
   awaiting.add(added)
