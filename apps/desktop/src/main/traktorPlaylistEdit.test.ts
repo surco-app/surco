@@ -146,7 +146,8 @@ describe('applyTraktorEdits', () => {
     const A0 = 'fri:0:HD/:m/:a.mp3'
     const SEP = 'fri:1:HD/:m/:sep.mp3'
     const A2 = 'fri:2:HD/:m/:a.mp3'
-    const reorder = (linkIds: string[]) => op({ kind: 'reorder', playlistId: 'fri', linkIds }, 'fri')
+    const reorder = (linkIds: string[]) =>
+      op({ kind: 'reorder', playlistId: 'fri', linkIds }, 'fri')
 
     it('puts the rows named first in the given order and keeps every other row after, in its order', () => {
       const { nml } = run(reorder([A2]))
