@@ -526,6 +526,22 @@ describe('the two decks', () => {
     expect(deck('b').getByTestId('mix-edit-b')).not.toHaveAccessibleDescription()
   })
 
+  // A title and artist cut by the deck's width could not be read whole anywhere: the list row
+  // gives the whole of both on hover, so the deck does the same, and only when it cuts them.
+  it('gives the whole title and artist on hover when the deck cuts them, as the list row does', () => {
+    renderDecks(mixOf())
+    const title = deck('a').getByTestId('mix-title-text-a')
+    const artist = deck('a').getByTestId('mix-artist-a')
+    expect(hoverTooltip(title)).toBeNull()
+    for (const el of [title, artist]) {
+      expect(el).toHaveAttribute('dir', 'auto')
+      Object.defineProperty(el, 'scrollWidth', { configurable: true, value: 300 })
+      Object.defineProperty(el, 'clientWidth', { configurable: true, value: 100 })
+    }
+    expect(hoverTooltip(title)).toBe(`${SEED.title} · ${SEED.artist}`)
+    expect(hoverTooltip(artist)).toBe(`${SEED.title} · ${SEED.artist}`)
+  })
+
   // The pencil edits the title it stands beside, so it follows the words instead of floating
   // mid-header; on an empty deck it stays there, dimmed, with nothing to edit. The hint on
   // how to load one says it across the deck's own wave, as djay does: in the head, beside

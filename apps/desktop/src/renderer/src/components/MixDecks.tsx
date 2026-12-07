@@ -1038,6 +1038,17 @@ function DeckPanel({
   // say the same thing twice.
   const hint = letter === 'B' && track && other ? keyHint(track.key, other.key) : null
   const id = letter.toLowerCase()
+  const titleRef = useRef<HTMLSpanElement>(null)
+  const artistRef = useRef<HTMLDivElement>(null)
+  // The list row's tooltip: both lines whole, asked for only when the deck cut one of them.
+  const cutTip = track && (
+    <Tooltip
+      label={`${track.title} · ${track.artist || tr('trackList.noArtist')}`}
+      showIf={() =>
+        [titleRef, artistRef].some(({ current: el }) => !!el && el.scrollWidth > el.clientWidth)
+      }
+    />
+  )
   const keyOf = (name: string): string | undefined => keys?.[`player-${id}-${name}`] || undefined
   const [rowOver, setRowOver] = useState(false)
   // Chromium often gives an OS drag's leave no relatedTarget, so crossing onto one of the
@@ -1078,7 +1089,13 @@ function DeckPanel({
       <div className="col-start-3 row-start-1 flex min-w-0 flex-col justify-center">
         <div data-testid={`mix-title-${id}`} className="flex h-5 min-w-0 items-center gap-1.5">
           {track && (
-            <span className="truncate text-base leading-5 font-semibold text-fg">
+            <span
+              ref={titleRef}
+              data-testid={`mix-title-text-${id}`}
+              dir="auto"
+              className="truncate text-base leading-5 font-semibold text-fg"
+            >
+              {cutTip}
               {track.title}
             </span>
           )}
@@ -1103,7 +1120,15 @@ function DeckPanel({
             <Tooltip label={track && !onEdit ? tr('player.editOff') : tr('player.edit')} />
           </button>
         </div>
-        <div className="h-4 min-w-0 truncate text-xs leading-4 text-fg-dim">{track?.artist}</div>
+        <div
+          ref={artistRef}
+          data-testid={`mix-artist-${id}`}
+          dir="auto"
+          className="h-4 min-w-0 truncate text-xs leading-4 text-fg-dim"
+        >
+          {cutTip}
+          {track?.artist}
+        </div>
       </div>
       <div
         data-testid={`mix-head-time-${id}`}
