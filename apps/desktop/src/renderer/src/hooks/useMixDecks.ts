@@ -363,7 +363,7 @@ function peakOf(meter: AnalyserNode): number {
   meter.getFloatTimeDomainData(samples)
   let peak = 0
   for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]))
-  return Math.min(1, peak)
+  return peak
 }
 
 const NO_DECK = { cues: [], grid: [], durationMs: 0, bpm: undefined, drops: [] }
