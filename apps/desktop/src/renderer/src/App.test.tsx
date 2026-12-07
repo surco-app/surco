@@ -23343,6 +23343,61 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
     })
 
+    // Files reached from Copias drops the program a commit before the player's own flag follows:
+    // the list there must not paint a frame on the fit order either.
+    it('shows the earlier order in Files reached from Copias with the decks loaded on fit', async () => {
+      matchApi({
+        saturday: everything,
+        over: { pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']) },
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId('source-node-u1'))
+      await waitFor(() => expect(titles()).toEqual(allFive))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+      await screen.findByTestId('palette-input')
+      fireEvent.click(document.getElementById('palette-option-backups') as HTMLElement)
+      expect(await screen.findByTestId('copies-screen')).toBeInTheDocument()
+      const seen: (string | null)[] = []
+      const sample = () => {
+        const trigger = screen.queryByTestId('track-sort')
+        if (trigger) seen.push(trigger.textContent)
+      }
+      const { appendChild, insertBefore, removeChild } = Node.prototype
+      Node.prototype.appendChild = function patched<T extends Node>(this: Node, node: T): T {
+        const result = appendChild.call(this, node) as T
+        sample()
+        return result
+      }
+      Node.prototype.insertBefore = function patched<T extends Node>(
+        this: Node,
+        node: T,
+        before: Node | null,
+      ): T {
+        const result = insertBefore.call(this, node, before) as T
+        sample()
+        return result
+      }
+      Node.prototype.removeChild = function patched<T extends Node>(this: Node, node: T): T {
+        const result = removeChild.call(this, node) as T
+        sample()
+        return result
+      }
+      try {
+        fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      } finally {
+        Object.assign(Node.prototype, { appendChild, insertBefore, removeChild })
+      }
+      expect(seen.length).toBeGreaterThan(0)
+      for (const label of seen) expect(label).toBe('Order')
+    })
+
     // The decks fill under the DJ's name order, then a Similar to view opens and the DJ leaves the
     // player: the decks empty under the view, and closing it must give back the name order, not
     // the fit order the view had saved.
