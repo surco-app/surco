@@ -14,6 +14,10 @@ export type SimilarStatus =
 const VOICE_POOL = 50
 const VOICE_SHARE = 0.02
 
+// A pass over one row costs about 3 microseconds, so this many rows between pauses keep each
+// stretch of a long playlist near 3 ms.
+const STEP_ROWS = 1000
+
 function distinctWithVector(
   seed: string,
   vectors: ReadonlyMap<string, Float32Array>,
@@ -29,16 +33,17 @@ function distinctWithVector(
   return ids
 }
 
-function centredCosines(
+function* centredCosinesSteps(
   seedVector: Float32Array,
   vectors: ReadonlyMap<string, Float32Array>,
   ids: readonly string[],
-): { id: string; score: number }[] {
+): Generator<void, { id: string; score: number }[]> {
   const dims = seedVector.length
   const mean = new Float64Array(dims)
   for (let i = 0; i < dims; i++) mean[i] = seedVector[i]
-  for (const id of ids) {
-    const v = vectors.get(id) as Float32Array
+  for (let n = 0; n < ids.length; n++) {
+    if (n > 0 && n % STEP_ROWS === 0) yield
+    const v = vectors.get(ids[n]) as Float32Array
     for (let i = 0; i < dims; i++) mean[i] += v[i]
   }
   const count = ids.length + 1
@@ -53,7 +58,10 @@ function centredCosines(
   }
   seedNorm = Math.sqrt(seedNorm)
 
-  return ids.map((id) => {
+  const scored: { id: string; score: number }[] = []
+  for (let n = 0; n < ids.length; n++) {
+    if (n > 0 && n % STEP_ROWS === 0) yield
+    const id = ids[n]
     const v = vectors.get(id) as Float32Array
     let dot = 0
     let norm = 0
@@ -63,8 +71,15 @@ function centredCosines(
       norm += c * c
     }
     const denominator = seedNorm * Math.sqrt(norm)
-    return { id, score: denominator > 1e-12 ? dot / denominator : 0 }
-  })
+    scored.push({ id, score: denominator > 1e-12 ? dot / denominator : 0 })
+  }
+  return scored
+}
+
+function finish<T>(steps: Generator<void, T>): T {
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  return step.value
 }
 
 export function rankSimilar(
@@ -78,7 +93,7 @@ export function rankSimilar(
   if (!seedVector) return []
 
   const ids = distinctWithVector(seed, vectors, candidates)
-  const scored = centredCosines(seedVector, vectors, ids)
+  const scored = finish(centredCosinesSteps(seedVector, vectors, ids))
 
   const bySound = scored.sort((a, b) => b.score - a.score)
   const seedVocal = isVocal(seedVector)
@@ -95,18 +110,32 @@ export interface FitSounds {
   rows: { id: string; vocal: boolean; sound?: number }[]
 }
 
-export function fitSounds(
+// Yields between slices of rows so a caller on the main process can let other work run; the
+// generator holds no state outside itself, so a second call for another seed never disturbs it.
+export function* fitSoundsSteps(
   seed: string,
   vectors: ReadonlyMap<string, Float32Array>,
   candidates: readonly string[],
   isVocal: (vector: Float32Array) => boolean,
-): FitSounds {
+): Generator<void, FitSounds> {
   const seedVector = vectors.get(seed)
   const ids = distinctWithVector(seed, vectors, candidates)
-  const vocalOf = (id: string): boolean => isVocal(vectors.get(id) as Float32Array)
-  if (!seedVector) return { seedVocal: null, rows: ids.map((id) => ({ id, vocal: vocalOf(id) })) }
+  const rows: FitSounds['rows'] = []
+  const addRows = function* (sound: (id: string, n: number) => number | undefined) {
+    for (let n = 0; n < ids.length; n++) {
+      if (n > 0 && n % STEP_ROWS === 0) yield
+      const id = ids[n]
+      const vocal = isVocal(vectors.get(id) as Float32Array)
+      const value = sound(id, n)
+      rows.push(value === undefined ? { id, vocal } : { id, vocal, sound: value })
+    }
+  }
+  if (!seedVector) {
+    yield* addRows(() => undefined)
+    return { seedVocal: null, rows }
+  }
 
-  const scored = centredCosines(seedVector, vectors, ids)
+  const scored = yield* centredCosinesSteps(seedVector, vectors, ids)
   let min = Number.POSITIVE_INFINITY
   let max = Number.NEGATIVE_INFINITY
   for (const { score } of scored) {
@@ -115,12 +144,15 @@ export function fitSounds(
   }
   // One candidate, or all alike, has no spread to read: it counts as the nearest.
   const span = max - min
-  return {
-    seedVocal: isVocal(seedVector),
-    rows: scored.map(({ id, score }) => ({
-      id,
-      vocal: vocalOf(id),
-      sound: span > 1e-12 ? (score - min) / span : 1,
-    })),
-  }
+  yield* addRows((_id, n) => (span > 1e-12 ? (scored[n].score - min) / span : 1))
+  return { seedVocal: isVocal(seedVector), rows }
+}
+
+export function fitSounds(
+  seed: string,
+  vectors: ReadonlyMap<string, Float32Array>,
+  candidates: readonly string[],
+  isVocal: (vector: Float32Array) => boolean,
+): FitSounds {
+  return finish(fitSoundsSteps(seed, vectors, candidates, isVocal))
 }

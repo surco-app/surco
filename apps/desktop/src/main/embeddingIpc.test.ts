@@ -23,12 +23,14 @@ vi.mock('./embeddingDownload', () => ({
   removeEmbeddingAssets: vi.fn(),
 }))
 const whileClearing = vi.hoisted(() => ({ run: () => {} }))
+const opened = vi.hoisted(() => ({ vectors: null as Map<string, Float32Array> | null }))
 vi.mock('./embeddingStore', async (importOriginal) => {
   const real = await importOriginal<typeof import('./embeddingStore')>()
   return {
     ...real,
     openEmbeddingStore: async (dir: string) => {
       const store = await real.openEmbeddingStore(dir)
+      opened.vectors = store.entries() as Map<string, Float32Array>
       return {
         ...store,
         clear: () => {
@@ -67,7 +69,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
-import type { SimilarStatus } from '../shared/similar'
+import { fitSounds, type SimilarStatus } from '../shared/similar'
 import { analysisLimiter } from './analysisLimiter'
 import {
   downloadEmbeddingAssets,
@@ -628,6 +630,47 @@ describe('similar:fit', () => {
       [near, 1],
     ])
     expect(decodeMono16k).not.toHaveBeenCalled()
+  })
+
+  const fillStore = async (count: number): Promise<string[]> => {
+    await invoke('similar:heard')
+    const paths: string[] = []
+    for (let n = 0; n < count; n++) {
+      const path = `/big/${n}.wav`
+      opened.vectors?.set(path, vector(1 + n * 0.0007))
+      paths.push(path)
+    }
+    return paths
+  }
+
+  it('lets the main process run other work during a long playlist and still answers as the plain function does', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const paths = await fillStore(3500)
+    let otherWorkRan = false
+    const pending = invoke('similar:fit', paths[0], paths.slice(1))
+    setImmediate(() => {
+      otherWorkRan = true
+    })
+    const fit = await pending
+
+    expect(otherWorkRan).toBe(true)
+    expect(fit).toEqual(
+      fitSounds(paths[0], opened.vectors as Map<string, Float32Array>, paths, () => false),
+    )
+  })
+
+  it('lets two fits for different seeds overlap without one changing the other', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const paths = await fillStore(3500)
+    const vectors = opened.vectors as Map<string, Float32Array>
+
+    const [first, second] = await Promise.all([
+      invoke('similar:fit', paths[0], paths),
+      invoke('similar:fit', paths[3000], paths),
+    ])
+
+    expect(first).toEqual(fitSounds(paths[0], vectors, paths, () => false))
+    expect(second).toEqual(fitSounds(paths[3000], vectors, paths, () => false))
   })
 
   it('answers an empty fit instead of rejecting when the request is malformed', async () => {

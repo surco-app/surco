@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
 import log from 'electron-log/main'
 import { EMBEDDING_ASSETS, EMBEDDING_MODEL } from '../shared/embeddingAssets'
-import { fitSounds, rankSimilar, type SimilarStatus } from '../shared/similar'
+import { fitSoundsSteps, rankSimilar, type SimilarStatus } from '../shared/similar'
 import { isVocal } from '../shared/voice'
 import { analysisLimiter } from './analysisLimiter'
 import {
@@ -321,7 +321,14 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
 
   ipcMain.handle('similar:fit', async (_event, seedPath: string, paths: string[]) => {
     try {
-      return fitSounds(seedPath, (await store()).entries(), paths, isVocal)
+      // A copy, because the live map changes when the indexer stores a vector or the switch is
+      // turned off while this answer is still being worked out between pauses.
+      const vectors = new Map((await store()).entries())
+      const steps = fitSoundsSteps(seedPath, vectors, paths, isVocal)
+      for (let step = steps.next(); ; step = steps.next()) {
+        if (step.done) return step.value
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
     } catch (error) {
       log.warn('similar: fit failed', String(error))
       return { seedVocal: null, rows: [] }

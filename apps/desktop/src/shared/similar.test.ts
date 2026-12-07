@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitSounds, rankSimilar } from './similar'
+import { fitSounds, fitSoundsSteps, rankSimilar } from './similar'
 import { isVocal } from './voice'
 
 const DIMS = 1024
@@ -217,6 +217,24 @@ describe('fitSounds', () => {
   }
   const never = () => false
 
+  it('pauses several times on a long playlist and still ends with what the plain call answers', () => {
+    const vectors = new Map<string, Float32Array>()
+    const ids: string[] = []
+    for (let n = 0; n < 2500; n++) {
+      vectors.set(`t${n}`, clusterVec(n % 2 === 0 ? 0 : 1, n))
+      ids.push(`t${n}`)
+    }
+    const steps = fitSoundsSteps('t0', vectors, ids, never)
+    let pauses = 0
+    let step = steps.next()
+    while (!step.done) {
+      pauses++
+      step = steps.next()
+    }
+    expect(pauses).toBeGreaterThan(2)
+    expect(step.value).toEqual(fitSounds('t0', vectors, ids, never))
+  })
+
   it('puts the nearest at 1 and the farthest at 0 so the DJ reads sound as a share of the playlist', () => {
     const { rows } = fitSounds('a0', store(), ['b0', 'a1', 'b1', 'a2'], never)
     const sound = Object.fromEntries(rows.map((r) => [r.id, r.sound]))
@@ -262,6 +280,6 @@ describe('fitSounds', () => {
       .rows.slice()
       .sort((x, y) => (y.sound as number) - (x.sound as number))
       .map((r) => r.id)
-    expect(bySound.slice(0, 2).sort()).toEqual(ranked.slice(0, 2).sort())
+    expect(bySound).toEqual(ranked)
   })
 })

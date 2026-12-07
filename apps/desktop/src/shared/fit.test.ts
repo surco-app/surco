@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitScore } from './fit'
+import { fitScore, type FitWeights } from './fit'
 
 describe('fitScore', () => {
   it('reads 100 when every part is perfect and 0 when every part is the worst', () => {
@@ -35,5 +35,11 @@ describe('fitScore', () => {
   it('counts a tempo shift that is not a number as missing instead of returning NaN', () => {
     expect(fitScore({ tempoShift: Number.NaN })).toBeNull()
     expect(fitScore({ keyFits: true, tempoShift: Number.NaN })).toBe(100)
+  })
+
+  it('weighs the parts with the weights it is given so they can be tuned without touching the rule', () => {
+    const onlyKey: FitWeights = { type: 0, key: 1, tempo: 0, sound: 0 }
+    expect(fitScore({ keyFits: true, tempoShift: 6, complementary: false }, onlyKey)).toBe(100)
+    expect(fitScore({ keyFits: false, tempoShift: 0, complementary: true }, onlyKey)).toBe(0)
   })
 })
