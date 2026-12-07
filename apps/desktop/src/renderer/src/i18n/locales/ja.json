@@ -3645,6 +3645,7 @@
         "add": "トラックを追加",
         "move": "並べ替え",
         "remove": "トラックを削除",
+        "reorder": "番号の振り直し",
         "insertSeparator": "区切りを追加",
         "moveNode": "移動"
       },

@@ -3645,6 +3645,7 @@
         "add": "add tracks",
         "move": "reorder",
         "remove": "remove tracks",
+        "reorder": "renumber",
         "insertSeparator": "add separator",
         "moveNode": "move"
       },

@@ -3645,6 +3645,7 @@
         "add": "ajouter des morceaux",
         "move": "réordonner",
         "remove": "retirer des morceaux",
+        "reorder": "renuméroter",
         "insertSeparator": "ajouter un séparateur",
         "moveNode": "déplacer"
       },

@@ -3645,6 +3645,7 @@
         "add": "aggiungi brani",
         "move": "riordina",
         "remove": "rimuovi brani",
+        "reorder": "rinumerare",
         "insertSeparator": "inserisci separatore",
         "moveNode": "sposta"
       },

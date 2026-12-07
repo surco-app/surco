@@ -3645,6 +3645,7 @@
         "add": "añadir pistas",
         "move": "reordenar",
         "remove": "quitar pistas",
+        "reorder": "renumerar",
         "insertSeparator": "poner separador",
         "moveNode": "mover"
       },

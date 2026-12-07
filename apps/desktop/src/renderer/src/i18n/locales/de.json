@@ -3645,6 +3645,7 @@
         "add": "Tracks hinzufügen",
         "move": "umsortieren",
         "remove": "Tracks entfernen",
+        "reorder": "neu nummerieren",
         "insertSeparator": "Trenner einfügen",
         "moveNode": "verschieben"
       },

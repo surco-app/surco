@@ -3645,6 +3645,7 @@
         "add": "adicionar faixas",
         "move": "reordenar",
         "remove": "tirar faixas",
+        "reorder": "renumerar",
         "insertSeparator": "inserir separador",
         "moveNode": "mover"
       },
