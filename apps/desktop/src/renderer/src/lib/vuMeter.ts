@@ -1,18 +1,19 @@
-// 20 segments from -36 to +9 dBFS of sample peak. A mastered track peaks at about 0 dBFS, so
-// a ladder that ended there kept every channel in the red and hid real overs: the scale runs
-// past full scale, and red is only the part above it, where the DJ must lower the trim.
+// 20 segments of sample peak, each lit above -34.5 dBFS plus 2.25 dB per step. Mastered tracks
+// sit at full scale and lossy decoding overshoots it by up to about 1 dB, so the ladder runs
+// past 0 dBFS and red starts only above +1.5 dB: it means the channel is really over and the
+// DJ should lower the trim, never that the track is loud.
 export const VU_SEGMENTS = 20
-const FLOOR_DB = -36
-const CEILING_DB = 9
-const AMBER_DB = -6
-const RED_DB = 0
+const STEP_DB = 2.25
+const FIRST_DB = -34.5
+const AMBER_DB = -5.25
+const RED_DB = 1.5
 const HOLD_MS = 1000
 const FALL_DB_PER_S = 20
 
 export type VuZone = 'green' | 'amber' | 'red'
 
 const thresholdOf = (segment: number): number =>
-  FLOOR_DB + (segment * (CEILING_DB - FLOOR_DB)) / VU_SEGMENTS
+  FIRST_DB + segment * STEP_DB
 
 export const zoneOf = (segment: number): VuZone => {
   const db = thresholdOf(segment)
