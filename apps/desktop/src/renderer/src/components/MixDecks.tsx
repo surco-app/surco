@@ -653,7 +653,15 @@ function Nudge({
 
 // The range's menu, opened from the ▾ beside the pitch: the range is set once per mix, so it
 // stays out of the column the rest of the time.
-function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }): React.JSX.Element {
+function RangeMenu({
+  letter,
+  deck,
+  off,
+}: {
+  letter: Letter
+  deck: MixDeckControls
+  off: boolean
+}): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
   const label = tr('editor.matchingMixRange')
@@ -687,8 +695,13 @@ function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }):
           aria-label={held}
           aria-haspopup="dialog"
           aria-expanded={open}
-          onClick={() => menu.setOpen((v) => !v)}
-          className={`${BARE} h-[18px] w-4 hover:bg-[var(--color-hover)]`}
+          aria-disabled={off || undefined}
+          onClick={() => {
+            if (!off) menu.setOpen((v) => !v)
+          }}
+          className={`${BARE} h-[18px] w-4 ${
+            off ? 'cursor-not-allowed opacity-40' : 'hover:bg-[var(--color-hover)]'
+          }`}
         >
           <Tooltip label={held} />
           <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -753,6 +766,9 @@ function TempoColumn({
   const { letter, deck, track } = view
   const id = letter.toLowerCase()
   const pitch = deck.pitch
+  // Without a BPM there is no tempo to read and the range scales nothing; an empty deck keeps
+  // its slot blank, as it has no track to blame.
+  const noBpm = track !== undefined && deck.liveBpm === undefined
   const armed = track ? ON[letter] : ARMED[letter]
   const lit = (pressed: boolean) => (pressed ? (track ? 'fill' : 'text') : undefined)
   return (
@@ -787,6 +803,11 @@ function TempoColumn({
             {formatFixed(deck.liveBpm, 2, i18n.language)}
           </span>
         )}
+        {noBpm && (
+          <span data-testid="mix-bpm" className="col-start-1 row-start-1">
+            –
+          </span>
+        )}
       </Slot>
       <div className="flex shrink-0 items-center">
         <Slot
@@ -804,7 +825,7 @@ function TempoColumn({
             </span>
           )}
         </Slot>
-        <RangeMenu letter={letter} deck={deck} />
+        <RangeMenu letter={letter} deck={deck} off={noBpm} />
       </div>
       <button
         type="button"

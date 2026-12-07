@@ -1751,6 +1751,26 @@ describe('the decks laid out as djay', () => {
     expect(column.queryByTestId('mix-bpm-unit')).toBeNull()
   })
 
+  // A track with no BPM (or a BPM of 0) has no tempo to read or range to set: the slot says so
+  // with a dash instead of an empty gap, and the chevron of the range stands dimmed and does
+  // nothing rather than hang beside nothing.
+  it.each([undefined, 0])(
+    'shows a dash for a track with a BPM of %s and dims its range chevron',
+    (bpm) => {
+      renderDecks(mixOf({ b: { ...deckOf({ ...ALIKE[0], bpm }), liveBpm: undefined } }))
+      const column = within(deck('b').getByTestId('mix-tempo-column-b'))
+      expect(column.getByTestId('mix-bpm')).toHaveTextContent('–')
+      expect(column.queryByTestId('mix-pitch')).toBeNull()
+      const chevron = column.getByTestId('mix-pitch-menu')
+      expect(chevron).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(chevron)
+      expect(chevron).toHaveAttribute('aria-expanded', 'false')
+      expect(
+        within(deck('a').getByTestId('mix-tempo-column-a')).getByTestId('mix-pitch-menu'),
+      ).not.toHaveAttribute('aria-disabled')
+    },
+  )
+
   // The letter was a filled square on the cover's corner, easy to take for hot cue A right under
   // it. As djay's it is a plain letter in the deck's colour to the left of the cover, the same on
   // both decks and held in its place on an empty one.
