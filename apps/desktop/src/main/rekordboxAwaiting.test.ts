@@ -192,12 +192,11 @@ describe('createAwaitingList', () => {
   })
 
   it('learns the id of a track added while the collection was unreadable at the next settle', async () => {
-    const path = await collection()
-    let current = join(path, '..', 'missing.db')
-    const { list } = listOver(() => current, memoryStore(), ['103'])
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-awaiting-')), 'master.db')
+    const { list } = listOver(path, memoryStore(), ['103'])
     list.add([GOWAN])
     expect(list.state().withCues).toBe(0)
-    current = path
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
     list.settle()
     expect(list.state().withCues).toBe(1)
   })
@@ -297,5 +296,40 @@ describe('createAwaitingList', () => {
     const { list } = listOver(path, store, ['104'])
     list.settle()
     expect(list.state()).toMatchObject({ tracks: 1, withCues: 1 })
+  })
+
+  it('drops the tracks of the old collection when settle is first to see a new one, so the next add only appends', async () => {
+    const old = await collection()
+    const fresh = await collection()
+    let current = old
+    const store = memoryStore()
+    const { list, onChange } = listOver(() => current, store)
+    list.add([GOWAN])
+    current = fresh
+    list.settle()
+    const shown = list.state().paths
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ paths: shown }))
+    list.add([VACATION])
+    expect(list.state().paths).toEqual([...shown, VACATION])
+  })
+
+  it('tells the window about a cues change only when the count it shows moved, not on every provisional write', async () => {
+    const provisional: string[] = []
+    const onChange = vi.fn()
+    const list = createAwaitingList({
+      store: memoryStore(
+        JSON.stringify({ version: 1, collection: '', paths: [GOWAN], ids: { [GOWAN]: '103' } }),
+      ),
+      collection: () => '',
+      provisional: () => provisional.map((contentId) => ({ contentId })),
+      onChange,
+    })
+    list.tell()
+    expect(onChange).not.toHaveBeenCalled()
+    provisional.push('103')
+    list.tell()
+    list.tell()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenLastCalledWith({ tracks: 1, withCues: 1, paths: [GOWAN] })
   })
 })

@@ -89,4 +89,8 @@ describe('the awaiting list in the main process', () => {
     expect(source).toMatch(/\(\) => \{\s+rekordboxQueueWatch\.poke\(\)\s+tellAwaiting\(\)\s+\},/)
     expect(source).toMatch(/unsaved: \(\) => unsavedCueTracks,\s+\}\)\s+tellAwaiting\(\)/)
   })
+
+  it('tells the window about a provisional change through the list, which skips a state already shown', () => {
+    expect(source).toMatch(/function tellAwaiting\(\): void \{\s+awaiting\.tell\(\)\s+\}/)
+  })
 })

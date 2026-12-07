@@ -978,7 +978,7 @@ const awaiting = createAwaitingList({
 // The count of tracks with cues depends on the provisional list, which the awaiting list
 // does not watch, so a change there is told to the window by hand.
 function tellAwaiting(): void {
-  broadcast(DJ_REKORDBOX_AWAITING_CHANGED, awaiting.state())
+  awaiting.tell()
 }
 const markedRekordboxTracks = async (): Promise<number> =>
   markedTracks(rekordboxCollectionPath(), await keyOf(rekordboxCollectionPath()))

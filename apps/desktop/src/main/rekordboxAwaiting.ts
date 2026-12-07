@@ -26,6 +26,9 @@ export function noteSettled(
 export interface AwaitingList {
   add: (paths: string[]) => void
   state: () => AwaitingState
+  // Tells the listener when what it shows moved without the list changing, as the count of
+  // tracks with cues does when the provisional list changes.
+  tell: () => void
   // Drops the tracks rekordbox has analysed or no longer lists. A collection that cannot be
   // read leaves the list as it was.
   settle: () => void
@@ -113,6 +116,9 @@ export function createAwaitingList(deps: {
   const changed = () => {
     const known = Object.fromEntries(paths.flatMap((p) => (ids.has(p) ? [[p, ids.get(p)]] : [])))
     deps.store.write(JSON.stringify({ version: 1, collection: stored, paths, ids: known }))
+    tell()
+  }
+  const tell = () => {
     const now = state()
     const key = JSON.stringify(now)
     if (key === told) return
@@ -129,8 +135,14 @@ export function createAwaitingList(deps: {
       changed()
     },
     state,
+    tell,
     settle() {
-      if (paths.length === 0) return
+      const had = paths.length
+      adopt(deps.collection())
+      if (paths.length === 0) {
+        if (had > 0) changed()
+        return
+      }
       try {
         const waiting = withCollection(
           deps.collection(),
