@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import log from 'electron-log/main'
+import { settledTargets } from '../shared/queuedIds'
 import type {
   RekordboxEditRefusal,
   RekordboxQueueItem,
@@ -8,7 +9,6 @@ import type {
   RekordboxQueueState,
   RekordboxQueueWritten,
 } from '../shared/types'
-import { settledTargets } from '../shared/queuedIds'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { BatchResult, CuesOp, OpOutcome, QueueOp } from './rekordboxQueueOps'
