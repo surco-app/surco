@@ -23935,7 +23935,6 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual(bestFirst))
     })
 
-
     // The pairs are read from the library, not heard: without the engine the order still puts
     // the saved pair first, and the engine is never asked.
     it('puts the saved pair first with the sound engine off', async () => {
