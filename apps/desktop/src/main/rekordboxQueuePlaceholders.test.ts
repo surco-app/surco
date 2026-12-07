@@ -232,6 +232,24 @@ describe('queued ids resolved when the queue is written', () => {
     expect(idOf(path, 'Bolo')).toBeTruthy()
   })
 
+  it('reports an add that adds nothing to a playlist made in the queue as it does for one rekordbox has', async () => {
+    const path = await collection()
+    const missing = { paths: ['/Volumes/Public/Music/missing.wav'] }
+    const queued = await run(path, [
+      edit('c1', { kind: 'create', parentId: 'root', name: 'Bolo', folder: false }),
+      edit('a1', { kind: 'add', playlistId: queuedPlaylistId('c1'), tracks: [missing] }),
+    ])
+    const existing = await run(path, [
+      edit('a2', { kind: 'add', playlistId: '3000', tracks: [missing] }),
+    ])
+    expect(queued[1]).toMatchObject({ applied: false, reason: 'nothing-to-add' })
+    expect(queued[1].report).toEqual(existing[0].report)
+    const held = await run(path, [
+      edit('a3', { kind: 'add', playlistId: '3000', tracks: [{ contentId: '102', paths: [] }] }),
+    ])
+    expect(held[0]).toMatchObject({ applied: false, reason: 'nothing-to-add' })
+  })
+
   it('never lets a queued id stand for a row of a different op', async () => {
     const path = await collection()
     const outcomes = await run(path, [

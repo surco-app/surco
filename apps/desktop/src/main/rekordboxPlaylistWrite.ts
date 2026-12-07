@@ -447,6 +447,21 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
         draft.placeholders.set(queuedLinkId(op.id, refs[k]), link)
   }
   if (edit.kind === 'add') {
+    if (namesQueued(op.edit)) {
+      // The plan could not tell whether the playlist already holds these tracks: it was not
+      // there yet. The answer is the one an add to an existing playlist gets.
+      const present = playlistContents(db, edit.playlistId)
+      const ids = planned.contentIds ?? []
+      const already = ids.filter((id) => present.has(id)).length
+      if (already === ids.length)
+        return {
+          id: op.id,
+          applied: false,
+          reason: 'nothing-to-add',
+          report: { added: 0, already, notInCollection: 0, ambiguous: 0, ...planned.unresolved },
+          notices: [],
+        }
+    }
     const { placed, ...counts } = addToPlaylist(db, edit.playlistId, planned.contentIds ?? [], ctx)
     remember(planned.refs ?? [], placed)
     bumpNode(draft, edit.playlistId)
