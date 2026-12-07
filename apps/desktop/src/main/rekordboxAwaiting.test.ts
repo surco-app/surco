@@ -1,11 +1,11 @@
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createAwaitingList } from './rekordboxAwaiting'
 import { trackFinder } from './rekordboxDb'
-import type { QueueStore } from './rekordboxQueue'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
+import type { QueueStore } from './rekordboxQueue'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 vi.mock('./rekordboxDb', async (load) => {
@@ -60,6 +60,7 @@ function listOver(
   store: QueueStore = memoryStore(),
   provisional: string[] = [],
   key: (collection: string) => Promise<string | undefined> = async () => undefined,
+  platform?: typeof win32,
 ) {
   const onChange = vi.fn()
   const list = createAwaitingList({
@@ -68,6 +69,7 @@ function listOver(
     provisional: () => provisional.map((contentId) => ({ contentId })),
     key,
     onChange,
+    ...(platform && { platform }),
   })
   return { list, onChange }
 }
@@ -321,6 +323,46 @@ describe('createAwaitingList', () => {
       paths: [moved],
       ids: { [moved]: '103' },
     })
+  })
+
+  // rekordbox on Windows stores C:/..., and every row the window lists went through entryPath,
+  // which spells it C:\...: a path kept in rekordbox's spelling would match no row.
+  it('keeps a moved track under the spelling the window lists rows with, on Windows', async () => {
+    const stored = 'C:\\Music\\Gowan.wav'
+    const path = await collection({ moved: { '103': 'C:/Music/Edits/Gowan.wav' } })
+    const store = memoryStore(
+      JSON.stringify({ version: 1, collection: path, paths: [stored], ids: { [stored]: '103' } }),
+    )
+    const { list } = listOver(path, store, [], undefined, win32)
+    await list.settle()
+    expect(list.state().paths).toEqual(['C:\\Music\\Edits\\Gowan.wav'])
+    list.add([{ path: 'C:\\Music\\Edits\\Gowan.wav', contentId: '103' }])
+    expect(list.state().tracks).toBe(1)
+  })
+
+  it('sees a track rekordbox lists under its own spelling as not moved, on Windows', async () => {
+    const stored = 'C:\\Music\\Gowan.wav'
+    const path = await collection({ moved: { '103': 'C:/Music/Gowan.wav' } })
+    const store = memoryStore(
+      JSON.stringify({ version: 1, collection: path, paths: [stored], ids: { [stored]: '103' } }),
+    )
+    const { list, onChange } = listOver(path, store, [], undefined, win32)
+    await list.settle()
+    expect(list.state().paths).toEqual([stored])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  // A twin row of the file, or an entry without id that the lookup finds, can lead two
+  // entries to one path: the pill would count one file twice.
+  it('counts a file once when two waiting entries lead to it', async () => {
+    const old = '/Volumes/Old/Gowan.wav'
+    const path = await collection({ twin: true })
+    const store = memoryStore(
+      JSON.stringify({ version: 1, collection: path, paths: [GOWAN, old], ids: { [old]: '901' } }),
+    )
+    const { list } = listOver(path, store, ['901'])
+    await list.settle()
+    expect(list.state()).toEqual({ tracks: 1, withCues: 1, paths: [GOWAN] })
   })
 
   it('lets a moved track go once rekordbox analysed it', async () => {

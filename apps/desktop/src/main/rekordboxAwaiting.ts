@@ -1,6 +1,8 @@
+import type path from 'node:path'
 import log from 'electron-log/main'
 import type { AwaitingState } from '../shared/types'
 import { STREAMING_FILE_TYPE, type TrackFinder, trackFinder } from './rekordboxDb'
+import { entryPath } from './rekordboxPlaylists'
 import { withCollection } from './rekordboxPlaylistsIpc'
 import type { QueueApply, QueueStore } from './rekordboxQueue'
 
@@ -46,6 +48,7 @@ export function createAwaitingList(deps: {
   // again on every read, and that blocks the main process.
   key: (collection: string) => Promise<string | undefined>
   onChange: (state: AwaitingState) => void
+  platform?: typeof path
 }): AwaitingList {
   let paths: string[] = []
   let stored = ''
@@ -168,7 +171,8 @@ export function createAwaitingList(deps: {
                 known.FolderPath !== null &&
                 known.FileType !== STREAMING_FILE_TYPE
               ) {
-                if (known.done !== 1) still.push({ path: known.FolderPath, id })
+                if (known.done !== 1)
+                  still.push({ path: entryPath(known.FolderPath, deps.platform), id })
                 continue
               }
               finder ??= trackFinder(db)
@@ -191,9 +195,9 @@ export function createAwaitingList(deps: {
           unread = true
           return
         }
-        paths = waiting.map((w) => w.path)
+        paths = [...new Set(waiting.map((w) => w.path))]
         ids.clear()
-        for (const w of waiting) if (w.id) ids.set(w.path, w.id)
+        for (const w of waiting) if (w.id && !ids.has(w.path)) ids.set(w.path, w.id)
         changed()
       } catch (err) {
         unread = true
