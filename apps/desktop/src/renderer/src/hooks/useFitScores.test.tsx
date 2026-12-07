@@ -296,4 +296,25 @@ describe('useFitScores', () => {
     expect(kept).toContain('/m/b.mp3')
     expect(kept).not.toContain(REFERENCE.path)
   })
+
+  // A settled edit makes a new scope object over the same files: joining and hashing thirteen
+  // thousand paths for it would be work for nothing.
+  it('reads the paths of the playlist once while its file map is the same', async () => {
+    const { wrapper } = setUp({ seedVocal: false, rows: [] })
+    const rowPathOf = new Map([['x', '/m/x.mp3']])
+    const values = vi.spyOn(rowPathOf, 'values')
+    const tracks = [row('x')]
+    const { rerender } = renderHook(
+      ({ scope }) => useFitScores(REFERENCE, scope, undefined),
+      { wrapper, initialProps: { scope: { tracks, rowPathOf } as SettledScope } },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    const before = values.mock.calls.length
+    rerender({ scope: { tracks: [row('x')], rowPathOf } })
+    rerender({ scope: { tracks: [row('x')], rowPathOf } })
+    expect(values.mock.calls.length).toBe(before)
+    expect(before).toBeGreaterThan(0)
+  })
 })

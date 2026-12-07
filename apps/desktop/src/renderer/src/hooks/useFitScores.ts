@@ -55,9 +55,12 @@ export function useFitScores(
   const status = useSimilarStatus()
   const settledPath = useDebouncedValue(reference?.path, SETTLE_MS)
   const seed = status.state === 'ready' ? settledPath : undefined
+  // On the file map, not the scope: every settled edit makes a new scope object over the same
+  // files, and joining and hashing thousands of paths for it would be work for nothing.
+  const rowPathOf = scope?.rowPathOf
   const paths = useMemo(
-    () => (seed && scope ? [...scope.rowPathOf.values()] : undefined),
-    [seed, scope],
+    () => (seed && rowPathOf ? [...rowPathOf.values()] : undefined),
+    [seed, rowPathOf],
   )
   const files = useMemo(
     () => (paths ? `${paths.length}:${hashOf(paths.join('\n')).toString(36)}` : undefined),
