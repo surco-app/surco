@@ -161,18 +161,6 @@ describe('applyTraktorBatch', () => {
     expect(read(await readFile(file, 'utf8'))?.cues.map((c) => c.ms)).toContain(60000)
   })
 
-  // Showing H on the deck must not make the write path claim it: a cue already on button 8 is
-  // not one of the rows Surco owns, so it is copied as it was, never dropped, moved or renumbered.
-  it('copies a cue already on button 8 untouched when it rewrites the others', () => {
-    const eighth =
-      '<CUE_V2 NAME="Drop" DISPL_ORDER="0" TYPE="0" START="9000.000000" LEN="0.000000" REPEATS="-1" HOTCUE="8"></CUE_V2>'
-    const block = `<ENTRY>\n<CUE_V2 NAME="n.n." DISPL_ORDER="0" TYPE="0" START="1000.000000" LEN="0.000000" REPEATS="-1" HOTCUE="1"></CUE_V2>\n${eighth}\n</ENTRY>`
-    const out = withTraktorCues(block, [{ id: '0', ms: 2000, kind: HOT_KINDS[0], color: 5 }])
-    expect(out).toContain(eighth)
-    expect(out).toContain('START="2000.000000"')
-    expect(out).not.toContain('START="1000.000000"')
-  })
-
   it('drops cue H, which has no Traktor button, and says so', async () => {
     const file = await onDisk(doc)
     const wanted = [...asWanted(doc), { ms: 60000, kind: HOT_KINDS[7], color: 5 }]

@@ -86,26 +86,6 @@ export function traktorCueRows(block: string): TraktorCueRow[] {
   })
 }
 
-// The cue on the one button past Surco's letters (button 8, letter H). The editor owns every
-// row of traktorCueRows and writes those back, and a row for H there would be dropped on the
-// next save, so H is only handed over for display: withTraktorCues copies it as it was.
-function traktorUnslottedRows(block: string): TrackCueRow[] {
-  const button = TRAKTOR_SLOTS.kinds.length + TRAKTOR_HOT_OFFSET
-  return traktorCueElements(block).flatMap((el, i): TrackCueRow[] => {
-    if (Number(attr(el.element, 'HOTCUE') || '-1') !== button) return []
-    const type = Number(attr(el.element, 'TYPE'))
-    return [
-      {
-        id: String(i),
-        ms: Number(attr(el.element, 'START')),
-        kind: HOT_KINDS[button - TRAKTOR_HOT_OFFSET],
-        color: rekordboxColorOf(TRAKTOR_TYPE_COLOR[type] ?? null),
-        ...(type !== CUE_TYPE && { loop: true }),
-      },
-    ]
-  })
-}
-
 // Each grid marker is the first beat of a bar and the tempo from there to the next marker.
 // The first one's beats also run back to the start of the track.
 export function traktorGridOf(block: string, durationMs: number): { ms: number; beat: number }[] {
@@ -156,7 +136,6 @@ export function traktorTrackCuesOf(block: string, contentId: string): TrackCues 
     strong: [],
     phrases: [],
     cues,
-    unslotted: traktorUnslottedRows(block),
     wave: null,
     durationMs,
     fingerprint: cueFingerprint(cues),
