@@ -14590,12 +14590,15 @@ describe('App player mode', () => {
       gridFingerprint: '',
     })
     // b.wav on A, playing; with `heard`, b.wav was first started in the small player.
-    async function playA({ heard = false } = {}): Promise<HTMLAudioElement> {
+    async function playA({ heard = false, heardRow = 1 } = {}): Promise<HTMLAudioElement> {
       openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
       await openPlaylist()
-      fireEvent.click(screen.getAllByTestId('track-row')[1])
-      if (heard) fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
+      if (heard) {
+        fireEvent.click(screen.getAllByTestId('track-row')[heardRow])
+        fireEvent.doubleClick(screen.getAllByTestId('track-row')[heardRow])
+      }
+      if (!heard || heardRow === 1) fireEvent.click(screen.getAllByTestId('track-row')[1])
       toPlayer()
       await waitFor(() => expect(elements.length).toBeGreaterThan(0))
       act(() => {
@@ -14661,6 +14664,21 @@ describe('App player mode', () => {
       await waitFor(() => expect(small.src).toContain('b.wav'))
       expect(small.paused).toBe(false)
       expect(deckA.paused).toBe(true)
+    })
+
+    // Editar on a deck picks the deck's track on the commit that leaves the player: the small
+    // player, open on another track, must not follow that pick and start under the editor.
+    it("edits B's track with the small player open on another track without it following", async () => {
+      await playA({ heard: true, heardRow: 0 })
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      expect(small.src).toContain('a.wav')
+      fireEvent.click(rowMenuItem(1, 'load-b'))
+      const deckB = screen.getByTestId('mix-deck-b')
+      await waitFor(() => expect(deckB).toHaveTextContent('b.wav'))
+      fireEvent.click(within(deckB).getByTestId('mix-edit-b'))
+      expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+      expect(small.src).toContain('a.wav')
+      expect(small.paused).toBe(true)
     })
 
     // The editor is in Lista: Editar takes the deck's track there, picked and open, and the
