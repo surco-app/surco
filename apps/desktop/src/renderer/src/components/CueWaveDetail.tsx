@@ -686,6 +686,7 @@ export function CueWaveDetail({
   useLayoutEffect(() => syncLatest.current(false))
   const underRef = useRef<HTMLDivElement>(null)
   const overRef = useRef<HTMLDivElement>(null)
+  const marksRef = useRef<HTMLElement[]>([])
   const slide = (now: number) => {
     const at = anchor.current
     const { span, playing } = latest.current
@@ -698,7 +699,7 @@ export function CueWaveDetail({
     // The marks stay out of the sliding layers so the edge pins them as it does a still wave: each
     // is placed by its distance from the playhead, and hidden once it is beyond the window.
     const shiftPct = -((now - at) / span) * 100
-    for (const mark of stageRef.current?.querySelectorAll<HTMLElement>('[data-at]') ?? []) {
+    for (const mark of marksRef.current) {
       const place = Number(mark.dataset.at) + shiftPct
       mark.style.display = place < 0 || place > 100 ? 'none' : ''
       mark.style.left = `clamp(${MARK_HALF_PX}px, ${place}%, calc(100% - ${MARK_HALF_PX}px))`
@@ -706,6 +707,12 @@ export function CueWaveDetail({
   }
   const slideLatest = useRef(slide)
   slideLatest.current = slide
+  // The marks only change with a draw, so they are looked up here and not on every tick.
+  useLayoutEffect(() => {
+    marksRef.current = Array.from(
+      stageRef.current?.querySelectorAll<HTMLElement>('[data-at]') ?? [],
+    )
+  })
   useLayoutEffect(() => {
     if (head) slideLatest.current(head.get())
   })

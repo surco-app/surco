@@ -1920,6 +1920,40 @@ describe('CueWaveDetail following a playhead', () => {
     expect(screen.getAllByTestId('cue-detail-layer')).toHaveLength(2)
   })
 
+  // The marks are the same nodes from one draw to the next, so each tick moves them without
+  // searching the stage for them again: at 60 ticks a second, on each wave, that adds up.
+  it('does not search the stage for its marks on a tick', () => {
+    const { tick } = follow({
+      cues: [{ key: 'a', ms: bar(32) + 4000, kind: 1, color: null, pending: false }],
+    })
+    const query = vi.spyOn(Element.prototype, 'querySelectorAll')
+    for (let i = 1; i <= 30; i++) tick(bar(32) + i * 16)
+    expect(query.mock.calls.filter(([selector]) => selector === '[data-at]')).toHaveLength(0)
+    query.mockRestore()
+  })
+
+  // A mark the draw adds still follows the playhead: the nodes are looked up again after it.
+  it('moves a mark that came with a new draw', () => {
+    const head = playheadStore(bar(32))
+    const props = {
+      source: null,
+      grid: GRID,
+      selected: null,
+      head,
+      bars: 16,
+      quantize: 'bar' as const,
+      onScrub: vi.fn(),
+      onZoom: vi.fn(),
+    }
+    const mark = { key: 'a', ms: bar(32) + 4000, kind: 1, color: null, pending: false }
+    const { rerender } = render(<CueWaveDetail {...props} cues={[]} />)
+    rerender(<CueWaveDetail {...props} cues={[mark]} />)
+    const left = () => screen.getByTestId('cue-detail-hot-A').style.left
+    const before = left()
+    act(() => head.set(bar(32) + 3000))
+    expect(left()).not.toBe(before)
+  })
+
   it('draws the window again around the playhead once it has gone half a window, without a gap at either edge', () => {
     const { renders, tick, layers } = follow()
     tick(bar(32) + SPAN * 0.6)
