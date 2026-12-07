@@ -763,23 +763,43 @@ export function useMixDecks(
 
   const deckOf = useCallback((which: Which): Deck | null => decks.current[which], [])
 
+  const endLoop = useCallback(
+    (deck: Deck) => {
+      deck.loop = null
+      if (live(deck)) markLoop(deck.which, false)
+    },
+    [markLoop],
+  )
+
+  // Every way the mix moves a deck outside its loop ends it: the loop would pull it back.
+  const leaveLoop = useCallback(
+    (deck: Deck, ms: number) => {
+      if (deck.loop && (ms < deck.loop.startMs || ms >= deck.loop.endMs)) endLoop(deck)
+    },
+    [endLoop],
+  )
+
   // A deck that follows the master moves to the master's place in the beat, by the shortest way,
   // the way SYNC does on a CDJ or in djay. Its element is set directly: the cue point stays where
   // the DJ put it.
-  const alignToMaster = useCallback((deck: Deck) => {
-    const { pair } = settings.current
-    const master = decks.current[otherOf(deck.which)]
-    if (followerOf(pair) !== deck.which || !deck.el || !master?.loaded || !rolling(master)) return
-    const beatsM = master.info?.grid.map((b) => b.ms) ?? []
-    const beatsF = deck.info?.grid.map((b) => b.ms) ?? []
-    if (beatsM.length < 2 || beatsF.length < 2) return
-    const ratio = master.info?.bpm && deck.info?.bpm ? master.info.bpm / deck.info.bpm : 1
-    if (ratio > HALF_OR_DOUBLE || ratio < 1 / HALF_OR_DOUBLE) return
-    const at = beatAt(beatsM, positionOf(master))
-    const to = quantizeTo(beatsF, positionOf(deck), at - Math.floor(at))
-    if (Math.abs(positionOf(deck) - to) < ALIGNED_MS) return
-    deck.el.currentTime = Math.max(0, to - deck.leadMs) / 1000
-  }, [])
+  const alignToMaster = useCallback(
+    (deck: Deck) => {
+      const { pair } = settings.current
+      const master = decks.current[otherOf(deck.which)]
+      if (followerOf(pair) !== deck.which || !deck.el || !master?.loaded || !rolling(master)) return
+      const beatsM = master.info?.grid.map((b) => b.ms) ?? []
+      const beatsF = deck.info?.grid.map((b) => b.ms) ?? []
+      if (beatsM.length < 2 || beatsF.length < 2) return
+      const ratio = master.info?.bpm && deck.info?.bpm ? master.info.bpm / deck.info.bpm : 1
+      if (ratio > HALF_OR_DOUBLE || ratio < 1 / HALF_OR_DOUBLE) return
+      const at = beatAt(beatsM, positionOf(master))
+      const to = quantizeTo(beatsF, positionOf(deck), at - Math.floor(at))
+      if (Math.abs(positionOf(deck) - to) < ALIGNED_MS) return
+      leaveLoop(deck, to)
+      deck.el.currentTime = Math.max(0, to - deck.leadMs) / 1000
+    },
+    [leaveLoop],
+  )
 
   // `align` is the DJ's own press of PLAY on a deck that follows: the other starts (a mix tried,
   // a hot cue) put the deck where they mean it.
@@ -838,23 +858,15 @@ export function useMixDecks(
     [mark, wake, whenReady, alignToMaster, letGo, wire, kick, halt, setAnchor],
   )
 
-  const endLoop = useCallback(
-    (deck: Deck) => {
-      deck.loop = null
-      if (live(deck)) markLoop(deck.which, false)
-    },
-    [markLoop],
-  )
-
   // A deck sent elsewhere is the DJ moving on: the loop would drag it back.
   const place = useCallback(
     (deck: Deck, ms: number) => {
       if (!deck.el) return
-      if (deck.loop && (ms < deck.loop.startMs || ms >= deck.loop.endMs)) endLoop(deck)
+      leaveLoop(deck, ms)
       deck.el.currentTime = Math.max(0, ms - deck.leadMs) / 1000
       if (deck.el.paused) deck.cueMs = ms
     },
-    [endLoop],
+    [leaveLoop],
   )
 
   const quantized = useCallback((deck: Deck, ms: number): number => {
@@ -1059,6 +1071,8 @@ export function useMixDecks(
         { dropMs: dropB, bpm: a.info.bpm && a.info.bpm / ratioBA(), leadMs: b.leadMs },
         RUN_UP_BARS,
       )
+      leaveLoop(a, plan.startA * 1000 + a.leadMs)
+      leaveLoop(b, plan.startB * 1000 + b.leadMs)
       a.el.currentTime = plan.startA
       b.el.currentTime = plan.startB
       a.cueMs = positionOf(a)
@@ -1067,7 +1081,7 @@ export function useMixDecks(
       start(a)
       start(b)
     },
-    [ratioBA, setAnchor, start],
+    [ratioBA, setAnchor, start, leaveLoop],
   )
 
   // The deck that holds the track already, or a new one with it.
@@ -1122,7 +1136,9 @@ export function useMixDecks(
               },
               0,
             )
-            b.el.currentTime = candidateAt(plan, a.el.currentTime)
+            const landing = candidateAt(plan, a.el.currentTime)
+            leaveLoop(b, landing * 1000 + b.leadMs)
+            b.el.currentTime = landing
             start(b)
             return
           }
@@ -1130,7 +1146,7 @@ export function useMixDecks(
         }),
       )
     },
-    [put, whenReady, halt, place, start, lineUp, ratioBA],
+    [put, whenReady, halt, place, start, lineUp, ratioBA, leaveLoop],
   )
 
   // The deck that follows goes where its drop lands on the master's next one at the rates

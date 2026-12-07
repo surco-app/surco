@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
@@ -1040,6 +1040,41 @@ describe('useMixDecks: mix', () => {
     expect(b.paused).toBe(false)
   })
 
+  // The mix puts each deck at its run-up: a loop the deck was in would pull it straight back
+  // from there, so the mix is heard from the loop's start instead of from the drop's run-up.
+  it('leaves the loop of a deck it moves to the run-up', async () => {
+    const bare = READS.seed
+    READS.seed = { ...bare, grid: beats(500, 120) }
+    onTestFinished(() => {
+      READS.seed = bare
+    })
+    const hook = await startMix()
+    const a = audioOf('seed')
+    await act(async () => hook.result.current.a.seek(10_000))
+    await act(async () => hook.result.current.a.loop())
+    expect(hook.result.current.a.loopState.on).toBe(true)
+    act(() => hook.result.current.a.pause())
+    act(() => hook.result.current.tryMix(seed, cand))
+    await waitFor(() => expect(a.currentTime).toBeGreaterThan(60))
+    expect(hook.result.current.a.loopState.on).toBe(false)
+  })
+
+  // A candidate swapped in while A plays comes in where it would have been: a loop B was in
+  // would pull it back from there.
+  it('leaves the loop of a candidate it brings in against a playing A', async () => {
+    const bare = READS.cand
+    READS.cand = { ...bare, grid: beats(500, 120) }
+    onTestFinished(() => {
+      READS.cand = bare
+    })
+    const hook = await startMix()
+    await act(async () => hook.result.current.b.seek(5_000))
+    await act(async () => hook.result.current.b.loop())
+    expect(hook.result.current.b.loopState.on).toBe(true)
+    act(() => hook.result.current.tryMix(seed, cand))
+    await waitFor(() => expect(hook.result.current.b.loopState.on).toBe(false))
+  })
+
   // Two elements never start together, and a candidate that drifts off the beat sounds
   // like a bad mix the DJ would blame on the track.
   it('keeps B on the beat of the editor track while they play', async () => {
@@ -1816,6 +1851,22 @@ describe('useMixDecks: beat jump and loop', () => {
     act(() => hook.result.current.a.loop())
     act(() => hook.result.current.a.cue())
     expect(hook.result.current.a.loopState.on).toBe(false)
+  })
+
+  // PLAY on a deck that follows puts it on the master's beat, which can be a hair before the
+  // loop it sits at the start of: the loop would pull it back from there.
+  it('leaves the loop when aligning to the master takes the deck out of it', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    await act(async () => hook.result.current.b.seek(4000))
+    await act(async () => hook.result.current.b.loop())
+    expect(hook.result.current.b.loopState.on).toBe(true)
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10.4
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    expect(b.currentTime).toBeLessThan(4)
+    expect(hook.result.current.b.loopState.on).toBe(false)
   })
 
   // A synced deck that loops is moved back by whole beats on purpose: sync must keep it
