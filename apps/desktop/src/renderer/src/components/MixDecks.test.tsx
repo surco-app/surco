@@ -263,6 +263,16 @@ describe('the two decks', () => {
 
   // The deck's keys are in its tooltips, so a DJ finds PLAY, CUE, SYNC and the pads' keys by
   // hovering what they press, as rekordbox shows them.
+  // The CUE tooltip says all three things the button does, where its name stays short.
+  it('tells in the CUE tooltip what pressing, stopping and holding it do', () => {
+    renderDecks(mixOf())
+    expect(hoverTooltip(deck('a').getByTestId('mix-cue'))).toBe(i18n.t('editor.matchingMixCueHelp'))
+    expect(deck('a').getByTestId('mix-cue')).toHaveAttribute(
+      'aria-label',
+      i18n.t('editor.matchingMixCue'),
+    )
+  })
+
   it('names the key of each control in its tooltip', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>

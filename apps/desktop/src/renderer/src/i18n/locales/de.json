@@ -1095,6 +1095,7 @@
     "matchingMixDeck": "Deck {{letter}}",
     "matchingMixSync": "Synchronisieren",
     "matchingMixCue": "Zurück zum Cue-Punkt",
+    "matchingMixCueHelp": "Zurück zum Cue-Punkt. Im Stopp setzt es den Cue hier. Gehalten auf dem Cue spielt es.",
     "matchingMixPitch": "{{pitch}} %",
     "matchingMixLineUp": "Drops ausrichten",
     "mixBeatOf": "{{deck}}, Schlag {{beat}}",

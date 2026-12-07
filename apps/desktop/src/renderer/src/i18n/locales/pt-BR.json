@@ -1095,6 +1095,7 @@
     "matchingMixDeck": "Deck {{letter}}",
     "matchingMixSync": "Sincronizar",
     "matchingMixCue": "Voltar ao ponto de cue",
+    "matchingMixCueHelp": "Voltar ao ponto de cue. Parado, define o cue aqui. Mantido sobre o cue, toca.",
     "matchingMixPitch": "{{pitch}}%",
     "matchingMixLineUp": "Alinhar os drops",
     "mixBeatOf": "{{deck}}, tempo {{beat}}",

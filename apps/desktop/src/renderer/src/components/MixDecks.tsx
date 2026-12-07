@@ -849,7 +849,7 @@ function CueButton({
       }}
       className={`${FLAT} ${TEXT[letter]} h-7 w-12`}
     >
-      <Tooltip label={tr('editor.matchingMixCue')} hint={hint} />
+      <Tooltip label={tr('editor.matchingMixCueHelp')} hint={hint} />
       Cue
     </button>
   )

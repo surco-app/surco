@@ -1095,6 +1095,7 @@
     "matchingMixDeck": "デッキ {{letter}}",
     "matchingMixSync": "シンク",
     "matchingMixCue": "キューポイントに戻る",
+    "matchingMixCueHelp": "キューポイントに戻る。停止中は、ここにキューを置く。キューの上で押し続けると再生する。",
     "matchingMixPitch": "{{pitch}}%",
     "matchingMixLineUp": "ドロップを揃える",
     "mixBeatOf": "{{deck}}、{{beat}}拍目",

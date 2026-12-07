@@ -1095,6 +1095,7 @@
     "matchingMixDeck": "Plato {{letter}}",
     "matchingMixSync": "Sincronizar",
     "matchingMixCue": "Volver al punto de cue",
+    "matchingMixCueHelp": "Volver al punto de cue. Parado, lo pone aquí. Mantenido sobre el cue, suena.",
     "matchingMixPitch": "{{pitch}} %",
     "matchingMixLineUp": "Alinear los drops",
     "mixBeatOf": "{{deck}}, tiempo {{beat}}",

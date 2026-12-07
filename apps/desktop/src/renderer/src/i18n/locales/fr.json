@@ -1095,6 +1095,7 @@
     "matchingMixDeck": "Platine {{letter}}",
     "matchingMixSync": "Synchroniser",
     "matchingMixCue": "Revenir au point de cue",
+    "matchingMixCueHelp": "Revenir au point de cue. À l'arrêt, il le place ici. Maintenu sur le cue, il joue.",
     "matchingMixPitch": "{{pitch}} %",
     "matchingMixLineUp": "Aligner les drops",
     "mixBeatOf": "{{deck}}, temps {{beat}}",

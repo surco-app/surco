@@ -1095,6 +1095,7 @@
     "matchingMixDeck": "Plat {{letter}}",
     "matchingMixSync": "Sincronitza",
     "matchingMixCue": "Torna al punt de cue",
+    "matchingMixCueHelp": "Torna al punt de cue. Parat, el posa aquí. Mantingut sobre el cue, sona.",
     "matchingMixPitch": "{{pitch}} %",
     "matchingMixLineUp": "Alinea els drops",
     "mixBeatOf": "{{deck}}, temps {{beat}}",
