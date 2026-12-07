@@ -61,7 +61,7 @@ export function reorderedEntries(
   entries: SourcePlaylistEntry[],
   linkIds: string[],
 ): SourcePlaylistEntry[] {
-  const byLink = new Map(entries.map((e) => [e.linkId, e]))
+  const byLink = new Map(entries.flatMap((e) => (e.linkId ? [[e.linkId, e] as const] : [])))
   const named = linkIds.flatMap((id) => byLink.get(id) ?? [])
   const first = new Set(linkIds)
   return [...named, ...entries.filter((e) => !first.has(e.linkId))]
