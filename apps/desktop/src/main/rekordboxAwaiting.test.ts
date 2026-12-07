@@ -1,0 +1,133 @@
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { createAwaitingList } from './rekordboxAwaiting'
+import type { QueueStore } from './rekordboxQueue'
+import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
+
+vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+
+const GOWAN = '/Volumes/Public/Music/Gowan.wav'
+const VACATION = '/Volumes/Public/Music/Vacation.wav'
+
+async function collection(
+  over: { analysed?: string[]; deleted?: string[]; missing?: string[] } = {},
+): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'surco-awaiting-'))
+  const path = join(dir, 'master.db')
+  writeRekordboxPlaylistFixture(path, {
+    ...ORGANISE_FIXTURE,
+    content: ORGANISE_FIXTURE.content
+      .filter((c) => !over.missing?.includes(c.ID))
+      .map((c) => ({
+        ...c,
+        ...(over.analysed?.includes(c.ID)
+          ? { AnalysisDataPath: '/PIONEER/USBANLZ/1/a/ANLZ0000.DAT' }
+          : {}),
+        ...(over.deleted?.includes(c.ID) ? { deleted: true } : {}),
+      })),
+  })
+  return path
+}
+
+function memoryStore(text: string | null = null): QueueStore & { text: () => string | null } {
+  let saved = text
+  return { read: () => saved, write: (t) => (saved = t), setAside: () => {}, text: () => saved }
+}
+
+function listOver(path: string, store: QueueStore = memoryStore(), provisional: string[] = []) {
+  const onChange = vi.fn()
+  const list = createAwaitingList({
+    store,
+    collection: () => path,
+    provisional: () => provisional.map((contentId) => ({ contentId })),
+    onChange,
+  })
+  return { list, onChange }
+}
+
+describe('createAwaitingList', () => {
+  it('counts a track Surco added until rekordbox analyses it', async () => {
+    const waiting = await collection()
+    const { list } = listOver(waiting)
+    list.add([GOWAN])
+    expect(list.state().tracks).toBe(1)
+    const analysed = await collection({ analysed: ['103'] })
+    const again = listOver(analysed).list
+    again.add([GOWAN])
+    again.settle()
+    expect(again.state().tracks).toBe(0)
+    list.settle()
+    expect(list.state().tracks).toBe(1)
+  })
+
+  it('forgets a track rekordbox no longer lists', async () => {
+    const deleted = listOver(await collection({ deleted: ['103'] })).list
+    deleted.add([GOWAN])
+    deleted.settle()
+    expect(deleted.state().tracks).toBe(0)
+    const gone = listOver(await collection({ missing: ['104'] })).list
+    gone.add([VACATION])
+    gone.settle()
+    expect(gone.state().tracks).toBe(0)
+  })
+
+  it('keeps the list when the collection cannot be read, so a drive that is unplugged does not empty it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-awaiting-'))
+    const { list } = listOver(join(dir, 'missing.db'))
+    list.add([GOWAN])
+    list.settle()
+    expect(list.state().tracks).toBe(1)
+  })
+
+  it('starts empty when the stored list is unreadable', async () => {
+    const { list } = listOver(await collection(), memoryStore('{'))
+    expect(list.state().tracks).toBe(0)
+  })
+
+  it('starts empty when the stored list belongs to another collection', async () => {
+    const store = memoryStore(
+      JSON.stringify({ version: 1, collection: '/other/master.db', paths: [GOWAN] }),
+    )
+    expect(listOver(await collection(), store).list.state().tracks).toBe(0)
+    const own = await collection()
+    const kept = memoryStore(JSON.stringify({ version: 1, collection: own, paths: [GOWAN] }))
+    expect(listOver(own, kept).list.state().tracks).toBe(1)
+  })
+
+  it('counts only waiting tracks as having cues', async () => {
+    const { list } = listOver(await collection(), memoryStore(), ['103', '999'])
+    list.add([GOWAN, VACATION])
+    list.settle()
+    expect(list.state()).toMatchObject({ tracks: 2, withCues: 1 })
+  })
+
+  it('does not count the same path twice', async () => {
+    const { list } = listOver(await collection())
+    list.add([GOWAN])
+    list.add([GOWAN, GOWAN])
+    expect(list.state().paths).toEqual([GOWAN])
+  })
+
+  it('tells its listener on every change and not when nothing changed', async () => {
+    const path = await collection({ analysed: ['103'] })
+    const { list, onChange } = listOver(path)
+    list.add([GOWAN, VACATION])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    list.add([GOWAN])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    list.settle()
+    expect(onChange).toHaveBeenCalledTimes(2)
+    expect(onChange).toHaveBeenLastCalledWith({ tracks: 1, withCues: 0, paths: [VACATION] })
+    list.settle()
+    expect(onChange).toHaveBeenCalledTimes(2)
+  })
+
+  it('survives a restart with what it was waiting for', async () => {
+    const path = await collection()
+    const store = memoryStore()
+    listOver(path, store).list.add([GOWAN])
+    expect(listOver(path, store).list.state().paths).toEqual([GOWAN])
+  })
+})
