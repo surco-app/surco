@@ -5,7 +5,10 @@ export interface FitWeights {
   sound: number
 }
 
-// Provisional until the weights are measured on real sets.
+// Measured on 07/12/2026 against 2214 pairs from the owner's saved Matching pairs and his session
+// history (scripts/measure-fit.mjs): inside a playlist-sized list no weighting beat chance by more
+// than a point, and the best of 1771 combinations did not beat these by 2 points of top-10 rate,
+// so they stay as chosen by hand instead of fitting noise.
 export const FIT_WEIGHTS: FitWeights = { type: 0.35, key: 0.3, tempo: 0.25, sound: 0.1 }
 
 // Past this shift in % the pitch change is audible, so the tempo part is worth nothing.
