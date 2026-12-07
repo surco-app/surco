@@ -21,6 +21,7 @@ const DECK_HOLDS = Symbol('deck holds')
 // others), so a deck keeps the program its track came from.
 export type DeckTrack = CollectionTrack & { program: DjProgram }
 export type TempoRange = 6 | 10 | 16
+const TEMPO_RANGES: readonly TempoRange[] = [6, 10, 16]
 export type Beats = 1 | 2 | 4 | 8 | 16 | 32
 
 // Sync walks a slip back by bending the follower's tempo, as a DJ does with the jog: a seek
@@ -1183,12 +1184,17 @@ export function useMixDecks(
   }, [applyRates, setAnchor, kick, publish])
 
   // A deck leaving sync, or becoming master, keeps the tempo it was synced to, as rekordbox
-  // does, so nothing jumps under the DJ's ears.
+  // does, so nothing jumps under the DJ's ears. The range widens to the smallest that holds
+  // that tempo, so the next touch of the slider starts where the sound is; past ±16 the tempo
+  // is kept all the same and only the slider's position (clamped where it is drawn) stops
+  // short of it, so nothing is heard until the DJ moves it.
   const settle = useCallback(
     (which: Which) => {
       const { pair } = settings.current
-      if (followerOf(pair) === which)
-        pair.deck[which].tempo = (rateOf(which, pair, bpms()) - 1) * 100
+      if (followerOf(pair) !== which) return
+      const own = pair.deck[which]
+      own.tempo = (rateOf(which, pair, bpms()) - 1) * 100
+      own.range = TEMPO_RANGES.find((r) => r >= own.range && r >= Math.abs(own.tempo)) ?? own.range
     },
     [bpms],
   )
@@ -1196,12 +1202,16 @@ export function useMixDecks(
   const setTempo = useCallback(
     (which: Which, pct: number) => {
       const own = settings.current.pair.deck[which]
-      // Taking a synced deck's slider is taking it over, as on rekordbox.
-      if (which !== settings.current.pair.master) own.sync = false
+      // Taking a synced deck's slider is taking it over, as on rekordbox; the sound's tempo
+      // is settled into the deck first, so the take-over starts from what is heard.
+      if (which !== settings.current.pair.master) {
+        settle(which)
+        own.sync = false
+      }
       own.tempo = clampTo(pct, own.range)
       retune()
     },
-    [retune],
+    [settle, retune],
   )
 
   const setRange = useCallback(
@@ -1320,7 +1330,7 @@ export function useMixDecks(
       playing: playing[which],
       liveBpm: deckInfo?.bpm ? deckInfo.bpm * rate : undefined,
       pitch: (rate - 1) * 100,
-      tempo: own.tempo,
+      tempo: clampTo(pair.master !== which && own.sync ? (rate - 1) * 100 : own.tempo, own.range),
       setTempo: (pct) => setTempo(which, pct),
       range: own.range,
       setRange: (range) => setRange(which, range),

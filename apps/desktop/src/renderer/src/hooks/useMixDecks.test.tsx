@@ -1503,7 +1503,42 @@ describe('useMixDecks: tempo and sync', () => {
     const hook = await loaded()
     act(() => hook.result.current.b.setSync(false))
     expect(audioOf('gb').playbackRate).toBeCloseTo(0.8, 6)
-    expect(hook.result.current.b.tempo).toBeCloseTo(-20, 6)
+    expect(hook.result.current.b.tempo).toBeCloseTo(-10, 6)
+  })
+
+  // The tempo settled can be further out than the slider reaches (a 120 BPM master under a 150
+  // BPM deck is -20%, and the widest range is ±16): the deck keeps playing at it, the slider
+  // sits at its end, and nothing is heard until the DJ moves it.
+  it('keeps the audible tempo when it lies beyond the widest range, with the slider at its end', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(false))
+    expect(hook.result.current.b.range).toBe(10)
+    expect(audioOf('gb').playbackRate).toBeCloseTo(0.8, 6)
+    act(() => hook.result.current.b.setTempo(hook.result.current.b.tempo))
+    expect(audioOf('gb').playbackRate).toBeCloseTo(0.9, 6)
+  })
+
+  // As rekordbox does: a tempo that fits a wider range than the deck's widens it to the
+  // smallest that holds it, so the next touch of the slider starts where the sound is.
+  it('widens the range to the smallest that holds the synced tempo when sync goes off', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.setTempo(8))
+    act(() => hook.result.current.b.setSync(false))
+    expect(hook.result.current.b.range).toBe(16)
+    expect(hook.result.current.b.tempo).toBeCloseTo(-13.6, 6)
+    act(() => hook.result.current.b.setTempo(hook.result.current.b.tempo))
+    expect(audioOf('gb').playbackRate).toBeCloseTo((120 * 1.08) / 150, 6)
+  })
+
+  // A synced deck's slider rides the master's tempo it plays at: grabbed at the stale own
+  // value it would jump the sound the moment the DJ touches it.
+  it('shows the tempo a synced deck plays at, so a grab starts where the sound is', async () => {
+    const hook = await loaded(ga, go)
+    act(() => hook.result.current.a.setTempo(3))
+    expect(hook.result.current.b.tempo).toBeCloseTo(3, 6)
+    act(() => hook.result.current.b.setTempo(hook.result.current.b.tempo))
+    expect(audioOf('go').playbackRate).toBeCloseTo(1.03, 6)
+    expect(hook.result.current.b.sync).toBe(false)
   })
 
   // Either deck can be master: with B master, A synced follows B's tempo and is pulled back
