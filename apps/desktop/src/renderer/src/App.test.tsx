@@ -23095,6 +23095,26 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual(allFive))
     })
 
+    // The view forces its own order, but the one the playlist gets back when it ends is the
+    // DJ's: Best with A must still take over from it, not wait for an order that never returns.
+    it('applies Best with A when the Similar to view ends and gives back an order the DJ had picked', async () => {
+      matchApi({ saturday: everything })
+      await openSaturday(allFive)
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      await findSimilarOfAlpha()
+      await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() =>
+        expect(screen.getByTestId('track-sort')).toHaveTextContent(
+          i18n.t('sidebar.sort.bestWithA'),
+        ),
+      )
+    })
+
     // Loading A from a row leaves the pointer on the list, and the row under it must not move:
     // the switch to Best with A, and the new A's order, wait for the pointer to leave.
     it('holds the order the new A brings while the pointer is over the list', async () => {

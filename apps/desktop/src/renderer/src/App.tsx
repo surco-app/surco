@@ -2813,7 +2813,10 @@ export default function App(): React.JSX.Element {
       orderBeforeA.current,
     )
     wasLoadedA.current = loadedA
-    orderBeforeA.current = before
+    // Under a Similar to view the order seen is the one the view forced; the one the playlist
+    // gets back when it ends is what Best with A must be compared against and give back.
+    orderBeforeA.current =
+      apply && similarTo !== null ? (sortBeforeSimilar.current ?? before) : before
     if (apply && similarTo === null) {
       sortSetByA.current = `${apply.sortBy}|${apply.sortDir}`
       store.setState(apply)
