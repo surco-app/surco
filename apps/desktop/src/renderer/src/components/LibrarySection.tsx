@@ -268,7 +268,8 @@ function LibraryRowItem({
   // as tall as before the search (the name's line and the smaller format's), but drops the empty
   // line and centres the name beside its state. The name goes down by half the format's line
   // with a transform rather than by the grid's alignment, so it slides there when a search
-  // ends without a copy instead of dropping in one frame.
+  // ends without a copy instead of dropping in one frame. Only the way down is eased: on the
+  // way back up a format lands under the name at once, and a name still sliding would cross it.
   const nameOnly = !row.format && !duration && (verdict === 'absent' || verdict === 'missing')
   const rowContent = (
     <>
@@ -290,7 +291,8 @@ function LibraryRowItem({
       >
         <span
           data-testid="library-row-name-line"
-          className={`min-h-[1.3em] truncate text-fg transition-transform duration-200 ease-standard motion-reduce:transition-none ${nameOnly ? 'translate-y-[calc(0.65*var(--text-label))]' : ''}`}
+          className={`min-h-[1.3em] truncate text-fg ${nameOnly ? 'transition-[translate] duration-200 ease-standard motion-reduce:transition-none' : ''}`}
+          style={nameOnly ? { translate: '0 calc(0.65 * var(--text-label))' } : undefined}
         >
           {row.name}
         </span>

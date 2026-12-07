@@ -766,11 +766,12 @@ describe('LibrarySection', () => {
         <LibrarySection {...props} rows={[searching({ id: 'appleMusic', name: 'Apple Music' })]} />,
       )
       const line = screen.getByTestId('library-row-name-line')
-      expect(line).toHaveClass('transition-transform', 'motion-reduce:transition-none')
+      expect(line.style.translate).toBe('')
       rerender(
         <LibrarySection {...props} rows={[absent({ id: 'appleMusic', name: 'Apple Music' })]} />,
       )
       expect(screen.getByTestId('library-row-name-line')).toBe(line)
+      expect(line.style.translate).toBe('0 calc(0.65 * var(--text-label))')
       expect(screen.getByTestId('library-row-name')).toHaveAttribute('data-centred', 'true')
     })
 
