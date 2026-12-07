@@ -69,8 +69,11 @@ function resolve(model: PlaylistModel | null, op: EditOp): Resolved | null {
   const node = nodeById(model, id)
   if (!node) return null
   const rows =
-    edit.kind === 'move' || edit.kind === 'remove' ? edit.linkIds.map((l) => rowAt(node, l)) : []
+    edit.kind === 'move' || edit.kind === 'remove' || edit.kind === 'reorder'
+      ? edit.linkIds.map((l) => rowAt(node, l))
+      : []
   if (rows.some((r) => r === undefined)) return null
+  if (edit.kind === 'reorder' && new Set(rows).size !== rows.length) return null
   const beforeId =
     edit.kind === 'move'
       ? edit.beforeLinkId
@@ -235,9 +238,14 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     }
     return done()
   }
-  // Renumbering a Traktor playlist is not written yet; without this the edit would fall
-  // through to the separator below and insert one.
-  if (edit.kind === 'reorder') return refused('stale')
+  if (edit.kind === 'reorder') {
+    const next = [...r.rows, ...node.rows.filter((row) => !r.rows.includes(row))]
+    if (next.some((row, i) => row !== node.rows[i])) {
+      node.rows = next
+      node.dirty = true
+    }
+    return done()
+  }
   if (!src.separator) return refused('no-separator')
   const at = r.before ? node.rows.indexOf(r.before) : -1
   if (at < 0) return refused('stale')
