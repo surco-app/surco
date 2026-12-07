@@ -342,6 +342,78 @@ describe('tracks in a crate', () => {
     expect(crateTrackPaths(readFileSync(file))).toEqual(['b', 'c', 'a'])
   })
 
+  describe('reorder', () => {
+    const reorder = (linkIds: string[]): RekordboxPlaylistEdit => ({
+      kind: 'reorder',
+      playlistId: 'A',
+      linkIds,
+    })
+
+    it('puts the rows named first in the given order and keeps every other row after, in its order', async () => {
+      const { roots, deps } = twoRoots({ internal: [['A', ['a', 'b', 'c', 'd']]] })
+      const file = crateFileOf(roots[0], 'A')
+      await apply(roots, deps, reorder([seratoLinkId(3, file, 'd'), seratoLinkId(1, file, 'b')]))
+      expect(crateTrackPaths(readFileSync(file))).toEqual(['d', 'b', 'a', 'c'])
+    })
+
+    it('keeps both links of a track the crate holds twice', async () => {
+      const { roots, deps } = twoRoots({ internal: [['A', ['a', 'b', 'a']]] })
+      const file = crateFileOf(roots[0], 'A')
+      await apply(
+        roots,
+        deps,
+        reorder([
+          seratoLinkId(2, file, 'a'),
+          seratoLinkId(1, file, 'b'),
+          seratoLinkId(0, file, 'a'),
+        ]),
+      )
+      expect(crateTrackPaths(readFileSync(file))).toEqual(['a', 'b', 'a'])
+      await apply(roots, deps, reorder([seratoLinkId(1, file, 'b')]))
+      expect(crateTrackPaths(readFileSync(file))).toEqual(['b', 'a', 'a'])
+    })
+
+    it('refuses a row the crate does not have or one named twice, and writes nothing', async () => {
+      const { roots, deps } = twoRoots({ internal: [['A', ['a', 'b']]] })
+      const file = crateFileOf(roots[0], 'A')
+      const before = readFileSync(file)
+      for (const linkIds of [
+        [seratoLinkId(5, file, 'z')],
+        [seratoLinkId(0, file, 'a'), seratoLinkId(0, file, 'a')],
+      ])
+        expect(await apply(roots, deps, reorder(linkIds))).toMatchObject({
+          applied: false,
+          reason: 'stale',
+        })
+      expect(readFileSync(file)).toEqual(before)
+    })
+
+    it('refuses an order that spans the crate files of two drives', async () => {
+      const { roots, deps } = twoRoots({ internal: [['A', ['a', 'b']]], gig: [['A', ['c']]] })
+      const internal = crateFileOf(roots[0], 'A')
+      const gig = crateFileOf(roots[1], 'A')
+      expect(
+        await apply(
+          roots,
+          deps,
+          reorder([seratoLinkId(0, gig, 'c'), seratoLinkId(0, internal, 'a')]),
+        ),
+      ).toMatchObject({ applied: false, reason: 'stale' })
+      expect(crateTrackPaths(readFileSync(internal))).toEqual(['a', 'b'])
+    })
+
+    it('writes and backs up nothing when the order is the stored one', async () => {
+      const { roots, deps } = twoRoots({ internal: [['A', ['a', 'b']]] })
+      const file = crateFileOf(roots[0], 'A')
+      const result = await applySeratoLibraryOps(
+        [editOp(reorder([seratoLinkId(0, file, 'a'), seratoLinkId(1, file, 'b')]))],
+        { ...deps, ensureClosed: async () => true },
+      )
+      expect(result).toMatchObject({ ok: true, wrote: false, outcomes: [{ applied: true }] })
+      expect(existsSync(deps.backupDir)).toBe(false)
+    })
+  })
+
   it('refuses to remove a row the crate no longer has', async () => {
     const { roots, deps } = twoRoots({ internal: [['A', ['a']]] })
     const file = crateFileOf(roots[0], 'A')

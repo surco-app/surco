@@ -137,7 +137,7 @@ export function seratoEditFiles(
   return files
 }
 
-type TrackEdit = Extract<RekordboxPlaylistEdit, { kind: 'add' | 'move' | 'remove' }>
+type TrackEdit = Extract<RekordboxPlaylistEdit, { kind: 'add' | 'move' | 'remove' | 'reorder' }>
 
 interface Working {
   source: Uint8Array
@@ -291,7 +291,8 @@ function editTracks(
   )
   if (crates === 'gone') return {}
   if (!(crates instanceof Map)) return crates
-  if (edit.kind === 'move' && crates.size > 1) return { refused: 'stale' }
+  if ((edit.kind === 'move' || edit.kind === 'reorder') && crates.size > 1)
+    return { refused: 'stale' }
   const writes: [string, Working, CrateTrack[]][] = []
   for (const [file, { crate, positions }] of crates) {
     const before = beforeId === null ? undefined : positions.pop()
@@ -299,6 +300,11 @@ function editTracks(
     const rows = crate.rows.map((_, i) => i)
     const rest = rows.filter((i) => !moving.has(i))
     let next = rest
+    if (edit.kind === 'reorder') {
+      if (moving.size !== positions.length) return { refused: 'stale' }
+      next = [...positions, ...rest]
+      if (next.every((row, i) => row === i)) continue
+    }
     if (edit.kind === 'move') {
       const at = before === undefined ? rest.length : rest.indexOf(before)
       if (at === -1) return { refused: 'stale' }
@@ -370,7 +376,12 @@ export function applySeratoEdit(
     }
     return done({ createdId: id, ...filled })
   }
-  if (edit.kind === 'add' || edit.kind === 'move' || edit.kind === 'remove') {
+  if (
+    edit.kind === 'add' ||
+    edit.kind === 'move' ||
+    edit.kind === 'remove' ||
+    edit.kind === 'reorder'
+  ) {
     const result = editTracks(draft, edit, roots)
     if ('refused' in result)
       return { ...refused(result.refused), ...(result.report && { report: result.report }) }
