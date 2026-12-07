@@ -437,6 +437,10 @@ export function TrackListHeader({
   const [viewMenu, setViewMenu] = useState<{ x: number; y: number } | null>(null)
   const [renumberMenu, setRenumberMenu] = useState<{ x: number; y: number } | null>(null)
   const orderRef = useRef<HTMLButtonElement>(null)
+  const renumberOffered = player && renumber !== undefined
+  useEffect(() => {
+    if (!renumberOffered) setRenumberMenu(null)
+  }, [renumberOffered])
 
   useEffect(() => {
     const root = scrollRootRef?.current
@@ -841,7 +845,7 @@ export function TrackListHeader({
           )}
         </div>
       )}
-      {renumberMenu && renumber && (
+      {renumberMenu && renumber && player && (
         <RenumberMenu
           at={renumberMenu}
           renumber={renumber}

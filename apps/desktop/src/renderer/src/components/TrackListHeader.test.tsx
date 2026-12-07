@@ -12,6 +12,8 @@ afterEach(cleanup)
 
 const track = { id: 't1' } as TrackItem
 
+let changeHeader: (extra: Partial<Parameters<typeof TrackListHeader>[0]>) => void = () => {}
+
 function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {}) {
   const handlers = {
     onAdd: vi.fn(),
@@ -30,7 +32,7 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
     onOpenLocation: vi.fn(),
     onFocusList: vi.fn(),
   }
-  render(
+  const element = (extra: Partial<Parameters<typeof TrackListHeader>[0]>) => (
     <TrackListHeader
       tr={i18n.t}
       hintFor={() => ''}
@@ -63,8 +65,11 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
       fit={{ mode: 'auto', onMode: () => {}, following: 'a', loaded: { a: true, b: true } }}
       {...handlers}
       {...over}
-    />,
+      {...extra}
+    />
   )
+  const view = render(element({}))
+  changeHeader = (extra) => view.rerender(element(extra))
   return handlers
 }
 
@@ -1193,6 +1198,21 @@ describe('TrackListHeader renumber menu', () => {
     expect(screen.getByRole('menuitem', { name: i18n.t('trackList.renumber.label') })).toBe(
       screen.getByTestId('renumber'),
     )
+  })
+
+  // The position of the menu is state of the header: left behind when the action goes away, the
+  // menu came back by itself on return and took the focus.
+  it.each([
+    ['the action is gone', { renumber: undefined }],
+    ['the player is left', { player: false }],
+  ])('does not come back by itself after %s', (_name, gone) => {
+    renderHeader({ player: true, renumber: ready })
+    fireEvent.contextMenu(order())
+    expect(screen.getByTestId('list-column-order-menu')).toBeInTheDocument()
+    changeHeader(gone)
+    expect(screen.queryByTestId('list-column-order-menu')).toBeNull()
+    changeHeader({ player: true, renumber: ready })
+    expect(screen.queryByTestId('list-column-order-menu')).toBeNull()
   })
 
   it('keeps the # inert as the order in use while it opens the menu', () => {
