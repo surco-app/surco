@@ -2914,11 +2914,8 @@ export default function App(): React.JSX.Element {
       .then(setRekordboxRunning)
       .catch(() => setRekordboxRunning(false))
   })
-  const showAwaitingTracks = useStableCallback(() => {
-    selectSource('rekordbox')
-    setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
-    setSearch('')
-  })
+  const [showingAwaiting, setShowingAwaiting] = useState(false)
+  const showAwaitingTracks = useStableCallback(() => setShowingAwaiting(true))
   const openRekordbox = useStableCallback(() => {
     void window.api.dj.openRekordbox()
   })
@@ -5565,6 +5562,24 @@ export default function App(): React.JSX.Element {
     setMaximized,
     setSelection,
   ])
+  // Tracks Surco just added are recently added by definition, so the filter is set on that
+  // node whatever was open before; the steps wait for the tree like the cue reveal does.
+  useEffect(() => {
+    if (!showingAwaiting) return
+    if (browser.source !== 'rekordbox') {
+      selectSource('rekordbox')
+      return
+    }
+    if (browser.playlist?.id !== RECENTLY_ADDED_ID) {
+      const recent = browser.tree?.find((n) => n.id === RECENTLY_ADDED_ID)
+      if (recent) selectPlaylist(recent, [])
+      else if (browser.tree) setShowingAwaiting(false)
+      return
+    }
+    setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
+    setSearch('')
+    setShowingAwaiting(false)
+  }, [showingAwaiting, browser, selectSource, selectPlaylist, setFilterSelection, setSearch])
   const onRevealIn = useStableCallback((source: PlaylistSource) => {
     if (selected) setRevealingTrack({ source, trackId: selected.id })
   })

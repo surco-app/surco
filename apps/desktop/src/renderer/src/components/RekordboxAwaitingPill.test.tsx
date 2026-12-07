@@ -68,7 +68,7 @@ describe('RekordboxAwaitingPill', () => {
     expect(screen.queryByTestId('rekordbox-awaiting-with-cues')).toBeNull()
   })
 
-  it('tells its parent each time the menu opens, and not when it closes', () => {
+  it('reports the menu opening so the caller can ask whether rekordbox is open', () => {
     const onMenuOpen = vi.fn()
     render(
       <RekordboxAwaitingPill
