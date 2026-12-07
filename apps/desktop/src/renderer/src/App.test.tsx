@@ -14369,6 +14369,18 @@ describe('App player mode', () => {
       expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
     })
 
+    // The reference track is on its deck, not a candidate: its own row has no score, a dash and
+    // not 0 %, and the other rows keep theirs.
+    it("shows a dash in the reference track's own row", async () => {
+      await loadedOnA()
+      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+      const own = within(screen.getAllByTestId('track-row')[2]).getByTestId('row-fit')
+      expect(own).toHaveAttribute('data-score', '')
+      expect(own).toHaveTextContent('–')
+      expect(own).not.toHaveTextContent('%')
+      expect(within(screen.getAllByTestId('track-row')[0]).getByTestId('row-fit')).toHaveTextContent('%')
+    })
+
     // The search is what narrows the player's list.
     it('still narrows the player by the search', async () => {
       await loadedOnA()
