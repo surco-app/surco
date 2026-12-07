@@ -1048,6 +1048,22 @@ describe('TrackListHeader in the player', () => {
       expect(props.onMode).toHaveBeenCalledWith('auto')
     })
 
+    // A radiogroup answers Up and Down like Left and Right, and Home and End jump to the ends.
+    it('moves the choice with the arrow keys, Up and Down too, and Home and End', () => {
+      const props = fitProps()
+      renderHeader({ player: true, fit: props })
+      const press = (id: string, key: string) =>
+        fireEvent.keyDown(screen.getByTestId(`fit-reference-${id}`), { key })
+      press('auto', 'ArrowDown')
+      expect(props.onMode).toHaveBeenLastCalledWith('a')
+      press('auto', 'ArrowUp')
+      expect(props.onMode).toHaveBeenLastCalledWith('b')
+      press('a', 'End')
+      expect(props.onMode).toHaveBeenLastCalledWith('b')
+      press('b', 'Home')
+      expect(props.onMode).toHaveBeenLastCalledWith('auto')
+    })
+
     // In Auto the list follows the master, which changes under the DJ's hands: a line under the
     // letter says which deck it is now.
     it('marks the deck Auto follows, only in Auto', () => {

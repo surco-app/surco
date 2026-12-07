@@ -64,10 +64,20 @@ export function FitReference({
             tabIndex={mode === id ? 0 : -1}
             onClick={() => onMode(id)}
             onKeyDown={(e) => {
-              const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-              if (step === 0) return
+              const last = MODES.length - 1
+              const target =
+                e.key === 'ArrowRight' || e.key === 'ArrowDown'
+                  ? (at + 1) % MODES.length
+                  : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+                    ? (at + last) % MODES.length
+                    : e.key === 'Home'
+                      ? 0
+                      : e.key === 'End'
+                        ? last
+                        : null
+              if (target === null) return
               e.preventDefault()
-              const next = MODES[(at + step + MODES.length) % MODES.length]
+              const next = MODES[target]
               onMode(next)
               buttons.current[MODES.indexOf(next)]?.focus()
             }}
