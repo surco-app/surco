@@ -576,6 +576,7 @@
     "loopDouble": "Loop al doble",
     "dropHere": "Suelta para cargar",
     "fitWith": "Encaje con",
+    "fitDeck": "Deck de referencia",
     "fitAuto": "Auto"
   },
   "commands": {

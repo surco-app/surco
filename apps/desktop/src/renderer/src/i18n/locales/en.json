@@ -576,6 +576,7 @@
     "loopDouble": "Double the loop",
     "dropHere": "Drop to load",
     "fitWith": "Fit with",
+    "fitDeck": "Reference deck",
     "fitAuto": "Auto"
   },
   "commands": {

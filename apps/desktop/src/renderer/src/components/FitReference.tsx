@@ -58,7 +58,7 @@ export function FitReference({
       <div
         role="radiogroup"
         data-testid="fit-segments"
-        aria-label={tr('player.fitWith')}
+        aria-label={tr('player.fitDeck')}
         aria-disabled={!on || undefined}
         className="flex gap-0.5 rounded-md bg-[var(--color-panel)] p-0.5 aria-disabled:pointer-events-none aria-disabled:opacity-40"
       >

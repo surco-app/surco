@@ -576,6 +576,7 @@
     "loopDouble": "Doubler la boucle",
     "dropHere": "Lâche pour charger",
     "fitWith": "Accord avec",
+    "fitDeck": "Deck de référence",
     "fitAuto": "Auto"
   },
   "commands": {

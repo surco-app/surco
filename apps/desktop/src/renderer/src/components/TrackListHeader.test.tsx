@@ -1046,11 +1046,11 @@ describe('TrackListHeader in the player', () => {
       ...over,
     })
 
-    it('is a radio group named Fit with, with Auto, A and B', () => {
+    it('is a radio group named after the reference deck, with Auto, A and B', () => {
       renderHeader({ player: true, fit: fitProps() })
       const group = screen.getByTestId('fit-segments')
       expect(group).toHaveAttribute('role', 'radiogroup')
-      expect(group).toHaveAccessibleName(i18n.t('player.fitWith'))
+      expect(group).toHaveAccessibleName(i18n.t('player.fitDeck'))
       expect(screen.getByTestId('fit-reference-auto')).toHaveTextContent(i18n.t('player.fitAuto'))
       for (const id of ['auto', 'a', 'b'])
         expect(screen.getByTestId(`fit-reference-${id}`)).toHaveAttribute('role', 'radio')
@@ -1109,6 +1109,13 @@ describe('TrackListHeader in the player', () => {
       cleanup()
       renderHeader({ player: true, fit: fitProps() })
       expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
+    })
+
+    // The two controls sit side by side and a screen reader lists both: they cannot share a name.
+    it('names the segments after the reference deck, not after the switch', () => {
+      renderHeader({ player: true, fit: fitProps() })
+      expect(screen.getByTestId('fit-segments')).toHaveAccessibleName(i18n.t('player.fitDeck'))
+      expect(i18n.t('player.fitDeck')).not.toBe(i18n.t('player.fitWith'))
     })
 
     // Fit is a switch the DJ turns on: loading a track must never reorder a playlist numbered

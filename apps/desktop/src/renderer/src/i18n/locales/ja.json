@@ -576,6 +576,7 @@
     "loopDouble": "ループを倍に",
     "dropHere": "ドロップして読み込む",
     "fitWith": "相性の相手",
+    "fitDeck": "基準のデッキ",
     "fitAuto": "自動"
   },
   "commands": {
