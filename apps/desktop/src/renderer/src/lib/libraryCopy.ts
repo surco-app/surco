@@ -180,10 +180,12 @@ export interface CopyCandidate extends CopyLength {
 
 export interface LibraryCopyTarget extends Omit<CopyCandidate, 'verdict'> {
   held: boolean
+  // The comparison measured this file better than the copy, which is what Replace is for.
+  fileBetter: boolean
   // False when only Update keeps the copy's cues where they are, see replaceReaches.
   replaceable: boolean
-  // No copy of this recording, only another version: the body converts, and Update or
-  // Replace act on it only once picked for it.
+  // No copy of this recording, only another version: the body updates it, and Replace acts
+  // on it only once picked for it.
   otherVersion?: true
 }
 
@@ -219,6 +221,7 @@ export function pickLibraryCopy(
   return {
     ...target,
     held: verdict === 'measuring' || copy.path === '',
+    fileBetter: verdict === 'here',
     replaceable: replaceReaches(copy, fileDurationSec),
   }
 }
@@ -234,7 +237,7 @@ function otherVersionOf(
   )
   if (!copy) return null
   const { verdict, ...target } = copy
-  return { ...target, held: false, replaceable: true, otherVersion: true }
+  return { ...target, held: false, fileBetter: false, replaceable: true, otherVersion: true }
 }
 
 export function replaceCopyPatch(target: LibraryCopyTarget, openPath: string): Partial<TrackItem> {
@@ -260,7 +263,7 @@ export interface LibraryCopyOffer {
   name: string
   // As the section's row shows it, e.g. "AIFF 16/44.1".
   format: string
-  // Unset on another version until the DJ picks one for it: the body then converts.
+  // Unset only on another version neither picked for nor updatable: the body then converts.
   action?: LibraryCopyAction
   otherVersion?: true
   better: boolean
@@ -465,12 +468,30 @@ export function libraryTargetOf({
   return { libraryTarget, keptFormat }
 }
 
+// Early returns since the order is the precedence. Another version never says Convert while
+// Update can reach it (07/12: the menu spoke of the copy and the body added a second entry
+// beside it), and never Replace unasked: swapping another edit's audio is the DJ's call. A
+// measured better file replaces the same recording by default, whatever was remembered.
+function libraryCopyActionOf(
+  libraryTarget: LibraryCopyTarget | null,
+  updatable: boolean,
+  libraryCopyAction: LibraryCopyAction,
+  pickedAction: LibraryCopyAction | undefined,
+): LibraryCopyAction | undefined {
+  if (libraryTarget?.otherVersion) return pickedAction ?? (updatable ? 'update' : undefined)
+  if (libraryTarget && !libraryTarget.replaceable) return 'update'
+  if (!updatable) return 'replace'
+  if (libraryTarget?.fileBetter) return pickedAction ?? 'replace'
+  return libraryCopyAction
+}
+
 export interface LibraryCopyOfferContext {
   libraryTarget: LibraryCopyTarget | null
   keptFormat: OutputFormat | undefined
   libraryCopyAction: LibraryCopyAction
-  // The action picked from the menu for another version, this track's alone.
-  otherVersionAction?: LibraryCopyAction
+  // The action picked from the menu for this track and this copy alone, where the default
+  // comes from the copy itself rather than from the remembered action.
+  pickedAction?: LibraryCopyAction
 }
 
 export interface LibraryCopyOfferResult {
@@ -482,20 +503,14 @@ export function libraryCopyOfferOf({
   libraryTarget,
   keptFormat,
   libraryCopyAction,
-  otherVersionAction,
+  pickedAction,
 }: LibraryCopyOfferContext): LibraryCopyOfferResult {
   // A copy in no format Surco writes can't be updated in place, but it is still the track, so
   // the body replaces it: offering nothing let the body say Convert and add a second entry
   // beside it. Apple Music's copy with no path yet has no format to judge, so the pick holds.
   const updatable = !!keptFormat || !libraryTarget?.path
   // pickLibraryCopy never targets a copy that is neither updatable nor replaceable.
-  const copyAction: LibraryCopyAction | undefined = libraryTarget?.otherVersion
-    ? otherVersionAction
-    : libraryTarget && !libraryTarget.replaceable
-      ? 'update'
-      : updatable
-        ? libraryCopyAction
-        : 'replace'
+  const copyAction = libraryCopyActionOf(libraryTarget, updatable, libraryCopyAction, pickedAction)
   const libraryCopy: LibraryCopyOffer | undefined = libraryTarget
     ? {
         name:

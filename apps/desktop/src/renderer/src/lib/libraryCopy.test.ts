@@ -493,6 +493,14 @@ const rekordbox: CopyCandidate = {
 const traktor: CopyCandidate = { ...rekordbox, program: 'traktor', path: '/t/a.aiff' }
 
 describe('pickLibraryCopy', () => {
+  // Only a measured win counts: a tie or a copy still compared must not turn the body to Replace.
+  it('marks this file as the better one only when the comparison said so', () => {
+    expect(pickLibraryCopy([{ ...rekordbox, verdict: 'here' }], 210)?.fileBetter).toBe(true)
+    for (const verdict of ['same', 'even', 'library', 'unmeasurable', 'measuring'] as const) {
+      expect(pickLibraryCopy([{ ...rekordbox, verdict }], 210)?.fileBetter).toBe(false)
+    }
+  })
+
   // Apple Music leads the section, and its copy is the one the convert can update in place.
   it('takes the Apple Music copy before any DJ copy', () => {
     expect(pickLibraryCopy([music, rekordbox], 210)).toMatchObject({
@@ -936,6 +944,7 @@ describe('pickedCopyOf', () => {
       better: true,
       durationSec: 210,
       held: false,
+      fileBetter: false,
       replaceable: true,
     })
   })
@@ -1016,6 +1025,7 @@ describe('libraryCopyOfferOf', () => {
     path: '/r/a.aiff',
     format: 'AIFF 16/44.1',
     better: true,
+    fileBetter: false,
     durationSec: 210,
     held: false,
     replaceable: true,
@@ -1043,16 +1053,55 @@ describe('libraryCopyOfferOf', () => {
     })
   })
 
-  // Another version keeps the body on Convert until the DJ picks Update or Replace for it;
-  // the action remembered for real copies would otherwise act on another edit unasked.
-  it('acts on another version only with the action picked for it', () => {
-    const other = { ...base, libraryTarget: target({ otherVersion: true }) }
+  // Convert beside a copy Surco had just found added a second entry while the menu spoke only
+  // of that copy (07/12). Update is the default since it keeps the other edit's audio and cues;
+  // Replace over another edit stays the DJ's own pick.
+  it('updates another version until the DJ picks Replace for it', () => {
+    const other = {
+      ...base,
+      libraryCopyAction: 'replace' as const,
+      libraryTarget: target({ otherVersion: true }),
+    }
     const unpicked = libraryCopyOfferOf(other)
-    expect(unpicked.copyAction).toBeUndefined()
-    expect(unpicked.libraryCopy).toMatchObject({ otherVersion: true, action: undefined })
-    const picked = libraryCopyOfferOf({ ...other, otherVersionAction: 'replace' })
+    expect(unpicked.copyAction).toBe('update')
+    expect(unpicked.libraryCopy).toMatchObject({ otherVersion: true, action: 'update' })
+    const picked = libraryCopyOfferOf({ ...other, pickedAction: 'replace' })
     expect(picked.copyAction).toBe('replace')
     expect(picked.libraryCopy?.action).toBe('replace')
+  })
+
+  // Update can't retag it and Replace over another edit is never taken unasked, so the body
+  // is left converting.
+  it('converts beside another version in a format Surco does not write', () => {
+    const offer = libraryCopyOfferOf({
+      ...base,
+      libraryTarget: target({ otherVersion: true, path: '/r/a.ogg' }),
+      keptFormat: undefined,
+    })
+    expect(offer.copyAction).toBeUndefined()
+    expect(offer.libraryCopy).toMatchObject({ action: undefined, updatable: false })
+  })
+
+  // A better file is what Replace is for (07/12): the remembered Update would keep the worse
+  // audio in the library unless the DJ thought of opening the menu.
+  it('replaces the copy of the same recording when this file is the better one', () => {
+    const better = { ...base, libraryTarget: target({ better: false, fileBetter: true }) }
+    expect(libraryCopyOfferOf(better).copyAction).toBe('replace')
+    expect(libraryCopyOfferOf({ ...better, pickedAction: 'update' }).copyAction).toBe('update')
+  })
+
+  it('still only updates a better file over a copy whose cues Replace would not keep', () => {
+    expect(
+      libraryCopyOfferOf({
+        ...base,
+        libraryTarget: target({ better: false, fileBetter: true, replaceable: false }),
+      }).copyAction,
+    ).toBe('update')
+  })
+
+  // The pick made for one track's better file must not leak into a copy that is not better.
+  it('keeps the remembered action when this file is not the better one', () => {
+    expect(libraryCopyOfferOf({ ...base, pickedAction: 'replace' }).copyAction).toBe('update')
   })
 
   it('names the Apple Music copy after Apple Music', () => {

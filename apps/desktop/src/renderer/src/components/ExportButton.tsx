@@ -305,8 +305,8 @@ export function ExportButton({
   }
 
   // Only while the body acts on the copy: an in-place update or a re-export outranks it there,
-  // and the menu must not run an action the button never shows. Another version with nothing
-  // picked converts from the body, yet the menu keeps both actions on it for the DJ to take.
+  // and the menu must not run an action the button never shows. Another version Update can't
+  // retag converts from the body, yet the menu keeps Replace on it for the DJ to take.
   const otherVersionConverts =
     !!libraryCopy?.otherVersion && !libraryCopy.action && labelSpec.key === 'editor.convertAction'
   const libraryMenu = libraryCopy &&

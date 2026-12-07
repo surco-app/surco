@@ -6,11 +6,10 @@ export interface ExportLabelState {
   inPlace: boolean
   stale: boolean
   done: boolean
-  // The action the user picked for the library copy (undefined = no copy). The user picks
-  // it, rather than the label deducing Replace from the copy existing or from the verdict,
-  // because Update keeps the copy's audio and Replace swaps it: a verdict can't tell which
-  // the user wants. Ranked below the in-place and stale updates: those already describe an
-  // update of the file itself.
+  // The action the body takes on the library copy (undefined = no copy to act on), decided
+  // by libraryCopyOfferOf: the user's pick, or the default the copy itself calls for. Ranked
+  // below the in-place and stale updates: those already describe an update of the file
+  // itself.
   libraryAction?: LibraryCopyAction
   // The library's copy measured better than this file, so the replace offer wears the
   // warning tone. It still names the action, and pressing still replaces.

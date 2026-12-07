@@ -3760,10 +3760,17 @@ copia que elegir (`pickedCopyOf`, `:426`).
   cues (`replaceReaches`, `lib/libraryCopy.ts:75-78`; `libraryCopyOfferOf`, `:481-516`;
   `REPLACE_REACH_SECONDS`, `shared/replaceShift.ts:7`). Mientras la copia se sigue comparando, el
   botón espera.
-- **Otra versión.** Si la única copia es otra versión, el botón convierte al lado como siempre, pero
-  el menú mantiene «Actualizar» y «Sustituir» sobre ella, porque decidir si es la misma pista es
-  cosa del DJ; lo que se elija vale solo para esa pista y esa copia (`otherVersionOf`,
-  `lib/libraryCopy.ts:228-238`; `otherVersionPick`, `Editor.tsx:1918-1935`).
+- **Otra versión.** Si la única copia es otra versión, el botón dice «Actualizar» y reescribe las
+  etiquetas de esa copia sin tocar su audio ni sus cues (desde el 07/12; antes convertía al lado y
+  dejaba una segunda entrada junto a la copia de la que hablaba el menú). «Sustituir» sigue en el
+  menú, nunca por defecto, porque decidir si es la misma pista es cosa del DJ; lo que se elija
+  vale solo para esa pista y esa copia. Solo si Surco no puede escribir el formato de esa copia el
+  botón convierte al lado (`otherVersionOf`, `libraryCopyActionOf`, `lib/libraryCopy.ts`;
+  `trackPick`, `Editor.tsx`).
+- **Archivo mejor que la copia.** Si la copia es la misma grabación y la comparación mide mejor el
+  archivo abierto, el botón dice «Sustituir» aunque la elección guardada sea «Actualizar» (desde el
+  07/12). Elegir «Actualizar» en el menú vale solo para esa pista y esa copia y no cambia la
+  elección guardada (`fileBetter`, `libraryCopyActionOf`, `lib/libraryCopy.ts`).
 
 **El orden es lo que no se puede equivocar:** la ruta vieja se lee **antes** de tocar
 Apple Music, o el repunte apuntaría al fichero del que se quería salir; y en Music se

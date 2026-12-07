@@ -2258,26 +2258,25 @@ export const Editor = memo(function Editor({
   // on it would update or replace the very file. Until main answers, the press waits.
   const pickedIsThisFile = useSameFile(item.inputPath, pickedCopy?.path ?? '')
   const { libraryTarget, keptFormat } = libraryTargetOf({ pickedCopy, pickedIsThisFile })
-  // Kept for this track and that copy alone: another version is the DJ's call one track at a
-  // time, and must not turn the remembered action of every real copy.
-  const [otherVersionPick, setOtherVersionPick] = useState<{
+  // Kept for this track and that copy alone: another version, or a file better than its copy,
+  // gets its default from the copy, and a pick against it must not turn the remembered action
+  // of every other copy.
+  const [trackPick, setTrackPick] = useState<{
     key: string
     action: LibraryCopyAction
   } | null>(null)
-  const otherVersionKey = libraryTarget?.otherVersion
-    ? `${item.inputPath}\n${libraryTarget.path}`
-    : ''
+  const trackPickKey =
+    libraryTarget?.otherVersion || libraryTarget?.fileBetter
+      ? `${item.inputPath}\n${libraryTarget.path}`
+      : ''
   const { copyAction, libraryCopy } = libraryCopyOfferOf({
     libraryTarget,
     keptFormat,
     libraryCopyAction,
-    otherVersionAction:
-      otherVersionPick && otherVersionPick.key === otherVersionKey
-        ? otherVersionPick.action
-        : undefined,
+    pickedAction: trackPick && trackPick.key === trackPickKey ? trackPick.action : undefined,
   })
   const pickLibraryCopyAction = (action: LibraryCopyAction) => {
-    if (otherVersionKey) setOtherVersionPick({ key: otherVersionKey, action })
+    if (trackPickKey) setTrackPick({ key: trackPickKey, action })
     else onLibraryCopyAction?.(action)
   }
   const runLibraryAction = (action: LibraryCopyAction, onStarted?: () => void) => {
