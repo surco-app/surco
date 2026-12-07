@@ -88,8 +88,8 @@ import { Select } from './Select'
 import { MatchingIcon } from './SourceIcons'
 import { useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
-import { UnanalyzedRing } from './UnanalyzedRing'
 import { TrackCover } from './TrackCover'
+import { UnanalyzedRing } from './UnanalyzedRing'
 import { WaveformSkeleton } from './WaveformSkeleton'
 
 // After a jump or a seek the deck lands once its file has answered; the playhead keeps
