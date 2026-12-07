@@ -40,6 +40,8 @@ function fakeContext(sampleRate: number) {
       ...fakeNode(),
       start: vi.fn(),
       stop: vi.fn((when?: number) => {
+        if (when !== undefined && !Number.isFinite(when))
+          throw new TypeError('non-finite stop time')
         node.stopAt = when ?? ctx.currentTime
       }),
       onended: null,
@@ -56,6 +58,7 @@ function fakeContext(sampleRate: number) {
     loopStart: number
     loopEnd: number
   })[] = []
+  const constants: Scheduled[] = []
   const gains: (ReturnType<typeof fakeNode> & { gain: ReturnType<typeof fakeParam> })[] = []
   const ctx = {
     currentTime: 100,
@@ -82,7 +85,11 @@ function fakeContext(sampleRate: number) {
       sources.push(source)
       return source
     }),
-    createConstantSource: vi.fn(() => Object.assign(schedulable(), { offset: fakeParam(1) })),
+    createConstantSource: vi.fn(() => {
+      const constant = Object.assign(schedulable(), { offset: fakeParam(1) })
+      constants.push(constant)
+      return constant
+    }),
     createGain: vi.fn(() => {
       const gain = { ...fakeNode(), gain: fakeParam(1) }
       gains.push(gain)
@@ -97,7 +104,7 @@ function fakeContext(sampleRate: number) {
       }
     },
   }
-  return { ctx, sources, gains }
+  return { ctx, sources, gains, constants }
 }
 
 // Mirrors the worklet's buffer bookkeeping: appended chunks, a start that moves on drop, and
@@ -393,7 +400,109 @@ describe('createDeckVoice: loops', () => {
     await voice.play()
     voice.setLoop({ start: 10, end: 12 })
 
-    fake.ctx.advance(200)
+    fake.ctx.advance(200.5)
+
+    expect(ended).not.toHaveBeenCalled()
+    expect(voice.paused).toBe(false)
+    expect(voice.currentTime).toBeCloseTo(10.5, 9)
+  })
+
+  it('keeps counting a loop near the end once its rounds add up past the track, so a tempo change restarts where the loop is', async () => {
+    await make(360)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 350
+    await voice.play()
+    voice.setLoop({ start: 350, end: 358 })
+
+    fake.ctx.advance(120)
+    const inLoop = 350 + ((20 * 1.03) % 8)
+    expect(voice.currentTime).toBeCloseTo(inLoop, 9)
+
+    voice.playbackRate = 1.05
+    expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(inLoop, 6)
+
+    voice.setLoop(null)
+    fake.ctx.advance(121)
+    expect(voice.currentTime).toBeCloseTo(inLoop + 1.05, 9)
+  })
+
+  it.each([
+    ['plain', false],
+    ['locked', true],
+  ])(
+    'brings a %s playhead already past a new loop back into it, so the voice and the clock agree at once',
+    async (_kind, keyLock) => {
+      await make()
+      voice.preservesPitch = keyLock
+      voice.playbackRate = 1.03
+      voice.currentTime = 13
+      await voice.play()
+
+      voice.setLoop({ start: 10, end: 12 })
+
+      expect(voice.currentTime).toBeCloseTo(11, 9)
+      if (keyLock) expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(11, 6)
+      else expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(100, expect.closeTo(11, 9))
+    },
+  )
+})
+
+describe('createDeckVoice: the end', () => {
+  it('leaves at most one end marker running however often the tempo moves, as sync bends and fader sweeps do', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    for (let i = 1; i <= 200; i++) {
+      fake.ctx.advance(100 + i * 0.01)
+      voice.playbackRate = 1 + (i % 7) * 0.001
+      voice.currentTime = 30
+    }
+
+    const running = fake.constants.filter(
+      (m) => m.stopAt === null || m.stopAt > fake.ctx.currentTime,
+    )
+    expect(running.length).toBeLessThanOrEqual(1)
+  })
+
+  it.each([
+    ['plain', false, 1],
+    ['locked', true, 1.03],
+  ])(
+    'starts a %s voice that ran out from the top on PLAY, as the media element does',
+    async (_kind, keyLock, rate) => {
+      await make(1)
+      voice.preservesPitch = keyLock
+      voice.playbackRate = rate
+      voice.currentTime = 0.9
+      const ended = vi.fn()
+      voice.onended = ended
+      await voice.play()
+      fake.ctx.advance(101)
+      expect(ended).toHaveBeenCalledTimes(1)
+
+      await voice.play()
+      fake.ctx.advance(101.01)
+
+      expect(voice.paused).toBe(false)
+      expect(ended).toHaveBeenCalledTimes(1)
+      expect(voice.currentTime).toBeCloseTo(0.01 * rate, 9)
+      if (keyLock) expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(0, 6)
+      else expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(101, 0)
+    },
+  )
+
+  it('never ends a deck held at rate 0, and does not throw arming its end', async () => {
+    await make(1)
+    voice.preservesPitch = false
+    const ended = vi.fn()
+    voice.onended = ended
+    await voice.play()
+
+    expect(() => {
+      voice.playbackRate = 0
+    }).not.toThrow()
+    fake.ctx.advance(1000)
 
     expect(ended).not.toHaveBeenCalled()
     expect(voice.paused).toBe(false)

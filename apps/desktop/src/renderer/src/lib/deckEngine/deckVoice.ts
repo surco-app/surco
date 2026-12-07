@@ -63,9 +63,12 @@ export async function createDeckVoice(
   let heldFrom = 0
   let heldTo = 0
 
+  // Wrapped before it is clamped: a loop near the end goes round past the track's length.
   const here = (): number => {
-    const p = positionAt(clock, ctx.currentTime, duration)
-    return loop && p >= loop.end ? loop.start + ((p - loop.start) % (loop.end - loop.start)) : p
+    const p = positionAt(clock, ctx.currentTime, Number.POSITIVE_INFINITY)
+    const wrapped =
+      loop && p >= loop.end ? loop.start + ((p - loop.start) % (loop.end - loop.start)) : p
+    return Math.min(duration, wrapped)
   }
   const kind = (): 'plain' | 'locked' => voiceKind(keyLock, clock.rate)
   const bufferSec = (sec: number): number => (sec * rate - base) / ctx.sampleRate
@@ -160,6 +163,8 @@ export async function createDeckVoice(
   const disarm = (): void => {
     if (!marker) return
     marker.onended = null
+    // Left to its old end it would run on silently; the hook moves the rate on every sync bend.
+    marker.stop()
     marker.disconnect()
     marker = null
   }
@@ -167,7 +172,7 @@ export async function createDeckVoice(
   // silent source stopped at the end in context time ends exactly when the track does.
   const arm = (now: number): void => {
     disarm()
-    if (!clock.running || loop) return
+    if (!clock.running || loop || clock.rate <= 0) return
     const m = ctx.createConstantSource()
     m.offset.value = 0
     m.connect(out)
@@ -248,7 +253,8 @@ export async function createDeckVoice(
     play() {
       if (clock.running) return Promise.resolve()
       const now = ctx.currentTime
-      clock = moved(clock, now, { running: true })
+      // Like the media element the hook was written against, a voice that ran out starts over.
+      clock = moved(clock, now, { pos: clock.pos >= duration ? 0 : clock.pos, running: true })
       refill()
       start(now)
       arm(now)
@@ -270,8 +276,14 @@ export async function createDeckVoice(
       const now = ctx.currentTime
       change(now, {}, () => {
         loop = next
+        const pos = clock.pos
+        clock = moved(clock, now, { pos: here() })
         refill()
         if (!clock.running) return
+        if (clock.pos !== pos) {
+          start(now)
+          return
+        }
         if (plain) {
           plain.loop = !!next
           if (next) {
