@@ -106,6 +106,8 @@ const GROUP = 'flex h-7 min-w-0 items-center rounded-lg bg-[var(--color-panel-2)
 const FLAT =
   'press relative flex min-w-0 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const MUTED = 'text-fg-muted hover:text-fg'
+// The wave's column of a deck's grid: the tempo column takes the other one, on the mixer's side.
+const MAIN_COL = { A: 'col-start-1', B: 'col-start-2' } as const
 // A control with no box of its own, as djay draws its chevrons and nudges.
 const BARE =
   'press relative flex shrink-0 items-center justify-center rounded-md text-fg-muted hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
@@ -558,13 +560,13 @@ function TempoSlider({
     min: -deck.range,
     max: deck.range,
     step: TEMPO_STEP,
-    thumbPx: THUMB_PX.tempo,
+    thumbPx: THUMB_PX.upright,
     axis: 'y',
     onValue: (pct) => deck.setTempo(Math.abs(pct) < deck.range * DETENT ? 0 : pct),
   })
   const at = (deck.tempo / deck.range) * 50
   return (
-    <div className="relative flex w-7 shrink-0 justify-center self-stretch">
+    <div className="relative flex w-9 shrink-0 justify-center self-stretch">
       <Ticks testid="mix-tempo-ticks" />
       <span className="absolute inset-y-0 w-1 rounded-full bg-[var(--color-line-strong)]" />
       <span
@@ -741,7 +743,8 @@ function TempoColumn({
   return (
     <div
       data-testid={`mix-tempo-column-${id}`}
-      className="col-start-2 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col items-center gap-1"
+      data-side={letter === 'B' ? 'left' : 'right'}
+      className={`${letter === 'B' ? 'col-start-1' : 'col-start-2'} row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col items-center gap-1`}
     >
       <button
         type="button"
@@ -1279,7 +1282,7 @@ function DeckPanel({
     // in the row under the deck and the mixer.
     <div
       data-testid={`mix-transport-${id}`}
-      className="col-start-1 row-start-2 flex items-start justify-between gap-1.5 pt-2"
+      className={`${MAIN_COL[letter]} row-start-2 flex items-start justify-between gap-1.5 pt-2`}
     >
       <Named>
         <DeckPlay
@@ -1374,7 +1377,7 @@ function DeckPanel({
       // The deck's own wave takes what the rest leaves of it, down to the transport row, which
       // is the deck grid's second row and not part of this stack.
       style={{ height }}
-      className="@container col-start-1 row-start-1 flex min-w-0 flex-col gap-1"
+      className={`@container ${MAIN_COL[letter]} row-start-1 flex min-w-0 flex-col gap-1`}
     >
       {heading}
       <span
@@ -1388,6 +1391,9 @@ function DeckPanel({
     </div>
   )
   // A and B are laid out alike, as djay's: Vicent finds every control of B where he found it on A.
+  const tempoColumn = (
+    <TempoColumn view={view} actions={actions} master={master} onMaster={onMaster} keys={keys} />
+  )
   return (
     <section
       data-testid={`mix-deck-${id}`}
@@ -1417,21 +1423,27 @@ function DeckPanel({
         onRow.load(row)
       }}
       // The column sits inside the block, so A and B take the same width and the mixer between
-      // them stays at the exact centre.
-      style={{ gridTemplateColumns: `minmax(0,1fr) ${TEMPO_COLUMN_PX}px` }}
+      // them stays at the exact centre. It stands on the mixer's side of each deck, so B mirrors A.
+      style={{
+        gridTemplateColumns:
+          letter === 'B'
+            ? `${TEMPO_COLUMN_PX}px minmax(0,1fr)`
+            : `minmax(0,1fr) ${TEMPO_COLUMN_PX}px`,
+      }}
       className={`row-span-2 row-start-1 grid min-w-0 grid-rows-[auto_auto] gap-x-2 ${
         letter === 'B' ? 'col-start-3' : 'col-start-1'
       }`}
     >
+      {letter === 'B' && tempoColumn}
       {stack}
       {transport}
-      <TempoColumn view={view} actions={actions} master={master} onMaster={onMaster} keys={keys} />
+      {letter === 'A' && tempoColumn}
       {/* Where the row lands: the deck's own column washed in its colour over its dimmed
           controls, never the mixer beside it. Its own grid cell, empty but for an absolute
           layer, so showing it moves nothing; the panel takes the drop. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none relative z-20 col-start-1 row-span-2 row-start-1"
+        className={`pointer-events-none relative z-20 ${MAIN_COL[letter]} row-span-2 row-start-1`}
       >
         <div
           data-testid="mix-deck-veil"
@@ -1550,7 +1562,7 @@ function Channel({
   const grabbed = useGrabbedRange({
     min: 0,
     max: 100,
-    thumbPx: THUMB_PX.channel,
+    thumbPx: THUMB_PX.upright,
     axis: 'y',
     flip: true,
     onValue: (v) => deck.setFader(v / 100),
@@ -1605,7 +1617,7 @@ function Channel({
         onChange={(e) => deck.setFader(Number(e.target.value) / 100)}
         onDoubleClick={() => deck.setFader(1)}
         style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
-        className="mix-range mix-range-vertical mix-range-wide absolute inset-0 h-full w-full cursor-pointer"
+        className="mix-range mix-range-vertical absolute inset-0 h-full w-full cursor-pointer"
       />
     </div>
   )

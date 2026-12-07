@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THUMB_PX, useGrabbedRange } from './useGrabbedRange'
 
@@ -118,9 +118,10 @@ describe('the faders in the stylesheet', () => {
   // restyled handle cannot leave the hook looking for it where it no longer is.
   it('draws each handle the size the hook looks for', () => {
     expect(rule('.mix-range::-webkit-slider-thumb')).toContain(`width: ${THUMB_PX.cross}px`)
+    // One cap for every upright fader: the tempo's is no smaller than a channel's.
     expect(rule('.mix-range-vertical::-webkit-slider-thumb')).toContain(
-      `height: ${THUMB_PX.tempo}px`,
+      `height: ${THUMB_PX.upright}px`,
     )
-    expect(rule('.mix-range-wide::-webkit-slider-thumb')).toContain(`height: ${THUMB_PX.channel}px`)
+    expect(rule('.mix-range-vertical::-webkit-slider-thumb')).toContain('width: 28px')
   })
 })

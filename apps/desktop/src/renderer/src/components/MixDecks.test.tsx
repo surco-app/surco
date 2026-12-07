@@ -1492,14 +1492,18 @@ describe('the decks laid out as djay', () => {
     }
   })
 
-  // As djay 6's, each deck has its tempo in a column of its own to its right, the same on A and
-  // B and not mirrored, running down beside the transport row without holding any of it.
-  it('gives each deck a tempo column on its right, the same on A and B', () => {
+  // Each deck has its tempo in a column of its own on the mixer's side: after A's wave and
+  // before B's, so the two mirror around the mixer. Vicent asked for it on 07/12 on seeing B's
+  // column out at the window's edge. It runs down beside the transport row without holding any
+  // of it.
+  it('gives each deck a tempo column beside its wave, mirrored on B', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b'] as const) {
       const column = deck(letter).getByTestId(`mix-tempo-column-${letter}`)
       expect(column.parentElement).toBe(screen.getByTestId(`mix-deck-${letter}`))
-      expect(follows(deck(letter).getByTestId(`mix-stack-${letter}`), column)).toBe(true)
+      const stack = deck(letter).getByTestId(`mix-stack-${letter}`)
+      expect(letter === 'a' ? follows(stack, column) : follows(column, stack)).toBe(true)
+      expect(column).toHaveAttribute('data-side', letter === 'a' ? 'right' : 'left')
       expect(column).not.toContainElement(deck(letter).getByTestId(`mix-transport-${letter}`))
       expect(
         readsInOrder(column, [
@@ -1515,9 +1519,6 @@ describe('the decks laid out as djay', () => {
         ]),
       ).toBe(true)
     }
-    expect(screen.getByTestId('mix-tempo-column-b').className).toBe(
-      screen.getByTestId('mix-tempo-column-a').className,
-    )
     expect(
       follows(screen.getByTestId('mix-tempo-column-a'), screen.getByTestId('mix-center')),
     ).toBe(true)
@@ -1528,10 +1529,12 @@ describe('the decks laid out as djay', () => {
   // exact centre of the window.
   it('gives both decks the same width with the column, 84 px of it', () => {
     renderDecks(mixOf())
-    for (const letter of ['a', 'b'] as const)
-      expect(screen.getByTestId(`mix-deck-${letter}`)).toHaveStyle({
-        gridTemplateColumns: 'minmax(0,1fr) 84px',
-      })
+    expect(screen.getByTestId('mix-deck-a')).toHaveStyle({
+      gridTemplateColumns: 'minmax(0,1fr) 84px',
+    })
+    expect(screen.getByTestId('mix-deck-b')).toHaveStyle({
+      gridTemplateColumns: '84px minmax(0,1fr)',
+    })
   })
 
   // The header only says what is playing: the tempo's controls left it for the column, so a

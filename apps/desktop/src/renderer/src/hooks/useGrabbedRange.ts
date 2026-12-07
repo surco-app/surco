@@ -2,7 +2,7 @@ import { useRef } from 'react'
 
 // The handle's length along its track for each fader, as index.css draws it (the thumb rules of
 // .mix-range); a test holds the two together.
-export const THUMB_PX = { tempo: 10, channel: 12, cross: 10 }
+export const THUMB_PX = { upright: 12, cross: 10 }
 
 // A finger or a worn mouse lands a little off the handle and still means to take it.
 const GRAB_SLOP_PX = 6

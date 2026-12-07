@@ -31,7 +31,7 @@ export const deckHeightOf = (compact: boolean, short: boolean): number =>
 // 8 px of air over the 42 px of a transport button and the name under it.
 export const TRANSPORT_ROW_PX = 50
 
-// djay's tempo column, one on the right of each deck inside the deck's own width.
+// djay's tempo column, one on the mixer's side of each deck inside the deck's own width.
 export const TEMPO_COLUMN_PX = 84
 
 export const deckRowsOf = (compact: boolean, short: boolean): string =>
