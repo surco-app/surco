@@ -14307,8 +14307,9 @@ describe('App player mode', () => {
   // Finding a B is reading the list against A: each row says how it sits with A, and the list
   // puts the ones that fit first by itself, nothing hidden.
   describe('best with A', () => {
-    const loadedOnA = async () => {
+    const loadedOnA = async (over: Record<string, unknown> = {}) => {
       setApi({
+        ...over,
         pickFiles: vi.fn().mockResolvedValue(['/m/b.wav', '/m/c.wav', '/m/a.wav']),
         readTags: vi.fn(async (path: string) => ({
           ...emptyMetadata(),
@@ -14407,6 +14408,30 @@ describe('App player mode', () => {
       fireEvent.click(await screen.findByTestId('source-rail-tracks'))
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
       await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+    })
+
+    // Correcting the picked track changes its own key or tempo, not what the engine knows: its row
+    // keeps its place while it is edited, as in any other order, and the list catches up on a pick.
+    it('keeps the picked row in place while its own key and tempo are corrected under the fit order', async () => {
+      await loadedOnA({
+        getSettings: vi
+          .fn()
+          .mockResolvedValue(settings({ visibleFields: ['title', 'artist', 'bpm', 'key'] })),
+      })
+      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      const bpm = await screen.findByTestId('field-bpm')
+      await waitFor(() => expect(bpm).toHaveValue('100'))
+      const key = screen.getByTestId('field-key')
+      fireEvent.change(key, { target: { value: '8A' } })
+      fireEvent.blur(key)
+      fireEvent.change(bpm, { target: { value: '128' } })
+      fireEvent.blur(bpm)
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 400))
+      })
+      expect(titles()).toEqual(['c', 'b', 'a'])
     })
 
     // The search is what narrows the player's list.
