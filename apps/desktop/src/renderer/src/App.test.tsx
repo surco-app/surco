@@ -13983,10 +13983,10 @@ describe('App player mode', () => {
     toPlayer()
     expect(screen.queryByTestId('filter-key-fits')).toBeNull()
     expect(screen.queryByTestId('track-sort')).toBeNull()
-    expect(screen.getByTestId('fit-reference')).toHaveAttribute('data-idle', 'true')
+    expect(screen.getByTestId('fit-segments')).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(rowMenuItem(0, 'load-a'))
     await waitFor(() =>
-      expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle'),
+      expect(screen.getByTestId('mix-title-a')).not.toBeEmptyDOMElement(),
     )
     expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
     fireEvent.click(screen.getByTestId('fit-toggle'))
@@ -14692,7 +14692,7 @@ describe('App player mode', () => {
     it('gives no scores while the deck the mode is fixed on is empty', async () => {
       await loadedOnA()
       await waitFor(() =>
-        expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle'),
+        expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('data-idle'),
       )
       expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('aria-checked', 'true')
       expect(screen.getByTestId('fit-reference-a')).toHaveAttribute('data-following', 'true')

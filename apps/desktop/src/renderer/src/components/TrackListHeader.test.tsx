@@ -1095,19 +1095,36 @@ describe('TrackListHeader in the player', () => {
     })
 
     // Nothing changes size when the first track lands on a deck: the control is there, dimmed,
-    // and still takes clicks and keys so the DJ can pick B before loading it.
-    it('stays in place and dimmed with no deck loaded, and still takes picks', () => {
+    // and still takes clicks and keys so the DJ can pick B before loading it. Only the segments
+    // dim, the switch is the one control that works with no deck. How strong the single dim looks
+    // is checked by eye.
+    it('stays in place with the segments dimmed once, and still takes picks, with no deck loaded', () => {
       const props = fitProps({ following: null, loaded: { a: false, b: false } })
       renderHeader({ player: true, fit: props })
-      const group = screen.getByTestId('fit-reference')
-      expect(group).toHaveAttribute('data-idle', 'true')
-      expect(group).not.toHaveAttribute('aria-disabled')
+      expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
+      expect(screen.getByTestId('fit-toggle')).not.toHaveAttribute('aria-disabled')
+      const segments = screen.getByTestId('fit-segments')
+      expect(segments).toHaveAttribute('data-idle', 'true')
+      expect(segments).not.toHaveAttribute('aria-disabled')
       fireEvent.click(screen.getByTestId('fit-reference-b'))
       expect(props.onMode).toHaveBeenCalledWith('b')
       fireEvent.keyDown(screen.getByTestId('fit-reference-auto'), { key: 'ArrowRight' })
       expect(props.onMode).toHaveBeenCalledWith('a')
       cleanup()
       renderHeader({ player: true, fit: fitProps() })
+      expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('data-idle')
+    })
+
+    // Off and with no deck the segments are already dimmed by being inert: a second dim on top
+    // of it would make them nearly vanish.
+    it('dims the segments only once when off with no deck loaded', () => {
+      renderHeader({
+        player: true,
+        fit: fitProps({ on: false, following: null, loaded: { a: false, b: false } }),
+      })
+      const segments = screen.getByTestId('fit-segments')
+      expect(segments).toHaveAttribute('aria-disabled', 'true')
+      expect(segments).not.toHaveAttribute('data-idle')
       expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
     })
 

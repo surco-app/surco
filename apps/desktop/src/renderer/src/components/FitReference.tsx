@@ -28,7 +28,9 @@ const LINE = { a: 'bg-[var(--color-accent)]', b: 'bg-[var(--color-warn)]' } as c
 // The switch that turns Encaje on, and which deck the column and the shifts are measured against.
 // With no deck loaded it keeps its place, dimmed but working, so nothing in the bar changes size
 // when the first track lands and the DJ can pick B before loading it. Off, the segments keep
-// their place too, dimmed and inert, so switching never moves the bar.
+// their place too, dimmed and inert, so switching never moves the bar. Only the segments dim, and
+// once: the switch is the one control that works with no deck, and a dim over a dim makes the
+// segments vanish.
 export function FitReference({
   on,
   onToggle,
@@ -41,11 +43,7 @@ export function FitReference({
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const idle = !loaded.a && !loaded.b
   return (
-    <div
-      data-testid="fit-reference"
-      data-idle={idle || undefined}
-      className="flex shrink-0 items-center gap-2 data-[idle]:opacity-40"
-    >
+    <div data-testid="fit-reference" className="flex shrink-0 items-center gap-2">
       <button
         type="button"
         data-testid="fit-toggle"
@@ -60,7 +58,8 @@ export function FitReference({
         data-testid="fit-segments"
         aria-label={tr('player.fitDeck')}
         aria-disabled={!on || undefined}
-        className="flex gap-0.5 rounded-md bg-[var(--color-panel)] p-0.5 aria-disabled:pointer-events-none aria-disabled:opacity-40"
+        data-idle={(on && idle) || undefined}
+        className="flex gap-0.5 rounded-md bg-[var(--color-panel)] p-0.5 data-[idle]:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40"
       >
         {MODES.map((id, at) => (
           // biome-ignore lint/a11y/useSemanticElements: a segmented control, which a native radio cannot be drawn as
