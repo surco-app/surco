@@ -1692,7 +1692,9 @@ const OWN_RETURN = 'button, a, [role="button"], [role="option"]'
 // own. The list is in view under the decks and is how the next track is found, so it keeps
 // its keys and every control keeps its Return. rekordbox's Performance keys press each deck's
 // PLAY, CUE, SYNC and first four pads.
-function useMixKeys(mix: Decks, a: DeckActions, b: DeckActions): void {
+function useMixKeys(mix: Decks, a: DeckActions, b: DeckActions, overlayOpen: boolean): void {
+  const overlay = useRef(overlayOpen)
+  overlay.current = overlayOpen
   const both = useRef(() => {})
   both.current = () => {
     if (mix.a.playing || mix.b.playing) {
@@ -1741,7 +1743,7 @@ function useMixKeys(mix: Decks, a: DeckActions, b: DeckActions): void {
     const release = claimKeys({ play, ...keys }, { over: true })
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-      if (e.isComposing) return
+      if (e.isComposing || overlay.current) return
       const at = e.target instanceof Element ? e.target : null
       if (isTypingTarget(at as HTMLElement | null)) return
       if (at?.closest?.(OWN_RETURN)) return
@@ -1769,6 +1771,7 @@ export function MixDecks({
   deckKeys,
   compact,
   short = false,
+  overlayOpen = false,
 }: {
   mix: Decks
   onSave?: (track: CollectionTrack) => void
@@ -1778,6 +1781,7 @@ export function MixDecks({
   deckKeys?: Record<string, string>
   compact: boolean
   short?: boolean
+  overlayOpen?: boolean
 }): React.JSX.Element {
   // Both decks show the same number of bars: with sync B's bars last as long as A's, so
   // their beats stand one above the other.
@@ -1791,7 +1795,7 @@ export function MixDecks({
     !!mix.a.track && !!mix.b.track && mix.a.track.program !== mix.b.track.program
   const actionsA = deckActions(a, mix.master === 'a')
   const actionsB = deckActions(b, mix.master === 'b')
-  useMixKeys(mix, actionsA, actionsB)
+  useMixKeys(mix, actionsA, actionsB, overlayOpen)
   const deckHeight = deckHeightOf(compact, short)
   // Nothing stops the decks when the view goes: they play on in Lista, where the toolbar's
   // pill says so and stops them, so the DJ edits a track there without breaking the blend.
@@ -1924,6 +1928,7 @@ export const PlayerDecks = memo(function PlayerDecks({
   rows,
   loadKeys,
   deckKeys,
+  overlayOpen,
 }: {
   mix: Decks
   onSave: (track: CollectionTrack) => void
@@ -1931,6 +1936,7 @@ export const PlayerDecks = memo(function PlayerDecks({
   rows?: RowDrop
   loadKeys?: { a: string; b: string }
   deckKeys?: Record<string, string>
+  overlayOpen?: boolean
 }): React.JSX.Element {
   const compact = useCompactDecks()
   const short = useShortDecks()
@@ -1945,6 +1951,7 @@ export const PlayerDecks = memo(function PlayerDecks({
         rows={rows}
         loadKeys={loadKeys}
         deckKeys={deckKeys}
+        overlayOpen={overlayOpen}
       />
     </PlayerDecksFrame>
   )

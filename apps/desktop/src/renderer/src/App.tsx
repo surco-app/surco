@@ -6251,6 +6251,7 @@ export default function App(): React.JSX.Element {
                     rows={deckRows}
                     loadKeys={deckLoadKeys}
                     deckKeys={deckKeys}
+                    overlayOpen={overlayOpen}
                   />
                 </Suspense>
               )}

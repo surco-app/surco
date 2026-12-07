@@ -153,11 +153,13 @@ function renderDecks(
     strict = false,
     edit = {},
     rows,
+    overlayOpen = false,
   }: {
     onSave?: (track: CollectionTrack) => void
     strict?: boolean
     edit?: { a?: () => void; b?: () => void }
     rows?: ComponentProps<typeof PlayerDecks>['rows']
+    overlayOpen?: boolean
   } = {},
 ): { onSave: typeof onSave; unmount: () => void; rerender: (next: MixDecks) => void } {
   const Wrap = strict ? StrictMode : 'div'
@@ -166,7 +168,13 @@ function renderDecks(
     <Wrap>
       <QueryClientProvider client={client}>
         <Profiler id="player" onRender={() => playerCommits.count++}>
-          <PlayerDecks mix={decks} onSave={onSave} edit={edit} rows={rows} />
+          <PlayerDecks
+            mix={decks}
+            onSave={onSave}
+            edit={edit}
+            rows={rows}
+            overlayOpen={overlayOpen}
+          />
         </Profiler>
       </QueryClientProvider>
     </Wrap>
@@ -417,6 +425,16 @@ describe('the two decks', () => {
     }
     fireEvent.click(deck('b').getByTestId('mix-call-next'))
     expect(mix.b.jumpCall).not.toHaveBeenCalled()
+  })
+
+  // A dialog open over the player owns Return (it confirms, it picks): the decks starting under
+  // it would play a blend nobody asked for, as Space already leaves them alone there.
+  it('leaves Return to an open dialog instead of starting both decks', () => {
+    const mix = mixOf()
+    renderDecks(mix, { overlayOpen: true })
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(mix.a.play).not.toHaveBeenCalled()
+    expect(mix.b.play).not.toHaveBeenCalled()
   })
 
   it('stops both from the keyboard when either plays', () => {
