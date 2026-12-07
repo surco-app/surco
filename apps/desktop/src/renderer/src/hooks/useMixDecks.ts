@@ -1123,20 +1123,28 @@ export function useMixDecks(
     return quantizeTo(beats, ms, phase)
   }, [])
 
-  // Where a cue jump lands while SYNC ties the decks and the other one is heard: the cue moved
-  // to the other deck's place in the beat, as a CDJ does with sync and quantize. Taken where it
-  // lies, the deck stood wherever in the beat the press fell and sync then held that slip.
+  // Where a cue jump lands while SYNC ties the decks and the other one is heard: the first
+  // place from the cue on that sits where the other deck is in its beat, as a CDJ does with
+  // sync and quantize. Taken where it lies, the deck stood wherever in the beat the press fell
+  // and sync then held that slip. Never before the cue: the sound ahead of the mark is not
+  // what the DJ asked for, and the start of a loop or of the track has nothing before it.
+  // Quantize off is the DJ asking for the mark itself.
   const phased = useCallback((deck: Deck, ms: number): number => {
     const other = decks.current[otherOf(deck.which)]
-    if (followerOf(settings.current.pair) === null || !other?.loaded || !rolling(other)) return ms
+    const { quantize, pair } = settings.current
+    if (!quantize || followerOf(pair) === null || !other?.loaded || !rolling(other)) return ms
     const [beatsD, beatsO] = [beatsOf(deck), beatsOf(other)]
     if (beatsD.length < 2 || beatsO.length < 2) return ms
     // With a tempo missing the decks play unmatched: there is no beat to land on.
     if (!other.info?.bpm || !deck.info?.bpm) return ms
-    const ratio = other.info.bpm / deck.info.bpm
-    if (ratio > HALF_OR_DOUBLE || ratio < 1 / HALF_OR_DOUBLE) return ms
-    const at = beatAt(beatsO, positionOf(other))
-    return quantizeTo(beatsD, ms, at - Math.floor(at))
+    // This deck's beats to each of the other's, as sync holds them: matched, half or double.
+    const ratio = deck.info.bpm / other.info.bpm
+    const per = ratio > HALF_OR_DOUBLE ? 2 : ratio < 1 / HALF_OR_DOUBLE ? 0.5 : 1
+    const at = beatAt(beatsO, positionOf(other)) * per
+    const phase = at - Math.floor(at)
+    // The hair under a whole beat is a cue already in place, not one a beat away.
+    const to = msAtBeat(beatsD, Math.ceil(beatAt(beatsD, ms) - phase - 1e-6) + phase)
+    return to > (deck.info.durationMs || Infinity) ? ms : to
   }, [])
 
   // `exact` is for a jump aimed at a mark (a cue): the DJ put it between beats by ear, and
@@ -1148,7 +1156,11 @@ export function useMixDecks(
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
-        place(deck, exact ? (rolling(deck) ? phased(deck, ms) : ms) : quantized(deck, ms))
+        const stopped = !!deck.el?.paused
+        place(deck, exact ? (heard(deck) ? phased(deck, ms) : ms) : quantized(deck, ms))
+        // A deck still starting is moved to its place in the beat, and its cue point stays on
+        // the mark.
+        if (exact && stopped) deck.cueMs = ms
         setAnchor()
       })
     },
@@ -1255,15 +1267,19 @@ export function useMixDecks(
       whenReady(deck, () => {
         const hot = deck.info?.cues.find((c) => c.kind === HOT_KINDS[letter])
         if (!hot) return
-        seek(which, hot.ms, true)
-        // A CDJ's hot cue plays from its point: a stopped deck starts there. Its element is set
-        // directly, so the cue point stays on the mark.
-        if (!deck.el?.paused) return
+        if (heard(deck) || !deck.el) {
+          seek(which, hot.ms, true)
+          return
+        }
+        // A CDJ's hot cue plays from its point: a stopped deck starts there, at its place in
+        // the other deck's beat, and its cue point stays on the mark.
+        leaveLoop(deck, hot.ms)
+        deck.cueMs = hot.ms
         deck.el.currentTime = Math.max(0, phased(deck, hot.ms) - deck.leadMs) / 1000
         start(deck)
       })
     },
-    [deckOf, whenReady, seek, start, phased],
+    [deckOf, whenReady, seek, start, phased, leaveLoop],
   )
 
   const jump = useCallback(
