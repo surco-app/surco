@@ -26,7 +26,25 @@ vi.mock('../lib/deckEngine/deckVoice', () => ({
 // and `fail()` errors its body, as main does for a file gone or unreadable.
 class FakeVoice {
   paused = true
-  currentTime = 0
+  // As the voice reads it: past the loop's end it has gone round.
+  #at = 0
+  loop: { start: number; end: number } | null = null
+  // Every place the voice was sent to, playback aside: a loop going round is none.
+  seeks = 0
+  get currentTime(): number {
+    const { loop } = this
+    return loop && this.#at >= loop.end
+      ? loop.start + ((this.#at - loop.start) % (loop.end - loop.start))
+      : this.#at
+  }
+  set currentTime(t: number) {
+    this.#at = t
+    this.seeks++
+  }
+  // The voice playing on for `sec` of its track.
+  run(sec: number): void {
+    this.#at = this.currentTime + sec
+  }
   playbackRate = 1
   preservesPitch = false
   duration = 300
@@ -44,7 +62,11 @@ class FakeVoice {
   pause = vi.fn(() => {
     this.paused = true
   })
-  setLoop = vi.fn()
+  setLoop = vi.fn((loop: { start: number; end: number } | null) => {
+    this.#at = this.currentTime
+    this.loop = loop
+    this.#at = this.currentTime
+  })
   dispose = vi.fn(() => {
     this.paused = true
   })
@@ -127,6 +149,7 @@ class FakeCompressor extends FakeNode {
 // A suspend waits for the test to let it through, so a play can land while it is pending.
 class FakeContext {
   state = 'running'
+  currentTime = 0
   destination = new FakeNode()
   sampleRate = 44100
   close = vi.fn(async () => {
@@ -904,6 +927,32 @@ describe('useMixDecks: two decks', () => {
     expect(b.playbackRate).toBe(1)
   })
 
+  // With no tempo the offset is held in seconds: a loop going round moves it back by the loop's
+  // length all the same, or sync pulls the deck out of its loop at the first wrap.
+  it('keeps a looping deck with no BPM in its loop', async () => {
+    const hook = await loaded(na, nb)
+    const [a, b] = [audioOf('na'), audioOf('nb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.seek(5000, true))
+    act(() => hook.result.current.b.setLoopBeats(1))
+    act(() => hook.result.current.b.loop())
+    const seeks = b.seeks
+    const dt = 1 / 60
+    let wraps = 0
+    for (let i = 0; i < 100; i++) {
+      contexts[0].currentTime += dt
+      a.run(dt)
+      const wasB = b.currentTime
+      b.run(dt)
+      if (b.currentTime < wasB) wraps++
+      frame()
+    }
+    expect(wraps).toBeGreaterThan(1)
+    expect(b.seeks).toBe(seeks)
+  })
+
   // A half-time track under the master plays one beat to the master's two. Where the master's
   // slider takes it across to beat for beat, the offset held so far was counted the other way:
   // it is taken afresh there instead of throwing B bars ahead.
@@ -1133,36 +1182,84 @@ describe('useMixDecks: two decks', () => {
       expect(a.playbackRate).toBe(1)
     })
 
-    // A loop goes round by a seek, and a seek stalls the element: B gains about 20 ms on A at
-    // every wrap. Taking the offset afresh from the clocks at each wrap kept whatever slip was
-    // not walked back yet, and on a short loop B crept off the beat wrap after wrap.
-    it('keeps B on the beat of a looping A whose wraps stall it', async () => {
+    // A's loop goes round on its voice, which the hook sees only as A's place falling back.
+    // Taking the offset afresh from the clocks at each wrap kept whatever slip was not walked
+    // back yet, and B crept off the beat wrap after wrap; a wrap missed, as when a frame comes
+    // later than a loop lasts, threw B a whole loop off.
+    it('keeps B on the beat of a looping A, wrap after wrap, frames late or not', async () => {
       const { hook, a, b, at } = await synced()
       b.currentTime = at(0)
       act(() => hook.result.current.a.setLoopBeats(2))
       act(() => hook.result.current.a.loop())
+      const seeks = b.seeks
       const dt = 1 / 60
       let music = 0
-      let stallA = 0
-      let stallB = 0
-      const atWraps: number[] = []
+      let wraps = 0
+      const slips: number[] = []
       for (let i = 0; i < 30 * 60; i++) {
-        const runA = Math.max(0, dt - stallA)
-        stallA = Math.max(0, stallA - dt)
-        a.currentTime += runA
-        music += runA
-        b.currentTime += Math.max(0, dt - stallB) * b.playbackRate
-        stallB = Math.max(0, stallB - dt)
-        const [wasA, wasB] = [a.currentTime, b.currentTime]
+        const step = i % 400 === 399 ? 2.5 : dt
+        contexts[0].currentTime += step
+        const wasA = a.currentTime
+        a.run(step)
+        music += step
+        b.run(step * b.playbackRate)
+        if (a.currentTime < wasA) wraps++
         frame()
-        if (a.currentTime !== wasA) {
-          stallA = 0.025
-          atWraps.push(b.currentTime - at(0) - 0.8 * music)
-        }
-        if (b.currentTime !== wasB) stallB = 0.025
+        slips.push(b.currentTime - at(0) - 0.8 * music)
       }
-      expect(atWraps.length).toBeGreaterThan(25)
-      for (const slip of atWraps) expect(Math.abs(slip)).toBeLessThan(0.005)
+      expect(wraps).toBeGreaterThan(25)
+      for (const slip of slips) expect(Math.abs(slip)).toBeLessThan(0.005)
+      expect(b.seeks).toBe(seeks)
+    })
+
+    // The voice goes round on the sample: a frame sending the deck back, as the old jump did,
+    // restarts it up to a frame late, and nothing the DJ or sync changes meanwhile may bring
+    // that back.
+    it('never sends a looping follower anywhere itself while sync bends it and the rates change', async () => {
+      const { hook, a, b, at } = await synced()
+      b.currentTime = at(-25)
+      act(() => hook.result.current.b.setLoopBeats(1))
+      act(() => hook.result.current.b.loop())
+      const seeks = [a.seeks, b.seeks]
+      const dt = 1 / 60
+      let wraps = 0
+      for (let i = 0; i < 100; i++) {
+        if (i === 30) act(() => hook.result.current.a.setTempo(2))
+        if (i === 60) act(() => hook.result.current.b.setKeyLock(false))
+        contexts[0].currentTime += dt
+        a.run(dt * a.playbackRate)
+        const wasB = b.currentTime
+        b.run(dt * b.playbackRate)
+        if (b.currentTime < wasB) wraps++
+        frame()
+        if (i === 0) expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
+      }
+      expect(wraps).toBeGreaterThan(1)
+      expect([a.seeks, b.seeks]).toEqual(seeks)
+    })
+
+    // A shorter loop puts the voice back by as many of its new lengths as it was past them:
+    // sync must count them all, or it pulls the deck out of the loop it is now in.
+    it('keeps a looping follower where its shortened loop put it', async () => {
+      const { hook, a, b, at } = await synced()
+      b.currentTime = at(0)
+      act(() => hook.result.current.b.loop())
+      const seeks = b.seeks
+      const dt = 1 / 60
+      const play = (frames: number) => {
+        for (let i = 0; i < frames; i++) {
+          contexts[0].currentTime += dt
+          a.run(dt)
+          b.run(dt * b.playbackRate)
+          frame()
+        }
+      }
+      play(160)
+      const wasB = b.currentTime
+      act(() => hook.result.current.b.setLoopBeats(1))
+      expect(b.currentTime).toBeLessThan(wasB - 1)
+      play(20)
+      expect(b.seeks).toBe(seeks)
     })
   })
 
@@ -1541,6 +1638,7 @@ describe('useMixDecks: mix', () => {
     act(() => hook.result.current.tryMix(seed, cand))
     await waitFor(() => expect(a.currentTime).toBeGreaterThan(60))
     expect(hook.result.current.a.loopState.on).toBe(false)
+    expect(a.setLoop).toHaveBeenLastCalledWith(null)
   })
 
   // A candidate swapped in while A plays comes in where it would have been: a loop B was in
@@ -1557,6 +1655,7 @@ describe('useMixDecks: mix', () => {
     expect(hook.result.current.b.loopState.on).toBe(true)
     act(() => hook.result.current.tryMix(seed, cand))
     await waitFor(() => expect(hook.result.current.b.loopState.on).toBe(false))
+    expect(audioOf('cand').setLoop).toHaveBeenLastCalledWith(null)
   })
 
   // Two elements never start together, and a candidate that drifts off the beat sounds
@@ -2288,6 +2387,78 @@ describe('useMixDecks: beat jump and loop', () => {
     expect(a.currentTime).toBeCloseTo(14.5, 6)
   })
 
+  // The voice goes round on the sample, so it is handed the loop in its own seconds: with the
+  // deck's lead left in, the loop would sound that far off the beats it was set on.
+  it('hands the loop to the voice in its seconds, the lead taken off, and takes it back', async () => {
+    leads.ga = 40
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10.06
+    act(() => hook.result.current.a.loop())
+    expect(a.setLoop).toHaveBeenLastCalledWith({ start: 9.96, end: 13.96 })
+    act(() => hook.result.current.a.setLoopBeats(4))
+    expect(a.setLoop).toHaveBeenLastCalledWith({ start: 9.96, end: 11.96 })
+    act(() => hook.result.current.a.loop())
+    expect(a.setLoop).toHaveBeenLastCalledWith(null)
+  })
+
+  // A loop pressed on a deck still loading, or kept while a conversion made the deck let go of
+  // its file, is the DJ's: the voice that arrives goes round it as the old one did.
+  it('puts the loop on a voice that arrives after it, and on one built again', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.loop())
+    await act(async () => a.arrive())
+    expect(a.loop).toEqual({ start: 0, end: 4 })
+    expect(hook.result.current.a.loopState.on).toBe(true)
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(a.paused).toBe(false))
+    a.run(1)
+    act(() => {
+      stopAuditionsOf(ga.path as string)
+    })
+    act(() => hook.result.current.a.play())
+    const reopened = audioOf('ga')
+    expect(reopened).not.toBe(a)
+    await act(async () => reopened.arrive())
+    await waitFor(() => expect(reopened.paused).toBe(false))
+    expect(reopened.loop).toEqual({ start: 0, end: 4 })
+    reopened.run(3.5)
+    expect(reopened.currentTime).toBeCloseTo(0.5, 6)
+  })
+
+  // A loop set on a stopped deck is the DJ preparing it: PLAY goes round it.
+  it('goes round a loop set while the deck was stopped once it plays', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.seek(10_000))
+    act(() => hook.result.current.a.loop())
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(a.paused).toBe(false))
+    expect(a.loop).toEqual({ start: 10, end: 14 })
+    a.run(4.5)
+    expect(a.currentTime).toBeCloseTo(10.5, 6)
+  })
+
+  // The lead can put a loop's first beat before the voice's first sample, or its out past the
+  // voice's last: the loop is kept to the sound the voice holds, as the old jump back never
+  // went before the file's start and the loop's out is kept inside the track.
+  it('keeps a loop inside the voice when the lead puts its bounds outside it', async () => {
+    leads.ga = 200
+    leads.go = -200
+    const hook = await loaded(ga, go)
+    const [a, b] = [audioOf('ga'), audioOf('go')]
+    act(() => hook.result.current.a.loop())
+    expect(a.setLoop).toHaveBeenLastCalledWith({ start: 0, end: 3.8 })
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.b.seek(298_000))
+    act(() => hook.result.current.b.loop())
+    expect(b.setLoop).toHaveBeenLastCalledWith({ start: 298.2, end: 300 })
+  })
+
   // Calling a cue somewhere else ends the loop: the DJ is moving on, not to be dragged back.
   it('leaves the loop when the deck is sent outside it', async () => {
     const hook = await loaded()
@@ -2297,6 +2468,7 @@ describe('useMixDecks: beat jump and loop', () => {
     act(() => hook.result.current.a.loop())
     act(() => hook.result.current.a.seek(60_000))
     expect(hook.result.current.a.loopState.on).toBe(false)
+    expect(a.setLoop).toHaveBeenLastCalledWith(null)
     a.currentTime = 61
     frame()
     expect(a.currentTime).toBe(61)
@@ -2336,6 +2508,7 @@ describe('useMixDecks: beat jump and loop', () => {
     act(() => hook.result.current.a.loop())
     act(() => hook.result.current.a.cue())
     expect(hook.result.current.a.loopState.on).toBe(false)
+    expect(a.setLoop).toHaveBeenLastCalledWith(null)
   })
 
   // PLAY on a deck that follows puts it on the master's beat, which can be a hair before the
@@ -2352,6 +2525,7 @@ describe('useMixDecks: beat jump and loop', () => {
     await waitFor(() => expect(b.paused).toBe(false))
     expect(b.currentTime).toBeLessThan(4)
     expect(hook.result.current.b.loopState.on).toBe(false)
+    expect(b.setLoop).toHaveBeenLastCalledWith(null)
   })
 
   // A synced deck that loops is moved back by whole beats on purpose: sync must keep it
@@ -2364,10 +2538,12 @@ describe('useMixDecks: beat jump and loop', () => {
     a.currentTime = 10
     act(() => hook.result.current.b.seek(4000))
     act(() => hook.result.current.b.loop())
+    contexts[0].currentTime += 2.6
     a.currentTime = 12.6
     b.currentTime = 4 + 2.6 * 0.8 + 1.2
     frame()
     expect(b.currentTime).toBeLessThan(4.4)
+    contexts[0].currentTime += 0.1
     a.currentTime = 12.7
     b.currentTime += 0.08
     frame()

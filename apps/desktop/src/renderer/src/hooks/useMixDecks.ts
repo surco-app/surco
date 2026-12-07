@@ -234,6 +234,13 @@ interface Deck {
   previewing: boolean
 }
 
+// Where each deck stood, in program ms, and at what rate it ran, at a time on the context's clock.
+interface Seen {
+  at: number
+  ms: Record<Which, number>
+  rate: Record<Which, number>
+}
+
 // A DJM channel, in the order the signal meets it.
 interface Strip {
   source: AudioNode
@@ -402,7 +409,16 @@ const loopEndOf = (deck: Deck, grid: readonly number[], startMs: number, beats: 
     (deck.info?.durationMs || Infinity) - LOOP_TAIL_MS,
   )
 
-const looping = (deck: Deck | null): boolean => !!deck?.loop && deck.loaded && rolling(deck)
+// The loop in the voice's seconds, kept to the track the voice holds: the deck's lead can put a
+// loop's first beat before its first sample, where the jump back the voice took over from never
+// went either, or its out past its last, where the voice's clock would go round after its sound.
+const loopOf = (deck: Deck): { start: number; end: number } | null =>
+  deck.loop && deck.voice
+    ? {
+        start: Math.max(0, (deck.loop.startMs - deck.leadMs) / 1000),
+        end: Math.min(deck.voice.duration, (deck.loop.endMs - deck.leadMs) / 1000),
+      }
+    : null
 
 // About one frame of audio at 48 kHz: the meter shows what sounded since it last drew.
 const METER_SAMPLES = 1024
@@ -463,13 +479,16 @@ export function useMixDecks(
   // did): sync corrects drift from this offset, never the offset. In beats of each grid, so the
   // decks stay together where a tempo wanders (a vinyl rip's grid is no straight line), or in
   // the element's seconds where a deck has no grid or no tempo to match. `per` is how many
-  // beats the follower played to each of the master's when it was last measured.
+  // beats the follower played to each of the master's when it was last measured. `seen` is
+  // where the decks stood on the context's clock when it was last brought up to date, which a
+  // loop going round on the voice is counted from.
   const anchor = useRef<{
     a: number
     b: number
     beats: boolean
     per?: number
     free?: boolean
+    seen: Seen
   } | null>(null)
   // The fine trim's readings so far, and whether a coarse walk is under way.
   const walk = useRef({ coarse: false, sum: 0, n: 0 })
@@ -631,55 +650,50 @@ export function useMixDecks(
     deck.strip = null
   }, [])
 
+  // A deck with no voice plays nothing: it runs at no rate.
+  const seenOf = useCallback(
+    (a: Deck, b: Deck): Seen => ({
+      at: (context.current as AudioContext).currentTime,
+      ms: { a: positionOf(a), b: positionOf(b) },
+      rate: { a: a.voice?.playbackRate ?? 0, b: b.voice?.playbackRate ?? 0 },
+    }),
+    [],
+  )
+
   // What sync holds is the beats one on the other, not whatever lay between the decks when it
   // took hold: a start, a jump or SYNC itself can leave a few ms, and held as found they stayed
   // for good. `free` keeps the decks as they stand: the DJ's own nudge, or quantize off, which
   // is the DJ placing things by ear.
-  const setAnchor = useCallback((free = false) => {
-    const { a, b } = decks.current
-    walk.current = { coarse: false, sum: 0, n: 0 }
-    if (!a?.voice || !b?.voice) {
-      anchor.current = null
-      return
-    }
-    const [beatsA, beatsB] = [syncBeatsOf(a), syncBeatsOf(b)]
-    // With a tempo missing the decks play unmatched, and beats held one to one would fight
-    // the rates every frame.
-    anchor.current =
-      beatsA.length >= 2 && beatsB.length >= 2 && tempoOf(a.info) && tempoOf(b.info)
-        ? {
-            a: beatAt(beatsA, positionOf(a)),
-            b: beatAt(beatsB, positionOf(b)),
-            beats: true,
-            free: free || !settings.current.quantize,
-          }
-        : { a: a.voice.currentTime, b: b.voice.currentTime, beats: false }
-  }, [])
+  const setAnchor = useCallback(
+    (free = false) => {
+      const { a, b } = decks.current
+      walk.current = { coarse: false, sum: 0, n: 0 }
+      if (!a?.voice || !b?.voice) {
+        anchor.current = null
+        return
+      }
+      const [beatsA, beatsB] = [syncBeatsOf(a), syncBeatsOf(b)]
+      const seen = seenOf(a, b)
+      // With a tempo missing the decks play unmatched, and beats held one to one would fight
+      // the rates every frame.
+      anchor.current =
+        beatsA.length >= 2 && beatsB.length >= 2 && tempoOf(a.info) && tempoOf(b.info)
+          ? {
+              a: beatAt(beatsA, positionOf(a)),
+              b: beatAt(beatsB, positionOf(b)),
+              beats: true,
+              free: free || !settings.current.quantize,
+              seen,
+            }
+          : { a: a.voice.currentTime, b: b.voice.currentTime, beats: false, seen }
+    },
+    [seenOf],
+  )
 
-  // A loop goes round on this clock rather than the element's timeupdate, which fires only
-  // every quarter second: a frame (~16 ms) is as late as the jump back can come, and the
-  // overshoot is carried into the loop so it never slips off the grid. Sample-exact looping
-  // would need the file decoded into a buffer, which a media element cannot give.
-  // Returns how far back it moved the voice, in its seconds, 0 if it did not go round.
-  const goRound = useCallback((deck: Deck): number => {
-    if (!deck.loop || !deck.voice) return 0
-    const at = positionOf(deck)
-    const { startMs, endMs } = deck.loop
-    if (at < endMs) return 0
-    const from = deck.voice.currentTime
-    const to = Math.max(0, startMs + ((at - endMs) % (endMs - startMs)) - deck.leadMs) / 1000
-    deck.voice.currentTime = to
-    return to - from
-  }, [])
-
-  // Runs only while both decks play with sync or a playing deck loops: started by whatever
-  // makes that true, and falling out on the first frame it is not, so an idle mix keeps no
-  // frame loop awake.
+  // Runs only while both decks play with sync: started by whatever makes that true, and
+  // falling out on the first frame it is not, so an idle mix keeps no frame loop awake.
   const kick = useCallback(() => {
-    const needed = (): boolean =>
-      pinning(decks.current, settings.current.pair, nudging.current) ||
-      looping(decks.current.a) ||
-      looping(decks.current.b)
+    const needed = (): boolean => pinning(decks.current, settings.current.pair, nudging.current)
     const run = (): void => {
       if (!needed()) {
         frame.current = null
@@ -689,19 +703,35 @@ export function useMixDecks(
         }
         return
       }
-      // The loop moved the deck back whole beats on purpose, so its anchor moves with it. Read
-      // afresh from the clocks, the anchor would keep the slip the seek's stall left and every
-      // wrap would add one.
-      for (const deck of [decks.current.a, decks.current.b]) {
-        if (!deck || !looping(deck)) continue
-        const from = positionOf(deck)
-        const moved = goRound(deck)
-        if (!moved || !anchor.current) continue
-        const beats = beatsOf(deck)
-        anchor.current[deck.which] += anchor.current.beats
-          ? beatAt(beats, positionOf(deck)) - beatAt(beats, from)
-          : moved
-      }
+      // A loop goes round on the voice, which shows only as the deck's place falling back by
+      // whole loops, and its anchor moves back with it. Read afresh from the clocks instead,
+      // the anchor would take in whatever slip was not walked back yet at every wrap. The
+      // wraps are what the deck played on the context's clock since it was last seen against
+      // where it reads now: a frame later than a loop lasts still counts every one, and so
+      // does a loop shortened under the playhead.
+      const { a, b } = decks.current
+      const held = anchor.current
+      if (held && a && b)
+        for (const deck of [a, b]) {
+          const bounds = loopOf(deck)
+          if (!bounds) continue
+          const { seen } = held
+          const length = bounds.end - bounds.start
+          const played = (context.current as AudioContext).currentTime - seen.at
+          const wraps = Math.round(
+            (seen.ms[deck.which] / 1000 +
+              played * seen.rate[deck.which] -
+              positionOf(deck) / 1000) /
+              length,
+          )
+          if (wraps <= 0) continue
+          const beats = beatsOf(deck)
+          held[deck.which] -= held.beats
+            ? wraps *
+              (beatAt(beats, bounds.end * 1000 + deck.leadMs) -
+                beatAt(beats, bounds.start * 1000 + deck.leadMs))
+            : wraps * length
+        }
       const { pair } = settings.current
       const follower = followerOf(pair)
       const f = follower && decks.current[follower]
@@ -788,10 +818,11 @@ export function useMixDecks(
         walk.current = { coarse: false, sum: 0, n: 0 }
         applyRates()
       }
+      if (anchor.current && a && b) anchor.current.seen = seenOf(a, b)
       frame.current = requestAnimationFrame(run)
     }
     if (frame.current === null && needed()) frame.current = requestAnimationFrame(run)
-  }, [goRound, bpms, applyRates, setAnchor])
+  }, [bpms, applyRates, setAnchor, seenOf])
 
   // Lets the decks' rates and sync work from the tempo a held grid brought. Rates and sync's
   // offset are taken together: the new tempo against the offset of the old one would throw the
@@ -888,6 +919,7 @@ export function useMixDecks(
           deck.voice = voice
           voice.onended = () => stop(deck, true)
           voice.currentTime = deck.at
+          if (deck.loop) voice.setLoop(loopOf(deck))
           applyRates()
           deck.loaded = true
           for (const run of deck.queue.splice(0)) run()
@@ -1095,6 +1127,7 @@ export function useMixDecks(
   const endLoop = useCallback(
     (deck: Deck) => {
       deck.loop = null
+      deck.voice?.setLoop(null)
       if (live(deck)) markLoop(deck.which, false)
     },
     [markLoop],
@@ -1409,11 +1442,11 @@ export function useMixDecks(
         // The track's last stretch holds no loop at all.
         if (endMs <= startMs) return
         deck.loop = { startMs, endMs }
+        deck.voice?.setLoop(loopOf(deck))
         markLoop(which, true)
-        kick()
       })
     },
-    [deckOf, whenReady, endLoop, markLoop, kick],
+    [deckOf, whenReady, endLoop, markLoop],
   )
 
   const setLoopBeats = useCallback(
@@ -1421,8 +1454,10 @@ export function useMixDecks(
       settings.current.pair.deck[which].loopBeats = beats
       const deck = decks.current[which]
       const grid = deck?.info?.grid.map((b) => b.ms) ?? []
-      if (deck?.loop && grid.length >= 2)
+      if (deck?.loop && grid.length >= 2) {
         deck.loop.endMs = loopEndOf(deck, grid, deck.loop.startMs, beats)
+        deck.voice?.setLoop(loopOf(deck))
+      }
       publish()
     },
     [publish],
