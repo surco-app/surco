@@ -72,6 +72,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     sync: false,
     setSync: vi.fn(),
     keyLock: true,
+    keyLockAvailable: true,
     setKeyLock: vi.fn(),
     trim: 0.5,
     hi: 0.5,
@@ -1751,6 +1752,34 @@ describe('the decks laid out as djay', () => {
     )
     fireEvent.click(deck('b').getByTestId('mix-key-lock'))
     expect(mix.b.setKeyLock).toHaveBeenCalledWith(true)
+  })
+
+  // A set too long for memory streams from its file and cannot hold its key: the note stays
+  // where it is, dimmed and not lit, so the column never shifts, and a press changes nothing,
+  // leaving the DJ's key lock for the next track.
+  it('dims the key lock of a deck that cannot hold its key, in its place, and ignores a press', () => {
+    const mix = mixOf()
+    mix.b = { ...mix.b, keyLock: true, keyLockAvailable: false }
+    renderDecks(mix)
+    const note = deck('b').getByTestId('mix-key-lock')
+    expect(note).toHaveAttribute('aria-disabled', 'true')
+    expect(note).toHaveAttribute('aria-pressed', 'false')
+    expect(note).not.toHaveAttribute('data-lit')
+    expect(
+      readsInOrder(deck('b').getByTestId('mix-tempo-column-b'), [
+        'mix-tempo',
+        'mix-key-lock',
+        'mix-nudge-back',
+      ]),
+    ).toBe(true)
+    fireEvent.click(note)
+    fireEvent.keyDown(note, { key: 'Enter' })
+    expect(mix.b.setKeyLock).not.toHaveBeenCalled()
+    const held = deck('a').getByTestId('mix-key-lock')
+    expect(held).not.toHaveAttribute('aria-disabled')
+    expect(held).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(held)
+    expect(mix.a.setKeyLock).toHaveBeenCalledWith(false)
   })
 
   // The range is changed from the ▾ beside the pitch, in a small menu that opens and closes

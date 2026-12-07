@@ -2,10 +2,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { withBars } from '../../../shared/barPhase'
 import { HOT_KINDS } from '../../../shared/cueRules'
+import { mediaUrl } from '../../../shared/media'
 import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { createDeckVoice, type DeckVoice } from '../lib/deckEngine/deckVoice'
+import { createElementVoice, MAX_VOICE_SEC } from '../lib/deckEngine/elementVoice'
 import { loadDeckPcm } from '../lib/deckEngine/loadDeckPcm'
 import {
   beatAt,
@@ -102,6 +104,8 @@ interface DeckInfo {
   provisional: boolean
   // Surco is measuring that grid: until it lands the deck plays with none.
   measuring: boolean
+  // False for a track streamed from its file, which cannot hold its key.
+  keyLockAvailable: boolean
   // The grid landed while the pair played. Its tempo is shown, but the rates and sync's hold
   // work from the tempo the deck had and no grid, as before it landed, until the DJ takes the
   // rates again (PLAY, SYNC, the tempo, a load): nothing changes under a deck the room hears.
@@ -133,6 +137,9 @@ export interface MixDeckControls {
   sync: boolean
   setSync: (on: boolean) => void
   keyLock: boolean
+  // A track too long for memory plays from its file and cannot hold its key; the DJ's key lock
+  // is kept for the next track that can.
+  keyLockAvailable: boolean
   setKeyLock: (on: boolean) => void
   // Mixer knobs 0..1 with the centre (0.5) flat; the channel fader 0..1.
   trim: number
@@ -208,6 +215,8 @@ interface Deck {
   closed: boolean
   info: DeckInfo | null
   leadMs: number
+  // Too long to decode into memory: the deck streams the file through a media element.
+  streamed: boolean
   voice: DeckVoice | null
   // The decode on its way, abandoned when the deck closes or lets go of its file.
   loading: AbortController | null
@@ -438,6 +447,7 @@ const NO_DECK = {
   drops: [],
   provisional: false,
   measuring: false,
+  keyLockAvailable: true,
 }
 
 // Two decks the way a DJ tries a mix on a pair of CDJs: any track on A, any on B, each
@@ -902,6 +912,7 @@ export function useMixDecks(
       const decode = async (): Promise<DeckVoice> => {
         const ctx = mixer()
         reading = true
+        if (deck.streamed) return createElementVoice(ctx, mediaUrl(deck.path), signal)
         const pcm = await loadDeckPcm(deck.path, ctx.sampleRate, signal)
         reading = false
         // Another track put on the deck meanwhile: this one is never built.
@@ -970,6 +981,7 @@ export function useMixDecks(
         closed: false,
         info: null,
         leadMs: 0,
+        streamed: false,
         voice: null,
         loading: null,
         loaded: false,
@@ -991,11 +1003,21 @@ export function useMixDecks(
         window.api.cues.trackCues(track.contentId),
         window.api.cues.deckLead(track.contentId),
       ])
-        .then(([read, leadMs]) => {
+        .then(async ([read, decodedLeadMs]) => {
           if (!live(deck)) return
           const grid = read?.grid ?? []
           const cues = read?.cues ?? []
           const measuring = !!read && !read.analysed && cueProgramOf(track.contentId).surcoGrid
+          // A track whose length neither the read nor the collection knows is tried in memory,
+          // as every track that fits is.
+          const lengthSec = (read?.durationMs ?? 0) / 1000 || track.durationSec || 0
+          const streamed = lengthSec > MAX_VOICE_SEC
+          // The element decodes with Chromium's decoder, not ffmpeg's: its offset to the
+          // program is the one the other players use.
+          const leadMs = streamed
+            ? await window.api.cues.auditionLead(track.contentId)
+            : decodedLeadMs
+          if (!live(deck)) return
           const deckInfo: DeckInfo = {
             track,
             cues,
@@ -1005,9 +1027,11 @@ export function useMixDecks(
             drops: dropsOf(cues),
             provisional: false,
             measuring,
+            keyLockAvailable: !streamed,
           }
           deck.info = deckInfo
           deck.leadMs = leadMs
+          deck.streamed = streamed
           fetchVoice(deck)
           deck.unhold = holdForAudition(path, () => letGo(deck), DECK_HOLDS)
           applyRates()

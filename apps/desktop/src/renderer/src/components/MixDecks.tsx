@@ -868,12 +868,15 @@ function TempoColumn({
           <button
             type="button"
             data-testid="mix-key-lock"
-            aria-pressed={deck.keyLock}
+            // A track streamed from its file cannot hold its key: the note shows what is heard,
+            // and the DJ's setting waits for the next track that can.
+            aria-pressed={deck.keyLock && deck.keyLockAvailable}
+            aria-disabled={!deck.keyLockAvailable || undefined}
             aria-label={tr('editor.matchingMixKeyLock')}
-            onClick={() => deck.setKeyLock(!deck.keyLock)}
+            onClick={deck.keyLockAvailable ? () => deck.setKeyLock(!deck.keyLock) : undefined}
             // A bare note in the deck's colour, as djay draws it: a boxed button beside the
             // fader weighed as much as the fader's own cap.
-            data-lit={deck.keyLock ? 'text' : undefined}
+            data-lit={deck.keyLock && deck.keyLockAvailable ? 'text' : undefined}
             className={`${BARE} ${ARMED[letter]} h-5 w-5`}
           >
             <Tooltip label={tr('editor.matchingMixKeyLock')} />

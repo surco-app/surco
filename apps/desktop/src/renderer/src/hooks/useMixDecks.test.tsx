@@ -3,8 +3,11 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { mediaUrl } from '../../../shared/media'
 import type { SurcoGrid, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
+import { createElementVoice } from '../lib/deckEngine/elementVoice'
+import { loadDeckPcm } from '../lib/deckEngine/loadDeckPcm'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 import { surcoGridQuery } from './useTrackCues'
 
@@ -19,6 +22,15 @@ vi.mock('../lib/deckEngine/deckVoice', () => ({
     pcm.voice.made = true
     return pcm.voice
   }),
+}))
+
+// A track too long for memory streams through an element: the fake stands for it the same
+// way, its path the URL the element was given, ready when the test lets it `arrive()`.
+vi.mock('../lib/deckEngine/elementVoice', async (original) => ({
+  ...(await original<typeof import('../lib/deckEngine/elementVoice')>()),
+  createElementVoice: vi.fn((_ctx: unknown, url: string, signal: AbortSignal) =>
+    new FakeVoice(url, 0, signal).decoded.then(({ voice }) => voice),
+  ),
 }))
 
 // What createDeckVoice hands the hook, made as soon as the deck asks for the decode so a test
@@ -249,6 +261,10 @@ const READS: Record<string, Read> = {
   ub: { analysed: false, cues: [cue(40_000, 0)], grid: [], durationMs: 300_000 },
   uc: { analysed: false, cues: [], grid: [], durationMs: 300_000 },
   'engine:7': { analysed: false, cues: [], grid: [], durationMs: 300_000 },
+  // A recorded set of an hour, too long to hold decoded in memory.
+  set: { cues: [cue(600_000, 0)], grid: beats(400, 150), durationMs: 3_600_000 },
+  // Read with no length: the collection's own is all the deck has.
+  nolen: { cues: [], grid: beats(500, 120), durationMs: 0 },
 }
 // The grid Surco measures, 150 BPM, with the bass coming in on beat 41: that is where a bar
 // starts, so the bars are not simply counted from the first beat.
@@ -628,7 +644,7 @@ describe('useMixDecks: two decks', () => {
   // With SYNC on, a cue jump taken where it lies left the deck wherever in the beat the press
   // fell, and sync then held that slip: the DJ had to press SYNC again. As on a CDJ with sync
   // and quantize, the jump lands at the cue moved to the other deck's place in the beat.
-  it('lands a hot cue on the master\'s place in the beat on a synced deck that plays', async () => {
+  it("lands a hot cue on the master's place in the beat on a synced deck that plays", async () => {
     const hook = await loaded(ga, gc)
     const [a, b] = [audioOf('ga'), audioOf('gc')]
     act(() => hook.result.current.a.play())
@@ -639,7 +655,7 @@ describe('useMixDecks: two decks', () => {
     expect(b.currentTime).toBeCloseTo(20.08, 6)
   })
 
-  it('starts a stopped synced deck from its hot cue on the master\'s place in the beat', async () => {
+  it("starts a stopped synced deck from its hot cue on the master's place in the beat", async () => {
     const hook = await loaded(ga, gc)
     const [a, b] = [audioOf('ga'), audioOf('gc')]
     act(() => hook.result.current.a.play())
@@ -651,7 +667,7 @@ describe('useMixDecks: two decks', () => {
 
   // The master jumping is the same slip seen from the other side: the deck that follows is
   // heard, so it is the master's landing that moves.
-  it('lands the master\'s hot cue on the place in the beat of the deck that follows it', async () => {
+  it("lands the master's hot cue on the place in the beat of the deck that follows it", async () => {
     const hook = await loaded(ga, gc)
     const [a, b] = [audioOf('ga'), audioOf('gc')]
     act(() => hook.result.current.a.play())
@@ -3655,5 +3671,128 @@ describe('useMixDecks: the decoded track', () => {
       expect(audioOf('ga').startedWith).toEqual(['running'])
       expect(hook.result.current.a.playing).toBe(true)
     })
+  })
+})
+
+describe('useMixDecks: a track too long for memory', () => {
+  const set = track('set', 150)
+  const streamedFor = (id: string) =>
+    vi.mocked(createElementVoice).mock.calls.filter(([, url]) => url === mediaUrl(`/m/${id}.wav`))
+  const decodedFor = (id: string) =>
+    vi.mocked(loadDeckPcm).mock.calls.filter(([path]) => path === `/m/${id}.wav`)
+
+  beforeEach(() => {
+    vi.mocked(createElementVoice).mockClear()
+    vi.mocked(loadDeckPcm).mockClear()
+  })
+
+  // An hour decoded is over a gigabyte: the set streams from its file as the decks used to,
+  // and is never asked for whole. A track that fits is played from memory as before.
+  it('streams a track longer than memory holds, never asking for its decode', async () => {
+    const hook = await loaded(set, ga)
+    expect(streamedFor('set')).toHaveLength(1)
+    expect(decodedFor('set')).toHaveLength(0)
+    expect(decodedFor('ga')).toHaveLength(1)
+    expect(streamedFor('ga')).toHaveLength(0)
+    expect(hook.result.current.a.keyLockAvailable).toBe(false)
+    expect(hook.result.current.b.keyLockAvailable).toBe(true)
+  })
+
+  // The element decodes with Chromium's decoder, whose offset to the program is the one the
+  // other players use: with ffmpeg's lead every cue and the grid of a set would sound off.
+  it("places a streamed deck with Chromium's lead, a deck in memory with ffmpeg's", async () => {
+    leads = { set: 900, ga: 50 }
+    window.api.cues.auditionLead = vi.fn(async (id: string) => (id === 'set' ? 37 : 1_000_000))
+    const hook = await loaded(set, ga)
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.a.seek(30_000))
+    act(() => hook.result.current.b.seek(30_000))
+    expect(audioOf('set').currentTime).toBeCloseTo(29.963, 6)
+    expect(hook.result.current.a.position()).toBeCloseTo(30_000, 6)
+    expect(audioOf('ga').currentTime).toBeCloseTo(29.95, 6)
+  })
+
+  // A read with no length falls back on the collection's: a set it knows is long still
+  // streams. Knowing neither, the deck tries memory, as it does every track it can hold.
+  it('decides by the collection length when the read has none, memory when neither knows', async () => {
+    const longer = { ...track('nolen', 120), durationSec: 3_600 }
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(longer))
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(streamedFor('nolen')).toHaveLength(1)
+    expect(decodedFor('nolen')).toHaveLength(0)
+    act(() => hook.result.current.loadB(track('nolen', 120)))
+    await waitFor(() => expect(created).toHaveLength(2))
+    expect(streamedFor('nolen')).toHaveLength(1)
+    expect(decodedFor('nolen')).toHaveLength(1)
+  })
+
+  // A PLAY pressed while the element still opens the file plays it once it can.
+  it('plays a streamed deck pressed before its file opened, once it has', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(set))
+    await waitFor(() => expect(created).toHaveLength(1))
+    act(() => hook.result.current.a.play())
+    expect(created[0].play).not.toHaveBeenCalled()
+    await act(async () => created[0].arrive())
+    await waitFor(() => expect(created[0].paused).toBe(false))
+  })
+
+  // The element failing to open the file is the file: gone, moved or unreadable.
+  it('reports the file missing when the element cannot open it', async () => {
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.loadA(set))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].fail())
+    expect(onMissing).toHaveBeenCalledOnce()
+    expect(onMissing).toHaveBeenCalledWith(set)
+  })
+
+  // The set cannot hold its key, and says so on the deck, but the DJ's key lock is theirs: the
+  // next track that can hold it does, as they left it.
+  it("keeps the DJ's key lock through a set that cannot hold it", async () => {
+    const hook = await loaded(ga, gb)
+    expect(hook.result.current.a.keyLock).toBe(true)
+    act(() => hook.result.current.loadA(set))
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('set'))
+    await act(async () => audioOf('set').arrive())
+    expect(hook.result.current.a.keyLockAvailable).toBe(false)
+    expect(hook.result.current.a.keyLock).toBe(true)
+    act(() => hook.result.current.loadA(go))
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('go'))
+    await act(async () => audioOf('go').arrive())
+    expect(hook.result.current.a.keyLockAvailable).toBe(true)
+    expect(hook.result.current.a.keyLock).toBe(true)
+    expect(audioOf('go').preservesPitch).toBe(true)
+  })
+
+  // Sync holds a set like any track: it plays at the master's tempo, its pitch moving with it.
+  it('plays a streamed deck at the master tempo with sync', async () => {
+    const hook = await loaded(ga, set)
+    expect(audioOf('set').playbackRate).toBeCloseTo(0.8, 6)
+    expect(hook.result.current.b.liveBpm).toBeCloseTo(120, 6)
+  })
+
+  // A conversion makes the deck let go of the set's file; the next play streams it again, never
+  // decoding it, and the DJ's loop goes round on the new element.
+  it('streams the set again with its loop after letting go of it', async () => {
+    const hook = await loaded(set, ga)
+    const a = audioOf('set')
+    act(() => hook.result.current.a.loop())
+    expect(a.loop).not.toBeNull()
+    const loop = a.loop
+    act(() => {
+      stopAuditionsOf(set.path as string)
+    })
+    expect(a.dispose).toHaveBeenCalled()
+    act(() => hook.result.current.a.play())
+    const reopened = audioOf('set')
+    expect(reopened).not.toBe(a)
+    await act(async () => reopened.arrive())
+    await waitFor(() => expect(reopened.paused).toBe(false))
+    expect(reopened.loop).toEqual(loop)
+    expect(streamedFor('set')).toHaveLength(2)
+    expect(decodedFor('set')).toHaveLength(0)
   })
 })
