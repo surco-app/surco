@@ -124,6 +124,31 @@ describe('useFitScores', () => {
     expect(result.current?.get('blank')).toEqual({ score: null, shift: null, keyFit: null })
   })
 
+  // The switch off is for the score, its sort and its column: the tempo shift and the key dot
+  // against the reference stay, and the engine is never asked.
+  it('keeps the shift and key against the reference but no score, history or engine call when not scoring', async () => {
+    const { wrapper, fitCall } = setUp({
+      seedVocal: false,
+      rows: [{ id: '/m/a.mp3', vocal: true }],
+    })
+    const scope = scopeOf([row('a', { key: '8A', bpm: '148' })])
+    const { result } = renderHook(
+      () => useFitScores(REFERENCE, scope, { saved: ['/m/a.mp3'], played: [] }, false),
+      { wrapper },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(fitCall).not.toHaveBeenCalled()
+    expect(result.current?.get('a')).toMatchObject({
+      score: null,
+      unscored: true,
+      keyFit: 'fits',
+    })
+    expect(result.current?.get('a')?.shift).not.toBeNull()
+    expect(result.current?.get('a')?.history).toBeUndefined()
+  })
+
   it('has no scores without a reference deck', () => {
     const { wrapper } = setUp({ seedVocal: null, rows: [] })
     const { result } = renderHook(() => useFitScores(null, scopeOf([row('a')]), undefined), {
@@ -292,7 +317,10 @@ describe('useFitScores', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
-    const kept = client.getQueryCache().findAll({ queryKey: ['fit'] }).map((q) => q.queryKey[1])
+    const kept = client
+      .getQueryCache()
+      .findAll({ queryKey: ['fit'] })
+      .map((q) => q.queryKey[1])
     expect(kept).toContain('/m/b.mp3')
     expect(kept).not.toContain(REFERENCE.path)
   })
@@ -304,10 +332,10 @@ describe('useFitScores', () => {
     const rowPathOf = new Map([['x', '/m/x.mp3']])
     const values = vi.spyOn(rowPathOf, 'values')
     const tracks = [row('x')]
-    const { rerender } = renderHook(
-      ({ scope }) => useFitScores(REFERENCE, scope, undefined),
-      { wrapper, initialProps: { scope: { tracks, rowPathOf } as SettledScope } },
-    )
+    const { rerender } = renderHook(({ scope }) => useFitScores(REFERENCE, scope, undefined), {
+      wrapper,
+      initialProps: { scope: { tracks, rowPathOf } as SettledScope },
+    })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300)
     })

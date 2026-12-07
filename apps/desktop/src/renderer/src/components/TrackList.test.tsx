@@ -1697,6 +1697,27 @@ describe('TrackList in columns', () => {
       expect(within(row).queryByTestId('row-tempo-shift')).toBeNull()
     })
 
+    // With Encaje off the score, its bar and the type are not asked for, but the shift and the key
+    // dot are the DJ's read of the reference and stay.
+    it('leaves the Encaje and type cells empty when the row is unscored, keeping shift and key', () => {
+      renderList([track({ id: 'a', meta: { bpm: '148', key: '8A' } })], null, [], {
+        player: true,
+        columns: true,
+        reference: { bpm: 144.44, key: '8A' },
+        fitOf: fitOfRows({
+          a: { score: null, shift: 2.4, keyFit: 'fits', unscored: true, vocal: true },
+        }),
+      })
+      const row = screen.getByTestId('track-row')
+      expect(within(row).getByTestId('row-fit')).toBeEmptyDOMElement()
+      expect(within(row).getByTestId('row-type')).toBeEmptyDOMElement()
+      expect(within(cell(row, 'bpm')).getByTestId('row-tempo-shift')).toBeInTheDocument()
+      expect(within(cell(row, 'key')).getByTestId('row-key-fit')).toHaveAttribute(
+        'data-fit',
+        'fits',
+      )
+    })
+
     it('draws the slots in the same cells loaded or not', () => {
       const cellsOf = (over: object) => {
         renderList([track({ id: 'a', meta: { bpm: '128' } })], null, [], {
