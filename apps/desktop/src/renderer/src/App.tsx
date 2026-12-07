@@ -4747,6 +4747,20 @@ export default function App(): React.JSX.Element {
     setPlayerMode(false)
   }, [sourceProgram])
   inPlayerRef.current = inPlayer
+  // Lista has no decks: whatever way the DJ leaves the player (the switch, ⌘⇧P, Files or Music
+  // reached another way, Editar on a deck), a deck left loaded would go on sounding with nothing
+  // on screen to stop it, and the next visit would find the mixer as the last one left it.
+  const wasPlayerMode = useRef(false)
+  useEffect(() => {
+    if (wasPlayerMode.current && !playerMode) mix.eject()
+    wasPlayerMode.current = playerMode
+  }, [playerMode, mix.eject])
+  // A review or Copias opened from the player hides the decks but the DJ has not left it: the
+  // tracks stay on their decks, stopped, since nothing may sound from a deck that is not shown.
+  const decksHidden = playerMode && !inPlayer
+  useEffect(() => {
+    if (decksHidden) stopDecksRef.current()
+  }, [decksHidden])
   // Under the decks the list has room for about five rows, and the decks already draw A's and
   // B's waves: the rows leave theirs out there, whatever the DJ keeps for Lista.
   const listWaves = showListWaves && !inPlayer

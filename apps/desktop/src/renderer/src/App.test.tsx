@@ -14400,40 +14400,6 @@ describe('App player mode', () => {
       expect(within(screen.getAllByTestId('track-row')[0]).getByTestId('row-fit')).toHaveTextContent('%')
     })
 
-    // The decks stay loaded when the DJ goes to Files, which has no playlist to score: the rows
-    // there are still ranked on key and tempo, and A's own file is the one with no score.
-    it('ranks the Files rows on key and tempo while A stays loaded', async () => {
-      await loadedOnA()
-      fireEvent.click(screen.getByTestId('player-switch-list'))
-      fireEvent.click(await screen.findByTestId('source-rail-tracks'))
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
-    })
-
-    // Correcting the picked track changes its own key or tempo, not what the engine knows: its row
-    // keeps its place while it is edited, as in any other order, and the list catches up on a pick.
-    it('keeps the picked row in place while its own key and tempo are corrected under the fit order', async () => {
-      await loadedOnA({
-        getSettings: vi
-          .fn()
-          .mockResolvedValue(settings({ visibleFields: ['title', 'artist', 'bpm', 'key'] })),
-      })
-      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
-      fireEvent.click(screen.getByTestId('player-switch-list'))
-      fireEvent.click(screen.getAllByTestId('track-row')[1])
-      const bpm = await screen.findByTestId('field-bpm')
-      await waitFor(() => expect(bpm).toHaveValue('100'))
-      const key = screen.getByTestId('field-key')
-      fireEvent.change(key, { target: { value: '8A' } })
-      fireEvent.blur(key)
-      fireEvent.change(bpm, { target: { value: '128' } })
-      fireEvent.blur(bpm)
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 400))
-      })
-      expect(titles()).toEqual(['c', 'b', 'a'])
-    })
-
     // The search is what narrows the player's list.
     it('still narrows the player by the search', async () => {
       await loadedOnA()
@@ -14617,38 +14583,6 @@ describe('App player mode', () => {
       expect(deckA.paused).toBe(true)
     })
 
-    // The DJ goes back to the list to look something up while the blend plays: the music goes
-    // on, and the bar says so and is the way back, or the way to stop it.
-    it('shows a pill to go back to the playing decks from the list', async () => {
-      const deckA = await playA()
-      expect(screen.queryByTestId('player-pill')).toBeNull()
-      fireEvent.click(screen.getByTestId('player-switch-list'))
-      expect(screen.queryByTestId('mix-decks')).toBeNull()
-      expect(deckA.paused).toBe(false)
-      fireEvent.click(screen.getByTestId('player-pill'))
-      expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
-      expect(screen.queryByTestId('player-pill')).toBeNull()
-    })
-
-    it('stops both decks from the pill', async () => {
-      const deckA = await playA()
-      fireEvent.keyDown(document.body, { key: 'Escape' })
-      expect(deckA.paused).toBe(false)
-      fireEvent.click(screen.getByTestId('player-pill-stop'))
-      expect(deckA.paused).toBe(true)
-      await waitFor(() => expect(screen.queryByTestId('player-pill')).toBeNull())
-      expect(screen.queryByTestId('mix-decks')).toBeNull()
-    })
-
-    // Two sources at once is noise: the mini player starting in Lista stops the blend.
-    it('pauses the decks when the mini player starts', async () => {
-      const deckA = await playA()
-      fireEvent.click(screen.getByTestId('player-switch-list'))
-      fireEvent.doubleClick(screen.getAllByTestId('track-row')[0])
-      expect(deckA.paused).toBe(true)
-      await waitFor(() => expect(screen.queryByTestId('player-pill')).toBeNull())
-    })
-
     // ↓ picks the next row and ↵ puts it on B over A: that walk is the player's core flow, so
     // the small player's card, left open, must not follow it and stop A by starting.
     it('picking rows in the player never starts the small player, so A keeps playing', async () => {
@@ -14666,33 +14600,19 @@ describe('App player mode', () => {
     })
 
     // Editar picks the row in Lista: an open card following that pick would start the small
-    // player and stop the blend the DJ only stepped away from.
-    it('edits a row without the open small player stopping the decks', async () => {
+    // player under the editor the DJ went there for.
+    it('edits a row without the open small player starting', async () => {
       const deckA = await playA({ heard: true })
       const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
       fireEvent.click(rowMenuItem(0, 'edit'))
       expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
       expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
       expect(small.src).not.toContain('a.wav')
-      expect(deckA.paused).toBe(false)
+      expect(deckA.paused).toBe(true)
     })
 
-    // Looking tracks up in Lista while the blend plays is why the decks play on there: a pick
-    // is not a request to hear the row, so the open card stays on its track.
-    it("clicking rows in the list while the decks play doesn't start the small player", async () => {
-      const deckA = await playA({ heard: true })
-      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
-      fireEvent.click(screen.getByTestId('player-switch-list'))
-      fireEvent.click(screen.getAllByTestId('track-row')[0])
-      await waitFor(() =>
-        expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true'),
-      )
-      expect(small.src).not.toContain('a.wav')
-      expect(deckA.paused).toBe(false)
-    })
-
-    // Space in Lista is the small player's: asking for it is a start, so the decks stop.
-    it('starts the small player with Space in the list and stops the decks', async () => {
+    // Space in Lista is the small player's, and the decks the DJ left there are already silent.
+    it('starts the small player with Space in the list with the decks stopped', async () => {
       const deckA = await playA()
       const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
       fireEvent.click(screen.getByTestId('player-switch-list'))
@@ -14703,8 +14623,8 @@ describe('App player mode', () => {
     })
 
     // The editor is in Lista: Editar takes the deck's track there, picked and open, and the
-    // blend plays on while the DJ fixes it.
-    it("edits a deck's track in the list without stopping the decks", async () => {
+    // decks are left behind, stopped and empty, with nothing in the bar sounding.
+    it("edits a deck's track in the list and leaves the decks stopped", async () => {
       const deckA = await playA()
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-edit-a'))
@@ -14713,8 +14633,7 @@ describe('App player mode', () => {
       expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
       expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'false')
       expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
-      expect(deckA.paused).toBe(false)
-      expect(screen.getByTestId('player-pill')).toBeInTheDocument()
+      expect(deckA.paused).toBe(true)
     })
 
     // Vicent: with A playing, a track put on B started sounding over it. As on djay the dropped
@@ -14740,14 +14659,39 @@ describe('App player mode', () => {
       )
     })
 
-    // A row's own Editar does the same for a row not on any deck.
-    it('edits a row in the list from the player without stopping the decks', async () => {
+    // A row's own Editar leaves the player the same way.
+    it('edits a row in the list from the player and leaves the decks stopped', async () => {
       const deckA = await playA()
       fireEvent.click(rowMenuItem(0, 'edit'))
       expect(screen.queryByTestId('mix-decks')).toBeNull()
       expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
       expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
-      expect(deckA.paused).toBe(false)
+      expect(deckA.paused).toBe(true)
+    })
+
+    // Lista has no decks: a deck left sounding there is music with nothing on screen to stop it.
+    it('stops and empties both decks when the DJ goes to Lista, and comes back to empty ones', async () => {
+      const deckA = await playA()
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      expect(deckA.paused).toBe(true)
+      expect(deckA.hasAttribute('src')).toBe(false)
+      toPlayer()
+      expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
+      expect(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-deck-empty')).toBeVisible()
+    })
+
+    // A review takes the window from the decks but the DJ is still in the player: nothing may
+    // sound from a deck that is not on screen, and the track is there when it closes.
+    it('pauses the decks under a review opened from the player and gives them back loaded and stopped', async () => {
+      const deckA = await playA()
+      fireEvent.click(screen.getByTestId('toolbar-review'))
+      expect(await screen.findByTestId('music-review-detail')).toBeInTheDocument()
+      expect(deckA.paused).toBe(true)
+      fireEvent.click(screen.getByTestId('music-review-close'))
+      const deck = await screen.findByTestId('mix-deck-a')
+      expect(deck).toHaveTextContent('b.wav')
+      expect(within(deck).getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'false')
+      expect(deckA.paused).toBe(true)
     })
   })
 
@@ -23175,32 +23119,6 @@ describe('App Similar to list', () => {
       expect(fit).toHaveBeenLastCalledWith('/m/a.wav', everything)
       expect(fit).toHaveBeenCalledTimes(1)
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending')
-    })
-
-    // Lista keeps the marks for why a row is a B for A, the wave for what sounds close included;
-    // the player's Encaje cell replaces them, so it draws none of these.
-    it('marks in Lista the saved, played and sound-alike rows, and leaves the player without the marks', async () => {
-      matchApi({ saturday: everything })
-      await toPlayerWithAlpha(allFive)
-      await waitFor(() => expect(titles()).toEqual(bestFirst))
-      expect(screen.queryAllByTestId('row-match-reason')).toHaveLength(0)
-      fireEvent.click(screen.getByTestId('player-switch-list'))
-      const marked = () =>
-        Object.fromEntries(
-          screen.getAllByTestId('track-row').map((r) => [
-            within(r).getByTestId('track-title').textContent,
-            within(r).queryByTestId('row-match-reason')?.getAttribute('data-reason') ?? null,
-          ]),
-        )
-      await waitFor(() =>
-        expect(marked()).toEqual({
-          Charlie: 'saved',
-          Delta: 'played',
-          Bravo: 'sounds',
-          Eclair: 'sounds',
-          Alpha: null,
-        }),
-      )
     })
 
     // Only the open playlist is asked about and listed: what sounds alike elsewhere in the

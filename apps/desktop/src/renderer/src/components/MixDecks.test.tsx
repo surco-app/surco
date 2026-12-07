@@ -115,6 +115,7 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     setQuantize: vi.fn(),
     fade: 0.5,
     setFade: vi.fn(),
+    eject: vi.fn(),
     ...over,
   }
 }
