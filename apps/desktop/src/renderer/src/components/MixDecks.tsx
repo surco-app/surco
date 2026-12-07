@@ -365,9 +365,10 @@ function Lane({
           track && (
             <p
               data-testid="mix-not-analysed"
+              data-plate="opaque"
               // Above the line for now, which crosses the lane at the middle where this sentence is
               // centred, and opaque so the line does not strike through it.
-              className="relative z-40 m-auto rounded-md bg-[var(--color-field)] px-2 py-1 text-xs text-[var(--color-fg-faint)]"
+              className="m-auto rounded-md px-2 py-1 text-xs text-[var(--color-fg-faint)] data-[plate=opaque]:relative data-[plate=opaque]:z-40 data-[plate=opaque]:bg-[var(--color-field)]"
             >
               {tr('cueWave.notAnalysed', { program: LIBRARY_NAME[track.program] })}
             </p>
@@ -1292,9 +1293,7 @@ function DeckPanel({
               <span
                 data-testid="mix-pad-time"
                 data-hides-under={withHours ? 'hours' : 'minutes'}
-                className={`shrink-0 text-fg-dim tabular-nums ${
-                  withHours ? '@max-[4rem]:hidden' : '@max-[2.75rem]:hidden'
-                }`}
+                className="shrink-0 text-fg-dim tabular-nums data-[hides-under=hours]:@max-[4rem]:hidden data-[hides-under=minutes]:@max-[2.75rem]:hidden"
               >
                 {at}
               </span>

@@ -1123,7 +1123,7 @@ describe('the two decks', () => {
   it('puts the not analysed sentence on a plate above the line for now, in the lanes and in the deck', () => {
     renderDecks(mixOf({ b: { ...deckOf(ALIKE[0]), grid: [] } }))
     for (const said of screen.getAllByTestId('mix-not-analysed')) {
-      expect(said).toHaveClass('relative', 'z-40', 'bg-[var(--color-field)]')
+      expect(said).toHaveAttribute('data-plate', 'opaque')
     }
     expect(screen.getAllByTestId('mix-not-analysed')).toHaveLength(2)
   })
