@@ -8,6 +8,7 @@ import type {
   RekordboxQueueState,
   RekordboxQueueWritten,
 } from '../shared/types'
+import { settledTargets } from '../shared/queuedIds'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { BatchResult, CuesOp, OpOutcome, QueueOp } from './rekordboxQueueOps'
@@ -111,6 +112,16 @@ export interface RekordboxQueue<R extends QueuedRepoint = RekordboxRepoint> {
   settled: () => Promise<void>
   apply: (ensureClosed: () => Promise<boolean>, opts?: { manual?: boolean }) => Promise<QueueApply>
   applyNew: (ops: QueueOp[], ensureClosed: () => Promise<boolean>) => Promise<QueueApply>
+}
+
+function settledTrack(op: QueueOp, queuedIds: ReadonlySet<string>): QueueOp {
+  if (op.kind !== 'track') return op
+  const { wanted, known } = settledTargets(op.wanted, op.known, queuedIds)
+  return wanted.length === op.wanted.length &&
+    known.length === op.known.length &&
+    wanted.every((t, i) => t === op.wanted[i])
+    ? op
+    : { ...op, wanted, known }
 }
 
 export const COLLECTION_WIDE: ReadonlySet<string> = new Set([
@@ -475,7 +486,9 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       q.ops.forEach((x, at) => {
         if (!placeOf.has(keyOf(x))) placeOf.set(keyOf(x), at)
       })
-      for (const op of ops) {
+      const queuedIds = new Set([...q.ops, ...ops].map((x) => x.id))
+      for (const queued of ops) {
+        const op = settledTrack(queued, queuedIds)
         const at = placeOf.get(keyOf(op))
         if (at === undefined) {
           placeOf.set(keyOf(op), q.ops.length)

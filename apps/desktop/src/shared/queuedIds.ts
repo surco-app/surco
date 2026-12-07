@@ -104,3 +104,21 @@ export function resolvedEdit(
   }
   return missing ? null : out
 }
+
+// What a track operation may keep of the playlists it names: a queued id is turned into the
+// playlist's name while the op that makes it is still queued (the writer files by name, after
+// the create), and dropped once it is not.
+export function settledTargets(
+  wanted: { id?: string; name: string }[],
+  known: string[],
+  queuedOps: ReadonlySet<string>,
+): { wanted: { id?: string; name: string }[]; known: string[] } {
+  return {
+    wanted: wanted.flatMap((t) => {
+      if (t.id === undefined || !isQueuedId(t.id)) return [t]
+      const maker = queuedOpOf(t.id)
+      return maker !== null && queuedOps.has(maker) ? [{ name: t.name }] : []
+    }),
+    known: known.filter((id) => !isQueuedId(id)),
+  }
+}

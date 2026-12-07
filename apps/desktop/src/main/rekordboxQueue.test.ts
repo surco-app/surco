@@ -414,6 +414,48 @@ describe('rekordbox queue', () => {
     )
   })
 
+  // A queued id names a playlist the program does not have yet, and a track operation has no
+  // way to resolve it at close (it files by name); it must never be stored in one.
+  describe('a track operation naming a queued playlist', () => {
+    const made: QueueOp = {
+      id: 'c1',
+      kind: 'edit',
+      edit: { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+      stamps: {},
+    }
+    const staged = track('t1', '/m/a.wav', {
+      wanted: [
+        { id: 'queued:c1', name: 'Bolo' },
+        { id: 'queued:gone', name: 'Lost' },
+        { id: '3000', name: 'House' },
+      ],
+      known: ['queued:c1', 'queued:gone', '3000'],
+    })
+
+    it('files it by name while the queue still holds the playlist, and drops it otherwise', () => {
+      const q = createRekordboxQueue(deps())
+      q.enqueue([made])
+      q.enqueue([staged])
+      const stored = q.queuedOps().find((o) => o.kind === 'track') as TrackOp
+      expect(stored.wanted).toEqual([{ name: 'Bolo' }, { id: '3000', name: 'House' }])
+      expect(stored.known).toEqual(['3000'])
+    })
+
+    it('settles it against a playlist made in the same call', () => {
+      const q = createRekordboxQueue(deps())
+      q.enqueue([made, staged])
+      const stored = q.queuedOps().find((o) => o.kind === 'track') as TrackOp
+      expect(stored.wanted.map((t) => t.name)).toEqual(['Bolo', 'House'])
+    })
+
+    it('leaves an operation that names nothing queued exactly as it was', () => {
+      const q = createRekordboxQueue(deps())
+      const plain = track('t2', '/m/b.wav')
+      q.enqueue([plain])
+      expect(q.queuedOps()).toEqual([plain])
+    })
+  })
+
   it('discards only what waits for the collection in use', () => {
     let at = '/copy/master.db'
     const q = createRekordboxQueue(deps({ collection: () => at }))
