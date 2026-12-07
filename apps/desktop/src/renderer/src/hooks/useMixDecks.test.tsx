@@ -298,6 +298,32 @@ describe('useMixDecks: two decks', () => {
     expect(hook.result.current.b.playing).toBe(true)
   })
 
+  // Leaving the player is closing the pair: a deck left sounding or a tempo, sync or crossfader
+  // kept would come back with the next tracks as if the DJ had set them.
+  it('ejects both decks silent and empty, with the mixer as a fresh mount has it', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    act(() => hook.result.current.a.setTempo(4))
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.setMaster('b'))
+    act(() => hook.result.current.setFade(0.9))
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.eject())
+    expect(a.paused).toBe(true)
+    expect(a.src).toBe('')
+    expect(b.src).toBe('')
+    expect(hook.result.current.a.track).toBeNull()
+    expect(hook.result.current.b.track).toBeNull()
+    expect(hook.result.current.a.playing).toBe(false)
+    expect(hook.result.current.a.tempo).toBe(0)
+    expect(hook.result.current.b.sync).toBe(true)
+    expect(hook.result.current.master).toBe('a')
+    expect(hook.result.current.fade).toBe(0.5)
+    expect(hook.result.current.quantize).toBe(false)
+  })
+
   // The view draws both tracks with their cues and beats, and the tempo B is brought to.
   // A track put on A shows its wave and cues before anything plays or any candidate is there
   // to load, so the DJ sees where the track breaks from the start.

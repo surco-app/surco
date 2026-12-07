@@ -166,6 +166,9 @@ export interface MixDecks {
   setQuantize: (on: boolean) => void
   fade: number
   setFade: (fade: number) => void
+  // Leaving the player: both decks closed and the mixer as a fresh mount has it. Quantize is
+  // a preference of the DJ's, so it stays.
+  eject: () => void
 }
 
 interface Deck {
@@ -278,6 +281,12 @@ const pairOf = (pair: PairSettings): PairSettings => ({
   deck: { a: { ...pair.deck.a }, b: { ...pair.deck.b } },
 })
 
+const FRESH_FADE = 0.5
+const FRESH_PAIR: PairSettings = {
+  master: 'a',
+  deck: { a: DECK, b: { ...DECK, sync: true } },
+}
+
 // Tempos further apart than this are a half or double of each other, not the same beat.
 const HALF_OR_DOUBLE = 1.4
 
@@ -356,11 +365,8 @@ export function useMixDecks(
   const [info, setInfo] = useState<Record<Which, DeckInfo | null>>({ a: null, b: null })
   const [playing, setPlaying] = useState<Record<Which, boolean>>({ a: false, b: false })
   const [quantize, setQuantizeState] = useState(true)
-  const [fade, setFadeState] = useState(0.5)
-  const [pair, setPair] = useState<PairSettings>(() => ({
-    master: 'a',
-    deck: { a: { ...DECK }, b: { ...DECK, sync: true } },
-  }))
+  const [fade, setFadeState] = useState(FRESH_FADE)
+  const [pair, setPair] = useState<PairSettings>(() => pairOf(FRESH_PAIR))
   const [loops, setLoops] = useState<Record<Which, boolean>>({ a: false, b: false })
   const settings = useRef({ quantize, fade, pair: pairOf(pair) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
@@ -1326,6 +1332,17 @@ export function useMixDecks(
     [applyMixer],
   )
 
+  const eject = useCallback(() => {
+    close('a')
+    close('b')
+    settings.current.pair = pairOf(FRESH_PAIR)
+    settings.current.fade = FRESH_FADE
+    nudging.current = { a: 0, b: 0 }
+    bend.current = 0
+    publish()
+    setFadeState(FRESH_FADE)
+  }, [close, publish])
+
   useEffect(
     () => () => {
       close('a')
@@ -1413,6 +1430,7 @@ export function useMixDecks(
       setQuantize,
       fade,
       setFade,
+      eject,
     }),
     [
       a,
@@ -1427,6 +1445,7 @@ export function useMixDecks(
       setQuantize,
       fade,
       setFade,
+      eject,
     ],
   )
 }
