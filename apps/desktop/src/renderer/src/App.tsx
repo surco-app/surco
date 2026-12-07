@@ -4756,10 +4756,13 @@ export default function App(): React.JSX.Element {
   // arrival waits for the program's collection when it has not been read yet, or A stayed empty.
   const arrivedOn = useRef<string | null>(null)
   // The rows change height with the mode and the player leaves the list about five of them,
-  // so the picked row is brought back into view both ways.
+  // so the picked row is brought back into view both ways. Leaving on the fit order, the DJ's
+  // earlier order only comes back once the decks have emptied, two commits on: the row is brought
+  // into view again then, or it stayed where the order shown on the way had put it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player arms the load; the row is read as it is then.
   useEffect(() => {
     arrivedOn.current = inPlayer ? selectedId : null
+    if (!inPlayer && pickedSort === 'fit') pendingRestoredReveal.current = selectedId
     revealSelectedNow()
   }, [inPlayer])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.

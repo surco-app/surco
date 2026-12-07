@@ -15,7 +15,17 @@ import {
 } from '@testing-library/react'
 import type React from 'react'
 import { flushSync } from 'react-dom'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  onTestFinished,
+  vi,
+} from 'vitest'
 import type { Api } from '../../preload/api'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { startDraft } from '../../shared/cueDraft'
@@ -23305,6 +23315,45 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
       await waitFor(() => expect(screen.getByTestId('track-sort')).toHaveTextContent('Name'))
       expect(titles()).toEqual(allFive)
+    })
+
+    // Leaving the player on fit, the picked row is revealed where the list puts it, and that is
+    // the order the DJ had before the decks, not the one the list showed for a moment on the way.
+    it('reveals the picked row at its place in the earlier order when the player is left on fit', async () => {
+      matchApi({ saturday: everything })
+      await openSaturday(allFive)
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      fireEvent.click(screen.getByTestId('track-sort-direction'))
+      await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
+      fireEvent.click(screen.getAllByTestId('track-row')[4])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      const scrollTo = vi.fn()
+      const rect = (top: number) => ({ top, bottom: top + 40, height: 40, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) })
+      const measured = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function measure(this: HTMLElement) {
+          if (this.dataset.testid !== 'track-row') return rect(0)
+          const rows = [...document.querySelectorAll('[data-testid="track-row"]')]
+          return rect(rows.indexOf(this) * 40)
+        })
+      const height = vi
+        .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+        .mockImplementation(function viewport(this: HTMLElement) {
+          return this.dataset.testid === 'track-list-scroll' ? 100 : 0
+        })
+      Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+      onTestFinished(() => {
+        measured.mockRestore()
+        height.mockRestore()
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+      })
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
+      await act(async () => {})
+      expect(scrollTo).toHaveBeenCalled()
     })
 
     // Loading A from a row leaves the pointer on the list, and the row under it must not move:
