@@ -91,15 +91,6 @@ export function rekordboxStamp(collection: () => string): () => string | null {
   }
 }
 
-export function rekordboxContentIds(
-  collection: () => string,
-): NonNullable<Parameters<typeof readWithQueuedEdits>[1]['contentIds']> {
-  return async (paths) => {
-    const path = collection()
-    return readRekordbox(path, await keyOf(path), 'contentIds', paths)
-  }
-}
-
 export function rekordboxQueuedRows(
   collection: () => string,
 ): NonNullable<Parameters<typeof readWithQueuedEdits>[1]['rows']> {

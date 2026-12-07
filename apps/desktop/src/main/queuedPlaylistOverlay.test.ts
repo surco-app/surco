@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { queuedLinkId, queuedPlaylistId } from '../shared/queuedIds'
 import type { RekordboxPlaylistEdit, SourceNode, SourcePlaylistEntry } from '../shared/types'
-import {
-  overlaidEntries,
-  overlaidMembership,
-  overlaidTree,
-  queuedEdits,
-  type RowsOf,
-} from './queuedPlaylistOverlay'
+import { overlaidEntries, overlaidTree, queuedEdits, type RowsOf } from './queuedPlaylistOverlay'
 import type { EditOp, QueueOp } from './rekordboxQueueOps'
 
 const row = (
@@ -291,44 +285,5 @@ describe('overlaidTree', () => {
       edit('c2', { kind: 'create', parentId: 'root', name: ' ', folder: false }),
     ]
     expect(overlaidTree(TREE, edits, none)).toEqual(TREE)
-  })
-})
-
-describe('overlaidMembership', () => {
-  const before = [row('a', 'X', '/m/x.wav')]
-  const after = [row('a', 'X', '/m/x.wav'), row('b', 'A', '/m/a.wav')]
-
-  it('returns the very answer the library gave when nothing is queued', () => {
-    const base = { '/m/a.wav': ['1'] }
-    expect(overlaidMembership(base, ['/m/a.wav'], new Map(), new Set())).toBe(base)
-  })
-
-  it('lists a playlist a queued add puts the file in, so the editor agrees with the list', () => {
-    const lists = new Map([['9', { before, after }]])
-    expect(overlaidMembership({ '/m/a.wav': ['1'] }, ['/m/a.wav'], lists, new Set())).toEqual({
-      '/m/a.wav': ['1', '9'],
-    })
-  })
-
-  it('drops a playlist a queued remove takes the file out of, and one that is deleted', () => {
-    const lists = new Map([['9', { before: after, after: before }]])
-    expect(
-      overlaidMembership({ '/m/a.wav': ['9', '1', '2'] }, ['/m/a.wav'], lists, new Set(['2'])),
-    ).toEqual({ '/m/a.wav': ['1'] })
-  })
-
-  it('finds a file by its collection entry, so a symlinked folder or a converted file is the same track as the list shows', () => {
-    const lists = new Map([['9', { before: [], after: [row('b', 'A', '/Volumes/real/a.wav')] }]])
-    const idOf = new Map([['/Users/dj/Music/a.wav', 'A']])
-    expect(overlaidMembership({}, ['/Users/dj/Music/a.wav'], lists, new Set(), idOf)).toEqual({
-      '/Users/dj/Music/a.wav': ['9'],
-    })
-  })
-
-  it('finds the file whatever the Unicode form of its name', () => {
-    const lists = new Map([['9', { before: [], after: [row('b', 'A', '/m/café.wav')] }]])
-    expect(overlaidMembership({}, ['/m/café.wav'], lists, new Set())).toEqual({
-      '/m/café.wav': ['9'],
-    })
   })
 })

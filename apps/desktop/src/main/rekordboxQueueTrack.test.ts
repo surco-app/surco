@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
-import { queuedPlaylistId } from '../shared/queuedIds'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { openRekordboxDb } from './rekordboxDb'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
@@ -468,91 +467,5 @@ describe('track operations', () => {
       ],
     })
     expect(read(path, 'SELECT ID FROM djmdContent')).toHaveLength(before)
-  })
-})
-
-describe('track operations naming what only the queue has', () => {
-  const create = (id: string): EditOp => ({
-    id,
-    kind: 'edit',
-    edit: { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
-    stamps: {},
-  })
-
-  it('files a track into a playlist made in the same queue', async () => {
-    const path = await collection()
-    const result = await applyRekordboxBatch(
-      path,
-      [
-        op({ id: 't1', wanted: [{ id: queuedPlaylistId('c1'), name: 'Bolo' }], known: [] }),
-        create('c1'),
-      ],
-      deps(),
-    )
-    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true, notices: [] })
-    const [bolo] = named(path, 'Bolo')
-    expect(contentsOf(path, bolo.ID)).toEqual(['103'])
-  })
-
-  it('takes a track out of a playlist made in the same queue when the editor no longer wants it there', async () => {
-    const path = await collection()
-    const result = await applyRekordboxBatch(
-      path,
-      [
-        {
-          id: 'c1',
-          kind: 'edit',
-          edit: {
-            kind: 'create',
-            parentId: 'root',
-            name: 'Bolo',
-            folder: false,
-            tracks: [{ contentId: '103', paths: [] }],
-          },
-          stamps: {},
-        },
-        op({ id: 't1', wanted: [], known: [queuedPlaylistId('c1')] }),
-      ],
-      deps(),
-    )
-    expect(result.ok && result.outcomes[1]).toMatchObject({ applied: true, notices: [] })
-    expect(contentsOf(path, named(path, 'Bolo')[0].ID)).toEqual([])
-  })
-
-  it('says the playlist is gone when the queue never made it, and files nowhere else', async () => {
-    const path = await collection()
-    const result = await applyRekordboxBatch(
-      path,
-      [op({ wanted: [{ id: queuedPlaylistId('never'), name: 'Bolo' }], known: [] })],
-      deps(),
-    )
-    expect(result.ok && result.outcomes[0]).toMatchObject({
-      notices: [{ code: 'playlist-gone', playlist: 'Bolo' }],
-    })
-    expect(named(path, 'Bolo')).toEqual([])
-  })
-
-  it('does not call a playlist changed when a queued remove or delete has already taken the track out of what the editor showed', async () => {
-    const path = await collection()
-    const result = await applyRekordboxBatch(
-      path,
-      [
-        op({
-          id: 't1',
-          path: '/Volumes/Public/Music/Play This Song.wav',
-          wanted: [{ id: '2000', name: 'Factory' }],
-          known: ['2000'],
-        }),
-        {
-          id: 'r1',
-          kind: 'edit',
-          edit: { kind: 'remove', playlistId: '3000', linkIds: ['h1'] },
-          stamps: {},
-        },
-      ],
-      deps(),
-    )
-    expect(result.ok && result.outcomes.map((o) => o.notices)).toEqual([[], []])
-    expect(contentsOf(path, '3000')).toEqual(['110'])
   })
 })

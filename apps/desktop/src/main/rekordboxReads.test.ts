@@ -50,7 +50,6 @@ describe('runRekordboxRead', () => {
       ['membership', [FILE]],
       ['marked', undefined],
       ['queuedRows', { refs: [{ paths: [FILE] }] }],
-      ['contentIds', [FILE]],
       ['track', { file: FILE, resolve: false, quiet: true }],
     ]
     for (const [name, arg] of reads) {
@@ -115,13 +114,6 @@ describe('runRekordboxRead', () => {
       surcoSeparator: '/surco/blank.mp3',
     })
     expect(rows).toEqual([{ path: '/surco/blank.mp3', separator: true, meta: {} }])
-  })
-
-  it('names the collection entry of each file the way the membership read finds it, and leaves out what it cannot', async () => {
-    const path = await collection()
-    expect(
-      runRekordboxRead(path, undefined, 'contentIds', [FILE, '/Volumes/Public/Music/new.wav']),
-    ).toEqual({ [FILE]: '101' })
   })
 
   it('answers the empty read without a collection, the normal case for a DJ who does not use rekordbox', () => {

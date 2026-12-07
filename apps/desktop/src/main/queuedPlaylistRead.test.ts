@@ -8,7 +8,6 @@ import type {
   SourceNode,
   SourcePlaylistEntry,
 } from '../shared/types'
-import { readFollowingQueue } from './queuedMembership'
 import { readWithQueuedEdits } from './queuedPlaylistRead'
 import type { EditOp, QueueOp } from './rekordboxQueueOps'
 
@@ -108,21 +107,6 @@ describe('readWithQueuedEdits', () => {
     expect((await read.tree()).at(-1)).toMatchObject({ id, name: 'New', count: 1 })
   })
 
-  it('lists the playlist a queued add puts a file in, so the playlists field agrees with the list', async () => {
-    const { read } = setup([ADD])
-    expect(await read.membership(['/m/a.wav', '/m/x.wav'])).toEqual({
-      '/m/a.wav': ['2'],
-      '/m/x.wav': ['1'],
-    })
-  })
-
-  it('stops listing a playlist a queued remove or delete takes the file out of', async () => {
-    const remove = edit('r1', { kind: 'remove', playlistId: '1', linkIds: ['l1'] })
-    expect(await setup([remove]).read.membership(['/m/x.wav'])).toEqual({ '/m/x.wav': [] })
-    const del = edit('d1', { kind: 'delete', playlistId: '1' })
-    expect(await setup([del]).read.membership(['/m/x.wav'])).toEqual({ '/m/x.wav': [] })
-  })
-
   it('lets the player play and draw the covers of the rows a queued add brings', async () => {
     const { read, allowed } = setup([ADD])
     await read.playlist('2')
@@ -219,7 +203,7 @@ describe('readWithQueuedEdits', () => {
     expect(rows).toHaveBeenCalledTimes(4)
   })
 
-  it('reads a touched playlist once per state of the collection for counts and membership, not on every read of the tree', async () => {
+  it('reads a touched playlist once per state of the collection for counts, not on every read of the tree', async () => {
     let stamp = 'a'
     const playlist = vi.fn(async (id: string) => LIBRARY[id] ?? [])
     const read = readWithQueuedEdits(
@@ -235,47 +219,12 @@ describe('readWithQueuedEdits', () => {
     )
     await read.tree()
     await read.tree()
-    await read.membership(['/m/a.wav'])
     expect(playlist).toHaveBeenCalledTimes(1)
     stamp = 'b'
     await read.tree()
     expect(playlist).toHaveBeenCalledTimes(2)
     await read.playlist('2')
     expect(playlist).toHaveBeenCalledTimes(3)
-  })
-
-  it('matches an asked file to a queued row by collection entry, as the library does', async () => {
-    const base = {
-      available: () => true,
-      tree: async () => TREE,
-      recentCount: async () => 0,
-      trackCount: async () => 0,
-      playlist: async (id: string) => LIBRARY[id] ?? [],
-      membership: async (_paths: string[]): Promise<Record<string, string[]>> => ({}),
-    }
-    const read = readWithQueuedEdits(base, {
-      ops: () => [ADD],
-      rows: async () => [A],
-      contentIds: async () => ({ '/linked/a.wav': 'A' }),
-    })
-    expect(await read.membership(['/linked/a.wav'])).toEqual({ '/linked/a.wav': ['2'] })
-  })
-
-  it('answers for a converted file whose repoint still waits as it does for the file the library lists', async () => {
-    const base = {
-      available: () => true,
-      tree: async () => TREE,
-      recentCount: async () => 0,
-      trackCount: async () => 0,
-      playlist: async (id: string) => LIBRARY[id] ?? [],
-      membership: async (paths: string[]): Promise<Record<string, string[]>> =>
-        Object.fromEntries(paths.map((p) => [p, []])),
-    }
-    const read = readFollowingQueue(
-      readWithQueuedEdits(base, { ops: () => [ADD], rows: async () => [A] }),
-      () => new Map([['/m/a.wav', '/m/a.aiff']]),
-    )
-    expect(await read.membership(['/m/a.aiff'])).toEqual({ '/m/a.aiff': ['2'] })
   })
 
   it('moves a row the library had, and the list shows it moved', async () => {

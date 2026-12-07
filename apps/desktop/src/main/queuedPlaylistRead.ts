@@ -1,12 +1,10 @@
 import type { DjReadMain } from '../shared/djApi'
 import { mediaPathFromUrl } from '../shared/media'
 import { isQueuedId, queuedPlaylistId } from '../shared/queuedIds'
-import { subtreeIds } from '../shared/playlistTree'
 import type { PlaylistTrackRef, SourcePlaylistEntry } from '../shared/types'
 import {
   bringsRows,
   overlaidEntries,
-  overlaidMembership,
   overlaidTree,
   playlistsWithNewTracks,
   queuedEdits,
@@ -23,8 +21,6 @@ export interface QueuedReadDeps {
   allowMedia?: (paths: string[]) => void
   // Changes whenever the collection does; null when there is no collection to read.
   stamp?: () => string | null
-  // The collection entry of each file asked about, as the library's own membership finds it.
-  contentIds?: (paths: string[]) => Promise<Record<string, string>>
 }
 
 const SEPARATOR: PlaylistTrackRef = { separator: true, paths: [] }
@@ -133,28 +129,6 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
       )
       const after = new Map(touched)
       return overlaidTree(base, edits, (id) => after.get(id) ?? [])
-    },
-    membership: async (paths: string[]) => {
-      const edits = queuedEdits(deps.ops())
-      const base = await read.membership(paths)
-      forgetLeft(edits)
-      if (edits.length === 0) return base
-      const lists = new Map(
-        await Promise.all(
-          playlistsWithNewTracks(edits).map(
-            async (id) => [id, await entriesOf(id, edits, libraryRows)] as const,
-          ),
-        ),
-      )
-      const deleted = edits.filter((op) => op.edit.kind === 'delete')
-      const tree = deleted.length > 0 ? await read.tree() : []
-      const gone = new Set(
-        deleted.flatMap((op) =>
-          'playlistId' in op.edit ? subtreeIds(tree, op.edit.playlistId) : [],
-        ),
-      )
-      const idOf = new Map(Object.entries((await deps.contentIds?.(paths)) ?? {}))
-      return overlaidMembership(base, paths, lists, gone, idOf)
     },
   }
 }

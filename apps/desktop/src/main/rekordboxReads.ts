@@ -4,7 +4,6 @@ import { collectionMemo, withCollection } from './rekordboxCollection'
 import {
   type AmbiguousMatch,
   type FindOptions,
-  isAmbiguous,
   type openRekordboxDb,
   type RekordboxTrack,
   rekordboxShareDir,
@@ -122,24 +121,6 @@ const READS = {
         })
       },
     ),
-  },
-  // The collection entry of each file, found as the membership read finds it (resolved
-  // symlinks, no guess between twins).
-  contentIds: {
-    empty: {} as Record<string, string>,
-    run: (path: string, key: string | undefined, paths: string[]): Record<string, string> => {
-      const snapshot = membership(path, key)
-      if (!snapshot) return {}
-      const out: Record<string, string> = {}
-      for (const file of paths) {
-        const match = snapshot.trackOf(file, {
-          realPath: (p: string) => realpathSync(p),
-          quiet: true,
-        })
-        if (match !== null && !isAmbiguous(match)) out[file] = match.id
-      }
-      return out
-    },
   },
   membership: {
     empty: {},
