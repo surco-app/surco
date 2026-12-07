@@ -301,6 +301,11 @@ const FRESH_PAIR: PairSettings = {
 // Tempos further apart than this are a half or double of each other, not the same beat.
 const HALF_OR_DOUBLE = 1.4
 
+// How long «Probar la mezcla» waits for a grid Surco is measuring before it starts the pair
+// without it: measuring on a NAS can be slow, or never answer, and a DJ who pressed it must hear
+// the pair.
+const TRY_WAIT_MS = 10_000
+
 // A deck this near its landing is already aligned: seeking it would only be heard as a stutter.
 const ALIGNED_MS = 10
 
@@ -413,6 +418,9 @@ export function useMixDecks(
   onStartRef.current = onStart
   const onMissingRef = useRef(onMissing)
   onMissingRef.current = onMissing
+  // Counts the tries and the DJ's moves on either deck's transport: a try still waiting for a
+  // grid that finds it moved is no longer what the DJ wants, and is dropped.
+  const trial = useRef(0)
   // Where each deck stood when the DJ last placed one against the other (or a loop or a nudge
   // did): sync corrects drift from this offset, never the offset. In beats of each grid, so the
   // decks stay together where a tempo wanders (a vinyl rip's grid is no straight line), or in
@@ -805,10 +813,7 @@ export function useMixDecks(
           if (!live(deck)) return
           const grid = read?.grid ?? []
           const cues = read?.cues ?? []
-          const measuring =
-            !!read &&
-            (!read.analysed || grid.length === 0) &&
-            cueProgramOf(track.contentId).surcoGrid
+          const measuring = !!read && !read.analysed && cueProgramOf(track.contentId).surcoGrid
           const deckInfo: DeckInfo = {
             track,
             cues,
@@ -852,27 +857,34 @@ export function useMixDecks(
             .catch(() => null)
             .then((surco) => {
               if (!live(deck)) return
-              const measured: DeckInfo =
-                surco && surco.grid.length > 0
-                  ? {
-                      ...deckInfo,
-                      grid: withBars(surco.grid, surco.words),
-                      bpm: surco.bpm,
-                      provisional: true,
-                      measuring: false,
-                    }
-                  : { ...deckInfo, measuring: false }
-              deck.info = measured
-              setInfo((i) => ({ ...i, [which]: measured }))
-              if (measured.provisional) {
+              try {
+                if (!surco?.grid.length) return
+                const measured: DeckInfo = {
+                  ...deckInfo,
+                  grid: withBars(surco.grid, surco.words),
+                  bpm: surco.bpm,
+                  provisional: true,
+                  measuring: false,
+                }
+                deck.info = measured
+                setInfo((i) => ({ ...i, [which]: measured }))
                 // A new tempo for the rates, and sync's offset taken in beats from where the decks
                 // are: nothing moves, a sync already on holds the deck from here.
                 applyRates()
                 setAnchor()
                 kick()
+              } finally {
+                const settled = deck.info
+                if (settled?.measuring) {
+                  const cleared = { ...settled, measuring: false }
+                  deck.info = cleared
+                  setInfo((i) => ({ ...i, [which]: cleared }))
+                }
+                for (const run of deck.measured.splice(0)) run()
               }
-              for (const run of deck.measured.splice(0)) run()
             })
+            // An answer that cannot be read is no grid: the deck plays on without one.
+            .catch(() => {})
         })
         .catch(() => {
           // The deck kept the old track on show while these reads ran: never beside the new one.
@@ -1027,6 +1039,7 @@ export function useMixDecks(
   // snapping it to the grid left the playhead up to half a beat off the mark it jumped to.
   const seek = useCallback(
     (which: Which, ms: number, exact = false) => {
+      trial.current++
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
@@ -1039,6 +1052,7 @@ export function useMixDecks(
 
   const play = useCallback(
     (which: Which) => {
+      trial.current++
       const deck = deckOf(which)
       if (deck) start(deck, true)
     },
@@ -1047,6 +1061,7 @@ export function useMixDecks(
 
   const pause = useCallback(
     (which: Which) => {
+      trial.current++
       const deck = decks.current[which]
       if (deck) stop(deck)
     },
@@ -1055,6 +1070,7 @@ export function useMixDecks(
 
   const toggle = useCallback(
     (which: Which) => {
+      trial.current++
       const deck = decks.current[which]
       // PLAY pressed under a held CUE keeps the deck going once CUE is let go, as on a CDJ.
       if (deck?.previewing) deck.previewing = false
@@ -1068,6 +1084,7 @@ export function useMixDecks(
   // point moves here (on the beat with Quantize); stopped on it, it plays while held.
   const cue = useCallback(
     (which: Which) => {
+      trial.current++
       const deck = decks.current[which]
       if (!deck) return
       deck.cueHeld = true
@@ -1106,6 +1123,7 @@ export function useMixDecks(
 
   const jumpCall = useCallback(
     (which: Which, step: 1 | -1) => {
+      trial.current++
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
@@ -1125,6 +1143,7 @@ export function useMixDecks(
 
   const jumpHot = useCallback(
     (which: Which, letter: number) => {
+      trial.current++
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
@@ -1140,6 +1159,7 @@ export function useMixDecks(
 
   const jump = useCallback(
     (which: Which, beats: number) => {
+      trial.current++
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
@@ -1242,6 +1262,7 @@ export function useMixDecks(
 
   const tryMix = useCallback(
     (seed: DeckTrack, partner: DeckTrack) => {
+      const mine = ++trial.current
       const a = put('a', seed)
       const aRolling = !!a && a.loaded && rolling(a)
       // After a hand-over B is the master: a new candidate there would drag the seed the room
@@ -1262,43 +1283,48 @@ export function useMixDecks(
         return
       }
       // The pair is lined up at the tempos the grids give, so it waits for a grid Surco is
-      // still measuring.
+      // still measuring, for a while.
       whenReady(a, () =>
-        whenReady(b, () =>
-          whenMeasured(a, () =>
-            whenMeasured(b, () => {
-              if (!a.info || !b.info || !a.el || !b.el) return
-              if (a.info.drops.length === 0 || b.info.drops.length === 0) {
-                halt(a)
-                place(b, 0)
-                start(b)
-                return
-              }
-              // A keeps playing under a candidate swapped in mid-run: B comes in where it would
-              // be had it started with A, against the drop A is heading to.
-              if (aRolling && !a.el.paused) {
-                const at = positionOf(a)
-                const ahead = a.info.drops.findIndex((d) => d >= at)
-                const indexA = ahead >= 0 ? ahead : a.info.drops.length - 1
-                const plan = mixPlan(
-                  { dropMs: a.info.drops[indexA], bpm: a.info.bpm, leadMs: a.leadMs },
-                  {
-                    dropMs: b.info.drops[0],
-                    bpm: a.info.bpm && a.info.bpm / ratioBA(),
-                    leadMs: b.leadMs,
-                  },
-                  0,
-                )
-                const landing = candidateAt(plan, a.el.currentTime)
-                leaveLoop(b, landing * 1000 + b.leadMs)
-                b.el.currentTime = landing
-                start(b)
-                return
-              }
-              lineUp(a, b)
-            }),
-          ),
-        ),
+        whenReady(b, () => {
+          let done = false
+          const go = (): void => {
+            if (done) return
+            done = true
+            clearTimeout(timer)
+            if (trial.current !== mine || decks.current.a !== a || decks.current.b !== b) return
+            if (!a.info || !b.info || !a.el || !b.el) return
+            if (a.info.drops.length === 0 || b.info.drops.length === 0) {
+              halt(a)
+              place(b, 0)
+              start(b)
+              return
+            }
+            // A keeps playing under a candidate swapped in mid-run: B comes in where it would
+            // be had it started with A, against the drop A is heading to.
+            if (aRolling && !a.el.paused) {
+              const at = positionOf(a)
+              const ahead = a.info.drops.findIndex((d) => d >= at)
+              const indexA = ahead >= 0 ? ahead : a.info.drops.length - 1
+              const plan = mixPlan(
+                { dropMs: a.info.drops[indexA], bpm: a.info.bpm, leadMs: a.leadMs },
+                {
+                  dropMs: b.info.drops[0],
+                  bpm: a.info.bpm && a.info.bpm / ratioBA(),
+                  leadMs: b.leadMs,
+                },
+                0,
+              )
+              const landing = candidateAt(plan, a.el.currentTime)
+              leaveLoop(b, landing * 1000 + b.leadMs)
+              b.el.currentTime = landing
+              start(b)
+              return
+            }
+            lineUp(a, b)
+          }
+          const timer = setTimeout(go, TRY_WAIT_MS)
+          whenMeasured(a, () => whenMeasured(b, go))
+        }),
       )
     },
     [put, whenReady, whenMeasured, halt, place, start, lineUp, ratioBA, leaveLoop],
