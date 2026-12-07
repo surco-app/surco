@@ -176,6 +176,12 @@ const READS: Record<string, Read> = {
   },
   gb: { cues: [cue(20_000, 0)], grid: beats(400, 150), durationMs: 300_000 },
   gh: { cues: [cue(20_000, 0)], grid: beats(800, 75), durationMs: 300_000 },
+  // A track that drifts, as a vinyl rip does: 150 BPM for its first 50 beats, then slower.
+  gv: {
+    cues: [cue(20_000, 0)],
+    grid: beats(400, 150).map((b, i) => (i > 50 ? { ...b, ms: 20_000 + (i - 50) * 410 } : b)),
+    durationMs: 300_000,
+  },
   go: {
     cues: [cue(30_130, 0), cue(60_270, 0), cue(45_190, 1)],
     grid: beats(500, 120).slice(0, 601),
@@ -220,6 +226,7 @@ const cand = track('cand', 137)
 const ga = track('ga', 120)
 const gb = track('gb', 150)
 const gh = track('gh', 75)
+const gv = track('gv', 150)
 const go = track('go', 120)
 
 const audioOf = (id: string) =>
@@ -695,6 +702,28 @@ describe('useMixDecks: two decks', () => {
     expect(b.currentTime).toBeCloseTo(startB + 8.01, 6)
   })
 
+  // A track whose tempo wanders (a vinyl rip, a live drummer) has a grid that is not a straight
+  // line. Sync holds the beats together, so it follows the grid: held to a straight line from
+  // where the decks started, the kicks came apart a little more with every bar.
+  it('keeps B on the beat of its own grid where its tempo wanders', async () => {
+    const hook = await loaded(ga, gv)
+    const [a, b] = [audioOf('ga'), audioOf('gv')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.seek(5000))
+    // Quantize lands B on its beat 13.
+    expect(b.currentTime).toBeCloseTo(5.2, 6)
+    // 40 beats on: B's beat 53 is at 21 230 ms on its grid, 30 ms past the straight line.
+    a.currentTime = 30
+    b.currentTime = 21.2
+    frame()
+    expect(b.playbackRate).toBeGreaterThan(0.8)
+    b.currentTime = 21.23
+    frame()
+    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+  })
+
   // A seek stalls a media element's clock for longer than the slip it fixes (about 25 ms in
   // Chromium), so seeking B for every small slip put it behind again and re-seeked it 23 times
   // a second: B came out chopped, heard as distortion. A DJ walks a small slip back with the
@@ -743,6 +772,18 @@ describe('useMixDecks: two decks', () => {
       a.currentTime = 11
       return { hook, a, b, at: (ms: number) => onBeat + 0.8 + ms / 1000 }
     }
+
+    // Vicent, 07/12: «hay momentitos que parece que ambas pistas se descuadran y tengo que
+    // volver a pulsar SYNC». Each move of the master's tempo took the decks' places afresh as
+    // the offset to hold, slip included, so a slip being walked back was kept for good.
+    it('keeps walking a slip back when the master tempo moves', async () => {
+      const { hook, b, at } = await synced()
+      b.currentTime = at(-30)
+      frame()
+      act(() => hook.result.current.a.setTempo(1))
+      frame()
+      expect(b.playbackRate).toBeGreaterThan((120 * 1.01) / 150)
+    })
 
     it('walks a heard slip back at the jog bend and a near miss at 1 %', async () => {
       const { b, at } = await synced()

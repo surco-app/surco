@@ -298,6 +298,19 @@ const positionOf = (deck: Deck): number =>
 
 const live = (deck: Deck): boolean => !deck.closed
 
+// The grid's beats in ms, kept per grid: sync reads them every frame.
+const gridBeats = new WeakMap<object, readonly number[]>()
+const beatsOf = (deck: Deck | null): readonly number[] => {
+  const grid = deck?.info?.grid
+  if (!grid) return []
+  let beats = gridBeats.get(grid)
+  if (!beats) {
+    beats = grid.map((b) => b.ms)
+    gridBeats.set(grid, beats)
+  }
+  return beats
+}
+
 const rolling = (deck: Deck | null): boolean => !!deck?.el && !deck.el.paused
 
 const heard = (deck: Deck | null): boolean => !!deck?.starting || rolling(deck)
@@ -383,7 +396,10 @@ export function useMixDecks(
   onMissingRef.current = onMissing
   // A's and B's element times when the DJ last placed one against the other (or a loop, a
   // tempo change or a nudge did): sync corrects drift from this offset, never the offset.
-  const anchor = useRef<{ a: number; b: number } | null>(null)
+  // Where each deck stood when sync last took the offset to hold: in beats of its own grid, so
+  // the decks stay together where a tempo wanders (a vinyl rip's grid is no straight line), or
+  // in the element's seconds where a deck has no grid.
+  const anchor = useRef<{ a: number; b: number; beats: boolean } | null>(null)
   const frame = useRef<number | null>(null)
   // How far off its tempo the follower runs while sync walks a slip back, put right once sync
   // lets go.
@@ -540,7 +556,15 @@ export function useMixDecks(
 
   const setAnchor = useCallback(() => {
     const { a, b } = decks.current
-    anchor.current = a?.el && b?.el ? { a: a.el.currentTime, b: b.el.currentTime } : null
+    if (!a?.el || !b?.el) {
+      anchor.current = null
+      return
+    }
+    const [beatsA, beatsB] = [beatsOf(a), beatsOf(b)]
+    anchor.current =
+      beatsA.length >= 2 && beatsB.length >= 2
+        ? { a: beatAt(beatsA, positionOf(a)), b: beatAt(beatsB, positionOf(b)), beats: true }
+        : { a: a.el.currentTime, b: b.el.currentTime, beats: false }
   }, [])
 
   // A loop goes round on this clock rather than the element's timeupdate, which fires only
@@ -581,8 +605,13 @@ export function useMixDecks(
       // wrap would add one.
       for (const deck of [decks.current.a, decks.current.b]) {
         if (!deck || !looping(deck)) continue
+        const from = positionOf(deck)
         const moved = goRound(deck)
-        if (moved && anchor.current) anchor.current[deck.which] += moved
+        if (!moved || !anchor.current) continue
+        const beats = beatsOf(deck)
+        anchor.current[deck.which] += anchor.current.beats
+          ? beatAt(beats, positionOf(deck)) - beatAt(beats, from)
+          : moved
       }
       const { pair } = settings.current
       const follower = followerOf(pair)
@@ -596,15 +625,22 @@ export function useMixDecks(
         pinning(decks.current, pair, nudging.current)
       ) {
         // The follower's element runs bent, so the tempos it should keep come from the decks.
-        const base = rateOf(follower, pair, bpms())
-        const expected = candidateAt(
-          {
-            startA: anchor.current[otherOf(follower)],
-            startB: anchor.current[follower],
-            rate: base / rateOf(otherOf(follower), pair, bpms()),
-          },
-          m.el.currentTime,
-        )
+        const bpm = bpms()
+        const base = rateOf(follower, pair, bpm)
+        const ratio = base / rateOf(otherOf(follower), pair, bpm)
+        const from = { startA: anchor.current[otherOf(follower)], startB: anchor.current[follower] }
+        // Beats of the follower per beat of the master: 1 matched, a half or a double otherwise.
+        const perBeat = (ratio * (bpm[follower] ?? 1)) / (bpm[otherOf(follower)] ?? 1)
+        const expected = anchor.current.beats
+          ? Math.max(
+              0,
+              msAtBeat(
+                beatsOf(f),
+                // A beat before the grid's first is a negative count, and still a place.
+                from.startB + (beatAt(beatsOf(m), positionOf(m)) - from.startA) * perBeat,
+              ) - f.leadMs,
+            ) / 1000
+          : candidateAt({ ...from, rate: ratio }, m.el.currentTime)
         const drift = f.el.currentTime - expected
         const late = drift < 0 ? 1 : -1
         if (Math.abs(drift) > SEEK_DRIFT_SEC) {
@@ -1219,15 +1255,21 @@ export function useMixDecks(
     setQuantizeState(on)
   }, [])
 
-  // A new tempo changes how far each element runs per frame: sync measures from here.
-  // The anchor is taken afresh, so the slip a bend was walking back is gone with it.
-  const retune = useCallback(() => {
-    bend.current = 0
-    applyRates()
-    setAnchor()
-    kick()
-    publish()
-  }, [applyRates, setAnchor, kick, publish])
+  // A new tempo changes how far each element runs per frame. An offset held in beats does not
+  // depend on the tempo, so the master's slider leaves it alone (`keep`): taken afresh on every
+  // move of the slider, it took in the slip of the moment each time and the decks came apart
+  // until SYNC was pressed again. Held in seconds, or after a change of who follows whom, sync
+  // measures from here.
+  const retune = useCallback(
+    (keep = false) => {
+      bend.current = 0
+      applyRates()
+      if (!keep || !anchor.current?.beats) setAnchor()
+      kick()
+      publish()
+    },
+    [applyRates, setAnchor, kick, publish],
+  )
 
   // A deck leaving sync, or becoming master, keeps the tempo it was synced to, as rekordbox
   // does, so nothing jumps under the DJ's ears. The range widens to the smallest that holds
@@ -1255,7 +1297,7 @@ export function useMixDecks(
         own.sync = false
       }
       own.tempo = clampTo(pct, own.range)
-      retune()
+      retune(true)
     },
     [settle, retune],
   )
