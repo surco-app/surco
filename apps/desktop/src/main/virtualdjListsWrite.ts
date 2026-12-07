@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import log from 'electron-log/main'
+import { settleSeparators } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
   PlaylistTrackRef,
@@ -69,6 +70,8 @@ interface ListsDraft {
   disk: Snapshot
   files: Map<string, Buffer>
   dirs: Set<string>
+  // Logged only once this draft is written: a write that finds the lists changed starts over.
+  warnings: string[]
 }
 
 function snapshotOf(root: string): Snapshot {
@@ -97,7 +100,7 @@ function snapshotOf(root: string): Snapshot {
 
 function createListsDraft(root: string): ListsDraft {
   const disk = snapshotOf(root)
-  return { root, disk, files: new Map(disk.files), dirs: new Set(disk.dirs) }
+  return { root, disk, files: new Map(disk.files), dirs: new Set(disk.dirs), warnings: [] }
 }
 
 const textOf = (d: ListsDraft, file: string): string | null =>
@@ -333,10 +336,13 @@ function sizeOf(file: string): number | null {
   }
 }
 
+// A separator ref is never a track: it becomes a row for Surco's separator file, as often as
+// it comes (a list may hold a file twice), or nothing without one, and it never counts.
 function addTracks(
   d: ListsDraft,
   playlistId: string,
   tracks: PlaylistTrackRef[],
+  separator: string | null = null,
 ): { report: PlaylistAddReport } | Refused {
   const node = nodeOf(d, playlistId)
   const xml = node && !d.dirs.has(node.sub) ? textOf(d, node.file) : null
@@ -344,19 +350,32 @@ function addTracks(
   const spans = lineSpans(xml)
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const there = new Set(spans.map((s) => virtualdjPathKey(s.path)))
-  const rows: Row[] = [...spans]
+  const placed: (Row | null)[] = []
   for (const track of tracks) {
+    if (track.separator) {
+      placed.push(null)
+      continue
+    }
     const file = track.paths[track.paths.length - 1] ?? ''
     const size = sizeOf(file)
     if (there.has(virtualdjPathKey(file))) report.already++
     else if (size === null) report.notInCollection++
     else {
       there.add(virtualdjPathKey(file))
-      rows.push({ path: virtualdjSpelling(file, xml), size })
+      placed.push({ path: virtualdjSpelling(file, xml), size })
       report.added++
     }
   }
   if (report.added === 0) return { refused: 'nothing-to-add', report }
+  const settled = settleSeparators(placed, (row) => row === null)
+  const size = separator === null ? null : sizeOf(separator)
+  const blank =
+    separator !== null && size !== null ? { path: virtualdjSpelling(separator, xml), size } : null
+  if (separator !== null && blank === null && settled.includes(null))
+    d.warnings.push(
+      "VirtualDJ: new list created without separators: Surco's separator file is gone",
+    )
+  const rows: Row[] = [...spans, ...settled.flatMap((row) => row ?? blank ?? [])]
   const next = rewrittenList(xml, rows)
   if (next === null) return { refused: 'unreadable' }
   put(d, node.file, next)
@@ -500,7 +519,7 @@ function applyListEdit(d: ListsDraft, op: EditOp): OpOutcome {
   const tree = applyTreeEdit(d, edit)
   if (typeof tree === 'string') return refused(tree)
   if (edit.kind !== 'create' || !edit.tracks || !tree.createdId) return done(tree)
-  const filled = addTracks(d, tree.createdId, edit.tracks)
+  const filled = addTracks(d, tree.createdId, edit.tracks, op.separator?.path ?? null)
   if ('refused' in filled && filled.refused !== 'nothing-to-add') return refused(filled.refused)
   return done({ ...tree, ...(filled.report && { report: filled.report }) })
 }
@@ -790,6 +809,7 @@ export async function applyVirtualdjListOps(
     const written = await commitLists(d, deps)
     if (written === 'changed') continue
     if (written !== 'written' && written !== 'nothing') return { ok: false, reason: written }
+    for (const warning of d.warnings) log.warn(warning)
     return { ok: true, wrote: written === 'written', outcomes }
   }
   log.info('VirtualDJ lists kept changing while Surco wrote, nothing written')

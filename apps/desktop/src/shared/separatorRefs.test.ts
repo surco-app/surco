@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { blockRefs, settleSeparators } from './separatorRefs'
+import type { PlaylistTrackRef } from './types'
+
+const ref = (p: string): PlaylistTrackRef => ({ paths: [p] })
+const SEP: PlaylistTrackRef = { separator: true, paths: [] }
+
+describe('blockRefs', () => {
+  it('puts one separator between non-empty blocks and skips empty ones', () => {
+    const [a, b, c] = [ref('a'), ref('b'), ref('c')]
+    expect(blockRefs([[a, b], [], [c]])).toEqual([a, b, SEP, c])
+  })
+
+  it('adds no separator before the first or after the last block', () => {
+    expect(blockRefs([[], [ref('a')], []])).toEqual([ref('a')])
+  })
+})
+
+describe('settleSeparators', () => {
+  const isSep = (s: string) => s === 'S'
+
+  it('drops edge separators and collapses runs, so no program shows a dangling gap', () => {
+    expect(settleSeparators(['S', 'a', 'S', 'S', 'b', 'S'], isSep)).toEqual(['a', 'S', 'b'])
+  })
+
+  it('leaves only-separator lists empty', () => {
+    expect(settleSeparators(['S', 'S'], isSep)).toEqual([])
+  })
+})

@@ -183,6 +183,23 @@ vi.mock('./components/MixDecks', async (importOriginal) => {
   })
   return { ...real, PlayerDecks: CountingPlayerDecks }
 })
+// Pass-through SourceTree that can withhold the hook a playlist is named through, for the
+// Matching fallback when no tree is there to take the name.
+const { treeNaming } = vi.hoisted(() => ({ treeNaming: { withheld: false } }))
+vi.mock('./components/SourceTree', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./components/SourceTree')>()
+  function NamingSourceTree(
+    props: React.ComponentProps<typeof real.SourceTree>,
+  ): React.JSX.Element {
+    return (
+      <real.SourceTree
+        {...props}
+        newPlaylistRef={treeNaming.withheld ? undefined : props.newPlaylistRef}
+      />
+    )
+  }
+  return { ...real, SourceTree: NamingSourceTree }
+})
 vi.mock('./lib/triage', async (importOriginal) => {
   const real = await importOriginal<typeof import('./lib/triage')>()
   const sortTracks: typeof real.sortTracks = (tracks, sortBy, dir, ...against) => {
@@ -1484,6 +1501,22 @@ describe('App Traktor cues', () => {
       fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
       expect(screen.getByTestId('matching-create-playlist')).toBeEnabled()
+    })
+
+    // The name is typed in the tree's field, which only an editable tree has: without it the
+    // button would look active and do nothing.
+    it('offers no playlist from Matching in Traktor without a confirmed collection', async () => {
+      openTraktor({
+        matchingPairs: paired(),
+        traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(false),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.queryByTestId('matching-create-playlist')).not.toBeInTheDocument()
     })
 
     it('pairs the chosen track with one found among the Traktor tracks', async () => {
@@ -8243,6 +8276,37 @@ describe('App source playlists', () => {
     )
   })
 
+  // The same edit as the menu, from the gap the DJ can see: the link named is the lower row's.
+  it('inserts a separator from the gap above a row', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    const wrapper = screen
+      .getAllByTestId('track-row')[2]
+      .closest('[data-reorder-key]') as HTMLElement
+    const gap = await waitFor(() => {
+      const el = wrapper.querySelector<HTMLElement>('[data-testid^="separator-insert-"]')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    fireEvent.click(gap)
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'insertSeparator', playlistId: 'f', beforeLinkId: 'l3' },
+        'Factory',
+      ),
+    )
+  })
+
+  it('offers no gap where the collection has no separator to insert', async () => {
+    await openFactory({
+      dj: djReads({
+        rekordbox: { hasSeparator: vi.fn<ProgramReads['hasSeparator']>().mockResolvedValue(false) },
+      }),
+    })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(document.querySelector('[data-testid^="separator-insert-"]')).toBeNull()
+  })
+
   describe('Recently added', () => {
     const fresh = (path: string, id: string) => ({
       path,
@@ -9124,7 +9188,7 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('track-menu-insert-separator')).not.toBeInTheDocument()
     })
 
-    it('creates a rekordbox playlist with the paired tracks in the order Matching lists them', async () => {
+    it('creates a rekordbox playlist with the paired tracks in the order Matching lists them, under the name the DJ types', async () => {
       const editPlaylist = vi
         .fn<ProgramReads['editPlaylist']>()
         .mockResolvedValue({ applied: true, createdId: 'new' })
@@ -9144,7 +9208,72 @@ describe('App source playlists', () => {
       fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
       await waitFor(() => expect(titles()).toHaveLength(2))
       fireEvent.click(screen.getByTestId('matching-create-playlist'))
+      const field = await screen.findByTestId('source-tree-name')
+      expect(field).toHaveValue('Matching')
+      expect(editPlaylist).not.toHaveBeenCalled()
+      fireEvent.change(field, { target: { value: 'Bolo sábado' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
       await waitFor(() => expect(editPlaylist).toHaveBeenCalled())
+      expect(editPlaylist.mock.calls[0][0]).toMatchObject({
+        kind: 'create',
+        parentId: 'root',
+        name: 'Bolo sábado',
+        folder: false,
+        tracks: [{ contentId: 'r3' }, { contentId: 'r1' }],
+      })
+    })
+
+    it('opens the hidden sidebar over the list to name the playlist, since the field lives in its tree', async () => {
+      await openFactory({
+        getSettings: vi.fn().mockResolvedValue(settings({ showSidebar: false })),
+        dj: djReads({
+          rekordbox: {
+            matching: vi.fn<ProgramReads['matching']>().mockResolvedValue([['r3', 'r1']]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === MATCHING_ID ? ALL_ENTRIES : FACTORY_ENTRIES,
+              ),
+          },
+        }),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      expect(screen.getByTestId('sidebar-peek')).not.toHaveAttribute('data-open')
+      fireEvent.click(screen.getByTestId('matching-create-playlist'))
+      expect(await screen.findByTestId('source-tree-name')).toHaveFocus()
+      expect(screen.getByTestId('sidebar-peek')).toHaveAttribute('data-open')
+    })
+
+    // A click on Create playlist that did nothing would read as a broken button, so with no
+    // tree to name the playlist in it is made under its default name.
+    it('creates the playlist as Matching when no tree is there to name it in', async () => {
+      const editPlaylist = vi
+        .fn<ProgramReads['editPlaylist']>()
+        .mockResolvedValue({ applied: true, createdId: 'new' })
+      treeNaming.withheld = true
+      try {
+        await openFactory({
+          dj: djReads({
+            rekordbox: {
+              matching: vi.fn<ProgramReads['matching']>().mockResolvedValue([['r3', 'r1']]),
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockImplementation(async (id) =>
+                  id === MATCHING_ID ? ALL_ENTRIES : FACTORY_ENTRIES,
+                ),
+              editPlaylist,
+            },
+          }),
+        })
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        await waitFor(() => expect(titles()).toHaveLength(2))
+        fireEvent.click(screen.getByTestId('matching-create-playlist'))
+        await waitFor(() => expect(editPlaylist).toHaveBeenCalled())
+      } finally {
+        treeNaming.withheld = false
+      }
+      expect(screen.queryByTestId('source-tree-name')).not.toBeInTheDocument()
       expect(editPlaylist.mock.calls[0][0]).toMatchObject({
         kind: 'create',
         parentId: 'root',
@@ -9205,6 +9334,7 @@ describe('App source playlists', () => {
             .find((r) => r.textContent?.includes(pick)) as HTMLElement,
         )
         fireEvent.click(screen.getByTestId('matching-create-playlist'))
+        fireEvent.keyDown(await screen.findByTestId('source-tree-name'), { key: 'Enter' })
         await waitFor(() => expect(editPlaylist).toHaveBeenCalled())
         return editPlaylist.mock.calls[0][0]
       }
@@ -9214,6 +9344,12 @@ describe('App source playlists', () => {
           kind: 'create',
           tracks: [{ contentId: 'r2' }],
         })
+      })
+
+      it('puts no separator in the playlist when the chosen track sits in a single block', async () => {
+        const created = await createFromSelection('Bravo')
+        expect(created).toMatchObject({ kind: 'create', tracks: [{ contentId: 'r2' }] })
+        expect(JSON.stringify(created)).not.toContain('separator')
       })
 
       it('takes the whole block even when the chosen track is only one of its pairs', async () => {
@@ -9297,12 +9433,14 @@ describe('App source playlists', () => {
           .mockResolvedValue({ applied: true, createdId: 'new' })
         await openTwoBlocks(editPlaylist)
         fireEvent.click(screen.getByTestId('matching-create-playlist'))
+        fireEvent.keyDown(await screen.findByTestId('source-tree-name'), { key: 'Enter' })
         await waitFor(() => expect(editPlaylist).toHaveBeenCalled())
         expect(editPlaylist.mock.calls[0][0]).toMatchObject({
           tracks: [
             { contentId: 'r1' },
             { contentId: 'r2' },
             { contentId: 'r3' },
+            { separator: true },
             { contentId: 'r4' },
           ],
         })

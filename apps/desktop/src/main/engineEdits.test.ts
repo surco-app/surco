@@ -3,6 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
+import log from 'electron-log/main'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RekordboxPlaylistEdit, SourceNode } from '../shared/types'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
@@ -290,6 +291,118 @@ describe('Engine DJ playlist edits', () => {
       ],
     })
     expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+  })
+
+  const BREAK = { separator: true as const, paths: [] }
+  const LEFT_OUT =
+    "Engine DJ: playlist written without separators: a playlist can't hold the same track twice, so the breaks between blocks were left out"
+
+  it('creates a Matching playlist with its blocks back to back, since a break would be one track repeated, which Engine refuses', async () => {
+    const dir = await library(true)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await applyEngineCuesBatch(
+        dir,
+        [
+          op({
+            kind: 'create',
+            parentId: 'root',
+            name: 'Matching',
+            folder: false,
+            tracks: [
+              { paths: [at(dir, 'c.mp3')] },
+              BREAK,
+              { paths: [at(dir, 'a.mp3')] },
+              { paths: [at(dir, 'b.mp3')] },
+              BREAK,
+              { paths: [at(dir, 'c.mp3')] },
+            ],
+          }),
+        ],
+        deps(),
+      )
+      expect(result).toMatchObject({
+        outcomes: [
+          {
+            applied: true,
+            createdId: '7',
+            report: { added: 3, already: 0, notInCollection: 0, ambiguous: 0 },
+          },
+        ],
+      })
+      expect(titles(dir, '7')).toEqual(['c', 'a', 'b'])
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(LEFT_OUT)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('says nothing about breaks when a single block, or a break that would only have stood at an edge, comes in', async () => {
+    const dir = await library(true)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await applyEngineCuesBatch(
+        dir,
+        [
+          op(
+            {
+              kind: 'create',
+              parentId: 'root',
+              name: 'One block',
+              folder: false,
+              tracks: [{ paths: [at(dir, 'a.mp3')] }, { paths: [at(dir, 'b.mp3')] }],
+            },
+            'e1',
+          ),
+          op(
+            {
+              kind: 'create',
+              parentId: 'root',
+              name: 'Gone block',
+              folder: false,
+              tracks: [{ paths: [at(dir, 'a.mp3')] }, BREAK, { paths: [at(dir, 'missing.mp3')] }],
+            },
+            'e2',
+          ),
+        ],
+        deps(),
+      )
+      expect(result).toMatchObject({
+        outcomes: [{ applied: true }, { applied: true, report: { added: 1, notInCollection: 1 } }],
+      })
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('adds a Matching selection to a playlist without counting its breaks as missing tracks', async () => {
+    const dir = await library(true)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await applyEngineCuesBatch(
+        dir,
+        [
+          op({
+            kind: 'add',
+            playlistId: '6',
+            tracks: [{ paths: [at(dir, 'a.mp3')] }, BREAK, { paths: [at(dir, 'c.mp3')] }],
+          }),
+        ],
+        deps(),
+      )
+      expect(result).toMatchObject({
+        outcomes: [
+          { applied: true, report: { added: 2, already: 0, notInCollection: 0, ambiguous: 0 } },
+        ],
+      })
+      expect(titles(dir, '6')).toEqual(['a', 'c'])
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(LEFT_OUT)
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it.each<[string, RekordboxPlaylistEdit, string]>([

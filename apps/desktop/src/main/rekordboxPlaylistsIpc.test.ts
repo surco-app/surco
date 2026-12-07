@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { MY_FLOW } from '../shared/cueFlows'
+import { emptyMetadata } from '../shared/metadata'
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -31,6 +34,7 @@ import { queueWithApplyInFlight } from './editRaceFixture'
 import { rekordboxCueSource } from './rekordboxCueSource'
 import { openRekordboxDb, rekordboxRawKey } from './rekordboxDb'
 import { readMatchingPairs } from './rekordboxMatching'
+import { rekordboxMetaFrom } from './rekordboxMetadata'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 import {
   collectionAvailable,
@@ -590,6 +594,117 @@ describe('rekordboxEdit', () => {
       queue: queueFor(path),
     })
     expect(await section.hasSeparator?.()).toBe(true)
+  })
+
+  // Making Surco's separator runs ffmpeg once; a DJ with a separator of their own never
+  // needs it, so it is only asked for when the collection has none.
+  it("asks for Surco's separator only when a new playlist has breaks and the collection has no separator", async () => {
+    const own = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(own, ORGANISE_FIXTURE)
+    const none = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(none, {
+      ...ORGANISE_FIXTURE,
+      content: ORGANISE_FIXTURE.content.filter((c) => c.ID !== '109' && c.ID !== '110'),
+      links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+    })
+    const blocks = {
+      kind: 'create' as const,
+      parentId: 'root',
+      name: 'Bolo',
+      folder: false,
+      tracks: [
+        { contentId: '101', paths: [] },
+        { separator: true as const, paths: [] },
+      ],
+    }
+    const separator = vi.fn(async () => null)
+    register(() => own, { isRunning: async () => false, queue: queueFor(own), separator })
+    await save(blocks)
+    await save({ ...blocks, tracks: [{ contentId: '101', paths: [] }] })
+    expect(separator).not.toHaveBeenCalled()
+    register(() => none, { isRunning: async () => false, queue: queueFor(none), separator })
+    await save({ ...blocks, tracks: [{ contentId: '101', paths: [] }] })
+    expect(separator).not.toHaveBeenCalled()
+    await save(blocks)
+    expect(separator).toHaveBeenCalledOnce()
+  })
+
+  // Losing the breaks is better than losing the playlist, but never silently.
+  it("creates the playlist and says why when Surco's separator cannot be made", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      content: ORGANISE_FIXTURE.content.filter((c) => c.ID !== '109' && c.ID !== '110'),
+      links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+    })
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      register(() => path, {
+        isRunning: async () => false,
+        queue: queueFor(path),
+        separator: async () => {
+          throw new Error('ffmpeg is gone')
+        },
+      })
+      const result = await save({
+        kind: 'create',
+        parentId: 'root',
+        name: 'Bolo',
+        folder: false,
+        tracks: [
+          { contentId: '101', paths: [] },
+          { separator: true, paths: [] },
+          { contentId: '102', paths: [] },
+        ],
+      })
+      expect(result).toMatchObject({ applied: true, report: { added: 2 } })
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/ffmpeg is gone/))
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  // Making Surco's separator runs ffmpeg; a change the DJ makes to the playlist meanwhile must
+  // still refuse the insert, as it would before the wait, never be taken as what they saw.
+  it('refuses a separator insert when the playlist changed while Surco made its separator', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      content: ORGANISE_FIXTURE.content.filter((c) => c.ID !== '109' && c.ID !== '110'),
+      links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+      xml: true,
+    })
+    const xml = join(path, '..', 'masterPlaylists6.xml')
+    register(() => path, {
+      isRunning: async () => false,
+      queue: queueFor(path),
+      separator: async () => {
+        await writeFile(
+          xml,
+          readFileSync(xml, 'utf8').replace(
+            /(<NODE Id="7D0"[^>]*Timestamp=")\d+/,
+            (_m, head) => `${head}1767225700000`,
+          ),
+        )
+        return {
+          path: '/sep/Surco separator.mp3',
+          fileType: 1,
+          fileSize: 41_000,
+          inode: '1',
+          createdMs: 0,
+          durationSec: 1.04,
+          sampleRate: 44_100,
+          bitDepth: 16,
+          bitRateKbps: 320,
+          meta: rekordboxMetaFrom(emptyMetadata()),
+        }
+      },
+    })
+    const result = await save(
+      { kind: 'insertSeparator', playlistId: '2000', beforeLinkId: 'f6' },
+      'Factory',
+    )
+    expect(result).toMatchObject({ applied: false, reason: 'stale' })
   })
 
   it('counts the tracks added in the last 30 days, the number the tree shows beside Recently added', async () => {

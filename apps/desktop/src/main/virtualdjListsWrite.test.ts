@@ -11,13 +11,15 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
-import type { RekordboxPlaylistEdit } from '../shared/types'
+import type { PlaylistTrackRef, RekordboxPlaylistEdit } from '../shared/types'
+import type { ContentFacts } from './rekordboxContentAdd'
 import { createRekordboxQueue } from './rekordboxQueue'
 import type { EditOp } from './rekordboxQueueOps'
 import { applyVirtualdjBatch } from './virtualdjBatch'
 import { readVirtualdjLibrary, virtualdjPlaylist } from './virtualdjLibrary'
-import { readVirtualdjLists } from './virtualdjLists'
+import { readVirtualdjLists, virtualdjListRows } from './virtualdjLists'
 import {
   applyVirtualdjListOps,
   dropVirtualdjListRows,
@@ -633,5 +635,148 @@ describe('dropVirtualdjListRows', () => {
     lib.setOpen(true)
     expect(await dropVirtualdjListRows([WAV], lib.deps)).toBe('cancelled')
     expect(lib.bytes('Surco prueba.vdjfolder')).toEqual(original('Surco prueba.vdjfolder'))
+  })
+})
+
+describe('Matching blocks in a new VirtualDJ list', () => {
+  const BREAK = { separator: true as const, paths: [] }
+  const matching = (tracks: PlaylistTrackRef[]): RekordboxPlaylistEdit => ({
+    kind: 'create',
+    parentId: 'root',
+    name: 'Matching',
+    folder: false,
+    tracks,
+  })
+  const withSeparator = (
+    lib: ReturnType<typeof library>,
+    edit: RekordboxPlaylistEdit,
+    path: string,
+  ) => applyVirtualdjListOps([{ ...lib.op(edit), separator: { path } as ContentFacts }], lib.deps)
+  const rows = (lib: ReturnType<typeof library>) =>
+    virtualdjListRows(lib.text('Matching.vdjfolder')).map((r) => r.path)
+
+  // A VirtualDJ list may hold a file twice (noDuplicates="no"), so one blank file serves
+  // every break, while a real track still goes in once.
+  it("puts Surco's separator at every break and counts only the real tracks", async () => {
+    const lib = library()
+    const a = lib.track('a.mp3')
+    const b = lib.track('b.mp3')
+    const c = lib.track('c.mp3')
+    const separator = lib.track('Surco separator.mp3', 'blank')
+    const result = await withSeparator(
+      lib,
+      matching([
+        BREAK,
+        { paths: [a] },
+        BREAK,
+        { paths: [b] },
+        BREAK,
+        { paths: [a] },
+        BREAK,
+        { paths: [join(lib.dir, 'gone.mp3')] },
+        BREAK,
+        { paths: [c] },
+        BREAK,
+      ]),
+      separator,
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [
+        { applied: true, report: { added: 3, already: 1, notInCollection: 1, ambiguous: 0 } },
+      ],
+    })
+    expect(rows(lib)).toEqual([a, separator, b, separator, c])
+    expect(lib.text('Matching.vdjfolder')).toContain(
+      `<song path="${separator}" size="5" idx="1" />`,
+    )
+  })
+
+  it('leaves the breaks out, never counted as missing, when no separator came with the edit', async () => {
+    const lib = library()
+    const a = lib.track('a.mp3')
+    const b = lib.track('b.mp3')
+    const result = await lib.run(matching([{ paths: [a] }, BREAK, { paths: [b] }]))
+    expect(result).toMatchObject({
+      outcomes: [{ report: { added: 2, already: 0, notInCollection: 0, ambiguous: 0 } }],
+    })
+    expect(rows(lib)).toEqual([a, b])
+  })
+
+  it('adds a Matching selection to a list without counting its breaks as missing tracks', async () => {
+    const lib = library()
+    const a = lib.track('a.mp3')
+    const result = await lib.run({
+      kind: 'add',
+      playlistId: 'Surco escrita',
+      tracks: [BREAK, { paths: [a] }, BREAK],
+    })
+    expect(result).toMatchObject({
+      outcomes: [{ report: { added: 1, already: 0, notInCollection: 0, ambiguous: 0 } }],
+    })
+  })
+
+  // Losing the breaks is better than losing the list, but never silently, and said once: a
+  // write that finds VirtualDJ's lists changed works the batch out again.
+  it("creates the list without breaks and says why, once, when Surco's separator is gone by the time it is written", async () => {
+    const lib = library()
+    const a = lib.track('a.mp3')
+    const b = lib.track('b.mp3')
+    let backups = 0
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await applyVirtualdjListOps(
+        [
+          {
+            ...lib.op(matching([{ paths: [a] }, BREAK, { paths: [b] }])),
+            separator: { path: join(lib.dir, 'nowhere', 'Surco separator.mp3') } as ContentFacts,
+          },
+        ],
+        {
+          ...lib.deps,
+          sessionBackup: async () => {
+            if (backups++ === 0) writeFileSync(lib.at('Carpeta.vdjfolder'), 'changed by VirtualDJ')
+          },
+        },
+      )
+      expect(backups).toBe(2)
+      expect(result).toMatchObject({ outcomes: [{ applied: true, report: { added: 2 } }] })
+      expect(rows(lib)).toEqual([a, b])
+      expect(warn.mock.calls.filter(([m]) => /without separators/.test(String(m)))).toEqual([
+        ["VirtualDJ: new list created without separators: Surco's separator file is gone"],
+      ])
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  // The list is only there if the write goes through; a warning for one that never happened
+  // would send the DJ looking for a list VirtualDJ does not have.
+  it('says nothing about breaks when the list is never written', async () => {
+    const lib = library()
+    const a = lib.track('a.mp3')
+    const b = lib.track('b.mp3')
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await applyVirtualdjListOps(
+        [
+          {
+            ...lib.op(matching([{ paths: [a] }, BREAK, { paths: [b] }])),
+            separator: { path: join(lib.dir, 'nowhere', 'Surco separator.mp3') } as ContentFacts,
+          },
+        ],
+        {
+          ...lib.deps,
+          sessionBackup: async () => {
+            throw new Error('disk full')
+          },
+        },
+      )
+      expect(result).toEqual({ ok: false, reason: 'backup-failed' })
+      expect(existsSync(lib.at('Matching.vdjfolder'))).toBe(false)
+      expect(warn.mock.calls.filter(([m]) => /without separators/.test(String(m)))).toEqual([])
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

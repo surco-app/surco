@@ -1,7 +1,7 @@
 [
   {
     "version": "1.48",
-    "date": "December 4, 2026",
+    "date": "December 5, 2026",
     "title": "Suonano simili",
     "items": [
       {
@@ -21,11 +21,23 @@
         "in": "1.48.0"
       },
       {
+        "text": "In «Suonano simili», un brano cantato ti porta prima strumentali, e uno strumentale ti porta brani cantati.",
+        "in": "1.48.0"
+      },
+      {
         "text": "Se il tuo programma DJ è aperto, Surco tiene le modifiche senza chiedere e le applica quando lo chiudi. L’avviso ha «Chiudi ora» se non vuoi aspettare.",
         "in": "1.48.0"
       },
       {
         "text": "Con «Segna i brani nuovi con il mio flusso», in Impostazioni, Cue, Surco mette il tuo flusso su ogni brano nuovo quando lo salvi e lo lascia in «Da rivedere».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Converti un brano che usa il tuo programma DJ e «Da rivedere» ti dice se i cue tornano ancora. Se il nuovo audio parte spostato di qualche millisecondo, te lo dice, e sai quali brani ascoltare.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Non usi «Da rivedere»? Nascondilo con «Mostra Da rivedere» in Impostazioni, Cue, o con un clic destro sopra. Surco tiene i suoi brani.",
         "in": "1.48.0"
       },
       {
@@ -50,6 +62,10 @@
       },
       {
         "text": "I brani di rekordbox che sparivano dopo aver rinominato il file tornano a vedersi. E non compare più l’avviso che contava solo quanti file mancavano.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Premi «Aggiorna» su un brano che il tuo programma DJ ha già analizzato e il suo audio resta com’era. rekordbox non ti chiede più di analizzarlo di nuovo.",
         "in": "1.48.0"
       },
       {

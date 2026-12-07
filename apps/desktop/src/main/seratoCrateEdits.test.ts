@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./seratoCuesWrite', () => ({ applySeratoCuesBatch: vi.fn() }))
@@ -1168,5 +1169,115 @@ describe('review tags in Serato', () => {
       path: 'Users/dj/new.aiff',
       genre: 'House',
     })
+  })
+})
+
+describe('Matching blocks in a crate', () => {
+  const BREAK = { separator: true as const, paths: [] }
+  const LEFT_OUT =
+    "Serato: crate written without separators: a crate can't hold the same track twice, so the breaks between blocks were left out"
+
+  it('creates a Matching crate with its blocks back to back, since a break would be one track repeated, which a Serato crate refuses', async () => {
+    const { base, roots, deps } = twoRoots({ internal: [] })
+    const a = join(base, 'home', 'dj', 'a.mp3')
+    const b = join(base, 'home', 'dj', 'b.mp3')
+    onDisk(a, b)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const outcome = await apply(roots, deps, {
+        ...create('root', 'Matching'),
+        tracks: [{ paths: [a] }, BREAK, { paths: [b] }, BREAK, { paths: [a] }],
+      } as RekordboxPlaylistEdit)
+      expect(outcome).toMatchObject({
+        applied: true,
+        report: { added: 2, already: 1, notInCollection: 0, ambiguous: 0 },
+      })
+      expect(crateTrackPaths(readFileSync(crateFileOf(roots[0], 'Matching')))).toEqual([
+        a.slice(1),
+        b.slice(1),
+      ])
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(LEFT_OUT)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  // The crate is only written if the whole batch commits; a warning for a write that never
+  // happened would send the DJ looking for a crate Serato does not have.
+  it('says nothing about breaks when the crate is never written', async () => {
+    const { base, roots, deps } = twoRoots({ internal: [] })
+    const a = join(base, 'home', 'dj', 'a.mp3')
+    const b = join(base, 'home', 'dj', 'b.mp3')
+    onDisk(a, b)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await applySeratoLibraryOps(
+        [
+          editOp({
+            ...create('root', 'Matching'),
+            tracks: [{ paths: [a] }, BREAK, { paths: [b] }],
+          } as RekordboxPlaylistEdit),
+        ],
+        {
+          ...deps,
+          ensureClosed: async () => true,
+          sessionBackup: async () => {
+            throw new Error('disk full')
+          },
+        },
+      )
+      expect(result).toEqual({ ok: false, reason: 'backup-failed' })
+      expect(existsSync(crateFileOf(roots[0], 'Matching'))).toBe(false)
+      expect(warn).not.toHaveBeenCalledWith(LEFT_OUT)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('says nothing about breaks when a single block, or a break that would only have stood at an edge, comes in', async () => {
+    const { base, roots, deps } = twoRoots({ internal: [] })
+    const a = join(base, 'home', 'dj', 'a.mp3')
+    const b = join(base, 'home', 'dj', 'b.mp3')
+    onDisk(a, b)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      await apply(roots, deps, {
+        ...create('root', 'One block'),
+        tracks: [{ paths: [a] }, { paths: [b] }],
+      } as RekordboxPlaylistEdit)
+      const gone = await apply(roots, deps, {
+        ...create('root', 'Gone block'),
+        tracks: [{ paths: [a] }, BREAK, { paths: [join(base, 'home', 'dj', 'missing.mp3')] }],
+      } as RekordboxPlaylistEdit)
+      expect(gone).toMatchObject({ applied: true, report: { added: 1, notInCollection: 1 } })
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('adds a Matching selection to a crate without counting its breaks as missing tracks', async () => {
+    const { base, roots, deps } = twoRoots({ internal: [['A', []]] })
+    const a = join(base, 'home', 'dj', 'a.mp3')
+    const c = join(base, 'home', 'dj', 'c.mp3')
+    onDisk(a, c)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const outcome = await apply(roots, deps, {
+        kind: 'add',
+        playlistId: 'A',
+        tracks: [{ paths: [a] }, BREAK, { paths: [c] }],
+      })
+      expect(outcome.report).toEqual({ added: 2, already: 0, notInCollection: 0, ambiguous: 0 })
+      expect(crateTrackPaths(readFileSync(crateFileOf(roots[0], 'A')))).toEqual([
+        a.slice(1),
+        c.slice(1),
+      ])
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(LEFT_OUT)
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

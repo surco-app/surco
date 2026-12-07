@@ -1,6 +1,7 @@
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({
@@ -10,6 +11,7 @@ vi.mock('electron', () => ({
 import type { DjEditMain } from '../shared/djApi'
 import type { RekordboxPlaylistEdit } from '../shared/types'
 import { queueWithApplyInFlight } from './editRaceFixture'
+import type { ContentFacts } from './rekordboxContentAdd'
 import type { QueueApply, RekordboxQueue } from './rekordboxQueue'
 import type { EditOp, QueueOp } from './rekordboxQueueOps'
 import { traktorEdit } from './traktorPlaylistEditIpc'
@@ -17,6 +19,21 @@ import { PLAYLISTS_SAMPLE } from './traktorPlaylistFixture'
 import { traktorStamps, traktorSubtreeStamps } from './traktorPlaylistModel'
 
 let section: DjEditMain
+
+const WITH_SEPARATOR = PLAYLISTS_SAMPLE.replace(
+  '<COLLECTION ENTRIES="0"></COLLECTION>',
+  '<COLLECTION ENTRIES="1"><ENTRY TITLE=""><LOCATION DIR="/:m/:" FILE="sep.mp3" VOLUME="HD" VOLUMEID="v"></LOCATION><INFO PLAYTIME="1"></INFO></ENTRY></COLLECTION>',
+)
+
+const BLOCKS: RekordboxPlaylistEdit = {
+  kind: 'create',
+  parentId: 'root',
+  name: 'Bolo',
+  folder: false,
+  tracks: [{ paths: ['/m/a.mp3'] }, { separator: true, paths: [] }, { paths: ['/m/b.mp3'] }],
+}
+
+const FACTS = { path: '/sep/Surco separator.mp3', durationSec: 1 } as ContentFacts
 
 const save = (edit: RekordboxPlaylistEdit, label?: string) => section.save(edit, label)
 
@@ -26,7 +43,11 @@ async function collection(text = PLAYLISTS_SAMPLE): Promise<string> {
   return file
 }
 
-function setup(path: string, result: (op: QueueOp) => QueueApply) {
+function setup(
+  path: string,
+  result: (op: QueueOp) => QueueApply,
+  separator?: () => Promise<ContentFacts | null>,
+) {
   const queued: QueueOp[] = []
   const queue = {
     enqueue: vi.fn<RekordboxQueue['enqueue']>((ops) => {
@@ -50,6 +71,7 @@ function setup(path: string, result: (op: QueueOp) => QueueApply) {
     isRunning: vi.fn(async () => false),
     onApplied: vi.fn(),
     onWaiting: vi.fn(),
+    ...(separator && { separator }),
   }
   section = traktorEdit(host)
   return { host, queued }
@@ -142,15 +164,46 @@ describe('traktorEdit', () => {
     expect(host.queue.enqueue).not.toHaveBeenCalled()
   })
 
-  it('says whether the collection has a separator the DJ uses', async () => {
-    const withSeparator = PLAYLISTS_SAMPLE.replace(
-      '<COLLECTION ENTRIES="0"></COLLECTION>',
-      '<COLLECTION ENTRIES="1"><ENTRY TITLE=""><LOCATION DIR="/:m/:" FILE="sep.mp3" VOLUME="HD" VOLUMEID="v"></LOCATION><INFO PLAYTIME="1"></INFO></ENTRY></COLLECTION>',
-    )
-    setup(await collection(withSeparator), applied)
+  // Surco brings its own separator to a collection without one, so "Insert separator above"
+  // works for every DJ, not only for those who made one in Traktor.
+  it('lets any collection it reads take a separator, the DJ’s own or Surco’s', async () => {
+    setup(await collection(WITH_SEPARATOR), applied)
     expect(await section.hasSeparator?.()).toBe(true)
     setup(await collection(), applied)
-    expect(await section.hasSeparator?.()).toBe(false)
+    expect(await section.hasSeparator?.()).toBe(true)
+  })
+
+  // Making Surco's separator runs ffmpeg once; a DJ with a separator of their own never
+  // needs it, so it is only asked for when the collection has none.
+  it("asks for Surco's separator only when a new playlist has breaks and the collection has no separator", async () => {
+    const separator = vi.fn(async () => FACTS)
+    const own = setup(await collection(WITH_SEPARATOR), applied, separator)
+    await save(BLOCKS)
+    await save({ ...BLOCKS, tracks: [{ paths: ['/m/a.mp3'] }] })
+    expect(separator).not.toHaveBeenCalled()
+    expect(own.queued.some((op) => (op as EditOp).separator)).toBe(false)
+    const none = setup(await collection(), applied, separator)
+    await save({ ...BLOCKS, tracks: [{ paths: ['/m/a.mp3'] }] })
+    expect(separator).not.toHaveBeenCalled()
+    await save(BLOCKS)
+    await save({ kind: 'insertSeparator', playlistId: 'fri', beforeLinkId: 'fri:2:HD/:m/:a.mp3' })
+    expect(separator).toHaveBeenCalledTimes(2)
+    expect(none.queued.map((op) => (op as EditOp).separator)).toEqual([undefined, FACTS, FACTS])
+  })
+
+  // Losing the breaks is better than losing the playlist, but never silently.
+  it("creates the playlist and says why when Surco's separator cannot be made", async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const { queued } = setup(await collection(), applied, async () => {
+        throw new Error('ffmpeg is gone')
+      })
+      expect(await save(BLOCKS)).toEqual({ applied: true })
+      expect((queued[0] as EditOp).separator).toBeUndefined()
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/ffmpeg is gone/))
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
 

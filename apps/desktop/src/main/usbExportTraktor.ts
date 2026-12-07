@@ -2,7 +2,7 @@ import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { traktorCueElements, traktorGridOf, traktorHotKind } from './traktorCues'
 import { attr, findEntries } from './traktorNml'
 import { nodeById, parsePlaylists } from './traktorPlaylistModel'
-import { readTraktorTree, traktorFileOf } from './traktorPlaylists'
+import { isTraktorSeparator, readTraktorTree, traktorFileOf } from './traktorPlaylists'
 import { traktorLeadOfFile } from './traktorTimeline'
 import {
   type ForeignCue,
@@ -83,6 +83,7 @@ async function trackOf(
     bpm: Number(attr(tempo, 'BPM')) || 0,
     cues: marks.cues,
     grid: marks.grid,
+    separator: isTraktorSeparator(block),
     ...(leftOut && { cuesLeftOut: true }),
   })
 }
@@ -92,7 +93,7 @@ export async function readTraktorExportSelection(
   ids: string[],
   deps: { bootVolume: string; deltaOf: (file: string) => Promise<number | null> },
 ): Promise<ExportSelection> {
-  const picked = selectedPlaylists(readTraktorTree(nml), new Set(ids))
+  const picked = selectedPlaylists(readTraktorTree(nml, new Set()), new Set(ids))
   const model = parsePlaylists(nml)
   const entries = new Map<string, { path: string; block: string }>()
   for (const e of findEntries(nml)) {

@@ -154,17 +154,27 @@ export function virtualdjListOf(library: VirtualdjLibrary, id: string): Virtuald
   return playlists(library.lists).find((n) => n.id === id)
 }
 
-function toSource(nodes: VirtualdjNode[]): SourceNode[] {
+// VirtualDJ has no separators of its own, so a DJ's short untitled file is a jingle or a
+// sample they play. Only Surco's is a break, known by its path as VirtualDJ may not have
+// scanned it yet.
+export function virtualdjIsSeparator(path: string, surco?: string): boolean {
+  return !!surco && virtualdjPathKey(path) === virtualdjPathKey(surco)
+}
+
+function toSource(nodes: VirtualdjNode[], tracks: (paths: string[]) => number): SourceNode[] {
   return nodes.map((n): SourceNode => {
     if (n.kind === 'playlist')
-      return { id: n.id, name: n.name, kind: 'playlist', count: n.paths.length }
-    const children = toSource(n.children ?? [])
+      return { id: n.id, name: n.name, kind: 'playlist', count: tracks(n.paths) }
+    const children = toSource(n.children ?? [], tracks)
     return { id: n.id, name: n.name, kind: 'folder', count: children.length, children }
   })
 }
 
-export function virtualdjTree(library: VirtualdjLibrary): SourceNode[] {
-  return toSource(library.lists)
+export function virtualdjTree(library: VirtualdjLibrary, surco?: string): SourceNode[] {
+  return toSource(
+    library.lists,
+    (paths) => paths.filter((p) => !virtualdjIsSeparator(p, surco)).length,
+  )
 }
 
 function newestFirst(songs: VirtualdjSong[]): VirtualdjSong[] {
@@ -174,23 +184,33 @@ function newestFirst(songs: VirtualdjSong[]): VirtualdjSong[] {
     .map(({ s }) => s)
 }
 
-function recentSongs(library: VirtualdjLibrary, now: Date): VirtualdjSong[] {
+// Surco's separator, once VirtualDJ scanned it into its database, is a break, not a track,
+// as in Traktor.
+function tracksOf(library: VirtualdjLibrary, surco?: string): VirtualdjSong[] {
+  return library.songs.filter((s) => !virtualdjIsSeparator(s.path, surco))
+}
+
+function recentSongs(library: VirtualdjLibrary, now: Date, surco?: string): VirtualdjSong[] {
   const since = recentSince(now)
   return newestFirst(
-    library.songs.filter((s) => s.firstSeen !== null && s.firstSeen * 1000 >= since),
+    tracksOf(library, surco).filter((s) => s.firstSeen !== null && s.firstSeen * 1000 >= since),
   )
 }
 
-export function virtualdjRecentCount(library: VirtualdjLibrary, now: Date = new Date()): number {
-  return recentSongs(library, now).length
+export function virtualdjRecentCount(
+  library: VirtualdjLibrary,
+  now: Date = new Date(),
+  surco?: string,
+): number {
+  return recentSongs(library, now, surco).length
 }
 
-export function virtualdjTrackCount(library: VirtualdjLibrary): number {
-  return library.songs.length
+export function virtualdjTrackCount(library: VirtualdjLibrary, surco?: string): number {
+  return tracksOf(library, surco).length
 }
 
-export function virtualdjCollection(library: VirtualdjLibrary): CollectionTrack[] {
-  return newestFirst(library.songs).map((s) => ({
+export function virtualdjCollection(library: VirtualdjLibrary, surco?: string): CollectionTrack[] {
+  return newestFirst(tracksOf(library, surco)).map((s) => ({
     contentId: `virtualdj:${s.path}`,
     path: s.path,
     title: s.title,
@@ -207,10 +227,10 @@ function metaOf(song: VirtualdjSong | undefined): AppleMusicTrackMeta {
   return meta
 }
 
-function entryOf(path: string, song?: VirtualdjSong): SourcePlaylistEntry {
+function entryOf(path: string, song?: VirtualdjSong, separator = false): SourcePlaylistEntry {
   return {
     path,
-    separator: false,
+    separator,
     meta: metaOf(song),
     contentId: `virtualdj:${song?.path ?? path}`,
   }
@@ -220,16 +240,22 @@ export function virtualdjPlaylist(
   library: VirtualdjLibrary,
   id: string,
   now: Date = new Date(),
+  surco?: string,
 ): SourcePlaylistEntry[] {
-  if (id === RECENTLY_ADDED_ID) return recentSongs(library, now).map((s) => entryOf(s.path, s))
-  if (id === ALL_TRACKS_ID) return newestFirst(library.songs).map((s) => entryOf(s.path, s))
+  if (id === RECENTLY_ADDED_ID)
+    return recentSongs(library, now, surco).map((s) => entryOf(s.path, s))
+  if (id === ALL_TRACKS_ID)
+    return newestFirst(tracksOf(library, surco)).map((s) => entryOf(s.path, s))
   const list = virtualdjListOf(library, id)
   if (!list) return []
   const byPath = virtualdjSongsByPath(library.songs)
-  return list.paths.map((path, i) => ({
-    ...entryOf(path, byPath.get(virtualdjPathKey(path))),
-    linkId: virtualdjLinkId(i, path),
-  }))
+  return list.paths.map((path, i) => {
+    const song = byPath.get(virtualdjPathKey(path))
+    return {
+      ...entryOf(path, song, virtualdjIsSeparator(path, surco)),
+      linkId: virtualdjLinkId(i, path),
+    }
+  })
 }
 
 export function virtualdjMembership(

@@ -7,6 +7,7 @@ import { type ExportSelection, selectedPlaylists } from './usbExportSource'
 import { virtualdjTrackCuesOf } from './virtualdjCueSource'
 import {
   type VirtualdjLibrary,
+  virtualdjIsSeparator,
   virtualdjListOf,
   virtualdjSongsByPath,
   virtualdjTree,
@@ -43,7 +44,7 @@ export async function virtualdjExportClock(file: string): Promise<VirtualdjClock
 export async function readVirtualdjExportSelection(
   library: VirtualdjLibrary,
   ids: string[],
-  deps: { clockOf: (file: string) => Promise<VirtualdjClock | null> },
+  deps: { clockOf: (file: string) => Promise<VirtualdjClock | null>; surco?: string },
 ): Promise<ExportSelection> {
   const picked = selectedPlaylists(virtualdjTree(library), new Set(ids))
   const rows = picked.map(({ node }) => virtualdjListOf(library, node.id)?.paths ?? [])
@@ -55,6 +56,13 @@ export async function readVirtualdjExportSelection(
     async (id, file) => {
       const song = known.get(virtualdjPathKey(file))
       const path = song?.path ?? file
+      // A CDJ shows a separator as a blank row, never as a track named after its file. Surco's
+      // is one second long, and VirtualDJ may not have scanned it or its length yet.
+      if (virtualdjIsSeparator(file, deps.surco))
+        return foreignExportTrack(id, path, {
+          lengthSec: song?.lengthSeconds ? Math.round(song.lengthSeconds) : 1,
+          separator: true,
+        })
       const clock = await deps.clockOf(path)
       const marks =
         song && clock

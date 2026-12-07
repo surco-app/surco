@@ -148,6 +148,30 @@ describe('readTraktorExportSelection', () => {
     expect(sel.playlists[1].trackIds).toEqual([sel.playlists[0].trackIds[0]])
   })
 
+  // The break between Matching blocks goes to the stick in its place, but the export counts
+  // only music, as for rekordbox, and a blank file of a second or two is what reads as one.
+  it('exports a separator in its place, copied once and flagged so the counts leave it out', async () => {
+    const sep: Track = { file: 'Surco separator.mp3', title: '', playtime: '1' }
+    const sel = await readTraktorExportSelection(
+      nml([W, M, sep], [playlist('Set', 'p4', [W, sep, M, sep, W])]),
+      ['p4'],
+      deps,
+    )
+    const pathOf = new Map(sel.tracks.map((t) => [t.id, t.path]))
+    expect(sel.playlists[0].trackIds.map((id) => pathOf.get(id)?.split('/').pop())).toEqual([
+      'w.wav',
+      'Surco separator.mp3',
+      'm.mp3',
+      'Surco separator.mp3',
+      'w.wav',
+    ])
+    expect(sel.tracks.map((t) => [t.path.split('/').pop(), t.separator])).toEqual([
+      ['w.wav', false],
+      ['Surco separator.mp3', true],
+      ['m.mp3', false],
+    ])
+  })
+
   it('leaves out a row whose track is no longer in the collection', async () => {
     const sel = await readTraktorExportSelection(
       nml([W], [playlist('Odd', 'p3', [W, { file: 'ghost.mp3' }])]),

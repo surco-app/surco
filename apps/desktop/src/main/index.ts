@@ -311,6 +311,7 @@ import {
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
 import { sourceStat } from './sourceStat'
 import { createStickyConflict } from './stickyConflict'
+import { surcoSeparatorFile } from './surcoSeparator'
 import { createSurcoTrash } from './surcoTrash'
 import { snapshotTagsInWorker, tagChangeDetail } from './tagChanges'
 import { sendLogsTo } from './threadLog'
@@ -1976,8 +1977,9 @@ function registerIpc(): void {
       }),
     },
     virtualdj: {
-      read: readFollowingQueue(virtualdjRead({ roots: virtualdjRoots, allowMedia }), () =>
-        queuedMovesOf('virtualdj'),
+      read: readFollowingQueue(
+        virtualdjRead({ roots: virtualdjRoots, allowMedia, separatorFile: surcoSeparatorFile }),
+        () => queuedMovesOf('virtualdj'),
       ),
       edit: virtualdjEdit({
         roots: virtualdjRoots,
@@ -2066,7 +2068,9 @@ function registerIpc(): void {
     traktor: exportsUsbOn('traktor', process.platform)
       ? { nml: traktorReadPath, bootVolume: () => bootVolumeName() }
       : undefined,
-    virtualdj: exportsUsbOn('virtualdj', process.platform) ? { roots: virtualdjRoots } : undefined,
+    virtualdj: exportsUsbOn('virtualdj', process.platform)
+      ? { roots: virtualdjRoots, separatorFile: surcoSeparatorFile }
+      : undefined,
   })
 
   // Reaches an encode already in flight: cancelBatch's own flag only stops jobs

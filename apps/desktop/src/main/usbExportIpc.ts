@@ -73,7 +73,7 @@ export function registerUsbExportIpc(opts: {
   engineLibrary: () => string
   serato?: { roots: () => SeratoLibraryRoot[] }
   traktor?: { nml: () => string; bootVolume: () => string }
-  virtualdj?: { roots: () => VirtualdjRoot[] }
+  virtualdj?: { roots: () => VirtualdjRoot[]; separatorFile?: () => string }
 }): { busy: () => boolean; stop: () => Promise<void> } | null {
   const platform = process.platform
   const source = systemVolumeSource(platform)
@@ -306,6 +306,7 @@ export function registerUsbExportIpc(opts: {
       (_path, ids) =>
         readVirtualdjExportSelection(readVirtualdjLibrary(virtualdj.roots()), ids, {
           clockOf: virtualdjClocks(),
+          surco: virtualdj.separatorFile?.(),
         }),
     )
   const exporter = createUsbExporter(rekordboxDeps)

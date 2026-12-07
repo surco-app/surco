@@ -269,7 +269,7 @@
           {
             "t": "Sonen semblant",
             "s": "Troba a la teva col·lecció les pistes que sonen com la que tens oberta.",
-            "d": "L’actives a Configuració amb «Cerca pistes que sonen semblant». Surco descarrega YAMNet, un model de so de Google d’uns 31 MB, i escolta la teva música en segon pla. A la secció Matching de la fitxa surten les pistes que més s’hi assemblen, amb el to i el BPM marcats si mesclen. Amb el clic dret, «Cercar semblants» ordena la llista pel so. Només busca entre les teves pistes, no en un catàleg, i tot es queda al teu ordinador."
+            "d": "L’actives a Configuració amb «Cerca pistes que sonen semblant». Surco descarrega YAMNet, un model de so de Google d’uns 31 MB, i escolta la teva música en segon pla. A la secció Matching de la fitxa surten les pistes que més s’hi assemblen, amb el to i el BPM marcats si mesclen. A una pista cantada li surten abans instrumentals, i a una instrumental, cantades. Amb el clic dret, «Cercar semblants» ordena la llista pel so. Només busca entre les teves pistes, no en un catàleg, i tot es queda al teu ordinador."
           },
           {
             "t": "Cues de rekordbox",

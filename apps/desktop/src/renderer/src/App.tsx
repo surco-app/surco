@@ -37,6 +37,7 @@ import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import type { ReplaceShift } from '../../shared/replaceShift'
+import { blockRefs } from '../../shared/separatorRefs'
 import {
   childNames,
   nodeNameOf,
@@ -284,7 +285,7 @@ import {
 import { isMacOS } from './lib/platform'
 import { reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
-  blocksOf,
+  blockGroupsOf,
   blocksWith,
   distinctById,
   listScopeFlags,
@@ -5271,10 +5272,25 @@ export default function App(): React.JSX.Element {
         ? removeFromPlaylist(targets, onRemoved)
         : dropFromList(targets, onRemoved),
   )
+  const insertSeparatorAt = useStableCallback((key: string) => {
+    const beforeLinkId = playlistScope?.linkOf.get(key)
+    if (!browser.playlist || !beforeLinkId) return
+    void editRekordbox(
+      { kind: 'insertSeparator', playlistId: browser.playlist.id, beforeLinkId },
+      browser.playlist.name,
+    )
+  })
+  const insertsSeparator = browser.canInsertSeparator && canEdit(sourceEdit, 'insertSeparator')
   const reorder = useMemo(
     () =>
-      reorderEnabled ? { onMove: moveInRekordbox, onRemoveSeparator: removeSeparator } : undefined,
-    [reorderEnabled, moveInRekordbox, removeSeparator],
+      reorderEnabled
+        ? {
+            onMove: moveInRekordbox,
+            onRemoveSeparator: removeSeparator,
+            ...(insertsSeparator && { onInsertSeparator: insertSeparatorAt }),
+          }
+        : undefined,
+    [reorderEnabled, moveInRekordbox, removeSeparator, insertsSeparator, insertSeparatorAt],
   )
   // The keyboard twin of a drag: the same lines the list counts, the same keys it moves and
   // the same write, so ⌥⌘↑/↓ lands where dropping the rows one line over would.
@@ -5315,7 +5331,7 @@ export default function App(): React.JSX.Element {
           fixed?.(h.node) !== 'locked',
       ),
       openName: crateOpen && playlist && canEdit(sourceEdit, 'remove') ? playlist.name : null,
-      canInsertSeparator: browser.canInsertSeparator && canEdit(sourceEdit, 'insertSeparator'),
+      canInsertSeparator: insertsSeparator,
       onAddTo: (node) => addToRekordbox(node, menuTargets(track.id)),
       onInsertSeparator: () => {
         const beforeLinkId = playlistScope?.linkOf.get(track.id)
@@ -6346,26 +6362,35 @@ export default function App(): React.JSX.Element {
                               ) : undefined
                             }
                             listAction={
-                              matchingOpen && sourceProgram !== null ? (
+                              matchingOpen && editableSource !== null ? (
                                 <MatchingCreate
                                   tracks={scopeTracks.length}
                                   selected={scopeTracks.some((t) => selectedIdSet.has(t.id))}
                                   onCreate={() => {
-                                    const name = tr('sources.matching')
-                                    void editRekordbox(
-                                      {
-                                        kind: 'create',
-                                        parentId: 'root',
-                                        name,
-                                        folder: false,
-                                        tracks: blocksOf(
-                                          scopeRows,
-                                          playlistScope?.separatorBefore,
-                                          selectedIdSet,
-                                        ).map(trackRef),
-                                      },
-                                      name,
+                                    const tracks = blockRefs(
+                                      blockGroupsOf(
+                                        scopeRows,
+                                        playlistScope?.separatorBefore,
+                                        selectedIdSet,
+                                      ).map((group) => group.map(trackRef)),
                                     )
+                                    const create = (name: string): void =>
+                                      void editRekordbox(
+                                        {
+                                          kind: 'create',
+                                          parentId: 'root',
+                                          name,
+                                          folder: false,
+                                          tracks,
+                                        },
+                                        name,
+                                      )
+                                    const field = newPlaylistRef.current
+                                    // With no tree to name it in, a click that did nothing
+                                    // would read as a broken button.
+                                    if (!field) return create(tr('sources.matching'))
+                                    if (!showSidebar) setSidebarPeek(true)
+                                    field.run({ name: tr('sources.matching'), onName: create })
                                   }}
                                 />
                               ) : undefined

@@ -46,6 +46,7 @@ describe('runRekordboxRead', () => {
       ['playedTogether', ['2000']],
       ['playlist', '2000'],
       ['hasSeparator', undefined],
+      ['ownSeparator', undefined],
       ['membership', [FILE]],
       ['marked', undefined],
       ['track', { file: FILE, resolve: false, quiet: true }],
@@ -85,6 +86,20 @@ describe('runRekordboxRead', () => {
     expect(emptyRekordboxRead('membership')).toEqual({})
     expect(emptyRekordboxRead('marked')).toBe(0)
     expect(emptyRekordboxRead('hasSeparator')).toBe(false)
+  })
+
+  // Surco brings its own blank second when the DJ has none, so Insert separator above is
+  // offered to every DJ; the separator of their own still decides whether it is needed.
+  it("offers a separator without one of the DJ's own, and tells the two apart", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbreads-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      content: ORGANISE_FIXTURE.content.filter((c) => c.ID !== '109' && c.ID !== '110'),
+      links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+    })
+    expect(runRekordboxRead(path, undefined, 'hasSeparator', undefined)).toBe(true)
+    expect(runRekordboxRead(path, undefined, 'ownSeparator', undefined)).toBe(false)
+    expect(runRekordboxRead(await collection(), undefined, 'ownSeparator', undefined)).toBe(true)
   })
 
   it('fails on a collection that is there but does not read, so the list says it could not read instead of showing no playlists', async () => {

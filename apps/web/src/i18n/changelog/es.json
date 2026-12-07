@@ -1,7 +1,7 @@
 [
   {
     "version": "1.48",
-    "date": "4 de diciembre de 2026",
+    "date": "December 5, 2026",
     "title": "Suenan parecido",
     "items": [
       {
@@ -21,11 +21,23 @@
         "in": "1.48.0"
       },
       {
+        "text": "En «Suenan parecido», una pista cantada te trae primero instrumentales, y una instrumental te trae cantadas.",
+        "in": "1.48.0"
+      },
+      {
         "text": "Si tu programa DJ está abierto, Surco guarda los cambios sin preguntar y los aplica cuando lo cierras. El aviso trae «Cerrar ahora» por si no quieres esperar.",
         "in": "1.48.0"
       },
       {
         "text": "Con «Marcar las pistas nuevas con mi flujo», en Ajustes, Cues, Surco pone tu flujo en cada pista nueva al guardarla y te la deja en «Para revisar».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Convierte una pista que usa tu programa DJ y «Para revisar» te dice si sus cues siguen cuadrando. Si el audio nuevo empieza unos milisegundos desplazado, te lo dice, y sabes qué pistas escuchar.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "¿No usas «Para revisar»? Escóndelo con «Mostrar Para revisar» en Ajustes, Cues, o con clic derecho sobre él. Surco conserva sus pistas.",
         "in": "1.48.0"
       },
       {
@@ -50,6 +62,10 @@
       },
       {
         "text": "Las pistas de rekordbox que dejaban de verse tras renombrar su archivo vuelven a salir. Y ya no salta el aviso que solo contaba cuántos archivos faltaban.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Pulsa «Actualizar» en una pista que tu programa DJ ya analizó y su audio se queda como estaba. rekordbox ya no te pide analizarla otra vez.",
         "in": "1.48.0"
       },
       {

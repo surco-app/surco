@@ -130,6 +130,15 @@ describe('rows and separators', () => {
     ])
   })
 
+  // A playlist built from Matching holds a break between every block; counting them would
+  // tell the DJ a set is longer than its music, unlike every other program's tree.
+  it('counts only the real tracks of a playlist in the tree, as every other program does', () => {
+    expect(readTraktorTree(doc).map((n) => [n.name, n.count])).toEqual([
+      ['Friday', 2],
+      ['Sat', 1],
+    ])
+  })
+
   it('finds the separator the DJ uses most, to copy it when one is inserted', () => {
     expect(traktorSeparatorKey(doc)).toBe('Macintosh HD/:Users/:dj/:Music/:blank.mp3')
     expect(traktorSeparatorKey(nml([A], [playlist('L', 'l', [A])]))).toBeNull()
@@ -322,6 +331,19 @@ describe('recently added', () => {
       '/Users/dj/Music/a.mp3',
       '/Users/dj/Music/b.flac',
     ])
+  })
+
+  // Surco adds its separator to the collection dated the day it is first used, so it would
+  // top Recently added as a nameless second of silence.
+  it('leaves a separator imported lately out, as All tracks does', () => {
+    const doc = nml(
+      [...tracks, { file: 'sep.mp3', title: '', playtime: '1', imported: '2026/10/25' }],
+      [],
+    )
+    expect(readTraktorRecentCount(doc, now)).toBe(3)
+    expect(
+      readTraktorPlaylist(doc, RECENTLY_ADDED_ID, 'Macintosh HD', now).map((e) => e.path),
+    ).not.toContain('/Users/dj/Music/sep.mp3')
   })
 })
 

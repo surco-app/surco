@@ -3099,6 +3099,7 @@
     },
     "reorder": {
       "removeSeparator": "Togli separatore",
+      "insertSeparator": "Inserisci separatore qui",
       "hint": "Per riordinare, ordina per «Ordine» e togli la ricerca e i filtri"
     },
     "menu": {

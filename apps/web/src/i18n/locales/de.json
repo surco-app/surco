@@ -269,7 +269,7 @@
           {
             "t": "Klingt ähnlich",
             "s": "Findet die Tracks deiner Sammlung, die wie der geöffnete klingen.",
-            "d": "Du schaltest es in den Einstellungen mit „Tracks finden, die ähnlich klingen“ ein. Surco lädt YAMNet, ein Klangmodell von Google mit etwa 31 MB, und hört deine Musik im Hintergrund an. Im Bereich Matching der Karte stehen die ähnlichsten Tracks, Tonart und BPM markiert, wenn sie sich mixen lassen. Per Rechtsklick sortiert „Ähnliche suchen“ die Liste nach Klang. Es sucht nur unter deinen Tracks, nicht in einem Katalog, und alles bleibt auf deinem Computer."
+            "d": "Du schaltest es in den Einstellungen mit „Tracks finden, die ähnlich klingen“ ein. Surco lädt YAMNet, ein Klangmodell von Google mit etwa 31 MB, und hört deine Musik im Hintergrund an. Im Bereich Matching der Karte stehen die ähnlichsten Tracks, Tonart und BPM markiert, wenn sie sich mixen lassen. Ein gesungener Track bringt zuerst Instrumentals, ein Instrumental zuerst gesungene Tracks. Per Rechtsklick sortiert „Ähnliche suchen“ die Liste nach Klang. Es sucht nur unter deinen Tracks, nicht in einem Katalog, und alles bleibt auf deinem Computer."
           },
           {
             "t": "rekordbox-Cues",

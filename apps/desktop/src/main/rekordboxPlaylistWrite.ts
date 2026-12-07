@@ -23,7 +23,7 @@ import type {
 } from '../shared/types'
 import { backupOf } from './libraryBackups'
 import { rekordboxShareDir } from './rekordboxArtwork'
-import { type ContentFacts, insertContent } from './rekordboxContentAdd'
+import { type ContentFacts, insertContent, insertSeparatorContent } from './rekordboxContentAdd'
 import { applyCueChanges, readLiveCues, readTrackCues } from './rekordboxCues'
 import { type FindOptions, openRekordboxDb, rekordboxRawKey } from './rekordboxDb'
 import {
@@ -62,6 +62,7 @@ import {
   removeTrackFromPlaylist,
   renameNode,
   resolveTracks,
+  separatorFor,
   trackPlaylists,
 } from './rekordboxPlaylistEdit'
 import { IS_PLAYLIST } from './rekordboxPlaylists'
@@ -210,7 +211,7 @@ function planEdit(probe: Db, xml: string | null, op: EditOp, find: FindOptions):
       ? { id: op.id, applied: false, reason, report, notices: [] }
       : { id: op.id, applied: false, reason, notices: [] },
   })
-  const problem = editProblem(probe, edit)
+  const problem = editProblem(probe, edit, op.separator !== undefined)
   if (problem) return refused(problem)
   const changed = changedOutcome(probe, xml, op)
   if (changed) return { outcome: changed }
@@ -229,7 +230,8 @@ function planEdit(probe: Db, xml: string | null, op: EditOp, find: FindOptions):
     return { op, contentIds: resolved.contentIds, unresolved }
   }
   if (edit.kind === 'create' && edit.tracks) {
-    const resolved = resolveTracks(probe, edit.tracks, find)
+    const slot = edit.tracks.some((t) => t.separator) ? SEPARATOR_SLOT : undefined
+    const resolved = resolveTracks(probe, edit.tracks, find, slot)
     const unresolved = { notInCollection: resolved.notInCollection, ambiguous: resolved.ambiguous }
     return { op, contentIds: resolved.contentIds, unresolved }
   }
@@ -395,6 +397,17 @@ function planComment(probe: Db, op: CommentOp): Plan {
   return { op, comment: next }
 }
 
+// Stands for the separator while planning: Surco's may only get its row in the write.
+const SEPARATOR_SLOT = 'separator'
+
+// The DJ's own separator first; Surco's is added to the collection only when there is none,
+// and only once, since separatorFor finds it by its file the next time.
+function separatorId(db: Db, surco: ContentFacts | undefined, now: Date): string | null {
+  const found = separatorFor(db, surco?.path ?? null)
+  if (found !== null || !surco || !existsSync(surco.path)) return found
+  return insertSeparatorContent(db, surco, { now })
+}
+
 function freeId(draft: XmlDraft): string {
   for (;;) {
     const id = randomPlaylistId()
@@ -428,7 +441,7 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
     return done()
   }
   if (edit.kind === 'insertSeparator') {
-    insertSeparator(db, edit.playlistId, edit.beforeLinkId, ctx)
+    insertSeparator(db, edit.playlistId, edit.beforeLinkId, ctx, separatorId(db, op.separator, now))
     bumpNode(draft, edit.playlistId)
     return done()
   }
@@ -443,7 +456,17 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       })
     draft.taken.add(hexId(created.id))
     if (!planned.contentIds) return done({ createdId: created.id })
-    const counts = addToPlaylist(db, created.id, planned.contentIds, ctx)
+    let ids = planned.contentIds
+    let separator: string | undefined
+    if (ids.includes(SEPARATOR_SLOT)) {
+      separator = separatorId(db, op.separator, now) ?? undefined
+      if (separator === undefined)
+        log.warn(
+          "rekordbox: new playlist created without separators: the collection has none and Surco's could not be added",
+        )
+      ids = ids.flatMap((id) => (id !== SEPARATOR_SLOT ? [id] : separator ? [separator] : []))
+    }
+    const counts = addToPlaylist(db, created.id, ids, ctx, separator)
     return done({
       createdId: created.id,
       report: { ...counts, notInCollection: 0, ambiguous: 0, ...planned.unresolved },

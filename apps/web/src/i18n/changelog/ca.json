@@ -1,7 +1,7 @@
 [
   {
     "version": "1.48",
-    "date": "December 4, 2026",
+    "date": "December 5, 2026",
     "title": "Sonen semblant",
     "items": [
       {
@@ -21,11 +21,23 @@
         "in": "1.48.0"
       },
       {
+        "text": "A «Sonen semblant», una pista cantada et porta primer instrumentals, i una instrumental et porta cantades.",
+        "in": "1.48.0"
+      },
+      {
         "text": "Si el teu programa DJ és obert, Surco guarda els canvis sense preguntar i els aplica quan el tanques. L’avís porta «Tancar ara» per si no vols esperar.",
         "in": "1.48.0"
       },
       {
         "text": "Amb «Marca les pistes noves amb el meu flux», a Configuració, Cues, Surco posa el teu flux a cada pista nova en desar-la i te la deixa a «Per revisar».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Converteix una pista que fa servir el teu programa DJ i «Per revisar» et diu si els cues encara quadren. Si l’àudio nou comença uns mil·lisegons desplaçat, t’ho diu, i saps quines pistes escoltar.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "No fas servir «Per revisar»? Amaga’l amb «Mostra Per revisar» a Configuració, Cues, o amb clic dret a sobre. Surco en conserva les pistes.",
         "in": "1.48.0"
       },
       {
@@ -50,6 +62,10 @@
       },
       {
         "text": "Les pistes de rekordbox que deixaven de veure’s en canviar el nom del fitxer tornen a sortir. I ja no salta l’avís que només comptava quants fitxers faltaven.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Prem «Actualitzar» en una pista que el teu programa DJ ja ha analitzat i el seu àudio es queda com estava. rekordbox ja no et demana analitzar-la de nou.",
         "in": "1.48.0"
       },
       {

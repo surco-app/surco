@@ -269,7 +269,7 @@
           {
             "t": "Suenan parecido",
             "s": "Encuentra en tu colección las pistas que suenan como la que tienes abierta.",
-            "d": "Lo activas en Ajustes con «Buscar pistas que suenan parecido». Surco descarga YAMNet, un modelo de sonido de Google de unos 31 MB, y escucha tu música en segundo plano. En la sección Matching de la ficha salen las pistas que más se parecen, con su tono y su BPM marcados si mezclan. Con clic derecho, «Buscar parecidas» ordena la lista por sonido. Solo busca entre tus pistas, no en un catálogo, y todo se queda en tu ordenador."
+            "d": "Lo activas en Ajustes con «Buscar pistas que suenan parecido». Surco descarga YAMNet, un modelo de sonido de Google de unos 31 MB, y escucha tu música en segundo plano. En la sección Matching de la ficha salen las pistas que más se parecen, con su tono y su BPM marcados si mezclan. A una pista cantada le salen antes bases, y a una base, cantadas. Con clic derecho, «Buscar parecidas» ordena la lista por sonido. Solo busca entre tus pistas, no en un catálogo, y todo se queda en tu ordenador."
           },
           {
             "t": "Cues de rekordbox",

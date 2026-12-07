@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { HOT_KINDS, type WantedCue } from '../shared/cueRules'
 import { emptyMetadata } from '../shared/metadata'
@@ -342,6 +343,49 @@ describe('applyTraktorBatch', () => {
     const after = await readFile(file, 'utf8')
     expect(after).not.toContain('START="92674.606740"')
     expect(after).toContain(`KEY="${KEY}"`)
+  })
+
+  // The batch is worked out twice when it waits for Traktor to close; the DJ reads the log
+  // for what was written, so the lost breaks are told once, at the write.
+  it('says once, at the write, that a new playlist lost its breaks', async () => {
+    const other = entry([]).replace('power.flac', 'other.flac')
+    const withRoot = doc.replace(
+      '</COLLECTION></NML>',
+      `${other}\n</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="0"></SUBNODES></NODE></PLAYLISTS></NML>`,
+    )
+    const file = await onDisk(withRoot)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const edit: EditOp = {
+        id: 'e1',
+        kind: 'edit',
+        edit: {
+          kind: 'create',
+          parentId: 'root',
+          name: 'Bolo',
+          folder: false,
+          tracks: [
+            { contentId: ID, paths: [] },
+            { separator: true, paths: [] },
+            { contentId: traktorContentId(KEY.replace('power.flac', 'other.flac')), paths: [] },
+          ],
+        },
+        stamps: {},
+      }
+      const result = await applyTraktorBatch(file, [edit], {
+        session,
+        ensureClosed: async () => true,
+        write: async (path: string, text: string) => {
+          await writeFile(path, text)
+          return null
+        },
+        bootVolume: 'Macintosh HD',
+      })
+      expect(result).toMatchObject({ ok: true, wrote: true })
+      expect(warn.mock.calls.filter(([m]) => /without separators/.test(String(m)))).toHaveLength(1)
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('writes the playlists the editor chose for a converted track', async () => {

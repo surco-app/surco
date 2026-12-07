@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -69,6 +69,23 @@ describe('virtualdjRead', () => {
     }
   })
 
+  // Surco's separator is known by its path, which only main has; a count or a collection read
+  // without it would take the scanned blank second for a track.
+  it("leaves Surco's separator out of the counts and the collection", async () => {
+    const dir = copy()
+    const surco = '/Music/Serato Pruebas/Pray.mp3'
+    const read = virtualdjRead({ roots: homeOnly(() => dir), separatorFile: () => surco })
+    vi.useFakeTimers({ now: new Date(2026, 11, 1) })
+    try {
+      expect(await read.trackCount()).toBe(5)
+      expect(await read.recentCount()).toBe(5)
+      const rows = (await read.collection?.()) as CollectionTrack[]
+      expect(rows.map((r) => r.path)).not.toContain(surco)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('grants the files of the list it read, so the rows can play before any disk walk', async () => {
     const dir = copy()
     const allowMedia = vi.fn()
@@ -108,6 +125,23 @@ describe('virtualdjRead', () => {
     expect(allowMedia).toHaveBeenCalledWith(expect.arrayContaining(rows.map((r) => r.path)))
     expect(allowMedia).toHaveBeenCalledWith(
       expect.arrayContaining(['/Music/VirtualDJ Pruebas/Pray.mp3']),
+    )
+  })
+
+  // The thread that reads VirtualDJ can't ask Electron where Surco keeps its separator, so
+  // main hands it the path.
+  it("shows Surco's separator in a list as a break, not as one more track", async () => {
+    const dir = copy()
+    const separator = '/sep/Surco separator.mp3'
+    writeFileSync(
+      join(dir, 'MyLists', 'Surco escrita.vdjfolder'),
+      `<VirtualFolder noDuplicates="no">\r\n<song path="/Music/VirtualDJ Pruebas/Pray.flac" idx="0" />\r\n<song path="${separator}" idx="1" />\r\n</VirtualFolder>`,
+    )
+    const read = virtualdjRead({ roots: homeOnly(() => dir), separatorFile: () => separator })
+    const entries = (await read.playlist('Surco escrita')) as SourcePlaylistEntry[]
+    expect(entries.map((e) => e.separator)).toEqual([false, true])
+    expect(((await read.tree()) as SourceNode[]).find((n) => n.id === 'Surco escrita')?.count).toBe(
+      1,
     )
   })
 })

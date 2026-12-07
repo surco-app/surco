@@ -269,7 +269,7 @@
           {
             "t": "Suonano simili",
             "s": "Trova nella tua collezione i brani che suonano come quello che hai aperto.",
-            "d": "Lo attivi in Impostazioni con «Trova brani che suonano simili». Surco scarica YAMNet, un modello sonoro di Google di circa 31 MB, e ascolta la tua musica in background. Nella sezione Matching della scheda compaiono i brani più vicini, con tonalità e BPM segnati quando si mixano. Con il clic destro, «Trova simili» ordina la lista per suono. Cerca solo tra i tuoi brani, non in un catalogo, e tutto resta sul tuo computer."
+            "d": "Lo attivi in Impostazioni con «Trova brani che suonano simili». Surco scarica YAMNet, un modello sonoro di Google di circa 31 MB, e ascolta la tua musica in background. Nella sezione Matching della scheda compaiono i brani più vicini, con tonalità e BPM segnati quando si mixano. Un brano cantato porta prima strumentali, e uno strumentale brani cantati. Con il clic destro, «Trova simili» ordina la lista per suono. Cerca solo tra i tuoi brani, non in un catalogo, e tutto resta sul tuo computer."
           },
           {
             "t": "Cue di rekordbox",

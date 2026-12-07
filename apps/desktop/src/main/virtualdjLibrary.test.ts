@@ -528,3 +528,65 @@ describe('VirtualDJ on Windows, not measured on a real Windows yet', () => {
     ])
   })
 })
+
+describe('separators in a VirtualDJ list', () => {
+  const SURCO = '/sep/Surco separator.mp3'
+  const blank = (path: string, title: string, length: string) =>
+    `<Song FilePath="${path}" FileSize="1">\r\n<Tags Title="${title}" />\r\n<Infos SongLength="${length}" />\r\n</Song>\r\n`
+  const made = () =>
+    readVirtualdjLibrary(
+      local(
+        library(
+          [
+            song('/m/a.mp3'),
+            blank('/m/own.mp3', '', '1.0'),
+            blank('/m/intro.mp3', 'Intro', '1.5'),
+            blank('/m/long.mp3', '', '3.0'),
+          ],
+          {
+            Matching: ['/m/a.mp3', SURCO, '/m/own.mp3', '/m/intro.mp3', '/m/long.mp3', SURCO],
+          },
+        ),
+      ),
+    )
+
+  // VirtualDJ has no separators of its own: a DJ's blank second is a jingle or a sample they
+  // play, so only Surco's file, known by its path as VirtualDJ may not have scanned it, is a
+  // break.
+  it("marks only Surco's separator as a separator, never a DJ's short untitled file", () => {
+    expect(virtualdjPlaylist(made(), 'Matching', NOW, SURCO).map((e) => e.separator)).toEqual([
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+    ])
+  })
+
+  // Once VirtualDJ scans Surco's file it is in the database like any song; listed among the
+  // tracks it would be a nameless second of silence. A DJ's own short file stays a track.
+  it("leaves Surco's separator out of All tracks, Recently added and their counts", () => {
+    const lib = readVirtualdjLibrary(
+      local(
+        library([
+          song('/m/a.mp3', daysAgo(1)),
+          song(SURCO, daysAgo(1), '<Infos SongLength="1.0" />\r\n'),
+          blank('/m/own.mp3', '', '1.0').replace('<Infos ', `<Infos FirstSeen="${daysAgo(1)}" `),
+        ]),
+      ),
+    )
+    const paths = (id: string) => virtualdjPlaylist(lib, id, NOW, SURCO).map((e) => e.path)
+    expect(paths(ALL_TRACKS_ID)).toEqual(['/m/own.mp3', '/m/a.mp3'])
+    expect(paths(RECENTLY_ADDED_ID)).toEqual(['/m/own.mp3', '/m/a.mp3'])
+    expect(virtualdjTrackCount(lib, SURCO)).toBe(2)
+    expect(virtualdjRecentCount(lib, NOW, SURCO)).toBe(2)
+    expect(virtualdjCollection(lib, SURCO).map((t) => t.path)).toEqual(['/m/own.mp3', '/m/a.mp3'])
+  })
+
+  it('counts only the real tracks of a list in the tree, as every other program does', () => {
+    expect(virtualdjTree(made(), SURCO)).toEqual([
+      { id: 'Matching', name: 'Matching', kind: 'playlist', count: 4 },
+    ])
+  })
+})

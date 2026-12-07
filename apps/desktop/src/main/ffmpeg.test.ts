@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import log from 'electron-log/main'
 import ffmpegStatic from 'ffmpeg-static'
 import {
   type Id3v2Tag,
@@ -9,7 +10,7 @@ import {
   File as TagFile,
   TagTypes,
 } from 'node-taglib-sharp'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
@@ -31,6 +32,7 @@ import {
   propertiesFromProbe,
   qualityPins,
   readMeta,
+  readMetaLight,
   readTags,
   SPECTRUM_TOP_HZ,
   settleQuality,
@@ -2580,6 +2582,67 @@ describe('readMeta', () => {
     expect(result).toHaveProperty('foreignTags')
     expect(result.foreignTags).toBeInstanceOf(Array)
     expect(result.foreignTags.length).toBe(0)
+  })
+
+  const loggedAbout = (spy: { mock: { calls: unknown[][] } }, name: string): string | undefined =>
+    spy.mock.calls.map(([line]) => String(line)).find((line) => line.includes(name))
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // A user's report (05/12/2026) carried only "could not read this file": nothing in the log
+  // named the file or why the probe refused it, so the cause could only be guessed. Logged as
+  // an error because a report only carries error entries, with ffprobe's reason rather than
+  // the whole command line it failed on.
+  it('logs which file failed to read and why', async () => {
+    const garbage = join(testDir, 'garbage.mp3')
+    writeFileSync(garbage, Buffer.from('not audio at all, just text'.repeat(40)))
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    const result = await readMeta(garbage)
+
+    expect(result.failed).toBe(true)
+    const line = loggedAbout(error, 'garbage.mp3')
+    expect(line).toMatch(/^metadata read failed for garbage\.mp3: [^\n]+$/)
+    expect(line).not.toContain('Command failed')
+  })
+
+  // ffprobe's last line names the file by its whole path, and a report must not carry the
+  // DJ's user name and folder layout.
+  it('keeps the folders out of the reason it logs', async () => {
+    const garbage = join(testDir, 'garbage.wav')
+    writeFileSync(garbage, Buffer.from('not audio at all, just text'.repeat(40)))
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    await readMeta(garbage)
+
+    const line = loggedAbout(error, 'garbage.wav')
+    expect(line).toMatch(/^metadata read failed for garbage\.wav: [^\n]+$/)
+    expect(line).not.toContain(testDir)
+  })
+
+  // A failed read is never cached, so every later look at the row reads it again: logging
+  // each attempt would bury the one line a report has room for.
+  it('logs a file that keeps failing only once', async () => {
+    const garbage = join(testDir, 'again.mp3')
+    writeFileSync(garbage, Buffer.from('not audio at all, just text'.repeat(40)))
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    await readMeta(garbage)
+    await readMeta(garbage)
+    await readMetaLight(garbage)
+
+    expect(error.mock.calls.filter(([l]) => String(l).includes('again.mp3'))).toHaveLength(1)
+  })
+
+  // A moved file already shows as missing in its row; it is an ordinary state, not an error.
+  it('logs nothing for a file that is no longer there', async () => {
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    await readMeta(join(testDir, 'gone.mp3'))
+
+    expect(loggedAbout(error, 'gone.mp3')).toBeUndefined()
   })
 
   it('includes an empty foreignTags array on read failure', async () => {

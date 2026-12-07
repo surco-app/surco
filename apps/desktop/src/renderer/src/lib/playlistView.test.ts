@@ -7,7 +7,7 @@ import { TO_REVIEW_ID } from '../../../shared/toReview'
 import type { Settings, SourcePlaylistEntry } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import {
-  blocksOf,
+  blockGroupsOf,
   blocksWith,
   distinctById,
   type ListScopeContext,
@@ -291,34 +291,42 @@ describe('playlistMembership', () => {
   })
 })
 
-describe('blocksOf', () => {
+describe('blockGroupsOf', () => {
   const rows = ['a', 'b', 'c', 'd'].map((id) => ({ id }))
   const breaks = new Map([['c', ['s1']]])
+  const ids = (groups: { id: string }[][]) => groups.map((g) => g.map((r) => r.id))
 
-  it('keeps every block a chosen track belongs to, whole', () => {
-    expect(blocksOf(rows, breaks, new Set(['b'])).map((r) => r.id)).toEqual(['a', 'b'])
-  })
-
-  it('keeps every track while none is chosen in the list, so the playlist is never empty', () => {
-    expect(blocksOf(rows, breaks, new Set(['elsewhere'])).map((r) => r.id)).toEqual([
-      'a',
-      'b',
-      'c',
-      'd',
+  it('keeps every block a chosen track belongs to, whole and apart', () => {
+    expect(ids(blockGroupsOf(rows, breaks, new Set(['b'])))).toEqual([['a', 'b']])
+    expect(ids(blockGroupsOf(rows, breaks, new Set(['b', 'd'])))).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
     ])
   })
-})
 
-describe('blocksOf with a track in two blocks', () => {
-  const rows = ['a', 'c', 'c', 'd'].map((id) => ({ id }))
-  const breaks = new Map([['c~1', ['s1']]])
-
-  it('puts a chosen track in the new playlist once, though two blocks hold it', () => {
-    expect(blocksOf(rows, breaks, new Set(['c'])).map((r) => r.id)).toEqual(['a', 'c', 'd'])
+  it('keeps every block while none is chosen in the list, so the playlist is never empty', () => {
+    expect(ids(blockGroupsOf(rows, breaks, new Set(['elsewhere'])))).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+    ])
   })
 
-  it('puts every track in once when none is chosen', () => {
-    expect(blocksOf(rows, breaks, new Set()).map((r) => r.id)).toEqual(['a', 'c', 'd'])
+  describe('with a track in two blocks', () => {
+    const repeated = ['a', 'c', 'c', 'd'].map((id) => ({ id }))
+    const repeatedBreaks = new Map([['c~1', ['s1']]])
+
+    it('leaves a chosen track in its first block only, though two blocks hold it', () => {
+      expect(ids(blockGroupsOf(repeated, repeatedBreaks, new Set(['c'])))).toEqual([
+        ['a', 'c'],
+        ['d'],
+      ])
+    })
+
+    it('drops a block the first one leaves empty, so no separator stands for nothing', () => {
+      const twins = ['a', 'b', 'a', 'b'].map((id) => ({ id }))
+      const twinBreaks = new Map([['a~1', ['s1']]])
+      expect(ids(blockGroupsOf(twins, twinBreaks, new Set()))).toEqual([['a', 'b']])
+    })
   })
 })
 

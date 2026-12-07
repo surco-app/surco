@@ -3099,6 +3099,7 @@
     },
     "reorder": {
       "removeSeparator": "区切り線を削除",
+      "insertSeparator": "ここに区切り線を挿入",
       "hint": "並べ替えるには「順番」で並べ、検索とフィルターをクリアしてください"
     },
     "menu": {

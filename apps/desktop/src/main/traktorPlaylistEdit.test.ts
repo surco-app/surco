@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type { RekordboxPlaylistEdit } from '../shared/types'
+import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import type { EditOp, TrackOp } from './rekordboxQueueOps'
 import { applyTraktorEdits } from './traktorPlaylistEdit'
@@ -660,5 +661,220 @@ describe("two playlists sharing a UUID, as when a DJ imports a friend's NML twic
     )
     expect(rows(nml, idOf('Drum & Bass'))).toEqual(['b.mp3'])
     expect(rows(nml, 'fri')).toEqual(['a.mp3', '|', 'a.mp3'])
+  })
+})
+
+describe("the separator between Matching's blocks in a new playlist", () => {
+  const SURCO = '/sep/Surco separator.mp3'
+  const surcoFacts: ContentFacts = {
+    path: SURCO,
+    fileType: 1,
+    fileSize: 41_000,
+    inode: '1',
+    createdMs: 0,
+    durationSec: 1.04,
+    sampleRate: 44_100,
+    bitDepth: 16,
+    bitRateKbps: 320,
+    meta: rekordboxMetaFrom(emptyMetadata()),
+  }
+  const WITHOUT_OWN = DOC.replace(track('sep.mp3', '', '1'), track('sep.mp3', 'Intro'))
+  const blocks: RekordboxPlaylistEdit = {
+    kind: 'create',
+    parentId: 'root',
+    name: 'Bolo',
+    folder: false,
+    tracks: [
+      { separator: true, paths: [] },
+      { paths: ['/m/a.mp3'] },
+      { separator: true, paths: [] },
+      { paths: ['/m/b.mp3'] },
+      { separator: true, paths: [] },
+      { separator: true, paths: [] },
+      { paths: ['/elsewhere/z.mp3'] },
+      { paths: ['/m/c.mp3'] },
+      { separator: true, paths: [] },
+    ],
+  }
+  const create = (doc: string, separator?: ContentFacts) =>
+    applyTraktorEdits(
+      doc,
+      [{ id: `c${++n}`, kind: 'edit', edit: blocks, stamps: {}, ...(separator && { separator }) }],
+      'HD',
+    )
+  const files = (doc: string, id: string) =>
+    readTraktorPlaylist(doc, id, 'HD').map(
+      (e) => `${e.separator ? '|' : ''}${e.path?.split('/').pop()}`,
+    )
+  const created = (outcomes: Map<string, { createdId?: string }>) =>
+    [...outcomes.values()][0].createdId as string
+  const surcoEntries = (doc: string) => doc.split('FILE="Surco separator.mp3"').length - 1
+
+  it("puts the DJ's own separator between the blocks and leaves Surco's out of the collection", () => {
+    const { nml, outcomes, added } = create(DOC, surcoFacts)
+    expect(files(nml, created(outcomes))).toEqual([
+      'a.mp3',
+      '|sep.mp3',
+      'b.mp3',
+      '|sep.mp3',
+      'c.mp3',
+    ])
+    expect([...outcomes.values()][0]).toMatchObject({
+      applied: true,
+      report: { added: 3, already: 0, notInCollection: 1, ambiguous: 0 },
+    })
+    expect(surcoEntries(nml)).toBe(0)
+    expect(added).toEqual([])
+  })
+
+  // Traktor knows a separator by its blank title and a playtime of a second or two, so the
+  // entry Surco adds must carry both or the DJ sees a silent nameless track instead of a break.
+  it("adds Surco's separator to a collection without one and puts it between the blocks", () => {
+    const { nml, outcomes, added } = create(WITHOUT_OWN, surcoFacts)
+    expect(files(nml, created(outcomes))).toEqual([
+      'a.mp3',
+      '|Surco separator.mp3',
+      'b.mp3',
+      '|Surco separator.mp3',
+      'c.mp3',
+    ])
+    expect([...outcomes.values()][0]).toMatchObject({
+      applied: true,
+      report: { added: 3, already: 0, notInCollection: 1, ambiguous: 0 },
+    })
+    expect(surcoEntries(nml)).toBe(1)
+    expect(nml).toContain('<COLLECTION ENTRIES="5">')
+    expect(nml).toMatch(/<INFO[^>]* PLAYTIME="1"/)
+    expect(added).toEqual([SURCO])
+  })
+
+  it("adds Surco's separator to the collection once, even when no playlist holds it any more", () => {
+    const first = create(WITHOUT_OWN, surcoFacts)
+    const emptied = applyTraktorEdits(
+      first.nml,
+      [
+        {
+          id: `d${++n}`,
+          kind: 'edit',
+          edit: { kind: 'delete', playlistId: created(first.outcomes) },
+          stamps: {},
+        },
+      ],
+      'HD',
+    ).nml
+    const again = create(emptied, surcoFacts)
+    expect(surcoEntries(again.nml)).toBe(1)
+    expect(again.added).toEqual([])
+    expect(files(again.nml, created(again.outcomes))).toContain('|Surco separator.mp3')
+  })
+
+  it("inserts Surco's separator where the DJ asks in a collection without one of its own", () => {
+    const insert: EditOp = {
+      id: `i${++n}`,
+      kind: 'edit',
+      edit: { kind: 'insertSeparator', playlistId: 'fri', beforeLinkId: 'fri:2:HD/:m/:a.mp3' },
+      stamps: {},
+      separator: surcoFacts,
+    }
+    const { nml, outcomes } = applyTraktorEdits(WITHOUT_OWN, [insert], 'HD')
+    expect([...outcomes.values()][0]).toMatchObject({ applied: true })
+    expect(files(nml, 'fri')).toEqual(['a.mp3', 'sep.mp3', '|Surco separator.mp3', 'a.mp3'])
+    const { separator: _, ...bare } = insert
+    expect([...applyTraktorEdits(WITHOUT_OWN, [bare], 'HD').outcomes.values()][0]).toMatchObject({
+      applied: false,
+      reason: 'no-separator',
+    })
+  })
+
+  // An edit that no longer applies writes nothing, so Surco's file must not land in the
+  // collection on its own, nor cost the DJ a closed Traktor for an entry no list holds.
+  it("leaves Surco's separator out of the collection for an edit that no longer applies", () => {
+    const gone: EditOp[] = [
+      {
+        id: `g${++n}`,
+        kind: 'edit',
+        edit: { kind: 'insertSeparator', playlistId: 'fri', beforeLinkId: 'fri:9:HD/:m/:z.mp3' },
+        stamps: {},
+        separator: surcoFacts,
+      },
+      {
+        id: `g${++n}`,
+        kind: 'edit',
+        edit: { ...blocks, parentId: 'folder:Gone' },
+        stamps: {},
+        separator: surcoFacts,
+      },
+    ]
+    const { nml, outcomes, added } = applyTraktorEdits(WITHOUT_OWN, gone, 'HD')
+    expect([...outcomes.values()].map((o) => o.applied)).toEqual([false, false])
+    expect(nml).toBe(WITHOUT_OWN)
+    expect(added).toEqual([])
+  })
+
+  // A blank second the DJ made is their separator whether or not a list holds it yet; adding
+  // Surco's beside it would leave them two.
+  // A blank second no playlist holds may be an untagged sample or a broken file: only one the
+  // DJ has put between tracks is taken for theirs.
+  it("takes Surco's separator over a blank second no playlist holds, and the DJ's once one does", () => {
+    const unused = WITHOUT_OWN.replace(
+      '<COLLECTION ENTRIES="4">',
+      '<COLLECTION ENTRIES="5">',
+    ).replace('</COLLECTION>', `${track('pause.mp3', '', '1')}\n</COLLECTION>`)
+    const first = create(unused, surcoFacts)
+    expect(files(first.nml, created(first.outcomes))).toEqual([
+      'a.mp3',
+      '|Surco separator.mp3',
+      'b.mp3',
+      '|Surco separator.mp3',
+      'c.mp3',
+    ])
+    expect(first.added).toEqual([SURCO])
+    const used = unused.replace(playlistRow('HD/:m/:sep.mp3'), playlistRow('HD/:m/:pause.mp3'))
+    const second = create(used, surcoFacts)
+    expect(files(second.nml, created(second.outcomes))).toEqual([
+      'a.mp3',
+      '|pause.mp3',
+      'b.mp3',
+      '|pause.mp3',
+      'c.mp3',
+    ])
+    expect(surcoEntries(second.nml)).toBe(0)
+    expect(second.added).toEqual([])
+  })
+
+  // Traktor names a file by its disk; on a Mac whose start-up disk the collection has never
+  // seen, Surco's folder has no name Traktor would understand.
+  it('creates the playlist without separators and says why when Surco’s cannot be added', () => {
+    const onExternal: RekordboxPlaylistEdit = {
+      ...blocks,
+      tracks: [
+        { paths: ['/Volumes/HD/m/a.mp3'] },
+        { separator: true, paths: [] },
+        { paths: ['/Volumes/HD/m/b.mp3'] },
+      ],
+    }
+    const { nml, outcomes, warnings } = applyTraktorEdits(
+      WITHOUT_OWN,
+      [{ id: `x${++n}`, kind: 'edit', edit: onExternal, stamps: {}, separator: surcoFacts }],
+      'Macintosh HD',
+    )
+    const outcome = [...outcomes.values()][0]
+    expect(outcome).toMatchObject({ applied: true, report: { added: 2 } })
+    expect(readTraktorPlaylist(nml, outcome.createdId as string, 'Macintosh HD')).toHaveLength(2)
+    expect(surcoEntries(nml)).toBe(0)
+    expect(warnings).toEqual([
+      expect.stringMatching(/without separators: Surco's could not be added/),
+    ])
+  })
+
+  // The IPC sends no file when it saw a separator of the DJ's own; if there is none by the
+  // time the edit applies, the DJ still learns why.
+  it('creates the playlist without separators and says why when no separator came with it', () => {
+    const { nml, outcomes, warnings } = create(WITHOUT_OWN)
+    expect(files(nml, created(outcomes))).toEqual(['a.mp3', 'b.mp3', 'c.mp3'])
+    expect(warnings).toEqual([
+      expect.stringMatching(/without separators: the collection has no separator/),
+    ])
+    expect(create(DOC).warnings).toEqual([])
   })
 })

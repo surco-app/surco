@@ -356,6 +356,14 @@ describe('registerUsbExportIpc with VirtualDJ', () => {
     expect(virtualdjExportClock).toHaveBeenCalledOnce()
   })
 
+  it("knows Surco's separator file in a VirtualDJ list, which VirtualDJ never scanned, as a separator", async () => {
+    const sep = join(userData, 'separator', 'Surco separator.mp3')
+    const home = vdjHome([sep])
+    const { pioneer } = register({ virtualdj: { roots: () => [home], separatorFile: () => sep } })
+    const sel = await pioneer[0].readSelection(home.dir, ['Set'])
+    expect(sel).toMatchObject({ tracks: [{ path: sep, title: '', separator: true }] })
+  })
+
   it('lets the other Pioneer tabs see what the VirtualDJ tab wrote to a stick', async () => {
     const home = vdjHome([])
     const { pioneer } = register({ virtualdj: { roots: () => [home] } })

@@ -4,8 +4,10 @@ import type { DjEditMain } from '../shared/djApi'
 import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types'
 import { serialLibraryFlush } from './libraryTagSync'
 import { applyEditOps } from './playlistEditApply'
+import type { ContentFacts } from './rekordboxContentAdd'
 import type { QueueApply, RekordboxQueue } from './rekordboxQueue'
 import type { EditOp } from './rekordboxQueueOps'
+import { surcoSeparatorFacts, surcoSeparatorFor } from './surcoSeparator'
 import { traktorStamps, traktorSubtreeStamps } from './traktorPlaylistModel'
 import { readTraktor } from './worker'
 
@@ -19,6 +21,7 @@ export function traktorEdit(host: {
   onApplied?: (result: QueueApply) => void
   onWaiting?: () => void
   beginLoose?: (collectionPath: string) => void
+  separator?: () => Promise<ContentFacts | null>
 }): DjEditMain {
   return {
     hasSeparator: () => readTraktor(host.collection(), '', 'hasSeparator', undefined),
@@ -37,12 +40,19 @@ export function traktorEdit(host: {
             : edit.kind === 'create' || stamp === undefined
               ? {}
               : { [edit.playlistId]: stamp }
+        const separator = await surcoSeparatorFor(
+          edit,
+          () => readTraktor(path, '', 'ownSeparator', undefined),
+          host.separator ?? surcoSeparatorFacts,
+          'Traktor',
+        )
         const op: EditOp = {
           id: randomUUID(),
           kind: 'edit',
           edit,
           stamps,
           ...(label ? { label } : {}),
+          ...(separator ? { separator } : {}),
         }
         return (await applyEditOps(host, [op], path))[0]
       }),

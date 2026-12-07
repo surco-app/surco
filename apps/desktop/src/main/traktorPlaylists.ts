@@ -18,7 +18,13 @@ import type {
 } from '../shared/types'
 import { attr, findEntries } from './traktorNml'
 import { rekordboxColorOf } from './traktorNmlCues'
-import { type ModelNode, nodeById, parsePlaylists, rowLinkId } from './traktorPlaylistModel'
+import {
+  type ModelNode,
+  nodeById,
+  type PlaylistModel,
+  parsePlaylists,
+  rowLinkId,
+} from './traktorPlaylistModel'
 
 const GRID_TYPE = 4
 const RECENT_DAYS = 30
@@ -47,18 +53,25 @@ export function nmlPath(
   return detected().find(exists) ?? ''
 }
 
-function toTree(nodes: ModelNode[]): SourceNode[] {
+function toTree(nodes: ModelNode[], separators: ReadonlySet<string>): SourceNode[] {
   return nodes.flatMap((n): SourceNode[] => {
     if (n.kind === 'smartlist') return []
-    if (n.kind === 'playlist')
-      return [{ id: n.id, name: n.name, kind: 'playlist', count: n.rows.length }]
-    const children = toTree(n.children)
+    if (n.kind === 'playlist') {
+      const count = n.rows.filter((r) => !separators.has(r.key)).length
+      return [{ id: n.id, name: n.name, kind: 'playlist', count }]
+    }
+    const children = toTree(n.children, separators)
     return [{ id: n.id, name: n.name, kind: 'folder', count: children.length, children }]
   })
 }
 
-export function readTraktorTree(nml: string): SourceNode[] {
-  return toTree(parsePlaylists(nml)?.root.children ?? [])
+// The counts leave separators out, which costs a pass over the whole collection; a caller
+// that never reads the counts passes no separators and skips it.
+export function readTraktorTree(
+  nml: string,
+  separators: ReadonlySet<string> = separatorKeys(nml),
+): SourceNode[] {
+  return toTree(parsePlaylists(nml)?.root.children ?? [], separators)
 }
 
 interface Track {
@@ -211,29 +224,42 @@ export function traktorCollectionIndex(
 }
 
 // A separator is recognised by what it is, as in rekordbox: a blank file of a second or two.
-function isSeparator(track: Track): boolean {
-  const head = track.block.match(/<ENTRY\b[^>]*>/)?.[0] ?? ''
-  const playtime = attr(track.block.match(/<INFO\b[^>]*>/)?.[0] ?? '', 'PLAYTIME')
+export function isTraktorSeparator(block: string): boolean {
+  const head = block.match(/<ENTRY\b[^>]*>/)?.[0] ?? ''
+  const playtime = attr(block.match(/<INFO\b[^>]*>/)?.[0] ?? '', 'PLAYTIME')
   return attr(head, 'TITLE').trim() === '' && playtime !== '' && Number(playtime) <= 2
 }
 
-// The DJ's own separator, to copy when one is inserted: among the separator files, the one
-// the playlists use most.
-export function traktorSeparatorKey(nml: string): string | null {
-  const separators = new Set(
+function isSeparator(track: Track): boolean {
+  return isTraktorSeparator(track.block)
+}
+
+function separatorKeys(nml: string): Set<string> {
+  return new Set(
     collection(nml)
       .filter(isSeparator)
       .map((t) => t.key),
   )
-  const uses = new Map<string, number>()
+}
+
+// The DJ's own separator, to copy when one is inserted: among the separator files, the one
+// the playlists use most. One no playlist holds may be an untagged sample or a broken file,
+// so it is never taken for theirs.
+export function traktorSeparatorKey(
+  nml: string,
+  model: PlaylistModel | null = parsePlaylists(nml),
+): string | null {
+  const uses = new Map([...separatorKeys(nml)].map((key) => [key, 0]))
   const walk = (node: ModelNode): void => {
-    for (const row of node.rows)
-      if (separators.has(row.key)) uses.set(row.key, (uses.get(row.key) ?? 0) + 1)
+    for (const row of node.rows) {
+      const n = uses.get(row.key)
+      if (n !== undefined) uses.set(row.key, n + 1)
+    }
     node.children.forEach(walk)
   }
-  const model = parsePlaylists(nml)
   if (model) walk(model.root)
-  return [...uses].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  const [top] = [...uses].sort((a, b) => b[1] - a[1])
+  return top && top[1] > 0 ? top[0] : null
 }
 
 export function recentSince(now: Date): number {
@@ -251,7 +277,7 @@ function newestFirst(tracks: Track[]): Track[] {
 
 function recentTracks(nml: string, now: Date): Track[] {
   const since = recentSince(now)
-  return newestFirst(collection(nml).filter((t) => t.imported >= since))
+  return newestFirst(collection(nml).filter((t) => t.imported >= since && !isSeparator(t)))
 }
 
 export function readTraktorRecentCount(nml: string, now: Date = new Date()): number {

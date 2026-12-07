@@ -11,6 +11,7 @@ import {
   History,
   Library,
   Play,
+  Plus,
   Star,
   TriangleAlert,
   Undo2,
@@ -173,6 +174,9 @@ interface Props {
   reorder?: {
     onMove: (keys: string[], beforeKey: string | null) => void
     onRemoveSeparator: (key: string) => void
+    // Present only where the program can take a separator: the gap between two rows then
+    // offers one, inserted above the lower row.
+    onInsertSeparator?: (beforeKey: string) => void
   }
   // Rows let go on the list while reordering is off, so the reason is told when it is wanted.
   onReorderBlocked?: () => void
@@ -444,6 +448,8 @@ interface RowProps {
   tempoShift: number | null
   keyFit: 'fits' | 'clashes' | null
   matchReason: MatchReason | undefined
+  // The gap above this row offers a separator there.
+  onInsertAbove?: (rowKey: string) => void
 }
 
 const MATCH_REASON = {
@@ -489,6 +495,15 @@ function InsertionLine({
       className={`pointer-events-none absolute z-10 ${inset} ${edge === 'top' ? 'top-0' : 'bottom-0'} h-0.5 rounded-full bg-[var(--color-accent)]`}
     />
   )
+}
+
+// The press landed on the band, not on the row's button, so the button also takes the focus a
+// press on it would have given: the row's keys answer right after.
+function forwardToRow(e: React.MouseEvent<HTMLElement>): void {
+  if (e.target !== e.currentTarget) return
+  const option = e.currentTarget.parentElement?.querySelector<HTMLElement>('[role="option"]')
+  option?.focus({ preventScroll: true })
+  option?.dispatchEvent(new MouseEvent(e.nativeEvent.type, e.nativeEvent))
 }
 
 // Memoized so a progress event — which replaces only the updated track's object
@@ -543,6 +558,7 @@ const TrackRow = memo(function TrackRow({
   tempoShift,
   keyFit,
   matchReason,
+  onInsertAbove,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
@@ -1637,6 +1653,46 @@ const TrackRow = memo(function TrackRow({
           </button>
         )}
         {insertion && <InsertionLine edge={insertion} />}
+        {onInsertAbove && swipe === 0 && (
+          // Laid over the row's top edge rather than between rows, so offering it never moves
+          // a row; inside the row's box, since content-visibility clips whatever reaches past.
+          // The band covers the top of the row, so a click, double click or right click on it is
+          // handed to the row: the edge of every row keeps selecting, playing and opening its menu.
+          // biome-ignore lint/a11y/noStaticElementInteractions: it only forwards pointer clicks to the row's own option button, which carries the semantics and the keyboard path
+          // biome-ignore lint/a11y/useKeyWithClickEvents: same, the row's option button handles the keys
+          <div
+            className="group/gap absolute inset-x-2 top-0 z-10 flex h-1.5 justify-center"
+            onClick={forwardToRow}
+            onDoubleClick={forwardToRow}
+            onContextMenu={forwardToRow}
+          >
+            <span className="pointer-events-none absolute inset-x-2 top-0 border-t border-dashed border-[var(--color-accent)] opacity-0 transition-opacity group-hover/gap:opacity-100" />
+            <button
+              type="button"
+              data-testid={`separator-insert-${rowKey}`}
+              // A listbox holds options only, so this stays out of the Tab order; the row menu
+              // inserts a separator from the keyboard.
+              tabIndex={-1}
+              aria-label={tr('sources.reorder.insertSeparator')}
+              onClick={(e) => {
+                e.stopPropagation()
+                onInsertAbove(rowKey)
+              }}
+              onDoubleClick={(e) => e.stopPropagation()}
+              // The row around it is draggable; a press that slips a pixel must still insert.
+              onDragStart={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              // Taller than the band, so it reaches over the row's title: it takes a click only
+              // once the band is hovered, never one aimed at the row below it.
+              className="press pointer-events-none relative flex size-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-ink)] opacity-0 transition-opacity group-hover/gap:pointer-events-auto group-hover/gap:opacity-100 focus-visible:opacity-100"
+            >
+              <Plus size={12} strokeWidth={2.5} aria-hidden="true" />
+              <Tooltip label={tr('sources.reorder.insertSeparator')} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -2078,6 +2134,9 @@ export const TrackList = memo(function TrackList({
         tempoShift={deckA ? bpmShift(bpmOf(t) ?? undefined, deckA.bpm) : null}
         keyFit={deckA ? keyHint(t.meta.key, deckA.key) : null}
         matchReason={matchReason?.get(t.id)}
+        onInsertAbove={
+          i > 0 && !separatorBefore?.get(keys[i])?.length ? reorder?.onInsertSeparator : undefined
+        }
       />
     </Fragment>
   )

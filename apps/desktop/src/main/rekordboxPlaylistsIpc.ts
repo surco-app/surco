@@ -8,11 +8,13 @@ import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types
 import { pathAliasesOf } from './libraryPathKey'
 import { serialLibraryFlush } from './libraryTagSync'
 import { applyEditOps, type PlaylistEditHost } from './playlistEditApply'
+import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxRawKey } from './rekordboxDb'
 import { readNodeStamps } from './rekordboxMasterXml'
 import type { RekordboxQueue } from './rekordboxQueue'
 import type { EditOp, MatchOp, QueueOp } from './rekordboxQueueOps'
 import type { RekordboxReadAnswer, RekordboxReadArg, RekordboxReadName } from './rekordboxReads'
+import { surcoSeparatorFacts, surcoSeparatorFor } from './surcoSeparator'
 import { readRekordbox } from './worker'
 
 export type { PlaylistEditHost } from './playlistEditApply'
@@ -80,6 +82,7 @@ export function rekordboxRead(
 
 export interface RekordboxEditHost extends PlaylistEditHost {
   queue: PlaylistEditHost['queue'] & Pick<RekordboxQueue, 'queuedOps' | 'busy'>
+  separator?: () => Promise<ContentFacts | null>
 }
 
 // The collection path is resolved on every call, not captured once: the user can change
@@ -145,12 +148,21 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
       serialLibraryFlush(async (): Promise<RekordboxEditResult> => {
         const path = collection()
         if (!path) return { applied: false, reason: 'unreadable' }
+        // Taken before making Surco's separator, so a change during the wait refuses the edit.
+        const stamps = editStamps(path, edit)
+        const separator = await surcoSeparatorFor(
+          edit,
+          async () => readRekordbox(path, await keyOf(path), 'ownSeparator', undefined),
+          host.separator ?? surcoSeparatorFacts,
+          'rekordbox',
+        )
         const op: EditOp = {
           id: randomUUID(),
           kind: 'edit',
           edit,
-          stamps: editStamps(path, edit),
+          stamps,
           ...(label ? { label } : {}),
+          ...(separator ? { separator } : {}),
         }
         return (await run(path, [op]))[0]
       }),

@@ -26,7 +26,7 @@ describe('runVirtualdjRead', () => {
     const at = roots()
     const direct = readVirtualdjLibrary(at)
     expect(runVirtualdjRead(at, 'tree', undefined)).toEqual(virtualdjTree(direct))
-    expect(runVirtualdjRead(at, 'playlist', ALL_TRACKS_ID)).toEqual(
+    expect(runVirtualdjRead(at, 'playlist', { id: ALL_TRACKS_ID })).toEqual(
       virtualdjPlaylist(direct, ALL_TRACKS_ID),
     )
     expect(runVirtualdjRead(at, 'membership', [FILE])).toEqual(virtualdjMembership(direct, [FILE]))
@@ -40,7 +40,7 @@ describe('runVirtualdjRead', () => {
       ['recentCount', undefined],
       ['trackCount', undefined],
       ['collection', undefined],
-      ['playlist', ALL_TRACKS_ID],
+      ['playlist', { id: ALL_TRACKS_ID }],
       ['membership', [FILE]],
     ]
     for (const [name, arg] of reads) {

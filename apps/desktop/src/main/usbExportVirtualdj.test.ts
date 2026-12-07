@@ -159,6 +159,47 @@ describe('readVirtualdjExportSelection', () => {
     })
   })
 
+  // A break named "Surco separator" would show on a CDJ as a track to load, and be counted
+  // as music in the export; Surco's file is known by its path, since VirtualDJ may not have
+  // scanned it. VirtualDJ has no separators of its own, so a DJ's short untitled file is a
+  // track. Surco's file is a second long, which the CDJ shows as rekordbox and Traktor
+  // exports do.
+  it("exports Surco's separator as a blank, counted-out separator in its place, and a DJ's short file as a track", async () => {
+    const surco = '/sep/Surco separator.mp3'
+    const lib = made(
+      ` <Song FilePath="/m/a.wav" FileSize="1">\r\n  <Tags Title="A" />\r\n  <Infos SongLength="300.0" />\r\n </Song>\r\n` +
+        ` <Song FilePath="/m/own.mp3" FileSize="1">\r\n  <Tags Title="" />\r\n  <Infos SongLength="1.0" />\r\n </Song>\r\n`,
+      ['/m/a.wav', surco, '/m/b.wav', '/m/own.mp3', '/m/a.wav', surco, '/m/b.wav'],
+    )
+    const sel = await readVirtualdjExportSelection(lib, ['Set'], { clockOf, surco })
+    const byPath = new Map(sel.tracks.map((t) => [t.path, t]))
+    expect(
+      sel.playlists[0].trackIds.map((id) => sel.tracks.find((t) => t.id === id)?.path),
+    ).toEqual(['/m/a.wav', surco, '/m/b.wav', '/m/own.mp3', '/m/a.wav', surco, '/m/b.wav'])
+    expect(sel.tracks.filter((t) => t.separator)).toHaveLength(1)
+    expect(byPath.get(surco)).toMatchObject({ title: '', separator: true, lengthSec: 1 })
+    expect(['/m/a.wav', '/m/b.wav', '/m/own.mp3'].map((p) => byPath.get(p)?.separator)).toEqual([
+      false,
+      false,
+      false,
+    ])
+  })
+
+  // VirtualDJ can hold a scanned song with no length yet; a zero-length row would read on the
+  // CDJ as a broken track, so Surco's file keeps the second it is.
+  it("gives Surco's separator one second when VirtualDJ scanned it without a length", async () => {
+    const surco = '/sep/Surco separator.mp3'
+    const lib = made(
+      ` <Song FilePath="${surco}" FileSize="1">\r\n  <Tags Title="" />\r\n </Song>\r\n`,
+      ['/m/a.wav', surco, '/m/b.wav'],
+    )
+    const sel = await readVirtualdjExportSelection(lib, ['Set'], { clockOf, surco })
+    expect(sel.tracks.find((t) => t.path === surco)).toMatchObject({
+      separator: true,
+      lengthSec: 1,
+    })
+  })
+
   it('writes a hot cue, the loop and the grid into baken XML', async () => {
     const sel = await readVirtualdjExportSelection(library(), ['Surco prueba'], { clockOf })
     const xml = buildBakenXml(
