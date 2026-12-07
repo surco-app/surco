@@ -112,6 +112,16 @@ export function playlistPositions(
   })
 }
 
+// A track's place in the playlist's own order whichever way the list is sorted, which the scan
+// above cannot give: it reads the rows in the order the playlist holds them.
+export function ownPositions(
+  all: readonly { id: string }[],
+  shown: readonly { id: string }[],
+): (number | undefined)[] {
+  const at = new Map(all.map((t, i) => [t.id, i + 1]))
+  return shown.map((row) => at.get(row.id))
+}
+
 export function distinctById<T extends { id: string }>(tracks: T[]): T[] {
   const seen = new Set<string>()
   const distinct = tracks.filter((t) => !seen.has(t.id) && !!seen.add(t.id))
@@ -286,6 +296,7 @@ export interface ListScope {
   filesAway: boolean
   openPlaylistId: string
   numberedTracks: TrackItem[] | undefined
+  ownOrderTracks: TrackItem[] | undefined
   measuringGrid: boolean
   comparesLibraryCopy: boolean
   measuringLibrary: boolean
@@ -327,13 +338,14 @@ export function listScopeFlags({
   // Keyed on the playlist once its rows are applied, not when it is picked: while its
   // entries load the list is empty, and the order must follow on arrival.
   const openPlaylistId = playlistScope ? (browser.playlist?.id ?? '') : ''
+  const realPlaylist = browser.playlist?.id !== MATCHING_ID && browser.playlist?.id !== TO_REVIEW_ID
   const numberedTracks =
-    showListPositions &&
-    sortBy === 'import' &&
-    browser.playlist?.id !== MATCHING_ID &&
-    browser.playlist?.id !== TO_REVIEW_ID
+    showListPositions && sortBy === 'import' && realPlaylist
       ? (playlistScope?.tracks ?? (browser.source ? undefined : filesView))
       : undefined
+  // The player numbers its rows by the playlist's own order under any sort and whatever the
+  // Lista option says, since the numbers are what the «#» column is about.
+  const ownOrderTracks = realPlaylist ? playlistScope?.tracks : undefined
   // The grids and the comparison with the library copy are part of the analysis: they run
   // with it, by themselves when every import is analysed, else once Analyze is pressed. Picking
   // their filter still starts them, for a list nobody analysed yet.
@@ -350,6 +362,7 @@ export function listScopeFlags({
     filesAway,
     openPlaylistId,
     numberedTracks,
+    ownOrderTracks,
     measuringGrid,
     comparesLibraryCopy,
     measuringLibrary,

@@ -6038,6 +6038,89 @@ describe('App source playlists', () => {
     await screen.findByTestId('track-separator-s1')
   }
 
+  describe('numbers and Renumerar in the player', () => {
+    const toPlayer = async () => {
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await screen.findByTestId('list-columns')
+    }
+    const positions = () => screen.getAllByTestId('list-position').map((c) => c.textContent)
+    const sortByTitleDescending = async () => {
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      await waitFor(() => expect(titles()[0]).toContain('Charlie'))
+    }
+    const renumber = () => {
+      fireEvent.contextMenu(screen.getByTestId('list-column-order'))
+      return screen.getByTestId('renumber')
+    }
+
+    it("numbers the rows by their place in the playlist, not on screen, counting no separators", async () => {
+      await openFactory()
+      await toPlayer()
+      expect(positions()).toEqual(['1', '2', '3'])
+      await sortByTitleDescending()
+      expect(positions()).toEqual(['3', '2', '1'])
+    })
+
+    it('writes the order on screen into the playlist and goes back to the playlist order', async () => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+      await toPlayer()
+      await sortByTitleDescending()
+      fireEvent.click(renumber())
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['l3', 'l2', 'l1'] },
+          'Factory',
+        ),
+      )
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-order')).toHaveAttribute('aria-sort', 'ascending'),
+      )
+    })
+
+    it('keeps the order on screen when the program refuses the write', async () => {
+      const edit = vi
+        .fn<ProgramReads['editPlaylist']>()
+        .mockResolvedValue({ applied: false, reason: 'cancelled' })
+      await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+      await toPlayer()
+      await sortByTitleDescending()
+      fireEvent.click(renumber())
+      await waitFor(() => expect(edit).toHaveBeenCalled())
+      await act(async () => {})
+      expect(screen.getByTestId('list-column-order')).toHaveAttribute('aria-sort', 'none')
+    })
+
+    it('is dimmed and sends nothing while the list is in the playlist order', async () => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+      await toPlayer()
+      const item = renumber()
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByTestId('renumber-detail')).toHaveTextContent(
+        i18n.t('trackList.renumber.inOrder'),
+      )
+      fireEvent.click(item)
+      expect(edit).not.toHaveBeenCalled()
+    })
+
+    it('is dimmed and sends nothing while a search narrows the list', async () => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+      await toPlayer()
+      await sortByTitleDescending()
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'a' } })
+      const item = renumber()
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByTestId('renumber-detail')).toHaveTextContent(
+        i18n.t('trackList.renumber.search'),
+      )
+      fireEvent.click(item)
+      expect(edit).not.toHaveBeenCalled()
+    })
+  })
+
   it('keeps the rows of a DJ playlist under a two-finger swipe', async () => {
     await openFactory()
     const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300)
