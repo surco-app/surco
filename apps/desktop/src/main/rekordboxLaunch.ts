@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import log from 'electron-log/main'
 
 type Run = (command: string, args: string[]) => Promise<unknown>
 
@@ -21,7 +22,8 @@ export async function launchRekordbox(
   try {
     await run('open', ['-a', 'rekordbox'])
     return true
-  } catch {
+  } catch (error) {
+    log.warn(`rekordbox could not be opened: ${String(error)}`)
     return false
   }
 }

@@ -1,8 +1,10 @@
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { launchRekordbox } from './rekordboxLaunch'
 
 const execFile = vi.hoisted(() => vi.fn())
 vi.mock('node:child_process', () => ({ execFile }))
+vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 
 describe('launchRekordbox', () => {
   it('asks macOS to open rekordbox by name', async () => {
@@ -16,6 +18,9 @@ describe('launchRekordbox', () => {
       throw new Error('Unable to find application named rekordbox')
     })
     expect(await launchRekordbox(run, 'darwin')).toBe(false)
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Unable to find application named rekordbox'),
+    )
   })
 
   it('does not try to open rekordbox on Windows, where no way to find it is measured', async () => {
