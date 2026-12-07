@@ -29,9 +29,16 @@ export function createAwaitingList(deps: {
   try {
     const text = deps.store.read()
     if (text) {
-      const saved = JSON.parse(text) as { collection: string; paths: string[] }
-      stored = saved.collection
-      paths = saved.paths
+      const saved = JSON.parse(text) as { version?: unknown; collection?: unknown; paths?: unknown }
+      if (
+        saved.version === 1 &&
+        typeof saved.collection === 'string' &&
+        Array.isArray(saved.paths) &&
+        saved.paths.every((p) => typeof p === 'string')
+      ) {
+        stored = saved.collection
+        paths = saved.paths
+      }
     }
   } catch (err) {
     log.warn(`rekordbox awaiting list unreadable, starting empty: ${String(err)}`)
@@ -105,16 +112,20 @@ export function createAwaitingList(deps: {
             const analysed = db.prepare(
               "SELECT coalesce(AnalysisDataPath, '') <> '' AS done FROM djmdContent WHERE ID = ?",
             )
+            const isAnalysed = (id: string) =>
+              (analysed.get(id) as { done: number } | undefined)?.done === 1
             const still: { path: string; id: string }[] = []
             for (const path of paths) {
               const match = find(path)
               if (match === null) continue
               if ('ambiguous' in match) {
-                still.push({ path, id: ids.get(path) ?? '' })
+                // Two rows for one file can stay that way for good, so the track waits only
+                // while one of them is unanalysed instead of for a verdict that never comes.
+                if (match.ambiguous.some((id) => !isAnalysed(id)))
+                  still.push({ path, id: ids.get(path) ?? '' })
                 continue
               }
-              const row = analysed.get(match.id) as { done: number } | undefined
-              if (!row?.done) still.push({ path, id: match.id })
+              if (!isAnalysed(match.id)) still.push({ path, id: match.id })
             }
             return still
           },

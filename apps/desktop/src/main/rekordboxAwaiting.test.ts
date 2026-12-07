@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -12,13 +12,18 @@ const GOWAN = '/Volumes/Public/Music/Gowan.wav'
 const VACATION = '/Volumes/Public/Music/Vacation.wav'
 
 async function collection(
-  over: { analysed?: string[]; deleted?: string[]; missing?: string[] } = {},
+  over: { analysed?: string[]; deleted?: string[]; missing?: string[]; twin?: boolean } = {},
 ): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'surco-awaiting-'))
   const path = join(dir, 'master.db')
   writeRekordboxPlaylistFixture(path, {
     ...ORGANISE_FIXTURE,
-    content: ORGANISE_FIXTURE.content
+    content: [
+      ...ORGANISE_FIXTURE.content,
+      ...(over.twin
+        ? [{ ID: '901', FolderPath: GOWAN, FileType: 11, Title: 'Gowan twin', Length: 300 }]
+        : []),
+    ]
       .filter((c) => !over.missing?.includes(c.ID))
       .map((c) => ({
         ...c,
@@ -83,6 +88,54 @@ describe('createAwaitingList', () => {
     list.add([GOWAN])
     list.settle()
     expect(list.state().tracks).toBe(1)
+  })
+
+  it('keeps the list while rekordbox is open and refuses the read', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-awaiting-'))
+    const locked = join(dir, 'master.db')
+    await writeFile(locked, 'not a database the way a refused read looks')
+    const { list } = listOver(locked)
+    list.add([GOWAN])
+    list.settle()
+    expect(list.state().tracks).toBe(1)
+  })
+
+  it('does not wait forever on a file rekordbox lists twice', async () => {
+    const half = listOver(await collection({ twin: true, analysed: ['103'] })).list
+    half.add([GOWAN])
+    half.settle()
+    expect(half.state().tracks).toBe(1)
+    const done = listOver(await collection({ twin: true, analysed: ['103', '901'] })).list
+    done.add([GOWAN])
+    done.settle()
+    expect(done.state().tracks).toBe(0)
+  })
+
+  it.each([
+    ['an empty object', () => '{}'],
+    [
+      'another version',
+      (c: string) => JSON.stringify({ version: 2, collection: c, paths: [GOWAN] }),
+    ],
+    [
+      'paths that are not a list',
+      (c: string) => JSON.stringify({ version: 1, collection: c, paths: GOWAN }),
+    ],
+    [
+      'paths that are not text',
+      (c: string) => JSON.stringify({ version: 1, collection: c, paths: [1] }),
+    ],
+    [
+      'a collection that is not text',
+      () => JSON.stringify({ version: 1, collection: 1, paths: [GOWAN] }),
+    ],
+  ])('starts empty when the stored list is %s', async (_, text) => {
+    const own = await collection()
+    const { list } = listOver(own, memoryStore(text(own)))
+    expect(list.state().tracks).toBe(0)
+    list.settle()
+    list.add([VACATION])
+    expect(list.state().paths).toEqual([VACATION])
   })
 
   it('starts empty when the stored list is unreadable', async () => {
