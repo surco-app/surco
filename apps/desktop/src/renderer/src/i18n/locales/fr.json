@@ -3754,6 +3754,7 @@
   },
   "cueWave": {
     "notAnalysed": "Ce morceau n’est pas analysé dans {{program}}. Analyse-le là-bas pour placer des cues",
+    "provisionalGrid": "Grille de Surco. {{program}} n'a pas encore analysé ce morceau",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL à {{time}}",
     "label": "Forme d’onde des cues"

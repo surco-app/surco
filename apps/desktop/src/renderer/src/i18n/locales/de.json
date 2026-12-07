@@ -3754,6 +3754,7 @@
   },
   "cueWave": {
     "notAnalysed": "Dieser Track ist in {{program}} nicht analysiert. Analysiere ihn dort, um Cues zu setzen",
+    "provisionalGrid": "Surcos Raster. {{program}} hat diesen Track noch nicht analysiert",
     "hotCue": "Hot Cue {{letter}}",
     "call": "CALL bei {{time}}",
     "label": "Cue-Wellenform"

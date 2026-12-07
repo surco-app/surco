@@ -3754,6 +3754,7 @@
   },
   "cueWave": {
     "notAnalysed": "Esta pista no está analizada en {{program}}. Analízala allí para poner cues",
+    "provisionalGrid": "Rejilla de Surco. {{program}} aún no ha analizado esta pista",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL en {{time}}",
     "label": "Onda de cues"

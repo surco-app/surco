@@ -3754,6 +3754,7 @@
   },
   "cueWave": {
     "notAnalysed": "Esta faixa não foi analisada no {{program}}. Analise lá para colocar cues",
+    "provisionalGrid": "Grade do Surco. O {{program}} ainda não analisou esta faixa",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL em {{time}}",
     "label": "Forma de onda dos cues"

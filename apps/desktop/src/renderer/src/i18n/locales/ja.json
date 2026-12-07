@@ -3754,6 +3754,7 @@
   },
   "cueWave": {
     "notAnalysed": "このトラックは {{program}} で分析されていません。キューを設定するにはそこで分析してください",
+    "provisionalGrid": "Surco のグリッド。{{program}} はこのトラックをまだ解析していません",
     "hotCue": "ホットキュー {{letter}}",
     "call": "{{time}} の CALL",
     "label": "キュー波形"

@@ -3754,6 +3754,7 @@
   },
   "cueWave": {
     "notAnalysed": "Aquesta pista no està analitzada a {{program}}. Analitza-la allà per posar-hi cues",
+    "provisionalGrid": "Reixeta de Surco. {{program}} encara no ha analitzat aquesta pista",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL a {{time}}",
     "label": "Ona de cues"
