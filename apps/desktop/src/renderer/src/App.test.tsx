@@ -14399,6 +14399,16 @@ describe('App player mode', () => {
       expect(within(screen.getAllByTestId('track-row')[0]).getByTestId('row-fit')).toHaveTextContent('%')
     })
 
+    // The decks stay loaded when the DJ goes to Files, which has no playlist to score: the rows
+    // there are still ranked on key and tempo, and A's own file is the one with no score.
+    it('ranks the Files rows on key and tempo while A stays loaded', async () => {
+      await loadedOnA()
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      fireEvent.click(await screen.findByTestId('source-rail-tracks'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+    })
+
     // The search is what narrows the player's list.
     it('still narrows the player by the search', async () => {
       await loadedOnA()
