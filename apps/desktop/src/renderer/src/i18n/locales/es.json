@@ -3752,7 +3752,7 @@
     "elsewhere_other": "{{count}} cambios esperan a otra biblioteca de VirtualDJ. Se aplicarán cuando vuelvas a ella"
   },
   "cueWave": {
-    "notAnalysed": "Esta pista no está analizada en rekordbox. Analízala allí para poner cues",
+    "notAnalysed": "Esta pista no está analizada en {{program}}. Analízala allí para poner cues",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL en {{time}}",
     "label": "Onda de cues"

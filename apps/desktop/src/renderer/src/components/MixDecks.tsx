@@ -29,7 +29,13 @@ import { HOT_KINDS } from '../../../shared/cueRules'
 import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
 import type { CollectionTrack, CueWaveColumn } from '../../../shared/types'
 import { THUMB_PX, useGrabbedRange } from '../hooks/useGrabbedRange'
-import type { Beats, MixDecks as Decks, MixDeckControls, TempoRange } from '../hooks/useMixDecks'
+import type {
+  Beats,
+  DeckTrack,
+  MixDecks as Decks,
+  MixDeckControls,
+  TempoRange,
+} from '../hooks/useMixDecks'
 import { useCueWaveDetail, useCueWaveFine, useTrackCues } from '../hooks/useTrackCues'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
@@ -47,6 +53,7 @@ import { isTypingTarget } from '../lib/keymap'
 import { barBeat, keyHint } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
 import { carriesOnlyFiles, clearDraggedRows, grabbedRow, ownRowsDropped } from '../lib/reorderDrag'
+import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { useAppSettings } from '../lib/settingsContext'
 import { type ClaimContext, claimKeys } from '../lib/spaceClaim'
@@ -200,7 +207,7 @@ function useBothHeads<T>(a: Playhead, b: Playhead, of: (aMs: number, bMs: number
 interface DeckView {
   letter: Letter
   deck: MixDeckControls
-  track: CollectionTrack | undefined
+  track: DeckTrack | undefined
   head: Playhead
   wake: () => void
   loaded: boolean
@@ -215,7 +222,7 @@ interface DeckView {
   moved: (fn: () => void) => () => void
 }
 
-function useDeckView(letter: Letter, deck: MixDeckControls, track?: CollectionTrack): DeckView {
+function useDeckView(letter: Letter, deck: MixDeckControls, track?: DeckTrack): DeckView {
   const { head, wake } = useDeckHead(deck)
   const contentId = track?.contentId
   const loaded = deck.durationMs > 0
@@ -354,9 +361,13 @@ function Lane({
         ) : loading ? (
           <WaveformSkeleton testid="mix-skeleton-detail" />
         ) : (
-          loaded && (
-            <p className="m-auto text-xs text-[var(--color-fg-faint)]">
-              {tr('cueWave.notAnalysed')}
+          loaded &&
+          track && (
+            <p
+              data-testid="mix-not-analysed"
+              className="m-auto text-xs text-[var(--color-fg-faint)]"
+            >
+              {tr('cueWave.notAnalysed', { program: LIBRARY_NAME[track.program] })}
             </p>
           )
         )}
@@ -1159,10 +1170,11 @@ function DeckPanel({
       // Thin and edge to edge, as djay's, its cues small triangles over the wave.
       className="relative h-7 shrink-0 overflow-hidden"
     >
-      {analysed ? (
+      {analysed && track ? (
         <>
           <CueWave
             strip
+            program={track.program}
             wave={view.wave}
             grid={deck.grid}
             durationMs={deck.durationMs}

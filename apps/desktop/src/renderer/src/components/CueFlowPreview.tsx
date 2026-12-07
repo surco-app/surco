@@ -535,6 +535,7 @@ export function CueFlowPreview({
         )}
       </div>
       <CueWave
+        program={program}
         wave={drawn ? drawn.cues.wave : EXAMPLE_WAVE}
         grid={drawn ? drawn.cues.grid : EXAMPLE_GRID}
         durationMs={drawn ? drawn.cues.durationMs : EXAMPLE_DURATION_MS}

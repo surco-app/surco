@@ -3752,7 +3752,7 @@
     "elsewhere_other": "{{count}} 件の変更が別の VirtualDJ ライブラリを待っています。そのライブラリに戻ると反映されます"
   },
   "cueWave": {
-    "notAnalysed": "このトラックは rekordbox で分析されていません。キューを設定するには rekordbox で分析してください",
+    "notAnalysed": "このトラックは {{program}} で分析されていません。キューを設定するには {{program}} で分析してください",
     "hotCue": "ホットキュー {{letter}}",
     "call": "{{time}} の CALL",
     "label": "キュー波形"

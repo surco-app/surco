@@ -39,6 +39,7 @@ function setup(over: Partial<React.ComponentProps<typeof CueWave>> = {}) {
   }
   render(
     <CueWave
+      program="rekordbox"
       wave={[{ h: 1, rgb: [255, 0, 0] }]}
       grid={GRID}
       durationMs={80000}
@@ -134,7 +135,9 @@ describe('CueWave', () => {
       })
     const barsAt = (width: number) => {
       rect(width)
-      const view = render(<CueWave wave={wave} grid={GRID} durationMs={80000} cues={[]} />)
+      const view = render(
+        <CueWave program="rekordbox" wave={wave} grid={GRID} durationMs={80000} cues={[]} />,
+      )
       const d = screen.getByTestId('cue-wave-bars').querySelector('path')?.getAttribute('d') ?? ''
       const count = d.split('Z').filter(Boolean).length
       view.unmount()
@@ -268,6 +271,23 @@ describe('CueWave', () => {
     fireEvent.click(screen.getByTestId('cue-wave-not-analysed'), { clientX: 100, clientY: 40 })
     expect(onSeek).not.toHaveBeenCalled()
   })
+
+  it('names the program of the track when it has no grid, so the cue editor sends the DJ to the right place', () => {
+    setup({ grid: [], program: 'engine' })
+    const said = screen.getByTestId('cue-wave-not-analysed')
+    expect(said).toHaveTextContent('Engine DJ')
+    expect(said).not.toHaveTextContent('rekordbox')
+  })
+
+  it.each(['ca', 'de', 'en', 'es', 'fr', 'it', 'ja', 'pt-BR'])(
+    'takes the program into the %s not analysed sentence, with no dash and no colon',
+    (locale) => {
+      const file = join(__dirname, '..', 'i18n', 'locales', `${locale}.json`)
+      const said: string = JSON.parse(readFileSync(file, 'utf8')).cueWave.notAnalysed
+      expect(said).toContain('{{program}}')
+      expect(said).not.toMatch(/rekordbox|—|:/)
+    },
+  )
 
   it('moves the playhead with a press, so the strip always navigates', () => {
     const onSeek = vi.fn<(ms: number) => void>()
@@ -665,6 +685,7 @@ describe('CueWave', () => {
     const cues = [{ key: 'a', ms: 16000, kind: 1, color: 42, pending: false }]
     const view = render(
       <CueWave
+        program="rekordbox"
         wave={[{ h: 1, rgb: null }]}
         grid={GRID}
         durationMs={80000}
@@ -678,6 +699,7 @@ describe('CueWave', () => {
     for (const ms of [500, 1000, 1500])
       view.rerender(
         <CueWave
+          program="rekordbox"
           wave={[{ h: 1, rgb: null }]}
           grid={GRID}
           durationMs={80000}

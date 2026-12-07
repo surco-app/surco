@@ -1077,6 +1077,16 @@ describe('the two decks', () => {
     expect(numbers[1]).toHaveAttribute('data-ms', '3000')
   })
 
+  // The sentence sends the DJ to analyse the track, so it must name the program that holds the
+  // track: a Traktor track is not analysed in rekordbox, and rekordbox may not be installed.
+  it('names the program of the track in the not analysed sentence of its lane', () => {
+    const traktor: DeckTrack = { ...onDeck(ALIKE[0]), program: 'traktor' }
+    renderDecks(mixOf({ b: { ...deckOf(ALIKE[0]), track: traktor, grid: [] } }))
+    const said = lane('b').getByTestId('mix-not-analysed')
+    expect(said).toHaveTextContent('Traktor')
+    expect(said).not.toHaveTextContent('rekordbox')
+  })
+
   // With no grid there is no bar to count, and a number would claim one.
   it('shows no bar numbers on a track without a grid', () => {
     renderDecks(mixOf({ b: { ...deckOf(ALIKE[0]), grid: [] } }))

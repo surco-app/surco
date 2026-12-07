@@ -5,6 +5,7 @@ import type { DropProposal } from '../../../shared/autoCue'
 import { quantizePoints } from '../../../shared/cueBeats'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
+import type { DjProgram } from '../../../shared/djProgram'
 import { MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
 import type { CueWaveColumn } from '../../../shared/types'
 import { useThemeRgb } from '../hooks/useThemeRgb'
@@ -29,6 +30,7 @@ import {
 import { type Playhead, snapToBeat } from '../lib/cuePlayhead'
 import { barLines, peakBars } from '../lib/cueWave'
 import { formatTime } from '../lib/duration'
+import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { CueDeleteBadge } from './CueDeleteBadge'
 import { Tooltip } from './Tooltip'
 import { WaveBars } from './WaveBars'
@@ -86,6 +88,7 @@ export function CueWave({
   droppedLabel,
   diff,
   autoMarks,
+  program,
 }: {
   wave: CueWaveColumn[] | null
   grid: { ms: number; beat: number }[]
@@ -117,6 +120,7 @@ export function CueWave({
   droppedLabel?: (ms: number) => string
   diff?: CueDiff
   autoMarks?: { at: number[]; label: string }
+  program: DjProgram
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [hoverProposal, setHoverProposal] = useState<number | null>(null)
@@ -260,7 +264,7 @@ export function CueWave({
         data-testid="cue-wave-not-analysed"
         className="flex h-16 w-full items-center justify-center rounded-md bg-[var(--color-panel-2)] px-4 text-center text-xs text-[var(--color-fg-faint)]"
       >
-        {t('cueWave.notAnalysed')}
+        {t('cueWave.notAnalysed', { program: LIBRARY_NAME[program] })}
       </div>
     )
   }
