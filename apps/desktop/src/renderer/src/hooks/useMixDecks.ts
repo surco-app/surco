@@ -928,6 +928,15 @@ export function useMixDecks(
           deck.loading = null
           deck.voice = voice
           voice.onended = () => stop(deck, true)
+          // A streamed file failing mid-play (a NAS dropping out) is the file gone, as a failed
+          // decode is: the element plays on in silence otherwise, and sync keeps seeking it.
+          voice.onerror = (e) => {
+            if (deck.voice !== voice) return
+            window.api.logError(`mix deck: ${deck.path} stopped reading (${reasonOf(e)})`)
+            onMissingRef.current(deck.track)
+            stop(deck)
+            letGo(deck)
+          }
           voice.currentTime = deck.at
           if (deck.loop) voice.setLoop(loopOf(deck))
           applyRates()
@@ -1114,9 +1123,11 @@ export function useMixDecks(
               }
             })
         })
-        .catch(() => {
+        .catch((e) => {
+          if (!live(deck)) return
+          window.api.logError(`mix deck: the reads for ${path} failed (${reasonOf(e)})`)
           // The deck kept the old track on show while these reads ran: never beside the new one.
-          if (live(deck)) setInfo((i) => ({ ...i, [which]: null }))
+          setInfo((i) => ({ ...i, [which]: null }))
         })
       return deck
     },
