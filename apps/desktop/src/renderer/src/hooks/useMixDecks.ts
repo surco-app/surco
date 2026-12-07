@@ -399,26 +399,19 @@ const pinning = (
   )
 }
 
-// The element ends the deck at the end of its file, so a loop out at or past it would never go
-// round: it stops a little short, where the deck still reaches it.
-const LOOP_TAIL_MS = 50
-
 const loopEndOf = (deck: Deck, grid: readonly number[], startMs: number, beats: Beats): number =>
-  Math.min(
-    msAtBeat(grid, beatAt(grid, startMs) + beats),
-    (deck.info?.durationMs || Infinity) - LOOP_TAIL_MS,
-  )
+  Math.min(msAtBeat(grid, beatAt(grid, startMs) + beats), deck.info?.durationMs || Infinity)
 
 // The loop in the voice's seconds, kept to the track the voice holds: the deck's lead can put a
 // loop's first beat before its first sample, where the jump back the voice took over from never
 // went either, or its out past its last, where the voice's clock would go round after its sound.
-const loopOf = (deck: Deck): { start: number; end: number } | null =>
-  deck.loop && deck.voice
-    ? {
-        start: Math.max(0, (deck.loop.startMs - deck.leadMs) / 1000),
-        end: Math.min(deck.voice.duration, (deck.loop.endMs - deck.leadMs) / 1000),
-      }
-    : null
+// Cut that way a loop can hold nothing, and the voice going round nothing reads no place.
+const loopOf = (deck: Deck): { start: number; end: number } | null => {
+  if (!deck.loop || !deck.voice) return null
+  const start = Math.max(0, (deck.loop.startMs - deck.leadMs) / 1000)
+  const end = Math.min(deck.voice.duration, (deck.loop.endMs - deck.leadMs) / 1000)
+  return end > start ? { start, end } : null
+}
 
 // About one frame of audio at 48 kHz: the meter shows what sounded since it last drew.
 const METER_SAMPLES = 1024
@@ -690,6 +683,39 @@ export function useMixDecks(
     [seenOf],
   )
 
+  // A loop goes round on the voice, which shows only as the deck's place falling back by whole
+  // loops, and its anchor moves back with it. Read afresh from the clocks instead, the anchor
+  // would take in whatever slip was not walked back yet at every wrap. The wraps are what the
+  // deck played on the context's clock since it was last seen against where it reads now: a
+  // frame later than a loop lasts still counts every one. Counted on every frame, and before a
+  // loop is left or resized: a round gone between the last frame and the change is counted
+  // against the loop it went round, not lost or divided by the new one. A loop set where there
+  // was none, or put on a voice just built, has no round of its own to count.
+  const countRounds = useCallback(() => {
+    const { a, b } = decks.current
+    const held = anchor.current
+    if (!held || !a || !b) return
+    for (const deck of [a, b]) {
+      const bounds = loopOf(deck)
+      if (!bounds) continue
+      const { seen } = held
+      const length = bounds.end - bounds.start
+      const played = (context.current as AudioContext).currentTime - seen.at
+      const wraps = Math.round(
+        (seen.ms[deck.which] / 1000 + played * seen.rate[deck.which] - positionOf(deck) / 1000) /
+          length,
+      )
+      if (wraps <= 0) continue
+      const beats = beatsOf(deck)
+      held[deck.which] -= held.beats
+        ? wraps *
+          (beatAt(beats, bounds.end * 1000 + deck.leadMs) -
+            beatAt(beats, bounds.start * 1000 + deck.leadMs))
+        : wraps * length
+    }
+    held.seen = seenOf(a, b)
+  }, [seenOf])
+
   // Runs only while both decks play with sync: started by whatever makes that true, and
   // falling out on the first frame it is not, so an idle mix keeps no frame loop awake.
   const kick = useCallback(() => {
@@ -703,35 +729,7 @@ export function useMixDecks(
         }
         return
       }
-      // A loop goes round on the voice, which shows only as the deck's place falling back by
-      // whole loops, and its anchor moves back with it. Read afresh from the clocks instead,
-      // the anchor would take in whatever slip was not walked back yet at every wrap. The
-      // wraps are what the deck played on the context's clock since it was last seen against
-      // where it reads now: a frame later than a loop lasts still counts every one, and so
-      // does a loop shortened under the playhead.
-      const { a, b } = decks.current
-      const held = anchor.current
-      if (held && a && b)
-        for (const deck of [a, b]) {
-          const bounds = loopOf(deck)
-          if (!bounds) continue
-          const { seen } = held
-          const length = bounds.end - bounds.start
-          const played = (context.current as AudioContext).currentTime - seen.at
-          const wraps = Math.round(
-            (seen.ms[deck.which] / 1000 +
-              played * seen.rate[deck.which] -
-              positionOf(deck) / 1000) /
-              length,
-          )
-          if (wraps <= 0) continue
-          const beats = beatsOf(deck)
-          held[deck.which] -= held.beats
-            ? wraps *
-              (beatAt(beats, bounds.end * 1000 + deck.leadMs) -
-                beatAt(beats, bounds.start * 1000 + deck.leadMs))
-            : wraps * length
-        }
+      countRounds()
       const { pair } = settings.current
       const follower = followerOf(pair)
       const f = follower && decks.current[follower]
@@ -818,11 +816,12 @@ export function useMixDecks(
         walk.current = { coarse: false, sum: 0, n: 0 }
         applyRates()
       }
+      const { a, b } = decks.current
       if (anchor.current && a && b) anchor.current.seen = seenOf(a, b)
       frame.current = requestAnimationFrame(run)
     }
     if (frame.current === null && needed()) frame.current = requestAnimationFrame(run)
-  }, [bpms, applyRates, setAnchor, seenOf])
+  }, [bpms, applyRates, setAnchor, seenOf, countRounds])
 
   // Lets the decks' rates and sync work from the tempo a held grid brought. Rates and sync's
   // offset are taken together: the new tempo against the offset of the old one would throw the
@@ -1126,11 +1125,12 @@ export function useMixDecks(
 
   const endLoop = useCallback(
     (deck: Deck) => {
+      countRounds()
       deck.loop = null
       deck.voice?.setLoop(null)
       if (live(deck)) markLoop(deck.which, false)
     },
-    [markLoop],
+    [markLoop, countRounds],
   )
 
   // Every way the mix moves a deck outside its loop ends it: the loop would pull it back.
@@ -1442,7 +1442,12 @@ export function useMixDecks(
         // The track's last stretch holds no loop at all.
         if (endMs <= startMs) return
         deck.loop = { startMs, endMs }
-        deck.voice?.setLoop(loopOf(deck))
+        const bounds = loopOf(deck)
+        if (!bounds) {
+          deck.loop = null
+          return
+        }
+        deck.voice?.setLoop(bounds)
         markLoop(which, true)
       })
     },
@@ -1455,12 +1460,13 @@ export function useMixDecks(
       const deck = decks.current[which]
       const grid = deck?.info?.grid.map((b) => b.ms) ?? []
       if (deck?.loop && grid.length >= 2) {
+        countRounds()
         deck.loop.endMs = loopEndOf(deck, grid, deck.loop.startMs, beats)
         deck.voice?.setLoop(loopOf(deck))
       }
       publish()
     },
-    [publish],
+    [publish, countRounds],
   )
 
   // Element seconds B runs per element second of A, at the tempos set now.

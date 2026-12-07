@@ -1261,6 +1261,66 @@ describe('useMixDecks: two decks', () => {
       play(20)
       expect(b.seeks).toBe(seeks)
     })
+
+    // A loop can go round in the few ms between a frame and the DJ leaving or resizing it: that
+    // round is counted before the loop changes, or sync takes the follower a whole loop off and
+    // seeks it there.
+    describe('a loop changed just after it went round', () => {
+      type Mix = ReturnType<typeof useMixDecks>
+      const changes: [string, 1 | 2, (deck: Mix['a']) => void][] = [
+        ['left', 1, (deck) => deck.loop()],
+        ['lengthened', 1, (deck) => deck.setLoopBeats(2)],
+        ['shortened', 2, (deck) => deck.setLoopBeats(1)],
+        [
+          'replaced',
+          1,
+          (deck) => {
+            deck.loop()
+            deck.loop()
+          },
+        ],
+      ]
+      // How far apart the two decks' beats fall, in seconds as heard.
+      const gap = (a: FakeVoice, b: FakeVoice) => {
+        const d = b.currentTime / 0.4 - a.currentTime / 0.5
+        return (d - Math.round(d)) * 0.5
+      }
+      for (const which of ['a', 'b'] as const)
+        for (const [what, beats, change] of changes)
+          it(`keeps the follower on the beat when ${which === 'a' ? "the master's" : "the follower's"} loop is ${what}`, async () => {
+            const { hook, a, b, at } = await synced()
+            b.currentTime = at(0)
+            const looper = which === 'a' ? a : b
+            act(() => hook.result.current[which].setLoopBeats(beats))
+            act(() => hook.result.current[which].loop())
+            const seeks = b.seeks
+            const dt = 1 / 60
+            const play = (sec: number) => {
+              contexts[0].currentTime += sec
+              a.run(sec)
+              b.run(sec * b.playbackRate)
+            }
+            const rateOf = () => (which === 'a' ? 1 : b.playbackRate)
+            for (let i = 0; i < 30; i++) {
+              play(dt)
+              frame()
+            }
+            while ((looper.loop?.end ?? 0) - looper.currentTime >= dt * rateOf()) {
+              play(dt)
+              frame()
+            }
+            const was = looper.currentTime
+            play(((looper.loop?.end ?? 0) - looper.currentTime) / rateOf() + 0.005)
+            expect(looper.currentTime).toBeLessThan(was)
+            act(() => change(hook.result.current[which]))
+            for (let i = 0; i < 30; i++) {
+              play(dt)
+              frame()
+              expect(Math.abs(gap(a, b))).toBeLessThan(0.005)
+            }
+            expect(b.seeks).toBe(seeks)
+          })
+    })
   })
 
   it('leaves B alone without sync, and stops looking once a deck stops', async () => {
@@ -2459,6 +2519,20 @@ describe('useMixDecks: beat jump and loop', () => {
     expect(b.setLoop).toHaveBeenLastCalledWith({ start: 298.2, end: 300 })
   })
 
+  // Pressed in the track's last moment, a loop the lead pushes past the voice's end would hold
+  // nothing at all, and a voice going round nothing reads no place: no loop is set.
+  it('sets no loop the voice would have nothing of', async () => {
+    leads.go = -200
+    const hook = await loaded(ga, go)
+    const b = audioOf('go')
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.b.seek(299_800))
+    act(() => hook.result.current.b.loop())
+    expect(b.setLoop).not.toHaveBeenCalled()
+    expect(hook.result.current.b.loopState.on).toBe(false)
+  })
+
   // Calling a cue somewhere else ends the loop: the DJ is moving on, not to be dragged back.
   it('leaves the loop when the deck is sent outside it', async () => {
     const hook = await loaded()
@@ -2492,9 +2566,9 @@ describe('useMixDecks: beat jump and loop', () => {
     act(() => hook.result.current.a.play())
     a.currentTime = 298
     act(() => hook.result.current.a.loop())
-    a.currentTime = 299.97
-    frame()
-    expect(a.currentTime).toBeLessThan(299)
+    expect(a.loop).toEqual({ start: 298, end: 300 })
+    a.run(2.01)
+    expect(a.currentTime).toBeCloseTo(298.01, 6)
   })
 
   // CUE ends the loop when its point lies outside, as seeking there does: a deck cued past the
@@ -2538,16 +2612,23 @@ describe('useMixDecks: beat jump and loop', () => {
     a.currentTime = 10
     act(() => hook.result.current.b.seek(4000))
     act(() => hook.result.current.b.loop())
-    contexts[0].currentTime += 2.6
-    a.currentTime = 12.6
-    b.currentTime = 4 + 2.6 * 0.8 + 1.2
-    frame()
-    expect(b.currentTime).toBeLessThan(4.4)
-    contexts[0].currentTime += 0.1
-    a.currentTime = 12.7
-    b.currentTime += 0.08
-    frame()
-    expect(b.currentTime).toBeLessThan(4.5)
+    expect(b.loop).toEqual({ start: 4, end: 7.2 })
+    const seeks = b.seeks
+    const play = (sec: number) => {
+      contexts[0].currentTime += sec
+      a.run(sec)
+      b.run(sec * b.playbackRate)
+      frame()
+    }
+    play(2.6)
+    expect(b.currentTime).toBeCloseTo(6.08, 6)
+    play(1.5)
+    expect(b.currentTime).toBeCloseTo(4.08, 6)
+    play(4)
+    expect(b.currentTime).toBeCloseTo(4.08, 6)
+    play(0.1)
+    expect(b.currentTime).toBeCloseTo(4.16, 6)
+    expect(b.seeks).toBe(seeks)
   })
 })
 
