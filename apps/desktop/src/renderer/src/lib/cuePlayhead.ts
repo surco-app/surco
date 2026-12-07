@@ -82,6 +82,15 @@ export function cueClock(ms: number): string {
   return `${minutes}:${seconds}.${tenths % 10}`
 }
 
+export function remainingClock(ms: number): string {
+  if (ms < 3_600_000) return cueClock(ms)
+  const tenths = Math.floor(ms / 100)
+  const hours = Math.floor(tenths / 36000)
+  const minutes = String(Math.floor((tenths % 36000) / 600)).padStart(2, '0')
+  const seconds = String(Math.floor((tenths % 600) / 10)).padStart(2, '0')
+  return `${hours}:${minutes}:${seconds}.${tenths % 10}`
+}
+
 export const WHEEL_ZOOM_STEP = 40
 
 export function wheelZoom(

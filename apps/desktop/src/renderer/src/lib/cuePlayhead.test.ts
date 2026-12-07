@@ -7,6 +7,7 @@ import {
   DEFAULT_ZOOM_BARS,
   detailWindow,
   jumpBeats,
+  remainingClock,
   WHEEL_ZOOM_STEP,
   wheelZoom,
   wholeBars,
@@ -128,6 +129,19 @@ describe('cueClock', () => {
     expect(cueClock(61999)).toBe('1:01.9')
     expect(cueClock(400000)).toBe('6:40.0')
     expect(cueClock(-5)).toBe('0:00.0')
+  })
+})
+
+describe('remainingClock', () => {
+  it('reads like cueClock under an hour, so a short track keeps the clock the DJ knows', () => {
+    expect(remainingClock(64000)).toBe(cueClock(64000))
+    expect(remainingClock(3_599_900)).toBe('59:59.9')
+  })
+
+  it('adds the hours from 60 minutes on, so the remaining time of a set reads like its duration', () => {
+    expect(remainingClock(3_600_000)).toBe('1:00:00.0')
+    expect(remainingClock(7_979_900)).toBe('2:12:59.9')
+    expect(remainingClock(-5)).toBe('0:00.0')
   })
 })
 

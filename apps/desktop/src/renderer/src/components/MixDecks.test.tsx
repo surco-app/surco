@@ -2136,7 +2136,15 @@ describe('the decks laid out as djay', () => {
     const loaded = styles()
     rerender({ ...mix, a: deckOf(undefined), b: deckOf(undefined) })
     expect(styles()).toEqual(loaded)
-    expect(deck('a').getByTestId('mix-head-time-a')).toHaveStyle({ minWidth: '7ch' })
+    expect(deck('a').getByTestId('mix-head-time-a')).toHaveStyle({ minWidth: '10ch' })
+  })
+
+  // Under an hour the clock reads m:ss.t; the duration under it already reads h:mm:ss, and two
+  // formats for the same time in one block made 132:59.9 sit over 2:13:00.
+  it('writes the remaining time of a set with hours, like the duration under it', () => {
+    renderDecks(mixOf({ a: { ...deckOf(SEED), durationMs: 7_980_000 } }))
+    expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('−2:13:00.0')
+    expect(deck('a').getByTestId('mix-duration')).toHaveTextContent('2:13:00')
   })
 
   // The cue row is one line of eight equal cells, A to H, read like text on both decks.

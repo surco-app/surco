@@ -31,19 +31,19 @@ import type { CollectionTrack, CueWaveColumn } from '../../../shared/types'
 import { THUMB_PX, useGrabbedRange } from '../hooks/useGrabbedRange'
 import type {
   Beats,
-  DeckTrack,
   MixDecks as Decks,
+  DeckTrack,
   MixDeckControls,
   TempoRange,
 } from '../hooks/useMixDecks'
 import { useCueWaveDetail, useCueWaveFine, useTrackCues } from '../hooks/useTrackCues'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
-  cueClock,
   DEFAULT_ZOOM_BARS,
   detailWindow,
   type Playhead,
   playheadStore,
+  remainingClock,
   zoomStep,
 } from '../lib/cuePlayhead'
 import { cueProgramOf } from '../lib/cuePrograms'
@@ -459,7 +459,7 @@ function Remaining({
   const whole = useRef<HTMLSpanElement>(null)
   const tenths = useRef<HTMLSpanElement>(null)
   const split = (): [string, string] => {
-    const clock = cueClock(durationMs - head.get())
+    const clock = remainingClock(durationMs - head.get())
     const dot = clock.lastIndexOf('.')
     return [clock.slice(0, dot), clock.slice(dot)]
   }
@@ -1105,7 +1105,8 @@ function DeckPanel({
       </div>
       <div
         data-testid={`mix-head-time-${id}`}
-        style={{ minWidth: '7ch' }}
+        // Wide enough for the longest remaining time, −2:12:59.9, so a set never shifts the head.
+        style={{ minWidth: '10ch' }}
         className="relative col-start-4 row-start-1 flex shrink-0 flex-col items-end tabular-nums"
       >
         <span className="h-5 text-base leading-5 font-semibold text-fg">
