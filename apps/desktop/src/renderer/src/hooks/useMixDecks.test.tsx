@@ -176,6 +176,10 @@ const READS: Record<string, Read> = {
   },
   gb: { cues: [cue(20_000, 0)], grid: beats(400, 150), durationMs: 300_000 },
   gh: { cues: [cue(20_000, 0)], grid: beats(800, 75), durationMs: 300_000 },
+  // Grids with no tempo in them, as Serato's: with no BPM in the collection either, sync has no
+  // tempo to match.
+  na: { cues: [], grid: beats(500, 0), durationMs: 300_000 },
+  nb: { cues: [], grid: beats(470, 0), durationMs: 300_000 },
   // A track that drifts, as a vinyl rip does: 150 BPM for its first 50 beats, then slower.
   gv: {
     cues: [cue(20_000, 0)],
@@ -227,6 +231,8 @@ const ga = track('ga', 120)
 const gb = track('gb', 150)
 const gh = track('gh', 75)
 const gv = track('gv', 150)
+const na = track('na', 0)
+const nb = track('nb', 0)
 const go = track('go', 120)
 
 const audioOf = (id: string) =>
@@ -718,10 +724,50 @@ describe('useMixDecks: two decks', () => {
     a.currentTime = 30
     b.currentTime = 21.2
     frame()
-    expect(b.playbackRate).toBeGreaterThan(0.8)
+    expect(b.playbackRate).toBeGreaterThan(0.82)
+    // On the beat it runs at the tempo its grid has there (410 ms a beat against A's 500), not
+    // at the one tempo of its tag: held at that one, it fell behind again at once and the bend
+    // came and went several times a second.
     b.currentTime = 21.23
     frame()
-    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+    expect(b.playbackRate).toBeCloseTo(0.82, 9)
+  })
+
+  // With no tempo known the decks cannot be matched, so there are no beats to hold together:
+  // each plays at its slider and sync only keeps the drift between the two clocks out.
+  it('holds two tracks with no BPM by their clocks, not beat for beat', async () => {
+    const hook = await loaded(na, nb)
+    const [a, b] = [audioOf('na'), audioOf('nb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.seek(5000, true))
+    a.currentTime = 30
+    b.currentTime = 25
+    frame()
+    expect(b.currentTime).toBe(25)
+    expect(b.playbackRate).toBe(1)
+  })
+
+  // A half-time track under the master plays one beat to the master's two. Where the master's
+  // slider takes it across to beat for beat, the offset held so far was counted the other way:
+  // it is taken afresh there instead of throwing B bars ahead.
+  it('does not throw B across the track where the master tempo takes it out of half time', async () => {
+    const hook = await loaded(ga, gh)
+    const [a, b] = [audioOf('ga'), audioOf('gh')]
+    act(() => hook.result.current.a.setRange(16))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.seek(8000))
+    const startB = b.currentTime
+    a.currentTime = 30
+    b.currentTime = startB + 16
+    frame()
+    expect(b.currentTime).toBe(startB + 16)
+    act(() => hook.result.current.a.setTempo(-14))
+    frame()
+    expect(b.currentTime).toBe(startB + 16)
   })
 
   // A seek stalls a media element's clock for longer than the slip it fixes (about 25 ms in
@@ -783,6 +829,15 @@ describe('useMixDecks: two decks', () => {
       act(() => hook.result.current.a.setTempo(1))
       frame()
       expect(b.playbackRate).toBeGreaterThan((120 * 1.01) / 150)
+    })
+
+    it('keeps walking a slip back when the master range changes', async () => {
+      const { hook, b, at } = await synced()
+      b.currentTime = at(-30)
+      frame()
+      act(() => hook.result.current.a.setRange(10))
+      frame()
+      expect(b.playbackRate).toBeGreaterThan(0.8)
     })
 
     it('walks a heard slip back at the jog bend and a near miss at 1 %', async () => {

@@ -232,9 +232,11 @@ function ColumnName({
   onPress: () => void
 }): React.JSX.Element {
   const active = sortBy === sort
+  // The playlist's own order has one direction: in use, its name is no button to press and
+  // shows no arrow to turn round.
+  const fixed = active && sort === 'import'
   // Encaje reads high to low, so its best first is the arrow down although the order stores it
   // as the ascending one, as it does for stars.
-  // The playlist's own order has one direction.
   const down = sort === 'import' ? false : sort === 'fit' ? sortDir === 'asc' : sortDir === 'desc'
   const Arrow = down ? ArrowDown : ArrowUp
   return (
@@ -244,19 +246,21 @@ function ColumnName({
       data-testid={`list-column-${id}`}
       aria-label={name}
       aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
-      aria-disabled={disabled || undefined}
-      onClick={disabled ? undefined : onPress}
-      className={`press flex min-w-0 items-center gap-0.5 rounded outline-none hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:text-fg-faint focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
-        align === 'right' ? 'justify-end' : ''
-      } ${active ? 'text-fg' : ''}`}
+      aria-disabled={disabled || fixed || undefined}
+      onClick={disabled || fixed ? undefined : onPress}
+      className={`flex min-w-0 items-center gap-0.5 rounded outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
+        fixed
+          ? 'cursor-default'
+          : 'press hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:text-fg-faint'
+      } ${align === 'right' ? 'justify-end' : ''} ${active ? 'text-fg' : ''}`}
     >
       <span className="truncate">{label}</span>
       {/* Always laid out, so a click on a name never moves the names beside it. */}
       <Arrow
         data-testid={`list-column-${id}-arrow`}
-        data-active={active}
+        data-active={active && !fixed}
         aria-hidden="true"
-        className={`h-3 w-3 shrink-0 ${active ? '' : 'opacity-0'}`}
+        className={`h-3 w-3 shrink-0 ${active && !fixed ? '' : 'opacity-0'}`}
       />
     </button>
   )
@@ -736,10 +740,7 @@ export function TrackListHeader({
                 sortBy={sortBy}
                 sortDir={sortDir}
                 disabled={sort === 'fit' && !deckALoaded}
-                onPress={() => {
-                  if (sortBy !== sort) setSortBy(sort)
-                  else if (sort !== 'import') toggleSortDir()
-                }}
+                onPress={() => (sortBy === sort ? toggleSortDir() : setSortBy(sort))}
               />
             ),
           )}

@@ -983,6 +983,9 @@ describe('TrackListHeader in the player', () => {
     renderHeader({ player: true, sortBy: 'import', sortDir: 'desc', setSortBy, toggleSortDir })
     const order = screen.getByTestId('list-column-order')
     expect(order).toHaveAttribute('aria-sort', 'ascending')
+    // No arrow: it would promise a direction to turn round.
+    expect(screen.getByTestId('list-column-order-arrow')).toHaveAttribute('data-active', 'false')
+    expect(order).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(order)
     expect(toggleSortDir).not.toHaveBeenCalled()
     expect(setSortBy).not.toHaveBeenCalled()

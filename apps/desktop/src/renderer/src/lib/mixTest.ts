@@ -47,6 +47,12 @@ export function beatAt(beats: readonly number[], ms: number): number {
   return i + (ms - beats[i]) / (beats[i + 1] - beats[i])
 }
 
+// How long the beat at that count lasts on its grid: the tempo the track has there.
+export function beatMsAt(beats: readonly number[], beat: number): number {
+  const i = Math.min(Math.max(Math.floor(beat), 0), beats.length - 2)
+  return beats[i + 1] - beats[i]
+}
+
 export function msAtBeat(beats: readonly number[], beat: number): number {
   const i = Math.min(Math.max(Math.floor(beat), 0), beats.length - 2)
   return beats[i] + (beat - i) * (beats[i + 1] - beats[i])

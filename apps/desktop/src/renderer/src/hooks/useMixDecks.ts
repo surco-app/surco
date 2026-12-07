@@ -5,6 +5,7 @@ import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/ty
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import {
   beatAt,
+  beatMsAt,
   candidateAt,
   dropsOf,
   knobDb,
@@ -394,12 +395,12 @@ export function useMixDecks(
   onStartRef.current = onStart
   const onMissingRef = useRef(onMissing)
   onMissingRef.current = onMissing
-  // A's and B's element times when the DJ last placed one against the other (or a loop, a
-  // tempo change or a nudge did): sync corrects drift from this offset, never the offset.
-  // Where each deck stood when sync last took the offset to hold: in beats of its own grid, so
-  // the decks stay together where a tempo wanders (a vinyl rip's grid is no straight line), or
-  // in the element's seconds where a deck has no grid.
-  const anchor = useRef<{ a: number; b: number; beats: boolean } | null>(null)
+  // Where each deck stood when the DJ last placed one against the other (or a loop or a nudge
+  // did): sync corrects drift from this offset, never the offset. In beats of each grid, so the
+  // decks stay together where a tempo wanders (a vinyl rip's grid is no straight line), or in
+  // the element's seconds where a deck has no grid or no tempo to match. `per` is how many
+  // beats the follower played to each of the master's when it was last measured.
+  const anchor = useRef<{ a: number; b: number; beats: boolean; per?: number } | null>(null)
   const frame = useRef<number | null>(null)
   // How far off its tempo the follower runs while sync walks a slip back, put right once sync
   // lets go.
@@ -561,8 +562,10 @@ export function useMixDecks(
       return
     }
     const [beatsA, beatsB] = [beatsOf(a), beatsOf(b)]
+    // With a tempo missing the decks play unmatched, and beats held one to one would fight
+    // the rates every frame.
     anchor.current =
-      beatsA.length >= 2 && beatsB.length >= 2
+      beatsA.length >= 2 && beatsB.length >= 2 && a.info?.bpm && b.info?.bpm
         ? { a: beatAt(beatsA, positionOf(a)), b: beatAt(beatsB, positionOf(b)), beats: true }
         : { a: a.el.currentTime, b: b.el.currentTime, beats: false }
   }, [])
@@ -626,21 +629,42 @@ export function useMixDecks(
       ) {
         // The follower's element runs bent, so the tempos it should keep come from the decks.
         const bpm = bpms()
-        const base = rateOf(follower, pair, bpm)
-        const ratio = base / rateOf(otherOf(follower), pair, bpm)
-        const from = { startA: anchor.current[otherOf(follower)], startB: anchor.current[follower] }
-        // Beats of the follower per beat of the master: 1 matched, a half or a double otherwise.
-        const perBeat = (ratio * (bpm[follower] ?? 1)) / (bpm[otherOf(follower)] ?? 1)
-        const expected = anchor.current.beats
-          ? Math.max(
-              0,
-              msAtBeat(
-                beatsOf(f),
-                // A beat before the grid's first is a negative count, and still a place.
-                from.startB + (beatAt(beatsOf(m), positionOf(m)) - from.startA) * perBeat,
-              ) - f.leadMs,
-            ) / 1000
-          : candidateAt({ ...from, rate: ratio }, m.el.currentTime)
+        const rateM = rateOf(otherOf(follower), pair, bpm)
+        const ratio = rateOf(follower, pair, bpm) / rateM
+        let base = ratio * rateM
+        let expected: number
+        if (anchor.current.beats) {
+          const [beatsM, beatsF] = [beatsOf(m), beatsOf(f)]
+          const beatM = beatAt(beatsM, positionOf(m))
+          // The tempo each track has here, from its grid: the follower runs at the one that
+          // keeps its beats under the master's, so the bend only walks back what slips. Run
+          // at the one tempo of its tag, a track that wanders fell behind again at once.
+          const local = beatMsAt(beatsF, beatAt(beatsF, positionOf(f))) / beatMsAt(beatsM, beatM)
+          // Beats of the follower to each of the master's: matched, half time or double.
+          const per = [0.5, 1, 2].reduce((best, k) =>
+            Math.abs(Math.log((k * local) / ratio)) < Math.abs(Math.log((best * local) / ratio))
+              ? k
+              : best,
+          )
+          // The master's slider can take the pair from half time to beat for beat: the offset
+          // was counted the other way, so it is taken afresh instead of throwing the follower
+          // bars ahead.
+          if (anchor.current.per !== undefined && anchor.current.per !== per) setAnchor()
+          anchor.current.per = per
+          base = rateM * per * local
+          const from = anchor.current
+          // A beat before the grid's first is a negative count, and still a place.
+          const beat = from[follower] + (beatM - from[otherOf(follower)]) * per
+          expected = Math.max(0, msAtBeat(beatsF, beat) - f.leadMs) / 1000
+        } else
+          expected = candidateAt(
+            {
+              startA: anchor.current[otherOf(follower)],
+              startB: anchor.current[follower],
+              rate: ratio,
+            },
+            m.el.currentTime,
+          )
         const drift = f.el.currentTime - expected
         const late = drift < 0 ? 1 : -1
         if (Math.abs(drift) > SEEK_DRIFT_SEC) {
@@ -659,7 +683,7 @@ export function useMixDecks(
       frame.current = requestAnimationFrame(run)
     }
     if (frame.current === null && needed()) frame.current = requestAnimationFrame(run)
-  }, [goRound, bpms, applyRates])
+  }, [goRound, bpms, applyRates, setAnchor])
 
   // Both filled in once setMaster exists, further down.
   const handOn = useRef<(which: Which) => void>(() => {})
@@ -1307,7 +1331,7 @@ export function useMixDecks(
       const own = settings.current.pair.deck[which]
       own.range = range
       own.tempo = clampTo(own.tempo, range)
-      retune()
+      retune(true)
     },
     [retune],
   )
