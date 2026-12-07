@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { withBars } from '../../../shared/barPhase'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { mediaUrl } from '../../../shared/media'
 import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
+import { cueProgramOf } from '../lib/cuePrograms'
 import {
   beatAt,
   beatMsAt,
@@ -86,6 +88,10 @@ interface DeckInfo {
   bpm?: number
   // Program ms of the CALLs no hot cue sits on, where a DJ marks the track breaking.
   drops: number[]
+  // The grid is one Surco measured, the program not having analysed the track yet.
+  provisional: boolean
+  // Surco is measuring that grid: until it lands the deck plays with none.
+  measuring: boolean
 }
 
 export interface MixDeckControls {
@@ -96,6 +102,8 @@ export interface MixDeckControls {
   durationMs: number
   bpm: number | undefined
   drops: number[]
+  provisional: boolean
+  measuring: boolean
   // The tempo heard, and how far from the track's own it is in %.
   liveBpm: number | undefined
   pitch: number
@@ -189,6 +197,8 @@ interface Deck {
   // Program ms CUE takes the deck back to.
   cueMs: number
   queue: (() => void)[]
+  // Run once Surco's grid has landed, or is known not to come.
+  measured: (() => void)[]
   unhold: () => void
   strip: Strip | null
   // Program ms of the loop going round.
@@ -366,7 +376,15 @@ function peakOf(meter: AnalyserNode): number {
   return Math.min(1, peak)
 }
 
-const NO_DECK = { cues: [], grid: [], durationMs: 0, bpm: undefined, drops: [] }
+const NO_DECK = {
+  cues: [],
+  grid: [],
+  durationMs: 0,
+  bpm: undefined,
+  drops: [],
+  provisional: false,
+  measuring: false,
+}
 
 // Two decks the way a DJ tries a mix on a pair of CDJs: any track on A, any on B, each
 // played, stopped and moved on its own, with quantize keeping jumps on the groove and sync
@@ -769,6 +787,7 @@ export function useMixDecks(
         at: 0,
         cueMs: 0,
         queue: [],
+        measured: [],
         unhold: () => {},
         strip: null,
         loop: null,
@@ -786,6 +805,10 @@ export function useMixDecks(
           if (!live(deck)) return
           const grid = read?.grid ?? []
           const cues = read?.cues ?? []
+          const measuring =
+            !!read &&
+            (!read.analysed || grid.length === 0) &&
+            cueProgramOf(track.contentId).surcoGrid
           const deckInfo: DeckInfo = {
             track,
             cues,
@@ -793,6 +816,8 @@ export function useMixDecks(
             durationMs: read?.durationMs ?? 0,
             bpm: grid.find((b) => b.bpm)?.bpm ?? track.bpm,
             drops: dropsOf(cues),
+            provisional: false,
+            measuring,
           }
           deck.info = deckInfo
           deck.leadMs = leadMs
@@ -819,6 +844,35 @@ export function useMixDecks(
           deck.unhold = holdForAudition(path, () => letGo(deck), DECK_HOLDS)
           applyRates()
           setInfo((i) => ({ ...i, [which]: deckInfo }))
+          if (!measuring) return
+          // The deck plays meanwhile, and keeps this grid until it is loaded again: a grid that
+          // moved under it later (rekordbox analysing the track) would throw its loop and sync off.
+          void window.api.cues
+            .surcoGrid(track.contentId)
+            .catch(() => null)
+            .then((surco) => {
+              if (!live(deck)) return
+              const measured: DeckInfo =
+                surco && surco.grid.length > 0
+                  ? {
+                      ...deckInfo,
+                      grid: withBars(surco.grid, surco.words),
+                      bpm: surco.bpm,
+                      provisional: true,
+                      measuring: false,
+                    }
+                  : { ...deckInfo, measuring: false }
+              deck.info = measured
+              setInfo((i) => ({ ...i, [which]: measured }))
+              if (measured.provisional) {
+                // A new tempo for the rates, and sync's offset taken in beats from where the decks
+                // are: nothing moves, a sync already on holds the deck from here.
+                applyRates()
+                setAnchor()
+                kick()
+              }
+              for (const run of deck.measured.splice(0)) run()
+            })
         })
         .catch(() => {
           // The deck kept the old track on show while these reads ran: never beside the new one.
@@ -826,8 +880,13 @@ export function useMixDecks(
         })
       return deck
     },
-    [applyRates, stop, letGo],
+    [applyRates, stop, letGo, setAnchor, kick],
   )
+
+  const whenMeasured = useCallback((deck: Deck, fn: () => void) => {
+    if (deck.info?.measuring) deck.measured.push(fn)
+    else fn()
+  }, [])
 
   // Runs `fn` once the deck's element can be seeked and played, reopening a file a
   // conversion made it let go of.
@@ -1202,41 +1261,47 @@ export function useMixDecks(
         })
         return
       }
+      // The pair is lined up at the tempos the grids give, so it waits for a grid Surco is
+      // still measuring.
       whenReady(a, () =>
-        whenReady(b, () => {
-          if (!a.info || !b.info || !a.el || !b.el) return
-          if (a.info.drops.length === 0 || b.info.drops.length === 0) {
-            halt(a)
-            place(b, 0)
-            start(b)
-            return
-          }
-          // A keeps playing under a candidate swapped in mid-run: B comes in where it would
-          // be had it started with A, against the drop A is heading to.
-          if (aRolling && !a.el.paused) {
-            const at = positionOf(a)
-            const ahead = a.info.drops.findIndex((d) => d >= at)
-            const indexA = ahead >= 0 ? ahead : a.info.drops.length - 1
-            const plan = mixPlan(
-              { dropMs: a.info.drops[indexA], bpm: a.info.bpm, leadMs: a.leadMs },
-              {
-                dropMs: b.info.drops[0],
-                bpm: a.info.bpm && a.info.bpm / ratioBA(),
-                leadMs: b.leadMs,
-              },
-              0,
-            )
-            const landing = candidateAt(plan, a.el.currentTime)
-            leaveLoop(b, landing * 1000 + b.leadMs)
-            b.el.currentTime = landing
-            start(b)
-            return
-          }
-          lineUp(a, b)
-        }),
+        whenReady(b, () =>
+          whenMeasured(a, () =>
+            whenMeasured(b, () => {
+              if (!a.info || !b.info || !a.el || !b.el) return
+              if (a.info.drops.length === 0 || b.info.drops.length === 0) {
+                halt(a)
+                place(b, 0)
+                start(b)
+                return
+              }
+              // A keeps playing under a candidate swapped in mid-run: B comes in where it would
+              // be had it started with A, against the drop A is heading to.
+              if (aRolling && !a.el.paused) {
+                const at = positionOf(a)
+                const ahead = a.info.drops.findIndex((d) => d >= at)
+                const indexA = ahead >= 0 ? ahead : a.info.drops.length - 1
+                const plan = mixPlan(
+                  { dropMs: a.info.drops[indexA], bpm: a.info.bpm, leadMs: a.leadMs },
+                  {
+                    dropMs: b.info.drops[0],
+                    bpm: a.info.bpm && a.info.bpm / ratioBA(),
+                    leadMs: b.leadMs,
+                  },
+                  0,
+                )
+                const landing = candidateAt(plan, a.el.currentTime)
+                leaveLoop(b, landing * 1000 + b.leadMs)
+                b.el.currentTime = landing
+                start(b)
+                return
+              }
+              lineUp(a, b)
+            }),
+          ),
+        ),
       )
     },
-    [put, whenReady, halt, place, start, lineUp, ratioBA, leaveLoop],
+    [put, whenReady, whenMeasured, halt, place, start, lineUp, ratioBA, leaveLoop],
   )
 
   // The deck that follows goes where its drop lands on the master's next one at the rates

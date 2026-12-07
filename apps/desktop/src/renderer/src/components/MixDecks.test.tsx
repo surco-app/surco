@@ -61,6 +61,8 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     durationMs: track ? 300_000 : 0,
     bpm: track?.bpm,
     drops: [],
+    provisional: false,
+    measuring: false,
     liveBpm: track?.bpm,
     pitch: 0,
     tempo: 0,
