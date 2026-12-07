@@ -10,12 +10,14 @@ export function RekordboxAwaitingPill({
   canOpen,
   onShow,
   onOpen,
+  onMenuOpen,
 }: {
   state: AwaitingState
   running: boolean
   canOpen: boolean
   onShow: () => void
   onOpen: () => void
+  onMenuOpen?: () => void
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -52,7 +54,10 @@ export function RekordboxAwaitingPill({
         data-testid="rekordbox-awaiting-pill"
         aria-expanded={open}
         aria-label={tr('rekordboxAwaiting.pill', { count: state.tracks })}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) onMenuOpen?.()
+          setOpen(!open)
+        }}
         className="press flex min-w-12 items-center justify-center gap-1.5 rounded-full border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
       >
         <UnanalyzedRing className="size-3" aria-hidden="true" />

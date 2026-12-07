@@ -5996,6 +5996,73 @@ describe('App source playlists', () => {
     expect(screen.queryByRole('button', { name: i18n.t('trackList.remove') })).toBeNull()
   })
 
+  describe('the pill of tracks waiting for rekordbox', () => {
+    const waiting = (paths: string[]) => ({ tracks: 3, withCues: 0, paths })
+
+    async function openWaiting(state = waiting(['/m/a.wav', '/m/c.wav'])) {
+      const dj = djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 3 }]),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(FACTORY_ENTRIES),
+        },
+      })
+      setApi({
+        platform: 'darwin',
+        pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav', '/m/c.wav']),
+        readTags: vi.fn(async (path: string) => ({ title: TITLES[path], artist: 'DJ' })),
+        dj,
+      })
+      window.api.dj.rekordboxAwaiting = vi.fn(async () => state)
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    }
+
+    it('takes the DJ to the rekordbox tab with only the waiting tracks', async () => {
+      await openWaiting()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await screen.findByTestId('track-separator-s1')
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      fireEvent.click(screen.getByTestId('rekordbox-awaiting-show'))
+      await waitFor(() =>
+        expect(screen.getByTestId('source-rail-rekordbox')).toHaveAttribute('aria-pressed', 'true'),
+      )
+      await waitFor(() =>
+        expect(titles().map((t) => t.match(/Alpha|Bravo|Charlie/)?.[0])).toEqual([
+          'Alpha',
+          'Charlie',
+        ]),
+      )
+    })
+
+    it('asks whether rekordbox is running when the menu opens, and dims the open button if it is', async () => {
+      await openWaiting()
+      vi.mocked(window.api.dj.running).mockClear()
+      vi.mocked(window.api.dj.running).mockResolvedValue(true)
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      await waitFor(() => expect(window.api.dj.running).toHaveBeenCalledWith('rekordbox'))
+      await waitFor(() =>
+        expect(screen.getByTestId('rekordbox-awaiting-open')).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        ),
+      )
+    })
+
+    it('opens rekordbox only when the DJ presses the button', async () => {
+      await openWaiting()
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      expect(window.api.dj.openRekordbox).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('rekordbox-awaiting-open'))
+      expect(window.api.dj.openRekordbox).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('Matching in the editor', () => {
     const withPreview = (path: string, contentId: string) => ({
       path,

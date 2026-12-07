@@ -68,6 +68,24 @@ describe('RekordboxAwaitingPill', () => {
     expect(screen.queryByTestId('rekordbox-awaiting-with-cues')).toBeNull()
   })
 
+  it('tells its parent each time the menu opens, and not when it closes', () => {
+    const onMenuOpen = vi.fn()
+    render(
+      <RekordboxAwaitingPill
+        state={STATE}
+        running={false}
+        canOpen
+        onShow={vi.fn()}
+        onOpen={vi.fn()}
+        onMenuOpen={onMenuOpen}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('rekordbox-awaiting-pill'))
+    expect(onMenuOpen).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('rekordbox-awaiting-pill'))
+    expect(onMenuOpen).toHaveBeenCalledTimes(1)
+  })
+
   it('asks to show the tracks and closes', () => {
     const { onShow } = setup()
     fireEvent.click(screen.getByTestId('rekordbox-awaiting-pill'))

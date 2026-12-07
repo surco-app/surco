@@ -71,6 +71,7 @@ interface Props {
   // The USB export's pill (UsbExportPill), which subscribes to the export itself; the
   // toolbar only places it, so a byte tick never re-renders the toolbar.
   usbPill?: React.ReactNode
+  awaitingPill?: React.ReactNode
   queuePill?: React.ReactNode
 }
 
@@ -114,6 +115,7 @@ export const Toolbar = memo(function Toolbar({
   onFeedback,
   primary,
   usbPill,
+  awaitingPill,
   queuePill,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -300,6 +302,7 @@ export const Toolbar = memo(function Toolbar({
           </span>
         )}
         {usbPill}
+        {awaitingPill}
         {queuePill}
         <SweepsPill
           tasks={tasks}

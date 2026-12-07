@@ -163,6 +163,7 @@ import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
 import { useQueuedMatches } from './hooks/useQueuedMatches'
+import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
 import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
 import { useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
@@ -280,7 +281,7 @@ import {
   phraseCountsOf,
   type SavedCues,
 } from './lib/phraseCountBatch'
-import { isMacOS } from './lib/platform'
+import { isMacOS, isWindows } from './lib/platform'
 import { reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
@@ -2903,6 +2904,42 @@ export default function App(): React.JSX.Element {
   const awaitingKeys = useMemo(
     () => new Set(awaitingRekordbox.paths.map(pathKey)),
     [awaitingRekordbox.paths],
+  )
+  // Unknown until the menu is first opened, and read as "not running" meanwhile so the
+  // open button never flashes dimmed.
+  const [rekordboxRunning, setRekordboxRunning] = useState(false)
+  const refreshRekordboxRunning = useStableCallback(() => {
+    void window.api.dj
+      .running('rekordbox')
+      .then(setRekordboxRunning)
+      .catch(() => setRekordboxRunning(false))
+  })
+  const showAwaitingTracks = useStableCallback(() => {
+    selectSource('rekordbox')
+    setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
+    setSearch('')
+  })
+  const openRekordbox = useStableCallback(() => {
+    void window.api.dj.openRekordbox()
+  })
+  const awaitingPill = useMemo(
+    () => (
+      <RekordboxAwaitingPill
+        state={awaitingRekordbox}
+        running={rekordboxRunning}
+        canOpen={!isWindows()}
+        onShow={showAwaitingTracks}
+        onOpen={openRekordbox}
+        onMenuOpen={refreshRekordboxRunning}
+      />
+    ),
+    [
+      awaitingRekordbox,
+      rekordboxRunning,
+      showAwaitingTracks,
+      openRekordbox,
+      refreshRekordboxRunning,
+    ],
   )
   const autoMarks = useAutoMarks()
   const deferredAutoMarks = useDeferredValue(autoMarks)
@@ -5815,6 +5852,7 @@ export default function App(): React.JSX.Element {
                   onFeedback={overlays.openFeedback}
                   primary={reviewAction}
                   usbPill={usbPill}
+                  awaitingPill={awaitingPill}
                   queuePill={queuePill}
                 />
               </div>
