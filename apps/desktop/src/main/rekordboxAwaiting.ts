@@ -9,6 +9,20 @@ export function settledAdditions(program: string, result: QueueApply | 'threw'):
   return result.added ?? []
 }
 
+export function noteSettled(
+  program: string,
+  result: QueueApply | 'threw',
+  awaiting: Pick<AwaitingList, 'add'>,
+  watch: { poke: () => void },
+): void {
+  const added = settledAdditions(program, result)
+  if (added.length === 0) return
+  awaiting.add(added)
+  // The watch stops once nothing is queued, and only its ticks see rekordbox close and settle
+  // the list, so without this the pill would not go down until Surco restarts.
+  watch.poke()
+}
+
 export interface AwaitingList {
   add: (paths: string[]) => void
   state: () => AwaitingState

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { settledAdditions } from './rekordboxAwaiting'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { noteSettled, settledAdditions } from './rekordboxAwaiting'
 import type { QueueApply } from './rekordboxQueue'
+import { watchRekordboxQueue } from './rekordboxQueueWatch'
 
 const applied = (added?: string[]): QueueApply => ({
   status: 'applied',
@@ -34,12 +35,36 @@ describe('settledAdditions', () => {
   })
 })
 
+describe('noteSettled', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('wakes the idle watch, so rekordbox closing after it analysed the tracks settles the pill in the same session', async () => {
+    const waiting: string[] = []
+    const running = [false, true, false]
+    const onClosed = vi.fn()
+    const watch = watchRekordboxQueue({
+      queue: { isEmpty: () => true, apply: vi.fn() },
+      collection: () => '/rekordbox/master.db',
+      isRunning: async () => running.shift() ?? false,
+      onApplied: vi.fn(),
+      alwaysWatch: () => waiting.length > 0,
+      onClosed,
+    })
+    watch.poke()
+    noteSettled('rekordbox', applied(['/m/a.wav']), { add: (p) => waiting.push(...p) }, watch)
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(onClosed).toHaveBeenCalledTimes(1)
+    watch.stop()
+  })
+})
+
 describe('the awaiting list in the main process', () => {
   const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
 
   it('notes the additions of every settled queue write, after the verification took the result', () => {
     expect(source).toMatch(
-      /queueChecks\.settled\(program, result\)(?:\s+[/]{2}[^\n]*)*\s+const added = settledAdditions\(program, result\)\s+if \(added\.length > 0\) awaiting\.add\(added\)/,
+      /queueChecks\.settled\(program, result\)(?:\s+[/]{2}[^\n]*)*\s+noteSettled\(program, result, awaiting, rekordboxQueueWatch\)/,
     )
   })
 
