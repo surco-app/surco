@@ -237,7 +237,7 @@ textarea {
     visibility var(--duration-fast) var(--ease-standard);
 }
 
-.deck-veil[data-over="true"] {
+.deck-veil[data-over='true'] {
   visibility: visible;
 }
 
