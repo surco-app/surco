@@ -93,9 +93,12 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
       if (edits.length === 0 && !isQueuedId(id)) return read.playlist(id)
       return (await entriesOf(id, edits)).after
     },
+    // The queue is read before the library: a read that straddles the write can then pair
+    // the library from before it with the queue from before it, never with an emptied one,
+    // which would take a playlist on screen for deleted.
     tree: async () => {
-      const base = await read.tree()
       const edits = queuedEdits(deps.ops())
+      const base = await read.tree()
       forgetLeft(edits)
       if (edits.length === 0) return base
       const touched = await Promise.all(
@@ -107,8 +110,8 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
       return overlaidTree(base, edits, (id) => after.get(id) ?? [])
     },
     membership: async (paths: string[]) => {
-      const base = await read.membership(paths)
       const edits = queuedEdits(deps.ops())
+      const base = await read.membership(paths)
       forgetLeft(edits)
       if (edits.length === 0) return base
       const lists = new Map(

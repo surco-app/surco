@@ -171,6 +171,27 @@ describe('readWithQueuedEdits', () => {
     expect(await read.tree()).toBeDefined()
   })
 
+  it('keeps showing a queued playlist when the library read finishes after the queue was written and emptied', async () => {
+    const create = edit('c1', { kind: 'create', parentId: 'root', name: 'New', folder: false })
+    let ops: QueueOp[] = [create]
+    let release: (tree: SourceNode[]) => void = () => {}
+    const read = readWithQueuedEdits(
+      {
+        available: () => true,
+        tree: () => new Promise<SourceNode[]>((resolve) => (release = resolve)),
+        recentCount: async () => 0,
+        trackCount: async () => 0,
+        playlist: async () => [],
+        membership: () => new Promise<Record<string, string[]>>((resolve) => resolve({})),
+      },
+      { ops: () => ops, rows: async () => [] },
+    )
+    const reading = read.tree()
+    ops = []
+    release(TREE)
+    expect((await reading).map((n) => n.id)).toContain(queuedPlaylistId('c1'))
+  })
+
   it('moves a row the library had, and the list shows it moved', async () => {
     const move = edit('m1', {
       kind: 'move',
