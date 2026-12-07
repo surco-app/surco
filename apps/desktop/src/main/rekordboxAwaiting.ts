@@ -4,7 +4,9 @@ import { rekordboxPathKey, STREAMING_FILE_TYPE, type TrackFinder, trackFinder } 
 import { withCollection } from './rekordboxPlaylistsIpc'
 import type { QueueApply, QueueStore } from './rekordboxQueue'
 
-export function settledAdditions(program: string, result: QueueApply | 'threw'): string[] {
+type Added = NonNullable<Extract<QueueApply, { status: 'applied' }>['added']>
+
+export function settledAdditions(program: string, result: QueueApply | 'threw'): Added {
   if (program !== 'rekordbox' || result === 'threw' || result.status !== 'applied') return []
   return result.added ?? []
 }
@@ -24,20 +26,23 @@ export function noteSettled(
 }
 
 export interface AwaitingList {
-  add: (paths: string[]) => void
+  add: (added: Added) => void
   state: () => AwaitingState
   // Tells the listener when what it shows moved without the list changing, as the count of
   // tracks with cues does when the provisional list changes.
   tell: () => void
   // Drops the tracks rekordbox has analysed or no longer lists. A collection that cannot be
   // read leaves the list as it was.
-  settle: () => void
+  settle: () => Promise<void>
 }
 
 export function createAwaitingList(deps: {
   store: QueueStore
   collection: () => string
   provisional: () => { contentId: string }[]
+  // The SQLCipher key of the collection, derived once: opening with the passphrase derives it
+  // again on every read, and that blocks the main process.
+  key: (collection: string) => Promise<string | undefined>
   onChange: (state: AwaitingState) => void
 }): AwaitingList {
   let paths: string[] = []
@@ -92,26 +97,6 @@ export function createAwaitingList(deps: {
       paths,
     }
   }
-  // Surco has just written the track into rekordbox, so the collection reads now; when it does
-  // not, the next settle learns the id.
-  const learnIds = (added: string[]) => {
-    try {
-      const found = withCollection(
-        deps.collection(),
-        (db) => {
-          const find = trackFinder(db)
-          return added.flatMap((path) => {
-            const match = find(path)
-            return match && !('ambiguous' in match) ? [{ path, id: match.id }] : []
-          })
-        },
-        [],
-      )
-      for (const f of found) ids.set(f.path, f.id)
-    } catch (err) {
-      log.warn(`rekordbox awaiting ids not read: ${String(err)}`)
-    }
-  }
   let told = JSON.stringify(state())
   const changed = () => {
     const known = Object.fromEntries(paths.flatMap((p) => (ids.has(p) ? [[p, ids.get(p)]] : [])))
@@ -128,24 +113,28 @@ export function createAwaitingList(deps: {
   return {
     add(added) {
       adopt(deps.collection())
-      const fresh = [...new Set(added)].filter((p) => !paths.includes(p))
+      const fresh = added.filter(
+        (a, i) => !paths.includes(a.path) && added.findIndex((b) => b.path === a.path) === i,
+      )
       if (fresh.length === 0) return
-      paths = [...paths, ...fresh]
-      learnIds(fresh)
+      paths = [...paths, ...fresh.map((a) => a.path)]
+      for (const a of fresh) ids.set(a.path, a.contentId)
       changed()
     },
     state,
     tell,
-    settle() {
+    async settle() {
       const had = paths.length
       adopt(deps.collection())
       if (paths.length === 0) {
         if (had > 0) changed()
         return
       }
+      const at = deps.collection()
+      const key = await deps.key(at)
       try {
         const waiting = withCollection(
-          deps.collection(),
+          at,
           (db) => {
             let finder: TrackFinder | null = null
             const row = db.prepare(
@@ -193,6 +182,7 @@ export function createAwaitingList(deps: {
             return still
           },
           null,
+          key,
         )
         if (waiting === null) return
         paths = waiting.map((w) => w.path)

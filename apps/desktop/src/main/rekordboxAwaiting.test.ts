@@ -15,6 +15,8 @@ vi.mock('./rekordboxDb', async (load) => {
 
 const GOWAN = '/Volumes/Public/Music/Gowan.wav'
 const VACATION = '/Volumes/Public/Music/Vacation.wav'
+const gowan = { path: GOWAN, contentId: '103' }
+const vacation = { path: VACATION, contentId: '104' }
 
 async function collection(
   over: { analysed?: string[]; deleted?: string[]; missing?: string[]; twin?: boolean } = {},
@@ -50,12 +52,14 @@ function listOver(
   path: string | (() => string),
   store: QueueStore = memoryStore(),
   provisional: string[] = [],
+  key: (collection: string) => Promise<string | undefined> = async () => undefined,
 ) {
   const onChange = vi.fn()
   const list = createAwaitingList({
     store,
     collection: typeof path === 'function' ? path : () => path,
     provisional: () => provisional.map((contentId) => ({ contentId })),
+    key,
     onChange,
   })
   return { list, onChange }
@@ -65,33 +69,33 @@ describe('createAwaitingList', () => {
   it('counts a track Surco added until rekordbox analyses it', async () => {
     const waiting = await collection()
     const { list } = listOver(waiting)
-    list.add([GOWAN])
+    list.add([gowan])
     expect(list.state().tracks).toBe(1)
     const analysed = await collection({ analysed: ['103'] })
     const again = listOver(analysed).list
-    again.add([GOWAN])
-    again.settle()
+    again.add([gowan])
+    await again.settle()
     expect(again.state().tracks).toBe(0)
-    list.settle()
+    await list.settle()
     expect(list.state().tracks).toBe(1)
   })
 
   it('forgets a track rekordbox no longer lists', async () => {
     const deleted = listOver(await collection({ deleted: ['103'] })).list
-    deleted.add([GOWAN])
-    deleted.settle()
+    deleted.add([gowan])
+    await deleted.settle()
     expect(deleted.state().tracks).toBe(0)
     const gone = listOver(await collection({ missing: ['104'] })).list
-    gone.add([VACATION])
-    gone.settle()
+    gone.add([vacation])
+    await gone.settle()
     expect(gone.state().tracks).toBe(0)
   })
 
   it('keeps the list when the collection cannot be read, so a drive that is unplugged does not empty it', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'surco-awaiting-'))
     const { list } = listOver(join(dir, 'missing.db'))
-    list.add([GOWAN])
-    list.settle()
+    list.add([gowan])
+    await list.settle()
     expect(list.state().tracks).toBe(1)
   })
 
@@ -100,19 +104,21 @@ describe('createAwaitingList', () => {
     const locked = join(dir, 'master.db')
     await writeFile(locked, 'not a database the way a refused read looks')
     const { list } = listOver(locked)
-    list.add([GOWAN])
-    list.settle()
+    list.add([gowan])
+    await list.settle()
     expect(list.state().tracks).toBe(1)
   })
 
   it('does not wait forever on a file rekordbox lists twice', async () => {
-    const half = listOver(await collection({ twin: true, analysed: ['103'] })).list
-    half.add([GOWAN])
-    half.settle()
+    const withoutId = (c: string) =>
+      memoryStore(JSON.stringify({ version: 1, collection: c, paths: [GOWAN] }))
+    const halfPath = await collection({ twin: true, analysed: ['103'] })
+    const half = listOver(halfPath, withoutId(halfPath)).list
+    await half.settle()
     expect(half.state().tracks).toBe(1)
-    const done = listOver(await collection({ twin: true, analysed: ['103', '901'] })).list
-    done.add([GOWAN])
-    done.settle()
+    const donePath = await collection({ twin: true, analysed: ['103', '901'] })
+    const done = listOver(donePath, withoutId(donePath)).list
+    await done.settle()
     expect(done.state().tracks).toBe(0)
   })
 
@@ -147,8 +153,8 @@ describe('createAwaitingList', () => {
     const own = await collection()
     const { list } = listOver(own, memoryStore(text(own)))
     expect(list.state().tracks).toBe(0)
-    list.settle()
-    list.add([VACATION])
+    await list.settle()
+    list.add([vacation])
     expect(list.state().paths).toEqual([VACATION])
   })
 
@@ -169,7 +175,7 @@ describe('createAwaitingList', () => {
 
   it('counts a waiting track as having cues as soon as it is added', async () => {
     const { list } = listOver(await collection(), memoryStore(), ['103'])
-    list.add([GOWAN])
+    list.add([gowan])
     expect(list.state().withCues).toBe(1)
   })
 
@@ -178,7 +184,7 @@ describe('createAwaitingList', () => {
     const store = memoryStore(JSON.stringify({ version: 1, collection: own, paths: [GOWAN] }))
     const { list } = listOver('', store)
     expect(list.state().paths).toEqual([GOWAN])
-    list.settle()
+    await list.settle()
     expect(list.state().paths).toEqual([GOWAN])
   })
 
@@ -186,62 +192,71 @@ describe('createAwaitingList', () => {
     const own = await collection()
     const store = memoryStore(JSON.stringify({ version: 1, collection: own, paths: [GOWAN] }))
     const { list } = listOver('', store)
-    list.add([VACATION])
+    list.add([vacation])
     expect(list.state().paths).toEqual([GOWAN, VACATION])
     expect(JSON.parse(store.read() ?? '').collection).toBe(own)
   })
 
-  it('learns the id of a track added while the collection was unreadable at the next settle', async () => {
+  it('takes the ids the write gave, without reading the whole collection again', async () => {
     const path = join(await mkdtemp(join(tmpdir(), 'surco-awaiting-')), 'master.db')
     const { list } = listOver(path, memoryStore(), ['103'])
-    list.add([GOWAN])
-    expect(list.state().withCues).toBe(0)
-    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
-    list.settle()
+    vi.mocked(trackFinder).mockClear()
+    list.add([gowan])
     expect(list.state().withCues).toBe(1)
+    expect(trackFinder).not.toHaveBeenCalled()
+  })
+
+  it('opens the collection with the key it is given, so a settle does not derive it again', async () => {
+    const path = await collection({ analysed: ['103'] })
+    const key = vi.fn(async () => `x'${'00'.repeat(48)}'`)
+    const { list } = listOver(path, memoryStore(), [], key)
+    list.add([gowan])
+    await list.settle()
+    expect(key).toHaveBeenCalledWith(path)
+    expect(list.state().tracks).toBe(1)
   })
 
   it('counts only waiting tracks as having cues', async () => {
     const { list } = listOver(await collection(), memoryStore(), ['103', '999'])
-    list.add([GOWAN, VACATION])
-    list.settle()
+    list.add([gowan, vacation])
+    await list.settle()
     expect(list.state()).toMatchObject({ tracks: 2, withCues: 1 })
   })
 
   it('does not count the same path twice', async () => {
     const { list } = listOver(await collection())
-    list.add([GOWAN])
-    list.add([GOWAN, GOWAN])
+    list.add([gowan])
+    list.add([gowan, gowan])
     expect(list.state().paths).toEqual([GOWAN])
   })
 
   it('tells its listener on every change and not when nothing changed', async () => {
     const path = await collection({ analysed: ['103'] })
     const { list, onChange } = listOver(path)
-    list.add([GOWAN, VACATION])
+    list.add([gowan, vacation])
     expect(onChange).toHaveBeenCalledTimes(1)
-    list.add([GOWAN])
+    list.add([gowan])
     expect(onChange).toHaveBeenCalledTimes(1)
-    list.settle()
+    await list.settle()
     expect(onChange).toHaveBeenCalledTimes(2)
     expect(onChange).toHaveBeenLastCalledWith({ tracks: 1, withCues: 0, paths: [VACATION] })
-    list.settle()
+    await list.settle()
     expect(onChange).toHaveBeenCalledTimes(2)
   })
 
   it('survives a restart with what it was waiting for', async () => {
     const path = await collection()
     const store = memoryStore()
-    listOver(path, store).list.add([GOWAN])
+    listOver(path, store).list.add([gowan])
     expect(listOver(path, store).list.state().paths).toEqual([GOWAN])
   })
 
   it('checks tracks whose id it knows without reading the whole collection, which blocks the window on a big library', async () => {
     const path = await collection({ analysed: ['104'] })
     const { list } = listOver(path)
-    list.add([GOWAN, VACATION])
+    list.add([gowan, vacation])
     vi.mocked(trackFinder).mockClear()
-    list.settle()
+    await list.settle()
     expect(list.state().paths).toEqual([GOWAN])
     expect(trackFinder).not.toHaveBeenCalled()
   })
@@ -249,7 +264,7 @@ describe('createAwaitingList', () => {
   it('keeps the ids across a restart, so the cues line is right while rekordbox holds the collection', async () => {
     const path = await collection()
     const store = memoryStore()
-    listOver(path, store).list.add([GOWAN])
+    listOver(path, store).list.add([gowan])
     const { list } = listOver(path, store, ['103'])
     expect(list.state().withCues).toBe(1)
   })
@@ -259,7 +274,7 @@ describe('createAwaitingList', () => {
     const store = memoryStore(JSON.stringify({ version: 1, collection: path, paths: [GOWAN] }))
     const { list } = listOver(path, store, ['103'])
     expect(list.state()).toMatchObject({ tracks: 1, withCues: 0 })
-    list.settle()
+    await list.settle()
     expect(list.state()).toMatchObject({ tracks: 1, withCues: 1 })
   })
 
@@ -269,7 +284,7 @@ describe('createAwaitingList', () => {
       JSON.stringify({ version: 1, collection: path, paths: [GOWAN], ids: { [GOWAN]: '103' } }),
     )
     const { list } = listOver(path, store)
-    list.settle()
+    await list.settle()
     expect(list.state().tracks).toBe(0)
   })
 
@@ -279,7 +294,7 @@ describe('createAwaitingList', () => {
       JSON.stringify({ version: 1, collection: path, paths: [GOWAN], ids: { [GOWAN]: '103' } }),
     )
     const { list } = listOver(path, store, ['901'])
-    list.settle()
+    await list.settle()
     expect(list.state()).toMatchObject({ tracks: 1, withCues: 1 })
   })
 
@@ -294,7 +309,7 @@ describe('createAwaitingList', () => {
       }),
     )
     const { list } = listOver(path, store, ['104'])
-    list.settle()
+    await list.settle()
     expect(list.state()).toMatchObject({ tracks: 1, withCues: 1 })
   })
 
@@ -304,12 +319,12 @@ describe('createAwaitingList', () => {
     let current = old
     const store = memoryStore()
     const { list, onChange } = listOver(() => current, store)
-    list.add([GOWAN])
+    list.add([gowan])
     current = fresh
-    list.settle()
+    await list.settle()
     const shown = list.state().paths
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ paths: shown }))
-    list.add([VACATION])
+    list.add([vacation])
     expect(list.state().paths).toEqual([...shown, VACATION])
   })
 
@@ -322,6 +337,7 @@ describe('createAwaitingList', () => {
       ),
       collection: () => '',
       provisional: () => provisional.map((contentId) => ({ contentId })),
+      key: async () => undefined,
       onChange,
     })
     list.tell()

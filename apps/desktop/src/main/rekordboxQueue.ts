@@ -88,7 +88,7 @@ export type QueueApply =
       notices: RekordboxQueueNotice[]
       written: RekordboxQueueWritten[]
       cues?: string[]
-      added?: string[]
+      added?: { path: string; contentId: string }[]
       outcomes: OpOutcome[]
     }
 
@@ -438,7 +438,9 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     // was in flight may already have had its row inserted.
     const added = result.outcomes.flatMap((o) => {
       const op = byId.get(o.id)
-      return o.applied && o.added && op?.kind === 'track' ? [op.path] : []
+      return o.applied && o.added && o.contentId !== undefined && op?.kind === 'track'
+        ? [{ path: op.path, contentId: o.contentId }]
+        : []
     })
     return {
       status: 'applied',

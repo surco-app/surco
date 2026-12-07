@@ -5,7 +5,7 @@ import { noteSettled, settledAdditions } from './rekordboxAwaiting'
 import type { QueueApply } from './rekordboxQueue'
 import { watchRekordboxQueue } from './rekordboxQueueWatch'
 
-const applied = (added?: string[]): QueueApply => ({
+const applied = (added?: { path: string; contentId: string }[]): QueueApply => ({
   status: 'applied',
   tracks: 1,
   changes: 0,
@@ -17,11 +17,13 @@ const applied = (added?: string[]): QueueApply => ({
 
 describe('settledAdditions', () => {
   it('names the tracks a rekordbox write inserted, so the pill counts them', () => {
-    expect(settledAdditions('rekordbox', applied(['/m/a.wav']))).toEqual(['/m/a.wav'])
+    expect(settledAdditions('rekordbox', applied([{ path: '/m/a.wav', contentId: '7' }]))).toEqual([
+      { path: '/m/a.wav', contentId: '7' },
+    ])
   })
 
   it('names nothing for another program, whose tracks rekordbox never analyses', () => {
-    expect(settledAdditions('engine', applied(['/m/a.wav']))).toEqual([])
+    expect(settledAdditions('engine', applied([{ path: '/m/a.wav', contentId: '7' }]))).toEqual([])
   })
 
   it('names nothing when the write did not apply, because no row was inserted', () => {
@@ -40,7 +42,7 @@ describe('noteSettled', () => {
   afterEach(() => vi.useRealTimers())
 
   it('wakes the idle watch, so rekordbox closing after it analysed the tracks settles the pill in the same session', async () => {
-    const waiting: string[] = []
+    const waiting: { path: string; contentId: string }[] = []
     const running = [false, true, false]
     const onClosed = vi.fn()
     const watch = watchRekordboxQueue({
@@ -52,7 +54,12 @@ describe('noteSettled', () => {
       onClosed,
     })
     watch.poke()
-    noteSettled('rekordbox', applied(['/m/a.wav']), { add: (p) => waiting.push(...p) }, watch)
+    noteSettled(
+      'rekordbox',
+      applied([{ path: '/m/a.wav', contentId: '7' }]),
+      { add: (p) => waiting.push(...p) },
+      watch,
+    )
     await vi.advanceTimersByTimeAsync(10000)
     expect(onClosed).toHaveBeenCalledTimes(1)
     watch.stop()
@@ -70,13 +77,13 @@ describe('the awaiting list in the main process', () => {
 
   it('settles the list when rekordbox closes, so analysed tracks leave the pill', () => {
     expect(source).toMatch(
-      /onClosed: \(\) => \{[\s\S]*?adjustProvisionalCues\(\)\s+awaiting\.settle\(\)/,
+      /onClosed: \(\) => \{[\s\S]*?adjustProvisionalCues\(\)\s+void awaiting\.settle\(\)/,
     )
   })
 
   it('settles at launch only when rekordbox is not running, because the read would meet an open collection', () => {
     expect(source).toMatch(
-      /const closed = !\(await DJ_PROCESSES\.rekordbox\.isRunning\(\)\)[^}]*?if \(closed\) awaiting\.settle\(\)/,
+      /const closed = !\(await DJ_PROCESSES\.rekordbox\.isRunning\(\)\)[^}]*?if \(closed\) void awaiting\.settle\(\)/,
     )
   })
 

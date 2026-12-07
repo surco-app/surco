@@ -791,7 +791,7 @@ const programQueues = {
           unsaved: () => unsavedCueTracks,
         })
         adjustProvisionalCues()
-        awaiting.settle()
+        void awaiting.settle()
         void autoMarker.mark('rekordbox')
       },
     },
@@ -980,6 +980,7 @@ const awaiting = createAwaitingList({
   store: fileStore(join(app.getPath('userData'), 'rekordbox-awaiting.json')),
   collection: rekordboxCollectionPath,
   provisional: () => provisionalCues.all(),
+  key: keyOf,
   onChange: (state) => broadcast(DJ_REKORDBOX_AWAITING_CHANGED, state),
 })
 // The count of tracks with cues depends on the provisional list, which the awaiting list
@@ -1023,7 +1024,7 @@ const adjustProvisionalCues = (): void => {
 const adjustProvisionalCuesOnLaunch = async (): Promise<void> => {
   const closed = !(await DJ_PROCESSES.rekordbox.isRunning())
   if (provisionalCues.all().length > 0 && closed) adjustProvisionalCues()
-  if (closed) awaiting.settle()
+  if (closed) void awaiting.settle()
   rekordboxQueueWatch.poke()
 }
 const cueSourceHost = {

@@ -275,13 +275,17 @@ describe('rekordbox queue', () => {
           id: o.id,
           applied: true,
           notices: [],
+          contentId: `c-${o.id}`,
           ...(o.id === 'new' ? { added: true as const } : {}),
         })),
       })),
     })
     const q = createRekordboxQueue(d)
     q.enqueue([track('new', '/m/new.wav'), track('old', '/m/old.wav')])
-    expect(await q.apply(closed)).toMatchObject({ status: 'applied', added: ['/m/new.wav'] })
+    expect(await q.apply(closed)).toMatchObject({
+      status: 'applied',
+      added: [{ path: '/m/new.wav', contentId: 'c-new' }],
+    })
   })
 
   it('counts a track the batch inserted even when its op left the queue during the write', async () => {
@@ -292,11 +296,19 @@ describe('rekordbox queue', () => {
       return {
         ok: true,
         wrote: true,
-        outcomes: ops.map((o) => ({ id: o.id, applied: true, notices: [], added: true as const })),
+        outcomes: ops.map((o) => ({
+          id: o.id,
+          applied: true,
+          notices: [],
+          contentId: 'c-new',
+          added: true as const,
+        })),
       }
     })
     q.enqueue([track('new', '/m/new.wav')])
-    expect(await q.apply(closed)).toMatchObject({ added: ['/m/new.wav'] })
+    expect(await q.apply(closed)).toMatchObject({
+      added: [{ path: '/m/new.wav', contentId: 'c-new' }],
+    })
   })
 
   it('names no added path when the write added nothing', async () => {
