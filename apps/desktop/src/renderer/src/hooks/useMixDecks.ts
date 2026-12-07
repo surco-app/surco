@@ -747,8 +747,26 @@ export function useMixDecks(onStart: () => void): MixDecks {
 
   const deckOf = useCallback((which: Which): Deck | null => decks.current[which], [])
 
+  // A deck that follows the master moves to the master's place in the beat, by the shortest way,
+  // the way SYNC does on a CDJ or in djay. Its element is set directly: the cue point stays where
+  // the DJ put it.
+  const alignToMaster = useCallback((deck: Deck) => {
+    const { pair } = settings.current
+    const master = decks.current[otherOf(deck.which)]
+    if (followerOf(pair) !== deck.which || !deck.el || !master?.loaded || !rolling(master)) return
+    const beatsM = master.info?.grid.map((b) => b.ms) ?? []
+    const beatsF = deck.info?.grid.map((b) => b.ms) ?? []
+    if (beatsM.length < 2 || beatsF.length < 2) return
+    const at = beatAt(beatsM, positionOf(master))
+    const to = quantizeTo(beatsF, positionOf(deck), at - Math.floor(at))
+    if (Math.abs(positionOf(deck) - to) < ALIGNED_MS) return
+    deck.el.currentTime = Math.max(0, to - deck.leadMs) / 1000
+  }, [])
+
+  // `align` is the DJ's own press of PLAY on a deck that follows: the other starts (a mix tried,
+  // a hot cue) put the deck where they mean it.
   const start = useCallback(
-    (deck: Deck) => {
+    (deck: Deck, align = false) => {
       const ticket = ++deck.ticket
       deck.previewing = false
       deck.starting = true
@@ -756,6 +774,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
       wake()
       whenReady(deck, (el) => {
         if (deck.ticket !== ticket) return
+        if (align) alignToMaster(deck)
         // Its own hold would stop it: the hold is taken again once the others are stopped.
         deck.unhold()
         stopAuditionsOf(deck.path)
@@ -798,7 +817,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         })
       })
     },
-    [mark, wake, whenReady, letGo, wire, kick, halt, setAnchor],
+    [mark, wake, whenReady, alignToMaster, letGo, wire, kick, halt, setAnchor],
   )
 
   const endLoop = useCallback(
@@ -850,7 +869,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const play = useCallback(
     (which: Which) => {
       const deck = deckOf(which)
-      if (deck) start(deck)
+      if (deck) start(deck, true)
     },
     [deckOf, start],
   )
@@ -1181,9 +1200,11 @@ export function useMixDecks(onStart: () => void): MixDecks {
     (which: Which, on: boolean) => {
       if (!on) settle(which)
       settings.current.pair.deck[which].sync = on
+      const deck = decks.current[which]
+      if (on && deck && rolling(deck)) alignToMaster(deck)
       retune()
     },
-    [settle, retune],
+    [settle, alignToMaster, retune],
   )
 
   const setMaster = useCallback(

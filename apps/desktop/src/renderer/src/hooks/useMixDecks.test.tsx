@@ -1504,6 +1504,70 @@ describe('useMixDecks: tempo and sync', () => {
   })
 })
 
+describe('useMixDecks: beat sync', () => {
+  // SYNC on a CDJ or in djay brings a deck onto the other's beat as well as its tempo: a
+  // deck started with sync on under a playing master lands on the master's place in the beat,
+  // so the DJ never has to push it into time by hand.
+  it('starts a synced deck on the beat of the master that is playing', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    a.currentTime = 10.2
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(b.currentTime).toBeCloseTo(0.16, 6)
+  })
+
+  // The cue point of the deck is where it goes back to, not where sync happened to start it.
+  it('keeps the cue point when sync moves the start', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    a.currentTime = 10.2
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    act(() => hook.result.current.b.cue())
+    expect(b.currentTime).toBe(0)
+  })
+
+  it('starts a deck with sync off where it is', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    a.currentTime = 10.2
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(b.currentTime).toBe(0)
+  })
+
+  it('starts a synced deck where it is when the master is stopped', async () => {
+    const hook = await loaded()
+    const b = audioOf('gb')
+    act(() => hook.result.current.b.seek(4800))
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(b.currentTime).toBe(4.8)
+  })
+
+  // Pressing SYNC on a deck that plays off the beat pulls it onto the beat, by the shortest way.
+  it('puts a playing deck on the master beat when sync is pressed', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    a.currentTime = 10.2
+    b.currentTime = 5
+    act(() => hook.result.current.b.setSync(true))
+    expect(b.currentTime).toBeCloseTo(4.96, 6)
+  })
+})
+
 describe('useMixDecks: beat jump and loop', () => {
   // A beat jump moves the deck whole beats, so it lands on the same place in the bar and
   // the mix stays in phase.
