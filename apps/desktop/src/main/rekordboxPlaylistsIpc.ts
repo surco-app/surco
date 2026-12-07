@@ -20,6 +20,8 @@ import { surcoSeparatorFacts, surcoSeparatorFor } from './surcoSeparator'
 import { readRekordbox } from './worker'
 
 export type { PlaylistEditHost } from './playlistEditApply'
+import { stampOf } from './rekordboxCollection'
+
 export { collectionMemo, withCollection } from './rekordboxCollection'
 
 // Whether to offer rekordbox in the rail. Asked on every focus, so it only looks for the
@@ -79,6 +81,13 @@ export function rekordboxRead(
       return entries
     },
     membership: (paths: string[]) => read(membershipCollection(), 'membership', paths),
+  }
+}
+
+export function rekordboxStamp(collection: () => string): () => string | null {
+  return () => {
+    const path = collection()
+    return path ? stampOf(path) : null
   }
 }
 

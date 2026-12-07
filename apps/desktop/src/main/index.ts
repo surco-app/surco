@@ -262,6 +262,7 @@ import {
   rekordboxEdit,
   rekordboxQueuedRows,
   rekordboxRead,
+  rekordboxStamp,
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 import { adjustProvisional, createProvisionalList } from './rekordboxProvisional'
@@ -1879,6 +1880,7 @@ function registerIpc(): void {
         {
           ops: () => rekordboxQueue.queuedOps(),
           rows: rekordboxQueuedRows(rekordboxCollectionNow),
+          stamp: rekordboxStamp(rekordboxCollectionNow),
           allowMedia,
         },
       ),

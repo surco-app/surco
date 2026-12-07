@@ -192,6 +192,32 @@ describe('readWithQueuedEdits', () => {
     expect((await reading).map((n) => n.id)).toContain(queuedPlaylistId('c1'))
   })
 
+  it('asks for the rows of an edit again once the collection changed, since the writer resolves them at close', async () => {
+    let stamp: string | null = 'a'
+    const rows = vi.fn(async () => [A])
+    const read = readWithQueuedEdits(
+      {
+        available: () => true,
+        tree: async () => TREE,
+        recentCount: async () => 0,
+        trackCount: async () => 0,
+        playlist: async (id: string) => LIBRARY[id] ?? [],
+        membership: async () => ({}),
+      },
+      { ops: () => [ADD], rows, stamp: () => stamp },
+    )
+    await read.playlist('2')
+    await read.playlist('2')
+    expect(rows).toHaveBeenCalledTimes(1)
+    stamp = 'b'
+    await read.playlist('2')
+    expect(rows).toHaveBeenCalledTimes(2)
+    stamp = null
+    await read.playlist('2')
+    await read.playlist('2')
+    expect(rows).toHaveBeenCalledTimes(4)
+  })
+
   it('moves a row the library had, and the list shows it moved', async () => {
     const move = edit('m1', {
       kind: 'move',

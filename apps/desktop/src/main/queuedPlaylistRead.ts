@@ -21,6 +21,8 @@ export interface QueuedReadDeps {
     surcoSeparator?: string
   }) => Promise<(SourcePlaylistEntry | null)[]>
   allowMedia?: (paths: string[]) => void
+  // Changes whenever the collection does; null when there is no collection to read.
+  stamp?: () => string | null
 }
 
 const SEPARATOR: PlaylistTrackRef = { separator: true, paths: [] }
@@ -34,7 +36,10 @@ const targets = (op: EditOp, playlistId: string): boolean =>
 // applied: the library does not hold them until the program closes, and what the DJ did
 // must not go back meanwhile. With nothing queued each read is the library's own answer.
 export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedReadDeps): R {
-  const slots = new Map<string, Promise<(SourcePlaylistEntry | null)[]>>()
+  const slots = new Map<
+    string,
+    { stamp: string | null; rows: Promise<(SourcePlaylistEntry | null)[]> }
+  >()
 
   const forgetLeft = (edits: readonly EditOp[]): void => {
     const live = new Set(edits.map((op) => op.id))
@@ -46,8 +51,9 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
     const found = new Map<string, (SourcePlaylistEntry | null)[]>()
     await Promise.all(
       wanted.map(async (op) => {
+        const stamp = deps.stamp ? deps.stamp() : 'unstamped'
         let slot = slots.get(op.id)
-        if (!slot) {
+        if (!slot || stamp === null || slot.stamp !== stamp) {
           const { edit } = op
           const refs =
             edit.kind === 'insertSeparator'
@@ -55,14 +61,14 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
               : 'tracks' in edit
                 ? (edit.tracks ?? [])
                 : []
-          slot = deps.rows({ refs, surcoSeparator: op.separator?.path })
-          slots.set(op.id, slot)
-          const made = slot
-          made.catch(() => {
+          const made = { stamp, rows: deps.rows({ refs, surcoSeparator: op.separator?.path }) }
+          slot = made
+          slots.set(op.id, made)
+          made.rows.catch(() => {
             if (slots.get(op.id) === made) slots.delete(op.id)
           })
         }
-        const resolved = await slot
+        const resolved = await slot.rows
         deps.allowMedia?.(
           resolved.flatMap((e) => [
             ...(e?.path && !e.separator ? [e.path] : []),
