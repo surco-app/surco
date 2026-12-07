@@ -116,6 +116,9 @@ const lastTrackNo = (all: Link[]): number => all.reduce((max, l) => Math.max(max
 
 export interface ResolvedTracks {
   contentIds: string[]
+  // The place in the list given of the track each content id came from, so a row the queue
+  // promised for that place can be found once it is written.
+  refs: number[]
   notInCollection: number
   ambiguous: number
 }
@@ -136,16 +139,16 @@ export function resolveTracks(
         AND c.FileType <> ? AND NOT ${IS_SEPARATOR}`,
   )
   let trackOf: TrackFinder | undefined
-  const found: string[] = []
+  const found: { id: string; ref: number }[] = []
   let notInCollection = 0
   let ambiguous = 0
-  for (const track of tracks) {
+  for (const [ref, track] of tracks.entries()) {
     if (track.separator) {
-      if (separator !== undefined) found.push(separator)
+      if (separator !== undefined) found.push({ id: separator, ref })
       continue
     }
     if (track.contentId && known.get(track.contentId, STREAMING_FILE_TYPE)) {
-      found.push(track.contentId)
+      found.push({ id: track.contentId, ref })
       continue
     }
     let id: string | null = null
@@ -162,14 +165,16 @@ export function resolveTracks(
       id = match.id
       break
     }
-    if (id) found.push(id)
+    if (id) found.push({ id, ref })
     else if (twins) ambiguous++
     else notInCollection++
   }
   const seen = new Set<string>()
-  const contentIds = found.filter((id) => id === separator || (!seen.has(id) && !!seen.add(id)))
+  const unique = found.filter((f) => f.id === separator || (!seen.has(f.id) && !!seen.add(f.id)))
+  const settled = settleSeparators(unique, (f) => f.id === separator)
   return {
-    contentIds: settleSeparators(contentIds, (id) => id === separator),
+    contentIds: settled.map((f) => f.id),
+    refs: settled.map((f) => f.ref),
     notInCollection,
     ambiguous,
   }
@@ -187,31 +192,39 @@ export function addToPlaylist(
   contentIds: string[],
   ctx: EditContext,
   separator?: string,
-): { added: number; already: number } {
+): { added: number; already: number; placed: (string | null)[] } {
   requirePlaylist(db, playlistId)
   const stamp = rekordboxStamp(ctx.now)
   const order = links(db, playlistId)
-  const present = new Set(order.map((l) => l.ContentID))
+  const present = new Map<string, string>()
+  for (const l of order) if (!present.has(l.ContentID)) present.set(l.ContentID, l.ID)
   let next = lastTrackNo(order)
   let added = 0
   let already = 0
+  const placed: (string | null)[] = []
   for (const id of contentIds) {
     if (id === separator) {
       next += 1
-      order.push(insertLink(db, playlistId, id, next, stamp))
+      const link = insertLink(db, playlistId, id, next, stamp)
+      order.push(link)
+      placed.push(link.ID)
       continue
     }
-    if (present.has(id)) {
+    const held = present.get(id)
+    if (held !== undefined) {
       already++
+      placed.push(held)
       continue
     }
-    present.add(id)
     next += 1
-    order.push(insertLink(db, playlistId, id, next, stamp))
+    const link = insertLink(db, playlistId, id, next, stamp)
+    present.set(id, link.ID)
+    order.push(link)
+    placed.push(link.ID)
     added++
   }
   writeOrder(db, order, stamp)
-  return { added, already }
+  return { added, already, placed }
 }
 
 // A track row stands for every link of that track in the playlist (the list shows it
@@ -344,7 +357,7 @@ export function insertSeparator(
   beforeLinkId: string,
   ctx: EditContext,
   separator: string | null = separatorContent(db),
-): void {
+): string {
   requirePlaylist(db, playlistId)
   if (!separator) throw new EditRefused('no-separator')
   const order = links(db, playlistId)
@@ -359,6 +372,7 @@ export function insertSeparator(
     link,
   )
   writeOrder(db, order, stamp, () => usn)
+  return link.ID
 }
 
 // Whether an edit can apply to the collection as it is now, checked on a read-only handle

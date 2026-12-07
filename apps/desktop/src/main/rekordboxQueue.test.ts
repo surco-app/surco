@@ -328,6 +328,41 @@ describe('rekordbox queue', () => {
     expect(store.aside).toBe(false)
   })
 
+  // Queued ids (shared/queuedIds.ts) are plain strings in the fields edits already had, so a
+  // queue written before them loads and is handed to the writer exactly as it was saved.
+  it('hands the writer a queue saved before queued ids exactly as it was saved', async () => {
+    const saved: QueueOp[] = [
+      {
+        id: 'e1',
+        kind: 'edit',
+        edit: { kind: 'add', playlistId: '3000', tracks: [{ paths: ['/m/a.wav'] }] },
+        stamps: { '3000': 5 },
+      },
+      {
+        id: 'e2',
+        kind: 'edit',
+        edit: { kind: 'move', playlistId: '3000', linkIds: ['h1'], beforeLinkId: null },
+        stamps: {},
+      },
+    ]
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        queues: [{ repoints: [], ops: saved, collection: '/c/master.db' }],
+      }),
+    )
+    const d = deps({ store })
+    const q = createRekordboxQueue(d)
+    expect(q.queuedOps()).toEqual(saved)
+    await q.apply(closed)
+    expect(d.applyBatch).toHaveBeenCalledWith(
+      '/c/master.db',
+      saved,
+      expect.any(Function),
+      expect.any(Function),
+    )
+  })
+
   it('discards only what waits for the collection in use', () => {
     let at = '/copy/master.db'
     const q = createRekordboxQueue(deps({ collection: () => at }))

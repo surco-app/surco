@@ -13,6 +13,7 @@ import {
 } from '../shared/cueRules'
 import { GRID_BPM_MAX, GRID_BPM_MIN, gridBeats, gridTempos } from '../shared/gridEdit'
 import { phrasedComment } from '../shared/phraseCount'
+import { namesQueued, queuedLinkId, queuedPlaylistId, resolvedEdit } from '../shared/queuedIds'
 import type {
   PlaylistAddReport,
   RekordboxEditRefusal,
@@ -169,6 +170,7 @@ type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
 interface Planned {
   op: QueueOp
   contentIds?: string[]
+  refs?: number[]
   unresolved?: { notInCollection: number; ambiguous: number }
   track?: {
     entry?: string
@@ -213,31 +215,40 @@ function planEdit(probe: Db, xml: string | null, op: EditOp, find: FindOptions):
       ? { id: op.id, applied: false, reason, report, notices: [] }
       : { id: op.id, applied: false, reason, notices: [] },
   })
-  const problem = editProblem(probe, edit, op.separator !== undefined)
+  // What names a playlist or row the queue has yet to write cannot be checked against the
+  // collection as it is: the write checks it, inside the transaction, once those exist.
+  const queued = namesQueued(edit)
+  const problem = queued ? null : editProblem(probe, edit, op.separator !== undefined)
   if (problem) return refused(problem)
   const changed = changedOutcome(probe, xml, op)
   if (changed) return { outcome: changed }
   if (
+    !queued &&
     edit.kind === 'move' &&
     !moveChangesOrder(probe, edit.playlistId, edit.linkIds, edit.beforeLinkId)
   )
     return { outcome: { id: op.id, applied: true, notices: [] } }
-  if (edit.kind === 'reorder' && !reorderChangesOrder(probe, edit.playlistId, edit.linkIds))
+  if (
+    !queued &&
+    edit.kind === 'reorder' &&
+    !reorderChangesOrder(probe, edit.playlistId, edit.linkIds)
+  )
     return { outcome: { id: op.id, applied: true, notices: [] } }
   if (edit.kind === 'add') {
     const resolved = resolveTracks(probe, edit.tracks, find)
     const unresolved = { notInCollection: resolved.notInCollection, ambiguous: resolved.ambiguous }
+    if (queued) return { op, contentIds: resolved.contentIds, refs: resolved.refs, unresolved }
     const present = playlistContents(probe, edit.playlistId)
     const already = resolved.contentIds.filter((id) => present.has(id)).length
     if (already === resolved.contentIds.length)
       return refused('nothing-to-add', { added: 0, already, ...unresolved })
-    return { op, contentIds: resolved.contentIds, unresolved }
+    return { op, contentIds: resolved.contentIds, refs: resolved.refs, unresolved }
   }
   if (edit.kind === 'create' && edit.tracks) {
     const slot = edit.tracks.some((t) => t.separator) ? SEPARATOR_SLOT : undefined
     const resolved = resolveTracks(probe, edit.tracks, find, slot)
     const unresolved = { notInCollection: resolved.notInCollection, ambiguous: resolved.ambiguous }
-    return { op, contentIds: resolved.contentIds, unresolved }
+    return { op, contentIds: resolved.contentIds, refs: resolved.refs, unresolved }
   }
   return { op }
 }
@@ -421,7 +432,8 @@ function freeId(draft: XmlDraft): string {
 
 function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutcome {
   const op = planned.op as EditOp
-  const { edit } = op
+  const edit = resolvedEdit(op.edit, draft.placeholders)
+  if (edit === null) return { id: op.id, applied: false, reason: 'stale', notices: [] }
   const ctx = { now, newPlaylistId: () => freeId(draft) }
   const done = (extra: Partial<OpOutcome> = {}): OpOutcome => ({
     id: op.id,
@@ -429,8 +441,14 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
     notices: [],
     ...extra,
   })
+  const remember = (refs: number[], placed: (string | null)[]): void => {
+    for (const [k, link] of placed.entries())
+      if (link !== null && refs[k] !== undefined)
+        draft.placeholders.set(queuedLinkId(op.id, refs[k]), link)
+  }
   if (edit.kind === 'add') {
-    const counts = addToPlaylist(db, edit.playlistId, planned.contentIds ?? [], ctx)
+    const { placed, ...counts } = addToPlaylist(db, edit.playlistId, planned.contentIds ?? [], ctx)
+    remember(planned.refs ?? [], placed)
     bumpNode(draft, edit.playlistId)
     return done({ report: { ...counts, notInCollection: 0, ambiguous: 0, ...planned.unresolved } })
   }
@@ -450,7 +468,14 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
     return done()
   }
   if (edit.kind === 'insertSeparator') {
-    insertSeparator(db, edit.playlistId, edit.beforeLinkId, ctx, separatorId(db, op.separator, now))
+    const link = insertSeparator(
+      db,
+      edit.playlistId,
+      edit.beforeLinkId,
+      ctx,
+      separatorId(db, op.separator, now),
+    )
+    remember([0], [link])
     bumpNode(draft, edit.playlistId)
     return done()
   }
@@ -464,8 +489,10 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
         timestamp: draft.now,
       })
     draft.taken.add(hexId(created.id))
+    draft.placeholders.set(queuedPlaylistId(op.id), created.id)
     if (!planned.contentIds) return done({ createdId: created.id })
     let ids = planned.contentIds
+    let refs = planned.refs ?? []
     let separator: string | undefined
     if (ids.includes(SEPARATOR_SLOT)) {
       separator = separatorId(db, op.separator, now) ?? undefined
@@ -473,9 +500,12 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
         log.warn(
           "rekordbox: new playlist created without separators: the collection has none and Surco's could not be added",
         )
-      ids = ids.flatMap((id) => (id !== SEPARATOR_SLOT ? [id] : separator ? [separator] : []))
+      const kept = ids.flatMap((id, k) => (id !== SEPARATOR_SLOT || separator ? [k] : []))
+      ids = kept.map((k) => (ids[k] !== SEPARATOR_SLOT ? ids[k] : (separator as string)))
+      refs = kept.map((k) => refs[k])
     }
-    const counts = addToPlaylist(db, created.id, ids, ctx, separator)
+    const { placed, ...counts } = addToPlaylist(db, created.id, ids, ctx, separator)
+    remember(refs, placed)
     return done({
       createdId: created.id,
       report: { ...counts, notInCollection: 0, ambiguous: 0, ...planned.unresolved },
@@ -657,6 +687,7 @@ export async function applyRekordboxBatch(
     taken: xml === null ? new Set<string>() : xmlNodeIds(xml),
     now: now.getTime(),
     created: new Map<string, string>(),
+    placeholders: new Map<string, string>(),
   }
   let xmlWritten = false
   let anyApplied = false
@@ -670,6 +701,7 @@ export async function applyRekordboxBatch(
         xml: draft.xml,
         taken: new Set(draft.taken),
         created: new Map(draft.created),
+        placeholders: new Map(draft.placeholders),
       }
       db.exec('SAVEPOINT surco_op')
       try {

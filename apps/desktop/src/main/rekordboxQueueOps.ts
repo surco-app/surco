@@ -121,6 +121,8 @@ export interface XmlDraft {
   xml: string | null
   taken: Set<string>
   created: Map<string, string>
+  // The real id of each playlist and row the queue named before it existed (shared/queuedIds.ts).
+  placeholders: Map<string, string>
   now: number
 }
 

@@ -83,7 +83,7 @@ describe('resolveTracks', () => {
   // also stored directly: a track Surco loaded through one spelling must still be found.
   it('finds a track by path through the symlinked music folder', () => {
     expect(resolveTracks(db, [{ paths: ['/Users/dj/Music/Music/Gowan.wav'] }], TWIN_PATHS)).toEqual(
-      { contentIds: ['103'], notInCollection: 0, ambiguous: 0 },
+      { contentIds: ['103'], refs: [0], notInCollection: 0, ambiguous: 0 },
     )
   })
 
@@ -91,7 +91,7 @@ describe('resolveTracks', () => {
   // choosing one would be a guess about the user's library, so neither is added.
   it('refuses to guess between the two rows of a symlinked twin', () => {
     expect(resolveTracks(db, [{ paths: ['/Volumes/Public/Music/Ekkah.wav'] }], TWIN_PATHS)).toEqual(
-      { contentIds: [], notInCollection: 0, ambiguous: 1 },
+      { contentIds: [], refs: [], notInCollection: 0, ambiguous: 1 },
     )
   })
 
@@ -112,6 +112,7 @@ describe('resolveTracks', () => {
   it('counts a track the collection does not have', () => {
     expect(resolveTracks(db, [{ paths: ['/Volumes/Public/Music/new.wav'] }], TWIN_PATHS)).toEqual({
       contentIds: [],
+      refs: [],
       notInCollection: 1,
       ambiguous: 0,
     })
@@ -126,7 +127,7 @@ describe('resolveTracks', () => {
         [{ contentId: '109', paths: ['/Users/dj/Music/PioneerDJ/Blank Audio/_.mp3'] }],
         TWIN_PATHS,
       ),
-    ).toEqual({ contentIds: [], notInCollection: 1, ambiguous: 0 })
+    ).toEqual({ contentIds: [], refs: [], notInCollection: 1, ambiguous: 0 })
   })
 
   it('never takes the separator file as a track', () => {
@@ -145,6 +146,21 @@ describe('resolveTracks', () => {
     ).toEqual(['103'])
   })
 
+  it('says which place in the list each kept track came from, since the queue names a row by it', () => {
+    const resolved = resolveTracks(
+      db,
+      [
+        { paths: ['/Volumes/Public/Music/new.wav'] },
+        { paths: ['/Volumes/Public/Music/Gowan.wav'] },
+        { contentId: '103', paths: [] },
+        { paths: ['/Volumes/Public/Music/Night Train.aiff'] },
+      ],
+      TWIN_PATHS,
+    )
+    expect(resolved.contentIds).toEqual(['103', '101'])
+    expect(resolved.refs).toEqual([1, 3])
+  })
+
   it('adds a track named twice only once', () => {
     expect(
       resolveTracks(
@@ -160,14 +176,14 @@ describe('addToPlaylist', () => {
   // rekordbox appends a dropped track at the end of the playlist and keeps TrackNo 1..N,
   // which is what the measured collection shows in every playlist.
   it('appends the tracks in the order given, numbered on from the last row', () => {
-    expect(addToPlaylist(db, '3000', ['103', '101'], ctx)).toEqual({ added: 2, already: 0 })
+    expect(addToPlaylist(db, '3000', ['103', '101'], ctx)).toMatchObject({ added: 2, already: 0 })
     expect(contents('3000')).toEqual(['102', '110', '103', '101'])
     expect(trackNos('3000')).toEqual([1, 2, 3, 4])
   })
 
   // The list shows each file once; a second link would be a row the user can never see.
   it('skips a track the playlist already holds', () => {
-    expect(addToPlaylist(db, '3000', ['102'], ctx)).toEqual({ added: 0, already: 1 })
+    expect(addToPlaylist(db, '3000', ['102'], ctx)).toMatchObject({ added: 0, already: 1 })
     expect(contents('3000')).toEqual(['102', '110'])
   })
 
@@ -211,7 +227,7 @@ describe('links the list does not show', () => {
         { ID: 'hx', PlaylistID: '3000', ContentID: 'missing', TrackNo: 4 },
       ],
     })
-    expect(addToPlaylist(db, '3000', ['101'], ctx)).toEqual({ added: 1, already: 0 })
+    expect(addToPlaylist(db, '3000', ['101'], ctx)).toMatchObject({ added: 1, already: 0 })
     const byId = Object.fromEntries(rows('3000').map((r) => [r.ID, r]))
     expect(byId.hd).toMatchObject({ TrackNo: 3, usn: 1, updated_at: FIXTURE_STAMP })
     expect(byId.hx.TrackNo).toBe(3)
@@ -689,7 +705,7 @@ describe('a playlist marked for Cloud Library Sync', () => {
       ],
     })
     expect(editProblem(db, { kind: 'remove', playlistId: '20', linkIds: [] })).toBeNull()
-    expect(addToPlaylist(db, '20', ['501'], ctx)).toEqual({ added: 1, already: 0 })
+    expect(addToPlaylist(db, '20', ['501'], ctx)).toMatchObject({ added: 1, already: 0 })
     expect(removeTrackFromPlaylist(db, '20', '500', ctx)).toBe(1)
     expect(contents('20')).toEqual(['501'])
   })
