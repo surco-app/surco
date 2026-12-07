@@ -365,7 +365,9 @@ function Lane({
           track && (
             <p
               data-testid="mix-not-analysed"
-              className="m-auto text-xs text-[var(--color-fg-faint)]"
+              // Above the line for now, which crosses the lane at the middle where this sentence is
+              // centred, and opaque so the line does not strike through it.
+              className="relative z-40 m-auto rounded-md bg-[var(--color-field)] px-2 py-1 text-xs text-[var(--color-fg-faint)]"
             >
               {tr('cueWave.notAnalysed', { program: LIBRARY_NAME[track.program] })}
             </p>

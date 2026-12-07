@@ -1102,6 +1102,16 @@ describe('the two decks', () => {
     expect(said).not.toHaveTextContent('rekordbox')
   })
 
+  // The line for now crosses both lanes at their middle, where the sentence is centred, so the
+  // sentence sits on an opaque plate above the line instead of being struck through by it.
+  it('puts the not analysed sentence on a plate above the line for now, in the lanes and in the deck', () => {
+    renderDecks(mixOf({ b: { ...deckOf(ALIKE[0]), grid: [] } }))
+    for (const said of screen.getAllByTestId('mix-not-analysed')) {
+      expect(said).toHaveClass('relative', 'z-40', 'bg-[var(--color-field)]')
+    }
+    expect(screen.getAllByTestId('mix-not-analysed')).toHaveLength(2)
+  })
+
   // With no grid there is no bar to count, and a number would claim one.
   it('shows no bar numbers on a track without a grid', () => {
     renderDecks(mixOf({ b: { ...deckOf(ALIKE[0]), grid: [] } }))
