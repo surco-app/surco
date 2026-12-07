@@ -1,0 +1,609 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const holder = vi.hoisted(() => ({ stretch: null as unknown }))
+vi.mock('./stretch', () => ({ createStretch: vi.fn(async () => holder.stretch) }))
+
+import { CROSSFADE_SEC, createDeckVoice, type DeckVoice, WINDOW_SEC } from './deckVoice'
+
+type Change = {
+  output?: number
+  active?: boolean
+  input?: number
+  rate?: number
+  semitones?: number
+  loopStart?: number
+  loopEnd?: number
+}
+
+const fakeParam = (value: number) => ({
+  value,
+  setValueAtTime: vi.fn(),
+  linearRampToValueAtTime: vi.fn(),
+  cancelAndHoldAtTime: vi.fn(),
+  cancelScheduledValues: vi.fn(),
+})
+
+const fakeNode = () => ({ connect: vi.fn(), disconnect: vi.fn() })
+
+type Scheduled = ReturnType<typeof fakeNode> & {
+  start: ReturnType<typeof vi.fn>
+  stop: ReturnType<typeof vi.fn>
+  onended: (() => void) | null
+  stopAt: number | null
+  ended: boolean
+}
+
+function fakeContext(sampleRate: number) {
+  const scheduled: Scheduled[] = []
+  const schedulable = (): Scheduled => {
+    const node: Scheduled = {
+      ...fakeNode(),
+      start: vi.fn(),
+      stop: vi.fn((when?: number) => {
+        node.stopAt = when ?? ctx.currentTime
+      }),
+      onended: null,
+      stopAt: null,
+      ended: false,
+    }
+    scheduled.push(node)
+    return node
+  }
+  const sources: (Scheduled & {
+    buffer: unknown
+    playbackRate: ReturnType<typeof fakeParam>
+    loop: boolean
+    loopStart: number
+    loopEnd: number
+  })[] = []
+  const gains: (ReturnType<typeof fakeNode> & { gain: ReturnType<typeof fakeParam> })[] = []
+  const ctx = {
+    currentTime: 100,
+    sampleRate,
+    createBuffer: vi.fn((channels: number, length: number, rate: number) => {
+      const data = Array.from({ length: channels }, () => new Float32Array(length))
+      return {
+        numberOfChannels: channels,
+        length,
+        sampleRate: rate,
+        duration: length / rate,
+        getChannelData: (c: number) => data[c],
+        copyToChannel: (from: Float32Array, c: number) => data[c].set(from),
+      }
+    }),
+    createBufferSource: vi.fn(() => {
+      const source = Object.assign(schedulable(), {
+        buffer: null as unknown,
+        playbackRate: fakeParam(1),
+        loop: false,
+        loopStart: 0,
+        loopEnd: 0,
+      })
+      sources.push(source)
+      return source
+    }),
+    createConstantSource: vi.fn(() => Object.assign(schedulable(), { offset: fakeParam(1) })),
+    createGain: vi.fn(() => {
+      const gain = { ...fakeNode(), gain: fakeParam(1) }
+      gains.push(gain)
+      return gain
+    }),
+    advance(to: number) {
+      ctx.currentTime = to
+      for (const node of scheduled) {
+        if (node.ended || node.stopAt === null || node.stopAt > to) continue
+        node.ended = true
+        node.onended?.()
+      }
+    },
+  }
+  return { ctx, sources, gains }
+}
+
+// Mirrors the worklet's buffer bookkeeping: appended chunks, a start that moves on drop, and
+// buffer seconds counted at the context's rate.
+function fakeStretch(ctxRate: number) {
+  let chunks: Float32Array[][] = []
+  let start = 0
+  let end = 0
+  const stretch = {
+    node: fakeNode(),
+    addBuffers: vi.fn(async (channels: Float32Array[]) => {
+      chunks.push(channels)
+      end += channels[0].length
+      return end / ctxRate
+    }),
+    dropBuffers: vi.fn(async (toSeconds?: number) => {
+      if (toSeconds === undefined) {
+        chunks = []
+        start = end = 0
+        return { start: 0, end: 0 }
+      }
+      while (chunks.length && (start + chunks[0][0].length) / ctxRate <= toSeconds) {
+        start += chunks[0][0].length
+        chunks.shift()
+      }
+      return { start: start / ctxRate, end: end / ctxRate }
+    }),
+    schedule: vi.fn((_change: Change) => undefined),
+    stop: vi.fn(),
+    dispose: vi.fn(),
+    heldSec: () => (end - start) / ctxRate,
+    channelsFed: () => chunks[0]?.length ?? 0,
+    sampleAt(bufferSec: number, channel = 0): number {
+      let at = Math.round(bufferSec * ctxRate) - start
+      for (const chunk of chunks) {
+        if (at < chunk[0].length) return chunk[channel][at]
+        at -= chunk[0].length
+      }
+      throw new Error(`buffer second ${bufferSec} is not held`)
+    },
+  }
+  return stretch
+}
+
+// Each sample holds its own index, so a value read back out of the stretcher names the track
+// sample it came from.
+const ramp = (seconds: number, rate: number) => {
+  const left = Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => i)
+  return { left, right: left.slice(), sampleRate: rate }
+}
+
+let fake: ReturnType<typeof fakeContext>
+let stretch: ReturnType<typeof fakeStretch>
+let voice: DeckVoice
+
+const make = async (
+  seconds = 600,
+  opts: { pcmRate?: number; ctxRate?: number } = {},
+): Promise<DeckVoice> => {
+  const ctxRate = opts.ctxRate ?? 1000
+  fake = fakeContext(ctxRate)
+  stretch = fakeStretch(ctxRate)
+  holder.stretch = stretch
+  voice = await createDeckVoice(
+    fake.ctx as unknown as AudioContext,
+    ramp(seconds, opts.pcmRate ?? ctxRate),
+  )
+  return voice
+}
+
+const lastChange = (): Change => stretch.schedule.mock.calls.at(-1)?.[0] ?? {}
+const trackSecAt = (bufferSec: number, pcmRate = 1000): number =>
+  stretch.sampleAt(bufferSec) / pcmRate
+const plainGain = () => fake.sources[0].connect.mock.calls[0][0]
+const lockedGain = () => stretch.node.connect.mock.calls[0][0]
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  voice?.dispose()
+  vi.useRealTimers()
+})
+
+describe('createDeckVoice: which voice plays', () => {
+  it('plays key lock off through one plain buffer source from the clock position at the rate, so nothing processes the sound', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.playbackRate = 1.03
+    voice.currentTime = 12
+    await voice.play()
+
+    expect(fake.sources).toHaveLength(1)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(100, 12)
+    expect(fake.sources[0].playbackRate.value).toBe(1.03)
+    expect(stretch.schedule).not.toHaveBeenCalled()
+    expect(voice.paused).toBe(false)
+  })
+
+  it('plays key lock on at +3 % through the stretcher from the same track second, starting no buffer source', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 12
+    await voice.play()
+
+    expect(lastChange()).toMatchObject({ output: 100, active: true, rate: 1.03, semitones: 0 })
+    expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(12, 6)
+    expect(fake.sources).toHaveLength(0)
+  })
+
+  it('hands key lock on at 0 % to the plain voice, because the stretcher is not transparent at unity', async () => {
+    await make()
+    voice.preservesPitch = true
+    await voice.play()
+
+    expect(fake.sources).toHaveLength(1)
+    expect(stretch.schedule).not.toHaveBeenCalled()
+  })
+})
+
+describe('createDeckVoice: swapping voices', () => {
+  it('crosses into the stretcher when the tempo leaves 0 % with key lock on, at the same position, with a short crossfade', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.currentTime = 30
+    await voice.play()
+    fake.ctx.advance(101)
+    const before = voice.currentTime
+
+    voice.playbackRate = 1.03
+
+    expect(voice.currentTime).toBe(before)
+    expect(lastChange()).toMatchObject({ output: 101, active: true, rate: 1.03 })
+    expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(before, 6)
+    expect(fake.sources[0].stop).toHaveBeenCalledWith(101 + CROSSFADE_SEC)
+    expect(plainGain().gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+      0,
+      101 + CROSSFADE_SEC,
+    )
+    expect(lockedGain().gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+      1,
+      101 + CROSSFADE_SEC,
+    )
+  })
+
+  it('crosses back to a plain source when key lock goes off, from where the stretcher had got to', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 30
+    await voice.play()
+    fake.ctx.advance(102)
+    const before = voice.currentTime
+
+    voice.preservesPitch = false
+    fake.ctx.advance(102.005)
+
+    expect(fake.sources).toHaveLength(1)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(102, before)
+    expect(fake.sources[0].playbackRate.value).toBe(1.03)
+    expect(lastChange()).toEqual({ output: 102 + CROSSFADE_SEC, active: false })
+    expect(voice.currentTime - before).toBeLessThanOrEqual(0.005 * 1.03 + 1e-9)
+    expect(plainGain().gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+      1,
+      102 + CROSSFADE_SEC,
+    )
+  })
+
+  it('crosses back to the plain voice when a locked deck returns to 0 %', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.playbackRate = 0.98
+    await voice.play()
+    fake.ctx.advance(101)
+    const before = voice.currentTime
+
+    voice.playbackRate = 1
+
+    expect(fake.sources).toHaveLength(1)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(101, before)
+    expect(lastChange()).toEqual({ output: 101 + CROSSFADE_SEC, active: false })
+  })
+
+  it('bends a playing voice in place when the tempo moves without changing voice', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    fake.ctx.advance(101)
+
+    voice.playbackRate = 1.02
+
+    expect(fake.sources).toHaveLength(1)
+    expect(fake.sources[0].playbackRate.value).toBe(1.02)
+    fake.ctx.advance(102)
+    expect(voice.currentTime).toBeCloseTo(1 + 1.02, 9)
+  })
+})
+
+describe('createDeckVoice: jumps', () => {
+  it('restarts a playing plain voice at the new place at once', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    fake.ctx.advance(101)
+
+    voice.currentTime = 50
+
+    expect(fake.sources[0].stop).toHaveBeenCalledWith(101)
+    expect(fake.sources[1].start).toHaveBeenCalledWith(101, 50)
+    expect(voice.currentTime).toBe(50)
+  })
+
+  it('restarts a playing locked voice at the new place at once', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    await voice.play()
+    fake.ctx.advance(101)
+
+    voice.currentTime = 50
+
+    expect(lastChange()).toMatchObject({ output: 101, active: true, rate: 1.03 })
+    expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(50, 6)
+  })
+
+  it('only moves the clock while paused', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+
+    voice.currentTime = 50
+    fake.ctx.advance(110)
+
+    expect(fake.sources).toHaveLength(0)
+    expect(stretch.schedule).not.toHaveBeenCalled()
+    expect(voice.currentTime).toBe(50)
+    expect(voice.paused).toBe(true)
+  })
+})
+
+describe('createDeckVoice: loops', () => {
+  it('loops the playing plain source in place, reports the position inside the loop, and plays on once it is lifted', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 10.5
+    await voice.play()
+
+    voice.setLoop({ start: 10, end: 12 })
+    fake.ctx.advance(103)
+
+    expect(fake.sources).toHaveLength(1)
+    expect(fake.sources[0]).toMatchObject({ loop: true, loopStart: 10, loopEnd: 12 })
+    expect(voice.currentTime).toBeCloseTo(11.5, 9)
+
+    voice.setLoop(null)
+    fake.ctx.advance(105)
+
+    expect(fake.sources[0].loop).toBe(false)
+    expect(voice.currentTime).toBeCloseTo(13.5, 9)
+  })
+
+  it('hands the locked voice the loop in its buffer time without moving its playhead', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.playbackRate = 1.25
+    voice.currentTime = 10.5
+    await voice.play()
+    fake.ctx.advance(101)
+
+    voice.setLoop({ start: 10, end: 12 })
+
+    const change = lastChange()
+    expect(change).toMatchObject({ output: 101, active: true, rate: 1.25 })
+    expect(trackSecAt(change.input ?? -1)).toBeCloseTo(11.75, 6)
+    expect(trackSecAt(change.loopStart ?? -1)).toBeCloseTo(10, 6)
+    expect(trackSecAt(change.loopEnd ?? -1)).toBeCloseTo(12, 6)
+    fake.ctx.advance(102)
+    expect(voice.currentTime).toBeCloseTo(10 + ((1.75 + 1.25) % 2), 9)
+
+    voice.setLoop(null)
+
+    expect(lastChange().loopStart).toBe(lastChange().loopEnd)
+  })
+
+  it('never ends a looping deck, however long it plays', async () => {
+    await make(20)
+    voice.preservesPitch = false
+    voice.currentTime = 10
+    const ended = vi.fn()
+    voice.onended = ended
+    await voice.play()
+    voice.setLoop({ start: 10, end: 12 })
+
+    fake.ctx.advance(200)
+
+    expect(ended).not.toHaveBeenCalled()
+    expect(voice.paused).toBe(false)
+  })
+})
+
+describe('createDeckVoice: review focus', () => {
+  it('does not jump by the time the context slept: a suspended context holds its clock, and so does the deck', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.playbackRate = 1.03
+    await voice.play()
+    fake.ctx.advance(101)
+    const before = voice.currentTime
+
+    vi.advanceTimersByTime(30_000)
+
+    expect(voice.currentTime).toBe(before)
+    fake.ctx.advance(101.5)
+    expect(voice.currentTime).toBeCloseTo(before + 0.5 * 1.03, 9)
+  })
+
+  it('starts at a tempo moved while paused, from the same position', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 20
+    voice.playbackRate = 1.05
+    await voice.play()
+
+    expect(fake.sources[0].start).toHaveBeenCalledWith(100, 20)
+    expect(fake.sources[0].playbackRate.value).toBe(1.05)
+  })
+
+  it.each([
+    ['plain', false, 1],
+    ['locked', true, 1.03],
+  ])(
+    'ends a 50 ms %s track played 10 ms before its end once, and leaves it paused there',
+    async (_kind, keyLock, rate) => {
+      await make(0.05)
+      voice.preservesPitch = keyLock
+      voice.playbackRate = rate
+      voice.currentTime = 0.04
+      const ended = vi.fn()
+      voice.onended = ended
+      await voice.play()
+
+      fake.ctx.advance(100.005)
+      expect(ended).not.toHaveBeenCalled()
+
+      fake.ctx.advance(100 + 0.01 / rate)
+      fake.ctx.advance(105)
+
+      expect(ended).toHaveBeenCalledTimes(1)
+      expect(voice.paused).toBe(true)
+      expect(voice.currentTime).toBeCloseTo(0.05, 9)
+      expect(voice.duration).toBeCloseTo(0.05, 9)
+    },
+  )
+
+  it('moves the end with the tempo, so a deck slowed near its end does not stop early', async () => {
+    await make(1)
+    voice.preservesPitch = false
+    voice.currentTime = 0.9
+    const ended = vi.fn()
+    voice.onended = ended
+    await voice.play()
+
+    voice.playbackRate = 0.5
+    fake.ctx.advance(100.15)
+
+    expect(ended).not.toHaveBeenCalled()
+    fake.ctx.advance(100.2)
+    expect(ended).toHaveBeenCalledTimes(1)
+  })
+
+  it('plays a 48 kHz file in a 44.1 kHz context at the same place and pitch through either voice', async () => {
+    await make(10, { pcmRate: 48_000, ctxRate: 44_100 })
+    expect(fake.ctx.createBuffer).toHaveBeenCalledWith(2, 480_000, 48_000)
+    expect(voice.duration).toBe(10)
+
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 3
+    await voice.play()
+
+    const change = lastChange()
+    expect(trackSecAt(change.input ?? -1, 48_000)).toBeCloseTo(3, 4)
+    const trackSecPerSec = ((change.rate ?? 0) * 44_100) / 48_000
+    expect(trackSecPerSec).toBeCloseTo(1.03, 9)
+    const heard = 2 ** ((change.semitones ?? 0) / 12) * (44_100 / 48_000)
+    expect(heard).toBeCloseTo(1, 9)
+
+    voice.preservesPitch = false
+    expect(fake.sources[0].start).toHaveBeenCalledWith(100, 3)
+    expect(fake.sources[0].buffer).toMatchObject({ sampleRate: 48_000 })
+  })
+
+  it('feeds both channels of a mono file, which arrives as two equal channels', async () => {
+    fake = fakeContext(1000)
+    stretch = fakeStretch(1000)
+    holder.stretch = stretch
+    const left = Float32Array.from({ length: 5000 }, (_, i) => i)
+    voice = await createDeckVoice(fake.ctx as unknown as AudioContext, {
+      left,
+      right: left,
+      sampleRate: 1000,
+    })
+
+    const buffer = fake.ctx.createBuffer.mock.results[0].value
+    expect(buffer.getChannelData(1)).toEqual(left)
+    expect(buffer.getChannelData(0)).toEqual(left)
+    expect(stretch.channelsFed()).toBe(2)
+    expect(stretch.sampleAt(1.234, 1)).toBe(1234)
+  })
+})
+
+describe('createDeckVoice: the stretcher window', () => {
+  const heldAround = (pos: number) => {
+    expect(stretch.heldSec()).toBeLessThanOrEqual(40)
+    const first = Math.max(0, pos - WINDOW_SEC.behind)
+    const last = Math.min(600, pos + WINDOW_SEC.ahead) - 0.001
+    const input = lastChange().input ?? 0
+    const offset = (sec: number) => input + (sec - voice.currentTime) / 1
+    expect(trackSecAt(offset(first))).toBeCloseTo(first, 2)
+    expect(trackSecAt(offset(last))).toBeCloseTo(last, 2)
+  }
+
+  it('holds only a window around the playhead of a 600 s track, played and jumped across', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    await voice.play()
+    voice.playbackRate = 1
+    voice.playbackRate = 1.03
+
+    const jumpInPlace = () => {
+      const at = voice.currentTime
+      voice.currentTime = at
+      heldAround(at)
+    }
+    let now = 100
+    const play = (seconds: number) => {
+      for (let i = 0; i < seconds * 2; i++) {
+        now += 0.5
+        fake.ctx.advance(now)
+        vi.advanceTimersByTime(500)
+        expect(stretch.heldSec()).toBeLessThanOrEqual(40)
+      }
+    }
+
+    play(100)
+    jumpInPlace()
+
+    voice.currentTime = 400
+    heldAround(400)
+    play(20)
+    jumpInPlace()
+
+    voice.currentTime = 3
+    heldAround(3)
+
+    voice.currentTime = 590
+    heldAround(590)
+
+    expect(stretch.heldSec()).toBeLessThanOrEqual(40)
+  })
+
+  it('keeps a long loop whole in the window, so going round never needs audio it dropped', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 100
+    await voice.play()
+    voice.setLoop({ start: 100, end: 116 })
+    const resets = () => stretch.dropBuffers.mock.calls.filter((c) => c[0] === undefined).length
+    const before = resets()
+
+    let now = 100
+    for (let i = 0; i < 120; i++) {
+      now += 0.5
+      fake.ctx.advance(now)
+      vi.advanceTimersByTime(500)
+      expect(stretch.sampleAt(lastChange().loopStart ?? -1)).toBe(100_000)
+    }
+    expect(resets()).toBe(before)
+  })
+})
+
+describe('createDeckVoice: dispose', () => {
+  it('stops and disconnects both voices and lets go of the stretcher', async () => {
+    await make()
+    voice.preservesPitch = false
+    const ended = vi.fn()
+    voice.onended = ended
+    await voice.play()
+    const source = fake.sources[0]
+
+    voice.dispose()
+    fake.ctx.advance(10_000)
+    vi.advanceTimersByTime(60_000)
+
+    expect(source.stop).toHaveBeenCalled()
+    expect(source.disconnect).toHaveBeenCalled()
+    expect(plainGain().disconnect).toHaveBeenCalled()
+    expect(lockedGain().disconnect).toHaveBeenCalled()
+    expect(stretch.dispose).toHaveBeenCalled()
+    expect(ended).not.toHaveBeenCalled()
+    const adds = stretch.addBuffers.mock.calls.length
+    vi.advanceTimersByTime(60_000)
+    expect(stretch.addBuffers.mock.calls.length).toBe(adds)
+  })
+})
