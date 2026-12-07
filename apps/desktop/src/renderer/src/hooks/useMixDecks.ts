@@ -866,9 +866,14 @@ export function useMixDecks(
       const loading = new AbortController()
       const { signal } = loading
       deck.loading = loading
+      // Only the decode reads the file: a voice that cannot be built is the app's fault, and
+      // telling the DJ the file is missing would blame every track for it.
+      let reading = false
       const decode = async (): Promise<DeckVoice> => {
         const ctx = mixer()
+        reading = true
         const pcm = await loadDeckPcm(deck.path, ctx.sampleRate, signal)
+        reading = false
         // Another track put on the deck meanwhile: this one is never built.
         signal.throwIfAborted()
         return createDeckVoice(ctx, pcm)
@@ -890,8 +895,12 @@ export function useMixDecks(
         (e) => {
           // A deck that let go on purpose, or closed, abandoned the decode: no file is gone.
           if (signal.aborted) return
-          window.api.logError(`mix deck: ${deck.path} could not be loaded (${reasonOf(e)})`)
-          onMissingRef.current(deck.track)
+          window.api.logError(
+            reading
+              ? `mix deck: ${deck.path} could not be loaded (${reasonOf(e)})`
+              : `mix deck: no voice could be built for ${deck.path} (${reasonOf(e)})`,
+          )
+          if (reading) onMissingRef.current(deck.track)
           letGo(deck)
         },
       )

@@ -3336,6 +3336,42 @@ describe('useMixDecks: the decoded track', () => {
     expect(created[1].play).toHaveBeenCalledOnce()
   })
 
+  // A voice that cannot be built (the stretcher failing to load) says nothing about the file:
+  // telling the DJ it is missing would blame every track for what is the app's own fault. It is
+  // logged, and the deck stays unloaded, tried again on the next use, as a failed load is.
+  it('logs a voice that cannot be built without reporting the file missing', async () => {
+    const createDeckVoice = await createDeckVoiceMock()
+    createDeckVoice.mockRejectedValueOnce(new Error('worklet failed to load'))
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    act(() => hook.result.current.a.play())
+    await act(async () => created[0].arrive())
+    await act(async () => {})
+    expect(onMissing).not.toHaveBeenCalled()
+    expect(window.api.logError).toHaveBeenCalledWith(
+      expect.stringMatching(/ga\.wav.*worklet failed to load/),
+    )
+    expect(hook.result.current.a.playing).toBe(false)
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => created[1].arrive())
+    await act(async () => {})
+    expect(created[1].play).toHaveBeenCalledOnce()
+  })
+
+  // The decode failing is the file: gone, moved or unreadable.
+  it('reports the file missing when its decode fails', async () => {
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].fail())
+    expect(onMissing).toHaveBeenCalledOnce()
+    expect(onMissing).toHaveBeenCalledWith(ga)
+  })
+
   describe('the mixer at rest before any play', () => {
     afterEach(() => {
       vi.useRealTimers()
