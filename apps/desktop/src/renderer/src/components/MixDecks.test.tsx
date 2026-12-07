@@ -1741,35 +1741,31 @@ describe('the decks laid out as djay', () => {
   })
 
   // The tempo fader is settable from the start: keeping it in its column must not take it from
-  // a deck that is empty either, and the room of the readings stays held. Its range chevron is
-  // dimmed, as there is no tempo to scale yet.
+  // a deck that is empty either, and the room of the readings stays held. The fader still moves
+  // within its range without a BPM, so the range stays settable too.
   it('keeps the tempo fader and the readings on an empty deck', () => {
     renderDecks(mixOf({ b: deckOf(undefined) }))
     const column = within(deck('b').getByTestId('mix-tempo-column-b'))
-    expect(column.getByTestId('mix-pitch-menu')).toHaveAttribute('aria-disabled', 'true')
     expect(column.getByTestId('mix-tempo')).toBeInTheDocument()
+    expect(openRange('b').getByTestId('mix-range')).toBeInTheDocument()
     expect(column.queryByTestId('mix-bpm')).toBeNull()
     expect(column.getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
     expect(column.queryByTestId('mix-bpm-unit')).toBeNull()
   })
 
-  // A track with no BPM (or a BPM of 0) has no tempo to read or range to set: the slot says so
-  // with a dash instead of an empty gap, and the chevron of the range stands dimmed and does
-  // nothing rather than hang beside nothing.
+  // A track with no BPM (or a BPM of 0) has no tempo to read, so the slot says so with a dash
+  // instead of an empty gap; the fader still moves within its range, so the range stays open.
   it.each([undefined, 0])(
-    'shows a dash for a track with a BPM of %s and dims its range chevron',
+    'shows a dash for a track with a BPM of %s and keeps its range open',
     (bpm) => {
-      renderDecks(mixOf({ b: { ...deckOf({ ...ALIKE[0], bpm }), liveBpm: undefined } }))
+      const mix = mixOf({ b: { ...deckOf({ ...ALIKE[0], bpm }), liveBpm: undefined } })
+      renderDecks(mix)
       const column = within(deck('b').getByTestId('mix-tempo-column-b'))
       expect(column.getByTestId('mix-bpm')).toHaveTextContent('–')
       expect(column.queryByTestId('mix-pitch')).toBeNull()
-      const chevron = column.getByTestId('mix-pitch-menu')
-      expect(chevron).toHaveAttribute('aria-disabled', 'true')
-      fireEvent.click(chevron)
-      expect(chevron).toHaveAttribute('aria-expanded', 'false')
-      expect(
-        within(deck('a').getByTestId('mix-tempo-column-a')).getByTestId('mix-pitch-menu'),
-      ).not.toHaveAttribute('aria-disabled')
+      expect(column.getByTestId('mix-pitch-menu')).not.toHaveAttribute('aria-disabled')
+      fireEvent.click(openRange('b').getByTestId('mix-range-option-16'))
+      expect(mix.b.setRange).toHaveBeenCalledWith(16)
     },
   )
 

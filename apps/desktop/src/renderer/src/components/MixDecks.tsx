@@ -655,15 +655,7 @@ function Nudge({
 
 // The range's menu, opened from the ▾ beside the pitch: the range is set once per mix, so it
 // stays out of the column the rest of the time.
-function RangeMenu({
-  letter,
-  deck,
-  off,
-}: {
-  letter: Letter
-  deck: MixDeckControls
-  off: boolean
-}): React.JSX.Element {
+function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
   const label = tr('editor.matchingMixRange')
@@ -697,13 +689,8 @@ function RangeMenu({
           aria-label={held}
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-disabled={off || undefined}
-          onClick={() => {
-            if (!off) menu.setOpen((v) => !v)
-          }}
-          className={`${BARE} h-[18px] w-4 ${
-            off ? 'cursor-not-allowed opacity-40' : 'hover:bg-[var(--color-hover)]'
-          }`}
+          onClick={() => menu.setOpen((v) => !v)}
+          className={`${BARE} h-[18px] w-4 hover:bg-[var(--color-hover)]`}
         >
           <Tooltip label={held} />
           <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -768,8 +755,8 @@ function TempoColumn({
   const { letter, deck, track } = view
   const id = letter.toLowerCase()
   const pitch = deck.pitch
-  // Without a BPM there is no tempo to read and the range scales nothing: a track says so with
-  // a dash, an empty deck keeps its slot blank, and both dim the range chevron.
+  // Without a BPM there is no tempo to read, so a track says so with a dash and an empty deck
+  // keeps its slot blank; the fader and its range still work, as the rate is 1 + tempo / 100.
   const noBpm = track !== undefined && deck.liveBpm === undefined
   const armed = track ? ON[letter] : ARMED[letter]
   const lit = (pressed: boolean) => (pressed ? (track ? 'fill' : 'text') : undefined)
@@ -827,7 +814,7 @@ function TempoColumn({
             </span>
           )}
         </Slot>
-        <RangeMenu letter={letter} deck={deck} off={deck.liveBpm === undefined} />
+        <RangeMenu letter={letter} deck={deck} />
       </div>
       <button
         type="button"
