@@ -4734,8 +4734,8 @@ export default function App(): React.JSX.Element {
     setPlayerMode(false)
   }, [sourceProgram])
   inPlayerRef.current = inPlayer
-  // Lista has no decks: whatever way the DJ leaves the player (the switch, ⌘⇧P, Files or Music
-  // reached another way, Editar on a deck), a deck left loaded would go on sounding with nothing
+  // Lista has no decks: whatever way the DJ leaves the player (the switch, ⌘⇧P, Editar on a deck,
+  // Escape with both decks empty, Files or Music reached another way), a deck left loaded would go on sounding with nothing
   // on screen to stop it, and the next visit would find the mixer as the last one left it.
   const wasPlayerMode = useRef(false)
   useEffect(() => {
@@ -5988,11 +5988,12 @@ export default function App(): React.JSX.Element {
     }
     if (review !== null) return
     // The player hides the editor, so its Esc is one step back to the list and keeps the row.
-    // A view over the list is left first, as in Lista, and the player with the next Esc.
+    // A view over the list is left first, as in Lista, and the player with the next Esc, but only
+    // with both decks empty: leaving ejects them, and one Esc by habit must not cut a mix.
     if (inPlayer) {
       if (ownsKeystroke(document.activeElement)) return
       if (similarTo) closeSimilar()
-      else leavePlayer()
+      else if (!loadedDecks) leavePlayer()
       return
     }
     // A maximized editor section is an overlay layer too: its own listener

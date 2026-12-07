@@ -14487,12 +14487,12 @@ describe('App player mode', () => {
 
   // One Esc is one step: back to the list with the row still picked, not also deselected. The
   // bar lost its «Lista esc» button, which repeated the tab's switch, so Esc is the player's own
-  // way back and must land on Lista.
-  it('goes back to the list with Escape from the player, keeping the picked row', async () => {
+  // way back and must land on Lista, as long as both decks are empty.
+  it('goes back to the list with Escape from the player with both decks empty, keeping the picked row', async () => {
     openTraktor()
     await openPlaylist()
-    fireEvent.click(screen.getAllByTestId('track-row')[1])
     toPlayer()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
     expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
     expect(screen.queryByTestId('mix-exit')).toBeNull()
     fireEvent.keyDown(document.body, { key: 'Escape' })
@@ -14774,6 +14774,15 @@ describe('App player mode', () => {
       })
       await act(async () => {})
       expect(elements.filter((el) => !el.paused)).toEqual([])
+    })
+
+    // One Esc by habit must not cut a mix and empty both decks: with a track on a deck the
+    // player only leaves through the switch, ⌘⇧P or Editar.
+    it('keeps the player, and the deck playing, on Escape while a deck holds a track', async () => {
+      const deckA = await playA()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+      expect(deckA.paused).toBe(false)
     })
 
     // Lista has no decks: a deck left sounding there is music with nothing on screen to stop it.
