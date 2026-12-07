@@ -86,6 +86,7 @@ import { WaveformSkeleton } from './WaveformSkeleton'
 // reading it this long, then stops so an idle mix keeps no frame loop awake.
 const SETTLE_MS = 500
 const BEAT_SIZES: Beats[] = [1, 2, 4, 8, 16, 32]
+const MEMORY_KIND = 0
 const RANGES = ['6', '10', '16'] as const
 // A CDJ-3000's finest pitch step at ±10 %.
 const TEMPO_STEP = 0.02
@@ -1216,6 +1217,7 @@ function DeckPanel({
       )}
     </div>
   )
+  const marked = loaded && deck.cues.some((c) => c.kind === MEMORY_KIND)
   const callStep = (side: 'prev' | 'next') => {
     const dir = side === 'prev' ? -1 : 1
     const label = tr(side === 'prev' ? 'editor.cues.memoryPrev' : 'editor.cues.memoryNext')
@@ -1224,8 +1226,8 @@ function DeckPanel({
         type="button"
         data-testid={`mix-call-${side}`}
         aria-label={label}
-        aria-disabled={!loaded || undefined}
-        onClick={loaded ? moved(() => deck.jumpCall(dir)) : undefined}
+        aria-disabled={!marked || undefined}
+        onClick={marked ? moved(() => deck.jumpCall(dir)) : undefined}
         className={STEP}
       >
         <Tooltip label={label} />

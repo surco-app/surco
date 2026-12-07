@@ -397,6 +397,18 @@ describe('the two decks', () => {
     expect(mix.b.jump).not.toHaveBeenCalled()
   })
 
+  // CALL steps between the memory markers, so a track with none has nowhere to step to.
+  it('dims the call arrows on a track with no memory markers', () => {
+    const mix = mixOf({ b: deckOf(ALIKE[0], [cue(10_000, 2)]) })
+    renderDecks(mix)
+    for (const id of ['mix-call-prev', 'mix-call-next']) {
+      expect(deck('b').getByTestId(id)).toHaveAttribute('aria-disabled', 'true')
+      expect(deck('a').getByTestId(id)).not.toHaveAttribute('aria-disabled')
+    }
+    fireEvent.click(deck('b').getByTestId('mix-call-next'))
+    expect(mix.b.jumpCall).not.toHaveBeenCalled()
+  })
+
   it('stops both from the keyboard when either plays', () => {
     const mix = mixOf()
     renderDecks({ ...mix, b: { ...mix.b, playing: true } })
