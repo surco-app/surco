@@ -218,6 +218,31 @@ describe('readWithQueuedEdits', () => {
     expect(rows).toHaveBeenCalledTimes(4)
   })
 
+  it('reads a touched playlist once per state of the collection for counts and membership, not on every read of the tree', async () => {
+    let stamp = 'a'
+    const playlist = vi.fn(async (id: string) => LIBRARY[id] ?? [])
+    const read = readWithQueuedEdits(
+      {
+        available: () => true,
+        tree: async () => TREE,
+        recentCount: async () => 0,
+        trackCount: async () => 0,
+        playlist,
+        membership: async (_paths: string[]): Promise<Record<string, string[]>> => ({}),
+      },
+      { ops: () => [ADD], rows: async () => [A], stamp: () => stamp },
+    )
+    await read.tree()
+    await read.tree()
+    await read.membership(['/m/a.wav'])
+    expect(playlist).toHaveBeenCalledTimes(1)
+    stamp = 'b'
+    await read.tree()
+    expect(playlist).toHaveBeenCalledTimes(2)
+    await read.playlist('2')
+    expect(playlist).toHaveBeenCalledTimes(3)
+  })
+
   it('moves a row the library had, and the list shows it moved', async () => {
     const move = edit('m1', {
       kind: 'move',

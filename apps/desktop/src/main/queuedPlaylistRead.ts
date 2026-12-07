@@ -41,6 +41,22 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
     { stamp: string | null; rows: Promise<(SourcePlaylistEntry | null)[]> }
   >()
 
+  // Counts and membership need the rows of each touched playlist, not their previews, and
+  // are asked for on every list render: read once per state of the collection.
+  const held = new Map<string, { stamp: string; rows: Promise<SourcePlaylistEntry[]> }>()
+  const libraryRows = (id: string): Promise<SourcePlaylistEntry[]> => {
+    const stamp = deps.stamp ? deps.stamp() : 'unstamped'
+    if (stamp === null) return Promise.resolve(read.playlist(id))
+    const kept = held.get(id)
+    if (kept && kept.stamp === stamp) return kept.rows
+    const made = { stamp, rows: Promise.resolve(read.playlist(id)) }
+    held.set(id, made)
+    made.rows.catch(() => {
+      if (held.get(id) === made) held.delete(id)
+    })
+    return made.rows
+  }
+
   const forgetLeft = (edits: readonly EditOp[]): void => {
     const live = new Set(edits.map((op) => op.id))
     for (const id of slots.keys()) if (!live.has(id)) slots.delete(id)
@@ -84,8 +100,9 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
   const entriesOf = async (
     id: string,
     edits: readonly EditOp[],
+    ofLibrary: (id: string) => Promise<SourcePlaylistEntry[]> = async (own) => read.playlist(own),
   ): Promise<{ before: SourcePlaylistEntry[]; after: SourcePlaylistEntry[] }> => {
-    const before = isQueuedId(id) ? [] : await read.playlist(id)
+    const before = isQueuedId(id) ? [] : await ofLibrary(id)
     const mine = edits.filter((op) => targets(op, id))
     if (mine.length === 0) return { before, after: before }
     return { before, after: overlaidEntries(before, id, mine, await rowsFor(mine)) }
@@ -109,7 +126,7 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
       if (edits.length === 0) return base
       const touched = await Promise.all(
         playlistsWithNewTracks(edits).map(
-          async (id) => [id, (await entriesOf(id, edits)).after] as const,
+          async (id) => [id, (await entriesOf(id, edits, libraryRows)).after] as const,
         ),
       )
       const after = new Map(touched)
@@ -123,7 +140,7 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
       const lists = new Map(
         await Promise.all(
           playlistsWithNewTracks(edits).map(
-            async (id) => [id, await entriesOf(id, edits)] as const,
+            async (id) => [id, await entriesOf(id, edits, libraryRows)] as const,
           ),
         ),
       )
