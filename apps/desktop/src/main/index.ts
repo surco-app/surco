@@ -241,7 +241,7 @@ import { readFollowingQueue } from './queuedMembership'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
-import { createAwaitingList } from './rekordboxAwaiting'
+import { createAwaitingList, settledAdditions } from './rekordboxAwaiting'
 import {
   attachPlaylists,
   beginRekordboxBatch,
@@ -707,8 +707,8 @@ const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
   // Every write of the rekordbox queue ends here, the one a batch asks for at once and the
   // one that waits for rekordbox to close, so this is the only place that knows a row was added.
-  if (program === 'rekordbox' && result !== 'threw' && result.status === 'applied' && result.added)
-    awaiting.add(result.added)
+  const added = settledAdditions(program, result)
+  if (added.length > 0) awaiting.add(added)
   void autoMarker.settled(program, result)
 }
 const queueDiscarded = (program: CueProgram): void => {

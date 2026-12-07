@@ -284,6 +284,21 @@ describe('rekordbox queue', () => {
     expect(await q.apply(closed)).toMatchObject({ status: 'applied', added: ['/m/new.wav'] })
   })
 
+  it('counts a track the batch inserted even when its op left the queue during the write', async () => {
+    const d = deps()
+    const q = createRekordboxQueue(d)
+    d.applyBatch.mockImplementation(async (_c, ops) => {
+      q.discard()
+      return {
+        ok: true,
+        wrote: true,
+        outcomes: ops.map((o) => ({ id: o.id, applied: true, notices: [], added: true as const })),
+      }
+    })
+    q.enqueue([track('new', '/m/new.wav')])
+    expect(await q.apply(closed)).toMatchObject({ added: ['/m/new.wav'] })
+  })
+
   it('names no added path when the write added nothing', async () => {
     const q = createRekordboxQueue(deps())
     q.enqueue([track('old', '/m/old.wav')])

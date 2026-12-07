@@ -2,7 +2,12 @@ import log from 'electron-log/main'
 import type { AwaitingState } from '../shared/types'
 import { trackFinder } from './rekordboxDb'
 import { withCollection } from './rekordboxPlaylistsIpc'
-import type { QueueStore } from './rekordboxQueue'
+import type { QueueApply, QueueStore } from './rekordboxQueue'
+
+export function settledAdditions(program: string, result: QueueApply | 'threw'): string[] {
+  if (program !== 'rekordbox' || result === 'threw' || result.status !== 'applied') return []
+  return result.added ?? []
+}
 
 export interface AwaitingList {
   add: (paths: string[]) => void
