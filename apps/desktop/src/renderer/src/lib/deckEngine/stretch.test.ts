@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { fakeNode, factory } = vi.hoisted(() => {
+const fakeNode = {
+  connect: vi.fn(),
+  disconnect: vi.fn(),
+  schedule: vi.fn(),
+  start: vi.fn(),
+  stop: vi.fn(),
+  addBuffers: vi.fn(async () => 2.5),
+  dropBuffers: vi.fn(async () => undefined),
+}
+const factory = Object.assign(
+  vi.fn(async () => fakeNode),
+  { moduleUrl: '' },
+)
+  return { fakeNode, factory }
+})
+
+vi.mock('signalsmith-stretch', () => ({ default: factory }))
+
+import { createStretch } from './stretch'
+
+const ctx = {} as AudioContext
+
+describe('createStretch', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('points the package at a worklet served from the app origin, because the packaged policy refuses the blob URL it would build', async () => {
+    await createStretch(ctx)
+    expect(factory.moduleUrl).toMatch(/stretch-worklet\.js$/)
+    expect(factory).toHaveBeenCalledWith(ctx)
+  })
+
+  it('forwards schedule, addBuffers and stop to the node the factory returned', async () => {
+    const stretch = await createStretch(ctx)
+    stretch.schedule({ active: true, rate: 1.02 })
+    const channels = [new Float32Array(4)]
+    await expect(stretch.addBuffers(channels)).resolves.toBe(2.5)
+    stretch.stop(3)
+    expect(fakeNode.schedule).toHaveBeenCalledWith({ active: true, rate: 1.02 })
+    expect(fakeNode.addBuffers).toHaveBeenCalledWith(channels)
+    expect(fakeNode.stop).toHaveBeenCalledWith(3)
+    expect(stretch.node).toBe(fakeNode)
+  })
+
+  it('on dispose disconnects the node and drops its buffers so a closed deck holds no audio', async () => {
+    const stretch = await createStretch(ctx)
+    stretch.dispose()
+    expect(fakeNode.disconnect).toHaveBeenCalled()
+    expect(fakeNode.dropBuffers).toHaveBeenCalled()
+  })
+})
