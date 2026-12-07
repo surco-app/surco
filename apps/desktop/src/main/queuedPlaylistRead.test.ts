@@ -156,25 +156,48 @@ describe('readWithQueuedEdits', () => {
     expect(await read.tree()).toBeDefined()
   })
 
-  it('keeps showing a queued playlist when the library read finishes after the queue was written and emptied', async () => {
+  describe('a read that straddles the write of the queue', () => {
     const create = edit('c1', { kind: 'create', parentId: 'root', name: 'New', folder: false })
-    let ops: QueueOp[] = [create]
-    let release: (tree: SourceNode[]) => void = () => {}
-    const read = readWithQueuedEdits(
-      {
-        available: () => true,
-        tree: () => new Promise<SourceNode[]>((resolve) => (release = resolve)),
-        recentCount: async () => 0,
-        trackCount: async () => 0,
-        playlist: async () => [],
-        membership: () => new Promise<Record<string, string[]>>((resolve) => resolve({})),
-      },
-      { ops: () => ops, rows: async () => [] },
-    )
-    const reading = read.tree()
-    ops = []
-    release(TREE)
-    expect((await reading).map((n) => n.id)).toContain(queuedPlaylistId('c1'))
+    const REAL: SourceNode[] = [...TREE, { id: '4711', name: 'New', kind: 'playlist', count: 0 }]
+
+    function straddling(before: QueueOp[], after: QueueOp[], answer: SourceNode[]) {
+      let ops = before
+      const read = readWithQueuedEdits(
+        {
+          available: () => true,
+          tree: async () => {
+            ops = after
+            return answer
+          },
+          recentCount: async () => 0,
+          trackCount: async () => 0,
+          playlist: async () => [],
+          membership: async (_paths: string[]): Promise<Record<string, string[]>> => ({}),
+        },
+        { ops: () => ops, rows: async () => [] },
+      )
+      return read.tree()
+    }
+
+    it('shows the library as it read it when the queue emptied meanwhile, never both nodes', async () => {
+      const ids = (await straddling([create], [], REAL)).map((n) => n.id)
+      expect(ids).toEqual(['1', '2', '4711'])
+    })
+
+    it('shows the library as it read it when the queue emptied after a read from before the write', async () => {
+      const ids = (await straddling([create], [], TREE)).map((n) => n.id)
+      expect(ids).toEqual(['1', '2'])
+    })
+
+    it('leaves an edit queued after the library was read for the next read', async () => {
+      const ids = (await straddling([], [create], TREE)).map((n) => n.id)
+      expect(ids).toEqual(['1', '2'])
+    })
+
+    it('overlays an edit that waited through the whole read', async () => {
+      const ids = (await straddling([create], [create], TREE)).map((n) => n.id)
+      expect(ids).toEqual(['1', '2', queuedPlaylistId('c1')])
+    })
   })
 
   it('asks for the rows of an edit again once the collection changed, since the writer resolves them at close', async () => {
@@ -225,6 +248,42 @@ describe('readWithQueuedEdits', () => {
     expect(playlist).toHaveBeenCalledTimes(2)
     await read.playlist('2')
     expect(playlist).toHaveBeenCalledTimes(3)
+  })
+
+  describe('the library rows kept for counts', () => {
+    function reading(stamp: (() => string | null) | undefined) {
+      let ops: QueueOp[] = [ADD]
+      const playlist = vi.fn(async (id: string) => LIBRARY[id] ?? [])
+      const read = readWithQueuedEdits(
+        {
+          available: () => true,
+          tree: async () => TREE,
+          recentCount: async () => 0,
+          trackCount: async () => 0,
+          playlist,
+          membership: async (_paths: string[]): Promise<Record<string, string[]>> => ({}),
+        },
+        { ops: () => ops, rows: async () => [A], ...(stamp ? { stamp } : {}) },
+      )
+      return { read, playlist, setOps: (next: QueueOp[]) => (ops = next) }
+    }
+
+    it('keeps nothing when no stamp says how to tell them stale', async () => {
+      const { read, playlist } = reading(undefined)
+      await read.tree()
+      await read.tree()
+      expect(playlist).toHaveBeenCalledTimes(2)
+    })
+
+    it('lets go of a playlist once no queued edit touches it any more', async () => {
+      const { read, playlist, setOps } = reading(() => 'same')
+      await read.tree()
+      setOps([])
+      await read.tree()
+      setOps([ADD])
+      await read.tree()
+      expect(playlist).toHaveBeenCalledTimes(2)
+    })
   })
 
   it('moves a row the library had, and the list shows it moved', async () => {

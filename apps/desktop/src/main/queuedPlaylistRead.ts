@@ -39,11 +39,12 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
     { stamp: string | null; rows: Promise<(SourcePlaylistEntry | null)[]> }
   >()
 
-  // Counts and membership need the rows of each touched playlist, not their previews, and
-  // are asked for on every list render: read once per state of the collection.
+  // The count of a touched playlist needs its rows, not their previews, and is asked for on
+  // every list render: read once per state of the collection. Without a stamp there is no
+  // way to tell when the rows went stale, so nothing is kept.
   const held = new Map<string, { stamp: string; rows: Promise<SourcePlaylistEntry[]> }>()
   const libraryRows = (id: string): Promise<SourcePlaylistEntry[]> => {
-    const stamp = deps.stamp ? deps.stamp() : 'unstamped'
+    const stamp = deps.stamp?.() ?? null
     if (stamp === null) return Promise.resolve(read.playlist(id))
     const kept = held.get(id)
     if (kept && kept.stamp === stamp) return kept.rows
@@ -53,6 +54,21 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
       if (held.get(id) === made) held.delete(id)
     })
     return made.rows
+  }
+
+  const forgetUntouched = (edits: readonly EditOp[]): void => {
+    const touched = new Set(playlistsWithNewTracks(edits))
+    for (const id of held.keys()) if (!touched.has(id)) held.delete(id)
+  }
+
+  // The queue is read before and after the library, and only an edit present at both ends
+  // is overlaid. An edit that left the queue meanwhile was written: the library read may or
+  // may not hold it, and showing it too would show it twice, so the read stands as the
+  // library gave it, and the refetch that follows every flush shows the rest. An edit that
+  // arrived meanwhile is overlaid by the next read.
+  const settled = (first: readonly EditOp[]): EditOp[] => {
+    const now = new Set(queuedEdits(deps.ops()).map((op) => op.id))
+    return first.filter((op) => now.has(op.id))
   }
 
   const forgetLeft = (edits: readonly EditOp[]): void => {
@@ -95,36 +111,37 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
     return (op) => found.get(op.id) ?? []
   }
 
-  const entriesOf = async (
+  const overlayOf = async (
     id: string,
+    before: SourcePlaylistEntry[],
     edits: readonly EditOp[],
-    ofLibrary: (id: string) => Promise<SourcePlaylistEntry[]> = async (own) => read.playlist(own),
-  ): Promise<{ before: SourcePlaylistEntry[]; after: SourcePlaylistEntry[] }> => {
-    const before = isQueuedId(id) ? [] : await ofLibrary(id)
+  ): Promise<SourcePlaylistEntry[]> => {
     const mine = edits.filter((op) => targets(op, id))
-    if (mine.length === 0) return { before, after: before }
-    return { before, after: overlaidEntries(before, id, mine, await rowsFor(mine)) }
+    return mine.length === 0 ? before : overlaidEntries(before, id, mine, await rowsFor(mine))
   }
 
   return {
     ...read,
     playlist: async (id: string) => {
-      const edits = queuedEdits(deps.ops())
+      const first = queuedEdits(deps.ops())
+      forgetLeft(first)
+      if (first.length === 0 && !isQueuedId(id)) return read.playlist(id)
+      const before = isQueuedId(id) ? [] : await read.playlist(id)
+      const edits = settled(first)
       forgetLeft(edits)
-      if (edits.length === 0 && !isQueuedId(id)) return read.playlist(id)
-      return (await entriesOf(id, edits)).after
+      return overlayOf(id, before, edits)
     },
-    // The queue is read before the library: a read that straddles the write can then pair
-    // the library from before it with the queue from before it, never with an emptied one,
-    // which would take a playlist on screen for deleted.
     tree: async () => {
-      const edits = queuedEdits(deps.ops())
+      const first = queuedEdits(deps.ops())
       const base = await read.tree()
+      const edits = settled(first)
       forgetLeft(edits)
+      forgetUntouched(edits)
       if (edits.length === 0) return base
       const touched = await Promise.all(
         playlistsWithNewTracks(edits).map(
-          async (id) => [id, (await entriesOf(id, edits, libraryRows)).after] as const,
+          async (id) =>
+            [id, await overlayOf(id, isQueuedId(id) ? [] : await libraryRows(id), edits)] as const,
         ),
       )
       const after = new Map(touched)
