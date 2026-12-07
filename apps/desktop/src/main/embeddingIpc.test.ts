@@ -673,12 +673,11 @@ describe('similar:fit', () => {
     expect(second).toEqual(fitSounds(paths[3000], vectors, paths, () => false))
   })
 
-  it('answers an empty fit instead of rejecting when the request is malformed', async () => {
+  // An empty answer would be cached by the renderer as a success and never asked again; a
+  // rejection is an error it can show scores without and retry.
+  it('rejects instead of answering an empty fit when the request is malformed', async () => {
     await start({ assetsPresent: true, setting: true })
-    expect(await invoke('similar:fit', await makeFile(), null as never)).toEqual({
-      seedVocal: null,
-      rows: [],
-    })
+    await expect(invoke('similar:fit', await makeFile(), null as never)).rejects.toThrow()
   })
 })
 

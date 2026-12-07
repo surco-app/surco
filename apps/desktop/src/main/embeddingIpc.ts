@@ -331,7 +331,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
       }
     } catch (error) {
       log.warn('similar: fit failed', String(error))
-      return { seedVocal: null, rows: [] }
+      throw error
     }
   })
 

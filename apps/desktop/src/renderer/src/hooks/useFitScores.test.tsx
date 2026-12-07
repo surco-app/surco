@@ -38,7 +38,7 @@ function setUp(fit: FitSounds, status: SimilarStatus = { state: 'ready' }) {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
-  return { fitCall, wrapper }
+  return { fitCall, wrapper, client }
 }
 
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
@@ -255,5 +255,21 @@ describe('useFitScores', () => {
       await vi.advanceTimersByTimeAsync(400)
     })
     expect(fitCall.mock.calls.map((c) => c[0])).toEqual(['/m/ref.mp3', '/m/c.mp3'])
+  })
+
+  // A failed answer must not be cached as an empty success for good: it is an error, and the
+  // rows meanwhile keep the score key and tempo give them.
+  it('keeps scoring on key and tempo and caches an error when the engine call fails', async () => {
+    const { wrapper, fitCall, client } = setUp({ seedVocal: false, rows: [] })
+    fitCall.mockRejectedValue(new Error('engine failed'))
+    const scope = scopeOf([row('near', { key: '8A', bpm: '144' })])
+    const { result } = renderHook(() => useFitScores(REFERENCE, scope, undefined), { wrapper })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(fitCall).toHaveBeenCalled()
+    const asked = client.getQueryCache().findAll({ queryKey: ['fit', REFERENCE.path] })
+    expect(asked.map((q) => q.state.status)).toEqual(['error'])
+    expect(result.current?.get('near')?.score).toBe(73)
   })
 })
