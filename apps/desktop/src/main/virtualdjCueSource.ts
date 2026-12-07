@@ -120,6 +120,7 @@ export function virtualdjCueSource(
       return words ? { grid: read.grid, phrases: [], words } : null
     },
     auditionLead: async () => 0,
+    deckLead: async () => 0,
     surcoGrid: async (contentId, priority) => {
       const song = songOf(contentId)
       if (!song) return null
