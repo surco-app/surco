@@ -61,6 +61,8 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     durationMs: track ? 300_000 : 0,
     bpm: track?.bpm,
     drops: [],
+    provisional: false,
+    measuring: false,
     liveBpm: track?.bpm,
     pitch: 0,
     tempo: 0,
@@ -495,6 +497,29 @@ describe('the two decks', () => {
     expect(align).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(align)
     expect(mix.alignDrops).not.toHaveBeenCalled()
+  })
+
+  // Aligning before the grid lands would line the drops up at the wrong tempo, so the aligner
+  // waits, dimmed in its place, for the deck that is still being measured.
+  it('dims aligning the drops while a deck is still being measured', () => {
+    const measuring = { ...deckOf(ALIKE[0]), grid: [], measuring: true }
+    for (const [mix, dimmed] of [
+      [mixOf({ a: measuring }), true],
+      [mixOf({ b: measuring }), true],
+      [mixOf(), false],
+    ] as const) {
+      const { unmount } = renderDecks(mix)
+      const align = screen.getByTestId('mix-drops')
+      fireEvent.click(align)
+      if (dimmed) {
+        expect(align).toHaveAttribute('aria-disabled', 'true')
+        expect(mix.alignDrops).not.toHaveBeenCalled()
+      } else {
+        expect(align).not.toHaveAttribute('aria-disabled')
+        expect(mix.alignDrops).toHaveBeenCalledTimes(1)
+      }
+      unmount()
+    }
   })
 
   // The DJ goes back to Lista to edit what plays, and the music has to go on meanwhile: the
@@ -1128,6 +1153,74 @@ describe('the two decks', () => {
     const said = lane('b').getByTestId('mix-not-analysed')
     expect(said).toHaveTextContent('Traktor')
     expect(said).not.toHaveTextContent('rekordbox')
+  })
+
+  // A track rekordbox has not analysed still plays and shows its wave: the grid under it is Surco's,
+  // so the lane draws like any other and says nothing about being unanalysed.
+  it("draws the wave of a track rekordbox has not analysed on Surco's grid", () => {
+    renderDecks(mixOf({ b: { ...deckOf(ALIKE[0]), provisional: true } }))
+    expect(lane('b').getByTestId('mix-wave-fade')).toBeInTheDocument()
+    expect(lane('b').queryByTestId('mix-not-analysed')).toBeNull()
+  })
+
+  // The DJ must know the beats are Surco's and not the program's, without a word on the deck.
+  it("marks a deck on Surco's grid as provisional beside its tempo", () => {
+    renderDecks(mixOf({ b: { ...deckOf(ALIKE[0]), provisional: true } }))
+    const mark = deck('b').getByTestId('deck-b-provisional')
+    const said = i18n.t('cueWave.provisionalGrid', { program: 'rekordbox' })
+    expect(mark).toHaveAccessibleName(said)
+    expect(hoverTooltip(mark)).toBe(said)
+    expect(mark).toHaveTextContent(/^$/)
+    expect(deck('a').queryByTestId('deck-a-provisional')).toBeNull()
+  })
+
+  it("does not mark a deck on the program's own grid", () => {
+    renderDecks(mixOf())
+    expect(screen.queryByTestId('deck-a-provisional')).toBeNull()
+    expect(screen.queryByTestId('deck-b-provisional')).toBeNull()
+  })
+
+  // While Surco measures the deck already plays, so the sentence would tell the DJ to go and
+  // analyse a track that is about to have its grid.
+  it('shows the deck loading while Surco measures, not the not analysed sentence', () => {
+    renderDecks(mixOf({ b: { ...deckOf(ALIKE[0]), grid: [], measuring: true } }))
+    expect(lane('b').getByTestId('mix-skeleton-detail')).toBeInTheDocument()
+    expect(deck('b').getByTestId('mix-skeleton-overview')).toBeInTheDocument()
+    expect(screen.queryByTestId('mix-not-analysed')).toBeNull()
+  })
+
+  it('says the track is not analysed when Surco could not measure a grid', () => {
+    renderDecks(mixOf({ b: { ...deckOf(ALIKE[0]), grid: [], measuring: false } }))
+    expect(lane('b').getByTestId('mix-not-analysed')).toBeInTheDocument()
+    expect(lane('b').queryByTestId('mix-skeleton-detail')).toBeNull()
+  })
+
+  // The mark comes and goes as the grid lands: a tempo that jumped aside each time would be
+  // read as the number changing. Its slot is there either way, the same in both states.
+  it('keeps the tempo where it is whether the mark is there or not', () => {
+    const seen = (letter: 'a' | 'b', provisional: boolean) => {
+      const base = deckOf(SEED)
+      const { unmount } = renderDecks(
+        mixOf({ [letter]: { ...base, provisional } } as Partial<
+          Record<'a' | 'b', MixDeckControls>
+        >),
+      )
+      const bpmSlot = deck(letter).getByTestId('mix-bpm-slot')
+      const slot = within(bpmSlot).getByTestId(`deck-${letter}-provisional-slot`)
+      const bpm = within(bpmSlot).getByTestId('mix-bpm')
+      const out = {
+        side: slot.getAttribute('data-side'),
+        bpmParent: bpm.parentElement === bpmSlot,
+        bpmIndex: Array.from(bpmSlot.children).indexOf(bpm),
+        bpmText: bpm.textContent,
+      }
+      unmount()
+      return out
+    }
+    for (const letter of ['a', 'b'] as const) {
+      expect(seen(letter, true)).toEqual(seen(letter, false))
+    }
+    expect(seen('a', false).side).not.toBe(seen('b', false).side)
   })
 
   // The line for now crosses both lanes at their middle, where the sentence is centred, so the

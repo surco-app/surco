@@ -105,6 +105,7 @@ import {
 import { Overlays } from './components/Overlays'
 import { LivePlayer } from './components/Player'
 import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
+import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
 import { RekordboxQueuePill } from './components/RekordboxQueuePill'
 import { ResizeHandle } from './components/ResizeHandle'
 import { SessionBand } from './components/SessionBand'
@@ -167,6 +168,7 @@ import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
 import { useQueuedMatches } from './hooks/useQueuedMatches'
+import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
 import { useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
 import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
@@ -278,6 +280,7 @@ import {
   type UsbOpening,
 } from './lib/overlayLayers'
 import { clampPanelGeometry, type PanelAnchor } from './lib/panelGeometry'
+import { pathKey } from './lib/pathKey'
 import { flushPendingEdits } from './lib/pendingEdits'
 import {
   commentsAfterSave,
@@ -285,7 +288,7 @@ import {
   phraseCountsOf,
   type SavedCues,
 } from './lib/phraseCountBatch'
-import { isMacOS } from './lib/platform'
+import { isMacOS, isWindows } from './lib/platform'
 import { reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
@@ -3049,6 +3052,60 @@ export default function App(): React.JSX.Element {
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
   const filteredSelection = appliedFilter.selection ? selectedIdSet : null
+  const awaitingRekordbox = useRekordboxAwaiting()
+  // Matched the way the program copies are: by pathKey, so case and Unicode form never hide a row.
+  const awaitingKeys = useMemo(
+    () => new Set(awaitingRekordbox.paths.map(pathKey)),
+    [awaitingRekordbox.paths],
+  )
+  // Unknown until the menu is first opened, and read as "not running" meanwhile so the
+  // open button never flashes dimmed.
+  const [rekordboxRunning, setRekordboxRunning] = useState(false)
+  const refreshRekordboxRunning = useStableCallback(() => {
+    void window.api.dj
+      .running('rekordbox')
+      .then(setRekordboxRunning)
+      .catch(() => setRekordboxRunning(false))
+  })
+  // The pill counts every unanalysed track Surco added, however long ago, and only All tracks
+  // has no age window. Its tree row appears once the track count is read, so the node is made
+  // here: the playlist is read by id either way.
+  const showAwaitingTracks = useStableCallback(() => {
+    goToPlaylist(
+      'rekordbox',
+      { id: ALL_TRACKS_ID, name: tr('sources.allTracks'), kind: 'playlist', count: 0 },
+      [],
+    )
+    setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
+    setSearch('')
+  })
+  // Showing the waiting tracks needs the list's filter, which the player does not apply, and
+  // leaving the player unmounts the decks and stops the music.
+  const canShowAwaiting = browser.sources.includes('rekordbox') && !inPlayer
+  const openRekordbox = useStableCallback(() => {
+    void window.api.dj.openRekordbox()
+  })
+  const awaitingPill = useMemo(
+    () => (
+      <RekordboxAwaitingPill
+        state={awaitingRekordbox}
+        running={rekordboxRunning}
+        canOpen={!isWindows()}
+        canShow={canShowAwaiting}
+        onShow={showAwaitingTracks}
+        onOpen={openRekordbox}
+        onMenuOpen={refreshRekordboxRunning}
+      />
+    ),
+    [
+      awaitingRekordbox,
+      rekordboxRunning,
+      canShowAwaiting,
+      showAwaitingTracks,
+      openRekordbox,
+      refreshRekordboxRunning,
+    ],
+  )
   const autoMarks = useAutoMarks()
   const deferredAutoMarks = useDeferredValue(autoMarks)
   const openList = `${browser.source ?? ''}\t${browser.playlist?.id ?? ''}`
@@ -3084,8 +3141,10 @@ export default function App(): React.JSX.Element {
           ? batchMarks?.get(contentId)?.kind
           : undefined
       },
+      awaiting: (t) => awaitingKeys.has(pathKey(t.inputPath)),
     }),
     [
+      awaitingKeys,
       gridCheckOf,
       libraryCopyVerdicts,
       requiredFields,
@@ -6348,6 +6407,7 @@ export default function App(): React.JSX.Element {
                   onFeedback={overlays.openFeedback}
                   primary={reviewAction}
                   usbPill={usbPill}
+                  awaitingPill={awaitingPill}
                   queuePill={queuePill}
                   player={inPlayer}
                   onPlayer={onPlayer}

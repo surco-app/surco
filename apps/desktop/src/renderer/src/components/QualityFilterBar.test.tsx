@@ -34,6 +34,7 @@ const tally = (over: Partial<Tally> = {}): Tally => ({
   badGrid: 0,
   unanalysedRekordbox: 0,
   unanalysedEngine: 0,
+  awaitingRekordbox: 0,
   autoMarkProposed: 0,
   autoMarkMarked: 0,
   autoMarkNone: 0,
@@ -633,6 +634,22 @@ describe('QualityFilterBar', () => {
     openMenu('attention')
     fireEvent.click(screen.getByTestId('quality-filter-autoMarkMarked'))
     expect(onChange).toHaveBeenCalledWith(sel({ attention: null }))
+  })
+
+  it('lists Waiting on rekordbox only while some track waits, since with none it offers nothing to show', () => {
+    renderBar({ tab: 'rekordbox', tally: tally() })
+    openMenu('attention')
+    expect(screen.queryByTestId('quality-filter-awaitingRekordbox')).toBeNull()
+  })
+
+  it('picks Waiting on rekordbox when tracks wait', () => {
+    const { onChange } = renderBar({ tab: 'rekordbox', tally: tally({ awaitingRekordbox: 3 }) })
+    openMenu('attention')
+    expect(screen.getByTestId('quality-filter-awaitingRekordbox')).toHaveTextContent(
+      i18n.t('sidebar.filter.awaitingRekordbox'),
+    )
+    fireEvent.click(screen.getByTestId('quality-filter-awaitingRekordbox'))
+    expect(onChange).toHaveBeenCalledWith(sel({ attention: 'awaitingRekordbox' }))
   })
 
   it('lists only the open program its own unanalysed filter', () => {

@@ -143,6 +143,27 @@ describe('track operations', () => {
     ).toEqual([])
   })
 
+  it('says a track op added the track when the collection did not have it', async () => {
+    const path = await collection()
+    const file = await newFile('Bam Bam.wav')
+    const result = await applyRekordboxBatch(
+      path,
+      [op({ path: file, facts: facts(file), add: true })],
+      deps(),
+    )
+    expect(result.ok && result.outcomes[0].added).toBe(true)
+  })
+
+  it('does not say so when the track was already in the collection', async () => {
+    const path = await collection()
+    const result = await applyRekordboxBatch(
+      path,
+      [op({ path: '/Volumes/Public/Music/Vacation.wav', add: true })],
+      deps(),
+    )
+    expect(result.ok && result.outcomes[0].added).toBeUndefined()
+  })
+
   it('leaves the playlists of a track rekordbox gained before an add op was applied untouched and silent', async () => {
     const path = await collection()
     const result = await applyRekordboxBatch(

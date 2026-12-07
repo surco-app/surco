@@ -264,10 +264,13 @@ export function djReads(...layers: (DjReads | DjApi | undefined)[]): DjApi {
       Object.fromEntries(programs.map((p) => [p, 'now' as const])),
     ),
     quitProgram: vi.fn(async () => true),
+    openRekordbox: vi.fn(async () => true),
     onConfirmClose: vi.fn(() => () => {}),
     onConfirmCloseWithdrawn: vi.fn(() => () => {}),
     answerConfirmClose: vi.fn(),
     onSyncIssue: vi.fn((p, cb) => of(p).onSyncIssue(cb)),
+    rekordboxAwaiting: vi.fn(async () => ({ tracks: 0, withCues: 0, paths: [] })),
+    onRekordboxAwaitingChanged: vi.fn(() => () => {}),
   }
   layersOf.set(api, flat)
   return api

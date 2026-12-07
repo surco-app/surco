@@ -1648,13 +1648,17 @@ const TrackRow = memo(function TrackRow({
                 e.preventDefault()
                 e.stopPropagation()
               }}
-              // Centred on the line it inserts at, half over the row above and half over this
-              // row's title: it takes a click only once the band is hovered and the + shows, so
-              // an unseen + never takes a click aimed at either row. A whole 8 px up: half a
-              // pixel closer to the line's centre would blur it on a 1x screen.
-              className="press relative flex size-4 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-ink)] opacity-0 transition-opacity data-[clicks=gap-hover]:pointer-events-none group-hover/gap:data-[clicks=gap-hover]:pointer-events-auto group-hover/gap:opacity-100 focus-visible:opacity-100"
+              // Only the half of the + that lies on this row takes the click: the button is that
+              // half, and the circle is drawn from it up over the row above, where a click stays
+              // that row's. It takes a click only once the band is hovered and the + shows.
+              className="press group/plus relative h-2 w-4 origin-top opacity-0 transition-opacity data-[clicks=gap-hover]:pointer-events-none group-hover/gap:data-[clicks=gap-hover]:pointer-events-auto group-hover/gap:opacity-100 focus-visible:opacity-100 focus-visible:[box-shadow:none]"
             >
-              <Plus size={12} strokeWidth={2.5} aria-hidden="true" />
+              {/* Centred on the line it inserts at. A whole 8 px up: half a pixel closer to
+                  the line's centre would blur it on a 1x screen. The focus ring goes round
+                  the circle, not round the half of it the button is. */}
+              <span className="pointer-events-none group-focus-visible/plus:[box-shadow:var(--ring)] absolute bottom-0 left-0 flex size-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-ink)]">
+                <Plus size={12} strokeWidth={2.5} aria-hidden="true" />
+              </span>
               <Tooltip label={tr('sources.reorder.insertSeparator')} />
             </button>
           </div>

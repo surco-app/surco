@@ -138,6 +138,7 @@ const ATTENTION: Record<Exclude<AttentionFilter, AutoMarkAttention>, true> = {
   badGrid: true,
   unanalysedRekordbox: true,
   unanalysedEngine: true,
+  awaitingRekordbox: true,
 }
 const TAGS: Record<TagsFilter, true> = {
   missingRequired: true,

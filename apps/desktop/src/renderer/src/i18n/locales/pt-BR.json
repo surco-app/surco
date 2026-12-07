@@ -272,6 +272,7 @@
       "offGrid": "Cues fora da grade",
       "unanalysedRekordbox": "Não analisadas no rekordbox",
       "unanalysedEngine": "Não analisadas no Engine DJ",
+      "awaitingRekordbox": "Esperando o rekordbox",
       "autoMarkProposed": "Com propostas",
       "autoMarkMarked": "Já marcada",
       "autoMarkNone": "Sem sugestões",
@@ -3762,6 +3763,7 @@
   },
   "cueWave": {
     "notAnalysed": "Esta faixa não foi analisada no {{program}}. Analise lá para colocar cues",
+    "provisionalGrid": "Grade do Surco. O {{program}} ainda não analisou esta faixa",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL em {{time}}",
     "label": "Forma de onda dos cues"
@@ -4124,5 +4126,15 @@
       "songTakenGone": "O {{program}} já tinha uma música para ela",
       "fileTaken": "Outra faixa do {{program}} já tem esse arquivo"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} faixa espera o rekordbox analisá-la",
+    "pill_other": "{{count}} faixas esperam o rekordbox analisá-las",
+    "title_one": "{{count}} faixa sem análise no rekordbox",
+    "title_other": "{{count}} faixas sem análise no rekordbox",
+    "withCues_one": "{{count}} tem cues colocados com a grade do Surco. Eles se ajustam sozinhos quando o rekordbox a analisar.",
+    "withCues_other": "{{count}} têm cues colocados com a grade do Surco. Eles se ajustam sozinhos quando o rekordbox as analisar.",
+    "show": "Ver faixas",
+    "open": "Abrir o rekordbox"
   }
 }

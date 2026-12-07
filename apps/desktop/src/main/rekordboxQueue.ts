@@ -88,6 +88,7 @@ export type QueueApply =
       notices: RekordboxQueueNotice[]
       written: RekordboxQueueWritten[]
       cues?: string[]
+      added?: { path: string; contentId: string }[]
       outcomes: OpOutcome[]
     }
 
@@ -433,6 +434,14 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       op?.kind === 'track' ? [{ path: op.path, wanted: op.wanted }] : [],
     )
     const cues = appliedOps.flatMap((op) => (op?.kind === 'cues' ? [op.path] : []))
+    // From every outcome of the batch, not only the kept ones: an op discarded while the write
+    // was in flight may already have had its row inserted.
+    const added = result.outcomes.flatMap((o) => {
+      const op = byId.get(o.id)
+      return o.applied && o.added && o.contentId !== undefined && op?.kind === 'track'
+        ? [{ path: op.path, contentId: o.contentId }]
+        : []
+    })
     return {
       status: 'applied',
       tracks,
@@ -440,6 +449,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       notices,
       written,
       ...(cues.length > 0 && { cues }),
+      ...(added.length > 0 && { added }),
       outcomes,
     }
   }

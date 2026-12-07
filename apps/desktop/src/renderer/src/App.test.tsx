@@ -6276,6 +6276,161 @@ describe('App source playlists', () => {
     expect(screen.queryByRole('button', { name: i18n.t('trackList.remove') })).toBeNull()
   })
 
+  describe('the pill of tracks waiting for rekordbox', () => {
+    const waiting = (paths: string[]) => ({ tracks: 3, withCues: 0, paths })
+
+    async function openWaiting(
+      state = waiting(['/m/a.wav', '/m/c.wav']),
+      over: Partial<Settings> = {},
+    ) {
+      const dj = djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 3 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(3),
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(3),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockImplementation(async (id) =>
+              id === ALL_TRACKS_ID
+                ? [linked('/m/a.wav', 'x1'), linked('/m/b.wav', 'x2'), linked('/m/c.wav', 'x3')]
+                : id === RECENTLY_ADDED_ID
+                  ? [linked('/m/a.wav', 'r1'), linked('/m/b.wav', 'r2')]
+                  : [linked('/m/a.wav', 'l1'), linked('/m/b.wav', 'l2')],
+            ),
+        },
+      })
+      setApi({
+        platform: 'darwin',
+        getSettings: vi.fn().mockResolvedValue(settings(over)),
+        pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav', '/m/c.wav']),
+        readTags: vi.fn(async (path: string) => ({ title: TITLES[path], artist: 'DJ' })),
+        dj,
+      })
+      window.api.dj.rekordboxAwaiting = vi.fn(async () => state)
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    }
+
+    const waitingRows = () =>
+      waitFor(() =>
+        expect(titles().map((t) => t.match(/Alpha|Bravo|Charlie/)?.[0])).toEqual([
+          'Alpha',
+          'Charlie',
+        ]),
+      )
+
+    it('takes the DJ to the rekordbox tab with only the waiting tracks, from another tab', async () => {
+      await openWaiting()
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      fireEvent.click(screen.getByTestId('rekordbox-awaiting-show'))
+      await waitFor(() =>
+        expect(screen.getByTestId('source-rail-rekordbox')).toHaveAttribute('aria-pressed', 'true'),
+      )
+      await waitingRows()
+    })
+
+    it('keeps All tracks open when the tree arrives before its count, so Show tracks never reads as a deleted playlist', async () => {
+      await openWaiting()
+      let countRead: (n: number) => void = () => undefined
+      vi.mocked(window.api.dj.trackCount).mockImplementation(
+        () => new Promise<number>((resolve) => (countRead = resolve)),
+      )
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      fireEvent.click(screen.getByTestId('rekordbox-awaiting-show'))
+      await screen.findByTestId('source-node-f')
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
+      expect(screen.queryByTestId('app-notice')).toBeNull()
+      await act(async () => countRead(3))
+      await waitingRows()
+      expect(screen.queryByTestId('app-notice')).toBeNull()
+    })
+
+    it('shows a waiting track that is not among the recently added ones', async () => {
+      await openWaiting()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId(`source-node-${RECENTLY_ADDED_ID}`))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      fireEvent.click(screen.getByTestId('rekordbox-awaiting-show'))
+      await waitingRows()
+    })
+
+    it('leaves the playlist that was open for All tracks, which holds every waiting track', async () => {
+      await openWaiting()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      fireEvent.click(screen.getByTestId('rekordbox-awaiting-show'))
+      await waitingRows()
+    })
+
+    it('dims Show tracks when the rekordbox tab is hidden, and a click there leaves the list as it was', async () => {
+      await openWaiting(undefined, { hiddenSources: ['rekordbox'] })
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      const show = screen.getByTestId('rekordbox-awaiting-show')
+      expect(show).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(show)
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
+      expect(screen.getAllByTestId('track-row')).toHaveLength(3)
+      expect(screen.queryByTestId('source-rail-rekordbox')).toBeNull()
+    })
+
+    // The player shows no filter, so the waiting tracks could only be shown by leaving it, and
+    // leaving the player unmounts the decks and stops the music.
+    it('dims Show tracks in the player, and a click there leaves the tab, playlist and list as they were', async () => {
+      await openWaiting()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      const show = screen.getByTestId('rekordbox-awaiting-show')
+      expect(show).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(show)
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
+      expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+      expect(screen.getByTestId('source-rail-rekordbox')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('source-node-f')).toHaveAttribute('aria-current', 'true')
+      expect(titles()).toHaveLength(2)
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      expect(titles()).toHaveLength(2)
+    })
+
+    it('asks whether rekordbox is running when the menu opens, and dims the open button if it is', async () => {
+      await openWaiting()
+      vi.mocked(window.api.dj.running).mockClear()
+      vi.mocked(window.api.dj.running).mockResolvedValue(true)
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      await waitFor(() => expect(window.api.dj.running).toHaveBeenCalledWith('rekordbox'))
+      await waitFor(() =>
+        expect(screen.getByTestId('rekordbox-awaiting-open')).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        ),
+      )
+    })
+
+    it('opens rekordbox only when the DJ presses the button', async () => {
+      await openWaiting()
+      fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
+      expect(window.api.dj.openRekordbox).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('rekordbox-awaiting-open'))
+      expect(window.api.dj.openRekordbox).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('Matching in the editor', () => {
     const withPreview = (path: string, contentId: string) => ({
       path,

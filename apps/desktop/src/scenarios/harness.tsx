@@ -1028,10 +1028,13 @@ function wiredDj(): DjApi {
       djAsk?.close(p)
       return true
     },
+    openRekordbox: async () => true,
     onConfirmClose: () => () => {},
     onConfirmCloseWithdrawn: () => () => {},
     answerConfirmClose: () => {},
     onSyncIssue: () => () => {},
+    rekordboxAwaiting: async () => ({ tracks: 0, withCues: 0, paths: [] }),
+    onRekordboxAwaitingChanged: () => () => {},
   }
 }
 

@@ -266,6 +266,57 @@ describe('rekordbox queue', () => {
     expect(q.state().elsewhere).toBe(1)
   })
 
+  it('names the paths of the tracks the write added to rekordbox, so they can wait for its analysis', async () => {
+    const d = deps({
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops) => ({
+        ok: true,
+        wrote: true,
+        outcomes: ops.map((o) => ({
+          id: o.id,
+          applied: true,
+          notices: [],
+          contentId: `c-${o.id}`,
+          ...(o.id === 'new' ? { added: true as const } : {}),
+        })),
+      })),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('new', '/m/new.wav'), track('old', '/m/old.wav')])
+    expect(await q.apply(closed)).toMatchObject({
+      status: 'applied',
+      added: [{ path: '/m/new.wav', contentId: 'c-new' }],
+    })
+  })
+
+  it('counts a track the batch inserted even when its op left the queue during the write', async () => {
+    const d = deps()
+    const q = createRekordboxQueue(d)
+    d.applyBatch.mockImplementation(async (_c, ops) => {
+      q.discard()
+      return {
+        ok: true,
+        wrote: true,
+        outcomes: ops.map((o) => ({
+          id: o.id,
+          applied: true,
+          notices: [],
+          contentId: 'c-new',
+          added: true as const,
+        })),
+      }
+    })
+    q.enqueue([track('new', '/m/new.wav')])
+    expect(await q.apply(closed)).toMatchObject({
+      added: [{ path: '/m/new.wav', contentId: 'c-new' }],
+    })
+  })
+
+  it('names no added path when the write added nothing', async () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([track('old', '/m/old.wav')])
+    expect(await q.apply(closed)).not.toHaveProperty('added')
+  })
+
   it('applies each collection only what was queued for it, once it is the one in use', async () => {
     let at = '/copy/master.db'
     const d = deps({ collection: () => at })

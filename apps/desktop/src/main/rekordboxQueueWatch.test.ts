@@ -198,6 +198,22 @@ describe('watchRekordboxQueue on close', () => {
     watch.stop()
   })
 
+  it('tells every tick that finds rekordbox still closed after its close, not the close itself nor a tick while it runs', async () => {
+    const { deps, setEmpty } = setup([true, false, false, true, false])
+    setEmpty(true)
+    const order: string[] = []
+    const watch = watchRekordboxQueue({
+      ...deps,
+      alwaysWatch: () => true,
+      onClosed: () => order.push('closed'),
+      onStillClosed: () => order.push('still'),
+    })
+    watch.poke()
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(order).toEqual(['closed', 'still', 'closed'])
+    watch.stop()
+  })
+
   it('stops polling an empty queue once the option is turned off', async () => {
     const { deps, setEmpty } = setup([])
     setEmpty(true)

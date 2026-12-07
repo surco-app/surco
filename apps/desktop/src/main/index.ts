@@ -45,7 +45,7 @@ import { cacheBytesOf, smallCacheBytesFor } from '../shared/analysisCacheSize'
 import type { TunedTaste } from '../shared/autoCue'
 import { trashLimits } from '../shared/backupPolicy'
 import { activeCueFlow } from '../shared/cueFlows'
-import { DJ_CUE_QUEUE_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
+import { DJ_CUE_QUEUE_CHANGED, DJ_REKORDBOX_AWAITING_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
 import {
   type CueProgram,
   type DjProgram,
@@ -242,6 +242,7 @@ import { readWithQueuedEdits } from './queuedPlaylistRead'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
+import { createAwaitingList, noteSettled } from './rekordboxAwaiting'
 import {
   attachPlaylists,
   beginRekordboxBatch,
@@ -253,6 +254,7 @@ import {
 } from './rekordboxBatch'
 import { completeOnClose } from './rekordboxCompleteOnClose'
 import { rekordboxCueSource } from './rekordboxCueSource'
+import { launchRekordbox } from './rekordboxLaunch'
 import { markedTracks, readCollectionMarksAt } from './rekordboxLearnFlow'
 import { playlistXmlPath, readNodeStamps } from './rekordboxMasterXml'
 import { findRekordboxCollection } from './rekordboxPath'
@@ -715,6 +717,9 @@ const markAndPoke = (program: CueProgram) => () => {
 }
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
+  // Every write of the rekordbox queue ends here, the one a batch asks for at once and the
+  // one that waits for rekordbox to close, so this is the only place that knows a row was added.
+  noteSettled(program, result, awaiting, rekordboxQueueWatch)
   void autoMarker.settled(program, result)
 }
 const queueDiscarded = (program: CueProgram): void => {
@@ -779,6 +784,7 @@ const programQueues = {
       alwaysWatch: () =>
         getSettings().completeCuesOnClose ||
         provisionalCues.all().length > 0 ||
+        awaiting.state().tracks > 0 ||
         autoMarker.waiting('rekordbox'),
       onClosed: () => {
         completeOnClose({
@@ -789,8 +795,11 @@ const programQueues = {
           unsaved: () => unsavedCueTracks,
         })
         adjustProvisionalCues()
+        void awaiting.settle()
         void autoMarker.mark('rekordbox')
       },
+      // rekordbox may still be writing its collection just after it quits.
+      onStillClosed: () => void awaiting.retry(),
     },
     programQueueDeps,
   ),
@@ -968,8 +977,23 @@ const virtualdjCueQueue = programQueues.virtualdj.queue
 const virtualdjCueQueueWatch = programQueues.virtualdj.watch
 const provisionalCues = createProvisionalList(
   fileStore(join(app.getPath('userData'), 'rekordbox-provisional.json')),
-  () => rekordboxQueueWatch.poke(),
+  () => {
+    rekordboxQueueWatch.poke()
+    tellAwaiting()
+  },
 )
+const awaiting = createAwaitingList({
+  store: fileStore(join(app.getPath('userData'), 'rekordbox-awaiting.json')),
+  collection: rekordboxCollectionPath,
+  provisional: () => provisionalCues.all(),
+  key: keyOf,
+  onChange: (state) => broadcast(DJ_REKORDBOX_AWAITING_CHANGED, state),
+})
+// The count of tracks with cues depends on the provisional list, which the awaiting list
+// does not watch, so a change there is told to the window by hand.
+function tellAwaiting(): void {
+  awaiting.tell()
+}
 const markedRekordboxTracks = async (): Promise<number> =>
   markedTracks(rekordboxCollectionPath(), await keyOf(rekordboxCollectionPath()))
 sendLogsTo(log)
@@ -993,7 +1017,7 @@ const cueTaste = createCueTaste(fileStore(join(app.getPath('userData'), 'cue-tas
   shared: createSharedEdits(getConfigDir),
   onLearned: () => broadcast('cues:profileChanged', null),
 })
-const adjustProvisionalCues = (): void =>
+const adjustProvisionalCues = (): void => {
   adjustProvisional({
     list: provisionalCues,
     collection: rekordboxCollectionPath,
@@ -1001,9 +1025,12 @@ const adjustProvisionalCues = (): void =>
     newId: randomUUID,
     unsaved: () => unsavedCueTracks,
   })
+  tellAwaiting()
+}
 const adjustProvisionalCuesOnLaunch = async (): Promise<void> => {
-  if (provisionalCues.all().length > 0 && !(await DJ_PROCESSES.rekordbox.isRunning()))
-    adjustProvisionalCues()
+  const closed = !(await DJ_PROCESSES.rekordbox.isRunning())
+  if (provisionalCues.all().length > 0 && closed) adjustProvisionalCues()
+  if (closed) void awaiting.settle()
   rekordboxQueueWatch.poke()
 }
 const cueSourceHost = {
@@ -1869,6 +1896,7 @@ function registerIpc(): void {
     }
   ipcMain.handle('dj:ask-to-apply', (_e, programs: CueProgram[]) => askToApply(programs))
   ipcMain.handle('dj:quit-program', (_e, program: unknown) => quitProgram(program))
+  ipcMain.handle('dj:open-rekordbox', () => launchRekordbox())
   registerMatchingIpc(matchingStore)
   registerReplacedIpc(replacedStore)
   registerDjIpc({
@@ -2161,6 +2189,7 @@ function registerIpc(): void {
     rootLibraries,
     isRunning: (program: CueProgram) => DJ_PROCESSES[program].isRunning(),
   }
+  ipcMain.handle('dj:rekordboxAwaiting', () => awaiting.state())
   ipcMain.handle('process:programs-for', (_e, paths: string[]) =>
     conversionPrograms(paths, programsDeps),
   )
