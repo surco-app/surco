@@ -146,6 +146,23 @@ const measure = () =>
         fitLabel: c('row-fit')?.getAttribute('aria-label')?.slice(0, 120), h: Math.round(rb.height), over,
       }
     })
+    // The ellipsis is the only defence against a title, artist or cue name of any length (nothing
+    // caps them upstream): none of them may widen a deck head, a hot cue chip or a row.
+    const box = (e) => e.getBoundingClientRect()
+    const near = (xs) => xs.length < 2 || Math.max(...xs) - Math.min(...xs) <= 1
+    const head = (l) => document.querySelector(`[data-testid="mix-head-${l}"]`)
+    const chips = (l) => [...document.querySelectorAll(`[data-testid="mix-cues-${l}"] [data-testid^="mix-pad-"]`)].filter((e) => !e.dataset.testid.includes('time'))
+    const rowBoxes = [...document.querySelectorAll('[data-testid="track-row"]')].map(box)
+    out.checks = {
+      docNoOverflow: !out.docOverflowX,
+      headsEqual: !head('a') || !head('b') || near([box(head('a')).width, box(head('b')).width]),
+      headsInside: ['a', 'b'].every((l) => !head(l) || box(head(l)).right <= box(document.querySelector(`[data-testid="mix-deck-${l}"]`)).right + 0.5),
+      chipsEqual: ['a', 'b'].every((l) => near(chips(l).map((c) => box(c).width))),
+      rowsEqual: near(rowBoxes.map((b) => b.width)),
+      rowsInside: out.rows?.every?.((r) => r.over === 0) ?? true,
+      // The short decks take height from the detail wave, which may not go under 64 px.
+      waveTallEnough: ['a', 'b'].every((l) => { const w = document.querySelector(`[data-testid="mix-deck-wave-${l}"]`); return !w || box(w).height >= 64 }),
+    }
     out.emptyText = document.querySelector('[data-testid="track-list-scroll"]')?.textContent?.slice(0, 200) ?? null
     return out
   })
@@ -252,6 +269,8 @@ if (set === 'empty') {
   await loadOn(tracks.long.title.slice(0, 20), 'a')
   await loadOn(tracks.noKey.title, 'b')
   await shoot('9-long-A-nokey-B')
+  await loadOn('HUGE', 'a')
+  await shoot('11-huge-A-set-B')
   await q(page.locator('[data-testid="track-search"]').fill('zzzzqq'), 'search')
   await shoot('10-no-result-with-decks')
 } else if (big) {
@@ -262,6 +281,10 @@ if (set === 'empty') {
   await page.evaluate(() => { const s = document.querySelector('[data-testid="track-list-scroll"]'); s.scrollTop = s.scrollHeight / 2 })
   await sleep(1500)
   await shoot('2-big-middle')
+}
+for (const [shot, m] of Object.entries(results)) {
+  const broken = Object.entries(m.checks ?? {}).filter(([, ok]) => !ok).map(([k]) => k)
+  if (broken.length) console.log('CHECK FAILED', shot, broken.join(', '))
 }
 results.consoleErrors = [...new Set(consoleErrors)]
 writeFileSync(join(outDir, `${name}.json`), JSON.stringify(results, null, 1))

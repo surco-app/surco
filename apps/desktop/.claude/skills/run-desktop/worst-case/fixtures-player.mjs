@@ -64,6 +64,11 @@ const T = {
   jingle: { file: '13-jingle.mp3', secs: 4, title: 'Radio ID', artist: 'Surco FM', genre: 'Jingle', key: null, bpm: 120, cover: null, cues: [], grid: null },
   bare: { file: '14-bare.mp3', secs: 220, title: 'No cues no grid', artist: 'Anonymous', genre: 'House', key: '11B', bpm: 124, cover: 'square', cues: [], grid: null },
   missing: { file: '15-gone.mp3', secs: 200, title: 'File that no longer exists', artist: 'Lost Tapes', genre: 'House', key: '8A', bpm: 126, cover: 'square', cues: [], grid: null, missing: true },
+  huge: {
+    file: '17-huge.mp3', secs: 240, title: `HUGE ${'Titulo interminable de una pista de prueba '.repeat(7)}`.slice(0, 300),
+    artist: `HUGE ${'Artista con un nombre larguisimo '.repeat(9)}`.slice(0, 300), genre: 'House', key: '8A', bpm: 126, cover: 'square',
+    cues: [cue(1, `HUGE ${'nombre de cue '.repeat(22)}`.slice(0, 300), 1000), cue(2, 'B', 2000)], grid: 126,
+  },
   feat: {
     file: '16-feat.mp3', secs: 260, title: 'Pray (Original Extended Club Mix)',
     artist: 'Tina Cousins feat. Ice MC, Haddaway, Snap!, Corona & La Bouche', genre: 'Eurodance', key: '8A', bpm: 132, cover: 'square', cues: [cue(1, 'A', 1000)], grid: 132,
@@ -111,7 +116,7 @@ const all = Object.values(T)
 for (const t of all) if (!t.missing) makeFile(t)
 
 const demo = [T.d1, T.d2, T.d3, T.d4, T.d5, T.d6]
-const worst = [T.long, T.one, T.cjk, T.rtl, T.emoji, T.noArtist, T.noGenre, T.noKey, T.bpm0, T.bpm300, T.bpm59, T.set, T.jingle, T.bare, T.missing, T.feat]
+const worst = [T.long, T.one, T.cjk, T.rtl, T.emoji, T.noArtist, T.noGenre, T.noKey, T.bpm0, T.bpm300, T.bpm59, T.set, T.jingle, T.bare, T.missing, T.feat, T.huge]
 const sets = folder('Sets', [
   playlist('Fabric 1', [T.long, T.cjk, T.one, T.feat]),
   playlist('Fabric 2', [T.long, T.cjk, T.rtl]),
