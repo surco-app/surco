@@ -562,6 +562,7 @@
     "onB": "Sur B",
     "otherPrograms": "Ils sont dans des logiciels différents",
     "needsA": "Charge un morceau sur A",
+    "fileMissing": "Impossible d’ouvrir {{title}}. Vérifie que le fichier est toujours là.",
     "reasonSaved": "Paire enregistrée",
     "reasonPlayed": "Tu les passes ensemble",
     "reasonSounds": "Sonne bien avec ce morceau",

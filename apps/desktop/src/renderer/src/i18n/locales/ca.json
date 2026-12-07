@@ -562,6 +562,7 @@
     "onB": "Al B",
     "otherPrograms": "Són en programes diferents",
     "needsA": "Carrega una pista a l’A",
+    "fileMissing": "No es pot obrir {{title}}. Comprova que el fitxer continua al seu lloc.",
     "reasonSaved": "Parella desada",
     "reasonPlayed": "Les punxes juntes",
     "reasonSounds": "Sona bé amb ella",

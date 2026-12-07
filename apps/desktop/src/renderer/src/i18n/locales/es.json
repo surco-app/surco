@@ -562,6 +562,7 @@
     "onB": "En B",
     "otherPrograms": "Están en programas distintos",
     "needsA": "Carga una pista en A",
+    "fileMissing": "No se puede abrir {{title}}. Comprueba que el archivo sigue ahí.",
     "reasonSaved": "Pareja guardada",
     "reasonPlayed": "La pinchas con ella",
     "reasonSounds": "Suena bien con ella",

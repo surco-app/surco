@@ -348,7 +348,10 @@ const NO_DECK = { cues: [], grid: [], durationMs: 0, bpm: undefined, drops: [] }
 // played, stopped and moved on its own, with quantize keeping jumps on the groove and sync
 // holding B at A's tempo and beat. tryMix() is the shortcut to try a candidate: both cued the
 // same bars before their drops, so they break together.
-export function useMixDecks(onStart: () => void): MixDecks {
+export function useMixDecks(
+  onStart: () => void,
+  onMissing: (track: DeckTrack) => void = () => {},
+): MixDecks {
   const [info, setInfo] = useState<Record<Which, DeckInfo | null>>({ a: null, b: null })
   const [playing, setPlaying] = useState<Record<Which, boolean>>({ a: false, b: false })
   const [quantize, setQuantizeState] = useState(true)
@@ -369,6 +372,8 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const decks = useRef<Record<Which, Deck | null>>({ a: null, b: null })
   const onStartRef = useRef(onStart)
   onStartRef.current = onStart
+  const onMissingRef = useRef(onMissing)
+  onMissingRef.current = onMissing
   // A's and B's element times when the DJ last placed one against the other (or a loop, a
   // tempo change or a nudge did): sync corrects drift from this offset, never the offset.
   const anchor = useRef<{ a: number; b: number } | null>(null)
@@ -722,7 +727,12 @@ export function useMixDecks(onStart: () => void): MixDecks {
             for (const run of deck.queue.splice(0)) run()
           }
           el.onended = () => halt(deck)
-          el.onerror = () => letGo(deck)
+          el.onerror = () => {
+            // A deck that let go on purpose has no source, and the empty source's own error is not
+            // a file that is gone.
+            if (live(deck) && !deck.released) onMissingRef.current(track)
+            letGo(deck)
+          }
           deck.unhold = holdForAudition(path, () => letGo(deck), DECK_HOLDS)
           applyRates()
           setInfo((i) => ({ ...i, [which]: deckInfo }))

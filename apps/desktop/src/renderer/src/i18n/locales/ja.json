@@ -562,6 +562,7 @@
     "onB": "デッキB",
     "otherPrograms": "別々のプログラムの曲です",
     "needsA": "A にトラックを読み込んで",
+    "fileMissing": "{{title}} を開けません。ファイルがまだあるか確認して。",
     "reasonSaved": "保存したペア",
     "reasonPlayed": "いつも一緒にかけている",
     "reasonSounds": "一緒に鳴らすと合う",

@@ -2747,7 +2747,9 @@ export default function App(): React.JSX.Element {
   )
   const scopeTracks = useMemo(() => distinctById(scopeRows), [scopeRows])
   const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
-  const mix = useMixDecks(pausePlayer)
+  const mix = useMixDecks(pausePlayer, (track) =>
+    toastReporter.reportError(tr('player.fileMissing', { title: track.title })),
+  )
   const stopDecks = useStableCallback(() => {
     mix.a.pause()
     mix.b.pause()

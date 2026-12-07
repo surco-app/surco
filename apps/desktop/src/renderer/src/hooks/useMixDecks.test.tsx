@@ -1583,6 +1583,35 @@ describe('useMixDecks: the same track on both decks', () => {
   })
 })
 
+describe('useMixDecks: a file that cannot be opened', () => {
+  // The deck letting go of a file it could not read is said out loud: silence there reads as a
+  // broken Play button.
+  it('reports a deck whose file fails to open', async () => {
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing))
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    act(() => created[0].onerror?.())
+    expect(onMissing).toHaveBeenCalledOnce()
+    expect(onMissing).toHaveBeenCalledWith(ga)
+  })
+
+  // A conversion asking for the file lets go on purpose, and the element's own empty-source error
+  // that follows is not a missing file.
+  it('does not report a deck that let go of its file on purpose', async () => {
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing))
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    act(() => created[0].onloadedmetadata?.())
+    act(() => {
+      stopAuditionsOf(ga.path ?? '')
+    })
+    act(() => created[0].onerror?.())
+    expect(onMissing).not.toHaveBeenCalled()
+  })
+})
+
 describe('useMixDecks: beat sync', () => {
   // SYNC on a CDJ or in djay brings a deck onto the other's beat as well as its tempo: a
   // deck started with sync on under a playing master lands on the master's place in the beat,

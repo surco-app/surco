@@ -562,6 +562,7 @@
     "onB": "No B",
     "otherPrograms": "Estão em programas diferentes",
     "needsA": "Carregue uma faixa em A",
+    "fileMissing": "Não foi possível abrir {{title}}. Confira se o arquivo ainda está lá.",
     "reasonSaved": "Par salvo",
     "reasonPlayed": "Você toca as duas juntas",
     "reasonSounds": "Soa bem com ela",

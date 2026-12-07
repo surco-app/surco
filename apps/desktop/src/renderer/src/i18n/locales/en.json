@@ -562,6 +562,7 @@
     "onB": "On B",
     "otherPrograms": "They are in different programs",
     "needsA": "Load a track on A",
+    "fileMissing": "Cannot open {{title}}. Check the file is still there.",
     "reasonSaved": "Saved pair",
     "reasonPlayed": "You play them together",
     "reasonSounds": "Sounds good with it",
