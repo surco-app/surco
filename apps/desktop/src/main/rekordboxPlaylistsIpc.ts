@@ -10,6 +10,7 @@ import { pathAliasesOf } from './libraryPathKey'
 import { serialLibraryFlush } from './libraryTagSync'
 import { applyEditOps, type PlaylistEditHost } from './playlistEditApply'
 import type { readWithQueuedEdits } from './queuedPlaylistRead'
+import { stampOf } from './rekordboxCollection'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxRawKey } from './rekordboxDb'
 import { readNodeStamps } from './rekordboxMasterXml'
@@ -20,8 +21,6 @@ import { surcoSeparatorFacts, surcoSeparatorFor } from './surcoSeparator'
 import { readRekordbox } from './worker'
 
 export type { PlaylistEditHost } from './playlistEditApply'
-import { stampOf } from './rekordboxCollection'
-
 export { collectionMemo, withCollection } from './rekordboxCollection'
 
 // Whether to offer rekordbox in the rail. Asked on every focus, so it only looks for the
