@@ -171,6 +171,16 @@ describe('applyTraktorEdits', () => {
       }
     })
 
+    // The rows were resolved before anything was applied; a reorder queued behind a remove must
+    // not bring the removed row back, as a move queued behind it does not.
+    it('leaves out a row an earlier remove of the same batch took out', () => {
+      const { nml } = run(
+        op({ kind: 'remove', playlistId: 'fri', linkIds: [SEP] }, 'fri'),
+        reorder([A2, SEP, A0]),
+      )
+      expect(rows(nml, 'fri')).toEqual(['a.mp3', 'a.mp3'])
+    })
+
     it('writes nothing when the order is the stored one', () => {
       const queued = reorder([A0, SEP])
       const { nml, outcomes } = run(queued)

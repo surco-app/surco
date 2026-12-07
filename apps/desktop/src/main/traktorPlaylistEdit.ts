@@ -239,7 +239,8 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     return done()
   }
   if (edit.kind === 'reorder') {
-    const next = [...r.rows, ...node.rows.filter((row) => !r.rows.includes(row))]
+    const named = r.rows.filter((row) => node.rows.includes(row))
+    const next = [...named, ...node.rows.filter((row) => !r.rows.includes(row))]
     if (next.some((row, i) => row !== node.rows[i])) {
       node.rows = next
       node.dirty = true
