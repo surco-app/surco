@@ -3054,7 +3054,9 @@ export default function App(): React.JSX.Element {
     setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
     setSearch('')
   })
-  const canShowAwaiting = browser.sources.includes('rekordbox')
+  // Showing the waiting tracks needs the list's filter, which the player does not apply, and
+  // leaving the player unmounts the decks and stops the music.
+  const canShowAwaiting = browser.sources.includes('rekordbox') && !inPlayer
   const openRekordbox = useStableCallback(() => {
     void window.api.dj.openRekordbox()
   })
