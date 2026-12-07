@@ -80,8 +80,12 @@ describe('noteSettled after a write that moved waiting tracks', () => {
     state: () => ({ tracks, withCues: 0, paths: [] }),
   })
   const watch = { poke: vi.fn() }
-  const wrote = (over: Partial<Extract<QueueApply, { status: 'applied' }>>): QueueApply => ({
-    ...applied(),
+  const wrote = (over: { tracks: number; changes?: number }): QueueApply => ({
+    status: 'applied',
+    changes: 0,
+    notices: [],
+    written: [],
+    outcomes: [],
     ...over,
   })
 
