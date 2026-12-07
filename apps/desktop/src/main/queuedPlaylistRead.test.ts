@@ -8,6 +8,7 @@ import type {
   SourceNode,
   SourcePlaylistEntry,
 } from '../shared/types'
+import { readFollowingQueue } from './queuedMembership'
 import { readWithQueuedEdits } from './queuedPlaylistRead'
 import type { EditOp, QueueOp } from './rekordboxQueueOps'
 
@@ -241,6 +242,40 @@ describe('readWithQueuedEdits', () => {
     expect(playlist).toHaveBeenCalledTimes(2)
     await read.playlist('2')
     expect(playlist).toHaveBeenCalledTimes(3)
+  })
+
+  it('matches an asked file to a queued row by collection entry, as the library does', async () => {
+    const base = {
+      available: () => true,
+      tree: async () => TREE,
+      recentCount: async () => 0,
+      trackCount: async () => 0,
+      playlist: async (id: string) => LIBRARY[id] ?? [],
+      membership: async (_paths: string[]): Promise<Record<string, string[]>> => ({}),
+    }
+    const read = readWithQueuedEdits(base, {
+      ops: () => [ADD],
+      rows: async () => [A],
+      contentIds: async () => ({ '/linked/a.wav': 'A' }),
+    })
+    expect(await read.membership(['/linked/a.wav'])).toEqual({ '/linked/a.wav': ['2'] })
+  })
+
+  it('answers for a converted file whose repoint still waits as it does for the file the library lists', async () => {
+    const base = {
+      available: () => true,
+      tree: async () => TREE,
+      recentCount: async () => 0,
+      trackCount: async () => 0,
+      playlist: async (id: string) => LIBRARY[id] ?? [],
+      membership: async (paths: string[]): Promise<Record<string, string[]>> =>
+        Object.fromEntries(paths.map((p) => [p, []])),
+    }
+    const read = readFollowingQueue(
+      readWithQueuedEdits(base, { ops: () => [ADD], rows: async () => [A] }),
+      () => new Map([['/m/a.wav', '/m/a.aiff']]),
+    )
+    expect(await read.membership(['/m/a.aiff'])).toEqual({ '/m/a.aiff': ['2'] })
   })
 
   it('moves a row the library had, and the list shows it moved', async () => {

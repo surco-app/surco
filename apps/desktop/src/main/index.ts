@@ -259,6 +259,7 @@ import { findRekordboxCollection } from './rekordboxPath'
 import {
   keyOf,
   registerPathAliasesIpc,
+  rekordboxContentIds,
   rekordboxEdit,
   rekordboxQueuedRows,
   rekordboxRead,
@@ -1872,17 +1873,20 @@ function registerIpc(): void {
   registerReplacedIpc(replacedStore)
   registerDjIpc({
     rekordbox: {
-      read: readWithQueuedEdits(
-        readFollowingQueue(
+      // The queue's edits are applied inside the repoint follow, which asks for the file the
+      // library lists; the answer then speaks of the files as the library names them.
+      read: readFollowingQueue(
+        readWithQueuedEdits(
           rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
-          () => queuedMovesOf('rekordbox'),
+          {
+            ops: () => rekordboxQueue.queuedOps(),
+            rows: rekordboxQueuedRows(rekordboxCollectionNow),
+            stamp: rekordboxStamp(rekordboxCollectionNow),
+            contentIds: rekordboxContentIds(rekordboxCollectionNow),
+            allowMedia,
+          },
         ),
-        {
-          ops: () => rekordboxQueue.queuedOps(),
-          rows: rekordboxQueuedRows(rekordboxCollectionNow),
-          stamp: rekordboxStamp(rekordboxCollectionNow),
-          allowMedia,
-        },
+        () => queuedMovesOf('rekordbox'),
       ),
       edit: rekordboxEdit(rekordboxCollectionNow, {
         isRunning: DJ_PROCESSES.rekordbox.isRunning,

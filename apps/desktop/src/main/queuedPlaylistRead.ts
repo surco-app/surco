@@ -23,6 +23,8 @@ export interface QueuedReadDeps {
   allowMedia?: (paths: string[]) => void
   // Changes whenever the collection does; null when there is no collection to read.
   stamp?: () => string | null
+  // The collection entry of each file asked about, as the library's own membership finds it.
+  contentIds?: (paths: string[]) => Promise<Record<string, string>>
 }
 
 const SEPARATOR: PlaylistTrackRef = { separator: true, paths: [] }
@@ -151,7 +153,8 @@ export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedR
           'playlistId' in op.edit ? subtreeIds(tree, op.edit.playlistId) : [],
         ),
       )
-      return overlaidMembership(base, paths, lists, gone)
+      const idOf = new Map(Object.entries((await deps.contentIds?.(paths)) ?? {}))
+      return overlaidMembership(base, paths, lists, gone, idOf)
     },
   }
 }

@@ -317,6 +317,14 @@ describe('overlaidMembership', () => {
     ).toEqual({ '/m/a.wav': ['1'] })
   })
 
+  it('finds a file by its collection entry, so a symlinked folder or a converted file is the same track as the list shows', () => {
+    const lists = new Map([['9', { before: [], after: [row('b', 'A', '/Volumes/real/a.wav')] }]])
+    const idOf = new Map([['/Users/dj/Music/a.wav', 'A']])
+    expect(overlaidMembership({}, ['/Users/dj/Music/a.wav'], lists, new Set(), idOf)).toEqual({
+      '/Users/dj/Music/a.wav': ['9'],
+    })
+  })
+
   it('finds the file whatever the Unicode form of its name', () => {
     const lists = new Map([['9', { before: [], after: [row('b', 'A', '/m/café.wav')] }]])
     expect(overlaidMembership({}, ['/m/café.wav'], lists, new Set())).toEqual({
