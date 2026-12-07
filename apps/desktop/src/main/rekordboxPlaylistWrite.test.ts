@@ -1213,6 +1213,35 @@ describe('applyRekordboxBatch', () => {
   })
 })
 
+describe('reorder', () => {
+  it('writes the new order', async () => {
+    const path = await collection()
+    const result = await applyRekordboxBatch(
+      path,
+      [edit('r', { kind: 'reorder', playlistId: '2000', linkIds: ['f6', 'f1'] })],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    expect(linkIds(path, '2000').slice(0, 3)).toEqual(['f6', 'f1', 'f2'])
+  })
+
+  it('asks nothing when the order is the stored one', async () => {
+    const path = await collection()
+    const d = deps()
+    const result = await applyRekordboxBatch(
+      path,
+      [edit('r', { kind: 'reorder', playlistId: '2000', linkIds: ['f1', 'f2'] })],
+      d,
+    )
+    expect(result).toEqual({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'r', applied: true, notices: [] }],
+    })
+    expect(d.ensureClosed).not.toHaveBeenCalled()
+  })
+})
+
 describe('separators between Matching blocks in a new playlist', () => {
   const SEP = { separator: true as const, paths: [] }
   const OWN_SEPARATOR_GONE = {

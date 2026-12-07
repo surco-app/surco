@@ -235,6 +235,9 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     }
     return done()
   }
+  // Renumbering a Traktor playlist is not written yet; without this the edit would fall
+  // through to the separator below and insert one.
+  if (edit.kind === 'reorder') return refused('stale')
   if (!src.separator) return refused('no-separator')
   const at = r.before ? node.rows.indexOf(r.before) : -1
   if (at < 0) return refused('stale')

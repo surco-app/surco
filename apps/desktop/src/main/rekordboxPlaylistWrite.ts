@@ -61,6 +61,8 @@ import {
   removeFromPlaylist,
   removeTrackFromPlaylist,
   renameNode,
+  reorderChangesOrder,
+  reorderPlaylist,
   resolveTracks,
   separatorFor,
   trackPlaylists,
@@ -219,6 +221,8 @@ function planEdit(probe: Db, xml: string | null, op: EditOp, find: FindOptions):
     edit.kind === 'move' &&
     !moveChangesOrder(probe, edit.playlistId, edit.linkIds, edit.beforeLinkId)
   )
+    return { outcome: { id: op.id, applied: true, notices: [] } }
+  if (edit.kind === 'reorder' && !reorderChangesOrder(probe, edit.playlistId, edit.linkIds))
     return { outcome: { id: op.id, applied: true, notices: [] } }
   if (edit.kind === 'add') {
     const resolved = resolveTracks(probe, edit.tracks, find)
@@ -432,6 +436,11 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
   }
   if (edit.kind === 'move') {
     moveInPlaylist(db, edit.playlistId, edit.linkIds, edit.beforeLinkId, ctx)
+    bumpNode(draft, edit.playlistId)
+    return done()
+  }
+  if (edit.kind === 'reorder') {
+    reorderPlaylist(db, edit.playlistId, edit.linkIds, ctx)
     bumpNode(draft, edit.playlistId)
     return done()
   }

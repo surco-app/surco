@@ -17,6 +17,8 @@ import {
   removeFromPlaylist,
   removeTrackFromPlaylist,
   renameNode,
+  reorderChangesOrder,
+  reorderPlaylist,
   resolveTracks,
   separatorContent,
   trackPlaylists,
@@ -299,6 +301,53 @@ describe('moveInPlaylist', () => {
   })
 })
 
+describe('reorderPlaylist', () => {
+  it('puts the named rows first in the order given and the rest after in the order they had', () => {
+    reorderPlaylist(db, '2000', ['f6', 'f4'], ctx)
+    expect(ids('2000')).toEqual(['f6', 'f4', 'f1', 'f2', 'f3', 'f5', 'f7'])
+    expect(trackNos('2000')).toEqual([1, 2, 3, 4, 5, 6, 7])
+  })
+
+  // f3 and f7 are one track linked twice; a renumber that went by track would drop one.
+  it('keeps both links of a track linked twice', () => {
+    reorderPlaylist(db, '2000', ['f7', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6'], ctx)
+    expect(ids('2000')).toEqual(['f7', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6'])
+    expect(contents('2000').filter((c) => c === '102')).toHaveLength(2)
+  })
+
+  it('refuses a row that is gone and writes nothing', () => {
+    const before = ids('2000')
+    expect(() => reorderPlaylist(db, '2000', ['f2', 'gone'], ctx)).toThrow(EditRefused)
+    expect(ids('2000')).toEqual(before)
+    expect(counter()).toBe(500)
+  })
+
+  // A row named twice would be placed twice and its twin lost from the numbering.
+  it('refuses a row named twice and writes nothing', () => {
+    const before = ids('2000')
+    expect(() => reorderPlaylist(db, '2000', ['f2', 'f2'], ctx)).toThrow(EditRefused)
+    expect(ids('2000')).toEqual(before)
+    expect(counter()).toBe(500)
+  })
+
+  it('writes nothing when the order is the one stored', () => {
+    reorderPlaylist(db, '2000', ['f1', 'f2', 'f3'], ctx)
+    expect(ids('2000')).toEqual(['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7'])
+    expect(counter()).toBe(500)
+  })
+})
+
+describe('reorderChangesOrder', () => {
+  it('is false for the stored order, so rekordbox is not asked to close for nothing', () => {
+    expect(reorderChangesOrder(db, '2000', ['f1', 'f2'])).toBe(false)
+    expect(reorderChangesOrder(db, '2000', [])).toBe(false)
+  })
+
+  it('is true when a row would change place', () => {
+    expect(reorderChangesOrder(db, '2000', ['f2', 'f1'])).toBe(true)
+  })
+})
+
 describe('insertSeparator', () => {
   // Above a row that already has a separator over it, the new one goes right above the
   // row: two breaks side by side, both kept.
@@ -366,6 +415,18 @@ describe('editProblem', () => {
     expect(editProblem(db, { kind: 'create', parentId: 'root', name: '   ', folder: false })).toBe(
       'stale',
     )
+  })
+
+  it('flags a reorder naming a row that is gone or naming one twice', () => {
+    expect(editProblem(db, { kind: 'reorder', playlistId: '2000', linkIds: ['gone'] })).toBe(
+      'stale',
+    )
+    expect(editProblem(db, { kind: 'reorder', playlistId: '2000', linkIds: ['f1', 'f1'] })).toBe(
+      'stale',
+    )
+    expect(
+      editProblem(db, { kind: 'reorder', playlistId: '2000', linkIds: ['f2', 'f1'] }),
+    ).toBeNull()
   })
 
   it('passes an edit that can apply', () => {

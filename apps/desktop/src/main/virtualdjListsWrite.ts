@@ -515,7 +515,8 @@ function applyListEdit(d: ListsDraft, op: EditOp): OpOutcome {
     const failed = editRows(d, edit)
     return failed ? refused(failed) : done()
   }
-  if (edit.kind === 'insertSeparator') return refused('write-failed')
+  // Renumbering a VirtualDJ list is not written yet, so it is refused instead of guessed.
+  if (edit.kind === 'insertSeparator' || edit.kind === 'reorder') return refused('write-failed')
   const tree = applyTreeEdit(d, edit)
   if (typeof tree === 'string') return refused(tree)
   if (edit.kind !== 'create' || !edit.tracks || !tree.createdId) return done(tree)

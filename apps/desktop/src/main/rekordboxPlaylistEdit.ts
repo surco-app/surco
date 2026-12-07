@@ -280,6 +280,33 @@ export function moveChangesOrder(
   return movedOrder(order, linkIds, beforeLinkId).some((l, i) => l.ID !== order[i].ID)
 }
 
+// A row named twice would be placed twice and leave its twin out of the numbering, so it is
+// as stale as a row that is gone.
+function reorderedOrder(order: Link[], linkIds: string[]): Link[] {
+  requireLinks(order, linkIds)
+  if (new Set(linkIds).size !== linkIds.length) throw new EditRefused('stale')
+  const named = new Set(linkIds)
+  const byId = new Map(order.map((l) => [l.ID, l]))
+  return [...linkIds.map((id) => byId.get(id) as Link), ...order.filter((l) => !named.has(l.ID))]
+}
+
+export function reorderPlaylist(
+  db: Db,
+  playlistId: string,
+  linkIds: string[],
+  ctx: EditContext,
+): void {
+  requirePlaylist(db, playlistId)
+  writeOrder(db, reorderedOrder(links(db, playlistId), linkIds), rekordboxStamp(ctx.now))
+}
+
+// The same check as moveChangesOrder: an order equal to the stored one must not cost the user
+// a closed rekordbox.
+export function reorderChangesOrder(db: Db, playlistId: string, linkIds: string[]): boolean {
+  const order = links(db, playlistId)
+  return reorderedOrder(order, linkIds).some((l, i) => l.ID !== order[i].ID)
+}
+
 // The DJ's own separator, found by what it is (a blank file of a second or two) and, among
 // several, the one linked most: the measured collection links one 345 times. A blank file no
 // playlist links may be an untagged sample or a broken file, so it is never taken for theirs.
@@ -359,12 +386,13 @@ export function editProblem(
   const named =
     edit.kind === 'move'
       ? [...edit.linkIds, ...(edit.beforeLinkId === null ? [] : [edit.beforeLinkId])]
-      : edit.kind === 'remove'
+      : edit.kind === 'remove' || edit.kind === 'reorder'
         ? edit.linkIds
         : edit.kind === 'insertSeparator'
           ? [edit.beforeLinkId]
           : []
   if (named.some((id) => !known.has(id))) return 'stale'
+  if (edit.kind === 'reorder' && new Set(named).size !== named.length) return 'stale'
   if (edit.kind === 'insertSeparator' && !surcoSeparator && separatorContent(db) === null)
     return 'no-separator'
   return null
