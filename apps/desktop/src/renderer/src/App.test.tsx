@@ -22648,6 +22648,45 @@ describe('App Similar to list', () => {
     expect(listScrolls).toEqual([])
   }, 20_000)
 
+  // The listeners that give the focus up watch every key and click; a closed view or a closed
+  // window must not leave them behind.
+  const listenersAtOpen = async () => {
+    similarApi()
+    await openSaturday()
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+    const item = await screen.findByTestId('track-menu-similar')
+    const added = vi.spyOn(window, 'addEventListener')
+    fireEvent.click(item)
+    const watching = added.mock.calls.filter(
+      ([type, , capture]) => (type === 'keydown' || type === 'pointerdown') && capture === true,
+    )
+    added.mockRestore()
+    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+    return watching
+  }
+  const expectRemoved = (removed: ReturnType<typeof vi.spyOn>, watching: unknown[][]) => {
+    expect(watching.length).toBeGreaterThan(0)
+    for (const [type, listener] of watching)
+      expect(removed).toHaveBeenCalledWith(type, listener, true)
+  }
+
+  it('stops watching keys and clicks when the view closes', async () => {
+    const watching = await listenersAtOpen()
+    const removed = vi.spyOn(window, 'removeEventListener')
+    fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+    await waitFor(() => expect(screen.queryByTestId('active-filter-similar')).toBeNull())
+    expectRemoved(removed, watching)
+    removed.mockRestore()
+  })
+
+  it('stops watching keys and clicks when the window goes', async () => {
+    const watching = await listenersAtOpen()
+    const removed = vi.spyOn(window, 'removeEventListener')
+    cleanup()
+    expectRemoved(removed, watching)
+    removed.mockRestore()
+  })
+
   // A section of the editor the DJ moved into on purpose keeps its Esc: the view is left with
   // the pill's ✕, the list, or Esc from the Matching search, and the seed stays selected.
   it('keeps the view open and the seed selected on an Esc from the cue header', async () => {

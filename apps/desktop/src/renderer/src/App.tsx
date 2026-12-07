@@ -669,6 +669,9 @@ export default function App(): React.JSX.Element {
   const setSearch = useCallback(
     (v: string) => {
       flushPendingEdits()
+      if (focusSeedId.current && pendingRestoredReveal.current === focusSeedId.current)
+        pendingRestoredReveal.current = null
+      focusSeedId.current = null
       store.setState({ search: v })
     },
     [store],
@@ -698,10 +701,34 @@ export default function App(): React.JSX.Element {
   // playlist comes back with the playlist.
   const sortBeforeSimilar = useRef<{ sortBy: TrackSort; sortDir: 'asc' | 'desc' } | null>(null)
   // The seed whose row takes the focus as the view opens, and only then: cleared by anything
-  // else that reveals a row and by closing the view.
+  // else that reveals a row, by closing the view, and by a search change, so a seed the search
+  // hid never pulls the focus or the scroll when the search is cleared later.
   const focusSeedId = useRef<string | null>(null)
+  const stopWatchingSeedFocus = useRef<(() => void) | null>(null)
+  // A seed that shows late would pull the focus out from under a DJ already working elsewhere,
+  // and scroll the list under them: their first press of a key or the pointer gives up both.
+  // Capture listeners, added during the press that opened the view, never see that one.
+  const armSeedFocus = useCallback((id: string) => {
+    stopWatchingSeedFocus.current?.()
+    focusSeedId.current = id
+    const disarm = () => {
+      if (focusSeedId.current === id) focusSeedId.current = null
+      if (pendingRestoredReveal.current === id) pendingRestoredReveal.current = null
+      stopWatching()
+    }
+    const stopWatching = () => {
+      window.removeEventListener('pointerdown', disarm, true)
+      window.removeEventListener('keydown', disarm, true)
+      if (stopWatchingSeedFocus.current === stopWatching) stopWatchingSeedFocus.current = null
+    }
+    window.addEventListener('pointerdown', disarm, true)
+    window.addEventListener('keydown', disarm, true)
+    stopWatchingSeedFocus.current = stopWatching
+  }, [])
+  useEffect(() => () => stopWatchingSeedFocus.current?.(), [])
   const closeSimilar = useCallback(() => {
     focusSeedId.current = null
+    stopWatchingSeedFocus.current?.()
     setSimilarTo(null)
     const before = sortBeforeSimilar.current
     sortBeforeSimilar.current = null
@@ -4631,7 +4658,7 @@ export default function App(): React.JSX.Element {
     // The view is entered from the row menu; with the focus on the seed's row, as the list
     // takes it when a row is picked, one Esc leaves it. The row is the one the reveal mounts:
     // the view can draw it anew.
-    focusSeedId.current = track.id
+    armSeedFocus(track.id)
     setSelection({ ids: [track.id], anchor: track.id })
   })
   // Only the engine's own status opens the view: the switch is on before its files are all
