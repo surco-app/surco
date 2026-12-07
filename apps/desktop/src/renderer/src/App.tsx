@@ -3241,10 +3241,6 @@ export default function App(): React.JSX.Element {
     return prevVisibleTracks.current
   }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
-  const listPositions = useMemo(() => {
-    if (inPlayer) return ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
-    return numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined
-  }, [inPlayer, ownOrderTracks, numberedTracks, visibleRows])
   // The display order a Shift-click ranges over, read by the (ref-stable) select callback
   // so a range spans the rows the user actually sees — not the import order, which would
   // sweep in tracks hidden by the active filter, sort or search.
@@ -4096,6 +4092,13 @@ export default function App(): React.JSX.Element {
     search,
     filterActive,
   })
+  // Only a playlist of the program has a place to number: a ranking, a smart list or the whole
+  // collection keeps the column's room and leaves it empty.
+  const listPositions = useMemo(() => {
+    if (inPlayer)
+      return crateOpen && ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
+    return numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined
+  }, [inPlayer, crateOpen, ownOrderTracks, numberedTracks, visibleRows])
   const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
   const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
   const afterQueue = useMemo(
@@ -5312,7 +5315,9 @@ export default function App(): React.JSX.Element {
       browser.playlist.name,
     )
   })
-  const renumberReason = !(crateOpen && canEdit(sourceEdit, 'move'))
+  const renumberReason: 'inOrder' | 'search' | 'locked' | null = !(
+    crateOpen && canEdit(sourceEdit, 'move')
+  )
     ? 'locked'
     : search
       ? 'search'
@@ -5331,6 +5336,10 @@ export default function App(): React.JSX.Element {
     )
     if (result.applied) setSortBy('import')
   })
+  const renumber = useMemo(
+    () => (inPlayer ? { reason: renumberReason, onRun: renumberInRekordbox } : undefined),
+    [inPlayer, renumberReason, renumberInRekordbox],
+  )
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
     if (!browser.playlist || linkIds.length === 0) return
     void editRekordbox(
@@ -6502,11 +6511,7 @@ export default function App(): React.JSX.Element {
                             showWaves={listWaves}
                             onToggleWaves={inPlayer ? undefined : toggleListWaves}
                             showPositions={showListPositions}
-                            renumber={
-                              inPlayer
-                                ? { reason: renumberReason, onRun: renumberInRekordbox }
-                                : undefined
-                            }
+                            renumber={renumber}
                             onTogglePositions={toggleListPositions}
                             showSidebar={showSidebar}
                             onToggleSidebar={toggleSidebar}

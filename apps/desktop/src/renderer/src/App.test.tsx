@@ -6105,6 +6105,46 @@ describe('App source playlists', () => {
       expect(edit).not.toHaveBeenCalled()
     })
 
+    it('shows no number but keeps the column in a list that is not a playlist', async () => {
+      await openFactory()
+      await toPlayer()
+      fireEvent.click(await screen.findByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('list-position').length).toBeGreaterThan(0))
+      for (const cell of screen.getAllByTestId('list-position')) expect(cell).toBeEmptyDOMElement()
+      expect(screen.getByTestId('list-column-order')).toBeInTheDocument()
+    })
+
+    it('sends both links of a track linked twice, together, at its row place', async () => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      const twice = [
+        linked('/m/a.wav', 'l1'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/b.wav', 'l2'),
+        linked('/m/a.wav', 'l4'),
+      ]
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            editPlaylist: edit,
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(twice),
+          },
+        }),
+      })
+      await toPlayer()
+      expect(positions()).toEqual(['1', '2'])
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      await waitFor(() => expect(titles()[0]).toContain('Bravo'))
+      expect(positions()).toEqual(['2', '1'])
+      fireEvent.click(renumber())
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['l2', 'l1', 'l4'] },
+          'Factory',
+        ),
+      )
+    })
+
     it('is dimmed and sends nothing while a search narrows the list', async () => {
       const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
       await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
@@ -22754,6 +22794,23 @@ describe('App Similar to list', () => {
     expect(selectedRowIndexes()).toEqual([0])
     expect(rank).toHaveBeenCalledWith('/m/a.wav', expect.arrayContaining(['/m/c.wav']), 100)
     expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Alpha')
+  })
+
+  // The view's rows are a ranking of the whole collection, so the playlist's link ids are not
+  // theirs: no number, and Renumerar says the list cannot be reordered and sends nothing.
+  it('numbers nothing and cannot renumber in the player while the view is open', async () => {
+    similarApi()
+    await openSaturday()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    fireEvent.click(screen.getByTestId('player-switch-player'))
+    await screen.findByTestId('list-columns')
+    for (const cell of screen.getAllByTestId('list-position')) expect(cell).toBeEmptyDOMElement()
+    fireEvent.contextMenu(screen.getByTestId('list-column-order'))
+    expect(screen.getByTestId('renumber')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('renumber-detail')).toHaveTextContent(
+      i18n.t('trackList.renumber.locked'),
+    )
   })
 
   // Sorting the playlist by artist is the DJ's choice; the view needs the ranking order
