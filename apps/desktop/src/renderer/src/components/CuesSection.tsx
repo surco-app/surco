@@ -614,7 +614,7 @@ function TwinChip({
 
 const atMs = (ms: number): number => ms
 
-function AtHead<T>({
+export function AtHead<T>({
   head,
   of,
   children,
@@ -2208,6 +2208,7 @@ function Editing({
         const stripView = stripViewAt(head.get())
         return (
           <CueWave
+            program={programOf(cue.contentId)}
             offGrid={offGridKeys}
             anchors={
               state.grid && draftGridChanged(state) ? gridAnchors(state.grid) : programAnchors

@@ -229,7 +229,6 @@ export const defaults: Settings = {
   betaUpdates: false,
   autoUpdates: true,
   similarSound: false,
-  similarInviteDismissed: false,
 }
 
 // Settings that never leave this machine, even when the user points the settings
@@ -278,7 +277,6 @@ export const LOCAL_KEYS = [
   // The engine download and the embeddings are this Mac's; syncing the switch would
   // start a download on another Mac without asking.
   'similarSound',
-  'similarInviteDismissed',
 ] as const satisfies readonly (keyof Settings)[]
 
 // Repairs any stored value into a valid format: a synced settings.json can carry an
@@ -643,10 +641,7 @@ const MACHINE_PATH_KEYS = [
 
 // The engine and its vectors are on this disk whatever a backup says: rebuilt as off, the
 // switch would make the next launch delete every vector while the engine stays ready.
-const MACHINE_STATE_KEYS = [
-  'similarSound',
-  'similarInviteDismissed',
-] as const satisfies readonly (keyof Settings)[]
+const MACHINE_STATE_KEYS = ['similarSound'] as const satisfies readonly (keyof Settings)[]
 
 export function replaceSettings(imported: Partial<Settings>): Settings {
   const current = getSettings()

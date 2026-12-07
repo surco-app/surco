@@ -25,7 +25,7 @@ export function useSimilarTracks(
     const text = [...byPath.keys()].join('\n')
     return `${byPath.size}:${hashOf(text).toString(36)}`
   }, [byPath])
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: ['similar', seedPath, limit, files],
     queryFn: async () => {
       const ranked = await window.api.similar.rank(
@@ -45,8 +45,11 @@ export function useSimilarTracks(
         ? previous?.slice(0, limit)
         : undefined,
   })
+  // A failed ranking answers with no tracks: left undefined, a caller waiting on it would
+  // wait for good.
   return useMemo(
-    () => data && byPath && data.flatMap((path) => byPath.get(path) ?? []),
-    [data, byPath],
+    () =>
+      byPath && (data ? data.flatMap((path) => byPath.get(path) ?? []) : isError ? [] : undefined),
+    [data, isError, byPath],
   )
 }

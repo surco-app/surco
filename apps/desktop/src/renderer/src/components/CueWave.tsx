@@ -5,6 +5,7 @@ import type { DropProposal } from '../../../shared/autoCue'
 import { quantizePoints } from '../../../shared/cueBeats'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
+import type { DjProgram } from '../../../shared/djProgram'
 import { MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
 import type { CueWaveColumn } from '../../../shared/types'
 import { useThemeRgb } from '../hooks/useThemeRgb'
@@ -29,6 +30,7 @@ import {
 import { type Playhead, snapToBeat } from '../lib/cuePlayhead'
 import { barLines, peakBars } from '../lib/cueWave'
 import { formatTime } from '../lib/duration'
+import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { CueDeleteBadge } from './CueDeleteBadge'
 import { Tooltip } from './Tooltip'
 import { WaveBars } from './WaveBars'
@@ -77,6 +79,7 @@ export function CueWave({
   head,
   onSeek,
   slim,
+  strip,
   view,
   viewOf,
   ghost: rawGhost,
@@ -85,6 +88,7 @@ export function CueWave({
   droppedLabel,
   diff,
   autoMarks,
+  program,
 }: {
   wave: CueWaveColumn[] | null
   grid: { ms: number; beat: number }[]
@@ -105,6 +109,9 @@ export function CueWave({
   head?: Playhead
   onSeek?: (ms: number) => void
   slim?: boolean
+  // djay's thin overview: no box of its own, filling its parent; its cues are drawn as the
+  // list row's are.
+  strip?: boolean
   view?: { fromMs: number; toMs: number }
   viewOf?: (ms: number) => { fromMs: number; toMs: number }
   ghost?: CueGhost
@@ -113,6 +120,7 @@ export function CueWave({
   droppedLabel?: (ms: number) => string
   diff?: CueDiff
   autoMarks?: { at: number[]; label: string }
+  program: DjProgram
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [hoverProposal, setHoverProposal] = useState<number | null>(null)
@@ -176,8 +184,11 @@ export function CueWave({
     const rect = viewRef.current
     if (!rect || !viewOf) return
     const shown = shownOf(viewOf(ms), durationMs)
-    rect.style.left = viewPctOf(shown.from, durationMs)
-    rect.style.width = viewPctOf(shown.to - shown.from, durationMs)
+    const width = viewPctOf(shown.to - shown.from, durationMs)
+    if (rect.style.width !== width) rect.style.width = width
+    // Slid by transform, whose percentage is of the rectangle's own width, so the strip moving
+    // with every frame of playing costs the compositor a move and no layout or paint.
+    rect.style.transform = `translateX(${((shown.to - shown.from > 0 ? shown.from / (shown.to - shown.from) : 0) * 100).toFixed(4)}%)`
   }
   useLayoutEffect(() => follow.current())
   useLayoutEffect(() => head?.subscribe(() => follow.current()), [head])
@@ -253,7 +264,7 @@ export function CueWave({
         data-testid="cue-wave-not-analysed"
         className="flex h-16 w-full items-center justify-center rounded-md bg-[var(--color-panel-2)] px-4 text-center text-xs text-[var(--color-fg-faint)]"
       >
-        {t('cueWave.notAnalysed')}
+        {t('cueWave.notAnalysed', { program: LIBRARY_NAME[program] })}
       </div>
     )
   }
@@ -287,6 +298,7 @@ export function CueWave({
       ref={rootRef}
       data-testid="cue-wave"
       data-slim={slim ? 'true' : 'false'}
+      data-strip={strip || undefined}
       role="application"
       aria-label={t('cueWave.label')}
       tabIndex={-1}
@@ -308,7 +320,7 @@ export function CueWave({
       }}
       {...(diff ? { 'data-focus-diff': diff.focused ? 'true' : 'false' } : {})}
       className={`relative w-full ${diff ? '' : 'overflow-hidden '}outline-none focus-visible:shadow-none ${
-        slim ? 'h-[44px]' : 'h-11 rounded-md bg-[var(--color-panel-2)]'
+        strip ? 'h-full' : slim ? 'h-[44px]' : 'h-11 rounded-md bg-[var(--color-panel-2)]'
       } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
     >
       <div
@@ -324,7 +336,7 @@ export function CueWave({
             style={
               shown
                 ? { left: viewPct(shown.from), width: viewPct(shown.to - shown.from) }
-                : undefined
+                : { left: 0, willChange: 'transform' }
             }
             className="absolute top-0 bottom-0 bg-[var(--color-fg)]/10"
           />

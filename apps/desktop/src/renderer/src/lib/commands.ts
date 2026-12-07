@@ -344,6 +344,11 @@ export interface CommandDeps {
   toggleListPositions: () => void
   toggleRailNames: () => void
   toggleSidebar: () => void
+  // Null while the open tab cannot show the player.
+  togglePlayer: (() => void) | null
+  // The picked row in the player, null outside it or with no row picked: onto either deck,
+  // unless the decks cannot take it, or to Lista with the editor open.
+  playerPick: { takes: boolean; load: (deck: 'a' | 'b') => void; edit: () => void } | null
   // Empties every metadata field on the current selection (the Editor's clear button).
   clearMeta: () => void
   // Fills tags on the current selection by parsing each file name (the Editor's derive button).
@@ -392,7 +397,13 @@ export function commandGroups(): Map<string, string> {
     get: (_t, key) => {
       if (key === 'tr' || key === 'hintFor') return () => ''
       if (key === 'platform') return 'darwin'
-      if (key === 'selected' || key === 'settings' || key === 'analysis' || key === 'matching')
+      if (
+        key === 'selected' ||
+        key === 'settings' ||
+        key === 'analysis' ||
+        key === 'matching' ||
+        key === 'playerPick'
+      )
         return null
       if (
         key === 'tracks' ||
@@ -499,6 +510,8 @@ export function buildCommands(deps: CommandDeps): Command[] {
     toggleListPositions,
     toggleRailNames,
     toggleSidebar,
+    togglePlayer,
+    playerPick,
     clearMeta,
     deriveTags,
     fillMeasured,
@@ -1307,6 +1320,42 @@ export function buildCommands(deps: CommandDeps): Command[] {
       enabled: true,
       run: toggleSidebar,
     },
+    {
+      id: 'toggle-player',
+      group: 'app',
+      title: tr('commands.togglePlayer'),
+      hint: hintFor('toggle-player'),
+      enabled: togglePlayer !== null,
+      run: () => togglePlayer?.(),
+    },
+    ...(playerPick
+      ? [
+          {
+            id: 'player-load-a',
+            group: 'playback' as const,
+            title: tr('commands.playerLoadA'),
+            hint: hintFor('player-load-a'),
+            enabled: playerPick.takes,
+            run: () => playerPick.load('a'),
+          },
+          {
+            id: 'player-load-b',
+            group: 'playback' as const,
+            title: tr('commands.playerLoadB'),
+            hint: hintFor('player-load-b'),
+            enabled: playerPick.takes,
+            run: () => playerPick.load('b'),
+          },
+          {
+            id: 'player-edit',
+            group: 'playback' as const,
+            title: tr('commands.playerEdit'),
+            hint: hintFor('player-edit'),
+            enabled: true,
+            run: playerPick.edit,
+          },
+        ]
+      : []),
     {
       id: 'help',
       group: 'app',

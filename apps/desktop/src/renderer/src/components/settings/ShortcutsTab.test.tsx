@@ -98,6 +98,25 @@ describe('ShortcutsTab trim group', () => {
   })
 })
 
+// The deck keys only work in the player, and Z or A mean something else elsewhere: they sit
+// under their own heading that says so, rebindable like the rest.
+describe('ShortcutsTab player group', () => {
+  it("lists rekordbox's deck keys under the player, with where they act", () => {
+    renderTab()
+    const group = screen.getByTestId('shortcut-group-player')
+    expect(group).toHaveTextContent(i18n.t('settings.shortcuts.groupPlayer'))
+    expect(group).toHaveTextContent(i18n.t('settings.shortcuts.groupPlayerHint'))
+    expect(screen.getByTestId('shortcut-record-player-load-a')).toHaveTextContent('⇧←')
+    expect(screen.getByTestId('shortcut-record-player-a-play')).toHaveTextContent('Z')
+    expect(screen.getByTestId('shortcut-title-player-b-pad-d')).toHaveTextContent(
+      i18n.t('commands.playerBPadD'),
+    )
+    expect(screen.queryByTestId('shortcut-row-player-match')).toBeNull()
+    expect(group.querySelectorAll('[data-testid^="shortcut-row-"]')).toHaveLength(17)
+    expect(screen.queryByTestId('shortcuts-conflict')).toBeNull()
+  })
+})
+
 // Doce filas seguidas sin ningún corte — convertir, añadir ficheros, buscar y reemplazar,
 // revelar, ajustes, reproducir, pista siguiente — obligan a leer la lista entera para dar
 // con una tecla. La paleta ya reparte estos mismos comandos por lo que hacen, así que el

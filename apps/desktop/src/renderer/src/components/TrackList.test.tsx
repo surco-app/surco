@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cloneElement } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // TrackContextMenu reads window.api at render; install a stub before importing it.
@@ -24,6 +25,7 @@ import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { Chord } from '../../../shared/shortcuts'
 import type { Density, KeyNotation, TrackMetadata } from '../../../shared/types'
 import type { Verification } from '../../../shared/verification'
+import type { RowFit } from '../hooks/useFitScores'
 import { fitOverflow } from '../hooks/useMiddleTruncatedTitle'
 import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
@@ -36,7 +38,14 @@ import * as triage from '../lib/triage'
 import { fakeDataTransfer, installDragEvent } from '../test/drag'
 import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
-import { estimatedRowPx, ROW_GAP_PX, rowBox, rowTextHeight } from './ListRow'
+import {
+  COLUMN_ROW,
+  COVER_SIZE,
+  estimatedRowPx,
+  ROW_GAP_PX,
+  rowBox,
+  rowTextHeight,
+} from './ListRow'
 import { TrackContextMenu } from './TrackContextMenu'
 import { TrackList } from './TrackList'
 
@@ -47,6 +56,18 @@ beforeEach(() => {
   api.platform = 'darwin'
   vi.clearAllMocks()
 })
+const fitMarkRenders: (number | null | undefined)[] = []
+vi.mock('./FitCells', async (original) => {
+  const cells = await original<typeof import('./FitCells')>()
+  return {
+    ...cells,
+    FitMark: (props: Parameters<typeof cells.FitMark>[0]) => {
+      fitMarkRenders.push(props.fit?.score)
+      return cells.FitMark(props)
+    },
+  }
+})
+
 afterEach(cleanup)
 afterEach(resetRowWaves)
 beforeAll(installDragEvent)
@@ -83,6 +104,9 @@ function rowPxFromClasses(waves: boolean, compact: boolean): number {
     ROW_GAP_PX
   )
 }
+// A row in columns is one line as tall as its cover, plus its padding and the gap under it.
+const columnRowPx = (): number =>
+  classPx(COVER_SIZE.row, 'h', true) + 2 * classPx(COLUMN_ROW, 'py', true) + ROW_GAP_PX
 const ROW_SIZES = [
   { waves: true, compact: false },
   { waves: true, compact: true },
@@ -148,6 +172,13 @@ function renderList(
     musicTab,
     swipe = true,
     fitsKey,
+    player = false,
+    columns = false,
+    onDeckA,
+    onDeckB,
+    offDeck,
+    reference,
+    fitOf,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -172,6 +203,13 @@ function renderList(
     musicTab?: boolean
     swipe?: boolean
     fitsKey?: string
+    player?: boolean
+    columns?: boolean
+    onDeckA?: string
+    onDeckB?: string
+    offDeck?: ReadonlySet<string>
+    reference?: { bpm?: number; key?: string }
+    fitOf?: ReadonlyMap<string, RowFit>
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -188,7 +226,9 @@ function renderList(
   const onCopyMeta = vi.fn()
   const onCopyPath = vi.fn()
   const onPasteMeta = vi.fn()
-  render(
+  const onLoadA = vi.fn()
+  const onLoadB = vi.fn()
+  const element = (
     <TrackList
       tracks={tracks}
       selectedId={selectedId}
@@ -216,6 +256,14 @@ function renderList(
       showWaves={showWaves}
       musicTab={musicTab}
       fitsKey={fitsKey}
+      onLoadA={player ? onLoadA : undefined}
+      onLoadB={player ? onLoadB : undefined}
+      columns={columns}
+      onDeckA={onDeckA}
+      onDeckB={onDeckB}
+      offDeck={offDeck}
+      reference={reference}
+      fitOf={fitOf}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -240,7 +288,10 @@ function renderList(
           onInfo={vi.fn()}
         />
       )}
-    />,
+    />
+  )
+  const view = render(
+    element,
     (keyNotation || density) && {
       wrapper: ({ children }) => (
         <SettingsProvider settings={{ keyNotation, density }}>{children}</SettingsProvider>
@@ -248,9 +299,13 @@ function renderList(
     },
   )
   return {
+    rerender: (next: Partial<React.ComponentProps<typeof TrackList>>) =>
+      view.rerender(cloneElement(element, next)),
     onSelect,
     onActivate,
     onPlayKey,
+    onLoadA,
+    onLoadB,
     onRemove,
     onSwipeRemove,
     onAcceptReview,
@@ -1269,6 +1324,106 @@ describe('TrackList', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
+  // In the player the list is where the next track is found: Return tries the row on B, the
+  // deck being auditioned, and Shift-Return swaps the track it is tried against.
+  it('loads a row on B with Return and on A with Shift-Return', () => {
+    const { onLoadA, onLoadB, onPlayKey, onSelect } = renderList(
+      [track({ id: 'a' }), track({ id: 'b' })],
+      'a',
+      ['a'],
+      { player: true },
+    )
+    const row = screen.getAllByTestId('track-row')[1]
+    expect(fireEvent.keyDown(row, { key: 'Enter' })).toBe(false)
+    expect(onLoadB).toHaveBeenCalledWith('b')
+    expect(fireEvent.keyDown(row, { key: 'Enter', shiftKey: true })).toBe(false)
+    expect(onLoadA).toHaveBeenCalledWith('b')
+    expect(onPlayKey).not.toHaveBeenCalled()
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // The double click is the mouse's way to try a row, so in the player it goes on B and never
+  // starts the mini player under the decks.
+  it('loads a row on B with a double click in the player', () => {
+    const { onLoadB, onActivate } = renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+      player: true,
+    })
+    fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
+    expect(onLoadB).toHaveBeenCalledWith('b')
+    expect(onActivate).not.toHaveBeenCalled()
+  })
+
+  // Walking a playlist the DJ has to see which rows are already up, so the one on B is not
+  // tried again.
+  it('marks the rows on each deck', () => {
+    renderList(
+      [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c', metaFileMissing: true })],
+      null,
+      [],
+      { player: true, columns: true, onDeckA: 'a', onDeckB: 'b' },
+    )
+    const rows = screen.getAllByTestId('track-row')
+    expect(rows[0]).toHaveAttribute('data-on-deck', 'a')
+    expect(rows[1]).toHaveAttribute('data-on-deck', 'b')
+    expect(rows[2]).not.toHaveAttribute('data-on-deck')
+    expect(within(rows[1]).getByTestId('row-on-b')).toHaveTextContent(i18n.t('player.onB'))
+    expect(within(rows[0]).queryByTestId('row-on-b')).toBeNull()
+  })
+
+  // Vicent found the three buttons ate the title on a narrow list: a row loads by dragging, by
+  // its keys or from its menu, so it keeps no buttons and no room for them.
+  it('a player row has no load or edit buttons, so the title has the width', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'], {
+      player: true,
+      onDeckB: 'b',
+    })
+    for (const id of ['row-load-a', 'row-load-b', 'row-edit', 'row-deck-slot'])
+      expect(screen.queryByTestId(id)).toBeNull()
+  })
+
+  // A row the decks cannot take (no file to play, or not a track of the program's library)
+  // loads with no gesture.
+  it('loads no row the decks cannot take, by key or double click', () => {
+    const { onLoadA, onLoadB } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'b', ['b'], {
+      player: true,
+      offDeck: new Set(['b']),
+    })
+    const row = screen.getAllByTestId('track-row')[1]
+    fireEvent.keyDown(row, { key: 'Enter' })
+    fireEvent.keyDown(row, { key: 'Enter', shiftKey: true })
+    fireEvent.doubleClick(row)
+    expect(onLoadA).not.toHaveBeenCalled()
+    expect(onLoadB).not.toHaveBeenCalled()
+  })
+
+  // Half or double tempo is a different question than pitching, but the real figure still tells
+  // the rows apart: it shows rounded from 100 % on, and ends at 999+ so it keeps inside the slot
+  // instead of spilling into the duration.
+  it('shows the real tempo shift past 100 % and ends at 999+ in the slot', () => {
+    renderList(
+      [track({ id: 'slow', meta: { bpm: '60' } }), track({ id: 'crawl', meta: { bpm: '8' } })],
+      null,
+      [],
+      { player: true, columns: true, reference: { bpm: 128 } },
+    )
+    const [slow, crawl] = screen.getAllByTestId('row-tempo-shift')
+    expect(slow.textContent).toMatch(/^\+113 ?%$/)
+    expect(crawl.textContent).toMatch(/^\+999\+ ?%$/)
+  })
+
+  // Outside the player the decks are not on screen, so Return keeps sounding the row in the
+  // mini player.
+  it('keeps Return playing in the mini player outside the player', () => {
+    const { onPlayKey, onActivate } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', [
+      'a',
+    ])
+    const row = screen.getAllByTestId('track-row')[1]
+    fireEvent.keyDown(row, { key: 'Enter' })
+    expect(onPlayKey).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+    fireEvent.doubleClick(row)
+    expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+  })
+
   // The global ⌘Enter (process) skips events already prevented, so the row must not
   // prevent it or processing would stop working with the focus on a row.
   it('leaves ⌘Enter on a row unprevented for the global process shortcut', () => {
@@ -1346,6 +1501,295 @@ describe('TrackList', () => {
     const { onPrefetch } = renderList([track({ id: 'a' })])
     fireEvent.focus(screen.getByTestId('track-row'))
     expect(onPrefetch).toHaveBeenCalledWith('a')
+  })
+})
+
+// Under the decks the list reads like djay's: one line per track in columns, so the DJ scans
+// tempo, key and how each row sits with A down a column instead of hunting them on two lines,
+// and more rows fit in the little room the decks leave.
+describe('TrackList in columns', () => {
+  const cell = (row: HTMLElement, column: string): HTMLElement =>
+    within(row).getByTestId(`row-col-${column}`)
+
+  it('draws each row as one line with a cell per column', () => {
+    renderList(
+      [
+        track({
+          id: 'a',
+          meta: { title: 'Rock 2 The Rhythm', artist: 'NeckBreakaz', genre: 'Breaks' },
+          duration: 403,
+        }),
+      ],
+      null,
+      [],
+      { player: true, columns: true },
+    )
+    const row = screen.getByTestId('track-row')
+    expect(cell(row, 'title')).toHaveTextContent('Rock 2 The Rhythm')
+    expect(cell(row, 'artist')).toHaveTextContent('NeckBreakaz')
+    expect(cell(row, 'genre')).toHaveTextContent('Breaks')
+    for (const column of ['time', 'bpm', 'key', 'type', 'fit']) cell(row, column)
+    expect(within(row).queryByTestId('track-title-line')).toBeNull()
+    expect(within(row).queryByTestId('track-detail-line')).toBeNull()
+  })
+
+  it('keeps BPM, key and time in their own columns, with no format column', () => {
+    renderList([track({ id: 'a', meta: { bpm: '128', key: '8A' }, duration: 347 })], null, [], {
+      player: true,
+      columns: true,
+    })
+    const row = screen.getByTestId('track-row')
+    expect(cell(row, 'bpm')).toHaveTextContent('128')
+    expect(within(cell(row, 'key')).getByTestId('track-key')).toHaveTextContent('8A')
+    expect(within(cell(row, 'time')).getByTestId('track-duration')).toHaveTextContent('5:47')
+    expect(within(row).queryByTestId('track-format')).toBeNull()
+    expect(within(row).queryByTestId('row-col-format')).toBeNull()
+  })
+
+  const fitOfRows = (rows: Record<string, RowFit>): ReadonlyMap<string, RowFit> =>
+    new Map(Object.entries(rows))
+
+  // The tempo shift rides beside the BPM, small and muted, and the key keeps its fit dot, both
+  // against the reference deck; the deck mark stays last.
+  it('shows the shift beside the BPM and the fit dot by the key', () => {
+    renderList(
+      [
+        track({ id: 'fast', meta: { bpm: '148', key: '9A' } }),
+        track({ id: 'onb', meta: { bpm: '144', key: '3B' } }),
+      ],
+      null,
+      [],
+      { player: true, columns: true, onDeckB: 'onb', reference: { bpm: 144.44, key: '8A' } },
+    )
+    const [fast, onb] = screen.getAllByTestId('track-row')
+    expect(within(cell(fast, 'bpm')).getByTestId('row-tempo-shift').textContent).toMatch(
+      /^[−-]2[.,]4 ?%$/,
+    )
+    expect(cell(fast, 'bpm')).toHaveTextContent('148')
+    expect(within(cell(fast, 'key')).getByTestId('row-key-fit')).toHaveAttribute('data-fit', 'fits')
+    expect(within(cell(onb, 'deck')).getByTestId('row-on-b')).toHaveTextContent(
+      i18n.t('player.onB'),
+    )
+  })
+
+  describe('Encaje cell', () => {
+    const sung: RowFit = {
+      score: 91,
+      vocal: true,
+      referenceVocal: false,
+      shift: -0.7,
+      keyFit: 'fits',
+    }
+
+    it('shows the score as a bar and a percentage, with the parts in words', () => {
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({ a: sung }),
+      })
+      const fit = screen.getByTestId('row-fit')
+      expect(fit).toHaveAttribute('data-score', '91')
+      expect(fit).toHaveTextContent('91%')
+      expect(fit).toHaveAccessibleName(
+        'Fit 91% · Vocal over your instrumental · the key fits · −0.7% tempo',
+      )
+      expect(hoverTooltip(fit)).toContain(i18n.t('trackList.fit.keyFits'))
+    })
+
+    // The saved pair is the DJ's own word and the played mark says they have mixed them: both
+    // sit inside the cell so the bar keeps its place down the column.
+    it('marks a saved pair and a pair played together', () => {
+      renderList([track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' })], null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({
+          a: { ...sung, history: 'saved' },
+          b: { ...sung, history: 'played' },
+          c: sung,
+        }),
+      })
+      const [a, b, c] = screen.getAllByTestId('row-fit')
+      expect(within(a).getByTestId('row-fit-history')).toHaveAttribute('data-history', 'saved')
+      expect(within(a).getByTestId('row-fit-history')).toHaveAccessibleName(
+        i18n.t('player.reasonSaved'),
+      )
+      expect(within(b).getByTestId('row-fit-history')).toHaveAttribute('data-history', 'played')
+      expect(within(c).queryByTestId('row-fit-history')).toBeNull()
+    })
+
+    // The reference's own row, and a row with nothing to judge, have no score: a dash, not 0 %.
+    // A new score for one row must not draw the rows beside it: they are memoised on what they
+    // are given, and the fit map keeps the object of a row that did not change.
+    it('draws only the row whose score changed', () => {
+      const rows = [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' })]
+      const unchanged = { b: sung, c: { ...sung, score: 40 } }
+      const { rerender } = renderList(rows, null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({ a: sung, ...unchanged }),
+      })
+      fitMarkRenders.length = 0
+      rerender({ fitOf: fitOfRows({ a: { ...sung, score: 12 }, ...unchanged }) })
+      expect(fitMarkRenders).toEqual([12])
+    })
+
+    it('shows a dash when the row has no score', () => {
+      renderList([track({ id: 'self' })], null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({ self: { score: null, shift: null, keyFit: null } }),
+      })
+      const fit = screen.getByTestId('row-fit')
+      expect(fit).toHaveAttribute('data-score', '')
+      expect(fit).toHaveTextContent('–')
+      expect(fit).not.toHaveTextContent('%')
+    })
+
+    // With no deck loaded the slots hold their place, empty, so nothing moves when one loads.
+    it('keeps the Encaje, type and shift slots, empty, with no reference', () => {
+      renderList([track({ id: 'a', meta: { bpm: '128', key: '8A' } })], null, [], {
+        player: true,
+        columns: true,
+      })
+      const row = screen.getByTestId('track-row')
+      expect(within(row).getByTestId('row-fit')).toBeEmptyDOMElement()
+      expect(within(row).getByTestId('row-type')).toBeEmptyDOMElement()
+      expect(within(row).getByTestId('row-type')).not.toHaveAttribute('data-type')
+      expect(within(row).getByTestId('row-fit')).not.toHaveAttribute('data-score')
+      expect(cell(row, 'bpm')).toHaveTextContent('128')
+      expect(within(row).queryByTestId('row-tempo-shift')).toBeNull()
+    })
+
+    it('draws the slots in the same cells loaded or not', () => {
+      const cellsOf = (over: object) => {
+        renderList([track({ id: 'a', meta: { bpm: '128' } })], null, [], {
+          player: true,
+          columns: true,
+          ...over,
+        })
+        const row = screen.getByTestId('track-row')
+        const ids = [...row.querySelectorAll('[data-testid^="row-col-"]')].map((n) =>
+          n.getAttribute('data-testid'),
+        )
+        cleanup()
+        return ids
+      }
+      expect(cellsOf({ reference: { bpm: 128 }, fitOf: fitOfRows({ a: sung }) })).toEqual(
+        cellsOf({}),
+      )
+    })
+  })
+
+  describe('type cell', () => {
+    const typeOf = (vocal: boolean | undefined) => {
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({
+          a: { score: 50, ...(vocal === undefined ? {} : { vocal }), shift: null, keyFit: null },
+        }),
+      })
+      return screen.getByTestId('row-type')
+    }
+
+    it('draws a microphone with its name for a vocal', () => {
+      const type = typeOf(true)
+      expect(type).toHaveAttribute('data-type', 'vocal')
+      expect(type).toHaveAccessibleName(i18n.t('trackList.fit.vocal'))
+    })
+
+    it('leaves a base empty', () => {
+      const type = typeOf(false)
+      expect(type).toHaveAttribute('data-type', 'base')
+      expect(type).toBeEmptyDOMElement()
+    })
+
+    // Not heard yet is not a base: the dash says the type does not count in the score.
+    it('draws a dash for a track that has not been heard', () => {
+      const type = typeOf(undefined)
+      expect(type).toHaveAttribute('data-type', 'unknown')
+      expect(type).toHaveTextContent('–')
+      expect(type).toHaveAccessibleName(i18n.t('trackList.fit.unknown'))
+    })
+  })
+
+  // The rules are the list's, not the layout's: the keys still load a column row onto a deck.
+  it('loads a column row on B with Return', () => {
+    const { onLoadB } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'], {
+      player: true,
+      columns: true,
+    })
+    fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Enter' })
+    expect(onLoadB).toHaveBeenCalledWith('b')
+  })
+
+  // A pending review is accepted with one click in the player too, and the spark stays a
+  // sibling of the row, never a button inside it.
+  it('keeps the review spark on a column row', () => {
+    const { onAcceptReview } = renderList(
+      [track({ id: 'a', matchReview: true, matchConfidence: 0.7 })],
+      null,
+      [],
+      { player: true, columns: true },
+    )
+    const spark = screen.getByTestId('track-match-review')
+    expect(screen.getByTestId('track-row')).not.toContainElement(spark)
+    fireEvent.click(spark)
+    expect(onAcceptReview).toHaveBeenCalledWith('a')
+  })
+
+  // The proposals waiting on a track are work for the DJ, so the player's row still says so.
+  it('shows the proposed cues on a column row', () => {
+    renderList([track({ id: 'a', duration: 200 })], null, [], {
+      player: true,
+      columns: true,
+      unsavedCueIds: new Set(['a']),
+      autoMarkById: new Map<string, AutoMark>([
+        [
+          'a',
+          { kind: 'proposed', proposals: [50000].map((ms) => ({ ms, sure: true, quietBars: 8 })) },
+        ],
+      ]),
+    })
+    const title = cell(screen.getByTestId('track-row'), 'title')
+    expect(within(title).getByTestId('track-auto-mark')).toHaveTextContent('1 proposal')
+    within(title).getByTestId('track-cues-unsaved')
+  })
+
+  // The title keeps its room when a row carries many marks: those that do not fit fold into
+  // a +N that names them, as in Lista.
+  it('folds the marks a column row cannot hold into a +N', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.getAttribute('data-testid') === 'track-automatched' ? 16 : 2
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(16)
+    renderList([track({ id: 'a', autoMatched: true })], null, [], {
+      player: true,
+      columns: true,
+      playedPaths: new Set(['/music/a.wav']),
+    })
+    const more = within(cell(screen.getByTestId('track-row'), 'title')).getByTestId(
+      'track-marks-more',
+    )
+    expect(more).toHaveTextContent('+1')
+    vi.restoreAllMocks()
+  })
+
+  // Lista keeps its two lines: the columns are the player's alone.
+  it('leaves the rows of Lista as they were', () => {
+    renderList([track({ id: 'a', meta: { genre: 'House' } })], null, [], { player: true })
+    const row = screen.getByTestId('track-row')
+    within(row).getByTestId('track-title-line')
+    within(row).getByTestId('track-detail-line')
+    expect(within(row).queryByTestId('row-col-title')).toBeNull()
+    expect(within(row).queryByTestId('row-col-genre')).toBeNull()
   })
 })
 
@@ -3012,10 +3456,7 @@ describe('TrackList reorder', () => {
   // a click meant for the row's title, or a stray click writes a separator to the DJ's playlist.
   it('lets the + take clicks only while the gap is hovered', () => {
     renderList(abc(), null, [], { reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() } })
-    expect(screen.getByTestId('separator-insert-b')).toHaveClass('pointer-events-none')
-    expect(screen.getByTestId('separator-insert-b')).toHaveClass(
-      'group-hover/gap:pointer-events-auto',
-    )
+    expect(screen.getByTestId('separator-insert-b')).toHaveAttribute('data-clicks', 'gap-hover')
   })
 
   // A swiped row has slid aside and shows Remove under its edge: the gap would cover it.
@@ -3293,6 +3734,7 @@ describe('TrackList past a few hundred rows', () => {
       selectedId?: string
       showWaves?: boolean
       density?: Density
+      columns?: boolean
     } = {},
   ) {
     const scrollRootRef = { current: null as HTMLDivElement | null }
@@ -3335,6 +3777,7 @@ describe('TrackList past a few hundred rows', () => {
           revealRowRef={revealRowRef}
           separatorBefore={extra.separatorBefore}
           showWaves={showWaves}
+          columns={extra.columns}
         />
       </div>
     )
@@ -3370,6 +3813,15 @@ describe('TrackList past a few hundred rows', () => {
       expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
     },
   )
+
+  // The player's rows in columns are shorter than any other, and the scrollbar must know it.
+  it('sizes the whole list as rows in columns really measure', () => {
+    rowPx = columnRowPx()
+    renderScrolled(many(1000), { showWaves: false, columns: true })
+    expect(rowPx).toBe(estimatedRowPx(false, true, true))
+    expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
+    expect(screen.getAllByTestId('track-row').length).toBeLessThan(40)
+  })
 
   // Every row changes height at once. The list remembers the rows it measured off the
   // estimate (those holding a separator, 24 px taller: its 22 plus the gap), and the ones

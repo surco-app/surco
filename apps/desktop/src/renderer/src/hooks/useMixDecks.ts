@@ -1,0 +1,1558 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { HOT_KINDS } from '../../../shared/cueRules'
+import { mediaUrl } from '../../../shared/media'
+import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/types'
+import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
+import {
+  beatAt,
+  beatMsAt,
+  candidateAt,
+  dropsOf,
+  knobDb,
+  mixPlan,
+  msAtBeat,
+  quantizeTo,
+  tempoRate,
+} from '../lib/mixTest'
+
+export type Which = 'a' | 'b'
+// The two decks may hold the same file, a DJ doubling a track: starting one must not stop the other.
+const DECK_HOLDS = Symbol('deck holds')
+// A track's ID only means something inside its program (rekordbox's own ID, a path in the
+// others), so a deck keeps the program its track came from.
+export type DeckTrack = CollectionTrack & { program: DjProgram }
+export type TempoRange = 6 | 10 | 16
+const TEMPO_RANGES: readonly TempoRange[] = [6, 10, 16]
+export type Beats = 1 | 2 | 4 | 8 | 16 | 32
+
+// Sync walks a slip back by bending the follower's tempo, as a DJ does with the jog: a seek
+// stalls a media element's clock for about 25 ms, more than a small slip, so seeking each one
+// put the deck behind again and chopped its sound. A slip past PULL_FROM_SEC is a flam the DJ
+// starts to hear; the bend holds until a reading reaches the beat, since every change of tempo
+// stalls the element's clock a frame and changing it each frame never caught up, and the clocks
+// read a few ms off from frame to frame: let go on the first reading within 3 ms, it left B
+// about 8 ms behind. A slip past COARSE_SEC (a hot cue, a jump, a deck starting: about 25 ms)
+// is walked back at the jog's NUDGE in about half a second, where 1 % left two seconds of
+// double kicks; BEND trims a near miss. With key lock off the bend moves the key too, and the
+// jog's step is still the one: the same slip at a quarter of the bend holds a detune four
+// times as long. Past SEEK_DRIFT_SEC (a stall, a file reopening) bending would take seconds,
+// and one seek costs far less than the slip it fixes.
+const PULL_FROM_SEC = 0.01
+const COARSE_SEC = 0.015
+const SEEK_DRIFT_SEC = 0.1
+const BEND = 0.01
+// How far before the drops the rows' ▶ cues both decks: long enough to hear B's beat sit
+// under A's before they break.
+const RUN_UP_BARS = 16
+const MEMORY = 0
+// A CALL nearer than this is the one the deck is on: stepping from it has to reach the one
+// beyond, not the same one again.
+const ON_CALL_BEATS = 0.6
+// A stopped deck this near its cue point is on it: CUE there only previews instead of moving it.
+const AT_CUE_MS = 20
+// A CDJ's jog bend: enough to walk a flamming kick back onto the beat in a bar or two,
+// little enough that the DJ never hears the tempo move.
+const NUDGE = 0.04
+// The EQ bands of a DJM, and how far its knobs boost at full right.
+const LOW_HZ = 100
+const MID_HZ = 1000
+const HI_HZ = 10_000
+const EQ_TOP_DB = 6
+const TRIM_TOP_DB = 9
+// How long the decks sit stopped before the mixer's context is suspended: a DJ stopping a deck
+// to cue it and starting it again never waits for the context to wake, and decks left stopped
+// soon cost no CPU.
+const REST_MS = 3000
+// The master's limiter: where two kicks land together the sum still passes 0 dBFS through an
+// equal-power crossfader, and Chromium clips it hard. No knee, the steepest ratio and no
+// attack over the compressor's own lookahead, yet it still lets 1/20 of the excess through and
+// a kick's attack about 2 dB past its curve (measured: -0.04 dBFS out of a -3 dB threshold
+// with both decks' trim and EQ at full, about +18 dBFS summed). At -5 dB that case peaked at
+// -1.8 dBFS. It works on the whole mix, not only the peaks: a full-scale deck alone in the
+// middle peaks 3 dB down and loses about 1 dB at its loudest. Chromium adds makeup gain of its
+// own, 0.6 of what the curve takes off at 0 dBFS (+2.9 dB here; at -1 dB a lone deck came out
+// 0.57 dB louder), which LIMIT_MAKEUP_DB takes back after it.
+const LIMIT_DB = -5
+const LIMIT_RATIO = 20
+const LIMIT_MAKEUP_DB = 0.6 * -(LIMIT_DB - LIMIT_DB / LIMIT_RATIO)
+
+type Beat = { ms: number; beat: number; bpm?: number }
+
+interface DeckInfo {
+  track: DeckTrack
+  cues: TrackCueRow[]
+  grid: Beat[]
+  durationMs: number
+  bpm?: number
+  // Program ms of the CALLs no hot cue sits on, where a DJ marks the track breaking.
+  drops: number[]
+}
+
+export interface MixDeckControls {
+  track: DeckTrack | null
+  playing: boolean
+  cues: TrackCueRow[]
+  grid: Beat[]
+  durationMs: number
+  bpm: number | undefined
+  drops: number[]
+  // The tempo heard, and how far from the track's own it is in %.
+  liveBpm: number | undefined
+  pitch: number
+  // The pitch slider in %, within ±range; a synced deck plays the master's tempo instead.
+  tempo: number
+  setTempo: (pct: number) => void
+  range: TempoRange
+  setRange: (range: TempoRange) => void
+  sync: boolean
+  setSync: (on: boolean) => void
+  keyLock: boolean
+  setKeyLock: (on: boolean) => void
+  // Mixer knobs 0..1 with the centre (0.5) flat; the channel fader 0..1.
+  trim: number
+  hi: number
+  mid: number
+  low: number
+  fader: number
+  setTrim: (value: number) => void
+  setHi: (value: number) => void
+  setMid: (value: number) => void
+  setLow: (value: number) => void
+  setFader: (value: number) => void
+  // Held: the deck runs a little fast (1) or slow (-1) until released.
+  nudge: (dir: 1 | -1, on: boolean) => void
+  // Moves the deck whole beats along its grid, back with a negative count.
+  jump: (beats: number) => void
+  beatJump: Beats
+  setBeatJump: (beats: Beats) => void
+  loop: () => void
+  loopState: { on: boolean; beats: Beats }
+  setLoopBeats: (beats: Beats) => void
+  play: () => void
+  pause: () => void
+  toggle: () => void
+  // Track ms on the program clock, as the cues are.
+  seek: (ms: number, exact?: boolean) => void
+  // CUE is held, as on a CDJ: pressed it goes back to the cue point while the deck plays, moves
+  // the cue point to where a stopped deck is, or, already on it, plays from it until released.
+  cue: () => void
+  cueRelease: () => void
+  jumpCall: (step: 1 | -1) => void
+  // 0 is hot cue A.
+  jumpHot: (letter: number) => void
+  // Read every frame by the view, so not React state.
+  position: () => number
+  // The channel's left and right peaks, 0 to 1, after its fader; [0, 0] while the deck is
+  // stopped. The same pair comes back each call, read it before the next.
+  levels: () => [number, number]
+}
+
+export interface MixDecks {
+  a: MixDeckControls
+  b: MixDeckControls
+  // Puts a track on the deck stopped at its start, as djay does: the deck plays only when the
+  // DJ starts it, and the other deck goes on untouched.
+  loadA: (track: DeckTrack) => void
+  loadB: (track: DeckTrack) => void
+  // Matching's «Probar la mezcla», the one load that plays: the pair on A and B lined up on
+  // their drops and both started; while A already plays the pair's track, B comes in on its
+  // beat and A goes on.
+  tryMix: (a: DeckTrack, b: DeckTrack) => void
+  // Moves the deck that follows so its next drop lands on the master's at the tempos heard.
+  alignDrops: () => void
+  // The deck a synced deck follows.
+  master: Which
+  setMaster: (which: Which) => void
+  quantize: boolean
+  setQuantize: (on: boolean) => void
+  fade: number
+  setFade: (fade: number) => void
+  // Leaving the player: both decks closed and the mixer as a fresh mount has it. Quantize is
+  // a preference of the DJ's, so it stays.
+  eject: () => void
+}
+
+interface Deck {
+  which: Which
+  // Known before its cues are read, so a deck on its way is told apart from another track.
+  contentId: string
+  program: DjProgram
+  path: string
+  closed: boolean
+  info: DeckInfo | null
+  leadMs: number
+  el: HTMLAudioElement | null
+  loaded: boolean
+  released: boolean
+  // Element seconds the element is put back at whenever it (re)loads.
+  at: number
+  // Program ms CUE takes the deck back to.
+  cueMs: number
+  queue: (() => void)[]
+  unhold: () => void
+  strip: Strip | null
+  // Program ms of the loop going round.
+  loop: { startMs: number; endMs: number } | null
+  // Counts the DJ's starts and stops, so a start left waiting for the context to wake knows a
+  // later press overruled it.
+  ticket: number
+  // Pressed to play and not yet playing: its file reopening or the context waking.
+  starting: boolean
+  // CUE is down, and whether it is playing the deck from the cue point until it is let go.
+  cueHeld: boolean
+  previewing: boolean
+}
+
+// A DJM channel, in the order the signal meets it.
+interface Strip {
+  source: MediaElementAudioSourceNode
+  trim: GainNode
+  low: BiquadFilterNode
+  mid: BiquadFilterNode
+  hi: BiquadFilterNode
+  fader: GainNode
+  spread: GainNode
+  split: ChannelSplitterNode
+  left: AnalyserNode
+  right: AnalyserNode
+  xfade: GainNode
+}
+
+type Knob = 'trim' | 'hi' | 'mid' | 'low' | 'fader'
+
+interface DeckSettings extends Record<Knob, number> {
+  tempo: number
+  range: TempoRange
+  sync: boolean
+  keyLock: boolean
+  beatJump: Beats
+  loopBeats: Beats
+}
+
+interface PairSettings {
+  master: Which
+  deck: Record<Which, DeckSettings>
+}
+
+const DECK: DeckSettings = {
+  tempo: 0,
+  range: 10,
+  sync: false,
+  keyLock: true,
+  trim: 0.5,
+  hi: 0.5,
+  mid: 0.5,
+  low: 0.5,
+  fader: 1,
+  beatJump: 16,
+  loopBeats: 8,
+}
+
+// A mixer's crossfader, equal power: both full in the middle summed 6 dB over one track and
+// clipped, while √½ each keeps two tracks as loud as one across the whole fade. Each end
+// silences the other deck.
+const volumes = (fade: number): [number, number] => [
+  Math.cos((fade * Math.PI) / 2),
+  Math.sin((fade * Math.PI) / 2),
+]
+
+const otherOf = (which: Which): Which => (which === 'a' ? 'b' : 'a')
+
+const gainOf = (db: number): number => 10 ** (db / 20)
+
+const clampTo = (pct: number, range: number): number => Math.min(range, Math.max(-range, pct))
+
+// The deck that follows the master, if its SYNC is on.
+const followerOf = (pair: PairSettings): Which | null => {
+  const other = otherOf(pair.master)
+  return pair.deck[other].sync ? other : null
+}
+
+// The rate a deck plays at with no nudge held: its slider, or the master's tempo heard.
+const rateOf = (which: Which, pair: PairSettings, bpm: Record<Which, number | undefined>) => {
+  const master = otherOf(which)
+  return tempoRate(
+    { tempo: pair.deck[which].tempo, bpm: bpm[which] },
+    followerOf(pair) === which ? { tempo: pair.deck[master].tempo, bpm: bpm[master] } : null,
+  )
+}
+
+const pairOf = (pair: PairSettings): PairSettings => ({
+  master: pair.master,
+  deck: { a: { ...pair.deck.a }, b: { ...pair.deck.b } },
+})
+
+const FRESH_FADE = 0.5
+const FRESH_PAIR: PairSettings = {
+  master: 'a',
+  deck: { a: DECK, b: { ...DECK, sync: true } },
+}
+
+// Tempos further apart than this are a half or double of each other, not the same beat.
+const HALF_OR_DOUBLE = 1.4
+
+// A deck this near its landing is already aligned: seeking it would only be heard as a stutter.
+const ALIGNED_MS = 10
+
+const positionOf = (deck: Deck): number =>
+  (deck.el && !deck.released ? deck.el.currentTime : deck.at) * 1000 + deck.leadMs
+
+const live = (deck: Deck): boolean => !deck.closed
+
+// The grid's beats in ms, kept per grid: sync reads them every frame.
+const gridBeats = new WeakMap<object, readonly number[]>()
+const beatsOf = (deck: Deck | null): readonly number[] => {
+  const grid = deck?.info?.grid
+  if (!grid) return []
+  let beats = gridBeats.get(grid)
+  if (!beats) {
+    beats = grid.map((b) => b.ms)
+    gridBeats.set(grid, beats)
+  }
+  return beats
+}
+
+const rolling = (deck: Deck | null): boolean => !!deck?.el && !deck.el.paused
+
+const heard = (deck: Deck | null): boolean => !!deck?.starting || rolling(deck)
+
+const holds = (deck: Deck | null, track: DeckTrack): boolean =>
+  deck?.contentId === track.contentId && deck.program === track.program
+
+// A held nudge is the DJ moving the beat on purpose: sync waits for its release.
+const pinning = (
+  decks: Record<Which, Deck | null>,
+  pair: PairSettings,
+  nudging: Record<Which, number>,
+): boolean => {
+  const { a, b } = decks
+  return (
+    followerOf(pair) !== null &&
+    !nudging.a &&
+    !nudging.b &&
+    !!a?.loaded &&
+    !!b?.loaded &&
+    rolling(a) &&
+    rolling(b)
+  )
+}
+
+// The element ends the deck at the end of its file, so a loop out at or past it would never go
+// round: it stops a little short, where the deck still reaches it.
+const LOOP_TAIL_MS = 50
+
+const loopEndOf = (deck: Deck, grid: readonly number[], startMs: number, beats: Beats): number =>
+  Math.min(
+    msAtBeat(grid, beatAt(grid, startMs) + beats),
+    (deck.info?.durationMs || Infinity) - LOOP_TAIL_MS,
+  )
+
+const looping = (deck: Deck | null): boolean => !!deck?.loop && deck.loaded && rolling(deck)
+
+// About one frame of audio at 48 kHz: the meter shows what sounded since it last drew.
+const METER_SAMPLES = 1024
+
+const meterBuffers = new WeakMap<AnalyserNode, Float32Array<ArrayBuffer>>()
+
+function peakOf(meter: AnalyserNode): number {
+  let samples = meterBuffers.get(meter)
+  if (!samples) {
+    samples = new Float32Array(meter.fftSize)
+    meterBuffers.set(meter, samples)
+  }
+  meter.getFloatTimeDomainData(samples)
+  let peak = 0
+  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]))
+  return Math.min(1, peak)
+}
+
+const NO_DECK = { cues: [], grid: [], durationMs: 0, bpm: undefined, drops: [] }
+
+// Two decks the way a DJ tries a mix on a pair of CDJs: any track on A, any on B, each
+// played, stopped and moved on its own, with quantize keeping jumps on the groove and sync
+// holding B at A's tempo and beat. tryMix() is the shortcut to try a candidate: both cued the
+// same bars before their drops, so they break together.
+export function useMixDecks(
+  onStart: () => void,
+  onMissing: (track: DeckTrack) => void = () => {},
+): MixDecks {
+  const [info, setInfo] = useState<Record<Which, DeckInfo | null>>({ a: null, b: null })
+  const [playing, setPlaying] = useState<Record<Which, boolean>>({ a: false, b: false })
+  const [quantize, setQuantizeState] = useState(true)
+  const [fade, setFadeState] = useState(FRESH_FADE)
+  const [pair, setPair] = useState<PairSettings>(() => pairOf(FRESH_PAIR))
+  const [loops, setLoops] = useState<Record<Which, boolean>>({ a: false, b: false })
+  const settings = useRef({ quantize, fade, pair: pairOf(pair) })
+  const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
+  const context = useRef<AudioContext | null>(null)
+  const master = useRef<DynamicsCompressorNode | null>(null)
+  const levelsOut = useRef<Record<Which, [number, number]>>({ a: [0, 0], b: [0, 0] })
+  // A media element feeds one source node in its whole life, so a deck that lets go of its
+  // file and opens it again on the same element has to find its old one.
+  const sources = useRef(new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>())
+  const decks = useRef<Record<Which, Deck | null>>({ a: null, b: null })
+  const onStartRef = useRef(onStart)
+  onStartRef.current = onStart
+  const onMissingRef = useRef(onMissing)
+  onMissingRef.current = onMissing
+  // Where each deck stood when the DJ last placed one against the other (or a loop or a nudge
+  // did): sync corrects drift from this offset, never the offset. In beats of each grid, so the
+  // decks stay together where a tempo wanders (a vinyl rip's grid is no straight line), or in
+  // the element's seconds where a deck has no grid or no tempo to match. `per` is how many
+  // beats the follower played to each of the master's when it was last measured.
+  const anchor = useRef<{ a: number; b: number; beats: boolean; per?: number } | null>(null)
+  const frame = useRef<number | null>(null)
+  // How far off its tempo the follower runs while sync walks a slip back, put right once sync
+  // lets go.
+  const bend = useRef(0)
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Set the moment a suspend is asked for: until it settles the context still reads running,
+  // and a deck started then would play into a context about to go quiet.
+  const asleep = useRef(false)
+  // The resume on its way: every deck started before it settles waits for the same one, or
+  // the second of two started together would find the context reading running too soon.
+  const waking = useRef<Promise<void> | null>(null)
+
+  const mark = useCallback((which: Which, on: boolean) => {
+    setPlaying((p) => (p[which] === on ? p : { ...p, [which]: on }))
+  }, [])
+
+  const markLoop = useCallback((which: Which, on: boolean) => {
+    setLoops((l) => (l[which] === on ? l : { ...l, [which]: on }))
+  }, [])
+
+  const publish = useCallback(() => setPair(pairOf(settings.current.pair)), [])
+
+  const bpms = useCallback(
+    (): Record<Which, number | undefined> => ({
+      a: decks.current.a?.info?.bpm,
+      b: decks.current.b?.info?.bpm,
+    }),
+    [],
+  )
+
+  const applyRates = useCallback(() => {
+    const { pair } = settings.current
+    for (const which of ['a', 'b'] as const) {
+      const el = decks.current[which]?.el
+      if (!el) continue
+      const walk = followerOf(pair) === which ? bend.current : 0
+      el.playbackRate =
+        rateOf(which, pair, bpms()) * (1 + NUDGE * nudging.current[which]) * (1 + walk)
+      el.preservesPitch = pair.deck[which].keyLock
+    }
+  }, [bpms])
+
+  const applyMixer = useCallback(() => {
+    const fades = volumes(settings.current.fade)
+    for (const [i, which] of (['a', 'b'] as const).entries()) {
+      const strip = decks.current[which]?.strip
+      if (!strip) continue
+      const knobs = settings.current.pair.deck[which]
+      strip.trim.gain.value = gainOf(knobDb(knobs.trim, TRIM_TOP_DB))
+      strip.low.gain.value = knobDb(knobs.low, EQ_TOP_DB)
+      strip.mid.gain.value = knobDb(knobs.mid, EQ_TOP_DB)
+      strip.hi.gain.value = knobDb(knobs.hi, EQ_TOP_DB)
+      strip.fader.gain.value = knobs.fader
+      strip.xfade.gain.value = fades[i]
+    }
+  }, [])
+
+  // Built on the deck's first play, since a browser only lets audio start from a gesture.
+  const wire = useCallback(
+    (deck: Deck, el: HTMLAudioElement): AudioContext => {
+      if (!context.current) {
+        const ctx = new AudioContext()
+        const limiter = ctx.createDynamicsCompressor()
+        limiter.threshold.value = LIMIT_DB
+        limiter.knee.value = 0
+        limiter.ratio.value = LIMIT_RATIO
+        limiter.attack.value = 0
+        limiter.release.value = 0.1
+        const makeup = ctx.createGain()
+        makeup.gain.value = gainOf(-LIMIT_MAKEUP_DB)
+        limiter.connect(makeup).connect(ctx.destination)
+        master.current = limiter
+        context.current = ctx
+      }
+      const ctx = context.current
+      const limiter = master.current
+      if (deck.strip || !limiter) return ctx
+      let source = sources.current.get(el)
+      if (!source) {
+        source = ctx.createMediaElementSource(el)
+        sources.current.set(el, source)
+      }
+      const band = (type: BiquadFilterType, hz: number): BiquadFilterNode => {
+        const filter = ctx.createBiquadFilter()
+        filter.type = type
+        filter.frequency.value = hz
+        return filter
+      }
+      const strip: Strip = {
+        source,
+        trim: ctx.createGain(),
+        low: band('lowshelf', LOW_HZ),
+        mid: band('peaking', MID_HZ),
+        hi: band('highshelf', HI_HZ),
+        fader: ctx.createGain(),
+        spread: ctx.createGain(),
+        split: ctx.createChannelSplitter(2),
+        left: ctx.createAnalyser(),
+        right: ctx.createAnalyser(),
+        xfade: ctx.createGain(),
+      }
+      strip.left.fftSize = METER_SAMPLES
+      strip.right.fftSize = METER_SAMPLES
+      // A splitter takes its channels as they come, so a mono file would light only the left
+      // bar. It refuses any other reading (Chrome throws, and the deck never started), so a
+      // two-channel gain read as speakers spreads mono to both sides before it, as it is heard.
+      strip.spread.channelCount = 2
+      strip.spread.channelCountMode = 'explicit'
+      strip.spread.channelInterpretation = 'speakers'
+      source
+        .connect(strip.trim)
+        .connect(strip.low)
+        .connect(strip.mid)
+        .connect(strip.hi)
+        .connect(strip.fader)
+        .connect(strip.xfade)
+        .connect(limiter)
+      // A DJM's channel meter reads after the fader and before the crossfader, so it shows
+      // the channel the DJ rides and not where the crossfader sits.
+      strip.fader.connect(strip.spread).connect(strip.split)
+      strip.split.connect(strip.left, 0)
+      strip.split.connect(strip.right, 1)
+      deck.strip = strip
+      applyMixer()
+      return ctx
+    },
+    [applyMixer],
+  )
+
+  const wake = useCallback(() => {
+    if (rest.current) clearTimeout(rest.current)
+    rest.current = null
+  }, [])
+
+  // A running context renders silence on the audio thread for as long as the decks sit
+  // stopped, about 1 % of the renderer: suspended, the mix rests at 0 %.
+  const sleepSoon = useCallback(() => {
+    wake()
+    rest.current = setTimeout(() => {
+      rest.current = null
+      const ctx = context.current
+      if (!ctx || heard(decks.current.a) || heard(decks.current.b)) return
+      asleep.current = true
+      waking.current = null
+      ctx.suspend().catch(() => {})
+    }, REST_MS)
+  }, [wake])
+
+  const unwire = useCallback((deck: Deck) => {
+    if (!deck.strip) return
+    for (const node of Object.values(deck.strip)) node.disconnect()
+    deck.strip = null
+  }, [])
+
+  const setAnchor = useCallback(() => {
+    const { a, b } = decks.current
+    if (!a?.el || !b?.el) {
+      anchor.current = null
+      return
+    }
+    const [beatsA, beatsB] = [beatsOf(a), beatsOf(b)]
+    // With a tempo missing the decks play unmatched, and beats held one to one would fight
+    // the rates every frame.
+    anchor.current =
+      beatsA.length >= 2 && beatsB.length >= 2 && a.info?.bpm && b.info?.bpm
+        ? { a: beatAt(beatsA, positionOf(a)), b: beatAt(beatsB, positionOf(b)), beats: true }
+        : { a: a.el.currentTime, b: b.el.currentTime, beats: false }
+  }, [])
+
+  // A loop goes round on this clock rather than the element's timeupdate, which fires only
+  // every quarter second: a frame (~16 ms) is as late as the jump back can come, and the
+  // overshoot is carried into the loop so it never slips off the grid. Sample-exact looping
+  // would need the file decoded into a buffer, which a media element cannot give.
+  // Returns how far back it moved the element, in its seconds, 0 if it did not go round.
+  const goRound = useCallback((deck: Deck): number => {
+    if (!deck.loop || !deck.el) return 0
+    const at = positionOf(deck)
+    const { startMs, endMs } = deck.loop
+    if (at < endMs) return 0
+    const from = deck.el.currentTime
+    const to = Math.max(0, startMs + ((at - endMs) % (endMs - startMs)) - deck.leadMs) / 1000
+    deck.el.currentTime = to
+    return to - from
+  }, [])
+
+  // Runs only while both decks play with sync or a playing deck loops: started by whatever
+  // makes that true, and falling out on the first frame it is not, so an idle mix keeps no
+  // frame loop awake.
+  const kick = useCallback(() => {
+    const needed = (): boolean =>
+      pinning(decks.current, settings.current.pair, nudging.current) ||
+      looping(decks.current.a) ||
+      looping(decks.current.b)
+    const run = (): void => {
+      if (!needed()) {
+        frame.current = null
+        if (bend.current) {
+          bend.current = 0
+          applyRates()
+        }
+        return
+      }
+      // The loop moved the deck back whole beats on purpose, so its anchor moves with it. Read
+      // afresh from the clocks, the anchor would keep the slip the seek's stall left and every
+      // wrap would add one.
+      for (const deck of [decks.current.a, decks.current.b]) {
+        if (!deck || !looping(deck)) continue
+        const from = positionOf(deck)
+        const moved = goRound(deck)
+        if (!moved || !anchor.current) continue
+        const beats = beatsOf(deck)
+        anchor.current[deck.which] += anchor.current.beats
+          ? beatAt(beats, positionOf(deck)) - beatAt(beats, from)
+          : moved
+      }
+      const { pair } = settings.current
+      const follower = followerOf(pair)
+      const f = follower && decks.current[follower]
+      const m = follower && decks.current[otherOf(follower)]
+      if (
+        follower &&
+        f?.el &&
+        m?.el &&
+        anchor.current &&
+        pinning(decks.current, pair, nudging.current)
+      ) {
+        // The follower's element runs bent, so the tempos it should keep come from the decks.
+        const bpm = bpms()
+        const rateM = rateOf(otherOf(follower), pair, bpm)
+        const ratio = rateOf(follower, pair, bpm) / rateM
+        let base = ratio * rateM
+        let expected: number
+        if (anchor.current.beats) {
+          const [beatsM, beatsF] = [beatsOf(m), beatsOf(f)]
+          const beatM = beatAt(beatsM, positionOf(m))
+          // The tempo each track has here, from its grid: the follower runs at the one that
+          // keeps its beats under the master's, so the bend only walks back what slips. Run
+          // at the one tempo of its tag, a track that wanders fell behind again at once.
+          const local = beatMsAt(beatsF, beatAt(beatsF, positionOf(f))) / beatMsAt(beatsM, beatM)
+          // Beats of the follower to each of the master's: matched, half time or double.
+          const per = [0.5, 1, 2].reduce((best, k) =>
+            Math.abs(Math.log((k * local) / ratio)) < Math.abs(Math.log((best * local) / ratio))
+              ? k
+              : best,
+          )
+          // The master's slider can take the pair from half time to beat for beat: the offset
+          // was counted the other way, so it is taken afresh instead of throwing the follower
+          // bars ahead.
+          if (anchor.current.per !== undefined && anchor.current.per !== per) setAnchor()
+          anchor.current.per = per
+          base = rateM * per * local
+          const from = anchor.current
+          // A beat before the grid's first is a negative count, and still a place.
+          const beat = from[follower] + (beatM - from[otherOf(follower)]) * per
+          expected = Math.max(0, msAtBeat(beatsF, beat) - f.leadMs) / 1000
+        } else
+          expected = candidateAt(
+            {
+              startA: anchor.current[otherOf(follower)],
+              startB: anchor.current[follower],
+              rate: ratio,
+            },
+            m.el.currentTime,
+          )
+        const drift = f.el.currentTime - expected
+        const late = drift < 0 ? 1 : -1
+        if (Math.abs(drift) > SEEK_DRIFT_SEC) {
+          f.el.currentTime = expected
+          bend.current = 0
+        } else if (Math.abs(drift) > COARSE_SEC) bend.current = late * NUDGE
+        else if (Math.abs(drift) > PULL_FROM_SEC && bend.current * late <= 0)
+          bend.current = late * BEND
+        else if (drift * bend.current >= 0) bend.current = 0
+        const rate = base * (1 + bend.current)
+        if (f.el.playbackRate !== rate) f.el.playbackRate = rate
+      } else if (bend.current) {
+        bend.current = 0
+        applyRates()
+      }
+      frame.current = requestAnimationFrame(run)
+    }
+    if (frame.current === null && needed()) frame.current = requestAnimationFrame(run)
+  }, [goRound, bpms, applyRates, setAnchor])
+
+  // Both filled in once setMaster exists, further down.
+  const handOn = useRef<(which: Which) => void>(() => {})
+  const masterTo = useRef<(which: Which) => void>(() => {})
+
+  const halt = useCallback(
+    (deck: Deck) => {
+      deck.ticket++
+      deck.starting = false
+      deck.previewing = false
+      deck.el?.pause()
+      if (live(deck)) mark(deck.which, false)
+      sleepSoon()
+    },
+    [mark, sleepSoon],
+  )
+
+  // A stop the DJ makes, or the track's end: the one kind of stop that hands the master on.
+  // Chromium pauses the element before it fires `ended`, so a track that ran out no longer
+  // reads as rolling and says so itself.
+  const stop = useCallback(
+    (deck: Deck, ranOut = false) => {
+      const played = (ranOut || rolling(deck)) && !deck.previewing
+      halt(deck)
+      if (played) handOn.current(deck.which)
+    },
+    [halt],
+  )
+
+  // On Windows an open element blocks a conversion's rename of its file, paused or not. The
+  // deck keeps its place and opens the file again the next time it is used.
+  const letGo = useCallback(
+    (deck: Deck) => {
+      halt(deck)
+      unwire(deck)
+      if (!deck.el || deck.released) return
+      deck.at = deck.el.currentTime
+      deck.released = true
+      deck.loaded = false
+      deck.el.removeAttribute('src')
+      deck.el.load()
+    },
+    [halt, unwire],
+  )
+
+  const close = useCallback(
+    (which: Which, replacing = false) => {
+      const deck = decks.current[which]
+      if (!deck) return
+      decks.current[which] = null
+      deck.closed = true
+      deck.unhold()
+      unwire(deck)
+      if (deck.el) {
+        deck.el.pause()
+        deck.el.removeAttribute('src')
+        deck.el.load()
+      }
+      anchor.current = null
+      if (!replacing) setInfo((i) => ({ ...i, [which]: null }))
+      mark(which, false)
+      markLoop(which, false)
+      sleepSoon()
+    },
+    [mark, markLoop, unwire, sleepSoon],
+  )
+
+  const open = useCallback(
+    (which: Which, track: DeckTrack): Deck | null => {
+      const path = track.path
+      if (!path) return null
+      const deck: Deck = {
+        which,
+        contentId: track.contentId,
+        program: track.program,
+        path,
+        closed: false,
+        info: null,
+        leadMs: 0,
+        el: null,
+        loaded: false,
+        released: false,
+        at: 0,
+        cueMs: 0,
+        queue: [],
+        unhold: () => {},
+        strip: null,
+        loop: null,
+        ticket: 0,
+        starting: false,
+        cueHeld: false,
+        previewing: false,
+      }
+      decks.current[which] = deck
+      void Promise.all([
+        window.api.cues.trackCues(track.contentId),
+        window.api.cues.auditionLead(track.contentId),
+      ])
+        .then(([read, leadMs]) => {
+          if (!live(deck)) return
+          const grid = read?.grid ?? []
+          const cues = read?.cues ?? []
+          const deckInfo: DeckInfo = {
+            track,
+            cues,
+            grid,
+            durationMs: read?.durationMs ?? 0,
+            bpm: grid.find((b) => b.bpm)?.bpm ?? track.bpm,
+            drops: dropsOf(cues),
+          }
+          deck.info = deckInfo
+          deck.leadMs = leadMs
+          const el = new Audio()
+          // Web Audio outputs silence for media it may not read: CORS mode, set before the
+          // source, is what lets it hear the file.
+          el.crossOrigin = 'anonymous'
+          el.src = mediaUrl(path)
+          deck.el = el
+          el.onloadedmetadata = () => {
+            if (!live(deck)) return
+            // A seek is only legal once the element knows its duration, hence here.
+            el.currentTime = deck.at
+            deck.loaded = true
+            for (const run of deck.queue.splice(0)) run()
+          }
+          el.onended = () => stop(deck, true)
+          el.onerror = () => {
+            // A deck that let go on purpose has no source, and the empty source's own error is not
+            // a file that is gone.
+            if (live(deck) && !deck.released) onMissingRef.current(track)
+            letGo(deck)
+          }
+          deck.unhold = holdForAudition(path, () => letGo(deck), DECK_HOLDS)
+          applyRates()
+          setInfo((i) => ({ ...i, [which]: deckInfo }))
+        })
+        .catch(() => {
+          // The deck kept the old track on show while these reads ran: never beside the new one.
+          if (live(deck)) setInfo((i) => ({ ...i, [which]: null }))
+        })
+      return deck
+    },
+    [applyRates, stop, letGo],
+  )
+
+  // Runs `fn` once the deck's element can be seeked and played, reopening a file a
+  // conversion made it let go of.
+  const whenReady = useCallback((deck: Deck, fn: (el: HTMLAudioElement) => void) => {
+    const go = (): void => {
+      if (live(deck) && deck.el) fn(deck.el)
+    }
+    if (deck.released && deck.el) {
+      deck.released = false
+      deck.el.src = mediaUrl(deck.path)
+    }
+    if (deck.loaded) go()
+    else deck.queue.push(go)
+  }, [])
+
+  const deckOf = useCallback((which: Which): Deck | null => decks.current[which], [])
+
+  const endLoop = useCallback(
+    (deck: Deck) => {
+      deck.loop = null
+      if (live(deck)) markLoop(deck.which, false)
+    },
+    [markLoop],
+  )
+
+  // Every way the mix moves a deck outside its loop ends it: the loop would pull it back.
+  const leaveLoop = useCallback(
+    (deck: Deck, ms: number) => {
+      if (deck.loop && (ms < deck.loop.startMs || ms >= deck.loop.endMs)) endLoop(deck)
+    },
+    [endLoop],
+  )
+
+  // A deck that follows the master moves to the master's place in the beat, by the shortest way,
+  // the way SYNC does on a CDJ or in djay. Its element is set directly: the cue point stays where
+  // the DJ put it.
+  const alignToMaster = useCallback(
+    (deck: Deck) => {
+      const { pair } = settings.current
+      const master = decks.current[otherOf(deck.which)]
+      if (followerOf(pair) !== deck.which || !deck.el || !master?.loaded || !rolling(master)) return
+      const beatsM = master.info?.grid.map((b) => b.ms) ?? []
+      const beatsF = deck.info?.grid.map((b) => b.ms) ?? []
+      if (beatsM.length < 2 || beatsF.length < 2) return
+      const ratio = master.info?.bpm && deck.info?.bpm ? master.info.bpm / deck.info.bpm : 1
+      if (ratio > HALF_OR_DOUBLE || ratio < 1 / HALF_OR_DOUBLE) return
+      const at = beatAt(beatsM, positionOf(master))
+      const to = quantizeTo(beatsF, positionOf(deck), at - Math.floor(at))
+      if (Math.abs(positionOf(deck) - to) < ALIGNED_MS) return
+      leaveLoop(deck, to)
+      deck.el.currentTime = Math.max(0, to - deck.leadMs) / 1000
+    },
+    [leaveLoop],
+  )
+
+  // `align` is the DJ's own press of PLAY on a deck that follows: the other starts (a mix tried,
+  // a hot cue) put the deck where they mean it.
+  const start = useCallback(
+    (deck: Deck, align = false) => {
+      const ticket = ++deck.ticket
+      deck.previewing = false
+      deck.starting = true
+      mark(deck.which, true)
+      wake()
+      whenReady(deck, (el) => {
+        if (deck.ticket !== ticket) return
+        if (align) alignToMaster(deck)
+        // Its own hold would stop it: the hold is taken again once the others are stopped.
+        deck.unhold()
+        stopAuditionsOf(deck.path, DECK_HOLDS)
+        deck.unhold = holdForAudition(deck.path, () => letGo(deck), DECK_HOLDS)
+        const ctx = wire(deck, el)
+        onStartRef.current()
+        const mine = (): boolean => live(deck) && deck.ticket === ticket
+        const go = (): void => {
+          if (!mine()) return
+          deck.starting = false
+          void el
+            .play()
+            .then(() => {
+              if (!live(deck) || el.paused) return
+              mark(deck.which, true)
+              kick()
+            })
+            .catch(() => {
+              if (deck.ticket === ticket) halt(deck)
+            })
+          setAnchor()
+          kick()
+        }
+        // An element started into a context that is not running moves with no sound, its first
+        // kick lost: the deck waits for the resume, which settles after any suspend asked for
+        // before it. A context known to run starts the deck at once.
+        if (!waking.current && ctx.state === 'running' && !asleep.current) {
+          go()
+          return
+        }
+        if (!waking.current) {
+          asleep.current = false
+          const resumed: Promise<void> = ctx.resume().finally(() => {
+            if (waking.current === resumed) waking.current = null
+          })
+          waking.current = resumed
+        }
+        waking.current.then(go, () => {
+          if (mine()) halt(deck)
+        })
+      })
+    },
+    [mark, wake, whenReady, alignToMaster, letGo, wire, kick, halt, setAnchor],
+  )
+
+  // A deck sent elsewhere is the DJ moving on: the loop would drag it back.
+  const place = useCallback(
+    (deck: Deck, ms: number) => {
+      if (!deck.el) return
+      leaveLoop(deck, ms)
+      deck.el.currentTime = Math.max(0, ms - deck.leadMs) / 1000
+      if (deck.el.paused) deck.cueMs = ms
+    },
+    [leaveLoop],
+  )
+
+  const quantized = useCallback((deck: Deck, ms: number): number => {
+    const beats = deck.info?.grid.map((b) => b.ms) ?? []
+    if (!settings.current.quantize || beats.length < 2) return ms
+    const other = decks.current[deck.which === 'a' ? 'b' : 'a']
+    const otherBeats = other?.info?.grid.map((b) => b.ms) ?? []
+    let phase = 0
+    if (other?.el && other.loaded && !other.el.paused && otherBeats.length >= 2) {
+      const at = beatAt(otherBeats, positionOf(other))
+      phase = at - Math.floor(at)
+    }
+    return quantizeTo(beats, ms, phase)
+  }, [])
+
+  // `exact` is for a jump aimed at a mark (a cue): the DJ put it between beats by ear, and
+  // snapping it to the grid left the playhead up to half a beat off the mark it jumped to.
+  const seek = useCallback(
+    (which: Which, ms: number, exact = false) => {
+      const deck = deckOf(which)
+      if (!deck) return
+      whenReady(deck, () => {
+        place(deck, exact ? ms : quantized(deck, ms))
+        setAnchor()
+      })
+    },
+    [deckOf, whenReady, place, quantized, setAnchor],
+  )
+
+  const play = useCallback(
+    (which: Which) => {
+      const deck = deckOf(which)
+      if (deck) start(deck, true)
+    },
+    [deckOf, start],
+  )
+
+  const pause = useCallback(
+    (which: Which) => {
+      const deck = decks.current[which]
+      if (deck) stop(deck)
+    },
+    [stop],
+  )
+
+  const toggle = useCallback(
+    (which: Which) => {
+      const deck = decks.current[which]
+      // PLAY pressed under a held CUE keeps the deck going once CUE is let go, as on a CDJ.
+      if (deck?.previewing) deck.previewing = false
+      else if (deck && heard(deck)) stop(deck)
+      else play(which)
+    },
+    [stop, play],
+  )
+
+  // A CDJ's CUE: playing, back to the cue point and stopped there; stopped elsewhere, the cue
+  // point moves here (on the beat with Quantize); stopped on it, it plays while held.
+  const cue = useCallback(
+    (which: Which) => {
+      const deck = decks.current[which]
+      if (!deck) return
+      deck.cueHeld = true
+      whenReady(deck, () => {
+        // Let go before the file answered: the press is over.
+        if (!deck.cueHeld) return
+        if (heard(deck)) {
+          stop(deck)
+          place(deck, deck.cueMs)
+          return
+        }
+        const at = positionOf(deck)
+        if (Math.abs(at - deck.cueMs) > AT_CUE_MS) {
+          // The cue point is a beat of this track's own grid, not of wherever the other deck is.
+          const grid = deck.info?.grid.map((b) => b.ms) ?? []
+          place(deck, settings.current.quantize ? quantizeTo(grid, at, 0) : at)
+        }
+        start(deck)
+        deck.previewing = true
+      })
+    },
+    [whenReady, stop, place, start],
+  )
+
+  const cueRelease = useCallback(
+    (which: Which) => {
+      const deck = decks.current[which]
+      if (!deck) return
+      deck.cueHeld = false
+      if (!deck.previewing) return
+      halt(deck)
+      place(deck, deck.cueMs)
+    },
+    [halt, place],
+  )
+
+  const jumpCall = useCallback(
+    (which: Which, step: 1 | -1) => {
+      const deck = deckOf(which)
+      if (!deck) return
+      whenReady(deck, () => {
+        const calls = (deck.info?.cues ?? [])
+          .filter((c) => c.kind === MEMORY)
+          .map((c) => c.ms)
+          .sort((x, y) => x - y)
+        const near = (ON_CALL_BEATS * 60_000) / (deck.info?.bpm || 120)
+        const at = positionOf(deck)
+        const to =
+          step > 0 ? calls.find((c) => c > at + near) : calls.filter((c) => c < at - near).at(-1)
+        if (to !== undefined) seek(which, to, true)
+      })
+    },
+    [deckOf, whenReady, seek],
+  )
+
+  const jumpHot = useCallback(
+    (which: Which, letter: number) => {
+      const deck = deckOf(which)
+      if (!deck) return
+      whenReady(deck, () => {
+        const hot = deck.info?.cues.find((c) => c.kind === HOT_KINDS[letter])
+        if (!hot) return
+        seek(which, hot.ms, true)
+        // A CDJ's hot cue plays from its point: a stopped deck starts there.
+        if (deck.el?.paused) start(deck)
+      })
+    },
+    [deckOf, whenReady, seek, start],
+  )
+
+  const jump = useCallback(
+    (which: Which, beats: number) => {
+      const deck = deckOf(which)
+      if (!deck) return
+      whenReady(deck, () => {
+        const grid = deck.info?.grid.map((b) => b.ms) ?? []
+        if (grid.length < 2) return
+        const to = msAtBeat(grid, beatAt(grid, positionOf(deck)) + beats)
+        // Past the last beat the element would end and stop the deck, so the jump is not taken.
+        if (to > (deck.info?.durationMs || Infinity)) return
+        seek(which, to)
+      })
+    },
+    [deckOf, whenReady, seek],
+  )
+
+  const loop = useCallback(
+    (which: Which) => {
+      const deck = deckOf(which)
+      if (!deck) return
+      whenReady(deck, () => {
+        if (deck.loop) {
+          endLoop(deck)
+          return
+        }
+        const grid = deck.info?.grid.map((b) => b.ms) ?? []
+        if (grid.length < 2) return
+        const at = positionOf(deck)
+        const startMs = settings.current.quantize ? quantizeTo(grid, at, 0) : at
+        const beats = settings.current.pair.deck[which].loopBeats
+        const endMs = loopEndOf(deck, grid, startMs, beats)
+        // The track's last stretch holds no loop at all.
+        if (endMs <= startMs) return
+        deck.loop = { startMs, endMs }
+        markLoop(which, true)
+        kick()
+      })
+    },
+    [deckOf, whenReady, endLoop, markLoop, kick],
+  )
+
+  const setLoopBeats = useCallback(
+    (which: Which, beats: Beats) => {
+      settings.current.pair.deck[which].loopBeats = beats
+      const deck = decks.current[which]
+      const grid = deck?.info?.grid.map((b) => b.ms) ?? []
+      if (deck?.loop && grid.length >= 2)
+        deck.loop.endMs = loopEndOf(deck, grid, deck.loop.startMs, beats)
+      publish()
+    },
+    [publish],
+  )
+
+  // Element seconds B runs per element second of A, at the tempos set now.
+  const ratioBA = useCallback((): number => {
+    const { pair } = settings.current
+    return rateOf('b', pair, bpms()) / rateOf('a', pair, bpms())
+  }, [bpms])
+
+  // Cues both decks the run-up before their first drops and starts them, so the two break on
+  // the same beat.
+  const lineUp = useCallback(
+    (a: Deck, b: Deck) => {
+      if (!a.el || !b.el || !a.info || !b.info) return
+      const dropA = a.info.drops[0]
+      const dropB = b.info.drops[0]
+      if (dropA === undefined || dropB === undefined) return
+      // B's tempo as the plan reads it: whatever makes its run-up last as long as A's at the
+      // rates the two play at, which synced is B's own.
+      const plan = mixPlan(
+        { dropMs: dropA, bpm: a.info.bpm, leadMs: a.leadMs },
+        { dropMs: dropB, bpm: a.info.bpm && a.info.bpm / ratioBA(), leadMs: b.leadMs },
+        RUN_UP_BARS,
+      )
+      leaveLoop(a, plan.startA * 1000 + a.leadMs)
+      leaveLoop(b, plan.startB * 1000 + b.leadMs)
+      a.el.currentTime = plan.startA
+      b.el.currentTime = plan.startB
+      a.cueMs = positionOf(a)
+      b.cueMs = positionOf(b)
+      setAnchor()
+      start(a)
+      start(b)
+    },
+    [ratioBA, setAnchor, start, leaveLoop],
+  )
+
+  // The deck that holds the track already, or a new one with it.
+  const put = useCallback(
+    (which: Which, track: DeckTrack): Deck | null => {
+      const current = decks.current[which]
+      if (holds(current, track) && current) return current
+      // The deck keeps showing the track it leaves until the new one's reads land: a deck that
+      // went empty in between read as A emptied, and the list took back the order it had.
+      close(which, true)
+      const opened = open(which, track)
+      if (!opened) setInfo((i) => ({ ...i, [which]: null }))
+      return opened
+    },
+    [close, open],
+  )
+
+  const tryMix = useCallback(
+    (seed: DeckTrack, partner: DeckTrack) => {
+      const a = put('a', seed)
+      const aRolling = !!a && a.loaded && rolling(a)
+      // After a hand-over B is the master: a new candidate there would drag the seed the room
+      // hears to its tempo, so the seed takes the lead back, as on any load (see loadOn).
+      if (
+        settings.current.pair.master === 'b' &&
+        !holds(decks.current.b, partner) &&
+        heard(decks.current.a)
+      )
+        masterTo.current('a')
+      const b = put('b', partner)
+      if (!b) return
+      if (!a) {
+        whenReady(b, () => {
+          place(b, 0)
+          start(b)
+        })
+        return
+      }
+      whenReady(a, () =>
+        whenReady(b, () => {
+          if (!a.info || !b.info || !a.el || !b.el) return
+          if (a.info.drops.length === 0 || b.info.drops.length === 0) {
+            halt(a)
+            place(b, 0)
+            start(b)
+            return
+          }
+          // A keeps playing under a candidate swapped in mid-run: B comes in where it would
+          // be had it started with A, against the drop A is heading to.
+          if (aRolling && !a.el.paused) {
+            const at = positionOf(a)
+            const ahead = a.info.drops.findIndex((d) => d >= at)
+            const indexA = ahead >= 0 ? ahead : a.info.drops.length - 1
+            const plan = mixPlan(
+              { dropMs: a.info.drops[indexA], bpm: a.info.bpm, leadMs: a.leadMs },
+              {
+                dropMs: b.info.drops[0],
+                bpm: a.info.bpm && a.info.bpm / ratioBA(),
+                leadMs: b.leadMs,
+              },
+              0,
+            )
+            const landing = candidateAt(plan, a.el.currentTime)
+            leaveLoop(b, landing * 1000 + b.leadMs)
+            b.el.currentTime = landing
+            start(b)
+            return
+          }
+          lineUp(a, b)
+        }),
+      )
+    },
+    [put, whenReady, halt, place, start, lineUp, ratioBA, leaveLoop],
+  )
+
+  // The deck that follows goes where its drop lands on the master's next one at the rates
+  // the two play at, playing or not. Of its drops, the one taken is the first it can reach
+  // from its start that stays its next drop once it is there.
+  const alignDrops = useCallback(() => {
+    const { pair } = settings.current
+    const m = decks.current[pair.master]
+    const o = decks.current[otherOf(pair.master)]
+    if (!m || !o) return
+    whenReady(m, () =>
+      whenReady(o, () => {
+        if (!m.info || !o.info) return
+        const at = positionOf(m)
+        const dropM = m.info.drops.find((d) => d > at)
+        if (dropM === undefined) return
+        const heard = (dropM - at) / rateOf(m.which, pair, bpms())
+        const rate = rateOf(o.which, pair, bpms())
+        const drops = o.info.drops
+        const to = drops
+          .map((d) => d - heard * rate)
+          .find((t, i) => t >= 0 && (i === 0 || drops[i - 1] <= t))
+        if (to === undefined) return
+        const beatsM = m.info.grid.map((b) => b.ms)
+        const beatsO = o.info.grid.map((b) => b.ms)
+        let landed = to
+        if (settings.current.quantize && beatsM.length >= 2 && beatsO.length >= 2) {
+          const beat = beatAt(beatsM, at)
+          landed = quantizeTo(beatsO, to, beat - Math.floor(beat))
+        }
+        if (Math.abs(positionOf(o) - landed) < ALIGNED_MS) return
+        place(o, landed)
+        setAnchor()
+      }),
+    )
+  }, [whenReady, bpms, place, setAnchor])
+
+  const setQuantize = useCallback((on: boolean) => {
+    settings.current.quantize = on
+    setQuantizeState(on)
+  }, [])
+
+  // A new tempo changes how far each element runs per frame. An offset held in beats does not
+  // depend on the tempo, so the master's slider leaves it alone (`keep`): taken afresh on every
+  // move of the slider, it took in the slip of the moment each time and the decks came apart
+  // until SYNC was pressed again. Held in seconds, or after a change of who follows whom, sync
+  // measures from here.
+  const retune = useCallback(
+    (keep = false) => {
+      bend.current = 0
+      applyRates()
+      if (!keep || !anchor.current?.beats) setAnchor()
+      kick()
+      publish()
+    },
+    [applyRates, setAnchor, kick, publish],
+  )
+
+  // A deck leaving sync, or becoming master, keeps the tempo it was synced to, as rekordbox
+  // does, so nothing jumps under the DJ's ears. The range widens to the smallest that holds
+  // that tempo, so the next touch of the slider starts where the sound is; past ±16 the range
+  // goes to 16 and the tempo is kept all the same: only the slider's position (clamped where it
+  // is drawn) stops at its end, so nothing is heard until the DJ moves it.
+  const settle = useCallback(
+    (which: Which) => {
+      const { pair } = settings.current
+      if (followerOf(pair) !== which) return
+      const own = pair.deck[which]
+      own.tempo = (rateOf(which, pair, bpms()) - 1) * 100
+      own.range = TEMPO_RANGES.find((r) => r >= own.range && r >= Math.abs(own.tempo)) ?? 16
+    },
+    [bpms],
+  )
+
+  const setTempo = useCallback(
+    (which: Which, pct: number) => {
+      const own = settings.current.pair.deck[which]
+      // Taking a synced deck's slider is taking it over, as on rekordbox; the sound's tempo
+      // is settled into the deck first, so the take-over starts from what is heard.
+      if (which !== settings.current.pair.master) {
+        settle(which)
+        own.sync = false
+      }
+      own.tempo = clampTo(pct, own.range)
+      retune(true)
+    },
+    [settle, retune],
+  )
+
+  const setRange = useCallback(
+    (which: Which, range: TempoRange) => {
+      const own = settings.current.pair.deck[which]
+      own.range = range
+      own.tempo = clampTo(own.tempo, range)
+      retune(true)
+    },
+    [retune],
+  )
+
+  const setSync = useCallback(
+    (which: Which, on: boolean) => {
+      if (!on) settle(which)
+      settings.current.pair.deck[which].sync = on
+      const deck = decks.current[which]
+      if (on && deck && rolling(deck)) alignToMaster(deck)
+      retune()
+    },
+    [settle, alignToMaster, retune],
+  )
+
+  const setMaster = useCallback(
+    (which: Which) => {
+      settle(which)
+      settings.current.pair.master = which
+      retune()
+    },
+    [settle, retune],
+  )
+
+  masterTo.current = setMaster
+
+  // The master the DJ stops, or that runs out, hands the lead to the deck the room still hears,
+  // as a CDJ does: left on the silent deck, it would pull the playing one back to a tempo
+  // nobody hears. Where the pair was synced it stays synced the other way round, so the next
+  // track played on the deck that stopped comes in at the room's tempo; with sync off on both
+  // (beatmatching by hand) nothing is lit. Only a real stop does it, and only towards a deck
+  // really playing: a CUE preview or a deck still starting is not what the room hears.
+  handOn.current = (which: Which) => {
+    const { pair } = settings.current
+    const other = otherOf(which)
+    const to = decks.current[other]
+    if (pair.master !== which || !rolling(to) || to?.previewing) return
+    if (pair.deck[other].sync) pair.deck[which].sync = true
+    setMaster(other)
+  }
+
+  // A CDJ hands the master on when its track changes: a synced deck playing would otherwise
+  // jump to the new track's tempo under the room's ears.
+  const loadOn = useCallback(
+    (which: Which, track: DeckTrack) => {
+      const other = otherOf(which)
+      if (
+        settings.current.pair.master === which &&
+        !holds(decks.current[which], track) &&
+        heard(decks.current[other])
+      )
+        setMaster(other)
+      put(which, track)
+    },
+    [put, setMaster],
+  )
+
+  const loadA = useCallback((track: DeckTrack) => loadOn('a', track), [loadOn])
+
+  const loadB = useCallback((track: DeckTrack) => loadOn('b', track), [loadOn])
+
+  const setKeyLock = useCallback(
+    (which: Which, on: boolean) => {
+      settings.current.pair.deck[which].keyLock = on
+      applyRates()
+      publish()
+    },
+    [applyRates, publish],
+  )
+
+  const setKnob = useCallback(
+    (which: Which, knob: Knob, value: number) => {
+      settings.current.pair.deck[which][knob] = value
+      applyMixer()
+      publish()
+    },
+    [applyMixer, publish],
+  )
+
+  const setBeatJump = useCallback(
+    (which: Which, beats: Beats) => {
+      settings.current.pair.deck[which].beatJump = beats
+      publish()
+    },
+    [publish],
+  )
+
+  const nudge = useCallback(
+    (which: Which, dir: 1 | -1, on: boolean) => {
+      nudging.current[which] = on ? dir : 0
+      applyRates()
+      // Where the push left the deck is the DJ's correction: sync holds it from here.
+      if (!on) setAnchor()
+      kick()
+    },
+    [applyRates, setAnchor, kick],
+  )
+
+  const setFade = useCallback(
+    (next: number) => {
+      settings.current.fade = next
+      setFadeState(next)
+      applyMixer()
+    },
+    [applyMixer],
+  )
+
+  const eject = useCallback(() => {
+    close('a')
+    close('b')
+    settings.current.pair = pairOf(FRESH_PAIR)
+    settings.current.fade = FRESH_FADE
+    nudging.current = { a: 0, b: 0 }
+    bend.current = 0
+    publish()
+    setFadeState(FRESH_FADE)
+  }, [close, publish])
+
+  useEffect(
+    () => () => {
+      close('a')
+      close('b')
+      wake()
+    },
+    [close, wake],
+  )
+
+  const controls = (which: Which): MixDeckControls => {
+    const deckInfo = info[which]
+    const own = pair.deck[which]
+    const rate = rateOf(which, pair, { a: info.a?.bpm, b: info.b?.bpm })
+    return {
+      ...NO_DECK,
+      ...deckInfo,
+      track: deckInfo?.track ?? null,
+      playing: playing[which],
+      liveBpm: deckInfo?.bpm ? deckInfo.bpm * rate : undefined,
+      pitch: (rate - 1) * 100,
+      tempo: clampTo(pair.master !== which && own.sync ? (rate - 1) * 100 : own.tempo, own.range),
+      setTempo: (pct) => setTempo(which, pct),
+      range: own.range,
+      setRange: (range) => setRange(which, range),
+      sync: own.sync,
+      setSync: (on) => setSync(which, on),
+      keyLock: own.keyLock,
+      setKeyLock: (on) => setKeyLock(which, on),
+      trim: own.trim,
+      hi: own.hi,
+      mid: own.mid,
+      low: own.low,
+      fader: own.fader,
+      setTrim: (value) => setKnob(which, 'trim', value),
+      setHi: (value) => setKnob(which, 'hi', value),
+      setMid: (value) => setKnob(which, 'mid', value),
+      setLow: (value) => setKnob(which, 'low', value),
+      setFader: (value) => setKnob(which, 'fader', value),
+      nudge: (dir, on) => nudge(which, dir, on),
+      jump: (beats) => jump(which, beats),
+      beatJump: own.beatJump,
+      setBeatJump: (beats) => setBeatJump(which, beats),
+      loop: () => loop(which),
+      loopState: { on: loops[which], beats: own.loopBeats },
+      setLoopBeats: (beats) => setLoopBeats(which, beats),
+      play: () => play(which),
+      pause: () => pause(which),
+      toggle: () => toggle(which),
+      seek: (ms, exact) => seek(which, ms, exact),
+      cue: () => cue(which),
+      cueRelease: () => cueRelease(which),
+      jumpCall: (step) => jumpCall(which, step),
+      jumpHot: (letter) => jumpHot(which, letter),
+      position: () => {
+        const deck = decks.current[which]
+        return deck ? positionOf(deck) : 0
+      },
+      levels: () => {
+        const deck = decks.current[which]
+        const out = levelsOut.current[which]
+        const strip = deck?.el && !deck.el.paused ? deck.strip : null
+        out[0] = strip ? peakOf(strip.left) : 0
+        out[1] = strip ? peakOf(strip.right) : 0
+        return out
+      },
+    }
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the callbacks are stable; what a deck shows changes with the reads (the other's tempo sets a synced one's), its state and the settings.
+  const a = useMemo(() => controls('a'), [info, playing.a, pair, loops.a])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as deck A.
+  const b = useMemo(() => controls('b'), [info, playing.b, pair, loops.b])
+
+  return useMemo(
+    () => ({
+      a,
+      b,
+      loadA,
+      loadB,
+      tryMix,
+      alignDrops,
+      master: pair.master,
+      setMaster,
+      quantize,
+      setQuantize,
+      fade,
+      setFade,
+      eject,
+    }),
+    [
+      a,
+      b,
+      loadA,
+      loadB,
+      tryMix,
+      alignDrops,
+      pair.master,
+      setMaster,
+      quantize,
+      setQuantize,
+      fade,
+      setFade,
+      eject,
+    ],
+  )
+}

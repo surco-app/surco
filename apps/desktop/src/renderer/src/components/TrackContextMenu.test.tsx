@@ -1069,3 +1069,62 @@ describe('TrackContextMenu find similar', () => {
     expect(screen.queryByTestId('track-menu-similar')).toBeNull()
   })
 })
+
+// The player's rows lost their →A, →B and pencil to give the title its width: the menu is
+// where the mouse loads a row or takes it to the editor, each item naming its key so the DJ
+// learns it.
+describe('TrackContextMenu in the player', () => {
+  const decks = (over: Record<string, unknown> = {}) => ({
+    onLoad: vi.fn(),
+    onEdit: vi.fn(),
+    keys: { a: '⇧←', b: '⇧→', edit: '⌘↩' },
+    ...over,
+  })
+
+  it('the row menu loads the row on A or B and opens it in the editor', () => {
+    const first = decks()
+    const props = renderMenu({ decks: first })
+    expect(shownIds().slice(0, 3)).toEqual([
+      'track-menu-load-a',
+      'track-menu-load-b',
+      'track-menu-edit',
+    ])
+    expect(screen.getByTestId('track-menu-load-a')).toHaveTextContent(i18n.t('player.loadA'))
+    expect(screen.getByTestId('track-menu-load-a-key')).toHaveTextContent('⇧←')
+    expect(screen.getByTestId('track-menu-load-b-key')).toHaveTextContent('⇧→')
+    expect(screen.getByTestId('track-menu-edit')).toHaveTextContent(i18n.t('player.edit'))
+    expect(screen.getByTestId('track-menu-edit-key')).toHaveTextContent('⌘↩')
+    fireEvent.click(screen.getByTestId('track-menu-load-a'))
+    expect(first.onLoad).toHaveBeenCalledWith('a')
+    expect(props.onClose).toHaveBeenCalledOnce()
+    cleanup()
+    const next = decks()
+    renderMenu({ decks: next })
+    fireEvent.click(screen.getByTestId('track-menu-load-b'))
+    fireEvent.click(screen.getByTestId('track-menu-edit'))
+    expect(next.onLoad).toHaveBeenCalledWith('b')
+    expect(next.onEdit).toHaveBeenCalledOnce()
+  })
+
+  // A row the decks cannot take keeps its items in place, dimmed with the reason; it is still
+  // a track to edit.
+  it("the row menu dims loading for a row the decks can't take", () => {
+    const off = decks({ off: i18n.t('player.offMissing') })
+    renderMenu({ decks: off })
+    for (const id of ['track-menu-load-a', 'track-menu-load-b']) {
+      const item = screen.getByTestId(id)
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(item).toHaveTextContent(i18n.t('player.offMissing'))
+      fireEvent.click(item)
+    }
+    expect(off.onLoad).not.toHaveBeenCalled()
+    expect(screen.getByTestId('track-menu-edit')).not.toHaveAttribute('aria-disabled')
+  })
+
+  // Outside the player there are no decks to load.
+  it('offers no deck items in Lista', () => {
+    renderMenu()
+    expect(screen.queryByTestId('track-menu-load-a')).toBeNull()
+    expect(screen.queryByTestId('track-menu-edit')).toBeNull()
+  })
+})

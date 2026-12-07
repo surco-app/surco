@@ -45,11 +45,18 @@ function track(id: string, inputPath: string): TrackItem {
   }
 }
 
-function Harness({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
+function Harness({
+  tracks,
+  onStart,
+}: {
+  tracks: TrackItem[]
+  onStart?: () => void
+}): React.JSX.Element {
   const { audioRef, togglePlay, playPause, scrub } = usePlayer({
     tracks,
     selected: tracks[0] ?? null,
     selectedId: tracks[0]?.id ?? null,
+    onStart,
   })
   return (
     <>
@@ -63,6 +70,30 @@ function Harness({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
 }
 
 describe('usePlayer', () => {
+  // The mix decks and this player never sound together: every start here, opening the card
+  // or its Play, tells App so it stops the decks. A pause starts nothing.
+  it('pauses the decks when the mini player starts', () => {
+    const onStart = vi.fn()
+    render(<Harness tracks={[track('a', '/m/a.wav')]} onStart={onStart} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+    let paused = true
+    audio.play = vi.fn(async () => {
+      paused = false
+    })
+    audio.pause = vi.fn(() => {
+      paused = true
+    })
+    Object.defineProperty(audio, 'paused', { get: () => paused })
+    audio.load = vi.fn()
+    fireEvent.click(screen.getByTestId('toggle'))
+    expect(onStart).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(audio.pause).toHaveBeenCalled()
+    expect(onStart).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(onStart).toHaveBeenCalledTimes(2)
+  })
+
   // An in-place export rewrites (and can rename) the playing track's file under the
   // stream; the element must restart from the new path instead of holding a file
   // that no longer exists.
@@ -239,11 +270,18 @@ describe('usePlayer reclaimFile', () => {
     ;(window as unknown as { api: { platform: string } }).api.platform = 'win32'
   })
 
-  function ReclaimHarness({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
+  function ReclaimHarness({
+    tracks,
+    onStart,
+  }: {
+    tracks: TrackItem[]
+    onStart?: () => void
+  }): React.JSX.Element {
     const { audioRef, togglePlay, releaseFile, reclaimFile } = usePlayer({
       tracks,
       selected: tracks[0] ?? null,
       selectedId: tracks[0]?.id ?? null,
+      onStart,
     })
     return (
       <>
@@ -256,8 +294,8 @@ describe('usePlayer reclaimFile', () => {
     )
   }
 
-  function playing(): HTMLAudioElement {
-    render(<ReclaimHarness tracks={[track('a', '/m/a.mp3')]} />)
+  function playing(onStart?: () => void): HTMLAudioElement {
+    render(<ReclaimHarness tracks={[track('a', '/m/a.mp3')]} onStart={onStart} />)
     const audio = screen.getByTestId('audio') as HTMLAudioElement
     audio.play = vi.fn().mockResolvedValue(undefined)
     audio.pause = vi.fn()
@@ -278,6 +316,22 @@ describe('usePlayer reclaimFile', () => {
     expect(mediaPathFromUrl(audio.src)).toBe('/m/a.mp3')
     expect(audio.currentTime).toBe(42)
     expect(audio.play).toHaveBeenCalledTimes(2)
+  })
+
+  // Playing on after the export is a start like any other: the mix decks stop, so the two never
+  // sound together. A track that was paused starts nothing.
+  it('stops the decks when a released track plays on', () => {
+    const onStart = vi.fn()
+    const audio = playing(onStart)
+    let paused = false
+    Object.defineProperty(audio, 'paused', { configurable: true, get: () => paused })
+    fireEvent.click(screen.getByTestId('release'))
+    fireEvent.click(screen.getByTestId('reclaim'))
+    expect(onStart).toHaveBeenCalledTimes(2)
+    paused = true
+    fireEvent.click(screen.getByTestId('release'))
+    fireEvent.click(screen.getByTestId('reclaim'))
+    expect(onStart).toHaveBeenCalledTimes(2)
   })
 
   it('reloads a paused track without starting it', () => {

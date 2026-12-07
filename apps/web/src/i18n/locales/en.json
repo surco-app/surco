@@ -339,6 +339,63 @@
         ]
       },
       {
+        "kick": "player",
+        "title": "Player",
+        "replaces": "try the mix before you play it",
+        "items": [
+          {
+            "t": "Two decks with your cues and your grid",
+            "s": "Each deck loads a track with its cues and grid from your DJ program.",
+            "d": "The Player sits next to List, at the top. Each deck shows the cover, the title, the time left and the key, the wave of the whole track with its cues, the row of hot cues, the close-up wave with a line for every beat and the play, Cue, Loop and Jump controls. The cues and the grid are the ones in your DJ program, so you need a DJ library with the track's wave and grid."
+          },
+          {
+            "t": "Tempo with range and key lock",
+            "s": "Each deck moves its tempo within a range of 6, 10 or 16% and can hold the key.",
+            "d": "Each deck has its BPM, its tempo percentage and an upright fader. You pick the range from 6, 10 and 16%, and a double click on the fader puts the tempo back at 0. With Key lock the key stays the same while you change the tempo."
+          },
+          {
+            "t": "Sync and Master",
+            "s": "Sync puts one deck on the beat with the other and Master marks which one leads the tempo.",
+            "d": "Sync lines the deck up with the other and follows it in tempo. Master marks the deck that leads the tempo. If you load another track on the Master deck while the other one plays, Master passes to the other, as on a CDJ, so the tempo doesn't jump."
+          },
+          {
+            "t": "Three-band EQ, trim and faders",
+            "s": "Per channel, trim, low, mid and high and a fader, with the crossfader between the two.",
+            "d": "Each channel has TRIM, HI, MID and LOW, with its meter, and a channel fader. Trim goes up to +9 dB and each band up to +6 dB, and you can cut a band completely. The crossfader sits between the two channels, and a double click centres it."
+          },
+          {
+            "t": "Quantized loops and jumps",
+            "s": "Loops from 1 to 32 beats and jumps by beats that land on the grid.",
+            "d": "Loop sets a loop of 8 beats, and the buttons next to it halve it or double it, between 1 and 32. Jump moves the deck forward or back 16 beats, or as many as you choose. With Q on, the loops and jumps of both decks land on the grid."
+          },
+          {
+            "t": "Fit with Auto, A or B",
+            "s": "Every track in the list gets a score from 0 to 100% against the deck you choose.",
+            "d": "Fit compares each track with one deck. In Auto it is the Master, or whichever has a track, and with A or B you fix it yourself. The score counts whether it is an instrumental or a vocal, the key, how far the tempo has to move, whether they sound alike and whether you already play them together. A saved pair is worth 100%. Sort the list by Fit and the best matches rise."
+          },
+          {
+            "t": "Instrumentals and vocals",
+            "s": "If an instrumental plays, the vocals rise, and if a vocal plays, the instrumentals rise.",
+            "d": "Surco listens to your music on your computer to know which is an instrumental and which a vocal, and it only looks at your tracks. A vocal carries a microphone in the list. Whatever it hasn't heard yet shows as “Not heard yet” and counts as neutral in the score."
+          },
+          {
+            "t": "Load with a double click, by dragging or from the menu",
+            "s": "Double click loads on B, dragging loads on that deck and the menu offers A or B.",
+            "d": "A double click on a row loads it on B. If you drag the row to a deck, it loads on that deck, and the row's menu has “Load on A” and “Load on B”. If the track isn't in the program's library or its file is missing, the menu tells you."
+          },
+          {
+            "t": "Leaving the Player stops everything",
+            "s": "Going back to List stops and empties the decks, so nothing plays that you can't stop.",
+            "d": "However you leave, with the switch, with Edit on a deck or by changing section, both decks stop and empty and the mixer goes back to its starting point. That way nothing is left playing with no screen to stop it from. If you open a review or Copies from the Player, the tracks stay on their decks, stopped. Fit goes back to Auto."
+          },
+          {
+            "t": "Escape doesn't leave with a deck loaded",
+            "s": "Escape leaves the Player only when both decks are empty, so it never cuts a mix.",
+            "d": "In the Player, Escape steps back. It first closes a view open over the list, as in List, and it only leaves the Player if both decks are empty. With a track on a deck it stays, because leaving empties the decks and an Escape out of habit must not cut a mix. To leave with a deck loaded, use the switch."
+          }
+        ]
+      },
+      {
         "kick": "library",
         "title": "Apple Music and your folders",
         "replaces": "without two copies of anything",
@@ -1429,7 +1486,7 @@
     },
     "matching": {
       "title": "The tracks that mix well, all in one place.",
-      "lede": "Mark the tracks that mix well in rekordbox or right in Surco. Surco shows your pairs in blocks, suggests the ones you already play back to back and finds the tracks in your music that sound alike. One click turns your blocks into a playlist.",
+      "lede": "Mark the tracks that mix well in rekordbox or right in Surco. Surco shows your pairs in blocks, suggests the ones you already play back to back and lets you try them in the Player. One click turns your blocks into a playlist.",
       "button": "Create playlist",
       "playlist": "Matching playlist",
       "points": {
@@ -1441,16 +1498,51 @@
           "title": "The ones you already play together",
           "text": "Surco reads your mix playlists and suggests the pairs you repeat most. Accept one with a click, or select several tracks and pair them all."
         },
-        "alike": {
-          "title": "Sound alike",
-          "text": "Turn it on and Surco listens to your music on your computer to find the tracks that sound alike. A key that fits shows in blue."
+        "try": {
+          "title": "Try them in the Player",
+          "text": "Hover a suggestion and a play button appears. It loads the pair in the Player next to the track in the editor, so you hear the mix before you accept it."
         }
       },
       "editor": {
         "suggested": "You often play these together",
-        "alike": "Sound alike",
-        "more": "Show more",
         "search": "Search rekordbox"
+      }
+    },
+    "player": {
+      "title": "Try the mix before you play it.",
+      "lede": "Open the Player and load two tracks from your playlist. Each deck brings your cues, your grid, tempo, sync and loops, and the list tells you which track fits best with the one playing.",
+      "points": {
+        "fit": {
+          "title": "Fit",
+          "text": "Every track gets a score from 0 to 100% against the one playing. It counts the key, the tempo, whether they sound alike and whether you have played them together before."
+        },
+        "types": {
+          "title": "Instrumentals and vocals",
+          "text": "If an instrumental is playing, the vocals rise. If a vocal is playing, the instrumentals rise. Surco listens to your music on your computer to tell them apart."
+        },
+        "cues": {
+          "title": "Your cues, your grid",
+          "text": "The decks read the cues and the grid from your DJ program. Sync puts both tracks on the beat, and jumps and loops are quantized."
+        }
+      },
+      "ui": {
+        "drop": "Drag a track here",
+        "list": "List",
+        "player": "Player",
+        "fitWith": "Fit with",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Jump",
+        "loop": "Loop",
+        "search": "Search",
+        "title": "Title",
+        "artist": "Artist",
+        "bpm": "BPM",
+        "key": "Key",
+        "fit": "Fit",
+        "vocal": "Vocal",
+        "tracks_one": "{{count}} track",
+        "tracks_other": "{{count}} tracks"
       }
     },
     "speed": {

@@ -110,6 +110,18 @@ describe('light selected fill reads at a glance, like Finder', () => {
     })
   }
 
+  // The amber label of En B (warn on the picked fill) is 4.35:1 in the dark theme and nearly
+  // vanishes in the light one, so on the picked row it takes the on-selection colour.
+  it('paints the En B mark of the picked row in the on-selection colour, readable on the fill in both themes', () => {
+    const at = css.indexOf('.is-primary [data-testid="row-on-b"]')
+    const block = at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+    expect(block).toMatch(/color:\s*var\(--color-on-row-selected\)/)
+    for (const t of [dark, light])
+      expect(contrast(t['color-on-row-selected'], t['color-row-selected'])).toBeGreaterThanOrEqual(
+        4.5,
+      )
+  })
+
   it('keeps cover placeholders a tile apart from the fill, with their glyph still visible', () => {
     const tile = (() => {
       const value = scoped.match(/--color-panel-2:\s*([^;]+);/)?.[1] ?? ''

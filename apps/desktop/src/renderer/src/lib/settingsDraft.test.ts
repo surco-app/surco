@@ -149,7 +149,6 @@ const settings: Settings = {
   donateNudgeLastShown: '',
   lastSeenChangelogVersion: '',
   similarSound: false,
-  similarInviteDismissed: false,
 }
 
 const local: LocalDraft = {

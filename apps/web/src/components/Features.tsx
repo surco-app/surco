@@ -10,7 +10,7 @@ import Kicker from './Kicker'
 import ProgramTable from './ProgramTable'
 import Reveal from './Reveal'
 
-const GROUP_IDS = ['convert', 'tag', 'analyze', 'dj', 'library', 'safety']
+const GROUP_IDS = ['convert', 'tag', 'analyze', 'dj', 'player', 'library', 'safety']
 
 function Kbd({ k }: { k: string }) {
   return (
@@ -59,7 +59,7 @@ export default function Features() {
             <nav
               data-testid="features-index"
               aria-label={t('features.kicker')}
-              className="mt-10 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+              className="mt-10 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7"
             >
               {featureGroups.map((g, i) => (
                 <a

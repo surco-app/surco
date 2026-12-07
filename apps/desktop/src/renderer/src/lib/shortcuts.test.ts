@@ -29,6 +29,8 @@ describe('formatShortcut', () => {
     expect(formatShortcut(['space'], true)).toBe('␣')
     expect(formatShortcut(['up'], true)).toBe('↑')
     expect(formatShortcut(['down'], false)).toBe('↓')
+    expect(formatShortcut(['shift', 'left'], true)).toBe('⇧←')
+    expect(formatShortcut(['shift', 'right'], false)).toBe('Shift+→')
   })
 
   // Apple lists modifiers as ⌃ ⌥ ⇧ ⌘ in every menu, whatever order the chord was stored in,

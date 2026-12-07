@@ -19,18 +19,34 @@ export function rowTextHeight(waves: boolean): string {
 // both read it from here and cannot drift apart.
 export const ROW_GAP_PX = 2
 
+// The player's list, laid out as djay's: one line per track, the cover then the title, artist
+// and genre sharing what is left, and the figures in fixed columns so they line up down the
+// list. The column names over the rows take the same grid, so each sits over its cells. The
+// genre has no floor, so it is the one that gives way first when the room runs short, then the
+// artist, and the title last.
+export const COLUMN_GRID =
+  'grid-cols-[1.75rem_minmax(8rem,3fr)_minmax(5rem,2fr)_minmax(0,1.25fr)_3.5rem_4.75rem_4rem_1.5rem_7rem_3rem]'
+export const COLUMN_ROW = `grid items-center gap-2 px-2.5 py-0.5 ${COLUMN_GRID}`
+
 // A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:
-// rowTextHeight plus rowBox's padding (a row with waves is never tight). The test rebuilds
-// these from those classes, so a change there that leaves this behind fails it.
-export function estimatedRowPx(waves: boolean, compact: boolean): number {
+// rowTextHeight plus rowBox's padding (a row with waves is never tight), or a row in columns'
+// cover plus its padding. The test rebuilds these from those classes, so a change there that
+// leaves this behind fails it.
+export function estimatedRowPx(waves: boolean, compact: boolean, columns = false): number {
+  if (columns) return 34
   if (waves) return compact ? 62 : 82
   return compact ? 42 : 58
 }
 
 export const ROW_WAVE_HEIGHT = 'h-5 compact:h-[15px]'
 
-export function listRowClass(primary: boolean, selected: boolean, tight = false): string {
-  return `group/row relative ${rowBox(tight)} w-full rounded-lg text-left transition-[transform] duration-200 ease-standard ${
+export function listRowClass(
+  primary: boolean,
+  selected: boolean,
+  tight = false,
+  columns = false,
+): string {
+  return `group/row relative ${columns ? COLUMN_ROW : rowBox(tight)} w-full rounded-lg text-left transition-[transform] duration-200 ease-standard ${
     // The primary row (the one open in the editor) takes the selection fill, the way
     // Finder/Mail fill the active row. A multi-selected-but-not-primary row gets the
     // quieter accent tint. Everything else is bare: no outline and no fill of its own,
@@ -50,6 +66,7 @@ export const ROW_TRAILING = 'shrink-0 text-right text-xs tabular-nums text-fg-di
 export const PILL_TEXT = 'text-label font-semibold leading-4'
 
 export const COVER_SIZE = {
+  row: 'h-7 w-7',
   small: 'h-8 w-8',
   medium: 'h-10 w-10 compact:h-8 compact:w-8',
   large: 'h-16 w-16 compact:h-12 compact:w-12',
@@ -64,7 +81,7 @@ export function CoverPlaceholder({
   testid: string
   round?: boolean
   hideNote?: boolean
-  size?: 'small' | 'medium' | 'large'
+  size?: keyof typeof COVER_SIZE
 }): React.JSX.Element {
   return (
     <span
@@ -76,7 +93,7 @@ export function CoverPlaceholder({
       {!hideNote && (
         <Music
           data-testid={`${testid}-note`}
-          className={`${size === 'small' ? 'h-3.5 w-3.5' : 'h-5 w-5'} text-fg-faint`}
+          className={`${size === 'small' || size === 'row' ? 'h-3.5 w-3.5' : 'h-5 w-5'} text-fg-faint`}
           aria-hidden="true"
         />
       )}

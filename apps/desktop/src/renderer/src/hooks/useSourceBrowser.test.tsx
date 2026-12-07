@@ -583,6 +583,44 @@ describe('useSourceBrowser', () => {
     })
   })
 
+  // The list column is held with its skeleton while the counts say which playlist a program
+  // opens on, or it popped in a few hundred ms after the tree on a first open. A library with
+  // no tracks at all lets it go, so it never waits for a playlist that will not come.
+  it('says the starting playlist is pending until the counts are read, and never for an empty library', async () => {
+    let recent: (count: number) => void = () => {}
+    const { result } = setup({
+      dj: {
+        serato: {
+          available: vi.fn().mockResolvedValue(true),
+          recentCount: vi.fn(
+            () =>
+              new Promise<number>((done) => {
+                recent = done
+              }),
+          ),
+          trackCount: vi.fn().mockResolvedValue(0),
+        },
+      },
+    })
+    await waitFor(() => expect(result.current.sources).toContain('serato'))
+    expect(result.current.playlistPending).toBe(false)
+    act(() => result.current.selectSource('serato'))
+    expect(result.current.playlist).toBeNull()
+    expect(result.current.playlistPending).toBe(true)
+    await act(async () => recent(0))
+    await waitFor(() => expect(result.current.playlistPending).toBe(false))
+    expect(result.current.playlist).toBeNull()
+  })
+
+  it('stops pending once the starting playlist is known', async () => {
+    const { result } = setup({ dj: { serato: { available: vi.fn().mockResolvedValue(true) } } })
+    await waitFor(() => expect(result.current.sources).toContain('serato'))
+    act(() => result.current.selectSource('serato'))
+    expect(result.current.playlistPending).toBe(true)
+    await waitFor(() => expect(result.current.playlist?.id).toBe(RECENTLY_ADDED_ID))
+    expect(result.current.playlistPending).toBe(false)
+  })
+
   it('reads the Serato tree, its counts and the picked crate from Serato’s own library, never from rekordbox’s', async () => {
     const rekordboxRecentCount = vi.fn().mockResolvedValue(1)
     const rekordboxTrackCount = vi.fn().mockResolvedValue(1)

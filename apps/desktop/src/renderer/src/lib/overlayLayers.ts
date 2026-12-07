@@ -63,7 +63,7 @@ export function overlayOpenOf({
 
 export interface ShowListContext {
   copiesOpen: CopiesOpening | null
-  browser: Pick<SourceBrowser, 'source' | 'playlist'>
+  browser: Pick<SourceBrowser, 'source' | 'playlist' | 'playlistPending'>
   filesView: TrackItem[]
   review: ReviewOpening | null
   playerMounted: boolean
@@ -82,7 +82,9 @@ export function showListOf({
 }: ShowListContext): ShowList {
   const showList =
     !copiesOpen &&
-    ((browser.source ? browser.playlist !== null : filesView.length > 0) ||
+    ((browser.source
+      ? browser.playlist !== null || browser.playlistPending
+      : filesView.length > 0) ||
       review !== null ||
       playerMounted)
   return { showList }

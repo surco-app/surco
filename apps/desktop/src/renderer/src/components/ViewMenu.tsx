@@ -10,6 +10,7 @@ export interface ViewMenuItem {
   label: string
   checked: boolean
   count?: number
+  disabled?: boolean
   onToggle: (e: React.MouseEvent) => void
 }
 
@@ -96,12 +97,14 @@ export function ViewMenu({
             type="button"
             role="menuitemcheckbox"
             aria-checked={item.checked}
+            aria-disabled={item.disabled || undefined}
             data-testid={`view-menu-${item.id}`}
             onClick={(e) => {
+              if (item.disabled) return
               if (!stayOpen) onClose()
               item.onToggle(e)
             }}
-            className="flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)]"
+            className="flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
           >
             <Check
               aria-hidden="true"

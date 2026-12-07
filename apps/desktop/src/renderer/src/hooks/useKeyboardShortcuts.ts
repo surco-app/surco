@@ -30,6 +30,9 @@ interface Params {
   // table) because it must fire while a metadata field is focused, using the literal
   // Control key so it never collides with ⌘↑/↓ (start/end of a field) on macOS.
   onStepTrack: (dir: -1 | 1) => void
+  // The player mode, whose keys work wherever the focus is: it has no element of its own to
+  // hold it, so its scope rides at the end of the chain instead of being read off the DOM.
+  player?: boolean
 }
 
 // The single global keydown handler: ⌘K toggles the palette, Escape closes the top
@@ -70,7 +73,14 @@ export function useKeyboardShortcuts(params: Params): void {
       }
       if (e.key === ' ' && pressesOnSpace(document.activeElement)) return
       const typing = ownsKeystroke(document.activeElement, e)
-      const id = keyToCommandId(e, typing, p.bindings, p.isMac, activeScope(document.activeElement))
+      const scope = activeScope(document.activeElement)
+      const id = keyToCommandId(
+        e,
+        typing,
+        p.bindings,
+        p.isMac,
+        p.player ? [...scope, 'player'] : scope,
+      )
       if (!id) return
       // Inside a text field these keys move the caret; the column only changes from its edge.
       if (
@@ -84,7 +94,17 @@ export function useKeyboardShortcuts(params: Params): void {
       // the mini-player, and the silence editor claims its per-side trim actions so they
       // act on the open track with no focus anywhere. Nothing claimed → the global
       // command runs as always.
-      if (!p.overlayOpen && isClaimable(id) && runKeyClaim(id, { shift: e.shiftKey })) {
+      // A held player key would toggle a deck many times a second or reload the same row: it
+      // acts once per press.
+      if (e.repeat && id.startsWith('player-')) {
+        e.preventDefault()
+        return
+      }
+      if (
+        !p.overlayOpen &&
+        isClaimable(id) &&
+        runKeyClaim(id, { shift: e.shiftKey, repeat: e.repeat })
+      ) {
         e.preventDefault()
         return
       }

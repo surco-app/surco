@@ -1,0 +1,132 @@
+import { useQuery } from '@tanstack/react-query'
+import { useMemo, useRef } from 'react'
+import { hashOf } from '../../../shared/autoCue/tasteTracks'
+import { fitScore } from '../../../shared/fit'
+import type { FitSounds } from '../../../shared/similar'
+import { bpmShift, keyHint } from '../lib/mixTest'
+import { bpmOf } from '../lib/triage'
+import type { TrackItem } from '../types'
+import { useDebouncedValue } from './useDebouncedValue'
+import { useSimilarStatus } from './useSimilarStatus'
+
+export interface RowFit {
+  score: number | null
+  vocal?: boolean
+  referenceVocal?: boolean
+  shift: number | null
+  keyFit: 'fits' | 'clashes' | null
+  history?: 'saved' | 'played'
+}
+
+export interface FitReference {
+  path: string
+  bpm?: number
+  key?: string
+}
+
+// The open playlist's rows once its reading has held still, so a playlist filling row by row
+// does not pay for a pass over every row per batch.
+export interface SettledScope {
+  tracks: readonly TrackItem[]
+  rowPathOf: ReadonlyMap<string, string>
+}
+
+const SETTLE_MS = 150
+const GC_MS = 30_000
+
+// A recompute keeps the object a row already had when nothing in it changed, so the memoised
+// rows that receive it skip the render and only the rows whose score moved draw again.
+function reuse(before: RowFit | undefined, next: RowFit): RowFit {
+  if (!before) return next
+  const keys = new Set([...Object.keys(before), ...Object.keys(next)]) as Set<keyof RowFit>
+  for (const key of keys) if (before[key] !== next[key]) return next
+  return before
+}
+
+// The engine ranks in the main process, so a DJ flicking through reference tracks must not queue
+// one call per stop: the reference path waits until it holds still. Key, tempo and history are
+// read off the rows at once, and the type and sound parts join the score when their answer is
+// for the reference now on the deck, never for the one before.
+export function useFitScores(
+  reference: FitReference | null,
+  scope: SettledScope | undefined,
+  pairs: { saved: string[]; played: string[] } | undefined,
+): ReadonlyMap<string, RowFit> | undefined {
+  const status = useSimilarStatus()
+  const settledPath = useDebouncedValue(reference?.path, SETTLE_MS)
+  const seed = status.state === 'ready' ? settledPath : undefined
+  // On the file map, not the scope: every settled edit makes a new scope object over the same
+  // files, and joining and hashing thousands of paths for it would be work for nothing.
+  const rowPathOf = scope?.rowPathOf
+  const paths = useMemo(
+    () => (seed && rowPathOf ? [...rowPathOf.values()] : undefined),
+    [seed, rowPathOf],
+  )
+  const files = useMemo(
+    () => (paths ? `${paths.length}:${hashOf(paths.join('\n')).toString(36)}` : undefined),
+    [paths],
+  )
+  const { data } = useQuery({
+    queryKey: ['fit', seed, files],
+    queryFn: () => window.api.similar.fit(seed as string, paths as string[]),
+    enabled: paths !== undefined,
+    // Every reference tried leaves a whole playlist of rows behind, so the answer is dropped soon
+    // after its reference leaves the deck. The placeholder is held by the observer, not the cache.
+    gcTime: GC_MS,
+    // The second argument is the previous query: its types and sounds stay valid for the same
+    // reference when only the playlist's files changed, never for another reference.
+    placeholderData: (previous, query) => (query?.queryKey[1] === seed ? previous : undefined),
+  })
+  const rowsOfBefore = useRef(new Map<string, RowFit>())
+  const sounds: FitSounds | undefined =
+    reference && data && seed === reference.path ? data : undefined
+
+  return useMemo(() => {
+    if (!reference || !scope) return undefined
+    const self = reference.path.normalize('NFC')
+    const saved = new Set((pairs?.saved ?? []).map((p) => p.normalize('NFC')))
+    const played = new Set((pairs?.played ?? []).map((p) => p.normalize('NFC')))
+    const soundOf = new Map(sounds?.rows.map((r) => [r.id, r]))
+    const fits = new Map<string, RowFit>()
+    const before = rowsOfBefore.current
+    for (const track of scope.tracks) {
+      const path = scope.rowPathOf.get(track.id)
+      const nfc = path?.normalize('NFC')
+      if (nfc === self) {
+        const own: RowFit = {
+          score: null,
+          ...(sounds?.seedVocal == null ? {} : { vocal: sounds.seedVocal }),
+          shift: null,
+          keyFit: null,
+        }
+        fits.set(track.id, reuse(before.get(track.id), own))
+        continue
+      }
+      const shift = bpmShift(bpmOf(track) ?? undefined, reference.bpm)
+      const keyFit = keyHint(track.meta?.key, reference.key)
+      const heard = path === undefined ? undefined : soundOf.get(path)
+      const vocal = heard?.vocal
+      const history =
+        nfc && saved.has(nfc) ? 'saved' : nfc && played.has(nfc) ? 'played' : undefined
+      const score = fitScore({
+        complementary:
+          vocal !== undefined && sounds?.seedVocal != null ? vocal !== sounds.seedVocal : undefined,
+        keyFits: keyFit === null ? undefined : keyFit === 'fits',
+        tempoShift: shift ?? undefined,
+        sound: heard?.sound,
+        history,
+      })
+      const row: RowFit = {
+        score,
+        ...(vocal === undefined ? {} : { vocal }),
+        ...(sounds?.seedVocal == null ? {} : { referenceVocal: sounds.seedVocal }),
+        shift,
+        keyFit,
+        ...(history ? { history } : {}),
+      }
+      fits.set(track.id, reuse(before.get(track.id), row))
+    }
+    rowsOfBefore.current = fits
+    return fits
+  }, [reference, scope, pairs, sounds])
+}

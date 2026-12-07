@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import type React from 'react'
+import type { DjProgram } from '../../../shared/djProgram'
 import type { PlaylistSource, Settings, SourceNode } from '../../../shared/types'
 import type { useColumnLayout } from '../hooks/useColumnLayout'
 import type { useCopies } from '../hooks/useCopies'
@@ -9,7 +10,7 @@ import { railAlert } from '../lib/copiesView'
 import type { CopiesOpening } from '../lib/overlayLayers'
 import type { Selection } from '../lib/selection'
 import type { ProgramEdits } from '../lib/sourcePrograms'
-import { SourceRail } from './SourceRail'
+import { Rail, RailBackups, RailSource, RailTracks } from './rail/Rail'
 import { SourceTree } from './SourceTree'
 
 const SIDEBAR_PEEK_DELAY_MS = 150
@@ -45,6 +46,7 @@ export function SidebarPanel({
   newPlaylistRef,
   missingFiles,
   hideToReview,
+  player,
 }: {
   showSidebar: boolean
   sidebarPeek: boolean
@@ -75,7 +77,15 @@ export function SidebarPanel({
   newPlaylistRef: React.ComponentProps<typeof SourceTree>['newPlaylistRef']
   missingFiles: Record<string, number>
   hideToReview: () => void
+  // Only in the player: the programs whose libraries the decks can play.
+  player?: {
+    programs: DjProgram[]
+  }
 }): React.JSX.Element {
+  const pick = (next: PlaylistSource | null): void => {
+    setCopiesOpen(null)
+    selectSource(next)
+  }
   return (
     <>
       {!showSidebar && !sidebarPeek && (
@@ -110,36 +120,56 @@ export function SidebarPanel({
             : 'sidebar-peek absolute inset-y-0 left-0 z-30 flex bg-[var(--color-ink)]'
         }
       >
-        <SourceRail
-          dropsInTracks={dragging && browser.source !== null}
+        {/* A source this machine lacks is not drawn at all, the same rule the Apple Music
+          destination follows off macOS, but the rail always is, because Copias always has the
+          music files to show. */}
+        <Rail
           sidebarShown={showSidebar}
           onToggleSidebar={() => {
             setSidebarPeek(false)
             toggleSidebar()
           }}
+          // Under the decks the rail is as short as the list: names would not fit
+          // the programs. It keeps Lista's width, so the tree and the list beside it
+          // do not move when the decks come and go.
           width={railWidth({ names: showRailNames })}
-          showNames={showRailNames}
-          onToggleNames={toggleRailNames}
-          sources={browser.sources}
-          active={browser.source}
-          onSelect={(next) => {
-            setCopiesOpen(null)
-            selectSource(next)
-          }}
-          onHide={(hidden) =>
+          showNames={showRailNames && !player}
+          onToggleNames={player ? undefined : toggleRailNames}
+          onHide={(hidden) => {
+            if (browser.source === hidden) pick(null)
             saveSettings({
               hiddenSources: [...hiddenSources, hidden],
             })
-          }
-          copies={{
-            active: copiesOpen !== null,
-            alert: railAlert(libraryCopies.programs),
-            onOpen: () => {
-              setSidebarPeek(false)
-              if (!copiesOpen) openCopies(false, '')
-            },
           }}
-        />
+        >
+          {/* Tracks and Music have no grid or cues for a deck, and Copias is a screen of its own:
+            under the decks the rail offers only the DJ programs. */}
+          {!player && (
+            <RailTracks
+              on={copiesOpen === null && browser.source === null}
+              onPick={() => pick(null)}
+              dropOver={dragging && browser.source !== null}
+            />
+          )}
+          {(player?.programs ?? browser.sources).map((s) => (
+            <RailSource
+              key={s}
+              source={s}
+              on={copiesOpen === null && browser.source === s}
+              onPick={() => pick(s)}
+            />
+          ))}
+          {!player && (
+            <RailBackups
+              active={copiesOpen !== null}
+              alert={railAlert(libraryCopies.programs)}
+              onOpen={() => {
+                setSidebarPeek(false)
+                if (!copiesOpen) openCopies(false, '')
+              }}
+            />
+          )}
+        </Rail>
         {!copiesOpen && browser.source && (
           <SourceTree
             key={browser.source}
@@ -158,6 +188,7 @@ export function SidebarPanel({
             newPlaylistRef={newPlaylistRef}
             missingFiles={missingFiles}
             onHideToReview={hideToReview}
+            compactSearch={!!player}
           />
         )}
       </div>

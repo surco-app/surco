@@ -1,0 +1,359 @@
+// @vitest-environment jsdom
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import type React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FitSounds, SimilarStatus } from '../../../shared/similar'
+import { createQueryClient } from '../lib/queryClient'
+import { installApi } from '../test/api'
+import type { TrackItem } from '../types'
+import { type SettledScope, useFitScores } from './useFitScores'
+
+const row = (id: string, meta: { bpm?: string; key?: string } = {}) =>
+  ({ id, status: 'idle', meta: { bpm: '', key: '', ...meta } }) as unknown as TrackItem
+
+const scopeOf = (tracks: TrackItem[]): SettledScope => ({
+  tracks,
+  rowPathOf: new Map(tracks.map((t) => [t.id, `/m/${t.id}.mp3`])),
+})
+
+const REFERENCE = { path: '/m/ref.mp3', bpm: 144, key: '8A' }
+
+function setUp(fit: FitSounds, status: SimilarStatus = { state: 'ready' }) {
+  const fitCall = vi.fn(async (_seed: string, _paths: string[]) => fit)
+  installApi({
+    similar: {
+      status: async () => status,
+      onStatus: () => () => {},
+      enable: async () => ({ state: 'off' as const }),
+      disable: async () => {},
+      compute: async () => false,
+      missing: async () => [],
+      heard: async () => 0,
+      rank: async () => [],
+      fit: fitCall,
+    },
+  })
+  const client = createQueryClient()
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+  return { fitCall, wrapper, client }
+}
+
+beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
+afterEach(() => vi.useRealTimers())
+
+describe('useFitScores', () => {
+  // The type and the sound come from the engine; key and tempo are read off the rows.
+  it('scores each row from the engine rows plus its own key and tempo', async () => {
+    const { wrapper } = setUp({
+      seedVocal: false,
+      rows: [
+        { id: '/m/sung.mp3', vocal: true, sound: 1 },
+        { id: '/m/bare.mp3', vocal: false, sound: 0 },
+      ],
+    })
+    const scope = scopeOf([
+      row('sung', { key: '8A', bpm: '144' }),
+      row('bare', { key: '8A', bpm: '144' }),
+    ])
+    const { result } = renderHook(() => useFitScores(REFERENCE, scope, undefined), { wrapper })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('sung')?.vocal).toBe(true))
+    expect(result.current?.get('sung')).toMatchObject({ score: 100, vocal: true, keyFit: 'fits' })
+    expect(result.current?.get('bare')?.score).toBe(45)
+    expect(result.current?.get('bare')?.vocal).toBe(false)
+  })
+
+  // The tooltip says «cantadita sobre tu base», which needs what the reference is, not only the row.
+  it('carries the type of the reference on every scored row', async () => {
+    const { wrapper } = setUp({ seedVocal: true, rows: [{ id: '/m/bare.mp3', vocal: false }] })
+    const { result } = renderHook(
+      () => useFitScores(REFERENCE, scopeOf([row('bare', { key: '8A' })]), undefined),
+      { wrapper },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('bare')?.vocal).toBe(false))
+    expect(result.current?.get('bare')?.referenceVocal).toBe(true)
+  })
+
+  // The rows are memoised on what they are given: a recompute that changes one row's score must
+  // hand every other row the object it already had.
+  it('keeps the object of every row whose values did not change', () => {
+    const { wrapper } = setUp({ seedVocal: null, rows: [] }, { state: 'off' })
+    const scope = scopeOf([row('a', { bpm: '144' }), row('b', { bpm: '150' })])
+    let pairs: { saved: string[]; played: string[] } | undefined
+    const { result, rerender } = renderHook(() => useFitScores(REFERENCE, scope, pairs), {
+      wrapper,
+    })
+    const first = result.current
+    pairs = { saved: ['/m/a.mp3'], played: [] }
+    rerender()
+    expect(result.current?.get('a')?.score).toBe(100)
+    expect(result.current?.get('a')).not.toBe(first?.get('a'))
+    expect(result.current?.get('b')).toBe(first?.get('b'))
+  })
+
+  // Before the engine answers, or without it, a row is judged on what the DJ can see.
+  it('scores from key and tempo alone while the sound is off, and never asks the engine', async () => {
+    const { wrapper, fitCall } = setUp({ seedVocal: false, rows: [] }, { state: 'off' })
+    const scope = scopeOf([row('near', { key: '8A', bpm: '144' }), row('far', { bpm: '160' })])
+    const { result } = renderHook(() => useFitScores(REFERENCE, scope, undefined), { wrapper })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(fitCall).not.toHaveBeenCalled()
+    expect(result.current?.get('near')?.score).toBe(73)
+    expect(result.current?.get('far')?.score).toBe(38)
+    expect(result.current?.get('far')?.keyFit).toBeNull()
+  })
+
+  it('leaves a row with nothing to judge without a score', () => {
+    const { wrapper } = setUp({ seedVocal: null, rows: [] }, { state: 'off' })
+    const { result } = renderHook(
+      () => useFitScores(REFERENCE, scopeOf([row('blank')]), undefined),
+      {
+        wrapper,
+      },
+    )
+    expect(result.current?.get('blank')).toEqual({ score: null, shift: null, keyFit: null })
+  })
+
+  it('has no scores without a reference deck', () => {
+    const { wrapper } = setUp({ seedVocal: null, rows: [] })
+    const { result } = renderHook(() => useFitScores(null, scopeOf([row('a')]), undefined), {
+      wrapper,
+    })
+    expect(result.current).toBeUndefined()
+  })
+
+  // The saved pair is the DJ's own word; played together lifts halfway.
+  it('applies the history of the reference track', () => {
+    const { wrapper } = setUp({ seedVocal: null, rows: [] }, { state: 'off' })
+    const scope = scopeOf([row('saved', { bpm: '160' }), row('played', { bpm: '160' })])
+    const { result } = renderHook(
+      () => useFitScores(REFERENCE, scope, { saved: ['/m/saved.mp3'], played: ['/m/played.mp3'] }),
+      { wrapper },
+    )
+    expect(result.current?.get('saved')).toMatchObject({ score: 100, history: 'saved' })
+    expect(result.current?.get('played')).toMatchObject({ score: 69, history: 'played' })
+  })
+
+  // A path may reach the pairs and the rows in different Unicode forms (macOS names).
+  it('matches history paths whatever their Unicode form', () => {
+    const { wrapper } = setUp({ seedVocal: null, rows: [] }, { state: 'off' })
+    const tracks = [row('é', { bpm: '160' })]
+    const scope: SettledScope = { tracks, rowPathOf: new Map([['é', '/m/é.mp3']]) }
+    const { result } = renderHook(
+      () => useFitScores(REFERENCE, scope, { saved: ['/m/é.mp3'], played: [] }),
+      { wrapper },
+    )
+    expect(result.current?.get('é')?.history).toBe('saved')
+  })
+
+  it('does not score the reference track against itself', () => {
+    const { wrapper } = setUp({ seedVocal: null, rows: [] }, { state: 'off' })
+    const scope: SettledScope = {
+      tracks: [row('self', { key: '8A', bpm: '144' })],
+      rowPathOf: new Map([['self', REFERENCE.path]]),
+    }
+    const { result } = renderHook(() => useFitScores(REFERENCE, scope, undefined), { wrapper })
+    expect(result.current?.get('self')?.score).toBeNull()
+  })
+
+  // The previous reference's types say nothing about the next one: the sound part waits for its own answer.
+  it('keeps the engine rows only for the reference they were asked about', async () => {
+    const { wrapper } = setUp({
+      seedVocal: false,
+      rows: [{ id: '/m/x.mp3', vocal: true, sound: 1 }],
+    })
+    const scope = scopeOf([row('x', { key: '8A', bpm: '144' })])
+    const { result, rerender } = renderHook(({ ref }) => useFitScores(ref, scope, undefined), {
+      wrapper,
+      initialProps: { ref: REFERENCE },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('x')?.vocal).toBe(true))
+    rerender({ ref: { ...REFERENCE, path: '/m/other.mp3' } })
+    expect(result.current?.get('x')?.vocal).toBeUndefined()
+  })
+
+  // A playlist filling row by row asks again for the same reference: the answer already in hand
+  // keeps its type and sound until the new one lands, so rows do not re-sort twice.
+  it('keeps the sound part while the same reference is asked again for a changed playlist', async () => {
+    const { wrapper, fitCall } = setUp({
+      seedVocal: false,
+      rows: [{ id: '/m/x.mp3', vocal: true, sound: 1 }],
+    })
+    const first = scopeOf([row('x', { key: '8A', bpm: '144' })])
+    const { result, rerender } = renderHook(
+      ({ scope }) => useFitScores(REFERENCE, scope, undefined),
+      {
+        wrapper,
+        initialProps: { scope: first },
+      },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('x')?.vocal).toBe(true))
+    fitCall.mockImplementation(() => new Promise(() => {}))
+    rerender({ scope: scopeOf([row('x', { key: '8A', bpm: '144' }), row('y')]) })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(fitCall).toHaveBeenCalledTimes(2)
+    expect(result.current?.get('x')?.vocal).toBe(true)
+  })
+
+  it('drops the sound part once another reference has settled and its answer is pending', async () => {
+    const { wrapper, fitCall } = setUp({
+      seedVocal: false,
+      rows: [{ id: '/m/x.mp3', vocal: true, sound: 1 }],
+    })
+    const scope = scopeOf([row('x', { key: '8A', bpm: '144' })])
+    const { result, rerender } = renderHook(({ ref }) => useFitScores(ref, scope, undefined), {
+      wrapper,
+      initialProps: { ref: REFERENCE },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('x')?.vocal).toBe(true))
+    fitCall.mockImplementation(() => new Promise(() => {}))
+    rerender({ ref: { ...REFERENCE, path: '/m/other.mp3' } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(result.current?.get('x')?.vocal).toBeUndefined()
+  })
+
+  // A DJ flicking through tracks must not queue an engine call per stop.
+  it('asks the engine only for the reference it settles on', async () => {
+    const { wrapper, fitCall } = setUp({ seedVocal: false, rows: [] })
+    const scope = scopeOf([row('x')])
+    const { rerender } = renderHook(({ ref }) => useFitScores(ref, scope, undefined), {
+      wrapper,
+      initialProps: { ref: REFERENCE },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    rerender({ ref: { ...REFERENCE, path: '/m/b.mp3' } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50)
+    })
+    rerender({ ref: { ...REFERENCE, path: '/m/c.mp3' } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400)
+    })
+    expect(fitCall.mock.calls.map((c) => c[0])).toEqual(['/m/ref.mp3', '/m/c.mp3'])
+  })
+
+  // A failed answer must not be cached as an empty success for good: it is an error, and the
+  // rows meanwhile keep the score key and tempo give them.
+  it('keeps scoring on key and tempo and caches an error when the engine call fails', async () => {
+    const { wrapper, fitCall, client } = setUp({ seedVocal: false, rows: [] })
+    fitCall.mockRejectedValue(new Error('engine failed'))
+    const scope = scopeOf([row('near', { key: '8A', bpm: '144' })])
+    const { result } = renderHook(() => useFitScores(REFERENCE, scope, undefined), { wrapper })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(fitCall).toHaveBeenCalled()
+    const asked = client.getQueryCache().findAll({ queryKey: ['fit', REFERENCE.path] })
+    expect(asked.map((q) => q.state.status)).toEqual(['error'])
+    expect(result.current?.get('near')?.score).toBe(73)
+  })
+
+  // Every reference tried keeps a whole playlist of rows: only the one on the deck, and the
+  // answer its placeholder borrows, may outlive a short while.
+  it('collects the answer of a reference left behind and keeps the current one', async () => {
+    const { wrapper, client } = setUp({ seedVocal: false, rows: [{ id: '/m/x.mp3', vocal: true }] })
+    const scope = scopeOf([row('x')])
+    const { rerender } = renderHook(({ ref }) => useFitScores(ref, scope, undefined), {
+      wrapper,
+      initialProps: { ref: REFERENCE },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    rerender({ ref: { ...REFERENCE, path: '/m/b.mp3' } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    const kept = client.getQueryCache().findAll({ queryKey: ['fit'] }).map((q) => q.queryKey[1])
+    expect(kept).toContain('/m/b.mp3')
+    expect(kept).not.toContain(REFERENCE.path)
+  })
+
+  // A settled edit makes a new scope object over the same files: joining and hashing thirteen
+  // thousand paths for it would be work for nothing.
+  it('reads the paths of the playlist once while its file map is the same', async () => {
+    const { wrapper } = setUp({ seedVocal: false, rows: [] })
+    const rowPathOf = new Map([['x', '/m/x.mp3']])
+    const values = vi.spyOn(rowPathOf, 'values')
+    const tracks = [row('x')]
+    const { rerender } = renderHook(
+      ({ scope }) => useFitScores(REFERENCE, scope, undefined),
+      { wrapper, initialProps: { scope: { tracks, rowPathOf } as SettledScope } },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    const before = values.mock.calls.length
+    rerender({ scope: { tracks: [row('x')], rowPathOf } })
+    rerender({ scope: { tracks: [row('x')], rowPathOf } })
+    expect(values.mock.calls.length).toBe(before)
+    expect(before).toBeGreaterThan(0)
+  })
+
+  // The row of the track on the deck says what the track is, so its type column does not read
+  // «not heard» when the engine does know it; with no fingerprint it stays a dash.
+  it("carries the reference's own type on its own row", async () => {
+    const own: SettledScope = {
+      tracks: [row('self')],
+      rowPathOf: new Map([['self', REFERENCE.path]]),
+    }
+    const { wrapper } = setUp({ seedVocal: true, rows: [] })
+    const { result } = renderHook(() => useFitScores(REFERENCE, own, undefined), { wrapper })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('self')?.vocal).toBe(true))
+  })
+
+  it('carries a base reference as a base on its own row and leaves a reference with no fingerprint without a type', async () => {
+    const own: SettledScope = {
+      tracks: [row('self')],
+      rowPathOf: new Map([['self', REFERENCE.path]]),
+    }
+    const base = setUp({ seedVocal: false, rows: [] })
+    const first = renderHook(() => useFitScores(REFERENCE, own, undefined), {
+      wrapper: base.wrapper,
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(first.result.current?.get('self')?.vocal).toBe(false))
+    const none = setUp({ seedVocal: null, rows: [] })
+    const second = renderHook(() => useFitScores(REFERENCE, own, undefined), {
+      wrapper: none.wrapper,
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(none.fitCall).toHaveBeenCalled())
+    expect(second.result.current?.get('self')).not.toHaveProperty('vocal')
+  })
+})

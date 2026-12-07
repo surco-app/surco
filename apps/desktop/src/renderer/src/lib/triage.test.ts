@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GridCheck } from '../../../shared/gridAudit'
 import type { SpectrumResult, TrackMetadata } from '../../../shared/types'
 import type { Verification } from '../../../shared/verification'
+import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem, TrackStatus } from '../types'
 import type { CopyVerdict } from './bestCopy'
 import * as normalizeText from './normalizeText'
@@ -12,6 +13,7 @@ import {
   type FilterFacts,
   type FilterSelection,
   facetCounts,
+  filterNarrows,
   filterSessionKey,
   filterWithSticky,
   fitFilterToTab,
@@ -1645,4 +1647,76 @@ describe('initialSortDir', () => {
     'key',
     'year',
   ] as const)('starts %s ascending', (sort) => expect(initialSortDir(sort)).toBe('asc'))
+})
+
+describe('sortTracks fit', () => {
+  const row = (id: string) =>
+    ({ id, status: 'idle', meta: { bpm: '', key: '' } }) as unknown as TrackItem
+  const fits = (scores: Record<string, number | null>): ReadonlyMap<string, RowFit> =>
+    new Map(Object.entries(scores).map(([id, score]) => [id, { score, shift: null, keyFit: null }]))
+  const order = (
+    tracks: TrackItem[],
+    dir: 'asc' | 'desc',
+    scores: Record<string, number | null> | null,
+  ) => sortTracks(tracks, 'fit', dir, undefined, scores && fits(scores)).map((t) => t.id)
+  const tracks = [row('mid'), row('top'), row('low')]
+  const scores = { mid: 50, top: 90, low: 10 }
+
+  // Ascending reads best first, as rating does, so the first click on Fit shows the best match on top.
+  it('puts the best fit first when ascending', () => {
+    expect(order(tracks, 'asc', scores)).toEqual(['top', 'mid', 'low'])
+  })
+
+  it('puts the worst fit first when descending', () => {
+    expect(order(tracks, 'desc', scores)).toEqual(['low', 'mid', 'top'])
+  })
+
+  // A row that cannot be judged is noise to keep out of the way, whichever way the list reads.
+  it('keeps rows without a score last in both directions', () => {
+    const all = [row('none'), ...tracks]
+    const withGap = { ...scores, none: null }
+    expect(order(all, 'asc', withGap)).toEqual(['top', 'mid', 'low', 'none'])
+    expect(order(all, 'desc', withGap)).toEqual(['low', 'mid', 'top', 'none'])
+  })
+
+  it('keeps the list order between equal scores, in both directions', () => {
+    const tied = [row('first'), row('second')]
+    expect(order(tied, 'asc', { first: 70, second: 70 })).toEqual(['first', 'second'])
+    expect(order(tied, 'desc', { first: 70, second: 70 })).toEqual(['first', 'second'])
+  })
+
+  // With nothing on a deck there is nothing to fit: the list stays as it came.
+  it('leaves the list as it came while there are no scores', () => {
+    expect(order(tracks, 'asc', null)).toEqual(['mid', 'top', 'low'])
+  })
+
+  it('starts ascending, best first', () => {
+    expect(initialSortDir('fit')).toBe('asc')
+  })
+})
+
+describe('filterNarrows', () => {
+  it('counts a selection on any axis and nothing else', () => {
+    expect(filterNarrows({ ...EMPTY_FILTER, stars: 'stars4' })).toBe(true)
+    expect(filterNarrows(EMPTY_FILTER)).toBe(false)
+  })
+})
+
+describe('sortTracks genre', () => {
+  const row = (id: string, genre?: string) =>
+    ({ id, status: 'idle', listLabel: id, meta: { genre } }) as unknown as TrackItem
+  const ids = (dir: 'asc' | 'desc') =>
+    sortTracks([row('house', 'House'), row('none'), row('breaks', 'Breaks')], 'genre', dir).map(
+      (t) => t.id,
+    )
+
+  // The player's Genre column is a name like Title, so it reads A to Z first.
+  it('sorts by genre, A to Z first', () => {
+    expect(ids('asc')).toEqual(['breaks', 'house', 'none'])
+  })
+
+  // A track with no genre is noise to keep out of the way, whichever way the list reads.
+  it('keeps rows without a genre last when descending', () => {
+    expect(ids('desc')).toEqual(['house', 'breaks', 'none'])
+  })
 })

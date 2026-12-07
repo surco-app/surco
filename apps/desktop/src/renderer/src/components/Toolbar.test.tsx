@@ -57,6 +57,8 @@ function renderBar(over: Partial<Props> = {}): Props {
     onSettings: vi.fn(),
     onHelp: vi.fn(),
     onFeedback: vi.fn(),
+    player: false,
+    onPlayer: vi.fn(),
     ...over,
   }
   render(<Toolbar {...props} />)

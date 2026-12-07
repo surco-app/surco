@@ -88,3 +88,29 @@ describe('preloadLazyWhenIdle', () => {
     expect(load).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('preloadChunkWhenIdle', () => {
+  beforeEach(() => {
+    vi.resetModules()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it('loads that one chunk in the first idle moment and no other, so a screen opened before the library is read is ready without the startup paying for every screen', async () => {
+    const idle = vi.fn<(cb: () => void) => number>(() => 1)
+    vi.stubGlobal('requestIdleCallback', idle)
+    const { lazyChunk, preloadChunkWhenIdle } = await import('./lazyChunk')
+    const wanted = vi.fn(async () => ({ default: () => null }))
+    const other = vi.fn(async () => ({ default: () => null }))
+    const Wanted = lazyChunk(wanted)
+    lazyChunk(other)
+    preloadChunkWhenIdle(Wanted)
+    expect(wanted).not.toHaveBeenCalled()
+    idle.mock.calls[0][0]()
+    await vi.waitFor(() => expect(wanted).toHaveBeenCalledTimes(1))
+    expect(other).not.toHaveBeenCalled()
+  })
+})

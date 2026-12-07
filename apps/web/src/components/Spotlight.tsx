@@ -15,7 +15,7 @@ export default function Spotlight({
 }: {
   id: string
   view: SectionLocation
-  copy: 'cues' | 'replace' | 'sync' | 'matching'
+  copy: 'cues' | 'replace' | 'sync' | 'matching' | 'player'
   points: readonly string[]
   scene: ReactNode
   children?: ReactNode

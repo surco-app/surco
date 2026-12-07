@@ -16,6 +16,7 @@ import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BatchSummary } from '../lib/batch'
 import { type SweepTask, sweepTasks } from '../lib/progress'
+import { PlayerSwitch } from './PlayerSwitch'
 import { SweepsPill, sweepText } from './SweepsPill'
 import { Tooltip } from './Tooltip'
 
@@ -73,6 +74,10 @@ interface Props {
   usbPill?: React.ReactNode
   awaitingPill?: React.ReactNode
   queuePill?: React.ReactNode
+  player: boolean
+  onPlayer: (on: boolean) => void
+  // Why the open tab cannot show the player, which dims its side of the switch.
+  playerOff?: string
 }
 
 // The window's title-bar toolbar: the auto-match and analyze-quality sweeps, the progress of whatever runs, and the always-present
@@ -117,6 +122,9 @@ export const Toolbar = memo(function Toolbar({
   usbPill,
   awaitingPill,
   queuePill,
+  player,
+  onPlayer,
+  playerOff,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const tasks = sweepTasks({ importing, analysis, matching, similar })
@@ -129,7 +137,7 @@ export const Toolbar = memo(function Toolbar({
   const analysisLabel = spoken('analyze')
   return (
     <header
-      className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--color-line)] pr-3 pl-24"
+      className="@container flex h-12 shrink-0 items-center justify-between border-b border-[var(--color-line)] pr-3 pl-24"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       <div role="status" className="sr-only">
@@ -147,6 +155,12 @@ export const Toolbar = memo(function Toolbar({
         className="flex items-center gap-2"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
+        <PlayerSwitch
+          on={player}
+          onChange={onPlayer}
+          disabled={playerOff !== undefined}
+          disabledReason={playerOff}
+        />
         {trackCount > 0 && (
           <>
             {/* Analyze, auto-match and review are the crate-wide sweeps, in the order the work
@@ -179,7 +193,9 @@ export const Toolbar = memo(function Toolbar({
                   aria-hidden="true"
                 />
               )}
-              <span>{tr('header.analyzeQualityLabel')}</span>
+              {/* Below 70rem the Lista and Reproductor switch leaves no room for the words: the
+                  sweeps keep their icons, and the words stay in the tooltip and the name. */}
+              <span className="@max-[70rem]:sr-only">{tr('header.analyzeQualityLabel')}</span>
               <Tooltip
                 label={
                   analysisLabel ||
@@ -226,7 +242,9 @@ export const Toolbar = memo(function Toolbar({
                   <span>{tr('header.addToken')}</span>
                 </>
               )}
-              {(matching || !needsToken) && <span>{tr('header.autoMatchLabel')}</span>}
+              {(matching || !needsToken) && (
+                <span className="@max-[70rem]:sr-only">{tr('header.autoMatchLabel')}</span>
+              )}
               <Tooltip
                 label={
                   matching
@@ -248,7 +266,7 @@ export const Toolbar = memo(function Toolbar({
               className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
             >
               <SpellCheck className="h-4 w-4" aria-hidden="true" />
-              <span>{tr('header.reviewLabel')}</span>
+              <span className="@max-[70rem]:sr-only">{tr('header.reviewLabel')}</span>
               <Tooltip label={tr('header.menu.review')} hint={hintFor('list-review')} align="end" />
             </button>
           </>

@@ -91,6 +91,7 @@ const SORTS: Record<TrackSort, true> = {
   import: true,
   name: true,
   artist: true,
+  genre: true,
   album: true,
   duration: true,
   format: true,
@@ -102,6 +103,7 @@ const SORTS: Record<TrackSort, true> = {
   rating: true,
   dateAdded: true,
   loudness: true,
+  fit: true,
 }
 const QUALITY: Record<QualityFilter, true> = {
   suspect: true,
@@ -177,7 +179,11 @@ export function parseSessionView(raw: unknown): SessionView | null {
     selectedPaths: parsePaths(view.selectedPaths),
     playback: parsePlayback(view.playback),
     search: typeof view.search === 'string' ? view.search : '',
-    sortBy: known(SORTS, view.sortBy) ?? 'import',
+    // Fit ranks against a deck and the decks open empty: a view saved on it would show an order
+    // Lista no longer offers.
+    sortBy:
+      (view.sortBy === 'fit' || view.sortBy === 'bestWithA' ? null : known(SORTS, view.sortBy)) ??
+      'import',
     sortDir: view.sortDir === 'desc' ? 'desc' : 'asc',
     filters: {
       quality: known(QUALITY, filters.quality),

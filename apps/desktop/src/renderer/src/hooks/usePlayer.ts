@@ -14,6 +14,12 @@ interface Params {
   selectedId: string | null
   // Called once per play of a track, when it has sounded for LISTENED_SECONDS.
   onListened?: (path: string) => void
+  // Called whenever the DJ starts it, so App stops the mix decks: the two never sound at once.
+  onStart?: () => void
+  // False while picking a row is about something else (the mix decks are in view or playing),
+  // so the open card stays on its track instead of starting the picked one. Opening the card
+  // is still a start.
+  follows?: () => boolean
 }
 
 // How long a track has to actually sound before it counts as heard: a stray double-click
@@ -66,7 +72,14 @@ export interface Player {
 
 // The floating player follows the selection: while it's open, picking another
 // track plays it. Space toggles its visibility; the X (or Space again) closes.
-export function usePlayer({ tracks, selected, selectedId, onListened }: Params): Player {
+export function usePlayer({
+  tracks,
+  selected,
+  selectedId,
+  onListened,
+  onStart,
+  follows,
+}: Params): Player {
   const audioRef = useRef<HTMLAudioElement>(null)
   const [playerVisible, setPlayerVisible] = useState(false)
   // A synchronous mirror of playerVisible. The selection-follow effect reads it instead of
@@ -88,6 +101,10 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   const resumeRef = useRef<{ path: string; time: number } | null>(null)
   const onListenedRef = useRef(onListened)
   onListenedRef.current = onListened
+  const onStartRef = useRef(onStart)
+  onStartRef.current = onStart
+  const followsRef = useRef(follows)
+  followsRef.current = follows
   // The error episode in course and the reload budget (see the error effect below). A start
   // the DJ asks for clears both, so a track that came to rest is never locked out of them.
   const episodeRef = useRef<{
@@ -146,7 +163,9 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     // too closes the whole class rather than one leaked sequence at a time.
     playerVisibleRef.current = true
     setPlayerVisible(true)
-    if (!paused) audio.play().catch(() => {})
+    if (paused) return
+    onStartRef.current?.()
+    audio.play().catch(() => {})
   }, [])
 
   const closePlayer = useCallback((): void => {
@@ -207,7 +226,9 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     if (!audio || !playingIdRef.current || playingPathRef.current !== path) return
     audio.src = mediaUrl(path)
     audio.currentTime = released.time
-    if (!released.paused) audio.play().catch(() => {})
+    if (released.paused) return
+    onStartRef.current?.()
+    audio.play().catch(() => {})
   }, [])
 
   // Removing (or clearing) the track that is playing must stop the audio: the
@@ -399,11 +420,16 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
       const at = audio.currentTime
       audio.src = mediaUrl(path)
       audio.currentTime = at
+      onStartRef.current?.()
       audio.play().catch(() => {})
       return
     }
-    if (audio.paused) audio.play().catch(() => {})
-    else audio.pause()
+    if (!audio.paused) {
+      audio.pause()
+      return
+    }
+    onStartRef.current?.()
+    audio.play().catch(() => {})
   }, [])
 
   // A failed element ignores a seek, so at rest a click on the waveform loads the track again
@@ -429,10 +455,14 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     audio.currentTime = Math.min(Math.max(audio.currentTime + delta, 0), audio.duration)
   }, [])
 
+  const wasVisibleRef = useRef(false)
   // While the player is open, opening it or selecting another track plays that
   // track. Guarded against re-playing the one already loaded.
   // biome-ignore lint/correctness/useExhaustiveDependencies: selectedId is the trigger; `selected` is read fresh, and depending on it would re-fire every render.
   useEffect(() => {
+    const opening = playerVisible && !wasVisibleRef.current
+    wasVisibleRef.current = playerVisible
+    if (!opening && followsRef.current?.() === false) return
     if (playerVisibleRef.current && selected && selected.id !== playingIdRef.current) {
       followedRef.current = { id: selected.id, at: Date.now() }
       startPlayback(selected)

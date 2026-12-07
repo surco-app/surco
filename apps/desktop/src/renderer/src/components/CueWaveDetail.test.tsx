@@ -2,11 +2,13 @@
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
+import { Profiler } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import { RotateCcw, Search } from 'lucide-react'
 import { hotCueColor, MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
 import { HOT_MARK_PX, WAVE_MARK_LANE_PX } from '../lib/cueMarks'
+import { playheadStore } from '../lib/cuePlayhead'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
@@ -60,6 +62,27 @@ describe('CueWaveDetail', () => {
     rerender({ playheadMs: bar(32) + 1000 })
     expect(lefts()).not.toEqual(before)
     expect(screen.getByTestId('cue-detail-playhead').style.left).toBe('')
+  })
+
+  // The mix draws one line for now across both lanes; a second one of the wave's own, a
+  // pixel off, would read as two playheads.
+  it('leaves the playhead to the mix in fit mode', () => {
+    setup({ fit: true })
+    expect(screen.queryByTestId('cue-detail-playhead')).toBeNull()
+  })
+
+  // In the mix the DJ reads at a glance what is still to come: what has played, left of now,
+  // is dimmed.
+  it('dims what has played in fit mode, and nothing in the editor', () => {
+    const { unmount } = setup({ fit: true })
+    const played = screen.getByTestId('cue-detail-played')
+    expect(played.style.left).toBe('0px')
+    expect(played.style.width).toBe('50%')
+    expect(played.style.opacity).toBe('0.45')
+    expect(played.style.backgroundColor).toBe('var(--color-panel)')
+    unmount()
+    setup()
+    expect(screen.queryByTestId('cue-detail-played')).toBeNull()
   })
 
   it('marks a beat at rest with a short notch at the top and the bottom only, so the wave between them stays clean', () => {
@@ -1758,5 +1781,323 @@ describe('CueWaveDetail double click on a kick', () => {
     const { onPress, stage } = jumpSetup()
     fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
     expect(onPress).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('CueWaveDetail bar numbers', () => {
+  // A letter box on a bar line stood over that bar's number and read «F 29» for bar 129: the
+  // cue wins and the number under it steps aside, the rest stay.
+  it('hides the bar number a cue square covers', () => {
+    const numbers = () => screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
+    const cues = [{ key: 'a', ms: bar(28), kind: 1, color: 42, pending: false }]
+    const { unmount } = setup({ barNumbers: true, bars: 12 })
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(28), bar(29)]))
+    unmount()
+    setup({ barNumbers: true, bars: 12, cues })
+    expect(numbers()).not.toContain(bar(28))
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(29)]))
+  })
+
+  const numbers = () => screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
+
+  // A CALL on a bar line stood over the number as «▼29» did: its triangle keeps the room too.
+  it('hides the bar number a CALL triangle covers', () => {
+    setup({
+      barNumbers: true,
+      bars: 12,
+      cues: [{ key: 'm', ms: bar(28), kind: 0, color: null, pending: false }],
+    })
+    expect(numbers()).not.toContain(bar(28))
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(29)]))
+  })
+
+  // A square at the edge of the wave is held 6 px in, so it reaches over the number just inside
+  // it, which a square centred on the edge itself would miss.
+  it('hides the number beside a square held 6 px in from the edge', () => {
+    setup({
+      barNumbers: true,
+      bars: 14,
+      cues: [{ key: 'a', ms: bar(39), kind: 1, color: 42, pending: false }],
+    })
+    expect(numbers()).not.toContain(bar(38))
+  })
+
+  // The square stays where it is drawn while it is dragged, a line shows where it will land,
+  // so the number under the square stays hidden and the one under the line is not touched.
+  it('keeps hiding the number under a square while it is dragged', () => {
+    setup({
+      barNumbers: true,
+      bars: 12,
+      cues: [{ key: 'a', ms: bar(28), kind: 1, color: 42, pending: false }],
+      movable: ['a'],
+      onMoveMark: vi.fn(),
+    })
+    fireEvent.mouseDown(screen.getByTestId('cue-detail-hot-A'), { button: 0, clientX: 67 })
+    fireEvent.mouseMove(window, { clientX: 267 })
+    expect(screen.getByTestId('cue-detail-drag-ghost')).toBeInTheDocument()
+    expect(numbers()).not.toContain(bar(28))
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(34)]))
+    fireEvent.mouseUp(window, { clientX: 267 })
+  })
+
+  // On a narrow deck the numbers of neighbouring bars ran into each other («125126127»): they
+  // thin out to every other bar, or fewer, so each one reads on its own.
+  const numberGaps = () => {
+    const ms = screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
+    return new Set(ms.slice(1).map((m, i) => m - ms[i]))
+  }
+
+  it('thins the bar numbers out when they would run into each other', () => {
+    const { unmount } = setup({ barNumbers: true, bars: 12 })
+    expect(numberGaps()).toEqual(new Set([bar(1)]))
+    unmount()
+    setup({ barNumbers: true, bars: 32 })
+    expect(numberGaps()).toEqual(new Set([bar(4)]))
+  })
+
+  // The spacing is sized for the track's last bar number, not the ones on screen: measured
+  // from the visible bars it jumped when the numbers on screen gained a digit as the track played.
+  it('spaces the bar numbers the same wherever the playhead is', () => {
+    const { rerender } = setup({ barNumbers: true, bars: 16, playheadMs: bar(5) })
+    const early = numberGaps()
+    rerender({ playheadMs: bar(150) })
+    expect(numberGaps()).toEqual(early)
+  })
+})
+
+// A deck playing moves its playhead sixty times a second. Each of those ticks used to render
+// the whole strip, and those renders starved every deferred update of the app: a search took 5 s.
+describe('CueWaveDetail following a playhead', () => {
+  const WIDTH = 400
+  const SPAN = 16 * 2000
+  const fake = { clearRect: vi.fn(), fillRect: vi.fn(), setTransform: vi.fn(), fillStyle: '' }
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fake as never)
+  })
+
+  function follow(over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {}) {
+    const head = playheadStore(bar(32))
+    const renders = vi.fn()
+    render(
+      <Profiler id="strip" onRender={renders}>
+        <CueWaveDetail
+          source={null}
+          grid={GRID}
+          cues={[]}
+          selected={null}
+          head={head}
+          bars={16}
+          quantize="bar"
+          onScrub={vi.fn()}
+          onZoom={vi.fn()}
+          {...over}
+        />
+      </Profiler>,
+    )
+    renders.mockClear()
+    const tick = (ms: number) => act(() => head.set(ms))
+    const layers = () => screen.getAllByTestId('cue-detail-layer')
+    const shift = () => Number.parseFloat(layers()[0].style.transform.replace('translateX(', ''))
+    return { head, renders, tick, layers, shift }
+  }
+
+  it('draws nothing in React while the playhead moves inside its window, and slides the lines by the distance travelled', () => {
+    const { renders, tick, shift } = follow()
+    expect(shift()).toBeCloseTo(0)
+    for (let i = 1; i <= 60; i++) tick(bar(32) + i * 16)
+    expect(renders).not.toHaveBeenCalled()
+    expect(shift()).toBeCloseTo(-(960 / SPAN) * WIDTH, 6)
+  })
+
+  it('moves the marks with the layers, each by its distance from the playhead', () => {
+    const { tick } = follow({
+      cues: [{ key: 'a', ms: bar(32) + 4000, kind: 1, color: null, pending: false }],
+    })
+    const left = () => screen.getByTestId('cue-detail-hot-A').style.left
+    const before = left()
+    tick(bar(32) + 3000)
+    expect(left()).not.toBe(before)
+    expect(screen.getAllByTestId('cue-detail-layer')).toHaveLength(2)
+  })
+
+  // The marks are the same nodes from one draw to the next, so each tick moves them without
+  // searching the stage for them again: at 60 ticks a second, on each wave, that adds up.
+  it('does not search the stage for its marks on a tick', () => {
+    const { tick } = follow({
+      cues: [{ key: 'a', ms: bar(32) + 4000, kind: 1, color: null, pending: false }],
+    })
+    const query = vi.spyOn(Element.prototype, 'querySelectorAll')
+    for (let i = 1; i <= 30; i++) tick(bar(32) + i * 16)
+    expect(query.mock.calls.filter(([selector]) => selector === '[data-at]')).toHaveLength(0)
+    query.mockRestore()
+  })
+
+  // A mark the draw adds still follows the playhead: the nodes are looked up again after it.
+  it('moves a mark that came with a new draw', () => {
+    const head = playheadStore(bar(32))
+    const props = {
+      source: null,
+      grid: GRID,
+      selected: null,
+      head,
+      bars: 16,
+      quantize: 'bar' as const,
+      onScrub: vi.fn(),
+      onZoom: vi.fn(),
+    }
+    const mark = { key: 'a', ms: bar(32) + 4000, kind: 1, color: null, pending: false }
+    const { rerender } = render(<CueWaveDetail {...props} cues={[]} />)
+    rerender(<CueWaveDetail {...props} cues={[mark]} />)
+    const left = () => screen.getByTestId('cue-detail-hot-A').style.left
+    const before = left()
+    act(() => head.set(bar(32) + 3000))
+    expect(left()).not.toBe(before)
+  })
+
+  it('draws the window again around the playhead once it has gone half a window, without a gap at either edge', () => {
+    const { renders, tick, layers } = follow()
+    tick(bar(32) + SPAN * 0.6)
+    expect(renders).toHaveBeenCalledTimes(1)
+    expect(layers()[0].style.transform).toBe('translateX(0px)')
+    const shown = screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+    const from = bar(32) + SPAN * 0.6 - SPAN / 2
+    expect(shown.some((ms) => ms <= from + bar(1))).toBe(true)
+    expect(shown.some((ms) => ms >= from + SPAN - bar(1))).toBe(true)
+  })
+
+  it('keeps the bars of the half window ahead drawn, so what slides into view is already there', () => {
+    const { tick } = follow()
+    tick(bar(32) + SPAN * 0.45)
+    const shown = screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+    expect(Math.max(...shown)).toBeGreaterThan(bar(32) + SPAN * 0.45 + SPAN / 2 - bar(1))
+    expect(Math.min(...shown)).toBeLessThan(bar(32) + SPAN * 0.45 - SPAN / 2 + bar(1))
+  })
+
+  it('follows a seek by drawing the window around the new place', () => {
+    const { renders, tick, shift } = follow()
+    tick(bar(100))
+    expect(renders).toHaveBeenCalledTimes(1)
+    expect(shift()).toBeCloseTo(0)
+    expect(screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))).toContain(
+      bar(100),
+    )
+  })
+
+  it('steps a playing wave by device pixels, as it does when the parent draws every frame', () => {
+    vi.stubGlobal('devicePixelRatio', 2)
+    const { tick, shift } = follow({ playing: true })
+    tick(bar(32) + 10)
+    expect(shift() * 2).toBeCloseTo(Math.round(shift() * 2), 6)
+    vi.unstubAllGlobals()
+  })
+
+  it('draws the window again around the playhead when the zoom changes while paused after the playhead drifted', () => {
+    const head = playheadStore(bar(32))
+    const props = {
+      source: null,
+      grid: GRID,
+      cues: [],
+      selected: null,
+      head,
+      quantize: 'bar' as const,
+      onScrub: vi.fn(),
+      onZoom: vi.fn(),
+    }
+    const view = render(<CueWaveDetail {...props} bars={16} />)
+    act(() => head.set(bar(32) + SPAN * 0.45))
+    view.rerender(<CueWaveDetail {...props} bars={4} />)
+    const layer = screen.getAllByTestId('cue-detail-layer')[0]
+    expect(Number.parseFloat(layer.style.transform.replace('translateX(', ''))).toBeCloseTo(0)
+    const shown = screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+    const playhead = bar(32) + SPAN * 0.45
+    expect(shown.some((ms) => Math.abs(ms - playhead) <= bar(1))).toBe(true)
+  })
+
+  it('follows the playhead of the track loaded next, and lets go of the one it leaves', () => {
+    const first = playheadStore(bar(32))
+    const second = playheadStore(bar(100))
+    const props = {
+      source: null,
+      grid: GRID,
+      cues: [],
+      selected: null,
+      quantize: 'bar' as const,
+      bars: 16,
+      onScrub: vi.fn(),
+      onZoom: vi.fn(),
+    }
+    const view = render(<CueWaveDetail {...props} head={first} />)
+    view.rerender(<CueWaveDetail {...props} head={second} />)
+    const shift = () =>
+      Number.parseFloat(
+        screen.getAllByTestId('cue-detail-layer')[0].style.transform.replace('translateX(', ''),
+      )
+    expect(screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))).toContain(
+      bar(100),
+    )
+    act(() => first.set(bar(33)))
+    expect(shift()).toBeCloseTo(0)
+    act(() => second.set(bar(100) + 1000))
+    expect(shift()).toBeCloseTo(-(1000 / SPAN) * WIDTH, 6)
+    view.unmount()
+    expect(() => second.set(bar(101))).not.toThrow()
+  })
+
+  it('goes back to the start of a loop without a gap', () => {
+    const { renders, tick, shift } = follow()
+    tick(bar(32) + SPAN * 0.3)
+    tick(bar(32))
+    expect(renders).not.toHaveBeenCalled()
+    expect(shift()).toBeCloseTo(0)
+    tick(bar(32) + SPAN * 0.9)
+    tick(bar(32) + 10)
+    expect(shift()).toBeCloseTo(0)
+    tick(bar(32) + 20)
+    expect(shift()).toBeCloseTo(-(10 / SPAN) * WIDTH, 6)
+  })
+
+  it('slides by the new width after a resize', () => {
+    let resized: ResizeObserverCallback = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resized = cb
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const { tick, shift } = follow()
+    act(() =>
+      resized(
+        [{ contentRect: { width: 800, height: 160 } } as ResizeObserverEntry],
+        {} as ResizeObserver,
+      ),
+    )
+    tick(bar(32) + 1000)
+    expect(shift()).toBeCloseTo(-(1000 / SPAN) * 800, 6)
+    vi.unstubAllGlobals()
+  })
+
+  it('pins a mark entering from the edge about 6 px inside it, as the still wave does, and hides it beyond', () => {
+    const cue = { key: 'a', ms: bar(32) + SPAN / 2 + 2000, kind: 1, color: null, pending: false }
+    const { renders, tick } = follow({ cues: [cue] })
+    const mark = () => screen.getByTestId('cue-detail-hot-A')
+    expect(mark().style.display).toBe('none')
+    tick(bar(32) + 1500)
+    expect(mark().style.display).toBe('none')
+    tick(bar(32) + 2500)
+    expect(mark().style.display).toBe('')
+    expect(mark().style.left).toMatch(/^clamp\(.*6px.*calc\(100% - 6px\)\)$/)
+    expect(renders).not.toHaveBeenCalled()
+  })
+
+  it('scrubs from the live playhead, not from the one it was drawn with', () => {
+    const onScrub = vi.fn()
+    const { tick } = follow({ onScrub })
+    tick(bar(32) + 3000)
+    fireEvent.wheel(screen.getByTestId('cue-detail'), { deltaX: 100, deltaY: 0 })
+    expect(onScrub.mock.calls[0][0]).toBeGreaterThan(bar(32) + 3000)
   })
 })

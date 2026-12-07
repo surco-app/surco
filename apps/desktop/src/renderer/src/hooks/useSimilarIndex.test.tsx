@@ -362,5 +362,68 @@ describe('useSimilarIndex', () => {
       await waitFor(() => expect(full).toHaveBeenCalledTimes(2))
       expect(empty).toHaveBeenCalledTimes(2)
     })
+
+    // The fit scores are cached for good like the lists, so a fingerprint stored later reaches
+    // them only through this invalidation.
+    describe('the fit scores', () => {
+      async function mountFits(client: QueryClient, bare: () => Promise<unknown>, rich: () => Promise<unknown>) {
+        const { useQuery } = await import('@tanstack/react-query')
+        renderHook(
+          () => {
+            useQuery({ queryKey: ['fit', '/ref', 'bare'], queryFn: bare })
+            useQuery({ queryKey: ['fit', '/ref', 'rich'], queryFn: rich })
+          },
+          { wrapper: wrapperOf(client) },
+        )
+      }
+      const fits = () => ({
+        bare: vi.fn(async () => ({ seedVocal: null, rows: [] })),
+        rich: vi.fn(async () => ({ seedVocal: false, rows: [{ id: '/a', vocal: true }] })),
+      })
+
+      it('refetches every fit when the run ends, so the new fingerprints count in the score', async () => {
+        const { client } = seeded()
+        const { bare, rich } = fits()
+        let release: () => void = () => {}
+        const api = setup({
+          missing: ['/a', '/b'],
+          compute: () =>
+            new Promise<boolean>((r) => {
+              release = () => r(true)
+            }),
+        })
+        await mountFits(client, bare, rich)
+        await waitFor(() => expect(rich).toHaveBeenCalledTimes(1))
+        renderHook(() => useSimilarIndex('traktor', TWO), { wrapper: wrapperOf(client) })
+        for (let i = 1; i <= 2; i++) {
+          await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(i))
+          await act(async () => release())
+        }
+        await waitFor(() => expect(rich).toHaveBeenCalledTimes(2))
+        expect(bare).toHaveBeenCalledTimes(2)
+      })
+
+      it('refetches a fit that came back with no rows mid-run and leaves one with rows alone', async () => {
+        const { client } = seeded()
+        const { bare, rich } = fits()
+        let release: () => void = () => {}
+        const api = setup({
+          missing: many,
+          compute: () =>
+            new Promise<boolean>((r) => {
+              release = () => r(true)
+            }),
+        })
+        await mountFits(client, bare, rich)
+        await waitFor(() => expect(rich).toHaveBeenCalledTimes(1))
+        renderHook(() => useSimilarIndex('traktor', many), { wrapper: wrapperOf(client) })
+        for (let i = 1; i <= 10; i++) {
+          await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(i))
+          await act(async () => release())
+        }
+        await waitFor(() => expect(bare).toHaveBeenCalledTimes(2))
+        expect(rich).toHaveBeenCalledTimes(1)
+      })
+    })
   })
 })

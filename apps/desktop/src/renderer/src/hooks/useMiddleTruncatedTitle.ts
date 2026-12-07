@@ -13,6 +13,19 @@ type Shorten = (maxWidth: number, measure: Measure) => string
 const fitted = new Map<string, string>()
 let context: OffscreenCanvasRenderingContext2D | null | undefined
 
+function canvas(): OffscreenCanvasRenderingContext2D | null {
+  context ??= new OffscreenCanvas(1, 1).getContext('2d')
+  return context
+}
+
+function textWidth(text: string, { font, spacing }: Box): number {
+  const ctx = canvas()
+  if (!ctx) return 0
+  ctx.font = font
+  ctx.letterSpacing = spacing === 'normal' ? '0px' : spacing
+  return ctx.measureText(text).width
+}
+
 function fitText(
   text: string,
   cacheKey: string,
@@ -22,8 +35,7 @@ function fitText(
   const key = `${font}|${spacing}|${width}|${cacheKey}`
   const known = fitted.get(key)
   if (known !== undefined) return known
-  context ??= new OffscreenCanvas(1, 1).getContext('2d')
-  const ctx = context
+  const ctx = canvas()
   if (!ctx) return text
   ctx.font = font
   ctx.letterSpacing = spacing === 'normal' ? '0px' : spacing
@@ -81,6 +93,10 @@ function useMiddleTruncated(
 ): Fit {
   const ref = useRef<HTMLSpanElement>(null)
   const [box, setBox] = useState<Box | null>(null)
+  const latest = useRef({ text, cacheKey, shorten })
+  useLayoutEffect(() => {
+    latest.current = { text, cacheKey, shorten }
+  })
   useLayoutEffect(() => {
     const el = ref.current
     const slot = el?.parentElement
@@ -93,17 +109,23 @@ function useMiddleTruncated(
     )
       return
     const ro = new ResizeObserver(([entry]) => {
+      const room = entry.contentRect.width
       const style = getComputedStyle(el)
       const next = {
-        width: Math.floor(entry.contentRect.width),
+        width: Math.floor(room),
         font: `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
         spacing: style.letterSpacing,
       }
-      setBox((was) =>
-        was?.width === next.width && was.font === next.font && was.spacing === next.spacing
-          ? was
-          : next,
-      )
+      setBox((was) => {
+        if (!was || was.font !== next.font || was.spacing !== next.spacing) return next
+        if (was.width === next.width) return was
+        // A box that hugs its text shrinks to the cut it was just given. That cut still fits
+        // the box's real width, so the room has not really changed: cutting again for the
+        // width rounded down would chase the box down and flicker between cuts for good.
+        const { text, cacheKey, shorten } = latest.current
+        const shown = fitText(text, cacheKey, shorten, was)
+        return next.width < was.width && textWidth(shown, was) <= room ? was : next
+      })
     })
     ro.observe(slot)
     return () => ro.disconnect()

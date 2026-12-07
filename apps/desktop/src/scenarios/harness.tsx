@@ -1109,6 +1109,7 @@ function scenarioApi(
       missing: async () => [],
       heard: async () => 0,
       rank: async () => [],
+      fit: async () => ({ seedVocal: null, rows: [] }),
     },
     rowWaves: async () => ({}),
     prewarmPlayback: () => {},

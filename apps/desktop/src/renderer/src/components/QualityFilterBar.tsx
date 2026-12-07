@@ -310,19 +310,23 @@ function FilterChip({
   onRemove: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const words = useRef<HTMLSpanElement>(null)
   return (
     <li
       data-testid={testid}
-      className="flex h-[22px] items-center gap-1 rounded-full bg-[var(--color-accent-soft)] pr-0.5 pl-2 text-label text-fg"
+      className="relative flex h-[22px] min-w-0 items-center gap-1 rounded-full bg-[var(--color-accent-soft)] pr-0.5 pl-2 text-label text-fg"
     >
       <Icon className="size-3 shrink-0" aria-hidden="true" />
-      <span className="max-w-[12rem] truncate">{label}</span>
+      <span ref={words} data-testid={`${testid}-label`} className="max-w-[12rem] truncate">
+        {label}
+      </span>
+      <Tooltip label={label} showIf={() => isCut(words.current)} />
       <button
         type="button"
         data-testid={`${testid}-remove`}
         aria-label={tr('sidebar.filter.remove', { filter: label })}
         onClick={onRemove}
-        className="press relative grid size-4 place-items-center rounded-full text-fg-dim outline-none after:absolute after:-inset-1.5 after:content-[''] hover:bg-[var(--color-hover)] hover:text-fg"
+        className="press relative grid size-4 shrink-0 place-items-center rounded-full text-fg-dim outline-none after:absolute after:-inset-1.5 after:content-[''] hover:bg-[var(--color-hover)] hover:text-fg"
       >
         <X className="size-3" aria-hidden="true" />
       </button>
@@ -330,36 +334,51 @@ function FilterChip({
   )
 }
 
+type Similar = {
+  title: string
+  onClose: () => void
+}
+
+// A tooltip repeating the words already in sight is noise: only a chip or pill cut short by a
+// narrow row needs its whole text one hover away.
+function isCut(el: HTMLElement | null): boolean {
+  return el !== null && el.scrollWidth > el.clientWidth
+}
+
+// A Similar to list on the toolbar row, beside the sort: the trigger cannot say that the
+// playlist itself is set aside, and a line of its own under the decks cost the list a row.
+// It takes only the room the row has left (w-0 grow), its chip truncating.
+export function SimilarLead({ similar }: { similar: Similar }): React.JSX.Element {
+  return (
+    <ul data-testid="similar-lead" className="flex w-0 min-w-0 grow items-center gap-1 pl-1">
+      <FilterChip
+        testid="active-filter-similar"
+        Icon={AudioWaveform}
+        label={similar.title}
+        onRemove={similar.onClose}
+      />
+    </ul>
+  )
+}
+
 // The filters in use, laid out under the list's toolbar, each with its ✕. Once two are on
 // the trigger only says "Filters 23", so this row is where the user reads which ones, and
-// drops one without opening the menu. A Similar to list leads it: the trigger cannot say
-// that the playlist itself is set aside.
+// drops one without opening the menu.
 export function ActiveFilters({
   value,
   onChange,
   librarySource,
-  similar,
 }: {
   value: FilterSelection
   onChange: (next: FilterSelection) => void
   librarySource: LibrarySource
-  similar?: { title: string; onClose: () => void }
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const active = activeFilters(value, librarySource, tr)
-  const chips = active.length < 2 ? [] : active
-  if (chips.length === 0 && !similar) return null
+  if (active.length < 2) return null
   return (
     <ul data-testid="active-filters" className="flex flex-wrap gap-1 px-2 pb-2">
-      {similar && (
-        <FilterChip
-          testid="active-filter-similar"
-          Icon={AudioWaveform}
-          label={similar.title}
-          onRemove={similar.onClose}
-        />
-      )}
-      {chips.map(({ axis, Icon, label }) => (
+      {active.map(({ axis, Icon, label }) => (
         <FilterChip
           key={axis}
           testid={`active-filter-${axis}`}
@@ -409,6 +428,7 @@ interface Props {
   // action appears exactly when the DJ is looking at the fakes it would purge.
   onTrashSuspects: () => void
   onReviewIncomplete?: () => void
+  labelClass?: React.ComponentProps<typeof FilterBar>['labelClass']
   // Controls that share the filter row — the track sort and its direction toggle — sitting
   // beside the filter trigger so the search box above can take the full width.
   children?: React.ReactNode
@@ -442,6 +462,7 @@ export function QualityFilterBar({
   onReviewIncomplete,
   gridMeasure,
   libraryMeasure,
+  labelClass,
   children,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -596,6 +617,7 @@ export function QualityFilterBar({
       testid="quality-filter"
       filterRef={filterRef}
       inline
+      labelClass={labelClass}
       trigger={{ ...trigger, dot: triggerDot }}
       listLabel={tr('sidebar.filter.label')}
       options={(close) => (

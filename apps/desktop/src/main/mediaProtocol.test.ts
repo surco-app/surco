@@ -94,6 +94,18 @@ describe('serveMedia', () => {
     expect(await body(res)).toEqual(bytes.subarray(100, 300))
   })
 
+  // The mix decks route the element through Web Audio, which outputs silence for media of
+  // another origin unless the answer allows it: the page is never on surco:// itself.
+  it('lets the page read what it plays, ranged, whole and on the way to the signed URL', async () => {
+    const { deps } = fakeDeps([track])
+
+    const ranged = await served(get(mediaUrl(track), { range: 'bytes=0-9' }), deps)
+    const whole = await served(get(mediaUrl(track)), deps)
+
+    expect(ranged.headers.get('Access-Control-Allow-Origin')).toBe('*')
+    expect(whole.headers.get('Access-Control-Allow-Origin')).toBe('*')
+  })
+
   it('serves the suffix range the element uses to seek near the end', async () => {
     const { deps } = fakeDeps([track])
 
@@ -413,6 +425,8 @@ describe('serveMedia', () => {
       const res = await serveMedia(get(mediaUrl(wavPath), headers), deps)
 
       expect(res.status).toBe(302)
+      // A cross-origin element follows the redirect only when it is allowed too.
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*')
     })
 
     it('sends the first request for a WAV on to the URL of what it decodes', async () => {

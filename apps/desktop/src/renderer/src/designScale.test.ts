@@ -34,7 +34,11 @@ const TYPE_SCALE = new Set([
   'text-xl',
   'text-figure',
 ])
-const OVER_THE_WAVE = new Set(['components/CueWave.tsx', 'components/SpectrumGlimpse.tsx'])
+const OVER_THE_WAVE = new Set([
+  'components/CueWave.tsx',
+  'components/CueWaveDetail.tsx',
+  'components/SpectrumGlimpse.tsx',
+])
 
 describe('type comes in six sizes plus the big figure, each with one job, so hierarchy reads the same everywhere', () => {
   it('sizes every text from the scale', () => {
@@ -246,7 +250,7 @@ const BACKDROPS = new Set([
   'components/FilterBar.tsx: data-testid={`*-backdrop`}',
   'components/ModalShell.tsx: data-testid={backdropTestId}',
   'components/Select.tsx: data-testid={`*-backdrop`}',
-  'components/SourceRail.tsx: data-testid="source-rail-menu-backdrop"',
+  'components/rail/Rail.tsx: data-testid="source-rail-menu-backdrop"',
   "components/SourceTree.tsx: aria-label={tr('common.close')}",
   'components/TrackContextMenu.tsx: data-testid="track-menu-backdrop"',
   'components/ViewMenu.tsx: data-testid="view-menu-backdrop"',

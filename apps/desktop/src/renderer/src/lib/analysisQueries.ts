@@ -72,6 +72,7 @@ const ANALYSIS_QUERY_KEYS = [
   'loudnessVerdict',
   'clicks',
   'coverFull',
+  'mix-cover',
   'duration',
 ] as const
 

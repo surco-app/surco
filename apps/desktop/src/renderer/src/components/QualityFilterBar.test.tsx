@@ -8,7 +8,7 @@ import { EMPTY_FILTER, type FilterSelection, type qualityCounts } from '../lib/t
 import { hoverTooltip } from '../test/tooltip'
 import { SECTION_HOVER_DELAY } from './FilterBar'
 import { ModalShell } from './ModalShell'
-import { ActiveFilters, QualityFilterBar } from './QualityFilterBar'
+import { ActiveFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
 
 afterEach(cleanup)
 
@@ -1189,19 +1189,12 @@ describe('ActiveFilters', () => {
   })
 })
 
-describe('ActiveFilters in a Similar to list', () => {
+describe('SimilarLead', () => {
   // The list no longer shows the playlist: the pill says why and is the way back, even with
   // no other filter on.
   it('names the starting track and closes the list from its ✕', () => {
     const onClose = vi.fn()
-    render(
-      <ActiveFilters
-        value={sel()}
-        onChange={vi.fn()}
-        librarySource="engineDj"
-        similar={{ title: 'Strings of Life', onClose }}
-      />,
-    )
+    render(<SimilarLead similar={{ title: 'Strings of Life', onClose }} />)
     expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Strings of Life')
     const remove = screen.getByTestId('active-filter-similar-remove')
     expect(remove).toHaveAccessibleName('Remove Strings of Life')
@@ -1211,16 +1204,32 @@ describe('ActiveFilters in a Similar to list', () => {
 
   it('keeps a single filter on the trigger beside it, without a second chip', () => {
     render(
-      <ActiveFilters
-        value={sel({ quality: 'good' })}
-        onChange={vi.fn()}
-        librarySource="engineDj"
-        similar={{ title: 'Strings of Life', onClose: vi.fn() }}
-      />,
+      <>
+        <SimilarLead similar={{ title: 'Strings of Life', onClose: vi.fn() }} />
+        <ActiveFilters
+          value={sel({ quality: 'good' })}
+          onChange={vi.fn()}
+          librarySource="engineDj"
+        />
+      </>,
     )
     expect(screen.getAllByRole('listitem').map((c) => c.getAttribute('data-testid'))).toEqual([
       'active-filter-similar',
     ])
+  })
+})
+
+describe('SimilarLead cut short', () => {
+  // A narrow row ends the chip in «…»; the whole title has to be one hover away, and only
+  // then, or the tooltip just repeats the chip.
+  it('shows the whole text of a cut chip on hover, and only when cut', () => {
+    render(<SimilarLead similar={{ title: 'Parecidas a Everybody', onClose: vi.fn() }} />)
+    const words = screen.getByTestId('active-filter-similar-label')
+    vi.spyOn(words, 'clientWidth', 'get').mockReturnValue(80)
+    vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(80)
+    expect(hoverTooltip(screen.getByTestId('active-filter-similar'))).toBeNull()
+    vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(140)
+    expect(hoverTooltip(screen.getByTestId('active-filter-similar'))).toBe('Parecidas a Everybody')
   })
 })
 

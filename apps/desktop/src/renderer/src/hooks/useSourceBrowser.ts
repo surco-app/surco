@@ -32,6 +32,7 @@ export interface SourceBrowser {
   sources: PlaylistSource[]
   source: PlaylistSource | null
   playlist: { id: string; name: string; folders: string[] } | null
+  playlistPending: boolean
   tree: SourceNode[] | undefined
   treeFailed: boolean
   libraryMissing: boolean
@@ -402,6 +403,10 @@ export function useSourceBrowser({
     sources,
     source,
     playlist,
+    playlistPending:
+      source !== null &&
+      playlist === null &&
+      (recent.isPending || (program !== null && all.isPending)),
     tree:
       source === 'appleMusic' && shownTree
         ? withReadCounts(shownTree, (id) => {

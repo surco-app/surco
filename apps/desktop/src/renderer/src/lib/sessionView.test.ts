@@ -71,6 +71,26 @@ describe('sessionView', () => {
     })
   })
 
+  // Versions before «Best with A» saved two filters against deck A. They hide nothing now,
+  // so a view saved with them on must open as if they were off, never with an empty list.
+  it('lets go of the retired filters against A without touching the rest of the view', () => {
+    const view = parseSessionView({
+      sortBy: 'fit',
+      filters: { keyFits: 'keyFits', bpmNear: 'bpmNear', library: 'notInLibrary' },
+    })
+    expect(view?.filters).toEqual({ ...EMPTY_FILTER, library: 'notInLibrary' })
+    expect(view?.sortBy).toBe('import')
+    expect(viewPatch(view as NonNullable<typeof view>)).not.toHaveProperty('keyFitsFilter')
+    expect(viewPatch(view as NonNullable<typeof view>)).not.toHaveProperty('bpmNearFilter')
+  })
+
+  // Fit ranks against a deck and the decks open empty: a view saved on it, or on the order it
+  // replaced, would reopen on an order Lista does not offer.
+  it('opens a view saved on fit, or on the retired best with A, on the drop order', () => {
+    expect(parseSessionView({ sortBy: 'fit', sortDir: 'asc' })?.sortBy).toBe('import')
+    expect(parseSessionView({ sortBy: 'bestWithA', sortDir: 'asc' })?.sortBy).toBe('import')
+  })
+
   it('keeps the padded bits and upsampled filters on reopen instead of letting them go as unknown', () => {
     expect(parseSessionView({ filters: { attention: 'paddedBits' } })?.filters.attention).toBe(
       'paddedBits',

@@ -466,7 +466,6 @@ export interface Settings {
   // Machine-bound like the channel, so the gig machine can stay frozen alone.
   autoUpdates: boolean
   similarSound: boolean
-  similarInviteDismissed: boolean
 }
 
 export interface LifetimeStats {

@@ -1,6 +1,7 @@
 import { lazy } from 'react'
 
 const loaders: (() => Promise<unknown>)[] = []
+const loaderOf = new WeakMap<object, () => Promise<unknown>>()
 
 export const lazyChunk: typeof lazy = (load) => {
   let loaded: Awaited<ReturnType<typeof load>> | undefined
@@ -10,7 +11,7 @@ export const lazyChunk: typeof lazy = (load) => {
       return chunk
     })
   loaders.push(remember)
-  return lazy(() => {
+  const component = lazy(() => {
     const chunk = loaded
     if (!chunk) return remember()
     // biome-ignore lint/suspicious/noThenProperty: React.lazy renders without suspending only when its thenable settles synchronously
@@ -18,6 +19,8 @@ export const lazyChunk: typeof lazy = (load) => {
       typeof load
     >
   })
+  loaderOf.set(component, remember)
+  return component
 }
 
 export async function preloadLazy(): Promise<void> {
@@ -28,14 +31,22 @@ export async function preloadLazy(): Promise<void> {
   }
 }
 
+const whenIdle = (run: () => void): void => {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run)
+  else setTimeout(run, 0)
+}
+
 let idlePreloadScheduled = false
 
 export function preloadLazyWhenIdle(): void {
   if (idlePreloadScheduled) return
   idlePreloadScheduled = true
-  const preload = (): void => {
+  whenIdle(() => {
     void preloadLazy().catch(() => {})
-  }
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(preload)
-  else setTimeout(preload, 0)
+  })
+}
+
+export function preloadChunkWhenIdle(chunk: object): void {
+  const load = loaderOf.get(chunk)
+  if (load) whenIdle(() => void load().catch(() => {}))
 }

@@ -498,17 +498,14 @@ export function matchingFrame(t: number): MatchingFrame {
 
 /* ------------------------------------------------------- 11b · matching in the editor */
 
-// The Matching section of the editor for the first block's lead track: its partners,
-// one suggestion from the DJ's mix playlists and the tracks that sound like it. A
-// sound-alike is paired first, then the suggestion, the two ways in that the section
-// gained after the blocks. The sound-alike paired is not the one whose key fits, so the
-// blue key the copy promises is still there in the last frame, the one a visitor with
-// reduced motion gets.
+// The Matching section of the editor for the first block's lead track, as the app draws it
+// now: the partners with their key, then the pairs the DJ plays together often, each with a
+// button that pairs it. A track leaves the suggestions as it becomes a partner. The section no
+// longer lists sound-alikes or marks tempos, so neither does the scene.
 export const PAIRING_TRACK = 'sash'
 export const PAIRING_PARTNERS = ['milk', 'sylver'] as const
 export const PAIRING_SUGGESTED = ['lasgo'] as const
-export const PAIRING_ALIKE = ['transfer', 'lasgo2', 'bullet'] as const
-export const PAIRING_SECONDS = 8
+export const PAIRING_SECONDS = 6
 
 // Key and tempo as rekordbox analysed these files in the DJ's own library, rounded as the
 // app rounds a tempo.
@@ -534,29 +531,18 @@ export function pairingKeyFits(key: string, seed: string): boolean {
   return a.letter === b.letter ? steps <= 1 : steps === 0
 }
 
-export function pairingTempoNear(bpm: number, seed: number): boolean {
-  return Math.abs(bpm - seed) / seed <= 0.06
-}
-
-type PairingKey =
-  | (typeof PAIRING_PARTNERS)[number]
-  | (typeof PAIRING_SUGGESTED)[number]
-  | (typeof PAIRING_ALIKE)[number]
+type PairingKey = (typeof PAIRING_PARTNERS)[number] | (typeof PAIRING_SUGGESTED)[number]
 
 export interface PairingFrame {
   partners: PairingKey[]
   suggested: PairingKey[]
-  alike: PairingKey[]
   hover: PairingKey | null
   pressed: PairingKey | null
 }
 
-export const PAIRING_PICKS = [PAIRING_ALIKE[1], PAIRING_SUGGESTED[0]] as const
+export const PAIRING_PICKS = [PAIRING_SUGGESTED[0]] as const
 
-const PAIRING_STEPS = [
-  { key: PAIRING_PICKS[0], hover: 1.6, press: 2.4 },
-  { key: PAIRING_PICKS[1], hover: 4.2, press: 5 },
-] as const
+const PAIRING_STEPS = [{ key: PAIRING_PICKS[0], hover: 1.6, press: 2.4 }] as const
 const PAIRING_PRESS_HOLD = 0.2
 
 export function pairingFrame(t: number): PairingFrame {
@@ -570,8 +556,125 @@ export function pairingFrame(t: number): PairingFrame {
   return {
     partners: [...PAIRING_PARTNERS, ...paired],
     suggested: left(PAIRING_SUGGESTED),
-    alike: left(PAIRING_ALIKE),
     hover: step ? step.key : null,
     pressed: pressing,
   }
+}
+
+/* ------------------------------------------------------------- 12 · the player */
+
+// The Reproductor with a track on deck A and the playlist ranked by Encaje. Every track is a
+// real one from the crate; its key and tempo are the ones the pairing scene already carries
+// (rekordbox's analysis). Which tracks are sung is not memory: it is the verdict of the app's own
+// vocal probe (desktop's isVocal) over the fingerprints it stores for these very files. Of the
+// crate only Bulletproof's Say Yeah reads as an instrumental, so a sung track plays on A and the
+// one base rises over the other sung ones, which is the second half of the copy's promise.
+export const PLAYER_DECK_A = 'sylver'
+export const PLAYER_ROWS = [
+  { key: 'sash', vocal: true },
+  { key: 'milk', vocal: true },
+  { key: 'lasgo', vocal: true },
+  { key: 'bullet', vocal: false },
+  { key: 'lasgo2', vocal: true },
+  { key: 'transfer', vocal: true },
+  { key: PLAYER_DECK_A, vocal: true },
+] as const
+
+export type PlayerKey = (typeof PLAYER_ROWS)[number]['key']
+
+// What desktop's fitScore gives each row against the track on A: a base under a vocal
+// scores the type part in full, the key counts when it fits and the tempo falls away
+// towards the 6 % limit. The sound part has no value here, so it counts neutral as in the app
+// for a row not yet heard. The scene's test holds these numbers to that function.
+export const PLAYER_SCORES: Record<PlayerKey, number | null> = {
+  bullet: 58,
+  lasgo2: 47,
+  lasgo: 27,
+  milk: 24,
+  transfer: 15,
+  sash: 8,
+  sylver: null,
+}
+
+export const PLAYER_SECONDS = 12
+
+export function playerTone(key: PlayerKey): { key: string; bpm: number } | null {
+  return key in PAIRING_TONES ? PAIRING_TONES[key as keyof typeof PAIRING_TONES] : null
+}
+
+export function playerVocal(key: PlayerKey): boolean {
+  return PLAYER_ROWS.find((r) => r.key === key)?.vocal ?? false
+}
+
+// The pitch change a row needs to reach the base, as the app prints it beside the BPM.
+export function playerShift(key: PlayerKey): number | null {
+  const tone = playerTone(key)
+  const base = playerTone(PLAYER_DECK_A)
+  return tone && base ? (base.bpm / tone.bpm - 1) * 100 : null
+}
+
+export type PlayerCursor = 'hidden' | 'baseRow' | 'deckA' | 'topRow'
+
+export interface PlayerFrame {
+  a: boolean
+  b: boolean
+  fits: number
+  sorted: boolean
+  sync: boolean
+  run: number
+  cursor: PlayerCursor
+  pressed: boolean
+}
+
+const PLAYER_GRAB = 1.5
+const PLAYER_DROP = 2.6
+const PLAYER_FIT_START = 3
+const PLAYER_FIT_GAP = 0.2
+const PLAYER_SORT = 4.6
+const PLAYER_CLICK = 6.4
+const PLAYER_ON_B = 6.7
+const PLAYER_SYNC = 7.6
+const PLAYER_RUN = 7.9
+
+export function playerFrame(t: number): PlayerFrame {
+  const s = clamp(t) * PLAYER_SECONDS
+  const scored = PLAYER_ROWS.length - 1
+  const cursor: PlayerCursor =
+    s < 0.8
+      ? 'hidden'
+      : s < 1.8
+        ? 'baseRow'
+        : s < 3
+          ? 'deckA'
+          : s >= 5.4 && s < 7
+            ? 'topRow'
+            : 'hidden'
+  return {
+    a: s >= PLAYER_DROP,
+    b: s >= PLAYER_ON_B,
+    fits:
+      s < PLAYER_FIT_START
+        ? 0
+        : Math.min(scored, Math.floor((s - PLAYER_FIT_START) / PLAYER_FIT_GAP) + 1),
+    sorted: s >= PLAYER_SORT,
+    sync: s >= PLAYER_SYNC,
+    run: clamp((s - PLAYER_RUN) / (PLAYER_SECONDS - PLAYER_RUN)),
+    cursor,
+    pressed: (s >= PLAYER_GRAB && s < PLAYER_DROP) || (s >= PLAYER_CLICK && s < PLAYER_ON_B),
+  }
+}
+
+// The list in the order the frame shows it: as the playlist came, then by score with the row
+// that has none last, the tie keeping the playlist's order as the app's stable sort does.
+export function PLAYER_ORDER(frame: Pick<PlayerFrame, 'sorted'>): PlayerKey[] {
+  const keys = PLAYER_ROWS.map((r) => r.key)
+  if (!frame.sorted) return keys
+  return keys
+    .map((key, i) => ({ key, i, score: PLAYER_SCORES[key] }))
+    .sort((x, y) => {
+      if (x.score === null || y.score === null)
+        return (x.score === null ? 1 : 0) - (y.score === null ? 1 : 0)
+      return y.score - x.score || x.i - y.i
+    })
+    .map((e) => e.key)
 }

@@ -7,6 +7,7 @@ export const SCENE_ANCHORS = {
   replace: 'sustituir',
   sync: 'sincronizar',
   matching: 'matching',
+  player: 'reproductor',
   speed: 'rapidez',
   cues: 'cues',
   review: 'biblioteca',
@@ -20,6 +21,7 @@ export const SECTION_VIEWS: Record<keyof typeof SCENE_ANCHORS, SectionLocation> 
   replace: 'home-replace',
   sync: 'home-sync',
   matching: 'home-matching',
+  player: 'home-player',
   speed: 'home-speed',
   review: 'home-review',
 }

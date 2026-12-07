@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { FitSounds } from '../../../shared/similar'
 import { useSimilarStatus } from './useSimilarStatus'
 import { useSweepGate } from './useSweepGate'
 
@@ -79,10 +80,15 @@ export function useSimilarIndex(
             queryKey: ['similar'],
             predicate: (q) => Array.isArray(q.state.data) && q.state.data.length === 0,
           })
+          void queryClient.invalidateQueries({
+            queryKey: ['fit'],
+            predicate: (q) => (q.state.data as FitSounds | undefined)?.rows.length === 0,
+          })
         }
       }
       setProgress(null)
       void queryClient.invalidateQueries({ queryKey: ['similar'] })
+      void queryClient.invalidateQueries({ queryKey: ['fit'] })
     })()
     return () => {
       cancelled = true

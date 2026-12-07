@@ -23,6 +23,8 @@ interface SelectOption {
   // empty leaves the chevron alone. The accessible name keeps the full label.
   short?: string
   count?: number
+  // Why the option is dimmed, said after its label in the menu and read out with it.
+  note?: string
   divided?: boolean
   disabled?: boolean
 }
@@ -55,6 +57,12 @@ interface Props {
   // the trigger, for a select inside a layered container (the track list's sticky header)
   // that would otherwise trap both below the controls around it.
   portal?: boolean
+  // Only the value, filling the box it sits in, with no chevron or padding of its own: a number
+  // between two arrows, as a group of transport buttons draws it.
+  plain?: boolean
+  // The label keeps room for the longest option, so picking another does not move what sits
+  // beside the trigger.
+  steady?: boolean
   lead?: string
   onClosed?: () => void
 }
@@ -77,12 +85,15 @@ export function Select({
   heading = false,
   bare = false,
   portal = false,
+  plain = false,
+  steady = false,
   lead,
   onClosed,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
   const keyed = useKeyedChange(open)
+  const [byPointer, setByPointer] = useState(false)
   // Where the portaled (full-width) menu sits, measured from the trigger when it opens.
   const [pos, setPos] = useState<MenuPlacement | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -244,8 +255,12 @@ export function Select({
             role="option"
             aria-selected={o.value === value}
             aria-disabled={o.disabled || undefined}
+            aria-description={o.note}
             data-testid={`${testid}-option-${o.value}`}
-            onClick={() => choose(o.value)}
+            onClick={(e) => {
+              setByPointer(e.detail > 0)
+              choose(o.value)
+            }}
             className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
           >
             {o.icon && <o.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
@@ -257,6 +272,7 @@ export function Select({
             ) : (
               <span className="flex-1">{o.label}</span>
             )}
+            {o.note && <span className="text-fg-faint">{o.note}</span>}
             {o.count !== undefined && (
               <span
                 data-testid={`${testid}-option-${o.value}-count`}
@@ -306,25 +322,56 @@ export function Select({
             ? `${label}: ${selected.label}${selected.count !== undefined ? ` ${selected.count}` : ''}`
             : label
         }
+        data-by-pointer={byPointer || undefined}
+        data-plain={plain || undefined}
+        onBlur={() => {
+          if (byPointer) setByPointer(false)
+        }}
         onClick={toggle}
         // ↑/↓ open a closed select like a native one, and stay here: left to bubble, they
         // drove the keyboard roving of whatever list the select sits in.
         onKeyDown={(e) => {
+          if (byPointer) setByPointer(false)
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
           e.preventDefault()
           e.stopPropagation()
           if (!open) toggle()
         }}
         style={tall ? { height: SEGMENTED_HEIGHT } : undefined}
-        className={`flex min-w-0 max-w-full items-center gap-1.5 pr-1.5 pl-2 text-xs outline-none ${look} ${compact ? 'h-6' : 'h-8'} ${fullWidth ? 'w-full' : ''}`}
+        className={
+          plain
+            ? `press flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium text-fg tabular-nums outline-none hover:bg-[var(--color-hover)] data-[by-pointer=true]:focus-visible:shadow-none ${labelClass}`
+            : `flex min-w-0 max-w-full items-center gap-1.5 pr-1.5 pl-2 text-xs outline-none ${look} ${compact ? 'h-6' : 'h-8'} ${fullWidth ? 'w-full' : ''}`
+        }
       >
-        {selected?.icon && <selected.icon aria-hidden="true" className="size-3.5 shrink-0" />}
+        {selected?.icon && !plain && (
+          <selected.icon aria-hidden="true" className="size-3.5 shrink-0" />
+        )}
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
         {(selected?.short ?? selected?.label) && (
           <span
-            className={`min-w-0 flex-1 truncate text-left ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
+            data-align={plain ? 'center' : 'left'}
+            className={`min-w-0 flex-1 truncate data-[align=center]:text-center data-[align=left]:text-left ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
           >
-            {selected?.short ?? selected?.label}
+            {steady ? (
+              // Every option stacked in one grid cell, each one's text drawn by its pseudo
+              // element so it is measured but never read: the cell is as wide as the widest.
+              <span className="inline-grid">
+                <span className="col-start-1 row-start-1">
+                  {selected?.short ?? selected?.label}
+                </span>
+                {options.map((o) => (
+                  <span
+                    key={o.value}
+                    aria-hidden="true"
+                    data-sizer={o.short ?? o.label}
+                    className="invisible col-start-1 row-start-1 h-0 overflow-hidden after:content-[attr(data-sizer)]"
+                  />
+                ))}
+              </span>
+            ) : (
+              (selected?.short ?? selected?.label)
+            )}
           </span>
         )}
         {selected?.count !== undefined && (
@@ -332,7 +379,7 @@ export function Select({
             {selected.count}
           </span>
         )}
-        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+        {!plain && <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />}
       </button>
       {open &&
         (portaled ? (

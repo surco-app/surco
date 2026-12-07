@@ -197,6 +197,18 @@ describe('removeAnalysisQueries', () => {
     expect(client.getQueryData(['coverFull', '/m/a.wav'])).toBeUndefined()
     expect(client.getQueryData(['coverFull', '/m/b.wav'])).toBe('data:image/jpeg;base64,OTHER')
   })
+  // A deck reads its cover once for the session: a cover changed in Editar left the deck on
+  // the old artwork when the DJ came back to the player.
+  it('drops the deck cover so the player shows the artwork an update just wrote', () => {
+    const client = new QueryClient()
+    client.setQueryData(['mix-cover', '/m/a.wav'], { thumbUrl: 'old' })
+    client.setQueryData(['mix-cover', '/m/b.wav'], { thumbUrl: 'other' })
+
+    removeAnalysisQueries(client, ['/m/a.wav'])
+
+    expect(client.getQueryData(['mix-cover', '/m/a.wav'])).toBeUndefined()
+    expect(client.getQueryData(['mix-cover', '/m/b.wav'])).toEqual({ thumbUrl: 'other' })
+  })
   // A copy's length tells another version apart; a rewritten file must not keep the old one.
   it('drops the length read for a copy comparison', () => {
     const client = new QueryClient()

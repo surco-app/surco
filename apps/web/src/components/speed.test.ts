@@ -145,7 +145,7 @@ describe('speed section', () => {
     expect(values(holder)).toEqual(FINALS)
   })
 
-  it('sits between matching and the library review, after the features it speaks for', async () => {
+  it('sits between the player and the library review, after the features it speaks for', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal(
       'IntersectionObserver',
@@ -168,7 +168,9 @@ describe('speed section', () => {
     })
     const order = [...container.querySelectorAll('[data-testid]')]
       .map((el) => el.getAttribute('data-testid'))
-      .filter((id) => ['spotlight-matching', 'speed', 'library-review'].includes(id ?? ''))
-    expect(order).toEqual(['spotlight-matching', 'speed', 'library-review'])
+      .filter((id) =>
+        ['spotlight-matching', 'spotlight-player', 'speed', 'library-review'].includes(id ?? ''),
+      )
+    expect(order).toEqual(['spotlight-matching', 'spotlight-player', 'speed', 'library-review'])
   })
 })

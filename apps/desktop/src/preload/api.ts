@@ -11,7 +11,7 @@ import type { CueProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
-import type { SimilarStatus } from '../shared/similar'
+import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { ToReviewEntry } from '../shared/toReview'
 import type {
   ActivityEvent,
@@ -134,6 +134,7 @@ export interface SimilarApi {
     paths: string[],
     limit: number,
   ) => Promise<{ path: string; score: number }[]>
+  fit: (seedPath: string, paths: string[]) => Promise<FitSounds>
 }
 
 export interface Api {

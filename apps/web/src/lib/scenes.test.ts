@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { bpmShift } from '../../../desktop/src/renderer/src/lib/mixTest'
+import { keyIn } from '../../../desktop/src/shared/camelot'
 import { MY_FLOW } from '../../../desktop/src/shared/cueFlows'
 import { cueGridDrift, DEFAULT_CUE_GRID_TOLERANCE } from '../../../desktop/src/shared/cueGrid'
 import { flowOutcome, HOT_KINDS } from '../../../desktop/src/shared/cueRules'
-import { keysFit, tempoNear } from '../../../desktop/src/shared/mixable'
+import { fitScore } from '../../../desktop/src/shared/fit'
+import { keysFit } from '../../../desktop/src/shared/mixable'
 import {
   BATCH_QUEUE,
   BATCH_TOTAL,
@@ -19,15 +22,22 @@ import {
   gridFrame,
   MATCHING_CHAINS,
   matchingFrame,
-  PAIRING_ALIKE,
   PAIRING_PARTNERS,
   PAIRING_PICKS,
   PAIRING_SUGGESTED,
   PAIRING_TONES,
   PAIRING_TRACK,
+  PLAYER_DECK_A,
+  PLAYER_ORDER,
+  PLAYER_ROWS,
+  PLAYER_SCORES,
+  PLAYER_SECONDS,
   pairingFrame,
   pairingKeyFits,
-  pairingTempoNear,
+  playerFrame,
+  playerShift,
+  playerTone,
+  playerVocal,
   qualityFrame,
   REPLACE_PLAYLISTS,
   REVIEW_APPLY_AFTER,
@@ -708,28 +718,21 @@ describe('pairingFrame', () => {
     expect(pairingFrame(0)).toMatchObject({
       partners: [...PAIRING_PARTNERS],
       suggested: [...PAIRING_SUGGESTED],
-      alike: [...PAIRING_ALIKE],
       pressed: null,
     })
   })
 
-  // A sound-alike and a suggestion each end up as partners: those are the two ways in
-  // that are new to the section, and the scene exists to show both landing.
-  it('ends with the sound-alike and the suggestion among the partners', () => {
+  // The section now has two ways in, the partners and the suggestions: the scene shows a
+  // suggestion becoming a partner, and nothing else lists candidates.
+  it('ends with the suggestion among the partners and none left to suggest', () => {
     const end = pairingFrame(1)
     expect(end.partners).toEqual([...PAIRING_PARTNERS, ...picks])
-    expect(end.alike).not.toContain(picks[0])
     expect(end.suggested).toEqual([])
-  })
-
-  it('leaves a sound-alike whose key fits in the last frame', () => {
-    const seed = PAIRING_TONES[PAIRING_TRACK].key
-    expect(pairingFrame(1).alike.some((k) => pairingKeyFits(PAIRING_TONES[k].key, seed))).toBe(true)
   })
 
   it('never shows a track in two lists at once', () => {
     for (const f of frames) {
-      const all = [...f.partners, ...f.suggested, ...f.alike]
+      const all = [...f.partners, ...f.suggested]
       expect(new Set(all).size).toBe(all.length)
     }
   })
@@ -753,9 +756,10 @@ describe('pairingFrame', () => {
   })
 })
 
-// The scene paints keys and tempos the way the app does next to the chosen track, with
-// rekordbox's own analysis of these files, so each rule is checked against the app's.
-describe('pairing keys and tempos', () => {
+// The partners' keys are drawn as the app draws a partner's: the key as stored, in Camelot,
+// in a neutral pill. The scene keeps the Camelot rule for the player's list, so it is held to
+// the app's here.
+describe('pairing keys', () => {
   const seed = PAIRING_TONES[PAIRING_TRACK]
 
   it('fits a key that is the same, one step round the wheel or its relative', () => {
@@ -770,24 +774,127 @@ describe('pairing keys and tempos', () => {
     expect(pairingKeyFits('11B', '10A')).toBe(false)
   })
 
-  it('calls a tempo near within 6 % of the chosen track', () => {
-    expect(pairingTempoNear(140, 134)).toBe(true)
-    expect(pairingTempoNear(147, 134)).toBe(false)
-  })
-
-  // The home copies the app's rules, so a change there must show up here as a failure.
-  it('agrees with the app on every key and tempo the scene paints', () => {
+  it('agrees with the app on every key the scene compares', () => {
     const keys = Array.from({ length: 12 }, (_, i) => [`${i + 1}A`, `${i + 1}B`]).flat()
     for (const key of keys) expect(pairingKeyFits(key, seed.key)).toBe(keysFit(key, seed.key))
-    for (let bpm = 120; bpm <= 150; bpm++)
-      expect(pairingTempoNear(bpm, seed.bpm)).toBe(tempoNear(bpm, seed.bpm))
   })
 
-  // One sound-alike of each kind, so the blue key and the dimmed tempo both show.
-  it('shows a sound-alike whose key fits and one whose tempo is far', () => {
-    const tones = PAIRING_ALIKE.map((k) => PAIRING_TONES[k])
-    expect(tones.some((t) => pairingKeyFits(t.key, seed.key))).toBe(true)
-    expect(tones.some((t) => !pairingKeyFits(t.key, seed.key))).toBe(true)
-    expect(tones.some((t) => !pairingTempoNear(t.bpm, seed.bpm))).toBe(true)
+  it('writes each partner key as the app would in Camelot', () => {
+    for (const key of PAIRING_PARTNERS) {
+      expect(keyIn(PAIRING_TONES[key].key, 'camelot')).toBe(PAIRING_TONES[key].key)
+    }
+  })
+})
+
+describe('playerFrame', () => {
+  const frames = Array.from({ length: 401 }, (_, i) => playerFrame(i / 400))
+  const first = (pick: (f: ReturnType<typeof playerFrame>) => boolean) => frames.findIndex(pick)
+
+  // SSG and a headless render show t=0 for good, so the frame a visitor may be left with
+  // is an opened player: empty decks and the playlist as it came, not a half-drawn scene.
+  it('opens on empty decks over the playlist in its own order, with no score yet', () => {
+    expect(playerFrame(0)).toMatchObject({
+      a: false,
+      b: false,
+      sync: false,
+      fits: 0,
+      sorted: false,
+    })
+    expect(PLAYER_ORDER(playerFrame(0))).toEqual(PLAYER_ROWS.map((r) => r.key))
+  })
+
+  it('loads the base on A before any row has a score, since the score is against what sounds', () => {
+    expect(first((f) => f.fits > 0)).toBeGreaterThan(first((f) => f.a))
+  })
+
+  it('re-sorts only once every row has its score, so nothing jumps while percentages fill in', () => {
+    const sorted = first((f) => f.sorted)
+    expect(frames[sorted].fits).toBe(PLAYER_ROWS.length - 1)
+  })
+
+  it('goes on B only after the sort, and the sync lights after B is loaded', () => {
+    expect(first((f) => f.b)).toBeGreaterThan(first((f) => f.sorted))
+    expect(first((f) => f.sync)).toBeGreaterThan(first((f) => f.b))
+  })
+
+  it('starts the playheads only once sync is on, so they run in step from the first frame', () => {
+    expect(first((f) => f.run > 0)).toBeGreaterThanOrEqual(first((f) => f.sync))
+  })
+
+  it('ends with both decks loaded, in sync, running, and the list sorted by Encaje', () => {
+    expect(playerFrame(1)).toMatchObject({ a: true, b: true, sync: true, sorted: true, run: 1 })
+  })
+
+  // A sung track plays on A, so the complement is the base: it must outrank every other sung track.
+  it('raises the base over every sung track once sorted, which is what the copy promises', () => {
+    expect(playerVocal(PLAYER_DECK_A)).toBe(true)
+    const order = PLAYER_ORDER(playerFrame(1))
+    const firstBase = order.findIndex((k) => !playerVocal(k))
+    expect(firstBase).toBe(0)
+  })
+
+  it('sends the track on A to the bottom, as the app sorts a row with no score last', () => {
+    expect(PLAYER_ORDER(playerFrame(1)).at(-1)).toBe(PLAYER_DECK_A)
+  })
+
+  it('puts the highest score on top, which is the row the cursor takes to B', () => {
+    const order = PLAYER_ORDER(playerFrame(1))
+    const scores = order.map((k) => PLAYER_SCORES[k])
+    expect(scores.slice(0, -1)).toEqual(
+      [...scores.slice(0, -1)].sort((x, y) => (y ?? 0) - (x ?? 0)),
+    )
+  })
+
+  it('runs as long as the section is meant to', () => {
+    expect(PLAYER_SECONDS).toBeGreaterThan(0)
+  })
+})
+
+describe('player fit scores', () => {
+  const base = playerTone(PLAYER_DECK_A)
+
+  // The scene's percentages are illustrative, but the rule behind them is the app's: each
+  // one has to be what fitScore says for that row's real key and tempo against the base.
+  it.each(PLAYER_ROWS.filter((r) => r.key !== PLAYER_DECK_A))(
+    'gives $key the score desktop computes for it',
+    (row) => {
+      const tone = playerTone(row.key)
+      const keyFit = tone && base ? keysFit(tone.key, base.key) : undefined
+      const shift = tone && base ? bpmShift(tone.bpm, base.bpm) : null
+      expect(
+        fitScore({
+          complementary: row.vocal !== playerVocal(PLAYER_DECK_A),
+          keyFits: keyFit,
+          tempoShift: shift ?? undefined,
+        }),
+      ).toBe(PLAYER_SCORES[row.key])
+    },
+  )
+
+  it('shows the shift the app shows, the pitch change the row needs to reach the deck', () => {
+    for (const row of PLAYER_ROWS) {
+      const tone = playerTone(row.key)
+      if (!tone || !base || row.key === PLAYER_DECK_A) continue
+      expect(playerShift(row.key)).toBeCloseTo(bpmShift(tone.bpm, base.bpm) ?? Number.NaN, 10)
+    }
+  })
+
+  it('gives every row the real key and tempo the pairing scene already carries', () => {
+    for (const row of PLAYER_ROWS) expect(playerTone(row.key)).toEqual(PAIRING_TONES[row.key])
+  })
+
+  // The app's probe, not memory, decided who is sung: one expected verdict per crate file,
+  // taken from isVocal over the stored fingerprints on 07/12/2026.
+  it('casts the tracks as the vocal probe of the app judged their files', () => {
+    const verdict = {
+      sash: true,
+      milk: true,
+      sylver: true,
+      lasgo: true,
+      lasgo2: true,
+      transfer: true,
+      bullet: false,
+    }
+    for (const row of PLAYER_ROWS) expect(row.vocal).toBe(verdict[row.key])
   })
 })

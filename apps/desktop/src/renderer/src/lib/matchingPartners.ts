@@ -77,8 +77,8 @@ export function partnersOf(
     if (id === contentId) return []
     const flag = queued.has(id) ? { queued: true as const } : {}
     const e = byId.get(id)
-    if (e) {
-      if (!e.path || e.separator || !e.preview) return []
+    if (e?.separator) return []
+    if (e?.path && e.preview) {
       return [
         {
           contentId: id,

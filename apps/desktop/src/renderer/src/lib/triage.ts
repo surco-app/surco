@@ -10,6 +10,7 @@ import {
 import { bpmText } from '../../../shared/metadata'
 import { isFrom } from '../../../shared/trackOrigin'
 import type { PlaylistSource } from '../../../shared/types'
+import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem } from '../types'
 import type { CopyVerdict } from './bestCopy'
 import { foldText } from './normalizeText'
@@ -372,6 +373,10 @@ export function unanalysedIn(track: TrackItem): 'rekordbox' | 'engine' | undefin
   return undefined
 }
 
+export function filterNarrows(sel: FilterSelection): boolean {
+  return (Object.keys(EMPTY_FILTER) as (keyof FilterSelection)[]).some((axis) => sel[axis] !== null)
+}
+
 // Read off EMPTY_FILTER's keys rather than a hand-kept list, so an axis added to the
 // selection can never be left out of the key and leave the last filter's rows pinned.
 export function filterSessionKey(sel: FilterSelection): string {
@@ -477,11 +482,13 @@ export function searchMatcher(query: string): (track: TrackItem) => boolean {
 
 // The list sort modes: the drop order ('import'), or by name, artist, length, source
 // format (which groups a mixed crate by container), album order (disc, then track), tempo,
-// key (around the Camelot wheel), year or quality verdict.
+// key (around the Camelot wheel), year or quality verdict. 'fit' ranks the rows by their score
+// against the reference deck's track; ascending reads best first, as rating does.
 export type TrackSort =
   | 'import'
   | 'name'
   | 'artist'
+  | 'genre'
   | 'album'
   | 'duration'
   | 'format'
@@ -493,6 +500,7 @@ export type TrackSort =
   | 'rating'
   | 'dateAdded'
   | 'loudness'
+  | 'fit'
 
 // The sort direction. 'import' has none (it's the drop order), so the toggle is hidden
 // there; every other mode flips between ascending and descending.
@@ -563,8 +571,12 @@ function numberOrNull(n: number): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+export function bpmOf(track: TrackItem): number | null {
+  return numberOrNull(Number.parseFloat(bpmText(track.meta?.bpm ?? '')))
+}
+
 const NUMERIC_SORTS: Partial<Record<TrackSort, (track: TrackItem) => number | null>> = {
-  bpm: (t) => numberOrNull(Number.parseFloat(bpmText(t.meta.bpm ?? ''))),
+  bpm: bpmOf,
   year: (t) => numberOrNull(Number.parseInt(t.meta.year ?? '', 10)),
   key: (t) => keyRanks.get((t.meta.key ?? '').trim().toLowerCase()) ?? null,
   quality: (t) => QUALITY_SEVERITY[trackQuality(t)] ?? null,
@@ -588,8 +600,21 @@ export function sortTracks(
   sort: TrackSort,
   dir: SortDir = 'asc',
   addedOf?: ReadonlyMap<string, number>,
+  fit?: ReadonlyMap<string, RowFit> | null,
 ): TrackItem[] {
   if (sort === 'import') return tracks
+  if (sort === 'fit') {
+    if (!fit) return tracks
+    const sign = dir === 'desc' ? 1 : -1
+    return tracks
+      .map((track) => ({ track, value: fit.get(track.id)?.score ?? null }))
+      .sort((a, b) => {
+        if (a.value === null || b.value === null)
+          return (a.value === null ? 1 : 0) - (b.value === null ? 1 : 0)
+        return sign * (a.value - b.value)
+      })
+      .map((entry) => entry.track)
+  }
   const sign = dir === 'desc' ? -1 : 1
   const sortValue =
     sort === 'dateAdded'
@@ -611,6 +636,7 @@ export function sortTracks(
   return [...tracks].sort((a, b) => {
     if (sort === 'name') return sign * collator.compare(a.listLabel, b.listLabel)
     if (sort === 'artist') return compareText(a.meta.artist, b.meta.artist, sign)
+    if (sort === 'genre') return compareText(a.meta.genre, b.meta.genre, sign)
     if (sort === 'format') return compareText(sourceFormat(a), sourceFormat(b), sign)
     if (sort === 'album')
       return compareText(a.meta.album, b.meta.album, sign) || compareRunningOrder(a, b, 1)

@@ -88,7 +88,6 @@ import { DjCloseConfirm } from './components/DjCloseConfirm'
 import { EmptyDisc } from './components/EmptyDisc'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { MatchingCreate } from './components/MatchingCreate'
-import { SIMILAR_SHOWN } from './components/MatchingSection'
 import {
   MatchingSuggestions,
   MatchingSuggestionsToggle,
@@ -104,6 +103,7 @@ import {
 } from './components/MusicReviewColumn'
 import { Overlays } from './components/Overlays'
 import { LivePlayer } from './components/Player'
+import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
 import { RekordboxQueuePill } from './components/RekordboxQueuePill'
 import { ResizeHandle } from './components/ResizeHandle'
 import { SessionBand } from './components/SessionBand'
@@ -129,11 +129,13 @@ import { useCheckedPlaylist } from './hooks/useCheckedPlaylist'
 import { useColumnLayout } from './hooks/useColumnLayout'
 import { type CleanupOffer, useConfirmFlows } from './hooks/useConfirmFlows'
 import { useCopies } from './hooks/useCopies'
+import { useDebouncedValue } from './hooks/useDebouncedValue'
 import { useDockPlayingIndicator } from './hooks/useDockPlayingIndicator'
 import { useDuplicateRanks } from './hooks/useDuplicateRanks'
 import { LiveLabel, useEditorPicks } from './hooks/useEditorPicks'
 import { editorSectionOpen, useMaximizedSection } from './hooks/useEditorSections'
 import { useExitPresence } from './hooks/useExitPresence'
+import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { useGridChecks } from './hooks/useGridChecks'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLaunchModals } from './hooks/useLaunchModals'
@@ -156,6 +158,7 @@ import { useMediaSession } from './hooks/useMediaSession'
 import { useMetadataClipboard } from './hooks/useMetadataClipboard'
 import { useMetaUndo } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
+import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
@@ -237,6 +240,8 @@ import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
 import { parseFileName } from './lib/filename'
 import { fillMeasuredPatches } from './lib/fillMeasured'
+import { fitMovedBesides } from './lib/fitMovedBesides'
+import { type FitMode, referenceDeck } from './lib/fitReference'
 import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
 import { pushImportNotice } from './lib/importNotices'
@@ -249,7 +254,7 @@ import {
   nextColumn,
   ownsKeystroke,
 } from './lib/keymap'
-import { lazyChunk, preloadLazyWhenIdle } from './lib/lazyChunk'
+import { lazyChunk, preloadChunkWhenIdle, preloadLazyWhenIdle } from './lib/lazyChunk'
 import type { LibraryCopyRef } from './lib/libraryCopy'
 import { librarySourceOf } from './lib/librarySource'
 import { listReviewSource } from './lib/listReviewSource'
@@ -263,6 +268,7 @@ import {
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
+import { type Order, orderOnDecks } from './lib/orderOnDecks'
 import { outputNamePatches, renderOutputName, titleFormatSummary } from './lib/outputName'
 import {
   type CopiesOpening,
@@ -355,6 +361,7 @@ import {
   type FilterFacts,
   type FilterSelection,
   facetCounts,
+  filterNarrows,
   filterSessionKey,
   filterWithSticky,
   fitFilterToTab,
@@ -389,6 +396,7 @@ const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
 const SIMILAR_VIEW_LIMIT = 100
+const SOUNDS_SETTLE_MS = 150
 
 // The editor (DiscogsPanel, metadata form, every section) is dead weight on first
 // paint, which shows the empty pane — split it into its own chunk, loaded the first
@@ -406,6 +414,10 @@ const PasteTracklistModal = lazyChunk(() =>
 )
 const SessionWizard = lazyChunk(() =>
   import('./components/SessionWizard').then((m) => ({ default: m.SessionWizard })),
+)
+// Only the player shows the decks, so they load when it opens.
+const PlayerDecks = lazyChunk(() =>
+  import('./components/MixDecks').then((m) => ({ default: m.PlayerDecks })),
 )
 
 // Warms the main-process Discogs caches for a hovered track: the search the editor
@@ -637,7 +649,6 @@ export default function App(): React.JSX.Element {
   // stable setter each (field comments live in appStore).
   const {
     filterSelection,
-    filterActive,
     formatFilter,
     setFilterSelection: storeFilterSelection,
     setFormatFilter,
@@ -663,6 +674,8 @@ export default function App(): React.JSX.Element {
   const setSearch = useCallback(
     (v: string) => {
       flushPendingEdits()
+      if (focusSeedId.current && pendingRestoredReveal.current === focusSeedId.current)
+        pendingRestoredReveal.current = null
       focusSeedId.current = null
       store.setState({ search: v })
     },
@@ -675,14 +688,17 @@ export default function App(): React.JSX.Element {
   // Picking a sort key resets the direction to that field's natural one, so a freshly-chosen
   // column shows what you look for first rather than inheriting the previous column's.
   const setSortBy = useCallback(
-    (v: TrackSort) => store.setState({ sortBy: v, sortDir: initialSortDir(v) }),
+    (v: TrackSort) => {
+      sortSetByDecks.current = ''
+      store.setState({ sortBy: v, sortDir: initialSortDir(v) })
+    },
     [store],
   )
   const sortDir = useAppStore(store, (s) => s.sortDir)
-  const toggleSortDir = useCallback(
-    () => store.setState({ sortDir: store.getState().sortDir === 'asc' ? 'desc' : 'asc' }),
-    [store],
-  )
+  const toggleSortDir = useCallback(() => {
+    sortSetByDecks.current = ''
+    store.setState({ sortDir: store.getState().sortDir === 'asc' ? 'desc' : 'asc' })
+  }, [store])
   const [similarTo, setSimilarTo] = useState<{
     seedId: string
     seedPath: string
@@ -694,7 +710,7 @@ export default function App(): React.JSX.Element {
   const sortBeforeSimilar = useRef<{ sortBy: TrackSort; sortDir: 'asc' | 'desc' } | null>(null)
   // The seed whose row takes the focus as the view opens, and only then: cleared by anything
   // else that reveals a row, by closing the view, and by a search change, so a seed the search
-  // hid never pulls the focus when the search is cleared later.
+  // hid never pulls the focus or the scroll when the search is cleared later.
   const focusSeedId = useRef<string | null>(null)
   const stopWatchingSeedFocus = useRef<(() => void) | null>(null)
   // A seed that shows late would pull the focus out from under a DJ already working elsewhere,
@@ -833,6 +849,14 @@ export default function App(): React.JSX.Element {
   // the player streams must drop that handle first (see usePlayer's releaseFile).
   const releaseFileRef = useRef<(path: string) => Promise<void>>(async () => {})
   const reclaimFileRef = useRef<(path: string) => void>(() => {})
+  // The mix decks, declared below the player that has to stop them when it starts.
+  const stopDecksRef = useRef<() => void>(() => {})
+  // In the player picking a row is choosing the next B, so the small player does not follow it
+  // and stop the decks.
+  const inPlayerRef = useRef(false)
+  // inPlayerRef is set in the render body, so the follow for the pick Editar makes already reads
+  // false: that pick is the DJ stepping out of the player to the editor, not asking to hear it.
+  const leavingPick = useRef(false)
   // The same for the session, declared above the player: it saves where the playing track
   // is and hands a reopened spot back.
   const playbackPositionRef = useRef<() => { path: string; time: number } | null>(() => null)
@@ -895,6 +919,11 @@ export default function App(): React.JSX.Element {
   // the real selection's own lazy load will retry and surface any genuine problem.
   useEffect(() => {
     void import('./components/Editor').catch(() => {})
+  }, [])
+  // The player can open before Files has a row, when the full preload has not run yet: its
+  // decks' chunk comes in alone at the first idle moment so they are there on the first open.
+  useEffect(() => {
+    preloadChunkWhenIdle(PlayerDecks)
   }, [])
 
   // IPC promises rejected outside any catch (shell calls, fire-and-forget writes)
@@ -2594,6 +2623,8 @@ export default function App(): React.JSX.Element {
     selected,
     selectedId,
     onListened: markListened,
+    onStart: () => stopDecksRef.current(),
+    follows: () => !inPlayerRef.current && !leavingPick.current,
   })
   releaseFileRef.current = releaseFile
   reclaimFileRef.current = reclaimFile
@@ -2696,6 +2727,7 @@ export default function App(): React.JSX.Element {
         : undefined,
     [similarTo, similarAll],
   )
+  const similarStatus = useSimilarStatus()
   const similarRanked = useSimilarTracks(similarTo?.seedPath, similarCollection, SIMILAR_VIEW_LIMIT)
   const similarEntries = useMemo(() => {
     if (!similarTo) return undefined
@@ -2752,6 +2784,42 @@ export default function App(): React.JSX.Element {
     [playlistScope, browser.source, filesView],
   )
   const scopeTracks = useMemo(() => distinctById(scopeRows), [scopeRows])
+  const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
+  const mix = useMixDecks(pausePlayer, (track) =>
+    toastReporter.reportError(tr('player.fileMissing', { title: track.title })),
+  )
+  const stopDecks = useStableCallback(() => {
+    mix.a.pause()
+    mix.b.pause()
+  })
+  stopDecksRef.current = stopDecks
+  const loadedA = mix.a.track !== null
+  const loadedB = mix.b.track !== null
+  const loadedDecks = loadedA || loadedB
+  // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
+  // library to read its wave and grid from, so the player opens on a DJ program and Files and
+  // Music show the list whatever it says. A review and Copias take the window as in Lista:
+  // the review's detail lives where the editor does, which the player hides. The player comes
+  // back when they close.
+  const [playerMode, setPlayerMode] = useState(false)
+  const inPlayer = playerMode && sourceProgram !== null && review === null && !copiesOpen
+  // A filter set in Lista is for tidying a list, and the player has nowhere to show or clear it:
+  // the player lists the whole playlist, narrowed only by the search.
+  const appliedFilter = inPlayer ? EMPTY_FILTER : filterSelection
+  const filterActive = filterNarrows(appliedFilter)
+  const [fitMode, setFitMode] = useState<FitMode>('auto')
+  const referenceWhich = referenceDeck(fitMode, mix.master, { a: loadedA, b: loadedB })
+  const referenceTrack = referenceWhich ? mix[referenceWhich].track : null
+  const referencePath = referenceTrack?.path ?? undefined
+  const referenceBpm = referenceTrack?.bpm
+  const referenceKey = referenceTrack?.key
+  const fitReference = useMemo(
+    () =>
+      referencePath === undefined
+        ? null
+        : { path: referencePath, bpm: referenceBpm, key: referenceKey },
+    [referencePath, referenceBpm, referenceKey],
+  )
   const {
     hasAddedDates,
     sortBy,
@@ -2775,11 +2843,71 @@ export default function App(): React.JSX.Element {
     showListPositions,
     autoAnalyze: settings?.autoAnalyze,
     analyzeAsked,
-    filterSelection,
+    filterSelection: appliedFilter,
     librarySource,
     sourceProgram,
     selectedTracks,
+    // Still true on the commit that leaves the player, since the decks empty in an effect after it:
+    // read as empty there, Lista never paints one frame ranked by an order it does not offer. Files
+    // or Music reached from Copias drop the program a commit before playerMode follows.
+    decksLoaded: loadedDecks && playerMode && sourceProgram !== null,
   })
+  // The list answers the decks as they fill: fit takes over once, the order the DJ had comes
+  // back when both empty, and an order picked in between stays. A Similar to view lists a
+  // ranking of its own, which an order switched under it would scramble.
+  const orderBeforeDecks = useRef<Order | null>(null)
+  const wasLoadedDecks = useRef(false)
+  const takeOverAfterSimilar = useRef(false)
+  // The sort the decks last set by themselves. Under the pointer only that one is held back: an order the
+  // DJ picks in the header, which sits inside the list pane, must re-sort at once.
+  const sortSetByDecks = useRef('')
+  useEffect(() => {
+    const { sortBy: current, sortDir: currentDir } = store.getState()
+    const { apply, before } = orderOnDecks(
+      wasLoadedDecks.current,
+      loadedDecks,
+      { sortBy: current, sortDir: currentDir },
+      orderBeforeDecks.current,
+    )
+    // The decks emptying under a Similar to view: the order it saved was fit, which the playlist
+    // must not get back when the view ends, but the DJ's own from before the decks.
+    const saved = sortBeforeSimilar.current
+    if (similarTo !== null && saved) {
+      const back = orderOnDecks(
+        wasLoadedDecks.current,
+        loadedDecks,
+        saved,
+        orderBeforeDecks.current,
+      )
+      if (back.apply) sortBeforeSimilar.current = back.apply
+    }
+    wasLoadedDecks.current = loadedDecks
+    // Under a Similar to view the order seen is the one the view forced; the one the playlist
+    // gets back when it ends is what fit must be compared against and give back.
+    orderBeforeDecks.current =
+      apply && similarTo !== null ? (sortBeforeSimilar.current ?? before) : before
+    if (apply && similarTo === null) {
+      sortSetByDecks.current = `${apply.sortBy}|${apply.sortDir}`
+      store.setState(apply)
+    }
+    // The takeover the decks asked for under a Similar to view waits for it to end, unless the DJ
+    // picked another order meanwhile.
+    if (apply && similarTo !== null) takeOverAfterSimilar.current = true
+    if (!loadedDecks) {
+      takeOverAfterSimilar.current = false
+      sortSetByDecks.current = ''
+    }
+    if (takeOverAfterSimilar.current && similarTo === null) {
+      takeOverAfterSimilar.current = false
+      const held = orderBeforeDecks.current
+      const untouched = held && held.sortBy === current && held.sortDir === currentDir
+      if (untouched) {
+        const taken = orderOnDecks(false, true, held, null).apply ?? held
+        sortSetByDecks.current = `${taken.sortBy}|${taken.sortDir}`
+        store.setState(taken)
+      }
+    }
+  }, [loadedDecks, similarTo, store])
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:
   // the others stay in the collection, and selected they would reach the row menu and
@@ -2875,7 +3003,7 @@ export default function App(): React.JSX.Element {
     measuringLibrary,
   )
   const gridNoteOf = useMemo(() => {
-    if (filterSelection.attention !== 'badGrid') return undefined
+    if (appliedFilter.attention !== 'badGrid') return undefined
     return (t: TrackItem) => {
       const contentId = playlistContentOf?.get(t.id)
       const check = contentId === undefined ? undefined : gridCheckOf(contentId)
@@ -2889,7 +3017,7 @@ export default function App(): React.JSX.Element {
         : undefined
     }
   }, [
-    filterSelection.attention,
+    appliedFilter.attention,
     gridCheckOf,
     playlistContentOf,
     settings?.cueGridTolerance,
@@ -2898,7 +3026,7 @@ export default function App(): React.JSX.Element {
   ])
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
-  const filteredSelection = filterSelection.selection ? selectedIdSet : null
+  const filteredSelection = appliedFilter.selection ? selectedIdSet : null
   const awaitingRekordbox = useRekordboxAwaiting()
   // Matched the way the program copies are: by pathKey, so case and Unicode form never hide a row.
   const awaitingKeys = useMemo(
@@ -3008,16 +3136,16 @@ export default function App(): React.JSX.Element {
   const autoMatchScope = useMemo(() => {
     const searched = searchMatcher(deferredSearch)
     return (t: TrackItem): boolean =>
-      sweepScope(t) && searched(t) && matchesFilter(t, filterSelection, filterFactsRef.current)
-  }, [sweepScope, deferredSearch, filterSelection])
+      sweepScope(t) && searched(t) && matchesFilter(t, appliedFilter, filterFactsRef.current)
+  }, [sweepScope, deferredSearch, appliedFilter])
   useEffect(() => {
     scopeAutoMatch(autoMatchScope)
   }, [autoMatchScope, scopeAutoMatch])
   // A row whose art is not read yet is not known to have none, so the filter leaves it out
   // until it is: picking it reads the art of every row of the list in the background.
   useEffect(() => {
-    if (filterSelection.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
-  }, [filterSelection.tags, scopeTracks, readCoversInBackground])
+    if (appliedFilter.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
+  }, [appliedFilter.tags, scopeTracks, readCoversInBackground])
   const qualityTally = useMemo(
     () => qualityCounts(scopeTracks, filterFacts),
     [scopeTracks, filterFacts],
@@ -3045,12 +3173,31 @@ export default function App(): React.JSX.Element {
   // on TrackList (whose comment claims to survive exactly that) for a render with nothing
   // to show. The rows themselves stay memoized either way; this drops the reconciliation.
   const prevVisibleTracks = useRef<TrackItem[]>([])
-  const heldOrder = useRef<{ view: string; selected: string | null }>({ view: '', selected: null })
+  const heldOrder = useRef<{
+    view: string
+    content: string
+    selected: string | null
+    fit: ReadonlyMap<string, RowFit> | undefined
+    sort: string
+  }>({ view: '', content: '', selected: null, fit: undefined, sort: '' })
   // A ref, not state: entering or leaving the list must not re-render App. Leaving only
   // renders when a pick made under the pointer is still waiting for the order to catch up.
   const listHovered = useRef(false)
   const [heldRelease, setHeldRelease] = useState(0)
-  const filterKey = filterSessionKey(filterSelection)
+  const filterKey = filterSessionKey(appliedFilter)
+  // The reference track's saved and played pairs arrive from reads made further down, so they
+  // come back up in state. None of them is waited for: a row gains its score as they arrive, and
+  // the order catches up once the pointer is off the list.
+  const [readPairs, setReadPairs] = useState<
+    { for: string; saved: string[]; played: string[] } | undefined
+  >(undefined)
+  // The state is set in an effect, one commit after the reference changes: pairs read for the
+  // previous reference must not score the new one's rows meanwhile.
+  const pairsOfReference = readPairs?.for === referencePath ? readPairs : undefined
+  // The rows are walked on the settled scope: a playlist reading row by row must not pay for a
+  // pass over every row per batch.
+  const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
+  const fitScores = useFitScores(fitReference, settledScope ?? undefined, pairsOfReference)
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -3065,7 +3212,7 @@ export default function App(): React.JSX.Element {
       stickyFilter.current = filterKey
       stickyIds.current = new Set()
     }
-    const filtered = filterWithSticky(scopeRows, filterSelection, stickyIds.current, filterFacts)
+    const filtered = filterWithSticky(scopeRows, appliedFilter, stickyIds.current, filterFacts)
     const shown = new Set(filtered)
     // A Similar to view opened in Matching lists a ranking, not Matching's blocks.
     const found =
@@ -3086,13 +3233,14 @@ export default function App(): React.JSX.Element {
         sortBy,
         sortDir,
         playlistScope?.addedOf,
+        fitScores,
       ),
       separatorBefore: found.separatorBefore,
       hidesNone: filtered.length === scopeRows.length,
     }
   }, [
     scopeRows,
-    filterSelection,
+    appliedFilter,
     filterKey,
     filterFacts,
     deferredSearch,
@@ -3103,8 +3251,14 @@ export default function App(): React.JSX.Element {
     similarTo,
     playlistScope?.separatorBefore,
     playlistScope?.addedOf,
+    fitScores,
   ])
-  const viewKey = `${filterKey}|${deferredSearch}|${sortBy}|${sortDir}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
+  // Fit is a new question whenever the reference deck holds another track, so the order held for
+  // the picked row is let go then too.
+  const againstReference =
+    sortBy === 'fit' ? `${referencePath}|${referenceBpm}|${referenceKey}` : ''
+  const contentKey = `${filterKey}|${deferredSearch}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
+  const viewKey = `${contentKey}|${sortBy}|${sortDir}|${againstReference}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: heldRelease is the re-run trigger for the pointer leaving the list; the hover itself is read from its ref.
   const visibleRows = useMemo(() => {
     // While the same track stays selected under the same view, edits re-sort nothing: the
@@ -3115,14 +3269,32 @@ export default function App(): React.JSX.Element {
     // double-click lands on whatever slid into place. The order catches up when it leaves.
     // The open playlist is part of the view: another playlist with the same tracks in its
     // own order must show that order, or its separators land between the wrong rows.
-    const hold =
-      heldOrder.current.view === viewKey &&
-      (heldOrder.current.selected === selectedId || listHovered.current)
+    // Scores landing for fit re-sort even for a row that stays picked, but never under the
+    // pointer: the order catches up as it leaves the list.
+    const scoresMoved =
+      sortBy === 'fit' && fitMovedBesides(heldOrder.current.fit, fitScores, selectedId)
+    // A new reference (or its late facts, or the switch to fit it brings) changes the sort but
+    // leaves the pointer where the click that loaded it left it: the row under it stays put.
+    // Only the Order menu, which has the pointer in the header, re-sorts at once.
+    const sortKey = `${sortBy}|${sortDir}`
+    const hold = listHovered.current
+      ? heldOrder.current.content === contentKey &&
+        (heldOrder.current.sort === sortKey || sortSetByDecks.current === sortKey)
+      : heldOrder.current.view === viewKey &&
+        heldOrder.current.selected === selectedId &&
+        !scoresMoved
     const next = hold ? holdOrder(prevVisibleTracks.current, sortedTracks) : sortedTracks
-    if (!hold) heldOrder.current = { view: viewKey, selected: selectedId }
+    if (!hold)
+      heldOrder.current = {
+        view: viewKey,
+        content: contentKey,
+        selected: selectedId,
+        fit: fitScores,
+        sort: sortKey,
+      }
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
-  }, [sortedTracks, viewKey, selectedId, heldRelease])
+  }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
   const listPositions = useMemo(
     () => (numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined),
@@ -3153,8 +3325,8 @@ export default function App(): React.JSX.Element {
     setAnnouncedResults({ ...resultsNow.current, key: searchedKey })
   }, [searchedKey])
   const outsideFilterIds = useMemo(
-    () => outsideFilter(visibleTracks, filterSelection, filterFacts),
-    [visibleTracks, filterSelection, filterFacts],
+    () => outsideFilter(visibleTracks, appliedFilter, filterFacts),
+    [visibleTracks, appliedFilter, filterFacts],
   )
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
@@ -3188,6 +3360,7 @@ export default function App(): React.JSX.Element {
     pageSelection,
     revealSelection,
     scrollToSelected,
+    revealSelectedNow,
     onTrackEnded,
   } = useListNavigation({
     visibleTracks,
@@ -3221,9 +3394,9 @@ export default function App(): React.JSX.Element {
     const focus = focusSeedId.current === id
     focusSeedId.current = null
     pendingRestoredReveal.current = null
-    scrollToSelected()
+    revealSelectedNow()
     if (focus) focusWhenMounted(rowEls.current, id)
-  }, [visibleTracks, selectedId, scrollToSelected])
+  }, [visibleTracks, selectedId, revealSelectedNow])
   // 1-based position of the selected row within the current view, for the "54/200" pill —
   // so a DJ auditioning a crate one by one sees how far along they are. Null when nothing
   // is selected (or the selection was filtered out of view).
@@ -3233,7 +3406,7 @@ export default function App(): React.JSX.Element {
     return i < 0 ? null : i + 1
   }, [visibleTracks, selectedId])
   usePruneSelection({
-    filterSelection,
+    filterSelection: appliedFilter,
     deferredSearch,
     source: browser.source,
     playlistIds,
@@ -4411,7 +4584,9 @@ export default function App(): React.JSX.Element {
   // In Matching the suggestions sit above the rows, so the rows wait for them in their
   // skeleton: arriving later, the block pushed every row down under the DJ's pointer.
   const listLoading =
-    browser.entriesLoading || (suggestionsAboveRows && suggestionsOpen && suggestionsWaiting)
+    browser.entriesLoading ||
+    browser.playlistPending ||
+    (suggestionsAboveRows && suggestionsOpen && suggestionsWaiting)
   const listHandoff = useSkeletonHandoff(
     listLoading,
     review === null &&
@@ -4471,8 +4646,6 @@ export default function App(): React.JSX.Element {
       track.path ? [selected.inputPath, track.path] : null,
     )
   })
-  const similarStatus = useSimilarStatus()
-  const similarReady = settings?.similarSound === true && similarStatus.state === 'ready'
   // Only a change away from ready closes the view: right after the download the status may
   // still read off for a moment while the view is already opening.
   const wasReady = useRef(false)
@@ -4485,24 +4658,11 @@ export default function App(): React.JSX.Element {
     : matchingSelfPath
       ? programById.get(matchingSelfPath)
       : undefined
-  const matchingPartnerCount = inRekordbox ? matchingPartners.length : otherPartners.length
-  const matchingShown = inRekordbox ? Boolean(selectedContentId) : otherOpen && !!matchingSelfPath
-  const similarTracks = useSimilarTracks(
-    similarReady && matchingShown ? (matchingSeed?.path ?? undefined) : undefined,
-    inRekordbox ? rekordboxCollection : programCollection,
-    SIMILAR_SHOWN + matchingPartnerCount + suggestedForSelected.length,
-  )
-  // The engine's own status counts too: it answers before this window's copy of settings is
-  // refreshed after the switch was turned on elsewhere.
-  const similarInvite =
-    settings?.similarSound === false &&
-    settings.similarInviteDismissed === false &&
-    similarStatus.state !== 'downloading' &&
-    similarStatus.state !== 'ready'
-  // One rule for the invite and the row menu. A download under way or a status not yet known
-  // asks nothing, as a second yes would start a second download. A failure only exists after
-  // the DJ said yes, and the switch on with the engine off means its files are missing: both
-  // fetch again at once, with the call the retry in Settings makes, which keeps the vectors.
+  // One rule for the row menu and the player's rail. A download under way or a status not
+  // yet known asks nothing, as a second yes would start a second download. A failure only
+  // exists after the DJ said yes, and the switch on with the engine off means its files are
+  // missing: both fetch again at once, with the call the retry in Settings makes, which keeps
+  // the vectors.
   // Only a DJ who never said yes sees the size. The download takes minutes and the DJ is
   // elsewhere by its end, so it opens nothing: asked again, the view opens at once.
   const enableSimilar = useStableCallback(() => {
@@ -4536,6 +4696,9 @@ export default function App(): React.JSX.Element {
   const showSimilar = useStableCallback((track: TrackItem) => {
     sortBeforeSimilar.current ??= { sortBy: pickedSort, sortDir }
     setSortBy('import')
+    // The search that found the starting track would hide everything that sounds like it. One
+    // that does not find it was typed for the view's own rows, and stays.
+    if (searchMatcher(store.getState().search)(track)) setSearch('')
     setSimilarTo({
       seedId: track.id,
       seedPath: playlistScope?.rowPathOf.get(track.id) ?? track.inputPath,
@@ -4543,9 +4706,9 @@ export default function App(): React.JSX.Element {
       key: track.meta.key,
     })
     pendingRestoredReveal.current = track.id
-    // The view is entered from the sheet or the row menu; with the focus on the seed's row,
-    // as the list takes it when a row is picked, one Esc leaves it. The row is the one the
-    // reveal mounts: the view can draw it anew.
+    // The view is entered from the row menu; with the focus on the seed's row, as the list
+    // takes it when a row is picked, one Esc leaves it. The row is the one the reveal mounts:
+    // the view can draw it anew.
     armSeedFocus(track.id)
     setSelection({ ids: [track.id], anchor: track.id })
   })
@@ -4555,34 +4718,302 @@ export default function App(): React.JSX.Element {
     if (similarStatus.state === 'ready') showSimilar(track)
     else enableSimilar()
   })
-  const showSelectedSimilar = useStableCallback(() => {
-    if (selected) showSimilar(selected)
+  // A row goes on a deck as its library's track. Main reads a deck's cues by the program
+  // its id names and takes a bare path for rekordbox's, so outside rekordbox the deck gets
+  // the playlist entry's own id (traktor:, engine:, serato:, virtualdj:), the one the cue
+  // editor reads, and not the path the pairs are kept by. An entry with no id of its own
+  // takes no deck.
+  const deckTrackOf = useCallback(
+    (row: TrackItem): DeckTrack | undefined => {
+      if (!sourceProgram) return undefined
+      const entryId = playlistScope?.contentOf.get(row.id)
+      if (sourceProgram === 'rekordbox') {
+        const known = collectionById.get(entryId ?? '')
+        return known?.path ? { ...known, program: sourceProgram } : undefined
+      }
+      const path = playlistScope?.rowPathOf.get(row.id) ?? row.inputPath
+      const known = programById.get(path.normalize('NFC'))
+      return known && entryId ? { ...known, contentId: entryId, program: sourceProgram } : undefined
+    },
+    [sourceProgram, playlistScope, collectionById, programById],
+  )
+  // Matching reads the open tab's library, so its tracks belong to that program.
+  const mixSeed = useMemo(
+    (): DeckTrack | undefined =>
+      matchingSeed?.path && selected ? deckTrackOf(selected) : undefined,
+    [matchingSeed, selected, deckTrackOf],
+  )
+  // Matching knows a pair outside rekordbox by its file, and a deck reads its cues by the
+  // program's own id, the one a row's deck track carries.
+  const programEntryIds = useMemo(
+    () =>
+      new Map(
+        (programAll ?? []).flatMap((e) =>
+          e.path && e.contentId ? [[e.path.normalize('NFC'), e.contentId] as const] : [],
+        ),
+      ),
+    [programAll],
+  )
+  const djSources = browser.sources.filter((s): s is DjProgram => s !== 'appleMusic')
+  const playerOff = djSources.length === 0 ? tr('player.needsLibrary') : undefined
+  // Only for the session: entering the player from Files or Music opens the program the DJ
+  // was last in, and Lista gives back the tab they left.
+  const lastProgram = useRef<DjProgram | null>(null)
+  useEffect(() => {
+    if (sourceProgram !== null) lastProgram.current = sourceProgram
+  }, [sourceProgram])
+  const playerLeftFrom = useRef<{ source: PlaylistSource | null } | null>(null)
+  const enterPlayer = useStableCallback(() => {
+    if (sourceProgram === null) {
+      playerLeftFrom.current = { source: browser.source }
+      const last = lastProgram.current
+      selectSource(last !== null && djSources.includes(last) ? last : djSources[0])
+    }
+    setPlayerMode(true)
   })
-  const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
-  const seedKey = matchingSeed?.key
-  const seedBpm = matchingSeed?.bpm
-  const similarProps = useMemo(
+  const leavePlayer = useStableCallback(() => {
+    setPlayerMode(false)
+    const from = playerLeftFrom.current
+    playerLeftFrom.current = null
+    if (from) selectSource(from.source)
+  })
+  // Files or Music reached any other way, from Copias or by hiding the program on show, is
+  // leaving the player: the decks would come back unasked on the next program, and Lista would
+  // send the DJ to the tab they had left long ago.
+  useEffect(() => {
+    if (sourceProgram !== null) return
+    playerLeftFrom.current = null
+    setPlayerMode(false)
+  }, [sourceProgram])
+  inPlayerRef.current = inPlayer
+  // Lista has no decks: whatever way the DJ leaves the player (the switch, ⌘⇧P, Editar on a deck,
+  // Escape with both decks empty, Files or Music reached another way), a deck left loaded would go
+  // on sounding with nothing on screen to stop it, and the next visit would find the mixer as the
+  // last one left it, with the fit reference still pinned to a deck that is no longer there.
+  const wasPlayerMode = useRef(false)
+  useEffect(() => {
+    if (wasPlayerMode.current && !playerMode) {
+      mix.eject()
+      setFitMode('auto')
+    }
+    wasPlayerMode.current = playerMode
+  }, [playerMode, mix.eject])
+  // A review or Copias opened from the player hides the decks but the DJ has not left it: the
+  // tracks stay on their decks, stopped, since nothing may sound from a deck that is not shown.
+  // A start still waiting on its file (Probar) lands after the decks were hidden, so whatever
+  // turns playing while hidden is stopped as it does.
+  const decksHidden = playerMode && !inPlayer
+  const decksSounding = mix.a.playing || mix.b.playing
+  useEffect(() => {
+    if (decksHidden && decksSounding) stopDecksRef.current()
+  }, [decksHidden, decksSounding])
+  // Under the decks the list has room for about five rows, and the decks already draw A's and
+  // B's waves: the rows leave theirs out there, whatever the DJ keeps for Lista.
+  const listWaves = showListWaves && !inPlayer
+  // Coming into the player, from the switch or back from a tab that cannot show it, the
+  // picked track goes on an empty A; picking rows while in it loads nothing. The row picked on
+  // arrival waits for the program's collection when it has not been read yet, or A stayed empty.
+  const arrivedOn = useRef<string | null>(null)
+  const revealAfterRestore = useRef(false)
+  // The rows change height with the mode and the player leaves the list about five of them,
+  // so the picked row is brought back into view both ways. Leaving on the fit order, the DJ's
+  // earlier order only comes back once the decks have emptied, two commits on: the row is brought
+  // into view again then, or it stayed where the order shown on the way had put it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player arms the load; the row is read as it is then.
+  useEffect(() => {
+    arrivedOn.current = inPlayer ? selectedId : null
+    if (!inPlayer && pickedSort === 'fit') {
+      pendingRestoredReveal.current = selectedId
+      revealAfterRestore.current = true
+    }
+    revealSelectedNow()
+  }, [inPlayer])
+  // The reveal armed above is spent with the order's return, whether that moved rows or not: left
+  // armed, a later change of rows with the same row picked would scroll the list under the DJ.
+  // While the row is not in the rows yet (a filter Lista applies again hides it) the reveal stays:
+  // it is the one that brings the row into view when it arrives, as selectSource arms it too.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the order's return spends it; the rows are read as they are then.
+  useEffect(() => {
+    if (!revealAfterRestore.current || pickedSort === 'fit') return
+    revealAfterRestore.current = false
+    const id = pendingRestoredReveal.current
+    if (id !== null && !visibleTracks.some((t) => t.id === id)) return
+    pendingRestoredReveal.current = null
+  }, [pickedSort])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
+  useEffect(() => {
+    if (!inPlayer || arrivedOn.current === null) return
+    if (mix.a.track || arrivedOn.current !== selectedId) {
+      arrivedOn.current = null
+      return
+    }
+    if (!mixSeed) return
+    arrivedOn.current = null
+    mix.loadA(mixSeed)
+  }, [inPlayer, mixSeed, selectedId])
+  const togglePlayer = useStableCallback(() => (inPlayer ? leavePlayer() : enterPlayer()))
+  const onPlayer = useStableCallback((on: boolean) => (on ? enterPlayer() : leavePlayer()))
+  // The editor lives in Lista: a row or a deck goes there picked, and leaving the player ejects
+  // the decks. The row belongs to the program on show, so the tab the DJ came from is not given
+  // back.
+  const editTrack = useStableCallback((id: string) => {
+    playerLeftFrom.current = null
+    leavingPick.current = id !== selectedId
+    setPlayerMode(false)
+    onSelectTrack(id, {})
+  })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the pick landing (or the player opening again) ends the leave, in whichever commit it arrives.
+  useEffect(() => {
+    leavingPick.current = false
+  }, [selectedId, inPlayer])
+  // «Probar» in Matching hears the pair where the decks are: the editor's track on A, the pair
+  // on B, both from the library the section reads. A pair the program lists under no id of its
+  // own is not loaded, in any library: outside rekordbox main would read its bare path as a
+  // rekordbox id.
+  const tryPair = useStableCallback((partner: CollectionTrack) => {
+    if (!mixSeed || !partner.path) return
+    const contentId = inRekordbox
+      ? partner.contentId
+      : programEntryIds.get(partner.path.normalize('NFC'))
+    if (!contentId) return
+    mix.tryMix(mixSeed, { ...partner, contentId, program: mixSeed.program })
+    setPlayerMode(true)
+  })
+  const rowDeckTrack = (id: string): DeckTrack | undefined => {
+    const row = visibleRows.find((t) => t.id === id)
+    return row && deckTrackOf(row)
+  }
+  // The rows the decks take, dropped, by key or from the menu: one whose file is missing or that
+  // has no deck id stays off.
+  const rowTakesDeck = useStableCallback((id: string): boolean => {
+    const row = visibleRows.find((t) => t.id === id)
+    return !!row && !row.metaFileMissing && !!deckTrackOf(row)?.path
+  })
+  const loadRowA = useStableCallback((id: string) => {
+    const track = rowDeckTrack(id)
+    if (track) mix.loadA(track)
+  })
+  const loadRowB = useStableCallback((id: string) => {
+    const track = rowDeckTrack(id)
+    if (track) mix.loadB(track)
+  })
+  const deckA = mix.a.track
+  const deckB = mix.b.track
+  // A deck track's pairs, read as the Matching section reads the editor track's: by its id in
+  // rekordbox and by its file elsewhere, and only in the library the open tab shows.
+  const selfOf = useCallback(
+    (track: DeckTrack | null | undefined): string | undefined =>
+      track && track.program === sourceProgram
+        ? inRekordbox
+          ? track.contentId
+          : track.path?.normalize('NFC')
+        : undefined,
+    [sourceProgram, inRekordbox],
+  )
+  // Undefined while the pairs are still being read.
+  const savedPairsOf = useCallback(
+    (self: string): MatchingPartner[] | undefined =>
+      inRekordbox
+        ? afterQueue && (matchingEntries || !writtenPairs?.length)
+          ? partnersOf(afterQueue.pairs, self, matchingEntries ?? [], {
+              collection: collectionById,
+              waiting: afterQueue.waiting,
+            })
+          : undefined
+        : pathPartnersOf?.(self),
+    [inRekordbox, afterQueue, matchingEntries, writtenPairs, collectionById, pathPartnersOf],
+  )
+  const selfReference = selfOf(referenceTrack)
+  // The reference track's saved pairs, as the DJ chose them, and the ones the history suggests:
+  // read here, below the reads they come from, and handed back up to the order that ranks the
+  // rows by them.
+  const savedWithReference = useMemo(
+    () => (selfReference ? savedPairsOf(selfReference)?.map((p) => p.path) : undefined),
+    [selfReference, savedPairsOf],
+  )
+  const playedWithReference = useMemo(
+    () =>
+      selfReference
+        ? matchingSuggestions.flatMap(({ pair: [a, b] }) => {
+            const other = a === selfReference ? b : b === selfReference ? a : null
+            return (other && suggestionTracks.get(other)?.path) || []
+          })
+        : undefined,
+    [selfReference, matchingSuggestions, suggestionTracks],
+  )
+  useEffect(
+    () =>
+      setReadPairs(
+        referencePath !== undefined && (savedWithReference || playedWithReference)
+          ? {
+              for: referencePath,
+              saved: savedWithReference ?? [],
+              played: playedWithReference ?? [],
+            }
+          : undefined,
+      ),
+    [referencePath, savedWithReference, playedWithReference],
+  )
+  const [onDeckA, onDeckB] = useMemo(() => {
+    const rowOf = (track: DeckTrack | null): string | undefined => {
+      if (!inPlayer || !track || track.program !== sourceProgram) return undefined
+      for (const [id, contentId] of playlistScope?.contentOf ?? [])
+        if (contentId === track.contentId) return id
+      return undefined
+    }
+    return [rowOf(deckA), rowOf(deckB)]
+  }, [inPlayer, deckA, deckB, sourceProgram, playlistScope])
+  // Kept across renders so the memoized decks skip the renders that leave them as they are.
+  const deckEdit = useMemo(
     () => ({
-      similar: similarTracks,
-      seedKey,
-      seedBpm,
-      similarInvite,
-      onEnableSimilar: enableSimilar,
-      onDismissSimilar: dismissSimilar,
-      onShowSimilar: showSelectedSimilar,
-      onLeave: similarTo ? closeSimilar : undefined,
+      a: onDeckA ? () => editTrack(onDeckA) : undefined,
+      b: onDeckB ? () => editTrack(onDeckB) : undefined,
     }),
-    [
-      similarTracks,
-      seedKey,
-      seedBpm,
-      similarInvite,
-      enableSimilar,
-      dismissSimilar,
-      showSelectedSimilar,
-      similarTo,
-      closeSimilar,
-    ],
+    [onDeckA, onDeckB, editTrack],
+  )
+  const deckRows = useMemo(
+    () => ({ takes: rowTakesDeck, a: loadRowA, b: loadRowB }),
+    [rowTakesDeck, loadRowA, loadRowB],
+  )
+  const deckLoadKeys = useMemo(
+    () => ({ a: hintFor('player-load-a'), b: hintFor('player-load-b') }),
+    [hintFor],
+  )
+  const deckKeys = useMemo(
+    () =>
+      Object.fromEntries(
+        ['a', 'b'].flatMap((letter) =>
+          ['play', 'cue', 'sync', 'pad-a', 'pad-b', 'pad-c', 'pad-d'].map((name) => {
+            const id = `player-${letter}-${name}`
+            return [id, hintFor(id)]
+          }),
+        ),
+      ),
+    [hintFor],
+  )
+  const offDeck = useMemo(
+    () =>
+      inPlayer
+        ? new Set(visibleRows.flatMap((row) => (deckTrackOf(row)?.path ? [] : [row.id])))
+        : undefined,
+    [inPlayer, visibleRows, deckTrackOf],
+  )
+  // The pair is kept in A's library, the way the Matching section keeps the editor track's.
+  const savePlayerPair = useStableCallback((partner: CollectionTrack) => {
+    const seed = mix.a.track
+    if (!seed?.path || !partner.path) return
+    const label = `${seed.title} · ${partner.title}`
+    const paths: [string, string] = [seed.path, partner.path]
+    const pair: [string, string] | null =
+      seed.program === 'rekordbox' ? [seed.contentId, partner.contentId] : rekordboxPairOf(paths)
+    void editMatching('add', pair, label, paths)
+  })
+  const trackMatchingProps = useMemo(
+    () => ({
+      onLeave: similarTo ? closeSimilar : undefined,
+      onTry: mixSeed ? tryPair : undefined,
+    }),
+    [similarTo, closeSimilar, mixSeed, tryPair],
   )
   // With several tracks selected the section speaks for all of them: the partners they all
   // share, and a pick or a removal reaches every one.
@@ -4710,7 +5141,7 @@ export default function App(): React.JSX.Element {
           ? undefined
           : inRekordbox && selectedContentId
             ? {
-                ...similarProps,
+                ...trackMatchingProps,
                 partners: matchingPartners,
                 program: LIBRARY_NAME.rekordbox,
                 selfIds: [selectedContentId],
@@ -4723,7 +5154,7 @@ export default function App(): React.JSX.Element {
               }
             : otherOpen && matchingSelfPath
               ? {
-                  ...similarProps,
+                  ...trackMatchingProps,
                   partners: otherPartners,
                   program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
                   selfIds: [matchingSelfPath],
@@ -4758,7 +5189,7 @@ export default function App(): React.JSX.Element {
       matchingSelfPath,
       otherPartners,
       programCollection,
-      similarProps,
+      trackMatchingProps,
     ],
   )
   const cueTrack = useMemo(
@@ -5141,6 +5572,24 @@ export default function App(): React.JSX.Element {
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
           playlist={trackMenuPlaylist(menu.track)}
+          decks={
+            inPlayer
+              ? {
+                  onLoad: (deck) => (deck === 'a' ? loadRowA : loadRowB)(menu.track.id),
+                  onEdit: () => editTrack(menu.track.id),
+                  off: menu.track.metaFileMissing
+                    ? tr('player.offMissing')
+                    : rowTakesDeck(menu.track.id)
+                      ? undefined
+                      : tr('player.offLibrary'),
+                  keys: {
+                    a: hintFor('player-load-a'),
+                    b: hintFor('player-load-b'),
+                    edit: hintFor('player-edit'),
+                  },
+                }
+              : undefined
+          }
         />
       )
     },
@@ -5484,6 +5933,15 @@ export default function App(): React.JSX.Element {
       toggleListPositions,
       toggleRailNames,
       toggleSidebar,
+      togglePlayer: playerOff === undefined ? togglePlayer : null,
+      playerPick:
+        inPlayer && selected
+          ? {
+              takes: rowTakesDeck(selected.id),
+              load: (deck) => (deck === 'a' ? loadRowA : loadRowB)(selected.id),
+              edit: () => editTrack(selected.id),
+            }
+          : null,
       clearMeta,
       deriveTags,
       fillMeasured,
@@ -5606,6 +6064,15 @@ export default function App(): React.JSX.Element {
       return
     }
     if (review !== null) return
+    // The player hides the editor, so its Esc is one step back to the list and keeps the row.
+    // A view over the list is left first, as in Lista, and the player with the next Esc, but only
+    // with both decks empty: leaving ejects them, and one Esc by habit must not cut a mix.
+    if (inPlayer) {
+      if (ownsKeystroke(document.activeElement)) return
+      if (similarTo) closeSimilar()
+      else if (!loadedDecks) leavePlayer()
+      return
+    }
     // A maximized editor section is an overlay layer too: its own listener
     // restores it, and Escape must stop there — falling through would ALSO
     // clear the selection, unmounting the editor mid-review.
@@ -5640,6 +6107,7 @@ export default function App(): React.JSX.Element {
     onTogglePalette: overlays.togglePalette,
     onEscape,
     onStepTrack: moveSelection,
+    player: inPlayer,
   })
 
   // Memoized so the O(n) "any row still reading its tags?" scan runs only when the list
@@ -5864,8 +6332,24 @@ export default function App(): React.JSX.Element {
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}
                   queuePill={queuePill}
+                  player={inPlayer}
+                  onPlayer={onPlayer}
+                  playerOff={playerOff}
                 />
               </div>
+              {inPlayer && (
+                <Suspense fallback={<PlayerDecksPlaceholder />}>
+                  <PlayerDecks
+                    mix={mix}
+                    onSave={savePlayerPair}
+                    edit={deckEdit}
+                    rows={deckRows}
+                    loadKeys={deckLoadKeys}
+                    deckKeys={deckKeys}
+                    overlayOpen={overlayOpen}
+                  />
+                </Suspense>
+              )}
 
               <div className="relative flex min-h-0 flex-1">
                 <SidebarPanel
@@ -5898,6 +6382,13 @@ export default function App(): React.JSX.Element {
                   newPlaylistRef={newPlaylistRef}
                   missingFiles={missingFiles}
                   hideToReview={hideToReview}
+                  player={
+                    inPlayer
+                      ? {
+                          programs: djSources,
+                        }
+                      : undefined
+                  }
                 />
                 {copiesOpen && (
                   <div className="flex min-w-0 flex-1 flex-col">
@@ -5938,11 +6429,12 @@ export default function App(): React.JSX.Element {
                     // styling hangs off a data attribute rather than a class so the drop state
                     // is readable in the DOM (and in tests) as state, not as styling.
                     data-drop-over={(dragging && !browser.source) || undefined}
-                    style={{ width: columns.widths.list }}
+                    data-density={inPlayer ? 'compact' : undefined}
+                    style={inPlayer ? undefined : { width: columns.widths.list }}
                     // Clips its own children: the player enters on translateY(100%), so without
                     // this it is briefly drawn a card's height below the column and the page
                     // grows a scrollbar that flashes and disappears.
-                    className="drop-column relative flex min-h-0 shrink-0 flex-col overflow-hidden bg-[var(--color-ink)]"
+                    className={`drop-column relative flex min-h-0 flex-col overflow-hidden bg-[var(--color-ink)] ${inPlayer ? 'min-w-0 flex-1' : 'shrink-0'}`}
                   >
                     <div
                       ref={listScrollRef}
@@ -5952,7 +6444,13 @@ export default function App(): React.JSX.Element {
                       }}
                       onPointerLeave={() => {
                         listHovered.current = false
-                        if (heldOrder.current.selected !== selectedId) setHeldRelease((n) => n + 1)
+                        if (
+                          heldOrder.current.view !== viewKey ||
+                          heldOrder.current.selected !== selectedId ||
+                          (sortBy === 'fit' &&
+                            fitMovedBesides(heldOrder.current.fit, fitScores, selectedId))
+                        )
+                          setHeldRelease((n) => n + 1)
                       }}
                       className={`min-h-0 flex-1 pb-[var(--player-space,0px)] scroll-pb-[var(--player-space,0px)] ${review !== null ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}
                     >
@@ -5968,8 +6466,9 @@ export default function App(): React.JSX.Element {
                         <TrackListSkeleton
                           testid="source-playlist-loading"
                           label={tr('sources.loadingPlaylist')}
-                          showWaves={showListWaves}
+                          showWaves={listWaves}
                           showLocation={!showSidebar}
+                          columns={inPlayer}
                         />
                       ) : browser.entriesFailed && browser.source ? (
                         // A failed read is not an empty playlist either. The tree's own failure
@@ -6037,8 +6536,8 @@ export default function App(): React.JSX.Element {
                                 />
                               ) : undefined
                             }
-                            showWaves={showListWaves}
-                            onToggleWaves={toggleListWaves}
+                            showWaves={listWaves}
+                            onToggleWaves={inPlayer ? undefined : toggleListWaves}
                             showPositions={showListPositions}
                             onTogglePositions={toggleListPositions}
                             showSidebar={showSidebar}
@@ -6061,10 +6560,25 @@ export default function App(): React.JSX.Element {
                             scrollRootRef={listScrollRef}
                             filterSelection={filterSelection}
                             setFilterSelection={setFilterSelection}
+                            deckALoaded={loadedDecks}
+                            player={inPlayer}
+                            fit={{
+                              mode: fitMode,
+                              onMode: setFitMode,
+                              following: referenceWhich,
+                              loaded: { a: loadedA, b: loadedB },
+                            }}
+                            name={
+                              browser.playlist?.name ??
+                              (browser.source ? tr(`sources.${browser.source}`) : undefined)
+                            }
                             librarySource={librarySource}
                             similar={
                               similarTo
-                                ? { title: similarTo.title, onClose: closeSimilar }
+                                ? {
+                                    title: similarTo.title,
+                                    onClose: closeSimilar,
+                                  }
                                 : undefined
                             }
                             tab={browser.source}
@@ -6182,17 +6696,27 @@ export default function App(): React.JSX.Element {
                                   data-testid="reset-view"
                                   onClick={() => {
                                     setSearch('')
-                                    setFilterSelection(EMPTY_FILTER)
+                                    if (!inPlayer) setFilterSelection(EMPTY_FILTER)
                                   }}
                                   className="press rounded-md border border-[var(--color-line)] bg-[var(--color-field)] px-2.5 py-1 text-xs text-fg-dim outline-none hover:text-fg focus:border-[var(--color-accent)]"
                                 >
                                   {tr('sidebar.search.reset')}
                                 </button>
                               </div>
+                            ) : inPlayer && browser.entries?.length === 0 ? (
+                              // Lista says it beside the list, in the editor's pane, which the
+                              // player does not have: here it would be a blank under the columns.
+                              <p
+                                data-testid="player-empty-playlist"
+                                className="p-6 text-center text-xs text-fg-faint"
+                              >
+                                {tr('sources.emptyPlaylist')}
+                              </p>
                             ) : null
                           ) : (
                             <TrackList
-                              showWaves={showListWaves}
+                              showWaves={listWaves}
+                              columns={inPlayer}
                               tracks={visibleRows}
                               selectedId={selectedId}
                               selectedIds={selectedIdSet}
@@ -6242,6 +6766,13 @@ export default function App(): React.JSX.Element {
                               autoMarkById={autoMarkById}
                               onOpenBackup={onOpenBackup}
                               duplicateRankById={duplicateRankById}
+                              onLoadA={inPlayer ? loadRowA : undefined}
+                              onLoadB={inPlayer ? loadRowB : undefined}
+                              onDeckA={onDeckA}
+                              onDeckB={onDeckB}
+                              offDeck={offDeck}
+                              reference={fitReference ?? undefined}
+                              fitOf={inPlayer ? fitScores : undefined}
                             />
                           )}
                         </div>
@@ -6271,7 +6802,7 @@ export default function App(): React.JSX.Element {
                   </aside>
                 )}
 
-                {showList && (
+                {showList && !inPlayer && (
                   <ResizeHandle
                     onPointerDown={(e) => columns.startResize('list', e)}
                     // Fitting to content only means something once there are track names to
@@ -6281,7 +6812,7 @@ export default function App(): React.JSX.Element {
                   />
                 )}
 
-                {!copiesOpen && (
+                {!copiesOpen && !inPlayer && (
                   <main
                     className="flex min-w-0 flex-1 flex-col bg-[var(--color-panel)]"
                     style={

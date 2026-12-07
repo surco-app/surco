@@ -95,6 +95,7 @@ export const SHORTCUT_DEFAULTS: ShortcutDef[] = [
   { id: 'stats', chord: ['mod', 'shift', 's'] },
   { id: 'toggle-language', chord: ['mod', 'shift', 'l'] },
   { id: 'toggle-sidebar', chord: ['ctrl', 'mod', 's'], winChord: ['mod', 'shift', 'b'] },
+  { id: 'toggle-player', chord: ['mod', 'shift', 'p'] },
   // Jump focus between the three columns — list, Discogs matches, editor. mod-combos so
   // they fire while a field is focused (the same key jumps you out of the editor).
   { id: 'focus-list', chord: ['mod', '1'] },
@@ -142,6 +143,33 @@ export const SHORTCUT_DEFAULTS: ShortcutDef[] = [
   { group: 'trim', id: 'trim-end-zoom-out', chord: [','] },
   // La detección propone los dos cortes a la vez, así que aplicarla es una sola acción.
   { group: 'trim', id: 'trim-apply', chord: ['s'] },
+  // Las teclas de Performance de rekordbox, para que el DJ mezcle en Surco con las manos que
+  // ya tiene: A a la izquierda, B a la derecha. Solo en el modo Reproductor, que App añade a
+  // la cadena de ámbitos, y ahí ganan a las del recorte y a ⌘↵ procesar, porque el editor que
+  // las usa está oculto. ⌘↵ lleva el guardián de tecleo: en un campo no edita nada.
+  { group: 'player', id: 'player-load-a', chord: ['shift', 'left'], scope: 'player' },
+  { group: 'player', id: 'player-load-b', chord: ['shift', 'right'], scope: 'player' },
+  { group: 'player', id: 'player-a-play', chord: ['z'], scope: 'player' },
+  { group: 'player', id: 'player-b-play', chord: ['n'], scope: 'player' },
+  { group: 'player', id: 'player-a-cue', chord: ['a'], scope: 'player' },
+  { group: 'player', id: 'player-b-cue', chord: ['h'], scope: 'player' },
+  { group: 'player', id: 'player-a-sync', chord: ['q'], scope: 'player' },
+  { group: 'player', id: 'player-b-sync', chord: ['y'], scope: 'player' },
+  { group: 'player', id: 'player-a-pad-a', chord: ['1'], scope: 'player' },
+  { group: 'player', id: 'player-a-pad-b', chord: ['2'], scope: 'player' },
+  { group: 'player', id: 'player-a-pad-c', chord: ['3'], scope: 'player' },
+  { group: 'player', id: 'player-a-pad-d', chord: ['4'], scope: 'player' },
+  { group: 'player', id: 'player-b-pad-a', chord: ['6'], scope: 'player' },
+  { group: 'player', id: 'player-b-pad-b', chord: ['7'], scope: 'player' },
+  { group: 'player', id: 'player-b-pad-c', chord: ['8'], scope: 'player' },
+  { group: 'player', id: 'player-b-pad-d', chord: ['9'], scope: 'player' },
+  {
+    group: 'player',
+    id: 'player-edit',
+    chord: ['mod', 'enter'],
+    scope: 'player',
+    suppressWhileTyping: true,
+  },
 ]
 
 // The effective binding per command id: defaults with the user's overrides applied. An

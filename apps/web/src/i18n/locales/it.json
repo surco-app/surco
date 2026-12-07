@@ -339,6 +339,63 @@
         ]
       },
       {
+        "kick": "player",
+        "title": "Player",
+        "replaces": "prova il mix prima di suonarlo",
+        "items": [
+          {
+            "t": "Due deck con i tuoi cue e la tua griglia",
+            "s": "Ogni deck carica un brano con i suoi cue e la sua griglia dal tuo programma DJ.",
+            "d": "Il Player sta accanto a Lista, in alto. Ogni deck mostra la copertina, il titolo, il tempo che resta e la tonalità, l'onda di tutto il brano con i suoi cue, la fila degli hot cue, l'onda da vicino con una linea per ogni battito e i comandi di riproduzione, Cue, Loop e Salto. I cue e la griglia sono quelli del tuo programma DJ, quindi serve una libreria DJ con l'onda e la griglia del brano."
+          },
+          {
+            "t": "Tempo con range e key lock",
+            "s": "Ogni deck sposta il tempo in un range di 6, 10 o 16 % e può tenere la tonalità.",
+            "d": "Ogni deck ha il suo BPM, la sua percentuale di tempo e un fader verticale. Scegli il range tra 6, 10 e 16 %, e un doppio clic sul fader riporta il tempo a 0. Con Key lock la tonalità resta uguale mentre cambi il tempo."
+          },
+          {
+            "t": "Sync e Master",
+            "s": "Sync mette un deck a tempo con l'altro e Master segna quale guida il tempo.",
+            "d": "Sync allinea il deck all'altro e lo segue nel tempo. Master segna il deck che guida il tempo. Se carichi un altro brano sul deck Master mentre suona l'altro, il Master passa all'altro, come su un CDJ, e il tempo non salta."
+          },
+          {
+            "t": "EQ a tre bande, trim e fader",
+            "s": "Per canale trim, bassi, medi e alti e un fader, e in mezzo il crossfader.",
+            "d": "Ogni canale ha TRIM, HI, MID e LOW, con il suo indicatore di livello, e un fader di canale. Il trim sale fino a +9 dB e ogni banda fino a +6 dB, e puoi tagliarla del tutto. Tra i due canali c'è il crossfader, e un doppio clic lo centra."
+          },
+          {
+            "t": "Loop e salti quantizzati",
+            "s": "Loop da 1 a 32 battiti e salti a battiti che cadono sulla griglia.",
+            "d": "Loop arma un loop di 8 battiti, e i pulsanti accanto lo dimezzano o lo raddoppiano, tra 1 e 32. Salto sposta il deck avanti o indietro di 16 battiti, o di quelli che scegli. Con Q attivo, i loop e i salti dei due deck cadono sulla griglia."
+          },
+          {
+            "t": "Intesa con Auto, A o B",
+            "s": "Ogni brano della lista riceve un voto da 0 a 100 % rispetto al deck che scegli.",
+            "d": "Intesa confronta ogni brano con un deck. In Auto è il Master, o quello che ha un brano, e con A o B lo fissi tu. Il voto conta se è una base o un vocale, la tonalità, quanto si deve spostare il tempo, se suonano simili e se li metti già insieme. Una coppia salvata vale 100 %. Ordina la lista per Intesa e salgono quelli che si abbinano meglio."
+          },
+          {
+            "t": "Basi e vocali",
+            "s": "Se suona una base salgono i vocali, e se suona un vocale salgono le basi.",
+            "d": "Surco ascolta la tua musica sul tuo computer per sapere cos'è una base e cos'è un vocale, e guarda solo i tuoi brani. Un vocale ha un microfono nella lista. Quello che non ha ancora ascoltato compare come «Non ancora ascoltato» e conta come neutro nel voto."
+          },
+          {
+            "t": "Caricare con doppio clic, trascinando o dal menu",
+            "s": "Il doppio clic carica il brano sul B, trascinarlo su un deck lo carica lì e il menu offre A o B.",
+            "d": "Un doppio clic su una riga la carica sul B. Se trascini la riga su un deck, si carica su quel deck, e il menu della riga ha «Carica su A» e «Carica su B». Se il brano non è nella libreria del programma o manca il file, il menu te lo dice."
+          },
+          {
+            "t": "Uscire dal Player ferma tutto",
+            "s": "Tornando a Lista i deck si fermano e si svuotano, così niente suona senza che tu possa fermarlo.",
+            "d": "In qualunque modo esci, con il selettore, con Modifica su un deck o cambiando sezione, i due deck si fermano e si svuotano e il mixer torna al punto di partenza. Così niente resta in riproduzione senza uno schermo da cui fermarlo. Se apri una revisione o Copie dal Player, i brani restano sui loro deck, fermi. Intesa torna su Auto."
+          },
+          {
+            "t": "Esc non ti fa uscire con un deck carico",
+            "s": "Esc esce dal Player solo con i due deck vuoti, per non tagliare un mix.",
+            "d": "Nel Player, Esc fa un passo indietro. Prima chiude una vista aperta sopra la lista, come in Lista, ed esce dal Player solo se i due deck sono vuoti. Con un brano su un deck non esce, perché uscire svuota i deck e un Esc d’abitudine non deve tagliare un mix. Per uscire con un deck carico, usa il selettore."
+          }
+        ]
+      },
+      {
         "kick": "libreria",
         "title": "Apple Music e le tue cartelle",
         "replaces": "senza doppioni di niente",
@@ -1429,7 +1486,7 @@
     },
     "matching": {
       "title": "I brani che stanno bene insieme, tutti in un posto.",
-      "lede": "Segna i brani che stanno bene insieme in rekordbox o direttamente in Surco. Surco ti mostra le tue coppie in blocchi, ti propone quelle che metti già una dopo l’altra e trova nella tua musica i brani che suonano simili. Con un clic, i tuoi blocchi diventano una playlist.",
+      "lede": "Segna i brani che stanno bene insieme in rekordbox o direttamente in Surco. Surco ti mostra le tue coppie in blocchi, ti propone quelle che metti già una dopo l’altra e ti lascia provarle nel Player. Con un clic, i tuoi blocchi diventano una playlist.",
       "button": "Crea playlist",
       "playlist": "Playlist Matching",
       "points": {
@@ -1441,16 +1498,51 @@
           "title": "Quelli che metti già insieme",
           "text": "Surco legge le tue playlist di mix e ti propone le coppie che ripeti di più. Le accetti con un clic, oppure scegli più brani e li abbini tra loro."
         },
-        "alike": {
-          "title": "Suonano simili",
-          "text": "Attivalo e Surco ascolta la tua musica sul tuo computer per trovare i brani che suonano simili. Una tonalità compatibile compare in blu."
+        "try": {
+          "title": "Provale nel Player",
+          "text": "Passa sopra un suggerimento e compare un pulsante di riproduzione. Carica la coppia nel Player accanto al brano dell’editor, per sentire il mix prima di accettarla."
         }
       },
       "editor": {
         "suggested": "Li metti spesso insieme",
-        "alike": "Suonano simili",
-        "more": "Mostra altri",
         "search": "Cerca in rekordbox"
+      }
+    },
+    "player": {
+      "title": "Prova il mix prima di suonarlo.",
+      "lede": "Apri il Player e carica due brani dalla tua playlist. Ogni deck porta i tuoi cue, la tua griglia, tempo, sync e loop, e la lista ti dice quale brano si abbina meglio a quello che suona.",
+      "points": {
+        "fit": {
+          "title": "Intesa",
+          "text": "Ogni brano riceve un voto da 0 a 100 % rispetto a quello che suona. Conta la tonalità, il tempo, se suonano simili e se li hai già messi insieme."
+        },
+        "types": {
+          "title": "Basi e vocali",
+          "text": "Se suona una base, salgono i vocali. Se suona un vocale, salgono le basi. Surco ascolta la tua musica sul tuo computer per distinguerli."
+        },
+        "cues": {
+          "title": "I tuoi cue, la tua griglia",
+          "text": "I deck leggono i cue e la griglia del tuo programma DJ. Sync mette i due brani a tempo, e i salti e i loop sono quantizzati."
+        }
+      },
+      "ui": {
+        "drop": "Trascina un brano qui",
+        "list": "Lista",
+        "player": "Player",
+        "fitWith": "Intesa con",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Salto",
+        "loop": "Loop",
+        "search": "Cerca",
+        "title": "Titolo",
+        "artist": "Artista",
+        "bpm": "BPM",
+        "key": "Tono",
+        "fit": "Intesa",
+        "vocal": "Vocale",
+        "tracks_one": "{{count}} brano",
+        "tracks_other": "{{count}} brani"
       }
     },
     "speed": {

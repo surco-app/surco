@@ -109,7 +109,7 @@ async function serveTrack(
   if (signature !== undefined && asked === null) {
     if (!opensPlayback(req.headers.get('range'))) return new Response(null, { status: 409 })
     url.searchParams.set(SIGNATURE_PARAM, signature)
-    return Response.redirect(url.toString(), 302)
+    return new Response(null, { status: 302, headers: { Location: url.toString(), ...READABLE } })
   }
   const { size, type, open } =
     source.kind === 'aiffAsWav'
@@ -133,14 +133,25 @@ async function serveTrack(
         'Content-Length': String(end - start + 1),
         'Content-Range': `bytes ${start}-${end}/${size}`,
         'Accept-Ranges': 'bytes',
+        ...READABLE,
       },
     })
   }
   return new Response(web, {
     status: 200,
-    headers: { 'Content-Type': type, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' },
+    headers: {
+      'Content-Type': type,
+      'Content-Length': String(size),
+      'Accept-Ranges': 'bytes',
+      ...READABLE,
+    },
   })
 }
+
+// The page is never on surco:// itself, and Web Audio, which the mix decks play through,
+// outputs silence for media of another origin unless the answer allows it. What can be
+// read is still only what the allow-list hands out.
+const READABLE = { 'Access-Control-Allow-Origin': '*' }
 
 interface Served {
   size: number

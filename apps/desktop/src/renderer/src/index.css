@@ -219,8 +219,41 @@ textarea {
   }
 }
 
+/* The veil over a deck a row is dragged onto: the deck's colour over its controls, dense
+   enough to dim them under the chip. A solid tone with no blur for reduced transparency,
+   and no fade for reduced motion. Hidden at rest, once its fade ends, so its blur layer is not
+   kept alive over waves that repaint every frame. */
+.deck-veil {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--color-panel) 68%, var(--veil-tone)) 84%,
+    transparent
+  );
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  visibility: hidden;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    visibility var(--duration-fast) var(--ease-standard);
+}
+
+.deck-veil[data-over='true'] {
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-veil {
+    transition: none;
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .backdrop-blur-sm {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .deck-veil {
+    background: color-mix(in srgb, var(--color-panel) 72%, var(--veil-tone));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -603,6 +636,53 @@ textarea {
   outline: none;
 }
 .player-volume-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--ring);
+}
+
+/* The mix's faders: the track is drawn by the component behind a transparent one, so the
+   tempo slider can fill from its centre detent, and the thumb is a fader cap rather than a
+   dot. A vertical one (the channel fader) turns the cap across its track. */
+.mix-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  touch-action: none;
+}
+.mix-range::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+.mix-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  width: 10px;
+  border-radius: 3px;
+  background: var(--color-fg);
+}
+.mix-range-vertical::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 100%;
+}
+/* Every upright fader wears the same cap, wide as a mixer's: the tempo's shrunk to make room
+   for what stands beside it read as a lesser control. */
+.mix-range-vertical::-webkit-slider-thumb {
+  height: 12px;
+  width: 28px;
+}
+/* The tempo cap, as djay's: wide over most of its column, a quiet grey so it does not outshine
+   the BPM over it, with a short line in its deck's colour to read its place against the scale. */
+.mix-range-tempo::-webkit-slider-thumb {
+  width: 40px;
+  background:
+    linear-gradient(var(--cap-tone), var(--cap-tone)) center / 12px 2px no-repeat,
+    color-mix(in srgb, var(--color-fg) 38%, var(--color-ink));
+}
+.mix-range:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.mix-range:focus-visible::-webkit-slider-thumb {
   box-shadow: var(--ring);
 }
 
@@ -1135,7 +1215,8 @@ button:hover > .process-fill {
 .is-primary [data-testid="track-quality-loading"],
 .is-primary [data-testid="track-automatched"],
 .is-primary [data-testid="track-match-review"],
-.is-primary [data-testid="track-backup"] {
+.is-primary [data-testid="track-backup"],
+.is-primary [data-testid="row-on-b"] {
   color: var(--color-on-row-selected);
 }
 /* The quality verdict is the exception: it keeps its colour on the row the DJ has open

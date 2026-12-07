@@ -23,12 +23,14 @@ vi.mock('./embeddingDownload', () => ({
   removeEmbeddingAssets: vi.fn(),
 }))
 const whileClearing = vi.hoisted(() => ({ run: () => {} }))
+const opened = vi.hoisted(() => ({ vectors: null as Map<string, Float32Array> | null }))
 vi.mock('./embeddingStore', async (importOriginal) => {
   const real = await importOriginal<typeof import('./embeddingStore')>()
   return {
     ...real,
     openEmbeddingStore: async (dir: string) => {
       const store = await real.openEmbeddingStore(dir)
+      opened.vectors = store.entries() as Map<string, Float32Array>
       return {
         ...store,
         clear: () => {
@@ -67,7 +69,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
-import type { SimilarStatus } from '../shared/similar'
+import { fitSounds, type SimilarStatus } from '../shared/similar'
 import { analysisLimiter } from './analysisLimiter'
 import {
   downloadEmbeddingAssets,
@@ -600,6 +602,82 @@ describe('similar:rank', () => {
 
     expect(ranked.map((r) => r.path)).toEqual([near, far])
     expect(decodeMono16k).not.toHaveBeenCalled()
+  })
+})
+
+describe('similar:fit', () => {
+  it('answers type and sound from the vectors in memory and never decodes', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const seed = await makeFile()
+    const near = await makeFile()
+    const far = await makeFile()
+    const unseen = await makeFile()
+    vi.mocked(embedInWorker)
+      .mockResolvedValueOnce(vector(1))
+      .mockResolvedValueOnce(vector(1.001))
+      .mockResolvedValueOnce(vector(7))
+    for (const p of [seed, near, far]) await invoke('similar:compute', p)
+    vi.mocked(decodeMono16k).mockClear()
+
+    const fit = (await invoke('similar:fit', seed, [far, near, unseen])) as {
+      seedVocal: boolean | null
+      rows: { id: string; vocal: boolean; sound: number }[]
+    }
+
+    expect(typeof fit.seedVocal).toBe('boolean')
+    expect(fit.rows.map((r) => [r.id, r.sound])).toEqual([
+      [far, 0],
+      [near, 1],
+    ])
+    expect(decodeMono16k).not.toHaveBeenCalled()
+  })
+
+  const fillStore = async (count: number): Promise<string[]> => {
+    await invoke('similar:heard')
+    const paths: string[] = []
+    for (let n = 0; n < count; n++) {
+      const path = `/big/${n}.wav`
+      opened.vectors?.set(path, vector(1 + n * 0.0007))
+      paths.push(path)
+    }
+    return paths
+  }
+
+  it('lets the main process run other work during a long playlist and still answers as the plain function does', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const paths = await fillStore(3500)
+    let otherWorkRan = false
+    const pending = invoke('similar:fit', paths[0], paths.slice(1))
+    setImmediate(() => {
+      otherWorkRan = true
+    })
+    const fit = await pending
+
+    expect(otherWorkRan).toBe(true)
+    expect(fit).toEqual(
+      fitSounds(paths[0], opened.vectors as Map<string, Float32Array>, paths, () => false),
+    )
+  })
+
+  it('lets two fits for different seeds overlap without one changing the other', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const paths = await fillStore(3500)
+    const vectors = opened.vectors as Map<string, Float32Array>
+
+    const [first, second] = await Promise.all([
+      invoke('similar:fit', paths[0], paths),
+      invoke('similar:fit', paths[3000], paths),
+    ])
+
+    expect(first).toEqual(fitSounds(paths[0], vectors, paths, () => false))
+    expect(second).toEqual(fitSounds(paths[3000], vectors, paths, () => false))
+  })
+
+  // An empty answer would be cached by the renderer as a success and never asked again; a
+  // rejection is an error it can show scores without and retry.
+  it('rejects instead of answering an empty fit when the request is malformed', async () => {
+    await start({ assetsPresent: true, setting: true })
+    await expect(invoke('similar:fit', await makeFile(), null as never)).rejects.toThrow()
   })
 })
 

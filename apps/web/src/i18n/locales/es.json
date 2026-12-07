@@ -339,6 +339,63 @@
         ]
       },
       {
+        "kick": "reproductor",
+        "title": "Reproductor",
+        "replaces": "prueba la mezcla antes de pincharla",
+        "items": [
+          {
+            "t": "Dos decks con tus cues y tu rejilla",
+            "s": "Cada deck carga una pista con sus cues y su rejilla de tu programa DJ.",
+            "d": "El Reproductor está junto a Lista, arriba. Cada deck enseña la carátula, el título, el tiempo que queda y el tono, la onda de toda la pista con sus cues, la fila de hot cues, la onda de cerca con una línea por tiempo y los botones de reproducir, Cue, Loop y Salto. Los cues y la rejilla son los de tu programa DJ, así que hace falta una biblioteca DJ con la onda y la rejilla de la pista."
+          },
+          {
+            "t": "Tempo con rango y key lock",
+            "s": "Cada deck mueve su tempo en un rango de 6, 10 o 16 % y puede mantener el tono.",
+            "d": "Cada deck tiene su BPM, su porcentaje de tempo y un fader vertical. Eliges el rango entre 6, 10 y 16 %, y un doble clic en el fader devuelve el tempo a 0. Con Key lock el tono se queda igual mientras cambias el tempo."
+          },
+          {
+            "t": "Sync y Master",
+            "s": "Sync pone un deck a compás con el otro y Master marca cuál lleva el tempo.",
+            "d": "Sync alinea el deck con el otro y lo sigue en tempo. Master marca el deck que lleva el tempo. Si cargas otra pista en el deck Master mientras suena el otro, el Master pasa al otro, como en un CDJ, y el tempo no salta."
+          },
+          {
+            "t": "EQ de tres bandas, trim y faders",
+            "s": "Por canal, trim, graves, medios y agudos y un fader, y entre los dos el crossfader.",
+            "d": "Cada canal tiene TRIM, HI, MID y LOW, con su vúmetro, y un fader de canal. El trim sube hasta +9 dB y cada banda hasta +6 dB, y puedes cortarla del todo. Entre los dos canales está el crossfader, y un doble clic lo centra."
+          },
+          {
+            "t": "Loops y saltos cuantizados",
+            "s": "Loops de 1 a 32 tiempos y saltos por tiempos que caen en la rejilla.",
+            "d": "Loop arma un loop de 8 tiempos, y los botones de al lado lo reducen a la mitad o lo doblan, entre 1 y 32. Salto mueve el deck adelante o atrás 16 tiempos, o los que elijas. Con Q activado, los loops y los saltos de los dos decks caen en la rejilla."
+          },
+          {
+            "t": "Encaje con Auto, A o B",
+            "s": "Cada pista de la lista lleva una nota de 0 a 100 % frente al deck que elijas.",
+            "d": "Encaje compara cada pista con un deck. En Auto es el Master, o el que tenga pista, y con A o B lo fijas tú. La nota cuenta si es una base o una cantada, el tono, cuánto hay que mover el tempo, si suenan parecido y si ya las pinchas juntas. Una pareja guardada vale 100 %. Ordena la lista por Encaje y suben las que mejor casan."
+          },
+          {
+            "t": "Bases y cantadas",
+            "s": "Si suena una base suben las cantadas, y si suena una cantada suben las bases.",
+            "d": "Surco escucha tu música en tu ordenador para saber qué es base y qué es cantada, y solo mira tus pistas. Una cantada lleva un micrófono en la lista. Lo que aún no ha escuchado sale como «Sin escuchar» y cuenta como neutro en la nota."
+          },
+          {
+            "t": "Cargar con doble clic, arrastrando o con el menú",
+            "s": "Doble clic carga la pista en B, arrastrarla a un deck la carga ahí y el menú ofrece A o B.",
+            "d": "Un doble clic en una fila la carga en B. Si arrastras la fila a un deck, se carga en ese deck, y el menú de la fila tiene «Cargar en A» y «Cargar en B». Si la pista no está en la biblioteca del programa o le falta el archivo, el menú te lo dice."
+          },
+          {
+            "t": "Salir del Reproductor lo para todo",
+            "s": "Al volver a Lista los decks se paran y se vacían, así que nada suena sin que puedas pararlo.",
+            "d": "Salgas como salgas, con el selector, con Editar en un deck o al cambiar de sección, los dos decks se paran y se vacían y el mixer vuelve a su punto de partida. Así no queda nada sonando sin una pantalla desde la que pararlo. Si abres una revisión o Copias desde el Reproductor, las pistas se quedan en sus decks, paradas. Encaje vuelve a Auto."
+          },
+          {
+            "t": "Escape no te saca con un deck cargado",
+            "s": "Escape sale del Reproductor solo con los dos decks vacíos, para no cortar una mezcla.",
+            "d": "En el Reproductor, Escape da un paso atrás. Primero cierra una vista abierta sobre la lista, como en Lista, y solo sale del Reproductor si los dos decks están vacíos. Con una pista en un deck no sale, porque salir vacía los decks y un Escape por costumbre no debe cortar una mezcla. Para salir con un deck cargado, usa el selector."
+          }
+        ]
+      },
+      {
         "kick": "biblioteca",
         "title": "Apple Music y tus carpetas",
         "replaces": "sin dos copias de nada",
@@ -1429,7 +1486,7 @@
     },
     "matching": {
       "title": "Los temas que combinan, todos juntos.",
-      "lede": "Marcas los temas que suenan bien juntos en rekordbox o desde Surco. Surco te enseña tus parejas en bloques, te propone las que ya pinchas seguidas y encuentra en tu música las que suenan parecido. Con un clic, tus bloques son una playlist.",
+      "lede": "Marcas los temas que suenan bien juntos en rekordbox o desde Surco. Surco te enseña tus parejas en bloques, te propone las que ya pinchas seguidas y te deja probarlas en el Reproductor. Con un clic, tus bloques son una playlist.",
       "button": "Crear playlist",
       "playlist": "Playlist Matching",
       "points": {
@@ -1441,16 +1498,51 @@
           "title": "Las que ya pinchas juntas",
           "text": "Surco lee tus playlists de mezclas y te propone las parejas que más repites. Las aceptas con un clic, o eliges varias pistas y las emparejas entre sí."
         },
-        "alike": {
-          "title": "Suenan parecido",
-          "text": "Actívalo y Surco escucha tu música en tu ordenador para encontrar las pistas que suenan parecido. La tonalidad que casa sale en azul."
+        "try": {
+          "title": "Pruébalas en el Reproductor",
+          "text": "Al pasar por una sugerencia aparece un botón de reproducir. Carga la pareja en el Reproductor junto a la pista del editor, para oír la mezcla antes de aceptarla."
         }
       },
       "editor": {
         "suggested": "Las pinchas juntas a menudo",
-        "alike": "Suenan parecido",
-        "more": "Mostrar más",
         "search": "Buscar en rekordbox"
+      }
+    },
+    "player": {
+      "title": "Prueba la mezcla antes de pincharla.",
+      "lede": "Abre el Reproductor y carga dos pistas de tu playlist. Cada deck trae tus cues, tu rejilla, tempo, sync y bucles, y la lista te dice qué pista encaja mejor con la que suena.",
+      "points": {
+        "fit": {
+          "title": "Encaje",
+          "text": "Cada pista lleva una nota de 0 a 100 % frente a la que suena. Cuenta el tono, el tempo, si suenan parecido y si ya las pinchaste juntas."
+        },
+        "types": {
+          "title": "Bases y cantadas",
+          "text": "Si suena una base, suben las cantadas. Si suena una cantada, suben las bases. Surco escucha tu música en tu ordenador para distinguirlas."
+        },
+        "cues": {
+          "title": "Tus cues, tu rejilla",
+          "text": "Los decks leen los cues y la rejilla de tu programa DJ. Sync pone las dos pistas a compás y los saltos y bucles van cuantizados."
+        }
+      },
+      "ui": {
+        "drop": "Arrastra una pista aquí",
+        "list": "Lista",
+        "player": "Reproductor",
+        "fitWith": "Encaje con",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Salto",
+        "loop": "Loop",
+        "search": "Buscar",
+        "title": "Título",
+        "artist": "Artista",
+        "bpm": "BPM",
+        "key": "Tono",
+        "fit": "Encaje",
+        "vocal": "Cantadita",
+        "tracks_one": "{{count}} pista",
+        "tracks_other": "{{count}} pistas"
       }
     },
     "speed": {

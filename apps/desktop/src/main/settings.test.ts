@@ -169,16 +169,14 @@ describe('the update channel default', () => {
 
 describe('the Suenan parecido settings', () => {
   // Off until the user opts in: turning it on starts a model download, so it can never be a surprise.
-  it('start off with the invite not dismissed on a fresh install', () => {
+  it('start off on a fresh install', () => {
     expect(getSettings().similarSound).toBe(false)
-    expect(getSettings().similarInviteDismissed).toBe(false)
   })
 
   // The engine and the embeddings live on this machine; syncing the switch would start a
   // download on another Mac without asking.
   it('stay on this machine', () => {
     expect(LOCAL_KEYS).toContain('similarSound')
-    expect(LOCAL_KEYS).toContain('similarInviteDismissed')
   })
 
   // Settings written by a build without the feature must keep loading.
@@ -188,7 +186,6 @@ describe('the Suenan parecido settings', () => {
       JSON.stringify({ autoUpdates: false }),
     )
     expect(getSettings().similarSound).toBe(false)
-    expect(getSettings().similarInviteDismissed).toBe(false)
   })
 })
 
@@ -834,19 +831,17 @@ describe('replaceSettings', () => {
   // The engine and its vectors stay on this Mac through a restore: a switch rebuilt as off
   // would make the next launch delete every vector, and one restored as on would claim an
   // engine this Mac never downloaded.
-  it("keeps this machine's Suenan parecido switch and invitation whatever the backup says", () => {
-    saveSettings({ similarSound: true, similarInviteDismissed: true })
+  it("keeps this machine's Suenan parecido switch whatever the backup says", () => {
+    saveSettings({ similarSound: true })
 
-    replaceSettings({ theme: 'dark', similarSound: false, similarInviteDismissed: false })
+    replaceSettings({ theme: 'dark', similarSound: false })
 
     expect(getSettings().similarSound).toBe(true)
-    expect(getSettings().similarInviteDismissed).toBe(true)
 
-    saveSettings({ similarSound: false, similarInviteDismissed: false })
-    replaceSettings({ similarSound: true, similarInviteDismissed: true })
+    saveSettings({ similarSound: false })
+    replaceSettings({ similarSound: true })
 
     expect(getSettings().similarSound).toBe(false)
-    expect(getSettings().similarInviteDismissed).toBe(false)
   })
 })
 

@@ -25,7 +25,7 @@ import {
 } from '../lib/trashView'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
-import { SOURCE_ICON } from './SourceRail'
+import { SOURCE_ICON } from './rail/Rail'
 import { Tooltip } from './Tooltip'
 
 export interface MusicFilesProps {

@@ -54,7 +54,7 @@ describe('home sections', () => {
   it('reveal at most one block each, because the scenes already carry their own motion', async () => {
     const container = await renderBelowTheFold(
       createElement(Walkthrough),
-      ...(['cues', 'replace', 'sync', 'matching'] as const).map((copy) =>
+      ...(['cues', 'replace', 'sync', 'matching', 'player'] as const).map((copy) =>
         createElement(Spotlight, {
           key: copy,
           id: copy,
@@ -68,7 +68,7 @@ describe('home sections', () => {
       createElement(LibraryReview),
     )
     const sections = [...container.querySelectorAll(SECTIONS)]
-    expect(sections.length).toBe(9)
+    expect(sections.length).toBe(10)
     for (const section of sections) {
       expect(section.querySelectorAll('.reveal-init').length).toBeLessThanOrEqual(1)
     }

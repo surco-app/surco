@@ -166,7 +166,6 @@ export const testSettings: Settings = {
   silenceLossyWarning: false,
   lastSeenChangelogVersion: '',
   similarSound: false,
-  similarInviteDismissed: false,
 }
 
 export interface ProgramReads {
@@ -343,6 +342,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       missing: async () => [],
       heard: async () => 0,
       rank: async () => [],
+      fit: async () => ({ seedVocal: null, rows: [] }),
     },
     storeBuild: false,
     version: '0.0.0-test',

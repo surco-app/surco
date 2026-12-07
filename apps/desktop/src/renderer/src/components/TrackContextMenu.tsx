@@ -65,6 +65,14 @@ interface Props {
   // The Apple Music tab, where the row is its Music entry: one Delete takes it out of Music and
   // the DJ libraries with its file, so neither Remove from Surco nor the Trash is offered.
   musicTab?: boolean
+  // Only in the player, whose rows keep no buttons: the row onto either deck, or to Lista
+  // with the editor open, each item with its key. off says why the decks cannot take it.
+  decks?: {
+    onLoad: (deck: 'a' | 'b') => void
+    onEdit: () => void
+    off?: string
+    keys: { a: string; b: string; edit: string }
+  }
 }
 
 // Where the playlist submenu sits against its row: shifted up by top (px, never down) and
@@ -84,6 +92,7 @@ function MenuItem({
   danger,
   disabled,
   hint,
+  shortcut,
   wrap,
   expanded,
   onClick,
@@ -96,6 +105,8 @@ function MenuItem({
   // Why the item cannot be used, in words under it: a greyed item with no reason reads as
   // broken.
   hint?: string
+  // The key that does the same, at the item's end as in a native menu.
+  shortcut?: string
   wrap?: boolean
   // Only on an item that opens a submenu. While it is open the item stays lit, so the eye
   // can follow which row the box beside it belongs to once the pointer has moved into it.
@@ -119,12 +130,19 @@ function MenuItem({
         danger ? 'text-danger' : 'text-fg'
       }`}
     >
-      <span
-        data-testid={`${testid}-label`}
-        data-wrap={wrap ? 'true' : 'false'}
-        className={`block min-w-0 ${wrap ? 'break-words' : 'truncate'}`}
-      >
-        {label}
+      <span className="flex min-w-0 items-baseline gap-6">
+        <span
+          data-testid={`${testid}-label`}
+          data-wrap={wrap ? 'true' : 'false'}
+          className={`block min-w-0 flex-1 ${wrap ? 'break-words' : 'truncate'}`}
+        >
+          {label}
+        </span>
+        {shortcut && (
+          <span data-testid={`${testid}-key`} className="shrink-0 text-xs text-fg-faint">
+            {shortcut}
+          </span>
+        )}
       </span>
       {hint && <span className="block text-label text-fg-faint">{hint}</span>}
     </button>
@@ -369,6 +387,7 @@ export function TrackContextMenu({
   onOpenBackup,
   playlist,
   musicTab,
+  decks,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -514,6 +533,31 @@ export function TrackContextMenu({
         style={{ top: pos.y, left: pos.x }}
         className="absolute min-w-[210px] max-w-[320px] rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
       >
+        {decks && (
+          <>
+            {(['a', 'b'] as const).map((deck) => (
+              <MenuItem
+                key={deck}
+                onHover={leaveSub}
+                testid={`track-menu-load-${deck}`}
+                label={tr(deck === 'a' ? 'player.loadA' : 'player.loadB')}
+                shortcut={decks.keys[deck]}
+                disabled={multi || decks.off !== undefined}
+                hint={decks.off}
+                onClick={() => run(() => decks.onLoad(deck))}
+              />
+            ))}
+            <MenuItem
+              onHover={leaveSub}
+              testid="track-menu-edit"
+              label={tr('player.edit')}
+              shortcut={decks.keys.edit}
+              disabled={multi}
+              onClick={() => run(decks.onEdit)}
+            />
+            <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
+          </>
+        )}
         <MenuItem
           onHover={leaveSub}
           testid="track-menu-play"

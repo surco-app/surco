@@ -34,7 +34,12 @@ const NODES: SourceNode[] = [
   { id: 'house', name: 'House', kind: 'playlist', count: 32 },
 ]
 
-function setup(selectedId: string | null = null, editable = false, nodes = NODES) {
+function setup(
+  selectedId: string | null = null,
+  editable = false,
+  nodes = NODES,
+  compactSearch = false,
+) {
   const onSelect = vi.fn()
   const edit = {
     onCreate: vi.fn(),
@@ -57,6 +62,7 @@ function setup(selectedId: string | null = null, editable = false, nodes = NODES
         selectedId={selectedId}
         onSelect={onSelect}
         edit={editable ? edit : undefined}
+        compactSearch={compactSearch}
       />
     </div>,
   )
@@ -357,6 +363,55 @@ describe('SourceTree', () => {
     expect(screen.getByTestId('source-node-ct')).toHaveTextContent('CANTADITAS › 90s')
     expect(screen.getByTestId('source-node-bt')).toHaveTextContent('BASES')
     expect(screen.queryByTestId('source-node-house')).not.toBeInTheDocument()
+  })
+
+  it('folds the search into a magnifier under the decks, because the field costs a row the decks need', () => {
+    setup(null, false, NODES, true)
+    expect(screen.getByTestId('tree-search-toggle')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-tree-search')).not.toBeInTheDocument()
+  })
+
+  it('opens the folded search focused when the magnifier is pressed, so typing starts at once', () => {
+    setup(null, false, NODES, true)
+    fireEvent.click(screen.getByTestId('tree-search-toggle'))
+    expect(screen.getByTestId('source-tree-search')).toHaveFocus()
+  })
+
+  it('closes the folded search on Escape only while empty, so a typed filter is never lost by accident', () => {
+    setup(null, false, NODES, true)
+    fireEvent.click(screen.getByTestId('tree-search-toggle'))
+    const field = screen.getByTestId('source-tree-search')
+    fireEvent.change(field, { target: { value: 'todas' } })
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(screen.getByTestId('source-tree-search')).toBeInTheDocument()
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(screen.queryByTestId('source-tree-search')).not.toBeInTheDocument()
+  })
+
+  it('closes the folded search when the magnifier is pressed on an empty field and returns focus to it', () => {
+    setup(null, false, NODES, true)
+    const toggle = screen.getByTestId('tree-search-toggle')
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(screen.queryByTestId('source-tree-search')).not.toBeInTheDocument()
+    expect(toggle).toHaveFocus()
+  })
+
+  it('returns focus to the magnifier when Escape closes the folded search, so the keyboard keeps its place', () => {
+    setup(null, false, NODES, true)
+    fireEvent.click(screen.getByTestId('tree-search-toggle'))
+    fireEvent.keyDown(screen.getByTestId('source-tree-search'), { key: 'Escape' })
+    expect(screen.getByTestId('tree-search-toggle')).toHaveFocus()
+  })
+
+  it('focuses a folded search that holds text instead of doing nothing when the magnifier is pressed', () => {
+    setup(null, false, NODES, true)
+    fireEvent.click(screen.getByTestId('tree-search-toggle'))
+    fireEvent.change(screen.getByTestId('source-tree-search'), { target: { value: 'todas' } })
+    screen.getByTestId('tree-search-toggle').focus()
+    fireEvent.click(screen.getByTestId('tree-search-toggle'))
+    expect(screen.getByTestId('source-tree-search')).toHaveFocus()
   })
 
   it('says where to set the Engine DJ library when there is none, instead of looking like a library with no playlists', () => {

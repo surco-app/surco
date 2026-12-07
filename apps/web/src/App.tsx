@@ -16,6 +16,7 @@ import CuesScene from './components/scenes/CuesScene'
 import GridScene from './components/scenes/GridScene'
 import MatchingScene from './components/scenes/MatchingScene'
 import PairingScene from './components/scenes/PairingScene'
+import PlayerScene from './components/scenes/PlayerScene'
 import ReplaceScene from './components/scenes/ReplaceScene'
 import SyncScene from './components/scenes/SyncScene'
 import Walkthrough from './components/Walkthrough'
@@ -121,11 +122,18 @@ export default function App() {
             id={SCENE_ANCHORS.matching}
             view={SECTION_VIEWS.matching}
             copy="matching"
-            points={['programs', 'mixes', 'alike']}
+            points={['programs', 'mixes', 'try']}
             scene={<MatchingScene />}
           >
             <PairingScene />
           </Spotlight>
+          <Spotlight
+            id={SCENE_ANCHORS.player}
+            view={SECTION_VIEWS.player}
+            copy="player"
+            points={['fit', 'types', 'cues']}
+            scene={<PlayerScene />}
+          />
           <Speed />
           <LibraryReview />
         </div>

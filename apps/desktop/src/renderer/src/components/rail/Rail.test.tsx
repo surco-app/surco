@@ -1,21 +1,94 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DJ_PROGRAMS } from '../../../shared/djProgram'
-import type { PlaylistSource } from '../../../shared/types'
-import i18n from '../i18n'
-import { RAIL_WIDTH } from '../lib/columnLayout'
-import { SourceRail } from './SourceRail'
+import { DJ_PROGRAMS, type DjProgram } from '../../../../shared/djProgram'
+import type { PlaylistSource } from '../../../../shared/types'
+import i18n from '../../i18n'
+import { RAIL_WIDTH } from '../../lib/columnLayout'
+import { Rail, RailBackups, RailSource, RailTracks } from './Rail'
 
 afterEach(cleanup)
 
 const COPIES = { active: false, alert: 'none', onOpen: () => {} } as const
 
-describe('SourceRail', () => {
+// The rail as Lista and the player compose it in SidebarPanel, so the behaviour every view
+// shares is checked once through the same pieces the app puts together.
+function ListRail({
+  sources,
+  active,
+  onSelect,
+  onHide,
+  copies,
+  width,
+  showNames,
+  onToggleNames,
+  sidebarShown,
+  onToggleSidebar,
+  player,
+}: {
+  sources: PlaylistSource[]
+  active: PlaylistSource | null
+  onSelect: (source: PlaylistSource | null) => void
+  onHide: (source: PlaylistSource) => void
+  copies: { active: boolean; alert: 'none' | 'warn' | 'danger'; onOpen: () => void }
+  width: number
+  showNames: boolean
+  onToggleNames?: () => void
+  sidebarShown: boolean
+  onToggleSidebar: () => void
+  player?: { programs: DjProgram[] }
+}): React.JSX.Element {
+  return (
+    <Rail
+      width={width}
+      showNames={showNames}
+      onToggleNames={onToggleNames}
+      sidebarShown={sidebarShown}
+      onToggleSidebar={onToggleSidebar}
+      onHide={(hidden) => {
+        if (active === hidden) onSelect(null)
+        onHide(hidden)
+      }}
+    >
+      {!player && (
+        <RailTracks
+          on={!copies.active && active === null}
+          onPick={() => onSelect(null)}
+          dropOver={false}
+        />
+      )}
+      {(player?.programs ?? sources).map((s) => (
+        <RailSource
+          key={s}
+          source={s}
+          on={!copies.active && active === s}
+          onPick={() => onSelect(s)}
+        />
+      ))}
+      {!player && <RailBackups {...copies} />}
+    </Rail>
+  )
+}
+
+describe('Rail', () => {
+  // Each view composes its own column: the player must be able to show only the DJ programs,
+  // so the rail adds no Tracks or Backups of its own.
+  it('a rail draws only the icons it is given', () => {
+    render(
+      <Rail width={RAIL_WIDTH} showNames sidebarShown onToggleSidebar={vi.fn()} onHide={vi.fn()}>
+        <RailSource source="rekordbox" on={false} onPick={vi.fn()} />
+      </Rail>,
+    )
+    expect(screen.getByTestId('source-rail-rekordbox')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-rail-tracks')).toBeNull()
+    expect(screen.queryByTestId('source-rail-copies')).toBeNull()
+  })
+
   it('writes only the program name under VirtualDJ, with no beta pill taking room in the rail', () => {
     render(
-      <SourceRail
+      <ListRail
         width={RAIL_WIDTH}
         showNames
         onToggleNames={vi.fn()}
@@ -35,7 +108,7 @@ describe('SourceRail', () => {
 
   it('is as wide as the rail the column layout subtracts, so the editor columns fill the window exactly', () => {
     render(
-      <SourceRail
+      <ListRail
         width={RAIL_WIDTH}
         showNames
         onToggleNames={vi.fn()}
@@ -53,7 +126,7 @@ describe('SourceRail', () => {
 
   it('offers the working list plus each source found on this machine', () => {
     render(
-      <SourceRail
+      <ListRail
         width={RAIL_WIDTH}
         showNames
         onToggleNames={vi.fn()}
@@ -78,7 +151,7 @@ describe('SourceRail', () => {
   // pressed state shows the same way on all three.
   it('shows each source by its own mark in the rail colour with its name written under it', () => {
     render(
-      <SourceRail
+      <ListRail
         width={RAIL_WIDTH}
         showNames
         onToggleNames={vi.fn()}
@@ -115,7 +188,7 @@ describe('SourceRail', () => {
   // covers the playlist column beside the rail.
   it('does not repeat the written name in a tooltip or a native title', () => {
     render(
-      <SourceRail
+      <ListRail
         width={RAIL_WIDTH}
         showNames
         onToggleNames={vi.fn()}
@@ -145,7 +218,7 @@ describe('SourceRail', () => {
       for (const lng of ['en', 'es', 'de', 'fr', 'pt-BR', 'ja', 'ca', 'it']) {
         await i18n.changeLanguage(lng)
         render(
-          <SourceRail
+          <ListRail
             width={RAIL_WIDTH}
             showNames
             onToggleNames={vi.fn()}
@@ -176,7 +249,7 @@ describe('SourceRail', () => {
   it('picks a source, and the working list with null', () => {
     const onSelect = vi.fn()
     render(
-      <SourceRail
+      <ListRail
         width={RAIL_WIDTH}
         showNames
         onToggleNames={vi.fn()}
@@ -201,7 +274,7 @@ describe('SourceRail', () => {
       const onToggleNames = vi.fn()
       const onHideSidebar = vi.fn()
       render(
-        <SourceRail
+        <ListRail
           width={RAIL_WIDTH}
           showNames
           onToggleNames={onToggleNames}
@@ -338,7 +411,7 @@ describe('SourceRail', () => {
     })
     try {
       render(
-        <SourceRail
+        <ListRail
           width={RAIL_WIDTH}
           showNames
           onToggleNames={vi.fn()}
@@ -367,7 +440,7 @@ describe('SourceRail', () => {
   it('hides the whole sidebar from its own right-click', () => {
     const onHideSidebar = vi.fn()
     render(
-      <SourceRail
+      <ListRail
         width={RAIL_WIDTH}
         showNames
         onToggleNames={vi.fn()}
@@ -390,7 +463,7 @@ describe('SourceRail', () => {
   // something that is already hidden.
   it('offers to show the sidebar again while it is only laid over the list', () => {
     render(
-      <SourceRail
+      <ListRail
         width={RAIL_WIDTH}
         showNames
         onToggleNames={vi.fn()}
@@ -409,7 +482,7 @@ describe('SourceRail', () => {
 
   it('draws no names when they are hidden, and VoiceOver still hears each one', () => {
     render(
-      <SourceRail
+      <ListRail
         width={52}
         showNames={false}
         onToggleNames={vi.fn()}
@@ -428,10 +501,10 @@ describe('SourceRail', () => {
   })
 
   describe('Copias', () => {
-    function renderWith(copies: Partial<Parameters<typeof SourceRail>[0]['copies']>) {
+    function renderWith(copies: Partial<Parameters<typeof ListRail>[0]['copies']>) {
       const props = { ...COPIES, onOpen: vi.fn(), ...copies }
       render(
-        <SourceRail
+        <ListRail
           width={RAIL_WIDTH}
           showNames
           onToggleNames={vi.fn()}
@@ -475,6 +548,30 @@ describe('SourceRail', () => {
       expect(screen.getByTestId('source-rail-copies')).toHaveAttribute('aria-pressed', 'true')
       expect(screen.getByTestId('source-rail-rekordbox')).toHaveAttribute('aria-pressed', 'false')
       expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'false')
+    })
+  })
+  // Finding a B is the order Best with A gives the list now, so the player's rail is only
+  // the programs the decks can play, with no icon of its own for it.
+  describe('player tools', () => {
+    it('lists only the programs in the player, with no Match icon', () => {
+      render(
+        <ListRail
+          width={RAIL_WIDTH}
+          showNames={false}
+          onToggleNames={vi.fn()}
+          sidebarShown
+          onToggleSidebar={vi.fn()}
+          copies={COPIES}
+          onHide={vi.fn()}
+          sources={['traktor']}
+          active="traktor"
+          onSelect={vi.fn()}
+          player={{ programs: ['traktor'] }}
+        />,
+      )
+      expect(screen.getByTestId('source-rail-traktor')).toBeInTheDocument()
+      expect(screen.queryByTestId('source-rail-tracks')).toBeNull()
+      expect(screen.queryByTestId('rail-match')).toBeNull()
     })
   })
 })

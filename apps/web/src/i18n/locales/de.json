@@ -339,6 +339,63 @@
         ]
       },
       {
+        "kick": "player",
+        "title": "Player",
+        "replaces": "probier den Mix aus, bevor du ihn auflegst",
+        "items": [
+          {
+            "t": "Zwei Decks mit deinen Cues und deinem Raster",
+            "s": "Jedes Deck lädt einen Track mit seinen Cues und seinem Raster aus deinem DJ-Programm.",
+            "d": "Der Player sitzt oben neben Liste. Jedes Deck zeigt Cover, Titel, die Restzeit und die Tonart, die Wellenform des ganzen Tracks mit seinen Cues, die Reihe der Hot Cues, die Nahansicht mit einer Linie pro Schlag und die Bedienung für Abspielen, Cue, Loop und Sprung. Die Cues und das Raster sind die aus deinem DJ-Programm, du brauchst also eine DJ-Bibliothek mit Wellenform und Raster des Tracks."
+          },
+          {
+            "t": "Tempo mit Bereich und Key Lock",
+            "s": "Jedes Deck verschiebt sein Tempo in einem Bereich von 6, 10 oder 16 % und kann die Tonart halten.",
+            "d": "Jedes Deck hat sein BPM, seinen Tempo-Prozentwert und einen senkrechten Fader. Den Bereich wählst du aus 6, 10 und 16 %, und ein Doppelklick auf den Fader setzt das Tempo zurück auf 0. Mit Key Lock bleibt die Tonart gleich, während du das Tempo änderst."
+          },
+          {
+            "t": "Sync und Master",
+            "s": "Sync bringt ein Deck in den Takt des anderen, und Master bestimmt, welches das Tempo vorgibt.",
+            "d": "Sync richtet das Deck am anderen aus und folgt ihm im Tempo. Master markiert das Deck, das das Tempo vorgibt. Lädst du einen anderen Track auf das Master-Deck, während das andere läuft, geht Master wie bei einem CDJ auf das andere über, und das Tempo springt nicht."
+          },
+          {
+            "t": "Dreiband-EQ, Trim und Fader",
+            "s": "Pro Kanal Trim, Tiefen, Mitten und Höhen und ein Fader, dazwischen der Crossfader.",
+            "d": "Jeder Kanal hat TRIM, HI, MID und LOW mit Pegelanzeige und einen Kanal-Fader. Der Trim geht bis +9 dB und jedes Band bis +6 dB, und du kannst ein Band ganz ausblenden. Zwischen den beiden Kanälen sitzt der Crossfader, und ein Doppelklick zentriert ihn."
+          },
+          {
+            "t": "Quantisierte Loops und Sprünge",
+            "s": "Loops von 1 bis 32 Schlägen und Sprünge in Schlägen, die im Raster landen.",
+            "d": "Loop setzt einen Loop von 8 Schlägen, und die Tasten daneben halbieren oder verdoppeln ihn, zwischen 1 und 32. Sprung bewegt das Deck 16 Schläge vor oder zurück, oder so viele, wie du wählst. Bei aktivem Q landen Loops und Sprünge beider Decks im Raster."
+          },
+          {
+            "t": "Passung mit Auto, A oder B",
+            "s": "Jeder Track der Liste bekommt eine Note von 0 bis 100 % gegenüber dem Deck, das du wählst.",
+            "d": "Passung vergleicht jeden Track mit einem Deck. In Auto ist es der Master oder das Deck mit einem Track, mit A oder B legst du es selbst fest. Die Note zählt, ob es ein Instrumental oder Gesang ist, die Tonart, wie weit das Tempo bewegt werden muss, ob sie ähnlich klingen und ob du sie schon zusammen auflegst. Ein gespeichertes Paar zählt 100 %. Sortierst du die Liste nach Passung, steigen die besten Treffer nach oben."
+          },
+          {
+            "t": "Instrumentals und Gesang",
+            "s": "Läuft ein Instrumental, steigt der Gesang nach oben, und läuft Gesang, steigen die Instrumentals.",
+            "d": "Surco hört sich deine Musik auf deinem Computer an, um zu wissen, was ein Instrumental und was Gesang ist, und schaut nur auf deine Tracks. Ein Gesangstrack trägt in der Liste ein Mikrofon. Was es noch nicht gehört hat, steht als „Noch nicht gehört“ da und zählt in der Note neutral."
+          },
+          {
+            "t": "Laden per Doppelklick, Ziehen oder Menü",
+            "s": "Doppelklick lädt den Track auf B, Ziehen auf ein Deck lädt ihn dort, und das Menü bietet A oder B.",
+            "d": "Ein Doppelklick auf eine Zeile lädt sie auf B. Ziehst du die Zeile auf ein Deck, wird sie auf diesem Deck geladen, und das Menü der Zeile hat „Auf A laden“ und „Auf B laden“. Ist der Track nicht in der Bibliothek des Programms oder fehlt seine Datei, sagt dir das das Menü."
+          },
+          {
+            "t": "Den Player zu verlassen stoppt alles",
+            "s": "Zurück zu Liste werden die Decks gestoppt und geleert, damit nichts läuft, das du nicht stoppen kannst.",
+            "d": "Wie du auch gehst, über den Schalter, mit Bearbeiten auf einem Deck oder durch einen Wechsel des Bereichs, beide Decks werden gestoppt und geleert, und der Mixer geht auf seinen Ausgangspunkt zurück. So läuft nichts weiter, ohne dass ein Bildschirm da ist, auf dem du es stoppen kannst. Öffnest du aus dem Player eine Überprüfung oder Kopien, bleiben die Tracks gestoppt auf ihren Decks. Passung geht zurück auf Auto."
+          },
+          {
+            "t": "Escape verlässt den Player nicht mit geladenem Deck",
+            "s": "Escape verlässt den Player nur bei zwei leeren Decks, damit es keinen Mix abschneidet.",
+            "d": "Im Player geht Escape einen Schritt zurück. Zuerst schließt es eine über der Liste geöffnete Ansicht, wie in Liste, und es verlässt den Player nur, wenn beide Decks leer sind. Liegt ein Track auf einem Deck, bleibt es, denn Verlassen leert die Decks und ein Escape aus Gewohnheit darf keinen Mix abschneiden. Willst du mit geladenem Deck gehen, nimm den Schalter."
+          }
+        ]
+      },
+      {
         "kick": "library",
         "title": "Apple Music und deine Ordner",
         "replaces": "ohne etwas doppelt zu haben",
@@ -1431,7 +1488,7 @@
     },
     "matching": {
       "title": "Die Tracks, die zusammenpassen, alle an einem Ort.",
-      "lede": "Markiere die Tracks, die gut zusammenpassen, in rekordbox oder direkt in Surco. Surco zeigt dir deine Paare in Blöcken, schlägt dir die vor, die du schon hintereinander spielst, und findet in deiner Musik die Tracks, die ähnlich klingen. Mit einem Klick werden deine Blöcke zur Playlist.",
+      "lede": "Markiere die Tracks, die gut zusammenpassen, in rekordbox oder direkt in Surco. Surco zeigt dir deine Paare in Blöcken, schlägt dir die vor, die du schon hintereinander spielst, und lässt dich sie im Player anhören. Mit einem Klick werden deine Blöcke zur Playlist.",
       "button": "Playlist erstellen",
       "playlist": "Playlist Matching",
       "points": {
@@ -1443,16 +1500,51 @@
           "title": "Was du schon zusammen spielst",
           "text": "Surco liest deine Mix-Playlists und schlägt dir die Paare vor, die du am häufigsten spielst. Du nimmst sie mit einem Klick an oder wählst mehrere Tracks und paarst sie untereinander."
         },
-        "alike": {
-          "title": "Klingt ähnlich",
-          "text": "Schalte es ein und Surco hört sich deine Musik auf deinem Computer an, um die Tracks zu finden, die ähnlich klingen. Eine passende Tonart erscheint in Blau."
+        "try": {
+          "title": "Im Player anhören",
+          "text": "Fährst du über einen Vorschlag, erscheint eine Play-Taste. Sie lädt das Paar im Player neben den Track im Editor, damit du den Mix hörst, bevor du ihn annimmst."
         }
       },
       "editor": {
         "suggested": "Spielst du oft zusammen",
-        "alike": "Klingt ähnlich",
-        "more": "Mehr anzeigen",
         "search": "In rekordbox suchen"
+      }
+    },
+    "player": {
+      "title": "Probier den Mix aus, bevor du ihn auflegst.",
+      "lede": "Öffne den Player und lade zwei Tracks aus deiner Playlist. Jedes Deck bringt deine Cues, dein Raster, Tempo, Sync und Loops mit, und die Liste sagt dir, welcher Track am besten zu dem passt, der gerade läuft.",
+      "points": {
+        "fit": {
+          "title": "Passung",
+          "text": "Jeder Track bekommt eine Note von 0 bis 100 % im Vergleich zu dem, der läuft. Sie zählt Tonart, Tempo, ob sie ähnlich klingen und ob du sie schon zusammen aufgelegt hast."
+        },
+        "types": {
+          "title": "Instrumentals und Gesang",
+          "text": "Läuft ein Instrumental, steigen die Gesangstracks nach oben. Läuft ein Gesangstrack, steigen die Instrumentals. Surco hört sich deine Musik auf deinem Computer an, um sie zu unterscheiden."
+        },
+        "cues": {
+          "title": "Deine Cues, dein Raster",
+          "text": "Die Decks lesen die Cues und das Raster deines DJ-Programms. Sync bringt beide Tracks in den Takt, und Sprünge und Loops sind quantisiert."
+        }
+      },
+      "ui": {
+        "drop": "Zieh einen Track hierher",
+        "list": "Liste",
+        "player": "Player",
+        "fitWith": "Passung mit",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Sprung",
+        "loop": "Loop",
+        "search": "Suchen",
+        "title": "Titel",
+        "artist": "Künstler",
+        "bpm": "BPM",
+        "key": "Tonart",
+        "fit": "Passung",
+        "vocal": "Gesang",
+        "tracks_one": "{{count}} Track",
+        "tracks_other": "{{count}} Tracks"
       }
     },
     "speed": {

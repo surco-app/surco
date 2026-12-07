@@ -314,3 +314,60 @@ describe('F6 entre regiones', () => {
     expect(findConflicts(resolveBindings())).toEqual([])
   })
 })
+
+// Vicent mixes with rekordbox's Performance keys, so the player answers the same ones. They
+// live in their own scope: outside the player Z, A and Q are the silence editor's and ⌘↵
+// processes the track, and in the player the deck keys win over both.
+describe('the player keys', () => {
+  const b = resolveBindings()
+  const player = ['track-list', 'player']
+
+  it("binds rekordbox's Performance keys to each deck in the player", () => {
+    expect(matchChord(b, ['shift', 'left'], false, player)).toBe('player-load-a')
+    expect(matchChord(b, ['shift', 'right'], false, player)).toBe('player-load-b')
+    expect(matchChord(b, ['z'], false, player)).toBe('player-a-play')
+    expect(matchChord(b, ['n'], false, player)).toBe('player-b-play')
+    expect(matchChord(b, ['a'], false, player)).toBe('player-a-cue')
+    expect(matchChord(b, ['h'], false, player)).toBe('player-b-cue')
+    expect(matchChord(b, ['q'], false, player)).toBe('player-a-sync')
+    expect(matchChord(b, ['y'], false, player)).toBe('player-b-sync')
+    expect(['1', '2', '3', '4'].map((k) => matchChord(b, [k], false, player))).toEqual([
+      'player-a-pad-a',
+      'player-a-pad-b',
+      'player-a-pad-c',
+      'player-a-pad-d',
+    ])
+    expect(['6', '7', '8', '9'].map((k) => matchChord(b, [k], false, player))).toEqual([
+      'player-b-pad-a',
+      'player-b-pad-b',
+      'player-b-pad-c',
+      'player-b-pad-d',
+    ])
+    expect(matchChord(b, ['mod', 'enter'], false, player)).toBe('player-edit')
+  })
+
+  // Best with A orders the list by itself when a track loads on A, so there is no key to ask
+  // for it: M, which used to open Match, is free again.
+  it('has no key for Match any more', () => {
+    expect(SHORTCUT_DEFAULTS.some((s) => s.id === 'player-match')).toBe(false)
+    expect(matchChord(b, ['m'], false, player)).toBeNull()
+  })
+
+  it('leaves the keys to the rest of the app outside the player', () => {
+    expect(matchChord(b, ['z'], false, 'track-list')).toBe('trim-start-clear')
+    expect(matchChord(b, ['1'], false, null)).toBeNull()
+    expect(matchChord(b, ['mod', 'enter'], false, 'track-list')).toBe('process-current')
+  })
+
+  it('never takes a key typed in a text field', () => {
+    for (const chord of [['z'], ['1'], ['shift', 'left'], ['mod', 'enter']])
+      expect(matchChord(b, chord, true, player) ?? '').not.toMatch(/^player-/)
+  })
+
+  it('lists every player key under its own heading, clear of the others', () => {
+    const ids = SHORTCUT_DEFAULTS.filter((d) => d.scope === 'player').map((d) => d.id)
+    expect(ids).toHaveLength(17)
+    expect(SHORTCUT_DEFAULTS.filter((d) => d.group === 'player').map((d) => d.id)).toEqual(ids)
+    expect(findConflicts(b)).toEqual([])
+  })
+})

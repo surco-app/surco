@@ -339,6 +339,63 @@
         ]
       },
       {
+        "kick": "lecteur",
+        "title": "Lecteur",
+        "replaces": "essaie le mix avant de le passer",
+        "items": [
+          {
+            "t": "Deux decks avec tes cues et ta grille",
+            "s": "Chaque deck charge un morceau avec ses cues et sa grille de ton logiciel DJ.",
+            "d": "Le Lecteur est à côté de Liste, en haut. Chaque deck montre la pochette, le titre, le temps restant et la tonalité, l'onde du morceau entier avec ses cues, la rangée de hot cues, l'onde de près avec une ligne par temps et les commandes lecture, Cue, Boucle et Saut. Les cues et la grille sont ceux de ton logiciel DJ, il te faut donc une bibliothèque DJ avec l'onde et la grille du morceau."
+          },
+          {
+            "t": "Tempo avec plage et key lock",
+            "s": "Chaque deck bouge son tempo sur une plage de 6, 10 ou 16 % et peut garder la tonalité.",
+            "d": "Chaque deck a son BPM, son pourcentage de tempo et un fader vertical. Tu choisis la plage entre 6, 10 et 16 %, et un double-clic sur le fader remet le tempo à 0. Avec Key lock, la tonalité reste la même pendant que tu changes le tempo."
+          },
+          {
+            "t": "Sync et Master",
+            "s": "Sync cale un deck sur l'autre et Master marque celui qui donne le tempo.",
+            "d": "Sync aligne le deck sur l'autre et le suit en tempo. Master marque le deck qui donne le tempo. Si tu charges un autre morceau sur le deck Master pendant que l'autre joue, Master passe à l'autre, comme sur une CDJ, et le tempo ne saute pas."
+          },
+          {
+            "t": "EQ trois bandes, trim et faders",
+            "s": "Par canal, trim, graves, médiums et aigus et un fader, et entre les deux le crossfader.",
+            "d": "Chaque canal a TRIM, HI, MID et LOW, avec son vumètre, et un fader de canal. Le trim monte jusqu'à +9 dB et chaque bande jusqu'à +6 dB, et tu peux couper une bande complètement. Le crossfader est entre les deux canaux, et un double-clic le recentre."
+          },
+          {
+            "t": "Boucles et sauts quantifiés",
+            "s": "Boucles de 1 à 32 temps et sauts par temps qui retombent sur la grille.",
+            "d": "Boucle pose une boucle de 8 temps, et les boutons à côté la réduisent de moitié ou la doublent, entre 1 et 32. Saut déplace le deck de 16 temps en avant ou en arrière, ou du nombre que tu choisis. Avec Q activé, les boucles et les sauts des deux decks retombent sur la grille."
+          },
+          {
+            "t": "Accord avec Auto, A ou B",
+            "s": "Chaque morceau de la liste reçoit une note de 0 à 100 % face au deck que tu choisis.",
+            "d": "Accord compare chaque morceau à un deck. En Auto, c'est le Master, ou celui qui a un morceau, et avec A ou B tu le fixes toi-même. La note compte si c'est un instrumental ou une voix, la tonalité, de combien il faut bouger le tempo, s'ils sonnent pareil et si tu les passes déjà ensemble. Une paire enregistrée vaut 100 %. Trie la liste par Accord et les meilleurs accords remontent."
+          },
+          {
+            "t": "Instrumentaux et voix",
+            "s": "Si un instrumental joue, les voix remontent, et si une voix joue, les instrumentaux remontent.",
+            "d": "Surco écoute ta musique sur ton ordinateur pour savoir ce qui est un instrumental et ce qui est une voix, et il ne regarde que tes morceaux. Un morceau chanté porte un micro dans la liste. Ce qu'il n'a pas encore écouté apparaît comme « Pas encore écouté » et compte pour neutre dans la note."
+          },
+          {
+            "t": "Charger par double-clic, en glissant ou par le menu",
+            "s": "Un double-clic charge le morceau sur B, le glisser sur un deck le charge là et le menu propose A ou B.",
+            "d": "Un double-clic sur une ligne la charge sur B. Si tu glisses la ligne sur un deck, elle se charge sur ce deck, et le menu de la ligne propose « Charger sur A » et « Charger sur B ». Si le morceau n'est pas dans la bibliothèque du logiciel ou si son fichier manque, le menu te le dit."
+          },
+          {
+            "t": "Quitter le Lecteur arrête tout",
+            "s": "En revenant à Liste, les decks s'arrêtent et se vident, donc rien ne joue sans que tu puisses l'arrêter.",
+            "d": "Quelle que soit ta sortie, par le sélecteur, avec Modifier sur un deck ou en changeant de section, les deux decks s'arrêtent et se vident et la table revient à son point de départ. Ainsi rien ne reste en train de jouer sans écran pour l'arrêter. Si tu ouvres une révision ou Copies depuis le Lecteur, les morceaux restent sur leurs decks, à l'arrêt. Accord revient sur Auto."
+          },
+          {
+            "t": "Échap ne te fait pas quitter avec un deck chargé",
+            "s": "Échap quitte le Lecteur seulement si les deux decks sont vides, pour ne pas couper un mix.",
+            "d": "Dans le Lecteur, Échap fait un pas en arrière. Il ferme d’abord une vue ouverte sur la liste, comme dans Liste, et ne quitte le Lecteur que si les deux decks sont vides. Avec un morceau sur un deck, il reste, car quitter vide les decks et un Échap par réflexe ne doit pas couper un mix. Pour quitter avec un deck chargé, utilise le sélecteur."
+          }
+        ]
+      },
+      {
         "kick": "bibliothèque",
         "title": "Apple Music et tes dossiers",
         "replaces": "sans rien en double",
@@ -1431,7 +1488,7 @@
     },
     "matching": {
       "title": "Les morceaux qui se mixent bien, tous réunis.",
-      "lede": "Marque les morceaux qui se mixent bien dans rekordbox ou directement dans Surco. Surco te montre tes paires en blocs, te propose celles que tu enchaînes déjà et trouve dans ta musique les morceaux qui sonnent pareil. En un clic, tes blocs deviennent une playlist.",
+      "lede": "Marque les morceaux qui se mixent bien dans rekordbox ou directement dans Surco. Surco te montre tes paires en blocs, te propose celles que tu enchaînes déjà et te laisse les essayer dans le Lecteur. En un clic, tes blocs deviennent une playlist.",
       "button": "Créer une playlist",
       "playlist": "Playlist Matching",
       "points": {
@@ -1443,16 +1500,51 @@
           "title": "Ceux que tu enchaînes déjà",
           "text": "Surco lit tes playlists de mix et te propose les paires que tu répètes le plus. Tu les acceptes en un clic, ou tu choisis plusieurs morceaux et tu les associes entre eux."
         },
-        "alike": {
-          "title": "Sonnent pareil",
-          "text": "Active-le et Surco écoute ta musique sur ton ordinateur pour trouver les morceaux qui sonnent pareil. Une tonalité compatible s’affiche en bleu."
+        "try": {
+          "title": "Essaie-les dans le Lecteur",
+          "text": "Survole une suggestion et un bouton lecture apparaît. Il charge la paire dans le Lecteur à côté du morceau de l’éditeur, pour entendre le mix avant de l’accepter."
         }
       },
       "editor": {
         "suggested": "Tu les enchaînes souvent",
-        "alike": "Sonnent pareil",
-        "more": "Afficher plus",
         "search": "Rechercher dans rekordbox"
+      }
+    },
+    "player": {
+      "title": "Essaie le mix avant de le passer.",
+      "lede": "Ouvre le Lecteur et charge deux morceaux de ta playlist. Chaque deck apporte tes cues, ta grille, le tempo, Sync et les boucles, et la liste te dit quel morceau s'accorde le mieux avec celui qui joue.",
+      "points": {
+        "fit": {
+          "title": "Accord",
+          "text": "Chaque morceau reçoit une note de 0 à 100 % face à celui qui joue. Elle compte la tonalité, le tempo, s'ils sonnent pareil et si tu les as déjà passés ensemble."
+        },
+        "types": {
+          "title": "Instrumentaux et voix",
+          "text": "Si un instrumental joue, les voix remontent. Si une voix joue, les instrumentaux remontent. Surco écoute ta musique sur ton ordinateur pour les distinguer."
+        },
+        "cues": {
+          "title": "Tes cues, ta grille",
+          "text": "Les decks lisent les cues et la grille de ton logiciel DJ. Sync cale les deux morceaux sur le tempo, et les sauts et les boucles sont quantifiés."
+        }
+      },
+      "ui": {
+        "drop": "Glisse un morceau ici",
+        "list": "Liste",
+        "player": "Lecteur",
+        "fitWith": "Accord avec",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Saut",
+        "loop": "Boucle",
+        "search": "Rechercher",
+        "title": "Titre",
+        "artist": "Artiste",
+        "bpm": "BPM",
+        "key": "Ton",
+        "fit": "Accord",
+        "vocal": "Voix",
+        "tracks_one": "{{count}} morceau",
+        "tracks_other": "{{count}} morceaux"
       }
     },
     "speed": {
