@@ -1266,6 +1266,18 @@ export function useMixDecks(
     [settle, retune],
   )
 
+  // The master that stops hands the lead to the deck the room still hears, as a CDJ does: left
+  // on the silent deck, it would pull the playing one back to a tempo nobody hears. Only the
+  // stop does it, so a stopped deck the DJ makes master by hand stays master.
+  const wasPlaying = useRef(playing)
+  useEffect(() => {
+    const before = wasPlaying.current
+    wasPlaying.current = playing
+    const lead = settings.current.pair.master
+    const other = otherOf(lead)
+    if (before[lead] && !playing[lead] && heard(decks.current[other])) setMaster(other)
+  }, [playing, setMaster])
+
   // A CDJ hands the master on when its track changes: a synced deck playing would otherwise
   // jump to the new track's tempo under the room's ears.
   const loadOn = useCallback(

@@ -1035,6 +1035,45 @@ describe('useMixDecks: loading a deck', () => {
     expect(hook.result.current.master).toBe('b')
   })
 
+  // Vicent, 07/12: «cuando una pista A deja de sonar, debería B convertirse en master». The
+  // room now hears only B, so B's tempo is the one to follow; a master left on the silent deck
+  // would pull B back to it the next time anything retunes.
+  it('hands the master to the deck still playing when the master stops', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    expect(hook.result.current.master).toBe('a')
+    act(() => hook.result.current.a.pause())
+    await waitFor(() => expect(hook.result.current.master).toBe('b'))
+  })
+
+  it('hands the master on when the master track runs out', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    act(() => audioOf('ga').onended?.())
+    await waitFor(() => expect(hook.result.current.master).toBe('b'))
+  })
+
+  // With nothing else sounding there is no one to hand it to, and a deck the DJ made master
+  // while it was stopped stays master: only a stop hands it on.
+  it('keeps the master on a deck that stops alone, and on a stopped deck chosen by hand', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    act(() => hook.result.current.a.pause())
+    expect(hook.result.current.master).toBe('a')
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(hook.result.current.master).toBe('a')
+    act(() => hook.result.current.setMaster('a'))
+    expect(hook.result.current.master).toBe('a')
+  })
+
   it('hands the master on to a deck still starting', async () => {
     const hook = await loaded()
     act(() => {
