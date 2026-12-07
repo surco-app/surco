@@ -32,7 +32,7 @@ export { fitScore, FIT_WEIGHTS } from ${JSON.stringify(join(root, 'src/shared/fi
 export { fitSounds } from ${JSON.stringify(join(root, 'src/shared/similar.ts'))}
 export { isVocal } from ${JSON.stringify(join(root, 'src/shared/voice.ts'))}
 export { keyHint, bpmShift } from ${JSON.stringify(join(root, 'src/renderer/src/lib/mixTest.ts'))}
-export { sortTracks } from ${JSON.stringify(join(root, 'src/renderer/src/lib/triage.ts'))}
+export { bpmOf } from ${JSON.stringify(join(root, 'src/renderer/src/lib/triage.ts'))}
 export { suggestRoles, withoutSeparators } from ${JSON.stringify(join(root, 'src/renderer/src/lib/sessionTree.ts'))}
 export { readRekordboxTree } from ${JSON.stringify(join(root, 'src/main/rekordboxPlaylists.ts'))}
 export { readMatchingPairs, readPlayedSequences } from ${JSON.stringify(join(root, 'src/main/rekordboxMatching.ts'))}
@@ -298,6 +298,29 @@ const trackOf = (id) => {
   return { id, meta: { key: t.key, bpm: t.bpm === undefined ? undefined : String(t.bpm) } }
 }
 
+// The ranking the player used before Encaje (key fit first, then the smallest tempo gap, rows that
+// cannot be judged last), kept here because the app no longer has it and this is the baseline the
+// weights are measured against. Its «sounds» and history reasons are left out: they were never
+// part of what a row could be judged on from key and tempo.
+function bestWithA(tracks, deckA) {
+  const byKey = deckA.key !== undefined
+  const byTempo = deckA.bpm !== undefined
+  return tracks
+    .map((track) => {
+      const fit = app.keyHint(track.meta?.key, deckA.key)
+      const shift = app.bpmShift(app.bpmOf(track) ?? undefined, deckA.bpm)
+      const judged = (byKey || byTempo) && (!byKey || fit !== null) && (!byTempo || shift !== null)
+      return { track, rank: judged ? { fits: fit === 'fits', shift: shift ?? 0 } : null }
+    })
+    .sort((a, b) => {
+      if (a.rank === null || b.rank === null)
+        return (a.rank === null ? 1 : 0) - (b.rank === null ? 1 : 0)
+      if (byKey && a.rank.fits !== b.rank.fits) return a.rank.fits ? -1 : 1
+      return Math.abs(a.rank.shift) - Math.abs(b.rank.shift)
+    })
+    .map((entry) => entry.track)
+}
+
 function todaysOrder(inst, ids) {
   const a = collection.get(inst.a)
   const deckA = { key: a.key, bpm: a.bpm }
@@ -306,7 +329,7 @@ function todaysOrder(inst, ids) {
   let mrr = 0
   for (let n = 0; n < SHUFFLES; n++) {
     const order = shuffled(ids, seeded(n * 7919 + 13)).map(trackOf)
-    const sorted = app.sortTracks(order, 'bestWithA', 'asc', undefined, { deckA })
+    const sorted = bestWithA(order, deckA)
     const rank = sorted.findIndex((t) => t.id === inst.b) + 1
     top1 += rank === 1 ? 1 : 0
     top10 += rank <= TOP ? 1 : 0
