@@ -36,11 +36,15 @@ function memoryStore(text: string | null = null): QueueStore & { text: () => str
   return { read: () => saved, write: (t) => (saved = t), setAside: () => {}, text: () => saved }
 }
 
-function listOver(path: string, store: QueueStore = memoryStore(), provisional: string[] = []) {
+function listOver(
+  path: string | (() => string),
+  store: QueueStore = memoryStore(),
+  provisional: string[] = [],
+) {
   const onChange = vi.fn()
   const list = createAwaitingList({
     store,
-    collection: () => path,
+    collection: typeof path === 'function' ? path : () => path,
     provisional: () => provisional.map((contentId) => ({ contentId })),
     onChange,
   })
@@ -94,6 +98,41 @@ describe('createAwaitingList', () => {
     const own = await collection()
     const kept = memoryStore(JSON.stringify({ version: 1, collection: own, paths: [GOWAN] }))
     expect(listOver(own, kept).list.state().tracks).toBe(1)
+  })
+
+  it('counts a waiting track as having cues as soon as it is added', async () => {
+    const { list } = listOver(await collection(), memoryStore(), ['103'])
+    list.add([GOWAN])
+    expect(list.state().withCues).toBe(1)
+  })
+
+  it('keeps the stored list when the collection is not known at launch', async () => {
+    const own = await collection()
+    const store = memoryStore(JSON.stringify({ version: 1, collection: own, paths: [GOWAN] }))
+    const { list } = listOver('', store)
+    expect(list.state().paths).toEqual([GOWAN])
+    list.settle()
+    expect(list.state().paths).toEqual([GOWAN])
+  })
+
+  it('keeps what was waiting when a track is added while the collection is not known', async () => {
+    const own = await collection()
+    const store = memoryStore(JSON.stringify({ version: 1, collection: own, paths: [GOWAN] }))
+    const { list } = listOver('', store)
+    list.add([VACATION])
+    expect(list.state().paths).toEqual([GOWAN, VACATION])
+    expect(JSON.parse(store.read() ?? '').collection).toBe(own)
+  })
+
+  it('learns the id of a track added while the collection was unreadable at the next settle', async () => {
+    const path = await collection()
+    let current = join(path, '..', 'missing.db')
+    const { list } = listOver(() => current, memoryStore(), ['103'])
+    list.add([GOWAN])
+    expect(list.state().withCues).toBe(0)
+    current = path
+    list.settle()
+    expect(list.state().withCues).toBe(1)
   })
 
   it('counts only waiting tracks as having cues', async () => {

@@ -24,24 +24,56 @@ export function createAwaitingList(deps: {
   onChange: (state: AwaitingState) => void
 }): AwaitingList {
   let paths: string[] = []
-  let stored = deps.collection()
+  let stored = ''
   const ids = new Map<string, string>()
   try {
     const text = deps.store.read()
     if (text) {
       const saved = JSON.parse(text) as { collection: string; paths: string[] }
-      if (saved.collection === stored) paths = saved.paths
+      stored = saved.collection
+      paths = saved.paths
     }
   } catch (err) {
     log.warn(`rekordbox awaiting list unreadable, starting empty: ${String(err)}`)
     paths = []
   }
+  // An empty path means the collection is not known right now (drive unplugged, setting
+  // unreadable), not that it is another one, so it never empties what is waiting.
+  const adopt = (current: string) => {
+    if (current === '') return
+    if (stored !== '' && stored !== current) {
+      paths = []
+      ids.clear()
+    }
+    stored = current
+  }
+  adopt(deps.collection())
   const state = (): AwaitingState => {
     const withCues = new Set(deps.provisional().map((e) => e.contentId))
     return {
       tracks: paths.length,
       withCues: paths.filter((p) => withCues.has(ids.get(p) ?? '')).length,
       paths,
+    }
+  }
+  // Surco has just written the track into rekordbox, so the collection reads now; when it does
+  // not, the next settle learns the id.
+  const learnIds = (added: string[]) => {
+    try {
+      const found = withCollection(
+        deps.collection(),
+        (db) => {
+          const find = trackFinder(db)
+          return added.flatMap((path) => {
+            const match = find(path)
+            return match && !('ambiguous' in match) ? [{ path, id: match.id }] : []
+          })
+        },
+        [],
+      )
+      for (const f of found) ids.set(f.path, f.id)
+    } catch (err) {
+      log.warn(`rekordbox awaiting ids not read: ${String(err)}`)
     }
   }
   let told = JSON.stringify(state())
@@ -55,15 +87,11 @@ export function createAwaitingList(deps: {
   }
   return {
     add(added) {
-      const current = deps.collection()
-      if (current !== stored) {
-        stored = current
-        paths = []
-        ids.clear()
-      }
+      adopt(deps.collection())
       const fresh = [...new Set(added)].filter((p) => !paths.includes(p))
       if (fresh.length === 0) return
       paths = [...paths, ...fresh]
+      learnIds(fresh)
       changed()
     },
     state,
