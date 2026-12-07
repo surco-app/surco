@@ -224,9 +224,9 @@ const lane = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-lane-${letter
 const pointer = (type: string, el: HTMLElement, clientY = 0) =>
   fireEvent(el, new MouseEvent(type, { bubbles: true, clientY, button: 0 }))
 
-const openPitch = (letter: 'a' | 'b') => {
+const openRange = (letter: 'a' | 'b') => {
   fireEvent.click(deck(letter).getByTestId('mix-pitch-menu'))
-  return within(deck(letter).getByTestId(`mix-pitch-popover-${letter}`))
+  return within(deck(letter).getByTestId(`mix-range-menu-${letter}`))
 }
 
 const pick = (trigger: HTMLElement, option: string) => {
@@ -668,14 +668,14 @@ describe('the two decks', () => {
   it('nudges the deck while the button is held', () => {
     const mix = mixOf()
     renderDecks(mix)
-    const back = openPitch('b').getByTestId('mix-nudge-back')
+    const back = deck('b').getByTestId('mix-nudge-back')
     pointer('pointerdown', back)
     expect(mix.b.nudge).toHaveBeenLastCalledWith(-1, true)
     pointer('pointerup', back)
     expect(mix.b.nudge).toHaveBeenLastCalledWith(-1, false)
     fireEvent.pointerLeave(back)
     expect(mix.b.nudge).toHaveBeenCalledTimes(2)
-    const ahead = openPitch('a').getByTestId('mix-nudge-ahead')
+    const ahead = deck('a').getByTestId('mix-nudge-ahead')
     pointer('pointerdown', ahead)
     fireEvent.pointerLeave(ahead)
     expect(mix.a.nudge).toHaveBeenNthCalledWith(1, 1, true)
@@ -688,8 +688,7 @@ describe('the two decks', () => {
     const mix = mixOf()
     mix.b = { ...mix.b, tempo: 2.5 }
     renderDecks(mix)
-    const popover = openPitch('b')
-    const slider = popover.getByTestId('mix-tempo')
+    const slider = deck('b').getByTestId('mix-tempo')
     expect(slider).toHaveAttribute('min', '-10')
     expect(slider).toHaveAttribute('max', '10')
     expect(slider).toHaveAttribute('step', '0.02')
@@ -698,7 +697,7 @@ describe('the two decks', () => {
     expect(mix.b.setTempo).toHaveBeenLastCalledWith(-3.4)
     fireEvent.doubleClick(slider)
     expect(mix.b.setTempo).toHaveBeenLastCalledWith(0)
-    fireEvent.click(popover.getByTestId('mix-range-option-16'))
+    fireEvent.click(openRange('b').getByTestId('mix-range-option-16'))
     expect(mix.b.setRange).toHaveBeenCalledWith(16)
     expect(mix.a.setTempo).not.toHaveBeenCalled()
   })
@@ -708,7 +707,7 @@ describe('the two decks', () => {
   it('settles a dragged slider on the centre detent', () => {
     const mix = mixOf()
     renderDecks(mix)
-    const slider = openPitch('a').getByTestId('mix-tempo')
+    const slider = deck('a').getByTestId('mix-tempo')
     sized(slider, 18, 200)
     grab(slider, { clientY: 100 })
     press('pointermove', slider, { clientY: 100.5 })
@@ -726,7 +725,7 @@ describe('the two decks', () => {
     const faders = [
       {
         name: 'the tempo fader',
-        find: () => openPitch('a').getByTestId('mix-tempo'),
+        find: () => deck('a').getByTestId('mix-tempo'),
         size: [18, 200],
         axis: 'clientY',
         centre: 100,
@@ -786,12 +785,10 @@ describe('the two decks', () => {
     mix.a = { ...mix.a, tempo: 2 }
     mix.b = { ...mix.b, tempo: -3 }
     renderDecks(mix)
-    expect(openPitch('a').getByTestId('mix-tempo-fill').style.backgroundColor).toBe(
+    expect(deck('a').getByTestId('mix-tempo-fill').style.backgroundColor).toBe(
       'var(--color-accent)',
     )
-    expect(openPitch('b').getByTestId('mix-tempo-fill').style.backgroundColor).toBe(
-      'var(--color-warn)',
-    )
+    expect(deck('b').getByTestId('mix-tempo-fill').style.backgroundColor).toBe('var(--color-warn)')
   })
 
   // A DJM channel: trim and three EQ bands turned like knobs, each channel's own.
@@ -1176,7 +1173,6 @@ describe('the two decks', () => {
           `mix-head-time-${letter}`,
           `mix-head-rule-${letter}`,
           'mix-key',
-          'mix-key-lock',
         ]),
       ).toBe(true)
     expect(within(head).getByTestId('mix-key')).toHaveTextContent('9A')
@@ -1230,7 +1226,7 @@ describe('the two decks', () => {
 
   // Values that change as the deck plays must not move what stands beside them: the tempo
   // and the pitch hold their widest room on both decks.
-  it('holds the tempo line still on both decks', () => {
+  it('holds the tempo and the pitch still on both decks', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b'] as const) {
       const sizer = deck(letter).getByTestId('mix-pitch-sizer')
@@ -1256,14 +1252,24 @@ describe('the two decks', () => {
     expect(empty).toHaveTextContent(/^B$/)
   })
 
-  // The djay layout moves every control and drops none: each deck keeps its key lock in the
-  // head, its pads in the cue row, its transport and its tempo on the line under the title, the
-  // mixer between the decks and the crossfader under both decks.
+  // The djay layout moves every control and drops none: each deck keeps its key in the head, its
+  // pads in the cue row, its transport, its tempo, key lock and nudges in the column on its
+  // right, the mixer between the decks and the crossfader under both decks.
   it('keeps every deck control', () => {
     renderDecks(mixOf())
     const places = (letter: 'a' | 'b') => ({
-      'tempo-line': ['mix-sync', 'mix-master', 'mix-bpm', 'mix-pitch', 'mix-pitch-menu'],
-      head: ['mix-key-lock', `mix-edit-${letter}`],
+      'tempo-column': [
+        'mix-sync',
+        'mix-master',
+        'mix-bpm',
+        'mix-pitch',
+        'mix-pitch-menu',
+        'mix-tempo',
+        'mix-key-lock',
+        'mix-nudge-back',
+        'mix-nudge-ahead',
+      ],
+      head: [`mix-edit-${letter}`],
       cues: ['mix-pad-A', 'mix-pad-H'],
       transport: [
         'cues-play',
@@ -1284,9 +1290,7 @@ describe('the two decks', () => {
         for (const id of ids) expect(box).toContainElement(within(box).getByTestId(id))
       }
       expect(deck(letter).getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
-      const popover = openPitch(letter)
-      for (const id of ['mix-tempo', 'mix-range', 'mix-nudge-back', 'mix-nudge-ahead'])
-        expect(popover.getByTestId(id)).toBeInTheDocument()
+      expect(openRange(letter).getByTestId('mix-range')).toBeInTheDocument()
     }
     const precedes = (first: string, second: string) =>
       screen.getByTestId(first).compareDocumentPosition(screen.getByTestId(second)) &
@@ -1359,13 +1363,14 @@ describe('the two decks', () => {
     expect(deck('b').getByTestId('mix-key-lock')).toHaveAccessibleName(
       i18n.t('editor.matchingMixKeyLock'),
     )
-    const popover = openPitch('b')
-    expect(popover.getByTestId('mix-nudge-back')).toHaveAccessibleName(
+    expect(deck('b').getByTestId('mix-nudge-back')).toHaveAccessibleName(
       i18n.t('editor.matchingMixNudgeBack'),
     )
-    expect(popover.getByTestId('mix-tempo')).toHaveAccessibleName(i18n.t('editor.matchingMixTempo'))
-    expect(deck('b').getByTestId('mix-pitch-menu')).toHaveAccessibleName(
+    expect(deck('b').getByTestId('mix-tempo')).toHaveAccessibleName(
       i18n.t('editor.matchingMixTempo'),
+    )
+    expect(deck('b').getByTestId('mix-pitch-menu')).toHaveAccessibleName(
+      i18n.t('editor.matchingMixRange'),
     )
     expect(screen.getByTestId('mix-channel-a')).toHaveAccessibleName(
       i18n.t('editor.matchingMixOnDeck', {
@@ -1488,80 +1493,158 @@ describe('the decks laid out as djay', () => {
     }
   })
 
-  // djay 6 has no tempo column: the tempo reads on the line under the title, after the artist,
-  // the same on A and B, and the deck keeps the width the column took.
-  it('reads the tempo on the line under the title, after the artist', () => {
+  // As djay 6's, each deck has its tempo in a column of its own to its right, the same on A and
+  // B and not mirrored, running down beside the transport row without holding any of it.
+  it('gives each deck a tempo column on its right, the same on A and B', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b'] as const) {
-      expect(screen.queryByTestId(`mix-tempo-column-${letter}`)).toBeNull()
-      const head = deck(letter).getByTestId(`mix-head-${letter}`)
-      const line = deck(letter).getByTestId(`mix-tempo-line-${letter}`)
-      expect(head).toContainElement(line)
-      expect(follows(deck(letter).getByTestId(`mix-title-${letter}`), line)).toBe(true)
+      const column = deck(letter).getByTestId(`mix-tempo-column-${letter}`)
+      expect(column.parentElement).toBe(screen.getByTestId(`mix-deck-${letter}`))
+      expect(follows(deck(letter).getByTestId(`mix-stack-${letter}`), column)).toBe(true)
+      expect(column).not.toContainElement(deck(letter).getByTestId(`mix-transport-${letter}`))
       expect(
-        readsInOrder(line, ['mix-bpm', 'mix-pitch', 'mix-pitch-menu', 'mix-sync', 'mix-master']),
+        readsInOrder(column, [
+          'mix-sync',
+          'mix-bpm',
+          'mix-pitch',
+          'mix-pitch-menu',
+          'mix-master',
+          'mix-tempo',
+          'mix-key-lock',
+          'mix-nudge-back',
+          'mix-nudge-ahead',
+        ]),
       ).toBe(true)
-      expect(within(line).getByTestId('mix-bpm-unit')).toHaveTextContent(/^BPM$/)
-      expect(within(line).getByTestId('mix-pitch-menu')).toHaveTextContent('±10')
     }
-    expect(screen.getByTestId('mix-stack-b').className).toBe(
-      screen.getByTestId('mix-stack-a').className,
+    expect(screen.getByTestId('mix-tempo-column-b').className).toBe(
+      screen.getByTestId('mix-tempo-column-a').className,
     )
+    expect(
+      follows(screen.getByTestId('mix-tempo-column-a'), screen.getByTestId('mix-center')),
+    ).toBe(true)
+    expect(follows(screen.getByTestId('mix-center'), screen.getByTestId('mix-deck-b'))).toBe(true)
   })
 
-  // The fader, the range and the nudges are the tempo's fine work, so they come up from the
-  // pitch when wanted and leave the line free the rest of the time.
-  it('opens the fader, the range and the nudges from the pitch and closes them again', () => {
+  // Both decks take the same room, tempo column included, so the mixer between them sits at the
+  // exact centre of the window.
+  it('gives both decks the same width with the column, 84 px of it', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const)
+      expect(screen.getByTestId(`mix-deck-${letter}`)).toHaveStyle({
+        gridTemplateColumns: 'minmax(0,1fr) 84px',
+      })
+  })
+
+  // The header only says what is playing: the tempo's controls left it for the column, so a
+  // narrow deck has no tempo line to drop under it.
+  it('leaves the tempo, sync, master and key lock out of the head', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const head = within(deck(letter).getByTestId(`mix-head-${letter}`))
+      for (const id of [
+        'mix-bpm',
+        'mix-pitch',
+        'mix-pitch-menu',
+        'mix-sync',
+        'mix-master',
+        'mix-key-lock',
+      ])
+        expect(head.queryByTestId(id)).toBeNull()
+      expect(deck(letter).queryByTestId(`mix-tempo-line-${letter}`)).toBeNull()
+    }
+  })
+
+  // The fader, the range's mark and the nudges are in reach at all times, as on a CDJ: nothing
+  // of the tempo hides behind a popover, which only the range menu is.
+  it('shows the fader and the nudges without opening anything', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const column = within(deck(letter).getByTestId(`mix-tempo-column-${letter}`))
+      expect(column.getByTestId('mix-tempo-ticks')).toBeInTheDocument()
+      expect(column.getByTestId('mix-tempo')).toBeInTheDocument()
+      expect(column.getByTestId('mix-nudge-back')).toBeInTheDocument()
+      expect(column.getByTestId('mix-nudge-ahead')).toBeInTheDocument()
+      expect(column.getByTestId('mix-pitch-menu')).toHaveAttribute('aria-expanded', 'false')
+      expect(column.queryByTestId('mix-range')).toBeNull()
+    }
+  })
+
+  // djay marks the centre of the pitch fader with a green dot, and puts the key lock beside the
+  // fader, as a note.
+  it('marks the fader centre and lights the key lock beside it', () => {
+    const mix = mixOf()
+    mix.b = { ...mix.b, keyLock: false }
+    renderDecks(mix)
+    for (const letter of ['a', 'b'] as const)
+      expect(deck(letter).getByTestId(`mix-tempo-centre-${letter}`)).toHaveAttribute(
+        'aria-hidden',
+        'true',
+      )
+    expect(deck('a').getByTestId('mix-key-lock')).toHaveAttribute('aria-pressed', 'true')
+    expect(deck('b').getByTestId('mix-key-lock')).toHaveAttribute('aria-pressed', 'false')
+    expect(deck('b').getByTestId('mix-key-lock')).toHaveAccessibleName(
+      i18n.t('editor.matchingMixKeyLock'),
+    )
+    expect(hoverTooltip(deck('b').getByTestId('mix-key-lock'))).toBe(
+      i18n.t('editor.matchingMixKeyLock'),
+    )
+    fireEvent.click(deck('b').getByTestId('mix-key-lock'))
+    expect(mix.b.setKeyLock).toHaveBeenCalledWith(true)
+  })
+
+  // The range is changed from the ▾ beside the pitch, in a small menu that opens and closes
+  // like the others in the app.
+  it('opens the range from the pitch and closes it again', () => {
     const mix = mixOf()
     renderDecks(mix)
     for (const letter of ['a', 'b'] as const) {
       const trigger = deck(letter).getByTestId('mix-pitch-menu')
-      for (const id of ['mix-tempo', 'mix-range', 'mix-nudge-back', 'mix-nudge-ahead'])
-        expect(deck(letter).queryByTestId(id)).toBeNull()
       expect(trigger).toHaveAttribute('aria-expanded', 'false')
-      const popover = openPitch(letter)
+      const menu = openRange(letter)
       expect(trigger).toHaveAttribute('aria-expanded', 'true')
-      expect(popover.getByTestId('mix-tempo-ticks')).toBeInTheDocument()
-      expect(follows(popover.getByTestId('mix-tempo'), popover.getByTestId('mix-nudge-back'))).toBe(
-        true,
-      )
-      expect(follows(popover.getByTestId('mix-range'), popover.getByTestId('mix-tempo'))).toBe(true)
       for (const range of ['6', '10', '16'])
-        expect(popover.getByTestId(`mix-range-option-${range}`)).toHaveTextContent(`±${range}`)
-      expect(popover.getByTestId('mix-range-option-10')).toHaveAttribute('aria-pressed', 'true')
-      expect(popover.getByTestId('mix-range-option-6')).toHaveAttribute('aria-pressed', 'false')
-      fireEvent.keyDown(popover.getByTestId('mix-tempo'), { key: 'Escape' })
-      expect(deck(letter).queryByTestId('mix-tempo')).toBeNull()
-      openPitch(letter)
+        expect(menu.getByTestId(`mix-range-option-${range}`)).toHaveTextContent(`±${range}`)
+      expect(menu.getByTestId('mix-range-option-10')).toHaveAttribute('aria-pressed', 'true')
+      expect(menu.getByTestId('mix-range-option-6')).toHaveAttribute('aria-pressed', 'false')
+      fireEvent.keyDown(menu.getByTestId('mix-range'), { key: 'Escape' })
+      expect(deck(letter).queryByTestId('mix-range')).toBeNull()
+      openRange(letter)
       fireEvent.mouseDown(document.body)
-      expect(deck(letter).queryByTestId('mix-tempo')).toBeNull()
+      expect(deck(letter).queryByTestId('mix-range')).toBeNull()
     }
   })
 
-  // The popover is reached and left by keyboard like the menus beside it: Tab leaves it, Escape
+  it('says the range it holds in the ▾ tooltip', () => {
+    renderDecks(mixOf())
+    expect(hoverTooltip(deck('a').getByTestId('mix-pitch-menu'))).toBe(
+      `${i18n.t('editor.matchingMixRange')} ±10`,
+    )
+  })
+
+  // The menu is reached and left by keyboard like the menus beside it: Tab leaves it, Escape
   // closes it from the toggle too, and focus going elsewhere closes it, so it never lingers.
-  describe('the tempo popover with the keyboard', () => {
+  describe('the range menu with the keyboard', () => {
     it('closes with Tab from inside it', () => {
       renderDecks(mixOf())
-      const popover = openPitch('b')
-      fireEvent.keyDown(popover.getByTestId('mix-range-option-10'), { key: 'Tab' })
-      expect(deck('b').queryByTestId('mix-pitch-popover-b')).toBeNull()
+      const menu = openRange('b')
+      fireEvent.keyDown(menu.getByTestId('mix-range-option-10'), { key: 'Tab' })
+      expect(deck('b').queryByTestId('mix-range-menu-b')).toBeNull()
     })
 
     it('closes with Escape from the toggle', () => {
       renderDecks(mixOf())
-      openPitch('b')
+      openRange('b')
       fireEvent.keyDown(deck('b').getByTestId('mix-pitch-menu'), { key: 'Escape' })
-      expect(deck('b').queryByTestId('mix-pitch-popover-b')).toBeNull()
+      expect(deck('b').queryByTestId('mix-range-menu-b')).toBeNull()
     })
 
     it('hands the focus back to the toggle when Tab or Escape closes it', () => {
       renderDecks(mixOf())
       for (const key of ['Tab', 'Escape']) {
-        const popover = openPitch('b')
-        act(() => popover.getByTestId('mix-range-option-10').focus())
+        const menu = openRange('b')
+        act(() => menu.getByTestId('mix-range-option-10').focus())
         fireEvent.keyDown(document.activeElement as HTMLElement, { key })
-        expect(deck('b').queryByTestId('mix-pitch-popover-b')).toBeNull()
+        expect(deck('b').queryByTestId('mix-range-menu-b')).toBeNull()
         expect(document.activeElement).toBe(deck('b').getByTestId('mix-pitch-menu'))
         act(() => (document.activeElement as HTMLElement).blur())
       }
@@ -1569,50 +1652,32 @@ describe('the decks laid out as djay', () => {
 
     it('closes when focus goes outside it, and stays while it moves within', () => {
       renderDecks(mixOf())
-      const popover = openPitch('b')
-      act(() => popover.getByTestId('mix-nudge-back').focus())
-      act(() => popover.getByTestId('mix-range-option-6').focus())
+      const menu = openRange('b')
+      act(() => menu.getByTestId('mix-range-option-6').focus())
       act(() => deck('b').getByTestId('mix-pitch-menu').focus())
-      expect(deck('b').getByTestId('mix-pitch-popover-b')).toBeInTheDocument()
+      expect(deck('b').getByTestId('mix-range-menu-b')).toBeInTheDocument()
       act(() => deck('b').getByTestId('mix-edit-b').focus())
-      expect(deck('b').queryByTestId('mix-pitch-popover-b')).toBeNull()
+      expect(deck('b').queryByTestId('mix-range-menu-b')).toBeNull()
     })
 
-    it('leaves the arrow keys to the tempo fader', () => {
+    it('leaves the arrow keys to the tempo fader and keeps the menu closed', () => {
       renderDecks(mixOf())
-      const slider = openPitch('b').getByTestId('mix-tempo')
+      const slider = deck('b').getByTestId('mix-tempo')
       for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
         expect(fireEvent.keyDown(slider, { key })).toBe(true)
-      expect(deck('b').getByTestId('mix-pitch-popover-b')).toBeInTheDocument()
-    })
-
-    it('stays open while a drag of the fader leaves the popover', () => {
-      const mix = mixOf()
-      renderDecks(mix)
-      const slider = openPitch('b').getByTestId('mix-tempo')
-      sized(slider, 18, 200)
-      grab(slider, { clientY: 100 })
-      press('pointermove', slider, { clientY: 900 })
-      press('pointerup', document.body, { clientY: 900 })
-      expect(mix.b.setTempo).toHaveBeenCalled()
-      expect(deck('b').getByTestId('mix-pitch-popover-b')).toBeInTheDocument()
+      expect(deck('b').queryByTestId('mix-range-menu-b')).toBeNull()
     })
   })
 
-  // The unit comes and goes with the number, in room held for it, so the pitch and the chips
-  // beside them stay where they are when a deck loads or empties.
-  it('holds the room of the BPM unit on a deck with no track', () => {
+  // The tempo is settable from the start: keeping the fader in its column must not take it from
+  // a deck that is empty either, and the room of the readings stays held.
+  it('keeps the tempo fader and the readings on an empty deck', () => {
     renderDecks(mixOf({ b: deckOf(undefined) }))
-    expect(deck('b').queryByTestId('mix-bpm-unit')).toBeNull()
-    expect(deck('b').getByTestId('mix-bpm-unit-sizer')).toHaveTextContent(/^BPM$/)
-    expect(deck('a').getByTestId('mix-bpm-unit')).toHaveTextContent(/^BPM$/)
-  })
-
-  // The tempo is settable with the pitch closed from the start: keeping the fader out of the
-  // line must not take it from a deck that is empty either.
-  it('opens the tempo popover on an empty deck too', () => {
-    renderDecks(mixOf({ b: deckOf(undefined) }))
-    expect(openPitch('b').getByTestId('mix-tempo')).toBeInTheDocument()
+    const column = within(deck('b').getByTestId('mix-tempo-column-b'))
+    expect(column.getByTestId('mix-tempo')).toBeInTheDocument()
+    expect(column.queryByTestId('mix-bpm')).toBeNull()
+    expect(column.getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
+    expect(column.queryByTestId('mix-bpm-unit')).toBeNull()
   })
 
   // The letter was a filled square on the cover's corner, easy to take for hot cue A right under
@@ -1632,16 +1697,7 @@ describe('the decks laid out as djay', () => {
     }
   })
 
-  // The lock belongs to the key it keeps, so it sits under the key in the head, as djay's.
-  it('keeps the key lock under the key in the head', () => {
-    renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
-    for (const letter of ['a', 'b'] as const) {
-      const head = within(deck(letter).getByTestId(`mix-head-${letter}`))
-      expect(follows(head.getByTestId('mix-key'), head.getByTestId('mix-key-lock'))).toBe(true)
-    }
-  })
-
-  // BPM, pitch and key already stand in the head: a platter repeated them.
+  // BPM, pitch and key already stand in the head and the column: a platter repeated them.
   it('draws no platter', () => {
     renderDecks(mixOf())
     expect(screen.queryAllByTestId(/^mix-platter/)).toHaveLength(0)
@@ -2060,23 +2116,27 @@ describe('the decks in a short window', () => {
   })
 
   // The list below the decks needs at least 5 rows: the lanes give height back, never a
-  // control, and each deck keeps its tempo line and its transport.
+  // control, and each deck keeps its tempo column and its transport.
   it('compacts the decks in a short window and keeps every control', () => {
     windowHeight(850)
     renderDecks(mixOf())
     expect(screen.getByTestId('mix-decks')).toHaveAttribute('data-compact', 'true')
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '64px 64px' })
     for (const letter of ['a', 'b'] as const) {
-      const line = within(deck(letter).getByTestId(`mix-tempo-line-${letter}`))
-      for (const id of ['mix-sync', 'mix-master', 'mix-pitch-menu'])
-        expect(line.getByTestId(id)).toBeInTheDocument()
-      const popover = openPitch(letter)
-      for (const id of ['mix-range', 'mix-tempo', 'mix-nudge-back'])
-        expect(popover.getByTestId(id)).toBeInTheDocument()
+      const column = within(deck(letter).getByTestId(`mix-tempo-column-${letter}`))
+      for (const id of [
+        'mix-sync',
+        'mix-master',
+        'mix-pitch-menu',
+        'mix-tempo',
+        'mix-nudge-back',
+        'mix-key-lock',
+      ])
+        expect(column.getByTestId(id)).toBeInTheDocument()
+      expect(openRange(letter).getByTestId('mix-range')).toBeInTheDocument()
       const transport = within(deck(letter).getByTestId(`mix-transport-${letter}`))
       for (const id of ['mix-loop', 'mix-call-prev', 'mix-jump-size'])
         expect(transport.getByTestId(id)).toBeInTheDocument()
-      expect(deck(letter).getByTestId('mix-key-lock')).toBeInTheDocument()
     }
   })
 

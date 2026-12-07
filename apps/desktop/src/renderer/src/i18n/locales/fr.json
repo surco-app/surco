@@ -576,7 +576,6 @@
     "dropHintNoKey": "Glisse un morceau ici",
     "call": "Call",
     "jump": "Saut",
-    "keyLock": "Ton",
     "loopHalve": "Diviser la boucle par deux",
     "loopDouble": "Doubler la boucle",
     "dropHere": "Lâche pour charger"

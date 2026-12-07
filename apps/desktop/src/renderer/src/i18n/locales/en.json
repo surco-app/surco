@@ -576,7 +576,6 @@
     "dropHintNoKey": "Drag a track here",
     "call": "Call",
     "jump": "Jump",
-    "keyLock": "Key",
     "loopHalve": "Halve the loop",
     "loopDouble": "Double the loop",
     "dropHere": "Drop to load"
