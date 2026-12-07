@@ -917,6 +917,46 @@ describe('ExportButton library copy', () => {
     expect(onProcess).toHaveBeenCalled()
   })
 
+  // With both rows unmarked under a body saying Convert the menu read as a bug (07/12), so
+  // over another version Convert is a row of its own, marked while it is what the body does.
+  it('marks Convert in the menu over another version, and hands the pick back as no action', () => {
+    const onLibraryActionChange = vi.fn()
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: undefined, otherVersion: true }}
+        onLibraryActionChange={onLibraryActionChange}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    const convert = screen.getByTestId('library-copy-convert')
+    expect(convert).toHaveAttribute('aria-checked', 'true')
+    expect(convert).toHaveTextContent('As a new track')
+    fireEvent.click(convert)
+    expect(onLibraryActionChange).toHaveBeenCalledWith(undefined)
+  })
+
+  it('unmarks Convert once an action is picked for another version', () => {
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: 'update', otherVersion: true }}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.getByTestId('library-copy-convert')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  // A copy of the same recording is the track: converting beside it adds a duplicate.
+  it('offers no Convert row over a copy of the same recording', () => {
+    render(<ExportButton {...baseProps} incomplete={false} libraryCopy={offer} />)
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.queryByTestId('library-copy-convert')).toBeNull()
+  })
+
   // A pick only sets what the body does (26/11): writing to a library from a menu row came as a
   // surprise, the DJ presses the body once it says what will happen.
   it('remembers the action picked from the menu and leaves the press to the body', () => {

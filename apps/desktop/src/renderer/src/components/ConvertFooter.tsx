@@ -74,7 +74,7 @@ interface ConvertFooterProps {
   // A copy of this track already in a library, which the convert button updates or replaces.
   libraryCopy?: LibraryCopyOffer
   onLibraryAction?: (action: LibraryCopyAction) => void
-  onLibraryActionChange?: (action: LibraryCopyAction) => void
+  onLibraryActionChange?: (action: LibraryCopyAction | undefined) => void
   // Serato holds the copy a replacement would supersede and will lose its stars; with several
   // tracks, the copy any of them supersedes. A track stamped to replace a file supersedes it
   // even when no copy is found now, as each track of a selection does.

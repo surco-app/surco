@@ -1181,6 +1181,7 @@
     "copyLimitedHereBare": "Die neue ist stärker limitiert.",
     "libraryCopyKeepsAudio": "Audio bleibt gleich",
     "libraryCopyWithThisFile": "Mit dieser Datei",
+    "libraryCopyAddsNew": "Als neuer Track",
     "requiredEmpty": "Pflichtfeld: vor dem Konvertieren ausfüllen",
     "coverMixed": "Die ausgewählten Tracks haben unterschiedliche Cover",
     "coversDistinct_one": "{{count}} unterschiedliches Cover",

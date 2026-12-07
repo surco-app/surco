@@ -17,6 +17,7 @@ import {
   type LibraryCopyOfferContext,
   type LibraryCopyTarget,
   libraryCopyOfferOf,
+  withTrackPick,
   libraryTargetOf,
   type MusicCopyContext,
   musicCopyOf,
@@ -1019,6 +1020,17 @@ describe('libraryTargetOf', () => {
   })
 })
 
+describe('withTrackPick', () => {
+  it("records a track's pick beside the picks of the others", () => {
+    expect(withTrackPick({ a: 'update' }, 'b', 'replace')).toEqual({ a: 'update', b: 'replace' })
+  })
+
+  // Convert over another version is no action at all: the pick goes, the others stay.
+  it("drops only that track's pick when Convert is picked again", () => {
+    expect(withTrackPick({ a: 'update', b: 'replace' }, 'b', undefined)).toEqual({ a: 'update' })
+  })
+})
+
 describe('libraryCopyOfferOf', () => {
   const target = (over: Partial<LibraryCopyTarget> = {}): LibraryCopyTarget => ({
     program: 'rekordbox',
@@ -1053,33 +1065,16 @@ describe('libraryCopyOfferOf', () => {
     })
   })
 
-  // Convert beside a copy Surco had just found added a second entry while the menu spoke only
-  // of that copy (07/12). Update is the default since it keeps the other edit's audio and cues;
-  // Replace over another edit stays the DJ's own pick.
-  it('updates another version until the DJ picks Replace for it', () => {
-    const other = {
-      ...base,
-      libraryCopyAction: 'replace' as const,
-      libraryTarget: target({ otherVersion: true }),
-    }
+  // Another version keeps the body on Convert until the DJ picks Update or Replace for it;
+  // the action remembered for real copies would otherwise act on another edit unasked.
+  it('acts on another version only with the action picked for it', () => {
+    const other = { ...base, libraryTarget: target({ otherVersion: true }) }
     const unpicked = libraryCopyOfferOf(other)
-    expect(unpicked.copyAction).toBe('update')
-    expect(unpicked.libraryCopy).toMatchObject({ otherVersion: true, action: 'update' })
+    expect(unpicked.copyAction).toBeUndefined()
+    expect(unpicked.libraryCopy).toMatchObject({ otherVersion: true, action: undefined })
     const picked = libraryCopyOfferOf({ ...other, pickedAction: 'replace' })
     expect(picked.copyAction).toBe('replace')
     expect(picked.libraryCopy?.action).toBe('replace')
-  })
-
-  // Update can't retag it and Replace over another edit is never taken unasked, so the body
-  // is left converting.
-  it('converts beside another version in a format Surco does not write', () => {
-    const offer = libraryCopyOfferOf({
-      ...base,
-      libraryTarget: target({ otherVersion: true, path: '/r/a.ogg' }),
-      keptFormat: undefined,
-    })
-    expect(offer.copyAction).toBeUndefined()
-    expect(offer.libraryCopy).toMatchObject({ action: undefined, updatable: false })
   })
 
   // A better file is what Replace is for (07/12): the remembered Update would keep the worse

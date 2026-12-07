@@ -139,6 +139,7 @@ import {
   isAnotherVersion,
   type LibraryCopyRef,
   libraryCopyOfferOf,
+  withTrackPick,
   libraryTargetOf,
   musicCopyOf,
   pickedCopyOf,
@@ -2258,26 +2259,23 @@ export const Editor = memo(function Editor({
   // on it would update or replace the very file. Until main answers, the press waits.
   const pickedIsThisFile = useSameFile(item.inputPath, pickedCopy?.path ?? '')
   const { libraryTarget, keptFormat } = libraryTargetOf({ pickedCopy, pickedIsThisFile })
-  // Kept for this track and that copy alone: another version, or a file better than its copy,
-  // gets its default from the copy, and a pick against it must not turn the remembered action
-  // of every other copy.
-  const [trackPick, setTrackPick] = useState<{
-    key: string
-    action: LibraryCopyAction
-  } | null>(null)
-  const trackPickKey =
-    libraryTarget?.otherVersion || libraryTarget?.fileBetter
-      ? `${item.inputPath}\n${libraryTarget.path}`
-      : ''
+  // Kept per track and copy: another version, or a file better than its copy, gets its
+  // default from the copy, so a pick against it must hold on coming back to the track and must
+  // not turn the remembered action of every other copy. Recorded for every copy, since one
+  // still compared may yet prove to be either.
+  const [trackPicks, setTrackPicks] = useState<Record<string, LibraryCopyAction>>({})
+  const trackPickKey = libraryTarget ? `${item.inputPath}\n${libraryTarget.path}` : ''
+  const ownDefault = !!libraryTarget?.otherVersion || !!libraryTarget?.fileBetter
   const { copyAction, libraryCopy } = libraryCopyOfferOf({
     libraryTarget,
     keptFormat,
     libraryCopyAction,
-    pickedAction: trackPick && trackPick.key === trackPickKey ? trackPick.action : undefined,
+    pickedAction: trackPicks[trackPickKey],
   })
-  const pickLibraryCopyAction = (action: LibraryCopyAction) => {
-    if (trackPickKey) setTrackPick({ key: trackPickKey, action })
-    else onLibraryCopyAction?.(action)
+  // No action is the menu's Convert, offered over another version alone.
+  const pickLibraryCopyAction = (action: LibraryCopyAction | undefined) => {
+    setTrackPicks((picks) => withTrackPick(picks, trackPickKey, action))
+    if (action && !ownDefault) onLibraryCopyAction?.(action)
   }
   const runLibraryAction = (action: LibraryCopyAction, onStarted?: () => void) => {
     if (!libraryTarget || libraryTarget.held) return

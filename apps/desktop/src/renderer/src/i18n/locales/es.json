@@ -1181,6 +1181,7 @@
     "copyLimitedHereBare": "La nueva está más limitada.",
     "libraryCopyKeepsAudio": "Mantiene su audio",
     "libraryCopyWithThisFile": "Con este archivo",
+    "libraryCopyAddsNew": "Como pista nueva",
     "requiredEmpty": "Obligatorio: rellénalo antes de convertir",
     "coverMixed": "Las pistas seleccionadas tienen carátulas distintas",
     "coversDistinct_one": "{{count}} carátula distinta",

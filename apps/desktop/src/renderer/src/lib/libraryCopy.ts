@@ -184,8 +184,8 @@ export interface LibraryCopyTarget extends Omit<CopyCandidate, 'verdict'> {
   fileBetter: boolean
   // False when only Update keeps the copy's cues where they are, see replaceReaches.
   replaceable: boolean
-  // No copy of this recording, only another version: the body updates it, and Replace acts
-  // on it only once picked for it.
+  // No copy of this recording, only another version: the body converts, and Update or
+  // Replace act on it only once picked for it.
   otherVersion?: true
 }
 
@@ -263,7 +263,7 @@ export interface LibraryCopyOffer {
   name: string
   // As the section's row shows it, e.g. "AIFF 16/44.1".
   format: string
-  // Unset only on another version neither picked for nor updatable: the body then converts.
+  // Unset on another version until the DJ picks one for it: the body then converts.
   action?: LibraryCopyAction
   otherVersion?: true
   better: boolean
@@ -468,29 +468,41 @@ export function libraryTargetOf({
   return { libraryTarget, keptFormat }
 }
 
-// Early returns since the order is the precedence. Another version never says Convert while
-// Update can reach it (07/12: the menu spoke of the copy and the body added a second entry
-// beside it), and never Replace unasked: swapping another edit's audio is the DJ's call. A
-// measured better file replaces the same recording by default, whatever was remembered.
+// Early returns since the order is the precedence. Another version converts until the DJ
+// picks an action for it: Update unasked wrote this file's tags over another edit and left no
+// way to add the file as its own track. A measured better file replaces the same recording by
+// default, whatever was remembered.
 function libraryCopyActionOf(
   libraryTarget: LibraryCopyTarget | null,
   updatable: boolean,
   libraryCopyAction: LibraryCopyAction,
   pickedAction: LibraryCopyAction | undefined,
 ): LibraryCopyAction | undefined {
-  if (libraryTarget?.otherVersion) return pickedAction ?? (updatable ? 'update' : undefined)
+  if (libraryTarget?.otherVersion) return pickedAction
   if (libraryTarget && !libraryTarget.replaceable) return 'update'
   if (!updatable) return 'replace'
   if (libraryTarget?.fileBetter) return pickedAction ?? 'replace'
   return libraryCopyAction
 }
 
+// Each track keeps its own pick: with a single one, picking on a second track dropped the
+// first's, whose body went back to replacing a copy the DJ had said to only retag.
+export function withTrackPick(
+  picks: Readonly<Record<string, LibraryCopyAction>>,
+  key: string,
+  action: LibraryCopyAction | undefined,
+): Record<string, LibraryCopyAction> {
+  const { [key]: _dropped, ...rest } = picks
+  return action ? { ...rest, [key]: action } : rest
+}
+
 export interface LibraryCopyOfferContext {
   libraryTarget: LibraryCopyTarget | null
   keptFormat: OutputFormat | undefined
   libraryCopyAction: LibraryCopyAction
-  // The action picked from the menu for this track and this copy alone, where the default
-  // comes from the copy itself rather than from the remembered action.
+  // The action picked from the menu for this track and this copy. It decides where the
+  // default comes from the copy itself (another version, a better file) rather than from the
+  // remembered action.
   pickedAction?: LibraryCopyAction
 }
 

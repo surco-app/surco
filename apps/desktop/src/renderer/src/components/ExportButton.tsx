@@ -40,7 +40,7 @@ interface ExportButtonProps {
   libraryCopy?: LibraryCopyOffer
   onLibraryAction?: (action: LibraryCopyAction) => void
   // Remembers the action picked from the menu as the body's next press.
-  onLibraryActionChange?: (action: LibraryCopyAction) => void
+  onLibraryActionChange?: (action: LibraryCopyAction | undefined) => void
   done: boolean
   outputFormat: FormatSetting
   // The format the dropdown half displays and the menu marks, when it differs from the pick:
@@ -299,20 +299,21 @@ export function ExportButton({
 
   // A pick only sets what the body does (26/11): writing to a library straight from a menu row
   // came as a surprise, so the DJ presses the body once it says what will happen.
-  function pickLibraryAction(action: LibraryCopyAction): void {
+  function pickLibraryAction(action: LibraryCopyAction | undefined): void {
     setOpen(false)
     onLibraryActionChange?.(action)
   }
 
   // Only while the body acts on the copy: an in-place update or a re-export outranks it there,
-  // and the menu must not run an action the button never shows. Another version Update can't
-  // retag converts from the body, yet the menu keeps Replace on it for the DJ to take.
+  // and the menu must not run an action the button never shows. Another version with nothing
+  // picked converts from the body, yet the menu keeps both actions on it for the DJ to take.
   const otherVersionConverts =
     !!libraryCopy?.otherVersion && !libraryCopy.action && labelSpec.key === 'editor.convertAction'
   const libraryMenu = libraryCopy &&
     (!!libraryAction || otherVersionConverts) && {
       heading: `${libraryCopy.name} · ${libraryCopy.format}`,
       action: libraryCopy.action,
+      convertible: !!libraryCopy.otherVersion,
       updatable: libraryCopy.updatable !== false,
       replaceable: libraryCopy.replaceable !== false,
       onPick: pickLibraryAction,
