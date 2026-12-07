@@ -2871,6 +2871,9 @@ export default function App(): React.JSX.Element {
   // switch sits inside the list pane, under the pointer. Set only when a deck is there to
   // take the order, so a later first load still counts as the decks'.
   const fitSwitchedOn = useRef(false)
+  // The first scores to land after that switch are the order the DJ asked for, not a re-sort
+  // under the pointer; a deck loaded later brings scores that are held as usual.
+  const awaitingFitScores = useRef(false)
   useEffect(() => {
     const { sortBy: current, sortDir: currentDir } = store.getState()
     const { apply, before } = orderOnDecks(
@@ -2902,6 +2905,7 @@ export default function App(): React.JSX.Element {
     if (!fitActive) {
       takeOverAfterSimilar.current = false
       sortSetByDecks.current = ''
+      awaitingFitScores.current = false
     }
     if (takeOverAfterSimilar.current && similarTo === null) {
       takeOverAfterSimilar.current = false
@@ -3242,10 +3246,12 @@ export default function App(): React.JSX.Element {
         content: contentKey,
         selected: selectedId,
         fit: fitScores,
-        // A fit order drawn before any score exists has not been seen yet: the first scores to land
-        // are not a re-sort under the pointer but the order the DJ asked for.
-        sort: sortBy === 'fit' && !fitScores ? '' : sortKey,
+        // Right after the DJ's own switch, a fit order drawn before any score exists has not been
+        // seen yet: the first scores to land are the order they asked for, not a re-sort under the
+        // pointer.
+        sort: awaitingFitScores.current && sortBy === 'fit' && !fitScores ? '' : sortKey,
       }
+    if (!hold && fitScores && sortBy === 'fit') awaitingFitScores.current = false
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
   }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
@@ -6566,6 +6572,7 @@ export default function App(): React.JSX.Element {
                               on: fitOn,
                               onToggle: () => {
                                 fitSwitchedOn.current = !fitOn && loadedDecks
+                                awaitingFitScores.current = !fitOn && loadedDecks
                                 setFitOn(!fitOn)
                               },
                               mode: fitMode,

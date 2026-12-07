@@ -14594,6 +14594,29 @@ describe('App player mode', () => {
       await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
     })
 
+    // Only the first scores after the DJ's own switch are let through: a deck loaded later is the
+    // decks acting, and the row under the pointer must not move, or the second click of a double
+    // click lands on another row.
+    it('holds the order a later deck load brings after the pointer has been over the list before', async () => {
+      await loadedOnA({}, false)
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      fireEvent.click(screen.getByTestId('fit-toggle'))
+      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+      fireEvent.click(screen.getByTestId('fit-reference-b'))
+      await waitFor(() => expect(titles()).toEqual(['b', 'c', 'a']))
+      const list = screen.getByTestId('track-list-scroll')
+      fireEvent.pointerEnter(list)
+      fireEvent.pointerLeave(list)
+      fireEvent.pointerEnter(list)
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-load-b'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await act(async () => {})
+      expect(titles()).toEqual(['b', 'c', 'a'])
+      fireEvent.pointerLeave(list)
+      await waitFor(() => expect(titles()).not.toEqual(['b', 'c', 'a']))
+    })
+
     // Leaving on the fit order: Lista has no Encaje, so the commit that shows it must already read
     // the order the DJ had, not a blank Order menu. The DOM is sampled as React mutates it, since
     // act would only show the state after the decks have been ejected.
