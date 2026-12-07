@@ -342,8 +342,7 @@
       "rating": "Stelle",
       "dateAdded": "Aggiunto",
       "loudness": "Loudness",
-      "album": "Album",
-      "fit": "Intesa"
+      "album": "Album"
     },
     "position": "Brano {{current}} di {{total}}",
     "selectedCount_one": "{{count}} selezionato",

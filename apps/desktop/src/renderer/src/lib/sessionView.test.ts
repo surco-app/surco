@@ -79,14 +79,16 @@ describe('sessionView', () => {
       filters: { keyFits: 'keyFits', bpmNear: 'bpmNear', library: 'notInLibrary' },
     })
     expect(view?.filters).toEqual({ ...EMPTY_FILTER, library: 'notInLibrary' })
-    expect(view?.sortBy).toBe('fit')
+    expect(view?.sortBy).toBe('import')
     expect(viewPatch(view as NonNullable<typeof view>)).not.toHaveProperty('keyFitsFilter')
     expect(viewPatch(view as NonNullable<typeof view>)).not.toHaveProperty('bpmNearFilter')
   })
 
-  // Fit replaced Best with A: a view saved on the old order must open on the new one, not on the drop order.
-  it('opens a view saved on the retired best with A order on fit', () => {
-    expect(parseSessionView({ sortBy: 'bestWithA', sortDir: 'asc' })?.sortBy).toBe('fit')
+  // Fit ranks against a deck and the decks open empty: a view saved on it, or on the order it
+  // replaced, would reopen on an order Lista does not offer.
+  it('opens a view saved on fit, or on the retired best with A, on the drop order', () => {
+    expect(parseSessionView({ sortBy: 'fit', sortDir: 'asc' })?.sortBy).toBe('import')
+    expect(parseSessionView({ sortBy: 'bestWithA', sortDir: 'asc' })?.sortBy).toBe('import')
   })
 
   it('keeps the padded bits and upsampled filters on reopen instead of letting them go as unknown', () => {

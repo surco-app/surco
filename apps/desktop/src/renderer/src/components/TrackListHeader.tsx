@@ -26,7 +26,6 @@ import {
   type LucideIcon,
   Replace,
   Scissors,
-  Sparkles,
   SpellCheck,
   SquareCheckBig,
   Star,
@@ -416,7 +415,7 @@ export function TrackListHeader({
   // The Similar to chip shares the player's one row with the reference control, so the search
   // narrows to keep the chip legible.
   const crowded = similar !== undefined
-  const noDirection = sortBy === 'import' || sortBy === 'fit'
+  const noDirection = sortBy === 'import'
   const triggerLabel = 'hidden @[27rem]:block'
   const filterBar = (
     <QualityFilterBar
@@ -469,13 +468,6 @@ export function TrackListHeader({
             label: tr('sidebar.sort.dateAdded'),
             icon: CalendarPlus,
             disabled: !hasAddedDates,
-          },
-          {
-            value: 'fit',
-            label: tr('sidebar.sort.fit'),
-            icon: Sparkles,
-            disabled: !deckALoaded,
-            note: deckALoaded ? undefined : tr('player.needsA'),
           },
         ]}
       />

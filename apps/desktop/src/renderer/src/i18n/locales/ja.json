@@ -342,8 +342,7 @@
       "rating": "星",
       "dateAdded": "追加",
       "loudness": "ラウドネス",
-      "album": "アルバム",
-      "fit": "相性"
+      "album": "アルバム"
     },
     "position": "トラック {{current}} / {{total}}",
     "selectedCount_one": "{{count}} 件選択中",

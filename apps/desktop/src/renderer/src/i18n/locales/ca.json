@@ -342,8 +342,7 @@
       "rating": "Estrelles",
       "dateAdded": "Afegida",
       "loudness": "Sonoritat",
-      "album": "Àlbum",
-      "fit": "Encaix"
+      "album": "Àlbum"
     },
     "position": "Pista {{current}} de {{total}}",
     "selectedCount_one": "{{count}} seleccionada",

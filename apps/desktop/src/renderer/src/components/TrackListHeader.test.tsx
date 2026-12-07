@@ -780,49 +780,6 @@ describe('TrackListHeader best with A', () => {
     }
   })
 
-  it('offers Best with A once A holds a track', () => {
-    const setSortBy = vi.fn()
-    renderHeader({ setSortBy, deckALoaded: true })
-    fireEvent.click(screen.getByTestId('track-sort'))
-    const option = screen.getByTestId('track-sort-option-fit')
-    expect(option).toHaveTextContent(i18n.t('sidebar.sort.fit'))
-    expect(option).not.toHaveAttribute('aria-disabled')
-    fireEvent.click(option)
-    expect(setSortBy).toHaveBeenCalledWith('fit')
-  })
-
-  // Dimmed, not hidden, so the menu keeps its shape and says what it is waiting for.
-  it('keeps Best with A in the menu, dimmed and saying why, while A is empty', () => {
-    const setSortBy = vi.fn()
-    renderHeader({ setSortBy })
-    fireEvent.click(screen.getByTestId('track-sort'))
-    const option = screen.getByTestId('track-sort-option-fit')
-    expect(option).toHaveAttribute('aria-disabled', 'true')
-    expect(option).toHaveAccessibleDescription(i18n.t('player.needsA'))
-    fireEvent.click(option)
-    expect(setSortBy).not.toHaveBeenCalled()
-  })
-
-  // Best first is the one direction it has, so the toggle is off like it is for the drop order.
-  it('turns the direction toggle off for Best with A', () => {
-    renderHeader({ sortBy: 'fit', deckALoaded: true })
-    expect(screen.getByTestId('track-sort-direction')).toBeDisabled()
-  })
-
-  // Picking Best with A on its own must not move the toolbar under the pointer.
-  it('keeps the width of the sort trigger whichever order is picked', () => {
-    const sizers = (sortBy: 'import' | 'fit' | 'duration') => {
-      renderHeader({ sortBy, deckALoaded: true })
-      const found = [...screen.getByTestId('track-sort').querySelectorAll('[data-sizer]')].map(
-        (n) => n.getAttribute('data-sizer'),
-      )
-      cleanup()
-      return found
-    }
-    expect(sizers('import')).toContain(i18n.t('sidebar.sort.fit'))
-    expect(sizers('fit')).toEqual(sizers('import'))
-    expect(sizers('duration')).toEqual(sizers('import'))
-  })
   // On a 1280 × 800 window under the decks, a line of its own for the chip cost the list its
   // fifth row; the toolbar row has the room.
   it('keeps the Similar to chip on the toolbar row', () => {
@@ -894,7 +851,6 @@ describe('TrackListHeader in the player', () => {
       'loudness',
       'rating',
       'dateAdded',
-      'fit',
     ])
     expect(options('genre')).toContain('genre')
   })

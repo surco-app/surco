@@ -342,8 +342,7 @@
       "rating": "Stars",
       "dateAdded": "Added",
       "loudness": "Loudness",
-      "album": "Album",
-      "fit": "Fit"
+      "album": "Album"
     },
     "position": "Track {{current}} of {{total}}",
     "selectedCount_one": "{{count}} selected",

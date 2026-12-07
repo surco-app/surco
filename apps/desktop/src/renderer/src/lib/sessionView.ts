@@ -178,7 +178,11 @@ export function parseSessionView(raw: unknown): SessionView | null {
     selectedPaths: parsePaths(view.selectedPaths),
     playback: parsePlayback(view.playback),
     search: typeof view.search === 'string' ? view.search : '',
-    sortBy: (view.sortBy === 'bestWithA' ? 'fit' : known(SORTS, view.sortBy)) ?? 'import',
+    // Fit ranks against a deck and the decks open empty: a view saved on it would show an order
+    // Lista no longer offers.
+    sortBy:
+      (view.sortBy === 'fit' || view.sortBy === 'bestWithA' ? null : known(SORTS, view.sortBy)) ??
+      'import',
     sortDir: view.sortDir === 'desc' ? 'desc' : 'asc',
     filters: {
       quality: known(QUALITY, filters.quality),

@@ -342,8 +342,7 @@
       "rating": "Estrelas",
       "dateAdded": "Adicionada",
       "loudness": "Volume",
-      "album": "Álbum",
-      "fit": "Encaixe"
+      "album": "Álbum"
     },
     "position": "Faixa {{current}} de {{total}}",
     "selectedCount_one": "{{count}} selecionada",

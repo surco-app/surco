@@ -342,8 +342,7 @@
       "rating": "Étoiles",
       "dateAdded": "Ajoutée",
       "loudness": "Loudness",
-      "album": "Album",
-      "fit": "Accord"
+      "album": "Album"
     },
     "position": "Morceau {{current}} sur {{total}}",
     "selectedCount_one": "{{count}} sélectionné",
