@@ -2869,7 +2869,8 @@ export default function App(): React.JSX.Element {
   const sortSetByDecks = useRef('')
   // Turning Encaje on is the DJ's own pick, like a column: it sorts at once even though the
   // switch sits inside the list pane, under the pointer. Set only when a deck is there to
-  // take the order, so a later first load still counts as the decks'.
+  // take the order, so a later first load still counts as the decks'. It lives until the order
+  // is applied, which waits for a Similar to view to end.
   const fitSwitchedOn = useRef(false)
   // The first scores to land after that switch are the order the DJ asked for, not a re-sort
   // under the pointer; a deck loaded later brings scores that are held as usual.
@@ -2898,7 +2899,6 @@ export default function App(): React.JSX.Element {
       if (!fitSwitchedOn.current) sortSetByDecks.current = `${apply.sortBy}|${apply.sortDir}`
       store.setState(apply)
     }
-    fitSwitchedOn.current = false
     // The takeover the decks asked for under a Similar to view waits for it to end, unless the DJ
     // picked another order meanwhile.
     if (apply && similarTo !== null) takeOverAfterSimilar.current = true
@@ -2913,10 +2913,11 @@ export default function App(): React.JSX.Element {
       const untouched = held && held.sortBy === current && held.sortDir === currentDir
       if (untouched) {
         const taken = orderOnDecks(false, true, held, null).apply ?? held
-        sortSetByDecks.current = `${taken.sortBy}|${taken.sortDir}`
+        if (!fitSwitchedOn.current) sortSetByDecks.current = `${taken.sortBy}|${taken.sortDir}`
         store.setState(taken)
       }
     }
+    if (!takeOverAfterSimilar.current) fitSwitchedOn.current = false
   }, [fitActive, similarTo, store])
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:

@@ -23882,6 +23882,29 @@ describe('App Similar to list', () => {
       expect(scrollTo).toHaveBeenCalled()
     })
 
+    // The switch was the DJ's own pick even when a Similar to view was open to put it off: when
+    // the view ends the fit order applies at once, with the pointer over the list.
+    it('sorts by fit at once when a Similar to view ends after the DJ turned Encaje on under it', async () => {
+      const fit = matchApi({ saturday: everything })
+      await openSaturday(allFive)
+      await findSimilarOfAlpha()
+      await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      fireEvent.click(screen.getByTestId('fit-toggle'))
+      await waitFor(() => expect(fit).toHaveBeenCalled())
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400))
+      })
+      pointerOverList()
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
+      expect(titles()[0]).toBe('Charlie')
+    })
+
     // With Encaje already on, a deck taking its first track is the decks acting by themselves: the
     // load leaves the pointer on the list, and the row under it must not move until it leaves.
     it('holds the order a deck load brings while Encaje is on and the pointer is over the list', async () => {
