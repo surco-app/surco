@@ -272,6 +272,7 @@
       "offGrid": "Cues neben dem Raster",
       "unanalysedRekordbox": "In rekordbox nicht analysiert",
       "unanalysedEngine": "In Engine DJ nicht analysiert",
+      "awaitingRekordbox": "Warten auf rekordbox",
       "autoMarkProposed": "Mit Vorschlägen",
       "autoMarkMarked": "Schon markiert",
       "autoMarkNone": "Keine Vorschläge",
@@ -3762,6 +3763,7 @@
   },
   "cueWave": {
     "notAnalysed": "Dieser Track ist in {{program}} nicht analysiert. Analysiere ihn dort, um Cues zu setzen",
+    "provisionalGrid": "Surcos Raster. {{program}} hat diesen Track noch nicht analysiert",
     "hotCue": "Hot Cue {{letter}}",
     "call": "CALL bei {{time}}",
     "label": "Cue-Wellenform"
@@ -4124,5 +4126,15 @@
       "songTakenGone": "{{program}} hatte schon einen Song dafür",
       "fileTaken": "Ein anderer Track in {{program}} hat diese Datei"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} Track wartet darauf, dass rekordbox ihn analysiert",
+    "pill_other": "{{count}} Tracks warten darauf, dass rekordbox sie analysiert",
+    "title_one": "{{count}} Track in rekordbox nicht analysiert",
+    "title_other": "{{count}} Tracks in rekordbox nicht analysiert",
+    "withCues_one": "{{count}} hat Cues auf Surcos Raster. Sie passen sich von selbst an, sobald rekordbox ihn analysiert.",
+    "withCues_other": "{{count}} haben Cues auf Surcos Raster. Sie passen sich von selbst an, sobald rekordbox sie analysiert.",
+    "show": "Tracks anzeigen",
+    "open": "rekordbox öffnen"
   }
 }

@@ -233,6 +233,7 @@ describe('matchesFilter / qualityCounts', () => {
       betterThanLibrary: 0,
       unanalysedRekordbox: 0,
       unanalysedEngine: 0,
+      awaitingRekordbox: 0,
       autoMarkProposed: 0,
       autoMarkMarked: 0,
       autoMarkNone: 0,
@@ -479,6 +480,44 @@ describe('unanalysed in a DJ library filter', () => {
   })
 })
 
+describe('waiting on rekordbox filter', () => {
+  const tracks = [
+    { id: 'waiting', inputPath: '/Music/Gowan.mp3', programs: ['rekordbox'] },
+    { id: 'analysed', inputPath: '/Music/Vacation.mp3', programs: ['rekordbox'] },
+    { id: 'never-added', inputPath: '/Music/Never.mp3', programs: ['rekordbox'] },
+  ] as TrackItem[]
+  const facts: FilterFacts = {
+    ...NO_FACTS,
+    awaiting: (t) => t.inputPath === '/Music/Gowan.mp3',
+  }
+
+  it('keeps only the tracks Surco added that rekordbox has not analysed', () => {
+    expect(
+      tracks.filter((t) =>
+        matchesFilter(t, { ...EMPTY_FILTER, attention: 'awaitingRekordbox' }, facts),
+      ),
+    ).toEqual([tracks[0]])
+    expect(qualityCounts(tracks, facts).awaitingRekordbox).toBe(1)
+  })
+
+  // A track rekordbox has not analysed but Surco never wrote is the DJ's own business.
+  it('leaves out a track rekordbox has not analysed that Surco never added', () => {
+    const bare = {
+      ...tracks[2],
+      sourcePreview: { title: '', artist: '', durationSec: 1, cues: [] },
+    }
+    expect(matchesFilter(bare, { ...EMPTY_FILTER, attention: 'awaitingRekordbox' }, facts)).toBe(
+      false,
+    )
+  })
+
+  it('offers the filter on the rekordbox tab only', () => {
+    expect(attentionOffered('awaitingRekordbox', 'rekordbox')).toBe(true)
+    expect(attentionOffered('awaitingRekordbox', 'engine')).toBe(false)
+    expect(attentionOffered('awaitingRekordbox', null)).toBe(false)
+  })
+})
+
 describe('tags filter', () => {
   const t = (
     id: string,
@@ -554,6 +593,7 @@ describe('filters that read what App knows about a row', () => {
     played: () => false,
     selected: () => false,
     autoMark: () => undefined,
+    awaiting: () => false,
   }
 
   // Which fields are required is a setting, and unsaved cues live in the cue editor's

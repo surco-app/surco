@@ -272,6 +272,7 @@
       "offGrid": "Cues fora de la graella",
       "unanalysedRekordbox": "Sense analitzar a rekordbox",
       "unanalysedEngine": "Sense analitzar a Engine DJ",
+      "awaitingRekordbox": "Esperen rekordbox",
       "autoMarkProposed": "Amb propostes",
       "autoMarkMarked": "Ja marcada",
       "autoMarkNone": "Sense propostes",
@@ -3762,6 +3763,7 @@
   },
   "cueWave": {
     "notAnalysed": "Aquesta pista no està analitzada a {{program}}. Analitza-la allà per posar-hi cues",
+    "provisionalGrid": "Reixeta de Surco. {{program}} encara no ha analitzat aquesta pista",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL a {{time}}",
     "label": "Ona de cues"
@@ -4124,5 +4126,15 @@
       "songTakenGone": "{{program}} ja tenia una cançó per a aquesta pista",
       "fileTaken": "Una altra pista de {{program}} ja té aquest fitxer"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} pista espera que rekordbox l'analitzi",
+    "pill_other": "{{count}} pistes esperen que rekordbox les analitzi",
+    "title_one": "{{count}} pista sense analitzar a rekordbox",
+    "title_other": "{{count}} pistes sense analitzar a rekordbox",
+    "withCues_one": "{{count}} té cues posats amb la reixeta de Surco. S'ajustaran sols quan rekordbox l'analitzi.",
+    "withCues_other": "{{count}} tenen cues posats amb la reixeta de Surco. S'ajustaran sols quan rekordbox les analitzi.",
+    "show": "Veure pistes",
+    "open": "Obrir rekordbox"
   }
 }

@@ -7,6 +7,7 @@ import { markStyle, placeCues } from '../lib/cueMarks'
 import { PROGRESS_CREEP_MS, prefersReducedMotion, standardEasing } from '../lib/motion'
 import { rowWaveKey, rowWaveOf, subscribeRowWave } from '../lib/rowWaves'
 import { Tooltip } from './Tooltip'
+import { UnanalyzedRing } from './UnanalyzedRing'
 import { WaveBars } from './WaveBars'
 
 export function RowWave({
@@ -204,13 +205,9 @@ export function RowWave({
         })}
       </span>
       {provisional && unanalyzedNote && (
-        <span
-          data-testid="track-unanalyzed-mark"
-          className="group/dot relative h-3.5 w-3.5 shrink-0 rounded-full border-[1.5px] border-dashed border-[var(--color-fg-faint)]"
-        >
-          <span className="absolute inset-[3px] rounded-full bg-[var(--color-fg-faint)] opacity-50" />
+        <UnanalyzedRing testId="track-unanalyzed-mark">
           <Tooltip label={unanalyzedNote} align="end" scope="dot" />
-        </span>
+        </UnanalyzedRing>
       )}
     </span>
   )

@@ -272,6 +272,7 @@
       "offGrid": "グリッドからずれたキュー",
       "unanalysedRekordbox": "rekordbox で未分析",
       "unanalysedEngine": "Engine DJ で未分析",
+      "awaitingRekordbox": "rekordbox の分析待ち",
       "autoMarkProposed": "提案あり",
       "autoMarkMarked": "マーク済み",
       "autoMarkNone": "提案なし",
@@ -3762,6 +3763,7 @@
   },
   "cueWave": {
     "notAnalysed": "このトラックは {{program}} で分析されていません。キューを設定するにはそこで分析してください",
+    "provisionalGrid": "Surco のグリッド。{{program}} はこのトラックをまだ分析していません",
     "hotCue": "ホットキュー {{letter}}",
     "call": "{{time}} の CALL",
     "label": "キュー波形"
@@ -4124,5 +4126,15 @@
       "songTakenGone": "{{program}} にはすでにこの曲がありました",
       "fileTaken": "{{program}} の別のトラックがこのファイルを使っています"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} トラックが rekordbox の分析を待っています",
+    "pill_other": "{{count}} トラックが rekordbox の分析を待っています",
+    "title_one": "{{count}} トラックが rekordbox で未分析です",
+    "title_other": "{{count}} トラックが rekordbox で未分析です",
+    "withCues_one": "{{count}} トラックに Surco のグリッドでキューが設定されています。rekordbox が分析すると自動で調整されます。",
+    "withCues_other": "{{count}} トラックに Surco のグリッドでキューが設定されています。rekordbox が分析すると自動で調整されます。",
+    "show": "トラックを表示",
+    "open": "rekordbox を開く"
   }
 }

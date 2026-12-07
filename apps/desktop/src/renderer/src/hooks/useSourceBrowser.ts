@@ -343,12 +343,15 @@ export function useSourceBrowser({
   // and the caller is told which playlist went, unless Surco itself removed it. A failed
   // re-read keeps the tree it had, so it never reads as a deletion. To review empties
   // because the DJ reviewed its last track, which is no deletion to tell them about.
+  // All tracks joins the tree only once its count is read, and can be open before that.
+  const allTracksUncounted = program !== null && all.data === undefined
   useEffect(() => {
     if (!playlist || !source || !shownTree || containsNode(shownTree, playlist.id)) return
+    if (playlist.id === ALL_TRACKS_ID && allTracksUncounted) return
     setPlaylists(({ [source]: _, ...rest }) => rest)
     if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id))
       onPlaylistGoneRef.current(playlist.name, source)
-  }, [playlist, source, shownTree])
+  }, [playlist, source, shownTree, allTracksUncounted])
 
   // All tracks read only to count To review: a focus marks it stale instead of reading a
   // whole collection with previews on every alt-tab; opening the node reads it again.

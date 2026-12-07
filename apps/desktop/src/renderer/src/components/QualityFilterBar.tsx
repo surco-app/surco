@@ -26,7 +26,6 @@ import {
   ListChecks,
   ListMusic,
   ListPlus,
-  type LucideIcon,
   Magnet,
   PencilLine,
   RefreshCw,
@@ -57,8 +56,15 @@ import {
   libraryOffered,
   type qualityCounts,
 } from '../lib/triage'
-import { FilterBar, FilterPanes, type PaneOption, type PaneSection } from './FilterBar'
+import {
+  FilterBar,
+  type FilterIcon,
+  FilterPanes,
+  type PaneOption,
+  type PaneSection,
+} from './FilterBar'
 import { Tooltip } from './Tooltip'
+import { UnanalyzedRing } from './UnanalyzedRing'
 
 // The selectable bucket modes, one row each, grouped by the dimension they belong to.
 type QualityMode = 'unanalyzed' | 'suspect' | 'damaged' | 'good'
@@ -84,6 +90,7 @@ type AttentionMode =
   | 'badGrid'
   | 'unanalysedRekordbox'
   | 'unanalysedEngine'
+  | 'awaitingRekordbox'
   | 'autoMarkProposed'
   | 'autoMarkMarked'
   | 'autoMarkNone'
@@ -123,7 +130,8 @@ const DUPLICATES_MODES: DuplicatesMode[] = ['duplicates']
 const LISTEN_MODES: ListenMode[] = ['unplayed', 'played']
 const SELECTION_MODES: SelectionMode[] = ['selected']
 const STARS_MODES: StarsMode[] = ['noStars', 'stars3', 'stars4', 'stars5']
-const AUTO_MARK_MODES: Mode[] = [
+const HIDDEN_WHEN_EMPTY: Mode[] = [
+  'awaitingRekordbox',
   'autoMarkProposed',
   'autoMarkMarked',
   'autoMarkNone',
@@ -139,6 +147,7 @@ const ATTENTION_MODES: AttentionMode[] = [
   'badGrid',
   'unanalysedRekordbox',
   'unanalysedEngine',
+  'awaitingRekordbox',
   'autoMarkProposed',
   'autoMarkMarked',
   'autoMarkNone',
@@ -147,7 +156,7 @@ const ATTENTION_MODES: AttentionMode[] = [
 
 // One Lucide glyph per quality/provenance/library bucket, kept consistent with the toolbar.
 // Per-format buckets are a separate axis and all share the audio-file glyph.
-const FILTER_ICONS: Record<Mode | 'all', LucideIcon> = {
+const FILTER_ICONS: Record<Mode | 'all', FilterIcon> = {
   all: List,
   suspect: TriangleAlert,
   damaged: FileX2,
@@ -174,6 +183,7 @@ const FILTER_ICONS: Record<Mode | 'all', LucideIcon> = {
   badGrid: Grid2x2X,
   unanalysedRekordbox: Hourglass,
   unanalysedEngine: Hourglass,
+  awaitingRekordbox: UnanalyzedRing,
   autoMarkProposed: WandSparkles,
   autoMarkMarked: WandSparkles,
   autoMarkNone: WandSparkles,
@@ -265,7 +275,7 @@ function activeFilters(
   value: FilterSelection,
   librarySource: LibrarySource,
   tr: TFunction,
-): { axis: Axis; mode: string; Icon: LucideIcon; label: string }[] {
+): { axis: Axis; mode: string; Icon: FilterIcon; label: string }[] {
   const axes: Axis[] = [
     'quality',
     'library',
@@ -295,7 +305,7 @@ function FilterChip({
   onRemove,
 }: {
   testid: string
-  Icon: LucideIcon
+  Icon: FilterIcon
   label: string
   onRemove: () => void
 }): React.JSX.Element {
@@ -582,7 +592,7 @@ export function QualityFilterBar({
         ATTENTION_MODES.filter(
           (m) =>
             attentionOffered(m, tab) &&
-            (!AUTO_MARK_MODES.includes(m) || countOf(m) > 0 || isActive(m)),
+            (!HIDDEN_WHEN_EMPTY.includes(m) || countOf(m) > 0 || isActive(m)),
         ),
       ),
       of('status', STATUS_MODES),

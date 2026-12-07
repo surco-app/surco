@@ -272,6 +272,7 @@
       "offGrid": "Cues fuera de la rejilla",
       "unanalysedRekordbox": "Sin analizar en rekordbox",
       "unanalysedEngine": "Sin analizar en Engine DJ",
+      "awaitingRekordbox": "Esperan a rekordbox",
       "autoMarkProposed": "Con propuestas",
       "autoMarkMarked": "Ya marcada",
       "autoMarkNone": "Sin propuestas",
@@ -3762,6 +3763,7 @@
   },
   "cueWave": {
     "notAnalysed": "Esta pista no está analizada en {{program}}. Analízala allí para poner cues",
+    "provisionalGrid": "Rejilla de Surco. {{program}} aún no ha analizado esta pista",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL en {{time}}",
     "label": "Onda de cues"
@@ -4124,5 +4126,15 @@
       "songTakenGone": "{{program}} ya tenía una canción para ella",
       "fileTaken": "Otra pista de {{program}} ya tiene ese archivo"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} pista espera a que rekordbox la analice",
+    "pill_other": "{{count}} pistas esperan a que rekordbox las analice",
+    "title_one": "{{count}} pista sin analizar en rekordbox",
+    "title_other": "{{count}} pistas sin analizar en rekordbox",
+    "withCues_one": "{{count}} tiene cues puestos con la rejilla de Surco. Se ajustarán solos cuando rekordbox la analice.",
+    "withCues_other": "{{count}} tienen cues puestos con la rejilla de Surco. Se ajustarán solos cuando rekordbox las analice.",
+    "show": "Ver pistas",
+    "open": "Abrir rekordbox"
   }
 }

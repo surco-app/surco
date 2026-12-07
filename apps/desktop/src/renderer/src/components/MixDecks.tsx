@@ -89,6 +89,7 @@ import { MatchingIcon } from './SourceIcons'
 import { useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
 import { TrackCover } from './TrackCover'
+import { UnanalyzedRing } from './UnanalyzedRing'
 import { WaveformSkeleton } from './WaveformSkeleton'
 
 // After a jump or a seek the deck lands once its file has answered; the playhead keeps
@@ -251,7 +252,9 @@ function useDeckView(letter: Letter, deck: MixDeckControls, track?: DeckTrack): 
     head,
     wake,
     loaded,
-    loading: track !== undefined && !loaded && (read === undefined || (read?.durationMs ?? 0) > 0),
+    loading:
+      deck.measuring ||
+      (track !== undefined && !loaded && (read === undefined || (read?.durationMs ?? 0) > 0)),
     analysed: loaded && deck.grid.length > 0,
     wave,
     words,
@@ -759,6 +762,9 @@ function TempoColumn({
   // keeps its slot blank; the fader and its range still work, as the rate is 1 + tempo / 100.
   const noBpm = track !== undefined && deck.liveBpm === undefined
   const armed = track ? ON[letter] : ARMED[letter]
+  const provisionalNote = track
+    ? tr('cueWave.provisionalGrid', { program: LIBRARY_NAME[track.program] })
+    : ''
   const lit = (pressed: boolean) => (pressed ? (track ? 'fill' : 'text') : undefined)
   return (
     <div
@@ -785,7 +791,7 @@ function TempoColumn({
       <Slot
         testid="mix-bpm"
         widest={formatFixed(888.88, 2, i18n.language)}
-        className="justify-items-center text-xl leading-6 font-semibold tracking-[-0.02em] text-fg"
+        className="relative justify-items-center text-xl leading-6 font-semibold tracking-[-0.02em] text-fg"
       >
         {deck.liveBpm !== undefined && (
           <span data-testid="mix-bpm" className="col-start-1 row-start-1">
@@ -797,6 +803,25 @@ function TempoColumn({
             –
           </span>
         )}
+        {/* Taken out of the flow and always there, ring or no ring, so the tempo never moves when
+            the mark comes or goes. It stands on the mixer's side of the tempo, mirrored for B. */}
+        <span
+          data-testid={`deck-${id}-provisional-slot`}
+          data-side={letter === 'B' ? 'left' : 'right'}
+          className={`absolute top-1/2 flex h-3 w-3 -translate-y-1/2 items-center justify-center ${letter === 'B' ? 'right-full mr-0.5' : 'left-full ml-0.5'}`}
+        >
+          {deck.provisional && track && (
+            <span
+              data-testid={`deck-${id}-provisional`}
+              role="img"
+              aria-label={provisionalNote}
+              className="flex"
+            >
+              <UnanalyzedRing className="h-3 w-3" aria-hidden="true" />
+              <Tooltip label={provisionalNote} scope="dot" />
+            </span>
+          )}
+        </span>
       </Slot>
       <div className="flex shrink-0 items-center">
         <Slot
@@ -2005,7 +2030,10 @@ export function MixDecks({
               )}
               <BeatMeter a={a} b={b} />
               <MixQuantize mix={mix} />
-              <AlignDrops off={!a.loaded || !b.loaded} onAlign={mix.alignDrops} />
+              <AlignDrops
+                off={!a.loaded || !b.loaded || a.deck.measuring || b.deck.measuring}
+                onAlign={mix.alignDrops}
+              />
             </div>
           </div>
           <Mixer mix={mix} compact={compact} />

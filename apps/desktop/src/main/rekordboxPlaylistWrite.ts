@@ -541,7 +541,13 @@ function writeTrack(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOut
     removeTrackFromPlaylist(db, pid, entry, ctx)
     bumpNode(draft, pid)
   }
-  return { id: op.id, applied: true, notices: plan.notices, contentId: entry }
+  return {
+    id: op.id,
+    applied: true,
+    notices: plan.notices,
+    contentId: entry,
+    ...(plan.entry === undefined && { added: true as const }),
+  }
 }
 
 function writeOp(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutcome {

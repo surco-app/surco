@@ -272,6 +272,7 @@
       "offGrid": "Cues off the grid",
       "unanalysedRekordbox": "Not analyzed in rekordbox",
       "unanalysedEngine": "Not analyzed in Engine DJ",
+      "awaitingRekordbox": "Waiting on rekordbox",
       "autoMarkProposed": "With proposals",
       "autoMarkMarked": "Already marked",
       "autoMarkNone": "No proposals",
@@ -3762,6 +3763,7 @@
   },
   "cueWave": {
     "notAnalysed": "This track is not analysed in {{program}}. Analyse it there to set cues",
+    "provisionalGrid": "Surco's grid. {{program}} has not analysed this track yet",
     "hotCue": "Hot cue {{letter}}",
     "call": "CALL at {{time}}",
     "label": "Cue waveform"
@@ -4124,5 +4126,15 @@
       "songTakenGone": "{{program}} already had a song for it",
       "fileTaken": "Another track in {{program}} has that file"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} track is waiting for rekordbox to analyze it",
+    "pill_other": "{{count}} tracks are waiting for rekordbox to analyze them",
+    "title_one": "{{count}} track not analyzed in rekordbox",
+    "title_other": "{{count}} tracks not analyzed in rekordbox",
+    "withCues_one": "{{count}} has cues set on Surco's grid. They will adjust on their own once rekordbox analyzes it.",
+    "withCues_other": "{{count}} have cues set on Surco's grid. They will adjust on their own once rekordbox analyzes them.",
+    "show": "Show tracks",
+    "open": "Open rekordbox"
   }
 }
