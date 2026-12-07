@@ -625,8 +625,9 @@ export function useMixDecks(
     if (frame.current === null && needed()) frame.current = requestAnimationFrame(run)
   }, [goRound, bpms, applyRates])
 
-  // Filled in once setMaster exists, further down.
+  // Both filled in once setMaster exists, further down.
   const handOn = useRef<(which: Which) => void>(() => {})
+  const masterTo = useRef<(which: Which) => void>(() => {})
 
   const halt = useCallback(
     (deck: Deck) => {
@@ -641,9 +642,11 @@ export function useMixDecks(
   )
 
   // A stop the DJ makes, or the track's end: the one kind of stop that hands the master on.
+  // Chromium pauses the element before it fires `ended`, so a track that ran out no longer
+  // reads as rolling and says so itself.
   const stop = useCallback(
-    (deck: Deck) => {
-      const played = rolling(deck) && !deck.previewing
+    (deck: Deck, ranOut = false) => {
+      const played = (ranOut || rolling(deck)) && !deck.previewing
       halt(deck)
       if (played) handOn.current(deck.which)
     },
@@ -746,7 +749,7 @@ export function useMixDecks(
             deck.loaded = true
             for (const run of deck.queue.splice(0)) run()
           }
-          el.onended = () => stop(deck)
+          el.onended = () => stop(deck, true)
           el.onerror = () => {
             // A deck that let go on purpose has no source, and the empty source's own error is not
             // a file that is gone.
@@ -1122,6 +1125,14 @@ export function useMixDecks(
     (seed: DeckTrack, partner: DeckTrack) => {
       const a = put('a', seed)
       const aRolling = !!a && a.loaded && rolling(a)
+      // After a hand-over B is the master: a new candidate there would drag the seed the room
+      // hears to its tempo, so the seed takes the lead back, as on any load (see loadOn).
+      if (
+        settings.current.pair.master === 'b' &&
+        !holds(decks.current.b, partner) &&
+        heard(decks.current.a)
+      )
+        masterTo.current('a')
       const b = put('b', partner)
       if (!b) return
       if (!a) {
@@ -1279,17 +1290,21 @@ export function useMixDecks(
     [settle, retune],
   )
 
+  masterTo.current = setMaster
+
   // The master the DJ stops, or that runs out, hands the lead to the deck the room still hears,
   // as a CDJ does: left on the silent deck, it would pull the playing one back to a tempo
-  // nobody hears. It then follows the new master, so the next track played on it comes in at
-  // the room's tempo. Only a real stop does it: a CUE preview let go, a failed start or a deck
-  // the trial replaces leaves the master where the DJ put it.
+  // nobody hears. Where the pair was synced it stays synced the other way round, so the next
+  // track played on the deck that stopped comes in at the room's tempo; with sync off on both
+  // (beatmatching by hand) nothing is lit. Only a real stop does it, and only towards a deck
+  // really playing: a CUE preview or a deck still starting is not what the room hears.
   handOn.current = (which: Which) => {
+    const { pair } = settings.current
     const other = otherOf(which)
-    if (settings.current.pair.master !== which || !heard(decks.current[other])) return
+    const to = decks.current[other]
+    if (pair.master !== which || !rolling(to) || to?.previewing) return
+    if (pair.deck[other].sync) pair.deck[which].sync = true
     setMaster(other)
-    settings.current.pair.deck[which].sync = true
-    publish()
   }
 
   // A CDJ hands the master on when its track changes: a synced deck playing would otherwise

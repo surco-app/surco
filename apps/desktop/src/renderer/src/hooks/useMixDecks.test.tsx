@@ -224,6 +224,11 @@ const go = track('go', 120)
 
 const audioOf = (id: string) =>
   created.filter((a) => a.src.includes(`${id}.wav`)).at(-1) as FakeAudio
+// Chromium pauses the element before it fires `ended`, so the handler sees it already stopped.
+const runOut = (el: FakeAudio): void => {
+  el.paused = true
+  el.onended?.()
+}
 // The nodes from an element's source to the speakers, in order.
 const chainOf = (el: FakeAudio): FakeNode[] => {
   const chain: FakeNode[] = []
@@ -913,7 +918,7 @@ describe('useMixDecks: two decks', () => {
     act(() => hook.result.current.a.play())
     act(() => hook.result.current.b.play())
     await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
-    act(() => audioOf('gb').onended?.())
+    act(() => runOut(audioOf('gb')))
     expect(hook.result.current.b.playing).toBe(false)
     expect(hook.result.current.a.playing).toBe(true)
     expect(audioOf('ga').paused).toBe(false)
@@ -1059,8 +1064,8 @@ describe('useMixDecks: loading a deck', () => {
     act(() => hook.result.current.b.play())
     await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
     await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
-    act(() => audioOf('ga').onended?.())
-    await waitFor(() => expect(hook.result.current.master).toBe('b'))
+    act(() => runOut(audioOf('ga')))
+    expect(hook.result.current.master).toBe('b')
   })
 
   // With nothing else sounding there is no one to hand it to.
@@ -1105,6 +1110,48 @@ describe('useMixDecks: loading a deck', () => {
     act(() => hook.result.current.a.pause())
     expect(hook.result.current.master).toBe('b')
     expect(hook.result.current.a.sync).toBe(true)
+  })
+
+  // A deck held on CUE is being checked, not played: it is not what the room dances to.
+  it('keeps the master when the other deck is only a held CUE preview', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    act(() => hook.result.current.b.cue())
+    act(() => hook.result.current.a.pause())
+    expect(hook.result.current.master).toBe('a')
+    act(() => hook.result.current.b.cueRelease())
+    expect(hook.result.current.master).toBe('a')
+  })
+
+  // The DJ who beatmatches by hand has sync off on both decks: the hand-over must not light
+  // SYNC on the deck that stopped, or its next PLAY would jump to the other's beat and tempo.
+  it('leaves sync off on the deck that gave up the master when nothing was synced', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    act(() => hook.result.current.a.pause())
+    expect(hook.result.current.master).toBe('b')
+    expect(hook.result.current.a.sync).toBe(false)
+  })
+
+  // After a hand-over the trial's next candidate lands on the master deck: the seed the room
+  // hears takes the lead back, as on any load, so it does not jump to the newcomer's tempo.
+  it('gives the master back to the seed playing when the trial swaps the candidate', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    act(() => hook.result.current.a.pause())
+    expect(hook.result.current.master).toBe('b')
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    act(() => hook.result.current.tryMix(ga, cand))
+    expect(hook.result.current.master).toBe('a')
   })
 
   it('hands the master on to a deck still starting', async () => {
