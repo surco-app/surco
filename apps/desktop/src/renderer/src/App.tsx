@@ -2801,6 +2801,9 @@ export default function App(): React.JSX.Element {
   const orderBeforeA = useRef<Order | null>(null)
   const wasLoadedA = useRef(false)
   const takeOverAfterSimilar = useRef(false)
+  // The sort A last set by itself. Under the pointer only that one is held back: an order the
+  // DJ picks in the header, which sits inside the list pane, must re-sort at once.
+  const sortSetByA = useRef('')
   useEffect(() => {
     const { sortBy: current, sortDir: currentDir } = store.getState()
     const { apply, before } = orderOnDeckA(
@@ -2811,7 +2814,10 @@ export default function App(): React.JSX.Element {
     )
     wasLoadedA.current = loadedA
     orderBeforeA.current = before
-    if (apply && similarTo === null) store.setState(apply)
+    if (apply && similarTo === null) {
+      sortSetByA.current = `${apply.sortBy}|${apply.sortDir}`
+      store.setState(apply)
+    }
     // The takeover A asked for under a Similar to view waits for it to end, unless the DJ picked
     // another order meanwhile.
     if (apply && similarTo !== null) takeOverAfterSimilar.current = true
@@ -2820,7 +2826,11 @@ export default function App(): React.JSX.Element {
       takeOverAfterSimilar.current = false
       const held = orderBeforeA.current
       const untouched = held && held.sortBy === current && held.sortDir === currentDir
-      if (untouched) store.setState(orderOnDeckA(false, true, held, null).apply ?? held)
+      if (untouched) {
+        const taken = orderOnDeckA(false, true, held, null).apply ?? held
+        sortSetByA.current = `${taken.sortBy}|${taken.sortDir}`
+        store.setState(taken)
+      }
     }
   }, [loadedA, similarTo, store])
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
@@ -3039,7 +3049,8 @@ export default function App(): React.JSX.Element {
     content: string
     selected: string | null
     reasons: ReadonlyMap<string, MatchReason> | undefined
-  }>({ view: '', content: '', selected: null, reasons: undefined })
+    sort: string
+  }>({ view: '', content: '', selected: null, reasons: undefined, sort: '' })
   // A ref, not state: entering or leaving the list must not re-render App. Leaving only
   // renders when a pick made under the pointer is still waiting for the order to catch up.
   const listHovered = useRef(false)
@@ -3184,8 +3195,10 @@ export default function App(): React.JSX.Element {
     // A new A (or its late facts, or the switch to Best with A it brings) changes the sort but
     // leaves the pointer where the click that loaded it left it: the row under it stays put.
     // Only the Order menu, which has the pointer in the header, re-sorts at once.
+    const sortKey = `${sortBy}|${sortDir}`
     const hold = listHovered.current
-      ? heldOrder.current.content === contentKey
+      ? heldOrder.current.content === contentKey &&
+        (heldOrder.current.sort === sortKey || sortSetByA.current === sortKey)
       : heldOrder.current.view === viewKey &&
         heldOrder.current.selected === selectedId &&
         !reasonsMoved
@@ -3196,10 +3209,11 @@ export default function App(): React.JSX.Element {
         content: contentKey,
         selected: selectedId,
         reasons: bestReasons,
+        sort: sortKey,
       }
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
-  }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, bestReasons])
+  }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, bestReasons])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
   const listPositions = useMemo(
     () => (numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined),

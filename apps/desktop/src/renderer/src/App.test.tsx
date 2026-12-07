@@ -23081,6 +23081,20 @@ describe('App Similar to list', () => {
       )
     })
 
+    // The order menu sits inside the list pane, so the pointer is over the list when the DJ
+    // picks from it: holding the order there would make the pick do nothing until it leaves.
+    it('re-sorts at once when the DJ picks another order with the pointer over the list', async () => {
+      matchApi({ saturday: everything })
+      await toPlayerWithAlpha(allFive)
+      await waitFor(() =>
+        expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair', 'Alpha']),
+      )
+      pointerOverList()
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      await waitFor(() => expect(titles()).toEqual(allFive))
+    })
+
     // Loading A from a row leaves the pointer on the list, and the row under it must not move:
     // the switch to Best with A, and the new A's order, wait for the pointer to leave.
     it('holds the order the new A brings while the pointer is over the list', async () => {
