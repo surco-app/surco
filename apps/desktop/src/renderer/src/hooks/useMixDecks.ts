@@ -2,10 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { withBars } from '../../../shared/barPhase'
 import { HOT_KINDS } from '../../../shared/cueRules'
-import { mediaUrl } from '../../../shared/media'
 import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
+import { createDeckVoice, type DeckVoice } from '../lib/deckEngine/deckVoice'
+import { loadDeckPcm } from '../lib/deckEngine/loadDeckPcm'
 import {
   beatAt,
   beatMsAt,
@@ -203,13 +204,16 @@ interface Deck {
   contentId: string
   program: DjProgram
   path: string
+  track: DeckTrack
   closed: boolean
   info: DeckInfo | null
   leadMs: number
-  el: HTMLAudioElement | null
+  voice: DeckVoice | null
+  // The decode on its way, abandoned when the deck closes or lets go of its file.
+  loading: AbortController | null
   loaded: boolean
   released: boolean
-  // Element seconds the element is put back at whenever it (re)loads.
+  // Voice seconds the voice is put back at whenever it (re)loads.
   at: number
   // Program ms CUE takes the deck back to.
   cueMs: number
@@ -232,7 +236,7 @@ interface Deck {
 
 // A DJM channel, in the order the signal meets it.
 interface Strip {
-  source: MediaElementAudioSourceNode
+  source: AudioNode
   trim: GainNode
   low: BiquadFilterNode
   mid: BiquadFilterNode
@@ -334,9 +338,17 @@ const MEASURE_WAIT_MS = 30_000
 const ALIGNED_MS = 10
 
 const positionOf = (deck: Deck): number =>
-  (deck.el && !deck.released ? deck.el.currentTime : deck.at) * 1000 + deck.leadMs
+  (deck.voice ? deck.voice.currentTime : deck.at) * 1000 + deck.leadMs
 
 const live = (deck: Deck): boolean => !deck.closed
+
+// A deck's decoded track is hundreds of MB: once let go of, nothing may keep it.
+const drop = (deck: Deck): void => {
+  deck.loading?.abort()
+  deck.loading = null
+  deck.voice?.dispose()
+  deck.voice = null
+}
 
 // The grid's beats in ms, kept per grid: sync reads them every frame.
 const gridBeats = new WeakMap<object, readonly number[]>()
@@ -355,7 +367,7 @@ const beatsOf = (deck: Deck | null): readonly number[] => {
 const syncBeatsOf = (deck: Deck | null): readonly number[] =>
   deck?.info?.held ? [] : beatsOf(deck)
 
-const rolling = (deck: Deck | null): boolean => !!deck?.el && !deck.el.paused
+const rolling = (deck: Deck | null): boolean => !!deck?.voice && !deck.voice.paused
 
 const heard = (deck: Deck | null): boolean => !!deck?.starting || rolling(deck)
 
@@ -438,9 +450,6 @@ export function useMixDecks(
   const context = useRef<AudioContext | null>(null)
   const master = useRef<DynamicsCompressorNode | null>(null)
   const levelsOut = useRef<Record<Which, [number, number]>>({ a: [0, 0], b: [0, 0] })
-  // A media element feeds one source node in its whole life, so a deck that lets go of its
-  // file and opens it again on the same element has to find its old one.
-  const sources = useRef(new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>())
   const decks = useRef<Record<Which, Deck | null>>({ a: null, b: null })
   const queryClient = useQueryClient()
   const onStartRef = useRef(onStart)
@@ -497,12 +506,12 @@ export function useMixDecks(
   const applyRates = useCallback(() => {
     const { pair } = settings.current
     for (const which of ['a', 'b'] as const) {
-      const el = decks.current[which]?.el
-      if (!el) continue
+      const voice = decks.current[which]?.voice
+      if (!voice) continue
       const walk = followerOf(pair) === which ? bend.current : 0
-      el.playbackRate =
+      voice.playbackRate =
         rateOf(which, pair, bpms()) * (1 + NUDGE * nudging.current[which]) * (1 + walk)
-      el.preservesPitch = pair.deck[which].keyLock
+      voice.preservesPitch = pair.deck[which].keyLock
     }
   }, [bpms])
 
@@ -521,31 +530,14 @@ export function useMixDecks(
     }
   }, [])
 
-  // Built on the deck's first play, since a browser only lets audio start from a gesture.
+  // The channel is put on the mixer when the deck first plays, and taken off when it lets go
+  // of its track or closes: a deck loaded and never played costs the mixer nothing.
   const wire = useCallback(
-    (deck: Deck, el: HTMLAudioElement): AudioContext => {
-      if (!context.current) {
-        const ctx = new AudioContext()
-        const limiter = ctx.createDynamicsCompressor()
-        limiter.threshold.value = LIMIT_DB
-        limiter.knee.value = 0
-        limiter.ratio.value = LIMIT_RATIO
-        limiter.attack.value = 0
-        limiter.release.value = 0.1
-        const makeup = ctx.createGain()
-        makeup.gain.value = gainOf(-LIMIT_MAKEUP_DB)
-        limiter.connect(makeup).connect(ctx.destination)
-        master.current = limiter
-        context.current = ctx
-      }
-      const ctx = context.current
+    (deck: Deck, voice: DeckVoice): AudioContext => {
+      const ctx = context.current as AudioContext
       const limiter = master.current
       if (deck.strip || !limiter) return ctx
-      let source = sources.current.get(el)
-      if (!source) {
-        source = ctx.createMediaElementSource(el)
-        sources.current.set(el, source)
-      }
+      const source = voice.output
       const band = (type: BiquadFilterType, hz: number): BiquadFilterNode => {
         const filter = ctx.createBiquadFilter()
         filter.type = type
@@ -612,6 +604,27 @@ export function useMixDecks(
     }, REST_MS)
   }, [wake])
 
+  // Made with the first track loaded: the decode is asked for at the context's own rate, so the
+  // voice never resamples, and the voice is built in it. Nothing plays yet, so it is put to
+  // rest like decks left stopped.
+  const mixer = useCallback((): AudioContext => {
+    if (context.current) return context.current
+    const ctx = new AudioContext()
+    const limiter = ctx.createDynamicsCompressor()
+    limiter.threshold.value = LIMIT_DB
+    limiter.knee.value = 0
+    limiter.ratio.value = LIMIT_RATIO
+    limiter.attack.value = 0
+    limiter.release.value = 0.1
+    const makeup = ctx.createGain()
+    makeup.gain.value = gainOf(-LIMIT_MAKEUP_DB)
+    limiter.connect(makeup).connect(ctx.destination)
+    master.current = limiter
+    context.current = ctx
+    sleepSoon()
+    return ctx
+  }, [sleepSoon])
+
   const unwire = useCallback((deck: Deck) => {
     if (!deck.strip) return
     for (const node of Object.values(deck.strip)) node.disconnect()
@@ -625,7 +638,7 @@ export function useMixDecks(
   const setAnchor = useCallback((free = false) => {
     const { a, b } = decks.current
     walk.current = { coarse: false, sum: 0, n: 0 }
-    if (!a?.el || !b?.el) {
+    if (!a?.voice || !b?.voice) {
       anchor.current = null
       return
     }
@@ -640,22 +653,22 @@ export function useMixDecks(
             beats: true,
             free: free || !settings.current.quantize,
           }
-        : { a: a.el.currentTime, b: b.el.currentTime, beats: false }
+        : { a: a.voice.currentTime, b: b.voice.currentTime, beats: false }
   }, [])
 
   // A loop goes round on this clock rather than the element's timeupdate, which fires only
   // every quarter second: a frame (~16 ms) is as late as the jump back can come, and the
   // overshoot is carried into the loop so it never slips off the grid. Sample-exact looping
   // would need the file decoded into a buffer, which a media element cannot give.
-  // Returns how far back it moved the element, in its seconds, 0 if it did not go round.
+  // Returns how far back it moved the voice, in its seconds, 0 if it did not go round.
   const goRound = useCallback((deck: Deck): number => {
-    if (!deck.loop || !deck.el) return 0
+    if (!deck.loop || !deck.voice) return 0
     const at = positionOf(deck)
     const { startMs, endMs } = deck.loop
     if (at < endMs) return 0
-    const from = deck.el.currentTime
+    const from = deck.voice.currentTime
     const to = Math.max(0, startMs + ((at - endMs) % (endMs - startMs)) - deck.leadMs) / 1000
-    deck.el.currentTime = to
+    deck.voice.currentTime = to
     return to - from
   }, [])
 
@@ -695,8 +708,8 @@ export function useMixDecks(
       const m = follower && decks.current[otherOf(follower)]
       if (
         follower &&
-        f?.el &&
-        m?.el &&
+        f?.voice &&
+        m?.voice &&
         anchor.current &&
         pinning(decks.current, pair, nudging.current)
       ) {
@@ -739,13 +752,13 @@ export function useMixDecks(
               startB: anchor.current[follower],
               rate: ratio,
             },
-            m.el.currentTime,
+            m.voice.currentTime,
           )
-        const drift = f.el.currentTime - expected
+        const drift = f.voice.currentTime - expected
         const late = drift < 0 ? 1 : -1
         const trim = walk.current
         if (Math.abs(drift) > SEEK_DRIFT_SEC) {
-          f.el.currentTime = expected
+          f.voice.currentTime = expected
           bend.current = 0
           walk.current = { coarse: false, sum: 0, n: 0 }
         } else if (Math.abs(drift) > COARSE_SEC) {
@@ -769,7 +782,7 @@ export function useMixDecks(
           }
         }
         const rate = base * (1 + bend.current)
-        if (f.el.playbackRate !== rate) f.el.playbackRate = rate
+        if (f.voice.playbackRate !== rate) f.voice.playbackRate = rate
       } else if (bend.current) {
         bend.current = 0
         walk.current = { coarse: false, sum: 0, n: 0 }
@@ -812,7 +825,7 @@ export function useMixDecks(
       deck.ticket++
       deck.starting = false
       deck.previewing = false
-      deck.el?.pause()
+      deck.voice?.pause()
       if (live(deck)) mark(deck.which, false)
       sleepSoon()
     },
@@ -831,20 +844,59 @@ export function useMixDecks(
     [halt],
   )
 
-  // On Windows an open element blocks a conversion's rename of its file, paused or not. The
-  // deck keeps its place and opens the file again the next time it is used.
+  // A decode in flight holds the file open, and on Windows an open file blocks a conversion's
+  // rename of it. The deck keeps its place and decodes the file again the next time it is used,
+  // so a track rewritten in place is heard as it now is, as the media element did. A file that
+  // could not be read lets go the same way, and is tried again on the next use.
   const letGo = useCallback(
     (deck: Deck) => {
       halt(deck)
       unwire(deck)
-      if (!deck.el || deck.released) return
-      deck.at = deck.el.currentTime
+      if (deck.released || (!deck.voice && !deck.loading)) return
+      if (deck.voice) deck.at = deck.voice.currentTime
+      drop(deck)
       deck.released = true
       deck.loaded = false
-      deck.el.removeAttribute('src')
-      deck.el.load()
     },
     [halt, unwire],
+  )
+
+  const fetchVoice = useCallback(
+    (deck: Deck) => {
+      const loading = new AbortController()
+      const { signal } = loading
+      deck.loading = loading
+      const decode = async (): Promise<DeckVoice> => {
+        const ctx = mixer()
+        const pcm = await loadDeckPcm(deck.path, ctx.sampleRate, signal)
+        // Another track put on the deck meanwhile: this one is never built.
+        signal.throwIfAborted()
+        return createDeckVoice(ctx, pcm)
+      }
+      void decode().then(
+        (voice) => {
+          if (signal.aborted) {
+            voice.dispose()
+            return
+          }
+          deck.loading = null
+          deck.voice = voice
+          voice.onended = () => stop(deck, true)
+          voice.currentTime = deck.at
+          applyRates()
+          deck.loaded = true
+          for (const run of deck.queue.splice(0)) run()
+        },
+        (e) => {
+          // A deck that let go on purpose, or closed, abandoned the decode: no file is gone.
+          if (signal.aborted) return
+          window.api.logError(`mix deck: ${deck.path} could not be loaded (${reasonOf(e)})`)
+          onMissingRef.current(deck.track)
+          letGo(deck)
+        },
+      )
+    },
+    [mixer, stop, applyRates, letGo],
   )
 
   const close = useCallback(
@@ -855,11 +907,7 @@ export function useMixDecks(
       deck.closed = true
       deck.unhold()
       unwire(deck)
-      if (deck.el) {
-        deck.el.pause()
-        deck.el.removeAttribute('src')
-        deck.el.load()
-      }
+      drop(deck)
       anchor.current = null
       if (!replacing) setInfo((i) => ({ ...i, [which]: null }))
       mark(which, false)
@@ -878,10 +926,12 @@ export function useMixDecks(
         contentId: track.contentId,
         program: track.program,
         path,
+        track,
         closed: false,
         info: null,
         leadMs: 0,
-        el: null,
+        voice: null,
+        loading: null,
         loaded: false,
         released: false,
         at: 0,
@@ -899,7 +949,7 @@ export function useMixDecks(
       decks.current[which] = deck
       void Promise.all([
         window.api.cues.trackCues(track.contentId),
-        window.api.cues.auditionLead(track.contentId),
+        window.api.cues.deckLead(track.contentId),
       ])
         .then(([read, leadMs]) => {
           if (!live(deck)) return
@@ -918,26 +968,7 @@ export function useMixDecks(
           }
           deck.info = deckInfo
           deck.leadMs = leadMs
-          const el = new Audio()
-          // Web Audio outputs silence for media it may not read: CORS mode, set before the
-          // source, is what lets it hear the file.
-          el.crossOrigin = 'anonymous'
-          el.src = mediaUrl(path)
-          deck.el = el
-          el.onloadedmetadata = () => {
-            if (!live(deck)) return
-            // A seek is only legal once the element knows its duration, hence here.
-            el.currentTime = deck.at
-            deck.loaded = true
-            for (const run of deck.queue.splice(0)) run()
-          }
-          el.onended = () => stop(deck, true)
-          el.onerror = () => {
-            // A deck that let go on purpose has no source, and the empty source's own error is not
-            // a file that is gone.
-            if (live(deck) && !deck.released) onMissingRef.current(track)
-            letGo(deck)
-          }
+          fetchVoice(deck)
           deck.unhold = holdForAudition(path, () => letGo(deck), DECK_HOLDS)
           applyRates()
           setInfo((i) => ({ ...i, [which]: deckInfo }))
@@ -1025,7 +1056,7 @@ export function useMixDecks(
         })
       return deck
     },
-    [applyRates, stop, letGo, setAnchor, kick, queryClient],
+    [applyRates, fetchVoice, letGo, setAnchor, kick, queryClient],
   )
 
   const whenMeasured = useCallback((deck: Deck, fn: () => void) => {
@@ -1033,19 +1064,22 @@ export function useMixDecks(
     else fn()
   }, [])
 
-  // Runs `fn` once the deck's element can be seeked and played, reopening a file a
+  // Runs `fn` once the deck's voice can be moved and played, decoding again a file a
   // conversion made it let go of.
-  const whenReady = useCallback((deck: Deck, fn: (el: HTMLAudioElement) => void) => {
-    const go = (): void => {
-      if (live(deck) && deck.el) fn(deck.el)
-    }
-    if (deck.released && deck.el) {
-      deck.released = false
-      deck.el.src = mediaUrl(deck.path)
-    }
-    if (deck.loaded) go()
-    else deck.queue.push(go)
-  }, [])
+  const whenReady = useCallback(
+    (deck: Deck, fn: (voice: DeckVoice) => void) => {
+      const go = (): void => {
+        if (live(deck) && deck.voice) fn(deck.voice)
+      }
+      if (deck.released) {
+        deck.released = false
+        fetchVoice(deck)
+      }
+      if (deck.loaded) go()
+      else deck.queue.push(go)
+    },
+    [fetchVoice],
+  )
 
   const deckOf = useCallback((which: Which): Deck | null => decks.current[which], [])
 
@@ -1072,7 +1106,8 @@ export function useMixDecks(
     (deck: Deck) => {
       const { pair } = settings.current
       const master = decks.current[otherOf(deck.which)]
-      if (followerOf(pair) !== deck.which || !deck.el || !master?.loaded || !rolling(master)) return
+      if (followerOf(pair) !== deck.which || !deck.voice || !master?.loaded || !rolling(master))
+        return
       const beatsM = master.info?.grid.map((b) => b.ms) ?? []
       const beatsF = deck.info?.grid.map((b) => b.ms) ?? []
       if (beatsM.length < 2 || beatsF.length < 2) return
@@ -1082,7 +1117,7 @@ export function useMixDecks(
       const to = quantizeTo(beatsF, positionOf(deck), at - Math.floor(at))
       if (Math.abs(positionOf(deck) - to) < ALIGNED_MS) return
       leaveLoop(deck, to)
-      deck.el.currentTime = Math.max(0, to - deck.leadMs) / 1000
+      deck.voice.currentTime = Math.max(0, to - deck.leadMs) / 1000
     },
     [leaveLoop],
   )
@@ -1098,23 +1133,23 @@ export function useMixDecks(
       deck.starting = true
       mark(deck.which, true)
       wake()
-      whenReady(deck, (el) => {
+      whenReady(deck, (voice) => {
         if (deck.ticket !== ticket) return
         if (align) alignToMaster(deck)
         // Its own hold would stop it: the hold is taken again once the others are stopped.
         deck.unhold()
         stopAuditionsOf(deck.path, DECK_HOLDS)
         deck.unhold = holdForAudition(deck.path, () => letGo(deck), DECK_HOLDS)
-        const ctx = wire(deck, el)
+        const ctx = wire(deck, voice)
         onStartRef.current()
         const mine = (): boolean => live(deck) && deck.ticket === ticket
         const go = (): void => {
           if (!mine()) return
           deck.starting = false
-          void el
+          void voice
             .play()
             .then(() => {
-              if (!live(deck) || el.paused) return
+              if (!live(deck) || voice.paused) return
               mark(deck.which, true)
               kick()
             })
@@ -1124,7 +1159,7 @@ export function useMixDecks(
           setAnchor()
           kick()
         }
-        // An element started into a context that is not running moves with no sound, its first
+        // A voice started into a context that is not running moves with no sound, its first
         // kick lost: the deck waits for the resume, which settles after any suspend asked for
         // before it. A context known to run starts the deck at once.
         if (!waking.current && ctx.state === 'running' && !asleep.current) {
@@ -1149,10 +1184,10 @@ export function useMixDecks(
   // A deck sent elsewhere is the DJ moving on: the loop would drag it back.
   const place = useCallback(
     (deck: Deck, ms: number) => {
-      if (!deck.el) return
+      if (!deck.voice) return
       leaveLoop(deck, ms)
-      deck.el.currentTime = Math.max(0, ms - deck.leadMs) / 1000
-      if (deck.el.paused) deck.cueMs = ms
+      deck.voice.currentTime = Math.max(0, ms - deck.leadMs) / 1000
+      if (deck.voice.paused) deck.cueMs = ms
     },
     [leaveLoop],
   )
@@ -1163,7 +1198,7 @@ export function useMixDecks(
     const other = decks.current[deck.which === 'a' ? 'b' : 'a']
     const otherBeats = other?.info?.grid.map((b) => b.ms) ?? []
     let phase = 0
-    if (other?.el && other.loaded && !other.el.paused && otherBeats.length >= 2) {
+    if (other?.voice && other.loaded && !other.voice.paused && otherBeats.length >= 2) {
       const at = beatAt(otherBeats, positionOf(other))
       phase = at - Math.floor(at)
     }
@@ -1204,7 +1239,7 @@ export function useMixDecks(
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
-        const stopped = !!deck.el?.paused
+        const stopped = !!deck.voice?.paused
         place(deck, exact ? (heard(deck) ? phased(deck, ms) : ms) : quantized(deck, ms))
         // A deck still starting is moved to its place in the beat, and its cue point stays on
         // the mark.
@@ -1315,7 +1350,7 @@ export function useMixDecks(
       whenReady(deck, () => {
         const hot = deck.info?.cues.find((c) => c.kind === HOT_KINDS[letter])
         if (!hot) return
-        if (heard(deck) || !deck.el) {
+        if (heard(deck) || !deck.voice) {
           seek(which, hot.ms, true)
           return
         }
@@ -1323,7 +1358,7 @@ export function useMixDecks(
         // the other deck's beat, and its cue point stays on the mark.
         leaveLoop(deck, hot.ms)
         deck.cueMs = hot.ms
-        deck.el.currentTime = Math.max(0, phased(deck, hot.ms) - deck.leadMs) / 1000
+        deck.voice.currentTime = Math.max(0, phased(deck, hot.ms) - deck.leadMs) / 1000
         start(deck)
       })
     },
@@ -1394,7 +1429,7 @@ export function useMixDecks(
   // the same beat.
   const lineUp = useCallback(
     (a: Deck, b: Deck) => {
-      if (!a.el || !b.el || !a.info || !b.info) return
+      if (!a.voice || !b.voice || !a.info || !b.info) return
       const dropA = a.info.drops[0]
       const dropB = b.info.drops[0]
       if (dropA === undefined || dropB === undefined) return
@@ -1407,8 +1442,8 @@ export function useMixDecks(
       )
       leaveLoop(a, plan.startA * 1000 + a.leadMs)
       leaveLoop(b, plan.startB * 1000 + b.leadMs)
-      a.el.currentTime = plan.startA
-      b.el.currentTime = plan.startB
+      a.voice.currentTime = plan.startA
+      b.voice.currentTime = plan.startB
       a.cueMs = positionOf(a)
       b.cueMs = positionOf(b)
       setAnchor()
@@ -1459,7 +1494,7 @@ export function useMixDecks(
       // still measuring, for a while.
       whenReady(a, () =>
         whenReady(b, () => {
-          if (!a.info || !b.info || !a.el || !b.el) return
+          if (!a.info || !b.info || !a.voice || !b.voice) return
           if (trial.current !== mine || decks.current.a !== a || decks.current.b !== b) return
           // The drops come from the cues, not the grid: with one missing there is nothing to
           // line up and nothing to wait for.
@@ -1475,8 +1510,8 @@ export function useMixDecks(
             done = true
             clearTimeout(timer)
             if (trial.current !== mine || decks.current.a !== a || decks.current.b !== b) return
-            if (!a.info || !b.info || !a.el || !b.el) return
-            const midRun = aRolling && !a.el.paused
+            if (!a.info || !b.info || !a.voice || !b.voice) return
+            const midRun = aRolling && !a.voice.paused
             // The decks the try starts or moves play at their grids' tempos; A heard under a
             // candidate keeps its own.
             takeTempos(midRun ? ['b'] : ['a', 'b'])
@@ -1495,9 +1530,9 @@ export function useMixDecks(
                 },
                 0,
               )
-              const landing = candidateAt(plan, a.el.currentTime)
+              const landing = candidateAt(plan, a.voice.currentTime)
               leaveLoop(b, landing * 1000 + b.leadMs)
-              b.el.currentTime = landing
+              b.voice.currentTime = landing
               start(b)
               return
             }
@@ -1505,7 +1540,7 @@ export function useMixDecks(
           }
           const timer = setTimeout(go, TRY_WAIT_MS)
           // A playing under a candidate keeps its own tempo whatever grid lands on it.
-          if (aRolling && !a.el.paused) whenMeasured(b, go)
+          if (aRolling && !a.voice.paused) whenMeasured(b, go)
           else whenMeasured(a, () => whenMeasured(b, go))
         }),
       )
@@ -1714,24 +1749,37 @@ export function useMixDecks(
     [applyMixer],
   )
 
+  // The context is made with the first track loaded, played or not: leaving the player ends it,
+  // so nothing of the mixer stays alive off screen.
+  const shut = useCallback(() => {
+    wake()
+    const ctx = context.current
+    context.current = null
+    master.current = null
+    asleep.current = false
+    waking.current = null
+    ctx?.close().catch(() => {})
+  }, [wake])
+
   const eject = useCallback(() => {
     close('a')
     close('b')
+    shut()
     settings.current.pair = pairOf(FRESH_PAIR)
     settings.current.fade = FRESH_FADE
     nudging.current = { a: 0, b: 0 }
     bend.current = 0
     publish()
     setFadeState(FRESH_FADE)
-  }, [close, publish])
+  }, [close, shut, publish])
 
   useEffect(
     () => () => {
       close('a')
       close('b')
-      wake()
+      shut()
     },
-    [close, wake],
+    [close, shut],
   )
 
   const controls = (which: Which): MixDeckControls => {
@@ -1785,7 +1833,7 @@ export function useMixDecks(
       levels: () => {
         const deck = decks.current[which]
         const out = levelsOut.current[which]
-        const strip = deck?.el && !deck.el.paused ? deck.strip : null
+        const strip = deck?.voice && !deck.voice.paused ? deck.strip : null
         out[0] = strip ? peakOf(strip.left) : 0
         out[1] = strip ? peakOf(strip.right) : 0
         return out

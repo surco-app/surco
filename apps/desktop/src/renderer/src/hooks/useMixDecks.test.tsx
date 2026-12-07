@@ -8,18 +8,35 @@ import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 import { surcoGridQuery } from './useTrackCues'
 
-class FakeAudio {
+vi.mock('../lib/deckEngine/loadDeckPcm', () => ({
+  loadDeckPcm: vi.fn(
+    (path: string, sampleRate: number, signal: AbortSignal) =>
+      new FakeVoice(path, sampleRate, signal).decoded,
+  ),
+}))
+vi.mock('../lib/deckEngine/deckVoice', () => ({
+  createDeckVoice: vi.fn(async (_ctx: unknown, pcm: { voice: FakeVoice }) => {
+    pcm.voice.made = true
+    return pcm.voice
+  }),
+}))
+
+// What createDeckVoice hands the hook, made as soon as the deck asks for the decode so a test
+// holds the deck's voice from its load on, as it held the element. `arrive()` lands the decode
+// and `fail()` errors its body, as main does for a file gone or unreadable.
+class FakeVoice {
   paused = true
-  volume = 1
   currentTime = 0
   playbackRate = 1
   preservesPitch = false
+  duration = 300
   onended: (() => void) | null = null
-  onloadedmetadata: (() => void) | null = null
-  onerror: (() => void) | null = null
-  // The state of the mixer's context each time the element started: one started while it
+  output = new FakeNode()
+  // The state of the mixer's context each time the voice started: one started while it
   // was suspended, or about to be, plays with no sound.
   startedWith: (string | undefined)[] = []
+  // Whether createDeckVoice built it: a decode abandoned before it lands is never built.
+  made = false
   play = vi.fn(async () => {
     this.startedWith.push(contexts[0]?.suspending ? 'suspending' : contexts[0]?.state)
     this.paused = false
@@ -27,24 +44,32 @@ class FakeAudio {
   pause = vi.fn(() => {
     this.paused = true
   })
-  load = vi.fn()
-  removeAttribute = vi.fn((name: string) => {
-    if (name === 'src') this.src = ''
+  setLoop = vi.fn()
+  dispose = vi.fn(() => {
+    this.paused = true
   })
-  crossOrigin: string | null = null
-  // The CORS mode the element had when its source was set: set later, it fetches without it.
-  askedAs: (string | null)[] = []
-  #src = ''
-  get src(): string {
-    return this.#src
-  }
-  set src(url: string) {
-    this.#src = url
-    if (url) this.askedAs.push(this.crossOrigin)
-  }
-  constructor(src?: string) {
-    if (src) this.src = src
+  #land: (pcm: { voice: FakeVoice }) => void = () => {}
+  #fail: (err: unknown) => void = () => {}
+  decoded: Promise<{ voice: FakeVoice }>
+  constructor(
+    public path: string,
+    public sampleRate: number,
+    public signal: AbortSignal,
+  ) {
+    this.decoded = new Promise((resolve, reject) => {
+      this.#land = resolve
+      this.#fail = reject
+    })
+    signal.addEventListener('abort', () => this.#fail(signal.reason))
     created.push(this)
+  }
+  async arrive(): Promise<void> {
+    this.#land({ voice: this })
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+  }
+  async fail(err = new Error('deck decode failed')): Promise<void> {
+    this.#fail(err)
+    for (let i = 0; i < 10; i++) await Promise.resolve()
   }
 }
 
@@ -97,18 +122,16 @@ class FakeCompressor extends FakeNode {
   attack = { value: 0.003 }
   release = { value: 0.25 }
 }
-class FakeSource extends FakeNode {
-  constructor(public el: FakeAudio) {
-    super()
-  }
-}
 // As in Chrome: a context made without a gesture runs (Electron needs none), suspend() and
 // resume() settle in the order they were called, and the state changes only as each settles.
 // A suspend waits for the test to let it through, so a play can land while it is pending.
 class FakeContext {
   state = 'running'
   destination = new FakeNode()
-  sources: FakeSource[] = []
+  sampleRate = 44100
+  close = vi.fn(async () => {
+    this.state = 'closed'
+  })
   #queue: Promise<void> = Promise.resolve()
   suspending = false
   finishSuspend = () => {}
@@ -137,13 +160,6 @@ class FakeContext {
   createAnalyser = () => new FakeAnalyser()
   createChannelSplitter = () => new FakeSplitter()
   createDynamicsCompressor = () => new FakeCompressor()
-  // As in a browser: an element can feed one source node in its whole life.
-  createMediaElementSource = (el: FakeAudio) => {
-    if (this.sources.some((s) => s.el === el)) throw new Error('InvalidStateError')
-    const source = new FakeSource(el)
-    this.sources.push(source)
-    return source
-  }
   constructor() {
     contexts.push(this)
   }
@@ -155,7 +171,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={client}>{children}</QueryClientProvider>
 )
 
-let created: FakeAudio[] = []
+let created: FakeVoice[] = []
 let contexts: FakeContext[] = []
 let rafQueue: FrameRequestCallback[] = []
 
@@ -241,7 +257,6 @@ beforeEach(() => {
   leads = {}
   measures = {}
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  vi.stubGlobal('Audio', FakeAudio)
   vi.stubGlobal('AudioContext', FakeContext)
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => rafQueue.push(cb))
   vi.stubGlobal('cancelAnimationFrame', () => {})
@@ -252,7 +267,9 @@ beforeEach(() => {
         const read = READS[id] ?? { cues: [] }
         return { analysed: !!read.grid?.length, ...read }
       }),
-      auditionLead: vi.fn(async (id: string) => leads[id] ?? 0),
+      deckLead: vi.fn(async (id: string) => leads[id] ?? 0),
+      // The other players' lead, never the decks': a deck reading it is 1000 s off.
+      auditionLead: vi.fn(async () => 1_000_000),
       surcoGrid: vi.fn((id: string) => measures[id] ?? Promise.resolve(null)),
     },
     logError: vi.fn(),
@@ -286,23 +303,23 @@ const gc = track('gc', 150)
 const gk = track('gk', 75)
 
 const audioOf = (id: string) =>
-  created.filter((a) => a.src.includes(`${id}.wav`)).at(-1) as FakeAudio
-// Chromium pauses the element before it fires `ended`, so the handler sees it already stopped.
-const runOut = (el: FakeAudio): void => {
+  created.filter((a) => a.path.includes(`${id}.wav`)).at(-1) as FakeVoice
+// The voice stops its clock before it fires `ended`, so the handler sees it already stopped.
+const runOut = (el: FakeVoice): void => {
   el.paused = true
   el.onended?.()
 }
-// The nodes from an element's source to the speakers, in order.
-const chainOf = (el: FakeAudio): FakeNode[] => {
+// The nodes from a voice's output to the speakers, in order.
+const chainOf = (el: FakeVoice): FakeNode[] => {
   const chain: FakeNode[] = []
-  let node: FakeNode | undefined = contexts[0]?.sources.find((s) => s.el === el)
+  let node: FakeNode | undefined = el.output
   while (node?.out[0]) {
     node = node.out[0]
     chain.push(node)
   }
   return chain
 }
-const strip = (el: FakeAudio) => {
+const strip = (el: FakeVoice) => {
   const [trim, low, mid, hi, fader, xfade] = chainOf(el) as [
     FakeGain,
     FakeFilter,
@@ -326,8 +343,8 @@ async function loaded(a = ga, b = gb, onStart = () => {}) {
     hook.result.current.loadB(b)
   })
   await waitFor(() => expect(created).toHaveLength(2))
-  act(() => {
-    for (const el of created) el.onloadedmetadata?.()
+  await act(async () => {
+    for (const el of created) await el.arrive()
   })
   await waitFor(() => expect(hook.result.current.b.track?.contentId).toBe(b.contentId))
   return hook
@@ -339,8 +356,8 @@ async function startMix(other = cand, onStart = () => {}) {
     hook.result.current.tryMix(seed, other)
   })
   await waitFor(() => expect(created.length).toBeGreaterThan(1))
-  act(() => {
-    for (const el of created) el.onloadedmetadata?.()
+  await act(async () => {
+    for (const el of created) await el.arrive()
   })
   await waitFor(() => expect(heardOnB(hook.result.current)).toBe(other.contentId))
   return hook
@@ -380,8 +397,8 @@ describe('useMixDecks: two decks', () => {
     act(() => hook.result.current.setQuantize(false))
     act(() => hook.result.current.eject())
     expect(a.paused).toBe(true)
-    expect(a.src).toBe('')
-    expect(b.src).toBe('')
+    expect(a.dispose).toHaveBeenCalled()
+    expect(b.dispose).toHaveBeenCalled()
     expect(hook.result.current.a.track).toBeNull()
     expect(hook.result.current.b.track).toBeNull()
     expect(hook.result.current.a.playing).toBe(false)
@@ -424,7 +441,7 @@ describe('useMixDecks: two decks', () => {
     await act(async () => land(READS.ga))
     await act(async () => {})
     expect(hook.result.current.a.track).toBeNull()
-    expect(created.filter((el) => el.src !== '')).toHaveLength(0)
+    expect(created).toHaveLength(0)
   })
 
   // The view draws both tracks with their cues and beats, and the tempo B is brought to.
@@ -476,8 +493,8 @@ describe('useMixDecks: two decks', () => {
       hook.result.current.loadB(cand)
     })
     await waitFor(() => expect(created).toHaveLength(2))
-    act(() => {
-      for (const el of created) el.onloadedmetadata?.()
+    await act(async () => {
+      for (const el of created) await el.arrive()
     })
     await waitFor(() => expect(heardOnB(hook.result.current)).toBe('cand'))
   })
@@ -1192,7 +1209,6 @@ describe('useMixDecks: two decks', () => {
     act(() => hook.result.current.setFade(1))
     expect(a.gain.value).toBeCloseTo(0, 6)
     expect(b.gain.value).toBeCloseTo(1, 6)
-    expect(audioOf('ga').volume).toBe(1)
   })
 
   // Key lock is each deck's own, as on a CDJ: off, that deck's key moves with its tempo and
@@ -1247,7 +1263,7 @@ describe('useMixDecks: two decks', () => {
     })
     act(() => hook.result.current.b.play())
     act(() => hook.result.current.b.pause())
-    act(() => b.onloadedmetadata?.())
+    await act(async () => b.arrive())
     await act(async () => {})
     expect(onStart).not.toHaveBeenCalled()
     expect(b.play).not.toHaveBeenCalled()
@@ -1255,13 +1271,6 @@ describe('useMixDecks: two decks', () => {
 
   // A conversion about to rewrite a file has to be able to let go of it; the deck picks the
   // file up again where it was when the DJ next plays it.
-  // Web Audio, which the decks play through, outputs silence for media it may not read; the
-  // element has to ask for it in CORS mode before it fetches, also when it reopens.
-  it('asks for each file in CORS mode before it loads', async () => {
-    await loaded()
-    for (const el of created) expect(el.askedAs).toEqual(['anonymous'])
-  })
-
   it('lets go of a file a conversion needs and reopens it on the next play', async () => {
     const hook = await loaded()
     const b = audioOf('gb')
@@ -1271,13 +1280,14 @@ describe('useMixDecks: two decks', () => {
       stopAuditionsOf(gb.path as string)
     })
     expect(b.paused).toBe(true)
-    expect(b.src).toBe('')
+    expect(b.dispose).toHaveBeenCalled()
     expect(hook.result.current.b.playing).toBe(false)
     act(() => hook.result.current.b.play())
-    expect(b.src).toContain('gb.wav')
-    act(() => b.onloadedmetadata?.())
-    expect(b.currentTime).toBe(12)
-    expect(b.paused).toBe(false)
+    const reopened = audioOf('gb')
+    expect(reopened).not.toBe(b)
+    await act(async () => reopened.arrive())
+    expect(reopened.currentTime).toBe(12)
+    expect(reopened.paused).toBe(false)
   })
 })
 
@@ -1294,7 +1304,7 @@ describe('useMixDecks: loading a deck', () => {
     const rate = a.playbackRate
     act(() => hook.result.current.loadB(cand))
     await waitFor(() => expect(hook.result.current.b.track?.contentId).toBe('cand'))
-    act(() => audioOf('cand').onloadedmetadata?.())
+    await act(async () => audioOf('cand').arrive())
     await act(async () => {})
     expect(audioOf('cand').play).not.toHaveBeenCalled()
     expect(audioOf('cand').currentTime).toBe(0)
@@ -1316,7 +1326,7 @@ describe('useMixDecks: loading a deck', () => {
     const rate = b.playbackRate
     act(() => hook.result.current.loadA(cand))
     await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('cand'))
-    act(() => audioOf('cand').onloadedmetadata?.())
+    await act(async () => audioOf('cand').arrive())
     await act(async () => {})
     expect(audioOf('cand').play).not.toHaveBeenCalled()
     expect(audioOf('cand').currentTime).toBe(0)
@@ -1476,7 +1486,7 @@ describe('useMixDecks: loading a deck', () => {
     await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
     act(() => hook.result.current.loadA(track('next', 140)))
     await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('next'))
-    act(() => audioOf('next').onloadedmetadata?.())
+    await act(async () => audioOf('next').arrive())
     await act(async () => {})
     expect(first.paused).toBe(true)
     expect(audioOf('next').play).not.toHaveBeenCalled()
@@ -1490,7 +1500,7 @@ describe('useMixDecks: loading a deck', () => {
     await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
     act(() => hook.result.current.loadB(cand))
     await waitFor(() => expect(hook.result.current.b.track?.contentId).toBe('cand'))
-    act(() => audioOf('cand').onloadedmetadata?.())
+    await act(async () => audioOf('cand').arrive())
     act(() => hook.result.current.b.play())
     await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
     expect(audioOf('cand').paused).toBe(false)
@@ -1596,14 +1606,14 @@ describe('useMixDecks: mix', () => {
       hook.result.current.tryMix(seed, cand)
     })
     await waitFor(() => expect(created).toHaveLength(2))
-    act(() => {
-      for (const el of created) el.onloadedmetadata?.()
+    await act(async () => {
+      for (const el of created) await el.arrive()
     })
     await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
     hook.rerender({ editing: track('other', 140) })
     expect(hook.result.current.a.playing).toBe(true)
     expect(heardOnB(hook.result.current)).toBe('cand')
-    expect(created.every((a) => !a.paused && a.src !== '')).toBe(true)
+    expect(created.every((a) => !a.paused && a.dispose.mock.calls.length === 0)).toBe(true)
   })
 
   const runUp = (bars: number) => (bars * 4 * 60) / 140
@@ -1617,7 +1627,7 @@ describe('useMixDecks: mix', () => {
     a.currentTime = 120 - runUp(4)
     act(() => hook.result.current.tryMix(seed, track('next', 140)))
     await waitFor(() => expect(created).toHaveLength(3))
-    act(() => created[2].onloadedmetadata?.())
+    await act(async () => created[2].arrive())
     await waitFor(() => expect(heardOnB(hook.result.current)).toBe('next'))
     expect(a.paused).toBe(false)
     expect(a.currentTime).toBeCloseTo(120 - runUp(4), 3)
@@ -1634,9 +1644,9 @@ describe('useMixDecks: mix', () => {
     act(() => hook.result.current.loadA(cand))
     await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('cand'))
     expect(window.api.cues.trackCues).toHaveBeenLastCalledWith('cand')
-    expect(first.src).toBe('')
+    expect(first.dispose).toHaveBeenCalled()
     expect(hook.result.current.b.track?.contentId).toBe('gb')
-    expect(b.src).toContain('gb.wav')
+    expect(b.dispose).not.toHaveBeenCalled()
     expect(b.currentTime).toBe(12)
     expect(created).toHaveLength(3)
   })
@@ -1647,7 +1657,6 @@ describe('useMixDecks: the mixer', () => {
   // shapes it, the channel fader and the crossfader take it out to the speakers.
   it('routes each deck through trim, a three-band EQ, its fader and the crossfader', async () => {
     const hook = await loaded()
-    expect(contexts).toHaveLength(0)
     act(() => hook.result.current.a.play())
     act(() => hook.result.current.b.play())
     expect(contexts).toHaveLength(1)
@@ -1944,7 +1953,7 @@ describe('useMixDecks: the mixer', () => {
   })
 
   // A conversion's hold takes the file away from the deck: its channel goes quiet with it,
-  // and comes back whole the next time the DJ plays it from the same element.
+  // and comes back whole the next time the DJ plays it, decoded again.
   it('takes a released deck off the mixer and puts it back on the next play', async () => {
     const hook = await loaded()
     const b = audioOf('gb')
@@ -1954,11 +1963,12 @@ describe('useMixDecks: the mixer', () => {
       stopAuditionsOf(gb.path as string)
     })
     expect(before.trim.disconnect).toHaveBeenCalled()
-    expect(contexts[0].sources[0].out).toHaveLength(0)
+    expect(b.output.out).toHaveLength(0)
     act(() => hook.result.current.b.play())
-    act(() => b.onloadedmetadata?.())
-    expect(chainOf(b)).toHaveLength(9)
-    expect(chainOf(b).at(-1)).toBe(contexts[0].destination)
+    const reopened = audioOf('gb')
+    await act(async () => reopened.arrive())
+    expect(chainOf(reopened)).toHaveLength(9)
+    expect(chainOf(reopened).at(-1)).toBe(contexts[0].destination)
   })
 
   it('disconnects a deck that closes', async () => {
@@ -2136,7 +2146,7 @@ describe('useMixDecks: a file that cannot be opened', () => {
     const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
-    act(() => created[0].onerror?.())
+    await act(async () => created[0].fail())
     expect(onMissing).toHaveBeenCalledOnce()
     expect(onMissing).toHaveBeenCalledWith(ga)
   })
@@ -2148,11 +2158,11 @@ describe('useMixDecks: a file that cannot be opened', () => {
     const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
-    act(() => created[0].onloadedmetadata?.())
+    await act(async () => created[0].arrive())
     act(() => {
       stopAuditionsOf(ga.path ?? '')
     })
-    act(() => created[0].onerror?.())
+    await act(async () => created[0].fail())
     expect(onMissing).not.toHaveBeenCalled()
   })
 })
@@ -2476,7 +2486,7 @@ describe("useMixDecks: Surco's grid", () => {
 
   async function shown(hook: { result: { current: MixDecks } }, id: string) {
     await waitFor(() => expect(audioOf(id)).toBeDefined())
-    act(() => audioOf(id).onloadedmetadata?.())
+    await act(async () => audioOf(id).arrive())
     await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe(id))
   }
 
@@ -2589,7 +2599,7 @@ describe("useMixDecks: Surco's grid", () => {
     })
     measures.ua = Promise.resolve({ ...surcoMeasured(), bpm: 128 })
     act(() => hook.result.current.loadA(ua))
-    act(() => audioOf('ua').onloadedmetadata?.())
+    await act(async () => audioOf('ua').arrive())
     act(() => hook.result.current.a.play())
     await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
     expect(hook.result.current.a.grid[1].ms).toBe(400)
@@ -2648,8 +2658,8 @@ describe("useMixDecks: Surco's grid", () => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.tryMix(seed, cand))
     await waitFor(() => expect(created).toHaveLength(2))
-    act(() => {
-      for (const el of created) el.onloadedmetadata?.()
+    await act(async () => {
+      for (const el of created) await el.arrive()
     })
     await act(async () => {})
     expect(audioOf('seed').paused).toBe(true)
@@ -2665,8 +2675,8 @@ describe("useMixDecks: Surco's grid", () => {
     const again = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => again.result.current.tryMix(seed, cand))
     await waitFor(() => expect(created).toHaveLength(4))
-    act(() => {
-      for (const el of created.slice(2)) el.onloadedmetadata?.()
+    await act(async () => {
+      for (const el of created.slice(2)) await el.arrive()
     })
     await act(async () => never.fail())
     await waitFor(() => expect(heardOnB(again.result.current)).toBe('cand'))
@@ -2687,8 +2697,8 @@ describe("useMixDecks: Surco's grid", () => {
       const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
       act(() => hook.result.current.tryMix(seed, cand))
       await waitFor(() => expect(created).toHaveLength(2))
-      act(() => {
-        for (const el of created) el.onloadedmetadata?.()
+      await act(async () => {
+        for (const el of created) await el.arrive()
       })
       await act(async () => {})
       return { hook, measure }
@@ -2701,7 +2711,7 @@ describe("useMixDecks: Surco's grid", () => {
       const measure = measuring('uc')
       act(() => hook.result.current.tryMix(seed, track('uc', 0)))
       await waitFor(() => expect(audioOf('uc')).toBeDefined())
-      act(() => audioOf('uc').onloadedmetadata?.())
+      await act(async () => audioOf('uc').arrive())
       await act(async () => {})
       expect(hook.result.current.b.measuring).toBe(true)
       expect(audioOf('seed').paused).toBe(true)
@@ -2724,7 +2734,7 @@ describe("useMixDecks: Surco's grid", () => {
       act(() => hook.result.current.loadA(seedA))
       await waitFor(() => expect(audioOf('ua')).toBeDefined())
       const a = audioOf('ua')
-      act(() => a.onloadedmetadata?.())
+      await act(async () => a.arrive())
       act(() => hook.result.current.a.play())
       await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
       expect(hook.result.current.a.measuring).toBe(true)
@@ -2733,7 +2743,7 @@ describe("useMixDecks: Surco's grid", () => {
       const rateA = a.playbackRate
       act(() => hook.result.current.tryMix(seedA, gb))
       await waitFor(() => expect(audioOf('gb')).toBeDefined())
-      act(() => audioOf('gb').onloadedmetadata?.())
+      await act(async () => audioOf('gb').arrive())
       await act(async () => {})
       expect(heardOnB(hook.result.current)).toBe('gb')
       frame()
@@ -2746,7 +2756,7 @@ describe("useMixDecks: Surco's grid", () => {
       const { hook, measure } = await waiting()
       act(() => hook.result.current.loadB(gb))
       await waitFor(() => expect(hook.result.current.b.track?.contentId).toBe('gb'))
-      act(() => audioOf('gb').onloadedmetadata?.())
+      await act(async () => audioOf('gb').arrive())
       await act(async () => measure.land(surcoMeasured()))
       await act(async () => {})
       expect(audioOf('seed').paused).toBe(true)
@@ -2759,7 +2769,7 @@ describe("useMixDecks: Surco's grid", () => {
       const first = audioOf('cand')
       act(() => hook.result.current.tryMix(seed, track('next', 137)))
       await waitFor(() => expect(created).toHaveLength(3))
-      act(() => audioOf('next').onloadedmetadata?.())
+      await act(async () => audioOf('next').arrive())
       await act(async () => measure.land(surcoMeasured()))
       await waitFor(() => expect(heardOnB(hook.result.current)).toBe('next'))
       expect(audioOf('seed').play).toHaveBeenCalledTimes(1)
@@ -2791,8 +2801,8 @@ describe("useMixDecks: Surco's grid", () => {
         onTestFinished(() => {
           vi.useRealTimers()
         })
-        act(() => {
-          for (const el of created) el.onloadedmetadata?.()
+        await act(async () => {
+          for (const el of created) await el.arrive()
         })
         await act(async () => {})
         return { hook, measure }
@@ -2841,13 +2851,15 @@ describe("useMixDecks: Surco's grid", () => {
       const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
       act(() => hook.result.current.loadA(seed))
       await flush()
-      act(() => audioOf('seed').onloadedmetadata?.())
+      await act(async () => audioOf('seed').arrive())
       await flush()
       expect(hook.result.current.a.measuring).toBe(true)
       await elapse(25_000)
+      // The deck sat loaded and stopped, so the mixer went to rest meanwhile.
+      await act(async () => contexts[0].finishSuspend())
       act(() => hook.result.current.tryMix(seed, cand))
       await flush()
-      act(() => audioOf('cand').onloadedmetadata?.())
+      await act(async () => audioOf('cand').arrive())
       await flush()
       await elapse(4_999)
       expect(hook.result.current.a.measuring).toBe(true)
@@ -2872,9 +2884,9 @@ describe("useMixDecks: Surco's grid", () => {
       })
       await flush()
       const [a, b] = [audioOf('ga'), audioOf('ub')]
-      act(() => {
-        a.onloadedmetadata?.()
-        b.onloadedmetadata?.()
+      await act(async () => {
+        await a.arrive()
+        await b.arrive()
       })
       await flush()
       act(() => hook.result.current.a.play())
@@ -2963,7 +2975,7 @@ describe("useMixDecks: Surco's grid", () => {
     // Where a beat falls in the deck's 400 ms beat: 0 on the beat.
     const phaseOf = (sec: number) => (sec * 1000) / 400 - Math.round((sec * 1000) / 400)
     // A minute of both decks playing at the rates they had.
-    const aMinute = (a: FakeAudio, b: FakeAudio, rate: number) => {
+    const aMinute = (a: FakeVoice, b: FakeVoice, rate: number) => {
       a.currentTime += 60
       b.currentTime += 60 * rate
     }
@@ -3068,7 +3080,7 @@ describe("useMixDecks: Surco's grid", () => {
       const measure = measuring('ub')
       act(() => hook.result.current.tryMix(seed, track('ub', 137)))
       await waitFor(() => expect(audioOf('ub')).toBeDefined())
-      act(() => audioOf('ub').onloadedmetadata?.())
+      await act(async () => audioOf('ub').arrive())
       await act(async () => {})
       const [rateA, atA] = [a.playbackRate, a.currentTime]
       await act(async () => measure.land(surcoMeasured()))
@@ -3112,10 +3124,10 @@ describe("useMixDecks: Surco's grid", () => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.tryMix(seed, track('uc', 0)))
     await waitFor(() => expect(created).toHaveLength(2))
-    act(() => audioOf('seed').onloadedmetadata?.())
+    await act(async () => audioOf('seed').arrive())
     act(() => hook.result.current.a.play())
     await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
-    act(() => audioOf('uc').onloadedmetadata?.())
+    await act(async () => audioOf('uc').arrive())
     await act(async () => {})
     expect(audioOf('seed').paused).toBe(false)
     expect(audioOf('uc').paused).toBe(true)
@@ -3164,8 +3176,8 @@ describe("useMixDecks: Surco's grid", () => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.tryMix(seed, cand))
     await waitFor(() => expect(created).toHaveLength(2))
-    act(() => {
-      for (const el of created) el.onloadedmetadata?.()
+    await act(async () => {
+      for (const el of created) await el.arrive()
     })
     await act(async () => {})
     audioOf('seed').play.mockImplementation(() => {
@@ -3174,5 +3186,181 @@ describe("useMixDecks: Surco's grid", () => {
     await act(async () => measure.land(surcoMeasured()))
     expect(window.api.logError).toHaveBeenCalledWith(expect.stringContaining('boom'))
     expect(window.api.logError).not.toHaveBeenCalledWith(expect.stringContaining('unreadable'))
+  })
+})
+
+describe('useMixDecks: the decoded track', () => {
+  const loadDeckPcmMock = async () =>
+    vi.mocked((await import('../lib/deckEngine/loadDeckPcm')).loadDeckPcm)
+  const createDeckVoiceMock = async () =>
+    vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
+
+  // The deck plays its track from memory: until the whole decode is there it has nothing to
+  // play, and a PLAY pressed meanwhile is the DJ's, kept until it can sound.
+  it('is not ready until its decode lands, and starts a PLAY pressed meanwhile when it does', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    act(() => hook.result.current.a.play())
+    await act(async () => {})
+    expect(a.made).toBe(false)
+    expect(a.play).not.toHaveBeenCalled()
+    await act(async () => a.arrive())
+    await act(async () => {})
+    expect(a.made).toBe(true)
+    expect(a.play).toHaveBeenCalledOnce()
+    expect(hook.result.current.a.playing).toBe(true)
+  })
+
+  // The voice never resamples: the decode is asked at the mixer's own rate.
+  it("asks for the decode at the mixer's sample rate", async () => {
+    await loaded()
+    const loadDeckPcm = await loadDeckPcmMock()
+    expect(loadDeckPcm).toHaveBeenCalledWith(gb.path, 44100, expect.any(AbortSignal))
+    expect(created.every((v) => v.sampleRate === contexts[0].sampleRate)).toBe(true)
+  })
+
+  // A DJ flicking through tracks on a deck: the decode of the one left behind must stop (it
+  // keeps ffmpeg and hundreds of MB busy) and must never land on the deck over the new one.
+  it('abandons the decode of a track replaced on the deck before it landed', async () => {
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const x = created[0]
+    act(() => hook.result.current.loadA(gb))
+    await waitFor(() => expect(created).toHaveLength(2))
+    const y = created[1]
+    expect(x.signal.aborted).toBe(true)
+    expect(y.signal.aborted).toBe(false)
+    await act(async () => x.arrive())
+    await act(async () => y.arrive())
+    expect(x.made).toBe(false)
+    const createDeckVoice = await createDeckVoiceMock()
+    expect(createDeckVoice).not.toHaveBeenCalledWith(expect.anything(), { voice: x })
+    expect(hook.result.current.a.track?.contentId).toBe('gb')
+    act(() => hook.result.current.a.play())
+    await act(async () => {})
+    expect(y.play).toHaveBeenCalledOnce()
+    expect(x.play).not.toHaveBeenCalled()
+    expect(onMissing).not.toHaveBeenCalled()
+    expect(window.api.logError).not.toHaveBeenCalled()
+  })
+
+  // The decode can be whole in the very moment the DJ puts another track on the deck: the
+  // track left behind is still never built.
+  it('never builds a decode that landed as its track was replaced', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const x = created[0]
+    await act(async () => {
+      const landing = x.arrive()
+      hook.result.current.loadA(gb)
+      await landing
+    })
+    expect(x.made).toBe(false)
+    expect(x.dispose).not.toHaveBeenCalled()
+  })
+
+  // Nothing sounds off screen and nothing is held for it: leaving the player stops every
+  // decode on its way and lets go of every decoded track.
+  it('abandons every decode on its way and lets go of every voice when the player is left', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => {
+      hook.result.current.loadA(ga)
+      hook.result.current.loadB(gb)
+    })
+    await waitFor(() => expect(created).toHaveLength(2))
+    const [a, b] = created
+    await act(async () => a.arrive())
+    act(() => hook.result.current.eject())
+    expect(a.dispose).toHaveBeenCalled()
+    expect(b.signal.aborted).toBe(true)
+    await act(async () => b.arrive())
+    expect(b.made).toBe(false)
+  })
+
+  it('lets go of every voice when the player unmounts', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    hook.unmount()
+    expect(a.dispose).toHaveBeenCalled()
+    expect(b.dispose).toHaveBeenCalled()
+  })
+
+  // The mixer is made with the first track loaded, played or not: once the player is left
+  // nothing of it may stay alive.
+  it('closes the mixer when the player is left with decks loaded and never played', async () => {
+    const hook = await loaded()
+    expect(contexts).toHaveLength(1)
+    act(() => hook.result.current.eject())
+    expect(contexts[0].close).toHaveBeenCalledOnce()
+  })
+
+  it('closes the mixer when the player unmounts with decks loaded and never played', async () => {
+    const hook = await loaded()
+    hook.unmount()
+    expect(contexts[0].close).toHaveBeenCalledOnce()
+  })
+
+  // The waveform, the grid and the cues sit on the program's timeline, and the decks play
+  // ffmpeg's decode: the shift between the two is the one the waveform is drawn with, not the
+  // media element's that the other players use.
+  it("places the deck on the program's clock with the deck's own lead", async () => {
+    leads = { ga: 50 }
+    const hook = await loaded()
+    audioOf('ga').currentTime = 10
+    expect(hook.result.current.a.position()).toBeCloseTo(10_050, 6)
+    expect(window.api.cues.deckLead).toHaveBeenCalledWith('ga')
+    expect(window.api.cues.auditionLead).not.toHaveBeenCalled()
+  })
+
+  // A file gone or unreadable answers with a body that fails: the deck says so, says why in
+  // the log, and tries the file again the next time the DJ uses it.
+  it('reports a decode that fails, logs why, and decodes again on the next play', async () => {
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].fail(new Error('Invalid data found')))
+    expect(onMissing).toHaveBeenCalledWith(ga)
+    expect(window.api.logError).toHaveBeenCalledWith(
+      expect.stringMatching(/ga\.wav.*Invalid data found/),
+    )
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => created[1].arrive())
+    await act(async () => {})
+    expect(created[1].play).toHaveBeenCalledOnce()
+  })
+
+  describe('the mixer at rest before any play', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    // A deck loaded and left there costs the machine nothing: the mixer made for its decode
+    // rests like decks left stopped, and the first PLAY wakes it and sounds.
+    it('rests the mixer of decks loaded and never played, and wakes it on PLAY', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      act(() => hook.result.current.loadA(ga))
+      await act(async () => {})
+      await act(async () => audioOf('ga').arrive())
+      await act(async () => vi.advanceTimersByTime(2_999))
+      expect(contexts[0].suspend).not.toHaveBeenCalled()
+      await act(async () => vi.advanceTimersByTime(1))
+      expect(contexts[0].suspend).toHaveBeenCalledOnce()
+      await act(async () => contexts[0].finishSuspend())
+      expect(contexts[0].state).toBe('suspended')
+      act(() => hook.result.current.a.play())
+      await act(async () => {})
+      expect(contexts[0].resume).toHaveBeenCalled()
+      expect(contexts[0].state).toBe('running')
+      expect(audioOf('ga').startedWith).toEqual(['running'])
+      expect(hook.result.current.a.playing).toBe(true)
+    })
   })
 })

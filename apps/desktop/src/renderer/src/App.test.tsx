@@ -202,6 +202,57 @@ vi.mock('./components/MixDecks', async (importOriginal) => {
 // Pass-through SourceTree that can withhold the hook a playlist is named through, for the
 // Matching fallback when no tree is there to take the name.
 const { treeNaming } = vi.hoisted(() => ({ treeNaming: { withheld: false } }))
+// jsdom has neither Web Audio nor the surco:// scheme: a deck's decode is held until a test
+// lands it, and the voice it becomes counts as playing from its play() until its pause().
+const deckEngine = vi.hoisted(() => {
+  const voice = () => {
+    let paused = true
+    return {
+      get paused() {
+        return paused
+      },
+      disposed: false,
+      currentTime: 0,
+      playbackRate: 1,
+      preservesPitch: true,
+      duration: 60,
+      onended: null as (() => void) | null,
+      play: async () => {
+        paused = false
+      },
+      pause() {
+        paused = true
+      },
+      setLoop() {},
+      output: { connect: (to: unknown) => to, disconnect() {} },
+      dispose() {
+        paused = true
+        this.disposed = true
+      },
+    }
+  }
+  return {
+    voices: [] as ReturnType<typeof voice>[],
+    landings: [] as (() => void)[],
+    voice,
+    async land() {
+      for (const land of this.landings.splice(0)) land()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    },
+  }
+})
+vi.mock('./lib/deckEngine/loadDeckPcm', () => ({
+  loadDeckPcm: (_path: string, _rate: number, signal: AbortSignal) =>
+    new Promise((resolve, reject) => {
+      const voice = deckEngine.voice()
+      deckEngine.voices.push(voice)
+      deckEngine.landings.push(() => resolve({ voice }))
+      signal.addEventListener('abort', () => reject(signal.reason))
+    }),
+}))
+vi.mock('./lib/deckEngine/deckVoice', () => ({
+  createDeckVoice: async (_ctx: unknown, pcm: { voice: unknown }) => pcm.voice,
+}))
 vi.mock('./components/SourceTree', async (importOriginal) => {
   const real = await importOriginal<typeof import('./components/SourceTree')>()
   function NamingSourceTree(
@@ -585,6 +636,41 @@ function setApi(over: Record<string, unknown> = {}): void {
 
 beforeEach(() => {
   setApi()
+  deckEngine.voices.length = 0
+  deckEngine.landings.length = 0
+  // A deck asks for its decode at the mixer's rate, so the mixer is made with the first track
+  // loaded: a silent one stands in for Web Audio.
+  const node = () => ({
+    connect: (to: unknown) => to,
+    disconnect: () => {},
+    gain: { value: 1 },
+    frequency: { value: 0 },
+    threshold: { value: 0 },
+    knee: { value: 0 },
+    ratio: { value: 1 },
+    attack: { value: 0 },
+    release: { value: 0 },
+    fftSize: 0,
+    getFloatTimeDomainData: () => {},
+  })
+  vi.stubGlobal(
+    'AudioContext',
+    vi.fn(function context() {
+      return {
+        state: 'running',
+        sampleRate: 48000,
+        destination: node(),
+        resume: async () => {},
+        suspend: async () => {},
+        close: async () => {},
+        createGain: node,
+        createBiquadFilter: node,
+        createAnalyser: node,
+        createChannelSplitter: node,
+        createDynamicsCompressor: node,
+      }
+    }),
+  )
   trackListRenders.shown = []
   // The editor section store is module-level and survives across tests; reset it so a
   // test that folds a section away doesn't leak that state into the next.
@@ -14927,53 +15013,13 @@ describe('App player mode', () => {
   })
 
   describe('with the decks playing', () => {
-    // jsdom has no Web Audio and its elements never play: the decks get a silent mixer, and an
-    // element counts as playing from its play() until its pause().
-    const elements: HTMLAudioElement[] = []
+    // jsdom's elements never play: the small player's counts as playing from its play() until
+    // its pause(). The decks play voices, which the mocked engine hands out.
+    const elements = deckEngine.voices
     const sounding = new Set<HTMLMediaElement>()
     const paused = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'paused')
     beforeEach(() => {
-      elements.length = 0
       sounding.clear()
-      const RealAudio = window.Audio
-      vi.stubGlobal(
-        'Audio',
-        vi.fn(function audio() {
-          const el = new RealAudio()
-          elements.push(el)
-          return el
-        }),
-      )
-      const node = () => ({
-        connect: (to: unknown) => to,
-        disconnect: () => {},
-        gain: { value: 1 },
-        frequency: { value: 0 },
-        threshold: { value: 0 },
-        knee: { value: 0 },
-        ratio: { value: 1 },
-        attack: { value: 0 },
-        release: { value: 0 },
-        fftSize: 0,
-        getFloatTimeDomainData: () => {},
-      })
-      vi.stubGlobal(
-        'AudioContext',
-        vi.fn(function context() {
-          return {
-            state: 'running',
-            destination: node(),
-            resume: async () => {},
-            suspend: async () => {},
-            createGain: node,
-            createBiquadFilter: node,
-            createAnalyser: node,
-            createChannelSplitter: node,
-            createDynamicsCompressor: node,
-            createMediaElementSource: node,
-          }
-        }),
-      )
       HTMLMediaElement.prototype.play = vi.fn(function play(this: HTMLMediaElement) {
         sounding.add(this)
         return Promise.resolve()
@@ -15009,7 +15055,7 @@ describe('App player mode', () => {
       gridFingerprint: '',
     })
     // b.wav on A, playing; with `heard`, b.wav was first started in the small player.
-    async function playA({ heard = false, heardRow = 1 } = {}): Promise<HTMLAudioElement> {
+    async function playA({ heard = false, heardRow = 1 } = {}) {
       openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
       await openPlaylist()
@@ -15020,8 +15066,8 @@ describe('App player mode', () => {
       if (!heard || heardRow === 1) fireEvent.click(screen.getAllByTestId('track-row')[1])
       toPlayer()
       await waitFor(() => expect(elements.length).toBeGreaterThan(0))
-      act(() => {
-        for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
+      await act(async () => {
+        await deckEngine.land()
       })
       const play = within(screen.getByTestId('mix-deck-a')).getByTestId('cues-play')
       await waitFor(() => expect(play).not.toHaveAttribute('aria-disabled'))
@@ -15128,8 +15174,8 @@ describe('App player mode', () => {
       fireEvent.dragOver(deckB, { dataTransfer: fakeDataTransfer() })
       fireEvent.drop(deckB, { dataTransfer: fakeDataTransfer() })
       await waitFor(() => expect(deckB).toHaveTextContent('a.wav'))
-      act(() => {
-        for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
+      await act(async () => {
+        await deckEngine.land()
       })
       await act(async () => {})
       expect(within(deckB).getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'false')
@@ -15181,8 +15227,8 @@ describe('App player mode', () => {
       await screen.findByTestId('palette-input')
       fireEvent.click(document.getElementById('palette-option-backups') as HTMLElement)
       expect(await screen.findByTestId('copies-screen')).toBeInTheDocument()
-      act(() => {
-        for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
+      await act(async () => {
+        await deckEngine.land()
       })
       await act(async () => {})
       expect(elements.filter((el) => !el.paused)).toEqual([])
@@ -15202,7 +15248,7 @@ describe('App player mode', () => {
       const deckA = await playA()
       fireEvent.click(screen.getByTestId('player-switch-list'))
       expect(deckA.paused).toBe(true)
-      expect(deckA.hasAttribute('src')).toBe(false)
+      expect(deckA.disposed).toBe(true)
       toPlayer()
       expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
       expect(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-deck-empty')).toBeVisible()
