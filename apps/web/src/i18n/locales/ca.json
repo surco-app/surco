@@ -339,6 +339,58 @@
         ]
       },
       {
+        "kick": "reproductor",
+        "title": "Reproductor",
+        "replaces": "prova la mescla abans de punxar-la",
+        "items": [
+          {
+            "t": "Dos decks amb els teus cues i la teva graella",
+            "s": "Cada deck carrega una pista amb els seus cues i la seva graella del teu programa DJ.",
+            "d": "El Reproductor és al costat de Llista, a dalt. Cada deck ensenya la caràtula, el títol, el temps que queda i el to, l'ona de tota la pista amb els seus cues, la fila de hot cues, l'ona de prop amb una línia per temps i els botons de reproduir, Cue, Loop i Salt. Els cues i la graella són els del teu programa DJ, així que cal una biblioteca DJ amb l'ona i la graella de la pista."
+          },
+          {
+            "t": "Tempo amb rang i key lock",
+            "s": "Cada deck mou el tempo en un rang de 6, 10 o 16 % i pot mantenir el to.",
+            "d": "Cada deck té el seu BPM, el seu percentatge de tempo i un fader vertical. Tries el rang entre 6, 10 i 16 %, i un doble clic al fader torna el tempo a 0. Amb Key lock el to es queda igual mentre canvies el tempo."
+          },
+          {
+            "t": "Sync i Master",
+            "s": "Sync posa un deck a compàs amb l'altre i Master marca quin porta el tempo.",
+            "d": "Sync alinea el deck amb l'altre i el segueix en tempo. Master marca el deck que porta el tempo. Si carregues una altra pista al deck Master mentre sona l'altre, el Master passa a l'altre, com en un CDJ, i el tempo no salta."
+          },
+          {
+            "t": "EQ de tres bandes, trim i faders",
+            "s": "Per canal, trim, greus, mitjos i aguts i un fader, i entre tots dos el crossfader.",
+            "d": "Cada canal té TRIM, HI, MID i LOW, amb el seu vúmetre, i un fader de canal. El trim puja fins a +9 dB i cada banda fins a +6 dB, i la pots tallar del tot. Entre els dos canals hi ha el crossfader, i un doble clic el centra."
+          },
+          {
+            "t": "Loops i salts quantitzats",
+            "s": "Loops d'1 a 32 temps i salts per temps que cauen a la graella.",
+            "d": "Loop arma un loop de 8 temps, i els botons del costat el redueixen a la meitat o el dupliquen, entre 1 i 32. Salt mou el deck endavant o enrere 16 temps, o els que triïs. Amb Q activat, els loops i els salts dels dos decks cauen a la graella."
+          },
+          {
+            "t": "Encaix amb Auto, A o B",
+            "s": "Cada pista de la llista porta una nota de 0 a 100 % davant del deck que triïs.",
+            "d": "Encaix compara cada pista amb un deck. En Auto és el Master, o el que tingui pista, i amb A o B el fixes tu. La nota compta si és una base o una vocal, el to, quant cal moure el tempo, si sonen semblant i si ja les punxes juntes. Una parella desada val 100 %. Ordena la llista per Encaix i pugen les que millor lliguen."
+          },
+          {
+            "t": "Bases i vocals",
+            "s": "Si sona una base pugen les vocals, i si sona una vocal pugen les bases.",
+            "d": "Surco escolta la teva música al teu ordinador per saber què és base i què és vocal, i només mira les teves pistes. Una vocal porta un micròfon a la llista. El que encara no ha escoltat surt com «Sense escoltar» i compta com a neutre a la nota."
+          },
+          {
+            "t": "Carregar amb doble clic, arrossegant o amb el menú",
+            "s": "Doble clic carrega la pista al B, arrossegar-la a un deck la carrega allà i el menú ofereix A o B.",
+            "d": "Un doble clic a una fila la carrega al B. Si arrossegues la fila a un deck, es carrega en aquell deck, i el menú de la fila té «Carrega a A» i «Carrega a B». Si la pista no és a la biblioteca del programa o li falta l'arxiu, el menú t'ho diu."
+          },
+          {
+            "t": "Sortir del Reproductor ho atura tot",
+            "s": "En tornar a Llista els decks s'aturen i es buiden, així que res sona sense que ho puguis aturar.",
+            "d": "Surtis com surtis, amb el selector, amb Edita en un deck o en canviar de secció, els dos decks s'aturen i es buiden i el mixer torna al seu punt de partida. Així no queda res sonant sense una pantalla des d'on aturar-ho. Si obres una revisió o Còpies des del Reproductor, les pistes es queden als seus decks, aturades."
+          }
+        ]
+      },
+      {
         "kick": "biblioteca",
         "title": "Apple Music i les teves carpetes",
         "replaces": "sense dues còpies de res",

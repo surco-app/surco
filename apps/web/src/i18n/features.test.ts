@@ -46,9 +46,12 @@ describe('features page stays skimmable', () => {
     }
   })
 
-  it.each(LOCALES)('%s splits the page into six blocks a reader can jump between', (_, locale) => {
-    expect(locale.features.groups).toHaveLength(6)
-  })
+  it.each(LOCALES)(
+    '%s splits the page into seven blocks a reader can jump between',
+    (_, locale) => {
+      expect(locale.features.groups).toHaveLength(7)
+    },
+  )
 })
 
 describe('features page names what the app shows', () => {
@@ -84,4 +87,44 @@ describe('features page names what the app shows', () => {
       expect(cues?.points.join(' ')).toContain(app.sidebar.filter.offGrid)
     },
   )
+})
+
+describe('features page tells the Player', () => {
+  const ALL = [
+    ['es', es, appEs],
+    ['en', en, appEn],
+    ['de', de, appDe],
+    ['fr', fr, appFr],
+    ['pt-BR', ptBR, appPtBR],
+    ['ja', ja, appJa],
+    ['ca', ca, appCa],
+    ['it', itIT, appIt],
+  ] as const
+
+  // The block sits right after the DJ programs one: it is the same reader, one step on.
+  it.each(ALL)(
+    '%s puts the Player block after the DJ programs and before the library',
+    (_, locale, app) => {
+      const titles = locale.features.groups.map((g) => g.title)
+      const at = titles.indexOf(app.player.mode)
+      expect(at).toBe(4)
+      expect(locale.features.groups[at - 1].title).toBe(locale.features.groups[3].title)
+    },
+  )
+
+  it.each(ALL)(
+    '%s gives the Player block one line for each thing the decks do',
+    (_, locale, app) => {
+      const block = locale.features.groups.find((g) => g.title === app.player.mode)
+      expect(block?.items).toHaveLength(9)
+    },
+  )
+
+  // The score is called what the app's column calls it, or a reader looks for a name the
+  // list does not show.
+  it.each(ALL)("%s names the score as the app's list does", (_, locale, app) => {
+    const block = locale.features.groups.find((g) => g.title === app.player.mode)
+    const fit = block?.items.find((item) => item.t.includes(app.trackList.columns.fit))
+    expect(fit?.d).toContain(app.trackList.columns.fit)
+  })
 })

@@ -339,6 +339,58 @@
         ]
       },
       {
+        "kick": "player",
+        "title": "Player",
+        "replaces": "teste a mixagem antes de tocá-la",
+        "items": [
+          {
+            "t": "Dois decks com seus cues e sua grade",
+            "s": "Cada deck carrega uma faixa com os cues e a grade do seu programa DJ.",
+            "d": "O Player fica ao lado de Lista, no alto. Cada deck mostra a capa, o título, o tempo que falta e o tom, a onda da faixa inteira com seus cues, a fileira de hot cues, a onda de perto com uma linha por tempo e os controles de tocar, Cue, Loop e Salto. Os cues e a grade são os do seu programa DJ, então você precisa de uma biblioteca DJ com a onda e a grade da faixa."
+          },
+          {
+            "t": "Tempo com faixa e key lock",
+            "s": "Cada deck move o tempo numa faixa de 6, 10 ou 16 % e pode manter o tom.",
+            "d": "Cada deck tem seu BPM, sua porcentagem de tempo e um fader vertical. Você escolhe a faixa entre 6, 10 e 16 %, e um duplo clique no fader volta o tempo a 0. Com o Key lock, o tom fica igual enquanto você muda o tempo."
+          },
+          {
+            "t": "Sync e Master",
+            "s": "O Sync põe um deck no compasso do outro e o Master marca qual leva o tempo.",
+            "d": "O Sync alinha o deck com o outro e o acompanha no tempo. O Master marca o deck que leva o tempo. Se você carrega outra faixa no deck Master enquanto o outro toca, o Master passa para o outro, como num CDJ, e o tempo não salta."
+          },
+          {
+            "t": "EQ de três bandas, trim e faders",
+            "s": "Por canal, trim, graves, médios e agudos e um fader, e entre os dois o crossfader.",
+            "d": "Cada canal tem TRIM, HI, MID e LOW, com seu medidor, e um fader de canal. O trim sobe até +9 dB e cada banda até +6 dB, e você pode cortar uma banda por completo. Entre os dois canais fica o crossfader, e um duplo clique o centraliza."
+          },
+          {
+            "t": "Loops e saltos quantizados",
+            "s": "Loops de 1 a 32 tempos e saltos por tempos que caem na grade.",
+            "d": "O Loop arma um loop de 8 tempos, e os botões ao lado o reduzem à metade ou o dobram, entre 1 e 32. O Salto move o deck para a frente ou para trás 16 tempos, ou quantos você escolher. Com o Q ligado, os loops e os saltos dos dois decks caem na grade."
+          },
+          {
+            "t": "Encaixe com Auto, A ou B",
+            "s": "Cada faixa da lista recebe uma nota de 0 a 100 % em relação ao deck que você escolher.",
+            "d": "O Encaixe compara cada faixa com um deck. Em Auto é o Master, ou o que tiver faixa, e com A ou B você o fixa. A nota conta se é uma base ou uma cantada, o tom, quanto é preciso mover o tempo, se soam parecido e se você já toca as duas juntas. Um par salvo vale 100 %. Ordene a lista por Encaixe e sobem as que combinam melhor."
+          },
+          {
+            "t": "Bases e cantadas",
+            "s": "Se toca uma base, sobem as cantadas, e se toca uma cantada, sobem as bases.",
+            "d": "O Surco escuta sua música no seu computador para saber o que é base e o que é cantada, e só olha as suas faixas. Uma cantada leva um microfone na lista. O que ele ainda não ouviu aparece como «Ainda não ouvida» e conta como neutro na nota."
+          },
+          {
+            "t": "Carregar com duplo clique, arrastando ou pelo menu",
+            "s": "Duplo clique carrega a faixa no B, arrastá-la a um deck a carrega ali e o menu oferece A ou B.",
+            "d": "Um duplo clique numa linha a carrega no B. Se você arrasta a linha para um deck, ela carrega nesse deck, e o menu da linha tem «Carregar no A» e «Carregar no B». Se a faixa não está na biblioteca do programa ou falta o arquivo, o menu avisa."
+          },
+          {
+            "t": "Sair do Player para tudo",
+            "s": "Ao voltar para Lista, os decks param e se esvaziam, e nada toca sem você poder parar.",
+            "d": "Saia como sair, pelo seletor, com Editar num deck ou ao trocar de seção, os dois decks param e se esvaziam e o mixer volta ao ponto de partida. Assim nada fica tocando sem uma tela para parar. Se você abre uma revisão ou Cópias a partir do Player, as faixas ficam nos decks, paradas."
+          }
+        ]
+      },
+      {
         "kick": "biblioteca",
         "title": "Apple Music e suas pastas",
         "replaces": "sem duas cópias de nada",
