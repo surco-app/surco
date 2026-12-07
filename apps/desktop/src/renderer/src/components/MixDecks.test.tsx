@@ -635,12 +635,14 @@ describe('the two decks', () => {
     expect(mix.b.setKeyLock).toHaveBeenCalledWith(false)
     expect(deck('b').getByTestId('mix-master')).not.toHaveAttribute('data-lit')
     expect(deck('a').getByTestId('mix-master')).toHaveAttribute('data-lit', 'fill')
-    expect(deck('a').getByTestId('mix-key-lock')).toHaveAttribute('data-lit', 'fill')
+    // The key lock is a bare note beside the fader, as djay's: it never takes a fill, loaded
+    // or not, so the fader stays the one solid thing in its row.
+    expect(deck('a').getByTestId('mix-key-lock')).toHaveAttribute('data-lit', 'text')
     rerender({ ...mix, master: 'b' })
     expect(deck('b').getByTestId('mix-master')).toHaveAttribute('data-lit', 'text')
     rerender({ ...mix, b: { ...mixOf().b, sync: true } })
-    for (const id of ['mix-sync', 'mix-key-lock'])
-      expect(deck('b').getByTestId(id)).toHaveAttribute('data-lit', 'fill')
+    expect(deck('b').getByTestId('mix-sync')).toHaveAttribute('data-lit', 'fill')
+    expect(deck('b').getByTestId('mix-key-lock')).toHaveAttribute('data-lit', 'text')
   })
 
   // A CDJ's beat jump and loop: the DJ moves a whole phrase or holds the bars they are on

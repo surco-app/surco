@@ -590,8 +590,8 @@ function TempoSlider({
         {...grabbed}
         onChange={(e) => deck.setTempo(Number(e.target.value))}
         onDoubleClick={() => deck.setTempo(0)}
-        style={{ writingMode: 'vertical-lr' }}
-        className="mix-range mix-range-vertical absolute inset-0 h-full w-full cursor-pointer"
+        style={{ writingMode: 'vertical-lr', '--cap-tone': TONE[letter] } as React.CSSProperties}
+        className="mix-range mix-range-vertical mix-range-tempo absolute inset-0 h-full w-full cursor-pointer"
       />
     </div>
   )
@@ -809,7 +809,7 @@ function TempoColumn({
           aria-hidden="true"
           className="flex flex-1 items-center justify-center"
         >
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-good)]" />
+          <span className="h-1 w-1 rounded-full bg-[var(--color-fg-faint)] opacity-60" />
         </span>
         <TempoSlider letter={letter} deck={deck} />
         <span className="flex flex-1 items-center justify-center">
@@ -819,11 +819,13 @@ function TempoColumn({
             aria-pressed={deck.keyLock}
             aria-label={tr('editor.matchingMixKeyLock')}
             onClick={() => deck.setKeyLock(!deck.keyLock)}
-            data-lit={lit(deck.keyLock)}
-            className={`${FLAT} ${MUTED} ${armed} h-6 w-6`}
+            // A bare note in the deck's colour, as djay draws it: a boxed button beside the
+            // fader weighed as much as the fader's own cap.
+            data-lit={deck.keyLock ? 'text' : undefined}
+            className={`${BARE} ${ARMED[letter]} h-6 w-6`}
           >
             <Tooltip label={tr('editor.matchingMixKeyLock')} />
-            <Music2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <Music2 className="h-4 w-4" aria-hidden="true" />
           </button>
         </span>
       </div>

@@ -237,7 +237,7 @@ textarea {
     visibility var(--duration-fast) var(--ease-standard);
 }
 
-.deck-veil[data-over='true'] {
+.deck-veil[data-over="true"] {
   visibility: visible;
 }
 
@@ -669,6 +669,13 @@ textarea {
 .mix-range-vertical::-webkit-slider-thumb {
   height: 12px;
   width: 28px;
+}
+/* The tempo cap carries a short line in its deck's colour, as djay's: where the cap sits against
+   the scale reads from the line, with no dot or box beside it having to say so. */
+.mix-range-tempo::-webkit-slider-thumb {
+  background:
+    linear-gradient(var(--cap-tone), var(--cap-tone)) center / 10px 2px no-repeat,
+    var(--color-fg);
 }
 .mix-range:focus-visible {
   outline: none;
