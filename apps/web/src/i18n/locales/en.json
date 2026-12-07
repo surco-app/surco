@@ -1505,6 +1505,43 @@
         "search": "Search rekordbox"
       }
     },
+    "player": {
+      "title": "Try the mix before you play it.",
+      "lede": "Open the Player and load two tracks from your playlist. Each deck brings your cues, your grid, tempo, sync and loops, and the list tells you which track fits best with the one playing.",
+      "points": {
+        "fit": {
+          "title": "Fit",
+          "text": "Every track gets a score from 0 to 100% against the one playing. It counts the key, the tempo, whether they sound alike and whether you have played them together before."
+        },
+        "types": {
+          "title": "Instrumentals and vocals",
+          "text": "If an instrumental is playing, the vocals rise. If a vocal is playing, the instrumentals rise. Surco listens to your music on your computer to tell them apart."
+        },
+        "cues": {
+          "title": "Your cues, your grid",
+          "text": "The decks read the cues and the grid from your DJ program. Sync puts both tracks on the beat, and jumps and loops are quantized."
+        }
+      },
+      "ui": {
+        "drop": "Drag a track here",
+        "list": "List",
+        "player": "Player",
+        "fitWith": "Fit with",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Jump",
+        "loop": "Loop",
+        "search": "Search",
+        "title": "Title",
+        "artist": "Artist",
+        "bpm": "BPM",
+        "key": "Key",
+        "fit": "Fit",
+        "vocal": "Vocal",
+        "tracks_one": "{{count}} track",
+        "tracks_other": "{{count}} tracks"
+      }
+    },
     "speed": {
       "title": "Fast, really fast.",
       "lede": "Surco responds instantly, however large your library is.",

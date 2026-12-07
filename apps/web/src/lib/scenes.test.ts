@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { bpmShift } from '../../../desktop/src/renderer/src/lib/mixTest'
 import { MY_FLOW } from '../../../desktop/src/shared/cueFlows'
 import { cueGridDrift, DEFAULT_CUE_GRID_TOLERANCE } from '../../../desktop/src/shared/cueGrid'
 import { flowOutcome, HOT_KINDS } from '../../../desktop/src/shared/cueRules'
-import { keysFit, tempoNear } from '../../../desktop/src/shared/mixable'
+import { fitScore, TEMPO_LIMIT } from '../../../desktop/src/shared/fit'
+import { keysFit } from '../../../desktop/src/shared/mixable'
 import {
   BATCH_QUEUE,
   BATCH_TOTAL,
@@ -25,9 +27,18 @@ import {
   PAIRING_SUGGESTED,
   PAIRING_TONES,
   PAIRING_TRACK,
+  PLAYER_BASE,
+  PLAYER_ORDER,
+  PLAYER_ROWS,
+  PLAYER_SCORES,
+  PLAYER_SECONDS,
   pairingFrame,
   pairingKeyFits,
   pairingTempoNear,
+  playerFrame,
+  playerShift,
+  playerTone,
+  playerVocal,
   qualityFrame,
   REPLACE_PLAYLISTS,
   REVIEW_APPLY_AFTER,
@@ -776,11 +787,15 @@ describe('pairing keys and tempos', () => {
   })
 
   // The home copies the app's rules, so a change there must show up here as a failure.
+  // The app dropped its tempoNear helper when Matching stopped marking tempos, so the
+  // tempo side is held to the limit its fit score still uses.
   it('agrees with the app on every key and tempo the scene paints', () => {
     const keys = Array.from({ length: 12 }, (_, i) => [`${i + 1}A`, `${i + 1}B`]).flat()
     for (const key of keys) expect(pairingKeyFits(key, seed.key)).toBe(keysFit(key, seed.key))
     for (let bpm = 120; bpm <= 150; bpm++)
-      expect(pairingTempoNear(bpm, seed.bpm)).toBe(tempoNear(bpm, seed.bpm))
+      expect(pairingTempoNear(bpm, seed.bpm)).toBe(
+        (Math.abs(bpm - seed.bpm) / seed.bpm) * 100 <= TEMPO_LIMIT,
+      )
   })
 
   // One sound-alike of each kind, so the blue key and the dimmed tempo both show.
@@ -789,5 +804,103 @@ describe('pairing keys and tempos', () => {
     expect(tones.some((t) => pairingKeyFits(t.key, seed.key))).toBe(true)
     expect(tones.some((t) => !pairingKeyFits(t.key, seed.key))).toBe(true)
     expect(tones.some((t) => !pairingTempoNear(t.bpm, seed.bpm))).toBe(true)
+  })
+})
+
+describe('playerFrame', () => {
+  const frames = Array.from({ length: 401 }, (_, i) => playerFrame(i / 400))
+  const first = (pick: (f: ReturnType<typeof playerFrame>) => boolean) => frames.findIndex(pick)
+
+  // SSG and a headless render show t=0 for good, so the frame a visitor may be left with
+  // is an opened player: empty decks and the playlist as it came, not a half-drawn scene.
+  it('opens on empty decks over the playlist in its own order, with no score yet', () => {
+    expect(playerFrame(0)).toMatchObject({
+      a: false,
+      b: false,
+      sync: false,
+      fits: 0,
+      sorted: false,
+    })
+    expect(PLAYER_ORDER(playerFrame(0))).toEqual(PLAYER_ROWS.map((r) => r.key))
+  })
+
+  it('loads the base on A before any row has a score, since the score is against what sounds', () => {
+    expect(first((f) => f.fits > 0)).toBeGreaterThan(first((f) => f.a))
+  })
+
+  it('re-sorts only once every row has its score, so nothing jumps while percentages fill in', () => {
+    const sorted = first((f) => f.sorted)
+    expect(frames[sorted].fits).toBe(PLAYER_ROWS.length - 1)
+  })
+
+  it('goes on B only after the sort, and the sync lights after B is loaded', () => {
+    expect(first((f) => f.b)).toBeGreaterThan(first((f) => f.sorted))
+    expect(first((f) => f.sync)).toBeGreaterThan(first((f) => f.b))
+  })
+
+  it('starts the playheads only once sync is on, so they run in step from the first frame', () => {
+    expect(first((f) => f.run > 0)).toBeGreaterThanOrEqual(first((f) => f.sync))
+  })
+
+  it('ends with both decks loaded, in sync, running, and the list sorted by Encaje', () => {
+    expect(playerFrame(1)).toMatchObject({ a: true, b: true, sync: true, sorted: true, run: 1 })
+  })
+
+  it('raises every vocal over every base once sorted, which is what the copy promises', () => {
+    const order = PLAYER_ORDER(playerFrame(1))
+    const rows = order.map((k) => PLAYER_ROWS.find((r) => r.key === k))
+    const lastVocal = rows.map((r) => r?.vocal).lastIndexOf(true)
+    const firstBase = rows.findIndex((r) => r?.vocal === false && r.key !== PLAYER_BASE)
+    expect(lastVocal).toBeLessThan(firstBase)
+  })
+
+  it('sends the loaded base to the bottom, as the app sorts a row with no score last', () => {
+    expect(PLAYER_ORDER(playerFrame(1)).at(-1)).toBe(PLAYER_BASE)
+  })
+
+  it('puts the highest score on top, which is the row the cursor takes to B', () => {
+    const order = PLAYER_ORDER(playerFrame(1))
+    const scores = order.map((k) => PLAYER_SCORES[k])
+    expect(scores.slice(0, -1)).toEqual(
+      [...scores.slice(0, -1)].sort((x, y) => (y ?? 0) - (x ?? 0)),
+    )
+  })
+
+  it('runs as long as the section is meant to', () => {
+    expect(PLAYER_SECONDS).toBeGreaterThan(0)
+  })
+})
+
+describe('player fit scores', () => {
+  const base = playerTone(PLAYER_BASE)
+
+  // The scene's percentages are illustrative, but the rule behind them is the app's: each
+  // one has to be what fitScore says for that row's real key and tempo against the base.
+  it.each(PLAYER_ROWS.filter((r) => r.key !== PLAYER_BASE))(
+    'gives $key the score desktop computes for it',
+    (row) => {
+      const tone = playerTone(row.key)
+      const keyFit = tone && base ? keysFit(tone.key, base.key) : undefined
+      const shift = tone && base ? bpmShift(tone.bpm, base.bpm) : null
+      expect(
+        fitScore({
+          complementary: row.vocal !== playerVocal(PLAYER_BASE),
+          keyFits: keyFit,
+          tempoShift: shift ?? undefined,
+        }),
+      ).toBe(PLAYER_SCORES[row.key])
+    },
+  )
+
+  it('shows the shift the app shows, the pitch change the row needs to reach the deck', () => {
+    for (const row of PLAYER_ROWS) {
+      const tone = playerTone(row.key)
+      if (!tone || !base || row.key === PLAYER_BASE) continue
+      expect(playerShift(row.key)).toBeCloseTo(bpmShift(tone.bpm, base.bpm) ?? Number.NaN, 10)
+    }
+  })
+
+  it('leaves a row with no real key or tempo blank instead of inventing them', () => {
+    expect(playerTone('tukan')).toBeNull()
   })
 })

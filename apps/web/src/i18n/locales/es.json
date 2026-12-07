@@ -1505,6 +1505,43 @@
         "search": "Buscar en rekordbox"
       }
     },
+    "player": {
+      "title": "Prueba la mezcla antes de pincharla.",
+      "lede": "Abre el Reproductor y carga dos pistas de tu playlist. Cada deck trae tus cues, tu rejilla, tempo, sync y bucles, y la lista te dice qué pista encaja mejor con la que suena.",
+      "points": {
+        "fit": {
+          "title": "Encaje",
+          "text": "Cada pista lleva una nota de 0 a 100 % frente a la que suena. Cuenta el tono, el tempo, si suenan parecido y si ya las pinchaste juntas."
+        },
+        "types": {
+          "title": "Bases y cantadas",
+          "text": "Si suena una base, suben las cantadas. Si suena una cantada, suben las bases. Surco escucha tu música en tu ordenador para distinguirlas."
+        },
+        "cues": {
+          "title": "Tus cues, tu rejilla",
+          "text": "Los decks leen los cues y la rejilla de tu programa DJ. Sync pone las dos pistas a compás y los saltos y bucles van cuantizados."
+        }
+      },
+      "ui": {
+        "drop": "Arrastra una pista aquí",
+        "list": "Lista",
+        "player": "Reproductor",
+        "fitWith": "Encaje con",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Salto",
+        "loop": "Loop",
+        "search": "Buscar",
+        "title": "Título",
+        "artist": "Artista",
+        "bpm": "BPM",
+        "key": "Tono",
+        "fit": "Encaje",
+        "vocal": "Cantadita",
+        "tracks_one": "{{count}} pista",
+        "tracks_other": "{{count}} pistas"
+      }
+    },
     "speed": {
       "title": "Rápido, muy rápido.",
       "lede": "Surco responde al momento, por grande que sea tu biblioteca.",

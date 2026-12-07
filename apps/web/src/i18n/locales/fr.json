@@ -1507,6 +1507,43 @@
         "search": "Rechercher dans rekordbox"
       }
     },
+    "player": {
+      "title": "Essaie le mix avant de le passer.",
+      "lede": "Ouvre le Lecteur et charge deux morceaux de ta playlist. Chaque deck apporte tes cues, ta grille, le tempo, Sync et les boucles, et la liste te dit quel morceau s'accorde le mieux avec celui qui joue.",
+      "points": {
+        "fit": {
+          "title": "Accord",
+          "text": "Chaque morceau reçoit une note de 0 à 100 % face à celui qui joue. Elle compte la tonalité, le tempo, s'ils sonnent pareil et si tu les as déjà passés ensemble."
+        },
+        "types": {
+          "title": "Instrumentaux et voix",
+          "text": "Si un instrumental joue, les voix remontent. Si une voix joue, les instrumentaux remontent. Surco écoute ta musique sur ton ordinateur pour les distinguer."
+        },
+        "cues": {
+          "title": "Tes cues, ta grille",
+          "text": "Les decks lisent les cues et la grille de ton logiciel DJ. Sync cale les deux morceaux sur le tempo, et les sauts et les boucles sont quantifiés."
+        }
+      },
+      "ui": {
+        "drop": "Glisse un morceau ici",
+        "list": "Liste",
+        "player": "Lecteur",
+        "fitWith": "Accord avec",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Saut",
+        "loop": "Boucle",
+        "search": "Rechercher",
+        "title": "Titre",
+        "artist": "Artiste",
+        "bpm": "BPM",
+        "key": "Ton",
+        "fit": "Accord",
+        "vocal": "Voix",
+        "tracks_one": "{{count}} morceau",
+        "tracks_other": "{{count}} morceaux"
+      }
+    },
     "speed": {
       "title": "Rapide, très rapide.",
       "lede": "Surco répond instantanément, quelle que soit la taille de ta bibliothèque.",

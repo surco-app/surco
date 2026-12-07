@@ -1505,6 +1505,43 @@
         "search": "Cerca a rekordbox"
       }
     },
+    "player": {
+      "title": "Prova la mescla abans de punxar-la.",
+      "lede": "Obre el Reproductor i carrega dues pistes de la teva playlist. Cada deck porta els teus cues, la teva graella, tempo, sync i loops, i la llista et diu quina pista encaixa millor amb la que sona.",
+      "points": {
+        "fit": {
+          "title": "Encaix",
+          "text": "Cada pista porta una nota de 0 a 100 % davant de la que sona. Compta el to, el tempo, si sonen semblant i si ja les has punxat juntes."
+        },
+        "types": {
+          "title": "Bases i vocals",
+          "text": "Si sona una base, pugen les vocals. Si sona una vocal, pugen les bases. Surco escolta la teva música al teu ordinador per distingir-les."
+        },
+        "cues": {
+          "title": "Els teus cues, la teva graella",
+          "text": "Els decks llegeixen els cues i la graella del teu programa DJ. Sync posa les dues pistes a compàs i els salts i els loops van quantitzats."
+        }
+      },
+      "ui": {
+        "drop": "Arrossega una pista aquí",
+        "list": "Llista",
+        "player": "Reproductor",
+        "fitWith": "Encaix amb",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Salt",
+        "loop": "Loop",
+        "search": "Cerca",
+        "title": "Títol",
+        "artist": "Artista",
+        "bpm": "BPM",
+        "key": "To",
+        "fit": "Encaix",
+        "vocal": "Vocal",
+        "tracks_one": "{{count}} pista",
+        "tracks_other": "{{count}} pistes"
+      }
+    },
     "speed": {
       "title": "Ràpid, molt ràpid.",
       "lede": "Surco respon a l'instant, per gran que sigui la teva biblioteca.",

@@ -1505,6 +1505,43 @@
         "search": "Buscar no rekordbox"
       }
     },
+    "player": {
+      "title": "Teste a mixagem antes de tocá-la.",
+      "lede": "Abra o Player e carregue duas faixas da sua playlist. Cada deck traz seus cues, sua grade, tempo, sync e loops, e a lista diz qual faixa encaixa melhor com a que está tocando.",
+      "points": {
+        "fit": {
+          "title": "Encaixe",
+          "text": "Cada faixa recebe uma nota de 0 a 100 % em relação à que está tocando. Ela conta o tom, o tempo, se soam parecido e se você já tocou as duas juntas."
+        },
+        "types": {
+          "title": "Bases e cantadas",
+          "text": "Se toca uma base, sobem as cantadas. Se toca uma cantada, sobem as bases. O Surco escuta sua música no seu computador para distingui-las."
+        },
+        "cues": {
+          "title": "Seus cues, sua grade",
+          "text": "Os decks leem os cues e a grade do seu programa DJ. O Sync põe as duas faixas no compasso, e os saltos e loops são quantizados."
+        }
+      },
+      "ui": {
+        "drop": "Arraste uma faixa para cá",
+        "list": "Lista",
+        "player": "Player",
+        "fitWith": "Encaixe com",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Salto",
+        "loop": "Loop",
+        "search": "Buscar",
+        "title": "Título",
+        "artist": "Artista",
+        "bpm": "BPM",
+        "key": "Tom",
+        "fit": "Encaixe",
+        "vocal": "Cantada",
+        "tracks_one": "{{count}} faixa",
+        "tracks_other": "{{count}} faixas"
+      }
+    },
     "speed": {
       "title": "Rápido, muito rápido.",
       "lede": "O Surco responde na hora, por maior que seja a sua biblioteca.",

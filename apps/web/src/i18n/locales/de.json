@@ -1507,6 +1507,43 @@
         "search": "In rekordbox suchen"
       }
     },
+    "player": {
+      "title": "Probier den Mix aus, bevor du ihn auflegst.",
+      "lede": "Öffne den Player und lade zwei Tracks aus deiner Playlist. Jedes Deck bringt deine Cues, dein Raster, Tempo, Sync und Loops mit, und die Liste sagt dir, welcher Track am besten zu dem passt, der gerade läuft.",
+      "points": {
+        "fit": {
+          "title": "Passung",
+          "text": "Jeder Track bekommt eine Note von 0 bis 100 % im Vergleich zu dem, der läuft. Sie zählt Tonart, Tempo, ob sie ähnlich klingen und ob du sie schon zusammen aufgelegt hast."
+        },
+        "types": {
+          "title": "Instrumentals und Gesang",
+          "text": "Läuft ein Instrumental, steigen die Gesangstracks nach oben. Läuft ein Gesangstrack, steigen die Instrumentals. Surco hört sich deine Musik auf deinem Computer an, um sie zu unterscheiden."
+        },
+        "cues": {
+          "title": "Deine Cues, dein Raster",
+          "text": "Die Decks lesen die Cues und das Raster deines DJ-Programms. Sync bringt beide Tracks in den Takt, und Sprünge und Loops sind quantisiert."
+        }
+      },
+      "ui": {
+        "drop": "Zieh einen Track hierher",
+        "list": "Liste",
+        "player": "Player",
+        "fitWith": "Passung mit",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Sprung",
+        "loop": "Loop",
+        "search": "Suchen",
+        "title": "Titel",
+        "artist": "Künstler",
+        "bpm": "BPM",
+        "key": "Tonart",
+        "fit": "Passung",
+        "vocal": "Gesang",
+        "tracks_one": "{{count}} Track",
+        "tracks_other": "{{count}} Tracks"
+      }
+    },
     "speed": {
       "title": "Schnell, richtig schnell.",
       "lede": "Surco reagiert sofort, egal wie groß deine Bibliothek ist.",

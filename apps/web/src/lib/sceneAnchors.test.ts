@@ -28,6 +28,13 @@ describe('scene anchors', () => {
   })
 })
 
+describe('player anchor', () => {
+  it('has its own id and view, so a shared link and the analytics both find the player section', () => {
+    expect(SCENE_ANCHORS.player).toBe('reproductor')
+    expect(SECTION_VIEWS.player).toBe('home-player')
+  })
+})
+
 describe('hero anchors', () => {
   const sections: string[] = Object.values(SCENE_ANCHORS)
 

@@ -30,6 +30,7 @@ export type SectionLocation =
   | 'home-replace'
   | 'home-sync'
   | 'home-matching'
+  | 'home-player'
   | 'home-speed'
   | 'home-review'
 

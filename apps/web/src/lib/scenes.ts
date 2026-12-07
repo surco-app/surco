@@ -575,3 +575,120 @@ export function pairingFrame(t: number): PairingFrame {
     pressed: pressing,
   }
 }
+
+/* ------------------------------------------------------------- 12 · the player */
+
+// The Reproductor with a base on deck A and the playlist ranked by Encaje. Every track is a
+// real one from the crate; its key and tempo are the ones the pairing scene already carries
+// (rekordbox's analysis), and a track with none, tukan, shows none rather than a made-up pair.
+// A vocal is marked only where the single is known to be sung: Sash!, Milk Inc., Sylver and the
+// two Lasgo are vocal trance and dance singles; Transfer, the base on A, and Tukan are instrumental trance.
+export const PLAYER_BASE = 'transfer'
+export const PLAYER_ROWS = [
+  { key: 'tukan', vocal: false },
+  { key: 'milk', vocal: true },
+  { key: 'lasgo', vocal: true },
+  { key: 'sash', vocal: true },
+  { key: 'sylver', vocal: true },
+  { key: 'lasgo2', vocal: true },
+  { key: PLAYER_BASE, vocal: false },
+] as const
+
+export type PlayerKey = (typeof PLAYER_ROWS)[number]['key']
+
+// What desktop's fitScore gives each row against the base: a vocal over an instrumental
+// scores the type part in full, the key counts when it fits and the tempo falls away
+// towards the 6 % limit. The sound part has no value here, so it counts neutral as in the app
+// for a row not yet heard. The scene's test holds these numbers to that function.
+export const PLAYER_SCORES: Record<PlayerKey, number | null> = {
+  sash: 89,
+  milk: 86,
+  lasgo: 63,
+  lasgo2: 63,
+  sylver: 60,
+  tukan: 28,
+  transfer: null,
+}
+
+export const PLAYER_SECONDS = 12
+
+export function playerTone(key: PlayerKey): { key: string; bpm: number } | null {
+  return key in PAIRING_TONES ? PAIRING_TONES[key as keyof typeof PAIRING_TONES] : null
+}
+
+export function playerVocal(key: PlayerKey): boolean {
+  return PLAYER_ROWS.find((r) => r.key === key)?.vocal ?? false
+}
+
+// The pitch change a row needs to reach the base, as the app prints it beside the BPM.
+export function playerShift(key: PlayerKey): number | null {
+  const tone = playerTone(key)
+  const base = playerTone(PLAYER_BASE)
+  return tone && base ? (base.bpm / tone.bpm - 1) * 100 : null
+}
+
+export type PlayerCursor = 'hidden' | 'baseRow' | 'deckA' | 'topRow'
+
+export interface PlayerFrame {
+  a: boolean
+  b: boolean
+  fits: number
+  sorted: boolean
+  sync: boolean
+  run: number
+  cursor: PlayerCursor
+  pressed: boolean
+}
+
+const PLAYER_GRAB = 1.5
+const PLAYER_DROP = 2.6
+const PLAYER_FIT_START = 3
+const PLAYER_FIT_GAP = 0.2
+const PLAYER_SORT = 4.6
+const PLAYER_CLICK = 6.4
+const PLAYER_ON_B = 6.7
+const PLAYER_SYNC = 7.6
+const PLAYER_RUN = 7.9
+
+export function playerFrame(t: number): PlayerFrame {
+  const s = clamp(t) * PLAYER_SECONDS
+  const scored = PLAYER_ROWS.length - 1
+  const cursor: PlayerCursor =
+    s < 0.8
+      ? 'hidden'
+      : s < 1.8
+        ? 'baseRow'
+        : s < 3
+          ? 'deckA'
+          : s >= 5.4 && s < 7
+            ? 'topRow'
+            : 'hidden'
+  return {
+    a: s >= PLAYER_DROP,
+    b: s >= PLAYER_ON_B,
+    fits:
+      s < PLAYER_FIT_START
+        ? 0
+        : Math.min(scored, Math.floor((s - PLAYER_FIT_START) / PLAYER_FIT_GAP) + 1),
+    sorted: s >= PLAYER_SORT,
+    sync: s >= PLAYER_SYNC,
+    run: clamp((s - PLAYER_RUN) / (PLAYER_SECONDS - PLAYER_RUN)),
+    cursor,
+    pressed: (s >= PLAYER_GRAB && s < PLAYER_DROP) || (s >= PLAYER_CLICK && s < PLAYER_ON_B),
+  }
+}
+
+// The list in the order the frame shows it: as the playlist came, then by score with the row
+// that has none last, the tie keeping the playlist's order as the app's stable sort does.
+export function PLAYER_ORDER(frame: Pick<PlayerFrame, 'sorted'>): PlayerKey[] {
+  const keys = PLAYER_ROWS.map((r) => r.key)
+  if (!frame.sorted) return keys
+  return keys
+    .map((key, i) => ({ key, i, score: PLAYER_SCORES[key] }))
+    .sort((x, y) => {
+      if (x.score === null || y.score === null)
+        return (x.score === null ? 1 : 0) - (y.score === null ? 1 : 0)
+      return y.score - x.score || x.i - y.i
+    })
+    .map((e) => e.key)
+}

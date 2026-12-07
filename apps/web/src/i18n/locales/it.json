@@ -1505,6 +1505,43 @@
         "search": "Cerca in rekordbox"
       }
     },
+    "player": {
+      "title": "Prova il mix prima di suonarlo.",
+      "lede": "Apri il Player e carica due brani dalla tua playlist. Ogni deck porta i tuoi cue, la tua griglia, tempo, sync e loop, e la lista ti dice quale brano si abbina meglio a quello che suona.",
+      "points": {
+        "fit": {
+          "title": "Intesa",
+          "text": "Ogni brano riceve un voto da 0 a 100 % rispetto a quello che suona. Conta la tonalità, il tempo, se suonano simili e se li hai già messi insieme."
+        },
+        "types": {
+          "title": "Basi e vocali",
+          "text": "Se suona una base, salgono i vocali. Se suona un vocale, salgono le basi. Surco ascolta la tua musica sul tuo computer per distinguerli."
+        },
+        "cues": {
+          "title": "I tuoi cue, la tua griglia",
+          "text": "I deck leggono i cue e la griglia del tuo programma DJ. Sync mette i due brani a tempo, e i salti e i loop sono quantizzati."
+        }
+      },
+      "ui": {
+        "drop": "Trascina un brano qui",
+        "list": "Lista",
+        "player": "Player",
+        "fitWith": "Intesa con",
+        "auto": "Auto",
+        "call": "Call",
+        "jump": "Salto",
+        "loop": "Loop",
+        "search": "Cerca",
+        "title": "Titolo",
+        "artist": "Artista",
+        "bpm": "BPM",
+        "key": "Tono",
+        "fit": "Intesa",
+        "vocal": "Vocale",
+        "tracks_one": "{{count}} brano",
+        "tracks_other": "{{count}} brani"
+      }
+    },
     "speed": {
       "title": "Veloce, molto veloce.",
       "lede": "Surco risponde all'istante, per quanto grande sia la tua libreria.",
