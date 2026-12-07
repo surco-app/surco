@@ -56,8 +56,9 @@ export function useFitScores(
     queryKey: ['fit', seed, files],
     queryFn: () => window.api.similar.fit(seed as string, paths as string[]),
     enabled: paths !== undefined,
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === seed && query?.queryKey[2] === files ? previous : undefined,
+    // The second argument is the previous query: its types and sounds stay valid for the same
+    // reference when only the playlist's files changed, never for another reference.
+    placeholderData: (previous, query) => (query?.queryKey[1] === seed ? previous : undefined),
   })
   const sounds: FitSounds | undefined =
     reference && data && seed === reference.path ? data : undefined

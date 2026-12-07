@@ -154,6 +154,56 @@ describe('useFitScores', () => {
     expect(result.current?.get('x')?.vocal).toBeUndefined()
   })
 
+  // A playlist filling row by row asks again for the same reference: the answer already in hand
+  // keeps its type and sound until the new one lands, so rows do not re-sort twice.
+  it('keeps the sound part while the same reference is asked again for a changed playlist', async () => {
+    const { wrapper, fitCall } = setUp({
+      seedVocal: false,
+      rows: [{ id: '/m/x.mp3', vocal: true, sound: 1 }],
+    })
+    const first = scopeOf([row('x', { key: '8A', bpm: '144' })])
+    const { result, rerender } = renderHook(
+      ({ scope }) => useFitScores(REFERENCE, scope, undefined),
+      {
+        wrapper,
+        initialProps: { scope: first },
+      },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('x')?.vocal).toBe(true))
+    fitCall.mockImplementation(() => new Promise(() => {}))
+    rerender({ scope: scopeOf([row('x', { key: '8A', bpm: '144' }), row('y')]) })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(fitCall).toHaveBeenCalledTimes(2)
+    expect(result.current?.get('x')?.vocal).toBe(true)
+  })
+
+  it('drops the sound part once another reference has settled and its answer is pending', async () => {
+    const { wrapper, fitCall } = setUp({
+      seedVocal: false,
+      rows: [{ id: '/m/x.mp3', vocal: true, sound: 1 }],
+    })
+    const scope = scopeOf([row('x', { key: '8A', bpm: '144' })])
+    const { result, rerender } = renderHook(({ ref }) => useFitScores(ref, scope, undefined), {
+      wrapper,
+      initialProps: { ref: REFERENCE },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await waitFor(() => expect(result.current?.get('x')?.vocal).toBe(true))
+    fitCall.mockImplementation(() => new Promise(() => {}))
+    rerender({ ref: { ...REFERENCE, path: '/m/other.mp3' } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(result.current?.get('x')?.vocal).toBeUndefined()
+  })
+
   // A DJ flicking through tracks must not queue an engine call per stop.
   it('asks the engine only for the reference it settles on', async () => {
     const { wrapper, fitCall } = setUp({ seedVocal: false, rows: [] })
