@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { HOT_KINDS } from '../../../shared/cueRules'
 import type { TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
@@ -163,6 +164,7 @@ interface Read {
   cues: TrackCueRow[]
   grid?: { ms: number; beat: number; bpm?: number }[]
   durationMs?: number
+  unslotted?: TrackCueRow[]
 }
 const READS: Record<string, Read> = {
   seed: { cues: [cue(120_000, 0), cue(240_000, 0)] },
@@ -357,6 +359,22 @@ describe('useMixDecks: two decks', () => {
     await act(async () => {})
     expect(hook.result.current.a.track).toBeNull()
     expect(created.filter((el) => el.src !== '')).toHaveLength(0)
+  })
+
+  // Traktor keeps a cue on button 8 that Surco has no editor slot for; the deck draws it as H
+  // beside the others, since it reads the same marks the DJ set.
+  it('draws the cues a program keeps outside the editor slots on the deck too', async () => {
+    const eighth = { id: 'h', ms: 9_000, kind: HOT_KINDS[7], color: null }
+    const plain = READS.ga
+    READS.ga = { ...plain, unslotted: [eighth] }
+    try {
+      const hook = renderHook(() => useMixDecks(() => {}))
+      act(() => hook.result.current.loadA(ga))
+      await waitFor(() => expect(hook.result.current.a.durationMs).toBe(300_000))
+      expect(hook.result.current.a.cues).toContainEqual(eighth)
+    } finally {
+      READS.ga = plain
+    }
   })
 
   // The view draws both tracks with their cues and beats, and the tempo B is brought to.

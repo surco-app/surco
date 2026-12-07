@@ -2084,6 +2084,9 @@ export interface TrackCues {
   phrases: FlowPhrase[]
   sections?: PhraseSection[]
   cues: TrackCueRow[]
+  // Cues a program keeps where Surco has no letter slot (Traktor's button 8): drawn by the
+  // player, never edited or written back, so the editor does not read them.
+  unslotted?: TrackCueRow[]
   loops?: { id: string; startMs: number; endMs: number; name?: string }[]
   wave: CueWaveColumn[] | null
   durationMs: number

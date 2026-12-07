@@ -137,6 +137,20 @@ describe('readTraktorTrackCues', () => {
       '<CUE_V2 NAME="n.n." DISPL_ORDER="0" TYPE="0" START="1000.000000" LEN="0.000000" REPEATS="-1" HOTCUE="8"></CUE_V2>'
     expect(readTraktorTrackCues(nml(entry([GRID, odd])), ID)?.cues).toEqual([])
   })
+
+  // The editor reads `cues` and writes back every one of them as a row it owns, so H must not
+  // be there; the deck only draws, and takes H from `unslotted`.
+  it('hands the cue on button 8 (letter H) apart, for display only, and keeps it out of the cues the editor writes', () => {
+    const odd =
+      '<CUE_V2 NAME="n.n." DISPL_ORDER="0" TYPE="0" START="1000.000000" LEN="0.000000" REPEATS="-1" HOTCUE="8"></CUE_V2>'
+    const read = readTraktorTrackCues(nml(entry([GRID, odd])), ID)
+    expect(read?.unslotted).toEqual([{ id: '1', ms: 1000, kind: HOT_KINDS[7], color: colorOf(0) }])
+    expect(read?.cues).toEqual([])
+  })
+
+  it('has nothing unslotted when no cue sits on button 8', () => {
+    expect(readTraktorTrackCues(nml(entry(DJOTAS)), ID)?.unslotted).toEqual([])
+  })
 })
 
 describe('traktorHasDjCues', () => {

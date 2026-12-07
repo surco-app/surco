@@ -709,7 +709,7 @@ export function useMixDecks(
         .then(([read, leadMs]) => {
           if (!live(deck)) return
           const grid = read?.grid ?? []
-          const cues = read?.cues ?? []
+          const cues = [...(read?.cues ?? []), ...(read?.unslotted ?? [])]
           const deckInfo: DeckInfo = {
             track,
             cues,
