@@ -6079,6 +6079,32 @@ describe('App source playlists', () => {
       )
     })
 
+    // The write can wait on the close-the-program dialog; by the time it lands the DJ may be
+    // somewhere else, and the order they picked there is not ours to change.
+    it('leaves the order alone when another playlist is open by the time the write lands', async () => {
+      let land: (r: RekordboxEditResult) => void = () => {}
+      const edit = vi.fn<ProgramReads['editPlaylist']>(
+        () =>
+          new Promise((resolve) => {
+            land = resolve
+          }),
+      )
+      await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+      await toPlayer()
+      await sortByTitleDescending()
+      fireEvent.click(renumber())
+      await waitFor(() => expect(edit).toHaveBeenCalled())
+      fireEvent.click(screen.getByTestId('source-node-h'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-title')).toHaveAttribute('aria-sort', 'descending'),
+      )
+      await act(async () => {
+        land({ applied: true })
+      })
+      expect(screen.getByTestId('list-column-order')).toHaveAttribute('aria-sort', 'none')
+      expect(screen.getByTestId('list-column-title')).toHaveAttribute('aria-sort', 'descending')
+    })
+
     it('keeps the order on screen when the program refuses the write', async () => {
       const edit = vi
         .fn<ProgramReads['editPlaylist']>()

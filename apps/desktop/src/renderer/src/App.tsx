@@ -5328,8 +5328,13 @@ export default function App(): React.JSX.Element {
       new Set(visibleTracks.flatMap((t) => linksFor(t.id))),
     ),
   })
+  // The write can wait on the close-the-program dialog, so what is on screen when it lands is
+  // read from here, not from the render the press came from.
+  const onScreen = useRef({ playlistId: browser.playlist?.id, sortBy, inPlayer })
+  onScreen.current = { playlistId: browser.playlist?.id, sortBy, inPlayer }
   const renumberInRekordbox = useStableCallback(async () => {
     if (!browser.playlist) return
+    const launched = { playlistId: browser.playlist.id, sortBy }
     const result = await editRekordbox(
       {
         kind: 'reorder',
@@ -5338,7 +5343,14 @@ export default function App(): React.JSX.Element {
       },
       browser.playlist.name,
     )
-    if (result.applied) setSortBy('import')
+    const now = onScreen.current
+    if (
+      result.applied &&
+      now.inPlayer &&
+      now.playlistId === launched.playlistId &&
+      now.sortBy === launched.sortBy
+    )
+      setSortBy('import')
   })
   const renumber = useMemo(
     () => (inPlayer ? { reason: renumberReason, onRun: renumberInRekordbox } : undefined),
