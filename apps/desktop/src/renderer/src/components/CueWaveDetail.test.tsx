@@ -1909,14 +1909,15 @@ describe('CueWaveDetail following a playhead', () => {
     expect(shift()).toBeCloseTo(-(960 / SPAN) * WIDTH, 6)
   })
 
-  it('moves every layer by the same distance, so the marks stay on their beats', () => {
-    const { tick, layers } = follow({
+  it('moves the marks with the layers, each by its distance from the playhead', () => {
+    const { tick } = follow({
       cues: [{ key: 'a', ms: bar(32) + 4000, kind: 1, color: null, pending: false }],
     })
+    const left = () => screen.getByTestId('cue-detail-hot-A').style.left
+    const before = left()
     tick(bar(32) + 3000)
-    expect(layers()).toHaveLength(2)
-    expect(layers()[1].style.transform).toBe(layers()[0].style.transform)
-    expect(layers()[1]).toContainElement(screen.getByTestId('cue-detail-hot-A'))
+    expect(left()).not.toBe(before)
+    expect(screen.getAllByTestId('cue-detail-layer')).toHaveLength(2)
   })
 
   it('draws the window again around the playhead once it has gone half a window, without a gap at either edge', () => {
@@ -1954,6 +1955,108 @@ describe('CueWaveDetail following a playhead', () => {
     tick(bar(32) + 10)
     expect(shift() * 2).toBeCloseTo(Math.round(shift() * 2), 6)
     vi.unstubAllGlobals()
+  })
+
+  it('draws the window again around the playhead when the zoom changes while paused after the playhead drifted', () => {
+    const head = playheadStore(bar(32))
+    const props = {
+      source: null,
+      grid: GRID,
+      cues: [],
+      selected: null,
+      head,
+      quantize: 'bar' as const,
+      onScrub: vi.fn(),
+      onZoom: vi.fn(),
+    }
+    const view = render(<CueWaveDetail {...props} bars={16} />)
+    act(() => head.set(bar(32) + SPAN * 0.45))
+    view.rerender(<CueWaveDetail {...props} bars={4} />)
+    const layer = screen.getAllByTestId('cue-detail-layer')[0]
+    expect(Number.parseFloat(layer.style.transform.replace('translateX(', ''))).toBeCloseTo(0)
+    const shown = screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+    const playhead = bar(32) + SPAN * 0.45
+    expect(shown.some((ms) => Math.abs(ms - playhead) <= bar(1))).toBe(true)
+  })
+
+  it('follows the playhead of the track loaded next, and lets go of the one it leaves', () => {
+    const first = playheadStore(bar(32))
+    const second = playheadStore(bar(100))
+    const props = {
+      source: null,
+      grid: GRID,
+      cues: [],
+      selected: null,
+      quantize: 'bar' as const,
+      bars: 16,
+      onScrub: vi.fn(),
+      onZoom: vi.fn(),
+    }
+    const view = render(<CueWaveDetail {...props} head={first} />)
+    view.rerender(<CueWaveDetail {...props} head={second} />)
+    const shift = () =>
+      Number.parseFloat(
+        screen.getAllByTestId('cue-detail-layer')[0].style.transform.replace('translateX(', ''),
+      )
+    expect(screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))).toContain(
+      bar(100),
+    )
+    act(() => first.set(bar(33)))
+    expect(shift()).toBeCloseTo(0)
+    act(() => second.set(bar(100) + 1000))
+    expect(shift()).toBeCloseTo(-(1000 / SPAN) * WIDTH, 6)
+    view.unmount()
+    expect(() => second.set(bar(101))).not.toThrow()
+  })
+
+  it('goes back to the start of a loop without a gap', () => {
+    const { renders, tick, shift } = follow()
+    tick(bar(32) + SPAN * 0.3)
+    tick(bar(32))
+    expect(renders).not.toHaveBeenCalled()
+    expect(shift()).toBeCloseTo(0)
+    tick(bar(32) + SPAN * 0.9)
+    tick(bar(32) + 10)
+    expect(shift()).toBeCloseTo(0)
+    tick(bar(32) + 20)
+    expect(shift()).toBeCloseTo(-(10 / SPAN) * WIDTH, 6)
+  })
+
+  it('slides by the new width after a resize', () => {
+    let resized: ResizeObserverCallback = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resized = cb
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const { tick, shift } = follow()
+    act(() =>
+      resized(
+        [{ contentRect: { width: 800, height: 160 } } as ResizeObserverEntry],
+        {} as ResizeObserver,
+      ),
+    )
+    tick(bar(32) + 1000)
+    expect(shift()).toBeCloseTo(-(1000 / SPAN) * 800, 6)
+    vi.unstubAllGlobals()
+  })
+
+  it('pins a mark entering from the edge about 6 px inside it, as the still wave does, and hides it beyond', () => {
+    const cue = { key: 'a', ms: bar(32) + SPAN / 2 + 2000, kind: 1, color: null, pending: false }
+    const { renders, tick } = follow({ cues: [cue] })
+    const mark = () => screen.getByTestId('cue-detail-hot-A')
+    expect(mark().style.display).toBe('none')
+    tick(bar(32) + 1500)
+    expect(mark().style.display).toBe('none')
+    tick(bar(32) + 2500)
+    expect(mark().style.display).toBe('')
+    expect(mark().style.left).toMatch(/^clamp\(.*6px.*calc\(100% - 6px\)\)$/)
+    expect(renders).not.toHaveBeenCalled()
   })
 
   it('scrubs from the live playhead, not from the one it was drawn with', () => {

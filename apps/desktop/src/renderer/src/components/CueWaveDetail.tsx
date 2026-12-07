@@ -252,6 +252,8 @@ export function CueWaveDetail({
   if (
     head &&
     (anchor.current === null ||
+      kept.current?.bars !== bars ||
+      kept.current?.beats !== beats ||
       Math.abs(live - anchor.current) >
         FOLLOW_REACH * (kept.current?.span ?? spanAt(beats, live, bars)))
   )
@@ -693,6 +695,14 @@ export function CueWaveDetail({
     const shift = `translateX(${playing ? Math.round(px * dpr) / dpr : px}px)`
     for (const layer of [underRef.current, overRef.current])
       if (layer) layer.style.transform = shift
+    // The marks stay out of the sliding layers so the edge pins them as it does a still wave: each
+    // is placed by its distance from the playhead, and hidden once it is beyond the window.
+    const shiftPct = -((now - at) / span) * 100
+    for (const mark of stageRef.current?.querySelectorAll<HTMLElement>('[data-at]') ?? []) {
+      const place = Number(mark.dataset.at) + shiftPct
+      mark.style.display = place < 0 || place > 100 ? 'none' : ''
+      mark.style.left = `clamp(${MARK_HALF_PX}px, ${place}%, calc(100% - ${MARK_HALF_PX}px))`
+    }
   }
   const slideLatest = useRef(slide)
   slideLatest.current = slide
@@ -768,6 +778,66 @@ export function CueWaveDetail({
     e.stopPropagation()
     onMarkMenu?.({ key, clientX: e.clientX, clientY: e.clientY })
   }
+  const marks = (
+    <>
+      {calls.map((c) => (
+        <span
+          key={`c${c.key}`}
+          role="img"
+          data-testid={`cue-detail-call-${c.ms + fromMs}`}
+          data-mark="true"
+          data-at={c.at}
+          data-off-grid={offGrid?.includes(c.key) ? 'true' : 'false'}
+          data-gone={gone.has(c.key) ? 'true' : 'false'}
+          data-pending={pendingOf.get(c.key) ? 'true' : 'false'}
+          aria-hidden="true"
+          onContextMenu={(e) => markMenu(c.key, e)}
+          {...grab(c.key)}
+          style={{
+            ...markStyle(c.at),
+            borderTopColor: offGrid?.includes(c.key) ? 'var(--color-warn)' : MEMORY_CUE_COLOR,
+            ...(movable?.includes(c.key) && onMoveMark ? { cursor: 'ew-resize' } : {}),
+            ...(gone.has(c.key) ? { opacity: GONE_OPACITY } : {}),
+          }}
+          className="absolute z-10 h-0 w-0 border-x-[5px] border-x-transparent border-t-[7px]"
+        />
+      ))}
+      {hot.map((h) => {
+        return (
+          <span
+            key={`h${h.key}`}
+            role="img"
+            data-testid={`cue-detail-hot-${h.letter}`}
+            data-mark="true"
+            data-at={h.at}
+            data-off-grid={offGrid?.includes(h.key) ? 'true' : 'false'}
+            data-gone={gone.has(h.key) ? 'true' : 'false'}
+            data-pending={pendingOf.get(h.key) ? 'true' : 'false'}
+            data-selected={selected === h.key ? 'true' : 'false'}
+            aria-hidden="true"
+            onContextMenu={(e) => markMenu(h.key, e)}
+            {...grab(h.key)}
+            style={{
+              ...markStyle(h.at),
+              backgroundColor: h.colour,
+              color: '#000',
+              ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
+              ...(movable?.includes(h.key) && onMoveMark ? { cursor: 'ew-resize' } : {}),
+            }}
+            className={`absolute z-10 h-3.5 w-3.5 rounded-[3px] text-center text-label font-semibold leading-[14px] ${
+              selected === h.key
+                ? 'ring-2 ring-[var(--color-fg)]'
+                : offGrid?.includes(h.key)
+                  ? 'ring-2 ring-[var(--color-warn)]'
+                  : ''
+            }`}
+          >
+            {h.letter}
+          </span>
+        )
+      })}
+    </>
+  )
   return (
     <div
       className={compact ? 'flex shrink-0 flex-col' : 'flex min-h-0 flex-1 flex-col'}
@@ -1006,60 +1076,7 @@ export function CueWaveDetail({
                 className="pointer-events-none absolute bottom-0 w-px bg-[var(--color-fg)]/40"
               />
             )}
-            {calls.map((c) => (
-              <span
-                key={`c${c.key}`}
-                role="img"
-                data-testid={`cue-detail-call-${c.ms + fromMs}`}
-                data-mark="true"
-                data-off-grid={offGrid?.includes(c.key) ? 'true' : 'false'}
-                data-gone={gone.has(c.key) ? 'true' : 'false'}
-                data-pending={pendingOf.get(c.key) ? 'true' : 'false'}
-                aria-hidden="true"
-                onContextMenu={(e) => markMenu(c.key, e)}
-                {...grab(c.key)}
-                style={{
-                  ...markAt(c.at),
-                  borderTopColor: offGrid?.includes(c.key) ? 'var(--color-warn)' : MEMORY_CUE_COLOR,
-                  ...(movable?.includes(c.key) && onMoveMark ? { cursor: 'ew-resize' } : {}),
-                  ...(gone.has(c.key) ? { opacity: GONE_OPACITY } : {}),
-                }}
-                className="absolute z-10 h-0 w-0 border-x-[5px] border-x-transparent border-t-[7px]"
-              />
-            ))}
-            {hot.map((h) => {
-              return (
-                <span
-                  key={`h${h.key}`}
-                  role="img"
-                  data-testid={`cue-detail-hot-${h.letter}`}
-                  data-mark="true"
-                  data-off-grid={offGrid?.includes(h.key) ? 'true' : 'false'}
-                  data-gone={gone.has(h.key) ? 'true' : 'false'}
-                  data-pending={pendingOf.get(h.key) ? 'true' : 'false'}
-                  data-selected={selected === h.key ? 'true' : 'false'}
-                  aria-hidden="true"
-                  onContextMenu={(e) => markMenu(h.key, e)}
-                  {...grab(h.key)}
-                  style={{
-                    ...markAt(h.at),
-                    backgroundColor: h.colour,
-                    color: '#000',
-                    ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
-                    ...(movable?.includes(h.key) && onMoveMark ? { cursor: 'ew-resize' } : {}),
-                  }}
-                  className={`absolute z-10 h-3.5 w-3.5 rounded-[3px] text-center text-label font-semibold leading-[14px] ${
-                    selected === h.key
-                      ? 'ring-2 ring-[var(--color-fg)]'
-                      : offGrid?.includes(h.key)
-                        ? 'ring-2 ring-[var(--color-warn)]'
-                        : ''
-                  }`}
-                >
-                  {h.letter}
-                </span>
-              )
-            })}
+            {!head && marks}
             {ghostMarks?.calls.map((c) => (
               <span
                 key={`gc${c.key}`}
@@ -1175,6 +1192,7 @@ export function CueWaveDetail({
                 </Fragment>
               ))}
           </Layer>
+          {head && marks}
           {gridMoved !== null && gridGrab !== null && (
             <span
               data-testid="cue-detail-grid-delta"
