@@ -34,6 +34,8 @@ export interface AwaitingList {
   // Drops the tracks rekordbox has analysed or no longer lists. A collection that cannot be
   // read leaves the list as it was.
   settle: () => Promise<void>
+  // Settles again only when the last settle could not read the collection.
+  retry: () => Promise<void>
 }
 
 export function createAwaitingList(deps: {
@@ -97,6 +99,7 @@ export function createAwaitingList(deps: {
       paths,
     }
   }
+  let unread = false
   let told = JSON.stringify(state())
   const changed = () => {
     const known = Object.fromEntries(paths.flatMap((p) => (ids.has(p) ? [[p, ids.get(p)]] : [])))
@@ -110,7 +113,7 @@ export function createAwaitingList(deps: {
     told = key
     deps.onChange(now)
   }
-  return {
+  const list: AwaitingList = {
     add(added) {
       adopt(deps.collection())
       const fresh = added.filter(
@@ -126,6 +129,7 @@ export function createAwaitingList(deps: {
     async settle() {
       const had = paths.length
       adopt(deps.collection())
+      unread = false
       if (paths.length === 0) {
         if (had > 0) changed()
         return
@@ -183,14 +187,22 @@ export function createAwaitingList(deps: {
           null,
           key,
         )
-        if (waiting === null) return
+        if (waiting === null) {
+          unread = true
+          return
+        }
         paths = waiting.map((w) => w.path)
         ids.clear()
         for (const w of waiting) if (w.id) ids.set(w.path, w.id)
         changed()
       } catch (err) {
+        unread = true
         log.warn(`rekordbox awaiting list not settled: ${String(err)}`)
       }
     },
+    async retry() {
+      if (unread) await list.settle()
+    },
   }
+  return list
 }

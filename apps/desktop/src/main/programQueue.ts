@@ -24,6 +24,7 @@ export interface ProgramQueueSpec<
   queue: QueueDeps<R>
   alwaysWatch?: () => boolean
   onClosed?: () => void
+  onStillClosed?: () => void
 }
 
 export interface ProgramQueueDeps {
@@ -84,6 +85,7 @@ export function createProgramQueue<
     onApplied: announceApplied,
     alwaysWatch: spec.alwaysWatch,
     onClosed: spec.onClosed,
+    onStillClosed: spec.onStillClosed,
   })
   const applyNow = (serial = deps.serial): Promise<QueueApply | 'threw'> => {
     if (!collection()) {

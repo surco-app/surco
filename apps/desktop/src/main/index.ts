@@ -794,6 +794,8 @@ const programQueues = {
         void awaiting.settle()
         void autoMarker.mark('rekordbox')
       },
+      // rekordbox may still be writing its collection just after it quits.
+      onStillClosed: () => void awaiting.retry(),
     },
     programQueueDeps,
   ),

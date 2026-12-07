@@ -252,6 +252,19 @@ describe('createProgramQueue', () => {
     pq.watch.stop()
   })
 
+  it('tells the spec every tick rekordbox stays closed after its close, so a settle that failed is tried again', async () => {
+    const onStillClosed = vi.fn()
+    const { pq, running } = setup({ alwaysWatch: () => true, onClosed: vi.fn(), onStillClosed })
+    pq.watch.poke()
+    await vi.advanceTimersByTimeAsync(0)
+    running.now = false
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(onStillClosed).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(onStillClosed).toHaveBeenCalledTimes(1)
+    pq.watch.stop()
+  })
+
   it('files everything under the program its spec names, so one queue never answers for another', async () => {
     const { pq, deps } = setup({ program: 'traktor' })
     expect(pq.program).toBe('traktor')

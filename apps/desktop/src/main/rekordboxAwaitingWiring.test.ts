@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { noteSettled, settledAdditions } from './rekordboxAwaiting'
+import { createAwaitingList, noteSettled, settledAdditions } from './rekordboxAwaiting'
+import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 import type { QueueApply } from './rekordboxQueue'
 import { watchRekordboxQueue } from './rekordboxQueueWatch'
 
@@ -66,6 +69,83 @@ describe('noteSettled', () => {
   })
 })
 
+describe('a settle that could not read the collection', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout'] }))
+  afterEach(() => vi.useRealTimers())
+
+  // rekordbox may still be writing master.db right after it quits, and without another try
+  // the pill would keep the old count until rekordbox is opened and closed again.
+  async function watched(running: boolean[]) {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-awaiting-')), 'master.db')
+    const key = vi.fn(async () => undefined)
+    let stored: string | null = null
+    const awaiting = createAwaitingList({
+      store: { read: () => stored, write: (t) => (stored = t), setAside: () => {} },
+      collection: () => path,
+      provisional: () => [],
+      key,
+      onChange: vi.fn(),
+    })
+    awaiting.add([
+      { path: '/Volumes/Public/Music/Gowan.wav', contentId: '103' },
+      { path: '/Volumes/Public/Music/Vacation.wav', contentId: '104' },
+    ])
+    const watch = watchRekordboxQueue({
+      queue: { isEmpty: () => true, apply: vi.fn() },
+      collection: () => path,
+      isRunning: async () => running.shift() ?? false,
+      onApplied: vi.fn(),
+      alwaysWatch: () => awaiting.state().tracks > 0,
+      onClosed: () => void awaiting.settle(),
+      onStillClosed: () => void awaiting.retry(),
+    })
+    const tick = async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+      await vi.waitFor(() => undefined)
+    }
+    const readable = () =>
+      writeRekordboxPlaylistFixture(path, {
+        ...ORGANISE_FIXTURE,
+        content: ORGANISE_FIXTURE.content.map((c) =>
+          c.ID === '103' ? { ...c, AnalysisDataPath: '/PIONEER/USBANLZ/1/a/ANLZ0000.DAT' } : c,
+        ),
+      })
+    return { awaiting, watch, key, tick, readable }
+  }
+
+  it('tries again on the next tick while rekordbox stays closed, and stops once it read', async () => {
+    const { awaiting, watch, key, tick, readable } = await watched([true, false])
+    watch.poke()
+    await tick()
+    expect(key).toHaveBeenCalledTimes(1)
+    expect(awaiting.state().tracks).toBe(2)
+    readable()
+    await tick()
+    expect(key).toHaveBeenCalledTimes(2)
+    expect(awaiting.state().tracks).toBe(1)
+    await tick()
+    await tick()
+    expect(key).toHaveBeenCalledTimes(2)
+    watch.stop()
+  })
+
+  it('does not try while rekordbox is open again, and reads at its next close', async () => {
+    const { awaiting, watch, key, tick, readable } = await watched([true, false, true, true, false])
+    watch.poke()
+    await tick()
+    expect(key).toHaveBeenCalledTimes(1)
+    readable()
+    await tick()
+    await tick()
+    expect(key).toHaveBeenCalledTimes(1)
+    expect(awaiting.state().tracks).toBe(2)
+    await tick()
+    expect(key).toHaveBeenCalledTimes(2)
+    expect(awaiting.state().tracks).toBe(1)
+    watch.stop()
+  })
+})
+
 describe('the awaiting list in the main process', () => {
   const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
 
@@ -89,6 +169,10 @@ describe('the awaiting list in the main process', () => {
 
   it('keeps watching rekordbox while tracks wait, so the close is seen with an empty queue', () => {
     expect(source).toMatch(/alwaysWatch: \(\) =>[^}]*?awaiting\.state\(\)\.tracks > 0/)
+  })
+
+  it('tries a failed settle again while rekordbox stays closed', () => {
+    expect(source).toMatch(/onStillClosed: \(\) => void awaiting\.retry\(\)/)
   })
 
   it('answers the window and tells it again when the provisional cues change', () => {

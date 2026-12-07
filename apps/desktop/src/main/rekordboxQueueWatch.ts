@@ -9,6 +9,8 @@ export interface WatchDeps {
   intervalMs?: number
   alwaysWatch?: () => boolean
   onClosed?: () => void
+  // Every tick that finds rekordbox still closed after the one that saw it close.
+  onStillClosed?: () => void
 }
 
 export function stillWaiting(result: QueueApply): boolean {
@@ -58,6 +60,12 @@ export function watchRekordboxQueue(deps: WatchDeps): { poke: () => void; stop: 
           deps.onClosed?.()
         } catch (error) {
           log.warn('rekordbox close handler threw', error)
+        }
+      } else {
+        try {
+          deps.onStillClosed?.()
+        } catch (error) {
+          log.warn('rekordbox still closed handler threw', error)
         }
       }
       if (deps.queue.isEmpty() || !armed) return
