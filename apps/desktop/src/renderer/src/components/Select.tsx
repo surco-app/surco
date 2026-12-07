@@ -323,6 +323,7 @@ export function Select({
             : label
         }
         data-by-pointer={byPointer || undefined}
+        data-plain={plain || undefined}
         onBlur={() => {
           if (byPointer) setByPointer(false)
         }}
@@ -349,7 +350,8 @@ export function Select({
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
         {(selected?.short ?? selected?.label) && (
           <span
-            className={`min-w-0 flex-1 truncate ${plain ? 'text-center' : 'text-left'} ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
+            data-align={plain ? 'center' : 'left'}
+            className={`min-w-0 flex-1 truncate data-[align=center]:text-center data-[align=left]:text-left ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
           >
             {steady ? (
               // Every option stacked in one grid cell, each one's text drawn by its pseudo

@@ -1155,7 +1155,8 @@ function DeckPanel({
       </div>
       <div
         data-testid={`mix-head-time-${id}`}
-        // Wide enough for the longest remaining time, −2:12:59.9 (8.05ch measured in the app), so a set never shifts the head.
+        // Room for the longest remaining time, −2:12:59.9: 8.05ch measured, 8.25ch held for
+        // another font.
         style={{ minWidth: '8.25ch' }}
         className="relative col-start-4 row-start-1 flex shrink-0 flex-col items-end tabular-nums"
       >
@@ -1288,14 +1289,14 @@ function DeckPanel({
               {padLetter}
             </span>
             {/* A narrow cell keeps its letter and colour; the time is still in its tooltip. A time
-                with hours is wider (1:00:00 is 42 px and 10:00:00 49.5 px at 11 px, beside a 14 px
+                with hours is wider (1:00:00 is 42 px and 10:00:00 49.5 px at 11 px, 4.5 rem keeps a margin, beside a 14 px
                 letter and a 4 px gap), so it gives its place up sooner than m:ss:
                 a time is never shown cut, as 1:00:0 would read as another time. */}
             {hot && (
               <span
                 data-testid="mix-pad-time"
                 data-hides-under={withHours ? 'hours' : 'minutes'}
-                className="shrink-0 text-fg-dim tabular-nums data-[hides-under=hours]:@max-[4.25rem]:hidden data-[hides-under=minutes]:@max-[2.75rem]:hidden"
+                className="shrink-0 text-fg-dim tabular-nums data-[hides-under=hours]:@max-[4.5rem]:hidden data-[hides-under=minutes]:@max-[2.75rem]:hidden"
               >
                 {at}
               </span>
@@ -1968,7 +1969,7 @@ export function MixDecks({
       )}
       <div
         data-testid="mix-deck-row"
-        style={{ gridTemplateRows: deckRowsOf(compact, short, tiny) }}
+        style={{ gridTemplateRows: deckRowsOf(compact, short, tiny), rowGap: 0 }}
         className={DECK_ROW_CLASS}
       >
         <DeckPanel

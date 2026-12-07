@@ -88,7 +88,7 @@ export function PlayerDecksPlaceholder(): React.JSX.Element {
         )}
         <div
           data-testid="player-decks-placeholder-deck"
-          style={{ gridTemplateRows: deckRowsOf(compact, short, tiny) }}
+          style={{ gridTemplateRows: deckRowsOf(compact, short, tiny), rowGap: 0 }}
           className={DECK_ROW_CLASS}
         />
       </div>

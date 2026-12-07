@@ -1740,8 +1740,9 @@ describe('the decks laid out as djay', () => {
     })
   })
 
-  // The tempo is settable from the start: keeping the fader in its column must not take it from
-  // a deck that is empty either, and the room of the readings stays held.
+  // The tempo fader is settable from the start: keeping it in its column must not take it from
+  // a deck that is empty either, and the room of the readings stays held. Its range chevron is
+  // dimmed, as there is no tempo to scale yet.
   it('keeps the tempo fader and the readings on an empty deck', () => {
     renderDecks(mixOf({ b: deckOf(undefined) }))
     const column = within(deck('b').getByTestId('mix-tempo-column-b'))
@@ -1818,7 +1819,7 @@ describe('the decks laid out as djay', () => {
     renderDecks(mixOf())
     const decks = screen.getByTestId('mix-deck-row')
     expect(decks).toHaveStyle({ gridTemplateRows: '296px 50px' })
-    expect(decks.className).not.toMatch(/(^|\s)gap-(?!x)/)
+    expect(decks).toHaveStyle({ rowGap: '0' })
   })
 
   // Call ‹ › moves between the memory cues, as Cue's second job: as djay's, the arrows stand on
@@ -1993,8 +1994,8 @@ describe('the decks laid out as djay', () => {
   it('centres the jump size between its arrows', () => {
     renderDecks(mixOf())
     const size = deck('a').getByTestId('mix-jump-size')
-    expect(size.className).toMatch(/justify-center/)
-    expect(size.firstElementChild).toHaveClass('text-center')
+    expect(size).toHaveAttribute('data-plain', 'true')
+    expect(size.firstElementChild).toHaveAttribute('data-align', 'center')
   })
 
   // djay 6's Jump: « 16 »: the size reads between the arrows, with no chevron of its own, and
@@ -2317,7 +2318,8 @@ describe('the decks in a short window', () => {
   })
 
   // The first time the player opens, the decks' chunk can still be on its way. What stands in
-  // for them takes their room to the pixel at every window size, or the tree and the list
+  // for them takes their room to the pixel at every window size (the frame, the lanes' and the
+  // deck row's classes come from constants both import, so what can differ is the sizes in style), or the tree and the list
   // below jump down when the decks land, whether they land with tracks on them or empty.
   it('reserves the decks’ exact room while their chunk loads', () => {
     for (const [height, mix] of [1000, 900, 720, 620].flatMap((h) => [
@@ -2329,28 +2331,25 @@ describe('the decks in a short window', () => {
       expect(screen.queryAllByTestId('mix-duration')).toHaveLength(mix.a.track ? 2 : 0)
       const decks = screen.getByTestId('player-decks')
       const real = {
-        frame: decks.className,
-        lanes: screen.queryByTestId('mix-lanes')?.className ?? null,
+        lanes: screen.queryByTestId('mix-lanes') !== null,
         rows: screen.queryByTestId('mix-lanes')?.style.gridTemplateRows ?? null,
-        row: screen.getByTestId('mix-deck-row').className,
         deckRows: screen.getByTestId('mix-deck-row').style.gridTemplateRows,
+        rowGap: screen.getByTestId('mix-deck-row').style.rowGap,
         deck: screen.getByTestId('mix-stack-a').style.height,
       }
+      expect(decks).toBeInTheDocument()
       cleanup()
       render(<PlayerDecksPlaceholder />)
-      const frame = screen.getByTestId('player-decks')
-      expect(frame.className).toBe(real.frame)
-      expect(within(frame).getByTestId('player-decks-placeholder')).toHaveAttribute(
-        'aria-hidden',
-        'true',
-      )
+      expect(
+        within(screen.getByTestId('player-decks')).getByTestId('player-decks-placeholder'),
+      ).toHaveAttribute('aria-hidden', 'true')
       const lanes = screen.queryByTestId('player-decks-placeholder-lanes')
-      expect(lanes?.className ?? null).toBe(real.lanes)
+      expect(lanes !== null).toBe(real.lanes)
       expect(lanes?.style.gridTemplateRows ?? null).toBe(real.rows)
       const placeholder = screen.getByTestId('player-decks-placeholder-deck')
       expect(placeholder.style.gridTemplateRows).toBe(real.deckRows)
+      expect(placeholder.style.rowGap).toBe(real.rowGap)
       expect(Number.parseFloat(real.deckRows)).toBe(Number.parseFloat(real.deck))
-      expect(placeholder.className).toBe(real.row)
       expect(screen.queryByTestId('player-decks-placeholder-fader')).toBeNull()
       cleanup()
     }

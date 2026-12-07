@@ -3456,10 +3456,7 @@ describe('TrackList reorder', () => {
   // a click meant for the row's title, or a stray click writes a separator to the DJ's playlist.
   it('lets the + take clicks only while the gap is hovered', () => {
     renderList(abc(), null, [], { reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() } })
-    expect(screen.getByTestId('separator-insert-b')).toHaveClass('pointer-events-none')
-    expect(screen.getByTestId('separator-insert-b')).toHaveClass(
-      'group-hover/gap:pointer-events-auto',
-    )
+    expect(screen.getByTestId('separator-insert-b')).toHaveAttribute('data-clicks', 'gap-hover')
   })
 
   // A swiped row has slid aside and shows Remove under its edge: the gap would cover it.

@@ -1105,10 +1105,7 @@ const TrackRow = memo(function TrackRow({
     </>
   )
   const shiftMark = tempoShift !== null && (
-    <span
-      data-testid="row-tempo-shift"
-      className="text-label text-fg-faint"
-    >
+    <span data-testid="row-tempo-shift" className="text-label text-fg-faint">
       {tr('editor.matchingMixPitch', { pitch: signedShift(tempoShift, i18n.language) })}
     </span>
   )
@@ -1619,6 +1616,7 @@ const TrackRow = memo(function TrackRow({
             <button
               type="button"
               data-testid={`separator-insert-${rowKey}`}
+              data-clicks="gap-hover"
               // A listbox holds options only, so this stays out of the Tab order; the row menu
               // inserts a separator from the keyboard.
               tabIndex={-1}
@@ -1635,7 +1633,7 @@ const TrackRow = memo(function TrackRow({
               }}
               // Taller than the band, so it reaches over the row's title: it takes a click only
               // once the band is hovered, never one aimed at the row below it.
-              className="press pointer-events-none relative flex size-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-ink)] opacity-0 transition-opacity group-hover/gap:pointer-events-auto group-hover/gap:opacity-100 focus-visible:opacity-100"
+              className="press relative flex size-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-ink)] opacity-0 transition-opacity data-[clicks=gap-hover]:pointer-events-none group-hover/gap:data-[clicks=gap-hover]:pointer-events-auto group-hover/gap:opacity-100 focus-visible:opacity-100"
             >
               <Plus size={12} strokeWidth={2.5} aria-hidden="true" />
               <Tooltip label={tr('sources.reorder.insertSeparator')} />
