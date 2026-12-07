@@ -1,0 +1,301 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DeckVoice } from './deckVoice'
+import { createElementVoice } from './elementVoice'
+
+// As Chromium's media element: no duration until its metadata is read, a seek reads back at
+// once, it has ended while it stands at its end, `play()` then starts again from 0, and
+// preservesPitch is on by default.
+class FakeAudio {
+  crossOrigin: string | null = null
+  // The CORS mode the element had when it was given its source: set later, Web Audio hears
+  // silence from it.
+  corsAtSrc: string | null | undefined = undefined
+  #src = ''
+  get src(): string {
+    return this.#src
+  }
+  set src(url: string) {
+    this.corsAtSrc = this.crossOrigin
+    this.#src = url
+  }
+  currentTime = 0
+  playbackRate = 1
+  preservesPitch = true
+  paused = true
+  duration = Number.NaN
+  get ended(): boolean {
+    return this.currentTime >= this.duration
+  }
+  onloadedmetadata: (() => void) | null = null
+  onerror: (() => void) | null = null
+  onended: (() => void) | null = null
+  loads = 0
+  play = vi.fn(async () => {
+    if (this.ended) this.currentTime = 0
+    this.paused = false
+  })
+  pause = vi.fn(() => {
+    this.paused = true
+  })
+  load = vi.fn(() => {
+    this.loads++
+  })
+  removeAttribute = vi.fn((name: string) => {
+    if (name === 'src') this.#src = ''
+  })
+  constructor() {
+    elements.push(this)
+  }
+  meta(duration = 4_000): void {
+    this.duration = duration
+    this.onloadedmetadata?.()
+  }
+  // The track played to its end: the element stops itself, then says so.
+  runOut(): void {
+    this.currentTime = this.duration
+    this.paused = true
+    this.onended?.()
+  }
+}
+
+let elements: FakeAudio[] = []
+let frames = new Map<number, FrameRequestCallback>()
+let nextFrame = 0
+const frame = (): void => {
+  const due = [...frames.values()]
+  frames.clear()
+  for (const cb of due) cb(0)
+}
+
+function fakeContext() {
+  const sources: { el: unknown; disconnect: ReturnType<typeof vi.fn> }[] = []
+  const ctx = {
+    createMediaElementSource: vi.fn((el: unknown) => {
+      const source = { el, connect: vi.fn(), disconnect: vi.fn() }
+      sources.push(source)
+      return source
+    }),
+  }
+  return { ctx: ctx as unknown as AudioContext, sources }
+}
+
+const URL = 'surco://media/%2Fm%2Fset.wav'
+
+async function ready(): Promise<{
+  voice: DeckVoice
+  el: FakeAudio
+  sources: ReturnType<typeof fakeContext>['sources']
+}> {
+  const { ctx, sources } = fakeContext()
+  const made = createElementVoice(ctx, URL)
+  const el = elements[0]
+  el.meta()
+  return { voice: await made, el, sources }
+}
+
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+}
+
+beforeEach(() => {
+  elements = []
+  frames = new Map()
+  vi.stubGlobal('Audio', FakeAudio)
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(++nextFrame, cb)
+    return nextFrame
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('createElementVoice: a track too long to hold in memory', () => {
+  // Web Audio outputs silence for media it may not read: the CORS mode has to be there before
+  // the source, and the deck's mixer channel takes the element through its own source node.
+  it('streams the file with CORS set first, out through a media element source', async () => {
+    const { voice, el, sources } = await ready()
+    expect(el.corsAtSrc).toBe('anonymous')
+    expect(el.src).toBe(URL)
+    expect(sources).toHaveLength(1)
+    expect(sources[0].el).toBe(elements[0])
+    expect(voice.output).toBe(sources[0])
+  })
+
+  // A seek is only legal once the element knows its duration: the deck counts as loaded, and
+  // runs the PLAY pressed meanwhile, only from then on.
+  it('is ready only once the element has read its metadata', async () => {
+    const { ctx } = fakeContext()
+    let settled = false
+    const made = createElementVoice(ctx, URL).then(() => {
+      settled = true
+    })
+    await flush()
+    expect(settled).toBe(false)
+    elements[0].meta(3_600)
+    await made
+    expect(settled).toBe(true)
+  })
+
+  // An element that cannot open the file is a file gone or unreadable: the deck reports it,
+  // and the element lets go of it so a conversion can rename it on Windows.
+  it('fails when the element cannot read the file, and lets go of it', async () => {
+    const { ctx } = fakeContext()
+    const made = createElementVoice(ctx, URL)
+    elements[0].onerror?.()
+    await expect(made).rejects.toThrow()
+    expect(elements[0].src).toBe('')
+    expect(elements[0].loads).toBeGreaterThan(0)
+  })
+
+  // A deck that lets go of its file or takes another track while the element still opens
+  // this one: nothing may keep the file open.
+  it('lets go of the file when abandoned before it is ready', async () => {
+    const { ctx } = fakeContext()
+    const abandon = new AbortController()
+    const made = createElementVoice(ctx, URL, abandon.signal)
+    abandon.abort()
+    await expect(made).rejects.toThrow()
+    expect(elements[0].src).toBe('')
+    expect(elements[0].loads).toBeGreaterThan(0)
+  })
+
+  // The element has no key lock the decks can trust, so it never holds the pitch: the tempo
+  // moves the pitch with it, and a deck's key lock setting cannot turn it on.
+  it('never holds the pitch, whatever the deck asks', async () => {
+    const { voice, el } = await ready()
+    expect(el.preservesPitch).toBe(false)
+    expect(voice.preservesPitch).toBe(false)
+    voice.preservesPitch = true
+    expect(el.preservesPitch).toBe(false)
+    expect(voice.preservesPitch).toBe(false)
+  })
+
+  // The hook drives every voice the same way: tempo, place, length and the transport are the
+  // element's own.
+  it('plays, pauses, moves and changes rate on the element', async () => {
+    const { voice, el } = await ready()
+    expect(voice.duration).toBe(4_000)
+    expect(voice.paused).toBe(true)
+    voice.playbackRate = 1.06
+    expect(el.playbackRate).toBe(1.06)
+    expect(voice.playbackRate).toBe(1.06)
+    voice.currentTime = 1_234.5
+    expect(el.currentTime).toBe(1_234.5)
+    expect(voice.currentTime).toBe(1_234.5)
+    await voice.play()
+    expect(voice.paused).toBe(false)
+    voice.pause()
+    expect(el.pause).toHaveBeenCalled()
+    expect(voice.paused).toBe(true)
+  })
+
+  // The deck stops at the track's end, and PLAY then starts it over, as the memory voice does.
+  it('tells the deck when the track ran out, and plays it again from the start', async () => {
+    const { voice, el } = await ready()
+    const ended = vi.fn()
+    voice.onended = ended
+    voice.currentTime = 3_999
+    await voice.play()
+    el.currentTime = 4_000
+    el.runOut()
+    expect(ended).toHaveBeenCalledTimes(1)
+    await voice.play()
+    expect(voice.currentTime).toBe(0)
+  })
+
+  // The element cannot loop a region: the voice sends it back on the next frame, carrying the
+  // overshoot so the loop never slips off the grid, and reads the place as already gone round,
+  // as the memory voice does. Sync counts the rounds from that place falling back.
+  it('goes round a loop on the next frame, carrying the overshoot', async () => {
+    const { voice, el } = await ready()
+    voice.currentTime = 10
+    await voice.play()
+    voice.setLoop({ start: 10, end: 12 })
+    el.currentTime = 11.5
+    frame()
+    expect(el.currentTime).toBe(11.5)
+    el.currentTime = 12.03
+    expect(voice.currentTime).toBeCloseTo(10.03, 9)
+    frame()
+    expect(el.currentTime).toBeCloseTo(10.03, 9)
+    expect(voice.currentTime).toBeCloseTo(10.03, 9)
+    // A frame held back (a hidden window) still lands where the loop would be by now.
+    el.currentTime = 16.5
+    frame()
+    expect(el.currentTime).toBeCloseTo(10.5, 9)
+  })
+
+  // A loop that runs into the track's end would let the element stop: it goes round instead,
+  // as a CDJ's loop does, and the deck is never told the track ended.
+  it('goes round a loop closed at the end of the track instead of ending', async () => {
+    const { voice, el } = await ready()
+    const ended = vi.fn()
+    voice.onended = ended
+    voice.currentTime = 3_996
+    await voice.play()
+    voice.setLoop({ start: 3_996, end: 4_000 })
+    el.currentTime = 4_000
+    el.runOut()
+    expect(ended).not.toHaveBeenCalled()
+    expect(el.currentTime).toBe(3_996)
+    expect(voice.paused).toBe(false)
+  })
+
+  // A loop that is left, or a voice stopped or let go of, keeps no frame awake and never sends
+  // the element back again.
+  it.each([
+    ['the loop is left', (voice: DeckVoice) => voice.setLoop(null)],
+    ['the deck stops', (voice: DeckVoice) => voice.pause()],
+    ['the voice is let go of', (voice: DeckVoice) => voice.dispose()],
+  ])('stops watching the loop when %s', async (_when, end) => {
+    const { voice } = await ready()
+    voice.currentTime = 10
+    await voice.play()
+    voice.setLoop({ start: 10, end: 12 })
+    expect(frames.size).toBe(1)
+    end(voice)
+    expect(frames.size).toBe(0)
+  })
+
+  it('plays on past the old loop once it is left', async () => {
+    const { voice, el } = await ready()
+    voice.currentTime = 10
+    await voice.play()
+    voice.setLoop({ start: 10, end: 12 })
+    voice.setLoop(null)
+    el.currentTime = 12.5
+    expect(voice.currentTime).toBe(12.5)
+    frame()
+    expect(el.currentTime).toBe(12.5)
+  })
+
+  // A loop set on a stopped deck goes round once PLAY starts it.
+  it('starts watching a loop set while stopped when the deck plays', async () => {
+    const { voice, el } = await ready()
+    voice.currentTime = 10
+    voice.setLoop({ start: 10, end: 12 })
+    expect(frames.size).toBe(0)
+    await voice.play()
+    el.currentTime = 12.2
+    frame()
+    expect(el.currentTime).toBeCloseTo(10.2, 9)
+  })
+
+  // On Windows an open file blocks a conversion's rename of it: a voice let go of closes the
+  // file and leaves the mixer.
+  it('lets go of the file and leaves the mixer when disposed', async () => {
+    const { voice, el, sources } = await ready()
+    await voice.play()
+    const loads = el.loads
+    voice.dispose()
+    expect(el.paused).toBe(true)
+    expect(el.removeAttribute).toHaveBeenCalledWith('src')
+    expect(el.src).toBe('')
+    expect(el.loads).toBe(loads + 1)
+    expect(sources[0].disconnect).toHaveBeenCalled()
+  })
+})
