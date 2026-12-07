@@ -729,11 +729,15 @@ export const Editor = memo(function Editor({
     setOverlayUp(maximized !== null && maximizeMotion.overlayRef.current !== null)
   })
   // The toasts stand at the foot of the maximized section while it is up, and nothing else
-  // tells them when it comes or starts to go.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the overlay coming up or starting to leave is the event itself.
+  // tells them when it comes, gives way to another section, starts to go or leaves with the
+  // editor itself.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the overlay coming up, changing section or starting to leave is the event itself.
   useEffect(() => {
     window.dispatchEvent(new Event(LIFT_MOVED))
-  }, [overlayUp])
+    return () => {
+      window.dispatchEvent(new Event(LIFT_MOVED))
+    }
+  }, [overlayUp, maximized])
   const formOpen = sectionOpen.form
   const [lendOpening] = useState(() => ++lendOpenings)
   const formBodyId = useId()

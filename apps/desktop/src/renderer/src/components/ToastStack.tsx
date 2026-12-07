@@ -38,7 +38,8 @@ type PileAnchor = { left: number; bottom: number; width: number; aligned?: 'star
 
 // A section shrinking back into the editor no longer holds the pile: it goes home as the
 // closing starts, the way it took its place as the opening started.
-const MAXIMIZED_SECTION = '[data-testid="section-maximized-overlay"]:not([data-leaving])'
+const MAXIMIZED = '[data-testid="section-maximized-overlay"]'
+const MAXIMIZED_SECTION = `${MAXIMIZED}:not([data-leaving])`
 export const LIFT_MOVED = 'surco:toast-lift-moved'
 
 // A bar that comes and goes inside a section maximized over the window tells the pile, which
@@ -82,8 +83,9 @@ function restingIn(
 // Where the pile stands: at the foot of the track list column, centred in it, so it never
 // covers the playlists in the sidebar, and above the mini-player that opens at the foot of
 // the same column. With no list column on screen it stands beside the source rail. A section
-// maximized over the window hides that column, so there the pile starts where the bar at the
-// section's foot starts and stands above it, the capsule against that left edge.
+// maximized over the window hides that column, so there the pile starts at the section's own
+// left margin, where the bar at its foot starts too, and stands above that bar with the
+// capsule against the edge.
 function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | undefined {
   const [anchor, setAnchor] = useState<PileAnchor>()
   useLayoutEffect(() => {
@@ -100,16 +102,13 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       const section = document.querySelector(MAXIMIZED_SECTION)
       const lifts = [
         ...(section ?? document).querySelectorAll<HTMLElement>('[data-toast-lift]'),
-      ].filter((el) => section || !el.closest('[data-leaving]'))
+      ].filter((el) => section || !el.closest(`${MAXIMIZED}[data-leaving]`))
       const inColumn = !section && column !== undefined && column.width > 0
       const width = inColumn
         ? Math.min(PILE_WIDTH_PX, Math.round(column.width) - 2 * PILE_MARGIN_PX)
         : PILE_WIDTH_PX
       const left = section
-        ? lifts.reduce(
-            (least, lift) => Math.min(least, restingIn(section, lift).left),
-            lifts.length > 0 ? Number.POSITIVE_INFINITY : PILE_MARGIN_PX,
-          )
+        ? Math.round(Number.parseFloat(getComputedStyle(section).paddingLeft)) || PILE_MARGIN_PX
         : inColumn
           ? Math.round(column.left + (column.width - width) / 2)
           : (rail ? Math.round(rail.getBoundingClientRect().right) : 0) + PILE_MARGIN_PX

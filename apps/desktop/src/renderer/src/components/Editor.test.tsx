@@ -8692,14 +8692,34 @@ describe('Editor Apple Music library section', () => {
       })
       const told = vi.fn()
       window.addEventListener(LIFT_MOVED, told)
+      try {
+        fireEvent.click(screen.getAllByTestId('section-maximize')[0])
+        expect(told).toHaveBeenCalled()
+        expect(screen.getByTestId('section-maximized-overlay')).not.toHaveAttribute('data-leaving')
+        told.mockClear()
+        fireEvent.click(
+          within(screen.getByTestId('section-maximized-overlay')).getByTestId('section-maximize'),
+        )
+        expect(told).toHaveBeenCalled()
+      } finally {
+        window.removeEventListener(LIFT_MOVED, told)
+      }
+    })
+
+    it('tells the toasts when it goes away with a section still filling the window', () => {
+      renderWithPrograms({
+        rekordbox: { path: '/r/Strobe.wav', loudness: wavLoudness, durationSec: 30 },
+        hereDuration: 95,
+      })
       fireEvent.click(screen.getAllByTestId('section-maximize')[0])
-      expect(told).toHaveBeenCalledTimes(1)
-      expect(screen.getByTestId('section-maximized-overlay')).not.toHaveAttribute('data-leaving')
-      fireEvent.click(
-        within(screen.getByTestId('section-maximized-overlay')).getByTestId('section-maximize'),
-      )
-      expect(told).toHaveBeenCalledTimes(2)
-      window.removeEventListener(LIFT_MOVED, told)
+      const told = vi.fn()
+      window.addEventListener(LIFT_MOVED, told)
+      try {
+        rendered.unmount()
+        expect(told).toHaveBeenCalled()
+      } finally {
+        window.removeEventListener(LIFT_MOVED, told)
+      }
     })
 
     // Opening the track lent the copy's grouping and staged its playlists: both are what the
