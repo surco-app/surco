@@ -163,6 +163,7 @@ import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
 import { useQueuedMatches } from './hooks/useQueuedMatches'
+import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
 import { useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
 import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
@@ -271,6 +272,7 @@ import {
   type UsbOpening,
 } from './lib/overlayLayers'
 import { clampPanelGeometry, type PanelAnchor } from './lib/panelGeometry'
+import { pathKey } from './lib/pathKey'
 import { flushPendingEdits } from './lib/pendingEdits'
 import {
   commentsAfterSave,
@@ -2896,6 +2898,12 @@ export default function App(): React.JSX.Element {
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
   const filteredSelection = filterSelection.selection ? selectedIdSet : null
+  const awaitingRekordbox = useRekordboxAwaiting()
+  // Matched the way the program copies are: by pathKey, so case and Unicode form never hide a row.
+  const awaitingKeys = useMemo(
+    () => new Set(awaitingRekordbox.paths.map(pathKey)),
+    [awaitingRekordbox.paths],
+  )
   const autoMarks = useAutoMarks()
   const deferredAutoMarks = useDeferredValue(autoMarks)
   const openList = `${browser.source ?? ''}\t${browser.playlist?.id ?? ''}`
@@ -2931,8 +2939,10 @@ export default function App(): React.JSX.Element {
           ? batchMarks?.get(contentId)?.kind
           : undefined
       },
+      awaiting: (t) => awaitingKeys.has(pathKey(t.inputPath)),
     }),
     [
+      awaitingKeys,
       gridCheckOf,
       libraryCopyVerdicts,
       requiredFields,

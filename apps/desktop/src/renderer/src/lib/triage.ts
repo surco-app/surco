@@ -95,6 +95,7 @@ export type AttentionFilter =
   | 'badGrid'
   | 'unanalysedRekordbox'
   | 'unanalysedEngine'
+  | 'awaitingRekordbox'
   | 'autoMarkProposed'
   | 'autoMarkMarked'
   | 'autoMarkNone'
@@ -135,6 +136,7 @@ export interface FilterFacts {
   played: (track: TrackItem) => boolean
   selected: (track: TrackItem) => boolean
   autoMark: (track: TrackItem) => AutoMarkKind | undefined
+  awaiting: (track: TrackItem) => boolean
 }
 
 export const NO_FACTS: FilterFacts = {
@@ -146,6 +148,7 @@ export const NO_FACTS: FilterFacts = {
   played: () => false,
   selected: () => false,
   autoMark: () => undefined,
+  awaiting: () => false,
 }
 
 // One selection per dimension, all combined with AND. `format` is the source container
@@ -181,6 +184,7 @@ export type FilterTab = PlaylistSource | null
 export function attentionOffered(mode: AttentionFilter, tab: FilterTab): boolean {
   if (mode === 'unanalysedRekordbox') return tab === 'rekordbox'
   if (mode === 'unanalysedEngine') return tab === 'engine'
+  if (mode === 'awaitingRekordbox') return tab === 'rekordbox'
   if (
     mode === 'noCues' ||
     mode === 'offGrid' ||
@@ -289,6 +293,7 @@ export function matchesFilter(
   if (sel.attention === 'badGrid' && !hasBadGrid(track, facts)) return false
   if (sel.attention === 'unanalysedRekordbox' && unanalysedIn(track) !== 'rekordbox') return false
   if (sel.attention === 'unanalysedEngine' && unanalysedIn(track) !== 'engine') return false
+  if (sel.attention === 'awaitingRekordbox' && !facts.awaiting(track)) return false
   if (sel.attention === 'autoMarkProposed' && facts.autoMark(track) !== 'proposed') return false
   if (sel.attention === 'autoMarkMarked' && facts.autoMark(track) !== 'marked') return false
   if (sel.attention === 'autoMarkNone' && facts.autoMark(track) !== 'none') return false
@@ -647,6 +652,7 @@ export function qualityCounts(
   badGrid: number
   unanalysedRekordbox: number
   unanalysedEngine: number
+  awaitingRekordbox: number
   autoMarkProposed: number
   autoMarkMarked: number
   autoMarkNone: number
@@ -689,6 +695,7 @@ export function qualityCounts(
   let badGrid = 0
   let unanalysedRekordbox = 0
   let unanalysedEngine = 0
+  let awaitingRekordbox = 0
   let autoMarkProposed = 0
   let autoMarkMarked = 0
   let autoMarkNone = 0
@@ -737,6 +744,7 @@ export function qualityCounts(
     const waitingOn = unanalysedIn(t)
     if (waitingOn === 'rekordbox') unanalysedRekordbox += 1
     else if (waitingOn === 'engine') unanalysedEngine += 1
+    if (facts.awaiting(t)) awaitingRekordbox += 1
     const autoMark = facts.autoMark(t)
     if (autoMark === 'proposed') autoMarkProposed += 1
     else if (autoMark === 'marked') autoMarkMarked += 1
@@ -775,6 +783,7 @@ export function qualityCounts(
     badGrid,
     unanalysedRekordbox,
     unanalysedEngine,
+    awaitingRekordbox,
     autoMarkProposed,
     autoMarkMarked,
     autoMarkNone,
@@ -824,6 +833,7 @@ const TALLY_AXIS: Record<keyof Tally, keyof FilterSelection> = {
   badGrid: 'attention',
   unanalysedRekordbox: 'attention',
   unanalysedEngine: 'attention',
+  awaitingRekordbox: 'attention',
   autoMarkProposed: 'attention',
   autoMarkMarked: 'attention',
   autoMarkNone: 'attention',

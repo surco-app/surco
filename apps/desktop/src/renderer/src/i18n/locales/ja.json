@@ -272,6 +272,7 @@
       "offGrid": "グリッドからずれたキュー",
       "unanalysedRekordbox": "rekordbox で未分析",
       "unanalysedEngine": "Engine DJ で未分析",
+      "awaitingRekordbox": "rekordbox の分析待ち",
       "autoMarkProposed": "提案あり",
       "autoMarkMarked": "マーク済み",
       "autoMarkNone": "提案なし",

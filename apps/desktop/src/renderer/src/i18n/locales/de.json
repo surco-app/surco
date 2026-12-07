@@ -272,6 +272,7 @@
       "offGrid": "Cues neben dem Raster",
       "unanalysedRekordbox": "In rekordbox nicht analysiert",
       "unanalysedEngine": "In Engine DJ nicht analysiert",
+      "awaitingRekordbox": "Warten auf rekordbox",
       "autoMarkProposed": "Mit Vorschlägen",
       "autoMarkMarked": "Schon markiert",
       "autoMarkNone": "Keine Vorschläge",

@@ -84,6 +84,7 @@ type AttentionMode =
   | 'badGrid'
   | 'unanalysedRekordbox'
   | 'unanalysedEngine'
+  | 'awaitingRekordbox'
   | 'autoMarkProposed'
   | 'autoMarkMarked'
   | 'autoMarkNone'
@@ -123,7 +124,8 @@ const DUPLICATES_MODES: DuplicatesMode[] = ['duplicates']
 const LISTEN_MODES: ListenMode[] = ['unplayed', 'played']
 const SELECTION_MODES: SelectionMode[] = ['selected']
 const STARS_MODES: StarsMode[] = ['noStars', 'stars3', 'stars4', 'stars5']
-const AUTO_MARK_MODES: Mode[] = [
+const HIDDEN_WHEN_EMPTY: Mode[] = [
+  'awaitingRekordbox',
   'autoMarkProposed',
   'autoMarkMarked',
   'autoMarkNone',
@@ -139,6 +141,7 @@ const ATTENTION_MODES: AttentionMode[] = [
   'badGrid',
   'unanalysedRekordbox',
   'unanalysedEngine',
+  'awaitingRekordbox',
   'autoMarkProposed',
   'autoMarkMarked',
   'autoMarkNone',
@@ -174,6 +177,7 @@ const FILTER_ICONS: Record<Mode | 'all', LucideIcon> = {
   badGrid: Grid2x2X,
   unanalysedRekordbox: Hourglass,
   unanalysedEngine: Hourglass,
+  awaitingRekordbox: Hourglass,
   autoMarkProposed: WandSparkles,
   autoMarkMarked: WandSparkles,
   autoMarkNone: WandSparkles,
@@ -561,7 +565,7 @@ export function QualityFilterBar({
         ATTENTION_MODES.filter(
           (m) =>
             attentionOffered(m, tab) &&
-            (!AUTO_MARK_MODES.includes(m) || countOf(m) > 0 || isActive(m)),
+            (!HIDDEN_WHEN_EMPTY.includes(m) || countOf(m) > 0 || isActive(m)),
         ),
       ),
       of('status', STATUS_MODES),

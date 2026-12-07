@@ -272,6 +272,7 @@
       "offGrid": "Cue fuori griglia",
       "unanalysedRekordbox": "Non analizzati in rekordbox",
       "unanalysedEngine": "Non analizzati in Engine DJ",
+      "awaitingRekordbox": "In attesa di rekordbox",
       "autoMarkProposed": "Con proposte",
       "autoMarkMarked": "Già segnato",
       "autoMarkNone": "Nessuna proposta",
