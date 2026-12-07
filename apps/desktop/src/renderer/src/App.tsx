@@ -848,8 +848,8 @@ export default function App(): React.JSX.Element {
   const reclaimFileRef = useRef<(path: string) => void>(() => {})
   // The mix decks, declared below the player that has to stop them when it starts.
   const stopDecksRef = useRef<() => void>(() => {})
-  // In the player picking a row is choosing the next B, and in Lista with the decks playing it
-  // is looking something up: either way the small player does not follow it and stop them.
+  // In the player picking a row is choosing the next B, so the small player does not follow it
+  // and stop the decks.
   const inPlayerRef = useRef(false)
   // The same for the session, declared above the player: it saves where the playing track
   // is and hands a reopened spot back.

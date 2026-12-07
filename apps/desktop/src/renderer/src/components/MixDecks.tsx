@@ -691,8 +691,8 @@ function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }):
             style={{ animationDuration: 'var(--duration-fast)' }}
             tabIndex={-1}
             onKeyDown={menu.onMenuKeyDown}
-            // Its right edge on the ▾'s: B's column stands at the window's edge, and opening
-            // towards the right there would leave the window.
+            // Its right edge on the ▾'s: it opens towards the left, where both columns, which
+            // stand on the mixer's side of their decks, have room.
             className="animate-pop-flat absolute top-full right-0 z-50 mt-1.5 origin-top-right rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] p-1.5 shadow-[var(--shadow-float)]"
           >
             <fieldset
@@ -720,7 +720,7 @@ function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }):
   )
 }
 
-// djay's tempo column, on the right of each deck and as tall as the deck and its transport row:
+// djay's tempo column, on the mixer's side of each deck and as tall as the deck and its transport row:
 // SYNC level with the header, then the tempo and the pitch, MASTER, the fader with the centre
 // marked and the key lock beside it, and the nudges level with the transport buttons.
 function TempoColumn({
@@ -1396,7 +1396,8 @@ function DeckPanel({
       {lane}
     </div>
   )
-  // A and B are laid out alike, as djay's: Vicent finds every control of B where he found it on A.
+  // B mirrors A, as djay's: Vicent finds every control of B where he found it on A, on the other
+  // side of the mixer.
   const tempoColumn = (
     <TempoColumn view={view} actions={actions} master={master} onMaster={onMaster} keys={keys} />
   )
@@ -1819,7 +1820,7 @@ function useMixKeys(mix: Decks, a: DeckActions, b: DeckActions, overlayOpen: boo
 }
 
 // The player's mix: both zoomed waves stacked edge to edge on top so the beats stand one above
-// the other, and the two decks below them laid out alike, A on the left and B on the right, with
+// the other, and the two decks below them, B mirroring A, A on the left and B on the right, with
 // the mixer between them. Only loading a track changes them.
 export function MixDecks({
   mix,
