@@ -32,6 +32,7 @@ export interface SettledScope {
 }
 
 const SETTLE_MS = 150
+const GC_MS = 30_000
 
 // A recompute keeps the object a row already had when nothing in it changed, so the memoised
 // rows that receive it skip the render and only the rows whose score moved draw again.
@@ -66,6 +67,9 @@ export function useFitScores(
     queryKey: ['fit', seed, files],
     queryFn: () => window.api.similar.fit(seed as string, paths as string[]),
     enabled: paths !== undefined,
+    // Every reference tried leaves a whole playlist of rows behind, so the answer is dropped soon
+    // after its reference leaves the deck. The placeholder is held by the observer, not the cache.
+    gcTime: GC_MS,
     // The second argument is the previous query: its types and sounds stay valid for the same
     // reference when only the playlist's files changed, never for another reference.
     placeholderData: (previous, query) => (query?.queryKey[1] === seed ? previous : undefined),

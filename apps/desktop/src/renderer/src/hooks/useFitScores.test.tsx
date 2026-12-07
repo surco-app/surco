@@ -272,4 +272,28 @@ describe('useFitScores', () => {
     expect(asked.map((q) => q.state.status)).toEqual(['error'])
     expect(result.current?.get('near')?.score).toBe(73)
   })
+
+  // Every reference tried keeps a whole playlist of rows: only the one on the deck, and the
+  // answer its placeholder borrows, may outlive a short while.
+  it('collects the answer of a reference left behind and keeps the current one', async () => {
+    const { wrapper, client } = setUp({ seedVocal: false, rows: [{ id: '/m/x.mp3', vocal: true }] })
+    const scope = scopeOf([row('x')])
+    const { rerender } = renderHook(({ ref }) => useFitScores(ref, scope, undefined), {
+      wrapper,
+      initialProps: { ref: REFERENCE },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    rerender({ ref: { ...REFERENCE, path: '/m/b.mp3' } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    const kept = client.getQueryCache().findAll({ queryKey: ['fit'] }).map((q) => q.queryKey[1])
+    expect(kept).toContain('/m/b.mp3')
+    expect(kept).not.toContain(REFERENCE.path)
+  })
 })
