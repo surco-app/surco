@@ -266,7 +266,9 @@ function LibraryRowItem({
     verdict === 'different' && row.durationSec != null ? formatTime(row.durationSec) : null
   // A settled row with nothing under its name keeps the two lines' height, so the card stays
   // as tall as before the search (the name's line and the smaller format's), but drops the empty
-  // line and centres the name beside its state.
+  // line and centres the name beside its state. The name goes down by half the format's line
+  // with a transform rather than by the grid's alignment, so it slides there when a search
+  // ends without a copy instead of dropping in one frame.
   const nameOnly = !row.format && !duration && (verdict === 'absent' || verdict === 'missing')
   const rowContent = (
     <>
@@ -284,9 +286,14 @@ function LibraryRowItem({
       <span
         data-testid="library-row-name"
         data-centred={nameOnly}
-        className={`grid min-w-0 flex-1 leading-[1.3] ${nameOnly ? 'min-h-[calc(1.3em+1.3*var(--text-label))] content-center' : ''}`}
+        className={`grid min-w-0 flex-1 content-start leading-[1.3] ${nameOnly ? 'min-h-[calc(1.3em+1.3*var(--text-label))]' : ''}`}
       >
-        <span className="min-h-[1.3em] truncate text-fg">{row.name}</span>
+        <span
+          data-testid="library-row-name-line"
+          className={`min-h-[1.3em] truncate text-fg transition-transform duration-200 ease-standard motion-reduce:transition-none ${nameOnly ? 'translate-y-[calc(0.65*var(--text-label))]' : ''}`}
+        >
+          {row.name}
+        </span>
         {!nameOnly && (row.format || duration || row.comparable || verdict === 'searching') && (
           <span
             data-testid="library-row-meta"
