@@ -64,10 +64,19 @@ export interface TempoSide {
 }
 
 // The rate a deck plays at: its own pitch in %, or, synced, whatever brings its tempo to the
-// one the master is heard at, so the master's slider carries it.
+// one the master is heard at (or its half or double), so the master's slider carries it.
 export function tempoRate(own: TempoSide, master: TempoSide | null): number {
-  if (master && own.bpm && master.bpm) return (master.bpm * (1 + master.tempo / 100)) / own.bpm
+  if (master && own.bpm && master.bpm)
+    return nearestMultiple((master.bpm * (1 + master.tempo / 100)) / own.bpm)
   return 1 + own.tempo / 100
+}
+
+// A track analysed at half or double the other's tempo is the same groove: it plays at the
+// multiple of its speed that is nearest to its own, not at twice or half of it.
+function nearestMultiple(rate: number): number {
+  return [rate / 2, rate, rate * 2].reduce((best, r) =>
+    Math.abs(Math.log(r)) < Math.abs(Math.log(best)) ? r : best,
+  )
 }
 
 // Where a DJM's EQ cut bottoms out before the end stop: deep enough that the band is mostly gone

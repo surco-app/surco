@@ -277,6 +277,9 @@ const pairOf = (pair: PairSettings): PairSettings => ({
   deck: { a: { ...pair.deck.a }, b: { ...pair.deck.b } },
 })
 
+// Tempos further apart than this are a half or double of each other, not the same beat.
+const HALF_OR_DOUBLE = 1.4
+
 // A deck this near its landing is already aligned: seeking it would only be heard as a stutter.
 const ALIGNED_MS = 10
 
@@ -759,6 +762,8 @@ export function useMixDecks(onStart: () => void): MixDecks {
     const beatsM = master.info?.grid.map((b) => b.ms) ?? []
     const beatsF = deck.info?.grid.map((b) => b.ms) ?? []
     if (beatsM.length < 2 || beatsF.length < 2) return
+    const ratio = master.info?.bpm && deck.info?.bpm ? master.info.bpm / deck.info.bpm : 1
+    if (ratio > HALF_OR_DOUBLE || ratio < 1 / HALF_OR_DOUBLE) return
     const at = beatAt(beatsM, positionOf(master))
     const to = quantizeTo(beatsF, positionOf(deck), at - Math.floor(at))
     if (Math.abs(positionOf(deck) - to) < ALIGNED_MS) return

@@ -175,6 +175,7 @@ const READS: Record<string, Read> = {
     durationMs: 300_000,
   },
   gb: { cues: [cue(20_000, 0)], grid: beats(400, 150), durationMs: 300_000 },
+  gh: { cues: [cue(20_000, 0)], grid: beats(800, 75), durationMs: 300_000 },
   go: {
     cues: [cue(30_130, 0), cue(60_270, 0), cue(45_190, 1)],
     grid: beats(500, 120).slice(0, 601),
@@ -218,6 +219,7 @@ const seed = track('seed', 140)
 const cand = track('cand', 137)
 const ga = track('ga', 120)
 const gb = track('gb', 150)
+const gh = track('gh', 75)
 const go = track('go', 120)
 
 const audioOf = (id: string) =>
@@ -1558,6 +1560,21 @@ describe('useMixDecks: beat sync', () => {
     act(() => hook.result.current.b.play())
     await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
     act(() => hook.result.current.b.cue())
+    expect(b.currentTime).toBe(0)
+  })
+
+  // A half-time track plays at its own speed under the master (see tempoRate), and its beat is
+  // every other beat of the master's: the fraction of a beat means nothing across the two, so
+  // the deck starts where it is.
+  it('does not move a half-time deck to the master beat', async () => {
+    const hook = await loaded(gb, gh)
+    const [a, b] = [audioOf('gb'), audioOf('gh')]
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    a.currentTime = 10.2
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(b.playbackRate).toBeCloseTo(1, 6)
     expect(b.currentTime).toBe(0)
   })
 

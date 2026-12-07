@@ -150,6 +150,15 @@ describe('tempoRate', () => {
     )
   })
 
+  // A track marked at half or double the other's tempo (87 against 174) plays together at its
+  // own speed: sync into the same groove means the nearest multiple, not 2x or half speed.
+  it('follows a master at half or double its tempo without changing speed', () => {
+    expect(tempoRate({ tempo: 0, bpm: 87 }, { tempo: 0, bpm: 174 })).toBeCloseTo(1, 6)
+    expect(tempoRate({ tempo: 0, bpm: 174 }, { tempo: 0, bpm: 87 })).toBeCloseTo(1, 6)
+    expect(tempoRate({ tempo: 0, bpm: 70 }, { tempo: 2, bpm: 150 })).toBeCloseTo(1.0929, 4)
+    expect(tempoRate({ tempo: 0, bpm: 150 }, { tempo: 0, bpm: 140 })).toBeCloseTo(140 / 150, 6)
+  })
+
   it('keeps its own pitch when either tempo is unknown', () => {
     expect(tempoRate({ tempo: 2, bpm: 150 }, { tempo: 5 })).toBeCloseTo(1.02, 6)
   })
