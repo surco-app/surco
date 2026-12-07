@@ -564,7 +564,6 @@
     "fileMissing": "{{title}} を開けません。ファイルがまだあるか確認して。",
     "reasonSaved": "保存したペア",
     "reasonPlayed": "いつも一緒にかけている",
-    "reasonSounds": "一緒に鳴らすと合う",
     "back": "デッキに戻る",
     "stopDecks": "両方のデッキを停止",
     "edit": "編集",

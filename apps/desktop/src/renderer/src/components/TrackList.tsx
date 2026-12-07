@@ -1,6 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
-  AudioWaveform,
   Check,
   CircleAlert,
   CircleCheck,
@@ -8,11 +7,9 @@ import {
   CopyCheck,
   CopyMinus,
   Headphones,
-  History,
   Library,
   Play,
   Plus,
-  Star,
   TriangleAlert,
   Undo2,
   X,
@@ -50,7 +47,6 @@ import { formatTime } from '../lib/duration'
 import { edgeScrollStep } from '../lib/edgeScroll'
 import { signedShift } from '../lib/fitSentence'
 import type { GridNote } from '../lib/gridNote'
-import type { MatchReason } from '../lib/matchReasons'
 import { bpmShift, keyHint } from '../lib/mixTest'
 import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum'
 import { prefersReducedMotion } from '../lib/motion'
@@ -192,9 +188,6 @@ interface Props {
   offDeck?: ReadonlySet<string>
   // The reference deck's track, in Lista as in the player: each row then says how it sits with it.
   reference?: { bpm?: number; key?: string }
-  // Why each row is a B for the reference, by track id. Lista's rows mark them; the player's
-  // Encaje cell carries the same marks.
-  matchReason?: ReadonlyMap<string, MatchReason>
   // Each row's score against the reference, drawn in the player's Encaje and type columns.
   fitOf?: ReadonlyMap<string, RowFit>
 }
@@ -454,33 +447,9 @@ interface RowProps {
   vsReference: boolean
   tempoShift: number | null
   keyFit: 'fits' | 'clashes' | null
-  matchReason: MatchReason | undefined
   fit: RowFit | undefined
   // The gap above this row offers a separator there.
   onInsertAbove?: (rowKey: string) => void
-}
-
-const MATCH_REASON = {
-  saved: { Icon: Star, label: 'player.reasonSaved' },
-  played: { Icon: History, label: 'player.reasonPlayed' },
-  sounds: { Icon: AudioWaveform, label: 'player.reasonSounds' },
-} as const
-
-function MatchReasonMark({ reason }: { reason: MatchReason }): React.JSX.Element {
-  const { t: tr } = useTranslation()
-  const { Icon, label } = MATCH_REASON[reason]
-  return (
-    <span
-      data-testid="row-match-reason"
-      data-reason={reason}
-      role="img"
-      aria-label={tr(label)}
-      className="group/dot relative flex items-center text-fg-faint"
-    >
-      <Icon size={12} strokeWidth={1.8} aria-hidden="true" />
-      <Tooltip label={tr(label)} align="end" scope="dot" />
-    </span>
-  )
 }
 
 // Laid over the edge of the row or separator it points at, never in the flow between them:
@@ -562,7 +531,6 @@ const TrackRow = memo(function TrackRow({
   vsReference,
   tempoShift,
   keyFit,
-  matchReason,
   fit,
   onInsertAbove,
 }: RowProps): React.JSX.Element {
@@ -912,11 +880,6 @@ const TrackRow = memo(function TrackRow({
     <span data-testid="track-note" className="ml-auto shrink-0 tabular-nums text-xs text-warn">
       <Tooltip label={note.title} />
       {note.text}
-    </span>
-  )
-  const pairSlot = vsReference && (
-    <span data-testid="row-pair-slot" className="flex w-3 shrink-0 items-center">
-      {matchReason && <MatchReasonMark reason={matchReason} />}
     </span>
   )
   const fitSlot = (vsReference || columns) && (
@@ -1476,7 +1439,6 @@ const TrackRow = memo(function TrackRow({
                     {lineMarks}
                     {noteMark}
                     {marks}
-                    {pairSlot}
                     {fitSlot}
                     {keyPill}
                     {formatSlot}
@@ -1752,7 +1714,6 @@ export const TrackList = memo(function TrackList({
   onDeckB,
   offDeck,
   reference,
-  matchReason,
   fitOf,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
@@ -2138,7 +2099,6 @@ export const TrackList = memo(function TrackList({
         vsReference={reference !== undefined}
         tempoShift={reference ? bpmShift(bpmOf(t) ?? undefined, reference.bpm) : null}
         keyFit={reference ? keyHint(t.meta.key, reference.key) : null}
-        matchReason={matchReason?.get(t.id)}
         fit={fitOf?.get(t.id)}
         onInsertAbove={
           i > 0 && !separatorBefore?.get(keys[i])?.length ? reorder?.onInsertSeparator : undefined

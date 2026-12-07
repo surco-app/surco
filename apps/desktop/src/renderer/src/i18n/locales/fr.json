@@ -564,7 +564,6 @@
     "fileMissing": "Impossible d’ouvrir {{title}}. Vérifie que le fichier est toujours là.",
     "reasonSaved": "Paire enregistrée",
     "reasonPlayed": "Tu les passes ensemble",
-    "reasonSounds": "Sonne bien avec ce morceau",
     "back": "Revenir aux platines",
     "stopDecks": "Arrêter les deux platines",
     "edit": "Modifier",

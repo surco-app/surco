@@ -31,7 +31,6 @@ import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
-import type { MatchReason } from '../lib/matchReasons'
 import { clearDraggedRows, draggedRows } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -179,7 +178,6 @@ function renderList(
     onDeckB,
     offDeck,
     reference,
-    matchReason,
     fitOf,
   }: {
     canPasteMeta?: boolean
@@ -211,7 +209,6 @@ function renderList(
     onDeckB?: string
     offDeck?: ReadonlySet<string>
     reference?: { bpm?: number; key?: string }
-    matchReason?: ReadonlyMap<string, MatchReason>
     fitOf?: ReadonlyMap<string, RowFit>
   } = {},
 ) {
@@ -266,7 +263,6 @@ function renderList(
       onDeckB={onDeckB}
       offDeck={offDeck}
       reference={reference}
-      matchReason={matchReason}
       fitOf={fitOf}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
@@ -1426,58 +1422,6 @@ describe('TrackList', () => {
     expect(screen.getAllByTestId('row-bpm-slot')).toHaveLength(3)
   })
 
-  // A pair already saved with A is a B the DJ knows works: the row says so, and every row
-  // keeps the mark's room so nothing in the list shifts as A changes.
-  it('marks the rows already paired with A and keeps the room of the mark on the others', () => {
-    renderList(
-      [track({ id: 'paired', meta: { key: '8A' } }), track({ id: 'other', meta: { key: '8A' } })],
-      null,
-      [],
-      { player: true, reference: { key: '8A' }, matchReason: new Map([['paired', 'saved']]) },
-    )
-    const [paired, other] = screen.getAllByTestId('track-row')
-    expect(within(paired).getByTestId('row-match-reason')).toHaveAccessibleName(
-      i18n.t('player.reasonSaved'),
-    )
-    expect(within(other).queryByTestId('row-match-reason')).toBeNull()
-    expect(screen.getAllByTestId('row-pair-slot')).toHaveLength(2)
-  })
-
-  // Lista keeps the marks for the pairs the DJ saved and the ones they play together.
-  it('a row shows why it is a B for A', () => {
-    renderList(
-      [track({ id: 'saved', meta: { key: '8A' } }), track({ id: 'played', meta: { key: '8A' } })],
-      null,
-      [],
-      {
-        player: true,
-        reference: { key: '8A' },
-        matchReason: new Map([
-          ['saved', 'saved'],
-          ['played', 'played'],
-        ]),
-      },
-    )
-    const reasons = screen.getAllByTestId('row-match-reason')
-    expect(reasons.map((r) => r.getAttribute('data-reason'))).toEqual(['saved', 'played'])
-    expect(reasons.map((r) => r.getAttribute('aria-label'))).toEqual([
-      i18n.t('player.reasonSaved'),
-      i18n.t('player.reasonPlayed'),
-    ])
-    expect(hoverTooltip(reasons[1])).toContain(i18n.t('player.reasonPlayed'))
-  })
-
-  it('names the wave mark of a row that sounds good with A', () => {
-    renderList([track({ id: 'near', meta: { key: '8A' } })], null, [], {
-      player: true,
-      reference: { key: '8A' },
-      matchReason: new Map([['near', 'sounds']]),
-    })
-    const mark = screen.getByTestId('row-match-reason')
-    expect(mark).toHaveAttribute('data-reason', 'sounds')
-    expect(mark).toHaveAccessibleName(i18n.t('player.reasonSounds'))
-  })
-
   // Half or double tempo is a different question than pitching: past ±99 % the row says so in
   // a short form that keeps inside the slot instead of spilling into the duration.
   it('caps the tempo shift the slot can show', () => {
@@ -1658,14 +1602,13 @@ describe('TrackList in columns', () => {
     )
   })
 
-  it('draws no pair slot, vs A column or match reason in columns', () => {
+  it('draws no vs A column or bpm slot in columns', () => {
     renderList([track({ id: 'a', meta: { key: '8A' } })], null, [], {
       player: true,
       columns: true,
       reference: { key: '8A' },
-      matchReason: new Map([['a', 'saved']]),
     })
-    for (const id of ['row-pair-slot', 'row-col-vs-a', 'row-match-reason', 'row-bpm-slot'])
+    for (const id of ['row-col-vs-a', 'row-bpm-slot'])
       expect(screen.queryByTestId(id)).toBeNull()
   })
 

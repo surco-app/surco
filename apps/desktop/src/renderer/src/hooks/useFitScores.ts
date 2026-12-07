@@ -12,7 +12,6 @@ import { useSimilarStatus } from './useSimilarStatus'
 export interface RowFit {
   score: number | null
   vocal?: boolean
-  sound?: number
   referenceVocal?: boolean
   shift: number | null
   keyFit: 'fits' | 'clashes' | null
@@ -120,7 +119,6 @@ export function useFitScores(
       const row: RowFit = {
         score,
         ...(vocal === undefined ? {} : { vocal }),
-        ...(heard?.sound === undefined ? {} : { sound: heard.sound }),
         ...(sounds?.seedVocal == null ? {} : { referenceVocal: sounds.seedVocal }),
         shift,
         keyFit,

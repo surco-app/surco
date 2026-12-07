@@ -356,16 +356,4 @@ describe('useFitScores', () => {
     await waitFor(() => expect(none.fitCall).toHaveBeenCalled())
     expect(second.result.current?.get('self')).not.toHaveProperty('vocal')
   })
-
-  // Lista's wave mark is chosen by how close each file sounds, so the row carries it.
-  it('carries the sound of a row so the list can mark the nearest ones', async () => {
-    const { wrapper } = setUp({ seedVocal: false, rows: [{ id: '/m/x.mp3', vocal: false, sound: 0.7 }] })
-    const { result } = renderHook(() => useFitScores(REFERENCE, scopeOf([row('x')]), undefined), {
-      wrapper,
-    })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300)
-    })
-    await waitFor(() => expect(result.current?.get('x')?.sound).toBe(0.7))
-  })
 })

@@ -564,7 +564,6 @@
     "fileMissing": "Cannot open {{title}}. Check the file is still there.",
     "reasonSaved": "Saved pair",
     "reasonPlayed": "You play them together",
-    "reasonSounds": "Sounds good with it",
     "back": "Back to the decks",
     "stopDecks": "Stop both decks",
     "edit": "Edit",
