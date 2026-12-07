@@ -7,6 +7,9 @@ import { useSyncExternalStore } from 'react'
 const COMPACT_QUERY = '(max-height: 979px)'
 // Measured in the app: under 800 px the compact decks still left the list four rows or none.
 const SHORT_QUERY = '(max-height: 799px)'
+// At 620 px the short decks still left five rows, and the list is what the DJ reads to pick the
+// next track: from here down the decks give their own wave a little more.
+const TINY_QUERY = '(max-height: 679px)'
 
 const onResize = (notify: () => void): (() => void) => {
   window.addEventListener('resize', notify)
@@ -23,10 +26,15 @@ export function useShortDecks(): boolean {
   return useSyncExternalStore(onResize, () => window.matchMedia?.(SHORT_QUERY).matches ?? false)
 }
 
+export function useTinyDecks(): boolean {
+  return useSyncExternalStore(onResize, () => window.matchMedia?.(TINY_QUERY).matches ?? false)
+}
+
 // The decks and the mixer over the lanes' height; under 980 and 800 px the list keeps its five
-// rows and the waves and faders give way. The transport row under them is TRANSPORT_ROW_PX more.
-export const deckHeightOf = (compact: boolean, short: boolean): number =>
-  short ? 248 : compact ? 276 : 296
+// rows and the waves and faders give way, under 680 px its six. The transport row under them is
+// TRANSPORT_ROW_PX more. The detail wave is what gives: 216 px of deck leaves it over 100 px.
+export const deckHeightOf = (compact: boolean, short: boolean, tiny = false): number =>
+  tiny ? 216 : short ? 248 : compact ? 276 : 296
 
 // 8 px of air over the 42 px of a transport button and the name under it.
 export const TRANSPORT_ROW_PX = 50
@@ -34,8 +42,8 @@ export const TRANSPORT_ROW_PX = 50
 // djay's tempo column, one on the mixer's side of each deck inside the deck's own width.
 export const TEMPO_COLUMN_PX = 84
 
-export const deckRowsOf = (compact: boolean, short: boolean): string =>
-  `${deckHeightOf(compact, short)}px ${TRANSPORT_ROW_PX}px`
+export const deckRowsOf = (compact: boolean, short: boolean, tiny = false): string =>
+  `${deckHeightOf(compact, short, tiny)}px ${TRANSPORT_ROW_PX}px`
 
 export const laneRowsOf = (compact: boolean): string => (compact ? '64px 64px' : '88px 88px')
 
@@ -64,6 +72,7 @@ export function PlayerDecksFrame({ children }: { children: React.ReactNode }): R
 export function PlayerDecksPlaceholder(): React.JSX.Element {
   const compact = useCompactDecks()
   const short = useShortDecks()
+  const tiny = useTinyDecks()
   return (
     <PlayerDecksFrame>
       <div data-testid="player-decks-placeholder" aria-hidden="true" className="flex flex-col">
@@ -79,7 +88,7 @@ export function PlayerDecksPlaceholder(): React.JSX.Element {
         )}
         <div
           data-testid="player-decks-placeholder-deck"
-          style={{ gridTemplateRows: deckRowsOf(compact, short) }}
+          style={{ gridTemplateRows: deckRowsOf(compact, short, tiny) }}
           className={DECK_ROW_CLASS}
         />
       </div>

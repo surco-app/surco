@@ -2250,13 +2250,14 @@ describe('the decks in a short window', () => {
     }
   })
 
-  // Under 980 px, and again under 800, the deck gives height back to the list from its own
-  // wave and its faders, never a control, so five rows of the list stay in view; the
+  // Under 980 px, under 800 and under 680, the deck gives height back to the list from its own
+  // wave and its faders, never a control, so five rows of the list stay in view (six at 620); the
   // mixer's knobs shrink to 22 px so its channel fader and meter keep their length.
   it('lowers each deck by its own wave in a short window', () => {
     for (const [height, deckHeight] of [
       [850, '276px'],
-      [620, '248px'],
+      [720, '248px'],
+      [620, '216px'],
     ] as const) {
       windowHeight(height)
       renderDecks(mixOf())
@@ -2319,7 +2320,7 @@ describe('the decks in a short window', () => {
   // for them takes their room to the pixel at every window size, or the tree and the list
   // below jump down when the decks land, whether they land with tracks on them or empty.
   it('reserves the decks’ exact room while their chunk loads', () => {
-    for (const [height, mix] of [1000, 900, 620].flatMap((h) => [
+    for (const [height, mix] of [1000, 900, 720, 620].flatMap((h) => [
       [h, mixOf()] as const,
       [h, mixOf({ a: deckOf(undefined), b: deckOf(undefined) })] as const,
     ])) {

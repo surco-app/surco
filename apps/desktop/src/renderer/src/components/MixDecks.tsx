@@ -82,6 +82,7 @@ import {
   TRANSPORT_ROW_PX,
   useCompactDecks,
   useShortDecks,
+  useTinyDecks,
 } from './PlayerDecksFrame'
 import { Select } from './Select'
 import { MatchingIcon } from './SourceIcons'
@@ -1902,6 +1903,7 @@ export function MixDecks({
   deckKeys,
   compact,
   short = false,
+  tiny = false,
   overlayOpen = false,
 }: {
   mix: Decks
@@ -1912,6 +1914,7 @@ export function MixDecks({
   deckKeys?: Record<string, string>
   compact: boolean
   short?: boolean
+  tiny?: boolean
   overlayOpen?: boolean
 }): React.JSX.Element {
   // Both decks show the same number of bars: with sync B's bars last as long as A's, so
@@ -1927,7 +1930,7 @@ export function MixDecks({
   const actionsA = deckActions(a, mix.master === 'a')
   const actionsB = deckActions(b, mix.master === 'b')
   useMixKeys(mix, actionsA, actionsB, overlayOpen)
-  const deckHeight = deckHeightOf(compact, short)
+  const deckHeight = deckHeightOf(compact, short, tiny)
   // Nothing here stops the decks when the view goes: App ejects them on leaving the player and
   // pauses them while a review or Copias hides it.
   return (
@@ -1964,7 +1967,7 @@ export function MixDecks({
       )}
       <div
         data-testid="mix-deck-row"
-        style={{ gridTemplateRows: deckRowsOf(compact, short) }}
+        style={{ gridTemplateRows: deckRowsOf(compact, short, tiny) }}
         className={DECK_ROW_CLASS}
       >
         <DeckPanel
@@ -2071,12 +2074,14 @@ export const PlayerDecks = memo(function PlayerDecks({
 }): React.JSX.Element {
   const compact = useCompactDecks()
   const short = useShortDecks()
+  const tiny = useTinyDecks()
   return (
     <PlayerDecksFrame>
       <MixDecks
         mix={mix}
         compact={compact}
         short={short}
+        tiny={tiny}
         onSave={onSave}
         edit={edit}
         rows={rows}
