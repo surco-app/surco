@@ -1396,15 +1396,19 @@ describe('TrackList', () => {
     expect(onLoadB).not.toHaveBeenCalled()
   })
 
-  // Half or double tempo is a different question than pitching: past ±99 % the row says so in
-  // a short form that keeps inside the slot instead of spilling into the duration.
-  it('caps the tempo shift the slot can show', () => {
-    renderList([track({ id: 'slow', meta: { bpm: '60' } })], null, [], {
-      player: true,
-      columns: true,
-      reference: { bpm: 128 },
-    })
-    expect(screen.getByTestId('row-tempo-shift').textContent).toMatch(/^\+99\+ ?%$/)
+  // Half or double tempo is a different question than pitching, but the real figure still tells
+  // the rows apart: it shows rounded from 100 % on, and ends at 999+ so it keeps inside the slot
+  // instead of spilling into the duration.
+  it('shows the real tempo shift past 100 % and ends at 999+ in the slot', () => {
+    renderList(
+      [track({ id: 'slow', meta: { bpm: '60' } }), track({ id: 'crawl', meta: { bpm: '8' } })],
+      null,
+      [],
+      { player: true, columns: true, reference: { bpm: 128 } },
+    )
+    const [slow, crawl] = screen.getAllByTestId('row-tempo-shift')
+    expect(slow.textContent).toMatch(/^\+113 ?%$/)
+    expect(crawl.textContent).toMatch(/^\+999\+ ?%$/)
   })
 
   // Outside the player the decks are not on screen, so Return keeps sounding the row in the

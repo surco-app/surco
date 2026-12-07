@@ -2,14 +2,16 @@ import type { TFunction } from 'i18next'
 import type { RowFit } from '../hooks/useFitScores'
 import { formatFixed } from './numberFormat'
 
-// The widest tempo shift shown in full: 99.95 would round to 100.0.
+// The widest tempo shift shown with a decimal: 99.95 would round to 100.0.
 const MAX_SHOWN_SHIFT = 99.95
+// Past this the figure would not fit the BPM column, which is as wide as «300 −99,9 %».
+const MAX_ROUNDED_SHIFT = 999.5
 
 export function signedShift(shift: number, language: string): string {
   const sign = shift >= 0.05 ? '+' : shift <= -0.05 ? '−' : ''
-  // Past 99 % the tempo is another question (half or double), and the figure would spill out
-  // of the slot.
-  return `${sign}${Math.abs(shift) >= MAX_SHOWN_SHIFT ? '99+' : formatFixed(Math.abs(shift), 1, language)}`
+  const size = Math.abs(shift)
+  if (size < MAX_SHOWN_SHIFT) return `${sign}${formatFixed(size, 1, language)}`
+  return `${sign}${size >= MAX_ROUNDED_SHIFT ? '999+' : Math.round(size)}`
 }
 
 // What the score is made of, in words and in the order of the weights. A part that could not be

@@ -12,10 +12,31 @@ describe('signedShift', () => {
     expect(signedShift(0.01, 'en')).toBe('0.0')
   })
 
-  // Past 99 % the tempo is another question (half or double) and the figure would spill.
-  it('caps the figure at 99+', () => {
-    expect(signedShift(120, 'en')).toBe('+99+')
+  // Past 100 % the figure is the real one, rounded: «+99+ %» on every row told none of them
+  // apart from the next. The one decimal stays where it fits the slot (under 99.95).
+  it('shows the real rounded percentage without decimals from 100 % on', () => {
+    expect(signedShift(152.4, 'en')).toBe('+152')
+    expect(signedShift(-99.97, 'es')).toBe('−100')
+    expect(signedShift(99.94, 'en')).toBe('+99.9')
+    expect(signedShift(400, 'es')).toBe('+400')
   })
+
+  // The BPM column is 4.75 rem wide for «300» and the shift: a figure past 999 % would not
+  // fit, so it ends at 999+, as wide as the longest figure under 100 %.
+  it('ends at 999+ so the slot keeps its width', () => {
+    expect(signedShift(998.6, 'en')).toBe('+999')
+    expect(signedShift(1500, 'en')).toBe('+999+')
+  })
+
+  it.each(['ca', 'de', 'en', 'es', 'fr', 'it', 'ja', 'pt-BR'])(
+    'writes the widest figure in %s no longer than the widest one under 100 %',
+    (locale) => {
+      const say = (pitch: string) => i18n.getFixedT(locale)('editor.matchingMixPitch', { pitch })
+      expect(say(signedShift(1500, locale)).length).toBeLessThanOrEqual(
+        say(signedShift(-99.9, locale)).length,
+      )
+    },
+  )
 })
 
 describe('fitSentence', () => {
