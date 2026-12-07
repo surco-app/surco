@@ -31,8 +31,8 @@ export type Beats = 1 | 2 | 4 | 8 | 16 | 32
 
 // Sync walks a slip back by bending the follower's tempo, as a DJ does with the jog: a seek
 // stalls a media element's clock for about 25 ms, more than a small slip, so seeking each one
-// put the deck behind again and chopped its sound. A slip past PULL_FROM_SEC is a flam the DJ
-// starts to hear; the bend holds until a reading reaches the beat, since every change of tempo
+// put the deck behind again and chopped its sound. A coarse slip is one the DJ
+// hears at once; the bend holds until a reading reaches the beat, since every change of tempo
 // stalls the element's clock a frame and changing it each frame never caught up, and the clocks
 // read a few ms off from frame to frame: let go on the first reading within 3 ms, it left B
 // about 8 ms behind. A slip past COARSE_SEC (a hot cue, a jump, a deck starting: about 25 ms)
@@ -41,7 +41,14 @@ export type Beats = 1 | 2 | 4 | 8 | 16 | 32
 // jog's step is still the one: the same slip at a quarter of the bend holds a detune four
 // times as long. Past SEEK_DRIFT_SEC (a stall, a file reopening) bending would take seconds,
 // and one seek costs far less than the slip it fixes.
-const PULL_FROM_SEC = 0.01
+// Under COARSE_SEC a slip is a flam all the same (left alone up to 10 ms, it stayed for good:
+// measured in Chromium with two click tracks, 5 ms in stayed 5 ms). One reading is a few ms of
+// noise, so the slip is averaged over TRIM_READINGS frames, about a quarter of a second, and
+// the bend that follows is sized to walk the mean back over TRIM_OVER_SEC, never past BEND;
+// under TRIM_FROM_SEC nothing moves. Measured the same way it leaves the kicks within 1.3 ms.
+const TRIM_FROM_SEC = 0.002
+const TRIM_READINGS = 15
+const TRIM_OVER_SEC = 0.5
 const COARSE_SEC = 0.015
 const SEEK_DRIFT_SEC = 0.1
 const BEND = 0.01
@@ -399,7 +406,7 @@ function peakOf(meter: AnalyserNode): number {
   meter.getFloatTimeDomainData(samples)
   let peak = 0
   for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]))
-  return Math.min(1, peak)
+  return peak
 }
 
 const NO_DECK = {
@@ -448,7 +455,15 @@ export function useMixDecks(
   // decks stay together where a tempo wanders (a vinyl rip's grid is no straight line), or in
   // the element's seconds where a deck has no grid or no tempo to match. `per` is how many
   // beats the follower played to each of the master's when it was last measured.
-  const anchor = useRef<{ a: number; b: number; beats: boolean; per?: number } | null>(null)
+  const anchor = useRef<{
+    a: number
+    b: number
+    beats: boolean
+    per?: number
+    free?: boolean
+  } | null>(null)
+  // The fine trim's readings so far, and whether a coarse walk is under way.
+  const walk = useRef({ coarse: false, sum: 0, n: 0 })
   const frame = useRef<number | null>(null)
   // How far off its tempo the follower runs while sync walks a slip back, put right once sync
   // lets go.
@@ -603,8 +618,13 @@ export function useMixDecks(
     deck.strip = null
   }, [])
 
-  const setAnchor = useCallback(() => {
+  // What sync holds is the beats one on the other, not whatever lay between the decks when it
+  // took hold: a start, a jump or SYNC itself can leave a few ms, and held as found they stayed
+  // for good. `free` keeps the decks as they stand: the DJ's own nudge, or quantize off, which
+  // is the DJ placing things by ear.
+  const setAnchor = useCallback((free = false) => {
     const { a, b } = decks.current
+    walk.current = { coarse: false, sum: 0, n: 0 }
     if (!a?.el || !b?.el) {
       anchor.current = null
       return
@@ -614,7 +634,12 @@ export function useMixDecks(
     // the rates every frame.
     anchor.current =
       beatsA.length >= 2 && beatsB.length >= 2 && tempoOf(a.info) && tempoOf(b.info)
-        ? { a: beatAt(beatsA, positionOf(a)), b: beatAt(beatsB, positionOf(b)), beats: true }
+        ? {
+            a: beatAt(beatsA, positionOf(a)),
+            b: beatAt(beatsB, positionOf(b)),
+            beats: true,
+            free: free || !settings.current.quantize,
+          }
         : { a: a.el.currentTime, b: b.el.currentTime, beats: false }
   }, [])
 
@@ -702,7 +727,10 @@ export function useMixDecks(
           base = rateM * per * local
           const from = anchor.current
           // A beat before the grid's first is a negative count, and still a place.
-          const beat = from[follower] + (beatM - from[otherOf(follower)]) * per
+          const off = from[follower] - from[otherOf(follower)] * per
+          // Half time puts a beat of the follower under every other one of the master's.
+          const step = Math.min(1, per)
+          const beat = (from.free ? off : Math.round(off / step) * step) + beatM * per
           expected = Math.max(0, msAtBeat(beatsF, beat) - f.leadMs) / 1000
         } else
           expected = candidateAt(
@@ -715,17 +743,36 @@ export function useMixDecks(
           )
         const drift = f.el.currentTime - expected
         const late = drift < 0 ? 1 : -1
+        const trim = walk.current
         if (Math.abs(drift) > SEEK_DRIFT_SEC) {
           f.el.currentTime = expected
           bend.current = 0
-        } else if (Math.abs(drift) > COARSE_SEC) bend.current = late * NUDGE
-        else if (Math.abs(drift) > PULL_FROM_SEC && bend.current * late <= 0)
-          bend.current = late * BEND
-        else if (drift * bend.current >= 0) bend.current = 0
+          walk.current = { coarse: false, sum: 0, n: 0 }
+        } else if (Math.abs(drift) > COARSE_SEC) {
+          bend.current = late * NUDGE
+          walk.current = { coarse: true, sum: 0, n: 0 }
+        } else if (trim.coarse) {
+          if (drift * bend.current >= 0) {
+            bend.current = 0
+            trim.coarse = false
+          }
+        } else {
+          trim.sum += drift
+          if (++trim.n >= TRIM_READINGS) {
+            const mean = trim.sum / trim.n
+            trim.sum = 0
+            trim.n = 0
+            bend.current =
+              Math.abs(mean) < TRIM_FROM_SEC
+                ? 0
+                : Math.max(-BEND, Math.min(BEND, Math.round((-mean / TRIM_OVER_SEC) * 1000) / 1000))
+          }
+        }
         const rate = base * (1 + bend.current)
         if (f.el.playbackRate !== rate) f.el.playbackRate = rate
       } else if (bend.current) {
         bend.current = 0
+        walk.current = { coarse: false, sum: 0, n: 0 }
         applyRates()
       }
       frame.current = requestAnimationFrame(run)
@@ -1123,19 +1170,49 @@ export function useMixDecks(
     return quantizeTo(beats, ms, phase)
   }, [])
 
+  // Where a cue jump lands while SYNC ties the decks and the other one is heard: the first
+  // place from the cue on that sits where the other deck is in its beat, as a CDJ does with
+  // sync and quantize. Taken where it lies, the deck stood wherever in the beat the press fell
+  // and sync then held that slip. Never before the cue: the sound ahead of the mark is not
+  // what the DJ asked for, and the start of a loop or of the track has nothing before it.
+  // Quantize off is the DJ asking for the mark itself.
+  const phased = useCallback((deck: Deck, ms: number): number => {
+    const other = decks.current[otherOf(deck.which)]
+    const { quantize, pair } = settings.current
+    if (!quantize || followerOf(pair) === null || !other?.loaded || !rolling(other)) return ms
+    const [beatsD, beatsO] = [beatsOf(deck), beatsOf(other)]
+    if (beatsD.length < 2 || beatsO.length < 2) return ms
+    // With a tempo missing the decks play unmatched: there is no beat to land on.
+    const [bpmD, bpmO] = [tempoOf(deck.info), tempoOf(other.info)]
+    if (!bpmD || !bpmO) return ms
+    // This deck's beats to each of the other's, as sync holds them: matched, half or double.
+    const ratio = bpmD / bpmO
+    const per = ratio > HALF_OR_DOUBLE ? 2 : ratio < 1 / HALF_OR_DOUBLE ? 0.5 : 1
+    const at = beatAt(beatsO, positionOf(other)) * per
+    const phase = at - Math.floor(at)
+    // The hair under a whole beat is a cue already in place, not one a beat away.
+    const to = msAtBeat(beatsD, Math.ceil(beatAt(beatsD, ms) - phase - 1e-6) + phase)
+    return to > (deck.info?.durationMs || Infinity) ? ms : to
+  }, [])
+
   // `exact` is for a jump aimed at a mark (a cue): the DJ put it between beats by ear, and
   // snapping it to the grid left the playhead up to half a beat off the mark it jumped to.
+  // With no other deck to keep time with it still lands on the mark.
   const seek = useCallback(
     (which: Which, ms: number, exact = false) => {
       trial.current++
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
-        place(deck, exact ? ms : quantized(deck, ms))
+        const stopped = !!deck.el?.paused
+        place(deck, exact ? (heard(deck) ? phased(deck, ms) : ms) : quantized(deck, ms))
+        // A deck still starting is moved to its place in the beat, and its cue point stays on
+        // the mark.
+        if (exact && stopped) deck.cueMs = ms
         setAnchor()
       })
     },
-    [deckOf, whenReady, place, quantized, setAnchor],
+    [deckOf, whenReady, place, quantized, phased, setAnchor],
   )
 
   const play = useCallback(
@@ -1238,12 +1315,19 @@ export function useMixDecks(
       whenReady(deck, () => {
         const hot = deck.info?.cues.find((c) => c.kind === HOT_KINDS[letter])
         if (!hot) return
-        seek(which, hot.ms, true)
-        // A CDJ's hot cue plays from its point: a stopped deck starts there.
-        if (deck.el?.paused) start(deck)
+        if (heard(deck) || !deck.el) {
+          seek(which, hot.ms, true)
+          return
+        }
+        // A CDJ's hot cue plays from its point: a stopped deck starts there, at its place in
+        // the other deck's beat, and its cue point stays on the mark.
+        leaveLoop(deck, hot.ms)
+        deck.cueMs = hot.ms
+        deck.el.currentTime = Math.max(0, phased(deck, hot.ms) - deck.leadMs) / 1000
+        start(deck)
       })
     },
-    [deckOf, whenReady, seek, start],
+    [deckOf, whenReady, seek, start, phased, leaveLoop],
   )
 
   const jump = useCallback(
@@ -1615,7 +1699,7 @@ export function useMixDecks(
       nudging.current[which] = on ? dir : 0
       applyRates()
       // Where the push left the deck is the DJ's correction: sync holds it from here.
-      if (!on) setAnchor()
+      if (!on) setAnchor(true)
       kick()
     },
     [applyRates, setAnchor, kick],

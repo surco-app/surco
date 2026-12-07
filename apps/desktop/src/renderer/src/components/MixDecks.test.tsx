@@ -886,8 +886,8 @@ describe('the two decks', () => {
       vi.mocked(performance.now).mockRestore()
     })
 
-    // djay's meter: the ear hears in dB, so a side at -6 dB sits just under the amber instead
-    // of half way, and the two sides of one channel show apart. A stopped deck reads nothing.
+    // The ear hears in dB: a side at -6 dB sits in the middle of the ladder instead of half way
+    // up a linear one, and the two sides of one channel show apart. A stopped deck reads nothing.
     it('lights the segments on a dB scale', () => {
       const mix = mixOf()
       mix.a = { ...mix.a, playing: true, levels: () => [1, 0.5] }
@@ -899,21 +899,33 @@ describe('the two decks', () => {
       const left = mixer.getByTestId('mix-meter-a-l')
       const right = mixer.getByTestId('mix-meter-a-r')
       expect(left.children).toHaveLength(20)
-      expect(lit(left)).toBe(20)
-      expect(lit(right)).toBe(17)
+      expect(lit(left)).toBe(16)
+      expect(lit(right)).toBe(13)
       const zones = [...left.children].map((segment) => segment.getAttribute('data-zone'))
-      expect(zones.slice(0, 16).every((zone) => zone === 'green')).toBe(true)
-      expect(zones.slice(16, 18)).toEqual(['amber', 'amber'])
-      expect(zones.slice(18)).toEqual(['red', 'red'])
+      expect(zones.slice(0, 13).every((zone) => zone === 'green')).toBe(true)
+      expect(zones.slice(13, 16)).toEqual(['amber', 'amber', 'amber'])
+      expect(zones.slice(16)).toEqual(['red', 'red', 'red', 'red'])
       expect(mixer.getByTestId('mix-meter-a')).toContainElement(left)
       expect(lit(mixer.getByTestId('mix-meter-b-l'))).toBe(0)
       expect(lit(mixer.getByTestId('mix-meter-b-r'))).toBe(0)
       expect(readB).not.toHaveBeenCalled()
     })
 
+    // Red is the channel really over, so the DJ lowers the trim: a track at 0 dBFS or a lossy
+    // one overshooting by 1 dB lights none, one pushed well past full scale lights the red.
+    it('lights red only for a level over full scale', () => {
+      const mix = mixOf()
+      mix.a = { ...mix.a, playing: true, levels: () => [1.122, 1.2] }
+      renderDecks(mix)
+      at(0)
+      const litRed = (el: HTMLElement) => el.querySelectorAll('[data-zone="red"][data-on]').length
+      expect(litRed(screen.getByTestId('mix-meter-a-l'))).toBe(0)
+      expect(litRed(screen.getByTestId('mix-meter-a-r'))).toBe(1)
+    })
+
     // A clip lasts a frame: the top segment staying lit a second is how the DJ sees it after.
     it('holds the peak for a second', () => {
-      let level: [number, number] = [1, 1]
+      let level: [number, number] = [2, 2]
       const mix = mixOf()
       mix.a = { ...mix.a, playing: true, levels: () => level }
       renderDecks(mix)
@@ -921,10 +933,10 @@ describe('the two decks', () => {
       level = [0, 0]
       const left = screen.getByTestId('mix-meter-a-l')
       run(16, 960)
-      expect(peak(left)).toBe(19)
+      expect(peak(left)).toBe(18)
       expect(lit(left)).toBeLessThan(15)
       run(976, 1300)
-      expect(peak(left)).toBeLessThan(19)
+      expect(peak(left)).toBeLessThan(18)
     })
 
     // A stopped deck's meter drifts down as a real VU does instead of going dark at once,
@@ -935,7 +947,7 @@ describe('the two decks', () => {
       const { rerender } = renderDecks(mix)
       at(0)
       const left = screen.getByTestId('mix-meter-a-l')
-      expect(lit(left)).toBe(20)
+      expect(lit(left)).toBe(16)
       const read = vi.fn((): [number, number] => [0, 0])
       rerender({ ...mix, a: { ...mix.a, playing: false, levels: read } })
       run(16, 300)

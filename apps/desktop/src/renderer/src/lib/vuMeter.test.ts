@@ -4,6 +4,8 @@ import { litOfNeedle, needle, peakSegmentOf, resting, ride, VU_SEGMENTS, zoneOf 
 const ofDb = (db: number): number => 10 ** (db / 20)
 const litOf = (peak: number): number => litOfNeedle({ ...needle(), db: 20 * Math.log10(peak) })
 
+const zones = () => Array.from({ length: VU_SEGMENTS }, (_, i) => zoneOf(i))
+
 const frames = (from: number, to: number, peak: number, n = needle()) => {
   for (let t = from; t <= to; t += 16) ride(n, peak, t)
   return n
@@ -11,34 +13,52 @@ const frames = (from: number, to: number, peak: number, n = needle()) => {
 
 describe('vuMeter', () => {
   // The ear hears loudness in dB: on a linear ladder a track at -6 dB fills half of it and
-  // reads as quiet, while on djay's scale it sits just under the amber.
-  it('lights the segments on a dB scale from -48 to 0 dBFS', () => {
+  // reads as quiet. The ladder runs past full scale so an over has segments of its own.
+  it('lights the segments on a dB scale in 2.25 dB steps from -34.5 dBFS', () => {
     expect(VU_SEGMENTS).toBe(20)
-    expect(litOf(ofDb(0))).toBe(20)
-    expect(litOf(0.5)).toBe(17)
-    expect(litOf(ofDb(-48))).toBe(1)
-    expect(litOf(ofDb(-48.5))).toBe(0)
+    expect(litOf(ofDb(8.3))).toBe(20)
+    expect(litOf(ofDb(8.2))).toBe(19)
+    expect(litOf(2)).toBe(19)
+    expect(litOf(0.5)).toBe(13)
+    expect(litOf(ofDb(-34.4))).toBe(1)
+    expect(litOf(ofDb(-34.6))).toBe(0)
     expect(litOf(0)).toBe(0)
   })
 
-  // Amber and red warn of a channel about to clip, so they must only start where djay's do.
-  it('colours green up to -9 dB, amber to -3 dB and red above', () => {
-    const zones = Array.from({ length: VU_SEGMENTS }, (_, i) => zoneOf(i))
-    expect(zones.indexOf('amber')).toBe(litOf(ofDb(-9)))
-    expect(zones.indexOf('red')).toBe(litOf(ofDb(-3)))
-    expect(zones.lastIndexOf('green')).toBe(zones.indexOf('amber') - 1)
-    expect(zones.lastIndexOf('amber')).toBe(zones.indexOf('red') - 1)
-    expect(zones.at(-1)).toBe('red')
+  // Lossy files decode to float samples that overshoot full scale by up to about 1 dB. Red
+  // must mean the channel is really over, so a loud MP3 with everything flat never lights it
+  // and never sends the DJ to lower a trim that is not clipping.
+  it('lights no red segment up to +1 dB and a red one from +1.5 dB', () => {
+    const redLit = (peak: number) => litOf(peak) > zones().indexOf('red')
+    expect(redLit(1)).toBe(false)
+    expect(redLit(ofDb(1))).toBe(false)
+    expect(redLit(ofDb(1.4))).toBe(false)
+    expect(redLit(1.2)).toBe(true)
+    expect(litOf(1)).toBe(16)
+    expect(zoneOf(litOf(ofDb(1)) - 1)).toBe('amber')
+    expect(zoneOf(litOf(1.2) - 1)).toBe('red')
+  })
+
+  // Amber starts at the segment lit above -5.25 dB, red at the one lit above +1.5 dB.
+  it('colours green below -5.25 dB, amber up to +1.5 dB and red above', () => {
+    const z = zones()
+    expect(z.indexOf('amber')).toBe(13)
+    expect(z.indexOf('red')).toBe(16)
+    expect(z.lastIndexOf('green')).toBe(12)
+    expect(z.lastIndexOf('amber')).toBe(15)
+    expect(z.at(-1)).toBe('red')
+    expect(litOf(ofDb(-5.3))).toBe(13)
+    expect(litOf(ofDb(-5.2))).toBe(14)
   })
 
   // A peak flashes by in one frame; the mark left on the highest segment is how the DJ sees
   // it touched the red after the moment has passed.
   it('holds the peak segment for a second and then lets it fall', () => {
     const n = needle()
-    ride(n, 1, 0)
+    ride(n, ofDb(9), 0)
     frames(16, 960, 0, n)
     expect(peakSegmentOf(n)).toBe(VU_SEGMENTS - 1)
-    expect(n.db).toBeLessThan(-15)
+    expect(n.db).toBeLessThan(-9)
     frames(976, 1300, 0, n)
     expect(peakSegmentOf(n)).toBeLessThan(VU_SEGMENTS - 1)
   })

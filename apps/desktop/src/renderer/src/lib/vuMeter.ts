@@ -1,24 +1,28 @@
-// djay's channel meter: 20 segments from -48 to 0 dBFS, the top one lit only at full scale.
+// 20 segments of sample peak, each lit above -34.5 dBFS plus 2.25 dB per step. Mastered tracks
+// sit at full scale and lossy decoding overshoots it by up to about 1 dB, so the ladder runs
+// past 0 dBFS and red starts only above +1.5 dB: it means the channel is really over and the
+// DJ should lower the trim, never that the track is loud.
 export const VU_SEGMENTS = 20
-const FLOOR_DB = -48
-const AMBER_DB = -9
-const RED_DB = -3
+const STEP_DB = 2.25
+const FIRST_DB = -34.5
+const AMBER_DB = -5.25
+const RED_DB = 1.5
 const HOLD_MS = 1000
 const FALL_DB_PER_S = 20
 
 export type VuZone = 'green' | 'amber' | 'red'
 
 const thresholdOf = (segment: number): number =>
-  FLOOR_DB + (segment * -FLOOR_DB) / (VU_SEGMENTS - 1)
+  FIRST_DB + segment * STEP_DB
 
 export const zoneOf = (segment: number): VuZone => {
   const db = thresholdOf(segment)
-  return db > RED_DB ? 'red' : db >= AMBER_DB ? 'amber' : 'green'
+  return db >= RED_DB ? 'red' : db >= AMBER_DB ? 'amber' : 'green'
 }
 
 const litOfDb = (db: number): number => {
   let lit = 0
-  while (lit < VU_SEGMENTS && db >= thresholdOf(lit)) lit++
+  while (lit < VU_SEGMENTS && db > thresholdOf(lit)) lit++
   return lit
 }
 

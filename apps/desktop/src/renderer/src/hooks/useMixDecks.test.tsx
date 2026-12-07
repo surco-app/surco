@@ -196,6 +196,10 @@ const READS: Record<string, Read> = {
     grid: beats(400, 150).map((b, i) => (i > 50 ? { ...b, ms: 20_000 + (i - 50) * 410 } : b)),
     durationMs: 300_000,
   },
+  // B's own hot cue, on its grid.
+  gc: { cues: [cue(20_000, 1)], grid: beats(400, 150), durationMs: 300_000 },
+  // The same at half the master's tempo.
+  gk: { cues: [cue(20_000, 1)], grid: beats(800, 75), durationMs: 300_000 },
   go: {
     cues: [cue(30_130, 0), cue(60_270, 0), cue(45_190, 1)],
     grid: beats(500, 120).slice(0, 601),
@@ -278,6 +282,8 @@ const gv = track('gv', 150)
 const na = track('na', 0)
 const nb = track('nb', 0)
 const go = track('go', 120)
+const gc = track('gc', 150)
+const gk = track('gk', 75)
 
 const audioOf = (id: string) =>
   created.filter((a) => a.src.includes(`${id}.wav`)).at(-1) as FakeAudio
@@ -579,6 +585,94 @@ describe('useMixDecks: two decks', () => {
     expect(a.paused).toBe(false)
   })
 
+  // With SYNC on, a cue jump taken where it lies left the deck wherever in the beat the press
+  // fell, and sync then held that slip: the DJ had to press SYNC again. As on a CDJ with sync
+  // and quantize, the jump lands at the cue moved to the other deck's place in the beat.
+  it('lands a hot cue on the master\'s place in the beat on a synced deck that plays', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20.08, 6)
+  })
+
+  it('starts a stopped synced deck from its hot cue on the master\'s place in the beat', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    await waitFor(() => expect(b.paused).toBe(false))
+    expect(b.currentTime).toBeCloseTo(20.08, 6)
+  })
+
+  // The master jumping is the same slip seen from the other side: the deck that follows is
+  // heard, so it is the master's landing that moves.
+  it('lands the master\'s hot cue on the place in the beat of the deck that follows it', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    b.currentTime = 4.08
+    act(() => hook.result.current.a.jumpHot(0))
+    expect(a.currentTime).toBeCloseTo(45.1, 6)
+  })
+
+  // The landing is never before the mark: the sound ahead of a cue is not what the DJ asked
+  // for, and a cue at the start of a loop or of the track has nothing before it to land on.
+  it('lands a synced hot cue after the cue, never before it', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.35
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20.28, 6)
+  })
+
+  // A track at half the master's tempo is held one beat to two of the master's: its place in
+  // the beat is counted the same way, or the jump left the slip sync then held.
+  it('lands a hot cue in the beat of a master at twice the tempo', async () => {
+    const hook = await loaded(ga, gk)
+    const [a, b] = [audioOf('ga'), audioOf('gk')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20.08, 6)
+  })
+
+  // Quantize off is the DJ asking for jumps where they aim them, as on a CDJ.
+  it('lands a synced hot cue exactly on the cue with quantize off', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20, 6)
+  })
+
+  it('lands a hot cue exactly on the cue with sync off, the other deck playing', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20, 6)
+  })
+
   // A CDJ's CUE: the place the DJ last aimed at with the deck stopped is where CUE takes
   // it back to, stopped, ready to start again from the same beat.
   it('goes back to the last cue point and stops there', async () => {
@@ -845,6 +939,63 @@ describe('useMixDecks: two decks', () => {
     expect(b.playbackRate).toBeCloseTo(0.8, 9)
   })
 
+  // A slip under the coarse step was left alone up to 10 ms, and a kick 5 or 9 ms off the other
+  // is a flam the DJ hears (measured in Chromium with two click tracks: it stayed for good).
+  // One reading is a few ms of noise, so the slip is averaged over a quarter of a second and
+  // trimmed with a bend sized to it; under 2 ms nothing moves.
+  it('trims a slip of a few ms once it has read it for a while, and leaves 1 ms alone', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.seek(5000))
+    const startB = b.currentTime
+    a.currentTime = 11
+    b.currentTime = startB + 0.8 - 0.005
+    frame()
+    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+    for (let i = 0; i < 15; i++) frame()
+    expect(b.playbackRate).toBeGreaterThan(0.8)
+    expect(b.playbackRate).toBeLessThanOrEqual(0.8 * 1.01 + 1e-9)
+    b.currentTime = startB + 0.8 - 0.001
+    for (let i = 0; i < 16; i++) frame()
+    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+  })
+
+  // What sync holds is the beats one on the other, not whatever lay between the decks when it
+  // took hold: SYNC pressed with B 8 ms past the beat kept those 8 ms for good.
+  it('brings B onto the beat when SYNC takes hold a few ms off it', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10
+    b.currentTime = 4.008
+    act(() => hook.result.current.b.setSync(true))
+    expect(b.currentTime).toBeCloseTo(4.008, 6)
+    for (let i = 0; i < 16; i++) frame()
+    expect(b.playbackRate).toBeLessThan(0.8)
+  })
+
+  // Quantize off is the DJ placing things by ear: sync holds the decks as they put them.
+  it('holds B where SYNC found it with quantize off', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10
+    b.currentTime = 4.008
+    act(() => hook.result.current.b.setSync(true))
+    for (let i = 0; i < 16; i++) frame()
+    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+  })
+
   // A fresh slip on B, as a hot cue, a jump or B's own start leaves it: about 25 ms of a
   // stalled clock. Walked back at 1 % it was two seconds of double kicks; a slip a DJ hears
   // goes back at the jog's 4 % in about half a second, and only a near miss gets the fine 1 %.
@@ -894,8 +1045,11 @@ describe('useMixDecks: two decks', () => {
       expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
       b.currentTime = at(0)
       frame()
+      // A near miss is read for a quarter of a second before it is trimmed.
       b.currentTime = at(12)
       frame()
+      expect(b.playbackRate).toBeCloseTo(0.8, 9)
+      for (let i = 0; i < 15; i++) frame()
       expect(b.playbackRate).toBeCloseTo(0.8 * 0.99, 9)
     })
 
@@ -907,23 +1061,23 @@ describe('useMixDecks: two decks', () => {
       expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
     })
 
-    // Every change of tempo costs the element's clock: a bend holds until B reaches the beat,
-    // and a slip too small to hear starts none. The clocks read a few ms off from frame to
-    // frame, so a bend let go as soon as one reading came near the beat left B about 8 ms
+    // Every change of tempo costs the element's clock: a coarse bend holds until B reaches the
+    // beat, and one reading of a small slip starts none. The clocks read a few ms off from frame
+    // to frame, so a bend let go as soon as one reading came near the beat left B about 8 ms
     // behind in the app: it holds until a reading has gone past it.
-    it('holds a bend until B has reached the beat and starts none for a slip under 10 ms', async () => {
+    it('holds a coarse bend until B has reached the beat and starts none on one small reading', async () => {
       const { b, at } = await synced()
       b.currentTime = at(-5)
       frame()
       expect(b.playbackRate).toBeCloseTo(0.8, 9)
-      b.currentTime = at(-12)
+      b.currentTime = at(-25)
       frame()
       b.currentTime = at(-5)
       frame()
-      expect(b.playbackRate).toBeCloseTo(0.8 * 1.01, 9)
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
       b.currentTime = at(-2)
       frame()
-      expect(b.playbackRate).toBeCloseTo(0.8 * 1.01, 9)
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
       b.currentTime = at(0.5)
       frame()
       expect(b.playbackRate).toBeCloseTo(0.8, 9)
@@ -1751,7 +1905,8 @@ describe('useMixDecks: the mixer', () => {
 
   // The meter reads the channel as a DJM's does, after its fader and before the crossfader:
   // a fader pulled down shows on the meter, a crossfader thrown to the other side does not.
-  // Each side is read on its own, so a track panned hard or a dead channel shows as it is.
+  // Each side is read on its own, so a track panned hard or a dead channel shows as it is. A peak
+  // past full scale is passed on as it is: the meter's red is how the DJ sees the channel clip.
   it("reads each side's peak after the fader", async () => {
     const hook = await loaded()
     expect(hook.result.current.b.levels()).toEqual([0, 0])
@@ -1780,7 +1935,7 @@ describe('useMixDecks: the mixer', () => {
     expect(r).toBeCloseTo(0.3, 6)
     expect(hook.result.current.a.levels()).toEqual([0, 0])
     left.samples = [2, -0.5]
-    expect(hook.result.current.b.levels()).toEqual([1, expect.closeTo(0.3, 6)])
+    expect(hook.result.current.b.levels()).toEqual([2, expect.closeTo(0.3, 6)])
     // Read every frame: one buffer per analyser, so a playing deck makes no garbage.
     expect(new Set(left.given).size).toBe(1)
     expect(new Set(right.given).size).toBe(1)
