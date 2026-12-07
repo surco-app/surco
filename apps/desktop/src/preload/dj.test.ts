@@ -129,6 +129,12 @@ describe('createDjApi', () => {
     expect(ipc.invoke).toHaveBeenCalledWith('dj:quit-program', 'rekordbox')
   })
 
+  it('asks the main process to open rekordbox, so the DJ can analyse what Surco added without leaving Surco', async () => {
+    const ipc = fakeIpc()
+    await createDjApi(ipc).openRekordbox()
+    expect(ipc.invoke).toHaveBeenCalledWith('dj:open-rekordbox')
+  })
+
   it("hands the main process's close question to the renderer and stops after unsubscribing, so a closed dialog never answers twice", () => {
     const ipc = fakeIpc()
     const cb = vi.fn()

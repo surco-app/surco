@@ -133,6 +133,7 @@ export interface DjApi {
   running(p: DjProgram): Promise<boolean>
   askToApply(programs: CueProgram[]): Promise<Partial<Record<CueProgram, ApplyAnswer>>>
   quitProgram(program: CueProgram): Promise<boolean>
+  openRekordbox(): Promise<boolean>
   onConfirmClose(cb: (question: DjConfirmClose) => void): () => void
   onConfirmCloseWithdrawn(cb: (id: number) => void): () => void
   answerConfirmClose(id: number, confirmed: boolean): void

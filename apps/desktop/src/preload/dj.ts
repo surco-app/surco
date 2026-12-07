@@ -53,6 +53,7 @@ export function createDjApi(ipc: DjIpc): DjApi {
     running: (p) => ipc.invoke('dj:running', p),
     askToApply: (programs) => ipc.invoke('dj:ask-to-apply', programs),
     quitProgram: (program) => ipc.invoke('dj:quit-program', program),
+    openRekordbox: () => ipc.invoke('dj:open-rekordbox'),
     onConfirmClose: (cb) => {
       const listener = (_event: unknown, question: DjConfirmClose): void => {
         ipc.send(DJ_CONFIRM_CLOSE_SEEN, question.id)

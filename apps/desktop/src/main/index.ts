@@ -253,6 +253,7 @@ import {
 } from './rekordboxBatch'
 import { completeOnClose } from './rekordboxCompleteOnClose'
 import { rekordboxCueSource } from './rekordboxCueSource'
+import { launchRekordbox } from './rekordboxLaunch'
 import { markedTracks, readCollectionMarksAt } from './rekordboxLearnFlow'
 import { playlistXmlPath, readNodeStamps } from './rekordboxMasterXml'
 import { findRekordboxCollection } from './rekordboxPath'
@@ -1882,6 +1883,7 @@ function registerIpc(): void {
     }
   ipcMain.handle('dj:ask-to-apply', (_e, programs: CueProgram[]) => askToApply(programs))
   ipcMain.handle('dj:quit-program', (_e, program: unknown) => quitProgram(program))
+  ipcMain.handle('dj:open-rekordbox', () => launchRekordbox())
   registerMatchingIpc(matchingStore)
   registerReplacedIpc(replacedStore)
   registerDjIpc({

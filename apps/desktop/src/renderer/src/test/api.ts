@@ -265,6 +265,7 @@ export function djReads(...layers: (DjReads | DjApi | undefined)[]): DjApi {
       Object.fromEntries(programs.map((p) => [p, 'now' as const])),
     ),
     quitProgram: vi.fn(async () => true),
+    openRekordbox: vi.fn(async () => true),
     onConfirmClose: vi.fn(() => () => {}),
     onConfirmCloseWithdrawn: vi.fn(() => () => {}),
     answerConfirmClose: vi.fn(),

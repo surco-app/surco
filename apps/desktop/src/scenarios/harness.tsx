@@ -1028,6 +1028,7 @@ function wiredDj(): DjApi {
       djAsk?.close(p)
       return true
     },
+    openRekordbox: async () => true,
     onConfirmClose: () => () => {},
     onConfirmCloseWithdrawn: () => () => {},
     answerConfirmClose: () => {},

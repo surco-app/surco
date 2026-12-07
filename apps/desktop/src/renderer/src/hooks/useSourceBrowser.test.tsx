@@ -54,6 +54,9 @@ function stubbedOnly(...layers: DjReads[]): DjApi {
     quitProgram: vi.fn(async () => {
       throw new TypeError('quitProgram is not stubbed')
     }),
+    openRekordbox: vi.fn(async () => {
+      throw new TypeError('openRekordbox is not stubbed')
+    }),
     onConfirmClose: vi.fn(() => {
       throw new TypeError('onConfirmClose is not stubbed')
     }),
