@@ -386,7 +386,12 @@
           {
             "t": "Den Player zu verlassen stoppt alles",
             "s": "Zurück zu Liste werden die Decks gestoppt und geleert, damit nichts läuft, das du nicht stoppen kannst.",
-            "d": "Wie du auch gehst, über den Schalter, mit Bearbeiten auf einem Deck oder durch einen Wechsel des Bereichs, beide Decks werden gestoppt und geleert, und der Mixer geht auf seinen Ausgangspunkt zurück. So läuft nichts weiter, ohne dass ein Bildschirm da ist, auf dem du es stoppen kannst. Öffnest du aus dem Player eine Überprüfung oder Kopien, bleiben die Tracks gestoppt auf ihren Decks."
+            "d": "Wie du auch gehst, über den Schalter, mit Bearbeiten auf einem Deck oder durch einen Wechsel des Bereichs, beide Decks werden gestoppt und geleert, und der Mixer geht auf seinen Ausgangspunkt zurück. So läuft nichts weiter, ohne dass ein Bildschirm da ist, auf dem du es stoppen kannst. Öffnest du aus dem Player eine Überprüfung oder Kopien, bleiben die Tracks gestoppt auf ihren Decks. Passung geht zurück auf Auto."
+          },
+          {
+            "t": "Escape verlässt den Player nicht mit geladenem Deck",
+            "s": "Escape verlässt den Player nur bei zwei leeren Decks, damit es keinen Mix abschneidet.",
+            "d": "Im Player geht Escape einen Schritt zurück. Zuerst schließt es eine über der Liste geöffnete Ansicht, wie in Liste, und es verlässt den Player nur, wenn beide Decks leer sind. Liegt ein Track auf einem Deck, bleibt es, denn Verlassen leert die Decks und ein Escape aus Gewohnheit darf keinen Mix abschneiden. Willst du mit geladenem Deck gehen, nimm den Schalter."
           }
         ]
       },

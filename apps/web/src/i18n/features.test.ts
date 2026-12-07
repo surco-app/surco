@@ -116,7 +116,7 @@ describe('features page tells the Player', () => {
     '%s gives the Player block one line for each thing the decks do',
     (_, locale, app) => {
       const block = locale.features.groups.find((g) => g.title === app.player.mode)
-      expect(block?.items).toHaveLength(9)
+      expect(block?.items).toHaveLength(10)
     },
   )
 

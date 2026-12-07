@@ -386,7 +386,12 @@
           {
             "t": "Leaving the Player stops everything",
             "s": "Going back to List stops and empties the decks, so nothing plays that you can't stop.",
-            "d": "However you leave, with the switch, with Edit on a deck or by changing section, both decks stop and empty and the mixer goes back to its starting point. That way nothing is left playing with no screen to stop it from. If you open a review or Copies from the Player, the tracks stay on their decks, stopped."
+            "d": "However you leave, with the switch, with Edit on a deck or by changing section, both decks stop and empty and the mixer goes back to its starting point. That way nothing is left playing with no screen to stop it from. If you open a review or Copies from the Player, the tracks stay on their decks, stopped. Fit goes back to Auto."
+          },
+          {
+            "t": "Escape doesn't leave with a deck loaded",
+            "s": "Escape leaves the Player only when both decks are empty, so it never cuts a mix.",
+            "d": "In the Player, Escape steps back. It first closes a view open over the list, as in List, and it only leaves the Player if both decks are empty. With a track on a deck it stays, because leaving empties the decks and an Escape out of habit must not cut a mix. To leave with a deck loaded, use the switch."
           }
         ]
       },

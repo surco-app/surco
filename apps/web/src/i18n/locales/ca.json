@@ -386,7 +386,12 @@
           {
             "t": "Sortir del Reproductor ho atura tot",
             "s": "En tornar a Llista els decks s'aturen i es buiden, així que res sona sense que ho puguis aturar.",
-            "d": "Surtis com surtis, amb el selector, amb Edita en un deck o en canviar de secció, els dos decks s'aturen i es buiden i el mixer torna al seu punt de partida. Així no queda res sonant sense una pantalla des d'on aturar-ho. Si obres una revisió o Còpies des del Reproductor, les pistes es queden als seus decks, aturades."
+            "d": "Surtis com surtis, amb el selector, amb Edita en un deck o en canviar de secció, els dos decks s'aturen i es buiden i el mixer torna al seu punt de partida. Així no queda res sonant sense una pantalla des d'on aturar-ho. Si obres una revisió o Còpies des del Reproductor, les pistes es queden als seus decks, aturades. Encaix torna a Auto."
+          },
+          {
+            "t": "Escape no et treu amb un deck carregat",
+            "s": "Escape surt del Reproductor només amb els dos decks buits, per no tallar una mescla.",
+            "d": "Al Reproductor, Escape fa un pas enrere. Primer tanca una vista oberta sobre la llista, com a Llista, i només surt del Reproductor si els dos decks són buits. Amb una pista en un deck no surt, perquè sortir buida els decks i un Escape per costum no ha de tallar una mescla. Per sortir amb un deck carregat, fes servir el selector."
           }
         ]
       },

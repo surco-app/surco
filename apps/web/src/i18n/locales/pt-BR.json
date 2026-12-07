@@ -386,7 +386,12 @@
           {
             "t": "Sair do Player para tudo",
             "s": "Ao voltar para Lista, os decks param e se esvaziam, e nada toca sem você poder parar.",
-            "d": "Saia como sair, pelo seletor, com Editar num deck ou ao trocar de seção, os dois decks param e se esvaziam e o mixer volta ao ponto de partida. Assim nada fica tocando sem uma tela para parar. Se você abre uma revisão ou Cópias a partir do Player, as faixas ficam nos decks, paradas."
+            "d": "Saia como sair, pelo seletor, com Editar num deck ou ao trocar de seção, os dois decks param e se esvaziam e o mixer volta ao ponto de partida. Assim nada fica tocando sem uma tela para parar. Se você abre uma revisão ou Cópias a partir do Player, as faixas ficam nos decks, paradas. O Encaixe volta para Auto."
+          },
+          {
+            "t": "Esc não tira você com um deck carregado",
+            "s": "Esc só sai do Player com os dois decks vazios, para não cortar uma mixagem.",
+            "d": "No Player, Esc dá um passo atrás. Primeiro fecha uma vista aberta sobre a lista, como em Lista, e só sai do Player se os dois decks estiverem vazios. Com uma faixa num deck não sai, porque sair esvazia os decks e um Esc por hábito não deve cortar uma mixagem. Para sair com um deck carregado, use o seletor."
           }
         ]
       },
