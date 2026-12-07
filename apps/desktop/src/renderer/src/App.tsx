@@ -4736,11 +4736,15 @@ export default function App(): React.JSX.Element {
   }, [sourceProgram])
   inPlayerRef.current = inPlayer
   // Lista has no decks: whatever way the DJ leaves the player (the switch, ⌘⇧P, Editar on a deck,
-  // Escape with both decks empty, Files or Music reached another way), a deck left loaded would go on sounding with nothing
-  // on screen to stop it, and the next visit would find the mixer as the last one left it.
+  // Escape with both decks empty, Files or Music reached another way), a deck left loaded would go
+  // on sounding with nothing on screen to stop it, and the next visit would find the mixer as the
+  // last one left it, with the fit reference still pinned to a deck that is no longer there.
   const wasPlayerMode = useRef(false)
   useEffect(() => {
-    if (wasPlayerMode.current && !playerMode) mix.eject()
+    if (wasPlayerMode.current && !playerMode) {
+      mix.eject()
+      setFitMode('auto')
+    }
     wasPlayerMode.current = playerMode
   }, [playerMode, mix.eject])
   // A review or Copias opened from the player hides the decks but the DJ has not left it: the

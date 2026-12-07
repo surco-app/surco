@@ -23343,6 +23343,21 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
     })
 
+    // A reference pinned to B belongs to the decks that were there: back with an empty B, it would
+    // leave the Encaje column empty for a track the DJ loaded on A.
+    it('goes back to the auto reference when the player is left with it pinned to B', async () => {
+      matchApi({ saturday: everything })
+      await toPlayerWithAlpha(allFive)
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      fireEvent.click(screen.getByTestId('fit-reference-b'))
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('aria-checked', 'true')
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+    })
+
     // Files reached from Copias drops the program a commit before the player's own flag follows:
     // the list there must not paint a frame on the fit order either.
     it('shows the earlier order in Files reached from Copias with the decks loaded on fit', async () => {
