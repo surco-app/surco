@@ -964,18 +964,35 @@ export function useMixDecks(
     return quantizeTo(beats, ms, phase)
   }, [])
 
+  // Where a cue jump lands while SYNC ties the decks and the other one is heard: the cue moved
+  // to the other deck's place in the beat, as a CDJ does with sync and quantize. Taken where it
+  // lies, the deck stood wherever in the beat the press fell and sync then held that slip.
+  const phased = useCallback((deck: Deck, ms: number): number => {
+    const other = decks.current[otherOf(deck.which)]
+    if (followerOf(settings.current.pair) === null || !other?.loaded || !rolling(other)) return ms
+    const [beatsD, beatsO] = [beatsOf(deck), beatsOf(other)]
+    if (beatsD.length < 2 || beatsO.length < 2) return ms
+    // With a tempo missing the decks play unmatched: there is no beat to land on.
+    if (!other.info?.bpm || !deck.info?.bpm) return ms
+    const ratio = other.info.bpm / deck.info.bpm
+    if (ratio > HALF_OR_DOUBLE || ratio < 1 / HALF_OR_DOUBLE) return ms
+    const at = beatAt(beatsO, positionOf(other))
+    return quantizeTo(beatsD, ms, at - Math.floor(at))
+  }, [])
+
   // `exact` is for a jump aimed at a mark (a cue): the DJ put it between beats by ear, and
   // snapping it to the grid left the playhead up to half a beat off the mark it jumped to.
+  // With no other deck to keep time with it still lands on the mark.
   const seek = useCallback(
     (which: Which, ms: number, exact = false) => {
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
-        place(deck, exact ? ms : quantized(deck, ms))
+        place(deck, exact ? (rolling(deck) ? phased(deck, ms) : ms) : quantized(deck, ms))
         setAnchor()
       })
     },
-    [deckOf, whenReady, place, quantized, setAnchor],
+    [deckOf, whenReady, place, quantized, phased, setAnchor],
   )
 
   const play = useCallback(
@@ -1072,11 +1089,14 @@ export function useMixDecks(
         const hot = deck.info?.cues.find((c) => c.kind === HOT_KINDS[letter])
         if (!hot) return
         seek(which, hot.ms, true)
-        // A CDJ's hot cue plays from its point: a stopped deck starts there.
-        if (deck.el?.paused) start(deck)
+        // A CDJ's hot cue plays from its point: a stopped deck starts there. Its element is set
+        // directly, so the cue point stays on the mark.
+        if (!deck.el?.paused) return
+        deck.el.currentTime = Math.max(0, phased(deck, hot.ms) - deck.leadMs) / 1000
+        start(deck)
       })
     },
-    [deckOf, whenReady, seek, start],
+    [deckOf, whenReady, seek, start, phased],
   )
 
   const jump = useCallback(

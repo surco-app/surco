@@ -186,6 +186,8 @@ const READS: Record<string, Read> = {
     grid: beats(400, 150).map((b, i) => (i > 50 ? { ...b, ms: 20_000 + (i - 50) * 410 } : b)),
     durationMs: 300_000,
   },
+  // B's own hot cue, on its grid.
+  gc: { cues: [cue(20_000, 1)], grid: beats(400, 150), durationMs: 300_000 },
   go: {
     cues: [cue(30_130, 0), cue(60_270, 0), cue(45_190, 1)],
     grid: beats(500, 120).slice(0, 601),
@@ -234,6 +236,7 @@ const gv = track('gv', 150)
 const na = track('na', 0)
 const nb = track('nb', 0)
 const go = track('go', 120)
+const gc = track('gc', 150)
 
 const audioOf = (id: string) =>
   created.filter((a) => a.src.includes(`${id}.wav`)).at(-1) as FakeAudio
@@ -533,6 +536,55 @@ describe('useMixDecks: two decks', () => {
     act(() => hook.result.current.a.jumpHot(2))
     expect(a.currentTime).toBeCloseTo(75, 6)
     expect(a.paused).toBe(false)
+  })
+
+  // With SYNC on, a cue jump taken where it lies left the deck wherever in the beat the press
+  // fell, and sync then held that slip: the DJ had to press SYNC again. As on a CDJ with sync
+  // and quantize, the jump lands at the cue moved to the other deck's place in the beat.
+  it('lands a hot cue on the master\'s place in the beat on a synced deck that plays', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20.08, 6)
+  })
+
+  it('starts a stopped synced deck from its hot cue on the master\'s place in the beat', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    await waitFor(() => expect(b.paused).toBe(false))
+    expect(b.currentTime).toBeCloseTo(20.08, 6)
+  })
+
+  // The master jumping is the same slip seen from the other side: the deck that follows is
+  // heard, so it is the master's landing that moves.
+  it('lands the master\'s hot cue on the place in the beat of the deck that follows it', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    b.currentTime = 4.08
+    act(() => hook.result.current.a.jumpHot(0))
+    expect(a.currentTime).toBeCloseTo(45.1, 6)
+  })
+
+  it('lands a hot cue exactly on the cue with sync off, the other deck playing', async () => {
+    const hook = await loaded(ga, gc)
+    const [a, b] = [audioOf('ga'), audioOf('gc')]
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20, 6)
   })
 
   // A CDJ's CUE: the place the DJ last aimed at with the deck stopped is where CUE takes
