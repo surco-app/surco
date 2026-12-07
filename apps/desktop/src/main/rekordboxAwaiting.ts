@@ -1,6 +1,6 @@
 import log from 'electron-log/main'
 import type { AwaitingState } from '../shared/types'
-import { rekordboxPathKey, STREAMING_FILE_TYPE, type TrackFinder, trackFinder } from './rekordboxDb'
+import { STREAMING_FILE_TYPE, type TrackFinder, trackFinder } from './rekordboxDb'
 import { withCollection } from './rekordboxPlaylistsIpc'
 import type { QueueApply, QueueStore } from './rekordboxQueue'
 
@@ -149,25 +149,24 @@ export function createAwaitingList(deps: {
               done: number
             }
             const isAnalysed = (id: string) => (row.get(id) as Row | undefined)?.done === 1
-            const samePath = rekordboxPathKey()
             const still: { path: string; id: string }[] = []
             for (const path of paths) {
               const id = ids.get(path)
               const known = id === undefined ? undefined : (row.get(id) as Row | undefined)
-              // The row is still the file only on the terms trackFinder sets; anything else
-              // goes through the full lookup, which can find the file under a new row.
+              // Surco moves, renames and converts a file by repointing its row, so a live row
+              // of a local file is still the track under whatever path it has now, and the
+              // window finds the track by that path. Anything else goes through the full
+              // lookup, which can find the file under a new row.
               if (
                 id !== undefined &&
                 known !== undefined &&
                 known.deleted === 0 &&
                 known.FolderPath !== null &&
-                known.FileType !== STREAMING_FILE_TYPE &&
-                samePath(known.FolderPath) === samePath(path)
+                known.FileType !== STREAMING_FILE_TYPE
               ) {
-                if (known.done !== 1) still.push({ path, id })
+                if (known.done !== 1) still.push({ path: known.FolderPath, id })
                 continue
               }
-              ids.delete(path)
               finder ??= trackFinder(db)
               const match = finder(path)
               if (match === null) continue
@@ -186,6 +185,7 @@ export function createAwaitingList(deps: {
         )
         if (waiting === null) return
         paths = waiting.map((w) => w.path)
+        ids.clear()
         for (const w of waiting) if (w.id) ids.set(w.path, w.id)
         changed()
       } catch (err) {

@@ -19,7 +19,13 @@ const gowan = { path: GOWAN, contentId: '103' }
 const vacation = { path: VACATION, contentId: '104' }
 
 async function collection(
-  over: { analysed?: string[]; deleted?: string[]; missing?: string[]; twin?: boolean } = {},
+  over: {
+    analysed?: string[]
+    deleted?: string[]
+    missing?: string[]
+    twin?: boolean
+    moved?: Record<string, string>
+  } = {},
 ): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'surco-awaiting-'))
   const path = join(dir, 'master.db')
@@ -38,6 +44,7 @@ async function collection(
           ? { AnalysisDataPath: '/PIONEER/USBANLZ/1/a/ANLZ0000.DAT' }
           : {}),
         ...(over.deleted?.includes(c.ID) ? { deleted: true } : {}),
+        ...(over.moved?.[c.ID] ? { FolderPath: over.moved[c.ID] } : {}),
       })),
   })
   return path
@@ -298,19 +305,35 @@ describe('createAwaitingList', () => {
     expect(list.state()).toMatchObject({ tracks: 1, withCues: 1 })
   })
 
-  it('does not trust a known id whose row now names another file', async () => {
-    const path = await collection()
+  // Surco moves, renames and converts files in place in rekordbox: the row keeps its id and
+  // takes the new path, and the window finds the track by that path.
+  it('keeps waiting on a track Surco moved, renamed or converted, under the path its row has now', async () => {
+    const moved = '/Volumes/Other/Gowan (edit).wav'
+    const path = await collection({ moved: { '103': moved } })
     const store = memoryStore(
-      JSON.stringify({
-        version: 1,
-        collection: path,
-        paths: [VACATION],
-        ids: { [VACATION]: '103' },
-      }),
+      JSON.stringify({ version: 1, collection: path, paths: [GOWAN], ids: { [GOWAN]: '103' } }),
     )
-    const { list } = listOver(path, store, ['104'])
+    const { list, onChange } = listOver(path, store, ['103'])
     await list.settle()
-    expect(list.state()).toMatchObject({ tracks: 1, withCues: 1 })
+    expect(list.state()).toEqual({ tracks: 1, withCues: 1, paths: [moved] })
+    expect(onChange).toHaveBeenLastCalledWith({ tracks: 1, withCues: 1, paths: [moved] })
+    expect(JSON.parse(store.text() ?? '')).toMatchObject({
+      paths: [moved],
+      ids: { [moved]: '103' },
+    })
+  })
+
+  it('lets a moved track go once rekordbox analysed it', async () => {
+    const path = await collection({
+      moved: { '103': '/Volumes/Other/Gowan.wav' },
+      analysed: ['103'],
+    })
+    const store = memoryStore(
+      JSON.stringify({ version: 1, collection: path, paths: [GOWAN], ids: { [GOWAN]: '103' } }),
+    )
+    const { list } = listOver(path, store)
+    await list.settle()
+    expect(list.state().tracks).toBe(0)
   })
 
   it('drops the tracks of the old collection when settle is first to see a new one, so the next add only appends', async () => {
