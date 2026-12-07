@@ -4773,9 +4773,14 @@ export default function App(): React.JSX.Element {
   }, [inPlayer])
   // The reveal armed above is spent with the order's return, whether that moved rows or not: left
   // armed, a later change of rows with the same row picked would scroll the list under the DJ.
+  // While the row is not in the rows yet (a filter Lista applies again hides it) the reveal stays:
+  // it is the one that brings the row into view when it arrives, as selectSource arms it too.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the order's return spends it; the rows are read as they are then.
   useEffect(() => {
     if (!revealAfterRestore.current || pickedSort === 'fit') return
     revealAfterRestore.current = false
+    const id = pendingRestoredReveal.current
+    if (id !== null && !visibleTracks.some((t) => t.id === id)) return
     pendingRestoredReveal.current = null
   }, [pickedSort])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
