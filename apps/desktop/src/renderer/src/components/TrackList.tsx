@@ -1181,8 +1181,12 @@ const TrackRow = memo(function TrackRow({
         // painting the whole small list once keeps scrolling on already-rasterized content.
         // min-h-0 lets the slot's grid row actually shrink; overflow-hidden only while
         // collapsing, so it never clips the row the rest of its life.
+        // The clip margin lets the separator + reach half its height over the row above;
+        // content-visibility would otherwise cut it at this row's edge. Not while the row is
+        // swiped aside: the margin opens on every side, and the slid row would show over the
+        // list's padding.
         className={`group relative min-h-0 ${removing ? 'overflow-hidden' : ''} ${
-          deferPaint ? '[content-visibility:auto]' : ''
+          deferPaint ? `[content-visibility:auto] ${swipe === 0 ? '[overflow-clip-margin:8px]' : ''}` : ''
         }`}
         style={
           deferPaint
@@ -1613,7 +1617,8 @@ const TrackRow = memo(function TrackRow({
         {insertion && <InsertionLine edge={insertion} />}
         {onInsertAbove && swipe === 0 && (
           // Laid over the row's top edge rather than between rows, so offering it never moves
-          // a row; inside the row's box, since content-visibility clips whatever reaches past.
+          // a row. The band stays inside the row's box; only the + reaches past it, into the
+          // clip margin the row wrapper leaves for it.
           // The band covers the top of the row, so a click, double click or right click on it is
           // handed to the row: the edge of every row keeps selecting, playing and opening its menu.
           // biome-ignore lint/a11y/noStaticElementInteractions: it only forwards pointer clicks to the row's own option button, which carries the semantics and the keyboard path
@@ -1643,9 +1648,11 @@ const TrackRow = memo(function TrackRow({
                 e.preventDefault()
                 e.stopPropagation()
               }}
-              // Taller than the band, so it reaches over the row's title: it takes a click only
-              // once the band is hovered, never one aimed at the row below it.
-              className="press relative flex size-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-ink)] opacity-0 transition-opacity data-[clicks=gap-hover]:pointer-events-none group-hover/gap:data-[clicks=gap-hover]:pointer-events-auto group-hover/gap:opacity-100 focus-visible:opacity-100"
+              // Centred on the line it inserts at, half over the row above and half over this
+              // row's title: it takes a click only once the band is hovered and the + shows, so
+              // an unseen + never takes a click aimed at either row. A whole 8 px up: half a
+              // pixel closer to the line's centre would blur it on a 1x screen.
+              className="press relative flex size-4 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-ink)] opacity-0 transition-opacity data-[clicks=gap-hover]:pointer-events-none group-hover/gap:data-[clicks=gap-hover]:pointer-events-auto group-hover/gap:opacity-100 focus-visible:opacity-100"
             >
               <Plus size={12} strokeWidth={2.5} aria-hidden="true" />
               <Tooltip label={tr('sources.reorder.insertSeparator')} />
