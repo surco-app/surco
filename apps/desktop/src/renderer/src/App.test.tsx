@@ -48,6 +48,7 @@ import type {
 import { resetEditorSections } from './hooks/useEditorSections'
 import { resetGridChecks } from './hooks/useGridChecks'
 import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
+import { useFitScores } from './hooks/useFitScores'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
@@ -91,6 +92,11 @@ const { editorRenders } = vi.hoisted(() => ({
     lastProps: null as { libraryLoading?: boolean } | null,
   },
 }))
+vi.mock('./hooks/useFitScores', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./hooks/useFitScores')>()
+  return { ...actual, useFitScores: vi.fn(actual.useFitScores) }
+})
+
 vi.mock('./components/Editor', async (importOriginal) => {
   const real = await importOriginal<typeof import('./components/Editor')>()
   const { memo } = await import('react')
@@ -23277,6 +23283,25 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual(againstB))
       fireEvent.change(screen.getByTestId('fit-mode'), { target: { value: 'auto' } })
       await waitFor(() => expect(titles()).toEqual(againstB))
+    })
+
+    // The pairs are read from the library after the reference changes: for one render the rows
+    // of the new reference would be scored with the old reference's saved pair.
+    it('never scores the rows of a reference with the pairs of the previous one', async () => {
+      matchApi({ saturday: everything })
+      await toPlayerWithAlpha(allFive)
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      vi.mocked(useFitScores).mockClear()
+      fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-master'))
+      await waitFor(() =>
+        expect(vi.mocked(useFitScores).mock.calls.some(([ref]) => ref?.path === '/m/b.wav')).toBe(
+          true,
+        ),
+      )
+      for (const [reference, , pairs] of vi.mocked(useFitScores).mock.calls)
+        if (reference?.path === '/m/b.wav') expect(pairs?.saved ?? []).toEqual([])
     })
 
     // Changing the reference re-sorts the list, but the pointer stays where the click that did it

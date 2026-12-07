@@ -3105,9 +3105,12 @@ export default function App(): React.JSX.Element {
   // The reference track's saved and played pairs arrive from reads made further down, so they
   // come back up in state. None of them is waited for: a row gains its score as they arrive, and
   // the order catches up once the pointer is off the list.
-  const [pairsOfReference, setPairsOfReference] = useState<
-    { saved: string[]; played: string[] } | undefined
+  const [readPairs, setReadPairs] = useState<
+    { for: string; saved: string[]; played: string[] } | undefined
   >(undefined)
+  // The state is set in an effect, one commit after the reference changes: pairs read for the
+  // previous reference must not score the new one's rows meanwhile.
+  const pairsOfReference = readPairs?.for === referencePath ? readPairs : undefined
   // The rows are walked on the settled scope: a playlist reading row by row must not pay for a
   // pass over every row per batch.
   const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
@@ -4823,12 +4826,16 @@ export default function App(): React.JSX.Element {
   )
   useEffect(
     () =>
-      setPairsOfReference(
-        savedWithReference || playedWithReference
-          ? { saved: savedWithReference ?? [], played: playedWithReference ?? [] }
+      setReadPairs(
+        referencePath !== undefined && (savedWithReference || playedWithReference)
+          ? {
+              for: referencePath,
+              saved: savedWithReference ?? [],
+              played: playedWithReference ?? [],
+            }
           : undefined,
       ),
-    [savedWithReference, playedWithReference],
+    [referencePath, savedWithReference, playedWithReference],
   )
   const [onDeckA, onDeckB] = useMemo(() => {
     const rowOf = (track: DeckTrack | null): string | undefined => {
