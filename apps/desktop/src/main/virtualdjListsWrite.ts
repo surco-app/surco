@@ -238,7 +238,12 @@ export function virtualdjEditFiles(
     return files
   }
   const own = listFileOf(lists, edit.playlistId)
-  if (edit.kind === 'add' || edit.kind === 'move' || edit.kind === 'remove') {
+  if (
+    edit.kind === 'add' ||
+    edit.kind === 'move' ||
+    edit.kind === 'remove' ||
+    edit.kind === 'reorder'
+  ) {
     const bytes = snap.files.get(own)
     if (bytes) files[own] = rowsOf(bytes)
     return files
@@ -384,7 +389,7 @@ function addTracks(
 
 function editRows(
   d: ListsDraft,
-  edit: Extract<RekordboxPlaylistEdit, { kind: 'move' | 'remove' }>,
+  edit: Extract<RekordboxPlaylistEdit, { kind: 'move' | 'remove' | 'reorder' }>,
 ): RekordboxEditRefusal | null {
   const node = nodeOf(d, edit.playlistId)
   const xml = node && !d.dirs.has(node.sub) ? textOf(d, node.file) : null
@@ -405,6 +410,10 @@ function editRows(
   const all = spans.map((_, i) => i)
   const rest = all.filter((i) => !moving.includes(i))
   let order = rest
+  if (edit.kind === 'reorder') {
+    if (new Set(moving).size !== moving.length) return 'stale'
+    order = [...moving, ...rest]
+  }
   if (edit.kind === 'move') {
     const before = edit.beforeLinkId === null ? [] : positions([edit.beforeLinkId])
     if (!before) return 'stale'
@@ -511,7 +520,7 @@ function applyListEdit(d: ListsDraft, op: EditOp): OpOutcome {
     const added = addTracks(d, edit.playlistId, edit.tracks)
     return 'refused' in added ? refused(added.refused, added.report) : done(added)
   }
-  if (edit.kind === 'move' || edit.kind === 'remove') {
+  if (edit.kind === 'move' || edit.kind === 'remove' || edit.kind === 'reorder') {
     const failed = editRows(d, edit)
     return failed ? refused(failed) : done()
   }

@@ -69,8 +69,11 @@ function resolve(model: PlaylistModel | null, op: EditOp): Resolved | null {
   const node = nodeById(model, id)
   if (!node) return null
   const rows =
-    edit.kind === 'move' || edit.kind === 'remove' ? edit.linkIds.map((l) => rowAt(node, l)) : []
+    edit.kind === 'move' || edit.kind === 'remove' || edit.kind === 'reorder'
+      ? edit.linkIds.map((l) => rowAt(node, l))
+      : []
   if (rows.some((r) => r === undefined)) return null
+  if (edit.kind === 'reorder' && new Set(rows).size !== rows.length) return null
   const beforeId =
     edit.kind === 'move'
       ? edit.beforeLinkId
@@ -229,6 +232,15 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     const rest = node.rows.filter((row) => !r.rows.includes(row))
     const at = r.before && rest.includes(r.before) ? rest.indexOf(r.before) : rest.length
     const next = [...rest.slice(0, at), ...moving, ...rest.slice(at)]
+    if (next.some((row, i) => row !== node.rows[i])) {
+      node.rows = next
+      node.dirty = true
+    }
+    return done()
+  }
+  if (edit.kind === 'reorder') {
+    const named = r.rows.filter((row) => node.rows.includes(row))
+    const next = [...named, ...node.rows.filter((row) => !r.rows.includes(row))]
     if (next.some((row, i) => row !== node.rows[i])) {
       node.rows = next
       node.dirty = true

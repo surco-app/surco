@@ -16,6 +16,7 @@ export interface RowFit {
   shift: number | null
   keyFit: 'fits' | 'clashes' | null
   history?: 'saved' | 'played'
+  unscored?: true
 }
 
 export interface FitReference {
@@ -46,15 +47,18 @@ function reuse(before: RowFit | undefined, next: RowFit): RowFit {
 // The engine ranks in the main process, so a DJ flicking through reference tracks must not queue
 // one call per stop: the reference path waits until it holds still. Key, tempo and history are
 // read off the rows at once, and the type and sound parts join the score when their answer is
-// for the reference now on the deck, never for the one before.
+// for the reference now on the deck, never for the one before. With scoring off the rows keep
+// the shift and the key against the reference but no score, type or history, and the engine is
+// never asked.
 export function useFitScores(
   reference: FitReference | null,
   scope: SettledScope | undefined,
   pairs: { saved: string[]; played: string[] } | undefined,
+  scored = true,
 ): ReadonlyMap<string, RowFit> | undefined {
   const status = useSimilarStatus()
   const settledPath = useDebouncedValue(reference?.path, SETTLE_MS)
-  const seed = status.state === 'ready' ? settledPath : undefined
+  const seed = status.state === 'ready' && scored ? settledPath : undefined
   // On the file map, not the scope: every settled edit makes a new scope object over the same
   // files, and joining and hashing thousands of paths for it would be work for nothing.
   const rowPathOf = scope?.rowPathOf
@@ -98,6 +102,7 @@ export function useFitScores(
           ...(sounds?.seedVocal == null ? {} : { vocal: sounds.seedVocal }),
           shift: null,
           keyFit: null,
+          ...(scored ? {} : { unscored: true as const }),
         }
         fits.set(track.id, reuse(before.get(track.id), own))
         continue
@@ -106,16 +111,25 @@ export function useFitScores(
       const keyFit = keyHint(track.meta?.key, reference.key)
       const heard = path === undefined ? undefined : soundOf.get(path)
       const vocal = heard?.vocal
-      const history =
-        nfc && saved.has(nfc) ? 'saved' : nfc && played.has(nfc) ? 'played' : undefined
-      const score = fitScore({
-        complementary:
-          vocal !== undefined && sounds?.seedVocal != null ? vocal !== sounds.seedVocal : undefined,
-        keyFits: keyFit === null ? undefined : keyFit === 'fits',
-        tempoShift: shift ?? undefined,
-        sound: heard?.sound,
-        history,
-      })
+      const history = !scored
+        ? undefined
+        : nfc && saved.has(nfc)
+          ? 'saved'
+          : nfc && played.has(nfc)
+            ? 'played'
+            : undefined
+      const score = !scored
+        ? null
+        : fitScore({
+            complementary:
+              vocal !== undefined && sounds?.seedVocal != null
+                ? vocal !== sounds.seedVocal
+                : undefined,
+            keyFits: keyFit === null ? undefined : keyFit === 'fits',
+            tempoShift: shift ?? undefined,
+            sound: heard?.sound,
+            history,
+          })
       const row: RowFit = {
         score,
         ...(vocal === undefined ? {} : { vocal }),
@@ -123,10 +137,11 @@ export function useFitScores(
         shift,
         keyFit,
         ...(history ? { history } : {}),
+        ...(scored ? {} : { unscored: true as const }),
       }
       fits.set(track.id, reuse(before.get(track.id), row))
     }
     rowsOfBefore.current = fits
     return fits
-  }, [reference, scope, pairs, sounds])
+  }, [reference, scope, pairs, sounds, scored])
 }

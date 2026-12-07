@@ -96,6 +96,36 @@ describe('useRekordboxEdits', () => {
     )
   })
 
+  // A renumber is drawn like a move: the rows must not sit in the old order while the program
+  // is written, and a refused write brings the real order back by the re-read.
+  it('shows a reorder at once and returns to the real order when it is refused', async () => {
+    let refuse: (r: RekordboxEditResult) => void = () => {}
+    const { result, loadRekordboxPlaylist } = setup(
+      new Promise((resolve) => {
+        refuse = resolve
+      }),
+    )
+    await waitFor(() => expect(result.current.entries).toHaveLength(3))
+    let done: Promise<RekordboxEditResult> = Promise.resolve({ applied: true })
+    act(() => {
+      done = result.current.edit(
+        { kind: 'reorder', playlistId: 'f', linkIds: ['c', 'a', 'b'] },
+        'Factory',
+      )
+    })
+    await waitFor(() =>
+      expect(result.current.entries?.map((e) => e.linkId)).toEqual(['c', 'a', 'b']),
+    )
+    await act(async () => {
+      refuse({ applied: false, reason: 'stale' })
+      await done
+    })
+    expect(loadRekordboxPlaylist).toHaveBeenCalledTimes(2)
+    await waitFor(() =>
+      expect(result.current.entries?.map((e) => e.linkId)).toEqual(['a', 'b', 'c']),
+    )
+  })
+
   it('paints a move at once while the ask before writing is still unanswered', async () => {
     const { result } = setup(Promise.resolve({ applied: true }), () => new Promise(() => {}))
     await waitFor(() => expect(result.current.entries).toHaveLength(3))

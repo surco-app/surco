@@ -577,6 +577,7 @@
     "loopDouble": "Loop verdoppeln",
     "dropHere": "Zum Laden loslassen",
     "fitWith": "Passung mit",
+    "fitDeck": "Referenzdeck",
     "fitAuto": "Auto"
   },
   "commands": {
@@ -817,6 +818,13 @@
     "played": "Gehört",
     "headCount_one": "{{shown}} Track",
     "headCount_other": "{{shown}} Tracks",
+    "renumber": {
+      "label": "Reihenfolge neu nummerieren",
+      "inOrder": "Die Liste hat schon die Reihenfolge der Playlist",
+      "search": "Leere die Suche, um neu zu nummerieren",
+      "unshown": "Einige Titel der Playlist werden nicht angezeigt",
+      "locked": "Diese Liste lässt sich nicht umsortieren"
+    },
     "columns": {
       "title": "Titel",
       "artist": "Künstler",
@@ -3640,6 +3648,7 @@
         "add": "Tracks hinzufügen",
         "move": "umsortieren",
         "remove": "Tracks entfernen",
+        "reorder": "neu nummerieren",
         "insertSeparator": "Trenner einfügen",
         "moveNode": "verschieben"
       },

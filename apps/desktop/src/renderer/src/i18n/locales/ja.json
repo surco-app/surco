@@ -577,6 +577,7 @@
     "loopDouble": "ループを倍に",
     "dropHere": "ドロップして読み込む",
     "fitWith": "相性の相手",
+    "fitDeck": "基準のデッキ",
     "fitAuto": "自動"
   },
   "commands": {
@@ -817,6 +818,13 @@
     "played": "再生済み",
     "headCount_one": "{{shown}} トラック",
     "headCount_other": "{{shown}} トラック",
+    "renumber": {
+      "label": "曲順を振り直す",
+      "inOrder": "リストはすでにプレイリストの順序です",
+      "search": "検索を空にすると振り直せます",
+      "unshown": "プレイリストの一部の曲が表示されていません",
+      "locked": "このリストは並べ替えできません"
+    },
     "columns": {
       "title": "タイトル",
       "artist": "アーティスト",
@@ -3640,6 +3648,7 @@
         "add": "トラックを追加",
         "move": "並べ替え",
         "remove": "トラックを削除",
+        "reorder": "番号の振り直し",
         "insertSeparator": "区切りを追加",
         "moveNode": "移動"
       },

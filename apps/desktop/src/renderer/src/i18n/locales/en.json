@@ -577,6 +577,7 @@
     "loopDouble": "Double the loop",
     "dropHere": "Drop to load",
     "fitWith": "Fit with",
+    "fitDeck": "Reference deck",
     "fitAuto": "Auto"
   },
   "commands": {
@@ -817,6 +818,13 @@
     "played": "Played",
     "headCount_one": "{{shown}} track",
     "headCount_other": "{{shown}} tracks",
+    "renumber": {
+      "label": "Renumber track order",
+      "inOrder": "The list is already in the playlist's order",
+      "search": "Clear the search to renumber",
+      "unshown": "Some of the playlist's tracks aren't shown",
+      "locked": "This list can't be reordered"
+    },
     "columns": {
       "title": "Title",
       "artist": "Artist",
@@ -3640,6 +3648,7 @@
         "add": "add tracks",
         "move": "reorder",
         "remove": "remove tracks",
+        "reorder": "renumber",
         "insertSeparator": "add separator",
         "moveNode": "move"
       },

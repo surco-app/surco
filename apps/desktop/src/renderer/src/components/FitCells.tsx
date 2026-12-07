@@ -10,11 +10,11 @@ import { Tooltip } from './Tooltip'
 // case, so it draws nothing; a dash says the track has not been heard, which is not a base.
 export function TypeMark({ fit }: { fit: RowFit | undefined }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  if (!fit || fit.vocal === false) {
+  if (!fit || fit.unscored || fit.vocal === false) {
     return (
       <span
         data-testid="row-type"
-        data-type={fit ? 'base' : undefined}
+        data-type={fit && !fit.unscored ? 'base' : undefined}
         className="flex items-center"
       />
     )
@@ -40,7 +40,7 @@ export function TypeMark({ fit }: { fit: RowFit | undefined }): React.JSX.Elemen
 // the name a screen reader gives it.
 export function FitMark({ fit }: { fit: RowFit | undefined }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  if (!fit) return <span data-testid="row-fit" />
+  if (!fit || fit.unscored) return <span data-testid="row-fit" />
   const name = tr('trackList.columns.fit')
   const sentence = fitSentence(tr, fit, i18n.language)
   const heading = fit.score === null ? name : `${name} ${formatPercent(fit.score, i18n.language)}`

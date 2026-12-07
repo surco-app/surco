@@ -1331,6 +1331,8 @@ export type RekordboxPlaylistEdit =
   | { kind: 'add'; playlistId: string; tracks: PlaylistTrackRef[] }
   // beforeLinkId null moves the rows to the end.
   | { kind: 'move'; playlistId: string; linkIds: string[]; beforeLinkId: string | null }
+  // The rows named go first, in this order; every other row of the playlist follows in the order it had.
+  | { kind: 'reorder'; playlistId: string; linkIds: string[] }
   | { kind: 'remove'; playlistId: string; linkIds: string[] }
   | { kind: 'insertSeparator'; playlistId: string; beforeLinkId: string }
   // parentId 'root' is the top of the tree, as rekordbox spells it.

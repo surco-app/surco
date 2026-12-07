@@ -10,6 +10,8 @@ import {
   blockGroupsOf,
   blocksWith,
   distinctById,
+  hasUnshownTracks,
+  seratoCrateSpansDisks,
   type ListScopeContext,
   listScopeFlags,
   type OpenPlaylistEditsContext,
@@ -18,6 +20,7 @@ import {
   playlistMembership,
   playlistPositions,
   playlistView,
+  renumberReason,
   rowKeys,
   type ToolbarScopeContext,
   toolbarScopeFlags,
@@ -807,5 +810,111 @@ describe('openPlaylistEditsOf', () => {
     expect(openPlaylistEditsOf(ctx('engine', { cuesOpen: true })).cuesMarkable).toBe(true)
     expect(openPlaylistEditsOf(ctx('engine')).cuesMarkable).toBe(false)
     expect(openPlaylistEditsOf(ctx(null, { cuesOpen: true })).cuesMarkable).toBe(false)
+  })
+})
+
+describe('renumberReason', () => {
+  const base = {
+    canReorder: true,
+    search: '',
+    deferredSearch: '',
+    sortBy: 'name' as const,
+    unshown: false,
+  }
+
+  it('is free to run on a sorted playlist', () => {
+    expect(renumberReason(base)).toBeNull()
+  })
+
+  it('says the list cannot be reordered before anything else', () => {
+    expect(renumberReason({ ...base, canReorder: false, search: 'a' })).toBe('locked')
+  })
+
+  // The rows sent come from the deferred search, which lags the box while the DJ types.
+  it.each([
+    ['the box', 'fu', ''],
+    ['the deferred value alone', '', 'fu'],
+  ])('waits for a search in %s', (_name, search, deferredSearch) => {
+    expect(renumberReason({ ...base, search, deferredSearch })).toBe('search')
+  })
+
+  it('says the list is in order when it is', () => {
+    expect(renumberReason({ ...base, sortBy: 'import' })).toBe('inOrder')
+  })
+
+  it('says tracks of the playlist are not shown, also in the playlist order', () => {
+    expect(renumberReason({ ...base, unshown: true })).toBe('unshown')
+    expect(renumberReason({ ...base, sortBy: 'import', unshown: true })).toBe('unshown')
+  })
+})
+
+describe('numberedPlaylistOpen', () => {
+  const crate = { id: 'p1', name: 'Friday', folders: [] }
+  const applied = playlistView([A], [entry('/m/A.wav', false, 'l1')])
+  const ctx = (over: Partial<OpenPlaylistEditsContext> = {}): OpenPlaylistEditsContext => ({
+    editableSource: null,
+    sourceProgram: 'traktor',
+    sourceEdit: SOURCE_PROGRAMS.traktor.edit,
+    browser: { playlist: crate },
+    playlistScope: applied,
+    cuesOpen: false,
+    openSmart: false,
+    selectedContentId: undefined,
+    sortBy: 'import',
+    search: '',
+    filterActive: false,
+    ...over,
+  })
+
+  // Numbers read the playlist, whether or not Surco may write it: a Traktor collection not yet
+  // confirmed in Settings is read-only but its playlists are as real.
+  it('numbers a real playlist of a program Surco may not write', () => {
+    const edits = openPlaylistEditsOf(ctx())
+    expect(edits.crateOpen).toBe(false)
+    expect(edits.playlistOpen).toBe(true)
+  })
+
+  it.each([
+    ['a smart list', { openSmart: true }],
+    ['All tracks', { browser: { playlist: { id: ALL_TRACKS_ID, name: 'All', folders: [] } } }],
+    ['Matching', { browser: { playlist: { id: MATCHING_ID, name: 'M', folders: [] } } }],
+    ['no playlist scope', { playlistScope: null }],
+  ])('does not number %s', (_name, over) => {
+    expect(openPlaylistEditsOf(ctx(over)).playlistOpen).toBe(false)
+  })
+})
+
+describe('hasUnshownTracks', () => {
+  const links = (...ids: string[]) => new Set(ids)
+
+  it('is true when a track entry has no row on show', () => {
+    expect(
+      hasUnshownTracks(
+        [entry('/m/A.wav', false, 'l1'), entry('/m/gone.wav', false, 'l2')],
+        links('l1'),
+      ),
+    ).toBe(true)
+  })
+
+  // Surco's separators are meant to end at the end of the playlist.
+  it('does not count separators', () => {
+    expect(
+      hasUnshownTracks([entry('/m/A.wav', false, 'l1'), entry(SEP, true, 's1')], links('l1')),
+    ).toBe(false)
+  })
+})
+
+describe('seratoCrateSpansDisks', () => {
+  const at = (index: number, crateFile: string) =>
+    entry(`/m/${index}.wav`, false, `${index}:${encodeURIComponent(crateFile)}:${index}.wav`)
+
+  // The writer refuses a move or reorder that touches more than one crate file as stale, so the
+  // DJ would be offered an action that can only fail.
+  it('is true when the rows of one crate live in two crate files', () => {
+    expect(seratoCrateSpansDisks([at(0, 'Set.crate'), at(1, 'Disk2/Set.crate')])).toBe(true)
+  })
+
+  it('is false for a crate in one file', () => {
+    expect(seratoCrateSpansDisks([at(0, 'Set.crate'), at(1, 'Set.crate')])).toBe(false)
   })
 })

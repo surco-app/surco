@@ -12,6 +12,8 @@ afterEach(cleanup)
 
 const track = { id: 't1' } as TrackItem
 
+let changeHeader: (extra: Partial<Parameters<typeof TrackListHeader>[0]>) => void = () => {}
+
 function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {}) {
   const handlers = {
     onAdd: vi.fn(),
@@ -30,7 +32,7 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
     onOpenLocation: vi.fn(),
     onFocusList: vi.fn(),
   }
-  render(
+  const element = (extra: Partial<Parameters<typeof TrackListHeader>[0]>) => (
     <TrackListHeader
       tr={i18n.t}
       hintFor={() => ''}
@@ -60,11 +62,21 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
       showWaves
       showPositions
       showSidebar
-      fit={{ mode: 'auto', onMode: () => {}, following: 'a', loaded: { a: true, b: true } }}
+      fit={{
+        on: true,
+        onToggle: () => {},
+        mode: 'auto',
+        onMode: () => {},
+        following: 'a',
+        loaded: { a: true, b: true },
+      }}
       {...handlers}
       {...over}
-    />,
+      {...extra}
+    />
   )
+  const view = render(element({}))
+  changeHeader = (extra) => view.rerender(element(extra))
   return handlers
 }
 
@@ -1025,6 +1037,8 @@ describe('TrackListHeader in the player', () => {
     const fitProps = (
       over: Partial<NonNullable<Parameters<typeof TrackListHeader>[0]['fit']>> = {},
     ) => ({
+      on: true,
+      onToggle: vi.fn(),
       mode: 'auto' as const,
       onMode: vi.fn(),
       following: 'a' as const,
@@ -1032,11 +1046,11 @@ describe('TrackListHeader in the player', () => {
       ...over,
     })
 
-    it('is a radio group named Fit with, with Auto, A and B', () => {
+    it('is a radio group named after the reference deck, with Auto, A and B', () => {
       renderHeader({ player: true, fit: fitProps() })
-      const group = screen.getByTestId('fit-reference')
+      const group = screen.getByTestId('fit-segments')
       expect(group).toHaveAttribute('role', 'radiogroup')
-      expect(group).toHaveAccessibleName(i18n.t('player.fitWith'))
+      expect(group).toHaveAccessibleName(i18n.t('player.fitDeck'))
       expect(screen.getByTestId('fit-reference-auto')).toHaveTextContent(i18n.t('player.fitAuto'))
       for (const id of ['auto', 'a', 'b'])
         expect(screen.getByTestId(`fit-reference-${id}`)).toHaveAttribute('role', 'radio')
@@ -1081,20 +1095,94 @@ describe('TrackListHeader in the player', () => {
     })
 
     // Nothing changes size when the first track lands on a deck: the control is there, dimmed,
-    // and still takes clicks and keys so the DJ can pick B before loading it.
-    it('stays in place and dimmed with no deck loaded, and still takes picks', () => {
+    // and still takes clicks and keys so the DJ can pick B before loading it. Only the segments
+    // dim, the switch is the one control that works with no deck. How strong the single dim looks
+    // is checked by eye.
+    it('stays in place with the segments dimmed once, and still takes picks, with no deck loaded', () => {
       const props = fitProps({ following: null, loaded: { a: false, b: false } })
       renderHeader({ player: true, fit: props })
-      const group = screen.getByTestId('fit-reference')
-      expect(group).toHaveAttribute('data-idle', 'true')
-      expect(group).not.toHaveAttribute('aria-disabled')
+      expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
+      expect(screen.getByTestId('fit-toggle')).not.toHaveAttribute('aria-disabled')
+      const segments = screen.getByTestId('fit-segments')
+      expect(segments).toHaveAttribute('data-idle', 'true')
+      expect(segments).not.toHaveAttribute('aria-disabled')
       fireEvent.click(screen.getByTestId('fit-reference-b'))
       expect(props.onMode).toHaveBeenCalledWith('b')
       fireEvent.keyDown(screen.getByTestId('fit-reference-auto'), { key: 'ArrowRight' })
       expect(props.onMode).toHaveBeenCalledWith('a')
       cleanup()
       renderHeader({ player: true, fit: fitProps() })
+      expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('data-idle')
+    })
+
+    // Off and with no deck the segments are already dimmed by being inert: a second dim on top
+    // of it would make them nearly vanish.
+    it('dims the segments only once when off with no deck loaded', () => {
+      renderHeader({
+        player: true,
+        fit: fitProps({ on: false, following: null, loaded: { a: false, b: false } }),
+      })
+      const segments = screen.getByTestId('fit-segments')
+      expect(segments).toHaveAttribute('aria-disabled', 'true')
+      expect(segments).not.toHaveAttribute('data-idle')
       expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
+    })
+
+    // The two controls sit side by side and a screen reader lists both: they cannot share a name.
+    it('names the segments after the reference deck, not after the switch', () => {
+      renderHeader({ player: true, fit: fitProps() })
+      expect(screen.getByTestId('fit-segments')).toHaveAccessibleName(i18n.t('player.fitDeck'))
+      expect(i18n.t('player.fitDeck')).not.toBe(i18n.t('player.fitWith'))
+    })
+
+    // Fit is a switch the DJ turns on: loading a track must never reorder a playlist numbered
+    // by hand, so the words «Fit with» are the button that turns it on.
+    it('has the Fit with label as a switch that says whether it is on', () => {
+      const props = fitProps({ on: false })
+      renderHeader({ player: true, fit: props })
+      const toggle = screen.getByTestId('fit-toggle')
+      expect(toggle).toHaveRole('button')
+      expect(toggle).toHaveAccessibleName(i18n.t('player.fitWith'))
+      expect(toggle).toHaveAttribute('aria-pressed', 'false')
+      fireEvent.click(toggle)
+      expect(props.onToggle).toHaveBeenCalledTimes(1)
+      cleanup()
+      renderHeader({ player: true, fit: fitProps() })
+      expect(screen.getByTestId('fit-toggle')).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    // The segments never leave, so nothing changes size between on and off; off, they are
+    // dimmed and take neither clicks nor keys, and no deck is marked as followed.
+    it('keeps Auto, A and B in place but inert and unmarked while off', () => {
+      const props = fitProps({ on: false })
+      renderHeader({ player: true, fit: props })
+      expect(screen.getByTestId('fit-segments')).toHaveAttribute('aria-disabled', 'true')
+      for (const id of ['auto', 'a', 'b'])
+        expect(screen.getByTestId(`fit-reference-${id}`)).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(screen.getByTestId('fit-reference-b'))
+      fireEvent.keyDown(screen.getByTestId('fit-reference-auto'), { key: 'ArrowRight' })
+      expect(props.onMode).not.toHaveBeenCalled()
+      expect(screen.getByTestId('fit-reference-a')).not.toHaveAttribute('data-following')
+      expect(screen.getByTestId('fit-reference-a').querySelector('[aria-hidden]')).toBeNull()
+    })
+
+    it('leaves the segments live while on', () => {
+      renderHeader({ player: true, fit: fitProps() })
+      expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('aria-disabled')
+    })
+
+    it('dims the Encaje column name and makes it inert while off, even with a deck loaded', () => {
+      const setSortBy = vi.fn()
+      renderHeader({
+        player: true,
+        setSortBy,
+        deckALoaded: true,
+        fit: fitProps({ on: false }),
+      })
+      const name = screen.getByTestId('list-column-fit')
+      expect(name).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(name)
+      expect(setSortBy).not.toHaveBeenCalled()
     })
 
     it('draws no control in Lista', () => {
@@ -1124,5 +1212,107 @@ describe('TrackListHeader in the player', () => {
     )
     expect(screen.queryByTestId('list-head-title')).toBeNull()
     expect(screen.queryByTestId('list-columns')).toBeNull()
+  })
+})
+
+// Renumbering writes the order on screen into the playlist, so it sits where rekordbox puts it,
+// on the «#» that names that order, and works whether or not that order is the one in use.
+describe('TrackListHeader renumber menu', () => {
+  const ready = { reason: null, onRun: vi.fn() } as const
+  const order = () => screen.getByTestId('list-column-order')
+
+  it('opens on a right click of the # and runs Renumerar', () => {
+    const onRun = vi.fn()
+    renderHeader({ player: true, sortBy: 'name', renumber: { reason: null, onRun } })
+    fireEvent.contextMenu(order())
+    const menu = screen.getByTestId('list-column-order-menu')
+    expect(menu).toHaveAttribute('role', 'menu')
+    expect(screen.queryByTestId('view-menu')).toBeNull()
+    fireEvent.click(within(menu).getByTestId('renumber'))
+    expect(onRun).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('list-column-order-menu')).toBeNull()
+  })
+
+  it.each([
+    ['Shift+F10', { key: 'F10', shiftKey: true }],
+    ['the menu key', { key: 'ContextMenu' }],
+  ])('opens from the keyboard with %s', (_name, key) => {
+    renderHeader({ player: true, sortBy: 'name', renumber: ready })
+    order().focus()
+    fireEvent.keyDown(order(), key)
+    expect(screen.getByTestId('list-column-order-menu')).toBeInTheDocument()
+  })
+
+  it('closes on Escape and gives the focus back to the #', () => {
+    renderHeader({ player: true, renumber: ready })
+    order().focus()
+    fireEvent.keyDown(order(), { key: 'ContextMenu' })
+    fireEvent.keyDown(screen.getByTestId('renumber'), { key: 'Escape' })
+    expect(screen.queryByTestId('list-column-order-menu')).toBeNull()
+    expect(order()).toHaveFocus()
+  })
+
+  it("stays available, dimmed with its reason, when the order is already the playlist's own", () => {
+    const onRun = vi.fn()
+    renderHeader({ player: true, renumber: { reason: 'inOrder', onRun } })
+    fireEvent.contextMenu(order())
+    const item = screen.getByTestId('renumber')
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('renumber-detail')).toHaveTextContent(
+      i18n.t('trackList.renumber.inOrder'),
+    )
+    fireEvent.click(item)
+    expect(onRun).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['search', 'trackList.renumber.search'],
+    ['locked', 'trackList.renumber.locked'],
+  ] as const)('says why it cannot run when the reason is %s', (reason, key) => {
+    renderHeader({ player: true, sortBy: 'name', renumber: { reason, onRun: vi.fn() } })
+    fireEvent.contextMenu(order())
+    expect(screen.getByTestId('renumber')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('renumber-detail')).toHaveTextContent(i18n.t(key))
+  })
+
+  it('names the item Renumerar', () => {
+    renderHeader({ player: true, renumber: ready })
+    fireEvent.contextMenu(order())
+    expect(screen.getByRole('menuitem', { name: i18n.t('trackList.renumber.label') })).toBe(
+      screen.getByTestId('renumber'),
+    )
+  })
+
+  // The position of the menu is state of the header: left behind when the action goes away, the
+  // menu came back by itself on return and took the focus.
+  it.each([
+    ['the action is gone', { renumber: undefined }],
+    ['the player is left', { player: false }],
+  ])('does not come back by itself after %s', (_name, gone) => {
+    renderHeader({ player: true, renumber: ready })
+    fireEvent.contextMenu(order())
+    expect(screen.getByTestId('list-column-order-menu')).toBeInTheDocument()
+    changeHeader(gone)
+    expect(screen.queryByTestId('list-column-order-menu')).toBeNull()
+    changeHeader({ player: true, renumber: ready })
+    expect(screen.queryByTestId('list-column-order-menu')).toBeNull()
+  })
+
+  it('keeps the # inert as the order in use while it opens the menu', () => {
+    const setSortBy = vi.fn()
+    renderHeader({ player: true, setSortBy, renumber: ready })
+    fireEvent.click(order())
+    expect(setSortBy).not.toHaveBeenCalled()
+    expect(order()).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
+// The numbers under the # are right-aligned against the covers, so the # is too: it names them
+// from the same edge. The pixel alignment itself is only checked by eye in a capture.
+describe('TrackListHeader # alignment', () => {
+  it('right-aligns the # like the figures it heads', () => {
+    renderHeader({ player: true })
+    expect(screen.getByTestId('list-column-order')).toHaveAttribute('data-align', 'right')
+    expect(screen.getByTestId('list-column-title')).toHaveAttribute('data-align', 'left')
   })
 })

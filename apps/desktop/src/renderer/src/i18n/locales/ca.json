@@ -577,6 +577,7 @@
     "loopDouble": "Loop al doble",
     "dropHere": "Deixa anar per carregar",
     "fitWith": "Encaix amb",
+    "fitDeck": "Plat de referència",
     "fitAuto": "Auto"
   },
   "commands": {
@@ -817,6 +818,13 @@
     "played": "Escoltada",
     "headCount_one": "{{shown}} pista",
     "headCount_other": "{{shown}} pistes",
+    "renumber": {
+      "label": "Renumera",
+      "inOrder": "La llista ja està en l'ordre de la playlist",
+      "search": "Buida la cerca per renumerar",
+      "unshown": "Hi ha pistes de la playlist que no es veuen",
+      "locked": "Aquesta llista no es pot reordenar"
+    },
     "columns": {
       "title": "Títol",
       "artist": "Artista",
@@ -3640,6 +3648,7 @@
         "add": "afegir pistes",
         "move": "reordenar",
         "remove": "treure pistes",
+        "reorder": "renumerar",
         "insertSeparator": "posar un separador",
         "moveNode": "moure"
       },

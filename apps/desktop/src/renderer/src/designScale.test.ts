@@ -253,6 +253,7 @@ const BACKDROPS = new Set([
   'components/rail/Rail.tsx: data-testid="source-rail-menu-backdrop"',
   "components/SourceTree.tsx: aria-label={tr('common.close')}",
   'components/TrackContextMenu.tsx: data-testid="track-menu-backdrop"',
+  'components/TrackListHeader.tsx: data-testid="list-column-order-menu-backdrop"',
   'components/ViewMenu.tsx: data-testid="view-menu-backdrop"',
 ])
 const COVER_AREAS = new Set([

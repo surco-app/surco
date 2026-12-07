@@ -70,6 +70,7 @@ export function TrackListSkeleton({
               className={COLUMN_ROW}
               style={{ opacity: 1 - i * 0.09 }}
             >
+              <span />
               <span className={`${COVER_SIZE.row} rounded-md ${BAR}`} />
               <span className={`h-2.5 ${BAR}`} style={{ width: title }} />
               <span className={`h-2 ${BAR}`} style={{ width: ARTIST_WIDTHS[i] }} />

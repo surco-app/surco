@@ -10,7 +10,13 @@ import type {
 } from '../../../shared/types'
 import { announceAppliesLater } from '../lib/appliesLater'
 import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
-import { editedTree, editMessage, movedEntries, subtreeIds } from '../lib/playlistEdits'
+import {
+  editedTree,
+  editMessage,
+  movedEntries,
+  reorderedEntries,
+  subtreeIds,
+} from '../lib/playlistEdits'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 
 // Moves still waiting for their write, per playlist query. Kept per client, not per hook,
@@ -46,20 +52,26 @@ export function useRekordboxEdits(
         return { applied: false, reason: 'read-only' }
       const moving = movesOf(queryClient)
       const movingKey =
-        edit.kind === 'move' ? hashKey(['source-playlist', source, edit.playlistId]) : null
+        edit.kind === 'move' || edit.kind === 'reorder'
+          ? hashKey(['source-playlist', source, edit.playlistId])
+          : null
       if (movingKey !== null) moving.set(movingKey, (moving.get(movingKey) ?? 0) + 1)
       let markedIds: string[] = []
       let result: RekordboxEditResult
       // The count comes down however the edit ends, or the playlist is never read again.
       try {
-        if (edit.kind === 'move') {
+        if (edit.kind === 'move' || edit.kind === 'reorder') {
           const key = ['source-playlist', source, edit.playlistId]
           // A re-read already in flight (a refocus) carries the order from before the move
           // and would land over it; it is dropped, and the re-read after the write replaces it.
           void queryClient.cancelQueries({ queryKey: key })
           queryClient.setQueryData<SourcePlaylistEntry[]>(
             key,
-            (prev) => prev && movedEntries(prev, edit.linkIds, edit.beforeLinkId),
+            (prev) =>
+              prev &&
+              (edit.kind === 'move'
+                ? movedEntries(prev, edit.linkIds, edit.beforeLinkId)
+                : reorderedEntries(prev, edit.linkIds)),
           )
         }
         const treeKey = ['source-tree', source]

@@ -361,6 +361,39 @@ describe('TrackList', () => {
     expect(screen.getAllByTestId('track-number')).toHaveLength(1)
   })
 
+  // The player's list is read by the numbers over its rows, as rekordbox's is, and a list with
+  // none keeps the room so the titles do not slide when a playlist is opened.
+  it('shows each player row its place in a number cell left of the cover', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+      player: true,
+      columns: true,
+      positions: [7, 128],
+    })
+    const rows = screen.getAllByTestId('track-row')
+    const first = within(rows[0]).getByTestId('list-position')
+    expect(first).toHaveTextContent(/^7$/)
+    expect(within(rows[1]).getByTestId('list-position')).toHaveTextContent(/^128$/)
+    expect(
+      first.compareDocumentPosition(within(rows[0]).getByTestId('track-status')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(within(rows[0]).queryByTestId('track-number')).toBeNull()
+  })
+
+  // jsdom measures no pixels: this only pins that the digits sit in an inner box of their own, which
+  // does not shrink, so a long position overflows to the left of the cell instead of being cut.
+  it('keeps the full text of a five digit position in a box that does not clip it', () => {
+    renderList([track({ id: 'a' })], null, [], { player: true, columns: true, positions: [10000] })
+    const cell = screen.getByTestId('list-position')
+    expect(cell).toHaveTextContent(/^10000$/)
+    expect(cell.firstElementChild).toHaveTextContent(/^10000$/)
+  })
+
+  it('keeps an empty number cell in a player row outside a playlist', () => {
+    renderList([track({ id: 'a' })], null, [], { player: true, columns: true })
+    expect(screen.getByTestId('list-position')).toBeEmptyDOMElement()
+  })
+
   describe('a track in two Matching blocks', () => {
     const rows = () => [
       track({ id: 'a' }),
@@ -1662,6 +1695,27 @@ describe('TrackList in columns', () => {
       expect(within(row).getByTestId('row-fit')).not.toHaveAttribute('data-score')
       expect(cell(row, 'bpm')).toHaveTextContent('128')
       expect(within(row).queryByTestId('row-tempo-shift')).toBeNull()
+    })
+
+    // With Encaje off the score, its bar and the type are not asked for, but the shift and the key
+    // dot are the DJ's read of the reference and stay.
+    it('leaves the Encaje and type cells empty when the row is unscored, keeping shift and key', () => {
+      renderList([track({ id: 'a', meta: { bpm: '148', key: '8A' } })], null, [], {
+        player: true,
+        columns: true,
+        reference: { bpm: 144.44, key: '8A' },
+        fitOf: fitOfRows({
+          a: { score: null, shift: 2.4, keyFit: 'fits', unscored: true, vocal: true },
+        }),
+      })
+      const row = screen.getByTestId('track-row')
+      expect(within(row).getByTestId('row-fit')).toBeEmptyDOMElement()
+      expect(within(row).getByTestId('row-type')).toBeEmptyDOMElement()
+      expect(within(cell(row, 'bpm')).getByTestId('row-tempo-shift')).toBeInTheDocument()
+      expect(within(cell(row, 'key')).getByTestId('row-key-fit')).toHaveAttribute(
+        'data-fit',
+        'fits',
+      )
     })
 
     it('draws the slots in the same cells loaded or not', () => {

@@ -266,7 +266,7 @@ describe('canEdit', () => {
   // Engine DJ's database has no playlist order, no folders and no rename Surco can write
   // safely: offering a move or a rename there would hand the DJ an edit that never lands,
   // or one that breaks the library Engine reads on the decks.
-  it.each(['move', 'rename', 'moveNode', 'remove', 'insertSeparator'] as const)(
+  it.each(['move', 'reorder', 'rename', 'moveNode', 'remove', 'insertSeparator'] as const)(
     'refuses %s in Engine DJ, which only takes creating, adding and deleting',
     (kind) => {
       expect(canEdit(SOURCE_PROGRAMS.engine.edit, kind)).toBe(false)

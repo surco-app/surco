@@ -577,6 +577,7 @@
     "loopDouble": "Raddoppia il loop",
     "dropHere": "Rilascia per caricare",
     "fitWith": "Intesa con",
+    "fitDeck": "Deck di riferimento",
     "fitAuto": "Auto"
   },
   "commands": {
@@ -817,6 +818,13 @@
     "played": "Ascoltato",
     "headCount_one": "{{shown}} brano",
     "headCount_other": "{{shown}} brani",
+    "renumber": {
+      "label": "Rinumera",
+      "inOrder": "La lista è già nell'ordine della playlist",
+      "search": "Svuota la ricerca per rinumerare",
+      "unshown": "Alcuni brani della playlist non sono visibili",
+      "locked": "Questa lista non si può riordinare"
+    },
     "columns": {
       "title": "Titolo",
       "artist": "Artista",
@@ -3640,6 +3648,7 @@
         "add": "aggiungi brani",
         "move": "riordina",
         "remove": "rimuovi brani",
+        "reorder": "rinumerare",
         "insertSeparator": "inserisci separatore",
         "moveNode": "sposta"
       },

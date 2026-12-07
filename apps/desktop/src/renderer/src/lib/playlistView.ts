@@ -112,6 +112,61 @@ export function playlistPositions(
   })
 }
 
+// Whether the playlist holds a track the list does not paint (its file is missing, it has no
+// path, its row is not loaded): a reorder naming only the rows on show would send it to the end of
+// the DJ's real playlist. Separators do not count, they end there by design.
+export function hasUnshownTracks(
+  entries: readonly SourcePlaylistEntry[],
+  shownLinks: ReadonlySet<string>,
+): boolean {
+  return entries.some((e) => !e.separator && e.linkId !== undefined && !shownLinks.has(e.linkId))
+}
+
+// A Serato crate that lives on two disks is one playlist in two crate files, and the writer
+// refuses a move or a reorder across them. The link id is `index:crateFile:path`, so the
+// renderer can tell from the entries it already has.
+export function seratoCrateSpansDisks(entries: readonly SourcePlaylistEntry[]): boolean {
+  const files = new Set<string>()
+  for (const e of entries) {
+    const file = e.linkId?.match(/^\d+:([^:]+):[^:]+$/)?.[1]
+    if (file !== undefined) files.add(file)
+  }
+  return files.size > 1
+}
+
+export type RenumberReason = 'locked' | 'search' | 'unshown' | 'inOrder'
+
+// Why Renumerar cannot run now, in the order the DJ can act on them. The rows it names are the
+// ones on show, which come from the deferred search, so a search still catching up counts too.
+export function renumberReason({
+  canReorder,
+  search,
+  deferredSearch,
+  sortBy,
+  unshown,
+}: {
+  canReorder: boolean
+  search: string
+  deferredSearch: string
+  sortBy: TrackSort
+  unshown: boolean
+}): RenumberReason | null {
+  if (!canReorder) return 'locked'
+  if (search || deferredSearch) return 'search'
+  if (unshown) return 'unshown'
+  return sortBy === 'import' ? 'inOrder' : null
+}
+
+// A track's place in the playlist's own order whichever way the list is sorted, which the scan
+// above cannot give: it reads the rows in the order the playlist holds them.
+export function ownPositions(
+  all: readonly { id: string }[],
+  shown: readonly { id: string }[],
+): (number | undefined)[] {
+  const at = new Map(all.map((t, i) => [t.id, i + 1]))
+  return shown.map((row) => at.get(row.id))
+}
+
 export function distinctById<T extends { id: string }>(tracks: T[]): T[] {
   const seen = new Set<string>()
   const distinct = tracks.filter((t) => !seen.has(t.id) && !!seen.add(t.id))
@@ -286,6 +341,7 @@ export interface ListScope {
   filesAway: boolean
   openPlaylistId: string
   numberedTracks: TrackItem[] | undefined
+  ownOrderTracks: TrackItem[] | undefined
   measuringGrid: boolean
   comparesLibraryCopy: boolean
   measuringLibrary: boolean
@@ -327,13 +383,14 @@ export function listScopeFlags({
   // Keyed on the playlist once its rows are applied, not when it is picked: while its
   // entries load the list is empty, and the order must follow on arrival.
   const openPlaylistId = playlistScope ? (browser.playlist?.id ?? '') : ''
+  const realPlaylist = browser.playlist?.id !== MATCHING_ID && browser.playlist?.id !== TO_REVIEW_ID
   const numberedTracks =
-    showListPositions &&
-    sortBy === 'import' &&
-    browser.playlist?.id !== MATCHING_ID &&
-    browser.playlist?.id !== TO_REVIEW_ID
+    showListPositions && sortBy === 'import' && realPlaylist
       ? (playlistScope?.tracks ?? (browser.source ? undefined : filesView))
       : undefined
+  // The player numbers its rows by the playlist's own order under any sort and whatever the
+  // Lista option says, since the numbers are what the «#» column is about.
+  const ownOrderTracks = realPlaylist ? playlistScope?.tracks : undefined
   // The grids and the comparison with the library copy are part of the analysis: they run
   // with it, by themselves when every import is analysed, else once Analyze is pressed. Picking
   // their filter still starts them, for a list nobody analysed yet.
@@ -350,6 +407,7 @@ export function listScopeFlags({
     filesAway,
     openPlaylistId,
     numberedTracks,
+    ownOrderTracks,
     measuringGrid,
     comparesLibraryCopy,
     measuringLibrary,
@@ -412,6 +470,8 @@ export interface OpenPlaylistEditsContext {
 
 export interface OpenPlaylistEdits {
   editableOpen: boolean
+  // A real playlist of the program, whether or not Surco may write it: what gets numbered.
+  playlistOpen: boolean
   cuesMarkable: boolean
   crateOpen: boolean
   inRekordbox: boolean
@@ -438,18 +498,21 @@ export function openPlaylistEditsOf({
   // library holds afterwards is re-read and shown (useRekordboxEdits).
   const editableOpen =
     editableSource !== null && browser.playlist !== null && playlistScope !== null
-  const crateOpen =
-    editableOpen &&
+  const playlistOpen =
+    browser.playlist !== null &&
+    playlistScope !== null &&
     !openSmart &&
-    browser.playlist?.id !== RECENTLY_ADDED_ID &&
-    browser.playlist?.id !== ALL_TRACKS_ID &&
-    browser.playlist?.id !== MATCHING_ID &&
-    browser.playlist?.id !== TO_REVIEW_ID
+    browser.playlist.id !== RECENTLY_ADDED_ID &&
+    browser.playlist.id !== ALL_TRACKS_ID &&
+    browser.playlist.id !== MATCHING_ID &&
+    browser.playlist.id !== TO_REVIEW_ID
+  const crateOpen = editableSource !== null && playlistOpen
   const inRekordbox = sourceProgram === 'rekordbox'
   const otherOpen =
     sourceProgram !== null && !inRekordbox && browser.playlist !== null && playlistScope !== null
   return {
     editableOpen,
+    playlistOpen,
     cuesMarkable: cuesOpen && sourceProgram !== null,
     crateOpen,
     inRekordbox,

@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import { describe, expect, it } from 'vitest'
-import type { RekordboxQueueNotice } from '../../../shared/types'
+import type { RekordboxPlaylistEdit, RekordboxQueueNotice } from '../../../shared/types'
 import i18n from '../i18n'
 import ca from '../i18n/locales/ca.json'
 import de from '../i18n/locales/de.json'
@@ -137,6 +137,29 @@ describe('rekordbox queue text', () => {
       'コメント',
       'comentário',
     ])
+  })
+
+  // A kind with no words rendered its raw key in the pending pill; the record is typed over every
+  // kind, so a new one cannot be added without being listed here, and listing it checks the words.
+  it('has words in every locale for every kind of edit', () => {
+    const kinds: Record<RekordboxPlaylistEdit['kind'], true> = {
+      create: true,
+      rename: true,
+      delete: true,
+      add: true,
+      move: true,
+      reorder: true,
+      remove: true,
+      insertSeparator: true,
+      moveNode: true,
+    }
+    for (const [lng, bundle] of Object.entries(LOCALES)) {
+      const t = fixedT(lng, bundle)
+      for (const edit of Object.keys(kinds) as RekordboxPlaylistEdit['kind'][])
+        expect(partText(t, { kind: 'tree', edit }), `${lng} ${edit}`).not.toMatch(
+          /^rekordboxQueue\./,
+        )
+    }
   })
 
   it('names a node move in the queue pill', () => {

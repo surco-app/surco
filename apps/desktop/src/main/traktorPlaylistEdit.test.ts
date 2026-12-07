@@ -142,6 +142,53 @@ describe('applyTraktorEdits', () => {
     expect(rows(nml, 'fri')).toEqual(['a.mp3', 'a.mp3'])
   })
 
+  describe('reorder', () => {
+    const A0 = 'fri:0:HD/:m/:a.mp3'
+    const SEP = 'fri:1:HD/:m/:sep.mp3'
+    const A2 = 'fri:2:HD/:m/:a.mp3'
+    const reorder = (linkIds: string[]) =>
+      op({ kind: 'reorder', playlistId: 'fri', linkIds }, 'fri')
+
+    it('puts the rows named first in the given order and keeps every other row after, in its order', () => {
+      const { nml } = run(reorder([A2]))
+      expect(rows(nml, 'fri')).toEqual(['a.mp3', 'a.mp3', '|'])
+      const second = run(reorder([SEP]))
+      expect(rows(second.nml, 'fri')).toEqual(['|', 'a.mp3', 'a.mp3'])
+    })
+
+    it('keeps both links of a track linked twice', () => {
+      const { nml } = run(reorder([A2, SEP, A0]))
+      expect(rows(nml, 'fri')).toEqual(['a.mp3', '|', 'a.mp3'])
+      expect(nml).toContain('ENTRIES="3" TYPE="LIST" UUID="fri"')
+    })
+
+    it('refuses a link id the playlist does not have or a repeated one, writing nothing', () => {
+      for (const linkIds of [['fri:9:HD/:m/:a.mp3'], [A0, A0]]) {
+        const queued = reorder(linkIds)
+        const { nml, outcomes } = run(queued)
+        expect(outcomes.get(queued.id)).toMatchObject({ applied: false, reason: 'stale' })
+        expect(nml).toBe(DOC)
+      }
+    })
+
+    // The rows were resolved before anything was applied; a reorder queued behind a remove must
+    // not bring the removed row back, as a move queued behind it does not.
+    it('leaves out a row an earlier remove of the same batch took out', () => {
+      const { nml } = run(
+        op({ kind: 'remove', playlistId: 'fri', linkIds: [SEP] }, 'fri'),
+        reorder([A2, SEP, A0]),
+      )
+      expect(rows(nml, 'fri')).toEqual(['a.mp3', 'a.mp3'])
+    })
+
+    it('writes nothing when the order is the stored one', () => {
+      const queued = reorder([A0, SEP])
+      const { nml, outcomes } = run(queued)
+      expect(outcomes.get(queued.id)).toMatchObject({ applied: true })
+      expect(nml).toBe(DOC)
+    })
+  })
+
   it('inserts the DJ separator before a row', () => {
     const { nml } = run(
       op({ kind: 'insertSeparator', playlistId: 'fri', beforeLinkId: 'fri:2:HD/:m/:a.mp3' }),
