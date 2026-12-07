@@ -3137,19 +3137,7 @@ export default function App(): React.JSX.Element {
   const pairsOfReference = readPairs?.for === referencePath ? readPairs : undefined
   // The rows are walked on the settled scope: a playlist reading row by row must not pay for a
   // pass over every row per batch.
-  // Files has no playlist, so its rows are the scope: without one the fit order would do nothing
-  // there while a deck stays loaded. The file map is kept while its entries are the same, so an
-  // edit does not make the fit query hash every path again.
-  const filesPathOf = useRef<ReadonlyMap<string, string>>(new Map())
-  const filesScope = useMemo(() => {
-    if (playlistScope) return null
-    const next = new Map(scopeRows.map((t) => [t.id, t.inputPath]))
-    const before = filesPathOf.current
-    const same = before.size === next.size && [...next].every(([id, path]) => before.get(id) === path)
-    if (!same) filesPathOf.current = next
-    return { tracks: scopeRows, rowPathOf: filesPathOf.current }
-  }, [playlistScope, scopeRows])
-  const settledScope = useDebouncedValue(playlistScope ?? filesScope, SOUNDS_SETTLE_MS)
+  const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
   const fitScores = useFitScores(fitReference, settledScope ?? undefined, pairsOfReference)
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
