@@ -15,6 +15,8 @@ import {
 } from '../lib/mixTest'
 
 export type Which = 'a' | 'b'
+// The two decks may hold the same file, a DJ doubling a track: starting one must not stop the other.
+const DECK_HOLDS = Symbol('deck holds')
 // A track's ID only means something inside its program (rekordbox's own ID, a path in the
 // others), so a deck keeps the program its track came from.
 export type DeckTrack = CollectionTrack & { program: DjProgram }
@@ -718,7 +720,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
           }
           el.onended = () => halt(deck)
           el.onerror = () => letGo(deck)
-          deck.unhold = holdForAudition(path, () => letGo(deck))
+          deck.unhold = holdForAudition(path, () => letGo(deck), DECK_HOLDS)
           applyRates()
           setInfo((i) => ({ ...i, [which]: deckInfo }))
         })
@@ -777,8 +779,8 @@ export function useMixDecks(onStart: () => void): MixDecks {
         if (align) alignToMaster(deck)
         // Its own hold would stop it: the hold is taken again once the others are stopped.
         deck.unhold()
-        stopAuditionsOf(deck.path)
-        deck.unhold = holdForAudition(deck.path, () => letGo(deck))
+        stopAuditionsOf(deck.path, DECK_HOLDS)
+        deck.unhold = holdForAudition(deck.path, () => letGo(deck), DECK_HOLDS)
         const ctx = wire(deck, el)
         onStartRef.current()
         const mine = (): boolean => live(deck) && deck.ticket === ticket

@@ -1504,6 +1504,35 @@ describe('useMixDecks: tempo and sync', () => {
   })
 })
 
+describe('useMixDecks: the same track on both decks', () => {
+  // A DJ doubles a track to loop or echo it on the other deck: starting the second must not stop
+  // the first, though the audition holds that stop a file for a conversion are keyed by its path.
+  it('plays the same file on both decks at once', async () => {
+    const hook = await loaded(ga, ga)
+    const [first, second] = created
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(hook.result.current.a.playing).toBe(true)
+    expect(first.paused).toBe(false)
+    expect(second.paused).toBe(false)
+  })
+
+  // The hold is still there for the conversion that needs the file: it stops both decks.
+  it('lets go of both decks when a conversion stops the file', async () => {
+    const hook = await loaded(ga, ga)
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    act(() => {
+      stopAuditionsOf(ga.path ?? '')
+    })
+    expect(hook.result.current.a.playing).toBe(false)
+    expect(hook.result.current.b.playing).toBe(false)
+  })
+})
+
 describe('useMixDecks: beat sync', () => {
   // SYNC on a CDJ or in djay brings a deck onto the other's beat as well as its tempo: a
   // deck started with sync on under a playing master lands on the master's place in the beat,
