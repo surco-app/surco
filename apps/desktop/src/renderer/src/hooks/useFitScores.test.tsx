@@ -82,6 +82,23 @@ describe('useFitScores', () => {
     expect(result.current?.get('bare')?.referenceVocal).toBe(true)
   })
 
+  // The rows are memoised on what they are given: a recompute that changes one row's score must
+  // hand every other row the object it already had.
+  it('keeps the object of every row whose values did not change', () => {
+    const { wrapper } = setUp({ seedVocal: null, rows: [] }, { state: 'off' })
+    const scope = scopeOf([row('a', { bpm: '144' }), row('b', { bpm: '150' })])
+    let pairs: { saved: string[]; played: string[] } | undefined
+    const { result, rerender } = renderHook(() => useFitScores(REFERENCE, scope, pairs), {
+      wrapper,
+    })
+    const first = result.current
+    pairs = { saved: ['/m/a.mp3'], played: [] }
+    rerender()
+    expect(result.current?.get('a')?.score).toBe(100)
+    expect(result.current?.get('a')).not.toBe(first?.get('a'))
+    expect(result.current?.get('b')).toBe(first?.get('b'))
+  })
+
   // Before the engine answers, or without it, a row is judged on what the DJ can see.
   it('scores from key and tempo alone while the sound is off, and never asks the engine', async () => {
     const { wrapper, fitCall } = setUp({ seedVocal: false, rows: [] }, { state: 'off' })

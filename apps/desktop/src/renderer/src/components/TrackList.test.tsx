@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cloneElement } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // TrackContextMenu reads window.api at render; install a stub before importing it.
@@ -24,12 +25,12 @@ import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { Chord } from '../../../shared/shortcuts'
 import type { Density, KeyNotation, TrackMetadata } from '../../../shared/types'
 import type { Verification } from '../../../shared/verification'
+import type { RowFit } from '../hooks/useFitScores'
 import { fitOverflow } from '../hooks/useMiddleTruncatedTitle'
 import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
-import type { RowFit } from '../hooks/useFitScores'
 import type { MatchReason } from '../lib/matchReasons'
 import { clearDraggedRows, draggedRows } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
@@ -56,6 +57,18 @@ beforeEach(() => {
   api.platform = 'darwin'
   vi.clearAllMocks()
 })
+const fitMarkRenders: (number | null | undefined)[] = []
+vi.mock('./FitCells', async (original) => {
+  const cells = await original<typeof import('./FitCells')>()
+  return {
+    ...cells,
+    FitMark: (props: Parameters<typeof cells.FitMark>[0]) => {
+      fitMarkRenders.push(props.fit?.score)
+      return cells.FitMark(props)
+    },
+  }
+})
+
 afterEach(cleanup)
 afterEach(resetRowWaves)
 beforeAll(installDragEvent)
@@ -218,7 +231,7 @@ function renderList(
   const onPasteMeta = vi.fn()
   const onLoadA = vi.fn()
   const onLoadB = vi.fn()
-  render(
+  const element = (
     <TrackList
       tracks={tracks}
       selectedId={selectedId}
@@ -279,7 +292,10 @@ function renderList(
           onInfo={vi.fn()}
         />
       )}
-    />,
+    />
+  )
+  const view = render(
+    element,
     (keyNotation || density) && {
       wrapper: ({ children }) => (
         <SettingsProvider settings={{ keyNotation, density }}>{children}</SettingsProvider>
@@ -287,6 +303,8 @@ function renderList(
     },
   )
   return {
+    rerender: (next: Partial<React.ComponentProps<typeof TrackList>>) =>
+      view.rerender(cloneElement(element, next)),
     onSelect,
     onActivate,
     onPlayKey,
@@ -1688,6 +1706,22 @@ describe('TrackList in columns', () => {
     })
 
     // The reference's own row, and a row with nothing to judge, have no score: a dash, not 0 %.
+    // A new score for one row must not draw the rows beside it: they are memoised on what they
+    // are given, and the fit map keeps the object of a row that did not change.
+    it('draws only the row whose score changed', () => {
+      const rows = [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' })]
+      const unchanged = { b: sung, c: { ...sung, score: 40 } }
+      const { rerender } = renderList(rows, null, [], {
+        player: true,
+        columns: true,
+        reference: {},
+        fitOf: fitOfRows({ a: sung, ...unchanged }),
+      })
+      fitMarkRenders.length = 0
+      rerender({ fitOf: fitOfRows({ a: { ...sung, score: 12 }, ...unchanged }) })
+      expect(fitMarkRenders).toEqual([12])
+    })
+
     it('shows a dash when the row has no score', () => {
       renderList([track({ id: 'self' })], null, [], {
         player: true,

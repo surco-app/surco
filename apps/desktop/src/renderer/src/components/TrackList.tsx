@@ -36,6 +36,7 @@ import type { ReplaceShift } from '../../../shared/replaceShift'
 import { matchChord } from '../../../shared/shortcutDefaults'
 import { type Chord, eventToChord } from '../../../shared/shortcuts'
 import type { Density, OutputFormat } from '../../../shared/types'
+import type { RowFit } from '../hooks/useFitScores'
 import { useFoldedMarks } from '../hooks/useFoldedMarks'
 import { useMiddleTruncatedTitle } from '../hooks/useMiddleTruncatedTitle'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
@@ -46,13 +47,12 @@ import { isStale } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
 import { formatTime } from '../lib/duration'
 import { edgeScrollStep } from '../lib/edgeScroll'
+import { signedShift } from '../lib/fitSentence'
 import type { GridNote } from '../lib/gridNote'
-import type { RowFit } from '../hooks/useFitScores'
 import type { MatchReason } from '../lib/matchReasons'
 import { bpmShift, keyHint } from '../lib/mixTest'
 import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum'
 import { prefersReducedMotion } from '../lib/motion'
-import { signedShift } from '../lib/fitSentence'
 import { isMacOS } from '../lib/platform'
 import { moveBefore } from '../lib/playlistEdits'
 import { orderKeysOf, rowKeys } from '../lib/playlistView'
@@ -73,6 +73,7 @@ import { useAppSettings } from '../lib/settingsContext'
 import { bpmOf, sourceFormat, type TrackQuality, trackQuality, unanalysedIn } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { CleanSpark } from './CleanSpark'
+import { FitMark, TypeMark } from './FitCells'
 import {
   COLUMN_ROW,
   COVER_SIZE,
@@ -91,7 +92,6 @@ import {
 } from './ListRow'
 import { RowWave } from './RowWave'
 import { MatchingIcon } from './SourceIcons'
-import { FitMark, TypeMark } from './FitCells'
 import { Tooltip } from './Tooltip'
 
 const isMac = isMacOS()
@@ -447,8 +447,9 @@ interface RowProps {
   onDeck?: 'a' | 'b'
   offDeck: boolean
   // Against the reference deck's track, only while a deck holds one: the pitch this row would
-  // need and whether its key sits with its. The score is the one object the fit map holds for
-  // this row, so the memoized row skips every other row's change.
+  // need and whether its key sits with its. The score is the object the fit map holds for this
+  // row, and the map keeps an unchanged row's object across recomputes, so the memoized row
+  // skips a recompute that did not change it.
   vsReference: boolean
   tempoShift: number | null
   keyFit: 'fits' | 'clashes' | null

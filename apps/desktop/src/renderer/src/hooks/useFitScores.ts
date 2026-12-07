@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { hashOf } from '../../../shared/autoCue/tasteTracks'
 import { fitScore } from '../../../shared/fit'
 import type { FitSounds } from '../../../shared/similar'
@@ -33,6 +33,15 @@ export interface SettledScope {
 
 const SETTLE_MS = 150
 
+// A recompute keeps the object a row already had when nothing in it changed, so the memoised
+// rows that receive it skip the render and only the rows whose score moved draw again.
+function reuse(before: RowFit | undefined, next: RowFit): RowFit {
+  if (!before) return next
+  const keys = new Set([...Object.keys(before), ...Object.keys(next)]) as Set<keyof RowFit>
+  for (const key of keys) if (before[key] !== next[key]) return next
+  return before
+}
+
 // The engine ranks in the main process, so a DJ flicking through reference tracks must not queue
 // one call per stop: the reference path waits until it holds still. Key, tempo and history are
 // read off the rows at once, and the type and sound parts join the score when their answer is
@@ -61,6 +70,7 @@ export function useFitScores(
     // reference when only the playlist's files changed, never for another reference.
     placeholderData: (previous, query) => (query?.queryKey[1] === seed ? previous : undefined),
   })
+  const rowsOfBefore = useRef(new Map<string, RowFit>())
   const sounds: FitSounds | undefined =
     reference && data && seed === reference.path ? data : undefined
 
@@ -71,11 +81,12 @@ export function useFitScores(
     const played = new Set((pairs?.played ?? []).map((p) => p.normalize('NFC')))
     const soundOf = new Map(sounds?.rows.map((r) => [r.id, r]))
     const fits = new Map<string, RowFit>()
+    const before = rowsOfBefore.current
     for (const track of scope.tracks) {
       const path = scope.rowPathOf.get(track.id)
       const nfc = path?.normalize('NFC')
       if (nfc === self) {
-        fits.set(track.id, { score: null, shift: null, keyFit: null })
+        fits.set(track.id, reuse(before.get(track.id), { score: null, shift: null, keyFit: null }))
         continue
       }
       const shift = bpmShift(bpmOf(track) ?? undefined, reference.bpm)
@@ -92,15 +103,17 @@ export function useFitScores(
         sound: heard?.sound,
         history,
       })
-      fits.set(track.id, {
+      const row: RowFit = {
         score,
         ...(vocal === undefined ? {} : { vocal }),
         ...(sounds?.seedVocal == null ? {} : { referenceVocal: sounds.seedVocal }),
         shift,
         keyFit,
         ...(history ? { history } : {}),
-      })
+      }
+      fits.set(track.id, reuse(before.get(track.id), row))
     }
+    rowsOfBefore.current = fits
     return fits
   }, [reference, scope, pairs, sounds])
 }
