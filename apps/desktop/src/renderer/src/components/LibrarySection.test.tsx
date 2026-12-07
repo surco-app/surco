@@ -757,6 +757,24 @@ describe('LibrarySection', () => {
       )
     })
 
+    // The search ending without a copy used to drop the name half a line in one frame. The
+    // name's line has to be the same node before and after, moved by a transform it eases, or
+    // there is nothing for the browser to ease between.
+    it('slides the name to the centre when the search ends without a copy', () => {
+      const props = { open: true, onToggle: () => {} }
+      const { rerender } = render(
+        <LibrarySection {...props} rows={[searching({ id: 'appleMusic', name: 'Apple Music' })]} />,
+      )
+      const line = screen.getByTestId('library-row-name-line')
+      expect(line.style.translate).toBe('')
+      rerender(
+        <LibrarySection {...props} rows={[absent({ id: 'appleMusic', name: 'Apple Music' })]} />,
+      )
+      expect(screen.getByTestId('library-row-name-line')).toBe(line)
+      expect(line.style.translate).toBe('0 calc(0.65 * var(--text-label))')
+      expect(screen.getByTestId('library-row-name')).toHaveAttribute('data-centred', 'true')
+    })
+
     // Searching is a row's own wait: the boceto keeps the header empty, and «Comparing» in the
     // header would claim a copy was found.
     it('shows a spinner on each searching row, named for a screen reader, and none in the header', () => {
