@@ -1751,7 +1751,8 @@ describe('useMixDecks: the mixer', () => {
 
   // The meter reads the channel as a DJM's does, after its fader and before the crossfader:
   // a fader pulled down shows on the meter, a crossfader thrown to the other side does not.
-  // Each side is read on its own, so a track panned hard or a dead channel shows as it is.
+  // Each side is read on its own, so a track panned hard or a dead channel shows as it is. A peak
+  // past full scale is passed on as it is: the meter's red is how the DJ sees the channel clip.
   it("reads each side's peak after the fader", async () => {
     const hook = await loaded()
     expect(hook.result.current.b.levels()).toEqual([0, 0])
@@ -1780,7 +1781,7 @@ describe('useMixDecks: the mixer', () => {
     expect(r).toBeCloseTo(0.3, 6)
     expect(hook.result.current.a.levels()).toEqual([0, 0])
     left.samples = [2, -0.5]
-    expect(hook.result.current.b.levels()).toEqual([1, expect.closeTo(0.3, 6)])
+    expect(hook.result.current.b.levels()).toEqual([2, expect.closeTo(0.3, 6)])
     // Read every frame: one buffer per analyser, so a playing deck makes no garbage.
     expect(new Set(left.given).size).toBe(1)
     expect(new Set(right.given).size).toBe(1)
