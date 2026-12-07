@@ -851,6 +851,9 @@ export default function App(): React.JSX.Element {
   // In the player picking a row is choosing the next B, so the small player does not follow it
   // and stop the decks.
   const inPlayerRef = useRef(false)
+  // inPlayerRef is set in the render body, so the follow for the pick Editar makes already reads
+  // false: that pick is the DJ stepping out of the player to the editor, not asking to hear it.
+  const leavingPick = useRef(false)
   // The same for the session, declared above the player: it saves where the playing track
   // is and hands a reopened spot back.
   const playbackPositionRef = useRef<() => { path: string; time: number } | null>(() => null)
@@ -2618,7 +2621,7 @@ export default function App(): React.JSX.Element {
     selectedId,
     onListened: markListened,
     onStart: () => stopDecksRef.current(),
-    follows: () => !inPlayerRef.current,
+    follows: () => !inPlayerRef.current && !leavingPick.current,
   })
   releaseFileRef.current = releaseFile
   reclaimFileRef.current = reclaimFile
@@ -4777,9 +4780,14 @@ export default function App(): React.JSX.Element {
   // back.
   const editTrack = useStableCallback((id: string) => {
     playerLeftFrom.current = null
+    leavingPick.current = id !== selectedId
     setPlayerMode(false)
     onSelectTrack(id, {})
   })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the pick landing (or the player opening again) ends the leave, in whichever commit it arrives.
+  useEffect(() => {
+    leavingPick.current = false
+  }, [selectedId, inPlayer])
   // «Probar» in Matching hears the pair where the decks are: the editor's track on A, the pair
   // on B, both from the library the section reads. A pair the program lists under no id of its
   // own is not loaded, in any library: outside rekordbox main would read its bare path as a
