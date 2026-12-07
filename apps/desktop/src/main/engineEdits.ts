@@ -219,5 +219,8 @@ export function applyEngineEdit(
   if (edit.kind === 'create') return create(db, edit, libraryDir, key, now)
   if (edit.kind === 'add') return add(db, edit, libraryDir, key)
   if (edit.kind === 'delete') return remove(db, edit)
+  // Engine's playlists are read-only for ordering: nothing here writes the order of their rows,
+  // so a reorder is refused instead of being guessed from the neighbouring writers.
+  if (edit.kind === 'reorder') return { applied: false, reason: 'read-only' }
   return { applied: false, reason: 'read-only' }
 }

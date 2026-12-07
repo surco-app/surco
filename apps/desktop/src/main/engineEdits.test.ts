@@ -448,6 +448,11 @@ describe('Engine DJ playlist edits', () => {
       { kind: 'moveNode', playlistId: '5', parentId: 'root', beforeId: null },
       'read-only',
     ],
+    [
+      'a reorder of a playlist, since Engine has no writer for the order of its rows',
+      { kind: 'reorder', playlistId: '5', linkIds: ['1', '2'] },
+      'read-only',
+    ],
   ])('refuses %s and leaves the library untouched', async (_what, edit, reason) => {
     const dir = await library(true)
     const before = readFileSync(dbFile(dir))
