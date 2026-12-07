@@ -4744,10 +4744,13 @@ export default function App(): React.JSX.Element {
   }, [playerMode, mix.eject])
   // A review or Copias opened from the player hides the decks but the DJ has not left it: the
   // tracks stay on their decks, stopped, since nothing may sound from a deck that is not shown.
+  // A start still waiting on its file (Probar) lands after the first stop, so it is stopped
+  // again whenever a deck turns playing while hidden.
   const decksHidden = playerMode && !inPlayer
+  const decksSounding = mix.a.playing || mix.b.playing
   useEffect(() => {
     if (decksHidden) stopDecksRef.current()
-  }, [decksHidden])
+  }, [decksHidden, decksSounding])
   // Under the decks the list has room for about five rows, and the decks already draw A's and
   // B's waves: the rows leave theirs out there, whatever the DJ keeps for Lista.
   const listWaves = showListWaves && !inPlayer

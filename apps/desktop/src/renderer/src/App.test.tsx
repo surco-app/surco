@@ -14738,6 +14738,44 @@ describe('App player mode', () => {
       expect(deckA.paused).toBe(true)
     })
 
+    // «Probar» queues B's start until its file is ready: if Copias took the window meanwhile, the
+    // start must not land on decks nobody can see.
+    it('keeps a deck a Probar was still loading from starting once Copias hides the decks', async () => {
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+        cues: { trackCues: vi.fn<Api['cues']['trackCues']>(analysed) },
+        dj: djReads({
+          traktor: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+            recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([entry('/m/a.wav'), entry('/m/b.wav')]),
+            playedTogether: vi
+              .fn<ProgramReads['playedTogether']>()
+              .mockResolvedValue(Array.from({ length: 3 }, () => ['/m/a.wav', '/m/b.wav'])),
+          },
+        }),
+      })
+      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('matching-mix'))
+      await waitFor(() => expect(elements.length).toBeGreaterThan(1))
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+      await screen.findByTestId('palette-input')
+      fireEvent.click(document.getElementById('palette-option-backups') as HTMLElement)
+      expect(await screen.findByTestId('copies-screen')).toBeInTheDocument()
+      act(() => {
+        for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
+      })
+      await act(async () => {})
+      expect(elements.filter((el) => !el.paused)).toEqual([])
+    })
+
     // Lista has no decks: a deck left sounding there is music with nothing on screen to stop it.
     it('stops and empties both decks when the DJ goes to Lista, and comes back to empty ones', async () => {
       const deckA = await playA()
