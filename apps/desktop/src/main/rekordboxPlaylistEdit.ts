@@ -123,34 +123,30 @@ export interface ResolvedTracks {
   ambiguous: number
 }
 
-// The collection entries for the tracks to add. A row read from a rekordbox playlist names
-// its entry already; everything else is looked up by path with the same rules the repoint
-// uses (resolved symlinks, and a refusal rather than a guess between two rows for one
-// file). A track the collection does not have is counted, never created. A separator ref
-// is never a track: it becomes `separator` in place, or nothing when none is given.
-export function resolveTracks(
+export interface Resolution {
+  id: string | null
+  twins: boolean
+}
+
+// The collection entry of each track given, in the order given. A row read from a rekordbox
+// playlist names its entry already; everything else is looked up by path with the same rules
+// the repoint uses (resolved symlinks, and a refusal rather than a guess between two rows for
+// one file). A separator ref is never a track: it is `separator`, or nothing when none is given.
+export function resolveEach(
   db: Db,
   tracks: PlaylistTrackRef[],
   options: FindOptions = {},
   separator?: string,
-): ResolvedTracks {
+): Resolution[] {
   const known = db.prepare(
     `SELECT 1 FROM djmdContent c WHERE c.ID = ? AND coalesce(c.rb_local_deleted, 0) = 0
         AND c.FileType <> ? AND NOT ${IS_SEPARATOR}`,
   )
   let trackOf: TrackFinder | undefined
-  const found: { id: string; ref: number }[] = []
-  let notInCollection = 0
-  let ambiguous = 0
-  for (const [ref, track] of tracks.entries()) {
-    if (track.separator) {
-      if (separator !== undefined) found.push({ id: separator, ref })
-      continue
-    }
-    if (track.contentId && known.get(track.contentId, STREAMING_FILE_TYPE)) {
-      found.push({ id: track.contentId, ref })
-      continue
-    }
+  return tracks.map((track) => {
+    if (track.separator) return { id: separator ?? null, twins: false }
+    if (track.contentId && known.get(track.contentId, STREAMING_FILE_TYPE))
+      return { id: track.contentId, twins: false }
     let id: string | null = null
     let twins = false
     for (const path of track.paths) {
@@ -165,9 +161,25 @@ export function resolveTracks(
       id = match.id
       break
     }
+    return { id, twins }
+  })
+}
+
+// The collection entries for the tracks to add. A track the collection does not have is
+// counted, never created.
+export function resolveTracks(
+  db: Db,
+  tracks: PlaylistTrackRef[],
+  options: FindOptions = {},
+  separator?: string,
+): ResolvedTracks {
+  const found: { id: string; ref: number }[] = []
+  let notInCollection = 0
+  let ambiguous = 0
+  for (const [ref, { id, twins }] of resolveEach(db, tracks, options, separator).entries()) {
     if (id) found.push({ id, ref })
     else if (twins) ambiguous++
-    else notInCollection++
+    else if (!tracks[ref].separator) notInCollection++
   }
   const seen = new Set<string>()
   const unique = found.filter((f) => f.id === separator || (!seen.has(f.id) && !!seen.add(f.id)))

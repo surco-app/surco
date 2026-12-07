@@ -49,6 +49,7 @@ describe('runRekordboxRead', () => {
       ['ownSeparator', undefined],
       ['membership', [FILE]],
       ['marked', undefined],
+      ['queuedRows', { refs: [{ paths: [FILE] }] }],
       ['track', { file: FILE, resolve: false, quiet: true }],
     ]
     for (const [name, arg] of reads) {
@@ -79,6 +80,40 @@ describe('runRekordboxRead', () => {
     )
     db.close()
     expect(runRekordboxRead(path, undefined, 'track', lookup)).toBeNull()
+  })
+
+  it('reads the row each track of a queued edit will make, in the order the edit names them, and null for what the collection lacks', async () => {
+    const path = await collection()
+    const rows = runRekordboxRead(path, undefined, 'queuedRows', {
+      refs: [
+        { paths: [FILE] },
+        { paths: ['/Volumes/Public/Music/new.wav'] },
+        { separator: true, paths: [] },
+        { contentId: '103', paths: [] },
+      ],
+    })
+    expect(rows.map((r) => r && [r.contentId, r.separator])).toEqual([
+      ['101', false],
+      null,
+      ['109', true],
+      ['103', false],
+    ])
+    expect(rows[0]?.path).toBe(FILE)
+    expect(rows[0]?.preview?.title).toBe('Night Train')
+  })
+
+  it("shows Surco's own separator file for a collection with none of its own, so a queued separator still has a row", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbreads-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      content: ORGANISE_FIXTURE.content.filter((c) => c.ID !== '109' && c.ID !== '110'),
+      links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+    })
+    const rows = runRekordboxRead(path, undefined, 'queuedRows', {
+      refs: [{ separator: true, paths: [] }],
+      surcoSeparator: '/surco/blank.mp3',
+    })
+    expect(rows).toEqual([{ path: '/surco/blank.mp3', separator: true, meta: {} }])
   })
 
   it('answers the empty read without a collection, the normal case for a DJ who does not use rekordbox', () => {

@@ -320,6 +320,37 @@ export function readRekordboxPlaylistWithPreview(
     ? `SELECT c.ID FROM djmdContent c WHERE ${content.where}`
     : PLAYLIST_CONTENT
   const params = content ? content.params : [id]
+  return withPreviews(db, share, entries, contentIds, params, exists)
+}
+
+// The rows of these collection entries, as a playlist lists them, for the tracks a queued
+// edit will put in a playlist.
+export function readEntriesOfContent(
+  db: RekordboxDb,
+  share: string,
+  ids: string[],
+  exists: (p: string) => boolean = existsSync,
+): SourcePlaylistEntry[] {
+  if (ids.length === 0) return []
+  const where = `c.ID IN (${ids.map(() => '?').join(',')})`
+  return withPreviews(
+    db,
+    share,
+    readContent(db, where, ids),
+    `SELECT c.ID FROM djmdContent c WHERE ${where}`,
+    ids,
+    exists,
+  )
+}
+
+function withPreviews(
+  db: RekordboxDb,
+  share: string,
+  entries: SourcePlaylistEntry[],
+  contentIds: string,
+  params: (string | number)[],
+  exists: (p: string) => boolean,
+): SourcePlaylistEntry[] {
   const rows = db
     .prepare(
       `SELECT c.ID AS contentId, c.Title, a.Name AS Artist, c.Length, c.ImagePath, c.AnalysisDataPath
