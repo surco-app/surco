@@ -670,12 +670,13 @@ textarea {
   height: 12px;
   width: 28px;
 }
-/* The tempo cap carries a short line in its deck's colour, as djay's: where the cap sits against
-   the scale reads from the line, with no dot or box beside it having to say so. */
+/* The tempo cap, as djay's: wide over most of its column, a quiet grey so it does not outshine
+   the BPM over it, with a short line in its deck's colour to read its place against the scale. */
 .mix-range-tempo::-webkit-slider-thumb {
+  width: 40px;
   background:
-    linear-gradient(var(--cap-tone), var(--cap-tone)) center / 10px 2px no-repeat,
-    var(--color-fg);
+    linear-gradient(var(--cap-tone), var(--cap-tone)) center / 12px 2px no-repeat,
+    color-mix(in srgb, var(--color-fg) 38%, var(--color-ink));
 }
 .mix-range:focus-visible {
   outline: none;

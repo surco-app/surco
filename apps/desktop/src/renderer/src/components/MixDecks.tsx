@@ -566,7 +566,7 @@ function TempoSlider({
   })
   const at = (deck.tempo / deck.range) * 50
   return (
-    <div className="relative flex w-9 shrink-0 justify-center self-stretch">
+    <div className="relative flex min-w-0 flex-1 justify-center self-stretch">
       <Ticks testid="mix-tempo-ticks" />
       <span className="absolute inset-y-0 w-1 rounded-full bg-[var(--color-line-strong)]" />
       <span
@@ -591,7 +591,9 @@ function TempoSlider({
         onChange={(e) => deck.setTempo(Number(e.target.value))}
         onDoubleClick={() => deck.setTempo(0)}
         style={{ writingMode: 'vertical-lr', '--cap-tone': TONE[letter] } as React.CSSProperties}
-        className="mix-range mix-range-vertical mix-range-tempo absolute inset-0 h-full w-full cursor-pointer"
+        // As wide as its cap and centred: a wider upright range draws its cap at its start
+        // edge, off the rail.
+        className="mix-range mix-range-vertical mix-range-tempo absolute inset-y-0 left-1/2 h-full w-10 -translate-x-1/2 cursor-pointer"
       />
     </div>
   )
@@ -807,12 +809,14 @@ function TempoColumn({
         <span
           data-testid={`mix-tempo-centre-${id}`}
           aria-hidden="true"
-          className="flex flex-1 items-center justify-center"
+          // The dot and the note keep to narrow gutters: the fader is the column's control and
+          // takes the rest, its cap as wide as djay's.
+          className="flex w-4 shrink-0 items-center justify-center"
         >
           <span className="h-1 w-1 rounded-full bg-[var(--color-fg-faint)] opacity-60" />
         </span>
         <TempoSlider letter={letter} deck={deck} />
-        <span className="flex flex-1 items-center justify-center">
+        <span className="flex w-5 shrink-0 items-center justify-center">
           <button
             type="button"
             data-testid="mix-key-lock"
@@ -822,7 +826,7 @@ function TempoColumn({
             // A bare note in the deck's colour, as djay draws it: a boxed button beside the
             // fader weighed as much as the fader's own cap.
             data-lit={deck.keyLock ? 'text' : undefined}
-            className={`${BARE} ${ARMED[letter]} h-6 w-6`}
+            className={`${BARE} ${ARMED[letter]} h-5 w-5`}
           >
             <Tooltip label={tr('editor.matchingMixKeyLock')} />
             <Music2 className="h-4 w-4" aria-hidden="true" />
