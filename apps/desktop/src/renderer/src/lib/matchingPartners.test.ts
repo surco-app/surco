@@ -77,6 +77,28 @@ describe('partnersOf', () => {
     ])
   })
 
+  // A separator is the DJ's own divider, not a track: even when the collection happens to hold
+  // its id, it must not come back as a partner of the pair.
+  it('leaves out a separator entry instead of naming it from the collection', () => {
+    const collection = new Map<string, CollectionTrack>([
+      [
+        '2',
+        {
+          contentId: '2',
+          path: '/m/Take Me Home.wav',
+          title: 'Take Me Home',
+          artist: 'DLM',
+          key: '2A',
+        },
+      ],
+    ])
+    const divided = [
+      ENTRIES[0],
+      { ...ENTRIES[1], separator: true, preview: undefined },
+    ] as SourcePlaylistEntry[]
+    expect(partnersOf([['1', '2']], '1', divided, { collection })).toEqual([])
+  })
+
   it('finds a partner whichever deck the track was on, since rekordbox stores each pair once', () => {
     const pairs: [string, string][] = [
       ['1', '2'],
