@@ -1155,8 +1155,8 @@ function DeckPanel({
       </div>
       <div
         data-testid={`mix-head-time-${id}`}
-        // Wide enough for the longest remaining time, −2:12:59.9, so a set never shifts the head.
-        style={{ minWidth: '9ch' }}
+        // Wide enough for the longest remaining time, −2:12:59.9 (8.05ch measured in the app), so a set never shifts the head.
+        style={{ minWidth: '8.25ch' }}
         className="relative col-start-4 row-start-1 flex shrink-0 flex-col items-end tabular-nums"
       >
         <span className="h-5 text-base leading-5 font-semibold text-fg">

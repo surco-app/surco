@@ -119,6 +119,8 @@ const measure = () =>
       out.texts[l] = {
         title: document.querySelector(`[data-testid="mix-title-${l}"]`)?.textContent,
         time: document.querySelector(`[data-testid="mix-head-time-${l}"]`)?.textContent,
+        timeW: document.querySelector(`[data-testid="mix-head-time-${l}"]`)?.getBoundingClientRect().width,
+        remainingW: document.querySelector(`[data-testid="mix-deck-${l}"] [data-testid="mix-remaining"]`)?.getBoundingClientRect().width,
         bpm: document.querySelector(`[data-testid="mix-deck-${l}"] [data-testid="mix-bpm"]`)?.textContent,
         pitch: document.querySelector(`[data-testid="mix-deck-${l}"] [data-testid="mix-pitch"]`)?.textContent,
         key: document.querySelector(`[data-testid="mix-head-${l}"] [data-testid="mix-key"]`)?.textContent,

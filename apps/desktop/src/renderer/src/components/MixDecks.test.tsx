@@ -2183,7 +2183,7 @@ describe('the decks laid out as djay', () => {
     const loaded = styles()
     rerender({ ...mix, a: deckOf(undefined), b: deckOf(undefined) })
     expect(styles()).toEqual(loaded)
-    expect(deck('a').getByTestId('mix-head-time-a')).toHaveStyle({ minWidth: '9ch' })
+    expect(deck('a').getByTestId('mix-head-time-a')).toHaveStyle({ minWidth: '8.25ch' })
   })
 
   // Under an hour the clock reads m:ss.t; the duration under it already reads h:mm:ss, and two
