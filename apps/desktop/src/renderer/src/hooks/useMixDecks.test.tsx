@@ -939,6 +939,63 @@ describe('useMixDecks: two decks', () => {
     expect(b.playbackRate).toBeCloseTo(0.8, 9)
   })
 
+  // A slip under the coarse step was left alone up to 10 ms, and a kick 5 or 9 ms off the other
+  // is a flam the DJ hears (measured in Chromium with two click tracks: it stayed for good).
+  // One reading is a few ms of noise, so the slip is averaged over a quarter of a second and
+  // trimmed with a bend sized to it; under 2 ms nothing moves.
+  it('trims a slip of a few ms once it has read it for a while, and leaves 1 ms alone', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.seek(5000))
+    const startB = b.currentTime
+    a.currentTime = 11
+    b.currentTime = startB + 0.8 - 0.005
+    frame()
+    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+    for (let i = 0; i < 15; i++) frame()
+    expect(b.playbackRate).toBeGreaterThan(0.8)
+    expect(b.playbackRate).toBeLessThanOrEqual(0.8 * 1.01 + 1e-9)
+    b.currentTime = startB + 0.8 - 0.001
+    for (let i = 0; i < 16; i++) frame()
+    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+  })
+
+  // What sync holds is the beats one on the other, not whatever lay between the decks when it
+  // took hold: SYNC pressed with B 8 ms past the beat kept those 8 ms for good.
+  it('brings B onto the beat when SYNC takes hold a few ms off it', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10
+    b.currentTime = 4.008
+    act(() => hook.result.current.b.setSync(true))
+    expect(b.currentTime).toBeCloseTo(4.008, 6)
+    for (let i = 0; i < 16; i++) frame()
+    expect(b.playbackRate).toBeLessThan(0.8)
+  })
+
+  // Quantize off is the DJ placing things by ear: sync holds the decks as they put them.
+  it('holds B where SYNC found it with quantize off', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 10
+    b.currentTime = 4.008
+    act(() => hook.result.current.b.setSync(true))
+    for (let i = 0; i < 16; i++) frame()
+    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+  })
+
   // A fresh slip on B, as a hot cue, a jump or B's own start leaves it: about 25 ms of a
   // stalled clock. Walked back at 1 % it was two seconds of double kicks; a slip a DJ hears
   // goes back at the jog's 4 % in about half a second, and only a near miss gets the fine 1 %.
@@ -988,8 +1045,11 @@ describe('useMixDecks: two decks', () => {
       expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
       b.currentTime = at(0)
       frame()
+      // A near miss is read for a quarter of a second before it is trimmed.
       b.currentTime = at(12)
       frame()
+      expect(b.playbackRate).toBeCloseTo(0.8, 9)
+      for (let i = 0; i < 15; i++) frame()
       expect(b.playbackRate).toBeCloseTo(0.8 * 0.99, 9)
     })
 
@@ -1001,23 +1061,23 @@ describe('useMixDecks: two decks', () => {
       expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
     })
 
-    // Every change of tempo costs the element's clock: a bend holds until B reaches the beat,
-    // and a slip too small to hear starts none. The clocks read a few ms off from frame to
-    // frame, so a bend let go as soon as one reading came near the beat left B about 8 ms
+    // Every change of tempo costs the element's clock: a coarse bend holds until B reaches the
+    // beat, and one reading of a small slip starts none. The clocks read a few ms off from frame
+    // to frame, so a bend let go as soon as one reading came near the beat left B about 8 ms
     // behind in the app: it holds until a reading has gone past it.
-    it('holds a bend until B has reached the beat and starts none for a slip under 10 ms', async () => {
+    it('holds a coarse bend until B has reached the beat and starts none on one small reading', async () => {
       const { b, at } = await synced()
       b.currentTime = at(-5)
       frame()
       expect(b.playbackRate).toBeCloseTo(0.8, 9)
-      b.currentTime = at(-12)
+      b.currentTime = at(-25)
       frame()
       b.currentTime = at(-5)
       frame()
-      expect(b.playbackRate).toBeCloseTo(0.8 * 1.01, 9)
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
       b.currentTime = at(-2)
       frame()
-      expect(b.playbackRate).toBeCloseTo(0.8 * 1.01, 9)
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
       b.currentTime = at(0.5)
       frame()
       expect(b.playbackRate).toBeCloseTo(0.8, 9)
