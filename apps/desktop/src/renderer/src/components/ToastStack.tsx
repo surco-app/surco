@@ -34,9 +34,11 @@ const ROWS_SHOWN = 3
 
 const ROW_ICONS = { list: ListX, cue: Flag, tag: Tag } satisfies Record<ToastRow['icon'], unknown>
 
-type PileAnchor = { left: number; bottom: number; width: number }
+type PileAnchor = { left: number; bottom: number; width: number; aligned?: 'start' }
 
-const MAXIMIZED_SECTION = '[data-testid="section-maximized-overlay"]'
+// A section shrinking back into the editor no longer holds the pile: it goes home as the
+// closing starts, the way it took its place as the opening started.
+const MAXIMIZED_SECTION = '[data-testid="section-maximized-overlay"]:not([data-leaving])'
 export const LIFT_MOVED = 'surco:toast-lift-moved'
 
 // A bar that comes and goes inside a section maximized over the window tells the pile, which
@@ -80,7 +82,8 @@ function restingIn(
 // Where the pile stands: at the foot of the track list column, centred in it, so it never
 // covers the playlists in the sidebar, and above the mini-player that opens at the foot of
 // the same column. With no list column on screen it stands beside the source rail. A section
-// maximized over the window lifts it above the bar at its foot instead.
+// maximized over the window hides that column, so there the pile starts where the bar at the
+// section's foot starts and stands above it, the capsule against that left edge.
 function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | undefined {
   const [anchor, setAnchor] = useState<PileAnchor>()
   useLayoutEffect(() => {
@@ -92,17 +95,25 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
     let scrolling: Element | null = null
     const measure = (): void => {
       const column = document.querySelector('[data-toast-lift-within]')?.getBoundingClientRect()
-      const inColumn = column !== undefined && column.width > 0
-      const width = inColumn
-        ? Math.min(PILE_WIDTH_PX, Math.round(column.width) - 2 * PILE_MARGIN_PX)
-        : PILE_WIDTH_PX
-      const left = inColumn
-        ? Math.round(column.left + (column.width - width) / 2)
-        : (rail ? Math.round(rail.getBoundingClientRect().right) : 0) + PILE_MARGIN_PX
       // A maximized section covers the whole window, the player included, so only what is
       // drawn on it can stand under the pile.
       const section = document.querySelector(MAXIMIZED_SECTION)
-      const lifts = [...(section ?? document).querySelectorAll<HTMLElement>('[data-toast-lift]')]
+      const lifts = [
+        ...(section ?? document).querySelectorAll<HTMLElement>('[data-toast-lift]'),
+      ].filter((el) => section || !el.closest('[data-leaving]'))
+      const inColumn = !section && column !== undefined && column.width > 0
+      const width = inColumn
+        ? Math.min(PILE_WIDTH_PX, Math.round(column.width) - 2 * PILE_MARGIN_PX)
+        : PILE_WIDTH_PX
+      const left = section
+        ? lifts.reduce(
+            (least, lift) => Math.min(least, restingIn(section, lift).left),
+            lifts.length > 0 ? Number.POSITIVE_INFINITY : PILE_MARGIN_PX,
+          )
+        : inColumn
+          ? Math.round(column.left + (column.width - width) / 2)
+          : (rail ? Math.round(rail.getBoundingClientRect().right) : 0) + PILE_MARGIN_PX
+      const aligned = section ? 'start' : undefined
       for (const el of lifting) if (!lifts.includes(el)) resized?.unobserve(el)
       for (const el of lifts) if (!lifting.includes(el)) resized?.observe(el)
       lifting = lifts
@@ -115,7 +126,7 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       // A short capsule stands in the middle of the pile, so only the part it fills counts;
       // before it is measured the whole width does.
       const filled = capsuleWidth > 0 ? Math.min(capsuleWidth, width) : width
-      const from = left + (width - filled) / 2
+      const from = aligned ? left : left + (width - filled) / 2
       let restsAt = Number.POSITIVE_INFINITY
       for (const lift of lifts) {
         const box = section ? restingIn(section, lift) : restingOnPage(lift)
@@ -128,9 +139,12 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
         Math.round(window.innerHeight - restsAt) + PLAYER_CLEARANCE_PX,
       )
       setAnchor((was) =>
-        was?.left === left && was.bottom === bottom && was.width === width
+        was?.left === left &&
+        was.bottom === bottom &&
+        was.width === width &&
+        was.aligned === aligned
           ? was
-          : { left, bottom, width },
+          : { left, bottom, width, aligned },
       )
     }
     measure()
@@ -312,6 +326,7 @@ export function ToastStack({
       data-above-modals
       data-testid="toast-pile"
       data-spread={spread || undefined}
+      data-aligned={anchor?.aligned}
       style={{
         left: anchor?.left ?? PILE_MARGIN_PX,
         bottom: anchor?.bottom ?? PILE_MARGIN_PX,
@@ -319,7 +334,7 @@ export function ToastStack({
         height: pileHeight,
         pointerEvents: 'none',
       }}
-      className="fixed z-50 transition-[bottom,height] duration-200 ease-standard motion-reduce:transition-none"
+      className="group fixed z-50 transition-[bottom,height] duration-200 ease-standard motion-reduce:transition-none"
       onPointerEnter={() => {
         clearTimeout(foldTimer.current)
         setSpread(true)
@@ -376,7 +391,7 @@ export function ToastStack({
             aria-hidden={stepAside || undefined}
             inert={behind || undefined}
             style={{ ...place, ...(stepAside ? { visibility: 'hidden' } : null) }}
-            className={`absolute inset-x-0 bottom-0 mx-auto w-full origin-bottom rounded-[22px] transition-[transform,opacity,height,width] duration-200 ease-standard motion-reduce:transition-none ${
+            className={`absolute inset-x-0 bottom-0 mx-auto w-full origin-bottom group-data-[aligned=start]:ml-0 rounded-[22px] transition-[transform,opacity,height,width] duration-200 ease-standard motion-reduce:transition-none ${
               behind ? 'overflow-hidden' : ''
             }`}
           >
@@ -568,7 +583,7 @@ function ToastCard({
             ? 'transform var(--duration-state) var(--ease-standard), opacity var(--duration-state) var(--ease-standard)'
             : 'transform var(--duration-fast) var(--ease-standard), opacity var(--duration-fast) var(--ease-standard)',
       }}
-      className={`${leaving ? (exitTo === undefined ? 'animate-toast-leave' : '') : 'animate-toast-in'} ${behind ? '[&>*]:opacity-0' : ''} toast-material relative flex overflow-hidden rounded-[22px] text-section ${rows.length > 0 ? 'w-full flex-col px-3.5 py-2' : `mx-auto w-fit max-w-full ${align} min-h-11 gap-2.5 py-1.5 pl-3.5 pr-2`}`}
+      className={`${leaving ? (exitTo === undefined ? 'animate-toast-leave' : '') : 'animate-toast-in'} ${behind ? '[&>*]:opacity-0' : ''} toast-material relative flex overflow-hidden rounded-[22px] text-section ${rows.length > 0 ? 'w-full flex-col px-3.5 py-2' : `mx-auto w-fit max-w-full group-data-[aligned=start]:ml-0 ${align} min-h-11 gap-2.5 py-1.5 pl-3.5 pr-2`}`}
     >
       {rows.length > 0 ? (
         <>

@@ -196,6 +196,7 @@ import { SectionBody } from './SectionBody'
 import { SectionGroupHeading } from './SectionGroupHeading'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { SpectrumGlimpse } from './SpectrumGlimpse'
+import { LIFT_MOVED } from './ToastStack'
 import { Tooltip } from './Tooltip'
 import { TrimSection } from './TrimSection'
 import { wrapTab } from './useFocusTrap'
@@ -727,6 +728,12 @@ export const Editor = memo(function Editor({
   useLayoutEffect(() => {
     setOverlayUp(maximized !== null && maximizeMotion.overlayRef.current !== null)
   })
+  // The toasts stand at the foot of the maximized section while it is up, and nothing else
+  // tells them when it comes or starts to go.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the overlay coming up or starting to leave is the event itself.
+  useEffect(() => {
+    window.dispatchEvent(new Event(LIFT_MOVED))
+  }, [overlayUp])
   const formOpen = sectionOpen.form
   const [lendOpening] = useState(() => ++lendOpenings)
   const formBodyId = useId()
@@ -2856,6 +2863,7 @@ export const Editor = memo(function Editor({
                 <div
                   ref={maximizeMotion.overlayRef}
                   data-testid="section-maximized-overlay"
+                  data-leaving={maximized === null || undefined}
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby={MAXIMIZED_TITLE_ID}

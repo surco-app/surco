@@ -56,6 +56,7 @@ vi.hoisted(() => {
 import { djReads, type ProgramReads } from '../test/api'
 import { hoverTooltip } from '../test/tooltip'
 import { Editor } from './Editor'
+import { LIFT_MOVED } from './ToastStack'
 
 const { titleRestores } = vi.hoisted(() => ({ titleRestores: [] as unknown[] }))
 vi.mock('./Field', async (importOriginal) => {
@@ -8680,6 +8681,25 @@ describe('Editor Apple Music library section', () => {
       expect(staged()).toEqual([])
       fireEvent.keyDown(window, { key: 'Escape' })
       await waitFor(() => expect(staged()).toHaveLength(1))
+    })
+
+    // The toasts stand in the corner of a maximized section and in the list column without
+    // one; unless the editor says so they stay where the last notice left them.
+    it('tells the toasts when a section fills the window and when it starts to leave', () => {
+      renderWithPrograms({
+        rekordbox: { path: '/r/Strobe.wav', loudness: wavLoudness, durationSec: 30 },
+        hereDuration: 95,
+      })
+      const told = vi.fn()
+      window.addEventListener(LIFT_MOVED, told)
+      fireEvent.click(screen.getAllByTestId('section-maximize')[0])
+      expect(told).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('section-maximized-overlay')).not.toHaveAttribute('data-leaving')
+      fireEvent.click(
+        within(screen.getByTestId('section-maximized-overlay')).getByTestId('section-maximize'),
+      )
+      expect(told).toHaveBeenCalledTimes(2)
+      window.removeEventListener(LIFT_MOVED, told)
     })
 
     // Opening the track lent the copy's grouping and staged its playlists: both are what the

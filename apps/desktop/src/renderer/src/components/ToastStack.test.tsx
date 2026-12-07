@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { Toast, ToastRow } from '../lib/toastQueue'
 import { ModalShell } from './ModalShell'
-import { ToastStack, useLiftsToasts } from './ToastStack'
+import { LIFT_MOVED, ToastStack, useLiftsToasts } from './ToastStack'
 
 afterEach(cleanup)
 
@@ -334,6 +334,48 @@ describe('ToastStack', () => {
         expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
         bar.unmount()
         expect(pile().style.bottom).toBe('12px')
+      })
+
+      // The list column is hidden under the editor, so a pile centred on it floated over
+      // the cue rows at a spot tied to nothing on screen. It starts where the bar starts,
+      // the same bottom left corner the notices have everywhere else.
+      it('stands at the left end of the bar with its capsule against that edge, not centred on the column the editor covers', () => {
+        barIn(editor())
+        show()
+        expect(pile().style.left).toBe('32px')
+        expect(pile()).toHaveAttribute('data-aligned', 'start')
+      })
+
+      it('stands in the bottom left corner of an editor that has no bar yet', () => {
+        editor()
+        show()
+        expect(pile().style.left).toBe('12px')
+        expect(pile()).toHaveAttribute('data-aligned', 'start')
+      })
+
+      // The editor shrinks back into its section on a transform, still in the page. A pile
+      // waiting for it to go hung over the shrinking bar and then jumped.
+      it('goes back above the player in the list column as soon as the editor starts closing', () => {
+        const overlay = editor()
+        barIn(overlay)
+        show()
+        overlay.setAttribute('data-leaving', '')
+        fireEvent(window, new Event(LIFT_MOVED))
+        expect(pile().style.left).toBe('320px')
+        expect(pile()).not.toHaveAttribute('data-aligned')
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 500 + 8}px`)
+      })
+
+      // A short capsule against the left edge fills the start of the pile, so a bar that
+      // reaches only the far end of the box is not under it.
+      it('does not climb above a bar that reaches only the empty end of the box, past the capsule', () => {
+        vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(120)
+        const overlay = editor()
+        barIn(overlay)
+        const far = barIn(overlay, 500)
+        Object.defineProperty(far, 'offsetLeft', { value: 200, configurable: true })
+        show()
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
       })
 
       it('follows the bar when the editor scrolls', () => {
