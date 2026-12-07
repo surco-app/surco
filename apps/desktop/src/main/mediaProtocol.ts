@@ -3,7 +3,13 @@ import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import log from 'electron-log/main'
-import { isRecoveryUrl, mediaMimeType, mediaPathFromUrl, parseRange } from '../shared/media'
+import {
+  deckPcmRateOf,
+  isRecoveryUrl,
+  mediaMimeType,
+  mediaPathFromUrl,
+  parseRange,
+} from '../shared/media'
 import { type AiffLayout, virtualWavSize, wavRangeStream } from './aiffWav'
 import { coverThumbPathOf } from './coverThumbs'
 import type { PlayableSource } from './playback'
@@ -16,6 +22,7 @@ export interface MediaProtocolDeps {
   resolveRecovered: (path: string) => Promise<PlayableSource>
   trackMediaStream: (requestedPath: string, stream: ReadStream) => void
   mediaWriteSettled: (path: string) => Promise<void>
+  deckPcm: (path: string, sampleRate: number, signal: AbortSignal) => ReadableStream<Uint8Array>
 }
 
 const SIGNATURE_PARAM = 'v'
@@ -60,6 +67,13 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
     // A save landing over the track (see mediaWrites.ts) is waited for before anything opens
     // the file, the recovery's ffmpeg included.
     await deps.mediaWriteSettled(requested)
+    // A deck fetches its whole track as raw floats to hold in memory: no range to seek by and
+    // no element to keep on one header, so none of serveTrack's care applies.
+    const pcmRate = deckPcmRateOf(req.url)
+    if (pcmRate !== null)
+      return new Response(deps.deckPcm(requested, pcmRate, req.signal), {
+        headers: { 'Content-Type': 'application/octet-stream', ...READABLE },
+      })
     return await serveTrack(req, requested, deps)
   } catch (e) {
     // The element only learns that the request failed. Why (ffmpeg's stderr on a recovery,
