@@ -6145,6 +6145,36 @@ describe('App source playlists', () => {
       )
     })
 
+    // Renumerar names only the rows on show, and the writer puts every other row after them: a
+    // track the list cannot paint would be sent to the end of the DJ's real playlist.
+    it('is dimmed and sends nothing while the playlist has a track the list does not show', async () => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            editPlaylist: edit,
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([
+                ...FACTORY_ENTRIES,
+                { ...linked('', 'l9'), path: null },
+              ]),
+          },
+        }),
+      })
+      await toPlayer()
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      await waitFor(() => expect(titles()[0]).toContain('Charlie'))
+      const item = renumber()
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByTestId('renumber-detail')).toHaveTextContent(
+        i18n.t('trackList.renumber.unshown'),
+      )
+      fireEvent.click(item)
+      expect(edit).not.toHaveBeenCalled()
+    })
+
     it('is dimmed and sends nothing while a search narrows the list', async () => {
       const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
       await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })

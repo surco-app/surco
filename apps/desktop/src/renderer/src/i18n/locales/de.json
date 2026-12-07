@@ -820,6 +820,7 @@
       "label": "Reihenfolge neu nummerieren",
       "inOrder": "Die Liste hat schon die Reihenfolge der Playlist",
       "search": "Leere die Suche, um neu zu nummerieren",
+      "unshown": "Einige Titel der Playlist werden nicht angezeigt",
       "locked": "Diese Liste lässt sich nicht umsortieren"
     },
     "columns": {

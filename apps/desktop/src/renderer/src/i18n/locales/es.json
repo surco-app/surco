@@ -820,6 +820,7 @@
       "label": "Renumerar",
       "inOrder": "La lista ya está en el orden de la playlist",
       "search": "Vacía la búsqueda para renumerar",
+      "unshown": "Hay pistas de la playlist que no se ven",
       "locked": "Esta lista no se puede reordenar"
     },
     "columns": {

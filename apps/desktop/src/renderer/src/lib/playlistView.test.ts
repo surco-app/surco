@@ -10,6 +10,7 @@ import {
   blockGroupsOf,
   blocksWith,
   distinctById,
+  hasUnshownTracks,
   type ListScopeContext,
   listScopeFlags,
   type OpenPlaylistEditsContext,
@@ -817,6 +818,7 @@ describe('renumberReason', () => {
     search: '',
     deferredSearch: '',
     sortBy: 'name' as const,
+    unshown: false,
   }
 
   it('is free to run on a sorted playlist', () => {
@@ -837,6 +839,11 @@ describe('renumberReason', () => {
 
   it('says the list is in order when it is', () => {
     expect(renumberReason({ ...base, sortBy: 'import' })).toBe('inOrder')
+  })
+
+  it('says tracks of the playlist are not shown, also in the playlist order', () => {
+    expect(renumberReason({ ...base, unshown: true })).toBe('unshown')
+    expect(renumberReason({ ...base, sortBy: 'import', unshown: true })).toBe('unshown')
   })
 })
 
@@ -873,5 +880,25 @@ describe('numberedPlaylistOpen', () => {
     ['no playlist scope', { playlistScope: null }],
   ])('does not number %s', (_name, over) => {
     expect(openPlaylistEditsOf(ctx(over)).playlistOpen).toBe(false)
+  })
+})
+
+describe('hasUnshownTracks', () => {
+  const links = (...ids: string[]) => new Set(ids)
+
+  it('is true when a track entry has no row on show', () => {
+    expect(
+      hasUnshownTracks(
+        [entry('/m/A.wav', false, 'l1'), entry('/m/gone.wav', false, 'l2')],
+        links('l1'),
+      ),
+    ).toBe(true)
+  })
+
+  // Surco's separators are meant to end at the end of the playlist.
+  it('does not count separators', () => {
+    expect(
+      hasUnshownTracks([entry('/m/A.wav', false, 'l1'), entry(SEP, true, 's1')], links('l1')),
+    ).toBe(false)
   })
 })

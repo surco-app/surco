@@ -296,6 +296,7 @@ import {
   type PlaylistScope,
   playlistMembership,
   ownPositions,
+  hasUnshownTracks,
   playlistPositions,
   renumberReason as renumberReasonOf,
   playlistView,
@@ -5322,6 +5323,10 @@ export default function App(): React.JSX.Element {
     search,
     deferredSearch,
     sortBy,
+    unshown: hasUnshownTracks(
+      browser.entries ?? [],
+      new Set(visibleTracks.flatMap((t) => linksFor(t.id))),
+    ),
   })
   const renumberInRekordbox = useStableCallback(async () => {
     if (!browser.playlist) return

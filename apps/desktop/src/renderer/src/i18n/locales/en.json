@@ -820,6 +820,7 @@
       "label": "Renumber track order",
       "inOrder": "The list is already in the playlist's order",
       "search": "Clear the search to renumber",
+      "unshown": "Some of the playlist's tracks aren't shown",
       "locked": "This list can't be reordered"
     },
     "columns": {

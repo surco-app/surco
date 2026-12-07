@@ -124,7 +124,7 @@ interface Props {
   showPositions: boolean
   onTogglePositions: () => void
   // The player's «Renumerar», offered from the «#»: the reason it cannot run now, or null.
-  renumber?: { reason: 'inOrder' | 'search' | 'locked' | null; onRun: () => void }
+  renumber?: { reason: 'inOrder' | 'search' | 'unshown' | 'locked' | null; onRun: () => void }
   showSidebar: boolean
   onToggleSidebar: () => void
   location?: string

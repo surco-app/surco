@@ -112,7 +112,17 @@ export function playlistPositions(
   })
 }
 
-export type RenumberReason = 'locked' | 'search' | 'inOrder'
+// Whether the playlist holds a track the list does not paint (its file is missing, it has no
+// path, its row is not loaded): a reorder naming only the rows on show would send it to the end of
+// the DJ's real playlist. Separators do not count, they end there by design.
+export function hasUnshownTracks(
+  entries: readonly SourcePlaylistEntry[],
+  shownLinks: ReadonlySet<string>,
+): boolean {
+  return entries.some((e) => !e.separator && e.linkId !== undefined && !shownLinks.has(e.linkId))
+}
+
+export type RenumberReason = 'locked' | 'search' | 'unshown' | 'inOrder'
 
 // Why Renumerar cannot run now, in the order the DJ can act on them. The rows it names are the
 // ones on show, which come from the deferred search, so a search still catching up counts too.
@@ -121,14 +131,17 @@ export function renumberReason({
   search,
   deferredSearch,
   sortBy,
+  unshown,
 }: {
   canReorder: boolean
   search: string
   deferredSearch: string
   sortBy: TrackSort
+  unshown: boolean
 }): RenumberReason | null {
   if (!canReorder) return 'locked'
   if (search || deferredSearch) return 'search'
+  if (unshown) return 'unshown'
   return sortBy === 'import' ? 'inOrder' : null
 }
 
