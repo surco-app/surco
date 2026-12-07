@@ -1852,8 +1852,8 @@ export function MixDecks({
   const actionsB = deckActions(b, mix.master === 'b')
   useMixKeys(mix, actionsA, actionsB, overlayOpen)
   const deckHeight = deckHeightOf(compact, short)
-  // Nothing stops the decks when the view goes: they play on in Lista, where the toolbar's
-  // pill says so and stops them, so the DJ edits a track there without breaking the blend.
+  // Nothing here stops the decks when the view goes: App ejects them on leaving the player and
+  // pauses them while a review or Copias hides it.
   return (
     <div
       data-testid="mix-decks"

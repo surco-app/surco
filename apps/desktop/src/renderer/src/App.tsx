@@ -4765,7 +4765,7 @@ export default function App(): React.JSX.Element {
   }, [inPlayer, mixSeed, selectedId])
   const togglePlayer = useStableCallback(() => (inPlayer ? leavePlayer() : enterPlayer()))
   const onPlayer = useStableCallback((on: boolean) => (on ? enterPlayer() : leavePlayer()))
-  // The editor lives in Lista: a row or a deck goes there picked, and the decks play on. The
+  // The editor lives in Lista: a row or a deck goes there picked, and leaving the player ejects the decks. The
   // row belongs to the program on show, so the tab the DJ came from is not given back.
   const editTrack = useStableCallback((id: string) => {
     playerLeftFrom.current = null

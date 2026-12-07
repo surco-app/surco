@@ -14783,8 +14783,8 @@ describe('App player mode', () => {
     await waitFor(() => expect(screen.getByTestId('mix-decks')).toBeInTheDocument())
   })
 
-  // Copias split the window with a deckless list beside it while the decks played on: it is
-  // its own screen, so the decks step aside until it closes.
+  // Copias split the window with a deckless list beside it: it is its own screen, so the decks
+  // step aside, paused, until it closes.
   it('leaves the decks for Copias opened from the player and comes back after it', async () => {
     openTraktor()
     await openPlaylist()
