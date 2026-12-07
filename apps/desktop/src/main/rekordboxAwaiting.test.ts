@@ -1,6 +1,7 @@
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { createAwaitingList } from './rekordboxAwaiting'
 import { trackFinder } from './rekordboxDb'
@@ -363,6 +364,30 @@ describe('createAwaitingList', () => {
     const { list } = listOver(path, store, ['901'])
     await list.settle()
     expect(list.state()).toEqual({ tracks: 1, withCues: 1, paths: [GOWAN] })
+  })
+
+  // The watch retries every few seconds while the collection does not read: one line per try
+  // would push what matters out of the log a DJ sends with a bug report.
+  it('warns once when the collection stops reading, and again only after it read in between', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-awaiting-')), 'master.db')
+    const { list } = listOver(path)
+    list.add([gowan])
+    await list.settle()
+    await list.retry()
+    await list.retry()
+    const notSettled = () =>
+      warn.mock.calls.filter((c) => String(c[0]).includes('not settled')).length
+    expect(notSettled()).toBe(1)
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    await list.retry()
+    await list.settle()
+    expect(notSettled()).toBe(1)
+    await writeFile(path, 'not a database')
+    await list.settle()
+    await list.retry()
+    expect(notSettled()).toBe(2)
+    warn.mockRestore()
   })
 
   it('lets a moved track go once rekordbox analysed it', async () => {

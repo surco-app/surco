@@ -132,8 +132,8 @@ export function createAwaitingList(deps: {
     async settle() {
       const had = paths.length
       adopt(deps.collection())
-      unread = false
       if (paths.length === 0) {
+        unread = false
         if (had > 0) changed()
         return
       }
@@ -198,10 +198,12 @@ export function createAwaitingList(deps: {
         paths = [...new Set(waiting.map((w) => w.path))]
         ids.clear()
         for (const w of waiting) if (w.id && !ids.has(w.path)) ids.set(w.path, w.id)
+        unread = false
         changed()
       } catch (err) {
+        // The watch tries again every few seconds while the collection does not read.
+        if (!unread) log.warn(`rekordbox awaiting list not settled: ${String(err)}`)
         unread = true
-        log.warn(`rekordbox awaiting list not settled: ${String(err)}`)
       }
     },
     async retry() {
