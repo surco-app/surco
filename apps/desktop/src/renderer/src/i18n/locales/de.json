@@ -564,8 +564,6 @@
     "fileMissing": "{{title}} lässt sich nicht öffnen. Prüfe, ob die Datei noch da ist.",
     "reasonSaved": "Gespeichertes Paar",
     "reasonPlayed": "Du legst sie zusammen auf",
-    "back": "Zurück zu den Decks",
-    "stopDecks": "Beide Decks stoppen",
     "edit": "Bearbeiten",
     "editOff": "Nicht in der offenen Liste",
     "offMissing": "Die Datei fehlt",

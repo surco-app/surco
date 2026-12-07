@@ -864,7 +864,6 @@ export default function App(): React.JSX.Element {
   // In the player picking a row is choosing the next B, and in Lista with the decks playing it
   // is looking something up: either way the small player does not follow it and stop them.
   const inPlayerRef = useRef(false)
-  const decksPlayingRef = useRef(false)
   // The same for the session, declared above the player: it saves where the playing track
   // is and hands a reopened spot back.
   const playbackPositionRef = useRef<() => { path: string; time: number } | null>(() => null)
@@ -2632,7 +2631,7 @@ export default function App(): React.JSX.Element {
     selectedId,
     onListened: markListened,
     onStart: () => stopDecksRef.current(),
-    follows: () => !inPlayerRef.current && !decksPlayingRef.current,
+    follows: () => !inPlayerRef.current,
   })
   releaseFileRef.current = releaseFile
   reclaimFileRef.current = reclaimFile
@@ -2801,8 +2800,6 @@ export default function App(): React.JSX.Element {
     mix.b.pause()
   })
   stopDecksRef.current = stopDecks
-  const decksPlaying = mix.a.playing || mix.b.playing
-  decksPlayingRef.current = decksPlaying
   const loadedA = mix.a.track !== null
   const loadedB = mix.b.track !== null
   const loadedDecks = loadedA || loadedB
@@ -6242,8 +6239,6 @@ export default function App(): React.JSX.Element {
                   player={inPlayer}
                   onPlayer={onPlayer}
                   playerOff={playerOff}
-                  decksPlaying={decksPlaying}
-                  onStopDecks={stopDecks}
                 />
               </div>
               {inPlayer && (

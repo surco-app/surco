@@ -564,8 +564,6 @@
     "fileMissing": "No se puede abrir {{title}}. Comprueba que el archivo sigue ahí.",
     "reasonSaved": "Pareja guardada",
     "reasonPlayed": "La pinchas con ella",
-    "back": "Volver a los decks",
-    "stopDecks": "Parar los dos decks",
     "edit": "Editar",
     "editOff": "No está en la lista abierta",
     "offMissing": "Falta el archivo",

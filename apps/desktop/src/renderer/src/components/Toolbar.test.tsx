@@ -59,8 +59,6 @@ function renderBar(over: Partial<Props> = {}): Props {
     onFeedback: vi.fn(),
     player: false,
     onPlayer: vi.fn(),
-    decksPlaying: false,
-    onStopDecks: vi.fn(),
     ...over,
   }
   render(<Toolbar {...props} />)
@@ -370,50 +368,6 @@ describe('Toolbar', () => {
     expect(props.onPalette).toHaveBeenCalledOnce()
     expect(props.onStats).toHaveBeenCalledOnce()
     expect(props.onActivity).toHaveBeenCalledOnce()
-  })
-
-  // The decks keep playing in Lista, so the bar says they do and is the way back to them.
-  // The pill sits in room kept for it beside the switch: the sweeps beside it never move.
-  it('shows a pill to go back to the playing decks from the list', () => {
-    const props = renderBar({ decksPlaying: true })
-    const pill = screen.getByTestId('player-pill')
-    expect(pill).toHaveAccessibleName(i18n.t('player.back'))
-    expect(pill).toHaveTextContent('A · B')
-    expect(screen.getByTestId('player-pill-slot')).toContainElement(pill)
-    fireEvent.click(pill)
-    expect(props.onPlayer).toHaveBeenCalledWith(true)
-    expect(props.onStopDecks).not.toHaveBeenCalled()
-    cleanup()
-    renderBar({ decksPlaying: false })
-    expect(screen.queryByTestId('player-pill')).toBeNull()
-    expect(screen.getByTestId('player-pill-slot')).toBeInTheDocument()
-    cleanup()
-    renderBar({ decksPlaying: true, player: true })
-    expect(screen.queryByTestId('player-pill')).toBeNull()
-    expect(screen.getByTestId('player-pill-slot')).toBeInTheDocument()
-  })
-
-  // Music left playing under the list has to stop from where it is said to play, without
-  // going back to the decks first.
-  it('stops both decks from the pill', () => {
-    const props = renderBar({ decksPlaying: true })
-    const stop = screen.getByTestId('player-pill-stop')
-    expect(stop).toHaveAccessibleName(i18n.t('player.stopDecks'))
-    fireEvent.click(stop)
-    expect(props.onStopDecks).toHaveBeenCalledOnce()
-    expect(props.onPlayer).not.toHaveBeenCalled()
-  })
-
-  // A tab the decks cannot show still lets the DJ stop them; the way back is dimmed with the
-  // reason, as the switch is.
-  it('dims the way back in a tab that cannot show the player', () => {
-    const props = renderBar({ decksPlaying: true, playerOff: 'no library' })
-    const pill = screen.getByTestId('player-pill')
-    expect(pill).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(pill)
-    expect(props.onPlayer).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByTestId('player-pill-stop'))
-    expect(props.onStopDecks).toHaveBeenCalledOnce()
   })
 
   // The help only opened by typing "ayuda" into the command palette, so a DJ who had never

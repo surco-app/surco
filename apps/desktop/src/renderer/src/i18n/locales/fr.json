@@ -564,8 +564,6 @@
     "fileMissing": "Impossible d’ouvrir {{title}}. Vérifie que le fichier est toujours là.",
     "reasonSaved": "Paire enregistrée",
     "reasonPlayed": "Tu les passes ensemble",
-    "back": "Revenir aux platines",
-    "stopDecks": "Arrêter les deux platines",
     "edit": "Modifier",
     "editOff": "Pas dans la liste ouverte",
     "offMissing": "Le fichier est introuvable",

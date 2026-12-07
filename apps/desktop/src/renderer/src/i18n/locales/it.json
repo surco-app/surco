@@ -564,8 +564,6 @@
     "fileMissing": "Impossibile aprire {{title}}. Controlla che il file sia ancora al suo posto.",
     "reasonSaved": "Coppia salvata",
     "reasonPlayed": "Li metti insieme",
-    "back": "Torna ai deck",
-    "stopDecks": "Ferma i due deck",
     "edit": "Modifica",
     "editOff": "Non è nella lista aperta",
     "offMissing": "Manca il file",
