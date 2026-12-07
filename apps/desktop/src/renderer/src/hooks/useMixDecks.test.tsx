@@ -2643,7 +2643,7 @@ describe("useMixDecks: Surco's grid", () => {
   })
 
   // The controls a deck lacked come on as the grid lands, with the deck where it was and at the
-  // rate it plays: sync takes Surco's tempo and beat when the DJ presses it.
+  // rate it plays: sync takes Surco's tempo and beat when the DJ presses it off and on again.
   it("lets a loop, a beat jump and sync work on Surco's grid", async () => {
     const measure = measuring('ub')
     const hook = await loaded(ga, ub)
@@ -2661,12 +2661,15 @@ describe("useMixDecks: Surco's grid", () => {
     expect(b.playbackRate).toBe(1)
 
     await act(async () => measure.land(surcoMeasured()))
-    expect(b.currentTime).toBeCloseTo(4.8, 6)
-    expect(b.playbackRate).toBe(1)
     frame()
     expect(b.currentTime).toBeCloseTo(4.8, 6)
+    expect(b.playbackRate).toBe(1)
     act(() => hook.result.current.b.jump(16))
     expect(b.currentTime).toBeCloseTo(11.2, 6)
+    frame()
+    expect(b.currentTime).toBeCloseTo(11.2, 6)
+    expect(b.playbackRate).toBe(1)
+    act(() => hook.result.current.b.setSync(false))
     act(() => hook.result.current.b.setSync(true))
     expect(b.playbackRate).toBeCloseTo(0.8, 6)
     a.currentTime = 12
@@ -2678,47 +2681,205 @@ describe("useMixDecks: Surco's grid", () => {
   })
 
   // Nothing changes on the fly under a deck the room hears: a grid landing while the pair plays
-  // leaves every rate as it is, and the tempo it brings is taken where the DJ takes rates again.
+  // leaves every rate and place as it is, frame after frame, and the tempo it brings is taken
+  // where the DJ takes rates again. SYNC on a CDJ is pressed off and on to re-take.
   describe('a grid landing while the pair plays', () => {
-    it("keeps the follower's rate and place when its own grid lands, until SYNC is pressed", async () => {
+    // Where a beat falls in the deck's 400 ms beat: 0 on the beat.
+    const phaseOf = (sec: number) => (sec * 1000) / 400 - Math.round((sec * 1000) / 400)
+    // A minute of both decks playing at the rates they had.
+    const aMinute = (a: FakeAudio, b: FakeAudio, rate: number) => {
+      a.currentTime += 60
+      b.currentTime += 60 * rate
+    }
+    const r = 120 / 140
+    const q = 140 / 150
+
+    // B, tagged 140, follows A (120) while Surco measures B: its grid lands mid-mix.
+    async function followerHeld() {
       const measure = measuring('ub')
       const hook = await loaded(ga, track('ub', 140))
-      const b = audioOf('ub')
+      const [a, b] = [audioOf('ga'), audioOf('ub')]
       act(() => hook.result.current.a.play())
       act(() => hook.result.current.b.play())
       await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
-      expect(b.playbackRate).toBeCloseTo(120 / 140, 6)
-      b.currentTime = 7
+      a.currentTime = 10
+      act(() => hook.result.current.b.seek(4800, true))
       await act(async () => measure.land(surcoMeasured()))
-      expect(hook.result.current.b.bpm).toBe(150)
-      expect(b.playbackRate).toBeCloseTo(120 / 140, 6)
-      expect(b.currentTime).toBe(7)
-      act(() => hook.result.current.b.setSync(true))
-      expect(b.playbackRate).toBeCloseTo(0.8, 6)
-    })
+      return { hook, a, b }
+    }
 
-    it("keeps the follower's rate when the master's grid lands, until SYNC is pressed", async () => {
+    // A, tagged 140 and measured by Surco, is the master B (150) follows: A's grid lands mid-mix.
+    async function masterHeld() {
       const measure = measuring('ua')
       const hook = await loaded(track('ua', 140), gb)
-      const b = audioOf('gb')
+      const [a, b] = [audioOf('ua'), audioOf('gb')]
       act(() => hook.result.current.a.play())
       act(() => hook.result.current.b.play())
       await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
-      expect(b.playbackRate).toBeCloseTo(140 / 150, 6)
+      a.currentTime = 10
+      act(() => hook.result.current.b.seek(5000, true))
       await act(async () => measure.land(surcoMeasured()))
+      return { hook, a, b }
+    }
+
+    it("keeps the follower's rate and place when its own grid lands, until SYNC is pressed off and on", async () => {
+      const { hook, a, b } = await followerHeld()
+      expect(hook.result.current.b.bpm).toBe(150)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(r, 6)
+      expect(b.currentTime).toBeCloseTo(4.8, 6)
+      aMinute(a, b, r)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(r, 6)
+      expect(b.currentTime).toBeCloseTo(4.8 + 60 * r, 6)
+      act(() => hook.result.current.b.setSync(false))
+      frame()
+      expect(b.playbackRate).toBeCloseTo(r, 6)
+      expect(b.currentTime).toBeCloseTo(4.8 + 60 * r, 6)
+      act(() => hook.result.current.b.setSync(true))
+      expect(b.playbackRate).toBeCloseTo(0.8, 6)
+      expect(phaseOf(b.currentTime)).toBeCloseTo(0, 6)
+    })
+
+    it("keeps the follower's rate and place when the master's grid lands, until SYNC is pressed off and on", async () => {
+      const { hook, a, b } = await masterHeld()
       expect(hook.result.current.a.bpm).toBe(150)
-      expect(b.playbackRate).toBeCloseTo(140 / 150, 6)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(q, 6)
+      expect(b.currentTime).toBeCloseTo(5, 6)
+      aMinute(a, b, q)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(q, 6)
+      expect(b.currentTime).toBeCloseTo(5 + 60 * q, 6)
+      act(() => hook.result.current.b.setSync(false))
+      frame()
+      expect(b.playbackRate).toBeCloseTo(q, 6)
+      expect(b.currentTime).toBeCloseTo(5 + 60 * q, 6)
       act(() => hook.result.current.b.setSync(true))
       expect(b.playbackRate).toBeCloseTo(1, 6)
+      expect(phaseOf(b.currentTime)).toBeCloseTo(0, 6)
+    })
+
+    // The master taking a new track hands the lead to B, which goes on at the tempo it plays.
+    it("keeps the follower's rate and place when the master whose grid landed gets another track", async () => {
+      const { hook, a, b } = await masterHeld()
+      aMinute(a, b, q)
+      frame()
+      act(() => hook.result.current.loadA(ga))
+      await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('ga'))
+      frame()
+      expect(b.playbackRate).toBeCloseTo(q, 6)
+      expect(b.currentTime).toBeCloseTo(5 + 60 * q, 6)
+      expect(b.paused).toBe(false)
+    })
+
+    // Loading the track a deck already holds asks for nothing new: no tempo is re-taken.
+    it("keeps the pair where it is when the follower's own track is loaded again", async () => {
+      const { hook, a, b } = await followerHeld()
+      aMinute(a, b, r)
+      frame()
+      act(() => hook.result.current.loadB(track('ub', 140)))
+      frame()
+      expect(b.playbackRate).toBeCloseTo(r, 6)
+      expect(b.currentTime).toBeCloseTo(4.8 + 60 * r, 6)
+    })
+
+    // The candidate was not playing when its grid landed: the try plays it at the tempo the
+    // grid gives, which is what it waited for, and A goes on untouched.
+    it('starts a candidate measured mid-mix at the tempo of its grid', async () => {
+      const hook = await startMix()
+      const a = audioOf('seed')
+      const measure = measuring('ub')
+      act(() => hook.result.current.tryMix(seed, track('ub', 137)))
+      await waitFor(() => expect(audioOf('ub')).toBeDefined())
+      act(() => audioOf('ub').onloadedmetadata?.())
+      await act(async () => {})
+      const [rateA, atA] = [a.playbackRate, a.currentTime]
+      await act(async () => measure.land(surcoMeasured()))
+      await waitFor(() => expect(heardOnB(hook.result.current)).toBe('ub'))
+      const b = audioOf('ub')
+      expect(b.playbackRate).toBeCloseTo(140 / 150, 6)
+      const atB = b.currentTime
+      frame()
+      expect(a.playbackRate).toBe(rateA)
+      expect(a.currentTime).toBe(atA)
+      expect(b.playbackRate).toBeCloseTo(140 / 150, 6)
+      expect(b.currentTime).toBeCloseTo(atB, 6)
     })
 
     it('takes the tempo at once on a pair that is stopped', async () => {
       const measure = measuring('ub')
       await loaded(ga, track('ub', 140))
       const b = audioOf('ub')
-      expect(b.playbackRate).toBeCloseTo(120 / 140, 6)
+      expect(b.playbackRate).toBeCloseTo(r, 6)
       await act(async () => measure.land(surcoMeasured()))
       expect(b.playbackRate).toBeCloseTo(0.8, 6)
     })
+
+    // Started again by CUE with nothing else heard, the deck takes the grid's tempo: there is no
+    // sound left for it to step under.
+    it('takes the tempo of a held grid when its deck starts again with the pair silent', async () => {
+      const { hook, b } = await followerHeld()
+      frame()
+      expect(b.playbackRate).toBeCloseTo(r, 6)
+      expect(b.currentTime).toBeCloseTo(4.8, 6)
+      act(() => hook.result.current.b.pause())
+      act(() => hook.result.current.a.pause())
+      act(() => hook.result.current.b.cue())
+      await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+      expect(b.playbackRate).toBeCloseTo(0.8, 6)
+    })
+  })
+
+  // B with no drops is started alone at once, but only if the DJ has not played A meanwhile.
+  it('drops a try with no drops when the DJ plays A before B has opened', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.tryMix(seed, track('uc', 0)))
+    await waitFor(() => expect(created).toHaveLength(2))
+    act(() => audioOf('seed').onloadedmetadata?.())
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    act(() => audioOf('uc').onloadedmetadata?.())
+    await act(async () => {})
+    expect(audioOf('seed').paused).toBe(false)
+    expect(audioOf('uc').paused).toBe(true)
+  })
+
+  // A measure that found nothing, or failed, may find a grid next time (a file back on its NAS):
+  // the next load asks again instead of reading the miss from the cache.
+  it('asks Surco again on the next load after a measure found nothing or failed', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    const nothing = measuring('ua')
+    act(() => hook.result.current.loadA(ua))
+    await shown(hook, 'ua')
+    await act(async () => nothing.land(null))
+    act(() => hook.result.current.eject())
+    const failed = measuring('ua')
+    act(() => hook.result.current.loadA(ua))
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('ua'))
+    await act(async () => failed.fail())
+    act(() => hook.result.current.eject())
+    measures.ua = Promise.resolve(surcoMeasured())
+    act(() => hook.result.current.loadA(ua))
+    await waitFor(() => expect(hook.result.current.a.provisional).toBe(true))
+    expect(window.api.cues.surcoGrid).toHaveBeenCalledTimes(3)
+  })
+
+  // The log has to say which went wrong: the grid Surco sent, or the try that waited for it.
+  it('logs a try that fails once its grid lands apart from a grid that cannot be read', async () => {
+    const measure = measuring('seed')
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.tryMix(seed, cand))
+    await waitFor(() => expect(created).toHaveLength(2))
+    act(() => {
+      for (const el of created) el.onloadedmetadata?.()
+    })
+    await act(async () => {})
+    audioOf('seed').play.mockImplementation(() => {
+      throw new Error('boom')
+    })
+    await act(async () => measure.land(surcoMeasured()))
+    expect(window.api.logError).toHaveBeenCalledWith(expect.stringContaining('boom'))
+    expect(window.api.logError).not.toHaveBeenCalledWith(expect.stringContaining('unreadable'))
   })
 })
