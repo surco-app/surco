@@ -7,6 +7,7 @@ import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { MY_FLOW } from '../shared/cueFlows'
 import { emptyMetadata } from '../shared/metadata'
+import { queuedPlaylistId } from '../shared/queuedIds'
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -997,5 +998,50 @@ describe('rekordboxEdit with an apply already running', () => {
     }).save({ kind: 'create', parentId: 'root', name: 'Nueva', folder: false }, 'Nueva')
     await race.release()
     expect(await saving).toEqual({ applied: true, createdId: 'Nueva' })
+  })
+})
+
+describe('rekordboxEdit naming what only the queue has', () => {
+  async function openProgram() {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    register(() => path, { isRunning: async () => true, queue })
+    return queue
+  }
+  const NEW: RekordboxPlaylistEdit = {
+    kind: 'create',
+    parentId: 'root',
+    name: 'Bolo',
+    folder: false,
+  }
+
+  it('takes an edit on a playlist whose creation still waits in the queue', async () => {
+    await openProgram()
+    const made = await save(NEW, 'Bolo')
+    if (made.applied || !('queued' in made)) throw new Error(JSON.stringify(made))
+    const renamed = await save(
+      { kind: 'rename', playlistId: queuedPlaylistId(made.opId), name: 'Bolo 2' },
+      'Bolo',
+    )
+    expect(renamed).toMatchObject({ applied: false, queued: true })
+  })
+
+  it('refuses an edit on a queued playlist the queue does not hold, so nothing is applied to another one', async () => {
+    const queue = await openProgram()
+    expect(
+      await save({ kind: 'rename', playlistId: queuedPlaylistId('never-queued'), name: 'x' }),
+    ).toEqual({ applied: false, reason: 'stale' })
+    expect(queue.isEmpty()).toBe(true)
+  })
+
+  it('refuses it once the creation was discarded from the queue', async () => {
+    const queue = await openProgram()
+    const made = await save(NEW, 'Bolo')
+    if (made.applied || !('queued' in made)) throw new Error(JSON.stringify(made))
+    queue.discard()
+    expect(await save({ kind: 'delete', playlistId: queuedPlaylistId(made.opId) }, 'Bolo')).toEqual(
+      { applied: false, reason: 'stale' },
+    )
   })
 })

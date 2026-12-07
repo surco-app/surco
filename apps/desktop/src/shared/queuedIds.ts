@@ -40,6 +40,17 @@ export function idsNamedBy(edit: RekordboxPlaylistEdit): string[] {
 export const namesQueued = (edit: RekordboxPlaylistEdit): boolean =>
   idsNamedBy(edit).some(isQueuedId)
 
+// A queued id only means something while the op that makes it is still queued: once that op
+// was written or dropped, the id has no real one to stand for.
+export const makersQueued = (
+  edit: RekordboxPlaylistEdit,
+  queuedOps: ReadonlySet<string>,
+): boolean =>
+  idsNamedBy(edit).every((id) => {
+    const maker = queuedOpOf(id)
+    return maker === null || queuedOps.has(maker)
+  })
+
 // The edit with every queued id swapped for the real one; null when one has no real id,
 // because the op that makes it was refused or dropped.
 export function resolvedEdit(

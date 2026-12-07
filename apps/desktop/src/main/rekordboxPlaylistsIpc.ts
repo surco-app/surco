@@ -4,6 +4,7 @@ import { realpath } from 'node:fs/promises'
 import { ipcMain } from 'electron'
 import type { DjEditMain, DjReadMain, MatchingPairEdit } from '../shared/djApi'
 import { mediaPathFromUrl } from '../shared/media'
+import { makersQueued } from '../shared/queuedIds'
 import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types'
 import { pathAliasesOf } from './libraryPathKey'
 import { serialLibraryFlush } from './libraryTagSync'
@@ -148,6 +149,8 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
       serialLibraryFlush(async (): Promise<RekordboxEditResult> => {
         const path = collection()
         if (!path) return { applied: false, reason: 'unreadable' }
+        if (!makersQueued(edit, new Set(host.queue.queuedOps().map((op) => op.id))))
+          return { applied: false, reason: 'stale' }
         // Taken before making Surco's separator, so a change during the wait refuses the edit.
         const stamps = editStamps(path, edit)
         const separator = await surcoSeparatorFor(
