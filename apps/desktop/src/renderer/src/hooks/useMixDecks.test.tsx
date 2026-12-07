@@ -177,7 +177,7 @@ const READS: Record<string, Read> = {
   gb: { cues: [cue(20_000, 0)], grid: beats(400, 150), durationMs: 300_000 },
   go: {
     cues: [cue(30_130, 0), cue(60_270, 0), cue(45_190, 1)],
-    grid: beats(500, 120),
+    grid: beats(500, 120).slice(0, 601),
     durationMs: 300_000,
   },
 }
@@ -1558,6 +1558,42 @@ describe('useMixDecks: beat jump and loop', () => {
     a.currentTime = 61
     frame()
     expect(a.currentTime).toBe(61)
+  })
+
+  // A jump the track cannot take (past its last beat) does nothing, where seeking beyond the end
+  // would stop the deck under the room's ears.
+  it('does not jump past the end of the track', async () => {
+    const hook = await loaded(go, gb)
+    const a = audioOf('go')
+    act(() => hook.result.current.a.seek(296_000))
+    act(() => hook.result.current.a.jump(16))
+    expect(a.currentTime).toBeCloseTo(296, 6)
+  })
+
+  // The element ends the deck at the end of the file, so a loop whose out lies beyond it would
+  // never go round: it is cut to the last stretch the deck can reach.
+  it('keeps a loop set near the end of the track inside the track', async () => {
+    const hook = await loaded(go, gb)
+    const a = audioOf('go')
+    act(() => hook.result.current.a.play())
+    a.currentTime = 298
+    act(() => hook.result.current.a.loop())
+    a.currentTime = 299.97
+    frame()
+    expect(a.currentTime).toBeLessThan(299)
+  })
+
+  // CUE ends the loop when its point lies outside, as seeking there does: a deck cued past the
+  // loop would be pulled straight back into it on PLAY.
+  it('leaves the loop when CUE takes the deck outside it', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.seek(60_000))
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10
+    act(() => hook.result.current.a.loop())
+    act(() => hook.result.current.a.cue())
+    expect(hook.result.current.a.loopState.on).toBe(false)
   })
 
   // A synced deck that loops is moved back by whole beats on purpose: sync must keep it

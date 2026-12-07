@@ -308,6 +308,16 @@ const pinning = (
   )
 }
 
+// The element ends the deck at the end of its file, so a loop out at or past it would never go
+// round: it stops a little short, where the deck still reaches it.
+const LOOP_TAIL_MS = 50
+
+const loopEndOf = (deck: Deck, grid: readonly number[], startMs: number, beats: Beats): number =>
+  Math.min(
+    msAtBeat(grid, beatAt(grid, startMs) + beats),
+    (deck.info?.durationMs || Infinity) - LOOP_TAIL_MS,
+  )
+
 const looping = (deck: Deck | null): boolean => !!deck?.loop && deck.loaded && rolling(deck)
 
 // About one frame of audio at 48 kHz: the meter shows what sounded since it last drew.
@@ -791,18 +801,23 @@ export function useMixDecks(onStart: () => void): MixDecks {
     [mark, wake, whenReady, letGo, wire, kick, halt, setAnchor],
   )
 
-  const place = useCallback((deck: Deck, ms: number) => {
-    if (!deck.el) return
-    deck.el.currentTime = Math.max(0, ms - deck.leadMs) / 1000
-    if (deck.el.paused) deck.cueMs = ms
-  }, [])
-
   const endLoop = useCallback(
     (deck: Deck) => {
       deck.loop = null
       if (live(deck)) markLoop(deck.which, false)
     },
     [markLoop],
+  )
+
+  // A deck sent elsewhere is the DJ moving on: the loop would drag it back.
+  const place = useCallback(
+    (deck: Deck, ms: number) => {
+      if (!deck.el) return
+      if (deck.loop && (ms < deck.loop.startMs || ms >= deck.loop.endMs)) endLoop(deck)
+      deck.el.currentTime = Math.max(0, ms - deck.leadMs) / 1000
+      if (deck.el.paused) deck.cueMs = ms
+    },
+    [endLoop],
   )
 
   const quantized = useCallback((deck: Deck, ms: number): number => {
@@ -825,14 +840,11 @@ export function useMixDecks(onStart: () => void): MixDecks {
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
-        const to = exact ? ms : quantized(deck, ms)
-        // A deck sent elsewhere is the DJ moving on: the loop would drag it back.
-        if (deck.loop && (to < deck.loop.startMs || to >= deck.loop.endMs)) endLoop(deck)
-        place(deck, to)
+        place(deck, exact ? ms : quantized(deck, ms))
         setAnchor()
       })
     },
-    [deckOf, whenReady, place, quantized, endLoop, setAnchor],
+    [deckOf, whenReady, place, quantized, setAnchor],
   )
 
   const play = useCallback(
@@ -942,7 +954,10 @@ export function useMixDecks(onStart: () => void): MixDecks {
       whenReady(deck, () => {
         const grid = deck.info?.grid.map((b) => b.ms) ?? []
         if (grid.length < 2) return
-        seek(which, msAtBeat(grid, beatAt(grid, positionOf(deck)) + beats))
+        const to = msAtBeat(grid, beatAt(grid, positionOf(deck)) + beats)
+        // Past the last beat the element would end and stop the deck, so the jump is not taken.
+        if (to > (deck.info?.durationMs || Infinity)) return
+        seek(which, to)
       })
     },
     [deckOf, whenReady, seek],
@@ -962,7 +977,10 @@ export function useMixDecks(onStart: () => void): MixDecks {
         const at = positionOf(deck)
         const startMs = settings.current.quantize ? quantizeTo(grid, at, 0) : at
         const beats = settings.current.pair.deck[which].loopBeats
-        deck.loop = { startMs, endMs: msAtBeat(grid, beatAt(grid, startMs) + beats) }
+        const endMs = loopEndOf(deck, grid, startMs, beats)
+        // The track's last stretch holds no loop at all.
+        if (endMs <= startMs) return
+        deck.loop = { startMs, endMs }
         markLoop(which, true)
         kick()
       })
@@ -976,7 +994,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
       const deck = decks.current[which]
       const grid = deck?.info?.grid.map((b) => b.ms) ?? []
       if (deck?.loop && grid.length >= 2)
-        deck.loop.endMs = msAtBeat(grid, beatAt(grid, deck.loop.startMs) + beats)
+        deck.loop.endMs = loopEndOf(deck, grid, deck.loop.startMs, beats)
       publish()
     },
     [publish],
@@ -1106,12 +1124,11 @@ export function useMixDecks(onStart: () => void): MixDecks {
           landed = quantizeTo(beatsO, to, beat - Math.floor(beat))
         }
         if (Math.abs(positionOf(o) - landed) < ALIGNED_MS) return
-        if (o.loop && (landed < o.loop.startMs || landed >= o.loop.endMs)) endLoop(o)
         place(o, landed)
         setAnchor()
       }),
     )
-  }, [whenReady, bpms, endLoop, place, setAnchor])
+  }, [whenReady, bpms, place, setAnchor])
 
   const setQuantize = useCallback((on: boolean) => {
     settings.current.quantize = on

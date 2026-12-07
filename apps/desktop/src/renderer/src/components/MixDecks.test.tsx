@@ -355,6 +355,21 @@ describe('the two decks', () => {
     expect(mix.a.cueRelease).toHaveBeenCalledOnce()
   })
 
+  // Loop and beat jump count beats on the grid, so a track with none gets nothing from them:
+  // they stand dimmed rather than taking a press and saying nothing.
+  it('dims the loop and the jump on a track without a grid', () => {
+    const mix = mixOf({ b: { ...deckOf(ALIKE[0]), grid: [] } })
+    renderDecks(mix)
+    for (const id of ['mix-loop', 'mix-jump-back', 'mix-jump-ahead']) {
+      expect(deck('b').getByTestId(id)).toHaveAttribute('aria-disabled', 'true')
+      expect(deck('a').getByTestId(id)).not.toHaveAttribute('aria-disabled')
+    }
+    fireEvent.click(deck('b').getByTestId('mix-loop'))
+    fireEvent.click(deck('b').getByTestId('mix-jump-ahead'))
+    expect(mix.b.loop).not.toHaveBeenCalled()
+    expect(mix.b.jump).not.toHaveBeenCalled()
+  })
+
   it('stops both from the keyboard when either plays', () => {
     const mix = mixOf()
     renderDecks({ ...mix, b: { ...mix.b, playing: true } })

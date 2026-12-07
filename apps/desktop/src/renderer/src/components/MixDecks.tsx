@@ -908,7 +908,6 @@ function DeckPanel({
   const { t: tr, i18n } = useTranslation()
   const { keyNotation } = useAppSettings()
   const { letter, deck, track, head, loaded, analysed, loading, moved } = view
-  const off = !loaded
   // The verdict is B's alone: B is the track being tried against A, so on A it would only
   // say the same thing twice.
   const hint = letter === 'B' && track && other ? keyHint(track.key, other.key) : null
@@ -1260,8 +1259,8 @@ function DeckPanel({
             data-testid="mix-loop"
             aria-pressed={deck.loopState.on}
             aria-label={tr('editor.matchingMixLoop')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : deck.loop}
+            aria-disabled={!analysed || undefined}
+            onClick={analysed ? deck.loop : undefined}
             className={`${FLAT} ${ON[letter]} h-7 w-7 text-fg tabular-nums`}
           >
             <Tooltip label={tr('editor.matchingMixLoop')} />
@@ -1286,8 +1285,8 @@ function DeckPanel({
             type="button"
             data-testid="mix-jump-back"
             aria-label={tr('editor.matchingMixJumpBack')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : moved(() => deck.jump(-deck.beatJump))}
+            aria-disabled={!analysed || undefined}
+            onClick={analysed ? moved(() => deck.jump(-deck.beatJump)) : undefined}
             className={STEP}
           >
             <Tooltip label={tr('editor.matchingMixJumpBack')} />
@@ -1303,8 +1302,8 @@ function DeckPanel({
             type="button"
             data-testid="mix-jump-ahead"
             aria-label={tr('editor.matchingMixJumpAhead')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : moved(() => deck.jump(deck.beatJump))}
+            aria-disabled={!analysed || undefined}
+            onClick={analysed ? moved(() => deck.jump(deck.beatJump)) : undefined}
             className={STEP}
           >
             <Tooltip label={tr('editor.matchingMixJumpAhead')} />
