@@ -47,7 +47,7 @@ describe('pairing scene', () => {
   it('paints every key in the neutral pill, never in the accent', () => {
     const keys = [...holder.querySelectorAll('[data-testid="pairing-key"]')]
     expect(keys.length).toBeGreaterThan(0)
-    for (const key of keys) expect(key.getAttribute('class')).not.toContain('text-blue')
+    for (const key of keys) expect(key.getAttribute('data-look')).toBe('neutral')
   })
 })
 

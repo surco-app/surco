@@ -47,7 +47,8 @@ function KeyPill({ tone }: { tone: string }) {
   return (
     <span
       data-testid="pairing-key"
-      className="rounded px-[5px] text-[11px] leading-4 text-muted ring-1 ring-line ring-inset"
+      data-look="neutral"
+      className="rounded px-[5px] text-[11px] leading-4 ring-1 ring-line ring-inset data-[look=neutral]:text-muted"
     >
       {tone}
     </span>
