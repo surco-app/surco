@@ -1,6 +1,6 @@
 import log from 'electron-log/main'
 import type { AwaitingState } from '../shared/types'
-import { trackFinder } from './rekordboxDb'
+import { rekordboxPathKey, STREAMING_FILE_TYPE, type TrackFinder, trackFinder } from './rekordboxDb'
 import { withCollection } from './rekordboxPlaylistsIpc'
 import type { QueueApply, QueueStore } from './rekordboxQueue'
 
@@ -43,15 +43,27 @@ export function createAwaitingList(deps: {
   try {
     const text = deps.store.read()
     if (text) {
-      const saved = JSON.parse(text) as { version?: unknown; collection?: unknown; paths?: unknown }
+      const saved = JSON.parse(text) as {
+        version?: unknown
+        collection?: unknown
+        paths?: unknown
+        ids?: unknown
+      }
+      const savedIds = saved.ids ?? {}
       if (
         saved.version === 1 &&
         typeof saved.collection === 'string' &&
         Array.isArray(saved.paths) &&
-        saved.paths.every((p) => typeof p === 'string')
+        saved.paths.every((p) => typeof p === 'string') &&
+        typeof savedIds === 'object' &&
+        savedIds !== null &&
+        !Array.isArray(savedIds) &&
+        Object.values(savedIds).every((id) => typeof id === 'string')
       ) {
         stored = saved.collection
         paths = saved.paths
+        for (const [path, id] of Object.entries(savedIds as Record<string, string>))
+          if (paths.includes(path)) ids.set(path, id)
       }
     }
   } catch (err) {
@@ -99,7 +111,8 @@ export function createAwaitingList(deps: {
   }
   let told = JSON.stringify(state())
   const changed = () => {
-    deps.store.write(JSON.stringify({ version: 1, collection: stored, paths }))
+    const known = Object.fromEntries(paths.flatMap((p) => (ids.has(p) ? [[p, ids.get(p)]] : [])))
+    deps.store.write(JSON.stringify({ version: 1, collection: stored, paths, ids: known }))
     const now = state()
     const key = JSON.stringify(now)
     if (key === told) return
@@ -122,21 +135,45 @@ export function createAwaitingList(deps: {
         const waiting = withCollection(
           deps.collection(),
           (db) => {
-            const find = trackFinder(db)
-            const analysed = db.prepare(
-              "SELECT coalesce(AnalysisDataPath, '') <> '' AS done FROM djmdContent WHERE ID = ?",
+            let finder: TrackFinder | null = null
+            const row = db.prepare(
+              `SELECT FolderPath, FileType, coalesce(rb_local_deleted, 0) AS deleted,
+                      coalesce(AnalysisDataPath, '') <> '' AS done
+                 FROM djmdContent WHERE ID = ?`,
             )
-            const isAnalysed = (id: string) =>
-              (analysed.get(id) as { done: number } | undefined)?.done === 1
+            type Row = {
+              FolderPath: string | null
+              FileType: number
+              deleted: number
+              done: number
+            }
+            const isAnalysed = (id: string) => (row.get(id) as Row | undefined)?.done === 1
+            const samePath = rekordboxPathKey()
             const still: { path: string; id: string }[] = []
             for (const path of paths) {
-              const match = find(path)
+              const id = ids.get(path)
+              const known = id === undefined ? undefined : (row.get(id) as Row | undefined)
+              // The row is still the file only on the terms trackFinder sets; anything else
+              // goes through the full lookup, which can find the file under a new row.
+              if (
+                id !== undefined &&
+                known !== undefined &&
+                known.deleted === 0 &&
+                known.FolderPath !== null &&
+                known.FileType !== STREAMING_FILE_TYPE &&
+                samePath(known.FolderPath) === samePath(path)
+              ) {
+                if (known.done !== 1) still.push({ path, id })
+                continue
+              }
+              ids.delete(path)
+              finder ??= trackFinder(db)
+              const match = finder(path)
               if (match === null) continue
               if ('ambiguous' in match) {
                 // Two rows for one file can stay that way for good, so the track waits only
                 // while one of them is unanalysed instead of for a verdict that never comes.
-                if (match.ambiguous.some((id) => !isAnalysed(id)))
-                  still.push({ path, id: ids.get(path) ?? '' })
+                if (match.ambiguous.some((id) => !isAnalysed(id))) still.push({ path, id: '' })
                 continue
               }
               if (!isAnalysed(match.id)) still.push({ path, id: match.id })

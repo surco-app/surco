@@ -3,10 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createAwaitingList } from './rekordboxAwaiting'
+import { trackFinder } from './rekordboxDb'
 import type { QueueStore } from './rekordboxQueue'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+vi.mock('./rekordboxDb', async (load) => {
+  const real = await load<typeof import('./rekordboxDb')>()
+  return { ...real, trackFinder: vi.fn(real.trackFinder) }
+})
 
 const GOWAN = '/Volumes/Public/Music/Gowan.wav'
 const VACATION = '/Volumes/Public/Music/Vacation.wav'
@@ -126,6 +131,15 @@ describe('createAwaitingList', () => {
       (c: string) => JSON.stringify({ version: 1, collection: c, paths: [1] }),
     ],
     [
+      'ids that are not text',
+      (c: string) =>
+        JSON.stringify({ version: 1, collection: c, paths: [GOWAN], ids: { [GOWAN]: 103 } }),
+    ],
+    [
+      'ids that are a list',
+      (c: string) => JSON.stringify({ version: 1, collection: c, paths: [GOWAN], ids: ['103'] }),
+    ],
+    [
       'a collection that is not text',
       () => JSON.stringify({ version: 1, collection: 1, paths: [GOWAN] }),
     ],
@@ -221,5 +235,67 @@ describe('createAwaitingList', () => {
     const store = memoryStore()
     listOver(path, store).list.add([GOWAN])
     expect(listOver(path, store).list.state().paths).toEqual([GOWAN])
+  })
+
+  it('checks tracks whose id it knows without reading the whole collection, which blocks the window on a big library', async () => {
+    const path = await collection({ analysed: ['104'] })
+    const { list } = listOver(path)
+    list.add([GOWAN, VACATION])
+    vi.mocked(trackFinder).mockClear()
+    list.settle()
+    expect(list.state().paths).toEqual([GOWAN])
+    expect(trackFinder).not.toHaveBeenCalled()
+  })
+
+  it('keeps the ids across a restart, so the cues line is right while rekordbox holds the collection', async () => {
+    const path = await collection()
+    const store = memoryStore()
+    listOver(path, store).list.add([GOWAN])
+    const { list } = listOver(path, store, ['103'])
+    expect(list.state().withCues).toBe(1)
+  })
+
+  it('loads a list saved before ids were kept and learns them at the next settle', async () => {
+    const path = await collection()
+    const store = memoryStore(JSON.stringify({ version: 1, collection: path, paths: [GOWAN] }))
+    const { list } = listOver(path, store, ['103'])
+    expect(list.state()).toMatchObject({ tracks: 1, withCues: 0 })
+    list.settle()
+    expect(list.state()).toMatchObject({ tracks: 1, withCues: 1 })
+  })
+
+  it('forgets a track whose known row rekordbox deleted', async () => {
+    const path = await collection({ deleted: ['103'] })
+    const store = memoryStore(
+      JSON.stringify({ version: 1, collection: path, paths: [GOWAN], ids: { [GOWAN]: '103' } }),
+    )
+    const { list } = listOver(path, store)
+    list.settle()
+    expect(list.state().tracks).toBe(0)
+  })
+
+  it('follows the file to a new row when the known one is gone, as a lookup by path would', async () => {
+    const path = await collection({ missing: ['103'], twin: true })
+    const store = memoryStore(
+      JSON.stringify({ version: 1, collection: path, paths: [GOWAN], ids: { [GOWAN]: '103' } }),
+    )
+    const { list } = listOver(path, store, ['901'])
+    list.settle()
+    expect(list.state()).toMatchObject({ tracks: 1, withCues: 1 })
+  })
+
+  it('does not trust a known id whose row now names another file', async () => {
+    const path = await collection()
+    const store = memoryStore(
+      JSON.stringify({
+        version: 1,
+        collection: path,
+        paths: [VACATION],
+        ids: { [VACATION]: '103' },
+      }),
+    )
+    const { list } = listOver(path, store, ['104'])
+    list.settle()
+    expect(list.state()).toMatchObject({ tracks: 1, withCues: 1 })
   })
 })
