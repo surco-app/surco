@@ -900,10 +900,10 @@ describe('the two decks', () => {
       const right = mixer.getByTestId('mix-meter-a-r')
       expect(left.children).toHaveLength(20)
       expect(lit(left)).toBe(16)
-      expect(lit(right)).toBe(14)
+      expect(lit(right)).toBe(13)
       const zones = [...left.children].map((segment) => segment.getAttribute('data-zone'))
-      expect(zones.slice(0, 14).every((zone) => zone === 'green')).toBe(true)
-      expect(zones.slice(14, 16)).toEqual(['amber', 'amber'])
+      expect(zones.slice(0, 13).every((zone) => zone === 'green')).toBe(true)
+      expect(zones.slice(13, 16)).toEqual(['amber', 'amber', 'amber'])
       expect(zones.slice(16)).toEqual(['red', 'red', 'red', 'red'])
       expect(mixer.getByTestId('mix-meter-a')).toContainElement(left)
       expect(lit(mixer.getByTestId('mix-meter-b-l'))).toBe(0)
@@ -911,11 +911,11 @@ describe('the two decks', () => {
       expect(readB).not.toHaveBeenCalled()
     })
 
-    // Red is the channel over full scale, so the DJ lowers the trim: a track at 0 dBFS lights
-    // none, one pushed past it lights the red.
+    // Red is the channel really over, so the DJ lowers the trim: a track at 0 dBFS or a lossy
+    // one overshooting by 1 dB lights none, one pushed well past full scale lights the red.
     it('lights red only for a level over full scale', () => {
       const mix = mixOf()
-      mix.a = { ...mix.a, playing: true, levels: () => [1, 1.2] }
+      mix.a = { ...mix.a, playing: true, levels: () => [1.122, 1.2] }
       renderDecks(mix)
       at(0)
       const litRed = (el: HTMLElement) => el.querySelectorAll('[data-zone="red"][data-on]').length

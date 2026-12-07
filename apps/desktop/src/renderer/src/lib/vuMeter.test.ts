@@ -14,36 +14,41 @@ const frames = (from: number, to: number, peak: number, n = needle()) => {
 describe('vuMeter', () => {
   // The ear hears loudness in dB: on a linear ladder a track at -6 dB fills half of it and
   // reads as quiet. The ladder runs past full scale so an over has segments of its own.
-  it('lights the segments on a dB scale from -36 to +9 dBFS', () => {
+  it('lights the segments on a dB scale in 2.25 dB steps from -34.5 dBFS', () => {
     expect(VU_SEGMENTS).toBe(20)
-    expect(litOf(ofDb(9))).toBe(20)
+    expect(litOf(ofDb(8.3))).toBe(20)
+    expect(litOf(ofDb(8.2))).toBe(19)
     expect(litOf(2)).toBe(19)
-    expect(litOf(0.5)).toBe(14)
-    expect(litOf(ofDb(-35.9))).toBe(1)
-    expect(litOf(ofDb(-36))).toBe(0)
+    expect(litOf(0.5)).toBe(13)
+    expect(litOf(ofDb(-34.4))).toBe(1)
+    expect(litOf(ofDb(-34.6))).toBe(0)
     expect(litOf(0)).toBe(0)
   })
 
-  // Red must mean the channel is over full scale, something the DJ can fix with the trim. A
-  // track mastered to 0 dBFS with everything flat must never light it.
-  it('lights no red segment at full scale and a red one above it', () => {
+  // Lossy files decode to float samples that overshoot full scale by up to about 1 dB. Red
+  // must mean the channel is really over, so a loud MP3 with everything flat never lights it
+  // and never sends the DJ to lower a trim that is not clipping.
+  it('lights no red segment up to +1 dB and a red one from +1.5 dB', () => {
     const redLit = (peak: number) => litOf(peak) > zones().indexOf('red')
     expect(redLit(1)).toBe(false)
+    expect(redLit(ofDb(1))).toBe(false)
+    expect(redLit(ofDb(1.4))).toBe(false)
     expect(redLit(1.2)).toBe(true)
     expect(litOf(1)).toBe(16)
-    expect(zoneOf(litOf(1) - 1)).toBe('amber')
+    expect(zoneOf(litOf(ofDb(1)) - 1)).toBe('amber')
     expect(zoneOf(litOf(1.2) - 1)).toBe('red')
   })
 
-  // Amber starts at -6 dB, a ladder's segment before the full scale, and red only past 0.
-  it('colours green below -6 dB, amber up to 0 dB and red above', () => {
+  // Amber starts at the segment lit above -5.25 dB, red at the one lit above +1.5 dB.
+  it('colours green below -5.25 dB, amber up to +1.5 dB and red above', () => {
     const z = zones()
-    expect(z.indexOf('amber')).toBe(litOf(ofDb(-4.4)) - 1)
-    expect(z.indexOf('red')).toBe(litOf(1))
-    expect(z.lastIndexOf('green')).toBe(z.indexOf('amber') - 1)
-    expect(z.lastIndexOf('amber')).toBe(z.indexOf('red') - 1)
+    expect(z.indexOf('amber')).toBe(13)
+    expect(z.indexOf('red')).toBe(16)
+    expect(z.lastIndexOf('green')).toBe(12)
+    expect(z.lastIndexOf('amber')).toBe(15)
     expect(z.at(-1)).toBe('red')
-    expect(litOf(ofDb(-6.5)) - 1).toBeLessThan(z.indexOf('amber'))
+    expect(litOf(ofDb(-5.3))).toBe(13)
+    expect(litOf(ofDb(-5.2))).toBe(14)
   })
 
   // A peak flashes by in one frame; the mark left on the highest segment is how the DJ sees
