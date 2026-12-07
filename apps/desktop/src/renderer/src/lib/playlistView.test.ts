@@ -18,6 +18,7 @@ import {
   playlistMembership,
   playlistPositions,
   playlistView,
+  renumberReason,
   rowKeys,
   type ToolbarScopeContext,
   toolbarScopeFlags,
@@ -807,5 +808,34 @@ describe('openPlaylistEditsOf', () => {
     expect(openPlaylistEditsOf(ctx('engine', { cuesOpen: true })).cuesMarkable).toBe(true)
     expect(openPlaylistEditsOf(ctx('engine')).cuesMarkable).toBe(false)
     expect(openPlaylistEditsOf(ctx(null, { cuesOpen: true })).cuesMarkable).toBe(false)
+  })
+})
+
+describe('renumberReason', () => {
+  const base = {
+    canReorder: true,
+    search: '',
+    deferredSearch: '',
+    sortBy: 'name' as const,
+  }
+
+  it('is free to run on a sorted playlist', () => {
+    expect(renumberReason(base)).toBeNull()
+  })
+
+  it('says the list cannot be reordered before anything else', () => {
+    expect(renumberReason({ ...base, canReorder: false, search: 'a' })).toBe('locked')
+  })
+
+  // The rows sent come from the deferred search, which lags the box while the DJ types.
+  it.each([
+    ['the box', 'fu', ''],
+    ['the deferred value alone', '', 'fu'],
+  ])('waits for a search in %s', (_name, search, deferredSearch) => {
+    expect(renumberReason({ ...base, search, deferredSearch })).toBe('search')
+  })
+
+  it('says the list is in order when it is', () => {
+    expect(renumberReason({ ...base, sortBy: 'import' })).toBe('inOrder')
   })
 })

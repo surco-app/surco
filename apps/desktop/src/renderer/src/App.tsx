@@ -297,6 +297,7 @@ import {
   playlistMembership,
   ownPositions,
   playlistPositions,
+  renumberReason as renumberReasonOf,
   playlistView,
   rowKeys,
   toolbarScopeFlags,
@@ -5315,15 +5316,12 @@ export default function App(): React.JSX.Element {
       browser.playlist.name,
     )
   })
-  const renumberReason: 'inOrder' | 'search' | 'locked' | null = !(
-    crateOpen && canEdit(sourceEdit, 'move')
-  )
-    ? 'locked'
-    : search
-      ? 'search'
-      : sortBy === 'import'
-        ? 'inOrder'
-        : null
+  const renumberReason = renumberReasonOf({
+    canReorder: crateOpen && canEdit(sourceEdit, 'move'),
+    search,
+    deferredSearch,
+    sortBy,
+  })
   const renumberInRekordbox = useStableCallback(async () => {
     if (!browser.playlist) return
     const result = await editRekordbox(

@@ -112,6 +112,26 @@ export function playlistPositions(
   })
 }
 
+export type RenumberReason = 'locked' | 'search' | 'inOrder'
+
+// Why Renumerar cannot run now, in the order the DJ can act on them. The rows it names are the
+// ones on show, which come from the deferred search, so a search still catching up counts too.
+export function renumberReason({
+  canReorder,
+  search,
+  deferredSearch,
+  sortBy,
+}: {
+  canReorder: boolean
+  search: string
+  deferredSearch: string
+  sortBy: TrackSort
+}): RenumberReason | null {
+  if (!canReorder) return 'locked'
+  if (search || deferredSearch) return 'search'
+  return sortBy === 'import' ? 'inOrder' : null
+}
+
 // A track's place in the playlist's own order whichever way the list is sorted, which the scan
 // above cannot give: it reads the rows in the order the playlist holds them.
 export function ownPositions(
