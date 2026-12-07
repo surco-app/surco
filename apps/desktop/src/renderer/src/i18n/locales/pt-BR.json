@@ -4024,5 +4024,15 @@
       "songTakenGone": "O {{program}} já tinha uma música para ela",
       "fileTaken": "Outra faixa do {{program}} já tem esse arquivo"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} faixa espera o rekordbox analisá-la",
+    "pill_other": "{{count}} faixas esperam o rekordbox analisá-las",
+    "title_one": "{{count}} faixa sem análise no rekordbox",
+    "title_other": "{{count}} faixas sem análise no rekordbox",
+    "withCues_one": "{{count}} tem cues colocados com a grade do Surco. Eles se ajustam sozinhos quando o rekordbox a analisar.",
+    "withCues_other": "{{count}} têm cues colocados com a grade do Surco. Eles se ajustam sozinhos quando o rekordbox as analisar.",
+    "show": "Ver faixas",
+    "open": "Abrir o rekordbox"
   }
 }

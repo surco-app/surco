@@ -4024,5 +4024,15 @@
       "songTakenGone": "{{program}} hatte schon einen Song dafür",
       "fileTaken": "Ein anderer Track in {{program}} hat diese Datei"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} Track wartet darauf, dass rekordbox ihn analysiert",
+    "pill_other": "{{count}} Tracks warten darauf, dass rekordbox sie analysiert",
+    "title_one": "{{count}} Track in rekordbox nicht analysiert",
+    "title_other": "{{count}} Tracks in rekordbox nicht analysiert",
+    "withCues_one": "{{count}} hat Cues auf Surcos Raster. Sie passen sich von selbst an, sobald rekordbox ihn analysiert.",
+    "withCues_other": "{{count}} haben Cues auf Surcos Raster. Sie passen sich von selbst an, sobald rekordbox sie analysiert.",
+    "show": "Tracks anzeigen",
+    "open": "rekordbox öffnen"
   }
 }

@@ -1,5 +1,6 @@
-import { Check, ChevronDown, type LucideIcon, Search } from 'lucide-react'
+import { Check, ChevronDown, Search } from 'lucide-react'
 import type React from 'react'
+import type { ComponentType } from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +11,8 @@ import { formatCount } from '../lib/stats'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
 import { showOption } from './Select'
 import { Tooltip } from './Tooltip'
+
+export type FilterIcon = ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>
 
 const ROW_CLASS =
   'flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)] group data-[empty]:text-fg-faint'
@@ -82,7 +85,7 @@ export function FilterOption({
   onClick,
 }: {
   testid: string
-  Icon: LucideIcon
+  Icon: FilterIcon
   dot?: string | null
   label: string
   count: number
@@ -130,7 +133,7 @@ export function FilterOption({
 
 export interface PaneOption {
   id: string
-  Icon: LucideIcon
+  Icon: FilterIcon
   dot?: string | null
   label: string
   count: number
@@ -454,7 +457,7 @@ export function FilterPanes({
 interface Props {
   testid: string
   filterRef?: React.RefObject<HTMLDivElement | null>
-  trigger: { Icon: LucideIcon; label: string; count: number; dot?: string | null }
+  trigger: { Icon: FilterIcon; label: string; count: number; dot?: string | null }
   listLabel: string
   multiselectable?: boolean
   // The option the open menu focuses first, so the arrows continue from the current choice.

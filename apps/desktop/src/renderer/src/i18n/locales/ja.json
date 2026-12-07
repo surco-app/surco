@@ -4024,5 +4024,15 @@
       "songTakenGone": "{{program}} にはすでにこの曲がありました",
       "fileTaken": "{{program}} の別のトラックがこのファイルを使っています"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} トラックが rekordbox の解析を待っています",
+    "pill_other": "{{count}} トラックが rekordbox の解析を待っています",
+    "title_one": "{{count}} トラックが rekordbox で未解析です",
+    "title_other": "{{count}} トラックが rekordbox で未解析です",
+    "withCues_one": "{{count}} トラックに Surco のグリッドでキューが設定されています。rekordbox が解析すると自動で調整されます。",
+    "withCues_other": "{{count}} トラックに Surco のグリッドでキューが設定されています。rekordbox が解析すると自動で調整されます。",
+    "show": "トラックを表示",
+    "open": "rekordbox を開く"
   }
 }

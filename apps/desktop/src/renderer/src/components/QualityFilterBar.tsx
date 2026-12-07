@@ -26,7 +26,6 @@ import {
   ListChecks,
   ListMusic,
   ListPlus,
-  type LucideIcon,
   Magnet,
   PencilLine,
   RefreshCw,
@@ -57,8 +56,15 @@ import {
   libraryOffered,
   type qualityCounts,
 } from '../lib/triage'
-import { FilterBar, FilterPanes, type PaneOption, type PaneSection } from './FilterBar'
+import {
+  FilterBar,
+  type FilterIcon,
+  FilterPanes,
+  type PaneOption,
+  type PaneSection,
+} from './FilterBar'
 import { Tooltip } from './Tooltip'
+import { UnanalyzedRing } from './UnanalyzedRing'
 
 // The selectable bucket modes, one row each, grouped by the dimension they belong to.
 type QualityMode = 'unanalyzed' | 'suspect' | 'damaged' | 'good'
@@ -150,7 +156,7 @@ const ATTENTION_MODES: AttentionMode[] = [
 
 // One Lucide glyph per quality/provenance/library bucket, kept consistent with the toolbar.
 // Per-format buckets are a separate axis and all share the audio-file glyph.
-const FILTER_ICONS: Record<Mode | 'all', LucideIcon> = {
+const FILTER_ICONS: Record<Mode | 'all', FilterIcon> = {
   all: List,
   suspect: TriangleAlert,
   damaged: FileX2,
@@ -177,7 +183,7 @@ const FILTER_ICONS: Record<Mode | 'all', LucideIcon> = {
   badGrid: Grid2x2X,
   unanalysedRekordbox: Hourglass,
   unanalysedEngine: Hourglass,
-  awaitingRekordbox: Hourglass,
+  awaitingRekordbox: UnanalyzedRing,
   autoMarkProposed: WandSparkles,
   autoMarkMarked: WandSparkles,
   autoMarkNone: WandSparkles,
@@ -269,7 +275,7 @@ function activeFilters(
   value: FilterSelection,
   librarySource: LibrarySource,
   tr: TFunction,
-): { axis: Axis; mode: string; Icon: LucideIcon; label: string }[] {
+): { axis: Axis; mode: string; Icon: FilterIcon; label: string }[] {
   const axes: Axis[] = [
     'quality',
     'library',
@@ -299,7 +305,7 @@ function FilterChip({
   onRemove,
 }: {
   testid: string
-  Icon: LucideIcon
+  Icon: FilterIcon
   label: string
   onRemove: () => void
 }): React.JSX.Element {

@@ -4024,5 +4024,15 @@
       "songTakenGone": "{{program}} already had a song for it",
       "fileTaken": "Another track in {{program}} has that file"
     }
+  },
+  "rekordboxAwaiting": {
+    "pill_one": "{{count}} track is waiting for rekordbox to analyze it",
+    "pill_other": "{{count}} tracks are waiting for rekordbox to analyze them",
+    "title_one": "{{count}} track not analyzed in rekordbox",
+    "title_other": "{{count}} tracks not analyzed in rekordbox",
+    "withCues_one": "{{count}} has cues set on Surco's grid. They will adjust on their own once rekordbox analyzes it.",
+    "withCues_other": "{{count}} have cues set on Surco's grid. They will adjust on their own once rekordbox analyzes them.",
+    "show": "Show tracks",
+    "open": "Open rekordbox"
   }
 }
