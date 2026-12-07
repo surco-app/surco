@@ -1032,6 +1032,8 @@ function wiredDj(): DjApi {
     onConfirmCloseWithdrawn: () => () => {},
     answerConfirmClose: () => {},
     onSyncIssue: () => () => {},
+    rekordboxAwaiting: async () => ({ tracks: 0, withCues: 0, paths: [] }),
+    onRekordboxAwaitingChanged: () => () => {},
   }
 }
 

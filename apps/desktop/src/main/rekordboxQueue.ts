@@ -88,6 +88,7 @@ export type QueueApply =
       notices: RekordboxQueueNotice[]
       written: RekordboxQueueWritten[]
       cues?: string[]
+      added?: string[]
       outcomes: OpOutcome[]
     }
 
@@ -433,6 +434,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       op?.kind === 'track' ? [{ path: op.path, wanted: op.wanted }] : [],
     )
     const cues = appliedOps.flatMap((op) => (op?.kind === 'cues' ? [op.path] : []))
+    const added = outcomes.flatMap((o) => {
+      const op = byId.get(o.id)
+      return o.applied && o.added && op?.kind === 'track' ? [op.path] : []
+    })
     return {
       status: 'applied',
       tracks,
@@ -440,6 +445,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       notices,
       written,
       ...(cues.length > 0 && { cues }),
+      ...(added.length > 0 && { added }),
       outcomes,
     }
   }

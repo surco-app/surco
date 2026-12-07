@@ -6,6 +6,7 @@ import {
   DJ_CONFIRM_CLOSE_WITHDRAWN,
   DJ_CUE_QUEUE_APPLIED,
   DJ_CUE_QUEUE_CHANGED,
+  DJ_REKORDBOX_AWAITING_CHANGED,
   DJ_SYNC_ISSUE,
 } from '../shared/djApi'
 import { createDjApi } from './dj'
@@ -215,6 +216,30 @@ describe.each([
     expect(ipc.removeListener).toHaveBeenCalledWith(channel, listener)
     emit({ program: 'traktor', value: {} })
     expect(cb).not.toHaveBeenCalled()
+  })
+})
+
+describe('rekordbox awaiting', () => {
+  it('asks the main process for the tracks waiting on rekordbox', async () => {
+    const waiting = { tracks: 2, withCues: 1, paths: ['/m/a.wav', '/m/b.wav'] }
+    const ipc = { invoke: vi.fn(async () => waiting), on: vi.fn(), removeListener: vi.fn() }
+    const api = createDjApi(ipc as unknown as Parameters<typeof createDjApi>[0])
+    expect(await api.rekordboxAwaiting()).toBe(waiting)
+    expect(ipc.invoke).toHaveBeenCalledWith('dj:rekordboxAwaiting')
+  })
+
+  it('hands the renderer each new state and stops after the returned unsubscribe, so the pill follows the list', () => {
+    const ipc = { invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn() }
+    const api = createDjApi(ipc as unknown as Parameters<typeof createDjApi>[0])
+    const cb = vi.fn()
+    const off = api.onRekordboxAwaitingChanged(cb)
+    const [channel, listener] = ipc.on.mock.calls[0]
+    expect(channel).toBe(DJ_REKORDBOX_AWAITING_CHANGED)
+    const state = { tracks: 1, withCues: 0, paths: ['/m/a.wav'] }
+    listener({}, state)
+    expect(cb).toHaveBeenCalledWith(state)
+    off()
+    expect(ipc.removeListener).toHaveBeenCalledWith(channel, listener)
   })
 })
 

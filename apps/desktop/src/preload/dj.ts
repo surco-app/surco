@@ -6,12 +6,14 @@ import {
   DJ_CONFIRM_CLOSE_WITHDRAWN,
   DJ_CUE_QUEUE_APPLIED,
   DJ_CUE_QUEUE_CHANGED,
+  DJ_REKORDBOX_AWAITING_CHANGED,
   DJ_SYNC_ISSUE,
   type DjApi,
   type DjConfirmClose,
   type DjEvent,
 } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
+import type { AwaitingState } from '../shared/types'
 
 type DjIpc = Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener' | 'send'>
 
@@ -70,5 +72,13 @@ export function createDjApi(ipc: DjIpc): DjApi {
     },
     answerConfirmClose: (id, confirmed) => ipc.send(DJ_CONFIRM_CLOSE_REPLY, id, confirmed),
     onSyncIssue: (p, cb) => subscribe(ipc, DJ_SYNC_ISSUE, p, cb),
+    rekordboxAwaiting: () => ipc.invoke('dj:rekordboxAwaiting'),
+    onRekordboxAwaitingChanged: (cb) => {
+      const listener = (_event: unknown, state: AwaitingState): void => cb(state)
+      ipc.on(DJ_REKORDBOX_AWAITING_CHANGED, listener)
+      return () => {
+        ipc.removeListener(DJ_REKORDBOX_AWAITING_CHANGED, listener)
+      }
+    },
   }
 }

@@ -1,13 +1,8 @@
 import log from 'electron-log/main'
+import type { AwaitingState } from '../shared/types'
 import { trackFinder } from './rekordboxDb'
 import { withCollection } from './rekordboxPlaylistsIpc'
 import type { QueueStore } from './rekordboxQueue'
-
-export interface AwaitingState {
-  tracks: number
-  withCues: number
-  paths: string[]
-}
 
 export interface AwaitingList {
   add: (paths: string[]) => void

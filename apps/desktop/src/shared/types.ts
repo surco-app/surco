@@ -2042,6 +2042,12 @@ export interface RekordboxQueueState {
   unplugged?: true
 }
 
+export interface AwaitingState {
+  tracks: number
+  withCues: number
+  paths: string[]
+}
+
 export interface RekordboxQueueWritten {
   path: string
   wanted: RekordboxPlaylistTarget[]

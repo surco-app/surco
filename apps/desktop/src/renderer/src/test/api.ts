@@ -269,6 +269,8 @@ export function djReads(...layers: (DjReads | DjApi | undefined)[]): DjApi {
     onConfirmCloseWithdrawn: vi.fn(() => () => {}),
     answerConfirmClose: vi.fn(),
     onSyncIssue: vi.fn((p, cb) => of(p).onSyncIssue(cb)),
+    rekordboxAwaiting: vi.fn(async () => ({ tracks: 0, withCues: 0, paths: [] })),
+    onRekordboxAwaitingChanged: vi.fn(() => () => {}),
   }
   layersOf.set(api, flat)
   return api

@@ -45,7 +45,7 @@ import { cacheBytesOf, smallCacheBytesFor } from '../shared/analysisCacheSize'
 import type { TunedTaste } from '../shared/autoCue'
 import { trashLimits } from '../shared/backupPolicy'
 import { activeCueFlow } from '../shared/cueFlows'
-import { DJ_CUE_QUEUE_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
+import { DJ_CUE_QUEUE_CHANGED, DJ_REKORDBOX_AWAITING_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
 import {
   type CueProgram,
   type DjProgram,
@@ -241,6 +241,7 @@ import { readFollowingQueue } from './queuedMembership'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
+import { createAwaitingList } from './rekordboxAwaiting'
 import {
   attachPlaylists,
   beginRekordboxBatch,
@@ -704,6 +705,10 @@ const markAndPoke = (program: CueProgram) => () => {
 }
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
+  // Every write of the rekordbox queue ends here, the one a batch asks for at once and the
+  // one that waits for rekordbox to close, so this is the only place that knows a row was added.
+  if (program === 'rekordbox' && result !== 'threw' && result.status === 'applied' && result.added)
+    awaiting.add(result.added)
   void autoMarker.settled(program, result)
 }
 const queueDiscarded = (program: CueProgram): void => {
@@ -768,6 +773,7 @@ const programQueues = {
       alwaysWatch: () =>
         getSettings().completeCuesOnClose ||
         provisionalCues.all().length > 0 ||
+        awaiting.state().tracks > 0 ||
         autoMarker.waiting('rekordbox'),
       onClosed: () => {
         completeOnClose({
@@ -778,6 +784,7 @@ const programQueues = {
           unsaved: () => unsavedCueTracks,
         })
         adjustProvisionalCues()
+        awaiting.settle()
         void autoMarker.mark('rekordbox')
       },
     },
@@ -957,8 +964,22 @@ const virtualdjCueQueue = programQueues.virtualdj.queue
 const virtualdjCueQueueWatch = programQueues.virtualdj.watch
 const provisionalCues = createProvisionalList(
   fileStore(join(app.getPath('userData'), 'rekordbox-provisional.json')),
-  () => rekordboxQueueWatch.poke(),
+  () => {
+    rekordboxQueueWatch.poke()
+    tellAwaiting()
+  },
 )
+const awaiting = createAwaitingList({
+  store: fileStore(join(app.getPath('userData'), 'rekordbox-awaiting.json')),
+  collection: rekordboxCollectionPath,
+  provisional: () => provisionalCues.all(),
+  onChange: (state) => broadcast(DJ_REKORDBOX_AWAITING_CHANGED, state),
+})
+// The count of tracks with cues depends on the provisional list, which the awaiting list
+// does not watch, so a change there is told to the window by hand.
+function tellAwaiting(): void {
+  broadcast(DJ_REKORDBOX_AWAITING_CHANGED, awaiting.state())
+}
 const markedRekordboxTracks = async (): Promise<number> =>
   markedTracks(rekordboxCollectionPath(), await keyOf(rekordboxCollectionPath()))
 sendLogsTo(log)
@@ -982,7 +1003,7 @@ const cueTaste = createCueTaste(fileStore(join(app.getPath('userData'), 'cue-tas
   shared: createSharedEdits(getConfigDir),
   onLearned: () => broadcast('cues:profileChanged', null),
 })
-const adjustProvisionalCues = (): void =>
+const adjustProvisionalCues = (): void => {
   adjustProvisional({
     list: provisionalCues,
     collection: rekordboxCollectionPath,
@@ -990,9 +1011,12 @@ const adjustProvisionalCues = (): void =>
     newId: randomUUID,
     unsaved: () => unsavedCueTracks,
   })
+  tellAwaiting()
+}
 const adjustProvisionalCuesOnLaunch = async (): Promise<void> => {
-  if (provisionalCues.all().length > 0 && !(await DJ_PROCESSES.rekordbox.isRunning()))
-    adjustProvisionalCues()
+  const closed = !(await DJ_PROCESSES.rekordbox.isRunning())
+  if (provisionalCues.all().length > 0 && closed) adjustProvisionalCues()
+  if (closed) awaiting.settle()
   rekordboxQueueWatch.poke()
 }
 const cueSourceHost = {
@@ -2139,6 +2163,7 @@ function registerIpc(): void {
     rootLibraries,
     isRunning: (program: CueProgram) => DJ_PROCESSES[program].isRunning(),
   }
+  ipcMain.handle('dj:rekordboxAwaiting', () => awaiting.state())
   ipcMain.handle('process:programs-for', (_e, paths: string[]) =>
     conversionPrograms(paths, programsDeps),
   )

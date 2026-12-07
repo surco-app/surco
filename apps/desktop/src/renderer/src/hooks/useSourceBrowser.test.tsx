@@ -64,6 +64,12 @@ function stubbedOnly(...layers: DjReads[]): DjApi {
       throw new TypeError('answerConfirmClose is not stubbed')
     }),
     onSyncIssue: vi.fn((p, cb) => pick(p, 'onSyncIssue')(cb)),
+    rekordboxAwaiting: vi.fn(() => {
+      throw new TypeError('rekordboxAwaiting is not stubbed')
+    }),
+    onRekordboxAwaitingChanged: vi.fn(() => {
+      throw new TypeError('onRekordboxAwaitingChanged is not stubbed')
+    }),
   }
 }
 

@@ -1,5 +1,6 @@
 import type { CueProgram, DjProgram } from './djProgram'
 import type {
+  AwaitingState,
   CollectionTrack,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
@@ -71,6 +72,7 @@ export type DjMainTable = Record<DjProgram, DjMainProgram>
 
 export const DJ_CUE_QUEUE_CHANGED = 'dj:cueQueueChanged'
 export const DJ_CUE_QUEUE_APPLIED = 'dj:cueQueueApplied'
+export const DJ_REKORDBOX_AWAITING_CHANGED = 'dj:rekordboxAwaitingChanged'
 export const DJ_SYNC_ISSUE = 'dj:syncIssue'
 export const DJ_CONFIRM_CLOSE = 'dj:confirm-close'
 export const DJ_CONFIRM_CLOSE_REPLY = 'dj:confirm-close-reply'
@@ -135,4 +137,6 @@ export interface DjApi {
   onConfirmCloseWithdrawn(cb: (id: number) => void): () => void
   answerConfirmClose(id: number, confirmed: boolean): void
   onSyncIssue(p: DjProgram, cb: (issue: RekordboxSyncIssue) => void): () => void
+  rekordboxAwaiting(): Promise<AwaitingState>
+  onRekordboxAwaitingChanged(cb: (state: AwaitingState) => void): () => void
 }

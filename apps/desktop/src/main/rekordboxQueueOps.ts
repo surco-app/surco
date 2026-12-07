@@ -90,6 +90,7 @@ export interface OpOutcome {
   createdId?: string
   contentId?: string
   uncounted?: true
+  added?: true
   notices: RekordboxQueueNotice[]
 }
 
