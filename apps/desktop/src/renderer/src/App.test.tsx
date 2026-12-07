@@ -13902,6 +13902,22 @@ describe('App player mode', () => {
     expect(screen.queryByText(i18n.t('sidebar.search.empty'))).toBeNull()
   })
 
+  // The numbers read the playlist whether or not Surco may write it: Traktor's collection is
+  // read-only until it is confirmed in Settings, and its playlists are as real as any.
+  it('numbers a real playlist Surco may not write and dims Renumerar as not reorderable', async () => {
+    openTraktor()
+    window.api.traktorCanSave = vi.fn<Api['traktorCanSave']>().mockResolvedValue(false)
+    await openPlaylist()
+    toPlayer()
+    await screen.findByTestId('list-columns')
+    expect(screen.getAllByTestId('list-position').map((c) => c.textContent)).toEqual(['1', '2'])
+    fireEvent.contextMenu(screen.getByTestId('list-column-order'))
+    expect(screen.getByTestId('renumber')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('renumber-detail')).toHaveTextContent(
+      i18n.t('trackList.renumber.locked'),
+    )
+  })
+
   // A track landing on A must not push the list's toolbar along: the reference control is in the
   // bar from the start, dimmed while no deck holds a track.
   it('keeps the reference control in the bar before a deck holds a track', async () => {

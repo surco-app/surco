@@ -445,6 +445,8 @@ export interface OpenPlaylistEditsContext {
 
 export interface OpenPlaylistEdits {
   editableOpen: boolean
+  // A real playlist of the program, whether or not Surco may write it: what gets numbered.
+  playlistOpen: boolean
   cuesMarkable: boolean
   crateOpen: boolean
   inRekordbox: boolean
@@ -471,18 +473,21 @@ export function openPlaylistEditsOf({
   // library holds afterwards is re-read and shown (useRekordboxEdits).
   const editableOpen =
     editableSource !== null && browser.playlist !== null && playlistScope !== null
-  const crateOpen =
-    editableOpen &&
+  const playlistOpen =
+    browser.playlist !== null &&
+    playlistScope !== null &&
     !openSmart &&
-    browser.playlist?.id !== RECENTLY_ADDED_ID &&
-    browser.playlist?.id !== ALL_TRACKS_ID &&
-    browser.playlist?.id !== MATCHING_ID &&
-    browser.playlist?.id !== TO_REVIEW_ID
+    browser.playlist.id !== RECENTLY_ADDED_ID &&
+    browser.playlist.id !== ALL_TRACKS_ID &&
+    browser.playlist.id !== MATCHING_ID &&
+    browser.playlist.id !== TO_REVIEW_ID
+  const crateOpen = editableSource !== null && playlistOpen
   const inRekordbox = sourceProgram === 'rekordbox'
   const otherOpen =
     sourceProgram !== null && !inRekordbox && browser.playlist !== null && playlistScope !== null
   return {
     editableOpen,
+    playlistOpen,
     cuesMarkable: cuesOpen && sourceProgram !== null,
     crateOpen,
     inRekordbox,

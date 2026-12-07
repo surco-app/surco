@@ -4071,6 +4071,7 @@ export default function App(): React.JSX.Element {
   const selectedCueId = selected ? playlistScope?.contentOf.get(selected.id) : undefined
   const {
     editableOpen,
+    playlistOpen,
     cuesMarkable,
     crateOpen,
     inRekordbox,
@@ -4097,9 +4098,9 @@ export default function App(): React.JSX.Element {
   // collection keeps the column's room and leaves it empty.
   const listPositions = useMemo(() => {
     if (inPlayer)
-      return crateOpen && ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
+      return playlistOpen && ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
     return numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined
-  }, [inPlayer, crateOpen, ownOrderTracks, numberedTracks, visibleRows])
+  }, [inPlayer, playlistOpen, ownOrderTracks, numberedTracks, visibleRows])
   const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
   const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
   const afterQueue = useMemo(

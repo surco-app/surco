@@ -839,3 +839,39 @@ describe('renumberReason', () => {
     expect(renumberReason({ ...base, sortBy: 'import' })).toBe('inOrder')
   })
 })
+
+describe('numberedPlaylistOpen', () => {
+  const crate = { id: 'p1', name: 'Friday', folders: [] }
+  const applied = playlistView([A], [entry('/m/A.wav', false, 'l1')])
+  const ctx = (over: Partial<OpenPlaylistEditsContext> = {}): OpenPlaylistEditsContext => ({
+    editableSource: null,
+    sourceProgram: 'traktor',
+    sourceEdit: SOURCE_PROGRAMS.traktor.edit,
+    browser: { playlist: crate },
+    playlistScope: applied,
+    cuesOpen: false,
+    openSmart: false,
+    selectedContentId: undefined,
+    sortBy: 'import',
+    search: '',
+    filterActive: false,
+    ...over,
+  })
+
+  // Numbers read the playlist, whether or not Surco may write it: a Traktor collection not yet
+  // confirmed in Settings is read-only but its playlists are as real.
+  it('numbers a real playlist of a program Surco may not write', () => {
+    const edits = openPlaylistEditsOf(ctx())
+    expect(edits.crateOpen).toBe(false)
+    expect(edits.playlistOpen).toBe(true)
+  })
+
+  it.each([
+    ['a smart list', { openSmart: true }],
+    ['All tracks', { browser: { playlist: { id: ALL_TRACKS_ID, name: 'All', folders: [] } } }],
+    ['Matching', { browser: { playlist: { id: MATCHING_ID, name: 'M', folders: [] } } }],
+    ['no playlist scope', { playlistScope: null }],
+  ])('does not number %s', (_name, over) => {
+    expect(openPlaylistEditsOf(ctx(over)).playlistOpen).toBe(false)
+  })
+})
