@@ -1,5 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
+  AudioWaveform,
   Check,
   CircleAlert,
   CircleCheck,
@@ -462,6 +463,7 @@ interface RowProps {
 const MATCH_REASON = {
   saved: { Icon: Star, label: 'player.reasonSaved' },
   played: { Icon: History, label: 'player.reasonPlayed' },
+  sounds: { Icon: AudioWaveform, label: 'player.reasonSounds' },
 } as const
 
 function MatchReasonMark({ reason }: { reason: MatchReason }): React.JSX.Element {

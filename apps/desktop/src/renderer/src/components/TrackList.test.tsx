@@ -1467,6 +1467,17 @@ describe('TrackList', () => {
     expect(hoverTooltip(reasons[1])).toContain(i18n.t('player.reasonPlayed'))
   })
 
+  it('names the wave mark of a row that sounds good with A', () => {
+    renderList([track({ id: 'near', meta: { key: '8A' } })], null, [], {
+      player: true,
+      reference: { key: '8A' },
+      matchReason: new Map([['near', 'sounds']]),
+    })
+    const mark = screen.getByTestId('row-match-reason')
+    expect(mark).toHaveAttribute('data-reason', 'sounds')
+    expect(mark).toHaveAccessibleName(i18n.t('player.reasonSounds'))
+  })
+
   // Half or double tempo is a different question than pitching: past ±99 % the row says so in
   // a short form that keeps inside the slot instead of spilling into the duration.
   it('caps the tempo shift the slot can show', () => {

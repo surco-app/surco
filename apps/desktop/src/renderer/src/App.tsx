@@ -264,7 +264,7 @@ import {
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
 import { type FitMode, referenceDeck } from './lib/fitReference'
-import type { MatchReason } from './lib/matchReasons'
+import { listReasons } from './lib/matchReasons'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
 import { type Order, orderOnDecks } from './lib/orderOnDecks'
 import { outputNamePatches, renderOutputName, titleFormatSummary } from './lib/outputName'
@@ -3152,12 +3152,13 @@ export default function App(): React.JSX.Element {
   }, [playlistScope, scopeRows])
   const settledScope = useDebouncedValue(playlistScope ?? filesScope, SOUNDS_SETTLE_MS)
   const fitScores = useFitScores(fitReference, settledScope ?? undefined, pairsOfReference)
-  const fitHistory = useMemo(() => {
-    if (!fitScores) return undefined
-    const history = new Map<string, MatchReason>()
-    for (const [id, { history: reason }] of fitScores) if (reason) history.set(id, reason)
-    return history.size > 0 ? history : undefined
-  }, [fitScores])
+  // Only Lista draws these marks: in the player the Encaje cell carries the history and the sound
+  // in its own score.
+  const rowReasons = useMemo(() => {
+    if (inPlayer || !fitScores) return undefined
+    const reasons = listReasons(fitScores, SIMILAR_VIEW_LIMIT)
+    return reasons.size > 0 ? reasons : undefined
+  }, [inPlayer, fitScores])
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -6676,7 +6677,7 @@ export default function App(): React.JSX.Element {
                               onDeckB={onDeckB}
                               offDeck={offDeck}
                               reference={fitReference ?? undefined}
-                              matchReason={fitHistory}
+                              matchReason={rowReasons}
                               fitOf={inPlayer ? fitScores : undefined}
                             />
                           )}

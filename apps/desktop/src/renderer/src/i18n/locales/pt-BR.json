@@ -565,6 +565,7 @@
     "fileMissing": "Não foi possível abrir {{title}}. Confira se o arquivo ainda está lá.",
     "reasonSaved": "Par salvo",
     "reasonPlayed": "Você toca as duas juntas",
+    "reasonSounds": "Soa bem com ela",
     "back": "Voltar aos decks",
     "stopDecks": "Parar os dois decks",
     "edit": "Editar",

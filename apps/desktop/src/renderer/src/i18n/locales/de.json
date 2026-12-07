@@ -565,6 +565,7 @@
     "fileMissing": "{{title}} lässt sich nicht öffnen. Prüfe, ob die Datei noch da ist.",
     "reasonSaved": "Gespeichertes Paar",
     "reasonPlayed": "Du legst sie zusammen auf",
+    "reasonSounds": "Klingt gut dazu",
     "back": "Zurück zu den Decks",
     "stopDecks": "Beide Decks stoppen",
     "edit": "Bearbeiten",

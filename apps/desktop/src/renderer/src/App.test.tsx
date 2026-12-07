@@ -23177,6 +23177,32 @@ describe('App Similar to list', () => {
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending')
     })
 
+    // Lista keeps the marks for why a row is a B for A, the wave for what sounds close included;
+    // the player's Encaje cell replaces them, so it draws none of these.
+    it('marks in Lista the saved, played and sound-alike rows, and leaves the player without the marks', async () => {
+      matchApi({ saturday: everything })
+      await toPlayerWithAlpha(allFive)
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      expect(screen.queryAllByTestId('row-match-reason')).toHaveLength(0)
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      const marked = () =>
+        Object.fromEntries(
+          screen.getAllByTestId('track-row').map((r) => [
+            within(r).getByTestId('track-title').textContent,
+            within(r).queryByTestId('row-match-reason')?.getAttribute('data-reason') ?? null,
+          ]),
+        )
+      await waitFor(() =>
+        expect(marked()).toEqual({
+          Charlie: 'saved',
+          Delta: 'played',
+          Bravo: 'sounds',
+          Eclair: 'sounds',
+          Alpha: null,
+        }),
+      )
+    })
+
     // Only the open playlist is asked about and listed: what sounds alike elsewhere in the
     // library is not asked about, and nothing from outside is added to the list.
     it('only asks about and lists the tracks of the open playlist', async () => {

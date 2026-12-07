@@ -565,6 +565,7 @@
     "fileMissing": "No se puede abrir {{title}}. Comprueba que el archivo sigue ahí.",
     "reasonSaved": "Pareja guardada",
     "reasonPlayed": "La pinchas con ella",
+    "reasonSounds": "Suena bien con ella",
     "back": "Volver a los decks",
     "stopDecks": "Parar los dos decks",
     "edit": "Editar",
