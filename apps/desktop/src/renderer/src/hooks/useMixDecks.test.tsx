@@ -2642,6 +2642,100 @@ describe("useMixDecks: Surco's grid", () => {
     })
   })
 
+  // A measure over a NAS may never answer: the deck must not look as loading for good, nor keep
+  // a try waiting on it. A grid that still lands later is taken as any other.
+  describe('a measure that never answers', () => {
+    const flush = () => act(async () => {})
+    const elapse = (ms: number) => act(async () => vi.advanceTimersByTime(ms))
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+    })
+
+    it('stops measuring after 30 seconds and starts a try that was waiting on it then', async () => {
+      measuring('seed')
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      act(() => hook.result.current.loadA(seed))
+      await flush()
+      act(() => audioOf('seed').onloadedmetadata?.())
+      await flush()
+      expect(hook.result.current.a.measuring).toBe(true)
+      await elapse(25_000)
+      act(() => hook.result.current.tryMix(seed, cand))
+      await flush()
+      act(() => audioOf('cand').onloadedmetadata?.())
+      await flush()
+      await elapse(4_999)
+      expect(hook.result.current.a.measuring).toBe(true)
+      expect(audioOf('seed').paused).toBe(true)
+      await elapse(1)
+      await flush()
+      expect(hook.result.current.a.measuring).toBe(false)
+      expect(hook.result.current.a.provisional).toBe(false)
+      expect(heardOnB(hook.result.current)).toBe('cand')
+      await elapse(10_000)
+      await flush()
+      expect(audioOf('seed').play).toHaveBeenCalledTimes(1)
+      expect(audioOf('cand').play).toHaveBeenCalledTimes(1)
+    })
+
+    it('takes a grid that lands after the 30 seconds without moving the deck the room hears', async () => {
+      const measure = measuring('ub')
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      act(() => {
+        hook.result.current.loadA(ga)
+        hook.result.current.loadB(track('ub', 140))
+      })
+      await flush()
+      const [a, b] = [audioOf('ga'), audioOf('ub')]
+      act(() => {
+        a.onloadedmetadata?.()
+        b.onloadedmetadata?.()
+      })
+      await flush()
+      act(() => hook.result.current.a.play())
+      act(() => hook.result.current.b.play())
+      await flush()
+      expect(hook.result.current.b.playing).toBe(true)
+      expect(hook.result.current.b.sync).toBe(true)
+      await elapse(30_000)
+      expect(hook.result.current.b.measuring).toBe(false)
+      a.currentTime = 10
+      act(() => hook.result.current.b.seek(4800, true))
+      frame()
+      const rate = b.playbackRate
+      await elapse(10_000)
+      await act(async () => measure.land(surcoMeasured()))
+      expect(hook.result.current.b.provisional).toBe(true)
+      expect(hook.result.current.b.bpm).toBe(150)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(rate, 6)
+      expect(b.currentTime).toBeCloseTo(4.8, 6)
+    })
+
+    it('leaves the next track on the deck measuring when the one before is unloaded before 30 seconds', async () => {
+      measuring('ua')
+      measuring('ub')
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      act(() => hook.result.current.loadA(ua))
+      await flush()
+      act(() => hook.result.current.eject())
+      await elapse(20_000)
+      act(() => hook.result.current.loadA(ub))
+      await flush()
+      expect(hook.result.current.a.measuring).toBe(true)
+      await elapse(10_000)
+      await flush()
+      expect(hook.result.current.a.track?.contentId).toBe('ub')
+      expect(hook.result.current.a.measuring).toBe(true)
+      await elapse(20_000)
+      await flush()
+      expect(hook.result.current.a.measuring).toBe(false)
+    })
+  })
+
   // The controls a deck lacked come on as the grid lands, with the deck where it was and at the
   // rate it plays: sync takes Surco's tempo and beat when the DJ presses it off and on again.
   it("lets a loop, a beat jump and sync work on Surco's grid", async () => {

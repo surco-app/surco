@@ -318,6 +318,11 @@ const HALF_OR_DOUBLE = 1.4
 // the pair.
 const TRY_WAIT_MS = 10_000
 
+// How long a deck shows Surco's measure as under way. A measure over a NAS can legitimately take
+// longer than a try waits, but a deck must not look as loading for good; a grid that lands later
+// is still taken.
+const MEASURE_WAIT_MS = 30_000
+
 // A deck this near its landing is already aligned: seeking it would only be heard as a stutter.
 const ALIGNED_MS = 10
 
@@ -890,6 +895,25 @@ export function useMixDecks(
           applyRates()
           setInfo((i) => ({ ...i, [which]: deckInfo }))
           if (!measuring) return
+          const stopMeasuring = (): void => {
+            const settled = deck.info
+            if (settled?.measuring) {
+              const cleared = { ...settled, measuring: false }
+              deck.info = cleared
+              setInfo((i) => ({ ...i, [which]: cleared }))
+            }
+            for (const run of deck.measured.splice(0))
+              try {
+                run()
+              } catch (e) {
+                window.api.logError(
+                  `mix deck: the try waiting for the grid of ${track.contentId} failed (${reasonOf(e)})`,
+                )
+              }
+          }
+          const giveUp = setTimeout(() => {
+            if (live(deck)) stopMeasuring()
+          }, MEASURE_WAIT_MS)
           // The deck plays meanwhile, and keeps this grid until it is loaded again: a grid that
           // moved under it later (rekordbox analysing the track, the editor reading it again)
           // would throw its loop and sync off. The measure is the cue editor's own query, so a
@@ -908,6 +932,7 @@ export function useMixDecks(
                   exact: true,
                   refetchType: 'none',
                 })
+              clearTimeout(giveUp)
               if (!live(deck)) return
               try {
                 if (!surco?.grid.length) return
@@ -943,20 +968,7 @@ export function useMixDecks(
                   `mix deck: Surco's grid for ${track.contentId} unreadable (${reasonOf(e)})`,
                 )
               } finally {
-                const settled = deck.info
-                if (settled?.measuring) {
-                  const cleared = { ...settled, measuring: false }
-                  deck.info = cleared
-                  setInfo((i) => ({ ...i, [which]: cleared }))
-                }
-                for (const run of deck.measured.splice(0))
-                  try {
-                    run()
-                  } catch (e) {
-                    window.api.logError(
-                      `mix deck: the try waiting for the grid of ${track.contentId} failed (${reasonOf(e)})`,
-                    )
-                  }
+                stopMeasuring()
               }
             })
         })
