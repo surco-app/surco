@@ -238,6 +238,7 @@ import { runProcessTrack } from './processTrack'
 import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { getProvider } from './providers'
 import { readFollowingQueue } from './queuedMembership'
+import { readWithQueuedEdits } from './queuedPlaylistRead'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
@@ -259,6 +260,7 @@ import {
   keyOf,
   registerPathAliasesIpc,
   rekordboxEdit,
+  rekordboxQueuedRows,
   rekordboxRead,
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
@@ -1869,9 +1871,16 @@ function registerIpc(): void {
   registerReplacedIpc(replacedStore)
   registerDjIpc({
     rekordbox: {
-      read: readFollowingQueue(
-        rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
-        () => queuedMovesOf('rekordbox'),
+      read: readWithQueuedEdits(
+        readFollowingQueue(
+          rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
+          () => queuedMovesOf('rekordbox'),
+        ),
+        {
+          ops: () => rekordboxQueue.queuedOps(),
+          rows: rekordboxQueuedRows(rekordboxCollectionNow),
+          allowMedia,
+        },
       ),
       edit: rekordboxEdit(rekordboxCollectionNow, {
         isRunning: DJ_PROCESSES.rekordbox.isRunning,

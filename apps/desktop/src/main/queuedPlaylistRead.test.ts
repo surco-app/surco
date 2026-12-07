@@ -1,0 +1,167 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { DjReadMain } from '../shared/djApi'
+import { queuedLinkId, queuedPlaylistId } from '../shared/queuedIds'
+import type {
+  PlaylistTrackRef,
+  RekordboxPlaylistEdit,
+  SourceNode,
+  SourcePlaylistEntry,
+} from '../shared/types'
+import { readWithQueuedEdits } from './queuedPlaylistRead'
+import type { EditOp, QueueOp } from './rekordboxQueueOps'
+
+const row = (linkId: string, contentId: string, path: string): SourcePlaylistEntry => ({
+  path,
+  separator: false,
+  meta: {},
+  linkId,
+  contentId,
+})
+const edit = (id: string, e: RekordboxPlaylistEdit): EditOp => ({
+  id,
+  kind: 'edit',
+  edit: e,
+  stamps: {},
+})
+
+const LIBRARY: Record<string, SourcePlaylistEntry[]> = {
+  '1': [row('l1', 'X', '/m/x.wav')],
+  '2': [row('l2', 'Y', '/m/y.wav'), row('l3', 'Z', '/m/z.wav')],
+}
+const TREE: SourceNode[] = [
+  { id: '1', name: 'One', kind: 'playlist', count: 1 },
+  { id: '2', name: 'Two', kind: 'playlist', count: 2 },
+]
+const A = row('', 'A', '/m/a.wav')
+
+function setup(ops: QueueOp[]) {
+  const base = {
+    available: () => true,
+    tree: vi.fn(async () => TREE),
+    recentCount: async () => 0,
+    trackCount: async () => 0,
+    playlist: vi.fn(async (id: string) => LIBRARY[id] ?? []),
+    membership: vi.fn(async (paths: string[]) =>
+      Object.fromEntries(paths.map((p) => [p, p === '/m/x.wav' ? ['1'] : []])),
+    ),
+  } satisfies DjReadMain
+  const rows = vi.fn(async (arg: { refs: PlaylistTrackRef[] }) =>
+    arg.refs.map((r) => (r.paths[0] === '/m/a.wav' ? A : null)),
+  )
+  const allowed: string[][] = []
+  const read = readWithQueuedEdits(base, {
+    ops: () => ops,
+    rows,
+    allowMedia: (paths) => allowed.push(paths),
+  })
+  return { base, read, rows, allowed }
+}
+
+const ADD: EditOp = edit('a1', {
+  kind: 'add',
+  playlistId: '2',
+  tracks: [{ paths: ['/m/a.wav'] }],
+})
+
+describe('readWithQueuedEdits', () => {
+  it('hands back what the library read untouched while nothing waits, so a big list costs nothing', async () => {
+    const { read, base, rows } = setup([])
+    expect(await read.tree()).toBe(TREE)
+    expect(await read.playlist('2')).toBe(LIBRARY['2'])
+    const asked = { '/m/x.wav': ['1'] }
+    base.membership.mockResolvedValueOnce(asked)
+    expect(await read.membership(['/m/x.wav'])).toBe(asked)
+    expect(rows).not.toHaveBeenCalled()
+  })
+
+  it('shows a queued add at the end of its playlist and counts it in the sidebar', async () => {
+    const { read } = setup([ADD])
+    const list = await read.playlist('2')
+    expect(list.map((e) => e.path)).toEqual(['/m/y.wav', '/m/z.wav', '/m/a.wav'])
+    expect(list[2].linkId).toBe(queuedLinkId('a1', 0))
+    const tree = await read.tree()
+    expect(tree.map((n) => n.count)).toEqual([1, 3])
+  })
+
+  it('leaves the playlists the queue does not touch exactly as read', async () => {
+    const { read } = setup([ADD])
+    expect(await read.playlist('1')).toBe(LIBRARY['1'])
+  })
+
+  it('shows a playlist created in the queue, with its tracks, without reading the library for it', async () => {
+    const create = edit('c1', {
+      kind: 'create',
+      parentId: 'root',
+      name: 'New',
+      folder: false,
+      tracks: [{ paths: ['/m/a.wav'] }],
+    })
+    const { read, base } = setup([create])
+    const id = queuedPlaylistId('c1')
+    expect((await read.playlist(id)).map((e) => e.path)).toEqual(['/m/a.wav'])
+    expect(base.playlist).not.toHaveBeenCalledWith(id)
+    expect((await read.tree()).at(-1)).toMatchObject({ id, name: 'New', count: 1 })
+  })
+
+  it('lists the playlist a queued add puts a file in, so the playlists field agrees with the list', async () => {
+    const { read } = setup([ADD])
+    expect(await read.membership(['/m/a.wav', '/m/x.wav'])).toEqual({
+      '/m/a.wav': ['2'],
+      '/m/x.wav': ['1'],
+    })
+  })
+
+  it('stops listing a playlist a queued remove or delete takes the file out of', async () => {
+    const remove = edit('r1', { kind: 'remove', playlistId: '1', linkIds: ['l1'] })
+    expect(await setup([remove]).read.membership(['/m/x.wav'])).toEqual({ '/m/x.wav': [] })
+    const del = edit('d1', { kind: 'delete', playlistId: '1' })
+    expect(await setup([del]).read.membership(['/m/x.wav'])).toEqual({ '/m/x.wav': [] })
+  })
+
+  it('lets the player play and draw the covers of the rows a queued add brings', async () => {
+    const { read, allowed } = setup([ADD])
+    await read.playlist('2')
+    expect(allowed.flat()).toContain('/m/a.wav')
+  })
+
+  it('asks for the rows of an edit once, however many times the list is read', async () => {
+    const { read, rows } = setup([ADD])
+    await read.playlist('2')
+    await read.playlist('2')
+    await read.tree()
+    expect(rows).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets the rows of an edit once it has left the queue, so a long session holds nothing of the past', async () => {
+    let ops: QueueOp[] = [ADD]
+    const rows = vi.fn(async () => [A])
+    const read = readWithQueuedEdits(
+      {
+        available: () => true,
+        tree: async () => TREE,
+        recentCount: async () => 0,
+        trackCount: async () => 0,
+        playlist: async (id: string) => LIBRARY[id] ?? [],
+        membership: async () => ({}),
+      },
+      { ops: () => ops, rows },
+    )
+    await read.playlist('2')
+    ops = []
+    await read.playlist('2')
+    ops = [ADD]
+    await read.playlist('2')
+    expect(rows).toHaveBeenCalledTimes(2)
+  })
+
+  it('moves a row the library had, and the list shows it moved', async () => {
+    const move = edit('m1', {
+      kind: 'move',
+      playlistId: '2',
+      linkIds: ['l3'],
+      beforeLinkId: 'l2',
+    })
+    const { read } = setup([move])
+    expect((await read.playlist('2')).map((e) => e.linkId)).toEqual(['l3', 'l2'])
+  })
+})

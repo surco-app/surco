@@ -1,0 +1,121 @@
+import type { DjReadMain } from '../shared/djApi'
+import { isQueuedId, queuedPlaylistId } from '../shared/queuedIds'
+import { subtreeIds } from '../shared/playlistTree'
+import type { PlaylistTrackRef, SourcePlaylistEntry } from '../shared/types'
+import {
+  bringsRows,
+  overlaidEntries,
+  overlaidMembership,
+  overlaidTree,
+  playlistsWithNewTracks,
+  queuedEdits,
+  type RowsOf,
+} from './queuedPlaylistOverlay'
+import type { EditOp, QueueOp } from './rekordboxQueueOps'
+
+export interface QueuedReadDeps {
+  ops: () => readonly QueueOp[]
+  rows: (arg: {
+    refs: PlaylistTrackRef[]
+    surcoSeparator?: string
+  }) => Promise<(SourcePlaylistEntry | null)[]>
+  allowMedia?: (paths: string[]) => void
+}
+
+const SEPARATOR: PlaylistTrackRef = { separator: true, paths: [] }
+
+const targets = (op: EditOp, playlistId: string): boolean =>
+  op.edit.kind === 'create'
+    ? queuedPlaylistId(op.id) === playlistId
+    : 'playlistId' in op.edit && op.edit.playlistId === playlistId
+
+// The reads the renderer draws from, with the playlist edits waiting in the program's queue
+// applied: the library does not hold them until the program closes, and what the DJ did
+// must not go back meanwhile. With nothing queued each read is the library's own answer.
+export function readWithQueuedEdits<R extends DjReadMain>(read: R, deps: QueuedReadDeps): R {
+  const slots = new Map<string, Promise<(SourcePlaylistEntry | null)[]>>()
+
+  const forgetLeft = (edits: readonly EditOp[]): void => {
+    const live = new Set(edits.map((op) => op.id))
+    for (const id of slots.keys()) if (!live.has(id)) slots.delete(id)
+  }
+
+  const rowsFor = async (edits: readonly EditOp[]): Promise<RowsOf> => {
+    const wanted = edits.filter(bringsRows)
+    const found = new Map<string, (SourcePlaylistEntry | null)[]>()
+    await Promise.all(
+      wanted.map(async (op) => {
+        let slot = slots.get(op.id)
+        if (!slot) {
+          const { edit } = op
+          const refs =
+            edit.kind === 'insertSeparator'
+              ? [SEPARATOR]
+              : 'tracks' in edit
+                ? (edit.tracks ?? [])
+                : []
+          slot = deps.rows({ refs, surcoSeparator: op.separator?.path })
+          slots.set(op.id, slot)
+        }
+        const resolved = await slot
+        deps.allowMedia?.(resolved.flatMap((e) => (e?.path && !e.separator ? [e.path] : [])))
+        found.set(op.id, resolved)
+      }),
+    )
+    return (op) => found.get(op.id) ?? []
+  }
+
+  const entriesOf = async (
+    id: string,
+    edits: readonly EditOp[],
+  ): Promise<{ before: SourcePlaylistEntry[]; after: SourcePlaylistEntry[] }> => {
+    const before = isQueuedId(id) ? [] : await read.playlist(id)
+    const mine = edits.filter((op) => targets(op, id))
+    if (mine.length === 0) return { before, after: before }
+    return { before, after: overlaidEntries(before, id, mine, await rowsFor(mine)) }
+  }
+
+  return {
+    ...read,
+    playlist: async (id: string) => {
+      const edits = queuedEdits(deps.ops())
+      forgetLeft(edits)
+      if (edits.length === 0 && !isQueuedId(id)) return read.playlist(id)
+      return (await entriesOf(id, edits)).after
+    },
+    tree: async () => {
+      const base = await read.tree()
+      const edits = queuedEdits(deps.ops())
+      forgetLeft(edits)
+      if (edits.length === 0) return base
+      const touched = await Promise.all(
+        playlistsWithNewTracks(edits).map(
+          async (id) => [id, (await entriesOf(id, edits)).after] as const,
+        ),
+      )
+      const after = new Map(touched)
+      return overlaidTree(base, edits, (id) => after.get(id) ?? [])
+    },
+    membership: async (paths: string[]) => {
+      const base = await read.membership(paths)
+      const edits = queuedEdits(deps.ops())
+      forgetLeft(edits)
+      if (edits.length === 0) return base
+      const lists = new Map(
+        await Promise.all(
+          playlistsWithNewTracks(edits).map(
+            async (id) => [id, await entriesOf(id, edits)] as const,
+          ),
+        ),
+      )
+      const deleted = edits.filter((op) => op.edit.kind === 'delete')
+      const tree = deleted.length > 0 ? await read.tree() : []
+      const gone = new Set(
+        deleted.flatMap((op) =>
+          'playlistId' in op.edit ? subtreeIds(tree, op.edit.playlistId) : [],
+        ),
+      )
+      return overlaidMembership(base, paths, lists, gone)
+    },
+  }
+}

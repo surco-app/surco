@@ -9,6 +9,7 @@ import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types
 import { pathAliasesOf } from './libraryPathKey'
 import { serialLibraryFlush } from './libraryTagSync'
 import { applyEditOps, type PlaylistEditHost } from './playlistEditApply'
+import type { readWithQueuedEdits } from './queuedPlaylistRead'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxRawKey } from './rekordboxDb'
 import { readNodeStamps } from './rekordboxMasterXml'
@@ -78,6 +79,15 @@ export function rekordboxRead(
       return entries
     },
     membership: (paths: string[]) => read(membershipCollection(), 'membership', paths),
+  }
+}
+
+export function rekordboxQueuedRows(
+  collection: () => string,
+): NonNullable<Parameters<typeof readWithQueuedEdits>[1]['rows']> {
+  return async (arg) => {
+    const path = collection()
+    return readRekordbox(path, await keyOf(path), 'queuedRows', arg)
   }
 }
 
