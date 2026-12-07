@@ -64,7 +64,7 @@ export function reorderedEntries(
   const byLink = new Map(entries.flatMap((e) => (e.linkId ? [[e.linkId, e] as const] : [])))
   const named = linkIds.flatMap((id) => byLink.get(id) ?? [])
   const first = new Set(linkIds)
-  return [...named, ...entries.filter((e) => !first.has(e.linkId))]
+  return [...named, ...entries.filter((e) => !e.linkId || !first.has(e.linkId))]
 }
 
 const REFUSED: Record<Exclude<RekordboxEditRefusal, 'nothing-to-add'>, string> = {
