@@ -264,6 +264,28 @@ describe('playlistsEdit', () => {
     ).toEqual(['3000'])
   })
 
+  // A playlist made while the program is open is in the tree under an id of the queue's; a
+  // staged pick is written when the program closes, where that id means nothing but the
+  // playlist's name does.
+  it('stages a playlist made in the queue by its name, never by its queued id', () => {
+    const t = track({ id: 'a', inputPath: '/m/a.wav' })
+    const staged = playlistsEdit(t, {}, [
+      { id: 'queued:op1', name: 'Bolo' },
+      { id: '3000', name: 'House' },
+    ])
+    expect(staged.playlists?.rekordbox?.targets).toEqual([
+      { name: 'Bolo' },
+      { id: '3000', name: 'House' },
+    ])
+  })
+
+  it('stages a track into a queue-made playlist by name when it is ticked from the options', () => {
+    const queued = [{ id: 'queued:op1', name: 'Bolo', path: '' }]
+    const t = track({ id: 'a', inputPath: '/m/a.wav' })
+    const [edit] = withTarget([t], {}, queued, { id: 'queued:op1', name: 'Bolo' }, true) ?? []
+    expect(edit.playlists?.rekordbox?.targets).toEqual([{ name: 'Bolo' }])
+  })
+
   it('records an empty base for a track rekordbox does not hold', () => {
     const t = track({ id: 'a', inputPath: '/m/a.wav' })
     expect(playlistsEdit(t, {}, [{ name: 'Fijas' }]).playlists?.rekordbox?.base).toEqual([])

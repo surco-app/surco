@@ -1,3 +1,4 @@
+import { isQueuedId } from '../../../shared/queuedIds'
 import type {
   PlaylistLibrary,
   RekordboxPlaylistTarget,
@@ -184,7 +185,7 @@ export function playlistsEdit(
   return {
     playlists: {
       [library]: {
-        targets: next,
+        targets: next.map((t) => (t.id !== undefined && isQueuedId(t.id) ? { name: t.name } : t)),
         base: baseOf(track, library) ?? membership[rekordboxPathOf(track)] ?? [],
       },
     },
