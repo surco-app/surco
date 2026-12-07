@@ -1343,9 +1343,11 @@ const TrackRow = memo(function TrackRow({
           {columns && (
             <span
               data-testid="list-position"
-              className="overflow-hidden whitespace-nowrap text-right text-label tabular-nums text-fg-faint"
+              className="flex justify-end whitespace-nowrap text-label tabular-nums text-fg-faint"
             >
-              {position}
+              {/* Not shrunk and not clipped: past four digits it overflows to the left, into the
+                  row's padding, and keeps its last digit. */}
+              {position !== undefined && <span className="shrink-0">{position}</span>}
             </span>
           )}
           {statusSlot}

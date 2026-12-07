@@ -380,6 +380,15 @@ describe('TrackList', () => {
     expect(within(rows[0]).queryByTestId('track-number')).toBeNull()
   })
 
+  // jsdom measures no pixels: this only pins that the digits sit in an inner box of their own, which
+  // does not shrink, so a long position overflows to the left of the cell instead of being cut.
+  it('keeps the full text of a five digit position in a box that does not clip it', () => {
+    renderList([track({ id: 'a' })], null, [], { player: true, columns: true, positions: [10000] })
+    const cell = screen.getByTestId('list-position')
+    expect(cell).toHaveTextContent(/^10000$/)
+    expect(cell.firstElementChild).toHaveTextContent(/^10000$/)
+  })
+
   it('keeps an empty number cell in a player row outside a playlist', () => {
     renderList([track({ id: 'a' })], null, [], { player: true, columns: true })
     expect(screen.getByTestId('list-position')).toBeEmptyDOMElement()
