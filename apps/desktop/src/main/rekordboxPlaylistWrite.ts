@@ -511,7 +511,12 @@ const firstPaths = (edit: RekordboxPlaylistEdit): string[] =>
     ? (edit.tracks ?? []).flatMap((t) => t.paths.slice(0, 1).map(nfc))
     : []
 
-const RENAMES = new Set<RekordboxPlaylistEdit['kind']>(['create', 'rename', 'moveNode', 'delete'])
+const ROOT_NAME_CHANGES = new Set<RekordboxPlaylistEdit['kind']>([
+  'create',
+  'rename',
+  'moveNode',
+  'delete',
+])
 
 function parentsInCollection(db: Db): Map<string, Set<string>> {
   const parents = new Map<string, Set<string>>()
@@ -565,10 +570,10 @@ function dependentOps(
   const moved = new Set<string>()
   const made = new Set<string>()
   const files = new Set<string>()
-  let namesMoved = false
+  let rootNamesChanged = false
   const out = new Set<string>()
   for (const op of ops) {
-    const byName = op.kind === 'track' && makesPlaylist(op)
+    const findsByName = op.kind === 'track' && makesPlaylist(op)
     const own = [
       ...touchedBy(op),
       ...(op.kind === 'track'
@@ -581,7 +586,7 @@ function dependentOps(
     if (
       own.some((id) => touched.has(id)) ||
       withAncestors(own, parents).some((id) => moved.has(id)) ||
-      (byName && namesMoved) ||
+      (findsByName && rootNamesChanged) ||
       (op.kind === 'edit' &&
         (namesQueued(op.edit) ||
           idsNamedBy(op.edit).some((id) => made.has(id) || (id !== 'root' && touched.has(id))) ||
@@ -593,7 +598,8 @@ function dependentOps(
       moved.add(op.edit.playlistId)
     for (const id of madeIds(op)) made.add(id)
     if (op.kind === 'track') files.add(nfc(op.path))
-    if (byName || (op.kind === 'edit' && RENAMES.has(op.edit.kind))) namesMoved = true
+    if (findsByName || (op.kind === 'edit' && ROOT_NAME_CHANGES.has(op.edit.kind)))
+      rootNamesChanged = true
   }
   return out
 }
