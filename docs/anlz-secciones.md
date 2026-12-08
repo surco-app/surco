@@ -150,6 +150,10 @@ Un byte por entrada, altura en los 5 bits bajos y blancura en los 3 altos, como 
 
 **derivable para la altura:** `min(31, floor(36,48 × pico²))` con el pico absoluto de las 294 muestras de la entrada da 15 912 de las 15 915 entradas del WAV, con una correlación de 0,99995. Las tres que fallan están en el borde, seguramente por la cuantización a 16 bits. La blancura es la aproximación descrita en PWAV.
 
+La misma ganancia vale para los otros dos análisis del mismo audio. Sin decodificador en el test, se compara la onda de `spikeAudio(44100)` con el PWV3 del MP3 y del M4A desplazada un número entero de entradas. El mejor desfase es 8 entradas en MP3 y 3 en M4A, los 2257 y 1024 muestras de retardo de cada códec redondeados (7,7 y 3,5 entradas). Ahí la correlación es 0,937 y 0,900, por debajo del WAV porque el desfase real no es entero. La altura media de rekordbox entre la de Surco da 0,9998 en MP3 y 0,9997 en M4A, así que la escala es la misma y no hay que ajustarla por códec.
+
+Medición de quien dirige el plan, en solo lectura sobre 404 análisis reales de rekordbox: en todas las pistas el máximo de PWV3 es 31, y la altura media va de 4,5 (percentil 5) a 9,4 (mediana) y 16,0 (percentil 95). Es lo que da una ganancia fija, sin normalizar cada pista a su nivel.
+
 ## PQT2, rejilla extendida (EXT)
 
 Cabecera de 56 bytes y un u16 por golpe. Hoy `pqt2WithGrid` de `anlzWrite.ts` solo reescribe los dos golpes de la cabecera (`PQT2_FIRST = 24`, `PQT2_LAST = 32`) en una sección que ya existe; no toca el número de golpes, la suma de 44 ni el cuerpo.

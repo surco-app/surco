@@ -148,16 +148,18 @@ export function monoWaves(
     columnEnergy += x * x
     columnHigh += h * h
   }
-  if (entry < entries) closeEntry()
-  if (column >= 0) closeColumn()
-  if (small >= 0) pwv2[small] = previewHeight(smallPeak, PWV2_TOP_HEIGHT)
-  for (let c = column + 1; c < PWAV_COLUMNS; c++)
-    pwav[c] = (SILENT_PREVIEW_WHITENESS << 5) | PREVIEW_FLOOR
-  for (let c = small + 1; c < PWV2_COLUMNS; c++) pwv2[c] = PREVIEW_FLOOR
+  if (n === 0) {
+    pwav.fill((SILENT_PREVIEW_WHITENESS << 5) | PREVIEW_FLOOR)
+    pwv2.fill(PREVIEW_FLOOR)
+  } else {
+    closeEntry()
+    closeColumn()
+    pwv2[small] = previewHeight(smallPeak, PWV2_TOP_HEIGHT)
+  }
 
   return {
     pwav: section('PWAV', [PWAV_COLUMNS, 0x10000], pwav),
     pwv2: section('PWV2', [PWV2_COLUMNS, 0x10000], pwv2),
-    pwv3: section('PWV3', [1, entries, 0x960000], detail),
+    pwv3: section('PWV3', [1, entries, ENTRIES_PER_SECOND << 16], detail),
   }
 }
