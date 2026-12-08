@@ -5,7 +5,7 @@ import type { DropInput, DropTaste } from '../shared/autoCue'
 import { autoMarkNew, type NewTrackRead } from '../shared/autoMarkNew'
 import { withBars } from '../shared/barPhase'
 import { activeCueFlow, MANUAL_CUE_FLOW } from '../shared/cueFlows'
-import type { CueQuantize } from '../shared/cueQuantize'
+import { type CueQuantize, quantizeOf } from '../shared/cueQuantize'
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { hasDjCues } from '../shared/djCues'
 import type { DjProgram } from '../shared/djProgram'
@@ -35,7 +35,6 @@ export interface AutoMarkDeps {
   taste: () => DropTaste | null
   unsaved: () => ReadonlySet<string>
   provisional: Pick<ProvisionalList, 'add'>
-  ownAnalysed: (contentId: string) => boolean
   newId?: () => string
 }
 
@@ -51,7 +50,6 @@ async function readingOf(
   contentId: string,
   read: TrackCues,
   source: CueSource,
-  ownAnalysed: AutoMarkDeps['ownAnalysed'],
 ): Promise<Reading | null> {
   if (read.analysed && read.grid.length > 0) {
     const input =
@@ -62,13 +60,10 @@ async function readingOf(
         : await source.dropInput(contentId, 'low')
     if (!input) return null
     const { cues, grid, strong, phrases } = read
-    // The bar count Surco wrote into its own analysis is guessed from the bass, so cues snap to
-    // beats there, while rekordbox's own analysis keeps snapping to bars.
-    const own = program === 'rekordbox' && ownAnalysed(contentId)
     return {
       read: { cues, grid, strong, phrases },
       input,
-      quantize: own ? 'beat' : null,
+      quantize: null,
       provisional: false,
     }
   }
@@ -103,7 +98,7 @@ async function markOne(
     pending.remove(mark.path, program)
     return false
   }
-  const reading = await readingOf(program, contentId, read, source, deps.ownAnalysed)
+  const reading = await readingOf(program, contentId, read, source)
   if (!reading) return false
   const settings = deps.settings()
   const wanted = autoMarkNew({
@@ -112,7 +107,7 @@ async function markOne(
     taste: deps.taste(),
     flowId: activeCueFlow(settings).id,
     flows: settings.cueFlows,
-    quantize: reading.quantize ?? settings.cueQuantize,
+    quantize: reading.quantize ?? quantizeOf(read, settings.cueQuantize),
     lettersByTime: settings.cueLettersByTime,
     slots: CUE_SLOTS[program],
   })

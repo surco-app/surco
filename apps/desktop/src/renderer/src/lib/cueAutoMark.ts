@@ -11,7 +11,7 @@ import {
 } from '../../../shared/cueDraft'
 import type { CueFlow } from '../../../shared/cueFlows'
 import { MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
-import type { CueQuantize } from '../../../shared/cueQuantize'
+import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
 import {
   cueDropInputQuery,
   cueProfileQuery,
@@ -119,7 +119,7 @@ async function acceptOne(
   const grid = beatsOfDraft(kept, read)
   const ctx = {
     beats: grid.map((b) => b.ms),
-    snapTo: quantizePoints(grid, settings.cueQuantize),
+    snapTo: quantizePoints(grid, quantizeOf(read, settings.cueQuantize)),
     strong: read.strong,
     phrases: read.phrases,
     flows: settings.cueFlows,

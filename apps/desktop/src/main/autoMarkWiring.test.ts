@@ -97,7 +97,6 @@ function setup(
     taste: () => null,
     unsaved: () => new Set(),
     provisional: { add: vi.fn() },
-    ownAnalysed: () => false,
     newId: () => `op-${++ids}`,
     review,
     listed,

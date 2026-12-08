@@ -25,12 +25,13 @@ import {
   ownAnalysisRunner,
   ownAnalysisTurns,
   settleOwnAnalysed,
+  settlingOwnAnalysed,
   sweepOwnAnalysis,
   withOwnAnalyses,
 } from './rekordboxOwnAnalysed'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
-import type { AnalysisOp, BatchResult, QueueOp } from './rekordboxQueueOps'
+import type { AnalysisOp, BatchResult, CuesOp, QueueOp } from './rekordboxQueueOps'
 import { readRekordbox } from './worker'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
@@ -445,6 +446,45 @@ function analyser(
   }
   return { run, own, enqueued, applied, deps, analyse: analyseAdditions(deps) }
 }
+
+// The editor reads a track while the settle at launch may still be reading the collection and
+// hashing the DATs: asked then, the list would still name a track rekordbox analysed again.
+describe('settlingOwnAnalysed', () => {
+  it('answers after a settle in flight, from the list it left', async () => {
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(A, ours('103'))
+    let open = () => {}
+    const gate = new Promise<void>((done) => {
+      open = done
+    })
+    const own = settlingOwnAnalysed(list, async () => {
+      await gate
+      list.settle(A, [])
+    })
+    const settled = own.settle()
+    const answer = own.has(A, '103')
+    open()
+    await settled
+    expect(await answer).toBe(false)
+  })
+
+  it('answers at once with no settle in flight, or with nothing remembered of that collection', async () => {
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(A, ours('103'))
+    const own = settlingOwnAnalysed(list, () => new Promise(() => {}))
+    expect(own.has(A, '103')).toBe(true)
+    void own.settle()
+    expect(own.has(B, '103')).toBe(false)
+  })
+
+  it('answers at once again once the settle is over', async () => {
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(A, ours('103'))
+    const own = settlingOwnAnalysed(list, async () => {})
+    await own.settle()
+    expect(own.has(A, '103')).toBe(true)
+  })
+})
 
 describe('analyseAdditions', () => {
   it('analyses nothing while the setting is off', async () => {
@@ -1120,6 +1160,56 @@ describe('withOwnAnalyses', () => {
     const stillQueued = () => true
     await batch(path, [], async () => true, stillQueued)
     expect(apply.mock.calls[0][3]).toBe(stillQueued)
+  })
+
+  const cuesOn = (id: string, contentId: string, grid: boolean): CuesOp => ({
+    id,
+    kind: 'cues',
+    contentId,
+    path: `/m/${contentId}.wav`,
+    label: contentId,
+    wanted: [],
+    fingerprint: 'f0',
+    ...(grid && { grid: { bpm: 128, anchorMs: 0 }, gridFingerprint: 'g0' }),
+  })
+
+  // From a grid the DJ saves the DAT is the DJ's, and its 1 is no longer Surco's guess. The
+  // editor reads the track again as soon as the batch returns, so the list cannot wait for the
+  // next settle, which only comes when rekordbox closes or Surco starts.
+  it('forgets a track whose grid the batch wrote, before it returns, and keeps one whose cues alone it wrote', async () => {
+    const { path, list, batch } = await wrapped()
+    list.add(path, ours('103'))
+    list.add(path, ours('104'))
+    await batch(
+      path,
+      [cuesOn('a', '103', true), cuesOn('b', '104', false)],
+      async () => true,
+      () => true,
+    )
+    expect(list.all(path).map((e) => e.contentId)).toEqual(['104'])
+  })
+
+  it('keeps a track whose grid write was refused, since its DAT is still the one Surco wrote', async () => {
+    const { path, list, batch } = await wrapped({
+      result: (ops) => ({
+        ok: true,
+        wrote: false,
+        outcomes: ops.map((o) => ({
+          id: o.id,
+          applied: false,
+          reason: 'stale' as const,
+          notices: [],
+        })),
+      }),
+    })
+    list.add(path, ours('103'))
+    await batch(
+      path,
+      [cuesOn('a', '103', true)],
+      async () => true,
+      () => true,
+    )
+    expect(list.has(path, '103')).toBe(true)
   })
 })
 

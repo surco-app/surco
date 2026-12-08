@@ -752,6 +752,15 @@ describe('CuesSection maximized', () => {
     expect(screen.getByTestId('cues-quantize-beat')).toHaveAttribute('aria-pressed', 'true')
   })
 
+  // Surco measured the beats of this grid but only guessed which one is the 1, so a cue must
+  // stay on its beat instead of jumping to a bar line that may be one beat off.
+  it('keeps Bar in view but off on a track Surco analysed itself, whatever Settings say', async () => {
+    setup({ cueQuantize: 'bar' }, { ...READ, ownAnalysed: true })
+    await maximize()
+    expect(screen.getByTestId('cues-quantize-beat')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('cues-quantize-bar')).toHaveAttribute('aria-disabled', 'true')
+  })
+
   it('shows the jump set in Settings', async () => {
     setup({ cueJumpBars: 64 })
     await maximize()
