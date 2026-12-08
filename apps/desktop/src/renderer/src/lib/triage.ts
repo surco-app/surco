@@ -425,15 +425,23 @@ export function holdOrder<T extends { id: string | number }>(
   keyOf: (t: T) => string = (t) => String(t.id),
 ): T[] {
   if (shown.length !== fresh.length) return fresh
-  const byKey = new Map(fresh.map((t) => [keyOf(t), t]))
-  if (byKey.size !== fresh.length) return fresh
+  // A playlist that holds a track twice lists it in two rows under one key: each shown row
+  // takes the next fresh row of its key, so a repeat only one side has still falls back.
+  const byKey = new Map<string, T[]>()
+  for (const t of fresh) {
+    const key = keyOf(t)
+    const rows = byKey.get(key)
+    if (rows) rows.push(t)
+    else byKey.set(key, [t])
+  }
   const held: T[] = []
-  const taken = new Set<string>()
+  const taken = new Map<string, number>()
   for (const t of shown) {
     const key = keyOf(t)
-    const live = byKey.get(key)
-    if (!live || taken.has(key)) return fresh
-    taken.add(key)
+    const n = taken.get(key) ?? 0
+    const live = byKey.get(key)?.[n]
+    if (!live) return fresh
+    taken.set(key, n + 1)
     held.push(live)
   }
   return held
