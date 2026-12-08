@@ -552,8 +552,6 @@ describe('createDeckVoice: the decoded track', () => {
 })
 
 describe('createDeckVoice: dispose', () => {
-  // Disposed, the deck is cut where it sounds: the place it keeps is that one, not where a
-  // change made then would have been heard.
   it('stops and disconnects both voices and lets go of the stretcher', async () => {
     await make()
     voice.preservesPitch = false
