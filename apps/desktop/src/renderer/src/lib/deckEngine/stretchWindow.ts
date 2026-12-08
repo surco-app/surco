@@ -48,7 +48,9 @@ export function createStretchWindow(
         0,
         Math.round((loop ? Math.min(loop.start, at) : at) * rate) - WINDOW_SEC.behind * rate,
       )
-      const to = Math.min(length, pos + WINDOW_SEC.ahead * rate)
+      // Going round, the stretcher reads the loop round and never past its end.
+      const end = loop ? Math.ceil(loop.end * rate) : length
+      const to = Math.min(length, end, pos + WINDOW_SEC.ahead * rate)
       const chunk = CHUNK_SEC * rate
       const reset = from < heldFrom || from > heldTo
       dropStale()

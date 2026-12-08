@@ -193,6 +193,27 @@ describe('createDeckVoice: the stretcher window', () => {
     expect(trackSecAt(inputAt(t))).toBeCloseTo(was + (t - (playing.output ?? 0)) * 1.03, 2)
   })
 
+  // Going round, nothing past the loop's end is read: the window grew on with the playhead
+  // anyway, up to the loop's length over its 35 s.
+  it("holds nothing past a loop's end while it goes round", async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 100
+    await voice.play()
+    voice.setLoop({ start: 100, end: 116 })
+
+    let now = 100
+    for (let i = 0; i < 120; i++) {
+      now += 0.5
+      await fake.ctx.advance(now)
+      vi.advanceTimersByTime(500)
+      // From when the jump to the loop is heard and the window it left is let go of.
+      if (now > 102)
+        expect(stretch.heldSec()).toBeLessThanOrEqual(WINDOW_SEC.ahead + WINDOW_SEC.behind + 1)
+    }
+  })
+
   it('keeps a long loop whole in the window, so going round never needs audio it dropped', async () => {
     await make(600)
     voice.preservesPitch = true
