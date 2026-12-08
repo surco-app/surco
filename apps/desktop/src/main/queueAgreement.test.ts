@@ -50,7 +50,7 @@ const ref = (name: string): PlaylistTrackRef => ({ paths: [file(name)] })
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'surco-agree-'))
   mkdirSync(join(dir, 'files'))
-  for (const name of ['One', 'Two', 'Sep']) writeFileSync(file(name), 'audio')
+  for (const name of ['One', 'Two', 'Sep', ' ']) writeFileSync(file(name), 'audio')
 })
 
 afterAll(() => {
@@ -325,6 +325,15 @@ const SURCO_SEPARATOR_TITLED: PlaylistFixture = {
   content: [
     ...SEPARATORLESS.content,
     { ID: '121', FolderPath: SURCO_SEPARATOR, FileType: 1, Title: 'Break', Length: 1 },
+  ],
+}
+
+const BLIP: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/blip.mp3'] }
+const BLANK_UNLINKED: PlaylistFixture = {
+  ...ORGANISE_FIXTURE,
+  content: [
+    ...ORGANISE_FIXTURE.content,
+    { ID: '130', FolderPath: BLIP.paths[0], FileType: 1, Title: ' ', Length: 1 },
   ],
 }
 
@@ -671,6 +680,23 @@ describe('the replay of the rekordbox queue agrees with the writer: what the tre
     ],
     SURCO_SEPARATOR_TITLED,
   )
+  agree(
+    'a blank second no playlist links, named by an add, a create and a track op',
+    () => [
+      add('a1', '3000', [BLIP, { contentId: '130', paths: [] }]),
+      create('c1', '700', 'Bolo', { tracks: [BLIP, NIGHT] }),
+      track('t1', BLIP.paths[0], { wanted: [HOUSE] }),
+      track('t2', BLIP.paths[0], { contentId: '130', wanted: [FACTORY] }),
+    ],
+    BLANK_UNLINKED,
+  )
+  agree('a second of silence with no title the queue adds to the collection', () => [
+    track('t1', file(' '), {
+      facts: { ...blank(file(' ')), meta: rekordboxMetaFrom(emptyMetadata()) },
+      wanted: [HOUSE],
+    }),
+    add('a1', '2000', [ref(' ')]),
+  ])
   agree(
     "Surco's separator file missing",
     () => [

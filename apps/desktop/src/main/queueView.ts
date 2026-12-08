@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { SourceNode } from '../shared/types'
 import { reservedPlaylistIds } from './queueMade'
 import { playlistsNamed, type ReplayInput, type ReplayNode, type Resolved } from './queueReplay'
+import { type ContentFacts, storedShape } from './rekordboxContentAdd'
 import type { FindOptions, openRekordboxDb } from './rekordboxDb'
 import { hexId, nodeTimestamps, playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
 import {
@@ -92,7 +93,14 @@ export function loadReplayInput(
     ]),
   )
   const refs = new Map<string, Resolved[]>()
-  const tracks = new Map<string, { entry: Resolved; fileThere: boolean }>()
+  const tracks = new Map<string, { entry: Resolved; fileThere: boolean; blank?: true }>()
+  const shape = db.prepare(
+    `SELECT ${IS_SEPARATOR} AS blank FROM (SELECT ? AS Length, ? AS Title) c`,
+  )
+  const readsBlank = (facts: ContentFacts): boolean => {
+    const { Title, Length } = storedShape(facts)
+    return (shape.get(Length, Title) as { blank: number }).blank === 1
+  }
   for (const op of ops) {
     if (op.kind === 'edit') {
       const { edit } = op
@@ -100,7 +108,11 @@ export function loadReplayInput(
       if (named) refs.set(op.id, resolveEach(db, named, find).map(resolved))
     } else if (op.kind === 'track') {
       const [entry] = resolveEach(db, [{ contentId: op.contentId, paths: [op.path] }], find)
-      tracks.set(op.id, { entry: resolved(entry), fileThere: exists(op.path) })
+      tracks.set(op.id, {
+        entry: resolved(entry),
+        fileThere: exists(op.path),
+        ...(op.facts && readsBlank(op.facts) && { blank: true as const }),
+      })
     }
   }
   const rowHome = db.prepare('SELECT PlaylistID FROM djmdSongPlaylist WHERE ID = ?')
