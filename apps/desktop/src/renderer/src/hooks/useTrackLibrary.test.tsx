@@ -882,6 +882,20 @@ describe('useTrackLibrary updateTrack with nothing to change', () => {
 })
 
 describe('useTrackLibrary new-tracks prompt lifetime', () => {
+  // Taking the offer hands the files to whoever adds them to the list: App brings Tracks
+  // forward and drops a search or filter that would hide them, as for a drop.
+  it('hands the offered files to the adder it is given and retires the offer', async () => {
+    const { result, fire } = setupWithTracks()
+    await act(() => result.current.addPaths(['/m/a.wav']))
+    act(() => fire('/m', ['/m/a.wav', '/m/b.wav']))
+    const add = vi.fn()
+
+    act(() => result.current.loadPending(add))
+
+    expect(add).toHaveBeenCalledWith(['/m/b.wav'])
+    expect(result.current.pendingNew).toBeNull()
+  })
+
   // The watcher's safety poll re-reports the folder every minute whether or not anything
   // changed. Without remembering the declined offer, a dismissed prompt would resurrect on
   // the next poll (same unloaded files, still "new") — an endless popup for files the user

@@ -7,6 +7,7 @@ import type { SessionData } from '../../../shared/types'
 import { createAppStore } from '../lib/appStore'
 import { sessionViewOf } from '../lib/sessionView'
 import { dismissToastByExpiry, dismissToastByUser } from '../lib/toastQueue'
+import { EMPTY_FILTER } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { useSessionPersistence } from './useSessionPersistence'
 
@@ -21,6 +22,7 @@ async function offer(session: SessionData) {
     clearPreviousSession: vi.fn<Api['clearPreviousSession']>().mockResolvedValue(undefined),
   }
   const store = createAppStore()
+  const showTracks = vi.fn()
   renderHook(() =>
     useSessionPersistence({
       tracks: [],
@@ -32,12 +34,14 @@ async function offer(session: SessionData) {
       selectedPath: null,
       selectedPaths: [],
       selectRestored: vi.fn(),
+      tracksListView: () => null,
+      showTracks,
       playbackPosition: () => null,
       resumePlayback: vi.fn(),
     }),
   )
   await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
-  return { store, toast: store.getState().toasts[0], saveLastSession }
+  return { store, toast: store.getState().toasts[0], saveLastSession, showTracks }
 }
 
 const withEdits: SessionData = {
@@ -96,6 +100,8 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        tracksListView: () => null,
+        showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
       }),
@@ -138,6 +144,8 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        tracksListView: () => null,
+        showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
       }),
@@ -184,6 +192,8 @@ describe('useSessionPersistence', () => {
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
         }),
@@ -215,6 +225,17 @@ describe('useSessionPersistence', () => {
       libraryFilter: 'notInLibrary',
       playedPaths: new Set(['/music/a.wav']),
     })
+  })
+
+  // The files and their view go to Tracks. Reopened with a program on screen, the view was
+  // laid over that program's list and Tracks stayed behind it.
+  it('brings Tracks forward before laying the saved view over the list', async () => {
+    const { store, toast, showTracks } = await offer({ ...withEdits, view: savedView })
+    window.api.expandPaths = vi.fn<Api['expandPaths']>().mockResolvedValue(withEdits.paths)
+    showTracks.mockImplementation(() => store.setState({ search: 'kept for Tracks' }))
+    await act(async () => toast.action?.onAction())
+    expect(showTracks).toHaveBeenCalledTimes(1)
+    expect(store.getState().search).toBe('dub')
   })
 
   // The view belongs to the list it was saved with. Without the reopen the user is starting
@@ -250,6 +271,8 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        tracksListView: () => null,
+        showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
       }),
@@ -295,6 +318,8 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        tracksListView: () => null,
+        showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
       }),
@@ -313,6 +338,46 @@ describe('useSessionPersistence', () => {
       sessionViewOf(store.getState(), null, null, []),
     )
     expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({ played: ['/music/a.wav'] })
+  })
+
+  // The session holds the files of Tracks. Saved while a program was on screen, it took that
+  // program's search and filter, and the next launch opened Tracks under them.
+  it('saves the search and filter kept for Tracks while another source is on screen', async () => {
+    vi.useFakeTimers()
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
+      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({ paths: [], edits: {} }),
+      saveLastSession,
+    }
+    const tracks = [
+      { id: 'a', inputPath: '/music/a.wav', inFiles: true, meta: emptyMetadata() } as TrackItem,
+    ]
+    const store = createAppStore()
+    store.setState({ search: 'typed in rekordbox', qualityFilter: 'suspect' })
+    const kept = { search: 'dub', filters: { ...EMPTY_FILTER, format: 'MP3' } }
+    renderHook(() =>
+      useSessionPersistence({
+        tracks,
+        tracksRef: { current: tracks },
+        addPaths: vi.fn(),
+        seedRestoredEdits: vi.fn(),
+        store,
+        withdrawOffer: false,
+        selectedPath: null,
+        selectedPaths: [],
+        selectRestored: vi.fn(),
+        tracksListView: () => kept,
+        showTracks: vi.fn(),
+        playbackPosition: () => null,
+        resumePlayback: vi.fn(),
+      }),
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    vi.useRealTimers()
+    expect(saveLastSession.mock.lastCall?.[2]).toMatchObject(kept)
   })
 
   it('remembers which tracks were selected and the one open, for the reopen to land on', async () => {
@@ -340,6 +405,8 @@ describe('useSessionPersistence', () => {
           selectedPath,
           selectedPaths,
           selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
         }),
@@ -389,6 +456,8 @@ describe('useSessionPersistence', () => {
           selectedPath,
           selectedPaths,
           selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
         }),
@@ -439,6 +508,8 @@ describe('useSessionPersistence', () => {
         selectedPath: '/music/a.wav',
         selectedPaths: [],
         selectRestored: vi.fn(),
+        tracksListView: () => null,
+        showTracks: vi.fn(),
         playbackPosition: () => ({ path: '/music/a.wav', time }),
         resumePlayback: vi.fn(),
       }),
@@ -475,6 +546,8 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        tracksListView: () => null,
+        showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
       }),
@@ -506,6 +579,8 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        tracksListView: () => null,
+        showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback,
       }),
@@ -544,6 +619,8 @@ describe('useSessionPersistence', () => {
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
         }),
@@ -641,6 +718,8 @@ describe('useSessionPersistence', () => {
             selectedPath: null,
             selectedPaths: [],
             selectRestored: vi.fn(),
+            tracksListView: () => null,
+            showTracks: vi.fn(),
             playbackPosition: () => null,
             resumePlayback: vi.fn(),
           }),

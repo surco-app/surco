@@ -3987,6 +3987,46 @@ describe('App source rail', () => {
     expect(screen.getByTestId('add-files')).toBeInTheDocument()
   })
 
+  // Hiding the program on screen falls back to Tracks, which must not inherit its filter.
+  it('leaves the filter of a program behind when the program is hidden while on screen', async () => {
+    const base = settings()
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.mp3']),
+      saveSettings: vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...base, ...patch })),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.mp3', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    fireEvent.contextMenu(screen.getByTestId('source-rail-engine'))
+    fireEvent.click(screen.getByTestId('source-rail-hide'))
+
+    await waitFor(() => expect(screen.queryByTestId('source-rail-engine')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+  })
+
   it('hides a source from its right-click menu and keeps the choice in the settings', async () => {
     const base = settings()
     const saveSettings = vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...base, ...patch }))
@@ -8870,7 +8910,7 @@ describe('App source playlists', () => {
 
     // After converting into rekordbox the footer offers to show the track there; the DJ
     // lands on it in Recently added, cues maximized, ready to set them.
-    it('shows a converted track in rekordbox from the footer, cues maximized', async () => {
+    const convertAndReveal = async (inRekordboxFirst: () => Promise<void>): Promise<void> => {
       // rekordbox lists the output only once the conversion has written it. Listed from the
       // start, Recently added (the tab's starting playlist) could load it as a row of its own
       // before Factory opened, and that row then won over the conversion's track.
@@ -8903,6 +8943,7 @@ describe('App source playlists', () => {
           },
         }),
       })
+      await inRekordboxFirst()
       fireEvent.click(screen.getByTestId('source-rail-tracks'))
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
@@ -8917,6 +8958,23 @@ describe('App source playlists', () => {
       await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
       const overlay = await screen.findByTestId('section-maximized-overlay')
       expect(within(overlay).getByTestId('cues-section')).toBeInTheDocument()
+    }
+
+    it('shows a converted track in rekordbox from the footer, cues maximized', async () => {
+      await convertAndReveal(async () => {})
+    })
+
+    // rekordbox comes back with the filter it was left with. The track just converted was
+    // never played, so the filter hid the row being shown and the cues opened on a row the
+    // list did not have.
+    it('drops a filter left in rekordbox that would hide the track being shown there', async () => {
+      await convertAndReveal(async () => {
+        fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+        fireEvent.click(screen.getByTestId('quality-filter-section-list'))
+        fireEvent.click(screen.getByTestId('quality-filter-played'))
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+        await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      })
     })
 
     // A cue rekordbox could not take names its track by content id only; Go to cue has to
@@ -13566,6 +13624,46 @@ describe('App multi-select removal', () => {
     expect(screen.getByTestId('track-search')).toHaveValue('scratchism')
   })
 
+  // The filter too (08/12): the dubious tracks filtered in rekordbox followed the user into
+  // Tracks, where a file dropped afterwards never showed up. Each tab keeps its own filter,
+  // and the program gets its filter back on the way back.
+  it('leaves a filter chosen in a program out of Tracks', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.mp3']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 3 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.wav', separator: false, meta: {} },
+            { path: '/m/three.mp3', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+
+    fireEvent.click(screen.getByTestId('source-rail-engine'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+  })
+
   // Tracks gets its search back when the user returns to it, so it can show fewer rows than
   // the selection made there. An action on the selection must never reach a row the user
   // cannot see: the snare, hidden by the search, must stay out of the OS trash.
@@ -14540,9 +14638,9 @@ describe('App multi-select convert', () => {
     expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
   })
 
-  // With a filter on, some of what arrives may not be on screen: selecting it would leave
-  // the convert button acting on rows nobody can see.
-  it('leaves the selection alone when files are added under an active filter', async () => {
+  // A filter left from earlier work that hides any of what arrived goes, as a search does, or
+  // the add looks like it did nothing (08/12: files dropped under a filter never showed up).
+  it('drops a filter that would hide the files just added, and selects them', async () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
@@ -14558,11 +14656,178 @@ describe('App multi-select convert', () => {
     fireEvent.click(screen.getByTestId('quality-filter-trigger'))
     fireEvent.click(screen.getByTestId('quality-filter-section-format'))
     fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
     runMenu('add')
-    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
-    expect(
-      screen.getAllByTestId('track-row').filter((r) => r.getAttribute('aria-selected') === 'true'),
-    ).toHaveLength(1)
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([2]))
+  })
+
+  // A filter every new row matches hides nothing, so it stays: more of what is being gone
+  // through lands right inside it.
+  it('keeps a filter that shows every file just added', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.mp3', '/music/z.wav'])
+        .mockResolvedValueOnce(['/music/b.mp3']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+  })
+
+  // What a tags filter asks is not known until the file is read. Judged as the rows landed,
+  // a filter every one of them would match a second later was thrown away.
+  it('keeps a tags filter the files just added match once they are read', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.wav'])
+        .mockResolvedValueOnce(['/music/b.wav']),
+      readTags: vi
+        .fn()
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              read = () => resolve({ title: 'T', artist: 'A' })
+            }),
+        ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+    await act(async () => read())
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+  })
+
+  // A file a program's playlist had already opened has its row before it is dropped: it
+  // joins Tracks without being a new row, and went unjudged under the filter.
+  it('drops a filter that would hide a dropped file a program playlist had already listed', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/kick.wav', '/music/snare.mp3'])
+        .mockResolvedValueOnce(['/m/one.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 1 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/one.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+  })
+
+  // A slow folder is still being walked when the user moves on to a program and filters
+  // there. The files land in Tracks, so it is the filter of Tracks that is judged, and the
+  // one just chosen in the program is nobody's to drop.
+  it('judges the filter of Tracks, not the one of the program opened while a slow folder was walked', async () => {
+    let walked: (paths: string[]) => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/kick.wav', '/music/snare.mp3'])
+        .mockResolvedValueOnce(['/music/slow.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.mp3', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    const pickMp3 = async (): Promise<void> => {
+      fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+      fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    }
+    await pickMp3()
+    const expandPaths = window.api.expandPaths
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(expandPaths).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          walked = resolve
+        }),
+    )
+    runMenu('add')
+    await waitFor(() => expect(window.api.expandPaths).toHaveBeenCalled())
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await pickMp3()
+
+    await act(async () => walked(['/music/slow.wav']))
+    await act(async () => {})
+
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
   })
 
   // "busco algo y añado una pista nueva... la pista nueva no la veo": a search left over

@@ -268,6 +268,7 @@ import {
   ownAnalysisRunner,
   ownAnalysisTurns,
   settleOwnAnalysed,
+  settlingOwnAnalysed,
   sweepOwnAnalysis,
   withOwnAnalyses,
 } from './rekordboxOwnAnalysed'
@@ -718,7 +719,6 @@ const autoMarker = createAutoMarker({
   taste: () => cueTaste.profile()?.taste ?? null,
   unsaved: () => unsavedCueTracks,
   provisional: { add: (entry) => provisionalCues.add(entry) },
-  ownAnalysed: (contentId) => ownAnalysed.has(rekordboxCollectionPath(), contentId),
   review: replacedStore,
   listed: () => broadcast('replaced:changed', null),
   poke: (program) => programQueues[program].watch.poke(),
@@ -751,8 +751,10 @@ const ownAnalysisFolders = {
 const ownAnalysed = createOwnAnalysedList(
   fileStore(join(app.getPath('userData'), 'rekordbox-own-analysed.json')),
 )
-const settleOwnRekordboxAnalysed = (): Promise<void> =>
-  settleOwnAnalysed({ list: ownAnalysed, collection: rekordboxCollectionPath, key: keyOf })
+const ownAnalysedNow = settlingOwnAnalysed(ownAnalysed, () =>
+  settleOwnAnalysed({ list: ownAnalysed, collection: rekordboxCollectionPath, key: keyOf }),
+)
+const settleOwnRekordboxAnalysed = ownAnalysedNow.settle
 // Off the opening path, and before any analysis starts, so the sweep never meets one half-way.
 const ownAnalysisSwept = new Promise((done) => setTimeout(done, FILE_CHECK_DELAY_MS)).then(() =>
   sweepOwnAnalysis(ownAnalysisRoot, ownAnalysisFolders.queued()),
@@ -1116,6 +1118,7 @@ const cueSources = {
     ...cueSourceHost,
     queue: rekordboxQueue,
     applyQuietly: () => applyRekordboxQueueQuietly(),
+    ownAnalysed: (collection, contentId) => ownAnalysedNow.has(collection, contentId),
   }),
   engine: engineCueSource(
     {

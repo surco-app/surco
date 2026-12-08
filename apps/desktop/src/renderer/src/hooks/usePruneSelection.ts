@@ -34,6 +34,8 @@ interface PruneSelectionInputs {
 // is pruned then) and its arrival is when its own rows are on screen to prune against.
 // A selected copy of a repeated track that the rows shown no longer hold (a list with the
 // track once, Matching sorted by a column) moves onto the track's first row.
+// A switch of source brings that source's own filter with it: nobody filtered anything, so
+// the selection kept for the source is not moved to the first row.
 export function usePruneSelection({
   filterSelection,
   deferredSearch,
@@ -67,7 +69,7 @@ export function usePruneSelection({
     setPrunedFor({ filterSelection, deferredSearch, source, playlistIds })
     const next =
       pruneToVisible(visibleKeys, selection) ??
-      (prunedFor.filterSelection !== filterSelection
+      (prunedFor.filterSelection !== filterSelection && prunedFor.source === source
         ? reanchorToVisible(visibleKeys, selectedId)
         : null)
     if (next) setSelectionState(next)

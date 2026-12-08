@@ -204,17 +204,6 @@ export function libraryOffered(mode: LibraryFilter, tab: FilterTab): boolean {
   return tab !== 'appleMusic'
 }
 
-export function fitFilterToTab(sel: FilterSelection, tab: FilterTab): FilterSelection {
-  const attention = sel.attention && !attentionOffered(sel.attention, tab)
-  const library = sel.library && !libraryOffered(sel.library, tab)
-  if (!attention && !library) return sel
-  return {
-    ...sel,
-    ...(attention ? { attention: null } : {}),
-    ...(library ? { library: null } : {}),
-  }
-}
-
 // The source container read straight off the input path's extension, uppercased (FLAC,
 // MP3, WAV, AIFF). The parsed fileName has already dropped its extension, so the row pill,
 // the per-format filter and the format sort all derive it here to stay in lockstep.

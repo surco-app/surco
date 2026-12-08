@@ -37,6 +37,21 @@ export interface SessionPlayback {
 
 type AppState = ReturnType<AppStore['getState']>
 
+export function filterSelectionOf(state: AppState): FilterSelection {
+  return {
+    quality: state.qualityFilter,
+    conversion: state.conversionFilter,
+    library: state.libraryFilter,
+    duplicates: state.duplicatesFilter,
+    attention: state.attentionFilter,
+    tags: state.tagsFilter,
+    listen: state.listenFilter,
+    selection: state.selectionFilter,
+    stars: state.starsFilter,
+    format: state.formatFilter,
+  }
+}
+
 export function sessionViewOf(
   state: AppState,
   selectedPath: string | null,
@@ -50,18 +65,7 @@ export function sessionViewOf(
     search: state.search,
     sortBy: state.sortBy,
     sortDir: state.sortDir,
-    filters: {
-      quality: state.qualityFilter,
-      conversion: state.conversionFilter,
-      library: state.libraryFilter,
-      duplicates: state.duplicatesFilter,
-      attention: state.attentionFilter,
-      tags: state.tagsFilter,
-      listen: state.listenFilter,
-      selection: state.selectionFilter,
-      stars: state.starsFilter,
-      format: state.formatFilter,
-    },
+    filters: filterSelectionOf(state),
     played: [...state.playedPaths],
   }
 }

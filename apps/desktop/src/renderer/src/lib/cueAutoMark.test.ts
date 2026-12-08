@@ -284,6 +284,25 @@ describe('accepting Auto marcar over several tracks', () => {
     expect(editorAccept(MIX_IN_32.id, [bar(64)])).not.toEqual(editorAccept(MIX_IN.id, [bar(64)]))
   })
 
+  // On a track Surco analysed itself the beats are measured but its 1 is a guess, so a cue on
+  // the second beat of a bar must stay there and not jump to a bar line Surco made up.
+  it('keeps a cue on the beat it falls on for a track Surco analysed, even with cues set to snap to bars', async () => {
+    const offBar = bar(64) + 500
+    dropProposals.mockReturnValue(found(offBar))
+    const { client } = setup({ reads: { '103': { ...READ, ownAnalysed: true } } })
+    await autoMarkTracks(client, ['103', '104'])
+
+    await acceptAutoMarks(client, [target('103'), target('104')], {
+      ...settings(MIX_IN.id),
+      cueQuantize: 'bar',
+    })
+
+    const saved = Object.fromEntries(draftsToSave().map((r) => [r.contentId, r]))
+    expect(saved['103'].wanted.map((c) => c.ms)).toContain(offBar)
+    expect(saved['104'].wanted.map((c) => c.ms)).not.toContain(offBar)
+    expect(saved['104'].wanted.map((c) => c.ms)).toContain(bar(64))
+  })
+
   describe('marking a new track in the main process', () => {
     const newTrack = (read: TrackCues, flowId: string) => ({
       read,

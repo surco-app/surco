@@ -138,6 +138,28 @@ describe('usePruneSelection', () => {
     expect(setSelectionState).toHaveBeenCalledWith({ ids: ['c'], anchor: 'c' })
   })
 
+  // Each source brings its own filter, so a switch changes the filter without the user
+  // filtering anything. The search is still the one of the source left for a render, and
+  // falling to the first row it shows threw away the selection kept for the new source.
+  it('keeps the selection kept for a source when the switch brings that source its own filter', () => {
+    const selection = { ids: ['b'], anchor: 'b' }
+    const { rerender, setSelectionState } = setup({
+      ...base,
+      filterSelection: { ...EMPTY_FILTER, format: 'MP3' },
+      source: 'engine',
+      visible: [],
+      selection,
+    })
+    rerender({
+      ...base,
+      filterSelection: { ...EMPTY_FILTER },
+      source: null,
+      visible: [],
+      selection,
+    })
+    expect(setSelectionState).not.toHaveBeenCalled()
+  })
+
   it('prunes against the new source, so the kept selection cannot reach rows the switch left behind', () => {
     const { rerender, setSelectionState } = setup(base)
     rerender({ ...base, source: 'rekordbox', visible: ['b'] })
