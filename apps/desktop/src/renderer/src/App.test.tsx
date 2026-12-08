@@ -6506,6 +6506,34 @@ describe('App source playlists', () => {
       )
     })
 
+    // The selection names a row and a pair names tracks: picked on its second copy, the
+    // chosen track is still the one the ringed row is paired with.
+    it('unpairs the chosen track from the ringed row when the chosen one was picked on its second copy', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            match,
+            matching: vi.fn<ProgramReads['matching']>().mockResolvedValue([['c-l1', 'c-l3']]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === MATCHING_ID
+                  ? [withPreview('/m/a.wav', 'c-l1'), withPreview('/m/c.wav', 'c-l3')]
+                  : [...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')],
+              ),
+          },
+        }),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      await within(rowTitled('Charlie')).findByTestId('track-matching')
+      fireEvent.contextMenu(rowTitled('Charlie'))
+      fireEvent.click(await screen.findByTestId('track-menu-unmatch'))
+      await waitFor(() =>
+        expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'c-l3'], expect.any(String)),
+      )
+    })
+
     it('empties every block a track leads or follows in from Matching in one write, asking about an open rekordbox once', async () => {
       const matchAll = vi
         .fn<ProgramReads['matchAll']>()

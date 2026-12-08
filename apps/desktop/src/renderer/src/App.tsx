@@ -4414,7 +4414,9 @@ export default function App(): React.JSX.Element {
     cuesOpen && targets.length === 2 ? pairOfTracks(targets[0], targets[1]) : null
   const matchPairOf = (track: TrackItem) => matchPairIn(menuTargets(track.id))
   const unmatchPairOf = (menu: TrackMenuState) => {
-    const chosen = tracks.find((t) => t.id === menu.chosenId)
+    // The chosen row is named by its key, and a pair is of tracks.
+    const chosenId = menu.chosenId && trackIdOfKey(menu.chosenId)
+    const chosen = tracks.find((t) => t.id === chosenId)
     if (!chosen || !(inRekordbox || otherOpen)) return null
     const others = menuTargets(menu.track.id).filter((t) => t.id !== chosen.id)
     if (others.length !== 1) return null
