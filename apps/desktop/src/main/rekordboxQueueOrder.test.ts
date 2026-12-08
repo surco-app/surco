@@ -20,6 +20,8 @@ vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => fal
 
 const NOW = new Date('2026-10-15T18:00:00.000Z')
 const NIGHT = { paths: ['/Volumes/Public/Music/Night Train.aiff'] }
+const PLAY = { paths: ['/Volumes/Public/Music/Play This Song.wav'] }
+const GOWAN = { paths: ['/Volumes/Public/Music/Gowan.wav'] }
 let dir: string
 
 beforeEach(async () => {
@@ -228,6 +230,47 @@ describe('a rekordbox queue written in the order it was made', () => {
       [true, undefined],
       [false, 'stale'],
     ])
+  })
+
+  it('keeps a track in the playlist it names by name after an earlier remove took it out', async () => {
+    const path = await collection()
+    await run(path, [
+      edit('r1', { kind: 'remove', playlistId: '3000', linkIds: ['h1'] }),
+      trackOp('t1', {
+        path: PLAY.paths[0],
+        label: 'Play This Song',
+        contentId: '102',
+        wanted: [{ name: 'House' }],
+        made: { playlistIds: ['888'], linkIds: ['t0'] },
+      }),
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['110', '102'])
+    expect(query(path, 'SELECT ID FROM djmdPlaylist WHERE Name = ?', 'House')).toEqual([
+      { ID: '3000' },
+    ])
+  })
+
+  it('finds nothing to add for an add queued after a track op that filed the track by name', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      trackOp('t1', {
+        path: GOWAN.paths[0],
+        label: 'Gowan',
+        contentId: '103',
+        wanted: [{ name: 'House' }],
+        made: { playlistIds: ['888'], linkIds: ['t0'] },
+      }),
+      edit(
+        'a1',
+        { kind: 'add', playlistId: '3000', tracks: [{ contentId: '103', paths: [] }] },
+        { linkIds: ['u0'] },
+      ),
+    ])
+    expect(outcomes.map((o) => [o.applied, o.reason])).toEqual([
+      [true, undefined],
+      [false, 'nothing-to-add'],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110', '103'])
   })
 
   it('lets a later edit of the batch file a track the batch itself adds to the collection', async () => {

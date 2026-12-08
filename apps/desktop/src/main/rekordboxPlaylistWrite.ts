@@ -536,11 +536,15 @@ function withAncestors(ids: string[], parents: ReadonlyMap<string, Set<string>>)
 }
 
 // The ops whose answer an earlier op of the batch can change: one that shares a playlist with
-// it, makes a playlist or row it names, or inserts the entry of one of its files; a track op
-// that finds a playlist by name, once something earlier may have made, renamed, moved or
-// deleted a root playlist; one inside a folder an earlier op deletes or moves; and, until
-// placeholders go, what names a queued id.
-function dependentOps(ops: readonly QueueOp[], parents: Map<string, Set<string>>): Set<string> {
+// it or finds by name a root playlist an earlier op touches, makes a playlist or row it names,
+// or inserts the entry of one of its files; a track op that finds a playlist by name, once
+// something earlier may have made, renamed, moved or deleted a root playlist; one inside a
+// folder an earlier op deletes or moves; and, until placeholders go, what names a queued id.
+function dependentOps(
+  ops: readonly QueueOp[],
+  parents: Map<string, Set<string>>,
+  rootNamed: (name: string) => string | undefined,
+): Set<string> {
   for (const op of ops) {
     if (op.kind !== 'edit') continue
     const { edit } = op
@@ -562,8 +566,16 @@ function dependentOps(ops: readonly QueueOp[], parents: Map<string, Set<string>>
   let namesMoved = false
   const out = new Set<string>()
   for (const op of ops) {
-    const own = touchedBy(op)
     const byName = op.kind === 'track' && makesPlaylist(op)
+    const own = [
+      ...touchedBy(op),
+      ...(op.kind === 'track'
+        ? op.wanted.flatMap((t) => {
+            const found = t.id ? undefined : rootNamed(t.name.trim())
+            return found ? [found] : []
+          })
+        : []),
+    ]
     if (
       own.some((id) => touched.has(id)) ||
       withAncestors(own, parents).some((id) => moved.has(id)) ||
@@ -838,7 +850,9 @@ export async function applyRekordboxBatch(
   const probe = openRekordboxDb(collectionPath, { readonly: true, key })
   if (!probe) return { ok: false, reason: 'unreadable' }
   try {
-    dependent = dependentOps(ops, parentsInCollection(probe))
+    dependent = dependentOps(ops, parentsInCollection(probe), (name) =>
+      name === '' ? undefined : liveRootPlaylist(probe, name),
+    )
     const current = hasXml ? await readFile(xmlPath, 'utf8') : null
     for (const [i, op] of ops.entries()) {
       if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
