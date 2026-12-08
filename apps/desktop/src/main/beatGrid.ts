@@ -1,5 +1,6 @@
 import type { GridAudit } from '../shared/gridAudit'
 import { START_SLACK_MS } from '../shared/gridEdit'
+import type { GridSignals } from '../shared/gridSure'
 import { detectBpm } from './tempo'
 
 const HOP = 32
@@ -221,7 +222,7 @@ function lowBand(pcm: Float32Array, sampleRate: number): Float32Array {
   return out
 }
 
-export interface KickedWindow {
+interface KickedWindow {
   ms: number
   offsetMs: number
   lowRises: number[]
@@ -369,4 +370,69 @@ export function numberedGrid(
   )
   if (one < 0) one = 0
   return grid.map(({ ms }, i) => ({ ms, beat: ((((i - one) % 4) + 4) % 4) + 1 }))
+}
+
+const MIN_SIGNAL_WINDOWS = 6
+const HALF_RISE_FLOOR = 0.1
+const SPREAD_PERCENTILE = 0.9
+
+const middle = (xs: number[]): number => {
+  const sorted = [...xs].sort((a, b) => a - b)
+  return sorted[sorted.length >> 1]
+}
+
+const percentile = (xs: number[], share: number): number => {
+  const sorted = [...xs].sort((a, b) => a - b)
+  return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))]
+}
+
+// Offsets are folded to half a beat by the audit, so a grid between two kicks reads as well
+// placed as one on them. The lows' rise at the beat against the rise half a period away is
+// what tells them apart. A half-period rise at or below the floor would divide by nothing:
+// the margin then reads against the floor, so a window with no kick off the beat still counts
+// as a large, finite margin.
+export function gridSignals(
+  pcm: Float32Array,
+  sampleRate: number,
+  grid: { ms: number }[],
+  fit: BeatGridFit,
+  leadMs: number,
+): GridSignals | null {
+  const { kicked, total } = kickedWindows(
+    pcm,
+    sampleRate,
+    grid.map(({ ms }) => ms),
+    leadMs,
+  )
+  if (kicked.length < MIN_SIGNAL_WINDOWS) return null
+  const median = middle(kicked.map((w) => w.offsetMs))
+  const third = Math.floor(kicked.length / 3)
+  const thirdMedian = (windows: KickedWindow[]) => middle(windows.map((w) => w.offsetMs))
+  const onBeat = (w: KickedWindow) => w.lowRises[FINE_BINS / 2]
+  const offBeat = (w: KickedWindow) => w.lowRises[0]
+  const period = 60000 / fit.bpm
+  const fine = fit.fine ?? []
+  const fineFirst = fine[0]?.firstMs ?? 0
+  const wrapped = fine.map(({ firstMs }) => {
+    const d = (((firstMs - fineFirst + period / 2) % period) + period) % period
+    return d - period / 2
+  })
+  const fineMiddle = middle(wrapped)
+  return {
+    heardShare: kicked.length / total,
+    spreadP90Ms: percentile(
+      kicked.map((w) => Math.abs(w.offsetMs - median)),
+      SPREAD_PERCENTILE,
+    ),
+    fineP90Ms:
+      fine.length === 0
+        ? period / 2
+        : percentile(
+            wrapped.map((d) => Math.abs(d - fineMiddle)),
+            SPREAD_PERCENTILE,
+          ),
+    driftMs: thirdMedian(kicked.slice(-third)) - thirdMedian(kicked.slice(0, third)),
+    onBeatShare: kicked.filter((w) => onBeat(w) > offBeat(w)).length / kicked.length,
+    onBeatMargin: middle(kicked.map((w) => onBeat(w) / Math.max(offBeat(w), HALF_RISE_FLOOR))),
+  }
 }
