@@ -519,8 +519,9 @@ describe('PasteTracklistModal missing lines', () => {
       })
 
       // The line picked by hand comes after the one that already adds the track, so the
-      // first keeps it. The pick stays: unticking the first hands the track to this line.
-      it('shows a line unticked when its track is picked by hand and a line above already adds it', async () => {
+      // first keeps it. The box shown off is off: unticking the first does not tick this
+      // line by itself and add a track the user never saw ticked there.
+      it('leaves a line unticked when its track is picked by hand and a line above already adds it, until the user ticks it', async () => {
         const { onAdd } = setup({ program, collection: withOdymel })
         paste('Sergi M, Solar System - Because Of You\nNadie - Nada')
         await review()
@@ -534,11 +535,38 @@ describe('PasteTracklistModal missing lines', () => {
         expect(include(1)).toBeDisabled()
         expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 1 pista')
         fireEvent.click(include(0))
-        expect(include(1)).toBeChecked()
+        expect(include(1)).not.toBeChecked()
         expect(include(1)).toBeEnabled()
+        expect(screen.getByTestId('paste-tracklist-add')).toBeDisabled()
+        fireEvent.click(include(1))
+        expect(include(1)).toBeChecked()
         expect(include(0)).toBeDisabled()
         fireEvent.click(screen.getByTestId('paste-tracklist-add'))
         expect(onAdd).toHaveBeenCalledWith([BECAUSE], null)
+      })
+
+      // The same when the line was ticked on another candidate: moved by its radio onto a
+      // track a line above adds, its tick goes, and does not come back on its own.
+      it('leaves a ticked line unticked once its radio moves it onto a track a line above already adds', async () => {
+        const { onAdd } = setup({ program })
+        paste('Sergi M, Solar System - Because Of You\nJessy - Silent Tears (Extended Mix)')
+        await review()
+        fireEvent.click(screen.getByTestId('paste-tracklist-find-1'))
+        fireEvent.change(screen.getByTestId('paste-tracklist-query-1'), {
+          target: { value: 'because' },
+        })
+        fireEvent.click(screen.getByTestId('paste-tracklist-result-1-0'))
+        fireEvent.click(screen.getByTestId('paste-tracklist-pick-1-1'))
+        if (!(include(1) as HTMLInputElement).checked) fireEvent.click(include(1))
+        expect(include(1)).toBeChecked()
+        fireEvent.click(screen.getByTestId('paste-tracklist-pick-1-0'))
+        expect(include(1)).not.toBeChecked()
+        expect(include(1)).toBeDisabled()
+        fireEvent.click(include(0))
+        expect(include(1)).not.toBeChecked()
+        expect(include(1)).toBeEnabled()
+        expect(screen.getByTestId('paste-tracklist-add')).toBeDisabled()
+        expect(onAdd).not.toHaveBeenCalled()
       })
 
       // The first included line on a track keeps it, so a pick by hand above the line that

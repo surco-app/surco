@@ -242,7 +242,11 @@ export function PasteTracklistModal({
   }
   const update = (i: number, patch: Partial<ReviewRow>): void => {
     if (!review) return
-    setRows(review.map((row, j) => (j === i ? { ...row, ...patch } : row)))
+    const next = review.map((row, j) => (j === i ? { ...row, ...patch } : row))
+    // A line another line now keeps the track of loses its tick for good, or it would come
+    // back ticked by itself, and add its track, once that other line lets the track go.
+    const taken = repeats ? [] : rowsTakenElsewhere(next)
+    setRows(next.map((row, j) => (taken[j] && row.included ? { ...row, included: false } : row)))
   }
   const submit = (): void => {
     if (step === 'paste') {
@@ -406,15 +410,12 @@ export function PasteTracklistModal({
                     const { match } = row
                     const level = match.level
                     if (filter !== 'all' && level !== filter) return null
-                    // A line whose track another line adds, in a program that holds a track
-                    // once, reads as left out whatever its tick says: it is not sent.
-                    const included = row.included && !held[i]
                     return (
                       <li
                         // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place in the pasted set, which never reorders, and a set can repeat the same line
                         key={`${i} ${match.line.raw}`}
                         data-testid={`paste-tracklist-row-${i}`}
-                        className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px_16px]' : 'grid-cols-[8px_1fr_16px_16px]'} items-start gap-x-2.5 border-t border-[var(--color-line)] px-3 py-2 first:border-t-0${included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
+                        className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px_16px]' : 'grid-cols-[8px_1fr_16px_16px]'} items-start gap-x-2.5 border-t border-[var(--color-line)] px-3 py-2 first:border-t-0${row.included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
                       >
                         {hasTimes && (
                           <span
@@ -475,7 +476,7 @@ export function PasteTracklistModal({
                             type="checkbox"
                             data-control
                             data-testid={`paste-tracklist-include-${i}`}
-                            checked={included}
+                            checked={row.included}
                             disabled={held[i]}
                             onChange={(e) => update(i, { included: e.target.checked })}
                             aria-label={tr('pasteTracklist.include', { line: match.line.raw })}
