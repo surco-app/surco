@@ -854,7 +854,14 @@ export function useMixDecks(
                 : Math.max(-BEND, Math.min(BEND, Math.round((-mean / TRIM_OVER_SEC) * 1000) / 1000))
           }
         }
-        const rate = base * (1 + bend.current)
+        // The last line against a grid wrong in a way that still looks like beats: no further
+        // from the matched tempo than the widest tempo range and the jog's bend could take it.
+        const reach = (TEMPO_RANGES.at(-1) ?? 0) / 100
+        const matched = ratio * rateM
+        const rate = Math.min(
+          matched * (1 + reach) * (1 + NUDGE),
+          Math.max(matched * (1 - reach) * (1 - NUDGE), base * (1 + bend.current)),
+        )
         if (f.voice.playbackRate !== rate) f.voice.playbackRate = rate
       } else if (bend.current) {
         bend.current = 0

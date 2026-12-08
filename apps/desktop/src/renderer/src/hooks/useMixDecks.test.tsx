@@ -313,6 +313,13 @@ const READS: Record<string, Read> = {
     ],
     durationMs: 300_000,
   },
+  // A master whose grid's last step skips two beats, which no rule on the grid can tell from a
+  // slow last beat.
+  gsl: {
+    cues: [],
+    grid: [...beats(500, 120).slice(0, 100), { ms: 51_000, beat: 1, bpm: 120 }],
+    durationMs: 300_000,
+  },
   // B's own hot cue, on its grid.
   gc: { cues: [cue(20_000, 1)], grid: beats(400, 150), durationMs: 300_000 },
   // The same at half the master's tempo.
@@ -1086,6 +1093,23 @@ describe('useMixDecks: two decks', () => {
     const { grid } = hook.result.current.a
     expect(grid.filter((b) => b.ms === 2000)).toEqual([{ ms: 2000, beat: 1, bpm: 120 }])
     expect(grid[5]).toEqual({ ms: 2500, beat: 2, bpm: 120 })
+  })
+
+  // A grid can still be wrong in a way that looks like a beat. Sync then holds B no further from
+  // its matched tempo than the widest tempo range and the jog's bend could take it.
+  it("keeps B within the tempo range and bend of its matched tempo when the master's grid skips beats", async () => {
+    const hook = await loaded(track('gsl', 120), gb)
+    const [a, b] = [audioOf('gsl'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 50
+    b.currentTime = 40
+    for (let i = 0; i < 20; i++) {
+      frame()
+      expect(b.playbackRate).toBeGreaterThanOrEqual(0.8 * (1 - 0.16) * (1 - 0.04) - 1e-9)
+      expect(b.playbackRate).toBeLessThanOrEqual(0.8 * (1 + 0.16) * (1 + 0.04) + 1e-9)
+    }
   })
 
   // With no tempo known the decks cannot be matched, so there are no beats to hold together:
