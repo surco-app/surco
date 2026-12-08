@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deckPcmUrl } from '../../../../shared/media'
+import { MAX_VOICE_FRAMES } from './elementVoice'
 import { type DeckPcm, loadDeckPcm } from './loadDeckPcm'
 
 // Interleaved stereo as main sends it: left frame i is i + 0.25, right is -(i + 0.5), so a
@@ -197,6 +198,31 @@ describe('loadDeckPcm', () => {
 
     expectFrames(await loading, 3000)
   })
+
+  // The room is never written past what comes, but it is what the deck may come to hold: at
+  // 96 kHz a cap in seconds gave a track of unknown length twice the room it has at 44.1 kHz.
+  it.each([44_100, 48_000, 96_000])(
+    'gives a track whose length nobody knows room for the same frames at %i Hz',
+    async (rate) => {
+      // Only the length is looked at: the room itself is hundreds of MB.
+      class Lean extends FakeAudioBuffer {
+        constructor(o: { numberOfChannels: number; length: number; sampleRate: number }) {
+          super({ ...o, length: 0 })
+          Object.defineProperty(this, 'length', { value: o.length })
+          this.channels.splice(0, 2, new Float32Array(8192), new Float32Array(8192))
+        }
+      }
+      vi.stubGlobal('AudioBuffer', Lean)
+      const served = serve()
+      const loading = loadDeckPcm('/m/a.flac', rate, new AbortController().signal, 0)
+      served.push(interleaved(3000))
+      served.end()
+
+      await loading
+      expect(FakeAudioBuffer.made).toHaveLength(1)
+      expect(FakeAudioBuffer.made[0].length).toBe(MAX_VOICE_FRAMES + rate)
+    },
+  )
 
   // Chunks the stream allocates for each read, and the joins and slices made of them, were freed
   // memory the renderer kept resident beside the track.

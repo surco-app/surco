@@ -78,6 +78,7 @@ Vicent on the bar for this work: «no quiero dejar nada flojo, tenemos que salir
 Calls made while building (08/12/2026):
 
 - **A track whose length nobody knows is tried in memory**, as every track that fits is. A recorded set with no length in its file or its collection is therefore decoded whole: up to the memory it takes, the window is not blocked, but the budget above does not hold for it.
+- **The memory cap is counted in frames, not seconds**: the frames 660 s is at 44.1 kHz (29,106,000, 233 MB of stereo float). The decode is at the context's rate, which is the device's, so a cap in seconds held 9 % more at 48 kHz and twice as much at 96 kHz. In frames a deck holds the same bytes at every rate: up to about 606 s in memory at 48 kHz and 303 s at 96 kHz. A longer track plays through the element with ♪ dimmed, as a set does at 44.1 kHz.
 - **A deck that let go of its file** (a conversion asking for it) decodes it again on its next use: 1 to 2 s before it plays again, as a load takes.
 - **Leaving the player closes the mixer's audio context**, and the next track loaded makes a new one. Nothing of the mixer stays alive off screen, at the cost of a fresh context on every return.
 - **PLAY on a deck that ran out starts the track over from 0**, as the media element the hook was written against did.

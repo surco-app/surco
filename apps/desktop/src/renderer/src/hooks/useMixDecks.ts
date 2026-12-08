@@ -8,7 +8,7 @@ import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
 import { createDeckVoice, type DeckVoice } from '../lib/deckEngine/deckVoice'
-import { createElementVoice, MAX_VOICE_SEC } from '../lib/deckEngine/elementVoice'
+import { createElementVoice, MAX_VOICE_FRAMES } from '../lib/deckEngine/elementVoice'
 import { loadDeckPcm } from '../lib/deckEngine/loadDeckPcm'
 import {
   beatAt,
@@ -1059,7 +1059,7 @@ export function useMixDecks(
           // A track whose length neither the read nor the collection knows is tried in memory,
           // as every track that fits is.
           const lengthSec = (read?.durationMs ?? 0) / 1000 || track.durationSec || 0
-          const streamed = lengthSec > MAX_VOICE_SEC
+          const streamed = lengthSec * mixer().sampleRate > MAX_VOICE_FRAMES
           // The element decodes with Chromium's decoder, not ffmpeg's: its offset to the
           // program is the one the other players use.
           const leadMs = streamed
@@ -1171,7 +1171,7 @@ export function useMixDecks(
         })
       return deck
     },
-    [applyRates, fetchVoice, letGo, setAnchor, kick, queryClient],
+    [applyRates, fetchVoice, letGo, setAnchor, kick, queryClient, mixer],
   )
 
   const whenMeasured = useCallback((deck: Deck, fn: () => void) => {

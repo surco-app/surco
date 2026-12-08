@@ -1,5 +1,5 @@
 import { deckPcmUrl } from '../../../../shared/media'
-import { MAX_VOICE_SEC } from './elementVoice'
+import { MAX_VOICE_FRAMES } from './elementVoice'
 
 export interface DeckPcm {
   // May be longer than the track: only the first `frames` were decoded.
@@ -21,7 +21,7 @@ const SLACK_SEC = 1
 // gets room for the longest the deck keeps in memory.
 function storage(sampleRate: number, seconds: number) {
   const make = (length: number) => new AudioBuffer({ numberOfChannels: 2, length, sampleRate })
-  let buffer = make(Math.ceil((seconds || MAX_VOICE_SEC) * sampleRate + SLACK_SEC * sampleRate))
+  let buffer = make(Math.ceil((seconds * sampleRate || MAX_VOICE_FRAMES) + SLACK_SEC * sampleRate))
   let left = buffer.getChannelData(0)
   let right = buffer.getChannelData(1)
   let frames = 0

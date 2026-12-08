@@ -1,9 +1,10 @@
 import { startLeadSec } from './deckClock'
 import type { DeckVoice } from './deckVoice'
 
-// 11 min: 233 MB of stereo float at 44.1 kHz, 253 MB at 48 kHz; confirmed or moved by the
-// measurement of Task 7. A longer track (a recorded set) streams through a media element.
-export const MAX_VOICE_SEC = 660
+// 11 min at 44.1 kHz: 233 MB of stereo float. Counted in frames, as the decode is at the
+// context's rate, which is the device's: a deck holds the same at every rate, up to about 606 s
+// at 48 kHz and 303 s at 96 kHz. A longer track (a recorded set) streams through a media element.
+export const MAX_VOICE_FRAMES = 660 * 44_100
 
 type Loop = { start: number; end: number }
 

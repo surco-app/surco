@@ -178,7 +178,9 @@ class FakeContext {
   currentTime = 0
   taskInstant: number | undefined = undefined
   destination = new FakeNode()
-  sampleRate = 44100
+  // The device's rate, which the context takes: a test of another sets it before the load.
+  static rate = 44100
+  sampleRate = FakeContext.rate
   close = vi.fn(async () => {
     this.state = 'closed'
   })
@@ -470,6 +472,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  FakeContext.rate = 44100
 })
 
 const track = (contentId: string, bpm: number): DeckTrack => ({
@@ -4052,6 +4055,29 @@ describe('useMixDecks: a track too long for memory', () => {
     expect(hook.result.current.a.keyLockAvailable).toBe(false)
     expect(hook.result.current.b.keyLockAvailable).toBe(true)
   })
+
+  // The decode is at the context's rate, which is the device's: a cap in seconds held 9 % more
+  // bytes at 48 kHz and twice as many at 96. Capped in frames, 660 s at 44.1 kHz, a deck holds
+  // the same at every rate.
+  it.each([
+    [44_100, 659, 661],
+    [48_000, 606, 607],
+    [96_000, 303, 304],
+  ])(
+    'holds in memory at %i Hz a track of up to the frames 660 s are at 44.1 kHz (%i s), and streams a longer one (%i s)',
+    async (rate, fits, over) => {
+      FakeContext.rate = rate
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      act(() => hook.result.current.loadA({ ...track('nolen', 120), durationSec: fits }))
+      await waitFor(() => expect(created).toHaveLength(1))
+      act(() => hook.result.current.loadB({ ...track('nolen', 120), durationSec: over }))
+      await waitFor(() => expect(created).toHaveLength(2))
+      expect(decodedFor('nolen')).toHaveLength(1)
+      expect(streamedFor('nolen')).toHaveLength(1)
+      expect(hook.result.current.a.keyLockAvailable).toBe(true)
+      expect(hook.result.current.b.keyLockAvailable).toBe(false)
+    },
+  )
 
   // The element decodes with Chromium's decoder, whose offset to the program is the one the
   // other players use: with ffmpeg's lead every cue and the grid of a set would sound off.
