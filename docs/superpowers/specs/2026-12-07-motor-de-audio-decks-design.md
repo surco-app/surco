@@ -132,7 +132,8 @@ A first run found four defects (♪ on silent, starts up to two render quanta la
 | ≤ 250 MB per deck, 10 min track | Decoded storage 219 MB (202 MB of samples plus room); renderer RSS +280 MB after a forced GC, +327 MB peak while loading. 7 min: 192 MB RSS a deck for 141 MB decoded (1.36×) | storage pass, RSS over the 250 MB |
 | Room never written stays out of memory | A 661 s AudioBuffer (222 MB) left untouched: +0.1 MB RSS; 60 s of it written: +20.3 MB (20.2 MB of samples); all of it: +222.6 MB | pass |
 | Load ≤ 2 s for a 7 min MP3, window never blocked | 518 and 513 ms from the key to the voice, no frame over 40 ms. 10 min at 48 kHz: 1031 ms, one 65 ms frame (a 75 ms task) | pass |
-| Sound within 1 ms of the waveform | MP3, M4A, FLAC, WAV, AIFF: −0.002 ms. Track over 660 s on the element: −0.79 ms mean, 2.30 ms worst (n 12) | pass in memory, miss on the element |
+| Sound within 1 ms of the waveform | MP3, M4A, FLAC, WAV, AIFF: −0.002 ms. Track over 660 s on the element: −0.79 ms mean, 2.30 ms worst (n 12); after the element's stopped-cue fix −1.00 ms mean, 2.92 ms worst (n 12), the element's own clock against its sound | pass in memory, miss on the element |
+| A swipe on a playing deck's waveform keeps its progress | 8 real wheel steps of 40 px on a 1440 px waveform, 3 trials: 6500 ms travelled in 7 steps each, placed from where a change lands; placed from the drawn playhead (before), 6000 ms, a beat lost per trial | pass |
 | CPU, two decks playing | Renderer 1.18 % both plain, 1.36 % both locked, 1.21 % with eight idle stretchers | |
 
 What separates the drawn playhead from the sound: the playhead is drawn where the voice is sounding on the context's clock, and what is heard comes later by the mixer limiter's 6 ms lookahead plus the output's latency (17 ms here). Both were there before this engine.

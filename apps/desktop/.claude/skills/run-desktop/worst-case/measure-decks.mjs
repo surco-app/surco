@@ -11,7 +11,7 @@
 // the machine's.
 //
 // Steps: env, cpuIdle, memory, room, memoryBreakdown, cpuLoaded, cpuPlaying, ffmpeg, sync, stretchProbe, lockedProbe, play,
-// landing, loops, swap, ended, element, formats, dev.
+// landing, loops, swap, ended, swipe, element, formats, dev.
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -1602,6 +1602,44 @@ const drawnAt = async (path, sec) => {
   drawnAt.last = { buckets: win.peaks.length, maxPeak: win.peaks[peakI], peakIndex: peakI, nonZero: win.peaks.filter((v) => v > 0.01).length }
   return sec - 0.25 + (peakI / win.peaks.length) * 0.5
 }
+// A sideways swipe on a playing deck's waveform, as real wheel input: each step must move the
+// deck on from where the last one sent it, even inside the start lead, where the deck still
+// sounds at the old place.
+await step('swipe', async () => {
+  await stopBoth()
+  await loadOn(T.a, 'a')
+  await setPressed(sel.quantize, false)
+  await setPressed(sel.keyLock('a'), false)
+  await setTempo('a', 0)
+  const box = await page.locator('[data-testid="mix-lane-a"] [data-testid="cue-detail"]').boundingBox()
+  if (!box) throw new Error('no waveform for deck A')
+  const out = { widthPx: box.width, trials: [] }
+  for (const gapMs of [0, 8, 8]) {
+    await press(sel.play('a'))
+    await sleep(1500)
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const since = await perfNow()
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.wheel(40, 0)
+      if (gapMs) await sleep(gapMs)
+    }
+    await sleep(400)
+    const starts = await ev((t) => window.__m.eventsSince(t, 'start').map((e) => ({ t: e.t, offset: e.offset })), since)
+    const offsetsMs = starts.map((e) => Math.round(e.offset * 1000))
+    out.trials.push({
+      gapMs,
+      seeks: starts.length,
+      offsetsMs,
+      stepsMs: offsetsMs.slice(1).map((o, i) => o - offsetsMs[i]),
+      gapsBetweenSeeksMs: starts.slice(1).map((e, i) => Math.round((e.t - starts[i].t) * 10) / 10),
+    })
+    await stopDeck('a')
+    await sleep(300)
+  }
+  console.log('  swipe', JSON.stringify(out.trials.map((t) => ({ gap: t.gapMs, steps: t.stepsMs }))))
+  return out
+})
+
 await step('element', async () => {
   const sr = await ctxRate()
   await stopBoth()
