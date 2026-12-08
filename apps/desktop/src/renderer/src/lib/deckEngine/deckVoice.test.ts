@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const holder = vi.hoisted(() => ({ stretch: null as unknown }))
 vi.mock('./stretch', () => ({ createStretch: vi.fn(async () => holder.stretch) }))
 
-import { CROSSFADE_SEC, createDeckVoice, type DeckVoice, WINDOW_SEC } from './deckVoice'
+import {
+  CROSSFADE_SEC,
+  createDeckVoice,
+  type DeckVoice,
+  startLeadSec,
+  WINDOW_SEC,
+} from './deckVoice'
 
 type Change = {
   output?: number
@@ -156,6 +162,9 @@ const ramp = (seconds: number, rate: number) => {
   return { left, right: left.slice(), sampleRate: rate }
 }
 
+// Every change reaches the audio this far after it is made.
+const LEAD = startLeadSec(1000)
+
 let fake: ReturnType<typeof fakeContext>
 let stretch: ReturnType<typeof fakeStretch>
 let voice: DeckVoice
@@ -199,7 +208,7 @@ describe('createDeckVoice: which voice plays', () => {
     await voice.play()
 
     expect(fake.sources).toHaveLength(1)
-    expect(fake.sources[0].start).toHaveBeenCalledWith(100, 12)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(100 + LEAD, 12)
     expect(fake.sources[0].playbackRate.value).toBe(1.03)
     expect(stretch.schedule).not.toHaveBeenCalled()
     expect(voice.paused).toBe(false)
@@ -212,7 +221,12 @@ describe('createDeckVoice: which voice plays', () => {
     voice.currentTime = 12
     await voice.play()
 
-    expect(lastChange()).toMatchObject({ output: 100, active: true, rate: 1.03, semitones: 0 })
+    expect(lastChange()).toMatchObject({
+      output: 100 + LEAD,
+      active: true,
+      rate: 1.03,
+      semitones: 0,
+    })
     expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(12, 6)
     expect(fake.sources).toHaveLength(0)
   })
@@ -239,16 +253,16 @@ describe('createDeckVoice: swapping voices', () => {
     voice.playbackRate = 1.03
 
     expect(voice.currentTime).toBe(before)
-    expect(lastChange()).toMatchObject({ output: 101, active: true, rate: 1.03 })
+    expect(lastChange()).toMatchObject({ output: 101 + LEAD, active: true, rate: 1.03 })
     expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(before, 6)
-    expect(fake.sources[0].stop).toHaveBeenCalledWith(101 + CROSSFADE_SEC)
+    expect(fake.sources[0].stop).toHaveBeenCalledWith(101 + LEAD + CROSSFADE_SEC)
     expect(plainGain().gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
       0,
-      101 + CROSSFADE_SEC,
+      101 + LEAD + CROSSFADE_SEC,
     )
     expect(lockedGain().gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
       1,
-      101 + CROSSFADE_SEC,
+      101 + LEAD + CROSSFADE_SEC,
     )
   })
 
@@ -265,13 +279,13 @@ describe('createDeckVoice: swapping voices', () => {
     fake.ctx.advance(102.005)
 
     expect(fake.sources).toHaveLength(1)
-    expect(fake.sources[0].start).toHaveBeenCalledWith(102, before)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(102 + LEAD, before)
     expect(fake.sources[0].playbackRate.value).toBe(1.03)
-    expect(lastChange()).toEqual({ output: 102 + CROSSFADE_SEC, active: false })
+    expect(lastChange()).toEqual({ output: 102 + LEAD + CROSSFADE_SEC, active: false })
     expect(voice.currentTime - before).toBeLessThanOrEqual(0.005 * 1.03 + 1e-9)
     expect(plainGain().gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
       1,
-      102 + CROSSFADE_SEC,
+      102 + LEAD + CROSSFADE_SEC,
     )
   })
 
@@ -286,8 +300,8 @@ describe('createDeckVoice: swapping voices', () => {
     voice.playbackRate = 1
 
     expect(fake.sources).toHaveLength(1)
-    expect(fake.sources[0].start).toHaveBeenCalledWith(101, before)
-    expect(lastChange()).toEqual({ output: 101 + CROSSFADE_SEC, active: false })
+    expect(fake.sources[0].start).toHaveBeenCalledWith(101 + LEAD, before)
+    expect(lastChange()).toEqual({ output: 101 + LEAD + CROSSFADE_SEC, active: false })
   })
 
   it('bends a playing voice in place when the tempo moves without changing voice', async () => {
@@ -299,7 +313,7 @@ describe('createDeckVoice: swapping voices', () => {
     voice.playbackRate = 1.02
 
     expect(fake.sources).toHaveLength(1)
-    expect(fake.sources[0].playbackRate.value).toBe(1.02)
+    expect(fake.sources[0].playbackRate.setValueAtTime).toHaveBeenCalledWith(1.02, 101 + LEAD)
     fake.ctx.advance(102)
     expect(voice.currentTime).toBeCloseTo(1 + 1.02, 9)
   })
@@ -314,8 +328,8 @@ describe('createDeckVoice: jumps', () => {
 
     voice.currentTime = 50
 
-    expect(fake.sources[0].stop).toHaveBeenCalledWith(101)
-    expect(fake.sources[1].start).toHaveBeenCalledWith(101, 50)
+    expect(fake.sources[0].stop).toHaveBeenCalledWith(101 + LEAD)
+    expect(fake.sources[1].start).toHaveBeenCalledWith(101 + LEAD, 50)
     expect(voice.currentTime).toBe(50)
   })
 
@@ -328,7 +342,7 @@ describe('createDeckVoice: jumps', () => {
 
     voice.currentTime = 50
 
-    expect(lastChange()).toMatchObject({ output: 101, active: true, rate: 1.03 })
+    expect(lastChange()).toMatchObject({ output: 101 + LEAD, active: true, rate: 1.03 })
     expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(50, 6)
   })
 
@@ -379,7 +393,7 @@ describe('createDeckVoice: loops', () => {
     voice.setLoop({ start: 10, end: 12 })
 
     const change = lastChange()
-    expect(change).toMatchObject({ output: 101, active: true, rate: 1.25 })
+    expect(change).toMatchObject({ output: 101 + LEAD, active: true, rate: 1.25 })
     expect(trackSecAt(change.input ?? -1)).toBeCloseTo(11.75, 6)
     expect(trackSecAt(change.loopStart ?? -1)).toBeCloseTo(10, 6)
     expect(trackSecAt(change.loopEnd ?? -1)).toBeCloseTo(12, 6)
@@ -443,7 +457,8 @@ describe('createDeckVoice: loops', () => {
 
       expect(voice.currentTime).toBeCloseTo(11, 9)
       if (keyLock) expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(11, 6)
-      else expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(100, expect.closeTo(11, 9))
+      else
+        expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(100 + LEAD, expect.closeTo(11, 9))
     },
   )
 })
@@ -488,7 +503,7 @@ describe('createDeckVoice: the end', () => {
       expect(ended).toHaveBeenCalledTimes(1)
       expect(voice.currentTime).toBeCloseTo(0.01 * rate, 9)
       if (keyLock) expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(0, 6)
-      else expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(101, 0)
+      else expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(101 + LEAD, 0)
     },
   )
 
@@ -532,7 +547,7 @@ describe('createDeckVoice: review focus', () => {
     voice.playbackRate = 1.05
     await voice.play()
 
-    expect(fake.sources[0].start).toHaveBeenCalledWith(100, 20)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(100 + LEAD, 20)
     expect(fake.sources[0].playbackRate.value).toBe(1.05)
   })
 
@@ -572,10 +587,10 @@ describe('createDeckVoice: review focus', () => {
     await voice.play()
 
     voice.playbackRate = 0.5
-    fake.ctx.advance(100.15)
+    fake.ctx.advance(100.15 + LEAD)
 
     expect(ended).not.toHaveBeenCalled()
-    fake.ctx.advance(100.2)
+    fake.ctx.advance(100.2 + LEAD)
     expect(ended).toHaveBeenCalledTimes(1)
   })
 
@@ -597,7 +612,7 @@ describe('createDeckVoice: review focus', () => {
     expect(heard).toBeCloseTo(1, 9)
 
     voice.preservesPitch = false
-    expect(fake.sources[0].start).toHaveBeenCalledWith(100, 3)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(100 + startLeadSec(44_100), 3)
     expect(fake.sources[0].buffer).toMatchObject({ sampleRate: 48_000 })
   })
 
@@ -714,5 +729,139 @@ describe('createDeckVoice: dispose', () => {
     const adds = stretch.addBuffers.mock.calls.length
     vi.advanceTimersByTime(60_000)
     expect(stretch.addBuffers.mock.calls.length).toBe(adds)
+  })
+})
+
+describe('createDeckVoice: starting ahead of the audio thread', () => {
+  // Read on the main thread, the context's time is up to two render quanta behind what the
+  // audio thread already rendered: a source started there begins at the next quantum with its
+  // offset unmoved, and the deck's clock never sees the slip.
+  it('starts both voices a few render quanta ahead of the context time, from the place asked', async () => {
+    expect(LEAD).toBeCloseTo(0.512, 12)
+    expect(startLeadSec(48_000)).toBeCloseTo(512 / 48_000, 12)
+
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 12
+    await voice.play()
+    expect(fake.sources[0].start).toHaveBeenCalledWith(100 + LEAD, 12)
+
+    voice.pause()
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    await voice.play()
+    expect(lastChange()).toMatchObject({ output: 100 + LEAD, active: true })
+  })
+
+  it('reads where the deck is when a press made now is heard, so the place never stalls, steps or runs back', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.playbackRate = 1.03
+    voice.currentTime = 12
+    const reads = [voice.currentTime]
+    await voice.play()
+    reads.push(voice.currentTime)
+    for (const t of [100.1, 100.3, 100.5, 100.9, 101.5]) {
+      fake.ctx.advance(t)
+      reads.push(voice.currentTime)
+    }
+
+    expect(reads).toEqual([
+      12,
+      12,
+      ...[0.1, 0.3, 0.5, 0.9, 1.5].map((s) => expect.closeTo(12 + s * 1.03, 9)),
+    ])
+  })
+
+  // Sync places one deck from where the other reads: both readings have to be of one instant,
+  // or the deck that just started lands a lead off the other's beat.
+  it('keeps a deck started from another deck`s reading in step with it from the first sample', async () => {
+    await make()
+    const a = voice
+    a.preservesPitch = false
+    await a.play()
+    fake.ctx.advance(103)
+    const fakeA = fake
+    fakeA.ctx.advance(103.2)
+    const placedFrom = a.currentTime
+    const ctxTime = fakeA.ctx.currentTime
+
+    const b = await createDeckVoice(fakeA.ctx as unknown as AudioContext, ramp(600, 1000))
+    b.preservesPitch = false
+    b.currentTime = 50
+    await b.play()
+    const bSource = fakeA.sources.at(-1)
+    expect(bSource?.start).toHaveBeenCalledWith(ctxTime + LEAD, 50)
+
+    for (const t of [103.3, 103.7, 104.5]) {
+      fakeA.ctx.advance(t)
+      expect(b.currentTime - 50).toBeCloseTo(a.currentTime - placedFrom, 9)
+    }
+    b.dispose()
+  })
+
+  it('stops a deck paused inside its lead at the pause, leaving no source sounding past it', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 12
+    await voice.play()
+    fake.ctx.advance(100.2)
+    const at = voice.currentTime
+
+    voice.pause()
+    fake.ctx.advance(110)
+
+    expect(fake.sources[0].stopAt).toBeCloseTo(100.2 + LEAD, 12)
+    expect(voice.currentTime).toBe(at)
+    expect(voice.paused).toBe(true)
+  })
+
+  it('never leaves two sources sounding at once after two jumps inside one lead', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    fake.ctx.advance(100.1)
+    voice.currentTime = 50
+    fake.ctx.advance(100.2)
+    voice.currentTime = 80
+
+    const spans = fake.sources.map((s) => ({
+      from: s.start.mock.calls[0][0] as number,
+      to: s.stopAt ?? Number.POSITIVE_INFINITY,
+    }))
+    for (const [i, x] of spans.entries())
+      for (const y of spans.slice(i + 1)) expect(x.to <= y.from || y.to <= x.from).toBe(true)
+    expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(100.2 + LEAD, 80)
+    expect(voice.currentTime).toBe(80)
+  })
+
+  it('bends a playing plain voice with a param write at the instant its clock takes the rate', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    fake.ctx.advance(101)
+
+    voice.playbackRate = 1.02
+
+    expect(fake.sources).toHaveLength(1)
+    expect(fake.sources[0].playbackRate.setValueAtTime).toHaveBeenCalledWith(1.02, 101 + LEAD)
+    fake.ctx.advance(102)
+    expect(voice.currentTime).toBeCloseTo(1 + 1.02, 9)
+  })
+
+  it('ends the track when its last sample is heard, counting the lead it started with', async () => {
+    await make(1)
+    voice.preservesPitch = false
+    voice.currentTime = 0.5
+    const ended = vi.fn()
+    voice.onended = ended
+    await voice.play()
+
+    expect(fake.constants[0].start).toHaveBeenCalledWith(100 + LEAD)
+    expect(fake.constants[0].stopAt).toBeCloseTo(100 + LEAD + 0.5, 12)
+    fake.ctx.advance(100 + LEAD + 0.499)
+    expect(ended).not.toHaveBeenCalled()
+    fake.ctx.advance(100 + LEAD + 0.5)
+    expect(ended).toHaveBeenCalledTimes(1)
   })
 })

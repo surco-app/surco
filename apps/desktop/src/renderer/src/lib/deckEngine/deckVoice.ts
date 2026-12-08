@@ -2,6 +2,8 @@ import { type Clock, moved, positionAt, voiceKind } from './deckClock'
 import { createStretch } from './stretch'
 
 export interface DeckVoice {
+  // Where the deck is at the instant a change made now is heard: what both decks are read at, so
+  // one placed from the other's reading lands in its beat.
   currentTime: number
   playbackRate: number
   preservesPitch: boolean
@@ -18,6 +20,13 @@ export interface DeckVoice {
 }
 
 export const CROSSFADE_SEC = 0.02
+// The main thread reads the context's time up to two render quanta behind what the audio thread
+// already rendered (measured in the built app), and a source started in the past begins at the
+// next quantum with its offset unmoved: hot cues landed 0, 128 or 256 frames late and sync could
+// not see it. Every change is scheduled this far ahead, twice what was measured, so it lands on
+// its sample. Quanta, not milliseconds: the audio thread renders in frames at any rate.
+const START_LEAD_QUANTA = 4
+export const startLeadSec = (sampleRate: number): number => (START_LEAD_QUANTA * 128) / sampleRate
 // The stretcher holds this much around the playhead instead of a second whole copy of the track.
 export const WINDOW_SEC = { ahead: 30, behind: 5 }
 // Whole chunks keep the window within 40 s and let dropBuffers free exactly what was asked.
@@ -49,6 +58,8 @@ export async function createDeckVoice(
   const out = ctx.createGain()
   const plainGain = ctx.createGain()
   const lockedGain = ctx.createGain()
+  const lead = startLeadSec(ctx.sampleRate)
+  const ahead = (): number => ctx.currentTime + lead
   plainGain.connect(out)
   lockedGain.connect(out)
   stretch.node.connect(lockedGain)
@@ -66,8 +77,8 @@ export async function createDeckVoice(
   let heldTo = 0
 
   // Wrapped before it is clamped: a loop near the end goes round past the track's length.
-  const here = (): number => {
-    const p = positionAt(clock, ctx.currentTime, Number.POSITIVE_INFINITY)
+  const here = (at = ahead()): number => {
+    const p = positionAt(clock, at, Number.POSITIVE_INFINITY)
     const wrapped =
       loop && p >= loop.end ? loop.start + ((p - loop.start) % (loop.end - loop.start)) : p
     return Math.min(duration, wrapped)
@@ -131,17 +142,17 @@ export async function createDeckVoice(
     plain.start(when, clock.pos)
   }
 
-  const start = (now: number): void => {
+  const start = (when: number): void => {
     const locked = kind() === 'locked'
     for (const [gain, on] of [
       [plainGain, !locked],
       [lockedGain, locked],
     ] as const) {
-      gain.gain.cancelScheduledValues(now)
-      gain.gain.setValueAtTime(on ? 1 : 0, now)
+      gain.gain.cancelScheduledValues(when)
+      gain.gain.setValueAtTime(on ? 1 : 0, when)
     }
-    if (locked) startLocked(now)
-    else startPlain(now)
+    if (locked) startLocked(when)
+    else startPlain(when)
   }
 
   const fade = (gain: GainNode, to: number, now: number): void => {
@@ -200,14 +211,14 @@ export async function createDeckVoice(
   // Every change of rate, key lock, place or loop counts the position up to now first, so the
   // clock only ever extrapolates over a stretch played at one rate.
   const change = (
-    now: number,
+    when: number,
     next: Partial<Pick<Clock, 'pos' | 'rate'>>,
     apply: (was: 'plain' | 'locked') => void,
   ): void => {
     const was = kind()
-    clock = moved(clock, now, { pos: here(), ...next })
+    clock = moved(clock, when, { pos: here(when), ...next })
     apply(was)
-    if (clock.running) arm(now)
+    if (clock.running) arm(when)
   }
 
   refill()
@@ -217,10 +228,10 @@ export async function createDeckVoice(
       return here()
     },
     set currentTime(t: number) {
-      const now = ctx.currentTime
-      change(now, { pos: Math.max(0, Math.min(duration, t)) }, () => {
+      const when = ahead()
+      change(when, { pos: Math.max(0, Math.min(duration, t)) }, () => {
         refill()
-        if (clock.running) start(now)
+        if (clock.running) start(when)
       })
     },
     get playbackRate() {
@@ -228,12 +239,12 @@ export async function createDeckVoice(
     },
     set playbackRate(r: number) {
       if (r === clock.rate) return
-      const now = ctx.currentTime
-      change(now, { rate: r }, (was) => {
+      const when = ahead()
+      change(when, { rate: r }, (was) => {
         if (!clock.running) return
-        if (kind() !== was) swap(now)
-        else if (was === 'locked') startLocked(now)
-        else if (plain) plain.playbackRate.value = r
+        if (kind() !== was) swap(when)
+        else if (was === 'locked') startLocked(when)
+        else plain?.playbackRate.setValueAtTime(r, when)
       })
     },
     get preservesPitch() {
@@ -241,10 +252,10 @@ export async function createDeckVoice(
     },
     set preservesPitch(on: boolean) {
       if (on === keyLock) return
-      const now = ctx.currentTime
-      change(now, {}, (was) => {
+      const when = ahead()
+      change(when, {}, (was) => {
         keyLock = on
-        if (clock.running && kind() !== was) swap(now)
+        if (clock.running && kind() !== was) swap(when)
       })
     },
     get paused() {
@@ -255,36 +266,36 @@ export async function createDeckVoice(
     onerror: null,
     play() {
       if (clock.running) return Promise.resolve()
-      const now = ctx.currentTime
+      const when = ahead()
       // Like the media element the hook was written against, a voice that ran out starts over.
-      clock = moved(clock, now, { pos: clock.pos >= duration ? 0 : clock.pos, running: true })
+      clock = moved(clock, when, { pos: clock.pos >= duration ? 0 : clock.pos, running: true })
       refill()
-      start(now)
-      arm(now)
+      start(when)
+      arm(when)
       refilling = setInterval(() => {
         if (!refill() || kind() !== 'locked') return
-        const at = ctx.currentTime
-        clock = moved(clock, at, { pos: here() })
-        startLocked(at)
+        const at = ahead()
+        clock = moved(clock, at, { pos: here(at) })
+        start(at)
       }, REFILL_MS)
       return Promise.resolve()
     },
     pause() {
       if (!clock.running) return
-      const now = ctx.currentTime
-      clock = moved(clock, now, { pos: here(), running: false })
-      halt(now)
+      const when = ahead()
+      clock = moved(clock, when, { pos: here(when), running: false })
+      halt(when)
     },
     setLoop(next) {
-      const now = ctx.currentTime
-      change(now, {}, () => {
+      const when = ahead()
+      change(when, {}, () => {
         loop = next
         const pos = clock.pos
-        clock = moved(clock, now, { pos: here() })
+        clock = moved(clock, when, { pos: here(when) })
         refill()
         if (!clock.running) return
         if (clock.pos !== pos) {
-          start(now)
+          start(when)
           return
         }
         if (plain) {
@@ -294,7 +305,7 @@ export async function createDeckVoice(
             plain.loopEnd = next.end
           }
         }
-        if (kind() === 'locked') startLocked(now)
+        if (kind() === 'locked') startLocked(when)
       })
     },
     output: out,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DeckVoice } from './deckVoice'
+import { type DeckVoice, startLeadSec } from './deckVoice'
 import { createElementVoice } from './elementVoice'
 
 // As Chromium's media element: no duration until its metadata is read, a seek reads back at
@@ -71,6 +71,7 @@ const frame = (): void => {
 function fakeContext() {
   const sources: { el: unknown; disconnect: ReturnType<typeof vi.fn> }[] = []
   const ctx = {
+    sampleRate: 44_100,
     createMediaElementSource: vi.fn((el: unknown) => {
       const source = { el, connect: vi.fn(), disconnect: vi.fn() }
       sources.push(source)
@@ -81,6 +82,8 @@ function fakeContext() {
 }
 
 const URL = 'surco://media/%2Fm%2Fset.wav'
+// A playing element reads this far on, as every voice does.
+const LEAD = startLeadSec(44_100)
 
 async function ready(): Promise<{
   voice: DeckVoice
@@ -193,6 +196,21 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(voice.paused).toBe(true)
   })
 
+  // Sync reads both decks at once and places one from the other: a memory voice reads where it
+  // will be when a change made now is heard, and an element read where it is now would be held
+  // a start lead off the other deck for good.
+  it('reads a playing element where it will be one start lead on, as the memory voice reads', async () => {
+    const { voice, el } = await ready()
+    voice.playbackRate = 1.04
+    voice.currentTime = 100
+    expect(voice.currentTime).toBe(100)
+    await voice.play()
+    el.currentTime = 100.5
+    expect(voice.currentTime).toBeCloseTo(100.5 + LEAD * 1.04, 12)
+    voice.pause()
+    expect(voice.currentTime).toBe(100.5)
+  })
+
   // The deck stops at the track's end, and PLAY then starts it over, as the memory voice does.
   it('tells the deck when the track ran out, and plays it again from the start', async () => {
     const { voice, el } = await ready()
@@ -204,7 +222,7 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     el.runOut()
     expect(ended).toHaveBeenCalledTimes(1)
     await voice.play()
-    expect(voice.currentTime).toBe(0)
+    expect(voice.currentTime).toBe(LEAD)
   })
 
   // The element cannot loop a region: the voice sends it back on the next frame, carrying the
@@ -219,10 +237,10 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     frame()
     expect(el.currentTime).toBe(11.5)
     el.currentTime = 12.03
-    expect(voice.currentTime).toBeCloseTo(10.03, 9)
+    expect(voice.currentTime).toBeCloseTo(10.03 + LEAD, 9)
     frame()
     expect(el.currentTime).toBeCloseTo(10.03, 9)
-    expect(voice.currentTime).toBeCloseTo(10.03, 9)
+    expect(voice.currentTime).toBeCloseTo(10.03 + LEAD, 9)
     // A frame held back (a hidden window) still lands where the loop would be by now.
     el.currentTime = 16.5
     frame()
@@ -268,7 +286,7 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     voice.setLoop({ start: 10, end: 12 })
     voice.setLoop(null)
     el.currentTime = 12.5
-    expect(voice.currentTime).toBe(12.5)
+    expect(voice.currentTime).toBeCloseTo(12.5 + LEAD, 12)
     frame()
     expect(el.currentTime).toBe(12.5)
   })
@@ -298,7 +316,7 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     el.onerror?.()
     expect(failed).toHaveBeenCalledOnce()
     expect(failed.mock.calls[0][0]).toBeInstanceOf(Error)
-    expect(voice.currentTime).toBe(1_234)
+    expect(voice.currentTime).toBeCloseTo(1_234 + LEAD, 9)
   })
 
   // A voice let go of is the deck's choice: the element's empty-source error that follows is

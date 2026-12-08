@@ -1,4 +1,4 @@
-import type { DeckVoice } from './deckVoice'
+import { type DeckVoice, startLeadSec } from './deckVoice'
 
 // 11 min: 233 MB of stereo float at 44.1 kHz, 253 MB at 48 kHz; confirmed or moved by the
 // measurement of Task 7. A longer track (a recorded set) streams through a media element.
@@ -23,6 +23,7 @@ export function createElementVoice(
   el.src = url
   const source = ctx.createMediaElementSource(el)
 
+  const lead = startLeadSec(ctx.sampleRate)
   let loop: Loop | null = null
   let frame: number | null = null
   let released = false
@@ -63,8 +64,10 @@ export function createElementVoice(
     new Error(`the media element could not read the file (code ${el.error?.code ?? '?'})`)
 
   const voice: DeckVoice = {
+    // Read one start lead on, as the memory voice reads, so sync holds a pair of the two kinds
+    // on one instant.
     get currentTime() {
-      return wrapped(el.currentTime)
+      return wrapped(el.paused ? el.currentTime : el.currentTime + lead * el.playbackRate)
     },
     set currentTime(t: number) {
       el.currentTime = t
