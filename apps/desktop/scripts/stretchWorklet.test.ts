@@ -660,6 +660,32 @@ describe('a key-locked jump outside the window', () => {
     },
   )
 
+  // A jump near the track's start leaves its window beginning before the first sample, in silence;
+  // a second one to earlier still has its spectra lead up from before that.
+  it('makes the spectra leading up to a second jump to the very start of the track and silence, as for the first', async () => {
+    const p = await processor(SR)
+    const track = Float32Array.from({ length: 60 * SR }, (_, i) => i + 1)
+    const { window, ctx } = await windowOver(p, track)
+    const rate = 1.034
+    window.refill(30, null)
+    schedule(p, { output: 0.1, active: true, input: window.bufferSec(30), rate })
+    render(p, 300 * 128)
+    window.refill(0.2, null)
+    schedule(p, { output: ctx.currentTime + LEAD / SR, active: true, input: window.bufferSec(0.2), rate })
+    render(p, 100 * 128)
+
+    window.refill(0.02, null)
+    schedule(p, { output: ctx.currentTime + LEAD / SR, active: true, input: window.bufferSec(0.02), rate })
+    render(p, LEAD)
+    const made = reads(p)
+    render(p, 128)
+
+    const read = made().flat()
+    expect(read.length).toBeGreaterThan(0)
+    expect(Math.max(...read)).toBeLessThan(0.5 * SR)
+    expect(read.some((v) => v === 0)).toBe(true)
+  })
+
   // A second jump landing just after where the first one's window begins has its spectra lead up
   // from before that window: it starts one of its own, as the first did.
   it("makes the spectra leading up to a second jump just past the first's window of the track before it", async () => {

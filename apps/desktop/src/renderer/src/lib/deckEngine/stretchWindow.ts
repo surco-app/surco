@@ -76,10 +76,12 @@ export function createStretchWindow(
       const pos = Math.round(at * rate)
       const need = Math.round((loop ? Math.min(loop.start, at) : at) * rate)
       const from = Math.max(0, need - WINDOW_SEC.behind * rate)
-      // Its lead-up held too: one landing just past where a window begins would read before it.
-      // Before the track's first sample there is nothing to lead up from.
+      // Its lead-up held too: one landing just past where a window begins would read before it,
+      // the window before in the stretcher's count. Only a window the stretcher was fed nothing
+      // before, from the track's start, has before it what the track has there: silence.
       const leadUp = Math.round(LEAD_UP_SEC * rate)
-      const reset = Math.max(0, need - leadUp) < heldFrom || from > heldTo
+      const silenceBefore = heldFrom === base && heldFrom <= 0
+      const reset = (need - leadUp < heldFrom && !silenceBefore) || from > heldTo
       // Going round, the stretcher reads the loop round and never past its end.
       const end = loop ? Math.ceil(loop.end * rate) : length
       const span = (reset ? WINDOW_SEC.jump : WINDOW_SEC.ahead) * rate
