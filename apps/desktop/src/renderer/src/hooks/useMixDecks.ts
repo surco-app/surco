@@ -370,8 +370,9 @@ const ALIGNED_MS = 10
 // hundreds of times the track's own, and sync silenced the follower or threw it away. A grid
 // that changes tempo or doubles it is all beats, so the rule never judges a step by the others:
 // it drops only a beat that steps back or lies nearer the last one kept than BEAT_FLOOR_MS, far
-// under any beat a track has. That beat is a twin of the one kept, which takes its bar's start
-// if the twin had it, so the bar line stays where the program drew it.
+// under any beat a track has. One under the floor is a twin of the one kept, which takes its
+// bar's start if the twin had it, so the bar line stays where the program drew it; one that steps
+// back is no twin, and goes with whatever it says.
 const BEAT_FLOOR_MS = 100
 const risingBeats = <T extends { ms: number; beat: number }>(grid: readonly T[]): T[] => {
   const kept: T[] = []
