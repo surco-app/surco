@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { CollectionTrack, PlaylistTrackRef, SourceNode } from '../../../shared/types'
-import { sourceCollectionOptions } from '../lib/sourcePrograms'
+import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
 import {
   absentLines,
   chosenTracks,
@@ -14,6 +14,7 @@ import {
   pickTrack,
   type ReviewRow,
   reviewRows,
+  rowsTakenElsewhere,
   type SearchEntry,
   searchCollection,
   searchIndex,
@@ -74,8 +75,6 @@ function FindTrack({
   row,
   line,
   index,
-  taken,
-  held,
   label,
   clearLabel,
   onPick,
@@ -84,8 +83,6 @@ function FindTrack({
   row: number
   line: TracklistLine
   index: SearchEntry[]
-  taken: ReadonlySet<string>
-  held: string | undefined
   label: string
   clearLabel: string
   onPick: (track: CollectionTrack) => void
@@ -98,10 +95,7 @@ function FindTrack({
     input.current?.focus()
     input.current?.select()
   }, [])
-  // The row's own track is offered too: the query starts as the line itself, so hiding it
-  // would open the search of a well matched row with nothing in it.
-  const others = useMemo(() => new Set([...taken].filter((id) => id !== held)), [taken, held])
-  const results = useMemo(() => searchCollection(query, index, others), [query, index, others])
+  const results = useMemo(() => searchCollection(query, index), [query, index])
   const listId = `paste-tracklist-results-${row}`
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (e.nativeEvent.isComposing) return
@@ -216,14 +210,18 @@ export function PasteTracklistModal({
     () => (collection.data ? matchTracklist(parsed.lines, collection.data) : null),
     [collection.data, parsed.lines],
   )
-  const review = rows ?? (matches ? reviewRows(matches) : null)
+  const { repeats } = SOURCE_PROGRAMS[program]
+  const review = rows ?? (matches ? reviewRows(matches, repeats) : null)
   const index = useMemo(
     () => (collection.data ? searchIndex(collection.data) : []),
     [collection.data],
   )
   const settled = collection.data !== undefined || collection.isError
-  const chosen = useMemo(() => (review ? chosenTracks(review) : []), [review])
-  const taken = useMemo(() => new Set(chosen.map((t) => t.contentId)), [chosen])
+  const chosen = useMemo(() => (review ? chosenTracks(review, repeats) : []), [review, repeats])
+  const held = useMemo(
+    () => (review && !repeats ? rowsTakenElsewhere(review) : []),
+    [review, repeats],
+  )
   const hasTimes = review?.some((row) => row.match.line.at) ?? false
   const playlistName = create ? name.trim() : node.name
   const canSearch = parsed.lines.length > 0 && playlistName !== ''
@@ -244,7 +242,11 @@ export function PasteTracklistModal({
   }
   const update = (i: number, patch: Partial<ReviewRow>): void => {
     if (!review) return
-    setRows(review.map((row, j) => (j === i ? { ...row, ...patch } : row)))
+    const next = review.map((row, j) => (j === i ? { ...row, ...patch } : row))
+    // A line another line now keeps the track of loses its tick for good, or it would come
+    // back ticked by itself, and add its track, once that other line lets the track go.
+    const taken = repeats ? [] : rowsTakenElsewhere(next)
+    setRows(next.map((row, j) => (taken[j] && row.included ? { ...row, included: false } : row)))
   }
   const submit = (): void => {
     if (step === 'paste') {
@@ -475,9 +477,10 @@ export function PasteTracklistModal({
                             data-control
                             data-testid={`paste-tracklist-include-${i}`}
                             checked={row.included}
+                            disabled={held[i]}
                             onChange={(e) => update(i, { included: e.target.checked })}
                             aria-label={tr('pasteTracklist.include', { line: match.line.raw })}
-                            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)] disabled:opacity-40"
                           />
                         )}
                         <button
@@ -505,10 +508,6 @@ export function PasteTracklistModal({
                             row={i}
                             line={match.line}
                             index={index}
-                            taken={taken}
-                            held={
-                              row.included ? match.candidates[row.picked]?.contentId : undefined
-                            }
                             label={tr('pasteTracklist.search', {
                               program: tr(`sources.${program}`),
                             })}

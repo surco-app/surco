@@ -170,6 +170,29 @@ describe('resolveTracks', () => {
       ).contentIds,
     ).toEqual(['103'])
   })
+
+  // rekordbox itself stores a repeated track as one more ordinary link, so a gesture that
+  // names a track twice means two rows, in the order they were named.
+  it('keeps a track named twice both times when the gesture asks for repeats, since rekordbox itself lets a playlist hold it twice', () => {
+    expect(
+      resolveTracks(
+        db,
+        [
+          { paths: ['/Volumes/Public/Music/Gowan.wav'] },
+          { contentId: '101', paths: [] },
+          { contentId: '103', paths: [] },
+        ],
+        TWIN_PATHS,
+        undefined,
+        true,
+      ),
+    ).toEqual({
+      contentIds: ['103', '101', '103'],
+      refs: [0, 1, 2],
+      notInCollection: 0,
+      ambiguous: 0,
+    })
+  })
 })
 
 describe('addToPlaylist', () => {
@@ -211,6 +234,35 @@ describe('addToPlaylist', () => {
   it('refuses a folder as a playlist, so tracks never hang off a folder', () => {
     expect(() => addToPlaylist(db, '1000', ['103'], ctx)).toThrow(EditRefused)
   })
+
+  // Measured on a real library: rekordbox holds a repeated track as two ordinary links with
+  // the same ContentID, their own ID and consecutive TrackNo.
+  it('adds a track the playlist already holds again when the gesture asks for repeats, since rekordbox itself lets a playlist hold it twice', () => {
+    expect(addToPlaylist(db, '3000', ['102'], ctx, undefined, undefined, true)).toEqual({
+      added: 1,
+      already: 0,
+    })
+    expect(contents('3000')).toEqual(['102', '110', '102'])
+    expect(trackNos('3000')).toEqual([1, 2, 3])
+    expect(new Set(ids('3000')).size).toBe(3)
+  })
+
+  it('adds a track listed twice in one gesture as two rows of its own, in order, when the gesture asks for repeats', () => {
+    expect(addToPlaylist(db, '3000', ['103', '101', '103'], ctx, undefined, undefined, true)).toEqual({
+      added: 3,
+      already: 0,
+    })
+    expect(contents('3000')).toEqual(['102', '110', '103', '101', '103'])
+    expect(trackNos('3000')).toEqual([1, 2, 3, 4, 5])
+    expect(new Set(ids('3000')).size).toBe(5)
+  })
+
+  // Automatic writers hand the same list again on a retry: without the flag a repeated id
+  // must stay one row even when it comes twice in the same call.
+  it('still adds a track listed twice only once when nothing asked for repeats, so an automatic write run twice adds nothing', () => {
+    expect(addToPlaylist(db, '3000', ['103', '103'], ctx)).toEqual({ added: 1, already: 1 })
+    expect(contents('3000')).toEqual(['102', '110', '103'])
+  })
 })
 
 describe('links the list does not show', () => {
@@ -240,12 +292,15 @@ describe('links the list does not show', () => {
 })
 
 describe('removeFromPlaylist', () => {
-  // The list shows a track once; removing that row must take every link of the track, or
-  // the hidden one brings the row straight back on the re-read.
-  it('removes every occurrence of the track the row stands for', () => {
-    expect(removeFromPlaylist(db, '2000', ['f3'], ctx)).toBe(2)
-    expect(contents('2000')).toEqual(['101', '109', '201', '109', '104'])
-    expect(trackNos('2000')).toEqual([1, 2, 3, 4, 5])
+  // The list shows each copy of a repeated track as its own row, so removing one row takes
+  // that link alone and the other copy stays, as in rekordbox.
+  it('removes only the row named when the playlist holds the track twice', () => {
+    const before = contents('2000')
+    const at = ids('2000').indexOf('f3')
+    expect(removeFromPlaylist(db, '2000', ['f3'], ctx)).toBe(1)
+    expect(contents('2000')).toEqual(before.filter((_, i) => i !== at))
+    expect(ids('2000')).not.toContain('f3')
+    expect(ids('2000')).toContain('f7')
   })
 
   // A separator is placed by hand; removing one break must leave the others.

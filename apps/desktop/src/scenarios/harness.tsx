@@ -1818,7 +1818,9 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
       return result.current.library.pendingNew?.paths ?? []
     },
     loadNewTracks: async () => {
-      act(() => result.current.library.loadPending())
+      act(() =>
+        result.current.library.loadPending((paths) => void result.current.library.addPaths(paths)),
+      )
       await waitFor(() => expect(tracks().some((t) => t.loadingMeta)).toBe(false), {
         timeout: 20_000,
       })

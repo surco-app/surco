@@ -5,6 +5,7 @@ import { type EditableGrid, GRID_BPM_MAX, GRID_BPM_MIN } from '../shared/gridEdi
 import { TRAKTOR_HOT_OFFSET, traktorKey } from '../shared/traktorContent'
 import type { RekordboxEditRefusal, RekordboxQueueNotice } from '../shared/types'
 import type {
+  AnalysisOp,
   BatchResult,
   CommentOp,
   CuesOp,
@@ -156,8 +157,12 @@ function planBatch(
   const edits = applyTraktorEdits(
     text,
     ops.filter(
-      (op): op is Exclude<QueueOp, CuesOp | TagsOp | MatchOp | CommentOp> =>
-        op.kind !== 'cues' && op.kind !== 'tags' && op.kind !== 'match' && op.kind !== 'comment',
+      (op): op is Exclude<QueueOp, CuesOp | TagsOp | MatchOp | CommentOp | AnalysisOp> =>
+        op.kind !== 'cues' &&
+        op.kind !== 'tags' &&
+        op.kind !== 'match' &&
+        op.kind !== 'comment' &&
+        op.kind !== 'analysis',
     ),
     bootVolume,
   )

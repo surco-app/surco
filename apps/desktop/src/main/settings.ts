@@ -229,6 +229,7 @@ export const defaults: Settings = {
   betaUpdates: false,
   autoUpdates: true,
   similarSound: false,
+  rekordboxOwnAnalysis: false,
 }
 
 // Settings that never leave this machine, even when the user points the settings
@@ -277,6 +278,9 @@ export const LOCAL_KEYS = [
   // The engine download and the embeddings are this Mac's; syncing the switch would
   // start a download on another Mac without asking.
   'similarSound',
+  // Turned on to try it against this Mac's rekordbox: another Mac syncing the settings would
+  // start writing into its own collection without anyone deciding it there.
+  'rekordboxOwnAnalysis',
 ] as const satisfies readonly (keyof Settings)[]
 
 // Repairs any stored value into a valid format: a synced settings.json can carry an
@@ -453,6 +457,7 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     ),
     commentsToFile: (patch.commentsToFile ?? base.commentsToFile) !== false,
     commentsReplace: (patch.commentsReplace ?? base.commentsReplace) === true,
+    rekordboxOwnAnalysis: (patch.rekordboxOwnAnalysis ?? base.rekordboxOwnAnalysis) === true,
   }
 }
 
@@ -588,6 +593,8 @@ const INTERNAL_ONLY_KEYS = [
   'firstConversionAt',
   'beatportUsername',
   'beatportPassword',
+  // A switch no control shows: neither the window nor a restored config may turn it on.
+  'rekordboxOwnAnalysis',
 ] as const satisfies readonly (keyof Settings)[]
 
 export function settingsForRenderer(settings: Settings): Settings {

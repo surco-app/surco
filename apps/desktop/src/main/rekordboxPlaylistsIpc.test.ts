@@ -515,6 +515,7 @@ describe('rekordboxEdit', () => {
           beatGrid: async () => null,
           gridAudit: async () => null,
           words: async () => null,
+          ownAnalysed: () => false,
         }),
         engine: null,
         traktor: null,

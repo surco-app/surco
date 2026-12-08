@@ -5,7 +5,7 @@ import type { DropInput, DropTaste } from '../shared/autoCue'
 import { autoMarkNew, type NewTrackRead } from '../shared/autoMarkNew'
 import { withBars } from '../shared/barPhase'
 import { activeCueFlow, MANUAL_CUE_FLOW } from '../shared/cueFlows'
-import type { CueQuantize } from '../shared/cueQuantize'
+import { type CueQuantize, quantizeOf } from '../shared/cueQuantize'
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { hasDjCues } from '../shared/djCues'
 import type { DjProgram } from '../shared/djProgram'
@@ -60,7 +60,12 @@ async function readingOf(
         : await source.dropInput(contentId, 'low')
     if (!input) return null
     const { cues, grid, strong, phrases } = read
-    return { read: { cues, grid, strong, phrases }, input, quantize: null, provisional: false }
+    return {
+      read: { cues, grid, strong, phrases },
+      input,
+      quantize: null,
+      provisional: false,
+    }
   }
   const surco = await source.surcoGrid(contentId, 'low')
   if (!surco?.words) return null
@@ -102,7 +107,7 @@ async function markOne(
     taste: deps.taste(),
     flowId: activeCueFlow(settings).id,
     flows: settings.cueFlows,
-    quantize: reading.quantize ?? settings.cueQuantize,
+    quantize: reading.quantize ?? quantizeOf(read, settings.cueQuantize),
     lettersByTime: settings.cueLettersByTime,
     slots: CUE_SLOTS[program],
   })

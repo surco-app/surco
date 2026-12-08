@@ -342,12 +342,15 @@ function sizeOf(file: string): number | null {
 }
 
 // A separator ref is never a track: it becomes a row for Surco's separator file, as often as
-// it comes (a list may hold a file twice), or nothing without one, and it never counts.
+// it comes (a list may hold a file twice), or nothing without one, and it never counts. A
+// track the list holds, or named twice, is skipped so an automatic write run twice adds
+// nothing; with `repeats` (a user gesture) it goes in again as one more row.
 function addTracks(
   d: ListsDraft,
   playlistId: string,
   tracks: PlaylistTrackRef[],
   separator: string | null = null,
+  repeats = false,
 ): { report: PlaylistAddReport } | Refused {
   const node = nodeOf(d, playlistId)
   const xml = node && !d.dirs.has(node.sub) ? textOf(d, node.file) : null
@@ -363,7 +366,7 @@ function addTracks(
     }
     const file = track.paths[track.paths.length - 1] ?? ''
     const size = sizeOf(file)
-    if (there.has(virtualdjPathKey(file))) report.already++
+    if (!repeats && there.has(virtualdjPathKey(file))) report.already++
     else if (size === null) report.notInCollection++
     else {
       there.add(virtualdjPathKey(file))
@@ -517,7 +520,7 @@ function applyListEdit(d: ListsDraft, op: EditOp): OpOutcome {
   if (staleList(d, op)) return refused('stale')
   const { edit } = op
   if (edit.kind === 'add') {
-    const added = addTracks(d, edit.playlistId, edit.tracks)
+    const added = addTracks(d, edit.playlistId, edit.tracks, null, edit.repeats)
     return 'refused' in added ? refused(added.refused, added.report) : done(added)
   }
   if (edit.kind === 'move' || edit.kind === 'remove' || edit.kind === 'reorder') {
@@ -528,7 +531,7 @@ function applyListEdit(d: ListsDraft, op: EditOp): OpOutcome {
   const tree = applyTreeEdit(d, edit)
   if (typeof tree === 'string') return refused(tree)
   if (edit.kind !== 'create' || !edit.tracks || !tree.createdId) return done(tree)
-  const filled = addTracks(d, tree.createdId, edit.tracks, op.separator?.path ?? null)
+  const filled = addTracks(d, tree.createdId, edit.tracks, op.separator?.path ?? null, edit.repeats)
   if ('refused' in filled && filled.refused !== 'nothing-to-add') return refused(filled.refused)
   return done({ ...tree, ...(filled.report && { report: filled.report }) })
 }

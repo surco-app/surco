@@ -95,7 +95,8 @@ export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
 
 export type QueueApply =
   | { status: 'empty' }
-  | { status: 'refused'; reason: RekordboxEditRefusal }
+  // quiet: the batch held only Surco's own analyses, a write the DJ did not ask for.
+  | { status: 'refused'; reason: RekordboxEditRefusal; quiet?: true }
   | {
       status: 'applied'
       tracks: number
@@ -105,6 +106,8 @@ export type QueueApply =
       cues?: string[]
       added?: { path: string; contentId: string }[]
       unfiled?: RekordboxQueueUnfiled[]
+      // Of tracks, those only Surco's own analysis wrote; there whenever the batch held one.
+      analysed?: number
       outcomes: OpOutcome[]
     }
 
@@ -122,6 +125,8 @@ export interface RekordboxQueue<R extends QueuedRepoint = RekordboxRepoint> {
   holdsRepoint: (from: string) => boolean
   queuedRepoints: () => R[]
   queuedOps: () => QueueOp[]
+  // What waits for every collection, the one in use or not.
+  everyQueuedOp: () => QueueOp[]
   outcomeOf: (id: string) => OpOutcome | undefined
   busy: () => boolean
   settled: () => Promise<void>
@@ -149,6 +154,7 @@ export function keyOf(op: QueueOp): string {
   if (op.kind === 'tags') return `tags:${op.id}`
   if (op.kind === 'match') return `match:${op.id}`
   if (op.kind === 'comment') return `comment:${op.contentId}`
+  if (op.kind === 'analysis') return `analysis:${op.contentId}`
   return `edit:${op.id}`
 }
 
@@ -219,6 +225,9 @@ function stateOf(
       item(keyOf(op), op.label).parts.push({ kind: 'matching', action: op.action, pair: op.pair })
       continue
     }
+    // How a pending analysis reads in the pill is an open design decision; until it is decided
+    // it adds no line and no text.
+    if (op.kind === 'analysis') continue
     const it = item(`track:${op.path}`, op.label)
     if (op.kind === 'cues' || op.kind === 'tags' || op.kind === 'comment') {
       it.parts.push({ kind: op.kind })
@@ -337,6 +346,23 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       log.warn(`library queue for ${at} notices: ${JSON.stringify(result.notices)}`)
   }
 
+  // A batch of Surco's own analyses alone was refused without touching the collection: the
+  // refusal stays in the log (logResult), the queue is not halted and the analyses go, folders
+  // and all, since nothing was written. A write left unknown is not one of these: it halts and
+  // is told like any other batch's.
+  const refusedAnalyses = (
+    q: CollectionQueue<R>,
+    ops: QueueOp[],
+    reason: RekordboxEditRefusal,
+  ): QueueApply => {
+    const given = new Set(ops.map((o) => o.id))
+    const dropped = q.ops.filter((o) => given.has(o.id))
+    q.ops = q.ops.filter((o) => !given.has(o.id))
+    save()
+    if (dropped.length > 0) deps.onDiscard?.([], dropped)
+    return { status: 'refused', reason, quiet: true }
+  }
+
   const run = async (
     ensureClosed: () => Promise<boolean>,
     manual: boolean,
@@ -448,6 +474,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const queued = (id: string): boolean => q.ops.some((o) => o.id === id)
     const result = await deps.applyBatch(collectionPath, ops, askAndSnapshot, queued)
     if (!result.ok) {
+      const waits = stillWaiting(refused(result.reason))
+      const unknown = result.reason === 'write-unknown'
+      if (!waits && !unknown && ops.every((op) => op.kind === 'analysis'))
+        return refusedAnalyses(q, ops, result.reason)
       if (result.reason === 'write-unknown') {
         q.halted = true
         save()
@@ -469,7 +499,8 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
             op.kind === 'cues' ||
             op.kind === 'tags' ||
             op.kind === 'match' ||
-            op.kind === 'comment'
+            op.kind === 'comment' ||
+            op.kind === 'analysis'
           )
             continue
           for (const [id, stamp] of Object.entries(op.stamps))
@@ -503,13 +534,18 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     }
     const notices = [...repointNotices, ...outcomes.flatMap((o) => o.notices)]
     const appliedOps = outcomes.filter((o) => o.applied).map((o) => byId.get(o.id))
-    const tracks = new Set([
+    const counted = outcomes
+      .filter((o) => o.applied && !o.uncounted)
+      .map((o) => byId.get(o.id))
+      .flatMap((op) => (op && op.kind !== 'edit' && op.kind !== 'match' ? [op] : []))
+    const tracks = new Set([...repointedTo, ...counted.map((op) => op.path)]).size
+    const others = new Set([
       ...repointedTo,
-      ...outcomes
-        .filter((o) => o.applied && !o.uncounted)
-        .map((o) => byId.get(o.id))
-        .flatMap((op) => (op && op.kind !== 'edit' && op.kind !== 'match' ? [op.path] : [])),
-    ]).size
+      ...counted.flatMap((op) => (op.kind === 'analysis' ? [] : [op.path])),
+    ])
+    const analysed = new Set(
+      counted.flatMap((op) => (op.kind === 'analysis' && !others.has(op.path) ? [op.path] : [])),
+    ).size
     const changes = appliedOps.filter((op) => op?.kind === 'edit' || op?.kind === 'match').length
     const written = appliedOps.flatMap((op) =>
       op?.kind === 'track' ? [{ path: op.path, wanted: op.wanted }] : [],
@@ -544,6 +580,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       ...(cues.length > 0 && { cues }),
       ...(added.length > 0 && { added }),
       ...(unfiled.length > 0 && { unfiled }),
+      ...(ops.some((op) => op.kind === 'analysis') && { analysed }),
       outcomes,
     }
   }
@@ -636,6 +673,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     holdsRepoint: (from) => queueFor(here())?.repoints.some((r) => r.from === from) ?? false,
     queuedRepoints: () => [...(queueFor(here())?.repoints ?? [])],
     queuedOps: () => [...(queueFor(here())?.ops ?? [])],
+    everyQueuedOp: () => file.queues.flatMap((q) => q.ops),
     outcomeOf: (id) => {
       const outcome = editOutcomes.get(id) ?? olderEditOutcomes.get(id)
       editOutcomes.delete(id)

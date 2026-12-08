@@ -83,6 +83,9 @@ export interface SourceProgram {
   membershipKey: string
   invalidatesOnEdit: boolean
   crates: boolean
+  // Whether a playlist can hold a track twice. Engine DJ keys a playlist's rows by track and
+  // a Serato crate lists a file once: their writers skip a repeat, so no gesture asks for one.
+  repeats: boolean
   idJoin: string | null
   stagesChanges: boolean
 }
@@ -107,6 +110,7 @@ export const SOURCE_PROGRAMS: {
     membershipKey: 'rekordbox-membership',
     invalidatesOnEdit: true,
     crates: false,
+    repeats: true,
     idJoin: null,
     stagesChanges: true,
   },
@@ -132,6 +136,7 @@ export const SOURCE_PROGRAMS: {
     membershipKey: 'traktor-membership',
     invalidatesOnEdit: true,
     crates: false,
+    repeats: true,
     idJoin: null,
     stagesChanges: false,
   },
@@ -154,6 +159,7 @@ export const SOURCE_PROGRAMS: {
     membershipKey: 'engine-membership',
     invalidatesOnEdit: true,
     crates: false,
+    repeats: false,
     idJoin: null,
     stagesChanges: false,
   },
@@ -174,6 +180,7 @@ export const SOURCE_PROGRAMS: {
     membershipKey: 'serato-membership',
     invalidatesOnEdit: true,
     crates: true,
+    repeats: false,
     idJoin: '%%',
     stagesChanges: false,
   },
@@ -194,6 +201,7 @@ export const SOURCE_PROGRAMS: {
     membershipKey: 'virtualdj-membership',
     invalidatesOnEdit: true,
     crates: false,
+    repeats: true,
     idJoin: '/',
     stagesChanges: false,
   },

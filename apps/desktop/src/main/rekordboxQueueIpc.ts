@@ -7,14 +7,19 @@ import { stillWaiting } from './rekordboxQueueWatch'
 export function appliedNotice(result: QueueApply): RekordboxQueueApplied | null {
   if (result.status === 'empty') return null
   if (result.status === 'refused')
-    return result.reason === 'cancelled' || result.reason === 'rekordbox-running'
+    return result.quiet || result.reason === 'cancelled' || result.reason === 'rekordbox-running'
       ? null
       : { refused: result.reason }
   const created = result.outcomes.flatMap((o) =>
     o.applied && o.createdId ? [{ opId: o.id, createdId: o.createdId }] : [],
   )
+  // What the DJ should see when Surco writes its own analysis is an open design decision. Until
+  // it is decided the analysis is left out of the count the window is told, so a batch of
+  // analyses alone shows no toast but still has the window read the collection again. The
+  // queue's own count still holds it, so the waiting list settles the moment it is written.
+  const tracks = result.tracks - (result.analysed ?? 0)
   return {
-    tracks: result.tracks,
+    tracks,
     changes: result.changes,
     notices: result.notices,
     written: result.written,

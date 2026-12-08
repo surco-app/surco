@@ -87,6 +87,8 @@ export interface PlaylistFixture {
   noMatchingTable?: boolean
   genres?: { ID: string; Name: string }[]
   songMyTags?: { ContentID: string; MyTagID: string; deleted?: boolean }[]
+  // agentRegistry's LangPath row, the folder of the rekordbox that last opened the collection.
+  langPath?: string
 }
 
 // Every fixture row is older than any edit a test makes.
@@ -133,7 +135,8 @@ export function writeRekordboxPlaylistFixture(path: string, data: PlaylistFixtur
     CREATE TABLE djmdLabel (ID VARCHAR(255) PRIMARY KEY, Name VARCHAR(255), ${LOOKUP_COLUMNS});
     CREATE TABLE djmdDevice (ID VARCHAR(255) PRIMARY KEY, MasterDBID VARCHAR(255),
       Name VARCHAR(255), ${LOOKUP_COLUMNS});
-    CREATE TABLE djmdKey (ID VARCHAR(255) PRIMARY KEY, ScaleName VARCHAR(255));
+    CREATE TABLE djmdKey (ID VARCHAR(255) PRIMARY KEY, ScaleName VARCHAR(255), Seq INTEGER,
+      ${LOOKUP_COLUMNS});
     CREATE TABLE djmdSongMyTag (ID VARCHAR(255) PRIMARY KEY, MyTagID VARCHAR(255),
       ContentID VARCHAR(255), TrackNo INTEGER, ${LOOKUP_COLUMNS});
     CREATE TABLE djmdPlaylist (ID VARCHAR(255) PRIMARY KEY, Seq INTEGER, Name VARCHAR(255),
@@ -154,8 +157,8 @@ export function writeRekordboxPlaylistFixture(path: string, data: PlaylistFixtur
       ContentUUID VARCHAR(255), ${LOOKUP_COLUMNS});
     CREATE TABLE contentCue (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), Cues TEXT,
       rb_cue_count INTEGER, ${LOOKUP_COLUMNS});
-    CREATE TABLE agentRegistry (registry_id VARCHAR(255) PRIMARY KEY, int_1 BIGINT,
-      created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL);
+    CREATE TABLE agentRegistry (registry_id VARCHAR(255) PRIMARY KEY, str_1 VARCHAR(255),
+      int_1 BIGINT, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL);
   `)
   if (!data.noMatchingTable)
     db.exec(`CREATE TABLE djmdRecommendLike (ID VARCHAR(255) PRIMARY KEY, ContentID1 VARCHAR(255),
@@ -190,6 +193,11 @@ export function writeRekordboxPlaylistFixture(path: string, data: PlaylistFixtur
     `INSERT INTO agentRegistry (registry_id, int_1, created_at, updated_at)
      VALUES ('localUpdateCount', ?, ?, ?)`,
   ).run(data.usn ?? 1, FIXTURE_STAMP, FIXTURE_STAMP)
+  if (data.langPath !== undefined)
+    db.prepare(
+      `INSERT INTO agentRegistry (registry_id, str_1, created_at, updated_at)
+       VALUES ('LangPath', ?, ?, ?)`,
+    ).run(data.langPath, FIXTURE_STAMP, FIXTURE_STAMP)
   const content = db.prepare(
     `INSERT INTO djmdContent (ID, FolderPath, FileNameL, FileType, FileSize, Title, Length, BPM,
        Rating, KeyID, UUID, AnalysisDataPath, Analysed, ArtistID, ImagePath, rb_local_deleted,
@@ -268,7 +276,7 @@ export function writeRekordboxPlaylistFixture(path: string, data: PlaylistFixtur
       FIXTURE_STAMP,
       FIXTURE_STAMP,
     )
-  const key = db.prepare('INSERT INTO djmdKey VALUES (?, ?)')
+  const key = db.prepare('INSERT INTO djmdKey (ID, ScaleName) VALUES (?, ?)')
   for (const k of data.keys) key.run(k.ID, k.ScaleName)
   const playlist = db.prepare(
     `INSERT INTO djmdPlaylist (ID, Seq, Name, Attribute, ParentID, UUID, rb_local_deleted,

@@ -116,12 +116,15 @@ interface Sources {
 }
 
 // A separator ref is never a track: it becomes `separator` in place, as often as it comes,
-// or nothing when there is none, and it never counts in the report.
+// or nothing when there is none, and it never counts in the report. A track the playlist
+// holds, or named twice, is skipped so an automatic write run twice adds nothing; with
+// `repeats` (a user gesture) it goes in again, as Traktor itself allows.
 function resolveKeys(
   tracks: readonly PlaylistTrackRef[],
   rows: readonly { key: string }[],
   src: Pick<Sources, 'index'>,
   separator: string | null = null,
+  repeats = false,
 ): { keys: string[]; report: PlaylistAddReport } {
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const present = new Set(rows.map((r) => r.key))
@@ -138,7 +141,7 @@ function resolveKeys(
         : [...new Set(t.paths.flatMap((p) => src.index.byPath.get(p.normalize('NFC')) ?? []))]
     if (found.length > 1) report.ambiguous++
     else if (found.length === 0) report.notInCollection++
-    else if (present.has(found[0]) || keys.includes(found[0])) report.already++
+    else if (!repeats && (present.has(found[0]) || keys.includes(found[0]))) report.already++
     else keys.push(found[0])
   }
   const settled = settleSeparators(keys, (k) => k === separator)
@@ -174,7 +177,7 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     node.dirty = true
     if (edit.folder) return done()
     if (!edit.tracks) return done({ createdId: child.uuid })
-    const { keys, report } = resolveKeys(edit.tracks, child.rows, src, src.separator)
+    const { keys, report } = resolveKeys(edit.tracks, child.rows, src, src.separator, edit.repeats)
     if (src.separator === null && keepsBreak(r, src.index))
       src.warnings.push(`Traktor: new playlist created without separators: ${src.missing}`)
     child.rows.push(...keys.map((key) => ({ key, text: rowText(key, src.eol) })))
@@ -216,7 +219,7 @@ function apply(r: Resolved, src: Sources): OpOutcome {
   }
   if (!playlist) return refused('stale')
   if (edit.kind === 'add') {
-    const { keys, report } = resolveKeys(edit.tracks, node.rows, src)
+    const { keys, report } = resolveKeys(edit.tracks, node.rows, src, null, edit.repeats)
     if (keys.length === 0) return refused('nothing-to-add', report)
     node.rows.push(...keys.map((key) => ({ key, text: rowText(key, src.eol) })))
     node.dirty = true

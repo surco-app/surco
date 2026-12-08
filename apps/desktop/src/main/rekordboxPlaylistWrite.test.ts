@@ -92,6 +92,22 @@ function linkIds(path: string, playlistId: string): string[] {
   }
 }
 
+function linkRows(path: string, playlistId: string): { ContentID: string; TrackNo: number }[] {
+  const db = openRekordboxDb(path, { readonly: true })
+  if (!db) throw new Error('did not open')
+  try {
+    return (
+      db
+        .prepare(
+          'SELECT ContentID, TrackNo FROM djmdSongPlaylist WHERE PlaylistID = ? ORDER BY TrackNo',
+        )
+        .all(playlistId) as { ContentID: string; TrackNo: number }[]
+    ).map((r) => ({ ContentID: String(r.ContentID), TrackNo: r.TrackNo }))
+  } finally {
+    db.close()
+  }
+}
+
 function playlistNamed(path: string, name: string): unknown {
   const db = openRekordboxDb(path, { readonly: true })
   if (!db) throw new Error('did not open')
@@ -175,6 +191,107 @@ describe('editRekordboxPlaylist', () => {
     })
     expect(d.ensureClosed).not.toHaveBeenCalled()
     expect(existsSync(backupOf(path, 'backup'))).toBe(false)
+  })
+
+  // Measured on a real library: rekordbox holds a repeated track as two ordinary links with
+  // the same ContentID, their own ID and consecutive TrackNo. Playlist 3000 already holds
+  // Play This Song (102).
+  it('adds a track the playlist already holds instead of answering nothing-to-add when the gesture asks for repeats, since rekordbox itself lets a playlist hold it twice', async () => {
+    const path = await collection()
+    const result = await editRekordboxPlaylist(
+      path,
+      {
+        kind: 'add',
+        playlistId: '3000',
+        tracks: [{ paths: ['/Volumes/Public/Music/Play This Song.wav'] }],
+        repeats: true,
+      },
+      deps(),
+    )
+    expect(result).toEqual({
+      applied: true,
+      report: { added: 1, already: 0, notInCollection: 0, ambiguous: 0 },
+    })
+    expect(linkRows(path, '3000').map((r) => r.ContentID)).toEqual(['102', '110', '102'])
+    expect(linkRows(path, '3000').map((r) => r.TrackNo)).toEqual([1, 2, 3])
+    expect(new Set(linkIds(path, '3000')).size).toBe(3)
+  })
+
+  it('adds a track named twice in one gesture as two rows, in order, when the gesture asks for repeats', async () => {
+    const path = await collection()
+    const result = await editRekordboxPlaylist(
+      path,
+      {
+        kind: 'add',
+        playlistId: '3000',
+        tracks: [
+          { paths: ['/Users/dj/Music/Music/Gowan.wav'] },
+          { contentId: '101', paths: [] },
+          { paths: ['/Users/dj/Music/Music/Gowan.wav'] },
+        ],
+        repeats: true,
+      },
+      deps(),
+    )
+    expect(result).toEqual({
+      applied: true,
+      report: { added: 3, already: 0, notInCollection: 0, ambiguous: 0 },
+    })
+    expect(linkRows(path, '3000').map((r) => r.ContentID)).toEqual([
+      '102',
+      '110',
+      '103',
+      '101',
+      '103',
+    ])
+    expect(linkRows(path, '3000').map((r) => r.TrackNo)).toEqual([1, 2, 3, 4, 5])
+    expect(new Set(linkIds(path, '3000')).size).toBe(5)
+  })
+
+  it('creates a playlist holding a track as often as the gesture named it when it asks for repeats', async () => {
+    const path = await collection()
+    const result = await editRekordboxPlaylist(
+      path,
+      {
+        ...CREATE,
+        tracks: [
+          { paths: ['/Users/dj/Music/Music/Gowan.wav'] },
+          { contentId: '101', paths: [] },
+          { paths: ['/Users/dj/Music/Music/Gowan.wav'] },
+        ],
+        repeats: true,
+      },
+      deps(),
+    )
+    if (!result.applied || !result.createdId) throw new Error(JSON.stringify(result))
+    expect(result.report).toEqual({ added: 3, already: 0, notInCollection: 0, ambiguous: 0 })
+    expect(linkRows(path, result.createdId).map((r) => r.ContentID)).toEqual(['103', '101', '103'])
+    expect(linkRows(path, result.createdId).map((r) => r.TrackNo)).toEqual([1, 2, 3])
+    expect(new Set(linkIds(path, result.createdId)).size).toBe(3)
+  })
+
+  // Asking for repeats does not make a track the collection lacks addable: closing rekordbox
+  // for a write that can change nothing is still a cost with no gain.
+  it('still asks nothing and writes nothing when no track resolves, even when the gesture asks for repeats', async () => {
+    const path = await collection()
+    const d = deps()
+    const result = await editRekordboxPlaylist(
+      path,
+      {
+        kind: 'add',
+        playlistId: '3000',
+        tracks: [{ paths: ['/Volumes/Public/Music/new.wav'] }],
+        repeats: true,
+      },
+      d,
+    )
+    expect(result).toEqual({
+      applied: false,
+      reason: 'nothing-to-add',
+      report: { added: 0, already: 0, notInCollection: 1, ambiguous: 0 },
+    })
+    expect(d.ensureClosed).not.toHaveBeenCalled()
+    expect(linkIds(path, '3000')).toHaveLength(2)
   })
 
   it('asks nothing for an edit whose row is already gone', async () => {
@@ -1082,6 +1199,71 @@ describe('applyRekordboxBatch', () => {
     })
     expect(playlistRow(path, '3000')).toEqual({ Name: 'House' })
     expect(await readFile(xmlPath, 'utf8')).toBe(touchedInRekordbox)
+  })
+
+  // An add that asks for repeats adds what the playlist already holds, so nothing in the rows
+  // tells a second run of the same queued operation from the first. Playlist 3000 holds two
+  // rows, one of them Play This Song.
+  describe('a queued add that asks for repeats, applied again', () => {
+    const again = edit(
+      'a',
+      {
+        kind: 'add',
+        playlistId: '3000',
+        tracks: [{ paths: ['/Volumes/Public/Music/Play This Song.wav'] }],
+        repeats: true,
+      },
+      { '3000': 1767225600000 },
+    )
+
+    // Surco closed between the write and the queue forgetting the operation: the write moved
+    // the stamp the operation was queued against, and that is what stops the second copy.
+    it('adds the row once when the first run was written, since the write moved the stamp it was queued against', async () => {
+      const path = await collection()
+      expect(await applyRekordboxBatch(path, [again], deps())).toMatchObject({
+        ok: true,
+        wrote: true,
+      })
+      expect(await applyRekordboxBatch(path, [again], deps())).toEqual({
+        ok: true,
+        wrote: false,
+        outcomes: [
+          {
+            id: 'a',
+            applied: false,
+            reason: 'stale',
+            notices: [{ code: 'edit-changed', playlist: 'House' }],
+          },
+        ],
+      })
+      expect(linkRows(path, '3000').map((r) => r.ContentID)).toEqual(['102', '110', '102'])
+    })
+
+    // The queue stops after a write whose state is unknown and the DJ may apply it by hand:
+    // that write never reached the collection, so the retry is the first and only copy.
+    it('adds the row once when the first run left the state unknown and the DJ applies it by hand', async () => {
+      const path = await collection()
+      const first = await applyRekordboxBatch(
+        path,
+        [again],
+        deps({
+          onWrite: () => {
+            rmSync(backupOf(path, 'backup'))
+            throw new Error('disk gone')
+          },
+          onRollback: () => {
+            throw new Error('rollback failed')
+          },
+        }),
+      )
+      expect(first).toEqual({ ok: false, reason: 'write-unknown' })
+      expect(linkRows(path, '3000').map((r) => r.ContentID)).toEqual(['102', '110'])
+      expect(await applyRekordboxBatch(path, [again], deps())).toMatchObject({
+        ok: true,
+        wrote: true,
+      })
+      expect(linkRows(path, '3000').map((r) => r.ContentID)).toEqual(['102', '110', '102'])
+    })
   })
 
   it('reports nothing written when every planned operation was refused inside the batch', async () => {

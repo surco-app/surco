@@ -94,7 +94,8 @@ interface Props {
   sortDir: 'asc' | 'desc'
   toggleSortDir: () => void
   tracks: TrackItem[]
-  visibleTracks: TrackItem[]
+  // The rows on screen: a track a playlist holds twice is two of them, as the pill counts.
+  visibleRows: TrackItem[]
   selectedId: string | null
   selectedIds: string[]
   // 1-based position of the selected row, shown when exactly one row is selected.
@@ -393,7 +394,7 @@ export function TrackListHeader({
   sortDir,
   toggleSortDir,
   tracks,
-  visibleTracks,
+  visibleRows,
   selectedId,
   selectedIds,
   selectedPosition,
@@ -497,7 +498,7 @@ export function TrackListHeader({
         if (bare && (e.key === 'ArrowDown' || e.key === 'Enter')) {
           // The Return that confirms an input method composition belongs to the field.
           if (e.nativeEvent.isComposing) return
-          if (!search || visibleTracks.length === 0) return
+          if (!search || visibleRows.length === 0) return
           e.preventDefault()
           onFocusList()
           return
@@ -536,7 +537,7 @@ export function TrackListHeader({
       formats={formatTally}
       facets={filterFacets}
       trackCount={tracks.length}
-      visibleCount={visibleTracks.length}
+      visibleCount={visibleRows.length}
       selectedPosition={selectedPosition}
       selectedCount={selectedIds.length}
       onRevealSelected={scrollToSelected}

@@ -12,6 +12,7 @@ import { prependFlacId3 } from './flacFinderCover'
 import { readGenreFrame, setGenreFrame } from './genreFrame'
 import { bandEnergiesDb } from './hfShelf'
 import { detectKey } from './musicalKey'
+import { type OwnAnalysisJob, type OwnAnalysisRun, runOwnAnalysis } from './ownAnalysis'
 import { versionMatch } from './pairLag'
 import { type RekordboxReadName, runRekordboxRead } from './rekordboxReads'
 import { masterShiftOf, type ReplaceWindow, replaceShiftOf } from './replaceShiftMeasure'
@@ -159,6 +160,12 @@ export type WorkerJob =
       channels: number
       timeoutMs: number
     }
+  // The whole analysis Surco writes for rekordbox: two decodes (the grid's at 11025 Hz, the
+  // waveforms' at the file's rate up to 48 kHz), the grid, key and every waveform. Sweep work,
+  // so its ffmpeg runs on one thread at below-normal priority. It runs on a thread of its own
+  // (ownAnalysisThread.ts), never in the shared pool, and the caller queues it through
+  // analysisLimiter at 'low', so its decodes wait behind those of the track the user looks at.
+  | ({ type: 'ownAnalysis' } & OwnAnalysisJob)
   | { type: 'setTagFields'; file: string; changes: TagFieldChange[] }
   | { type: 'setSeratoMarkers'; file: string; payload: Uint8Array }
   | {
@@ -214,6 +221,7 @@ export type WorkerJobResult =
   | SeratoCarryOutcome
   | ReplaceShift
   | Float32Array
+  | OwnAnalysisRun
 
 export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJobResult> {
   switch (job.type) {
@@ -253,6 +261,8 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
       return runCueWaveWords(job.input, job.ffmpegPath, job.sampleRate, job.timeoutMs)
     case 'cueWaveFine':
       return runCueWaveFine(job.input, job.ffmpegPath, job.sampleRate, job.channels, job.timeoutMs)
+    case 'ownAnalysis':
+      return runOwnAnalysis(job)
     case 'killChannelScan':
       killScansFor(job.input)
       return null

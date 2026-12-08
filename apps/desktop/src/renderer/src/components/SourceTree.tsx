@@ -22,6 +22,7 @@ import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import type { NewPlaylist, NewPlaylistPrefill } from '../lib/commands'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
+import { trackIdOfKey } from '../lib/playlistView'
 import { carriesOnlyFiles, draggedRows, isTreeNodeDrag, TREE_NODE_TYPE } from '../lib/reorderDrag'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { formatCount } from '../lib/stats'
@@ -389,10 +390,13 @@ export const SourceTree = memo(function SourceTree({
   const carriesTracks = (e: React.DragEvent): boolean =>
     e.dataTransfer.types.includes('Files') || (draggedRows() !== null && carriesOnlyFiles(e))
   // Files the drag shows are what lands, so a stale record never inflates the count; the
-  // record counts only when the OS brings no files back.
-  const dropCount = (e: React.DragEvent): number =>
-    Array.from(e.dataTransfer.items).filter((i) => i.kind === 'file').length ||
-    (draggedRows()?.length ?? 0)
+  // record counts when the OS brings no files back, and when it brings one per recorded
+  // track: two copies of a track are one file to the OS and two rows to the playlist.
+  const dropCount = (e: React.DragEvent): number => {
+    const files = Array.from(e.dataTransfer.items).filter((i) => i.kind === 'file').length
+    const rows = draggedRows() ?? []
+    return files === 0 || files === new Set(rows.map(trackIdOfKey)).size ? rows.length : files
+  }
 
   const nameField = (parentId: string, depth: number): React.ReactNode =>
     creating?.parentId === parentId && (

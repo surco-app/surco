@@ -42,12 +42,15 @@ vi.mock('./cueWaveWords', () => ({
   runCueWaveWords: vi.fn(async () => new Uint16Array([1, 2, 3])),
 }))
 
+vi.mock('./ownAnalysis', () => ({ runOwnAnalysis: vi.fn(async () => null) }))
+
 import { autoCue } from '../shared/autoCue'
 import { auditGrid } from './beatGrid'
 import { runChannelScan } from './channelScan'
 import { detectClicks } from './clickDetect'
 import { runCueWaveWords } from './cueWaveWords'
 import { detectKey } from './musicalKey'
+import { runOwnAnalysis } from './ownAnalysis'
 import { setTagFields } from './tagFieldSet'
 import { copyCueFrames, type TagLibRead, writeTags } from './tags'
 import { detectBpm } from './tempo'
@@ -229,6 +232,20 @@ describe('runWorkerJob', () => {
     })
     expect(runCueWaveWords).toHaveBeenCalledWith('/in.aiff', '/bin/ffmpeg', 44100, 120000)
     expect(out).toEqual(new Uint16Array([1, 2, 3]))
+  })
+
+  it('analyses a track for rekordbox in the worker, decode included, so neither ffmpeg nor the drawing touches the main loop', async () => {
+    const job = {
+      type: 'ownAnalysis' as const,
+      input: '/in.wav',
+      ffmpegPath: '/bin/ffmpeg',
+      sampleRate: 44100,
+      shiftMs: 0,
+      durationMs: 106100,
+    }
+    const out = await runWorkerJob(job)
+    expect(runOwnAnalysis).toHaveBeenCalledWith(job)
+    expect(out).toBeNull()
   })
 
   it('routes cue copies with source, destination and shift in order', () => {

@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAwaitingList, noteSettled, settledAdditions } from './rekordboxAwaiting'
+import { openRekordboxDb } from './rekordboxDb'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
-import type { QueueApply } from './rekordboxQueue'
+import { createRekordboxQueue, type QueueApply } from './rekordboxQueue'
+import type { AnalysisOp } from './rekordboxQueueOps'
 import { watchRekordboxQueue } from './rekordboxQueueWatch'
 
 const applied = (added?: { path: string; contentId: string }[]): QueueApply => ({
@@ -148,6 +150,69 @@ describe('noteSettled with a real waiting list', () => {
       '/Volumes/Public/Music/Gowan.wav',
       '/Volumes/Public/Music/Vacation.wav',
     ])
+  })
+})
+
+describe('noteSettled after Surco wrote its own analysis', () => {
+  const DATA_PATH = '/PIONEER/USBANLZ/a1b/2c/ANLZ0000.DAT'
+
+  // The track is analysed from that write on, so the pill must not keep counting it until
+  // rekordbox is next opened and closed.
+  it('stops counting a track as awaiting the moment its analysis is written', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-awaiting-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const real = createAwaitingList({
+      store: { read: () => null, write: () => {}, setAside: () => {} },
+      collection: () => path,
+      provisional: () => [],
+      key: async () => undefined,
+      onChange: vi.fn(),
+    })
+    real.add([{ path: '/Volumes/Public/Music/Gowan.wav', contentId: '103' }])
+    const analysis: AnalysisOp = {
+      id: 'a',
+      kind: 'analysis',
+      contentId: '103',
+      path: '/Volumes/Public/Music/Gowan.wav',
+      label: 'Gowan',
+      size: 1,
+      mtimeMs: 1,
+      bpm: 128,
+      key: null,
+      dir: '/own-analysis/abc',
+    }
+    const queue = createRekordboxQueue({
+      store: { read: () => null, write: () => {}, setAside: () => {} },
+      collection: () => path,
+      applyBatch: async (_at, ops) => {
+        const db = openRekordboxDb(path)
+        db?.prepare(`UPDATE djmdContent SET AnalysisDataPath = ? WHERE ID = '103'`).run(DATA_PATH)
+        db?.close()
+        return {
+          ok: true,
+          wrote: true,
+          outcomes: ops.map((o) => ({ id: o.id, applied: true, notices: [] })),
+        }
+      },
+      repoint: async () => [],
+      nodeStamps: async () => ({}),
+      onChange: () => {},
+    })
+    queue.enqueue([analysis])
+    const result = await queue.apply(async () => true)
+    let settling: Promise<void> = Promise.resolve()
+    noteSettled(
+      'rekordbox',
+      result,
+      {
+        add: real.add,
+        state: real.state,
+        settle: (options) => (settling = real.settle(options)),
+      },
+      { poke: vi.fn() },
+    )
+    await settling
+    expect(real.state().tracks).toBe(0)
   })
 })
 

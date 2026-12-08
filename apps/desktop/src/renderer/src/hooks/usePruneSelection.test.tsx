@@ -16,8 +16,6 @@ interface Props {
   selection: Selection
 }
 
-const rows = (ids: string[]) => ids.map((id) => ({ id }))
-
 function setup(initial: Props) {
   const setSelectionState = vi.fn<(next: Selection) => void>()
   const hook = renderHook(
@@ -27,7 +25,7 @@ function setup(initial: Props) {
         deferredSearch: p.deferredSearch,
         source: p.source,
         playlistIds: p.playlistIds,
-        visibleTracks: rows(p.visible),
+        visibleKeys: p.visible,
         selection: p.selection,
         selectedId: p.selection.anchor,
         setSelectionState,
@@ -47,7 +45,7 @@ function setupCommitted(initial: Props) {
         deferredSearch: p.deferredSearch,
         source: p.source,
         playlistIds: p.playlistIds,
-        visibleTracks: rows(p.visible),
+        visibleKeys: p.visible,
         selection,
         selectedId: selection.anchor,
         setSelectionState,
@@ -85,7 +83,7 @@ describe('usePruneSelection', () => {
           deferredSearch: p.deferredSearch,
           source: p.source,
           playlistIds: p.playlistIds,
-          visibleTracks: rows(p.visible),
+          visibleKeys: p.visible,
           selection: p.selection,
           selectedId: p.selection.anchor,
           setSelectionState: () => {},
@@ -140,6 +138,28 @@ describe('usePruneSelection', () => {
     expect(setSelectionState).toHaveBeenCalledWith({ ids: ['c'], anchor: 'c' })
   })
 
+  // Each source brings its own filter, so a switch changes the filter without the user
+  // filtering anything. The search is still the one of the source left for a render, and
+  // falling to the first row it shows threw away the selection kept for the new source.
+  it('keeps the selection kept for a source when the switch brings that source its own filter', () => {
+    const selection = { ids: ['b'], anchor: 'b' }
+    const { rerender, setSelectionState } = setup({
+      ...base,
+      filterSelection: { ...EMPTY_FILTER, format: 'MP3' },
+      source: 'engine',
+      visible: [],
+      selection,
+    })
+    rerender({
+      ...base,
+      filterSelection: { ...EMPTY_FILTER },
+      source: null,
+      visible: [],
+      selection,
+    })
+    expect(setSelectionState).not.toHaveBeenCalled()
+  })
+
   it('prunes against the new source, so the kept selection cannot reach rows the switch left behind', () => {
     const { rerender, setSelectionState } = setup(base)
     rerender({ ...base, source: 'rekordbox', visible: ['b'] })
@@ -150,6 +170,52 @@ describe('usePruneSelection', () => {
     const { rerender, setSelectionState } = setup(base)
     rerender({ ...base, playlistIds: ['a'], visible: ['a'] })
     expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
+  })
+
+  // A playlist can hold a track twice; the next one may hold it once. The copy picked in the
+  // first names a row the second does not have, but the track is there.
+  it('moves a held second copy onto the first row of its track when the new list shows the track once', () => {
+    const { rerender, setSelectionState } = setup({
+      ...base,
+      playlistIds: ['a', 'b', 'a'],
+      visible: ['a', 'b', 'a~1'],
+      selection: { ids: ['a~1'], anchor: 'a~1' },
+    })
+    rerender({
+      ...base,
+      playlistIds: ['a', 'b'],
+      visible: ['a', 'b'],
+      selection: { ids: ['a~1'], anchor: 'a~1' },
+    })
+    expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
+  })
+
+  // Sorting by a column shows each track once without any filter, search or playlist change:
+  // the copy that was selected has no row left, and nothing would be highlighted.
+  it('moves a selected second copy onto its track when a re-sort alone takes its row away', () => {
+    const twice = {
+      ...base,
+      visible: ['a', 'b', 'a~1'],
+      selection: { ids: ['a~1'], anchor: 'a~1' },
+    }
+    const { rerender, setSelectionState } = setup(twice)
+    rerender({ ...twice, visible: ['a', 'b'] })
+    expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
+  })
+
+  // A search that hides both rows of the track keeps the selection for when it is cleared. A
+  // read landing meanwhile rebuilds the rows on screen: the copy picked must not drift to the
+  // first one, or clearing the search highlights a row the DJ did not pick.
+  it('keeps a second copy the search hid when the rows on screen are rebuilt under it', () => {
+    const hidden = {
+      ...base,
+      deferredSearch: 'b',
+      visible: ['b'],
+      selection: { ids: ['a~1'], anchor: 'a~1' },
+    }
+    const { rerender, setSelectionState } = setup(hidden)
+    rerender({ ...hidden, visible: ['b'] })
+    expect(setSelectionState).not.toHaveBeenCalled()
   })
 
   it('prunes in the same render the search narrows the list, so a selection reaching hidden rows is never on screen for a frame', () => {

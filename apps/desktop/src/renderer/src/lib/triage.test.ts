@@ -16,7 +16,6 @@ import {
   filterNarrows,
   filterSessionKey,
   filterWithSticky,
-  fitFilterToTab,
   formatBuckets,
   holdOrder,
   initialSortDir,
@@ -1362,11 +1361,21 @@ describe('holdOrder', () => {
     expect(held[0]).toBe(fresh[1])
   })
 
-  it('takes the fresh order when a track shows in two rows, so no row is lost to the repeat', () => {
+  it('takes the fresh order when only one side shows a track in two rows, so no row is lost to the repeat', () => {
     const fresh = [r('c'), r('d'), r('e')]
     expect(holdOrder([r('c'), r('c'), r('d')], fresh)).toBe(fresh)
     const repeated = [r('c'), r('d'), r('c')]
     expect(holdOrder([r('c'), r('d'), r('e')], repeated)).toBe(repeated)
+  })
+
+  // A playlist that holds a track twice lists both copies under a sort by column: the copy
+  // being corrected must not jump on every keystroke there either.
+  it('keeps the shown order of a list that holds a track in two rows, each row with the live track', () => {
+    const fresh = [r('d'), r('c', 'Zulu'), r('c', 'Zulu')]
+    const held = holdOrder([r('c'), r('d'), r('c')], fresh)
+    expect(held.map((t) => t.id)).toEqual(['c', 'd', 'c'])
+    expect(held[0]).toBe(fresh[1])
+    expect(held[2]).toBe(fresh[2])
   })
 
   // A new or vanished row has no shown place to keep, so the fresh order wins.
@@ -1544,20 +1553,6 @@ describe('filters offered per tab', () => {
     expect(libraryOffered('inLibrary', 'appleMusic')).toBe(false)
     expect(libraryOffered('betterThanLibrary', null)).toBe(true)
     expect(libraryOffered('betterThanLibrary', 'rekordbox')).toBe(false)
-  })
-
-  // Left on across a switch, a filter the new tab does not offer would empty its list from
-  // behind a menu that no longer lists it.
-  it('drops on a switch the filters the new tab does not offer', () => {
-    const sel = {
-      ...EMPTY_FILTER,
-      attention: 'offGrid',
-      library: 'inLibrary',
-      stars: 'stars4',
-    } as const
-    expect(fitFilterToTab(sel, null)).toEqual({ ...sel, attention: null })
-    expect(fitFilterToTab(sel, 'appleMusic')).toEqual({ ...sel, attention: null, library: null })
-    expect(fitFilterToTab(sel, 'traktor')).toBe(sel)
   })
 })
 

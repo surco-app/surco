@@ -24,6 +24,15 @@ import type {
 } from '../shared/types'
 import { backupOf } from './libraryBackups'
 import { idsNamedBy, touchedBy } from './queueMade'
+import {
+  type AnalysisPlan,
+  analysisPathOf,
+  applyAnalysisRow,
+  type CreationLog,
+  planAnalysis,
+  removeAnalysisFiles,
+  writeAnalysisFiles,
+} from './rekordboxAnalysisWrite'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { type ContentFacts, insertContent, insertSeparatorContent } from './rekordboxContentAdd'
 import { applyCueChanges, readLiveCues, readTrackCues } from './rekordboxCues'
@@ -182,6 +191,7 @@ interface Planned {
   grid?: GridWrite
   anlz?: AnlzPaths
   comment?: string
+  analysis?: AnalysisPlan
 }
 
 type Plan = Planned | { outcome: OpOutcome }
@@ -230,9 +240,17 @@ function editDecided(db: Db, op: EditOp, edit: RekordboxPlaylistEdit): OpOutcome
   return null
 }
 
-function nothingToAdd(db: Db, op: EditOp, playlistId: string, resolved: ResolvedTracks) {
+// A gesture that asks for repeats adds what the playlist already holds, so only an add that
+// resolved no track at all has nothing to write.
+function nothingToAdd(
+  db: Db,
+  op: EditOp,
+  playlistId: string,
+  resolved: ResolvedTracks,
+  repeats = false,
+) {
   const present = playlistContents(db, playlistId)
-  const already = resolved.contentIds.filter((id) => present.has(id)).length
+  const already = repeats ? 0 : resolved.contentIds.filter((id) => present.has(id)).length
   if (already !== resolved.contentIds.length) return null
   return editRefused(op, 'nothing-to-add', {
     added: 0,
@@ -262,7 +280,8 @@ function planEdit(
   const tracks = edit.kind === 'add' || edit.kind === 'create' ? edit.tracks : undefined
   const each = tracks && resolveEach(probe, tracks, find, editSlot(edit))
   if (edit.kind === 'add' && each && !dependent) {
-    const none = nothingToAdd(probe, op, edit.playlistId, settledTracks(each, edit.tracks))
+    const settled = settledTracks(each, edit.tracks, undefined, edit.repeats)
+    const none = nothingToAdd(probe, op, edit.playlistId, settled, edit.repeats)
     if (none) return { outcome: none }
   }
   return { op, ...(dependent && { dependent: true as const }), ...(each && { each }) }
@@ -404,6 +423,9 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
     (z.fromMs === undefined || Number.isFinite(z.fromMs))
   if (!zones.every(sane)) return changed('cues-invalid')
   const tempos = gridTempos(op.grid, read.durationMs)
+  // The editor reads PQTZ's whole milliseconds back and fits a line through them, so a floored
+  // save would come back about half a millisecond early and creep on every edit; rounded, it
+  // reads back where it was saved.
   const beats = gridBeats(op.grid, read.durationMs).map((b, i) => ({
     ms: Math.round(b.ms),
     beat: b.beat,
@@ -427,6 +449,10 @@ function planOp(
     return { outcome: { id: op.id, applied: false, reason: 'write-failed', notices: [] } }
   if (op.kind === 'match') return planMatch(probe, op)
   if (op.kind === 'comment') return planComment(probe, op)
+  if (op.kind === 'analysis') {
+    const plan = planAnalysis(probe, op, shareDir)
+    return 'outcome' in plan ? plan : { op, analysis: plan }
+  }
   return planEdit(probe, xml, op, find, dependent)
 }
 
@@ -616,7 +642,8 @@ function editTracks(planned: Planned, draft: XmlDraft): ResolvedTracks {
     const late = r.id === null && !r.twins && path ? draft.inserted.get(nfc(path)) : undefined
     return late === undefined ? r : { id: late, twins: false }
   })
-  return settledTracks(each, tracks, editSlot(edit))
+  const repeats = edit.kind === 'add' || edit.kind === 'create' ? edit.repeats : undefined
+  return settledTracks(each, tracks, editSlot(edit), repeats)
 }
 
 function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutcome {
@@ -642,7 +669,9 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
   if (edit.kind === 'add') {
     // The plan could not tell whether the playlist already holds these tracks: what comes
     // before in the batch changes it. The answer is the one an add planned alone gets.
-    const none = planned.dependent ? nothingToAdd(db, op, edit.playlistId, resolved) : null
+    const none = planned.dependent
+      ? nothingToAdd(db, op, edit.playlistId, resolved, edit.repeats)
+      : null
     if (none) return none
     const { added, already } = addToPlaylist(
       db,
@@ -651,6 +680,7 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       ctx,
       undefined,
       rowIds(resolved.refs),
+      edit.repeats,
     )
     bumpNode(draft, edit.playlistId)
     return done({ report: { added, already, ...unresolved } })
@@ -708,7 +738,15 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       ids = kept.map((k) => (ids[k] !== SEPARATOR_SLOT ? ids[k] : (separator as string)))
       refs = kept.map((k) => refs[k])
     }
-    const { added, already } = addToPlaylist(db, created.id, ids, ctx, separator, rowIds(refs))
+    const { added, already } = addToPlaylist(
+      db,
+      created.id,
+      ids,
+      ctx,
+      separator,
+      rowIds(refs),
+      edit.repeats,
+    )
     return done({
       createdId: created.id,
       report: { added, already, ...unresolved },
@@ -818,6 +856,12 @@ function writeOp(
     ).run(planned.comment, takeLocalUsn(db, stamp), stamp, planned.op.contentId)
     return { id: planned.op.id, applied: true, notices: [] }
   }
+  if (planned.analysis) {
+    const { op, target } = planned.analysis
+    const analysisPath = analysisPathOf(target)
+    applyAnalysisRow(db, op, analysisPath, { now })
+    return { id: op.id, applied: true, notices: [], analysisPath }
+  }
   if (planned.op.kind === 'cues') {
     applyCueChanges(db, planned.op.contentId, planned.cues as CueChangeSet, { now })
     if (planned.grid) applyGridBpm(db, planned.op.contentId, planned.grid.bpm, { now })
@@ -831,7 +875,8 @@ function needsNode(planned: Planned): boolean {
     planned.op.kind === 'cues' ||
     planned.op.kind === 'tags' ||
     planned.op.kind === 'match' ||
-    planned.op.kind === 'comment'
+    planned.op.kind === 'comment' ||
+    planned.op.kind === 'analysis'
   )
     return false
   if (planned.op.kind === 'track') return planned.track?.makes ?? false
@@ -939,12 +984,30 @@ export async function applyRekordboxBatch(
     unmade: new Set<string>(),
     inserted: new Map<string, string>(),
   }
-  const toWrite = new Map(stillPlanned.map((p) => [p.op.id, p]))
   let xmlWritten = false
   let anyApplied = false
   const gridFiles: string[] = []
+  // Each analysis's files go in before the transaction, like the grid's, and come out again on
+  // their own when that one operation fails, so the rest of the batch still goes through.
+  const created: CreationLog = []
+  const toWrite = new Map<string, Planned>()
+  for (const p of stillPlanned) {
+    if (!p.analysis || p.analysis.adopt) {
+      toWrite.set(p.op.id, p)
+      continue
+    }
+    const { op, target } = p.analysis
+    try {
+      await writeAnalysisFiles(op.dir, target, created, op.id)
+      toWrite.set(p.op.id, p)
+    } catch (err) {
+      log.warn(`rekordbox analysis for ${op.contentId} could not be written: ${String(err)}`)
+      await removeAnalysisFiles(created, op.id)
+      outcomes.set(op.id, { id: op.id, applied: false, reason: 'write-failed', notices: [] })
+    }
+  }
   try {
-    for (const p of stillPlanned)
+    for (const p of toWrite.values())
       if (p.grid && p.anlz) await writeGridFiles(p.anlz, p.grid, gridFiles)
     db.exec('BEGIN')
     for (const op of ops) {
@@ -970,12 +1033,18 @@ export async function applyRekordboxBatch(
         if (outcome.applied) anyApplied = true
         db.exec('RELEASE surco_op')
       } catch (err) {
-        if (!(err instanceof EditRefused)) throw err
+        const refused = err instanceof EditRefused
+        if (!refused && p.op.kind !== 'analysis') throw err
         db.exec('ROLLBACK TO surco_op')
         db.exec('RELEASE surco_op')
         Object.assign(draft, saved)
         for (const id of madePlaylistIds(p.op)) draft.unmade.add(id)
-        outcomes.set(p.op.id, { id: p.op.id, applied: false, reason: err.reason, notices: [] })
+        if (p.op.kind === 'analysis') {
+          if (!refused) log.warn(`rekordbox analysis row ${p.op.contentId} failed: ${String(err)}`)
+          await removeAnalysisFiles(created, p.op.id)
+        }
+        const reason = refused ? err.reason : 'write-failed'
+        outcomes.set(p.op.id, { id: p.op.id, applied: false, reason, notices: [] })
       }
     }
     deps.onWrite?.()
@@ -990,6 +1059,7 @@ export async function applyRekordboxBatch(
     if (xmlWritten) await restoreFile(xmlPath)
     if (!known && !(await restoreCollection(collectionPath)))
       return { ok: false, reason: 'write-unknown' }
+    await removeAnalysisFiles(created)
     if (!(await restoreGridFiles(gridFiles))) return { ok: false, reason: 'write-unknown' }
     if (isReadOnly(err)) return { ok: false, reason: 'read-only' }
     log.warn(`rekordbox batch failed: ${String(err)}`)

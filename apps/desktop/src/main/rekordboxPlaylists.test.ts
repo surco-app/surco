@@ -132,10 +132,9 @@ describe('readRekordboxTree', () => {
     expect(factory?.count).toBe(3)
   })
 
-  it('counts a track linked twice once, since the list shows each file in one row', () => {
-    // Measured: Factory read 76 in the tree over 70 rows, COMBOS › 20Ks 565 over 325.
+  it('counts a track linked twice twice, as rekordbox does and as the list shows it, one row per copy', () => {
     const house = readRekordboxTree(db)[2]
-    expect(house.count).toBe(2)
+    expect(house.count).toBe(3)
   })
 
   it('keeps a link whose deleted flag is NULL, since only 1 means deleted', () => {

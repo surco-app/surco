@@ -62,6 +62,7 @@ import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
+import { onAppliesLater } from './lib/appliesLater'
 import {
   autoMarkOf,
   forgetDraft,
@@ -443,6 +444,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     // Matches setApi's version so unrelated tests never trigger the launch stamp.
     lastSeenChangelogVersion: '0.0.0-test',
     similarSound: false,
+    rekordboxOwnAnalysis: false,
     ...over,
   }
 }
@@ -3985,6 +3987,46 @@ describe('App source rail', () => {
     expect(screen.getByTestId('add-files')).toBeInTheDocument()
   })
 
+  // Hiding the program on screen falls back to Tracks, which must not inherit its filter.
+  it('leaves the filter of a program behind when the program is hidden while on screen', async () => {
+    const base = settings()
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.mp3']),
+      saveSettings: vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...base, ...patch })),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.mp3', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    fireEvent.contextMenu(screen.getByTestId('source-rail-engine'))
+    fireEvent.click(screen.getByTestId('source-rail-hide'))
+
+    await waitFor(() => expect(screen.queryByTestId('source-rail-engine')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+  })
+
   it('hides a source from its right-click menu and keeps the choice in the settings', async () => {
     const base = settings()
     const saveSettings = vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...base, ...patch }))
@@ -6275,35 +6317,93 @@ describe('App source playlists', () => {
       expect(screen.getByTestId('list-column-order')).toBeInTheDocument()
     })
 
-    it('sends both links of a track linked twice, together, at its row place', async () => {
-      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
-      const twice = [
-        linked('/m/a.wav', 'l1'),
-        linked('/m/_.mp3', 's1', true),
-        linked('/m/b.wav', 'l2'),
-        linked('/m/a.wav', 'l4'),
-      ]
-      await openFactory({
-        dj: djReads({
-          rekordbox: {
-            editPlaylist: edit,
-            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(twice),
-          },
-        }),
+    describe('with a track the playlist holds twice', () => {
+      const openTwice = async () => {
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+        const twice = [
+          linked('/m/a.wav', 'l1'),
+          linked('/m/_.mp3', 's1', true),
+          linked('/m/b.wav', 'l2'),
+          linked('/m/a.wav', 'l4'),
+        ]
+        await openFactory({
+          dj: djReads({
+            rekordbox: {
+              editPlaylist: edit,
+              playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(twice),
+            },
+          }),
+        })
+        await toPlayer()
+        return edit
+      }
+      const reordered = (linkIds: string[]) =>
+        [{ kind: 'reorder', playlistId: 'f', linkIds }, 'Factory'] as const
+
+      // Sorted by a column the playlist still lists both copies, as rekordbox does, each with
+      // the number of its own place.
+      it('numbers both copies under another sort and sends each at the place its row has on screen', async () => {
+        const edit = await openTwice()
+        expect(positions()).toEqual(['1', '2', '3'])
+        fireEvent.click(screen.getByTestId('list-column-title'))
+        fireEvent.click(screen.getByTestId('list-column-title'))
+        await waitFor(() => expect(titles()[0]).toContain('Bravo'))
+        expect(positions()).toEqual(['2', '1', '3'])
+        fireEvent.click(renumber())
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...reordered(['l2', 'l1', 'l4'])))
       })
-      await toPlayer()
-      expect(positions()).toEqual(['1', '2'])
-      fireEvent.click(screen.getByTestId('list-column-title'))
-      fireEvent.click(screen.getByTestId('list-column-title'))
-      await waitFor(() => expect(titles()[0]).toContain('Bravo'))
-      expect(positions()).toEqual(['2', '1'])
-      fireEvent.click(renumber())
-      await waitFor(() =>
-        expect(edit).toHaveBeenCalledWith(
-          { kind: 'reorder', playlistId: 'f', linkIds: ['l2', 'l1', 'l4'] },
-          'Factory',
-        ),
+
+      // rekordbox counts the rows of a playlist, and so do the tree and the pill: a head
+      // counting tracks would read one short of the rows under it.
+      it('heads the list with the count of its rows, the two copies included', async () => {
+        await openTwice()
+        expect(screen.getByTestId('list-head-title')).toHaveTextContent(
+          i18n.t('trackList.headCount', { count: 3, shown: '3' }),
+        )
+      })
+
+      // Both copies are the same track, so only their order tells them apart: the nth one on
+      // screen is the nth one in the playlist whichever way the sort runs, and the number a
+      // row shows is the place of the playlist row an edit on it names.
+      it.each([
+        ['ascending', 1, ['1', '3', '2']],
+        ['descending', 2, ['2', '1', '3']],
+      ])(
+        'takes out the playlist row whose number the copy shows, sorted %s',
+        async (direction, clicks, numbers) => {
+          const edit = await openTwice()
+          for (let i = 0; i < clicks; i++) fireEvent.click(screen.getByTestId('list-column-title'))
+          await waitFor(() =>
+            expect(screen.getByTestId('list-column-title')).toHaveAttribute('aria-sort', direction),
+          )
+          await waitFor(() => expect(positions()).toEqual(numbers))
+          const third = screen.getAllByTestId('track-row')[numbers.indexOf('3')]
+          fireEvent.click(third)
+          fireEvent.keyDown(third, { key: 'Backspace' })
+          await waitFor(() =>
+            expect(edit).toHaveBeenCalledWith(
+              { kind: 'remove', playlistId: 'f', linkIds: ['l4'] },
+              'Factory',
+            ),
+          )
+        },
       )
+
+      // Every row has the same artist, so that sort leaves the copies apart with another
+      // track between them: sent together, the second copy would jump over that track.
+      it('sends the copies apart when the sort leaves another track between them', async () => {
+        const edit = await openTwice()
+        fireEvent.click(screen.getByTestId('list-column-artist'))
+        await waitFor(() =>
+          expect(screen.getByTestId('list-column-artist')).toHaveAttribute(
+            'aria-sort',
+            'ascending',
+          ),
+        )
+        expect(positions()).toEqual(['1', '2', '3'])
+        fireEvent.click(renumber())
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...reordered(['l1', 'l2', 'l4'])))
+      })
     })
 
     // Renumerar names only the rows on show, and the writer puts every other row after them: a
@@ -6633,6 +6733,34 @@ describe('App source playlists', () => {
       const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
       await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
       fireEvent.click(rowTitled('Alpha'))
+      await within(rowTitled('Charlie')).findByTestId('track-matching')
+      fireEvent.contextMenu(rowTitled('Charlie'))
+      fireEvent.click(await screen.findByTestId('track-menu-unmatch'))
+      await waitFor(() =>
+        expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'c-l3'], expect.any(String)),
+      )
+    })
+
+    // The selection names a row and a pair names tracks: picked on its second copy, the
+    // chosen track is still the one the ringed row is paired with.
+    it('unpairs the chosen track from the ringed row when the chosen one was picked on its second copy', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            match,
+            matching: vi.fn<ProgramReads['matching']>().mockResolvedValue([['c-l1', 'c-l3']]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === MATCHING_ID
+                  ? [withPreview('/m/a.wav', 'c-l1'), withPreview('/m/c.wav', 'c-l3')]
+                  : [...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')],
+              ),
+          },
+        }),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
       await within(rowTitled('Charlie')).findByTestId('track-matching')
       fireEvent.contextMenu(rowTitled('Charlie'))
       fireEvent.click(await screen.findByTestId('track-menu-unmatch'))
@@ -8341,6 +8469,7 @@ describe('App source playlists', () => {
               { contentId: 'c-h2', paths: ['/m/b.wav'] },
               { contentId: 'c-h3', paths: ['/m/c.wav'] },
             ],
+            repeats: true,
           },
           'Gym',
         ),
@@ -8432,6 +8561,7 @@ describe('App source playlists', () => {
             kind: 'add',
             playlistId: 'h',
             tracks: [{ contentId: 'c-l3', paths: ['/m/c.wav'] }],
+            repeats: true,
           },
           'House',
         ),
@@ -8531,6 +8661,7 @@ describe('App source playlists', () => {
           kind: 'add',
           playlistId: 'h',
           tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
+          repeats: true,
         },
         'House',
       ),
@@ -8828,7 +8959,7 @@ describe('App source playlists', () => {
 
     // After converting into rekordbox the footer offers to show the track there; the DJ
     // lands on it in Recently added, cues maximized, ready to set them.
-    it('shows a converted track in rekordbox from the footer, cues maximized', async () => {
+    const convertAndReveal = async (inRekordboxFirst: () => Promise<void>): Promise<void> => {
       // rekordbox lists the output only once the conversion has written it. Listed from the
       // start, Recently added (the tab's starting playlist) could load it as a row of its own
       // before Factory opened, and that row then won over the conversion's track.
@@ -8861,6 +8992,7 @@ describe('App source playlists', () => {
           },
         }),
       })
+      await inRekordboxFirst()
       fireEvent.click(screen.getByTestId('source-rail-tracks'))
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
@@ -8875,6 +9007,23 @@ describe('App source playlists', () => {
       await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
       const overlay = await screen.findByTestId('section-maximized-overlay')
       expect(within(overlay).getByTestId('cues-section')).toBeInTheDocument()
+    }
+
+    it('shows a converted track in rekordbox from the footer, cues maximized', async () => {
+      await convertAndReveal(async () => {})
+    })
+
+    // rekordbox comes back with the filter it was left with. The track just converted was
+    // never played, so the filter hid the row being shown and the cues opened on a row the
+    // list did not have.
+    it('drops a filter left in rekordbox that would hide the track being shown there', async () => {
+      await convertAndReveal(async () => {
+        fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+        fireEvent.click(screen.getByTestId('quality-filter-section-list'))
+        fireEvent.click(screen.getByTestId('quality-filter-played'))
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+        await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      })
     })
 
     // A cue rekordbox could not take names its track by content id only; Go to cue has to
@@ -8991,7 +9140,12 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('track-menu-playlist-h'))
       await waitFor(() =>
         expect(edit).toHaveBeenCalledWith(
-          { kind: 'add', playlistId: 'h', tracks: [{ contentId: 'r3', paths: ['/m/c.wav'] }] },
+          {
+            kind: 'add',
+            playlistId: 'h',
+            tracks: [{ contentId: 'r3', paths: ['/m/c.wav'] }],
+            repeats: true,
+          },
           'House',
         ),
       )
@@ -10073,6 +10227,60 @@ describe('App source playlists', () => {
         expect(screen.getByTestId('track-separator-matching-sep-1')).toBeInTheDocument()
       })
 
+      // ⌫ and the menu take the track out of both blocks: one row highlighted would hide
+      // that the other block loses its pairs too.
+      it('highlights it in both blocks when either row is clicked, as removing it empties both', async () => {
+        await openTwoBlocks()
+        fireEvent.click(screen.getAllByTestId('track-row')[3])
+        const rows = screen.getAllByTestId('track-row')
+        expect(rows.map((row) => row.getAttribute('aria-selected'))).toEqual([
+          'false',
+          'false',
+          'true',
+          'true',
+          'false',
+        ])
+        expect(rows.map((row) => row.tabIndex)).toEqual([-1, -1, -1, 0, -1])
+      })
+
+      // Both rows are shown selected, so either answers for the track: asked by row key, the
+      // other row was a row not selected that only looked it.
+      describe('with the track selected by its first row', () => {
+        const selectedRows = () =>
+          screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+
+        it('takes the track out of the selection on ⌘-click on its other row', async () => {
+          await openTwoBlocks()
+          fireEvent.click(screen.getAllByTestId('track-row')[0])
+          fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+          expect(selectedRows()).toEqual(['true', 'false', 'true', 'true', 'false'])
+          fireEvent.click(screen.getAllByTestId('track-row')[3], { metaKey: true })
+          expect(selectedRows()).toEqual(['true', 'false', 'false', 'false', 'false'])
+        })
+
+        it('steps Down from its other row when that is the one focused, not back onto it', async () => {
+          await openTwoBlocks()
+          fireEvent.click(screen.getAllByTestId('track-row')[2])
+          screen.getAllByTestId('track-row')[3].focus()
+          fireEvent.keyDown(window, { key: 'ArrowDown' })
+          await waitFor(() =>
+            expect(selectedRows()).toEqual(['false', 'false', 'false', 'false', 'true']),
+          )
+        })
+
+        it('drags the whole selection from its other row', async () => {
+          await openTwoBlocks()
+          fireEvent.click(screen.getAllByTestId('track-row')[0])
+          fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+          vi.mocked(window.api.startTrackDrag).mockClear()
+          fireEvent.dragStart(rowWrapper(3), { dataTransfer: fakeDataTransfer() })
+          expect(window.api.startTrackDrag).toHaveBeenCalledWith(
+            ['/m/a.wav', '/m/c.wav'],
+            undefined,
+          )
+        })
+      })
+
       it('puts it in the new playlist once, since the playlist holds tracks, not rows', async () => {
         const editPlaylist = vi
           .fn<ProgramReads['editPlaylist']>()
@@ -10105,17 +10313,45 @@ describe('App source playlists', () => {
         await waitFor(() => expect(titles()).toHaveLength(4))
       })
 
-      it('moves past it with the down arrow instead of stopping on its second row', async () => {
+      it('heads the player list with the count of its tracks, since a row in a second block is no other track', async () => {
         await openTwoBlocks()
-        const charlie = screen
-          .getAllByTestId('track-row')
-          .find((r) => r.textContent?.includes('Charlie')) as HTMLElement
-        fireEvent.click(charlie)
-        fireEvent.keyDown(window, { key: 'ArrowDown' })
+        fireEvent.click(screen.getByTestId('player-switch-player'))
+        await screen.findByTestId('list-columns')
+        expect(screen.getByTestId('list-head-title')).toHaveTextContent(
+          i18n.t('trackList.headCount', { count: 4, shown: '4' }),
+        )
+      })
+
+      // The row picked in the second block has no row of its own once the blocks are gone.
+      it('moves the highlight onto the track when a sort shows it once', async () => {
+        await openTwoBlocks()
+        fireEvent.click(screen.getAllByTestId('track-row')[3])
+        fireEvent.click(screen.getByTestId('track-sort'))
+        fireEvent.click(screen.getByTestId('track-sort-option-artist'))
+        await waitFor(() => expect(titles()).toHaveLength(4))
         await waitFor(() =>
           expect(
-            screen.getAllByTestId('track-row').find((r) => r.textContent?.includes('Delta')),
-          ).toHaveAttribute('aria-selected', 'true'),
+            screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected')),
+          ).toEqual(['false', 'false', 'true', 'false']),
+        )
+      })
+
+      // The keyboard walks the rows on screen, here as in a playlist: the row of the second
+      // block is a stop of its own, and the next Down goes on to the track under it. Both of
+      // its rows stay highlighted meanwhile, since they are the one track a removal takes.
+      it('steps onto its row in the second block with the down arrow, and past it with the next', async () => {
+        await openTwoBlocks()
+        const selectedRows = () =>
+          screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+        const tabStops = () => screen.getAllByTestId('track-row').map((row) => row.tabIndex)
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        expect(tabStops()).toEqual([-1, -1, 0, -1, -1])
+        fireEvent.keyDown(window, { key: 'ArrowDown' })
+        await waitFor(() => expect(tabStops()).toEqual([-1, -1, -1, 0, -1]))
+        expect(selectedRows()).toEqual(['false', 'false', 'true', 'true', 'false'])
+        fireEvent.keyDown(window, { key: 'ArrowDown' })
+        await waitFor(() =>
+          expect(selectedRows()).toEqual(['false', 'false', 'false', 'false', 'true']),
         )
       })
     })
@@ -10756,6 +10992,79 @@ describe('App source playlists', () => {
 
           await waitFor(() => expect(readMeta).toHaveBeenCalledExactlyOnceWith('/m/y.wav'))
         })
+
+        // A playlist that holds a track twice has two rows for it: one scrolling out says
+        // nothing about the other, which the DJ is still looking at.
+        it('reads the cover of a track whose other copy scrolled out before its light read landed', async () => {
+          let release: () => void = () => {}
+          const gate = new Promise<void>((r) => {
+            release = r
+          })
+          const readMeta = fullRead()
+          setApi({
+            ...collection,
+            dj: djReads(collection.dj, {
+              rekordbox: {
+                playlist: vi
+                  .fn<ProgramReads['playlist']>()
+                  .mockResolvedValue([ENTRIES[0], ENTRIES[1], { ...ENTRIES[0], linkId: 'e9' }]),
+              },
+            }),
+            readMetaLight: lightRead(gate),
+            readMeta,
+          })
+          await renderApp()
+          fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+          fireEvent.click(await screen.findByTestId('source-node-h'))
+          await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+          const rows = screen.getAllByTestId('track-row')
+
+          scrollPast([rows[0], rows[2]])
+          scrollOut([rows[2]])
+          release()
+
+          await waitFor(() => expect(readMeta).toHaveBeenCalledExactlyOnceWith('/m/w.wav'))
+        })
+      })
+
+      // Auto-match probes the tracks in view first, and a track a playlist holds twice is in
+      // view while either of its rows is: the copy scrolling out must not send it to the back.
+      it('matches a track ahead of the ones off screen while one of its two copies is still in view', async () => {
+        const searched: string[] = []
+        const search = vi.fn(async (...query: unknown[]) => {
+          searched.push(JSON.stringify(query))
+          return []
+        })
+        await openFactory({
+          getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok' })),
+          search,
+          dj: djReads({
+            rekordbox: {
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockResolvedValue([
+                  linked('/m/a.wav', 'l1'),
+                  linked('/m/_.mp3', 's1', true),
+                  linked('/m/c.wav', 'l3'),
+                  linked('/m/b.wav', 'l2'),
+                  linked('/m/c.wav', 'l4'),
+                ]),
+            },
+          }),
+        })
+        const rows = screen.getAllByTestId('track-row')
+        expect(rows).toHaveLength(4)
+        fireEvent.click(rows[0])
+        fireEvent.click(rows[3], { shiftKey: true })
+
+        scrollPast([rows[1], rows[3]])
+        scrollOut([rows[3]])
+        fireEvent.click(screen.getByTestId('auto-match'))
+
+        const firstFor = (title: string) => searched.findIndex((q) => q.includes(title))
+        await waitFor(() => expect(firstFor('Bravo')).toBeGreaterThanOrEqual(0))
+        expect(firstFor('Charlie')).toBeGreaterThanOrEqual(0)
+        expect(firstFor('Charlie')).toBeLessThan(firstFor('Bravo'))
       })
 
       it('analyzes only the rows scrolled past, with auto-analyze on', async () => {
@@ -10912,6 +11221,7 @@ describe('App source playlists', () => {
           kind: 'add',
           playlistId: 'h',
           tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
+          repeats: true,
         },
         'House',
       ),
@@ -10935,7 +11245,12 @@ describe('App source playlists', () => {
     fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
     await waitFor(() =>
       expect(edit).toHaveBeenCalledWith(
-        { kind: 'add', playlistId: 'h', tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }] },
+        {
+          kind: 'add',
+          playlistId: 'h',
+          tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
+          repeats: true,
+        },
         'House',
       ),
     )
@@ -10967,6 +11282,7 @@ describe('App source playlists', () => {
           kind: 'add',
           playlistId: 'h',
           tracks: [{ paths: ['/Volumes/Public/Music/Gowan.wav'] }],
+          repeats: true,
         },
         'House',
       ),
@@ -11057,6 +11373,7 @@ describe('App source playlists', () => {
             kind: 'add',
             playlistId: 'h',
             tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
+            repeats: true,
           },
           'House',
         ),
@@ -11134,9 +11451,9 @@ describe('App source playlists', () => {
     expectNoReorderLine()
   })
 
-  // A track the playlist holds twice is one row: dragging it moves both of its rekordbox
-  // rows, or the one left behind would decide where the row is shown after the re-read.
-  it('moves every row of a track the playlist holds twice', async () => {
+  // A track the playlist holds twice is two rows, as in rekordbox: dragging one moves that
+  // copy and leaves the other where the DJ put it.
+  it('moves only the copy dragged of a track the playlist holds twice', async () => {
     const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     await openFactory({
       dj: djReads({
@@ -11157,18 +11474,15 @@ describe('App source playlists', () => {
         {
           kind: 'move',
           playlistId: 'f',
-          linkIds: ['l1', 'l4'],
-          beforeLinkId: null,
+          linkIds: ['l1'],
+          beforeLinkId: 'l4',
         },
         'Factory',
       ),
     )
   })
 
-  // The row stands for every row the track has in the playlist. Traktor deletes only the
-  // rows it is named, so naming the first left the track in the playlist, shown again on
-  // the re-read as if the remove had failed.
-  it('removes every row of a track the playlist holds twice', async () => {
+  it('moves the second copy when that is the row dragged, leaving the first where it is', async () => {
     const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     await openFactory({
       dj: djReads({
@@ -11180,18 +11494,1461 @@ describe('App source playlists', () => {
         },
       }),
     })
-    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
-    fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(rowWrapper(3), { dataTransfer: dt })
+    fireEvent.dragOver(rowWrapper(2), { dataTransfer: dt, clientY: -1 })
+    fireEvent.drop(rowWrapper(2), { dataTransfer: dt })
     await waitFor(() =>
       expect(edit).toHaveBeenCalledWith(
-        { kind: 'remove', playlistId: 'f', linkIds: ['l1', 'l4'] },
+        {
+          kind: 'move',
+          playlistId: 'f',
+          linkIds: ['l4'],
+          beforeLinkId: 'l3',
+        },
         'Factory',
       ),
     )
   })
 
+  // A drop on a playlist adds a row per row dragged (the add asks for repeats): one copy of a
+  // repeated track dragged there must not take its other copy along and land twice.
+  it('adds a track once to another playlist when one of its two copies is dragged there', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      dj: djReads({
+        rekordbox: {
+          editPlaylist: edit,
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]),
+        },
+      }),
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[3])
+    fireEvent.dragStart(rowWrapper(3), { dataTransfer: fakeDataTransfer() })
+    const house = screen.getByTestId('source-node-h')
+    fireEvent.dragOver(house, { dataTransfer: fakeDataTransfer() })
+    fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
+    await waitFor(() => expect(edit).toHaveBeenCalled())
+    expect(edit).toHaveBeenCalledWith(
+      {
+        kind: 'add',
+        playlistId: 'h',
+        tracks: [expect.objectContaining({ paths: ['/m/a.wav'] })],
+        repeats: true,
+      },
+      'House',
+    )
+  })
+
+  // Each copy is a row of its own, so the menu of one removes that copy: a DJ who repeated a
+  // track by mistake takes the extra one out without losing the other.
+  it('removes only the copy whose menu was opened of a track the playlist holds twice', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      dj: djReads({
+        rekordbox: {
+          editPlaylist: edit,
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]),
+        },
+      }),
+    })
+    expect(screen.getAllByTestId('track-row')).toHaveLength(4)
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
+    fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'remove', playlistId: 'f', linkIds: ['l4'] },
+        'Factory',
+      ),
+    )
+  })
+
+  // The selection names rows, not tracks: each copy of a repeated track is picked on its own,
+  // while the editor, the player and the actions on the selection go on reading its track.
+  describe('selecting the copies of a track the playlist holds twice', () => {
+    const openTwice = (over: Record<string, unknown> = {}) =>
+      openFactory({
+        ...over,
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]),
+          },
+        }),
+      })
+    const selectedRows = () =>
+      screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+    const apiCalls = (): Record<string, number> =>
+      Object.fromEntries(
+        Object.entries(window.api).flatMap(([name, fn]) =>
+          vi.isMockFunction(fn) ? [[name, fn.mock.calls.length]] : [],
+        ),
+      )
+
+    it('highlights only the copy clicked, and gives it the Tab stop', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      expect(selectedRows()).toEqual(['false', 'false', 'false', 'true'])
+      expect(screen.getAllByTestId('track-row').map((row) => row.tabIndex)).toEqual([-1, -1, -1, 0])
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      expect(selectedRows()).toEqual(['true', 'false', 'false', 'false'])
+    })
+
+    it('ends a Shift-click on the second copy with every row between selected', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(screen.getAllByTestId('track-row')[3], { shiftKey: true })
+      expect(selectedRows()).toEqual(['false', 'true', 'true', 'true'])
+    })
+
+    // Both rows are the same track: the editor open on it holds typed text and a search that
+    // a remount would throw away, and nothing has to be read again for a track already read.
+    it('keeps the editor mounted and reads nothing again when the selection moves to the other copy', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      const editor = await screen.findByTestId('editor-scroll')
+      // Past the debounces the first pick arms (the session save is the longest, at a second),
+      // so what is counted afterwards is the second pick's doing alone.
+      const settle = async () => {
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 1200))
+        })
+      }
+      await settle()
+      const before = apiCalls()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      await settle()
+      expect(selectedRows()).toEqual(['false', 'false', 'false', 'true'])
+      expect(screen.getByTestId('editor-scroll')).toBe(editor)
+      expect(apiCalls()).toEqual(before)
+    })
+
+    it('goes on playing the track when the selection moves to its other copy', async () => {
+      await openTwice()
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[0])
+      expect(await screen.findByTestId('player')).toBeInTheDocument()
+      await act(async () => {})
+      const audio = document.querySelector('audio') as HTMLAudioElement
+      const src = audio.src
+      vi.mocked(HTMLMediaElement.prototype.play).mockClear()
+      vi.mocked(HTMLMediaElement.prototype.load).mockClear()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      await act(async () => {})
+      expect(selectedRows()).toEqual(['false', 'false', 'false', 'true'])
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled()
+      expect(HTMLMediaElement.prototype.load).not.toHaveBeenCalled()
+      expect(audio.src).toBe(src)
+    })
+
+    // The copy picked names a row the next playlist does not have, but its track is there:
+    // the selection lands on that row instead of being lost or naming a row off screen.
+    it('selects the row of the track when another playlist that holds it once is opened', async () => {
+      const once = [linked('/m/b.wav', 'l5'), linked('/m/a.wav', 'l6')]
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === 'h' ? once : [...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')],
+              ),
+          },
+        }),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(screen.getByTestId('source-node-h'))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'true']))
+    })
+
+    it('gives the second copy its selection back when the DJ returns to the program', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.click(screen.getByTestId('source-rail-rekordbox'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false', 'true']))
+    })
+
+    // A playlist of the program lists every copy under any sort, as rekordbox does: the copy
+    // picked still has its row, right under the other one.
+    it('keeps the highlight on the copy picked when the list is sorted by a column, with the editor untouched', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      const editor = await screen.findByTestId('editor-scroll')
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      await waitFor(() => expect(titles()[1]).toContain('Alpha'))
+      expect(titles()).toHaveLength(4)
+      expect(selectedRows()).toEqual(['false', 'true', 'false', 'false'])
+      expect(screen.getByTestId('editor-scroll')).toBe(editor)
+    })
+
+    // All tracks and a smart list name tracks, not the rows of a playlist: a second row would
+    // be the same track selected, counted and edited twice.
+    it('shows the track once in All tracks and in a smart list, where a row is its track', async () => {
+      const repeated = [
+        linked('/m/c.wav', 'r3'),
+        linked('/m/a.wav', 'r1'),
+        linked('/m/c.wav', 'r4'),
+      ]
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+              { id: 'f', name: 'Factory', kind: 'playlist', count: 3 },
+              { id: 'sm', name: 'Electronic 2026', kind: 'playlist', count: 2, smart: true },
+            ]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) => (id === 'f' ? FACTORY_ENTRIES : repeated)),
+          },
+        }),
+      })
+      const once = [expect.stringContaining('Charlie'), expect.stringContaining('Alpha')]
+      fireEvent.click(screen.getByTestId('source-node-sm'))
+      await waitFor(() => expect(titles()).toEqual(once))
+      fireEvent.click(screen.getByTestId('source-node-f'))
+      await waitFor(() => expect(titles()).toHaveLength(3))
+      fireEvent.click(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await waitFor(() => expect(titles()).toEqual(once))
+    })
+
+    it('moves the second copy with Opt+Cmd+Up when that is the row selected, not the first one', async () => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({
+        platform: 'darwin',
+        dj: djReads({
+          rekordbox: {
+            editPlaylist: edit,
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]),
+          },
+        }),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'move', playlistId: 'f', linkIds: ['l4'], beforeLinkId: 'l3' },
+          'Factory',
+        ),
+      )
+    })
+
+    // Select all takes what is on screen, and both copies are: one of them left out would
+    // stay behind when the selection is dragged to another playlist.
+    it('selects every row with Select all, both copies included, keeping the row the editor follows', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      runMenu('select-all')
+      expect(selectedRows()).toEqual(['true', 'true', 'true', 'true'])
+      expect(screen.getAllByTestId('track-row')[3]).toHaveAttribute('aria-current', 'true')
+    })
+
+    it('lands on the selected copy when ↓ leaves the search, not on the other row of its track', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      screen.getByTestId('track-search').focus()
+      fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+      expect(screen.getAllByTestId('track-row')[1]).toHaveFocus()
+      expect(selectedRows()).toEqual(['false', 'true'])
+    })
+
+    // Start over gives the track a new id, and with it both of its rows a new key.
+    it('keeps the second copy highlighted and the editor open after Start over from its menu', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      await screen.findByTestId('editor-scroll')
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(await screen.findByTestId('track-menu-startover'))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false', 'true']))
+      expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+    })
+
+    // Counters count rows, as rekordbox does; the editor still has one track to edit.
+    it('counts two selected copies as two rows while the editor stays on their one track', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      const editor = await screen.findByTestId('editor-scroll')
+      fireEvent.click(screen.getAllByTestId('track-row')[3], { metaKey: true })
+      expect(selectedRows()).toEqual(['true', 'false', 'false', 'true'])
+      expect(screen.getByTestId('track-selected-count')).toHaveAccessibleName('2 selected')
+      expect(screen.getByTestId('editor-scroll')).toBe(editor)
+      expect(screen.getByTestId('field-title')).toHaveValue('Alpha')
+    })
+  })
+
+  // Each copy is a row the keyboard stops on, as in rekordbox: walking by track skipped the
+  // second copy, so it could be clicked and never reached with the arrows.
+  describe('walking the rows of a playlist that holds a track twice', () => {
+    const twice = [...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]
+    const openRows = (entries = twice, over: Record<string, unknown> = {}) =>
+      openFactory({
+        ...over,
+        dj: djReads({
+          rekordbox: {
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(entries),
+          },
+        }),
+      })
+    const selectedRows = () =>
+      screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+
+    it('reaches the second copy with Down from the row above it, and stops at the end of the list', async () => {
+      await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false', 'true']))
+      expect(screen.getAllByTestId('track-row')[3]).toHaveFocus()
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      expect(selectedRows()).toEqual(['false', 'false', 'false', 'true'])
+    })
+
+    it('steps Up from the second copy to the row above it, not to the one above the first copy', async () => {
+      await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.keyDown(window, { key: 'ArrowUp' })
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
+    })
+
+    // Only the copy picked is selected here: a focus left on the other copy is a focus on a
+    // row outside the selection, and the arrows go on from the selection.
+    it('steps Down from the copy picked, though the focus was left on its other copy', async () => {
+      await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      screen.getAllByTestId('track-row')[3].focus()
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false', 'false']))
+    })
+
+    it('grows a Shift+Down range onto the second copy and no further', async () => {
+      await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[2])
+      fireEvent.keyDown(rows[2], { key: 'ArrowDown', shiftKey: true })
+      expect(selectedRows()).toEqual(['false', 'false', 'true', 'true'])
+      expect(rows[3]).toHaveFocus()
+      fireEvent.keyDown(rows[3], { key: 'ArrowDown', shiftKey: true })
+      expect(selectedRows()).toEqual(['false', 'false', 'true', 'true'])
+    })
+
+    // rekordbox counts the rows of a playlist, and the pill says how far along the list the
+    // DJ is: the second copy is the fourth of four rows, not the first of three tracks.
+    it('counts rows in the position pill, for the place of the second copy and for the total', async () => {
+      await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      expect(screen.getByTestId('track-position')).toHaveTextContent('4/4')
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      expect(screen.getByTestId('track-position')).toHaveTextContent('1/4')
+    })
+
+    it('announces the rows a search leaves on screen, both copies counted', async () => {
+      await openRows()
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await waitFor(() => expect(screen.getByTestId('list-result-count')).toHaveTextContent('2'))
+    })
+
+    it('goes on to the second copy when the track above it ends in continuous playback', async () => {
+      await openRows(twice, {
+        getSettings: vi.fn().mockResolvedValue(settings({ continuousPlayback: true })),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      fireEvent(document.querySelector('audio') as HTMLAudioElement, new Event('ended'))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false', 'true']))
+    })
+
+    // Two copies in a row are the same track twice: the player follows the track selected,
+    // which does not change here, so the list would fall silent on its second copy.
+    it('plays the track again when it ends and the row below is its other copy', async () => {
+      await openRows([...twice, linked('/m/a.wav', 'l5')], {
+        getSettings: vi.fn().mockResolvedValue(settings({ continuousPlayback: true })),
+      })
+      // The open player takes the list's last 128 px, so the step scrolls the row out from
+      // under it; jsdom has no scrollTo for the list to call.
+      HTMLElement.prototype.scrollTo = () => {}
+      try {
+        fireEvent.click(screen.getAllByTestId('track-row')[3])
+        fireEvent.doubleClick(screen.getAllByTestId('track-row')[3])
+        expect(await screen.findByTestId('player')).toBeInTheDocument()
+        await act(async () => {})
+        const audio = document.querySelector('audio') as HTMLAudioElement
+        const src = audio.src
+        audio.currentTime = 200
+        vi.mocked(HTMLMediaElement.prototype.play).mockClear()
+        fireEvent(audio, new Event('ended'))
+        await waitFor(() =>
+          expect(selectedRows()).toEqual(['false', 'false', 'false', 'false', 'true']),
+        )
+        expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1)
+        expect(audio.currentTime).toBe(0)
+        expect(audio.src).toBe(src)
+        expect(screen.getByTestId('player')).toBeInTheDocument()
+      } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+      }
+    })
+  })
+
+  // Each copy leaves, moves and takes a separator on its own, as in rekordbox: a DJ who
+  // repeated a track by mistake takes the extra one out without losing the other.
+  describe('removing and moving the copies of a track the playlist holds twice', () => {
+    const twice = [...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]
+    const openRows = async (entries = twice, over: Record<string, unknown> = {}) => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({
+        ...over,
+        dj: djReads({
+          rekordbox: {
+            editPlaylist: edit,
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(entries),
+          },
+        }),
+      })
+      return edit
+    }
+    const selectedRows = () =>
+      screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+    const removed = (linkIds: string[]) =>
+      [{ kind: 'remove', playlistId: 'f', linkIds }, 'Factory'] as const
+
+    it('removes only the second copy with ⌫ on it and lands on the row above, the last one left', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[3])
+      fireEvent.keyDown(rows[3], { key: 'Backspace' })
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+      expect(edit).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
+      await waitFor(() => expect(rows[2]).toHaveFocus())
+    })
+
+    it('removes only the first copy with ⌫ on it and lands on the row below', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.keyDown(rows[0], { key: 'Backspace' })
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false', 'false']))
+    })
+
+    it('removes only the second copy with the remove shortcut and lands on the row above', async () => {
+      const edit = await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+      expect(edit).toHaveBeenCalledTimes(1)
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
+    })
+
+    // The copy under the one removed takes its place and its key, so the selection stays
+    // where it is: on the old key of that copy it would name a row the list no longer has.
+    it.each([
+      ['the remove shortcut', () => fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })],
+      ['⌫', () => fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Backspace' })],
+    ])(
+      'stays on the copy that is left after %s on the first of two copies in a row',
+      async (_name, press) => {
+        const after = [
+          linked('/m/b.wav', 'l2'),
+          linked('/m/_.mp3', 's1', true),
+          linked('/m/a.wav', 'l4'),
+          linked('/m/c.wav', 'l3'),
+        ]
+        const before = [...after.slice(0, 2), linked('/m/a.wav', 'l1'), ...after.slice(2)]
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+        const playlist = vi
+          .fn<ProgramReads['playlist']>()
+          .mockImplementation(async () => (edit.mock.calls.length > 0 ? after : before))
+        await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }) })
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        press()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')[1]).toHaveFocus())
+      },
+    )
+
+    // Until the playlist is read again the row just removed is still on screen, under the key
+    // the copy below it will take, and that is where the selection lands: a second ⌫ names
+    // the same row. Sent again, the program refuses a link it no longer has (an error for a
+    // removal that worked); which copy the press meant is not known, so it removes nothing.
+    describe('with ⌫ pressed again before the playlist is read', () => {
+      const after = [
+        linked('/m/b.wav', 'l2'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/a.wav', 'l4'),
+        linked('/m/c.wav', 'l3'),
+      ]
+      const before = [...after.slice(0, 2), linked('/m/a.wav', 'l1'), ...after.slice(2)]
+      const openSlow = async () => {
+        const answers: (() => void)[] = []
+        let rows = before
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockImplementation(
+          (e) =>
+            new Promise((resolve) =>
+              answers.push(() => {
+                if (e.kind === 'remove') rows = rows.filter((r) => !e.linkIds.includes(r.linkId))
+                resolve({ applied: true })
+              }),
+            ),
+        )
+        const playlist = vi.fn<ProgramReads['playlist']>().mockImplementation(async () => rows)
+        await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }) })
+        const answer = async (n: number) => {
+          await act(async () => answers[n]())
+        }
+        return { edit, answer }
+      }
+      const backspace = () =>
+        fireEvent.keyDown(document.activeElement as Element, { key: 'Backspace' })
+
+      it('sends the first of two copies in a row once, and removes the copy left once it is read', async () => {
+        const { edit, answer } = await openSlow()
+        const row = screen.getAllByTestId('track-row')[1]
+        fireEvent.click(row)
+        row.focus()
+        backspace()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        backspace()
+        await act(async () => {})
+        expect(edit).toHaveBeenCalledTimes(1)
+        expect(selectedRows()).toEqual(['false', 'true', 'false', 'false'])
+        await answer(0)
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+        backspace()
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(...removed(['l4']))
+      })
+
+      // The confirm counts the rows that leave: with one of the two already on its way out
+      // it would ask about two rows and send one, so the one left goes as a single row does.
+      it('removes the one row not yet asked for without asking, when the other selected row is already on its way out', async () => {
+        const { edit } = await openSlow()
+        const rows = screen.getAllByTestId('track-row')
+        fireEvent.click(rows[1])
+        rows[1].focus()
+        backspace()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        fireEvent.click(rows[1])
+        fireEvent.click(rows[3], { metaKey: true })
+        fireEvent.keyDown(rows[3], { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(...removed(['l3']))
+        expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+      })
+
+      // A confirm for rows that are all on their way out would be answered and do nothing.
+      it('asks nothing when every selected row is already on its way out', async () => {
+        const { edit } = await openSlow()
+        const rows = screen.getAllByTestId('track-row')
+        const pickBoth = () => {
+          fireEvent.click(rows[1])
+          fireEvent.click(rows[3], { metaKey: true })
+        }
+        pickBoth()
+        fireEvent.keyDown(rows[3], { key: 'Backspace' })
+        fireEvent.click(await screen.findByTestId('confirm-ok'))
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l3'])))
+        await waitFor(() => expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument())
+        pickBoth()
+        fireEvent.keyDown(rows[3], { key: 'Backspace' })
+        await act(async () => {})
+        expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+        expect(edit).toHaveBeenCalledTimes(1)
+      })
+
+      // The same link in another playlist is another row: only the open playlist's own
+      // unanswered removals are held back.
+      it('still removes a row of another playlist that has the link of a row just removed here', async () => {
+        const { edit } = await openSlow()
+        const row = screen.getAllByTestId('track-row')[1]
+        fireEvent.click(row)
+        row.focus()
+        backspace()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        fireEvent.click(screen.getByTestId('source-node-h'))
+        await waitFor(() =>
+          expect(screen.getByTestId('source-node-h')).toHaveAttribute('aria-current'),
+        )
+        const there = (await screen.findAllByTestId('track-row'))[1]
+        fireEvent.click(there)
+        fireEvent.keyDown(there, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(
+          { kind: 'remove', playlistId: 'h', linkIds: ['l1'] },
+          'House',
+        )
+      })
+    })
+
+    // Several rows ask first, and two copies of one track are two rows.
+    it('asks before removing both selected copies from the toolbar, then removes the two rows', async () => {
+      const edit = await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getAllByTestId('track-row')[3], { metaKey: true })
+      fireEvent.click(screen.getByTestId('list-actions-more'))
+      fireEvent.click(screen.getByTestId('remove-selected'))
+      expect(await screen.findByText('Remove 2 tracks from “Factory”?')).toBeInTheDocument()
+      expect(edit).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('confirm-ok'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l4'])))
+    })
+
+    it('asks before removing both selected copies with ⌫, and lands on a row that stays', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.click(rows[3], { metaKey: true })
+      fireEvent.keyDown(rows[3], { key: 'Backspace' })
+      expect(await screen.findByText('Remove 2 tracks from “Factory”?')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('confirm-ok'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l4'])))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
+    })
+
+    // Two copies selected are one track to the menu's own actions and two rows to the
+    // removal: it asks as for any two rows, and Start over stays there for their one track.
+    it('asks before the menu removes both selected copies, as two rows, while the actions on their one track stay', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.click(rows[3], { metaKey: true })
+      fireEvent.contextMenu(rows[3])
+      expect(await screen.findByTestId('track-menu-startover')).toBeEnabled()
+      fireEvent.click(screen.getByTestId('track-menu-remove-from'))
+      expect(await screen.findByText('Remove 2 tracks from “Factory”?')).toBeInTheDocument()
+      expect(edit).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('confirm-ok'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l4'])))
+    })
+
+    it('removes the selected copy and the other rows selected with it, leaving the copy not selected', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[2])
+      fireEvent.click(rows[3], { metaKey: true })
+      fireEvent.contextMenu(rows[3])
+      fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+      fireEvent.click(await screen.findByTestId('confirm-ok'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l3', 'l4'])))
+    })
+
+    // Sorted by a column the playlist still lists both copies, one under the other, in the
+    // order the playlist holds them: each is taken out on its own there too.
+    it('removes only the copy picked when the list is sorted by a column', async () => {
+      const edit = await openRows()
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      await waitFor(() => expect(titles()[1]).toContain('Alpha'))
+      const second = screen.getAllByTestId('track-row')[1]
+      fireEvent.click(second)
+      fireEvent.keyDown(second, { key: 'Backspace' })
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+      const first = screen.getAllByTestId('track-row')[0]
+      fireEvent.click(first)
+      fireEvent.keyDown(first, { key: 'Backspace' })
+      await waitFor(() => expect(edit).toHaveBeenLastCalledWith(...removed(['l1'])))
+      expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+    })
+
+    it('inserts the separator above the second copy when that is the row whose menu asks for it', async () => {
+      const edit = await openRows()
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(await screen.findByTestId('track-menu-insert-separator'))
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'insertSeparator', playlistId: 'f', beforeLinkId: 'l4' },
+          'Factory',
+        ),
+      )
+    })
+
+    it('offers to remove the separator above only on the copy it sits above, and removes that one', async () => {
+      const edit = await openRows([
+        ...FACTORY_ENTRIES,
+        linked('/m/_.mp3', 's2', true),
+        linked('/m/a.wav', 'l4'),
+      ])
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      await screen.findByTestId('track-menu-insert-separator')
+      expect(screen.queryByTestId('track-menu-remove-separator')).not.toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(await screen.findByTestId('track-menu-remove-separator'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['s2'])))
+    })
+
+    it('does not offer the second copy the separator that sits above the first one', async () => {
+      await openRows([
+        linked('/m/b.wav', 'l2'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/a.wav', 'l1'),
+        linked('/m/c.wav', 'l3'),
+        linked('/m/a.wav', 'l4'),
+      ])
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
+      await screen.findByTestId('track-menu-insert-separator')
+      expect(screen.queryByTestId('track-menu-remove-separator')).not.toBeInTheDocument()
+    })
+
+    // Row keys count the copies on screen, so a copy that moves past the other, or outlives it,
+    // changes key: the selection goes with the row the DJ picked, or the next press, drag or ⌫
+    // would act on the copy that did not move.
+    describe('with the playlist read again after each edit', () => {
+      const rewritten = async (start: ReturnType<typeof linked>[]) => {
+        let rows = [...start, SEP]
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockImplementation(async (e) => {
+          if (e.kind === 'remove') rows = rows.filter((r) => !e.linkIds.includes(r.linkId))
+          if (e.kind === 'move') {
+            const moving = rows.filter((r) => e.linkIds.includes(r.linkId))
+            const rest = rows.filter((r) => !e.linkIds.includes(r.linkId))
+            const at =
+              e.beforeLinkId === null
+                ? rest.length
+                : rest.findIndex((r) => r.linkId === e.beforeLinkId)
+            rows = [...rest.slice(0, at), ...moving, ...rest.slice(at)]
+          }
+          return { applied: true }
+        })
+        const playlist = vi.fn<ProgramReads['playlist']>().mockImplementation(async () => rows)
+        await openFactory({
+          platform: 'darwin',
+          dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+        })
+        return { edit, links: () => rows.slice(0, -1).map((r) => r.linkId) }
+      }
+      const SEP = linked('/m/_.mp3', 's1', true)
+      const under = [linked('/m/b.wav', 'l2'), linked('/m/a.wav', 'l1'), linked('/m/a.wav', 'l4')]
+      const moveUp = () =>
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+
+      it('takes the second copy above the row over both copies in two presses, highlighted all the way', async () => {
+        const { edit, links } = await rewritten(under)
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        moveUp()
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        await waitFor(() => expect(links()).toEqual(['l2', 'l4', 'l1']))
+        moveUp()
+        await waitFor(() => expect(links()).toEqual(['l4', 'l2', 'l1']))
+        await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+        expect(selectedRows()).toEqual(['true', 'false', 'false'])
+        expect(edit).toHaveBeenCalledTimes(2)
+      })
+
+      it('keeps the highlight on the first copy when it is dragged below the second', async () => {
+        const { links } = await rewritten(under)
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        const dt = fakeDataTransfer()
+        fireEvent.dragStart(rowWrapper(1), { dataTransfer: dt })
+        fireEvent.dragOver(rowWrapper(2), { dataTransfer: dt, clientY: 1 })
+        fireEvent.drop(rowWrapper(2), { dataTransfer: dt })
+        await waitFor(() => expect(links()).toEqual(['l2', 'l4', 'l1']))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+      })
+
+      // The list goes back to the order it had, and the highlight with it.
+      it.each([
+        ['refuses the move', { applied: false, reason: 'write-failed' } as const],
+        ['queues the move for later', { applied: false, queued: true, opId: 'op1' } as const],
+      ])('leaves the highlight on the copy picked when the program %s', async (_name, answer) => {
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue(answer)
+        await openFactory({
+          platform: 'darwin',
+          dj: djReads({
+            rekordbox: {
+              editPlaylist: edit,
+              playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([...under, SEP]),
+            },
+          }),
+        })
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        moveUp()
+        await waitFor(() => expect(edit).toHaveBeenCalled())
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+      })
+
+      // Moves are drawn at the press and answered one by one, so a second press comes before
+      // the first answer: each kept its own way back, and the last one led to a selection the
+      // first had already renamed.
+      describe('with two moves pressed before the first is answered', () => {
+        type Answer = Awaited<ReturnType<ProgramReads['editPlaylist']>>
+        const QUEUED = { applied: false, queued: true, opId: 'op1' } as const
+        const moveDown = () =>
+          fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+        const pressed = async (press: () => void, start = under) => {
+          const answers: ((answer: Answer) => void)[] = []
+          const edit = vi
+            .fn<ProgramReads['editPlaylist']>()
+            .mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+          let rows = [...start, SEP]
+          const playlist = vi.fn<ProgramReads['playlist']>().mockImplementation(async () => rows)
+          await openFactory({
+            platform: 'darwin',
+            dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+          })
+          fireEvent.click(screen.getAllByTestId('track-row')[2])
+          moveUp()
+          await waitFor(() => expect(answers).toHaveLength(1))
+          press()
+          await waitFor(() => expect(answers).toHaveLength(2))
+          const answer = async (n: number, result: Answer, read = rows) => {
+            rows = read
+            const reads = playlist.mock.calls.length
+            await act(async () => answers[n](result))
+            return reads
+          }
+          const readAgain = (reads: number) =>
+            waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(reads))
+          return { answer, readAgain }
+        }
+
+        it('leaves the highlight on the copy picked when both are queued for later, as the playlist reads back as it was', async () => {
+          const { answer, readAgain } = await pressed(moveDown)
+          await answer(0, QUEUED)
+          const reads = await answer(1, QUEUED)
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+        })
+
+        // The first move is written, so the way back from the second is to where the first
+        // left the copy, not to where it started.
+        it('leaves the highlight where the first move took the copy when only the second is refused', async () => {
+          const { answer, readAgain } = await pressed(moveDown)
+          const afterFirst = [under[0], under[2], under[1], SEP]
+          await answer(0, { applied: true }, afterFirst)
+          const reads = await answer(1, { applied: false, reason: 'write-failed' })
+          await readAgain(reads)
+          await waitFor(() => expect(titles()[0]).toContain('Bravo'))
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        })
+
+        // Until the last answer the list shows every move pressed, and the highlight with it:
+        // gone back at the first answer, it would sit on the other copy meanwhile.
+        it('keeps the highlight on the copy moved until the last move is answered, then takes it back', async () => {
+          const { answer, readAgain } = await pressed(moveUp)
+          await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+          await answer(0, QUEUED)
+          await act(async () => {})
+          expect(selectedRows()).toEqual(['true', 'false', 'false'])
+          const reads = await answer(1, QUEUED)
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+        })
+
+        // The second move was drawn on the order the first would leave. With the first
+        // refused that order never was, and the key the highlight went to counts copies the
+        // program may hold another way: no copy is highlighted rather than maybe the wrong
+        // one, which the next ⌫ would take.
+        it('drops the highlight when a move is written after an earlier one was refused, as the order it was drawn on never was', async () => {
+          const start = [under[1], under[0], under[2]]
+          const { answer, readAgain } = await pressed(moveUp, start)
+          await answer(0, { applied: false, reason: 'write-failed' })
+          const reads = await answer(1, { applied: true }, [start[0], start[2], start[1], SEP])
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false']))
+        })
+
+        // Traktor and VirtualDJ name a row by its place, so a playlist that reads back with
+        // its tracks in the order it began in looks row by row like the one the first press
+        // saw, whichever copy is where. With moves written after the refused one, the
+        // selection saved at that press is not known to name the copy picked.
+        it('drops the highlight when moves written after a refused one read back like the list before them', async () => {
+          const { answer, readAgain } = await pressed(moveDown)
+          moveUp()
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+          await answer(0, { applied: false, reason: 'write-failed' })
+          await answer(1, { applied: true })
+          const reads = await answer(2, { applied: true })
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false']))
+        })
+
+        // The second press started from a row picked on the list the first move drew. With
+        // both refused that list never was, and neither the row picked then nor the one
+        // picked first is known to be the DJ's: going back to the first would undo the pick.
+        it('drops the highlight when a row of the track was picked between two presses that are both refused', async () => {
+          const { answer, readAgain } = await pressed(() => {
+            fireEvent.click(screen.getAllByTestId('track-row')[2])
+            moveUp()
+          })
+          await answer(0, { applied: false, reason: 'write-failed' })
+          const reads = await answer(1, { applied: false, reason: 'write-failed' })
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false']))
+        })
+
+        // A removal renames the selection over the list the unanswered move drew. With that
+        // move refused the playlist reads back in an order the keys were never counted on.
+        it('drops the highlight when a copy is removed while a move later refused was unanswered, so it does not sit on another copy', async () => {
+          const start = [under[0], under[1], linked('/m/a.wav', 'l3'), under[2]]
+          let rows = [...start, SEP]
+          let refuse: () => void = () => {}
+          const edit = vi.fn<ProgramReads['editPlaylist']>().mockImplementation((e) => {
+            if (e.kind === 'move')
+              return new Promise((resolve) => {
+                refuse = () => resolve({ applied: false, reason: 'write-failed' })
+              })
+            if (e.kind === 'remove') rows = rows.filter((r) => !e.linkIds.includes(r.linkId))
+            return Promise.resolve({ applied: true })
+          })
+          const playlist = vi.fn<ProgramReads['playlist']>().mockImplementation(async () => rows)
+          await openFactory({
+            platform: 'darwin',
+            dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+          })
+          fireEvent.click(screen.getAllByTestId('track-row')[3])
+          moveUp()
+          await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+          expect(selectedRows()).toEqual(['false', 'false', 'true', 'false'])
+          const first = screen.getAllByTestId('track-row')[1]
+          first.focus()
+          fireEvent.keyDown(first, { key: 'Backspace' })
+          await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+          await act(async () => {})
+          await act(async () => refuse())
+          await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false']))
+        })
+
+        it('leaves the selection on a row picked after the presses, whatever the answers', async () => {
+          const { answer, readAgain } = await pressed(moveDown)
+          fireEvent.click(screen.getAllByTestId('track-row')[0])
+          await answer(0, QUEUED)
+          const reads = await answer(1, QUEUED)
+          await readAgain(reads)
+          await act(async () => {})
+          expect(selectedRows()).toEqual(['true', 'false', 'false'])
+        })
+
+        // A row picked between the two presses starts over: the second move goes back to it,
+        // not to the selection the first move began with.
+        it('goes back to the copy picked between the two presses when the second move is refused', async () => {
+          const { answer, readAgain } = await pressed(() => {
+            fireEvent.click(screen.getAllByTestId('track-row')[2])
+            moveUp()
+          })
+          const afterFirst = [under[0], under[2], under[1], SEP]
+          await answer(0, { applied: true }, afterFirst)
+          const reads = await answer(1, { applied: false, reason: 'write-failed' })
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+        })
+      })
+
+      // Plain ⌫, ⇧↑/↓ and the menu key act on the focused row: left on the old key, the
+      // focus would sit on the other copy and ⌫ would take the one that did not move.
+      it('takes the focus with the copy moved over its other copy, so ⌫ removes the copy highlighted', async () => {
+        const { edit, links } = await rewritten(under)
+        const row = screen.getAllByTestId('track-row')[2]
+        fireEvent.click(row)
+        row.focus()
+        moveUp()
+        // At the press, not at the answer: ⌫ can come while the program is still writing.
+        expect(screen.getAllByTestId('track-row')[1]).toHaveFocus()
+        await waitFor(() => expect(links()).toEqual(['l2', 'l4', 'l1']))
+        moveUp()
+        await waitFor(() => expect(links()).toEqual(['l4', 'l2', 'l1']))
+        await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+        expect(screen.getAllByTestId('track-row')[0]).toHaveFocus()
+        fireEvent.keyDown(document.activeElement as Element, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenLastCalledWith(...removed(['l4'])))
+      })
+
+      // The focus went with the copy at the press. A written move has nothing to put back,
+      // so its answer leaves the focus where the DJ has taken it since.
+      it('leaves the focus on the row the DJ went to while the move was being written', async () => {
+        let settle: (result: { applied: true }) => void = () => {}
+        const edit = vi
+          .fn<ProgramReads['editPlaylist']>()
+          .mockReturnValue(new Promise((resolve) => (settle = resolve)))
+        const playlist = vi.fn<ProgramReads['playlist']>().mockResolvedValue([...under, SEP])
+        await openFactory({
+          platform: 'darwin',
+          dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+        })
+        const rows = screen.getAllByTestId('track-row')
+        fireEvent.click(rows[2])
+        rows[2].focus()
+        moveUp()
+        await waitFor(() => expect(edit).toHaveBeenCalled())
+        rows[0].focus()
+        const reads = playlist.mock.calls.length
+        playlist.mockResolvedValue([under[0], under[2], under[1], SEP])
+        await act(async () => settle({ applied: true }))
+        await waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(reads))
+        await act(async () => {})
+        expect(selectedRows()).toEqual(['false', 'true', 'false'])
+        expect(screen.getAllByTestId('track-row')[0]).toHaveFocus()
+      })
+
+      // The move shortcut works from the toolbar too, and the focus held there is not taken.
+      it('leaves the focus on a control outside the list when the selected copy is moved from there', async () => {
+        const { links } = await rewritten(under)
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        const outside = screen.getByTestId('list-actions-more')
+        outside.focus()
+        moveUp()
+        await waitFor(() => expect(links()).toEqual(['l2', 'l4', 'l1']))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        expect(outside).toHaveFocus()
+      })
+
+      it.each([
+        ['refuses the move', { applied: false, reason: 'write-failed' } as const],
+        ['queues the move for later', { applied: false, queued: true, opId: 'op1' } as const],
+      ])(
+        'takes the focus back to the copy picked when the program %s, so ⌫ removes that copy',
+        async (_name, answer) => {
+          const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue(answer)
+          await openFactory({
+            platform: 'darwin',
+            dj: djReads({
+              rekordbox: {
+                editPlaylist: edit,
+                playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([...under, SEP]),
+              },
+            }),
+          })
+          const row = screen.getAllByTestId('track-row')[2]
+          fireEvent.click(row)
+          row.focus()
+          moveUp()
+          await waitFor(() => expect(edit).toHaveBeenCalled())
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+          await waitFor(() => expect(screen.getAllByTestId('track-row')[2]).toHaveFocus())
+          fireEvent.keyDown(document.activeElement as Element, { key: 'Backspace' })
+          await waitFor(() => expect(edit).toHaveBeenLastCalledWith(...removed(['l4'])))
+        },
+      )
+
+      describe('with a move the program does not take', () => {
+        const QUEUED = { applied: false, queued: true, opId: 'op1' } as const
+        const openSlowMove = async () => {
+          let settle: (result: typeof QUEUED) => void = () => {}
+          const edit = vi
+            .fn<ProgramReads['editPlaylist']>()
+            .mockReturnValue(new Promise((resolve) => (settle = resolve)))
+          const playlist = vi.fn<ProgramReads['playlist']>().mockResolvedValue([...under, SEP])
+          await openFactory({
+            platform: 'darwin',
+            dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+          })
+          const answer = async () => {
+            const reads = playlist.mock.calls.length
+            await act(async () => settle(QUEUED))
+            await waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(reads))
+          }
+          return { edit, answer }
+        }
+
+        // Row keys count the copies the list shows. The selection saved at the press names
+        // rows of the list as it was: over a list a search has since changed, nothing says
+        // its keys still name those rows, so it is not put back.
+        it('does not put the selection back when a search has changed the list since the press', async () => {
+          const { edit, answer } = await openSlowMove()
+          fireEvent.click(screen.getAllByTestId('track-row')[2])
+          moveUp()
+          await waitFor(() => expect(edit).toHaveBeenCalled())
+          fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Bravo' } })
+          await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+          await answer()
+          await act(async () => {})
+          fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+          await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+          await act(async () => {})
+          expect(selectedRows()).toEqual(['false', 'false', 'false'])
+        })
+
+        // A move that renamed nothing leaves nothing to put back: taken to the selected
+        // row, the focus would leave the row the DJ is on, which is the one ⌫ acts on.
+        it('leaves the focus where it is when the move had not renamed the selection', async () => {
+          const { edit, answer } = await openSlowMove()
+          const rows = screen.getAllByTestId('track-row')
+          fireEvent.click(rows[0])
+          rows[2].focus()
+          fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+          await waitFor(() => expect(edit).toHaveBeenCalled())
+          await answer()
+          await act(async () => {})
+          expect(selectedRows()).toEqual(['true', 'false', 'false'])
+          expect(rows[2]).toHaveFocus()
+        })
+
+        // An edit that fails after the write (here the notice of a queued change) is one the
+        // program did not take: left unanswered, the highlight would stay on the other copy
+        // and every later move would wait on it.
+        it('takes the highlight back to the copy picked when the edit fails instead of answering', async () => {
+          const unhear = onAppliesLater(() => {
+            throw new Error('notice failed')
+          })
+          try {
+            const { edit, answer } = await openSlowMove()
+            fireEvent.click(screen.getAllByTestId('track-row')[2])
+            moveUp()
+            await waitFor(() => expect(edit).toHaveBeenCalled())
+            expect(selectedRows()).toEqual(['false', 'true', 'false'])
+            await answer()
+            await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+          } finally {
+            unhear()
+          }
+        })
+      })
+
+      it('selects no row after the menu removes the selected first copy, so the second does not inherit it', async () => {
+        const { links } = await rewritten([under[1], under[2], under[0]])
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+        fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+        await waitFor(() => expect(links()).toEqual(['l4', 'l2']))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        expect(selectedRows()).toEqual(['false', 'false'])
+      })
+    })
+
+    // The playlist reads back with the row still in it: left as the removal predicted, the
+    // selection would be empty (the editor closing on a track that never left) or on the row
+    // the removal would have landed on, which the next ⌫ would then take instead.
+    describe.each([
+      ['refuses the removal', { applied: false, reason: 'write-failed' } as const],
+      ['queues the removal for later', { applied: false, queued: true, opId: 'op1' } as const],
+    ])('when the program %s', (_name, answer) => {
+      const playlist = vi.fn<ProgramReads['playlist']>()
+      const playlistReads = () => playlist.mock.calls.length
+      const openKept = async () => {
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue(answer)
+        playlist
+          .mockReset()
+          .mockResolvedValue([
+            linked('/m/b.wav', 'l2'),
+            linked('/m/a.wav', 'l1'),
+            linked('/m/a.wav', 'l4'),
+            linked('/m/_.mp3', 's1', true),
+          ])
+        await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }) })
+        return edit
+      }
+
+      it('keeps the row selected, and the editor open on it, after its menu asks to remove it', async () => {
+        const edit = await openKept()
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        await screen.findByTestId('editor-scroll')
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+        fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+        expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+        expect(screen.getByTestId('field-title')).toHaveValue('Alpha')
+      })
+
+      it.each([
+        [
+          'the remove shortcut',
+          () => fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true }),
+        ],
+        ['⌫', () => fireEvent.keyDown(screen.getAllByTestId('track-row')[0], { key: 'Backspace' })],
+      ])(
+        'puts the selection and the focus back on the row after %s, not on the row below it',
+        async (_press, press) => {
+          const edit = await openKept()
+          const rows = screen.getAllByTestId('track-row')
+          fireEvent.click(rows[0])
+          rows[0].focus()
+          press()
+          await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l2'])))
+          await waitFor(() => expect(selectedRows()).toEqual(['true', 'false', 'false']))
+          await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveFocus())
+        },
+      )
+
+      // A removal is held back only while it is unanswered: once the program has said no,
+      // the row is there to be removed again.
+      it('asks for the row again on a second ⌫ after the answer', async () => {
+        const edit = await openKept()
+        const row = screen.getAllByTestId('track-row')[0]
+        fireEvent.click(row)
+        row.focus()
+        fireEvent.keyDown(row, { key: 'Backspace' })
+        await waitFor(() => expect(selectedRows()).toEqual(['true', 'false', 'false']))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveFocus())
+        fireEvent.keyDown(document.activeElement as Element, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(...removed(['l2']))
+      })
+
+      // The answer can take as long as the program does: a row picked meanwhile is what the
+      // DJ is on now, and going back to the row removed would move the editor off it.
+      it('leaves the selection on a row picked while the removal was still unanswered', async () => {
+        let settle: (result: typeof answer) => void = () => {}
+        const edit = await openKept()
+        edit.mockReturnValue(new Promise((resolve) => (settle = resolve)))
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+        fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        const reads = playlistReads()
+        await act(async () => settle(answer))
+        await waitFor(() => expect(playlistReads()).toBeGreaterThan(reads))
+        await act(async () => {})
+        expect(selectedRows()).toEqual(['true', 'false', 'false'])
+      })
+
+      // Row keys count the copies the list shows. The selection saved at the press names rows
+      // of the list as it was: over a list a search has since changed, nothing says its keys
+      // still name those rows, so it is not put back.
+      it('does not put the selection back when a search has changed the list since the removal was asked', async () => {
+        let settle: (result: typeof answer) => void = () => {}
+        const edit = await openKept()
+        edit.mockReturnValue(new Promise((resolve) => (settle = resolve)))
+        const row = screen.getAllByTestId('track-row')[1]
+        fireEvent.click(row)
+        row.focus()
+        fireEvent.keyDown(row, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Bravo' } })
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+        const reads = playlistReads()
+        await act(async () => settle(answer))
+        await waitFor(() => expect(playlistReads()).toBeGreaterThan(reads))
+        await act(async () => {})
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+        await act(async () => {})
+        expect(selectedRows()).toEqual(['false', 'false', 'false'])
+      })
+
+      // The removal renamed rows of the playlist it was pressed in. The rows of another one,
+      // opened meanwhile, are its own: nothing of theirs was renamed, same track or not.
+      it('leaves alone a row picked in another playlist opened while the removal was unanswered', async () => {
+        let settle: (result: typeof answer) => void = () => {}
+        const edit = await openKept()
+        edit.mockReturnValue(new Promise((resolve) => (settle = resolve)))
+        const row = screen.getAllByTestId('track-row')[1]
+        fireEvent.click(row)
+        row.focus()
+        fireEvent.keyDown(row, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        fireEvent.click(screen.getByTestId('source-node-h'))
+        await waitFor(() =>
+          expect(screen.getByTestId('source-node-h')).toHaveAttribute('aria-current'),
+        )
+        fireEvent.click((await screen.findAllByTestId('track-row'))[1])
+        const reads = playlistReads()
+        await act(async () => settle(answer))
+        await waitFor(() => expect(playlistReads()).toBeGreaterThan(reads))
+        await act(async () => {})
+        expect(selectedRows()).toEqual(['false', 'true', 'false'])
+      })
+
+      // ⌫ acts on the focused row, selected or not. Put back on the selected row, the focus
+      // would leave the row the DJ pressed on, and the next ⌫ would ask for another one.
+      it('puts the focus back on the row ⌫ was pressed on when it was not the selected one', async () => {
+        const edit = await openKept()
+        const rows = screen.getAllByTestId('track-row')
+        fireEvent.click(rows[0])
+        rows[2].focus()
+        fireEvent.keyDown(rows[2], { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+        await waitFor(() => expect(selectedRows()).toEqual(['true', 'false', 'false']))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')[2]).toHaveFocus())
+      })
+
+      // An edit that fails after the write (here the notice of a queued change) is one the
+      // program did not take: the row is still in the playlist, and the selection goes back.
+      it('puts the selection back on the row when the removal fails instead of answering', async () => {
+        const unhear = onAppliesLater(() => {
+          throw new Error('notice failed')
+        })
+        try {
+          const edit = await openKept()
+          edit.mockResolvedValue({ applied: false, queued: true, opId: 'op1' })
+          const row = screen.getAllByTestId('track-row')[0]
+          fireEvent.click(row)
+          row.focus()
+          fireEvent.keyDown(row, { key: 'Backspace' })
+          await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l2'])))
+          await act(async () => {})
+          await waitFor(() => expect(selectedRows()).toEqual(['true', 'false', 'false']))
+        } finally {
+          unhear()
+        }
+      })
+
+      // The focus follows the selection back only from a row: typing in the search goes on.
+      it('keeps the row selected after the toolbar asks to remove it, taking no focus from the search', async () => {
+        const edit = await openKept()
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        fireEvent.click(screen.getByTestId('list-actions-more'))
+        fireEvent.click(screen.getByTestId('remove-selected'))
+        screen.getByTestId('track-search').focus()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        await act(async () => {})
+        expect(screen.getByTestId('track-search')).toHaveFocus()
+      })
+    })
+
+    describe('with the move shortcut', () => {
+      const adjacent = [
+        linked('/m/b.wav', 'l2'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/a.wav', 'l1'),
+        linked('/m/a.wav', 'l4'),
+        linked('/m/c.wav', 'l3'),
+      ]
+      const moved = (linkIds: string[], beforeLinkId: string | null) =>
+        [{ kind: 'move', playlistId: 'f', linkIds, beforeLinkId }, 'Factory'] as const
+
+      it('moves the second copy up over its own first copy', async () => {
+        const edit = await openRows(adjacent, { platform: 'darwin' })
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...moved(['l4'], 'l1')))
+      })
+
+      it('moves the second copy down past the row under it, leaving the first copy where it is', async () => {
+        const edit = await openRows(adjacent, { platform: 'darwin' })
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...moved(['l4'], null)))
+      })
+
+      it('moves the first copy down past its own second copy', async () => {
+        const edit = await openRows(adjacent, { platform: 'darwin' })
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...moved(['l1'], 'l3')))
+      })
+
+      it('moves both copies selected together as one block', async () => {
+        const edit = await openRows(adjacent, { platform: 'darwin' })
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { shiftKey: true })
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...moved(['l1', 'l4'], 's1')))
+      })
+    })
+  })
+
   // The record of a drag-out can outlive it (an OS drag that ended elsewhere tells this
   // window nothing). A Finder drop that finds it must still add its own files.
+  // A drag to reorder that ends over the playlist's own name in the tree asked for nothing:
+  // every drop asks for repeats, so it would write each dragged row a second time.
+  it('adds nothing when rows of the open playlist are let go on its own name in the tree', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      dj: djReads({ rekordbox: { editPlaylist: edit } }),
+      startTrackDrag: vi.fn(),
+    })
+    fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+    const own = screen.getByTestId('source-node-f')
+    fireEvent.dragOver(own, { dataTransfer: fakeDataTransfer() })
+    fireEvent.drop(own, { dataTransfer: fakeDataTransfer() })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(edit).not.toHaveBeenCalled()
+    // The record is spent: the next drag of that row to another playlist still adds it.
+    fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+    const house = screen.getByTestId('source-node-h')
+    fireEvent.dragOver(house, { dataTransfer: fakeDataTransfer() })
+    fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+    expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
+  })
+
+  // A Serato crate lists a file once and an Engine DJ playlist a track once: asked for
+  // repeats, the edit would promise rows their writers skip without a word.
+  describe.each(['serato', 'engine'] as const)(
+    'in %s, where a playlist holds a track once',
+    (program) => {
+      const openOnce = async () => {
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+        setApi({
+          pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav', '/m/c.wav']),
+          readTags: vi.fn(async (path: string) => ({ title: TITLES[path], artist: 'DJ' })),
+          startTrackDrag: vi.fn(),
+          dj: djReads({
+            [program]: {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+                { id: 'f', name: 'Factory', kind: 'playlist', count: 3 },
+                { id: 'h', name: 'House', kind: 'playlist', count: 0 },
+              ]),
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockResolvedValue(FACTORY_ENTRIES.filter((e) => !e.separator)),
+              editPlaylist: edit,
+            },
+          }),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+        fireEvent.click(await screen.findByTestId(`source-rail-${program}`))
+        fireEvent.click(await screen.findByTestId('source-node-f'))
+        await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+        return edit
+      }
+
+      it('asks for no repeats when a row is dropped on another playlist', async () => {
+        const edit = await openOnce()
+        fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+        const house = screen.getByTestId('source-node-h')
+        fireEvent.dragOver(house, { dataTransfer: fakeDataTransfer() })
+        fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
+        await waitFor(() => expect(edit).toHaveBeenCalled())
+        expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
+        expect(edit.mock.calls[0][0]).not.toHaveProperty('repeats')
+      })
+
+      it('asks for no repeats when a row is added to another playlist from its menu', async () => {
+        const edit = await openOnce()
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+        fireEvent.click(await screen.findByTestId('track-menu-add-to'))
+        fireEvent.click(screen.getByTestId('track-menu-playlist-h'))
+        await waitFor(() => expect(edit).toHaveBeenCalled())
+        expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
+        expect(edit.mock.calls[0][0]).not.toHaveProperty('repeats')
+      })
+    },
+  )
+
+  it('still adds Finder files dropped on the name of the open playlist', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      dj: djReads({ rekordbox: { editPlaylist: edit } }),
+      getPathForFile: vi.fn((f: File) => `/Volumes/Public/Music/${f.name}`),
+    })
+    const own = screen.getByTestId('source-node-f')
+    const dt = fakeDataTransfer([new File([''], 'Gowan.wav')])
+    fireEvent.dragOver(own, { dataTransfer: dt })
+    fireEvent.drop(own, { dataTransfer: dt })
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        {
+          kind: 'add',
+          playlistId: 'f',
+          tracks: [{ paths: ['/Volumes/Public/Music/Gowan.wav'] }],
+          repeats: true,
+        },
+        'Factory',
+      ),
+    )
+  })
+
   it('adds the dropped Finder files, not rows left from an earlier drag-out', async () => {
     const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     await openFactory({
@@ -11210,6 +12967,7 @@ describe('App source playlists', () => {
           kind: 'add',
           playlistId: 'h',
           tracks: [{ paths: ['/Volumes/Public/Music/Gowan.wav'] }],
+          repeats: true,
         },
         'House',
       ),
@@ -12076,6 +13834,46 @@ describe('App multi-select removal', () => {
 
     fireEvent.click(screen.getByTestId('source-rail-engine'))
     expect(screen.getByTestId('track-search')).toHaveValue('scratchism')
+  })
+
+  // The filter too (08/12): the dubious tracks filtered in rekordbox followed the user into
+  // Tracks, where a file dropped afterwards never showed up. Each tab keeps its own filter,
+  // and the program gets its filter back on the way back.
+  it('leaves a filter chosen in a program out of Tracks', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.mp3']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 3 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.wav', separator: false, meta: {} },
+            { path: '/m/three.mp3', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+
+    fireEvent.click(screen.getByTestId('source-rail-engine'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
   })
 
   // Tracks gets its search back when the user returns to it, so it can show fewer rows than
@@ -13052,9 +14850,9 @@ describe('App multi-select convert', () => {
     expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
   })
 
-  // With a filter on, some of what arrives may not be on screen: selecting it would leave
-  // the convert button acting on rows nobody can see.
-  it('leaves the selection alone when files are added under an active filter', async () => {
+  // A filter left from earlier work that hides any of what arrived goes, as a search does, or
+  // the add looks like it did nothing (08/12: files dropped under a filter never showed up).
+  it('drops a filter that would hide the files just added, and selects them', async () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
@@ -13070,11 +14868,178 @@ describe('App multi-select convert', () => {
     fireEvent.click(screen.getByTestId('quality-filter-trigger'))
     fireEvent.click(screen.getByTestId('quality-filter-section-format'))
     fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
     runMenu('add')
-    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
-    expect(
-      screen.getAllByTestId('track-row').filter((r) => r.getAttribute('aria-selected') === 'true'),
-    ).toHaveLength(1)
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([2]))
+  })
+
+  // A filter every new row matches hides nothing, so it stays: more of what is being gone
+  // through lands right inside it.
+  it('keeps a filter that shows every file just added', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.mp3', '/music/z.wav'])
+        .mockResolvedValueOnce(['/music/b.mp3']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+  })
+
+  // What a tags filter asks is not known until the file is read. Judged as the rows landed,
+  // a filter every one of them would match a second later was thrown away.
+  it('keeps a tags filter the files just added match once they are read', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.wav'])
+        .mockResolvedValueOnce(['/music/b.wav']),
+      readTags: vi
+        .fn()
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              read = () => resolve({ title: 'T', artist: 'A' })
+            }),
+        ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+    await act(async () => read())
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+  })
+
+  // A file a program's playlist had already opened has its row before it is dropped: it
+  // joins Tracks without being a new row, and went unjudged under the filter.
+  it('drops a filter that would hide a dropped file a program playlist had already listed', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/kick.wav', '/music/snare.mp3'])
+        .mockResolvedValueOnce(['/m/one.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 1 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/one.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+  })
+
+  // A slow folder is still being walked when the user moves on to a program and filters
+  // there. The files land in Tracks, so it is the filter of Tracks that is judged, and the
+  // one just chosen in the program is nobody's to drop.
+  it('judges the filter of Tracks, not the one of the program opened while a slow folder was walked', async () => {
+    let walked: (paths: string[]) => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/kick.wav', '/music/snare.mp3'])
+        .mockResolvedValueOnce(['/music/slow.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.mp3', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    const pickMp3 = async (): Promise<void> => {
+      fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+      fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    }
+    await pickMp3()
+    const expandPaths = window.api.expandPaths
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(expandPaths).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          walked = resolve
+        }),
+    )
+    runMenu('add')
+    await waitFor(() => expect(window.api.expandPaths).toHaveBeenCalled())
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await pickMp3()
+
+    await act(async () => walked(['/music/slow.wav']))
+    await act(async () => {})
+
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
   })
 
   // "busco algo y añado una pista nueva... la pista nueva no la veo": a search left over
@@ -21701,7 +23666,10 @@ describe('paste tracklist from the tree', () => {
     { id: 'sets', name: 'Sets', kind: 'folder' as const, count: 1, children: [] },
     { id: 'f', name: 'Factory', kind: 'playlist' as const, count: 2 },
   ]
-  function openRekordboxTree(editOverride?: Mock<ProgramReads['editPlaylist']>) {
+  function openRekordboxTree(
+    editOverride?: Mock<ProgramReads['editPlaylist']>,
+    program: DjProgram = 'rekordbox',
+  ) {
     const editPlaylist =
       editOverride ??
       vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({
@@ -21710,7 +23678,7 @@ describe('paste tracklist from the tree', () => {
       })
     setApi({
       dj: djReads({
-        rekordbox: {
+        [program]: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
           editPlaylist,
           tree: vi.fn<ProgramReads['tree']>().mockResolvedValue(TREE),
@@ -21727,9 +23695,13 @@ describe('paste tracklist from the tree', () => {
     })
     return editPlaylist
   }
-  async function pasteAndAdd(nodeId: string, name?: string): Promise<void> {
+  async function pasteAndAdd(
+    nodeId: string,
+    name?: string,
+    program: DjProgram = 'rekordbox',
+  ): Promise<void> {
     await renderApp()
-    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId(`source-rail-${program}`))
     fireEvent.contextMenu(await screen.findByTestId(`source-node-${nodeId}`))
     fireEvent.click(screen.getByTestId('source-tree-paste-tracklist'))
     fireEvent.change(await screen.findByTestId('paste-tracklist-text'), {
@@ -21742,12 +23714,41 @@ describe('paste tracklist from the tree', () => {
     fireEvent.click(screen.getByTestId('paste-tracklist-add'))
   }
 
+  // A Serato crate lists a file once and an Engine DJ playlist a track once: asked for
+  // repeats, the edit would promise rows their writers skip without a word.
+  it.each(['serato', 'engine'] as const)(
+    'asks %s for no repeats when the matched tracks are added',
+    async (program) => {
+      const edit = openRekordboxTree(undefined, program)
+      await pasteAndAdd('f', undefined, program)
+      await waitFor(() => expect(edit).toHaveBeenCalled())
+      expect(edit.mock.calls[0][0]).toEqual({
+        kind: 'add',
+        playlistId: 'f',
+        tracks: [{ contentId: '41', paths: ['/m/a.wav'] }],
+      })
+    },
+  )
+
+  it('asks serato for no repeats when the matched tracks go into a new crate', async () => {
+    const edit = openRekordboxTree(undefined, 'serato')
+    await pasteAndAdd('sets', 'Mi set', 'serato')
+    await waitFor(() => expect(edit).toHaveBeenCalled())
+    expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'create', name: 'Mi set' })
+    expect(edit.mock.calls[0][0]).not.toHaveProperty('repeats')
+  })
+
   it('adds the matched tracks to the playlist the menu was opened on', async () => {
     const edit = openRekordboxTree()
     await pasteAndAdd('f')
     await waitFor(() =>
       expect(edit).toHaveBeenCalledWith(
-        { kind: 'add', playlistId: 'f', tracks: [{ contentId: '41', paths: ['/m/a.wav'] }] },
+        {
+          kind: 'add',
+          playlistId: 'f',
+          tracks: [{ contentId: '41', paths: ['/m/a.wav'] }],
+          repeats: true,
+        },
         'Factory',
       ),
     )
@@ -21803,6 +23804,7 @@ describe('paste tracklist from the tree', () => {
         name: 'Mi set',
         folder: false,
         tracks: [{ contentId: '41', paths: ['/m/a.wav'] }],
+        repeats: true,
       },
       'Mi set',
     )

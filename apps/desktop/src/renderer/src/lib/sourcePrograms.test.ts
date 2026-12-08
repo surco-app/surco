@@ -97,6 +97,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       membershipKey: 'rekordbox-membership',
       invalidatesOnEdit: true,
       crates: false,
+      repeats: true,
       idJoin: null,
       stagesChanges: true,
     })
@@ -116,6 +117,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       membershipKey: 'traktor-membership',
       invalidatesOnEdit: true,
       crates: false,
+      repeats: true,
       idJoin: null,
       stagesChanges: false,
     })
@@ -135,6 +137,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       membershipKey: 'engine-membership',
       invalidatesOnEdit: true,
       crates: false,
+      repeats: false,
       idJoin: null,
       stagesChanges: false,
     })
@@ -175,6 +178,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       membershipKey: 'serato-membership',
       invalidatesOnEdit: true,
       crates: true,
+      repeats: false,
       idJoin: '%%',
       stagesChanges: false,
     })
@@ -194,6 +198,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       membershipKey: 'virtualdj-membership',
       invalidatesOnEdit: true,
       crates: false,
+      repeats: true,
       idJoin: '/',
       stagesChanges: false,
     })

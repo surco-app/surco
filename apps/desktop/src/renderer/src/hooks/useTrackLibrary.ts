@@ -21,6 +21,7 @@ import { parseFileName } from '../lib/filename'
 import { REVIEW_WRITE_FIELDS } from '../lib/incompleteReview'
 import { diskMeta } from '../lib/listReviewEntries'
 import { newTrackPaths } from '../lib/newTracks'
+import { trackIdOfKey } from '../lib/playlistView'
 import { mergeReadMeta } from '../lib/readMerge'
 import { withReviewedFields } from '../lib/reviewedFields'
 import { searchFromTags } from '../lib/search'
@@ -148,7 +149,7 @@ interface PendingNew {
 interface TrackLibrary {
   tracks: TrackItem[]
   pendingNew: PendingNew | null
-  loadPending: () => void
+  loadPending: (add: (paths: string[]) => void) => void
   dismissPending: () => void
   // Cumulative metadata-read progress across overlapping drops (null when idle), so the top
   // bar can fill determinately and the toolbar can show a "212/319" counter instead of an
@@ -808,10 +809,11 @@ export function useTrackLibrary({
     }
     onForgetRef.current(track.id)
     setTracks((prev) => prev.map((t) => (t.id === track.id ? base : t)))
-    setSelection((s) => ({
-      ids: s.ids.map((id) => (id === track.id ? base.id : id)),
-      anchor: s.anchor === track.id ? base.id : s.anchor,
-    }))
+    // The selection names rows: each row of the track keeps its place under the new id, so
+    // the copy the menu was opened on stays the one selected.
+    const renamed = (key: string): string =>
+      trackIdOfKey(key) === track.id ? base.id + key.slice(track.id.length) : key
+    setSelection((s) => ({ ids: s.ids.map(renamed), anchor: s.anchor && renamed(s.anchor) }))
     void loadTrackMeta(base)
   })
 
@@ -1039,9 +1041,9 @@ export function useTrackLibrary({
     })
   }, [])
 
-  const loadPending = useCallback((): void => {
+  const loadPending = useCallback((add: (paths: string[]) => void): void => {
     setPendingNew((p) => {
-      if (p) void addPathsRef.current(p.paths)
+      if (p) add(p.paths)
       return null
     })
   }, [])
@@ -1403,8 +1405,8 @@ export function useTrackLibrary({
         ),
       )
       setSelection((s) => ({
-        ids: s.ids.filter((id) => !drop.has(id)),
-        anchor: s.anchor && drop.has(s.anchor) ? null : s.anchor,
+        ids: s.ids.filter((id) => !drop.has(trackIdOfKey(id))),
+        anchor: s.anchor && drop.has(trackIdOfKey(s.anchor)) ? null : s.anchor,
       }))
       for (const track of leaving) {
         ignoredPaths.current.add(track.inputPath)

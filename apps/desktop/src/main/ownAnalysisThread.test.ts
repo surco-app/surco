@@ -1,0 +1,100 @@
+import { EventEmitter } from 'node:events'
+import type { Worker } from 'node:worker_threads'
+import { describe, expect, it, vi } from 'vitest'
+import type { OwnAnalysisJob } from './ownAnalysis'
+import { createOwnAnalysisThread } from './ownAnalysisThread'
+
+const JOB: OwnAnalysisJob = {
+  input: '/m/a.wav',
+  ffmpegPath: '/bin/ffmpeg',
+  sampleRate: 44100,
+  shiftMs: 0,
+  durationMs: 1000,
+}
+
+// Answers each job only when the test says so, so what is in flight can be counted.
+function fakeWorker() {
+  const w = new EventEmitter() as EventEmitter & {
+    postMessage: ReturnType<typeof vi.fn>
+    terminate: ReturnType<typeof vi.fn>
+    answer: () => void
+  }
+  const waiting: number[] = []
+  w.postMessage = vi.fn((message: { id: number }) => void waiting.push(message.id))
+  w.answer = () => w.emit('message', { id: waiting.shift(), ok: true, result: null })
+  w.terminate = vi.fn(async () => 0)
+  return w
+}
+
+const setup = () => {
+  const workers: ReturnType<typeof fakeWorker>[] = []
+  const make = vi.fn(() => {
+    const w = fakeWorker()
+    workers.push(w)
+    return w as unknown as Worker
+  })
+  const thread = createOwnAnalysisThread(async () => make, vi.fn())
+  return { thread, make, workers }
+}
+
+describe('createOwnAnalysisThread', () => {
+  // With the setting off no analysis ever runs, and Surco must not start a thread it did not
+  // start before.
+  it('starts its own thread on the first analysis only and reuses it', async () => {
+    const { thread, make, workers } = setup()
+    expect(make).not.toHaveBeenCalled()
+
+    const first = thread.run(JOB)
+    await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1))
+    workers[0].answer()
+    await first
+    const second = thread.run(JOB)
+    await vi.waitFor(() => expect(workers[0].postMessage).toHaveBeenCalledTimes(2))
+    workers[0].answer()
+    await second
+
+    expect(make).toHaveBeenCalledTimes(1)
+    expect(workers[0].postMessage.mock.calls[0][0].job).toEqual({ type: 'ownAnalysis', ...JOB })
+  })
+
+  // An analysis holds hundreds of megabytes of samples: two at once on the thread would double
+  // them.
+  it('runs one analysis at a time on its thread', async () => {
+    const { thread, workers } = setup()
+    const first = thread.run(JOB)
+    const second = thread.run({ ...JOB, input: '/m/b.wav' })
+    await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(workers[0].postMessage).toHaveBeenCalledTimes(1)
+    workers[0].answer()
+    await vi.waitFor(() => expect(workers[0].postMessage).toHaveBeenCalledTimes(2))
+    workers[0].answer()
+    await Promise.all([first, second])
+  })
+
+  it('ends the thread on release and starts a new one for the next analysis', async () => {
+    const { thread, make, workers } = setup()
+    const first = thread.run(JOB)
+    await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1))
+    workers[0].answer()
+    await first
+
+    thread.release()
+
+    expect(workers[0].terminate).toHaveBeenCalled()
+    const next = thread.run(JOB)
+    await vi.waitFor(() => expect(workers[1]?.postMessage).toHaveBeenCalledTimes(1))
+    workers[1].answer()
+    await next
+    expect(make).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs inline where there is no worker bundle, as under test', async () => {
+    const inline = vi.fn(async () => null)
+    const thread = createOwnAnalysisThread(async () => null, inline)
+
+    await thread.run(JOB)
+
+    expect(inline).toHaveBeenCalledWith({ type: 'ownAnalysis', ...JOB })
+  })
+})

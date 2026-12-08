@@ -2,6 +2,7 @@ import type { RefObject } from 'react'
 import { focusWhenMounted } from '../lib/focusWhenMounted'
 import { jumpIndex, moveIndex, pageSize } from '../lib/keymap'
 import { scrollBehavior } from '../lib/motion'
+import { trackIdOfKey } from '../lib/playlistView'
 import { pageScrollTop } from '../lib/scroll'
 import type { Selection } from '../lib/selection'
 import type { TrackItem } from '../types'
@@ -17,18 +18,27 @@ function rowStepOf(row: HTMLElement): number {
 }
 
 interface Params {
-  // The on-screen order (after the quality filter and search) the keyboard steps through.
-  visibleTracks: TrackItem[]
+  // The rows on screen, in order and by row key (after the quality filter and search), which
+  // the keyboard steps through: a track a playlist holds twice is two of them.
+  visibleKeys: readonly string[]
+  // The selection, by row key (a track's id for its first copy).
   selectedId: string | null
   selectedIds: ReadonlySet<string>
+  // Whether the list shows every row of a selected track selected (Matching, where a removal
+  // goes by track) and not each row by its own key. Asked at the key press.
+  selectsByTrack?: () => boolean
   setSelection: (selection: Selection) => void
   continuousPlayback: boolean
   // The floating player reserves the list's bottom strip, so paging must account for it.
   playerVisible: boolean
   playerTrack: TrackItem | null
   closePlayer: () => void
-  // Row buttons by track id, the scroll pane, and the sticky filter header — measured to
-  // page the list ourselves rather than let the browser nudge a row flush to the margin.
+  // Starts the playing track over. The player follows the track selected, so it starts
+  // nothing when the row that plays next is another copy of the track that just ended.
+  replay: () => void
+  // Row buttons by row key (a track's id for its first copy), the scroll pane, and the sticky
+  // filter header — measured to page the list ourselves rather than let the browser nudge a
+  // row flush to the margin.
   rowEls: RefObject<Map<string, HTMLButtonElement>>
   listScrollRef: RefObject<HTMLDivElement | null>
   qualityFilterRef: RefObject<HTMLDivElement | null>
@@ -56,14 +66,16 @@ interface ListNavigation {
 // Keyboard/continuous-playback navigation over the visible list: move the selection by a
 // step, follow it with DOM focus, and page the scroll pane to keep the row in view.
 export function useListNavigation({
-  visibleTracks,
+  visibleKeys,
   selectedId,
   selectedIds,
+  selectsByTrack,
   setSelection,
   continuousPlayback,
   playerVisible,
   playerTrack,
   closePlayer,
+  replay,
   rowEls,
   listScrollRef,
   qualityFilterRef,
@@ -74,12 +86,12 @@ export function useListNavigation({
   // the right edge. Shared by step (arrows/j-k), jump (Home/End) and page (PageUp/Down).
   function selectIndex(next: number, delta: number): void {
     if (next === -1) return
-    setSelection({ ids: [visibleTracks[next].id], anchor: visibleTracks[next].id })
+    setSelection({ ids: [visibleKeys[next]], anchor: visibleKeys[next] })
     // Move DOM focus with the selection so the native focus ring follows the
     // keyboard instead of staying on the last clicked row, which left two rows
     // looking highlighted at once. preventScroll: we page the list ourselves below
     // rather than let the browser nudge the row flush to the margin.
-    const id = visibleTracks[next].id
+    const id = visibleKeys[next]
     const row = rowEls.current.get(id)
     if (!row) {
       revealRowRef?.current?.(id)
@@ -107,39 +119,52 @@ export function useListNavigation({
     if (top !== null) container.scrollTo({ top, behavior: 'instant' })
   }
 
-  function moveSelection(delta: number): void {
+  // The key of the row landed on tells continuous playback whether it is another copy of
+  // the track that just ended, which the selected track alone cannot say.
+  function stepSelection(delta: number): string | undefined {
     // Step through the rows the user can actually see (after the quality filter and the
     // search), so arrow/j-k navigation never lands on a track hidden by the current view —
     // and so the index lines up with the rendered rows queried below.
     const focused = [...rowEls.current.entries()].find(
       ([, el]) => el === document.activeElement,
     )?.[0]
-    const from = focused && selectedIds.has(focused) ? focused : selectedId
-    const current = visibleTracks.findIndex((t) => t.id === from)
-    selectIndex(moveIndex(visibleTracks.length, current, delta), delta)
+    // The focused row is where the DJ is when the list shows it selected: the end of a
+    // range, or the other row of a selected track where rows are selected with their track.
+    const shownSelected = (key: string): boolean =>
+      selectsByTrack?.()
+        ? [...selectedIds].some((id) => trackIdOfKey(id) === trackIdOfKey(key))
+        : selectedIds.has(key)
+    const from = focused && shownSelected(focused) ? focused : selectedId
+    const current = from ? visibleKeys.indexOf(from) : -1
+    const next = moveIndex(visibleKeys.length, current, delta)
+    selectIndex(next, delta)
+    return visibleKeys[next]
+  }
+
+  function moveSelection(delta: number): void {
+    stepSelection(delta)
   }
 
   function jumpSelection(to: 'first' | 'last'): void {
-    selectIndex(jumpIndex(visibleTracks.length, to), to === 'first' ? -1 : 1)
+    selectIndex(jumpIndex(visibleKeys.length, to), to === 'first' ? -1 : 1)
   }
 
   function pageSelection(dir: -1 | 1): void {
     // A page is the rows that fit in the scroll pane; measure a real row (the selected one,
     // or the first rendered) so it tracks the row height instead of a guessed constant.
     const sample =
-      rowEls.current.get(selectedId ?? visibleTracks[0]?.id ?? '') ??
-      rowEls.current.values().next().value
+      rowEls.current.get(selectedId ?? visibleKeys[0] ?? '') ?? rowEls.current.values().next().value
     const rowStep = sample ? rowStepOf(sample) : 0
     const viewport = listScrollRef.current?.clientHeight ?? 0
     moveSelection(dir * pageSize(viewport, rowStep))
   }
 
   function revealSelection(id: string): void {
-    const idx = visibleTracks.findIndex((t) => t.id === id)
+    const idx = visibleKeys.indexOf(id)
     if (idx === -1) return
     // Page toward the target from wherever the selection sits, so a far jump scrolls the
     // row into view rather than leaving it off-screen behind the (now-closing) palette.
-    const current = visibleTracks.findIndex((t) => t.id === selectedId)
+    const current = selectedId ? visibleKeys.indexOf(selectedId) : -1
     selectIndex(idx, current === -1 ? 1 : idx - current)
   }
 
@@ -177,13 +202,16 @@ export function useListNavigation({
     revealSelected('auto')
   }
 
-  // When a track finishes: in continuous mode advance to the next visible track —
-  // the selection-follows-playback effect plays it and moveSelection scrolls it
+  // When a track finishes: in continuous mode advance to the next visible row —
+  // the selection-follows-playback effect plays it and stepSelection scrolls it
   // into view. Otherwise, or once the list runs out, close the player.
   function onTrackEnded(): void {
-    const idx = visibleTracks.findIndex((t) => t.id === selectedId)
-    if (continuousPlayback && idx >= 0 && idx + 1 < visibleTracks.length) {
-      moveSelection(1)
+    const idx = selectedId ? visibleKeys.indexOf(selectedId) : -1
+    if (continuousPlayback && idx >= 0 && idx + 1 < visibleKeys.length) {
+      const landed = stepSelection(1)
+      // The row below is another copy of the track that just ended: the selection moves and
+      // its track does not, so that effect starts nothing.
+      if (landed && selectedId && trackIdOfKey(landed) === trackIdOfKey(selectedId)) replay()
     } else {
       closePlayer()
     }

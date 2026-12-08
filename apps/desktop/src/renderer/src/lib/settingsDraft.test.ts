@@ -149,6 +149,7 @@ const settings: Settings = {
   donateNudgeLastShown: '',
   lastSeenChangelogVersion: '',
   similarSound: false,
+  rekordboxOwnAnalysis: false,
 }
 
 const local: LocalDraft = {
