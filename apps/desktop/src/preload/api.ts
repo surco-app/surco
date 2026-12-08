@@ -103,6 +103,7 @@ export interface CuesApi {
   dropInput: (contentId: string) => Promise<DropInput | null>
   twins: (file: string) => Promise<LibraryTracks>
   auditionLead: (contentId: string) => Promise<number>
+  deckLead: (contentId: string) => Promise<number>
   surcoGrid: (contentId: string) => Promise<SurcoGrid | null>
   gridFit: (contentId: string, priority?: 'high' | 'low') => Promise<GridFit | null>
   gridAudit: (

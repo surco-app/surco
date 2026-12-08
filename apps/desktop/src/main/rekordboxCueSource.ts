@@ -120,6 +120,10 @@ export function rekordboxCueSource(host: {
       )
       return file ? rekordboxLeadOfFile(file) : 0
     },
+    deckLead: async (contentId) => {
+      const row = await audioRowOf(contentId)
+      return row ? rekordboxShiftOfFile(row.FolderPath, row.SampleRate || 44100) : 0
+    },
     surcoGrid: async (contentId, priority) => {
       const row = await audioRowOf(contentId)
       if (!row) return null

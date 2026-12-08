@@ -16,7 +16,13 @@ vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), e
 
 import { app } from 'electron'
 import log from 'electron-log/main'
-import { mediaPathFromUrl, mediaRecoveryUrl, mediaReloadUrl, mediaUrl } from '../shared/media'
+import {
+  deckPcmUrl,
+  mediaPathFromUrl,
+  mediaRecoveryUrl,
+  mediaReloadUrl,
+  mediaUrl,
+} from '../shared/media'
 import { type AiffLayout, parseAiffFile, virtualWavSize } from './aiffWav'
 import { type MediaProtocolDeps, serveMedia } from './mediaProtocol'
 import type { PlayableSource } from './playback'
@@ -42,6 +48,10 @@ const fakeDeps = (allowed: string[]) => {
       tracked.push({ path, stream })
     },
     mediaWriteSettled: vi.fn(async (_path: string) => {}),
+    deckPcm: vi.fn(
+      (_path: string, _sampleRate: number, _signal: AbortSignal) =>
+        new Response(new Uint8Array([1, 2, 3, 4])).body as ReadableStream<Uint8Array>,
+    ),
   } satisfies MediaProtocolDeps
   return { deps, tracked }
 }
@@ -177,6 +187,56 @@ describe('serveMedia', () => {
     expect(deps.resolvePlayable).not.toHaveBeenCalled()
     expect(res.headers.get('Content-Type')).toBe('audio/wav')
     expect(await body(res)).toEqual(Buffer.alloc(40, 3))
+  })
+
+  // The decks read their track decoded to PCM through the same scheme, so the allow-list has
+  // to hold there too: otherwise ffmpeg would decode any file a page names.
+  it('refuses to decode a path the renderer was never handed', async () => {
+    const { deps } = fakeDeps([])
+
+    const res = await serveMedia(get(deckPcmUrl(track, 48000)), deps)
+
+    expect(res.status).toBe(403)
+    expect(deps.deckPcm).not.toHaveBeenCalled()
+  })
+
+  // ffmpeg takes whatever rate it is handed: "abc" reached it as NaN, and a rate it cannot
+  // make fails the decode with no word of why the deck stayed silent.
+  it('refuses a deck decode at a rate that is not a whole positive number', async () => {
+    const { deps } = fakeDeps([track])
+
+    for (const rate of ['abc', '0', '-44100', '44100.5', '']) {
+      const res = await serveMedia(get(`${mediaUrl(track)}?pcm=${rate}`), deps)
+      expect(res.status, rate).toBe(400)
+    }
+    expect(deps.deckPcm).not.toHaveBeenCalled()
+  })
+
+  // A context runs at 384 kHz at most: a rate past it is no device's, and would have ffmpeg
+  // write a track several times the memory any deck may hold.
+  it('refuses a deck decode at a rate over the highest an audio context runs at', async () => {
+    const { deps } = fakeDeps([track])
+
+    const over = await serveMedia(get(`${mediaUrl(track)}?pcm=384001`), deps)
+    expect(over.status).toBe(400)
+    expect(deps.deckPcm).not.toHaveBeenCalled()
+    const top = await serveMedia(get(`${mediaUrl(track)}?pcm=384000`), deps)
+    expect(top.status).toBe(200)
+  })
+
+  // The deck engine fetches the decode whole, from a page on another origin, and reads it as
+  // raw floats: no range, no signature, nothing the element's path needs.
+  it('streams the deck decode of a granted path at the asked rate, readable by the page', async () => {
+    const { deps } = fakeDeps([track])
+
+    const res = await serveMedia(get(deckPcmUrl(track, 48000)), deps)
+
+    expect(res.status).toBe(200)
+    expect(deps.deckPcm).toHaveBeenCalledWith(track, 48000, expect.any(AbortSignal))
+    expect(deps.resolvePlayable).not.toHaveBeenCalled()
+    expect(res.headers.get('Content-Type')).toBe('application/octet-stream')
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*')
+    expect([...(await body(res))]).toEqual([1, 2, 3, 4])
   })
 
   // A reload after an error carries a query only so Chromium cannot answer it from its cache:

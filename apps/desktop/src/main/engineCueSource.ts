@@ -40,6 +40,7 @@ export function engineCueSource(
       })
     },
     auditionLead: async () => 0,
+    deckLead: async () => 0,
     surcoGrid: async () => null,
     gridFit: async (contentId, priority) => {
       const file = await engineFile(contentId)

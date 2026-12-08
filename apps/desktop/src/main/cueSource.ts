@@ -18,6 +18,9 @@ export interface CueReader {
   fineWave(contentId: string): Promise<FineWave | null>
   dropInput(contentId: string, priority?: 'high' | 'low'): Promise<DropInput | null>
   auditionLead(contentId: string): Promise<number>
+  // What the decks add to a position in ffmpeg's decode of the file to land on the program's
+  // timeline: the shift the fine wave is drawn with, so a deck sounds where the wave shows.
+  deckLead(contentId: string): Promise<number>
   surcoGrid(contentId: string, priority?: 'high' | 'low'): Promise<SurcoGrid | null>
   gridFit(contentId: string, priority: 'high' | 'low'): Promise<GridFit | null>
   gridAudit(contentId: string, beats: number[], priority: 'high' | 'low'): Promise<GridAudit | null>

@@ -55,6 +55,7 @@ export function seratoCueSource(
       return words ? { grid: read.grid, phrases: [], words } : null
     },
     auditionLead: async () => 0,
+    deckLead: async () => 0,
     surcoGrid: async () => null,
     gridFit: async () => null,
     gridAudit: async () => null,

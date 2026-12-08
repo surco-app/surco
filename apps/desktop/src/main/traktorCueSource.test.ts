@@ -216,6 +216,7 @@ describe('traktorCueSource on a LAME MP3', () => {
     expect((await cues.trackCues(id))?.clockLeadMs).toBeCloseTo(LEAD_MS, 6)
     expect(await cues.auditionLead(id)).toBeCloseTo(LEAD_MS, 6)
     expect((await cues.fineWave(id))?.startMs).toBeCloseTo(LEAD_MS, 6)
+    expect(await cues.deckLead(id)).toBeCloseTo(LEAD_MS, 6)
     expect((await cues.gridFit(id, 'high'))?.firstMs).toBeCloseTo(
       100 + LEAD_MS + REKORDBOX_BEAT_AFTER_RISE_MS,
       6,

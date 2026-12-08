@@ -74,6 +74,10 @@ export function registerCuesIpc(host: {
     const source = sourceOf(contentId)
     return source ? source.auditionLead(contentId) : 0
   })
+  ipcMain.handle('cues:deckLead', async (_e, contentId: string): Promise<number> => {
+    const source = sourceOf(contentId)
+    return source ? source.deckLead(contentId) : 0
+  })
   ipcMain.handle('cues:surcoGrid', async (_e, contentId: string): Promise<SurcoGrid | null> => {
     const source = sourceOf(contentId)
     return source ? source.surcoGrid(contentId) : null
