@@ -6,7 +6,7 @@ vi.mock('./stretch', () => ({ createStretch: vi.fn(async () => holder.stretch) }
 import { type Change, fakeContext, fakeStretch, ramp } from '../../test/deckVoiceFakes'
 import { startLeadSec } from './deckClock'
 import { createDeckVoice, type DeckVoice } from './deckVoice'
-import { WINDOW_SEC } from './stretchWindow'
+import { LEAD_UP_SEC, WINDOW_SEC } from './stretchWindow'
 
 // Every change reaches the audio this far after it is made.
 const LEAD = startLeadSec(fakeContext(1000).ctx as unknown as BaseAudioContext)
@@ -182,7 +182,7 @@ describe('createDeckVoice: the stretcher window', () => {
       now += spacing
       await fake.ctx.advance(now)
     }
-    const window = WINDOW_SEC.jump + 1
+    const window = WINDOW_SEC.jump + LEAD_UP_SEC + 1
     expect(most).toBeLessThanOrEqual((Math.ceil((2 * lead) / spacing) + 1) * window)
     expect(most).toBeGreaterThan(window)
   })
@@ -338,9 +338,12 @@ describe('createDeckVoice: the stretcher window', () => {
     await fake.ctx.advance(106)
     vi.advanceTimersByTime(2000)
 
-    // The new window, filled a moment after the jump, and nothing of the old.
+    // The new window from its lead-up, filled a moment after the jump, and nothing of the old.
     expect(stretch.heldSec()).toBeLessThanOrEqual(WINDOW_SEC.ahead + 1)
-    expect(trackSecAt(stretch.dropBuffers.mock.calls.at(-1)?.[0] ?? -1)).toBeCloseTo(400, 6)
+    expect(trackSecAt(stretch.dropBuffers.mock.calls.at(-1)?.[0] ?? -1)).toBeCloseTo(
+      400 - LEAD_UP_SEC,
+      6,
+    )
   })
 
   // The mixer suspends its context 3 s after nothing plays, and a fresh one rests too: its time

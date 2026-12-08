@@ -8,6 +8,11 @@ import type { Stretch } from './stretch'
 export const WINDOW_SEC = { ahead: 30, behind: 5, jump: 4 }
 // Whole chunks keep the window within 40 s and let dropBuffers free exactly what was asked.
 const CHUNK_SEC = 1
+// The spectra that lead up to a start read the track up to a stretcher block before it (with the
+// served worklet: 75 ms of track at half speed, 120 ms at double). A window a jump starts begins
+// this far before the target, twice the most measured, so they read the audio that leads there
+// and not the end of the window before it in the worklet's count.
+export const LEAD_UP_SEC = 0.25
 
 type Loop = { start: number; end: number }
 
@@ -18,6 +23,14 @@ export interface StretchWindow {
   // A track second in the stretcher's own count of the samples it was fed.
   bufferSec(sec: number): number
   dispose(): void
+}
+
+// The track from `from` to `to`, silence where that lies before its first sample.
+const samples = (channel: Float32Array, from: number, to: number): Float32Array => {
+  if (from >= 0) return channel.slice(from, to)
+  const out = new Float32Array(to - from)
+  out.set(channel.subarray(0, Math.max(0, to)), -from)
+  return out
 }
 
 export function createStretchWindow(
@@ -76,13 +89,17 @@ export function createStretchWindow(
         const after = ahead() + startLeadSec(ctx)
         stale.push({ to: end, after })
         sweepSoon(after)
-        base = need - end
-        heldFrom = heldTo = need
+        // Before the track's first sample the lead-up is silence, fed as such.
+        const first = need - Math.round(LEAD_UP_SEC * rate)
+        base = first - end
+        heldFrom = heldTo = first
       }
       while (heldTo < to) {
-        const end = Math.min(length, heldTo + chunk)
-        void stretch.addBuffers([left.slice(heldTo, end), right.slice(heldTo, end)])
-        heldTo = end
+        // The lead-up is a chunk of its own: the chunks after it start on the target, as a jump's
+        // window always did, and are trimmed whole.
+        const next = Math.min(length, reset && heldTo < need ? need : heldTo + chunk)
+        void stretch.addBuffers([samples(left, heldTo, next), samples(right, heldTo, next)])
+        heldTo = next
       }
       const dropTo = base + Math.floor((from - base) / chunk) * chunk
       // Buffers go from the front: trimming this window would take the ones still sounding with it.

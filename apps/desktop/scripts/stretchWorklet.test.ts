@@ -556,6 +556,97 @@ describe('the key-locked voice in time', () => {
   })
 })
 
+// The deck's window over the track, as the page feeds it to this worklet. Imported by a path
+// the node tsconfig does not follow: the window is page code, typed against the DOM.
+type Window = {
+  refill(at: number, loop: null): boolean
+  bufferSec(sec: number): number
+}
+const windowModule = '../src/renderer/src/lib/deckEngine/stretchWindow'
+const windowOver = async (
+  p: Processor,
+  track: Float32Array,
+): Promise<{ window: Window; ctx: { currentTime: number } }> => {
+  const { createStretchWindow } = (await import(/* @vite-ignore */ windowModule)) as {
+    createStretchWindow: (ctx: object, stretch: object, track: object) => Window
+  }
+  const clock = frames.get(p) as { frame: number }
+  const ctx = {
+    sampleRate: SR,
+    state: 'running',
+    baseLatency: 256 / SR,
+    get currentTime() {
+      return clock.frame / SR
+    },
+  }
+  const stretch = {
+    addBuffers: async (channels: Float32Array[]) => call(p, 'addBuffers', channels),
+    dropBuffers: async (toSeconds?: number) => call(p, 'dropBuffers', toSeconds),
+    schedule: (change: object) => call(p, 'schedule', change),
+  }
+  const window = createStretchWindow(ctx, stretch, {
+    left: track,
+    right: track,
+    rate: SR,
+    length: track.length,
+  })
+  return { window, ctx }
+}
+
+// The track samples each spectrum is made of, from the moment this is called.
+const reads = (p: Processor): (() => number[][]) => {
+  const wasm = p.wasmModule as unknown as Record<string, (...args: number[]) => number>
+  const seek = wasm._seek
+  const made: number[][] = []
+  const counted = (...args: number[]) => {
+    const memory = p.wasmModule.exports?.memory.buffer ?? p.wasmModule.HEAP8.buffer
+    made.push([...new Float32Array(memory, p.buffersIn[0], p.bufferLength)])
+    const result = seek(...args)
+    wasm._seek = counted
+    return result
+  }
+  wasm._seek = counted
+  return () => made
+}
+
+describe('a key-locked jump outside the window', () => {
+  // The window a far jump starts was put right after the old one in the worklet's count of its
+  // samples, beginning on the target: the spectra that lead up to the jump read the old window's
+  // tail, and the first kick after it was built from unrelated audio.
+  it.each([
+    ['far into the track', 50, 20],
+    ['to just after its start, with silence before it', 0.05, 30],
+  ])(
+    'makes the spectra leading up to a jump %s of the track before the target',
+    async (_, target, from) => {
+      const p = await processor(SR)
+      const track = Float32Array.from({ length: 60 * SR }, (_, i) => i + 1)
+      const { window, ctx } = await windowOver(p, track)
+      const rate = 1.034
+      window.refill(from, null)
+      schedule(p, { output: 0.1, active: true, input: window.bufferSec(from), rate })
+      render(p, 300 * 128)
+
+      expect(window.refill(target, null)).toBe(true)
+      const jump = ctx.currentTime + LEAD / SR
+      schedule(p, { output: jump, active: true, input: window.bufferSec(target), rate })
+      render(p, LEAD)
+      const made = reads(p)
+      render(p, 128)
+
+      const at = Math.round(target * SR)
+      const spectra = made()
+      expect(spectra.length).toBeGreaterThan(1)
+      const read = spectra.flat()
+      const off = read.filter((v) => v !== 0).map((v) => v - 1 - at)
+      expect(Math.min(...off)).toBeGreaterThan(-0.5 * SR)
+      expect(Math.max(...off)).toBeLessThan(0.5 * SR)
+      // Silence only for what lies before the track's first sample.
+      expect(read.filter((v) => v === 0).length > 0).toBe(at < 0.5 * SR)
+    },
+  )
+})
+
 describe('the timing patch', () => {
   it('fails the build when the package no longer registers the processor it takes over, rather than ship it untimed', () => {
     expect(() => patchRegister('registerProcessor()')).toThrow(/signalsmith-stretch/)
