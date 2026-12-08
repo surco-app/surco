@@ -24,13 +24,23 @@ export const moved = (
 export const voiceKind = (keyLock: boolean, rate: number): 'plain' | 'locked' =>
   keyLock && rate !== 1 ? 'locked' : 'plain'
 
-// The main thread reads the context's time up to two render quanta behind what the audio thread
-// already rendered (measured in the built app), and a source started in the past begins at the
-// next quantum with its offset unmoved: hot cues landed 0, 128 or 256 frames late and sync could
-// not see it. Every change is scheduled this far ahead, twice what was measured, so it lands on
-// its sample. Quanta, not milliseconds: the audio thread renders in frames at any rate.
-const START_LEAD_QUANTA = 4
-export const startLeadSec = (sampleRate: number): number => (START_LEAD_QUANTA * 128) / sampleRate
+// A jump on a playing deck cut the waveform with a step up to seven times the tone's own: the
+// old audio fades out into the jump and the new in from it, short enough not to be heard as a
+// gap.
+export const DECLICK_SEC = 0.003
+
+// What the audio thread renders at once: the main thread reads the context up to one of these
+// behind what was already rendered (two quanta at the 256 frames Chromium uses here, measured).
+const callbackSec = (ctx: BaseAudioContext): number =>
+  (ctx as AudioContext).baseLatency || 128 / ctx.sampleRate
+
+// A source started in the past begins at the next quantum with its offset unmoved: hot cues
+// landed 0, 128 or 256 frames late and sync could not see it. Every change is scheduled this far
+// ahead of the task's reading: one callback for the lag, one for the context moving on inside
+// the task (one callback, 5.8 ms, measured). Never less than a callback and a declick, so the
+// fade into a change is never in what was rendered, at rates where callbacks are short.
+export const startLeadSec = (ctx: BaseAudioContext): number =>
+  Math.max(2 * callbackSec(ctx), callbackSec(ctx) + DECLICK_SEC)
 
 // Chromium moves the context's time on whenever the audio thread renders, halfway through a task
 // too: a deck placed from the other deck's reading and started a few lines later in the same task
@@ -45,4 +55,19 @@ export function contextNow(ctx: BaseAudioContext): number {
     queueMicrotask(() => instants.delete(ctx))
   }
   return t
+}
+
+// A task slower than the lead (a garbage collection, a long commit) would schedule into audio
+// already rendered. Such a start is moved to a fresh reading, and the rest of the task reads
+// there, so the clock and the sound still agree; it is logged, as it costs a placement made
+// earlier in the task its exactness.
+export function startTime(ctx: BaseAudioContext): number {
+  const when = contextNow(ctx) + startLeadSec(ctx)
+  const fresh = ctx.currentTime
+  if (when >= fresh + callbackSec(ctx)) return when
+  console.warn(
+    `mix deck: start re-anchored, ${((fresh + callbackSec(ctx) - when) * 1000).toFixed(2)} ms late`,
+  )
+  instants.set(ctx, fresh)
+  return fresh + startLeadSec(ctx)
 }

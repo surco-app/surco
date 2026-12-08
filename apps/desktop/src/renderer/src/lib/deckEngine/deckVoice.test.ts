@@ -101,6 +101,8 @@ function fakeContext(sampleRate: number) {
   const ctx = {
     currentTime: 100,
     sampleRate,
+    // Chromium's callback here: 256 frames.
+    baseLatency: 256 / sampleRate,
     createBuffer: vi.fn((channels: number, length: number, rate: number) => {
       const data = Array.from({ length: channels }, () => new Float32Array(length))
       return {
@@ -154,7 +156,11 @@ function fakeStretch(ctxRate: number) {
   let end = 0
   const stretch = {
     node: fakeNode(),
-    addBuffers: vi.fn(async (channels: Float32Array[]) => {
+    // Handed over as the real port hands them: what was given is detached here.
+    addBuffers: vi.fn(async (given: Float32Array[]) => {
+      const channels = structuredClone(given, {
+        transfer: [...new Set(given.map((c) => c.buffer as ArrayBuffer))],
+      })
       chunks.push(channels)
       end += channels[0].length
       return end / ctxRate
@@ -208,7 +214,8 @@ const ramp = (seconds: number, rate: number) => {
 }
 
 // Every change reaches the audio this far after it is made.
-const LEAD = startLeadSec(1000)
+const LEAD = startLeadSec(fakeContext(1000).ctx as unknown as BaseAudioContext)
+const LEAD_192 = startLeadSec(fakeContext(192_000).ctx as unknown as BaseAudioContext)
 
 let fake: ReturnType<typeof fakeContext>
 let pcm: ReturnType<typeof ramp>
@@ -655,7 +662,10 @@ describe('createDeckVoice: review focus', () => {
     expect(heard).toBeCloseTo(1, 9)
 
     voice.preservesPitch = false
-    expect(fake.sources[0].start).toHaveBeenCalledWith(100 + startLeadSec(44_100), 3)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(
+      100 + startLeadSec(fake.ctx as unknown as BaseAudioContext),
+      3,
+    )
     expect(fake.sources[0].buffer).toMatchObject({ sampleRate: 48_000 })
   })
 
@@ -808,7 +818,10 @@ describe('createDeckVoice: starting ahead of the audio thread', () => {
   // offset unmoved, and the deck's clock never sees the slip.
   it('starts both voices a few render quanta ahead of the context time, from the place asked', async () => {
     expect(LEAD).toBeCloseTo(0.512, 12)
-    expect(startLeadSec(48_000)).toBeCloseTo(512 / 48_000, 12)
+    expect(startLeadSec(fakeContext(48_000).ctx as unknown as BaseAudioContext)).toBeCloseTo(
+      512 / 48_000,
+      12,
+    )
 
     await make()
     voice.preservesPitch = false
@@ -1065,5 +1078,186 @@ describe('createDeckVoice: jumps without a click', () => {
     expect(plainGain().gain.cancelAndHoldAtTime).toHaveBeenLastCalledWith(102 + LEAD - DECLICK_SEC)
     expect(plainGain().gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 102 + LEAD)
     expect(fake.sources[0].stopAt).toBeCloseTo(102 + LEAD, 12)
+  })
+})
+
+describe('createDeckVoice: the stretcher`s chunks', () => {
+  // The stretcher takes its chunks over, detaching them: a chunk cut as a view of the decoded
+  // track would take the whole track with it.
+  it('feeds chunks of their own, leaving the decoded track whole and playable', async () => {
+    await make(10)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    await voice.play()
+
+    expect(stretch.addBuffers).toHaveBeenCalled()
+    expect(pcm.buffer.getChannelData(0)).toHaveLength(10_000)
+    expect(pcm.buffer.getChannelData(1)[9_999]).toBe(9_999)
+    expect(stretch.sampleAt(7)).toBe(7_000)
+  })
+})
+
+describe('createDeckVoice: what is drawn', () => {
+  // The playhead is drawn where the sound is: reading it a lead ahead, as placements are read,
+  // put the drawing ahead of the sound by the lead.
+  it('draws a deck started where it stands until its start is heard, then running from there', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 10
+    await voice.play()
+
+    expect(voice.soundingTime).toBe(10)
+    await fake.ctx.advance(100 + LEAD / 2)
+    expect(voice.soundingTime).toBe(10)
+    await fake.ctx.advance(101 + LEAD)
+    expect(voice.soundingTime).toBeCloseTo(11, 9)
+    expect(voice.currentTime).toBeCloseTo(11 + LEAD, 9)
+  })
+
+  it('draws the old place running on until a jump is heard, and the new one from then', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    await fake.ctx.advance(102)
+
+    voice.currentTime = 50
+
+    expect(voice.currentTime).toBe(50)
+    expect(voice.soundingTime).toBeCloseTo(2 - LEAD, 9)
+    await fake.ctx.advance(102 + LEAD / 2)
+    expect(voice.soundingTime).toBeCloseTo(2 - LEAD / 2, 9)
+    await fake.ctx.advance(103 + LEAD)
+    expect(voice.soundingTime).toBeCloseTo(51, 9)
+  })
+
+  it('draws a paused deck running on until the pause is heard, then still, never stepping back', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    await fake.ctx.advance(105)
+
+    voice.pause()
+
+    const stopped = voice.currentTime
+    const drawn = [voice.soundingTime]
+    for (const t of [105.1, 105 + LEAD, 106, 110]) {
+      await fake.ctx.advance(t)
+      drawn.push(voice.soundingTime)
+    }
+    expect(drawn.at(-1)).toBeCloseTo(stopped, 9)
+    expect(drawn.every((d, i) => i === 0 || d >= drawn[i - 1])).toBe(true)
+  })
+
+  it('draws a loop going round where it is heard', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 10
+    voice.setLoop({ start: 10, end: 12 })
+    await voice.play()
+    await fake.ctx.advance(100 + LEAD + 5)
+    expect(voice.soundingTime).toBeCloseTo(11, 9)
+  })
+})
+
+describe('createDeckVoice: fades that meet', () => {
+  // A jump or a pause landing inside the 20 ms swap crossfade cut the voice fading out from
+  // wherever its fade had reached straight to silence: a click.
+  it('fades the voice crossed out over a declick when a jump lands inside its crossfade', async () => {
+    await make()
+    voice.preservesPitch = true
+    await voice.play()
+    await fake.ctx.advance(101)
+    voice.playbackRate = 1.03
+    await fake.ctx.advance(101.01)
+
+    voice.currentTime = 50
+
+    const at = 101.01 + LEAD
+    expect(plainGain().gain.at(at - DECLICK_SEC)).toBeGreaterThan(0.3)
+    expect(plainGain().gain.at(at - 1e-4)).toBeLessThan(0.05)
+    expect(plainGain().gain.at(at)).toBe(0)
+  })
+
+  it('fades both voices out into a pause landing inside their crossfade', async () => {
+    await make()
+    voice.preservesPitch = true
+    await voice.play()
+    await fake.ctx.advance(101)
+    voice.playbackRate = 1.03
+    await fake.ctx.advance(101.01)
+
+    voice.pause()
+
+    const at = 101.01 + LEAD
+    for (const gain of [plainGain(), lockedGain()]) {
+      expect(gain.gain.at(at - DECLICK_SEC)).toBeGreaterThan(0.3)
+      expect(gain.gain.at(at - 1e-4)).toBeLessThan(0.05)
+      expect(gain.gain.at(at)).toBe(0)
+    }
+  })
+
+  // At 192 kHz four quanta are 2.7 ms, shorter than the declick: its fade began in audio
+  // already rendered.
+  it('never schedules a fade before the context`s time, at a high rate', async () => {
+    await make(60, { ctxRate: 192_000, pcmRate: 192_000 })
+    voice.preservesPitch = false
+    const fadeTimes = () =>
+      fake.gains.flatMap((g) => [
+        ...g.gain.setValueAtTime.mock.calls.map(([, t]) => t),
+        ...g.gain.cancelAndHoldAtTime.mock.calls.map(([t]) => t),
+      ])
+    await voice.play()
+    expect(Math.min(...fadeTimes())).toBeGreaterThanOrEqual(100)
+    await fake.ctx.advance(101)
+    for (const g of fake.gains) {
+      g.gain.setValueAtTime.mockClear()
+      g.gain.cancelAndHoldAtTime.mockClear()
+    }
+
+    voice.currentTime = 30
+    voice.pause()
+
+    expect(Math.min(...fadeTimes())).toBeGreaterThanOrEqual(101)
+  })
+
+  // A task that moved the context on, though not past its start, leaves less ahead of the start
+  // than a declick at a high rate: the fade is cut short rather than set in rendered audio.
+  it('starts a fade at the context`s time when the task moved it on into the declick', async () => {
+    await make(60, { ctxRate: 192_000, pcmRate: 192_000 })
+    voice.preservesPitch = false
+    await voice.play()
+    await fake.ctx.advance(101)
+    expect(voice.currentTime).toBeGreaterThan(0)
+    for (const g of fake.gains) g.gain.cancelAndHoldAtTime.mockClear()
+    fake.ctx.currentTime = 101.0025
+
+    voice.pause()
+
+    expect(fake.sources[0].stopAt).toBeCloseTo(101 + LEAD_192, 12)
+    const from = fake.gains.flatMap((g) => g.gain.cancelAndHoldAtTime.mock.calls.map(([t]) => t))
+    expect(Math.min(...from)).toBeCloseTo(101.0025, 12)
+  })
+})
+
+describe('createDeckVoice: a task slower than the lead', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  // Scheduled from the task's first reading after the context moved past it, the start would
+  // land in rendered audio, a quantum late, unseen by the clock.
+  it('starts from a fresh reading instead, and reads the deck from there', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 20
+    expect(voice.currentTime).toBe(20)
+    fake.ctx.currentTime = 100.4
+
+    await voice.play()
+
+    expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(100.4 + LEAD, 20)
+    expect(voice.currentTime).toBe(20)
+    expect(warn).toHaveBeenCalledOnce()
+    await fake.ctx.advance(101.4 + LEAD)
+    expect(voice.currentTime).toBeCloseTo(21 + LEAD, 9)
   })
 })

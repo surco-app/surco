@@ -1,4 +1,13 @@
-import { type Clock, contextNow, moved, positionAt, startLeadSec, voiceKind } from './deckClock'
+import {
+  type Clock,
+  contextNow,
+  DECLICK_SEC,
+  moved,
+  positionAt,
+  startLeadSec,
+  startTime,
+  voiceKind,
+} from './deckClock'
 import type { DeckPcm } from './loadDeckPcm'
 import { createStretch } from './stretch'
 
@@ -6,6 +15,8 @@ export interface DeckVoice {
   // Where the deck is at the instant a change made now is heard: what both decks are read at, so
   // one placed from the other's reading lands in its beat.
   currentTime: number
+  // Where the sound is now, for drawing: a change not heard yet does not show.
+  readonly soundingTime: number
   playbackRate: number
   preservesPitch: boolean
   readonly paused: boolean
@@ -21,10 +32,7 @@ export interface DeckVoice {
 }
 
 export const CROSSFADE_SEC = 0.02
-// A jump on a playing deck cut the waveform with a step up to seven times the tone's own: the
-// old audio fades out into the jump and the new in from it, short enough not to be heard as a
-// gap.
-export const DECLICK_SEC = 0.003
+export { DECLICK_SEC }
 // The stretcher holds this much around the playhead instead of a second whole copy of the track.
 export const WINDOW_SEC = { ahead: 30, behind: 5 }
 // Whole chunks keep the window within 40 s and let dropBuffers free exactly what was asked.
@@ -77,8 +85,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   const out = ctx.createGain()
   const plainGain = ctx.createGain()
   const lockedGain = ctx.createGain()
-  const lead = startLeadSec(ctx.sampleRate)
-  const ahead = (): number => contextNow(ctx) + lead
+  const ahead = (): number => contextNow(ctx) + startLeadSec(ctx)
   plainGain.connect(out)
   lockedGain.connect(out)
   stretch.node.connect(lockedGain)
@@ -88,6 +95,15 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let clock: Clock = { pos: 0, at: ctx.currentTime, rate: 1, running: false }
   let keyLock = true
   let loop: Loop | null = null
+  // The clocks set ahead of the context, each with its loop, from the one being heard on: what
+  // is drawn reads the one whose time has come.
+  let heard: { clock: Clock; loop: Loop | null }[] = [{ clock, loop }]
+  const set = (next: Clock): void => {
+    clock = next
+    const now = ctx.currentTime
+    const from = heard.findLastIndex((h) => h.clock.at <= now)
+    heard = [...heard.slice(Math.max(0, from)), { clock, loop }]
+  }
   let plain: AudioBufferSourceNode | null = null
   let marker: ConstantSourceNode | null = null
   let refilling: ReturnType<typeof setInterval> | undefined
@@ -98,12 +114,12 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let heldTo = 0
 
   // Wrapped before it is clamped: a loop near the end goes round past the track's length.
-  const here = (at = ahead()): number => {
-    const p = positionAt(clock, at, Number.POSITIVE_INFINITY)
-    const wrapped =
-      loop && p >= loop.end ? loop.start + ((p - loop.start) % (loop.end - loop.start)) : p
+  const placeAt = (c: Clock, l: Loop | null, at: number): number => {
+    const p = positionAt(c, at, Number.POSITIVE_INFINITY)
+    const wrapped = l && p >= l.end ? l.start + ((p - l.start) % (l.end - l.start)) : p
     return Math.min(duration, wrapped)
   }
+  const here = (at = ahead()): number => placeAt(clock, loop, at)
   const kind = (): 'plain' | 'locked' => voiceKind(keyLock, clock.rate)
   const bufferSec = (sec: number): number => (sec * rate - base) / ctx.sampleRate
 
@@ -163,14 +179,16 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     plain.start(when, clock.pos)
   }
 
-  const fadeOut = (gain: Level, when: number): void => gain(when - DECLICK_SEC, { t: when, v: 0 })
-  // From silence or from other audio alike: whatever sounds fades out into `when` and the new
-  // audio fades in from it, starting on its sample.
+  // Never from before the context's time: what is rendered can no longer be faded.
+  const fadeFrom = (when: number): number => Math.max(ctx.currentTime, when - DECLICK_SEC)
+  const fadeOut = (gain: Level, when: number): void => gain(fadeFrom(when), { t: when, v: 0 })
+  // From silence or from other audio alike: whatever sounds, the voice crossed out mid-fade too,
+  // fades out into `when` and the new audio fades in from it, starting on its sample.
   const start = (when: number): void => {
     const locked = kind() === 'locked'
     const [on, off] = locked ? [lockedLevel, plainLevel] : [plainLevel, lockedLevel]
-    off(when, { t: when, v: 0 })
-    on(when - DECLICK_SEC, { t: when, v: 0 }, { t: when + DECLICK_SEC, v: 1 })
+    fadeOut(off, when)
+    on(fadeFrom(when), { t: when, v: 0 }, { t: when + DECLICK_SEC, v: 1 })
     if (locked) startLocked(when)
     else startPlain(when)
   }
@@ -210,7 +228,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     m.onended = () => {
       if (marker !== m) return
       const at = ctx.currentTime
-      clock = moved(clock, at, { pos: duration, running: false })
+      set(moved(clock, at, { pos: duration, running: false }))
       halt(at)
       voice.onended?.()
     }
@@ -234,7 +252,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     apply: (was: 'plain' | 'locked') => void,
   ): void => {
     const was = kind()
-    clock = moved(clock, when, { pos: here(when), ...next })
+    set(moved(clock, when, { pos: here(when), ...next }))
     apply(was)
     if (clock.running) arm(when)
   }
@@ -245,8 +263,17 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     get currentTime() {
       return here()
     },
+    // A playing deck runs on where it was until a change is heard; a stopped one sounds nowhere,
+    // so it shows the newest place at once, held there until a start set on it is heard.
+    get soundingTime() {
+      const now = contextNow(ctx)
+      const h = heard.findLast((e) => e.clock.at <= now) ?? heard[0]
+      if (h.clock.running) return placeAt(h.clock, h.loop, now)
+      const last = heard[heard.length - 1]
+      return placeAt(last.clock, last.loop, Math.max(now, last.clock.at))
+    },
     set currentTime(t: number) {
-      const when = ahead()
+      const when = startTime(ctx)
       change(when, { pos: Math.max(0, Math.min(duration, t)) }, () => {
         refill()
         if (clock.running) start(when)
@@ -257,7 +284,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     },
     set playbackRate(r: number) {
       if (r === clock.rate) return
-      const when = ahead()
+      const when = startTime(ctx)
       change(when, { rate: r }, (was) => {
         if (!clock.running) return
         if (kind() !== was) swap(when)
@@ -270,7 +297,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     },
     set preservesPitch(on: boolean) {
       if (on === keyLock) return
-      const when = ahead()
+      const when = startTime(ctx)
       change(when, {}, (was) => {
         keyLock = on
         if (clock.running && kind() !== was) swap(when)
@@ -284,33 +311,35 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     onerror: null,
     play() {
       if (clock.running) return Promise.resolve()
-      const when = ahead()
+      const when = startTime(ctx)
       // Like the media element the hook was written against, a voice that ran out starts over.
-      clock = moved(clock, when, { pos: clock.pos >= duration ? 0 : clock.pos, running: true })
+      set(moved(clock, when, { pos: clock.pos >= duration ? 0 : clock.pos, running: true }))
       refill()
       start(when)
       arm(when)
       refilling = setInterval(() => {
         if (!refill() || kind() !== 'locked') return
-        const at = ahead()
-        clock = moved(clock, at, { pos: here(at) })
+        const at = startTime(ctx)
+        set(moved(clock, at, { pos: here(at) }))
         start(at)
       }, REFILL_MS)
       return Promise.resolve()
     },
     pause() {
       if (!clock.running) return
-      const when = ahead()
-      clock = moved(clock, when, { pos: here(when), running: false })
-      fadeOut(kind() === 'locked' ? lockedLevel : plainLevel, when)
+      const when = startTime(ctx)
+      set(moved(clock, when, { pos: here(when), running: false }))
+      // Both: a pause inside a swap's crossfade finds both sounding.
+      fadeOut(plainLevel, when)
+      fadeOut(lockedLevel, when)
       halt(when)
     },
     setLoop(next) {
-      const when = ahead()
+      const when = startTime(ctx)
       change(when, {}, () => {
         loop = next
         const pos = clock.pos
-        clock = moved(clock, when, { pos: here(when) })
+        set(moved(clock, when, { pos: here(when) }))
         refill()
         if (!clock.running) return
         if (clock.pos !== pos) {
@@ -330,7 +359,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     output: out,
     dispose() {
       const now = ctx.currentTime
-      clock = moved(clock, now, { pos: here(), running: false })
+      set(moved(clock, now, { pos: here(), running: false }))
       const last = plain
       halt(now)
       last?.disconnect()

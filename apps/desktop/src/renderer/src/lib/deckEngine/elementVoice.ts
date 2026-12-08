@@ -24,7 +24,8 @@ export function createElementVoice(
   el.src = url
   const source = ctx.createMediaElementSource(el)
 
-  const lead = startLeadSec(ctx.sampleRate)
+  const lead = startLeadSec(ctx)
+  const ahead = (): number => lead * el.playbackRate
   let loop: Loop | null = null
   let frame: number | null = null
   let released = false
@@ -66,12 +67,17 @@ export function createElementVoice(
 
   const voice: DeckVoice = {
     // Read one start lead on, as the memory voice reads, so sync holds a pair of the two kinds
-    // on one instant.
+    // on one instant. Stopped too: the element starts the moment it is told, so a lead after a
+    // PLAY it is a lead on from where it stood, and the reading neither steps at a pause nor at
+    // a play. Written the same way, a reading given back moves nothing.
     get currentTime() {
-      return wrapped(el.paused ? el.currentTime : el.currentTime + lead * el.playbackRate)
+      return wrapped(el.currentTime + ahead())
     },
     set currentTime(t: number) {
-      el.currentTime = t
+      el.currentTime = Math.max(0, t - ahead())
+    },
+    get soundingTime() {
+      return wrapped(el.currentTime)
     },
     get playbackRate() {
       return el.playbackRate

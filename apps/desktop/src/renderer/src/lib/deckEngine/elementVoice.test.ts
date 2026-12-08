@@ -73,6 +73,7 @@ function fakeContext() {
   const sources: { el: unknown; disconnect: ReturnType<typeof vi.fn> }[] = []
   const ctx = {
     sampleRate: 44_100,
+    baseLatency: 256 / 44_100,
     createMediaElementSource: vi.fn((el: unknown) => {
       const source = { el, connect: vi.fn(), disconnect: vi.fn() }
       sources.push(source)
@@ -84,7 +85,7 @@ function fakeContext() {
 
 const URL = 'surco://media/%2Fm%2Fset.wav'
 // A playing element reads this far on, as every voice does.
-const LEAD = startLeadSec(44_100)
+const LEAD = startLeadSec(fakeContext().ctx)
 
 async function ready(): Promise<{
   voice: DeckVoice
@@ -188,8 +189,8 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(el.playbackRate).toBe(1.06)
     expect(voice.playbackRate).toBe(1.06)
     voice.currentTime = 1_234.5
-    expect(el.currentTime).toBe(1_234.5)
-    expect(voice.currentTime).toBe(1_234.5)
+    expect(el.currentTime).toBeCloseTo(1_234.5 - LEAD * 1.06, 12)
+    expect(voice.currentTime).toBeCloseTo(1_234.5, 12)
     await voice.play()
     expect(voice.paused).toBe(false)
     voice.pause()
@@ -204,12 +205,62 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     const { voice, el } = await ready()
     voice.playbackRate = 1.04
     voice.currentTime = 100
-    expect(voice.currentTime).toBe(100)
+    expect(voice.currentTime).toBeCloseTo(100, 12)
     await voice.play()
     el.currentTime = 100.5
     expect(voice.currentTime).toBeCloseTo(100.5 + LEAD * 1.04, 12)
+  })
+
+  // The hook reads a deck and writes the reading back (a reload, a placement found aligned) and
+  // places decks from readings taken a lead on: the element is put where it will be at the
+  // value one lead on, so what is read is what was written.
+  it.each([
+    ['playing', true],
+    ['stopped', false],
+  ])('moves nothing when %s and given back its own reading', async (_state, playing) => {
+    const { voice, el } = await ready()
+    voice.playbackRate = 1.04
+    voice.currentTime = 100
+    if (playing) await voice.play()
+    el.currentTime = 100.5
+    const read = voice.currentTime
+
+    voice.currentTime = read
+
+    expect(el.currentTime).toBeCloseTo(100.5, 12)
+    expect(voice.currentTime).toBeCloseTo(read, 12)
+  })
+
+  it('places a playing element so it is where it was sent one lead on', async () => {
+    const { voice, el } = await ready()
+    voice.playbackRate = 1.04
+    await voice.play()
+    voice.currentTime = 50
+    expect(el.currentTime).toBeCloseTo(50 - LEAD * 1.04, 12)
+  })
+
+  // The reading stepped back by a lead when the element stopped: a deck paused read a beat's
+  // fraction behind where it had just been.
+  it('reads the same across a pause and a play, holding still between them', async () => {
+    const { voice, el } = await ready()
+    voice.playbackRate = 1.04
+    await voice.play()
+    el.currentTime = 100.5
+    const playing = voice.currentTime
     voice.pause()
-    expect(voice.currentTime).toBe(100.5)
+    expect(voice.currentTime).toBeCloseTo(playing, 12)
+    await voice.play()
+    expect(voice.currentTime).toBeCloseTo(playing, 12)
+  })
+
+  it('draws the element where it sounds, the reading one lead behind', async () => {
+    const { voice, el } = await ready()
+    await voice.play()
+    voice.setLoop({ start: 10, end: 12 })
+    el.currentTime = 12.03
+    expect(voice.soundingTime).toBeCloseTo(10.03, 9)
+    el.currentTime = 11
+    expect(voice.soundingTime).toBe(11)
   })
 
   // The deck stops at the track's end, and PLAY then starts it over, as the memory voice does.
@@ -317,7 +368,7 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     el.onerror?.()
     expect(failed).toHaveBeenCalledOnce()
     expect(failed.mock.calls[0][0]).toBeInstanceOf(Error)
-    expect(voice.currentTime).toBeCloseTo(1_234 + LEAD, 9)
+    expect(voice.currentTime).toBeCloseTo(1_234, 9)
   })
 
   // A voice let go of is the deck's choice: the element's empty-source error that follows is

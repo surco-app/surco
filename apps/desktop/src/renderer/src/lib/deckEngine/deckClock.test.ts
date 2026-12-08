@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest'
-import { type Clock, contextNow, moved, positionAt, voiceKind } from './deckClock'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  type Clock,
+  contextNow,
+  DECLICK_SEC,
+  moved,
+  positionAt,
+  startLeadSec,
+  startTime,
+  voiceKind,
+} from './deckClock'
 
 const rolling: Clock = { pos: 10, at: 100, rate: 1.03, running: true }
 
@@ -78,3 +87,59 @@ describe('contextNow', () => {
     expect(contextNow(ctx)).toBe(10.0058)
   })
 })
+
+describe('startLeadSec', () => {
+  // The main thread's reading of the context lags what the audio thread rendered by up to one
+  // callback (two quanta at Chromium's 256-frame callback, measured), and a task moves the
+  // context on by up to one more before it schedules.
+  it('is two of the context`s own callbacks: 512 frames where the callback is 256', () => {
+    expect(startLeadSec(context(44_100, 256))).toBeCloseTo(512 / 44_100, 12)
+    expect(startLeadSec(context(48_000, 512))).toBeCloseTo(1024 / 48_000, 12)
+  })
+
+  it('leaves at least one callback and a whole declick ahead, so a fade never starts in the past at a high rate', () => {
+    expect(startLeadSec(context(192_000, 256))).toBeCloseTo(256 / 192_000 + DECLICK_SEC, 12)
+  })
+
+  it('takes one render quantum as the callback where the context does not say', () => {
+    expect(startLeadSec(context(44_100, 0))).toBeCloseTo(128 / 44_100 + DECLICK_SEC, 12)
+  })
+})
+
+describe('startTime', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('schedules one lead after the task`s reading while that is still a callback ahead of the context', () => {
+    const ctx = context(1000, 100)
+    expect(contextNow(ctx)).toBe(10)
+    move(ctx, 10.09)
+    expect(startTime(ctx)).toBeCloseTo(10.2, 12)
+  })
+
+  // A slow task (a garbage collection, a long commit) can outlast the lead: the start would be
+  // in the audio already rendered, begun a quantum late with its offset unmoved, unseen by the
+  // clock.
+  it('re-anchors a start the context has caught up with on a fresh reading, says so, and reads the rest of the task there', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const ctx = context(1000, 100)
+    expect(contextNow(ctx)).toBe(10)
+    move(ctx, 10.15)
+
+    expect(startTime(ctx)).toBeCloseTo(10.35, 12)
+    expect(contextNow(ctx)).toBe(10.15)
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^mix deck: start re-anchored, \d+(\.\d+)? ms late$/),
+    )
+  })
+})
+
+function context(sampleRate: number, callbackFrames: number): BaseAudioContext {
+  return {
+    currentTime: 10,
+    sampleRate,
+    baseLatency: callbackFrames / sampleRate,
+  } as unknown as BaseAudioContext
+}
+function move(ctx: BaseAudioContext, to: number): void {
+  ;(ctx as { currentTime: number }).currentTime = to
+}
