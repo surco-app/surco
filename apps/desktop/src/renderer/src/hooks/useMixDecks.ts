@@ -34,13 +34,14 @@ const TEMPO_RANGES: readonly TempoRange[] = [6, 10, 16]
 export type Beats = 1 | 2 | 4 | 8 | 16 | 32
 
 // Sync walks a slip back by bending the follower's tempo, as a DJ does with the jog: a seek
-// stalls a media element's clock for about 25 ms, more than a small slip, so seeking each one
-// put the deck behind again and chopped its sound. A coarse slip is one the DJ
+// stalls a streamed deck's media element for about 25 ms, more than a small slip, so seeking
+// each one put the deck behind again and chopped its sound. A coarse slip is one the DJ
 // hears at once; the bend holds until a reading reaches the beat, since every change of tempo
 // stalls the element's clock a frame and changing it each frame never caught up, and the clocks
-// read a few ms off from frame to frame: let go on the first reading within 3 ms, it left B
-// about 8 ms behind. A slip past COARSE_SEC (a hot cue, a jump, a deck starting: about 25 ms)
-// is walked back at the jog's NUDGE in about half a second, where 1 % left two seconds of
+// read a few ms off from frame to frame (a deck in memory reads the context's, which moves a
+// callback at a time): let go on the first reading within 3 ms, it left B about 8 ms behind.
+// A slip past COARSE_SEC (a hot cue, a jump, a deck starting: about 25 ms) is walked back at
+// the jog's NUDGE in about half a second, where 1 % left two seconds of
 // double kicks; BEND trims a near miss. With key lock off the bend moves the key too, and the
 // jog's step is still the one: the same slip at a quarter of the bend holds a detune four
 // times as long. Past SEEK_DRIFT_SEC (a stall, a file reopening) bending would take seconds,
