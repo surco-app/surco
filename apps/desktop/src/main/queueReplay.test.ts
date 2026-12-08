@@ -58,6 +58,7 @@ interface Literal {
   names?: Record<string, string>
   separatorLinked?: boolean
   separatorFile?: boolean
+  separatorBlank?: boolean
 }
 
 const namesIn = (nodes: readonly SourceNode[]): [string, string][] =>
@@ -73,6 +74,7 @@ function library(literal: Literal = {}): ReplayInput {
     separator: literal.separator ?? null,
     separatorLinked: literal.separatorLinked ?? literal.separator !== undefined,
     separatorFile: literal.separatorFile ?? true,
+    separatorBlank: literal.separatorBlank ?? true,
     linkHomes: new Map(Object.entries(literal.linkHomes ?? {})),
     taken: new Set(literal.taken ?? []),
     names: new Map(literal.names ? Object.entries(literal.names) : namesIn(literal.tree ?? TREE)),
@@ -897,6 +899,21 @@ describe('replayQueue, the writer refusals and skips', () => {
     )
     expect(result.outcomes.get('s1')).toMatchObject({ applied: false, reason: 'no-separator' })
     expect(result.rows.get('777')).toEqual([row('u0', 'A'), row('u2', 'B')])
+  })
+
+  it('counts as a track a separator of Surco that the DJ gave a title, as the playlist will count it', () => {
+    const result = replayQueue(
+      library({ rows: { '3000': BASE }, separator: 'titled', separatorBlank: false }),
+      [
+        edit(
+          's1',
+          { kind: 'insertSeparator', playlistId: '3000', beforeLinkId: 'h2' },
+          { linkIds: ['s0'] },
+        ),
+      ],
+    )
+    expect(result.rows.get('3000')).toEqual([row('h1', 'X'), row('s0', 'titled'), row('h2', 'Y')])
+    expect(result.tree.find((n) => n.id === '3000')?.count).toBe(3)
   })
 
   it('refuses to move a node into itself, a smart list, or before a node of another folder', () => {

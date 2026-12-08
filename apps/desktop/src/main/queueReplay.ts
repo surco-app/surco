@@ -49,6 +49,9 @@ export interface ReplayInput {
   separatorLinked: boolean
   // Whether Surco's separator file is on disk, so it can join the collection when it has none.
   separatorFile: boolean
+  // Whether `separator` reads as one by what it is (IS_SEPARATOR): Surco's, found by its file,
+  // stops being one once the DJ gives it a title, and then counts as a track.
+  separatorBlank: boolean
   linkHomes: ReadonlyMap<string, string>
   // Recorded playlist ids the writer finds held by something no create of the queue made: a node
   // only the XML has, a soft-deleted row, or a cloud-synced playlist (refuseXmlOnlyId,
@@ -86,6 +89,8 @@ interface State {
   homes: Map<string, string>
   surcoSeparator: string | null
   separatorLinked: boolean
+  // The separator entry that reads as one, so its rows are not counted as tracks.
+  blankSeparator: string | null
 }
 
 const fork = (s: State): State => ({
@@ -181,9 +186,9 @@ function addToPlaylist(
     if (entry !== separator && present.has(entry)) continue
     present.add(entry)
     if (linkId === undefined) continue
-    rows.push({ linkId, entry, separator: entry === separator, live: true })
+    rows.push({ linkId, entry, separator: entry === s.blankSeparator, live: true })
     s.homes.set(linkId, playlistId)
-    if (entry === separator) s.separatorLinked = true
+    if (entry === s.blankSeparator) s.separatorLinked = true
   }
   if (rows.length !== rowsOf(s, playlistId).length) setRows(s, playlistId, rows)
 }
@@ -212,6 +217,7 @@ function separatorId(s: State, input: ReplayInput, op: EditOp): string | null {
   const own = input.separator ?? s.surcoSeparator
   if (own !== null || !op.separator || !input.separatorFile) return own
   s.surcoSeparator = waitingEntry(op.separator.path)
+  s.blankSeparator = s.surcoSeparator
   return s.surcoSeparator
 }
 
@@ -370,11 +376,11 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
     rows.splice(
       rows.findIndex((r) => r.linkId === edit.beforeLinkId),
       0,
-      { linkId, entry: separator, separator: true, live: true },
+      { linkId, entry: separator, separator: separator === s.blankSeparator, live: true },
     )
     setRows(s, edit.playlistId, rows)
     s.homes.set(linkId, edit.playlistId)
-    s.separatorLinked = true
+    if (separator === s.blankSeparator) s.separatorLinked = true
     return applied()
   }
   if (edit.kind === 'create') {
@@ -520,6 +526,7 @@ export function replayQueue(input: ReplayInput, ops: readonly QueueOp[]): Replay
     homes: new Map(input.linkHomes),
     surcoSeparator: null,
     separatorLinked: input.separatorLinked,
+    blankSeparator: input.separatorBlank ? input.separator : null,
   }
   const outcomes = new Map<string, ReplayOutcome>()
   for (const op of ops) {
