@@ -138,8 +138,9 @@ interface Props {
   renderMenu: (menu: MenuState, close: () => void) => React.ReactNode
   // Optional viewport tracking: the scroll pane each row observes against and a callback
   // reporting when a row enters or leaves it, so App can gate auto-match to the rows on screen.
+  // By row key: a track the list shows twice has two rows, each in view on its own.
   scrollRootRef?: RefObject<HTMLElement | null>
-  onVisible?: (id: string, visible: boolean) => void
+  onVisible?: (rowKey: string, visible: boolean) => void
   // Row buttons by track id, kept current as rows mount/unmount, so App can focus
   // and measure rows without querying the DOM by test id.
   rowRegistry?: RefObject<Map<string, HTMLButtonElement>>
@@ -425,7 +426,7 @@ interface RowProps {
   // Registers the row with the list's shared IntersectionObserver; returns the
   // unobserve cleanup. Undefined when the list doesn't track visibility.
   observeRow?: (el: Element, onVisible: (visible: boolean) => void) => () => void
-  onVisible?: (id: string, visible: boolean) => void
+  onVisible?: (rowKey: string, visible: boolean) => void
   rowRegistry?: RefObject<Map<string, HTMLButtonElement>>
   backupAt?: number
   cuesPending: boolean
@@ -740,9 +741,9 @@ const TrackRow = memo(function TrackRow({
     if (!observeRow || !el) return
     return observeRow(el, (visible) => {
       if (visible) setSeen(true)
-      onVisible?.(t.id, visible)
+      onVisible?.(rowKey, visible)
     })
-  }, [t.id, onVisible, observeRow])
+  }, [rowKey, onVisible, observeRow])
   // The cover doubles as the scan target — DJs recognise a track by its art faster than by its
   // name — so the leading slot shows the artwork with the processing status demoted to a small
   // ringed dot on its corner. While a conversion runs the cover rounds into a disc and a ring

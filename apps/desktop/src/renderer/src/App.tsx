@@ -2719,7 +2719,9 @@ export default function App(): React.JSX.Element {
   const seenInAllRef = useRef(new Set<string>())
   const seenSettle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [seenInAll, setSeenInAll] = useState<ReadonlySet<string>>(() => new Set())
-  const rowsOnScreen = useRef(new Set<string>())
+  // The rows in view of each track. A playlist that holds a track twice has two rows for it,
+  // and the track is on screen while either of them is.
+  const rowsOnScreen = useRef(new Map<string, Set<string>>())
   const cameIntoView = useRef<string[]>([])
   const seenDwell = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const markSeenInAll = useStableCallback((id: string): void => {
@@ -2731,10 +2733,15 @@ export default function App(): React.JSX.Element {
       setSeenInAll(new Set(seenInAllRef.current))
     }, SEEN_SETTLE_MS)
   })
-  const onListRowVisible = useStableCallback((id: string, visible: boolean): void => {
-    if (visible) rowsOnScreen.current.add(id)
-    else {
-      rowsOnScreen.current.delete(id)
+  const onListRowVisible = useStableCallback((rowKey: string, visible: boolean): void => {
+    const id = trackIdOfKey(rowKey)
+    const rows = rowsOnScreen.current.get(id) ?? new Set<string>()
+    if (visible) rows.add(rowKey)
+    else rows.delete(rowKey)
+    if (rows.size > 0) rowsOnScreen.current.set(id, rows)
+    else rowsOnScreen.current.delete(id)
+    if (!visible && rows.size > 0) return
+    if (!visible) {
       clearTimeout(seenDwell.current.get(id))
       seenDwell.current.delete(id)
     }

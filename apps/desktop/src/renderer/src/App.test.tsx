@@ -10560,6 +10560,79 @@ describe('App source playlists', () => {
 
           await waitFor(() => expect(readMeta).toHaveBeenCalledExactlyOnceWith('/m/y.wav'))
         })
+
+        // A playlist that holds a track twice has two rows for it: one scrolling out says
+        // nothing about the other, which the DJ is still looking at.
+        it('reads the cover of a track whose other copy scrolled out before its light read landed', async () => {
+          let release: () => void = () => {}
+          const gate = new Promise<void>((r) => {
+            release = r
+          })
+          const readMeta = fullRead()
+          setApi({
+            ...collection,
+            dj: djReads(collection.dj, {
+              rekordbox: {
+                playlist: vi
+                  .fn<ProgramReads['playlist']>()
+                  .mockResolvedValue([ENTRIES[0], ENTRIES[1], { ...ENTRIES[0], linkId: 'e9' }]),
+              },
+            }),
+            readMetaLight: lightRead(gate),
+            readMeta,
+          })
+          await renderApp()
+          fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+          fireEvent.click(await screen.findByTestId('source-node-h'))
+          await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+          const rows = screen.getAllByTestId('track-row')
+
+          scrollPast([rows[0], rows[2]])
+          scrollOut([rows[2]])
+          release()
+
+          await waitFor(() => expect(readMeta).toHaveBeenCalledExactlyOnceWith('/m/w.wav'))
+        })
+      })
+
+      // Auto-match probes the tracks in view first, and a track a playlist holds twice is in
+      // view while either of its rows is: the copy scrolling out must not send it to the back.
+      it('matches a track ahead of the ones off screen while one of its two copies is still in view', async () => {
+        const searched: string[] = []
+        const search = vi.fn(async (...query: unknown[]) => {
+          searched.push(JSON.stringify(query))
+          return []
+        })
+        await openFactory({
+          getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok' })),
+          search,
+          dj: djReads({
+            rekordbox: {
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockResolvedValue([
+                  linked('/m/a.wav', 'l1'),
+                  linked('/m/_.mp3', 's1', true),
+                  linked('/m/c.wav', 'l3'),
+                  linked('/m/b.wav', 'l2'),
+                  linked('/m/c.wav', 'l4'),
+                ]),
+            },
+          }),
+        })
+        const rows = screen.getAllByTestId('track-row')
+        expect(rows).toHaveLength(4)
+        fireEvent.click(rows[0])
+        fireEvent.click(rows[3], { shiftKey: true })
+
+        scrollPast([rows[1], rows[3]])
+        scrollOut([rows[3]])
+        fireEvent.click(screen.getByTestId('auto-match'))
+
+        const firstFor = (title: string) => searched.findIndex((q) => q.includes(title))
+        await waitFor(() => expect(firstFor('Bravo')).toBeGreaterThanOrEqual(0))
+        expect(firstFor('Charlie')).toBeGreaterThanOrEqual(0)
+        expect(firstFor('Charlie')).toBeLessThan(firstFor('Bravo'))
       })
 
       it('analyzes only the rows scrolled past, with auto-analyze on', async () => {

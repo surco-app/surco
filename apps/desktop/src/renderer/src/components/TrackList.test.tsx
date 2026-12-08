@@ -4006,6 +4006,40 @@ describe('TrackList row waves', () => {
 
     expect(onVisible).toHaveBeenLastCalledWith('a', false)
   })
+
+  // Two rows of one track are on and off screen each on its own: reported by track, the
+  // copy that scrolls out would take the one still in view off screen with it.
+  it('reports each copy of a repeated track under its own row key', () => {
+    Object.assign(window, { api: { ...api, rowWaves: vi.fn<Api['rowWaves']>(async () => ({})) } })
+    const onVisible = vi.fn()
+    const a = track({ id: 'a' })
+    render(
+      <TrackList
+        tracks={[a, track({ id: 'b' }), a]}
+        selectedId={null}
+        selectedIds={new Set()}
+        outputFormat="aiff"
+        bindings={bindings}
+        onSelect={vi.fn()}
+        onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
+        onRemove={vi.fn()}
+        onSwipeRemove={vi.fn()}
+        onAcceptReview={vi.fn()}
+        onPrefetch={vi.fn()}
+        onVisible={onVisible}
+        renderMenu={() => null}
+      />,
+    )
+
+    show(observed.slice(0, 3))
+
+    expect(onVisible.mock.calls).toEqual([
+      ['a', true],
+      ['b', true],
+      ['a~1', true],
+    ])
+  })
 })
 
 describe('TrackList past a few hundred rows', () => {
