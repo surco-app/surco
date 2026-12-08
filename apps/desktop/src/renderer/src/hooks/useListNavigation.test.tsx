@@ -116,12 +116,20 @@ describe('useListNavigation after a keyboard range', () => {
     expect(setSelection).toHaveBeenCalledWith({ ids: ['t1'], anchor: 't1' })
   })
 
-  // Rows register by row key, and the second copy a playlist holds of a selected track is
-  // still that track: focus on it counts as the end of the range.
+  // Rows register and are selected by row key: a range that ends on the second copy a
+  // playlist holds of a track steps on from that track.
   it('steps a plain Down from the focused end of the range when that row is a second copy of its track', () => {
-    const { result, setSelection } = rangeSetup(['t2', 't3', 't4', 't5'], 't5~1')
+    const { result, setSelection } = rangeSetup(['t2', 't3', 't4', 't5~1'], 't5~1')
     act(() => result.current.moveSelection(1))
     expect(setSelection).toHaveBeenCalledWith({ ids: ['t6'], anchor: 't6' })
+  })
+
+  // The other copy of a selected track is a row of its own: focus on it while it is not
+  // selected says no more than focus on any other row outside the selection.
+  it('steps from the selected row when the focused one is an unselected copy of a selected track', () => {
+    const { result, setSelection } = rangeSetup(['t2', 't3', 't4', 't5'], 't5~1')
+    act(() => result.current.moveSelection(1))
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['t3'], anchor: 't3' })
   })
 
   // Focus left on a row outside the selection says nothing about where the user is: the

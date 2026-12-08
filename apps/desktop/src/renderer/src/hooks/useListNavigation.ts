@@ -20,6 +20,7 @@ function rowStepOf(row: HTMLElement): number {
 interface Params {
   // The on-screen order (after the quality filter and search) the keyboard steps through.
   visibleTracks: TrackItem[]
+  // The selection, by row key (a track's id for its first copy).
   selectedId: string | null
   selectedIds: ReadonlySet<string>
   setSelection: (selection: Selection) => void
@@ -116,9 +117,9 @@ export function useListNavigation({
     const focused = [...rowEls.current.entries()].find(
       ([, el]) => el === document.activeElement,
     )?.[0]
-    const focusedTrack = focused && trackIdOfKey(focused)
-    const from = focusedTrack && selectedIds.has(focusedTrack) ? focusedTrack : selectedId
-    const current = visibleTracks.findIndex((t) => t.id === from)
+    const from = focused && selectedIds.has(focused) ? focused : selectedId
+    const fromTrack = from && trackIdOfKey(from)
+    const current = visibleTracks.findIndex((t) => t.id === fromTrack)
     selectIndex(moveIndex(visibleTracks.length, current, delta), delta)
   }
 
@@ -142,7 +143,8 @@ export function useListNavigation({
     if (idx === -1) return
     // Page toward the target from wherever the selection sits, so a far jump scrolls the
     // row into view rather than leaving it off-screen behind the (now-closing) palette.
-    const current = visibleTracks.findIndex((t) => t.id === selectedId)
+    const selectedTrack = selectedId && trackIdOfKey(selectedId)
+    const current = visibleTracks.findIndex((t) => t.id === selectedTrack)
     selectIndex(idx, current === -1 ? 1 : idx - current)
   }
 
@@ -184,7 +186,8 @@ export function useListNavigation({
   // the selection-follows-playback effect plays it and moveSelection scrolls it
   // into view. Otherwise, or once the list runs out, close the player.
   function onTrackEnded(): void {
-    const idx = visibleTracks.findIndex((t) => t.id === selectedId)
+    const selectedTrack = selectedId && trackIdOfKey(selectedId)
+    const idx = visibleTracks.findIndex((t) => t.id === selectedTrack)
     if (continuousPlayback && idx >= 0 && idx + 1 < visibleTracks.length) {
       moveSelection(1)
     } else {

@@ -345,7 +345,14 @@ import {
   reviewTarget,
 } from './lib/reviewTarget'
 import { sameTracks } from './lib/sameTracks'
-import { type ClickMods, clickSelect, editScope, type Selection } from './lib/selection'
+import {
+  type ClickMods,
+  clickSelect,
+  editScope,
+  type Selection,
+  shownKeyOf,
+  tracksOfKeys,
+} from './lib/selection'
 import { hasStagedEdits } from './lib/sessionEdits'
 import { libraryPhases, libraryRoles } from './lib/sessionTree'
 import { SettingsProvider } from './lib/settingsContext'
@@ -481,11 +488,19 @@ export default function App(): React.JSX.Element {
     flushPendingEdits()
     setSelectionState(next)
   }, [])
-  const selectedId = selection.anchor
-  const selectedIds = selection.ids
+  // The selection names rows by their key: a playlist can hold a track twice, and each copy
+  // is picked, highlighted and dragged on its own.
+  const selectedKey = selection.anchor
+  const selectedKeys = selection.ids
   // A Set for the list's per-row membership test, so the parent's "is this row selected?"
   // pass is O(1) per row instead of Array.includes scanning the whole selection for each
   // of N rows (O(N·selection) on a large multi-selection).
+  const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys])
+  // The tracks behind those rows, each once: what the editor, the player and every action on
+  // the selection read. Two copies of a track are one track to them, so moving between its
+  // copies changes none of these and nothing keyed on them reloads or restarts.
+  const selectedId = selectedKey && trackIdOfKey(selectedKey)
+  const selectedIds = useMemo(() => tracksOfKeys(selectedKeys), [selectedKeys])
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
   // The single-overlay state machine (which modal is open) and its typed openers/closers.
   const overlays = useOverlays()
@@ -851,9 +866,12 @@ export default function App(): React.JSX.Element {
   // without re-subscribing.
   const tracksViewRef = useRef<TrackItem[]>([])
   const settingsRef = useRef<Settings | null>(null)
-  // The current visible (filtered/sorted/searched) order, so the stable select callback
-  // resolves a Shift range over what's on screen rather than the full import order.
+  // The tracks on screen (filtered/sorted/searched), each once, for the stable callbacks
+  // that act on what is shown.
   const visibleTracksRef = useRef<TrackItem[]>([])
+  // The current visible order by row key, so the stable select callback resolves a Shift
+  // range over what's on screen rather than the full import order.
+  const visibleKeysRef = useRef<string[]>([])
   // Ref twin of the bulk-action scope (declared early: the analysis sweep reads it
   // before the memo below exists); assigned right after bulkTracks is computed.
   const bulkTracksRef = useRef<TrackItem[]>([])
@@ -925,7 +943,7 @@ export default function App(): React.JSX.Element {
     subscribeConvertLabel,
     rememberedPick,
     reset: resetEditorPicks,
-  } = useEditorPicks(settings, saveSettings, selection.ids.length === 1 ? selection.anchor : null)
+  } = useEditorPicks(settings, saveSettings, selectedIds.length === 1 ? selectedId : null)
 
   // Prewarms the editor chunk right after first paint, so the first real selection
   // doesn't pay its network/parse cost — most sessions select a track within seconds.
@@ -1190,7 +1208,7 @@ export default function App(): React.JSX.Element {
     askMusic: editorDestinationPickRef.current
       ? fromDestination(editorDestinationPickRef.current).addToAppleMusic
       : !!settings?.addToAppleMusic,
-    first: tracks.find((t) => t.id === selection.anchor)?.inputPath,
+    first: tracks.find((t) => t.id === selectedId)?.inputPath,
     onHolds: (holds) => {
       if (
         !tracksRef.current.some((t) => holds.has(t.inputPath) && holds.get(t.inputPath) !== t.held)
@@ -1620,10 +1638,13 @@ export default function App(): React.JSX.Element {
     setSearch(searchBySource.current.get(next) ?? '')
     const kept = selectionBySource.current.get(next)
     const alive = new Set(tracks.filter((t) => next || t.inFiles).map((t) => t.id))
-    const ids = kept?.ids.filter((id) => alive.has(id)) ?? []
+    const ids = kept?.ids.filter((id) => alive.has(trackIdOfKey(id))) ?? []
     const restored = {
       ids,
-      anchor: kept?.anchor && alive.has(kept.anchor) ? kept.anchor : (ids[ids.length - 1] ?? null),
+      anchor:
+        kept?.anchor && alive.has(trackIdOfKey(kept.anchor))
+          ? kept.anchor
+          : (ids[ids.length - 1] ?? null),
     }
     pendingRestoredReveal.current = restored.anchor
     focusSeedId.current = null
@@ -1855,7 +1876,7 @@ export default function App(): React.JSX.Element {
 
   const onSelectTrack = useCallback(
     (id: string, mods: ClickMods): void => {
-      const order = visibleTracksRef.current.map((t) => t.id)
+      const order = visibleKeysRef.current
       setSelection((s) => clickSelect(s, order, id, mods))
     },
     [setSelection],
@@ -2115,14 +2136,14 @@ export default function App(): React.JSX.Element {
     // hits Select All expects only those — sweeping in the hidden FLAC/WAV rows would then
     // convert tracks they never saw. Read through the ref so this stays the latest filtered
     // set without threading visibleTracks (declared below) into the function's closure.
-    const visible = visibleTracksRef.current
+    const visible = visibleKeysRef.current
     if (visible.length === 0) return
     // Adding to the selection keeps the anchor, as a Cmd-click does: the track open in the
     // editor holds a Discogs search that jumping to the first row would throw away.
-    const keepsAnchor = visible.some((t) => t.id === selection.anchor)
+    const keepsAnchor = selection.anchor !== null && visible.includes(selection.anchor)
     setSelection({
-      ids: visible.map((t) => t.id),
-      anchor: keepsAnchor ? selection.anchor : visible[0].id,
+      ids: visible,
+      anchor: keepsAnchor ? selection.anchor : visible[0],
     })
   }
 
@@ -2942,13 +2963,17 @@ export default function App(): React.JSX.Element {
     if (!playlistIds) return
     const held = heldSelection.current
     heldSelection.current = null
-    const shown = new Set(playlistIds)
+    const shown = new Set(rowKeys(playlistIds.map((id) => ({ id }))))
     setSelection((current) => {
       const from = held ?? current
-      const ids = from.ids.filter((id) => shown.has(id))
-      const anchor =
-        from.anchor && shown.has(from.anchor) ? from.anchor : (ids[ids.length - 1] ?? null)
-      return !held && ids.length === current.ids.length && anchor === current.anchor
+      // A copy this list does not hold (the playlist left had the track twice) stands for
+      // the track's row here.
+      const ids = [...new Set(from.ids.flatMap((id) => shownKeyOf(shown, id) ?? []))]
+      const anchor = (from.anchor && shownKeyOf(shown, from.anchor)) ?? ids[ids.length - 1] ?? null
+      return !held &&
+        ids.length === current.ids.length &&
+        ids.every((id, i) => id === current.ids[i]) &&
+        anchor === current.anchor
         ? current
         : { ids, anchor }
     })
@@ -3328,10 +3353,12 @@ export default function App(): React.JSX.Element {
     return prevVisibleTracks.current
   }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
+  visibleTracksRef.current = visibleTracks
+  const visibleKeys = useMemo(() => rowKeys(visibleRows), [visibleRows])
   // The display order a Shift-click ranges over, read by the (ref-stable) select callback
   // so a range spans the rows the user actually sees — not the import order, which would
   // sweep in tracks hidden by the active filter, sort or search.
-  visibleTracksRef.current = visibleTracks
+  visibleKeysRef.current = visibleKeys
   // The count is spoken when what the user searches or filters changes, with the number at
   // that moment: loads and analysis moving it afterwards must not interrupt the reader.
   // The open playlist's rows land after its entries; announced before them, the count would
@@ -3392,8 +3419,8 @@ export default function App(): React.JSX.Element {
     onTrackEnded,
   } = useListNavigation({
     visibleTracks,
-    selectedId,
-    selectedIds: selectedIdSet,
+    selectedId: selectedKey,
+    selectedIds: selectedKeySet,
     setSelection,
     continuousPlayback,
     playerVisible,
@@ -3413,18 +3440,18 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const id = pendingRestoredReveal.current
     if (!id) return
-    if (selectedId !== id) {
+    if (selectedKey !== id) {
       pendingRestoredReveal.current = null
       focusSeedId.current = null
       return
     }
-    if (!visibleTracks.some((t) => t.id === id)) return
+    if (!visibleKeys.includes(id)) return
     const focus = focusSeedId.current === id
     focusSeedId.current = null
     pendingRestoredReveal.current = null
     revealSelectedNow()
     if (focus) focusWhenMounted(rowEls.current, id)
-  }, [visibleTracks, selectedId, revealSelectedNow])
+  }, [visibleKeys, selectedKey, revealSelectedNow])
   // 1-based position of the selected row within the current view, for the "54/200" pill —
   // so a DJ auditioning a crate one by one sees how far along they are. Null when nothing
   // is selected (or the selection was filtered out of view).
@@ -3438,9 +3465,9 @@ export default function App(): React.JSX.Element {
     deferredSearch,
     source: browser.source,
     playlistIds,
-    visibleTracks,
+    visibleKeys,
     selection,
-    selectedId,
+    selectedId: selectedKey,
     setSelectionState,
   })
   // Drives the toolbar auto-match button: how many visible tracks are still worth a probe, so
@@ -4866,7 +4893,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     arrivedOn.current = inPlayer ? selectedId : null
     if (!inPlayer && pickedSort === 'fit') {
-      pendingRestoredReveal.current = selectedId
+      pendingRestoredReveal.current = selectedKey
       revealAfterRestore.current = true
     }
     revealSelectedNow()
@@ -4880,7 +4907,7 @@ export default function App(): React.JSX.Element {
     if (!revealAfterRestore.current || pickedSort === 'fit') return
     revealAfterRestore.current = false
     const id = pendingRestoredReveal.current
-    if (id !== null && !visibleTracks.some((t) => t.id === id)) return
+    if (id !== null && !visibleKeys.includes(id)) return
     pendingRestoredReveal.current = null
   }, [pickedSort])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
@@ -5545,7 +5572,7 @@ export default function App(): React.JSX.Element {
       shownSeparators,
       playlistScope?.trailingSeparators,
     )
-    const moving = order.filter((k) => selectedIdSet.has(k))
+    const moving = order.filter((k) => selectedKeySet.has(k))
     const before = stepBefore(order, new Set(moving), dir)
     if (before !== undefined) moveInRekordbox(moving, before)
   })
@@ -5879,8 +5906,8 @@ export default function App(): React.JSX.Element {
   // tracks: the focused one and the hidden one.
   const focusListFromSearch = (): void => {
     if (inMaximizedSection(document.activeElement)) return
-    const anchor = selected?.id
-    if (anchor && visibleTracksRef.current.some((t) => t.id === anchor)) {
+    const anchor = selectedKey
+    if (anchor && visibleKeysRef.current.includes(anchor)) {
       const mounted = rowEls.current.get(anchor)
       if (mounted) {
         mounted.focus()
@@ -5893,7 +5920,7 @@ export default function App(): React.JSX.Element {
     const row = document.querySelector<HTMLButtonElement>('[data-testid="track-row"][tabindex="0"]')
     if (!row) return
     const key = [...rowEls.current].find(([, el]) => el === row)?.[0]
-    if (key) onSelectTrack(trackIdOfKey(key), {})
+    if (key) onSelectTrack(key, {})
     row.focus()
   }
   const focusMatches = (): void => {
@@ -6724,7 +6751,7 @@ export default function App(): React.JSX.Element {
                             tracks={scopeTracks}
                             visibleTracks={visibleTracks}
                             selectedId={selectedId}
-                            selectedIds={selectedIds}
+                            selectedIds={selectedKeys}
                             selectedPosition={selectedPosition}
                             onAdd={onAdd}
                             onSelectAllTracks={onSelectAllTracks}
@@ -6833,8 +6860,8 @@ export default function App(): React.JSX.Element {
                               showWaves={listWaves}
                               columns={inPlayer}
                               tracks={visibleRows}
-                              selectedId={selectedId}
-                              selectedIds={selectedIdSet}
+                              selectedId={selectedKey}
+                              selectedIds={selectedKeySet}
                               outputFormat={
                                 settings?.outputFormat === 'source'
                                   ? 'aiff'

@@ -52,7 +52,7 @@ import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum
 import { prefersReducedMotion } from '../lib/motion'
 import { isMacOS } from '../lib/platform'
 import { moveBefore } from '../lib/playlistEdits'
-import { orderKeysOf, rowKeys } from '../lib/playlistView'
+import { orderKeysOf, rowKeys, trackIdOfKey } from '../lib/playlistView'
 import { STAGE_PROGRESS } from '../lib/progress'
 import {
   clearDraggedRows,
@@ -95,6 +95,7 @@ const isMac = isMacOS()
 
 interface Props {
   tracks: TrackItem[]
+  // The selection, by row key: a track's id, or `id~1` for its second copy in the list.
   selectedId: string | null
   selectedIds: ReadonlySet<string>
   outputFormat: OutputFormat
@@ -1252,7 +1253,7 @@ const TrackRow = memo(function TrackRow({
               onOpenBackup(t)
               return
             }
-            onSelect(t.id, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey })
+            onSelect(rowKey, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey })
           }}
           onKeyDown={(e) => {
             const chord = eventToChord(e, isMac)
@@ -1262,7 +1263,7 @@ const TrackRow = memo(function TrackRow({
               // click; from the keyboard there are none, so anchor it to the row's own
               // bottom-left corner.
               const r = e.currentTarget.getBoundingClientRect()
-              if (!selected) onSelect(t.id, {})
+              if (!selected) onSelect(rowKey, {})
               onOpenMenu(t, r.left, r.bottom, rowKey)
               return
             }
@@ -1283,7 +1284,7 @@ const TrackRow = memo(function TrackRow({
               : e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
             if (e.key === ' ' && toggleChord) {
               e.preventDefault()
-              if (!e.repeat) onSelect(t.id, { meta: true })
+              if (!e.repeat) onSelect(rowKey, { meta: true })
               return
             }
             // The browser turns a bare Enter on a button into a modifier-less click, which
@@ -1322,7 +1323,7 @@ const TrackRow = memo(function TrackRow({
             e.currentTarget.focus({ preventScroll: true })
             // Make the right-clicked row the editor's track unless it's already part of
             // the current selection, so the menu's single-track actions are unambiguous.
-            if (!selected) onSelect(t.id, {})
+            if (!selected) onSelect(rowKey, {})
             onOpenMenu(t, e.clientX, e.clientY, rowKey)
           }}
           onMouseEnter={() => onPrefetch(t.id)}
@@ -1734,7 +1735,10 @@ export const TrackList = memo(function TrackList({
   // to the first row OUTSIDE the doomed set (onRemove is selection-aware in App), so
   // ⌫ ⌫ ⌫ walks down the list like Finder's delete does.
   const removeViaKeyboard = useStableCallback((id: string): void => {
-    const doomed = selectedIds.has(id) ? selectedIds : new Set([id])
+    // The selection names rows and the removal still goes by track: every copy of a selected
+    // track leaves with it, so none of them is a row to land on.
+    const selectedTracks = new Set([...selectedIds].map(trackIdOfKey))
+    const doomed = selectedTracks.has(id) ? selectedTracks : new Set([id])
     const i = tracks.findIndex((t) => t.id === id)
     const neighbor =
       tracks.slice(i + 1).find((t) => !doomed.has(t.id)) ??
@@ -1908,14 +1912,9 @@ export const TrackList = memo(function TrackList({
     const { tracks, keys, selectedIds } = dragState.current
     // Dragging a row that's part of the selection drags the whole selection (Finder's
     // convention); dragging an unselected row drags just that one. List order is kept.
-    // The selection still names tracks, so a selected track a playlist holds twice would
-    // drag both copies: it carries one row, the grabbed one or else its first copy, until
-    // the selection is kept per row.
-    const dragged = selectedIds.has(track.id)
+    const dragged = selectedIds.has(rowKey)
       ? tracks.flatMap((t, i) =>
-          selectedIds.has(t.id) && keys[i] === (t.id === track.id ? rowKey : t.id)
-            ? [{ key: keys[i], path: t.inputPath }]
-            : [],
+          selectedIds.has(keys[i]) ? [{ key: keys[i], path: t.inputPath }] : [],
         )
       : [{ key: rowKey, path: track.inputPath }]
     // Two copies of a track are one file, handed over once.
@@ -2060,8 +2059,7 @@ export const TrackList = memo(function TrackList({
   const reachable = windowed ? windowed.map((item) => item.index) : tracks.map((_, i) => i)
   const firstInView =
     windowed?.find((item) => item.start >= (virtualizer.scrollOffset ?? 0))?.index ?? reachable[0]
-  const tabStop =
-    reachable.find((i) => tracks[i].id === selectedId && keys[i] === selectedId) ?? firstInView
+  const tabStop = reachable.find((i) => keys[i] === selectedId) ?? firstInView
   const rowFor = (t: TrackItem, i: number): React.JSX.Element => (
     <Fragment key={keys[i]}>
       {separatorBefore?.get(keys[i])?.map(separatorLine)}
@@ -2069,8 +2067,8 @@ export const TrackList = memo(function TrackList({
         track={t}
         rowKey={keys[i]}
         bindings={bindings}
-        selected={selectedIds.has(t.id)}
-        primary={t.id === selectedId}
+        selected={selectedIds.has(keys[i])}
+        primary={keys[i] === selectedId}
         tabbable={i === tabStop}
         deferPaint={!virtual && tracks.length >= DEFER_PAINT_MIN_ROWS}
         outputFormat={outputFormat}

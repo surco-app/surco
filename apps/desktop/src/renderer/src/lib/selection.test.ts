@@ -6,7 +6,10 @@ import {
   editScope,
   pruneToVisible,
   reanchorToVisible,
+  rehomeCopies,
   type Selection,
+  shownKeyOf,
+  tracksOfKeys,
 } from './selection'
 
 const ORDER = ['a', 'b', 'c', 'd']
@@ -85,6 +88,65 @@ describe('clickSelect', () => {
   })
 })
 
+// A playlist can hold a track twice. Each copy is its own row, keyed by the track's id and
+// `id~1`, so a DJ can pick, range and toggle one copy without the other lighting up.
+describe('clickSelect over the rows of a track a playlist holds twice', () => {
+  const ROWS = ['a', 'b', 'c', 'a~1', 'd']
+
+  it('selects only the copy clicked, so its twin stays out of the selection', () => {
+    expect(clickSelect({ ids: ['a'], anchor: 'a' }, ROWS, 'a~1', {})).toEqual({
+      ids: ['a~1'],
+      anchor: 'a~1',
+    })
+  })
+
+  it('ends a Shift range on the second copy, taking the rows between and not past it', () => {
+    expect(clickSelect({ ids: ['b'], anchor: 'b' }, ROWS, 'a~1', { shift: true })).toEqual({
+      ids: ['b', 'c', 'a~1'],
+      anchor: 'b',
+    })
+  })
+
+  it('ranges from one copy to the other as two rows of the same track', () => {
+    expect(clickSelect({ ids: ['a'], anchor: 'a' }, ROWS, 'a~1', { shift: true })).toEqual({
+      ids: ['a', 'b', 'c', 'a~1'],
+      anchor: 'a',
+    })
+  })
+
+  it('toggles one copy in and out with Cmd-click while the other stays selected', () => {
+    const both = clickSelect({ ids: ['a'], anchor: 'a' }, ROWS, 'a~1', { meta: true })
+    expect(both).toEqual({ ids: ['a', 'a~1'], anchor: 'a' })
+    expect(clickSelect(both, ROWS, 'a', { meta: true })).toEqual({ ids: ['a~1'], anchor: 'a~1' })
+  })
+})
+
+describe('tracksOfKeys', () => {
+  it('names a track once when both of its copies are selected, so no action runs twice over it', () => {
+    expect(tracksOfKeys(['a', 'b', 'a~1'])).toEqual(['a', 'b'])
+  })
+
+  it('names the track of a second copy selected on its own', () => {
+    expect(tracksOfKeys(['a~1'])).toEqual(['a'])
+  })
+})
+
+describe('shownKeyOf', () => {
+  it('keeps a row key the list shows', () => {
+    expect(shownKeyOf(new Set(['a', 'a~1']), 'a~1')).toBe('a~1')
+  })
+
+  it('falls back to the first row of the track when the list shows it once', () => {
+    // The copy picked in a playlist that holds the track twice is still that track in a list
+    // that holds it once: the selection follows the track rather than vanishing.
+    expect(shownKeyOf(new Set(['a', 'b']), 'a~1')).toBe('a')
+  })
+
+  it('is null when the list shows no row of the track', () => {
+    expect(shownKeyOf(new Set(['b']), 'a~1')).toBeNull()
+  })
+})
+
 describe('deselect', () => {
   it('drops the id and keeps the anchor when another track was primary', () => {
     const state: Selection = { ids: ['a', 'b', 'c'], anchor: 'a' }
@@ -99,6 +161,13 @@ describe('deselect', () => {
   it('clears the anchor when the last selected track is removed', () => {
     const state: Selection = { ids: ['a'], anchor: 'a' }
     expect(deselect(state, 'a')).toEqual({ ids: [], anchor: null })
+  })
+})
+
+describe('deselect of a track selected by its second copy', () => {
+  it('drops every selected row of the track, since the track itself left the list', () => {
+    const state: Selection = { ids: ['b', 'a', 'a~1'], anchor: 'a~1' }
+    expect(deselect(state, 'a')).toEqual({ ids: ['b'], anchor: 'b' })
   })
 })
 
@@ -148,6 +217,46 @@ describe('pruneToVisible', () => {
   // caller's decision, so this must not pick one silently.
   it('leaves the decision to the caller when no selected row is visible', () => {
     expect(pruneToVisible(['c'], { ids: ['a', 'b'], anchor: 'a' })).toBeNull()
+  })
+})
+
+describe('pruneToVisible with a copy the view no longer shows', () => {
+  it('moves the copy onto the first row of its track, so the track stays selected', () => {
+    const state: Selection = { ids: ['b', 'a~1'], anchor: 'a~1' }
+    expect(pruneToVisible(['a', 'b'], state)).toEqual({ ids: ['b', 'a'], anchor: 'a' })
+  })
+
+  it('selects the track once when both of its copies were selected', () => {
+    const state: Selection = { ids: ['a', 'a~1'], anchor: 'a~1' }
+    expect(pruneToVisible(['a', 'b'], state)).toEqual({ ids: ['a'], anchor: 'a' })
+  })
+
+  it('leaves both copies selected while the view shows both', () => {
+    const state: Selection = { ids: ['a', 'a~1'], anchor: 'a~1' }
+    expect(pruneToVisible(['a', 'b', 'a~1'], state)).toBeNull()
+  })
+
+  it('still leaves the decision to the caller when the track is hidden altogether', () => {
+    expect(pruneToVisible(['b'], { ids: ['a~1'], anchor: 'a~1' })).toBeNull()
+  })
+})
+
+describe('rehomeCopies', () => {
+  it('moves a selected second copy onto its track when the view shows each track once', () => {
+    // Sorting by title collapses the playlist to one row per track: the copy that was picked
+    // is gone but its track is not, and a selection naming no row would highlight nothing.
+    expect(rehomeCopies(['a', 'b'], { ids: ['b', 'a~1'], anchor: 'a~1' })).toEqual({
+      ids: ['b', 'a'],
+      anchor: 'a',
+    })
+  })
+
+  it('does nothing while the copy is still on screen', () => {
+    expect(rehomeCopies(['a', 'b', 'a~1'], { ids: ['a~1'], anchor: 'a~1' })).toBeNull()
+  })
+
+  it('never drops a selected row the view hides, which is for the filter and search rules to decide', () => {
+    expect(rehomeCopies(['b'], { ids: ['a', 'b'], anchor: 'a' })).toBeNull()
   })
 })
 

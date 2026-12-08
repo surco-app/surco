@@ -10968,6 +10968,187 @@ describe('App source playlists', () => {
     )
   })
 
+  // The selection names rows, not tracks: each copy of a repeated track is picked on its own,
+  // while the editor, the player and the actions on the selection go on reading its track.
+  describe('selecting the copies of a track the playlist holds twice', () => {
+    const openTwice = (over: Record<string, unknown> = {}) =>
+      openFactory({
+        ...over,
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]),
+          },
+        }),
+      })
+    const selectedRows = () =>
+      screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+    const apiCalls = (): Record<string, number> =>
+      Object.fromEntries(
+        Object.entries(window.api).flatMap(([name, fn]) =>
+          vi.isMockFunction(fn) ? [[name, fn.mock.calls.length]] : [],
+        ),
+      )
+
+    it('highlights only the copy clicked, and gives it the Tab stop', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      expect(selectedRows()).toEqual(['false', 'false', 'false', 'true'])
+      expect(screen.getAllByTestId('track-row').map((row) => row.tabIndex)).toEqual([-1, -1, -1, 0])
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      expect(selectedRows()).toEqual(['true', 'false', 'false', 'false'])
+    })
+
+    it('ends a Shift-click on the second copy with every row between selected', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(screen.getAllByTestId('track-row')[3], { shiftKey: true })
+      expect(selectedRows()).toEqual(['false', 'true', 'true', 'true'])
+    })
+
+    // Both rows are the same track: the editor open on it holds typed text and a search that
+    // a remount would throw away, and nothing has to be read again for a track already read.
+    it('keeps the editor mounted and reads nothing again when the selection moves to the other copy', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      const editor = await screen.findByTestId('editor-scroll')
+      // Past the debounces the first pick arms (the session save is the longest, at a second),
+      // so what is counted afterwards is the second pick's doing alone.
+      const settle = async () => {
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 1200))
+        })
+      }
+      await settle()
+      const before = apiCalls()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      await settle()
+      expect(selectedRows()).toEqual(['false', 'false', 'false', 'true'])
+      expect(screen.getByTestId('editor-scroll')).toBe(editor)
+      expect(apiCalls()).toEqual(before)
+    })
+
+    it('goes on playing the track when the selection moves to its other copy', async () => {
+      await openTwice()
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[0])
+      expect(await screen.findByTestId('player')).toBeInTheDocument()
+      await act(async () => {})
+      const audio = document.querySelector('audio') as HTMLAudioElement
+      const src = audio.src
+      vi.mocked(HTMLMediaElement.prototype.play).mockClear()
+      vi.mocked(HTMLMediaElement.prototype.load).mockClear()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      await act(async () => {})
+      expect(selectedRows()).toEqual(['false', 'false', 'false', 'true'])
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled()
+      expect(HTMLMediaElement.prototype.load).not.toHaveBeenCalled()
+      expect(audio.src).toBe(src)
+    })
+
+    // The copy picked names a row the next playlist does not have, but its track is there:
+    // the selection lands on that row instead of being lost or naming a row off screen.
+    it('selects the row of the track when another playlist that holds it once is opened', async () => {
+      const once = [linked('/m/b.wav', 'l5'), linked('/m/a.wav', 'l6')]
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === 'h' ? once : [...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')],
+              ),
+          },
+        }),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(screen.getByTestId('source-node-h'))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'true']))
+    })
+
+    it('gives the second copy its selection back when the DJ returns to the program', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.click(screen.getByTestId('source-rail-rekordbox'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false', 'true']))
+    })
+
+    // A sort by column shows each track once: the copy picked has no row there.
+    it('moves the highlight onto the track when a sort shows it once, with the editor untouched', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      const editor = await screen.findByTestId('editor-scroll')
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-artist'))
+      await waitFor(() => expect(titles()).toHaveLength(3))
+      await waitFor(() => expect(selectedRows().filter((s) => s === 'true')).toHaveLength(1))
+      expect(
+        screen.getAllByTestId('track-row').find((r) => r.textContent?.includes('Alpha')),
+      ).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByTestId('editor-scroll')).toBe(editor)
+    })
+
+    it('moves the second copy with Opt+Cmd+Up when that is the row selected, not the first one', async () => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({
+        platform: 'darwin',
+        dj: djReads({
+          rekordbox: {
+            editPlaylist: edit,
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]),
+          },
+        }),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'move', playlistId: 'f', linkIds: ['l4'], beforeLinkId: 'l3' },
+          'Factory',
+        ),
+      )
+    })
+
+    // Select all takes what is on screen, and both copies are: one of them left out would
+    // stay behind when the selection is dragged to another playlist.
+    it('selects every row with Select all, both copies included, keeping the row the editor follows', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      runMenu('select-all')
+      expect(selectedRows()).toEqual(['true', 'true', 'true', 'true'])
+      expect(screen.getAllByTestId('track-row')[3]).toHaveAttribute('aria-current', 'true')
+    })
+
+    it('lands on the selected copy when ↓ leaves the search, not on the other row of its track', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      screen.getByTestId('track-search').focus()
+      fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+      expect(screen.getAllByTestId('track-row')[1]).toHaveFocus()
+      expect(selectedRows()).toEqual(['false', 'true'])
+    })
+
+    // Counters count rows, as rekordbox does; the editor still has one track to edit.
+    it('counts two selected copies as two rows while the editor stays on their one track', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      const editor = await screen.findByTestId('editor-scroll')
+      fireEvent.click(screen.getAllByTestId('track-row')[3], { metaKey: true })
+      expect(selectedRows()).toEqual(['true', 'false', 'false', 'true'])
+      expect(screen.getByTestId('track-selected-count')).toHaveAccessibleName('2 selected')
+      expect(screen.getByTestId('editor-scroll')).toBe(editor)
+      expect(screen.getByTestId('field-title')).toHaveValue('Alpha')
+    })
+  })
+
   // The record of a drag-out can outlive it (an OS drag that ended elsewhere tells this
   // window nothing). A Finder drop that finds it must still add its own files.
   it('adds the dropped Finder files, not rows left from an earlier drag-out', async () => {

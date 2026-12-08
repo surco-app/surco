@@ -16,8 +16,6 @@ interface Props {
   selection: Selection
 }
 
-const rows = (ids: string[]) => ids.map((id) => ({ id }))
-
 function setup(initial: Props) {
   const setSelectionState = vi.fn<(next: Selection) => void>()
   const hook = renderHook(
@@ -27,7 +25,7 @@ function setup(initial: Props) {
         deferredSearch: p.deferredSearch,
         source: p.source,
         playlistIds: p.playlistIds,
-        visibleTracks: rows(p.visible),
+        visibleKeys: p.visible,
         selection: p.selection,
         selectedId: p.selection.anchor,
         setSelectionState,
@@ -47,7 +45,7 @@ function setupCommitted(initial: Props) {
         deferredSearch: p.deferredSearch,
         source: p.source,
         playlistIds: p.playlistIds,
-        visibleTracks: rows(p.visible),
+        visibleKeys: p.visible,
         selection,
         selectedId: selection.anchor,
         setSelectionState,
@@ -85,7 +83,7 @@ describe('usePruneSelection', () => {
           deferredSearch: p.deferredSearch,
           source: p.source,
           playlistIds: p.playlistIds,
-          visibleTracks: rows(p.visible),
+          visibleKeys: p.visible,
           selection: p.selection,
           selectedId: p.selection.anchor,
           setSelectionState: () => {},
@@ -149,6 +147,37 @@ describe('usePruneSelection', () => {
   it('prunes when the playlist rows arrive, since only then are its own rows on screen to prune against', () => {
     const { rerender, setSelectionState } = setup(base)
     rerender({ ...base, playlistIds: ['a'], visible: ['a'] })
+    expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
+  })
+
+  // A playlist can hold a track twice; the next one may hold it once. The copy picked in the
+  // first names a row the second does not have, but the track is there.
+  it('moves a held second copy onto the first row of its track when the new list shows the track once', () => {
+    const { rerender, setSelectionState } = setup({
+      ...base,
+      playlistIds: ['a', 'b', 'a'],
+      visible: ['a', 'b', 'a~1'],
+      selection: { ids: ['a~1'], anchor: 'a~1' },
+    })
+    rerender({
+      ...base,
+      playlistIds: ['a', 'b'],
+      visible: ['a', 'b'],
+      selection: { ids: ['a~1'], anchor: 'a~1' },
+    })
+    expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
+  })
+
+  // Sorting by a column shows each track once without any filter, search or playlist change:
+  // the copy that was selected has no row left, and nothing would be highlighted.
+  it('moves a selected second copy onto its track when a re-sort alone takes its row away', () => {
+    const twice = {
+      ...base,
+      visible: ['a', 'b', 'a~1'],
+      selection: { ids: ['a~1'], anchor: 'a~1' },
+    }
+    const { rerender, setSelectionState } = setup(twice)
+    rerender({ ...twice, visible: ['a', 'b'] })
     expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
   })
 
