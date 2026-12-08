@@ -46,6 +46,9 @@ export function createStretchWindow(
   let base = 0
   let heldFrom = 0
   let heldTo = 0
+  // Track sample the window's whole chunks start on: its target, past the lead-up. The worklet
+  // lets go of whole buffers only, so a trim off this grid kept most of a chunk more for good.
+  let grid = 0
   // The windows jumps left behind, oldest first: where each ends in buffer samples, and the
   // context time from which nothing reads it any more. Each is heard until the jump after it is,
   // however briefly (a scrub jumps on every mouse move), and no longer.
@@ -96,6 +99,7 @@ export function createStretchWindow(
         const first = need - leadUp
         base = first - end
         heldFrom = heldTo = first
+        grid = need
       }
       while (heldTo < to) {
         // The lead-up is a chunk of its own: the chunks after it start on the target, as a jump's
@@ -104,7 +108,7 @@ export function createStretchWindow(
         void stretch.addBuffers([samples(left, heldTo, next), samples(right, heldTo, next)])
         heldTo = next
       }
-      const dropTo = base + Math.floor((from - base) / chunk) * chunk
+      const dropTo = grid + Math.floor((from - grid) / chunk) * chunk
       // Buffers go from the front: trimming this window would take the ones still sounding with it.
       if (dropTo > heldFrom && stale.length === 0) {
         heldFrom = dropTo

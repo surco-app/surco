@@ -103,6 +103,34 @@ describe('createDeckVoice: the stretcher window', () => {
     await heard()
   })
 
+  // The worklet lets go of whole buffers only: a window whose chunks do not start on the second it
+  // trims to keeps most of a chunk more than it needs, for as long as the deck plays on.
+  it('trims a window a jump started to whole chunks, as the first, holding no more than its seconds and one chunk', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.tempo = 1.03
+    await voice.play()
+    let now = 100
+    const play = async (seconds: number) => {
+      for (let i = 0; i < seconds * 10; i++) {
+        now += 0.1
+        await fake.ctx.advance(now)
+        vi.advanceTimersByTime(100)
+      }
+    }
+    await play(40)
+    voice.currentTime = 400
+    await play(10)
+
+    let most = 0
+    for (let i = 0; i < 400; i++) {
+      await play(0.1)
+      most = Math.max(most, stretch.heldSec())
+    }
+    expect(most).toBeLessThanOrEqual(WINDOW_SEC.behind + WINDOW_SEC.ahead + 1)
+  })
+
   // The stretcher plays what was set before the jump until the jump's instant, a start lead on: its
   // window was dropped at once, and for those milliseconds the old place was read from the new
   // window's audio.
