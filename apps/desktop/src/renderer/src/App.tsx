@@ -475,7 +475,7 @@ const MENU_OVER_PANELS = new Set([
 
 // A move or a removal of playlist rows, as pressed: the rows on screen then (see shownRows),
 // the selection before it and the one it left, the tracks whose rows it renamed, the row
-// that had the focus when that is not the selected one, and whether the program took it.
+// that had the focus at a removal, and whether the program took it.
 interface RowGesture {
   rows: string
   before: Selection
