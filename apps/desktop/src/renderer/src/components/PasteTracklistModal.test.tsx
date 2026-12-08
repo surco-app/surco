@@ -464,6 +464,43 @@ describe('PasteTracklistModal missing lines', () => {
   })
 })
 
+describe('PasteTracklistModal wrong candidates', () => {
+  const withThrillseekers = async () => [
+    ...SMALL,
+    track('Vincent De Moor', 'Fly Away (Original Mix)'),
+    track('Jumahla', 'Fly Away (Extended Club Mix)'),
+    track('The Thrillseakers', 'Fly Awya'),
+  ]
+
+  it('lets the user search by hand when none of the offered candidates is the track, since a typo in the collection hides the right one', async () => {
+    const { onAdd } = setup({ collection: withThrillseekers })
+    paste('The Thrillseekers - Fly Away')
+    await review()
+    expect(screen.getByTestId('paste-tracklist-pick-0-1')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    const input = screen.getByTestId('paste-tracklist-query-0')
+    fireEvent.change(input, { target: { value: 'thrillseakers' } })
+    fireEvent.click(screen.getByTestId('paste-tracklist-result-0-0'))
+    expect(screen.queryByTestId('paste-tracklist-pick-0-1')).toBeNull()
+    expect(screen.getByTestId('paste-tracklist-include-0')).toBeChecked()
+    await waitFor(() => expect(screen.getByTestId('paste-tracklist-find-0')).toHaveFocus())
+    fireEvent.click(screen.getByTestId('paste-tracklist-add'))
+    expect(onAdd).toHaveBeenCalledWith(
+      [{ contentId: 'The Thrillseakers - Fly Awya', paths: ['/music/Fly Awya.wav'] }],
+      null,
+    )
+  })
+
+  it('keeps the search in the same place on every row, so a found line can be swapped too', async () => {
+    setup()
+    paste('Sergi M, Solar System - Because Of You\nNadie - Nada')
+    await review()
+    expect(screen.getByTestId('paste-tracklist-find-0')).toBeInTheDocument()
+    expect(screen.getByTestId('paste-tracklist-include-0')).toBeInTheDocument()
+    expect(screen.getByTestId('paste-tracklist-find-1')).toBeInTheDocument()
+  })
+})
+
 describe('PasteTracklistModal nobody as artist', () => {
   it('does not call Various Artists another artist, since the line names no artist at all', async () => {
     setup()
