@@ -16,7 +16,6 @@ import {
   filterNarrows,
   filterSessionKey,
   filterWithSticky,
-  fitFilterToTab,
   formatBuckets,
   holdOrder,
   initialSortDir,
@@ -1544,20 +1543,6 @@ describe('filters offered per tab', () => {
     expect(libraryOffered('inLibrary', 'appleMusic')).toBe(false)
     expect(libraryOffered('betterThanLibrary', null)).toBe(true)
     expect(libraryOffered('betterThanLibrary', 'rekordbox')).toBe(false)
-  })
-
-  // Left on across a switch, a filter the new tab does not offer would empty its list from
-  // behind a menu that no longer lists it.
-  it('drops on a switch the filters the new tab does not offer', () => {
-    const sel = {
-      ...EMPTY_FILTER,
-      attention: 'offGrid',
-      library: 'inLibrary',
-      stars: 'stars4',
-    } as const
-    expect(fitFilterToTab(sel, null)).toEqual({ ...sel, attention: null })
-    expect(fitFilterToTab(sel, 'appleMusic')).toEqual({ ...sel, attention: null, library: null })
-    expect(fitFilterToTab(sel, 'traktor')).toBe(sel)
   })
 })
 

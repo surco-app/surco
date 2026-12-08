@@ -30,6 +30,11 @@ interface Params {
   selectedPaths: string[]
   // Selects the restored row with that source path, once the reopen has added the rows.
   selectRestored: (path: string | null, selectedPaths: string[]) => void
+  // The search and filter kept for Tracks while another source is on screen, null when the
+  // store's own are those of Tracks.
+  tracksListView: () => Pick<SessionView, 'search' | 'filters'> | null
+  // Brings Tracks forward, where the reopened files and their view go.
+  showTracks: () => void
   // Where the playing track is, read when the session is written.
   playbackPosition: () => SessionPlayback | null
   // Hands the reopened session's spot in its track to the player.
@@ -56,6 +61,8 @@ export function useSessionPersistence({
   selectedPath,
   selectedPaths,
   selectRestored,
+  tracksListView,
+  showTracks,
   playbackPosition,
   resumePlayback,
 }: Params): { canReopen: () => boolean; reopen: () => void } {
@@ -89,6 +96,7 @@ export function useSessionPersistence({
     // The list view comes back only with the list it was saved with, so it is applied here
     // and never at launch: a fresh drop starts from the plain list.
     const view = parseSessionView(session.view)
+    showTracks()
     if (view) store.setState(viewPatch(view))
     // The staged edits ride along so each track's read overlays what the user had
     // retagged but not yet applied when the last session ended.
@@ -183,12 +191,15 @@ export function useSessionPersistence({
       if (settled.some((t) => t.loadingMeta)) return
       const paths = settled.map((t) => t.inputPath)
       const edits = sessionEdits(settled)
-      const view = sessionViewOf(
-        store.getState(),
-        selectedPathRef.current,
-        playbackPosition(),
-        selectedPathsRef.current,
-      )
+      const view = {
+        ...sessionViewOf(
+          store.getState(),
+          selectedPathRef.current,
+          playbackPosition(),
+          selectedPathsRef.current,
+        ),
+        ...tracksListView(),
+      }
       const sig = JSON.stringify({ paths, edits, view })
       if (sig === savedSessionSig.current) return
       savedSessionSig.current = sig
