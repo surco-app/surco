@@ -112,13 +112,16 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let base = 0
   let heldFrom = 0
   let heldTo = 0
-  // The window a jump left behind, in buffer samples, and the context time from which nothing
-  // reads it any more.
-  let stale: { to: number; after: number } | null = null
+  // The windows jumps left behind, oldest first: where each ends in buffer samples, and the
+  // context time from which nothing reads it any more. Each is heard until the jump after it is,
+  // however briefly (a scrub jumps on every mouse move), and no longer.
+  let stale: { to: number; after: number }[] = []
   const dropStale = (): void => {
-    if (!stale || contextNow(ctx) < stale.after) return
-    void stretch.dropBuffers(stale.to / ctx.sampleRate)
-    stale = null
+    const now = contextNow(ctx)
+    const done = stale.findLastIndex((s) => s.after <= now)
+    if (done < 0) return
+    void stretch.dropBuffers(stale[done].to / ctx.sampleRate)
+    stale = stale.slice(done + 1)
   }
 
   // Wrapped before it is clamped: a loop near the end goes round past the track's length.
@@ -146,7 +149,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       // (one more for a start moved to a fresh reading): dropped at once, those milliseconds read
       // the old place out of the new window's audio.
       const end = heldTo - base
-      stale = { to: end, after: clock.running ? ahead() + startLeadSec(ctx) : 0 }
+      stale.push({ to: end, after: clock.running ? ahead() + startLeadSec(ctx) : 0 })
       base = from - end
       heldFrom = heldTo = from
     }

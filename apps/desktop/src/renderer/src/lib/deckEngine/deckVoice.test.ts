@@ -797,6 +797,34 @@ describe('createDeckVoice: the stretcher window', () => {
     expect(stretch.heldSec()).toBeLessThanOrEqual(40)
   })
 
+  // Dragging across the overview strip jumps on every mouse move, a few milliseconds apart: each
+  // window was kept until the latest jump was heard, so none was let go while the drag lasted
+  // and every move added 35 s of audio, about a gigabyte a second of fast scrubbing.
+  it('keeps each window a scrub left behind until the jump after it is heard, and no more', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 590
+    await voice.play()
+    let now = 101
+    await fake.ctx.advance(now)
+    const inputAt = (c: Change, t: number) => (c.input ?? 0) + (t - (c.output ?? 0)) * 1.03
+    const startOf = (c: Change) => trackSecAt(c.input ?? -1)
+    // Closer together than two start leads, each far outside the window before it.
+    const step = (2 * LEAD) / 3
+    for (let jump = 1; jump <= 50; jump++) {
+      const before = lastChange()
+      const was = startOf(before)
+      voice.currentTime = 590 - 10 * jump
+      const after = lastChange()
+      const t = (after.output ?? 0) - 0.001
+      expect(trackSecAt(inputAt(before, t))).toBeCloseTo(was + (t - (before.output ?? 0)) * 1.03, 2)
+      expect(stretch.heldSec()).toBeLessThanOrEqual(5 * (WINDOW_SEC.ahead + WINDOW_SEC.behind + 1))
+      now += step
+      await fake.ctx.advance(now)
+    }
+  })
+
   it('keeps a long loop whole in the window, so going round never needs audio it dropped', async () => {
     await make(600)
     voice.preservesPitch = true
