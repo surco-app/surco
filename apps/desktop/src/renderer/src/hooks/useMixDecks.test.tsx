@@ -3827,6 +3827,26 @@ describe('useMixDecks: the decoded track', () => {
     expect(hook.result.current.a.playing).toBe(true)
   })
 
+  // The deck showed as loaded the moment its reads came, before the decode had begun: on a slow
+  // disk PLAY sat lit with nothing to sound. It is ready once its voice is built, or could not be
+  // (a file gone lets go, and PLAY tries it again); the next track is not ready until its own is.
+  it('says the deck is ready only once its voice is built or has failed, for each track loaded', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    expect(hook.result.current.a.ready).toBe(false)
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await waitFor(() => expect(hook.result.current.a.durationMs).toBe(300_000))
+    expect(hook.result.current.a.ready).toBe(false)
+    await act(async () => created[0].arrive())
+    expect(hook.result.current.a.ready).toBe(true)
+
+    act(() => hook.result.current.loadA(gb))
+    await waitFor(() => expect(created).toHaveLength(2))
+    expect(hook.result.current.a.ready).toBe(false)
+    await act(async () => created[1].fail())
+    expect(hook.result.current.a.ready).toBe(true)
+  })
+
   // The voice never resamples: the decode is asked at the mixer's own rate.
   it("asks for the decode at the mixer's sample rate", async () => {
     await loaded()

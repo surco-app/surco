@@ -121,6 +121,9 @@ const tempoOf = (info: DeckInfo | null | undefined): number | undefined =>
 export interface MixDeckControls {
   track: DeckTrack | null
   playing: boolean
+  // The track's voice is built, or could not be (PLAY then tries again): until then the deck has
+  // nothing to sound, as while its file opens, though its reads show.
+  ready: boolean
   cues: TrackCueRow[]
   grid: Beat[]
   durationMs: number
@@ -495,6 +498,7 @@ export function useMixDecks(
   const [fade, setFadeState] = useState(FRESH_FADE)
   const [pair, setPair] = useState<PairSettings>(() => pairOf(FRESH_PAIR))
   const [loops, setLoops] = useState<Record<Which, boolean>>({ a: false, b: false })
+  const [ready, setReady] = useState<Record<Which, boolean>>({ a: false, b: false })
   const settings = useRef({ quantize, fade, pair: pairOf(pair) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
   const context = useRef<AudioContext | null>(null)
@@ -544,6 +548,10 @@ export function useMixDecks(
 
   const markLoop = useCallback((which: Which, on: boolean) => {
     setLoops((l) => (l[which] === on ? l : { ...l, [which]: on }))
+  }, [])
+
+  const markReady = useCallback((which: Which, on: boolean) => {
+    setReady((r) => (r[which] === on ? r : { ...r, [which]: on }))
   }, [])
 
   const publish = useCallback(() => setPair(pairOf(settings.current.pair)), [])
@@ -984,6 +992,7 @@ export function useMixDecks(
           }
           deck.loading = null
           deck.voice = voice
+          markReady(deck.which, true)
           if (voice.noKeyLock && deck.info?.keyLockAvailable) {
             window.api.logError(
               `mix deck: ${deck.path} plays without key lock (${reasonOf(voice.noKeyLock)})`,
@@ -1011,6 +1020,7 @@ export function useMixDecks(
         (e) => {
           // A deck that let go on purpose, or closed, abandoned the decode: no file is gone.
           if (signal.aborted) return
+          markReady(deck.which, true)
           window.api.logError(
             reading
               ? `mix deck: ${deck.path} could not be loaded (${reasonOf(e)})`
@@ -1021,7 +1031,7 @@ export function useMixDecks(
         },
       )
     },
-    [mixer, stop, applyRates, letGo, streamInstead],
+    [mixer, stop, applyRates, letGo, streamInstead, markReady],
   )
 
   const close = useCallback(
@@ -1037,9 +1047,10 @@ export function useMixDecks(
       if (!replacing) setInfo((i) => ({ ...i, [which]: null }))
       mark(which, false)
       markLoop(which, false)
+      markReady(which, false)
       sleepSoon()
     },
-    [mark, markLoop, unwire, sleepSoon],
+    [mark, markLoop, markReady, unwire, sleepSoon],
   )
 
   const open = useCallback(
@@ -1964,6 +1975,7 @@ export function useMixDecks(
       ...deckInfo,
       track: deckInfo?.track ?? null,
       playing: playing[which],
+      ready: ready[which],
       liveBpm: deckInfo?.bpm ? deckInfo.bpm * rate : undefined,
       pitch: (rate - 1) * 100,
       tempo: clampTo(pair.master !== which && own.sync ? (rate - 1) * 100 : own.tempo, own.range),
@@ -2019,9 +2031,9 @@ export function useMixDecks(
   }
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the callbacks are stable; what a deck shows changes with the reads (the other's tempo sets a synced one's), its state and the settings.
-  const a = useMemo(() => controls('a'), [info, playing.a, pair, loops.a])
+  const a = useMemo(() => controls('a'), [info, playing.a, pair, loops.a, ready.a])
   // biome-ignore lint/correctness/useExhaustiveDependencies: as deck A.
-  const b = useMemo(() => controls('b'), [info, playing.b, pair, loops.b])
+  const b = useMemo(() => controls('b'), [info, playing.b, pair, loops.b, ready.b])
 
   return useMemo(
     () => ({

@@ -59,6 +59,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     cues: track ? cues : [],
     grid: track ? GRID : [],
     durationMs: track ? 300_000 : 0,
+    ready: !!track,
     bpm: track?.bpm,
     drops: [],
     provisional: false,
@@ -272,6 +273,25 @@ describe('the two decks', () => {
     expect(save).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(save)
     expect(onSave).not.toHaveBeenCalled()
+  })
+
+  // A deck whose track is still decoding has nothing to sound: PLAY and CUE stay off as they are
+  // while its file opens, in their place, while the waveform, the cues and the time show as soon
+  // as they are read.
+  it('keeps PLAY and CUE off while the deck decodes, showing everything else it has read', () => {
+    const mix = mixOf()
+    mix.b = { ...mix.b, ready: false }
+    renderDecks(mix)
+    const play = deck('b').getByTestId('cues-play')
+    expect(play).toHaveAttribute('aria-disabled', 'true')
+    expect(deck('b').getByTestId('mix-cue')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(play)
+    expect(mix.b.toggle).not.toHaveBeenCalled()
+    expect(deck('b').getByTestId('mix-duration')).toBeInTheDocument()
+    expect(deck('b').getByTestId('cue-wave-call-6000')).toBeInTheDocument()
+    expect(lane('b').queryByTestId('mix-skeleton-detail')).toBeNull()
+    expect(deck('a').getByTestId('cues-play')).not.toHaveAttribute('aria-disabled')
+    expect(deck('a').getByTestId('mix-cue')).not.toHaveAttribute('aria-disabled')
   })
 
   // The deck's keys are in its tooltips, so a DJ finds PLAY, CUE, SYNC and the pads' keys by

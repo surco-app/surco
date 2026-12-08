@@ -950,10 +950,12 @@ interface DeckActions {
 // button does.
 function deckActions(view: DeckView, master: boolean): DeckActions {
   const { deck, loaded, moved } = view
+  // Read is not ready: the track's voice may still be decoding, with nothing to sound.
+  const ready = loaded && deck.ready
   return {
-    play: loaded ? moved(deck.toggle) : undefined,
-    cue: loaded ? moved(deck.cue) : undefined,
-    cueRelease: loaded ? moved(deck.cueRelease) : undefined,
+    play: ready ? moved(deck.toggle) : undefined,
+    cue: ready ? moved(deck.cue) : undefined,
+    cueRelease: ready ? moved(deck.cueRelease) : undefined,
     // The master sets the tempo the other follows, so it has nothing to sync to.
     sync: master ? undefined : () => deck.setSync(!deck.sync),
     pads: HOT_KINDS.map((kind, index) =>
