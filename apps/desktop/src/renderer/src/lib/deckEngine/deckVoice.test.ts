@@ -917,6 +917,25 @@ describe('createDeckVoice: what is drawn', () => {
     expect(drawn.every((d, i) => i === 0 || d >= drawn[i - 1])).toBe(true)
   })
 
+  // Every reading in a task is of its first instant: a change made after the context moved on
+  // in the task forgot the place still sounding at that instant, and the playhead jumped ahead
+  // to the new one before it was heard.
+  it('draws the place sounding at the task`s instant, though the context moved on before a change in it', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    await fake.ctx.advance(102)
+    voice.currentTime = 50
+    await fake.ctx.advance(102 + LEAD - 0.01)
+
+    const before = voice.soundingTime
+    fake.ctx.currentTime = 102 + LEAD + 0.01
+    voice.playbackRate = 1.02
+
+    expect(before).toBeCloseTo(2 - 0.01, 9)
+    expect(voice.soundingTime).toBeCloseTo(before, 9)
+  })
+
   it('draws a loop going round where it is heard', async () => {
     await make()
     voice.preservesPitch = false

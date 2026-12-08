@@ -95,7 +95,9 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let heard: { clock: Clock; loop: Loop | null }[] = [{ clock, loop }]
   const set = (next: Clock): void => {
     clock = next
-    const now = ctx.currentTime
+    // The task's instant, which the drawing reads: the context moved on since may already be
+    // past a change still to come at that instant.
+    const now = contextNow(ctx)
     const from = heard.findLastIndex((h) => h.clock.at <= now)
     heard = [...heard.slice(Math.max(0, from)), { clock, loop }]
   }
