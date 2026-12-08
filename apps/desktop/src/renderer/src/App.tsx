@@ -5610,11 +5610,13 @@ export default function App(): React.JSX.Element {
   // again would have the program refuse a link it no longer has, so those rows are left
   // out; which other copy a second press meant is not known, so none is sent in its place.
   const removing = useRef(new Set<string>())
+  const askedOut = (linkId: string): boolean =>
+    removing.current.has(`${browser.playlist?.id}\n${linkId}`)
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
     const playlist = browser.playlist
     if (!playlist) return undefined
     const asked = (linkId: string): string => `${playlist.id}\n${linkId}`
-    const fresh = linkIds.filter((linkId) => !removing.current.has(asked(linkId)))
+    const fresh = linkIds.filter((linkId) => !askedOut(linkId))
     if (fresh.length === 0) return undefined
     for (const linkId of fresh) removing.current.add(asked(linkId))
     return editRekordbox(
@@ -5639,9 +5641,13 @@ export default function App(): React.JSX.Element {
     rows.flatMap((key) => playlistScope?.rowLinkOf.get(key) ?? [])
   // The DJ's playlist has no undo in Surco: one row goes in one click, as the list's own
   // remove does, and several ask first, naming the playlist they leave.
-  const removeFromPlaylist = (rows: readonly string[], onRemoved?: () => void): void => {
+  const removeFromPlaylist = (picked: readonly string[], onRemoved?: () => void): void => {
     const playlist = removablePlaylist
     if (!playlist || !sourceProgram) return
+    // Only the rows that will be sent: the confirm counts them, and a press on rows that are
+    // all on their way out asks nothing.
+    const rows = picked.filter((key) => linksOfRows([key]).some((linkId) => !askedOut(linkId)))
+    if (rows.length === 0) return
     const remove = () => {
       const sent = removeFromRekordbox(linksOfRows(rows))
       if (!sent) return
@@ -5675,7 +5681,7 @@ export default function App(): React.JSX.Element {
         focusRowFromList(gesture.before.anchor)
       })
     }
-    if (rows.length <= 1) {
+    if (rows.length === 1) {
       remove()
       return
     }

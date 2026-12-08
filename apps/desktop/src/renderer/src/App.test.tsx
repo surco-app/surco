@@ -11762,7 +11762,9 @@ describe('App source playlists', () => {
         expect(edit).toHaveBeenLastCalledWith(...removed(['l4']))
       })
 
-      it('sends only the rows not yet asked for when the selection removed holds one that was', async () => {
+      // The confirm counts the rows that leave: with one of the two already on its way out
+      // it would ask about two rows and send one, so the one left goes as a single row does.
+      it('removes the one row not yet asked for without asking, when the other selected row is already on its way out', async () => {
         const { edit } = await openSlow()
         const rows = screen.getAllByTestId('track-row')
         fireEvent.click(rows[1])
@@ -11772,9 +11774,29 @@ describe('App source playlists', () => {
         fireEvent.click(rows[1])
         fireEvent.click(rows[3], { metaKey: true })
         fireEvent.keyDown(rows[3], { key: 'Backspace' })
-        fireEvent.click(await screen.findByTestId('confirm-ok'))
         await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
         expect(edit).toHaveBeenLastCalledWith(...removed(['l3']))
+        expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+      })
+
+      // A confirm for rows that are all on their way out would be answered and do nothing.
+      it('asks nothing when every selected row is already on its way out', async () => {
+        const { edit } = await openSlow()
+        const rows = screen.getAllByTestId('track-row')
+        const pickBoth = () => {
+          fireEvent.click(rows[1])
+          fireEvent.click(rows[3], { metaKey: true })
+        }
+        pickBoth()
+        fireEvent.keyDown(rows[3], { key: 'Backspace' })
+        fireEvent.click(await screen.findByTestId('confirm-ok'))
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l3'])))
+        await waitFor(() => expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument())
+        pickBoth()
+        fireEvent.keyDown(rows[3], { key: 'Backspace' })
+        await act(async () => {})
+        expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+        expect(edit).toHaveBeenCalledTimes(1)
       })
 
       // The same link in another playlist is another row: only the open playlist's own
