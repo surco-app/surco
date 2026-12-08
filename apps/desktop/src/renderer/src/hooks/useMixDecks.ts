@@ -9,7 +9,7 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
 import { createDeckVoice, type DeckVoice } from '../lib/deckEngine/deckVoice'
 import { createElementVoice, MAX_VOICE_FRAMES } from '../lib/deckEngine/elementVoice'
-import { loadDeckPcm } from '../lib/deckEngine/loadDeckPcm'
+import { loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
 import {
   beatAt,
   beatMsAt,
@@ -939,6 +939,18 @@ export function useMixDecks(
     [halt, unwire],
   )
 
+  // A track no length said was too long for memory, found so by its decode: it streams from
+  // then on, with the element's offset to the program and no key lock, as a set known long does.
+  const streamInstead = useCallback(async (deck: Deck) => {
+    const leadMs = await window.api.cues.auditionLead(deck.contentId)
+    if (!live(deck) || !deck.info) return
+    const info = { ...deck.info, keyLockAvailable: false }
+    deck.streamed = true
+    deck.leadMs = leadMs
+    deck.info = info
+    setInfo((i) => ({ ...i, [deck.which]: info }))
+  }, [])
+
   const fetchVoice = useCallback(
     (deck: Deck) => {
       const loading = new AbortController()
@@ -950,12 +962,19 @@ export function useMixDecks(
       const decode = async (): Promise<DeckVoice> => {
         const ctx = mixer()
         reading = true
-        if (deck.streamed) return createElementVoice(ctx, mediaUrl(deck.path), signal)
-        const pcm = await loadDeckPcm(deck.path, ctx.sampleRate, signal, deck.lengthSec)
-        reading = false
-        // Another track put on the deck meanwhile: this one is never built.
-        signal.throwIfAborted()
-        return createDeckVoice(ctx, pcm)
+        if (!deck.streamed)
+          try {
+            const pcm = await loadDeckPcm(deck.path, ctx.sampleRate, signal, deck.lengthSec)
+            reading = false
+            // Another track put on the deck meanwhile: this one is never built.
+            signal.throwIfAborted()
+            return createDeckVoice(ctx, pcm)
+          } catch (e) {
+            if (!(e instanceof TooLongForMemory)) throw e
+            await streamInstead(deck)
+            signal.throwIfAborted()
+          }
+        return createElementVoice(ctx, mediaUrl(deck.path), signal)
       }
       void decode().then(
         (voice) => {
@@ -994,7 +1013,7 @@ export function useMixDecks(
         },
       )
     },
-    [mixer, stop, applyRates, letGo],
+    [mixer, stop, applyRates, letGo, streamInstead],
   )
 
   const close = useCallback(
@@ -1133,8 +1152,9 @@ export function useMixDecks(
                 const sounding =
                   heard(deck) ||
                   (heard(decks.current[other]) && followerOf(settings.current.pair) === other)
+                // On what the deck has now: its voice may have found it cannot hold its key.
                 const measured: DeckInfo = {
-                  ...deckInfo,
+                  ...(deck.info ?? deckInfo),
                   // With no bass to place the bar on, bars count from the first beat: a beat 0
                   // leaves the deck's beat meter blank and a bar jump nothing to stand on.
                   grid: surco.words?.length

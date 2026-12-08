@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deckPcmUrl } from '../../../../shared/media'
 import { MAX_VOICE_FRAMES } from './elementVoice'
-import { type DeckPcm, loadDeckPcm } from './loadDeckPcm'
+import { type DeckPcm, loadDeckPcm, TooLongForMemory } from './loadDeckPcm'
 
 // Interleaved stereo as main sends it: left frame i is i + 0.25, right is -(i + 0.5), so a
 // frame read one sample off or a channel swapped shows at once.
@@ -221,6 +221,35 @@ describe('loadDeckPcm', () => {
       await loading
       expect(FakeAudioBuffer.made).toHaveLength(1)
       expect(FakeAudioBuffer.made[0].length).toBe(MAX_VOICE_FRAMES + rate)
+    },
+  )
+
+  // A set no one knows the length of, or one the collection has wrong, decoded on without a
+  // limit: an hour was over a gigabyte in the renderer. Past the cap it is let go of, ffmpeg
+  // stopped, for the deck to stream it instead.
+  it.each([
+    ['nobody knows', 0],
+    ['is said to be 10 s', 10],
+  ])(
+    'stops a track whose length %s once it runs past the frames a deck holds',
+    async (_how, seconds) => {
+      class Lean extends FakeAudioBuffer {
+        constructor(o: { numberOfChannels: number; length: number; sampleRate: number }) {
+          super({ ...o, length: 0 })
+          Object.defineProperty(this, 'length', { value: o.length })
+          this.channels.splice(0, 2, new Float32Array(8), new Float32Array(8))
+        }
+      }
+      vi.stubGlobal('AudioBuffer', Lean)
+      const served = serve()
+      const loading = loadDeckPcm('/m/set.flac', 44_100, new AbortController().signal, seconds)
+      const chunkFrames = 1 << 20
+      for (let sent = 0; sent <= MAX_VOICE_FRAMES; sent += chunkFrames)
+        served.push(new Uint8Array(chunkFrames * 8))
+      served.end()
+
+      await expect(loading).rejects.toBeInstanceOf(TooLongForMemory)
+      expect(served.cancelled).toBe(true)
     },
   )
 

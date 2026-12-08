@@ -8,11 +8,12 @@ import type { SurcoGrid, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { startLeadSec } from '../lib/deckEngine/deckClock'
 import { createElementVoice } from '../lib/deckEngine/elementVoice'
-import { loadDeckPcm } from '../lib/deckEngine/loadDeckPcm'
+import { loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 import { surcoGridQuery } from './useTrackCues'
 
-vi.mock('../lib/deckEngine/loadDeckPcm', () => ({
+vi.mock('../lib/deckEngine/loadDeckPcm', async (original) => ({
+  ...(await original<typeof import('../lib/deckEngine/loadDeckPcm')>()),
   loadDeckPcm: vi.fn(
     (path: string, sampleRate: number, signal: AbortSignal) =>
       new FakeVoice(path, sampleRate, signal).decoded,
@@ -4284,6 +4285,43 @@ describe('useMixDecks: a track too long for memory', () => {
       ),
     )
     expect(hook.result.current.a.track).toBeNull()
+  })
+
+  // A set whose length nobody knew, or the collection had wrong, is tried in memory and stops
+  // decoding past what a deck holds: it streams instead, as a set known to be long does, with
+  // Chromium's lead and no key lock, and no file is reported missing.
+  it('streams a track the decode found too long for memory, as a set known to be long', async () => {
+    window.api.cues.auditionLead = vi.fn(async (id: string) => (id === 'nolen' ? 37 : 1_000_000))
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.loadA(track('nolen', 120)))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].fail(new TooLongForMemory('over')))
+    await waitFor(() => expect(streamedFor('nolen')).toHaveLength(1))
+    await act(async () => audioOf('nolen').arrive())
+
+    expect(hook.result.current.a.keyLockAvailable).toBe(false)
+    expect(onMissing).not.toHaveBeenCalled()
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.a.seek(30_000))
+    expect(audioOf('nolen').currentTime).toBeCloseTo(29.963, 6)
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(audioOf('nolen').paused).toBe(false))
+  })
+
+  // Surco's grid landing later is a new read of the track's beats, not of what its voice can do.
+  it('keeps a deck that streams for want of memory without key lock when its grid lands', async () => {
+    const measure = measuring('ua')
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(track('ua', 0)))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].fail(new TooLongForMemory('over')))
+    await waitFor(() => expect(hook.result.current.a.keyLockAvailable).toBe(false))
+
+    await act(async () => measure.land(surcoMeasured()))
+
+    expect(hook.result.current.a.provisional).toBe(true)
+    expect(hook.result.current.a.keyLockAvailable).toBe(false)
   })
 
   // A conversion makes the deck let go of the set's file; the next play streams it again, never

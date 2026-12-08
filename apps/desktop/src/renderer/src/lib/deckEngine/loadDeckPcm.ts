@@ -14,6 +14,10 @@ const READ_BYTES = 1 << 20
 // A length from a DJ program or the collection is rounded, and an MP3's is an estimate.
 const SLACK_SEC = 1
 
+// A length nobody knew, or one the collection has wrong, past what a deck holds: the deck
+// streams the track instead.
+export class TooLongForMemory extends Error {}
+
 // The voice plays the buffer the stream is written into: anything built beside it (chunks,
 // split parts, joined channels, a copy for the voice) left the renderer holding a deck two and a
 // half times over once freed. Sized from the length the deck already knows, room past what is
@@ -28,6 +32,8 @@ function storage(sampleRate: number, seconds: number) {
   return {
     add(samples: Float32Array) {
       const n = samples.length / 2
+      if (frames + n > MAX_VOICE_FRAMES)
+        throw new TooLongForMemory(`over the ${MAX_VOICE_FRAMES} frames a deck holds`)
       // Longer than said: grown once to twice the room, the one copy a wrong length costs.
       if (frames + n > buffer.length) {
         const grown = make(Math.max(frames + n, buffer.length * 2))
@@ -80,6 +86,9 @@ export async function loadDeckPcm(
       carry = filled - whole
     }
     return into.done()
+  } catch (e) {
+    cancel()
+    throw e
   } finally {
     signal.removeEventListener('abort', cancel)
   }
