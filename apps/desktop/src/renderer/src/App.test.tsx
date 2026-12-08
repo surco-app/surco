@@ -6176,6 +6176,15 @@ describe('App source playlists', () => {
         await waitFor(() => expect(edit).toHaveBeenCalledWith(...reordered(['l2', 'l1', 'l4'])))
       })
 
+      // rekordbox counts the rows of a playlist, and so do the tree and the pill: a head
+      // counting tracks would read one short of the rows under it.
+      it('heads the list with the count of its rows, the two copies included', async () => {
+        await openTwice()
+        expect(screen.getByTestId('list-head-title')).toHaveTextContent(
+          i18n.t('trackList.headCount', { count: 3, shown: '3' }),
+        )
+      })
+
       // Both copies are the same track, so only their order tells them apart: the nth one on
       // screen is the nth one in the playlist whichever way the sort runs, and the number a
       // row shows is the place of the playlist row an edit on it names.
@@ -9890,6 +9899,15 @@ describe('App source playlists', () => {
         fireEvent.click(screen.getByTestId('track-sort'))
         fireEvent.click(screen.getByTestId('track-sort-option-artist'))
         await waitFor(() => expect(titles()).toHaveLength(4))
+      })
+
+      it('heads the player list with the count of its tracks, since a row in a second block is no other track', async () => {
+        await openTwoBlocks()
+        fireEvent.click(screen.getByTestId('player-switch-player'))
+        await screen.findByTestId('list-columns')
+        expect(screen.getByTestId('list-head-title')).toHaveTextContent(
+          i18n.t('trackList.headCount', { count: 4, shown: '4' }),
+        )
       })
 
       // The row picked in the second block has no row of its own once the blocks are gone.

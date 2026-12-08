@@ -6769,7 +6769,10 @@ export default function App(): React.JSX.Element {
                             hasAddedDates={hasAddedDates}
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
-                            tracks={scopeTracks}
+                            // The head counts rows, as the program counts a playlist that
+                            // holds a track twice; Matching repeats a track per block and
+                            // goes on counting its tracks.
+                            tracks={matchingOpen ? scopeTracks : scopeRows}
                             visibleRows={visibleRows}
                             selectedId={selectedId}
                             selectedIds={selectedKeys}
