@@ -66,7 +66,7 @@ function restingOnPage(el: HTMLElement): { top: number; left: number; right: num
 function restingIn(
   section: Element,
   el: HTMLElement,
-): { top: number; left: number; right: number } {
+): { top: number; left: number; right: number; bottom: number } {
   let top = 0
   let left = 0
   for (let at: Element | null = el; at && at !== section; at = (at as HTMLElement).offsetParent) {
@@ -77,16 +77,21 @@ function restingIn(
     top -= up.scrollTop
     left -= up.scrollLeft
   }
-  return { top, left, right: left + el.offsetWidth }
+  return { top, left, right: left + el.offsetWidth, bottom: top + el.offsetHeight }
 }
 
 // Where the pile stands: at the foot of the track list column, centred in it, so it never
 // covers the playlists in the sidebar, and above the mini-player that opens at the foot of
 // the same column. With no list column on screen it stands beside the source rail. A section
 // maximized over the window hides that column, so there the pile starts at the section's own
-// left margin, where the bar at its foot starts too, and stands above that bar with the
-// capsule against the edge.
-function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | undefined {
+// left margin with the capsule against the edge, and floats as far from the foot of the window
+// as from its side. In a tall window the bar at the section's foot ends well above that
+// corner, so the pile climbs above the bar only when it would rest on it.
+function usePileAnchor(
+  watching: boolean,
+  capsuleWidth: number,
+  restingHeight: number,
+): PileAnchor | undefined {
   const [anchor, setAnchor] = useState<PileAnchor>()
   useLayoutEffect(() => {
     if (!watching) return
@@ -126,17 +131,20 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       // before it is measured the whole width does.
       const filled = capsuleWidth > 0 ? Math.min(capsuleWidth, width) : width
       const from = aligned ? left : left + (width - filled) / 2
+      const foot = section ? left : PILE_MARGIN_PX
+      const restingTop = window.innerHeight - foot - restingHeight - PLAYER_CLEARANCE_PX
       let restsAt = Number.POSITIVE_INFINITY
       for (const lift of lifts) {
-        const box = section ? restingIn(section, lift) : restingOnPage(lift)
+        const inSection = section ? restingIn(section, lift) : undefined
+        const box = inSection ?? restingOnPage(lift)
         if (box.left >= from + filled || box.right <= from) continue
+        // The player always lies along the foot of its column; a section's bar ends wherever
+        // its content does, far above the resting pile in a tall window.
+        if (inSection && inSection.bottom <= restingTop) continue
         restsAt = Math.min(restsAt, box.top)
       }
       // With nothing under it, or a bar scrolled out below the window, the pile stays down.
-      const bottom = Math.max(
-        PILE_MARGIN_PX,
-        Math.round(window.innerHeight - restsAt) + PLAYER_CLEARANCE_PX,
-      )
+      const bottom = Math.max(foot, Math.round(window.innerHeight - restsAt) + PLAYER_CLEARANCE_PX)
       setAnchor((was) =>
         was?.left === left &&
         was.bottom === bottom &&
@@ -197,7 +205,7 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       resized?.disconnect()
       mounted.disconnect()
     }
-  }, [watching, capsuleWidth])
+  }, [watching, capsuleWidth, restingHeight])
   return anchor
 }
 
@@ -304,14 +312,15 @@ export function ToastStack({
   const keyOf = (toast: Toast): string => toast.key ?? toast.id
   const frontHeight = standing[0] ? (heights[keyOf(standing[0].toast)] ?? 0) : 0
   const frontWidth = standing[0] ? (widths[keyOf(standing[0].toast)] ?? 0) : 0
-  const anchor = usePileAnchor(toasts.length > 0, frontWidth)
+  const foldedHeight =
+    frontHeight + Math.min(Math.max(standing.length - 1, 0), PILE_SHOWN - 1) * PILE_PEEK_PX
+  // The pile takes its place folded: spreading it under the pointer must not move it.
+  const anchor = usePileAnchor(toasts.length > 0, frontWidth, foldedHeight)
   const listHeight = standing.reduce(
     (sum, { toast }, i) => sum + (heights[keyOf(toast)] ?? 0) + (i > 0 ? PILE_GAP_PX : 0),
     0,
   )
-  const pileHeight = spread
-    ? listHeight
-    : frontHeight + Math.min(Math.max(standing.length - 1, 0), PILE_SHOWN - 1) * PILE_PEEK_PX
+  const pileHeight = spread ? listHeight : foldedHeight
   let climbed = 0
   // The container renders even when empty: a live region must exist BEFORE content
   // arrives or screen readers miss the first toast. Empty it has zero height, so the

@@ -330,11 +330,11 @@ describe('ToastStack', () => {
       it('climbs when the bar comes up in an editor already open and comes down when it goes', () => {
         const overlay = editor()
         show()
-        expect(pile().style.bottom).toBe('12px')
+        expect(pile().style.bottom).toBe('32px')
         const bar = render(<Bar into={overlay} />)
         expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
         bar.unmount()
-        expect(pile().style.bottom).toBe('12px')
+        expect(pile().style.bottom).toBe('32px')
       })
 
       // The list column is hidden under the editor, so a pile centred on it floated over
@@ -392,9 +392,9 @@ describe('ToastStack', () => {
         const overlay = editor()
         barIn(overlay)
         show()
-        overlay.scrollTop = 100
+        overlay.scrollTop = 20
         fireEvent.scroll(overlay)
-        expect(pile().style.bottom).toBe(`${window.innerHeight - 600 + 8}px`)
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 680 + 8}px`)
       })
 
       // With many notes in a short window the bar rests below the fold, where the pile
@@ -402,7 +402,35 @@ describe('ToastStack', () => {
       it('stays at the foot of the window while the bar is scrolled out below it', () => {
         barIn(editor(), window.innerHeight + 50)
         show()
-        expect(pile().style.bottom).toBe('12px')
+        expect(pile().style.bottom).toBe('32px')
+      })
+
+      // In a tall window the bar ends halfway down and the rest of the editor is empty. A
+      // pile standing on that bar hung in the middle of the window, over the waveform; with
+      // nothing where it rests it floats in the bottom left corner of the window.
+      it('floats in the corner of the window while the bar ends above where the pile rests', () => {
+        barIn(editor(), 400)
+        show()
+        expect(pile().style.bottom).toBe('32px')
+        expect(pile().style.left).toBe('32px')
+      })
+
+      // The corner is as far from the foot of the window as from its side, so the capsule
+      // sits in it evenly and not pressed against the bottom edge.
+      it('keeps the same distance from the foot of the window as from its side', () => {
+        editor().style.paddingLeft = '20px'
+        show()
+        expect(pile().style.bottom).toBe('20px')
+        expect(pile().style.left).toBe('20px')
+      })
+
+      // The bar counts from the moment the pile at rest would touch it, the gap kept above
+      // a bar included, or the capsule would sit flush on the pads.
+      it('climbs as soon as the bar reaches into the gap kept under the resting pile', () => {
+        const restingTop = window.innerHeight - 32 - (tall + 2 * 7)
+        barIn(editor(), restingTop - tall - 4)
+        show()
+        expect(pile().style.bottom).toBe(`${window.innerHeight - (restingTop - tall - 4) + 8}px`)
       })
     })
 
