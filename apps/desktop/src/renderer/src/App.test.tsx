@@ -13340,6 +13340,33 @@ describe('App multi-select convert', () => {
     expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({ search: '', filters: EMPTY_FILTER })
   })
 
+  // The same for the search: one typed while the files are read is the user's, and the second
+  // the files wait for their tags running out does not take it away.
+  it('keeps a search typed while the files just added are still being read', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('bravo') ? new Promise(() => {}) : Promise.resolve({ title: '', artist: '' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zulu' } })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1_500)))
+
+    expect(screen.getByTestId('track-search')).toHaveValue('zulu')
+  })
+
   // The files are judged against the filter and search left from earlier work. One the user
   // picks while the dropped files are still being read is a choice made with them in view,
   // and the end of the read threw it away.
@@ -13365,12 +13392,23 @@ describe('App multi-select convert', () => {
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    runMenu('add')
-    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     fireEvent.click(screen.getByTestId('quality-filter-trigger'))
     fireEvent.click(screen.getByTestId('quality-filter-section-format'))
-    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:WAV'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    const formatFilter = (ext: string): void => {
+      if (!screen.queryByTestId(`quality-filter-ext:${ext}`)) {
+        if (!screen.queryByTestId('quality-filter-section-format'))
+          fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+        fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+      }
+      fireEvent.click(screen.getByTestId(`quality-filter-ext:${ext}`))
+    }
+    formatFilter('WAV')
+    formatFilter('MP3')
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
 
@@ -13410,10 +13448,119 @@ describe('App multi-select convert', () => {
     runMenu('add')
     await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
     await act(async () => {})
-    await act(async () => read())
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this.getAttribute('aria-selected') === 'true' ? 2400 : 0
+        return { top, bottom: top + 24, height: 24 } as DOMRect
+      })
+    const scrolledTo = vi.fn()
+    HTMLElement.prototype.scrollTo = scrolledTo
+    try {
+      await act(async () => read())
 
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    expect(screen.getByTestId('track-search')).toHaveValue('techno')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.getByTestId('track-search')).toHaveValue('techno')
+      expect(selectedRowIndexes()).toEqual([1])
+      await waitFor(() => expect(scrolledTo).toHaveBeenCalled())
+    } finally {
+      rect.mockRestore()
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    }
+  })
+
+  // Each drop is judged on its own. A file of an earlier drop whose second ran out and that
+  // misses the search settles it, though a later drop's files are still being read: one
+  // judgment held for every file of a stream of drops kept the first ones out of sight.
+  it('clears a search an earlier drop misses while a later drop is still read', async () => {
+    let later = 0
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    try {
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(settings()),
+        pickFiles: vi
+          .fn()
+          .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+          .mockResolvedValueOnce(['/music/bravo.wav'])
+          .mockResolvedValueOnce(['/music/charlie.wav']),
+        readTags: vi.fn((path: string) =>
+          path.includes('bravo') || path.includes('charlie')
+            ? new Promise(() => {})
+            : Promise.resolve({ title: '', artist: '' }),
+        ),
+        dj: djReads({
+          engine: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([]),
+            recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.click(await screen.findByTestId('source-rail-engine'))
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+      later = 5_000
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
+
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+
+      await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''), {
+        timeout: 500,
+      })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  // A search typed with the files of an earlier drop in view is the user's choice about them.
+  // A later drop is judged against it on its own files: judged on every file still waiting,
+  // the search went because of rows the user had just chosen to hide.
+  it('judges a search typed after a drop only against the files dropped under it', async () => {
+    let later = 0
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    try {
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(settings()),
+        pickFiles: vi
+          .fn()
+          .mockResolvedValueOnce(['/music/alpha.mp3', '/music/zulu.wav'])
+          .mockResolvedValueOnce(['/music/bravo.wav'])
+          .mockResolvedValueOnce(['/music/alpha-two.mp3']),
+        readTags: vi.fn((path: string) =>
+          path.includes('bravo')
+            ? new Promise(() => {})
+            : Promise.resolve({ title: '', artist: '' }),
+        ),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+      fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+      later = 5_000
+
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 1_500)))
+
+      expect(screen.getByTestId('track-search')).toHaveValue('alpha')
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   // A second drop gets its own second to be read. Sharing the first drop's deadline, a drop
