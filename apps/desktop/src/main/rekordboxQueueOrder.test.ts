@@ -273,6 +273,44 @@ describe('a rekordbox queue written in the order it was made', () => {
     expect(contentsOf(path, '3000')).toEqual(['102', '110', '103'])
   })
 
+  it('moves a playlist before one an earlier op moved to the root', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit('m1', { kind: 'moveNode', playlistId: '2000', parentId: 'root', beforeId: null }),
+      edit('m2', { kind: 'moveNode', playlistId: '3000', parentId: 'root', beforeId: '2000' }),
+    ])
+    expect(outcomes.map((o) => o.applied)).toEqual([true, true])
+    expect(
+      query<{ ID: string }>(
+        path,
+        "SELECT ID FROM djmdPlaylist WHERE ParentID = 'root' ORDER BY Seq",
+      ).map((r) => r.ID),
+    ).toEqual(['1000', '4000', '3000', '2000'])
+  })
+
+  it('asks nothing for two root creates that are both refused', async () => {
+    const path = await collection()
+    const ensureClosed = vi.fn(async () => true)
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        edit(
+          'c1',
+          { kind: 'create', parentId: 'root', name: ' ', folder: false },
+          { playlistId: '777' },
+        ),
+        edit(
+          'c2',
+          { kind: 'create', parentId: 'root', name: '', folder: false },
+          { playlistId: '778' },
+        ),
+      ],
+      { ensureClosed, sessionBackup: async () => {}, now: () => NOW, ...TWIN_PATHS },
+    )
+    expect(result).toMatchObject({ ok: true, wrote: false })
+    expect(ensureClosed).not.toHaveBeenCalled()
+  })
+
   it('lets a later edit of the batch file a track the batch itself adds to the collection', async () => {
     const path = await collection()
     const file = join(dir, 'Bam Bam.wav')
