@@ -748,8 +748,7 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
   let made = 0
   const playlistId = (): string => String(7000 + made++)
   const linkId = (): string => `s${seed}-${made++}`
-  const separatorless = fixture === SEPARATORLESS
-  const surco = separatorless ? { separator: blank(file('Sep')) } : {}
+  const surco = () => (chance(0.6) ? { separator: blank(file('Sep')) } : {})
   const path = collection(fixture)
   try {
     return await opened(path, (db) => {
@@ -787,7 +786,15 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
             .concat(shown.rows.has(id) ? [] : (base.rows[id] ?? []).map((r) => r[0]))
         const allRows = nodes.flatMap((n) => rowsOf(n.id))
         const id = `o${i}`
-        const anyNode = (): string => (chance(0.05) || nodes.length === 0 ? '9999' : pick(nodes).id)
+        const unshown = fixture.playlists
+          .map((p) => p.ID)
+          .filter((p) => !nodes.some((n) => n.id === p))
+        const anyNode = (): string =>
+          unshown.length > 0 && chance(0.1)
+            ? pick(unshown)
+            : chance(0.05) || nodes.length === 0
+              ? '9999'
+              : pick(nodes).id
         const aPlaylist = (): string =>
           chance(0.05) || plain.length === 0 ? anyNode() : pick(plain).id
         const aParent = (): string =>
@@ -854,7 +861,7 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
                 id,
                 { kind, playlistId: target, tracks },
                 { linkIds },
-                { stamps: stamps(target), ...surco },
+                { stamps: stamps(target), ...surco() },
               ),
             )
           } else {
@@ -871,7 +878,7 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
                   ...(!folder && chance(0.5) && { tracks }),
                 },
                 { playlistId: chance(0.05) ? anyNode() : playlistId(), linkIds },
-                { stamps: stamps(parentId), ...surco },
+                { stamps: stamps(parentId), ...surco() },
               ),
             )
           }
@@ -894,7 +901,12 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
                       kind,
                       playlistId: target,
                       parentId,
-                      beforeId: chance(0.4) || siblings.length === 0 ? null : pick(siblings).id,
+                      beforeId:
+                        unshown.length > 0 && chance(0.1)
+                          ? pick(unshown)
+                          : chance(0.4) || siblings.length === 0
+                            ? null
+                            : pick(siblings).id,
                     }
                   })()
           ops.push(edit(id, edited, undefined, { stamps: stamps(target) }))
@@ -925,7 +937,7 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
             id,
             edited,
             edited.kind === 'insertSeparator' ? { linkIds: [linkId()] } : undefined,
-            { stamps: stamps(target), ...(edited.kind === 'insertSeparator' && surco) },
+            { stamps: stamps(target), ...(edited.kind === 'insertSeparator' && surco()) },
           ),
         )
       }
