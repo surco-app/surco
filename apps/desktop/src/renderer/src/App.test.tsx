@@ -13385,7 +13385,6 @@ describe('App multi-select convert', () => {
   // before the read, a genre being searched for went, though the file dropped carries it: a
   // read that lands within the second is waited for.
   it('keeps a search the files just added match by their tags', async () => {
-    let read: () => void = () => {}
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
@@ -13396,9 +13395,7 @@ describe('App multi-select convert', () => {
         const tagged = { title: '', artist: '', album: 'Techno Tools' }
         if (path.includes('zulu')) return Promise.resolve({ title: '', artist: '' })
         if (!path.includes('bravo')) return Promise.resolve(tagged)
-        return new Promise((resolve) => {
-          read = () => resolve(tagged)
-        })
+        return new Promise((resolve) => setTimeout(() => resolve(tagged), 50))
       }),
     })
     await renderApp()
@@ -13408,9 +13405,6 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
 
     runMenu('add')
-    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
-    await act(async () => {})
-    await act(async () => read())
 
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     expect(screen.getByTestId('track-search')).toHaveValue('techno')
@@ -13435,15 +13429,28 @@ describe('App multi-select convert', () => {
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
 
-    runMenu('add')
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this.getAttribute('aria-selected') === 'true' ? 2400 : 0
+        return { top, bottom: top + 24, height: 24 } as DOMRect
+      })
+    const scrolledTo = vi.fn()
+    HTMLElement.prototype.scrollTo = scrolledTo
+    try {
+      runMenu('add')
 
-    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
-    await act(async () => {})
-    expect(screen.getByTestId('track-search')).toHaveValue('alpha')
-    await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''), {
-      timeout: 3000,
-    })
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''), {
+        timeout: 3000,
+      })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      expect(selectedRowIndexes()).toEqual([2])
+      await waitFor(() => expect(scrolledTo).toHaveBeenCalled())
+      expect(scrolledTo.mock.contexts.at(-1)).toBe(screen.getByTestId('track-list-scroll'))
+    } finally {
+      rect.mockRestore()
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    }
   })
 
   // A second drop while the first is still being read judges both: replacing the first set

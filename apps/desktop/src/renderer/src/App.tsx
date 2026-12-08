@@ -1511,7 +1511,8 @@ export default function App(): React.JSX.Element {
     searchBy: number
     filter: string | null
   } | null>(null)
-  // The time the wait for a search last woke, so the judge below sees the second run out.
+  // The deadline of the last wait for a search that ran out, so the judge below sees it did:
+  // the deadline itself rather than the clock, which a timer can beat by a millisecond.
   const [arrivalsWoke, setArrivalsWoke] = useState(0)
   // The filter too: the dubious tracks filtered in rekordbox hid in Tracks the file dropped
   // afterwards. An Auto mark filter is not kept, its batch belongs to the list left.
@@ -1737,8 +1738,8 @@ export default function App(): React.JSX.Element {
       setArrivals((prev) => {
         const next = {
           ids: new Set([...(prev?.ids ?? []), ...added]),
-          search: search || null,
-          searchBy: Date.now() + ARRIVAL_SEARCH_WAIT_MS,
+          search: search || (prev?.search ?? null),
+          searchBy: prev?.search != null ? prev.searchBy : Date.now() + ARRIVAL_SEARCH_WAIT_MS,
           filter: filterNarrows(filter) ? filterSessionKey(filter) : null,
         }
         return next.search === null && next.filter === null ? null : next
@@ -1774,7 +1775,11 @@ export default function App(): React.JSX.Element {
         current.anchor === selectedBefore.anchor && current.ids.length === selectedBefore.ids.length
       const openedByTheAdd =
         selectedBefore.anchor === null && current.ids.every((id) => fresh.has(id))
-      return untouched || openedByTheAdd ? { ids: [added[0]], anchor: added[0] } : current
+      if (!(untouched || openedByTheAdd)) return current
+      // A search left on can hide the row for up to a second while it waits on the tags, and
+      // a row picked while hidden is not scrolled to: it is once the search lets it show.
+      pendingRestoredReveal.current = added[0]
+      return { ids: [added[0]], anchor: added[0] }
     })
   })
   const loadPendingIntoTracks = useStableCallback(() => loadPending(addToWorkingList))
@@ -3296,7 +3301,7 @@ export default function App(): React.JSX.Element {
   const searchBy = arrivals?.search != null ? arrivals.searchBy : null
   useEffect(() => {
     if (searchBy === null) return
-    const wake = setTimeout(() => setArrivalsWoke(Date.now()), searchBy - Date.now())
+    const wake = setTimeout(() => setArrivalsWoke(searchBy), searchBy - Date.now())
     return () => clearTimeout(wake)
   }, [searchBy])
   const filterFactsRef = useRef(filterFacts)
