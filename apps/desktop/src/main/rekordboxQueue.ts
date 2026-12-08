@@ -474,6 +474,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     if (result.wrote && before) {
       try {
         const after = await deps.nodeStamps(collectionPath)
+        let moved = false
         for (const op of q.ops) {
           if (
             op.kind === 'cues' ||
@@ -483,8 +484,13 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
           )
             continue
           for (const [id, stamp] of Object.entries(op.stamps))
-            if (stamp === before[id] && after[id] !== undefined) op.stamps[id] = after[id]
+            if (stamp === before[id] && after[id] !== undefined && after[id] !== stamp) {
+              op.stamps[id] = after[id]
+              moved = true
+            }
         }
+        // The replay reads the stamps, and a view is kept per revision.
+        if (moved) opsChanged(q)
         save()
       } catch (err) {
         log.warn(`rekordbox node stamps unreadable after the batch: ${String(err)}`)

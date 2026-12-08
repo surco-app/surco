@@ -1041,6 +1041,28 @@ describe('rekordbox queue', () => {
     expect(saved.ops.map((o) => o.stamps)).toEqual([{ '3000': 200, '3001': 50 }, { '3000': 90 }])
   })
 
+  it('moves the revision when it moves the stamps of what still waits, so a view kept for the old stamps is never answered again', async () => {
+    let during = -1
+    const nodeStamps = vi
+      .fn<NonNullable<QueueDeps['nodeStamps']>>()
+      .mockResolvedValueOnce({ '3000': 100 })
+      .mockImplementationOnce(async () => {
+        during = q.revision()
+        return { '3000': 200 }
+      })
+    const d = deps({ nodeStamps })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav')])
+    d.applyBatch.mockImplementationOnce(async (_c, ops, ensureClosed) => {
+      await ensureClosed()
+      q.enqueue([track('b', '/m/b.wav', { stamps: { '3000': 100 } })])
+      return applied(ops)
+    })
+    await q.apply(closed)
+    expect((q.queuedOps()[0] as TrackOp).stamps).toEqual({ '3000': 200 })
+    expect(q.revision()).toBeGreaterThan(during)
+  })
+
   async function stampsAfterBatch(
     batch: (ops: QueueOp[]) => BatchResult,
     second: () => Promise<Record<string, number>>,
