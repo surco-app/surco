@@ -147,7 +147,8 @@ async function inElectron(dist) {
   // (a display asleep stops its USB speakers), and nothing can reach the speakers.
   app.commandLine.appendSwitch('disable-audio-output')
   app.setPath('userData', mkdtempSync(join(tmpdir(), 'surco-stretch-check-user-')))
-  // Not awaited at the top level of the entry: an ESM main that awaits ready never gets it.
+  // Awaited here, in a function the entry calls without awaiting it: an ESM main that awaits
+  // ready at its top level never gets it.
   await new Promise((done) => app.whenReady().then(done))
   const win = new BrowserWindow({ show: false, focusable: false, webPreferences: { sandbox: true } })
   const problems = []
