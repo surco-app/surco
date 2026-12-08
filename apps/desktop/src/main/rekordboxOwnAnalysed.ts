@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import { lstat, readdir, rm, unlink } from 'node:fs/promises'
-import { basename, dirname, extname, resolve } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { lstat, readdir, readFile, rm, unlink } from 'node:fs/promises'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import log from 'electron-log/main'
 import {
   IncompleteAnalysis,
@@ -8,6 +8,7 @@ import {
   type OwnAnalysisJob,
   type OwnAnalysisRun,
 } from './ownAnalysis'
+import { insideShare, rekordboxShareDir } from './rekordboxDb'
 import { withCollection } from './rekordboxPlaylistsIpc'
 import type { QueueDeps, QueueStore } from './rekordboxQueue'
 import type { AnalysisOp, QueueOp } from './rekordboxQueueOps'
@@ -15,7 +16,12 @@ import type { AnalysisOp, QueueOp } from './rekordboxQueueOps'
 export interface OwnAnalysedEntry {
   contentId: string
   analysisPath: string
+  // sha256 of the DAT Surco wrote. rekordbox analyses a track again into the same folder, so
+  // only the bytes tell its files from Surco's.
+  datHash: string
 }
+
+type SettledRow = Omit<OwnAnalysedEntry, 'datHash'> & { datHash: string | null }
 
 // Kept per collection, the way the queue is. Unlike the waiting list, which empties when Surco
 // is pointed at another collection, this is Surco's only record that an analysis there is its
@@ -24,19 +30,33 @@ export interface OwnAnalysedList {
   add: (collection: string, entry: OwnAnalysedEntry) => void
   has: (collection: string, contentId: string) => boolean
   all: (collection: string) => OwnAnalysedEntry[]
-  // Leaves out the tracks rekordbox analysed again (another analysis path) or no longer lists.
-  settle: (collection: string, rows: OwnAnalysedEntry[]) => void
+  // Leaves out the tracks rekordbox no longer lists, analysed again (another analysis path, or
+  // a DAT whose bytes are not the ones Surco wrote) or whose DAT could not be read (null).
+  // A grid Surco itself later saves into that DAT takes the track out too, and that is meant:
+  // from then on the grid is the DJ's, not Surco's own analysis.
+  settle: (collection: string, rows: SettledRow[]) => void
 }
 
 const isEntry = (e: unknown): e is OwnAnalysedEntry =>
   typeof (e as OwnAnalysedEntry)?.contentId === 'string' &&
-  typeof (e as OwnAnalysedEntry)?.analysisPath === 'string'
+  typeof (e as OwnAnalysedEntry)?.analysisPath === 'string' &&
+  typeof (e as OwnAnalysedEntry)?.datHash === 'string'
 
-const isCollections = (c: unknown): c is Record<string, OwnAnalysedEntry[]> =>
+const isCollections = (c: unknown): c is Record<string, unknown[]> =>
   typeof c === 'object' &&
   c !== null &&
   !Array.isArray(c) &&
-  Object.values(c).every((entries) => Array.isArray(entries) && entries.every(isEntry))
+  Object.values(c).every((entries) => Array.isArray(entries))
+
+// An entry an earlier build kept without datHash cannot tell a reanalysis apart, so it goes.
+const onlyEntries = (c: Record<string, unknown[]>): Record<string, OwnAnalysedEntry[]> =>
+  Object.fromEntries(
+    Object.entries(c)
+      .map(([at, entries]) => [at, entries.filter(isEntry)] as const)
+      .filter(([, entries]) => entries.length > 0),
+  )
+
+const datHashOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
 export function createOwnAnalysedList(store: QueueStore): OwnAnalysedList {
   let collections: Record<string, OwnAnalysedEntry[]> = {}
@@ -44,7 +64,8 @@ export function createOwnAnalysedList(store: QueueStore): OwnAnalysedList {
     const text = store.read()
     if (text) {
       const saved = JSON.parse(text) as { version?: unknown; collections?: unknown }
-      if (saved.version === 2 && isCollections(saved.collections)) collections = saved.collections
+      if (saved.version === 2 && isCollections(saved.collections))
+        collections = onlyEntries(saved.collections)
       else log.warn('rekordbox own analysed list unreadable, starting empty')
     }
   } catch (err) {
@@ -65,9 +86,12 @@ export function createOwnAnalysedList(store: QueueStore): OwnAnalysedList {
     has: (collection, contentId) => all(collection).some((e) => e.contentId === contentId),
     all,
     settle(collection, rows) {
-      const now = new Map(rows.map((r) => [r.contentId, r.analysisPath]))
+      const now = new Map(rows.map((r) => [r.contentId, r]))
       const entries = all(collection)
-      const kept = entries.filter((e) => now.get(e.contentId) === e.analysisPath)
+      const kept = entries.filter((e) => {
+        const row = now.get(e.contentId)
+        return row?.analysisPath === e.analysisPath && row.datHash === e.datHash
+      })
       if (kept.length === entries.length) return
       const { [collection]: _, ...others } = collections
       collections = kept.length > 0 ? { ...others, [collection]: kept } : others
@@ -76,8 +100,19 @@ export function createOwnAnalysedList(store: QueueStore): OwnAnalysedList {
   }
 }
 
+async function datHashAt(share: string, analysisPath: string): Promise<string | null> {
+  const dat = resolve(share, `.${analysisPath}`)
+  if (!analysisPath || !insideShare(share, dat)) return null
+  try {
+    return datHashOf(await readFile(dat))
+  } catch {
+    return null
+  }
+}
+
 // Reads only the rows of the tracks it remembers: reading every row of a big collection blocks
-// the window. A collection that cannot be read leaves the list as it was.
+// the window. A collection that cannot be read leaves the list as it was. Each of those tracks'
+// DAT is read too, after the collection is closed.
 export async function settleOwnAnalysed(deps: {
   list: OwnAnalysedList
   collection: () => string
@@ -103,7 +138,15 @@ export async function settleOwnAnalysed(deps: {
       null,
       key,
     )
-    if (rows) deps.list.settle(at, rows)
+    if (!rows) return
+    const share = rekordboxShareDir(at)
+    const settled: SettledRow[] = []
+    for (const row of rows)
+      settled.push({ ...row, datHash: await datHashAt(share, row.analysisPath) })
+    // A track remembered while the DATs were read was not looked at here; it stays as it is.
+    const looked = new Set(ids)
+    const since = deps.list.all(at).filter((e) => !looked.has(e.contentId))
+    deps.list.settle(at, [...settled, ...since])
   } catch (err) {
     log.warn(`rekordbox own analysed list not settled: ${String(err)}`)
   }
@@ -301,8 +344,14 @@ export function withOwnAnalyses(
           )
           for (const op of written) {
             const analysisPath = paths.get(op.contentId)
+            // Surco's own copy holds the very bytes the batch wrote; the file at the analysis
+            // path may already be rekordbox's again.
             if (analysisPath)
-              deps.list.add(collectionPath, { contentId: op.contentId, analysisPath })
+              deps.list.add(collectionPath, {
+                contentId: op.contentId,
+                analysisPath,
+                datHash: datHashOf(await readFile(join(op.dir, 'ANLZ0000.DAT'))),
+              })
           }
         } catch (err) {
           log.warn(`rekordbox own analysed list not updated: ${String(err)}`)

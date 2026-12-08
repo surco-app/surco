@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -9,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -30,6 +31,10 @@ import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordb
 import type { AnalysisOp, BatchResult, QueueOp } from './rekordboxQueueOps'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+vi.mock('node:fs/promises', async (load) => {
+  const real = await load<typeof import('node:fs/promises')>()
+  return { ...real, readFile: vi.fn(real.readFile) }
+})
 vi.mock('./rekordboxDb', async (load) => {
   const real = await load<typeof import('./rekordboxDb')>()
   return { ...real, openRekordboxDb: vi.fn(real.openRekordboxDb) }
@@ -37,6 +42,19 @@ vi.mock('./rekordboxDb', async (load) => {
 
 const OURS = '/PIONEER/USBANLZ/a1b/2c3d4/ANLZ0000.DAT'
 const THEIRS = '/PIONEER/USBANLZ/fff/00000/ANLZ0000.DAT'
+const SURCOS_DAT = Buffer.from('the DAT Surco wrote')
+const hashOf = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
+const HASH = hashOf(SURCOS_DAT)
+const ours = (contentId: string) => ({ contentId, analysisPath: OURS, datHash: HASH })
+
+// The analysis files of a track, where rekordbox keeps them: in the share folder beside the
+// collection, at the row's AnalysisDataPath.
+function writeDat(collectionPath: string, analysisPath: string, bytes: Buffer | string): string {
+  const at = join(dirname(collectionPath), 'share', analysisPath)
+  mkdirSync(dirname(at), { recursive: true })
+  writeFileSync(at, bytes)
+  return at
+}
 
 function memoryStore(text: string | null = null): QueueStore & { text: () => string | null } {
   let saved = text
@@ -68,7 +86,7 @@ const B = '/Users/dj/copy/master.db'
 describe('the tracks Surco analysed itself', () => {
   it('remembers a track across a restart, so Surco still knows the analysis is its own', () => {
     const store = memoryStore()
-    createOwnAnalysedList(store).add(A, { contentId: '103', analysisPath: OURS })
+    createOwnAnalysedList(store).add(A, ours('103'))
     const again = createOwnAnalysedList(store)
     expect(again.has(A, '103')).toBe(true)
     expect(again.has(A, '104')).toBe(false)
@@ -78,22 +96,40 @@ describe('the tracks Surco analysed itself', () => {
   // analysis is rekordbox's, whatever Surco wrote first.
   it('forgets a track rekordbox analysed again', () => {
     const list = createOwnAnalysedList(memoryStore())
-    list.add(A, { contentId: '103', analysisPath: OURS })
-    list.add(A, { contentId: '104', analysisPath: OURS })
+    list.add(A, ours('103'))
+    list.add(A, ours('104'))
+    list.settle(A, [{ contentId: '103', analysisPath: THEIRS, datHash: HASH }, ours('104')])
+    expect(list.has(A, '103')).toBe(false)
+    expect(list.has(A, '104')).toBe(true)
+  })
+
+  // rekordbox analyses a track again into the same folder, so the path stays and only the
+  // bytes say the files are no longer the ones Surco wrote.
+  it('forgets a track whose analysis was rewritten in place, at the same path', () => {
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(A, ours('103'))
+    list.add(A, ours('104'))
     list.settle(A, [
-      { contentId: '103', analysisPath: THEIRS },
-      { contentId: '104', analysisPath: OURS },
+      { contentId: '103', analysisPath: OURS, datHash: hashOf('rekordbox analysed it again') },
+      ours('104'),
     ])
     expect(list.has(A, '103')).toBe(false)
     expect(list.has(A, '104')).toBe(true)
   })
 
+  it('forgets a track whose analysis file could not be read, since Surco can no longer vouch for it', () => {
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(A, ours('103'))
+    list.settle(A, [{ contentId: '103', analysisPath: OURS, datHash: null }])
+    expect(list.has(A, '103')).toBe(false)
+  })
+
   it('forgets a track that left the collection', () => {
     const store = memoryStore()
     const list = createOwnAnalysedList(store)
-    list.add(A, { contentId: '103', analysisPath: OURS })
-    list.add(A, { contentId: '104', analysisPath: OURS })
-    list.settle(A, [{ contentId: '104', analysisPath: OURS }])
+    list.add(A, ours('103'))
+    list.add(A, ours('104'))
+    list.settle(A, [ours('104')])
     expect(list.has(A, '103')).toBe(false)
     expect(createOwnAnalysedList(store).has(A, '103')).toBe(false)
   })
@@ -103,15 +139,15 @@ describe('the tracks Surco analysed itself', () => {
   it('keeps each collection’s tracks apart, so a switch to a copy and back loses nothing', () => {
     const store = memoryStore()
     const list = createOwnAnalysedList(store)
-    list.add(A, { contentId: '103', analysisPath: OURS })
+    list.add(A, ours('103'))
     expect(list.has(B, '103')).toBe(false)
-    list.settle(B, [{ contentId: '104', analysisPath: OURS }])
-    list.add(B, { contentId: '104', analysisPath: OURS })
+    list.settle(B, [ours('104')])
+    list.add(B, ours('104'))
     expect(list.has(A, '103')).toBe(true)
     expect(list.has(A, '104')).toBe(false)
     const again = createOwnAnalysedList(store)
-    expect(again.all(A)).toEqual([{ contentId: '103', analysisPath: OURS }])
-    expect(again.all(B)).toEqual([{ contentId: '104', analysisPath: OURS }])
+    expect(again.all(A)).toEqual([ours('103')])
+    expect(again.all(B)).toEqual([ours('104')])
   })
 
   // A corrupt file must never stop Surco from starting: what it held only says which analyses
@@ -140,6 +176,19 @@ describe('the tracks Surco analysed itself', () => {
     }
   })
 
+  // An earlier build of this branch, never shipped, kept no fingerprint: such an entry cannot
+  // tell a reanalysis apart, so it goes, and the rest of the list stays.
+  it('drops an entry kept without the fingerprint of its analysis file, and keeps the others', () => {
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        collections: { [A]: [{ contentId: '103', analysisPath: OURS }, ours('104')] },
+      }),
+    )
+    const list = createOwnAnalysedList(store)
+    expect(list.all(A)).toEqual([ours('104')])
+  })
+
   it('writes nothing until it has something to remember', () => {
     const write = vi.fn()
     const list = createOwnAnalysedList({ read: () => null, write, setAside: () => {} })
@@ -152,22 +201,67 @@ describe('settleOwnAnalysed', () => {
   it('reads the rows of the tracks it remembers and forgets those rekordbox analysed again or deleted', async () => {
     const path = await collection({ '103': THEIRS, '104': null })
     const list = createOwnAnalysedList(memoryStore())
-    list.add(path, { contentId: '103', analysisPath: OURS })
-    list.add(path, { contentId: '104', analysisPath: OURS })
+    list.add(path, ours('103'))
+    list.add(path, ours('104'))
     const keep = await collection({ '103': OURS })
+    writeDat(keep, OURS, SURCOS_DAT)
     const kept = createOwnAnalysedList(memoryStore())
-    kept.add(keep, { contentId: '103', analysisPath: OURS })
+    kept.add(keep, ours('103'))
     await settleOwnAnalysed({ list, collection: () => path, key: async () => undefined })
     await settleOwnAnalysed({ list: kept, collection: () => keep, key: async () => undefined })
     expect(list.all(path)).toEqual([])
-    expect(kept.all(keep)).toEqual([{ contentId: '103', analysisPath: OURS }])
+    expect(kept.all(keep)).toEqual([ours('103')])
+  })
+
+  it('forgets a track rekordbox analysed again into the same folder, and keeps one whose file is as Surco wrote it', async () => {
+    const MINE = '/PIONEER/USBANLZ/b2c/3d4e5/ANLZ0000.DAT'
+    const path = await collection({ '103': OURS, '104': MINE })
+    writeDat(path, OURS, 'rekordbox analysed it again')
+    writeDat(path, MINE, SURCOS_DAT)
+    const other = await collection({ '103': OURS })
+    writeDat(other, OURS, 'rekordbox analysed it again')
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(path, ours('103'))
+    list.add(path, { ...ours('104'), analysisPath: MINE })
+    list.add(other, ours('103'))
+    await settleOwnAnalysed({ list, collection: () => path, key: async () => undefined })
+    expect(list.all(path)).toEqual([{ ...ours('104'), analysisPath: MINE }])
+    expect(list.all(other)).toEqual([ours('103')])
+  })
+
+  // The DATs are read after the rows, and a batch can remember another track meanwhile: one
+  // the rows were not read for has not left the collection.
+  it('keeps a track remembered while the analysis files were read', async () => {
+    const path = await collection({ '103': OURS })
+    writeDat(path, OURS, SURCOS_DAT)
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(path, ours('103'))
+    const { readFile: real } =
+      await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    vi.mocked(readFile).mockImplementationOnce(async (...args: Parameters<typeof real>) => {
+      list.add(path, ours('104'))
+      return real(...args)
+    })
+    await settleOwnAnalysed({ list, collection: () => path, key: async () => undefined })
+    expect(list.all(path)).toEqual([ours('103'), ours('104')])
+  })
+
+  it('forgets a track whose analysis file is gone or cannot be read', async () => {
+    const MINE = '/PIONEER/USBANLZ/b2c/3d4e5/ANLZ0000.DAT'
+    const path = await collection({ '103': OURS, '104': MINE })
+    mkdirSync(join(dirname(path), 'share', MINE), { recursive: true })
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(path, ours('103'))
+    list.add(path, { ...ours('104'), analysisPath: MINE })
+    await settleOwnAnalysed({ list, collection: () => path, key: async () => undefined })
+    expect(list.all(path)).toEqual([])
   })
 
   it('settles only the collection in use, leaving another one’s tracks as they are', async () => {
     const copy = await collection({ '103': null, '104': null })
     const list = createOwnAnalysedList(memoryStore())
-    list.add(A, { contentId: '103', analysisPath: OURS })
-    list.add(copy, { contentId: '104', analysisPath: OURS })
+    list.add(A, ours('103'))
+    list.add(copy, ours('104'))
     await settleOwnAnalysed({ list, collection: () => copy, key: async () => undefined })
     expect(list.all(copy)).toEqual([])
     expect(list.has(A, '103')).toBe(true)
@@ -181,7 +275,7 @@ describe('settleOwnAnalysed', () => {
     const list = createOwnAnalysedList(memoryStore())
     const places = [broken, join(dir, 'missing.db'), '']
     for (const at of places) {
-      list.add(at, { contentId: '103', analysisPath: OURS })
+      list.add(at, ours('103'))
       await settleOwnAnalysed({ list, collection: () => at, key: async () => undefined })
     }
     for (const at of places) expect(list.has(at, '103')).toBe(true)
@@ -192,6 +286,7 @@ describe('settleOwnAnalysed', () => {
   it('does not open the collection while it remembers nothing of it', async () => {
     const open = vi.mocked(openRekordboxDb)
     open.mockClear()
+    vi.mocked(readFile).mockClear()
     const key = vi.fn(async () => undefined)
     const path = await collection({ '103': OURS })
     const collectionPath = vi.fn(() => path)
@@ -201,9 +296,10 @@ describe('settleOwnAnalysed', () => {
       key,
     })
     const elsewhere = createOwnAnalysedList(memoryStore())
-    elsewhere.add(A, { contentId: '103', analysisPath: OURS })
+    elsewhere.add(A, ours('103'))
     await settleOwnAnalysed({ list: elsewhere, collection: collectionPath, key })
     expect(open).not.toHaveBeenCalled()
+    expect(readFile).not.toHaveBeenCalled()
     expect(key).not.toHaveBeenCalled()
     expect(elsewhere.has(A, '103')).toBe(true)
   })
@@ -486,8 +582,8 @@ describe('analyseAdditions', () => {
   it('analyses a track once: not one it already analysed, nor one whose analysis waits in the queue', async () => {
     const c = setup()
     const list = createOwnAnalysedList(memoryStore())
-    list.add(A, { contentId: '103', analysisPath: OURS })
-    list.add(B, { contentId: '104', analysisPath: OURS })
+    list.add(A, ours('103'))
+    list.add(B, ours('104'))
     const waiting = { kind: 'analysis', contentId: '104' } as AnalysisOp
     const { run, enqueued, analyse } = analyser(c, { list, waiting: () => [waiting] })
     await analyse([
@@ -502,7 +598,7 @@ describe('analyseAdditions', () => {
   it('analyses a track whose id only another collection’s list or queue names', async () => {
     const c = setup()
     const list = createOwnAnalysedList(memoryStore())
-    list.add(B, { contentId: '103', analysisPath: OURS })
+    list.add(B, ours('103'))
     const elsewhere = { kind: 'analysis', contentId: '103' } as AnalysisOp
     const { enqueued, analyse } = analyser(c, { list, queued: () => [elsewhere] })
     await analyse([{ path: c.gowan, contentId: '103' }])
@@ -712,8 +808,26 @@ describe('withOwnAnalyses', () => {
     )
     expect(seen).toEqual([false])
     await vi.waitFor(() =>
-      expect(list.all(path)).toEqual([{ contentId: '103', analysisPath: DATA_PATH }]),
+      expect(list.all(path)).toEqual([
+        { contentId: '103', analysisPath: DATA_PATH, datHash: hashOf('abc') },
+      ]),
     )
+  })
+
+  // The fingerprint is of the bytes Surco wrote: by the time the batch is over, rekordbox may
+  // already be analysing the track again, and that file is not Surco's to vouch for.
+  it('fingerprints the analysis file Surco wrote, not what the analysis path holds afterwards', async () => {
+    const { c, path, list, batch } = await wrapped()
+    writeDat(path, DATA_PATH, 'rekordbox analysed it again')
+    await folders(c, ['abc'])
+    await batch(
+      path,
+      [analysis('a', '103', join(c.root, 'abc'))],
+      async () => true,
+      () => true,
+    )
+    await vi.waitFor(() => expect(list.has(path, '103')).toBe(true))
+    expect(list.all(path)[0].datHash).toBe(hashOf('abc'))
   })
 
   it('discards the folder once its analysis is written, dropped or refused, and remembers none that was not written', async () => {
