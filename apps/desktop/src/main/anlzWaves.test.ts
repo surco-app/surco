@@ -173,6 +173,10 @@ const LOSSY_COLOUR_MIN_CORRELATION = {
 }
 // Against the 44.1 kHz rendering the lowest is the highs' 0.998, the sampled 7 kHz tone's peaks.
 const COLOUR_RATE_MIN_CORRELATION = 0.99
+// The previews average whole columns, so the sampled tone's peaks wash out: PWV6 and PWV4 reach
+// 0.9996 or more, and every colour lands within one step of the 44.1 kHz one.
+const RATE_PREVIEW_MIN_CORRELATION = 0.999
+const RATE_MIN_COLOUR_NEAR = 0.999
 const PWVC_LIMITS = [
   [80, 300],
   [80, 300],
@@ -188,6 +192,25 @@ const band = (b: Buffer, width: number, k: number) =>
   Array.from({ length: body(b).length / width }, (_, i) => body(b)[i * width + k])
 const pwvc = (b: Buffer) => [0, 1, 2].map((k) => b.readUInt16BE(14 + k * 2))
 
+// The fixture's header with the fields that follow the audio's length set to what it implies.
+function expectHeaders(w: ReturnType<typeof colourWaves>, entries: number): void {
+  const ext = anlzFixture('wav', 'EXT')
+  const twoEx = anlzFixture('wav', '2EX')
+  const expected = (theirs: Buffer, mine: Buffer, count?: number) => {
+    const h = Buffer.from(header(theirs))
+    h.writeUInt32BE(mine.length, 8)
+    if (count !== undefined) h.writeUInt32BE(count, 16)
+    return h
+  }
+  expect(header(w.pwv5)).toEqual(expected(sectionOf(ext, 'PWV5'), w.pwv5, entries))
+  expect(header(w.pwv7)).toEqual(expected(sectionOf(twoEx, 'PWV7'), w.pwv7, entries))
+  expect(header(w.pwv4)).toEqual(expected(sectionOf(ext, 'PWV4'), w.pwv4))
+  expect(header(w.pwv6)).toEqual(expected(sectionOf(twoEx, 'PWV6'), w.pwv6))
+  expect(header(w.pwvc)).toEqual(header(sectionOf(twoEx, 'PWVC')))
+  expect(w.pwv5.length).toBe(24 + entries * 2)
+  expect(w.pwv7.length).toBe(24 + entries * 3)
+}
+
 let spikeColour: ReturnType<typeof colourWaves> | undefined
 const spike = () => {
   spikeColour ??= colourWaves(spikeAudio(44100), 44100)
@@ -195,8 +218,8 @@ const spike = () => {
 }
 
 // Two bars of the spike's kick, bass and chord. Its hat is noise drawn sample by sample, a different
-// sound at each rate, so a decaying 7 kHz tone stands in for it.
-function rateAudio(sampleRate: number): Float32Array {
+// sound at each rate, so a decaying tone stands in for it, 7 kHz unless the rate cannot carry it.
+function rateAudio(sampleRate: number, hatHz = 7000): Float32Array {
   const beat = 60 / SPIKE_BPM
   const out = new Float32Array(Math.ceil((SPIKE_FIRST_S + 9 * beat) * sampleRate))
   for (let b = 0; b < 8; b++) {
@@ -206,7 +229,7 @@ function rateAudio(sampleRate: number): Float32Array {
     addBass(out, off, sampleRate)
     for (let i = 0; i < sampleRate * 0.05; i++)
       out[off + i] +=
-        0.15 * Math.sin((2 * Math.PI * 7000 * i) / sampleRate) * Math.exp((-i / sampleRate) * 90)
+        0.15 * Math.sin((2 * Math.PI * hatHz * i) / sampleRate) * Math.exp((-i / sampleRate) * 90)
     for (let i = 0; i < beat * sampleRate; i++) {
       const t = (at + i) / sampleRate
       out[at + i] +=
@@ -317,7 +340,10 @@ describe('colourWaves', () => {
       const mine = atRate(rate)
       const reference = atRate(44100)
       const samples = rateAudio(rate).length
-      expect(body(mine.pwv5).length / 2).toBe(Math.ceil((samples * 150) / rate))
+      const entries = Math.ceil((samples * 150) / rate)
+      expect(body(mine.pwv5).length / 2).toBe(entries)
+      expect(mine.pwv7.readUInt32BE(16)).toBe(entries)
+      expect(body(mine.pwv7).length / 3).toBe(entries)
       const series = (w: ReturnType<typeof colourWaves>) => [
         wordHeights(w.pwv5),
         band(w.pwv7, 3, 0),
@@ -332,6 +358,53 @@ describe('colourWaves', () => {
         expect(correlation(x, y)).toBeGreaterThan(COLOUR_RATE_MIN_CORRELATION)
         expect(Math.abs(mean(x) / mean(y) - 1)).toBeLessThan(MAX_GAIN_DRIFT)
       })
+      const previews: [Buffer, Buffer, number][] = [
+        ...[0, 1, 2].map((k): [Buffer, Buffer, number] => [mine.pwv6, reference.pwv6, k]),
+        ...[0, 1, 2, 3, 4, 5].map((k): [Buffer, Buffer, number] => [mine.pwv4, reference.pwv4, k]),
+      ]
+      for (const [a, b, k] of previews) {
+        const width = a === mine.pwv4 ? 6 : 3
+        const x = band(a, width, k)
+        const y = band(b, width, k)
+        expect(correlation(x, y)).toBeGreaterThan(RATE_PREVIEW_MIN_CORRELATION)
+        expect(Math.abs(mean(x) / mean(y) - 1)).toBeLessThan(MAX_GAIN_DRIFT)
+      }
+      const n = Math.min(body(mine.pwv5).length, body(reference.pwv5).length) / 2
+      for (let channel = 0; channel < 3; channel++) {
+        const x = wordColour(mine.pwv5, channel).slice(0, n)
+        const y = wordColour(reference.pwv5, channel).slice(0, n)
+        const near = x.filter((v, i) => Math.abs(v - y[i]) <= 1).length / n
+        expect(near).toBeGreaterThan(RATE_MIN_COLOUR_NEAR)
+      }
+    },
+  )
+
+  it.each([8000, 11025])(
+    'draws every band at %i Hz, where the 5 kHz edge sits near or above Nyquist, instead of a wave pinned at the top',
+    (rate) => {
+      const pcm = rateAudio(rate, 0.45 * rate)
+      const entries = Math.ceil((pcm.length * 150) / rate)
+      const mono = monoWaves(pcm, rate)
+      const w = colourWaves(pcm, rate)
+      expect(body(mono.pwv3).length).toBe(entries)
+      expect(body(w.pwv5).length).toBe(entries * 2)
+      expect(body(w.pwv7).length).toBe(entries * 3)
+      expect(Math.max(...heights(mono.pwv3))).toBeGreaterThan(0)
+      expect(Math.max(...heights(mono.pwav))).toBeGreaterThan(2)
+      expect(Math.max(...wordHeights(w.pwv5))).toBeGreaterThan(0)
+      for (let k = 0; k < 3; k++) {
+        expect(Math.max(...band(w.pwv7, 3, k))).toBeGreaterThan(0)
+        expect(Math.max(...band(w.pwv6, 3, k))).toBeGreaterThan(0)
+      }
+      for (let k = 0; k < 6; k++) expect(Math.max(...band(w.pwv4, 6, k))).toBeGreaterThan(0)
+      const beat = 60 / SPIKE_BPM
+      const highs = band(w.pwv7, 3, 2)
+      for (let b = 0; b < 8; b++)
+        expect(highs[Math.floor((SPIKE_FIRST_S + (b + 0.5) * beat) * 150) + 1]).toBeGreaterThan(0)
+      const tail = (xs: number[]) => xs.slice(Math.floor(xs.length * 0.95))
+      expect(tail(highs).every((v) => v === 0)).toBe(true)
+      expect(tail(band(w.pwv6, 3, 2)).every((v) => v === 0)).toBe(true)
+      expect(tail(band(w.pwv4, 6, 5)).every((v) => v === 0)).toBe(true)
     },
   )
 
@@ -360,6 +433,7 @@ describe('colourWaves', () => {
 
   it('keeps the previews at their 1200 columns for a track shorter than one entry, so rekordbox can still draw them', () => {
     const w = colourWaves(new Float32Array(100).fill(0.5), 44100)
+    expectHeaders(w, 1)
     expect(body(w.pwv5).length).toBe(2)
     expect(body(w.pwv7).length).toBe(3)
     expect(body(w.pwv4).length).toBe(7200)
@@ -368,13 +442,12 @@ describe('colourWaves', () => {
 
   it('writes valid empty sections for empty audio instead of throwing', () => {
     const w = colourWaves(new Float32Array(0), 44100)
-    expect(w.pwv5.readUInt32BE(16)).toBe(0)
-    expect(w.pwv5.length).toBe(24)
-    expect(w.pwv7.readUInt32BE(16)).toBe(0)
-    expect(w.pwv7.length).toBe(24)
-    expect(body(w.pwv4).length).toBe(7200)
-    expect(body(w.pwv6).length).toBe(3600)
-    expect(w.pwvc.length).toBe(20)
+    expectHeaders(w, 0)
+    expect(body(w.pwv5).length).toBe(0)
+    expect(body(w.pwv7).length).toBe(0)
+    expect(body(w.pwv4).equals(Buffer.alloc(7200))).toBe(true)
+    expect(body(w.pwv6).equals(Buffer.alloc(3600))).toBe(true)
+    expect(pwvc(w.pwvc)).toEqual(PWVC_LIMITS.map(([, top]) => top))
   })
 
   it('saturates clipped audio instead of wrapping a field into a smaller value or its neighbour', () => {

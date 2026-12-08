@@ -73,6 +73,10 @@ const PWVC_LIMITS = [
   [80, 500],
 ]
 
+// These biquads are only stable below Nyquist: at 8 kHz the 5 kHz high band ran away and pinned
+// every entry at the top. Holding an edge at 0.45 × the rate changes nothing from 11.1 kHz up.
+const MAX_CUTOFF_SHARE = 0.45
+
 class Biquad {
   private readonly b0: number
   private readonly b1: number
@@ -84,7 +88,7 @@ class Biquad {
   private y2 = 0
 
   constructor(kind: 'low' | 'high', cutoff: number, sampleRate: number) {
-    const w = (2 * Math.PI * cutoff) / sampleRate
+    const w = (2 * Math.PI * Math.min(cutoff, MAX_CUTOFF_SHARE * sampleRate)) / sampleRate
     const alpha = Math.sin(w) / Math.SQRT2
     const cos = Math.cos(w)
     const a0 = 1 + alpha
@@ -243,7 +247,6 @@ const threeBands = (
 ]
 
 function percentile99(values: number[]): number {
-  if (values.length === 0) return 0
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.ceil(0.99 * sorted.length) - 1]
 }
@@ -344,7 +347,7 @@ export function colourWaves(
   const pwv4 = Buffer.alloc(columns * 6)
   const byte = (gain: number, v: number) => Math.min(TOP_BYTE, Math.floor(gain * v))
   for (let c = 0; c < columns; c++) {
-    const length = columnLength[c] || 1
+    const length = columnLength[c]
     for (let k = 0; k < 3; k++)
       pwv6[c * 3 + k] = byte(PREVIEW_BAND_GAIN[k], columnSmooth[k][c] / length)
     const drawn = byte(PWV4_PEAK_GAIN, columnPeak[c])
