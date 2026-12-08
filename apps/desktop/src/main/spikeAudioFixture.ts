@@ -94,6 +94,28 @@ export function sectionOf(file: Buffer, tag: string, nth = 0): Buffer {
   return file.subarray(found.start, found.start + found.length)
 }
 
+export function correlation(a: number[], b: number[]): number {
+  if (a.length !== b.length) throw new Error(`series of ${a.length} and ${b.length} values`)
+  const n = a.length
+  let meanA = 0
+  let meanB = 0
+  for (let i = 0; i < n; i++) {
+    meanA += a[i] / n
+    meanB += b[i] / n
+  }
+  let ab = 0
+  let aa = 0
+  let bb = 0
+  for (let i = 0; i < n; i++) {
+    const x = a[i] - meanA
+    const y = b[i] - meanB
+    ab += x * y
+    aa += x * x
+    bb += y * y
+  }
+  return ab / Math.sqrt(aa * bb)
+}
+
 export function tags(file: Buffer): string[] {
   return anlzSections(file).map((s) => s.tag)
 }
