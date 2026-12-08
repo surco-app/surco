@@ -9191,10 +9191,14 @@ describe('App source playlists', () => {
       expect(await convertAgain()).toEqual({ targets: [{ id: 'h', name: 'House' }], base: ['h'] })
     })
 
+    // Staged again, the pick is a change Update has to file, so the row says it needs one.
     it('stages the pick again when the flush could not file the track', async () => {
       const { inRekordbox, membership, applied, file, reread, convertAgain } =
         await convertWithPick()
       await file()
+      const badge = () =>
+        within(screen.getAllByTestId('track-row')[0]).queryByTestId('track-status-badge')
+      expect(badge()).toBeNull()
       inRekordbox['/out/a.aiff'] = []
       const before = membership.mock.calls.length
       act(() => {
@@ -9209,6 +9213,7 @@ describe('App source playlists', () => {
       })
       await reread(before)
       await waitFor(() => expect(screen.getByTestId('playlists-where')).toHaveTextContent('House'))
+      expect(badge()).toHaveAttribute('data-tone', 'attention')
       expect(await convertAgain()).toEqual({ targets: [{ id: 'h', name: 'House' }], base: [] })
     })
   })
