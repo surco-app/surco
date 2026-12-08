@@ -588,7 +588,7 @@ describe('useMixDecks: two decks', () => {
   // With SYNC on, a cue jump taken where it lies left the deck wherever in the beat the press
   // fell, and sync then held that slip: the DJ had to press SYNC again. As on a CDJ with sync
   // and quantize, the jump lands at the cue moved to the other deck's place in the beat.
-  it('lands a hot cue on the master\'s place in the beat on a synced deck that plays', async () => {
+  it("lands a hot cue on the master's place in the beat on a synced deck that plays", async () => {
     const hook = await loaded(ga, gc)
     const [a, b] = [audioOf('ga'), audioOf('gc')]
     act(() => hook.result.current.a.play())
@@ -599,7 +599,7 @@ describe('useMixDecks: two decks', () => {
     expect(b.currentTime).toBeCloseTo(20.08, 6)
   })
 
-  it('starts a stopped synced deck from its hot cue on the master\'s place in the beat', async () => {
+  it("starts a stopped synced deck from its hot cue on the master's place in the beat", async () => {
     const hook = await loaded(ga, gc)
     const [a, b] = [audioOf('ga'), audioOf('gc')]
     act(() => hook.result.current.a.play())
@@ -611,7 +611,7 @@ describe('useMixDecks: two decks', () => {
 
   // The master jumping is the same slip seen from the other side: the deck that follows is
   // heard, so it is the master's landing that moves.
-  it('lands the master\'s hot cue on the place in the beat of the deck that follows it', async () => {
+  it("lands the master's hot cue on the place in the beat of the deck that follows it", async () => {
     const hook = await loaded(ga, gc)
     const [a, b] = [audioOf('ga'), audioOf('gc')]
     act(() => hook.result.current.a.play())

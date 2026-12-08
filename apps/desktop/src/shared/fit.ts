@@ -35,8 +35,7 @@ export function fitScore(parts: FitParts, weights: FitWeights = FIT_WEIGHTS): nu
       parts.tempoShift !== undefined && Number.isFinite(parts.tempoShift)
         ? clamp01(1 - Math.abs(parts.tempoShift) / TEMPO_LIMIT)
         : null,
-    sound:
-      parts.sound !== undefined && Number.isFinite(parts.sound) ? clamp01(parts.sound) : null,
+    sound: parts.sound !== undefined && Number.isFinite(parts.sound) ? clamp01(parts.sound) : null,
   }
   if (parts.history === 'saved') return 100
   if (Object.values(judged).every((v) => v === null)) return null
