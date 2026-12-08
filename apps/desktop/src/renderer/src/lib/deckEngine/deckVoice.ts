@@ -108,10 +108,18 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let marker: ConstantSourceNode | null = null
   let refilling: ReturnType<typeof setInterval> | undefined
   // Track sample at the worklet's buffer time 0, and the track samples it holds. Its buffers
-  // can only grow at the end, so a jump outside them starts it again from a new base.
+  // can only grow at the end, so a jump outside them puts a new window after them, on a new base.
   let base = 0
   let heldFrom = 0
   let heldTo = 0
+  // The window a jump left behind, in buffer samples, and the context time from which nothing
+  // reads it any more.
+  let stale: { to: number; after: number } | null = null
+  const dropStale = (): void => {
+    if (!stale || contextNow(ctx) < stale.after) return
+    void stretch.dropBuffers(stale.to / ctx.sampleRate)
+    stale = null
+  }
 
   // Wrapped before it is clamped: a loop near the end goes round past the track's length.
   const placeAt = (c: Clock, l: Loop | null, at: number): number => {
@@ -132,9 +140,15 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     const to = Math.min(length, pos + WINDOW_SEC.ahead * rate)
     const chunk = CHUNK_SEC * rate
     const reset = from < heldFrom || from > heldTo
+    dropStale()
     if (reset) {
-      void stretch.dropBuffers()
-      base = heldFrom = heldTo = from
+      // What sounds now goes on reading the old window until the jump is heard, a start lead on
+      // (one more for a start moved to a fresh reading): dropped at once, those milliseconds read
+      // the old place out of the new window's audio.
+      const end = heldTo - base
+      stale = { to: end, after: clock.running ? ahead() + startLeadSec(ctx) : 0 }
+      base = from - end
+      heldFrom = heldTo = from
     }
     while (heldTo < to) {
       const end = Math.min(length, heldTo + chunk)
@@ -146,6 +160,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       heldFrom = dropTo
       void stretch.dropBuffers((dropTo - base) / ctx.sampleRate)
     }
+    dropStale()
     return reset
   }
 

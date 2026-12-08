@@ -717,7 +717,6 @@ describe('createDeckVoice: the decoded track', () => {
 
 describe('createDeckVoice: the stretcher window', () => {
   const heldAround = (pos: number) => {
-    expect(stretch.heldSec()).toBeLessThanOrEqual(40)
     const first = Math.max(0, pos - WINDOW_SEC.behind)
     const last = Math.min(600, pos + WINDOW_SEC.ahead) - 0.001
     const input = lastChange().input ?? 0
@@ -740,6 +739,14 @@ describe('createDeckVoice: the stretcher window', () => {
       heldAround(at)
     }
     let now = 100
+    // A jump outside the window keeps the old one until it is heard: two start leads at this
+    // context's 1000 Hz are a second.
+    const heard = async () => {
+      now += 2
+      await fake.ctx.advance(now)
+      vi.advanceTimersByTime(2000)
+      expect(stretch.heldSec()).toBeLessThanOrEqual(40)
+    }
     const play = async (seconds: number) => {
       for (let i = 0; i < seconds * 2; i++) {
         now += 0.5
@@ -754,15 +761,39 @@ describe('createDeckVoice: the stretcher window', () => {
 
     voice.currentTime = 400
     heldAround(400)
+    await heard()
     await play(20)
     jumpInPlace()
 
     voice.currentTime = 3
     heldAround(3)
+    await heard()
 
     voice.currentTime = 590
     heldAround(590)
+    await heard()
+  })
 
+  // The stretcher plays what was set before the jump until the jump's instant, a start lead on: its
+  // window was dropped at once, and for those milliseconds the old place was read from the new
+  // window's audio.
+  it('keeps the sound in force readable until a jump outside the window is heard, then lets it go', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 100
+    await voice.play()
+    await fake.ctx.advance(102)
+    const playing = lastChange()
+    const inputAt = (t: number) => (playing.input ?? 0) + (t - (playing.output ?? 0)) * 1.03
+
+    voice.currentTime = 400
+    const jump = lastChange()
+
+    expect(trackSecAt(inputAt((jump.output ?? 0) - 0.001))).toBeCloseTo(100 + (102 + LEAD - 0.001 - (100 + LEAD)) * 1.03, 2)
+    expect(trackSecAt(jump.input ?? -1)).toBeCloseTo(400, 6)
+    await fake.ctx.advance(104)
+    vi.advanceTimersByTime(2000)
     expect(stretch.heldSec()).toBeLessThanOrEqual(40)
   })
 
