@@ -717,6 +717,7 @@ const autoMarker = createAutoMarker({
   taste: () => cueTaste.profile()?.taste ?? null,
   unsaved: () => unsavedCueTracks,
   provisional: { add: (entry) => provisionalCues.add(entry) },
+  ownAnalysed: (contentId) => ownAnalysed.has(rekordboxCollectionPath(), contentId),
   review: replacedStore,
   listed: () => broadcast('replaced:changed', null),
   poke: (program) => programQueues[program].watch.poke(),
