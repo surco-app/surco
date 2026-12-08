@@ -122,27 +122,30 @@ describe('the worklet walking its held buffers', () => {
     [60.7, 50.6, 130.2],
     [60.1, 50.5, 130.9],
     [60.9, 50.2, 130.45],
-  ])('reads a loop round sample after sample at a seam between samples (from %s, loop %s to %s)', async (from, loopStart, loopEnd) => {
-    const p = await processor()
-    held(p, [100, 100, 100])
-    call(p, 'schedule', {
-      output: 0,
-      active: true,
-      input: from / 1000,
-      rate: 1,
-      loopStart: loopStart / 1000,
-      loopEnd: loopEnd / 1000,
-    })
-    p.process([[]], [[new Float32Array(1), new Float32Array(1)]])
-    const memory = p.wasmModule.exports?.memory.buffer ?? p.wasmModule.HEAP8.buffer
-    const read = [...new Float32Array(memory, p.buffersIn[0], p.bufferLength)]
-    const round = Array.from({ length: p.bufferLength }, (_, i) => {
-      const at = from + i
-      const looped = at < loopEnd ? at : loopStart + ((at - loopStart) % (loopEnd - loopStart))
-      return Math.round(looped) + 1
-    })
-    expect(read).toEqual(round)
-  })
+  ])(
+    'reads a loop round sample after sample at a seam between samples (from %s, loop %s to %s)',
+    async (from, loopStart, loopEnd) => {
+      const p = await processor()
+      held(p, [100, 100, 100])
+      call(p, 'schedule', {
+        output: 0,
+        active: true,
+        input: from / 1000,
+        rate: 1,
+        loopStart: loopStart / 1000,
+        loopEnd: loopEnd / 1000,
+      })
+      p.process([[]], [[new Float32Array(1), new Float32Array(1)]])
+      const memory = p.wasmModule.exports?.memory.buffer ?? p.wasmModule.HEAP8.buffer
+      const read = [...new Float32Array(memory, p.buffersIn[0], p.bufferLength)]
+      const round = Array.from({ length: p.bufferLength }, (_, i) => {
+        const at = from + i
+        const looped = at < loopEnd ? at : loopStart + ((at - loopStart) % (loopEnd - loopStart))
+        return Math.round(looped) + 1
+      })
+      expect(read).toEqual(round)
+    },
+  )
 
   it('reads from the right place once the oldest buffers are dropped', async () => {
     const p = await processor()
@@ -239,7 +242,10 @@ const spectra = (p: Processor): (() => number) => {
 }
 
 // One render quantum at a time, with the spectra each asked for.
-const renderCounting = (p: Processor, length: number): { out: Float32Array; perQuantum: number[] } => {
+const renderCounting = (
+  p: Processor,
+  length: number,
+): { out: Float32Array; perQuantum: number[] } => {
   const made = spectra(p)
   const out = new Float32Array(length)
   const perQuantum: number[] = []
@@ -336,31 +342,41 @@ describe('the key-locked voice in time', () => {
   it.each([
     ['due on the same frame', 128, LEAD],
     ['due at once', 3 * 128, 3 * 128],
-  ])('makes a start replaced by one %s from its own place only, a spectrum a quantum', async (_, after, ahead) => {
-    const { track, beats } = kickTrack(8)
-    const rate = 1.034
-    const when = 300 * 128 + LEAD
-    // Off the beat: every beat of the track sounds the same, and spectra made for one would pass
-    // for another's.
-    const second = { output: (300 * 128 + ahead) / SR, active: true, input: (beats[6] + 5000) / SR, rate }
+  ])(
+    'makes a start replaced by one %s from its own place only, a spectrum a quantum',
+    async (_, after, ahead) => {
+      const { track, beats } = kickTrack(8)
+      const rate = 1.034
+      const when = 300 * 128 + LEAD
+      // Off the beat: every beat of the track sounds the same, and spectra made for one would pass
+      // for another's.
+      const second = {
+        output: (300 * 128 + ahead) / SR,
+        active: true,
+        input: (beats[6] + 5000) / SR,
+        rate,
+      }
 
-    const replaced = await processor(SR)
-    feed(replaced, track)
-    render(replaced, 300 * 128)
-    schedule(replaced, { output: when / SR, active: true, input: beats[4] / SR, rate })
-    render(replaced, after)
-    schedule(replaced, second)
-    const { out, perQuantum } = renderCounting(replaced, ahead - after + SR)
+      const replaced = await processor(SR)
+      feed(replaced, track)
+      render(replaced, 300 * 128)
+      schedule(replaced, { output: when / SR, active: true, input: beats[4] / SR, rate })
+      render(replaced, after)
+      schedule(replaced, second)
+      const { out, perQuantum } = renderCounting(replaced, ahead - after + SR)
 
-    const only = await processor(SR)
-    feed(only, track)
-    render(only, 300 * 128 + ahead)
-    schedule(only, second)
-    const whole = render(only, SR)
+      const only = await processor(SR)
+      feed(only, track)
+      render(only, 300 * 128 + ahead)
+      schedule(only, second)
+      const whole = render(only, SR)
 
-    expect(Math.max(...whole.map((v, i) => Math.abs(v - out[ahead - after + i])))).toBeLessThan(1e-6)
-    if (ahead - after >= 3 * 128) expect(Math.max(...perQuantum)).toBe(1)
-  })
+      expect(Math.max(...whole.map((v, i) => Math.abs(v - out[ahead - after + i])))).toBeLessThan(
+        1e-6,
+      )
+      if (ahead - after >= 3 * 128) expect(Math.max(...perQuantum)).toBe(1)
+    },
+  )
 
   // Sync moves the follower's tempo a few milliseconds after its start, before the start is due.
   // The library took a change as replacing every change still to come, the start with it, and
@@ -375,7 +391,12 @@ describe('the key-locked voice in time', () => {
     schedule(p, { output: when, active: true, input: beats[4] / SR, rate })
     render(p, 256)
     const later = when + 256 / SR
-    schedule(p, { output: later, active: true, input: (beats[4] + 256 * rate) / SR, rate: rate + 1e-9 })
+    schedule(p, {
+      output: later,
+      active: true,
+      input: (beats[4] + 256 * rate) / SR,
+      rate: rate + 1e-9,
+    })
     const out = render(p, SR)
     const at = LEAD - 256
     const next = Math.round(at + (beats[5] - beats[4]) / rate)
@@ -430,7 +451,10 @@ describe('the key-locked voice in time', () => {
   // deck sends: a 48 kHz file on a 44.1 kHz output played 1.47 semitones off its key.
   it('plays at the semitones the segment asks for', async () => {
     const p = await processor(SR)
-    const tone = Float32Array.from({ length: 4 * SR }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / SR))
+    const tone = Float32Array.from(
+      { length: 4 * SR },
+      (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / SR),
+    )
     feed(p, tone)
     schedule(p, { output: 0.1, active: true, input: 1, rate: 1.034, semitones: 12 })
     const out = render(p, SR).subarray(0.4 * SR, 0.9 * SR)
@@ -445,10 +469,19 @@ describe('the key-locked voice in time', () => {
   it('plays a 48 kHz file`s 1 kHz tone at 1 kHz on a 44.1 kHz output, key-locked', async () => {
     const p = await processor(SR)
     const fileRate = 48_000
-    const tone = Float32Array.from({ length: 4 * fileRate }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / fileRate))
+    const tone = Float32Array.from(
+      { length: 4 * fileRate },
+      (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / fileRate),
+    )
     feed(p, tone)
     const scale = fileRate / SR
-    schedule(p, { output: 0.1, active: true, input: scale, rate: 1.034 * scale, semitones: 12 * Math.log2(scale) })
+    schedule(p, {
+      output: 0.1,
+      active: true,
+      input: scale,
+      rate: 1.034 * scale,
+      semitones: 12 * Math.log2(scale),
+    })
     const out = render(p, SR).subarray(0.4 * SR, 0.9 * SR)
     let crossings = 0
     for (let i = 1; i < out.length; i++) if (out[i - 1] < 0 && out[i] >= 0) crossings++
@@ -468,7 +501,12 @@ describe('the key-locked voice in time', () => {
     const jump = 300 * 128 + LEAD
     schedule(p, { output: jump / SR, active: true, input: beats[8] / SR, rate })
     render(p, LEAD)
-    schedule(p, { output: (jump + LEAD) / SR, active: true, input: (beats[8] + LEAD * rate) / SR, rate })
+    schedule(p, {
+      output: (jump + LEAD) / SR,
+      active: true,
+      input: (beats[8] + LEAD * rate) / SR,
+      rate,
+    })
     const out = render(p, SR)
     const next = Math.round((beats[9] - beats[8]) / rate)
     expect(energy(out, 0)).toBeGreaterThan(0.9 * energy(out, next))
@@ -501,7 +539,14 @@ describe('the key-locked voice in time', () => {
     const bent = render(p, SR)
     const looped = (2 * SR + LEAD) / SR
     const here = there + (looped - bend) * 1.02
-    schedule(p, { output: looped, active: true, input: here, rate: 1.02, loopStart: here - 0.5, loopEnd: here + 1 })
+    schedule(p, {
+      output: looped,
+      active: true,
+      input: here,
+      rate: 1.02,
+      loopStart: here - 0.5,
+      loopEnd: here + 1,
+    })
     const loopSet = render(p, SR)
     const step = (out: Float32Array): number =>
       Math.max(...out.subarray(1, 4000).map((v, i) => Math.abs(v - out[i])))
@@ -546,9 +591,7 @@ describe('the dev server`s worklet', () => {
       await handler?.({}, res)
 
       expect(res.statusCode).toBe(500)
-      expect(res.end).toHaveBeenCalledWith(
-        expect.stringMatching(/registration was found 0 times/),
-      )
+      expect(res.end).toHaveBeenCalledWith(expect.stringMatching(/registration was found 0 times/))
     } finally {
       vi.doUnmock('signalsmith-stretch')
       vi.resetModules()

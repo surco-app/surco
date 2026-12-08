@@ -248,7 +248,10 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     // that start: a pause right after it is heard later, and shown first the deck stepped back.
     get soundingTime() {
       const now = contextNow(ctx)
-      const i = Math.max(0, heard.findLastIndex((e) => e.clock.at <= now))
+      const i = Math.max(
+        0,
+        heard.findLastIndex((e) => e.clock.at <= now),
+      )
       const h = heard[i]
       if (h.clock.running) return placeAt(h.clock, h.loop, now)
       const next = heard.slice(i + 1)

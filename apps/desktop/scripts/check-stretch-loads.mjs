@@ -150,13 +150,19 @@ async function inElectron(dist) {
   // Awaited here, in a function the entry calls without awaiting it: an ESM main that awaits
   // ready at its top level never gets it.
   await new Promise((done) => app.whenReady().then(done))
-  const win = new BrowserWindow({ show: false, focusable: false, webPreferences: { sandbox: true } })
+  const win = new BrowserWindow({
+    show: false,
+    focusable: false,
+    webPreferences: { sandbox: true },
+  })
   const problems = []
   win.webContents.on('console-message', (event) => {
     const text = event.message ?? ''
     if (/Content Security Policy|Refused to/i.test(text)) problems.push(text)
   })
-  win.webContents.on('render-process-gone', (_e, details) => problems.push(`renderer gone: ${details.reason}`))
+  win.webContents.on('render-process-gone', (_e, details) =>
+    problems.push(`renderer gone: ${details.reason}`),
+  )
   await win.loadFile(join(dist, 'index.html'))
   let rms
   for (let i = 0; i < 100 && rms === undefined; i++) {

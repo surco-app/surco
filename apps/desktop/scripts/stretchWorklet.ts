@@ -225,7 +225,8 @@ const TIMED = `const surcoTimed = (Processor) => {
 // only those after it: sync moving a follower's tempo a few milliseconds after its start, before
 // the start was due, removed the start, and the deck began at the tempo change, its first kick cut.
 const POP = 'this.timeMap[this.timeMap.length - 1].output >= outputTime'
-const POPPED = "this.timeMap[this.timeMap.length - 1].output >= ('output' in objIn ? objIn.output : outputTime)"
+const POPPED =
+  "this.timeMap[this.timeMap.length - 1].output >= ('output' in objIn ? objIn.output : outputTime)"
 
 export function patchSchedule(source: string): string {
   const parts = source.split(POP)
