@@ -23,6 +23,7 @@ import {
 import { parseTracklist, type TracklistLine } from '../lib/tracklistParse'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
+import { returnFocusTo } from './useFocusTrap'
 
 interface Props {
   program: DjProgram
@@ -74,6 +75,7 @@ function FindTrack({
   line,
   index,
   taken,
+  held,
   label,
   clearLabel,
   onPick,
@@ -83,6 +85,7 @@ function FindTrack({
   line: TracklistLine
   index: SearchEntry[]
   taken: ReadonlySet<string>
+  held: string | undefined
   label: string
   clearLabel: string
   onPick: (track: CollectionTrack) => void
@@ -95,7 +98,10 @@ function FindTrack({
     input.current?.focus()
     input.current?.select()
   }, [])
-  const results = useMemo(() => searchCollection(query, index, taken), [query, index, taken])
+  // The row's own track is offered too: the query starts as the line itself, so hiding it
+  // would open the search of a well matched row with nothing in it.
+  const others = useMemo(() => new Set([...taken].filter((id) => id !== held)), [taken, held])
+  const results = useMemo(() => searchCollection(query, index, others), [query, index, others])
   const listId = `paste-tracklist-results-${row}`
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (e.nativeEvent.isComposing) return
@@ -198,7 +204,7 @@ export function PasteTracklistModal({
     const next = [...controls.current]
       .filter(([j]) => j > refocus)
       .sort(([a], [b]) => a - b)[0]?.[1]
-    ;(controls.current.get(refocus) ?? next)?.focus()
+    returnFocusTo(controls.current.get(refocus) ?? next)
     setRefocus(null)
   }, [refocus])
   const parsed = useMemo(() => parseTracklist(text), [text])
@@ -227,6 +233,10 @@ export function PasteTracklistModal({
   const control = (i: number) => (el: HTMLElement | null) => {
     if (el) controls.current.set(i, el)
     else controls.current.delete(i)
+  }
+  const showLevel = (level: 'all' | MatchLevel): void => {
+    setFilter(level)
+    setFinding(null)
   }
   const closeFind = (i: number): void => {
     setFinding(null)
@@ -351,7 +361,7 @@ export function PasteTracklistModal({
                     type="button"
                     data-testid="paste-tracklist-filter-all"
                     aria-pressed={filter === 'all'}
-                    onClick={() => setFilter('all')}
+                    onClick={() => showLevel('all')}
                     className={filter === 'all' ? FILTER_ON : FILTER_OFF}
                   >
                     {tr('pasteTracklist.total', { count: review?.length ?? 0 })}
@@ -362,7 +372,7 @@ export function PasteTracklistModal({
                       type="button"
                       data-testid={`paste-tracklist-filter-${level}`}
                       aria-pressed={filter === level}
-                      onClick={() => setFilter(level)}
+                      onClick={() => showLevel(level)}
                       className={filter === level ? FILTER_ON : FILTER_OFF}
                     >
                       <span className={`mr-1.5 inline-block size-2 rounded-full ${DOT[level]}`} />
@@ -496,6 +506,9 @@ export function PasteTracklistModal({
                             line={match.line}
                             index={index}
                             taken={taken}
+                            held={
+                              row.included ? match.candidates[row.picked]?.contentId : undefined
+                            }
                             label={tr('pasteTracklist.search', {
                               program: tr(`sources.${program}`),
                             })}

@@ -46,6 +46,7 @@ const SMALL: CollectionTrack[] = [
   track('Stephan K', 'Action (Poky Mix)'),
   track('Jessy', 'Silent Tears (Extended Mix)'),
 ]
+const LEVELS = ['found', 'doubtful', 'similar'] as const
 const NODE: SourceNode = { id: 'todo', name: 'Todo', kind: 'playlist', count: 3 }
 const FOLDER: SourceNode = { id: 'sets', name: 'Sets', kind: 'folder', count: 1 }
 
@@ -481,7 +482,8 @@ describe('PasteTracklistModal wrong candidates', () => {
     const input = screen.getByTestId('paste-tracklist-query-0')
     fireEvent.change(input, { target: { value: 'thrillseakers' } })
     fireEvent.click(screen.getByTestId('paste-tracklist-result-0-0'))
-    expect(screen.queryByTestId('paste-tracklist-pick-0-1')).toBeNull()
+    expect(screen.getByTestId('paste-tracklist-pick-0-0')).toBeChecked()
+    expect(screen.getByTestId('paste-tracklist-pick-0-2')).toBeInTheDocument()
     expect(screen.getByTestId('paste-tracklist-include-0')).toBeChecked()
     await waitFor(() => expect(screen.getByTestId('paste-tracklist-find-0')).toHaveFocus())
     fireEvent.click(screen.getByTestId('paste-tracklist-add'))
@@ -495,9 +497,59 @@ describe('PasteTracklistModal wrong candidates', () => {
     setup()
     paste('Sergi M, Solar System - Because Of You\nNadie - Nada')
     await review()
-    expect(screen.getByTestId('paste-tracklist-find-0')).toBeInTheDocument()
+    for (const i of [0, 1]) {
+      const row = screen.getByTestId(`paste-tracklist-row-${i}`)
+      expect(row.children[row.children.length - 1]).toBe(
+        screen.getByTestId(`paste-tracklist-find-${i}`),
+      )
+      expect(row.children).toHaveLength(4)
+    }
     expect(screen.getByTestId('paste-tracklist-include-0')).toBeInTheDocument()
-    expect(screen.getByTestId('paste-tracklist-find-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('paste-tracklist-include-1')).toBeNull()
+  })
+
+  it('keeps a row swapped by hand under the filter it was in, so the user sees what they just chose', async () => {
+    setup({ collection: withThrillseekers })
+    paste('The Thrillseekers - Fly Away')
+    await review()
+    const level = LEVELS.find(
+      (l) => !screen.getByTestId(`paste-tracklist-filter-${l}`).textContent?.startsWith('0'),
+    )
+    fireEvent.click(screen.getByTestId(`paste-tracklist-filter-${level}`))
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    fireEvent.change(screen.getByTestId('paste-tracklist-query-0'), {
+      target: { value: 'thrillseakers' },
+    })
+    fireEvent.click(screen.getByTestId('paste-tracklist-result-0-0'))
+    expect(screen.getByTestId('paste-tracklist-row-0')).toHaveTextContent('The Thrillseakers')
+  })
+
+  it('hands the focus back to the search button without raising its tooltip, which would cover the row just edited', async () => {
+    setup()
+    paste('Sergi M, Solar System - Because Of You')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    fireEvent.keyDown(screen.getByTestId('paste-tracklist-query-0'), { key: 'Escape' })
+    await waitFor(() => expect(screen.getByTestId('paste-tracklist-find-0')).toHaveFocus())
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('offers the track the row already holds, so the search of a matched row never opens empty', async () => {
+    setup()
+    paste('Sergi M, Solar System - Because Of You')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    expect(screen.getByTestId('paste-tracklist-result-0-0')).toHaveTextContent('Because Of You')
+  })
+
+  it('closes an open search when the filter changes, so it does not reopen later with the typed text gone', async () => {
+    setup()
+    paste('Sergi M, Solar System - Because Of You')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    fireEvent.click(screen.getByTestId('paste-tracklist-filter-absent'))
+    fireEvent.click(screen.getByTestId('paste-tracklist-filter-all'))
+    expect(screen.queryByTestId('paste-tracklist-query-0')).toBeNull()
   })
 })
 
