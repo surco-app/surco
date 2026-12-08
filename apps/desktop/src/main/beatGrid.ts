@@ -417,7 +417,7 @@ export function gridSignals(
     const d = (((firstMs - fineFirst + period / 2) % period) + period) % period
     return d - period / 2
   })
-  const fineMiddle = middle(wrapped)
+  const fineMiddle = fine.length === 0 ? 0 : middle(wrapped)
   return {
     heardShare: kicked.length / total,
     spreadP90Ms: percentile(

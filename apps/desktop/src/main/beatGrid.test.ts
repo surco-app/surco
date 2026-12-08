@@ -405,24 +405,56 @@ describe('gridSignals', () => {
     expect(Math.abs(moved.driftMs - still.driftMs)).toBeLessThan(2)
   })
 
-  it('has nothing to say about silence, and never sees a kick on a grid handed to it anyway', () => {
+  it('reads silence handed a grid as never on the beat, so a track with no sound is not taken for a good grid', () => {
     const silence = new Float32Array(rate * 60)
     const grid = Array.from({ length: 100 }, (_, i) => ({ ms: 100 + i * 468.75 }))
-    expect(signalsOf(silence, 0)).toBeNull()
-    expect(
-      gridSignals(silence, rate, grid, { bpm: SPIKE_BPM, firstMs: 100 }, 0)?.onBeatShare ?? 0,
-    ).toBe(0)
+    expect(gridSignals(silence, rate, grid, { bpm: SPIKE_BPM, firstMs: 100 }, 0)).toEqual({
+      heardShare: 1,
+      spreadP90Ms: 0,
+      fineP90Ms: 234.375,
+      driftMs: 0,
+      onBeatShare: 0,
+      onBeatMargin: 0,
+    })
   })
 
-  it('cannot tell hats from a kick, so a grid fitted on kickless hats reads as on the beat and only the thresholds can tell them apart', () => {
-    const s = signalsOf(hatsOnly(), 0)
-    if (!s) throw new Error('hats have energy to fold, so signals must come back')
-    expect(s.onBeatShare).toBe(1)
+  it('says nothing when the grid is too short to hold six windows, however well it sits', () => {
+    const pcm = spikeAudio(rate)
+    const fit = fitOf(pcm)
+    const grid = Array.from({ length: 40 }, (_, i) => ({
+      ms: fit.firstMs + REKORDBOX_BEAT_AFTER_RISE_MS + (i * 60000) / fit.bpm,
+    }))
+    expect(gridSignals(pcm, rate, grid, fit, 0)).toBeNull()
+  })
+
+  // None of the six signals separates a grid laid on hats from one laid on a kick: the gate's
+  // thresholds will need a separate measure of whether the track has a kick at all.
+  it('gives a kickless track the same signals as a good grid, so a separate kick-or-not measure is needed', () => {
+    const hats = signalsOf(hatsOnly(), 0)
+    const kick = signalsOf(spikeAudio(rate), 0)
+    if (!hats || !kick)
+      throw new Error('both tracks have energy to fold, so signals must come back')
+    expect(hats.onBeatShare).toBe(1)
+    expect(hats.onBeatMargin).toBeGreaterThan(kick.onBeatMargin)
+  })
+
+  it('measures the fine spread around the period, so phases just below it and just above zero are neighbours', () => {
+    const pcm = spikeAudio(rate)
+    const base = fitOf(pcm)
+    const phases = [466, 2, 468, 4, 0, 465, 3, 467, 1, 30]
+    const fit = { ...base, bpm: SPIKE_BPM, fine: phases.map((firstMs, i) => ({ ms: i, firstMs })) }
+    const grid = Array.from({ length: 220 }, (_, i) => ({
+      ms: base.firstMs + REKORDBOX_BEAT_AFTER_RISE_MS + (i * 60000) / SPIKE_BPM,
+    }))
+    const s = gridSignals(pcm, rate, grid, fit, 0)
+    if (!s) throw new Error('a track with kicks must give signals')
+    expect(s.fineP90Ms).toBeCloseTo(29, 5)
   })
 
   it('keeps every number finite when no window has a kick off the beat to divide by', () => {
     const s = signalsOf(hatsOnly(), 0)
     if (!s) throw new Error('hats have energy to fold, so signals must come back')
+    expect(Object.keys(s)).toHaveLength(6)
     for (const value of Object.values(s)) expect(Number.isFinite(value)).toBe(true)
   })
 
