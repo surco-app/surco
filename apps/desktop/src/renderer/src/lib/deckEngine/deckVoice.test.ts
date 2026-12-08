@@ -368,6 +368,35 @@ describe('createDeckVoice: loops', () => {
     expect(gain.linearRampToValueAtTime.mock.calls.length).toBe(ramps)
   })
 
+  // The restart costs a 6 ms dip at the loop's in. Only a plain source whose loop really changes
+  // goes round wrong: the same loop set again (its length set to what it was) and the stretcher,
+  // told the change at the same instant the clock counts it, carry on as they are.
+  it.each([
+    ['the same loop set again on the plain voice', false, { start: 10, end: 12 }],
+    ['a loop lengthened on the locked voice', true, { start: 10, end: 14 }],
+  ])(
+    'carries on with no restart and no fade for %s inside the lead before its out',
+    async (_how, keyLock, next) => {
+      await make()
+      voice.preservesPitch = keyLock
+      voice.playbackRate = keyLock ? 1.03 : 1
+      voice.tempo = keyLock ? 1.03 : 1
+      voice.currentTime = 10.5
+      await voice.play()
+      voice.setLoop({ start: 10, end: 12 })
+      await fake.ctx.advance(100 + 1.5 / voice.playbackRate + LEAD / 2)
+      const gain = (keyLock ? lockedGain() : plainGain()).gain
+      const ramps = gain.linearRampToValueAtTime.mock.calls.length
+      const sources = fake.sources.length
+
+      voice.setLoop(next)
+
+      expect(fake.sources).toHaveLength(sources)
+      expect(gain.linearRampToValueAtTime.mock.calls.length).toBe(ramps)
+      if (!keyLock) expect(fake.sources[0].stop).not.toHaveBeenCalled()
+    },
+  )
+
   it('hands the locked voice the loop in its buffer time without moving its playhead', async () => {
     await make()
     voice.preservesPitch = true

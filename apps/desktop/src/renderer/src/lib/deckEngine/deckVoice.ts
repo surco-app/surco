@@ -378,10 +378,17 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       const when = startTime(ctx)
       // The source takes a write at once, while the clock counts the old loop up to `when`: an
       // out falling in between goes round on the clock and not on the source, a loop's length
-      // off. Then the source is started again at `when`, where the clock has it.
+      // off. Then the source is started again at `when`, where the clock has it. Only a plain
+      // source with a loop that really changes: the restart dips the sound at the loop's in, and
+      // the same loop again, or the stretcher told the change at `when`, go round right as they are.
       const now = contextNow(ctx)
+      const same = loop?.start === next?.start && loop?.end === next?.end
       const wraps =
-        !!loop && clock.running && placeAt(clock, loop, now) + (when - now) * clock.rate >= loop.end
+        !!loop &&
+        !same &&
+        kind() === 'plain' &&
+        clock.running &&
+        placeAt(clock, loop, now) + (when - now) * clock.rate >= loop.end
       change(when, {}, () => {
         loop = next
         const pos = clock.pos
