@@ -106,6 +106,8 @@ export interface OpOutcome {
   contentId?: string
   uncounted?: true
   added?: true
+  // Where an analysis Surco wrote now lives, as the row's AnalysisDataPath holds it.
+  analysisPath?: string
   notices: RekordboxQueueNotice[]
 }
 

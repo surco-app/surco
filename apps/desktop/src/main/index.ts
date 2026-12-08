@@ -831,7 +831,6 @@ const programQueues = {
             enabled: () => getSettings().rekordboxOwnAnalysis,
             list: ownAnalysed,
             ...ownAnalysisFolders,
-            key: keyOf,
           },
         ),
         repoint: async (collectionPath, list) => {
@@ -862,8 +861,7 @@ const programQueues = {
         })
         adjustProvisionalCues()
         void awaiting.settle()
-        void settleOwnRekordboxAnalysed()
-        void autoMarker.mark('rekordbox')
+        void settleOwnRekordboxAnalysed().finally(() => autoMarker.mark('rekordbox'))
       },
       // rekordbox may still be writing its collection just after it quits.
       onStillClosed: () => void awaiting.retry(),
@@ -1098,8 +1096,9 @@ const adjustProvisionalCuesOnLaunch = async (): Promise<void> => {
   const closed = !(await DJ_PROCESSES.rekordbox.isRunning())
   if (provisionalCues.all().length > 0 && closed) adjustProvisionalCues()
   if (closed) void awaiting.settle()
-  if (closed) void settleOwnRekordboxAnalysed()
+  const settled = closed ? settleOwnRekordboxAnalysed() : undefined
   rekordboxQueueWatch.poke()
+  await settled
 }
 const cueSourceHost = {
   collection: rekordboxCollectionPath,
@@ -1992,8 +1991,9 @@ function registerIpc(): void {
         isClosed: async () => !(await DJ_PROCESSES.rekordbox.isRunning()),
         onWaiting: rekordboxQueueWatch.poke,
         onReady: () => {
-          void adjustProvisionalCuesOnLaunch()
-          void autoMarker.mark('rekordbox')
+          // The marking asks the list of Surco's own analyses which tracks are Surco's, so here and
+          // when rekordbox closes it waits for that list to settle.
+          void adjustProvisionalCuesOnLaunch().finally(() => autoMarker.mark('rekordbox'))
         },
         beginMoment: (reason) => moments.begin(reason, ['rekordbox']),
         onSettled: (result) => queueSettled('rekordbox', result),

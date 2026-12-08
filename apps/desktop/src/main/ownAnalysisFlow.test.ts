@@ -224,7 +224,6 @@ function flow(opts: {
             enabled: () => setting.enabled,
             list: ownAnalysed,
             ...ownAnalysisFolders,
-            key: keyOf,
           },
         ),
         // The flow adds a track and writes its analysis; it never repoints one.

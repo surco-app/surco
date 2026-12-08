@@ -216,7 +216,7 @@ describe('handing Surco’s own analysis to rekordbox', () => {
     expect(result).toEqual({
       ok: true,
       wrote: true,
-      outcomes: [{ id: 'a', applied: true, notices: [] }],
+      outcomes: [{ id: 'a', applied: true, notices: [], analysisPath: DATA_PATH }],
     })
     const row = rowOf(c.path)
     expect(row).toMatchObject({
@@ -418,7 +418,9 @@ describe('handing Surco’s own analysis to rekordbox', () => {
   it('makes the whole folder chain in a share folder rekordbox never analysed into', async () => {
     const c = await collection({ share: 'bare' })
     const result = await applyRekordboxBatch(c.path, [op(c)], deps())
-    expect(result.ok && result.outcomes).toEqual([{ id: 'a', applied: true, notices: [] }])
+    expect(result.ok && result.outcomes).toEqual([
+      { id: 'a', applied: true, notices: [], analysisPath: DATA_PATH },
+    ])
     expect(readdirSync(join(c.share, DATA_PATH, '..')).sort()).toEqual([...NAMES].sort())
   })
 
@@ -545,7 +547,12 @@ describe('handing Surco’s own analysis to rekordbox', () => {
       const result = await applyRekordboxBatch(c.path, [op(c), vacation(c, { key: null })], deps())
       expect(result.ok && result.outcomes).toEqual([
         { id: 'a', applied: false, reason: 'write-failed', notices: [] },
-        { id: 'b', applied: true, notices: [] },
+        {
+          id: 'b',
+          applied: true,
+          notices: [],
+          analysisPath: '/PIONEER/USBANLZ/a1b/feed0-0000-4000-8000-000000000104/ANLZ0000.DAT',
+        },
       ])
       const own = 'PIONEER/USBANLZ/a1b/feed0-0000-4000-8000-000000000104'
       expect(Object.keys(tree(c.share))).toEqual([
@@ -589,7 +596,9 @@ describe('handing Surco’s own analysis to rekordbox', () => {
       const before = disk(c)
       const times = mtimes(target)
       const result = await applyRekordboxBatch(c.path, [op(c)], deps())
-      expect(result.ok && result.outcomes).toEqual([{ id: 'a', applied: true, notices: [] }])
+      expect(result.ok && result.outcomes).toEqual([
+        { id: 'a', applied: true, notices: [], analysisPath: DATA_PATH },
+      ])
       expect(rowOf(c.path)).toMatchObject({ AnalysisDataPath: DATA_PATH, Analysed: 105 })
       expect(disk(c)).toEqual(before)
       expect(mtimes(target)).toEqual(times)
@@ -614,7 +623,9 @@ describe('handing Surco’s own analysis to rekordbox', () => {
       placeAnalysis(c, (target) => writeFileSync(join(target, '.DS_Store'), 'finder'))
       const before = disk(c)
       const result = await applyRekordboxBatch(c.path, [op(c)], deps())
-      expect(result.ok && result.outcomes).toEqual([{ id: 'a', applied: true, notices: [] }])
+      expect(result.ok && result.outcomes).toEqual([
+        { id: 'a', applied: true, notices: [], analysisPath: DATA_PATH },
+      ])
       expect(rowOf(c.path)).toMatchObject({ AnalysisDataPath: DATA_PATH, Analysed: 105 })
       expect(disk(c)).toEqual(before)
     })
@@ -864,7 +875,7 @@ describe('handing Surco’s own analysis to rekordbox', () => {
     writeFileSync(added, Buffer.alloc(100))
     const result = await applyRekordboxBatch(c.path, [op(c), addOp(added)], deps())
     expect(result.ok && result.outcomes).toEqual([
-      { id: 'a', applied: true, notices: [] },
+      { id: 'a', applied: true, notices: [], analysisPath: DATA_PATH },
       expect.objectContaining({ id: 't', applied: true, added: true }),
     ])
     expect(rowOf(c.path).Analysed).toBe(105)

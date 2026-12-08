@@ -1267,6 +1267,67 @@ describe('cues in the queue', () => {
       }
   })
 
+  // Surco's own analysis is a write the DJ did not ask for and the pill does not list. A batch
+  // of those alone that is refused stays in the log: no toast, and the DJ's later writes are
+  // not held behind it. Nothing was written, so the analyses go, folders and all, and rekordbox
+  // analyses the tracks itself; trying them again with every later batch would only repeat it.
+  it.each(['backup-failed', 'read-only', 'unreadable', 'write-failed'] as const)(
+    'drops analyses alone that were refused with %s, quietly',
+    async (reason) => {
+      const onDiscard = vi.fn()
+      const d = deps({ onDiscard })
+      d.applyBatch.mockResolvedValueOnce({ ok: false, reason })
+      const q = createRekordboxQueue(d)
+      q.enqueue([analysis('a1', 128)])
+      const result = await q.apply(closed)
+      expect(result).toMatchObject({ status: 'refused', reason })
+      expect(appliedNotice(result)).toBeNull()
+      expect(q.state().halted).toBeUndefined()
+      expect(q.isEmpty()).toBe(true)
+      expect(onDiscard).toHaveBeenCalledWith([], [analysis('a1', 128)])
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(`refused: ${reason}`))
+      q.enqueue([rename])
+      expect(await q.apply(closed)).toMatchObject({ status: 'applied', changes: 1 })
+    },
+  )
+
+  // A write left unknown may have left the analysis files in rekordbox's folder: kept, the next
+  // batch takes them as they are (planAnalysis adopts them) or finds the row analysed. The
+  // queue is not halted for it, and nothing writes again until the DJ or rekordbox does.
+  it('keeps analyses alone that a write left unknown, quietly and without halting the queue', async () => {
+    const onDiscard = vi.fn()
+    const d = deps({ onDiscard })
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-unknown' })
+    const q = createRekordboxQueue(d)
+    q.enqueue([analysis('a1', 128)])
+    const result = await q.apply(closed)
+    expect(result).toMatchObject({ status: 'refused', reason: 'write-unknown' })
+    expect(appliedNotice(result)).toBeNull()
+    expect(q.state().halted).toBeUndefined()
+    expect(q.everyQueuedOp()).toEqual([analysis('a1', 128)])
+    expect(onDiscard).not.toHaveBeenCalled()
+    q.enqueue([rename])
+    expect(await q.apply(closed)).toMatchObject({ status: 'applied' })
+    expect(d.applyBatch.mock.calls[1][1]).toEqual([analysis('a1', 128), rename])
+  })
+
+  it.each(['backup-failed', 'read-only', 'unreadable', 'write-failed', 'write-unknown'] as const)(
+    'refuses a batch holding an analysis and a change of the DJ’s with %s as before',
+    async (reason) => {
+      const onDiscard = vi.fn()
+      const d = deps({ onDiscard })
+      d.applyBatch.mockResolvedValueOnce({ ok: false, reason })
+      const q = createRekordboxQueue(d)
+      q.enqueue([analysis('a1', 128), rename])
+      const result = await q.apply(closed)
+      expect(result).toEqual({ status: 'refused', reason })
+      expect(appliedNotice(result)).toEqual({ refused: reason })
+      expect(q.everyQueuedOp()).toEqual([analysis('a1', 128), rename])
+      expect(q.state().halted).toBe(reason === 'write-unknown' ? true : undefined)
+      expect(onDiscard).not.toHaveBeenCalled()
+    },
+  )
+
   it('keeps counting an applied analysis as a track, so the waiting list settles at once', async () => {
     const q = createRekordboxQueue(deps())
     q.enqueue([analysis('a1', 128)])

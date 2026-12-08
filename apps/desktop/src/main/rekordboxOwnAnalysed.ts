@@ -293,29 +293,6 @@ export function ownAnalysisRunner(deps: {
     })
 }
 
-async function writtenPaths(
-  collection: string,
-  ids: string[],
-  key: (collection: string) => Promise<string | undefined>,
-): Promise<Map<string, string>> {
-  const rows = withCollection(
-    collection,
-    (db) => {
-      const row = db.prepare(
-        `SELECT AnalysisDataPath AS path FROM djmdContent
-          WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
-      )
-      return ids.flatMap((id) => {
-        const found = row.get(id) as { path: string | null } | undefined
-        return found?.path ? [[id, found.path] as const] : []
-      })
-    },
-    [],
-    await key(collection),
-  )
-  return new Map(rows)
-}
-
 // The batch takes back its own files when an analysis fails; Surco's copy in userData goes once
 // the operation leaves the queue, written or not. A batch that did not go through leaves every
 // operation queued, folder and all.
@@ -326,7 +303,6 @@ export function withOwnAnalyses(
     list: Pick<OwnAnalysedList, 'add'>
     queued: () => QueueOp[]
     discard: Discard
-    key: (collection: string) => Promise<string | undefined>
   },
 ): QueueDeps['applyBatch'] {
   return async (collectionPath, ops, ensureClosed, stillQueued) => {
@@ -361,33 +337,29 @@ export function withOwnAnalyses(
       (id) => stillQueued(id) && (!ids.has(id) || deps.enabled()),
     )
     if (!result.ok) return result
-    const applied = new Set(result.outcomes.filter((o) => o.applied).map((o) => o.id))
-    const written = analyses.filter((op) => applied.has(op.id))
-    void (async () => {
-      if (written.length > 0) {
-        try {
-          const paths = await writtenPaths(
-            collectionPath,
-            written.map((op) => op.contentId),
-            deps.key,
-          )
-          for (const op of written) {
-            const analysisPath = paths.get(op.contentId)
-            // Surco's own copy holds the very bytes the batch wrote; the file at the analysis
-            // path may already be rekordbox's again.
-            if (analysisPath)
-              deps.list.add(collectionPath, {
-                contentId: op.contentId,
-                analysisPath,
-                datHash: datHashOf(await readFile(join(op.dir, 'ANLZ0000.DAT'))),
-              })
-          }
-        } catch (err) {
-          log.warn(`rekordbox own analysed list not updated: ${String(err)}`)
-        }
+    const outcomes = new Map(result.outcomes.map((o) => [o.id, o]))
+    // Remembered from where the write says each analysis it applied went, before the result is
+    // returned and the folder released: read again later, the collection may be locked, or
+    // Surco may quit first, and the track would be lost with its folder gone.
+    for (const op of analyses) {
+      const analysisPath = outcomes.get(op.id)?.analysisPath
+      if (!analysisPath) continue
+      try {
+        // Surco's own copy holds the very bytes the batch wrote; the file at the analysis path
+        // may already be rekordbox's again.
+        const dat = await readFile(join(op.dir, 'ANLZ0000.DAT'))
+        deps.list.add(collectionPath, {
+          contentId: op.contentId,
+          analysisPath,
+          datHash: datHashOf(dat),
+        })
+      } catch (err) {
+        log.warn(`own analysis of ${op.label} not remembered: ${String(err)}`)
       }
-      // Read now, not before the paths were: an analysis of the same file queued meanwhile needs
-      // the same folder. What the batch was given leaves the queue as soon as this returns.
+    }
+    void (async () => {
+      // Read now, after the batch: an analysis of the same file queued meanwhile needs the same
+      // folder. What the batch was given leaves the queue as soon as this returns.
       const left = deps.queued().filter((op) => !given.has(op.id))
       for (const op of analyses) await release(op.dir, left, deps.discard)
     })()

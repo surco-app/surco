@@ -584,8 +584,9 @@ function writeOp(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutcom
   }
   if (planned.analysis) {
     const { op, target } = planned.analysis
-    applyAnalysisRow(db, op, analysisPathOf(target), { now })
-    return { id: op.id, applied: true, notices: [] }
+    const analysisPath = analysisPathOf(target)
+    applyAnalysisRow(db, op, analysisPath, { now })
+    return { id: op.id, applied: true, notices: [], analysisPath }
   }
   if (planned.op.kind === 'cues') {
     applyCueChanges(db, planned.op.contentId, planned.cues as CueChangeSet, { now })

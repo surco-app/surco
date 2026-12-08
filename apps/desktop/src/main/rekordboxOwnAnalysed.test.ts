@@ -12,6 +12,7 @@ import {
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import log from 'electron-log/main'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { entries } from './folderTreeFixture'
 import { createOwnAnalysis, type OwnAnalysisJob, type OwnAnalysisRun } from './ownAnalysis'
@@ -763,18 +764,22 @@ describe('withOwnAnalyses', () => {
     dir,
   })
 
+  // The writer says where each analysis it wrote lives, as the row holds it.
+  const written = (o: QueueOp) =>
+    o.kind === 'analysis'
+      ? { id: o.id, applied: true, notices: [], analysisPath: DATA_PATH }
+      : { id: o.id, applied: true, notices: [] }
+
   async function wrapped(
     over: {
       result?: (ops: QueueOp[], stillQueued: (id: string) => boolean) => BatchResult
       enabled?: () => boolean
       queued?: () => QueueOp[]
-      rows?: Record<string, string>
-      deleted?: string[]
-      key?: () => Promise<string | undefined>
+      discard?: (analysis: { dir: string }) => Promise<void>
     } = {},
   ) {
     const c = setup()
-    const path = await collection(over.rows ?? { '103': DATA_PATH }, over.deleted)
+    const path = await collection({ '103': DATA_PATH })
     const list = createOwnAnalysedList(memoryStore())
     const own = createOwnAnalysis({ root: c.root, run: async () => null })
     const seen: boolean[] = []
@@ -782,46 +787,73 @@ describe('withOwnAnalyses', () => {
       seen.push(list.has(path, '103'))
       return over.result
         ? over.result(ops, stillQueued)
-        : {
-            ok: true,
-            wrote: true,
-            outcomes: ops.map((o) => ({ id: o.id, applied: true, notices: [] })),
-          }
+        : { ok: true, wrote: true, outcomes: ops.map(written) }
     })
     const batch = withOwnAnalyses(apply, {
       enabled: over.enabled ?? (() => true),
       list,
       queued: over.queued ?? (() => []),
-      discard: own.discard,
-      key: over.key ?? (async () => undefined),
+      discard: over.discard ?? own.discard,
     })
-    return { c, path, list, apply, batch, seen }
+    return { c, path, list, apply, batch, seen, own }
   }
 
-  it('remembers nothing for a row rekordbox deleted, even with its analysis path still on it', async () => {
-    const { c, path, list, batch } = await wrapped({ deleted: ['103'] })
+  // Remembered from what the write itself says, before its result is returned and before the
+  // folder goes: reading the collection again could find it locked, or Surco could quit first,
+  // and the track would be lost from the list with its folder gone.
+  it('remembers the track before the batch returns and before its folder goes, without opening the collection', async () => {
+    const atDiscard: boolean[] = []
+    let discard: (a: { dir: string }) => Promise<void> = async () => {}
+    const { c, path, list, batch } = await wrapped({
+      discard: async (a) => {
+        atDiscard.push(list.has(path, '103'))
+        await discard(a)
+      },
+    })
+    discard = createOwnAnalysis({ root: c.root, run: async () => null }).discard
     await folders(c, ['abc'])
+    const open = vi.mocked(openRekordboxDb)
+    open.mockClear()
     await batch(
       path,
       [analysis('a', '103', join(c.root, 'abc'))],
       async () => true,
       () => true,
     )
+    expect(list.all(path)).toEqual([
+      { contentId: '103', analysisPath: DATA_PATH, datHash: hashOf('abc') },
+    ])
     await vi.waitFor(() => expect(entries(c.root)).toEqual([]))
-    expect(list.all(path)).toEqual([])
+    expect(atDiscard).toEqual([true])
+    expect(open).not.toHaveBeenCalled()
   })
 
-  // The written paths are read after the batch, and meanwhile an analysis of the same file may
-  // be queued again: its folder is the same one and must stay.
-  it('keeps a folder an analysis queued while the written paths were read still needs', async () => {
-    let read = (): void => {}
-    const reading = new Promise<undefined>((done) => {
-      read = () => done(undefined)
-    })
+  it('remembers the others when one analysis file Surco wrote cannot be read, and logs that one', async () => {
+    const warn = vi.spyOn(log, 'warn')
+    const { c, path, list, batch } = await wrapped()
+    await folders(c, ['abc'])
+    mkdirSync(join(c.root, 'def'))
+    await batch(
+      path,
+      [analysis('a', '104', join(c.root, 'def')), analysis('b', '103', join(c.root, 'abc'))],
+      async () => true,
+      () => true,
+    )
+    expect(list.all(path).map((e) => e.contentId)).toEqual(['103'])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('own analysis of 104 not remembered'))
+    warn.mockRestore()
+  })
+
+  // While the batch writes, an analysis of the same file may be queued again: its folder is the
+  // same one and must stay.
+  it('keeps a folder an analysis queued while the batch wrote still needs', async () => {
     const queued: QueueOp[] = []
     const { c, path, list, batch } = await wrapped({
-      key: () => reading,
       queued: () => queued,
+      result: (ops) => {
+        queued.push(analysis('b', '901', join(c.root, 'abc')))
+        return { ok: true, wrote: true, outcomes: ops.map(written) }
+      },
     })
     await folders(c, ['abc'])
     await batch(
@@ -830,9 +862,7 @@ describe('withOwnAnalyses', () => {
       async () => true,
       () => true,
     )
-    queued.push(analysis('b', '901', join(c.root, 'abc')))
-    read()
-    await vi.waitFor(() => expect(list.has(path, '103')).toBe(true))
+    expect(list.has(path, '103')).toBe(true)
     await new Promise((r) => setTimeout(r, 50))
     expect(entries(c.root)).toEqual(['abc'])
   })
@@ -873,14 +903,12 @@ describe('withOwnAnalyses', () => {
 
   it('discards the folder once its analysis is written, dropped or refused, and remembers none that was not written', async () => {
     const { c, path, list, batch } = await wrapped({
-      // 104 analysed by rekordbox on its own: the row has a path, and still it is not Surco's.
-      rows: { '103': DATA_PATH, '104': THEIRS },
       result: (ops) => ({
         ok: true,
         wrote: true,
         outcomes: ops.map((o) =>
           o.id === 'a'
-            ? { id: o.id, applied: true, notices: [] }
+            ? written(o)
             : { id: o.id, applied: false, reason: 'stale' as const, notices: [] },
         ),
       }),
@@ -1102,7 +1130,6 @@ describe('an add applied with the setting off', () => {
           list,
           queued: () => [],
           discard: own.discard,
-          key: async () => undefined,
         },
       ),
       repoint: async () => [],
@@ -1181,8 +1208,21 @@ describe('own analysis in the main process', () => {
   it('settles the list where the waiting list is settled, at close and at launch', () => {
     expect(source).toMatch(/void awaiting\.settle\(\)\s+void settleOwnRekordboxAnalysed\(\)/)
     expect(source).toMatch(
-      /if \(closed\) void awaiting\.settle\(\)\s+if \(closed\) void settleOwnRekordboxAnalysed\(\)/,
+      /if \(closed\) void awaiting\.settle\(\)\s+const settled = closed \? settleOwnRekordboxAnalysed\(\) : undefined/,
     )
+  })
+
+  // The marking asks the list which tracks Surco analysed itself: started together, it would
+  // read whatever the list held before rekordbox's own analyses took tracks out of it.
+  it('marks rekordbox’s new tracks only once the list is settled, at close and at launch', () => {
+    expect(source).toMatch(
+      /void settleOwnRekordboxAnalysed\(\)\.finally\(\(\) => autoMarker\.mark\('rekordbox'\)\)/,
+    )
+    expect(source).toMatch(/rekordboxQueueWatch\.poke\(\)\s+await settled\s+\}/)
+    expect(source).toMatch(
+      /void adjustProvisionalCuesOnLaunch\(\)\.finally\(\(\) => autoMarker\.mark\('rekordbox'\)\)/,
+    )
+    expect(source.match(/autoMarker\.mark\('rekordbox'\)/g)).toHaveLength(2)
   })
 
   // The shared pool serves the selected track's BPM and key, the cue editor's waveforms and a

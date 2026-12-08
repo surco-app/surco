@@ -7,7 +7,7 @@ import { stillWaiting } from './rekordboxQueueWatch'
 export function appliedNotice(result: QueueApply): RekordboxQueueApplied | null {
   if (result.status === 'empty') return null
   if (result.status === 'refused')
-    return result.reason === 'cancelled' || result.reason === 'rekordbox-running'
+    return result.quiet || result.reason === 'cancelled' || result.reason === 'rekordbox-running'
       ? null
       : { refused: result.reason }
   const created = result.outcomes.flatMap((o) =>

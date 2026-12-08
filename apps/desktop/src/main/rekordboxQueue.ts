@@ -80,7 +80,8 @@ export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
 
 export type QueueApply =
   | { status: 'empty' }
-  | { status: 'refused'; reason: RekordboxEditRefusal }
+  // quiet: the batch held only Surco's own analyses, a write the DJ did not ask for.
+  | { status: 'refused'; reason: RekordboxEditRefusal; quiet?: true }
   | {
       status: 'applied'
       tracks: number
@@ -291,6 +292,25 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       log.warn(`library queue for ${at} notices: ${JSON.stringify(result.notices)}`)
   }
 
+  // A batch of Surco's own analyses alone was refused. The refusal stays in the log (logResult)
+  // and never halts the queue. A write left unknown may have left the files in rekordbox's
+  // folder, so those analyses stay for the next batch, which adopts the files or finds the row
+  // analysed; any other refusal wrote nothing, and they go, folders and all.
+  const refusedAnalyses = (
+    q: CollectionQueue<R>,
+    ops: QueueOp[],
+    reason: RekordboxEditRefusal,
+  ): QueueApply => {
+    if (reason !== 'write-unknown') {
+      const given = new Set(ops.map((o) => o.id))
+      const dropped = q.ops.filter((o) => given.has(o.id))
+      q.ops = q.ops.filter((o) => !given.has(o.id))
+      save()
+      if (dropped.length > 0) deps.onDiscard?.([], dropped)
+    }
+    return { status: 'refused', reason, quiet: true }
+  }
+
   const run = async (
     ensureClosed: () => Promise<boolean>,
     manual: boolean,
@@ -382,6 +402,9 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const queued = (id: string): boolean => q.ops.some((o) => o.id === id)
     const result = await deps.applyBatch(collectionPath, ops, askAndSnapshot, queued)
     if (!result.ok) {
+      const waits = stillWaiting(refused(result.reason))
+      if (!waits && ops.every((op) => op.kind === 'analysis'))
+        return refusedAnalyses(q, ops, result.reason)
       if (result.reason === 'write-unknown') {
         q.halted = true
         save()
