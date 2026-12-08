@@ -465,6 +465,10 @@ interface ListRemoval {
   batches: { rows: TrackItem[]; positions: number[]; seq: number }[]
 }
 
+// How long a search left on in Tracks waits for the tags of the files just added before it is
+// judged on their names alone (decided with Vicent on 08/12).
+const ARRIVAL_SEARCH_WAIT_MS = 1_000
+
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // Screen readers pick their voice from the document language, and index.html can only
@@ -1504,8 +1508,11 @@ export default function App(): React.JSX.Element {
   const [arrivals, setArrivals] = useState<{
     ids: ReadonlySet<string>
     search: string | null
+    searchBy: number
     filter: string | null
   } | null>(null)
+  // The time the wait for a search last woke, so the judge below sees the second run out.
+  const [arrivalsWoke, setArrivalsWoke] = useState(0)
   // The filter too: the dubious tracks filtered in rekordbox hid in Tracks the file dropped
   // afterwards. An Auto mark filter is not kept, its batch belongs to the list left.
   const filterBySource = useRef(new Map<PlaylistSource | null, FilterSelection>())
@@ -1727,17 +1734,11 @@ export default function App(): React.JSX.Element {
       const filter = onTracks
         ? filterSelectionOf(store.getState())
         : (filterBySource.current.get(null) ?? EMPTY_FILTER)
-      if (
-        onTracks &&
-        !inTracks()
-          .filter((t) => fresh.has(t.id))
-          .every(searchMatcher(search))
-      )
-        setSearch('')
       setArrivals((prev) => {
         const next = {
           ids: new Set([...(prev?.ids ?? []), ...added]),
-          search: !onTracks && search ? search : (prev?.search ?? null),
+          search: search || null,
+          searchBy: Date.now() + ARRIVAL_SEARCH_WAIT_MS,
           filter: filterNarrows(filter) ? filterSessionKey(filter) : null,
         }
         return next.search === null && next.filter === null ? null : next
@@ -3246,10 +3247,10 @@ export default function App(): React.JSX.Element {
   // A search or a filter left from earlier work that hides any of what arrived goes, or the
   // add looks like it did nothing. One every new row matches stays: another version of the
   // tune being searched for lands right beside it. Judged on Tracks, where the files are: on
-  // another tab the facts at hand are that tab's. The search goes at once, on what is known
-  // of each file by then (its name, and its tags if read): waiting on a read off a NAS, or one
-  // that stalls, kept the files out of sight, and a search they match only by tags still to
-  // be read is cheaper to type again than an add that looks like it did nothing. The filter
+  // another tab the facts at hand are that tab's. A search can be matched by tags not read
+  // yet (a genre), so it waits for them, but for a second at most: a read off a NAS, or one
+  // that stalls, kept the files out of sight, so past that it is judged on what is known of
+  // each file (its name, and its tags if read). A file read that misses it settles it. The filter
   // asks about more than a name, so it is judged once every file is read (one just dropped is
   // not analysed by then, so a quality filter left on goes). One the user picks while they are
   // read is a choice made with the files in view, and stays. With no search typed and no
@@ -3257,12 +3258,14 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (!arrivals || browser.source !== null || viewOwner.current !== null) return
     const arrived = tracksView.filter((t) => arrivals.ids.has(t.id))
-    if (
-      arrivals.search !== null &&
-      search === arrivals.search &&
-      !arrived.every(searchMatcher(search))
-    )
-      setSearch('')
+    const searchLeft = arrivals.search !== null && search === arrivals.search
+    const unread = arrived.filter((t) => t.loadingMeta)
+    const searchJudged =
+      !searchLeft ||
+      unread.length === 0 ||
+      arrivalsWoke >= arrivals.searchBy ||
+      !arrived.filter((t) => !t.loadingMeta).every(searchMatcher(search))
+    if (searchLeft && searchJudged && !arrived.every(searchMatcher(search))) setSearch('')
     const filterLeft =
       arrivals.filter !== null && filterSessionKey(filterSelection) === arrivals.filter
     const filterRead = !arrived.some((t) => t.loadingMeta)
@@ -3274,13 +3277,14 @@ export default function App(): React.JSX.Element {
       setFilterSelection(EMPTY_FILTER)
     const next = {
       ...arrivals,
-      search: null,
+      search: searchJudged ? null : arrivals.search,
       filter: filterLeft && !filterRead ? arrivals.filter : null,
     }
     if (next.search !== arrivals.search || next.filter !== arrivals.filter)
       setArrivals(next.search === null && next.filter === null ? null : next)
   }, [
     arrivals,
+    arrivalsWoke,
     browser.source,
     tracksView,
     search,
@@ -3289,6 +3293,12 @@ export default function App(): React.JSX.Element {
     setSearch,
     setFilterSelection,
   ])
+  const searchBy = arrivals?.search != null ? arrivals.searchBy : null
+  useEffect(() => {
+    if (searchBy === null) return
+    const wake = setTimeout(() => setArrivalsWoke(Date.now()), searchBy - Date.now())
+    return () => clearTimeout(wake)
+  }, [searchBy])
   const filterFactsRef = useRef(filterFacts)
   filterFactsRef.current = filterFacts
   const autoMatchScope = useMemo(() => {

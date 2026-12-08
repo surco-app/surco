@@ -13381,10 +13381,44 @@ describe('App multi-select convert', () => {
     expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent('MP3')
   })
 
-  // A search left over goes as soon as it hides the files just added, judged on their names
-  // while their tags are still being read: a read off a NAS can take minutes, or stall, and
-  // the add looked like it did nothing until it ended.
-  it('clears a search that hides the files just added before their tags are read', async () => {
+  // What a search asks of a file is in its tags as much as its name. Judged on the name alone
+  // before the read, a genre being searched for went, though the file dropped carries it: a
+  // read that lands within the second is waited for.
+  it('keeps a search the files just added match by their tags', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) => {
+        const tagged = { title: '', artist: '', album: 'Techno Tools' }
+        if (path.includes('zulu')) return Promise.resolve({ title: '', artist: '' })
+        if (!path.includes('bravo')) return Promise.resolve(tagged)
+        return new Promise((resolve) => {
+          read = () => resolve(tagged)
+        })
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'techno' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await act(async () => {})
+    await act(async () => read())
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('track-search')).toHaveValue('techno')
+  })
+
+  // A read off a NAS can take minutes, or stall, and the add looked like it did nothing until
+  // it ended. Past a second the search is judged on what is known of the files, their names.
+  it('clears a search that hides the files just added once their read takes over a second', async () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
@@ -13404,8 +13438,12 @@ describe('App multi-select convert', () => {
     runMenu('add')
 
     await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
-    await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''))
-    expect(screen.getAllByTestId('track-row')).toHaveLength(3)
+    await act(async () => {})
+    expect(screen.getByTestId('track-search')).toHaveValue('alpha')
+    await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''), {
+      timeout: 3000,
+    })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
   })
 
   // A second drop while the first is still being read judges both: replacing the first set
