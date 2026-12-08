@@ -3962,6 +3962,20 @@ describe('useMixDecks: a track too long for memory', () => {
     expect(b.currentTime).toBeCloseTo(20.08 - lead * 0.8, 9)
   })
 
+  // A hot cue on a beat with the master on its beat is already in phase: still placed for the
+  // beat, it takes the lead like any other.
+  it("starts a stopped streamed deck that follows from a hot cue already on the master's beat a start lead back", async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = await loaded(ga, track('seth', 150))
+    const [a, b] = [audioOf('ga'), audioOf('seth')]
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.jumpHot(0))
+    await waitFor(() => expect(b.paused).toBe(false))
+    const lead = startLeadSec(contexts[0] as unknown as BaseAudioContext)
+    expect(b.currentTime).toBeCloseTo(20 - lead * 0.8, 9)
+  })
+
   // The DJ's own cue is where the element starts: it sounds the cue itself at once.
   it('starts a stopped streamed deck exactly on its hot cue with quantize off', async () => {
     window.api.cues.auditionLead = vi.fn(async () => 0)

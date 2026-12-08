@@ -1318,15 +1318,16 @@ export function useMixDecks(
   // and sync then held that slip. Never before the cue: the sound ahead of the mark is not
   // what the DJ asked for, and the start of a loop or of the track has nothing before it.
   // Quantize off is the DJ asking for the mark itself.
-  const phased = useCallback((deck: Deck, ms: number): number => {
+  const phasing = useCallback((deck: Deck, ms: number): { ms: number; phased: boolean } => {
     const other = decks.current[otherOf(deck.which)]
     const { quantize, pair } = settings.current
-    if (!quantize || followerOf(pair) === null || !other?.loaded || !rolling(other)) return ms
+    if (!quantize || followerOf(pair) === null || !other?.loaded || !rolling(other))
+      return { ms, phased: false }
     const [beatsD, beatsO] = [beatsOf(deck), beatsOf(other)]
-    if (beatsD.length < 2 || beatsO.length < 2) return ms
+    if (beatsD.length < 2 || beatsO.length < 2) return { ms, phased: false }
     // With a tempo missing the decks play unmatched: there is no beat to land on.
     const [bpmD, bpmO] = [tempoOf(deck.info), tempoOf(other.info)]
-    if (!bpmD || !bpmO) return ms
+    if (!bpmD || !bpmO) return { ms, phased: false }
     // This deck's beats to each of the other's, as sync holds them: matched, half or double.
     const ratio = bpmD / bpmO
     const per = ratio > HALF_OR_DOUBLE ? 2 : ratio < 1 / HALF_OR_DOUBLE ? 0.5 : 1
@@ -1334,7 +1335,9 @@ export function useMixDecks(
     const phase = at - Math.floor(at)
     // The hair under a whole beat is a cue already in place, not one a beat away.
     const to = msAtBeat(beatsD, Math.ceil(beatAt(beatsD, ms) - phase - 1e-6) + phase)
-    return to > (deck.info?.durationMs || Infinity) ? ms : to
+    return to > (deck.info?.durationMs || Infinity)
+      ? { ms, phased: false }
+      : { ms: to, phased: true }
   }, [])
 
   // `exact` is for a jump aimed at a mark (a cue): the DJ put it between beats by ear, and
@@ -1350,14 +1353,14 @@ export function useMixDecks(
       if (!deck.voice) deck.at = Math.max(0, ms - deck.leadMs) / 1000
       whenReady(deck, () => {
         const stopped = !!deck.voice?.paused
-        place(deck, exact ? (heard(deck) ? phased(deck, ms) : ms) : quantized(deck, ms))
+        place(deck, exact ? (heard(deck) ? phasing(deck, ms).ms : ms) : quantized(deck, ms))
         // A deck still starting is moved to its place in the beat, and its cue point stays on
         // the mark.
         if (exact && stopped) deck.cueMs = ms
         setAnchor()
       })
     },
-    [deckOf, whenReady, place, quantized, phased, setAnchor],
+    [deckOf, whenReady, place, quantized, phasing, setAnchor],
   )
 
   const play = useCallback(
@@ -1468,13 +1471,14 @@ export function useMixDecks(
         // the other deck's beat, and its cue point stays on the mark.
         leaveLoop(deck, hot.ms)
         deck.cueMs = hot.ms
-        const to = phased(deck, hot.ms)
-        deck.voice.currentTime =
-          to === hot.ms ? Math.max(0, to - deck.leadMs) / 1000 : phasedSec(deck, to)
+        const to = phasing(deck, hot.ms)
+        deck.voice.currentTime = to.phased
+          ? phasedSec(deck, to.ms)
+          : Math.max(0, to.ms - deck.leadMs) / 1000
         start(deck)
       })
     },
-    [deckOf, whenReady, seek, start, phased, phasedSec, leaveLoop],
+    [deckOf, whenReady, seek, start, phasing, phasedSec, leaveLoop],
   )
 
   const jump = useCallback(
