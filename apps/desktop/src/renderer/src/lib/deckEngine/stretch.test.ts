@@ -35,6 +35,18 @@ describe('createStretch', () => {
     expect(factory).toHaveBeenCalledWith(ctx)
   })
 
+  // The worklet's address is the page's own: a module importing this one where there is no page
+  // (a test in node, the main process) must not fail on the import.
+  it('imports where there is no document, and resolves the worklet only when a stretcher is made', async () => {
+    vi.resetModules()
+    vi.stubGlobal('document', undefined)
+    try {
+      await expect(import('./stretch')).resolves.toBeDefined()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('forwards schedule, addBuffers and stop to the node the factory returned', async () => {
     const stretch = await createStretch(ctx)
     stretch.schedule({ active: true, rate: 1.02 })

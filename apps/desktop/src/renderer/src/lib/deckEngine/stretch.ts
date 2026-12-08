@@ -17,11 +17,11 @@ export interface Stretch {
   dispose(): void
 }
 
-// Relative to the page so it resolves under file:// in the packaged app and under the
-// dev server alike; both are 'self', which is all the packaged policy allows scripts from.
-createNode.moduleUrl = new URL('./stretch-worklet.js', document.baseURI).href
-
 export async function createStretch(ctx: AudioContext): Promise<Stretch> {
+  // Relative to the page so it resolves under file:// in the packaged app and under the
+  // dev server alike; both are 'self', which is all the packaged policy allows scripts from.
+  // Read here, not on import: a module with no page imports this one too.
+  createNode.moduleUrl = new URL('./stretch-worklet.js', document.baseURI).href
   const node = await createNode(ctx)
   return {
     node,
