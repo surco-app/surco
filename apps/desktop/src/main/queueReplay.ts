@@ -47,6 +47,8 @@ export interface ReplayInput {
   // be inserted from when the edit brings none of Surco's. Surco's own, found by its file while
   // nothing links it, is not one.
   separatorLinked: boolean
+  // Whether Surco's separator file is on disk, so it can join the collection when it has none.
+  separatorFile: boolean
   linkHomes: ReadonlyMap<string, string>
   xmlOnly: ReadonlySet<string>
   // playlistName: the name the library gives each playlist an op's stamps name, shown or not, for
@@ -205,7 +207,7 @@ function createNode(s: State, parentId: string, name: string, folder: boolean, i
 // The DJ's own separator first; Surco's joins the collection the first time one is needed.
 function separatorId(s: State, input: ReplayInput, op: EditOp): string | null {
   const own = input.separator ?? s.surcoSeparator
-  if (own !== null || !op.separator) return own
+  if (own !== null || !op.separator || !input.separatorFile) return own
   s.surcoSeparator = waitingEntry(op.separator.path)
   return s.surcoSeparator
 }

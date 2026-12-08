@@ -57,6 +57,7 @@ interface Literal {
   xmlOnly?: string[]
   names?: Record<string, string>
   separatorLinked?: boolean
+  separatorFile?: boolean
 }
 
 const namesIn = (nodes: readonly SourceNode[]): [string, string][] =>
@@ -71,6 +72,7 @@ function library(literal: Literal = {}): ReplayInput {
     tracks: new Map(Object.entries(literal.tracks ?? {})),
     separator: literal.separator ?? null,
     separatorLinked: literal.separatorLinked ?? literal.separator !== undefined,
+    separatorFile: literal.separatorFile ?? true,
     linkHomes: new Map(Object.entries(literal.linkHomes ?? {})),
     xmlOnly: new Set(literal.xmlOnly ?? []),
     names: new Map(literal.names ? Object.entries(literal.names) : namesIn(literal.tree ?? TREE)),
@@ -859,6 +861,42 @@ describe('replayQueue, the writer refusals and skips', () => {
       row('s2', 'surco', true),
       row('h2', 'Y'),
     ])
+  })
+
+  it("leaves out the separators of an edit when Surco's separator file is not there to add", () => {
+    const surco = { path: '/s/blank.mp3' } as ContentFacts
+    const result = replayQueue(
+      library({
+        rows: { '3000': BASE },
+        refs: { c1: [{ entry: 'A' }, null, { entry: 'B' }] },
+        separatorFile: false,
+      }),
+      [
+        {
+          ...edit(
+            's1',
+            { kind: 'insertSeparator', playlistId: '3000', beforeLinkId: 'h2' },
+            { linkIds: ['s0'] },
+          ),
+          separator: surco,
+        },
+        {
+          ...create(
+            'c1',
+            'root',
+            'N',
+            [...tracks('A'), { separator: true, paths: [] }, ...tracks('B')],
+            {
+              playlistId: '777',
+              linkIds: ['u0', 'u1', 'u2'],
+            },
+          ),
+          separator: surco,
+        },
+      ],
+    )
+    expect(result.outcomes.get('s1')).toMatchObject({ applied: false, reason: 'no-separator' })
+    expect(result.rows.get('777')).toEqual([row('u0', 'A'), row('u2', 'B')])
   })
 
   it('refuses to move a node into itself, a smart list, or before a node of another folder', () => {
