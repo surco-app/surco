@@ -950,6 +950,22 @@ describe('ExportButton library copy', () => {
     expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'true')
   })
 
+  // Once converted the body re-exports whatever is picked: a pick made there took the rows
+  // away, the body kept saying Convert and nothing led back to it.
+  it('offers no action on another version once the track is converted beside it', () => {
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        done
+        libraryCopy={{ ...offer, action: undefined, otherVersion: true }}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.queryByTestId('library-copy-convert')).toBeNull()
+    expect(screen.queryByTestId('library-copy-update')).toBeNull()
+  })
+
   // A copy of the same recording is the track: converting beside it adds a duplicate.
   it('offers no Convert row over a copy of the same recording', () => {
     render(<ExportButton {...baseProps} incomplete={false} libraryCopy={offer} />)

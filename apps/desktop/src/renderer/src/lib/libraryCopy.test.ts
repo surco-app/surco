@@ -1038,20 +1038,20 @@ describe('withTrackPick', () => {
 describe('trackPickKey', () => {
   it('names a DJ copy by its path', () => {
     expect(
-      trackPickKey('/in/a.aif', {
+      trackPickKey('a', {
         ...rekordbox,
         held: false,
         fileBetter: false,
         replaceable: true,
       }),
-    ).toBe('/in/a.aif\n/r/a.aiff')
+    ).toBe('a\n/r/a.aiff')
   })
 
   // Music's copy has no path while Music looks it up: keyed by path, a pick made meanwhile
   // was lost when the path came, and the body went back to replacing.
   it('names the Apple Music copy by its entry, the same before and after its path is known', () => {
     const copy = { ...music, held: true, fileBetter: false, replaceable: true }
-    expect(trackPickKey('/in/a.aif', { ...copy, path: '' })).toBe(trackPickKey('/in/a.aif', copy))
+    expect(trackPickKey('a', { ...copy, path: '' })).toBe(trackPickKey('a', copy))
   })
 })
 

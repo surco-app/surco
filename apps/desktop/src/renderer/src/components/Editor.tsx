@@ -2269,7 +2269,7 @@ export const Editor = memo(function Editor({
   // The picks live above the editor, which is remounted on every track switch: another
   // version, or a file better than its copy, gets its default from the copy, so a pick against
   // it must still hold on coming back to the track.
-  const pickKey = libraryTarget ? trackPickKey(item.inputPath, libraryTarget) : ''
+  const pickKey = libraryTarget ? trackPickKey(item.id, libraryTarget) : ''
   const { copyAction, libraryCopy } = libraryCopyOfferOf({
     libraryTarget,
     keptFormat,
@@ -2283,9 +2283,11 @@ export const Editor = memo(function Editor({
   const pickLibraryCopyAction = (action: LibraryCopyAction | undefined) => {
     if (!libraryTarget) return
     const otherVersion = !!libraryTarget.otherVersion
-    onLibraryCopyPick?.(pickKey, action && { action, otherVersion })
-    if (action && !otherVersion && !libraryTarget.fileBetter && !libraryTarget.held)
-      onLibraryCopyAction?.(action)
+    const remembered = !!action && !otherVersion && !libraryTarget.fileBetter && !libraryTarget.held
+    // A remembered pick leaves none of this track's own, which would outrank the remembered
+    // action here after a later pick on another track changed it.
+    onLibraryCopyPick?.(pickKey, action && !remembered ? { action, otherVersion } : undefined)
+    if (action && remembered) onLibraryCopyAction?.(action)
   }
   const runLibraryAction = (action: LibraryCopyAction, onStarted?: () => void) => {
     if (!libraryTarget || libraryTarget.held) return

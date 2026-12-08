@@ -3746,9 +3746,11 @@ copia que elegir (`pickedCopyOf`, `:426`).
   La elección se guarda en los ajustes y vale para las pistas siguientes; de fábrica es
   «Actualizar» (`libraryCopyAction`, `main/settings.ts:106`, `:420-421`). No se guarda si se elige
   sobre otra versión, sobre una copia peor que el archivo abierto o mientras la copia aún se
-  compara: ahí vale solo para esa pista y esa copia. Lo elegido para una pista manda en ella sobre
-  la elección guardada durante la sesión (`TrackPick`, `trackPickKey`, `lib/libraryCopy.ts`;
-  `libraryCopyPicks`, `App.tsx`, porque el editor se remonta al cambiar de pista).
+  compara: ahí vale solo para esa pista y esa copia, y manda en ella sobre la elección guardada
+  durante la sesión. Se guarda por el id de la pista, así que el mismo archivo arrastrado otra vez
+  empieza de cero (`TrackPick`, `trackPickKey`, `lib/libraryCopy.ts`; `libraryCopyPicks`,
+  `App.tsx`, porque el editor se remonta al cambiar de pista). Una vez convertida la pista al lado
+  de otra versión, el menú deja de ofrecer las tres filas, como con cualquier copia.
 - **Actualizar** reescribe las etiquetas y la carátula de la copia en su ruta exacta, sin tocar su
   audio ni el archivo abierto (`updateLibraryCopy`, `useTrackProcessing.ts:691-740`;
   `tagsInPlace`). La copia conserva su formato, y ni el volumen, ni los clics, ni el recorte, ni los

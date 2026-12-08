@@ -9204,6 +9204,9 @@ describe('Editor Apple Music library section', () => {
       fireEvent.click(screen.getByTestId('process-format-toggle'))
       fireEvent.click(screen.getByTestId('library-copy-replace'))
       expect(rendered.onLibraryCopyAction).toHaveBeenCalledWith('replace')
+      // The remembered action alone decides here: with a pick of this track's own left
+      // behind, the body kept saying Replace after another track's pick remembered Update.
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
     })
 
     // ⌘⏎ must do what the body says, or the shortcut converts while the button updates.

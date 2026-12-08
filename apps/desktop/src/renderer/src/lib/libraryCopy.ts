@@ -496,10 +496,11 @@ export interface TrackPick {
 export type TrackPicks = Readonly<Record<string, TrackPick>>
 
 // Apple Music's copy has no path while Music still looks it up, so its entry names it: a pick
-// made meanwhile was dropped when the path came.
-export function trackPickKey(inputPath: string, target: LibraryCopyTarget): string {
+// made meanwhile was dropped when the path came. By the track's id and not its path: the same
+// file dropped again is a new track, and an old pick must not replace another version unasked.
+export function trackPickKey(trackId: string, target: LibraryCopyTarget): string {
   const ref = copyRefOf(target)
-  return `${inputPath}\n${ref.musicPersistentId ?? ref.path}`
+  return `${trackId}\n${ref.musicPersistentId ?? ref.path}`
 }
 
 // Each track keeps its own pick: with a single one, picking on a second track dropped the
