@@ -1201,6 +1201,71 @@ describe('applyRekordboxBatch', () => {
     expect(await readFile(xmlPath, 'utf8')).toBe(touchedInRekordbox)
   })
 
+  // An add that asks for repeats adds what the playlist already holds, so nothing in the rows
+  // tells a second run of the same queued operation from the first. Playlist 3000 holds two
+  // rows, one of them Play This Song.
+  describe('a queued add that asks for repeats, applied again', () => {
+    const again = edit(
+      'a',
+      {
+        kind: 'add',
+        playlistId: '3000',
+        tracks: [{ paths: ['/Volumes/Public/Music/Play This Song.wav'] }],
+        repeats: true,
+      },
+      { '3000': 1767225600000 },
+    )
+
+    // Surco closed between the write and the queue forgetting the operation: the write moved
+    // the stamp the operation was queued against, and that is what stops the second copy.
+    it('adds the row once when the first run was written, since the write moved the stamp it was queued against', async () => {
+      const path = await collection()
+      expect(await applyRekordboxBatch(path, [again], deps())).toMatchObject({
+        ok: true,
+        wrote: true,
+      })
+      expect(await applyRekordboxBatch(path, [again], deps())).toEqual({
+        ok: true,
+        wrote: false,
+        outcomes: [
+          {
+            id: 'a',
+            applied: false,
+            reason: 'stale',
+            notices: [{ code: 'edit-changed', playlist: 'House' }],
+          },
+        ],
+      })
+      expect(linkRows(path, '3000').map((r) => r.ContentID)).toEqual(['102', '110', '102'])
+    })
+
+    // The queue stops after a write whose state is unknown and the DJ may apply it by hand:
+    // that write never reached the collection, so the retry is the first and only copy.
+    it('adds the row once when the first run left the state unknown and the DJ applies it by hand', async () => {
+      const path = await collection()
+      const first = await applyRekordboxBatch(
+        path,
+        [again],
+        deps({
+          onWrite: () => {
+            rmSync(backupOf(path, 'backup'))
+            throw new Error('disk gone')
+          },
+          onRollback: () => {
+            throw new Error('rollback failed')
+          },
+        }),
+      )
+      expect(first).toEqual({ ok: false, reason: 'write-unknown' })
+      expect(linkRows(path, '3000').map((r) => r.ContentID)).toEqual(['102', '110'])
+      expect(await applyRekordboxBatch(path, [again], deps())).toMatchObject({
+        ok: true,
+        wrote: true,
+      })
+      expect(linkRows(path, '3000').map((r) => r.ContentID)).toEqual(['102', '110', '102'])
+    })
+  })
+
   it('reports nothing written when every planned operation was refused inside the batch', async () => {
     const path = await collection()
     const result = await applyRekordboxBatch(
