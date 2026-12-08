@@ -779,6 +779,7 @@ const programQueues = {
         onChange: (state) =>
           broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'rekordbox', value: state }),
         stack: stackRepoint,
+        ordered: true,
         onDiscard: (list) => leaveOutAndTell('rekordbox', discardLeftBehind(list)),
       },
       alwaysWatch: () =>

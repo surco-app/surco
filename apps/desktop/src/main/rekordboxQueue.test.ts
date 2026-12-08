@@ -1396,3 +1396,132 @@ describe('cues in the queue', () => {
     expect(q.outcomeOf('e1')).toBeUndefined()
   })
 })
+
+describe('as a log', () => {
+  const createOp: QueueOp = {
+    id: 'c',
+    kind: 'edit',
+    stamps: {},
+    edit: { kind: 'create', parentId: 'root', name: 'Makina 2', folder: false },
+  }
+
+  it('appends a second operation for a track already queued, and gives the first the newer file facts', () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav', { wanted: [{ id: '3000', name: 'House' }] })])
+    q.enqueue([rename])
+    q.enqueue([track('b', '/m/a.wav', { wanted: [], known: ['3000'], label: 'A (new)' })])
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['a', 'e1', 'b'])
+    expect((q.queuedOps()[0] as TrackOp).label).toBe('A (new)')
+    expect(q.state().items.filter((i) => i.key === 'track:/m/a.wav')).toHaveLength(1)
+  })
+
+  it('loads a queue saved before the log in the order the old writer applied it', () => {
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        queues: [
+          {
+            collection: '/c/master.db',
+            repoints: [],
+            ops: [track('t', '/m/a.wav', { wanted: [{ name: 'Makina 2' }] }), createOp],
+          },
+        ],
+      }),
+    )
+    const q = createRekordboxQueue(deps({ store, ordered: true }))
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['c', 't'])
+    expect(q.queuedOps().every((o) => !('made' in o))).toBe(true)
+  })
+
+  it('loads a version 1 file as the log of its collection', () => {
+    const store = memoryStore(
+      JSON.stringify({ version: 1, repoints: [], ops: [rename], collection: '/c/master.db' }),
+    )
+    expect(createRekordboxQueue(deps({ store, ordered: true })).queuedOps()).toEqual([rename])
+  })
+
+  it('keeps what is queued from now on in the order it was queued, across a restart', () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('t', '/m/a.wav')])
+    q.enqueue([createOp])
+    expect(
+      createRekordboxQueue({ ...d, onChange: vi.fn() })
+        .queuedOps()
+        .map((o) => o.id),
+    ).toEqual(['t', 'c'])
+  })
+
+  it('is odd from the moment a flush may write until its operations left the queue', async () => {
+    const seen: number[] = []
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    d.applyBatch.mockImplementation(async (_c, ops, ensureClosed) => {
+      seen.push(q.flushGeneration())
+      await ensureClosed()
+      seen.push(q.flushGeneration())
+      return applied(ops)
+    })
+    q.enqueue([rename])
+    const before = q.flushGeneration()
+    await q.apply(closed)
+    expect(before % 2).toBe(0)
+    expect(seen).toEqual([before, before + 1])
+    expect(q.flushGeneration()).toBe(before + 2)
+    expect(q.queuedOps()).toEqual([])
+  })
+
+  it('does not move when rekordbox stayed open and nothing could be written', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    d.applyBatch.mockImplementation(async (_c, _ops, ensureClosed) => {
+      await ensureClosed()
+      return { ok: false, reason: 'cancelled' }
+    })
+    q.enqueue([rename])
+    const before = q.flushGeneration()
+    await q.apply(async () => false)
+    expect(q.flushGeneration()).toBe(before)
+  })
+
+  it('names the picks a queued track carries, and those a flush could not write', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([
+      track('t', '/m/a.wav', { wanted: [{ id: '3000', name: 'House' }], known: ['2000'] }),
+    ])
+    expect(q.state().filed).toEqual([{ path: '/m/a.wav', wanted: [{ id: '3000', name: 'House' }] }])
+    d.applyBatch.mockResolvedValue({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 't', applied: false, notices: [{ code: 'file-missing', track: 'a.wav' }] }],
+    })
+    const result = await q.apply(closed)
+    expect(result.status === 'applied' && result.unfiled).toEqual([
+      { path: '/m/a.wav', wanted: [{ id: '3000', name: 'House' }], base: ['2000'] },
+    ])
+  })
+
+  it('keeps the ids assigned to an operation saved without them', () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([createOp])
+    const rev = q.revision()
+    q.assign(new Map([['c', { playlistId: '777' }]]))
+    expect(createRekordboxQueue({ ...d, onChange: vi.fn() }).queuedOps()[0]).toMatchObject({
+      made: { playlistId: '777' },
+    })
+    expect(q.revision()).toBeGreaterThan(rev)
+  })
+
+  it('lists a track once in the pill however many operations it has', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    q.enqueue([track('a', '/m/a.wav', { wanted: [{ name: 'House' }] })])
+    q.enqueue([track('b', '/m/a.wav', { wanted: [{ name: 'Techno' }] })])
+    expect(q.state().items[0].parts).toEqual([
+      { kind: 'collection' },
+      { kind: 'playlists', names: ['House', 'Techno'] },
+    ])
+  })
+})

@@ -66,6 +66,11 @@ describe('appliedNotice', () => {
     expect(notice).toMatchObject({ created: [{ opId: 'op1', createdId: '9001' }] })
   })
 
+  it('passes on the picks a flush could not write', () => {
+    const unfiled = [{ path: '/m/a.wav', wanted: [{ id: '3000', name: 'House' }], base: ['2000'] }]
+    expect(appliedNotice({ ...APPLIED, unfiled })).toMatchObject({ unfiled })
+  })
+
   it('says nothing when rekordbox is still open or nothing was queued', () => {
     expect(appliedNotice({ status: 'refused', reason: 'cancelled' })).toBeNull()
     expect(appliedNotice({ status: 'refused', reason: 'rekordbox-running' })).toBeNull()

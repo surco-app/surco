@@ -2041,6 +2041,7 @@ export interface RekordboxQueueState {
   elsewhere?: number
   // What waits is for the collection the settings name, on a drive that is not connected.
   unplugged?: true
+  filed?: RekordboxQueueWritten[]
 }
 
 export interface AwaitingState {
@@ -2054,6 +2055,12 @@ export interface RekordboxQueueWritten {
   wanted: RekordboxPlaylistTarget[]
 }
 
+export interface RekordboxQueueUnfiled {
+  path: string
+  wanted: RekordboxPlaylistTarget[]
+  base: string[]
+}
+
 export type RekordboxQueueApplied =
   | {
       tracks: number
@@ -2062,6 +2069,7 @@ export type RekordboxQueueApplied =
       written: RekordboxQueueWritten[]
       cues?: string[]
       created?: QueuedCreate[]
+      unfiled?: RekordboxQueueUnfiled[]
     }
   | { refused: RekordboxEditRefusal }
 
