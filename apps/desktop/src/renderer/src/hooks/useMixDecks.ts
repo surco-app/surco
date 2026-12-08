@@ -6,7 +6,7 @@ import { mediaUrl } from '../../../shared/media'
 import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
-import { contextNow } from '../lib/deckEngine/deckClock'
+import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
 import { createDeckVoice, type DeckVoice } from '../lib/deckEngine/deckVoice'
 import { createElementVoice, MAX_VOICE_SEC } from '../lib/deckEngine/elementVoice'
 import { loadDeckPcm } from '../lib/deckEngine/loadDeckPcm'
@@ -1171,6 +1171,16 @@ export function useMixDecks(
 
   const deckOf = useCallback((which: Which): Deck | null => decks.current[which], [])
 
+  // The voice seconds that put a deck about to start at `ms` in the other deck's beat. A stopped
+  // element sounds from where it stands the moment PLAY reaches it, a start lead before a voice
+  // in memory: it is put that much back, or it ran ahead of the beat from its first kick.
+  const phasedSec = useCallback((deck: Deck, ms: number): number => {
+    const sec = Math.max(0, ms - deck.leadMs) / 1000
+    const ctx = context.current
+    if (!deck.streamed || !deck.voice?.paused || !ctx) return sec
+    return Math.max(0, sec - startLeadSec(ctx) * deck.voice.playbackRate)
+  }, [])
+
   const endLoop = useCallback(
     (deck: Deck) => {
       countRounds()
@@ -1205,11 +1215,12 @@ export function useMixDecks(
       if (ratio > HALF_OR_DOUBLE || ratio < 1 / HALF_OR_DOUBLE) return
       const at = beatAt(beatsM, positionOf(master))
       const to = quantizeTo(beatsF, positionOf(deck), at - Math.floor(at))
-      if (Math.abs(positionOf(deck) - to) < ALIGNED_MS) return
+      const sec = phasedSec(deck, to)
+      if (Math.abs(deck.voice.currentTime - sec) * 1000 < ALIGNED_MS) return
       leaveLoop(deck, to)
-      deck.voice.currentTime = Math.max(0, to - deck.leadMs) / 1000
+      deck.voice.currentTime = sec
     },
-    [leaveLoop],
+    [leaveLoop, phasedSec],
   )
 
   // `align` is the DJ's own press of PLAY on a deck that follows: the other starts (a mix tried,
@@ -1448,11 +1459,13 @@ export function useMixDecks(
         // the other deck's beat, and its cue point stays on the mark.
         leaveLoop(deck, hot.ms)
         deck.cueMs = hot.ms
-        deck.voice.currentTime = Math.max(0, phased(deck, hot.ms) - deck.leadMs) / 1000
+        const to = phased(deck, hot.ms)
+        deck.voice.currentTime =
+          to === hot.ms ? Math.max(0, to - deck.leadMs) / 1000 : phasedSec(deck, to)
         start(deck)
       })
     },
-    [deckOf, whenReady, seek, start, phased, leaveLoop],
+    [deckOf, whenReady, seek, start, phased, phasedSec, leaveLoop],
   )
 
   const jump = useCallback(

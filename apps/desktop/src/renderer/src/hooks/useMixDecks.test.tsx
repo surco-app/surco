@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { mediaUrl } from '../../../shared/media'
 import type { SurcoGrid, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
+import { startLeadSec } from '../lib/deckEngine/deckClock'
 import { createElementVoice } from '../lib/deckEngine/elementVoice'
 import { loadDeckPcm } from '../lib/deckEngine/loadDeckPcm'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
@@ -277,6 +278,8 @@ const READS: Record<string, Read> = {
   'engine:7': { analysed: false, cues: [], grid: [], durationMs: 300_000 },
   // A recorded set of an hour, too long to hold decoded in memory.
   set: { cues: [cue(600_000, 0)], grid: beats(400, 150), durationMs: 3_600_000 },
+  // The same with a hot cue of its own.
+  seth: { cues: [cue(20_000, 1)], grid: beats(400, 150), durationMs: 3_600_000 },
   // Read with no length: the collection's own is all the deck has.
   nolen: { cues: [], grid: beats(500, 120), durationMs: 0 },
 }
@@ -3845,6 +3848,51 @@ describe('useMixDecks: a track too long for memory', () => {
     const hook = await loaded(ga, set)
     expect(audioOf('set').playbackRate).toBeCloseTo(0.8, 6)
     expect(hook.result.current.b.liveBpm).toBeCloseTo(120, 6)
+  })
+
+  // A stopped element starts sounding from where it stands the moment PLAY reaches it, a start
+  // lead before a deck in memory would: placed on the master's place in the beat as a memory
+  // deck is, it ran that lead ahead of the beat from its first kick, and with Quantize off it
+  // stayed there.
+  it.each([true, false])(
+    "starts a stopped streamed deck that follows a start lead behind the master's place in the beat, quantize %s",
+    async (quantize) => {
+      window.api.cues.auditionLead = vi.fn(async () => 0)
+      const hook = await loaded(ga, set)
+      const [a, b] = [audioOf('ga'), audioOf('set')]
+      act(() => hook.result.current.setQuantize(quantize))
+      act(() => hook.result.current.a.play())
+      a.currentTime = 10.1
+      act(() => hook.result.current.b.play())
+      await waitFor(() => expect(b.paused).toBe(false))
+      const lead = startLeadSec(contexts[0] as unknown as BaseAudioContext)
+      expect(b.currentTime).toBeCloseTo(0.08 - lead * 0.8, 9)
+    },
+  )
+
+  it("starts a stopped streamed deck that follows from its hot cue a start lead behind the master's place in the beat", async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = await loaded(ga, track('seth', 150))
+    const [a, b] = [audioOf('ga'), audioOf('seth')]
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    await waitFor(() => expect(b.paused).toBe(false))
+    const lead = startLeadSec(contexts[0] as unknown as BaseAudioContext)
+    expect(b.currentTime).toBeCloseTo(20.08 - lead * 0.8, 9)
+  })
+
+  // The DJ's own cue is where the element starts: it sounds the cue itself at once.
+  it('starts a stopped streamed deck exactly on its hot cue with quantize off', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = await loaded(ga, track('seth', 150))
+    const [a, b] = [audioOf('ga'), audioOf('seth')]
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10.1
+    act(() => hook.result.current.b.jumpHot(0))
+    await waitFor(() => expect(b.paused).toBe(false))
+    expect(b.currentTime).toBeCloseTo(20, 9)
   })
 
   // A streamed file failing mid-play (a NAS dropping out) is the file gone, as it was for the
