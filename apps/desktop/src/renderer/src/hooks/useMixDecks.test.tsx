@@ -4670,6 +4670,27 @@ describe('useMixDecks: a track too long for memory', () => {
     expect(vi.mocked(window.api.logError).mock.calls).toHaveLength(said.length)
   })
 
+  // A deck that let go of its file builds its voice again on its next use: a stretcher made then
+  // gives the deck its key lock back, where one failure had dimmed ♪ until the track was loaded
+  // again.
+  it('gives a deck its key lock back when the voice built again has a stretcher', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    created[0].noKeyLock = new Error('the stretcher was not up after 5000 ms')
+    await act(async () => created[0].arrive())
+    expect(hook.result.current.a.keyLockAvailable).toBe(false)
+
+    act(() => {
+      stopAuditionsOf(ga.path ?? '')
+    })
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => created[1].arrive())
+
+    expect(hook.result.current.a.keyLockAvailable).toBe(true)
+  })
+
   // Surco's grid landing later is a new read of the track's beats, not of what its voice can do.
   it('keeps a deck that streams for want of memory without key lock when its grid lands', async () => {
     const measure = measuring('ua')

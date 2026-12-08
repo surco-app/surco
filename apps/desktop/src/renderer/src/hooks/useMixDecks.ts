@@ -1081,11 +1081,15 @@ export function useMixDecks(
           deck.loading = null
           deck.voice = voice
           markReady(deck.which, true)
-          if (voice.noKeyLock && deck.info?.keyLockAvailable) {
-            window.api.logError(
-              `mix deck: ${deck.path} plays without key lock (${reasonOf(voice.noKeyLock)})`,
-            )
-            const info = { ...deck.info, keyLockAvailable: false }
+          // Judged again on every voice built: a deck that let go of its file and built its voice
+          // again with a stretcher holds its key once more.
+          const available = !deck.streamed && !voice.noKeyLock
+          if (deck.info && deck.info.keyLockAvailable !== available) {
+            if (voice.noKeyLock)
+              window.api.logError(
+                `mix deck: ${deck.path} plays without key lock (${reasonOf(voice.noKeyLock)})`,
+              )
+            const info = { ...deck.info, keyLockAvailable: available }
             deck.info = info
             setInfo((i) => ({ ...i, [deck.which]: info }))
           }
