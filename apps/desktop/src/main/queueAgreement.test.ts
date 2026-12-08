@@ -580,6 +580,14 @@ describe('the replay of the rekordbox queue agrees with the writer: sequences', 
     add('a1', '2000', [ref('One')]),
     create('c1', '700', 'Bolo', { tracks: [ref('One'), PLAY] }),
   ])
+  agree('a track op that waited only for one refused before the write', () => [
+    track('t1', file('Two'), {
+      facts: facts(file('Two')),
+      wanted: [HOUSE],
+      stamps: { '3000': STALE },
+    }),
+    track('t2', file('Two'), { facts: facts(file('Two')), known: ['3000'] }),
+  ])
   agree('two track ops for one file with an edit between', () => [
     track('t1', file('Two'), { facts: facts(file('Two')), wanted: [HOUSE] }),
     edit('r1', { kind: 'remove', playlistId: '3000', linkIds: ['t1-0'] }),

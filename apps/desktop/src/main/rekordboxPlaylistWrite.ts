@@ -872,15 +872,32 @@ export async function applyRekordboxBatch(
   const probe = openRekordboxDb(collectionPath, { readonly: true, key })
   if (!probe) return { ok: false, reason: 'unreadable' }
   try {
-    dependent = dependentOps(ops, parentsInCollection(probe), (name) =>
-      name === '' ? undefined : liveRootPlaylist(probe, name),
-    )
     const current = hasXml ? await readFile(xmlPath, 'utf8') : null
-    for (const [i, op] of ops.entries()) {
-      if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
-      const plan = planOp(probe, current, op, deps, shareDir, dependent.has(op.id))
-      if ('outcome' in plan) outcomes.set(op.id, plan.outcome)
-      else planned.push(plan)
+    // An op refused before the write changes nothing a later op names, so what waited only for
+    // it is planned again on its own: a batch left with nothing to write must not ask the DJ to
+    // close rekordbox. A refused make still binds what names its id (unmade).
+    let refused = new Set<string>()
+    for (;;) {
+      dependent = dependentOps(
+        ops.filter((op) => !refused.has(op.id)),
+        parentsInCollection(probe),
+        (name) => (name === '' ? undefined : liveRootPlaylist(probe, name)),
+      )
+      outcomes.clear()
+      planned.length = 0
+      for (const [i, op] of ops.entries()) {
+        if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
+        const plan = planOp(probe, current, op, deps, shareDir, dependent.has(op.id))
+        if ('outcome' in plan) outcomes.set(op.id, plan.outcome)
+        else planned.push(plan)
+      }
+      const now = new Set(
+        ops.flatMap((op) =>
+          outcomes.get(op.id)?.applied === false && madePlaylistIds(op).length === 0 ? [op.id] : [],
+        ),
+      )
+      if (now.size === refused.size) break
+      refused = now
     }
   } finally {
     probe.close()

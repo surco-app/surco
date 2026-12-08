@@ -411,6 +411,27 @@ describe('a rekordbox queue written in the order it was made', () => {
     ])
   })
 
+  it('asks nothing when what made a track operation wait for its place was refused before the write', async () => {
+    const path = await collection()
+    const file = join(dir, 'Bam Bam.wav')
+    await writeFile(file, Buffer.alloc(100))
+    const base = { path: file, label: 'Bam Bam', facts: facts(file) }
+    const ensureClosed = vi.fn(async () => true)
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        trackOp('t1', { ...base, wanted: [{ id: '3000', name: 'House' }], stamps: { '3000': 1 } }),
+        trackOp('t2', { ...base, known: ['3000'] }),
+      ],
+      { ensureClosed, sessionBackup: async () => {}, now: () => NOW, ...TWIN_PATHS },
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.id, o.applied])).toEqual([
+      ['t1', false],
+      ['t2', true],
+    ])
+    expect(ensureClosed).not.toHaveBeenCalled()
+  })
+
   it('says nothing of a file the collection lacks when a track operation behind an edit only takes a pick away', async () => {
     const path = await collection()
     const outcomes = await run(path, [
