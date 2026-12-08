@@ -2101,6 +2101,9 @@ export interface TrackCues {
   fingerprint: string
   gridFingerprint: string
   clockLeadMs?: number | null
+  // Surco wrote this grid into rekordbox itself: its beats are measured, but which beat
+  // is the 1 of each bar is only Surco's guess, so cues snap to beats, never to bars.
+  ownAnalysed?: true
 }
 
 export interface SurcoGrid {

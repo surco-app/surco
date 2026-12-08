@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
+import { quantizeOf } from '../../../shared/cueQuantize'
 import { programOf } from '../../../shared/djProgram'
 import { editableGridOf, gridBeats } from '../../../shared/gridEdit'
 import { gridFitQuery, queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
@@ -64,7 +65,7 @@ async function adjustOne(
     beats: grid.map((b) => b.ms),
     ctx: {
       beats: placed.map((b) => b.ms),
-      snapTo: quantizePoints(placed, settings.cueQuantize),
+      snapTo: quantizePoints(placed, quantizeOf(read, settings.cueQuantize)),
       strong: read.strong,
       phrases: read.phrases,
       flows: settings.cueFlows,

@@ -1116,6 +1116,7 @@ const cueSources = {
     ...cueSourceHost,
     queue: rekordboxQueue,
     applyQuietly: () => applyRekordboxQueueQuietly(),
+    ownAnalysed: (contentId) => ownAnalysed.has(rekordboxCollectionPath(), contentId),
   }),
   engine: engineCueSource(
     {

@@ -45,6 +45,7 @@ function registerWithSources(host: {
   gridAudit?: Parameters<typeof rekordboxCueSource>[0]['gridAudit']
   words: Parameters<typeof rekordboxCueSource>[0]['words']
   fine?: Parameters<typeof rekordboxCueSource>[0]['fine']
+  ownAnalysed?: Parameters<typeof rekordboxCueSource>[0]['ownAnalysed']
   provisional: Parameters<typeof registerCuesIpc>[0]['provisional']
   twins: Parameters<typeof registerCuesIpc>[0]['twins']
   writeCommentToFile?: Parameters<typeof registerCuesIpc>[0]['writeCommentToFile']
@@ -63,7 +64,11 @@ function registerWithSources(host: {
     twins: host.twins,
     writeCommentToFile: host.writeCommentToFile ?? (async () => true),
     sources: {
-      rekordbox: rekordboxCueSource({ ...host, gridAudit: host.gridAudit ?? (async () => null) }),
+      rekordbox: rekordboxCueSource({
+        ...host,
+        gridAudit: host.gridAudit ?? (async () => null),
+        ownAnalysed: host.ownAnalysed ?? (() => false),
+      }),
       traktor: host.traktor
         ? traktorCueSource(
             { ...host.traktor, fine: host.fine },
@@ -1388,6 +1393,14 @@ describe('cues:liveCues', () => {
       unknown
     >
     expect(Object.keys(live)).toEqual(['101'])
+  })
+
+  it('marks the read of a track Surco analysed itself and no other, since only on it the bar numbering is a guess and cues must snap to beats', async () => {
+    registerWithSources({ ...host(await twoCuedTracks()), ownAnalysed: (id) => id === '101' })
+    const own = (await handler('cues:trackCues')({}, '101')) as TrackCues
+    const other = (await handler('cues:trackCues')({}, '102')) as TrackCues
+    expect(own.ownAnalysed).toBe(true)
+    expect(other).not.toHaveProperty('ownAnalysed')
   })
 
   it('uses the source’s own batch when it has one and falls back to trackCues for a program without it, merging both', async () => {
