@@ -107,8 +107,8 @@ export function pruneToVisible(visibleIds: readonly string[], state: Selection):
   return { ids, anchor }
 }
 
-// A view that shows each track once (a sort other than the playlist's own order) hides the
-// second copy of a track without hiding the track. The selected copy moves onto the track's
+// A view that shows each track once (Matching sorted by a column, where no block is drawn)
+// hides the second copy of a track without hiding the track. The selected copy moves onto the track's
 // own key, so the highlight stays on the row that is left; nothing else in the selection is
 // touched, since rows a view hides are otherwise the caller's call. Null when nothing moves.
 export function rehomeCopies(visibleIds: readonly string[], state: Selection): Selection | null {
