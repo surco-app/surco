@@ -71,7 +71,13 @@ function setup(
   const pending = createAutoMarkPending(memoryStore())
   pending.add([{ path: PATH, program }])
   const source = {
-    trackCues: vi.fn(async () => (over.read === undefined ? read() : over.read)),
+    trackCues: vi.fn(async () =>
+      over.read !== undefined
+        ? over.read
+        : program === 'rekordbox' && (over.ownAnalysed ?? []).includes('101')
+          ? read({ ownAnalysed: true })
+          : read(),
+    ),
     waveDetail: vi.fn(async () => WORDS),
     dropInput: vi.fn(async () => ({ grid: GRID, phrases: [], words: WORDS })),
     surcoGrid: vi.fn(async () => over.surco ?? null),
@@ -108,7 +114,6 @@ function setup(
     taste: () => null,
     unsaved: () => new Set(over.unsaved ?? []),
     provisional,
-    ownAnalysed: (contentId) => (over.ownAnalysed ?? []).includes(contentId),
     newId: () => 'op-1',
   }
   return { deps, pending, source, queue, provisional }

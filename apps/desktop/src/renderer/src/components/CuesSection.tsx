@@ -48,7 +48,7 @@ import {
 import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
-import type { CueQuantize } from '../../../shared/cueQuantize'
+import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
 import { BEATS_PER_BAR, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
@@ -685,7 +685,7 @@ function Editing({
   const settings = useAppSettings()
   const flows = settings.cueFlows
   const active = activeCueFlow(settings)
-  const quantize: CueQuantize = provisional ? 'beat' : settings.cueQuantize
+  const quantize: CueQuantize = provisional ? 'beat' : quantizeOf(read, settings.cueQuantize)
   const programBeats = useMemo(() => read.grid.map((b) => b.ms), [read.grid])
   const programGrid = useMemo(
     () => (provisional ? null : editableGridOf(read.grid)),
@@ -2514,7 +2514,7 @@ function Editing({
       <CueMoves
         jumpBars={settings.cueJumpBars}
         quantize={quantize}
-        barQuantize={!provisional}
+        barQuantize={!provisional && !read.ownAnalysed}
         onJumpBars={(bars) => onJumpBars?.(bars)}
         onQuantize={(unit) => onQuantize?.(unit)}
         onDone={focusEditor}

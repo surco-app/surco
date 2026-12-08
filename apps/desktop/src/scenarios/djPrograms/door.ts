@@ -116,6 +116,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
       beatGrid: none,
       gridAudit: none,
       words: none,
+      ownAnalysed: () => false,
     }),
     engine: engineCueSource(
       {

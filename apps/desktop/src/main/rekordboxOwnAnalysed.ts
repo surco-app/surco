@@ -39,6 +39,7 @@ interface OwnAnalysedList {
   // A grid Surco itself later saves into that DAT takes the track out too, and that is meant:
   // from then on the grid is the DJ's, not Surco's own analysis.
   settle: (collection: string, rows: SettledRow[]) => void
+  forget: (collection: string, contentIds: string[]) => void
 }
 
 const isEntry = (e: unknown): e is OwnAnalysedEntry =>
@@ -81,6 +82,14 @@ export function createOwnAnalysedList(store: QueueStore): OwnAnalysedList {
   const save = () => store.write(JSON.stringify({ version: 2, collections }))
   const all = (collection: string): OwnAnalysedEntry[] =>
     Object.hasOwn(collections, collection) ? collections[collection] : []
+  const keepOnly = (collection: string, keep: (e: OwnAnalysedEntry) => boolean) => {
+    const entries = all(collection)
+    const kept = entries.filter(keep)
+    if (kept.length === entries.length) return
+    const { [collection]: _, ...others } = collections
+    collections = kept.length > 0 ? { ...others, [collection]: kept } : others
+    save()
+  }
   return {
     add(collection, entry) {
       collections = {
@@ -93,16 +102,13 @@ export function createOwnAnalysedList(store: QueueStore): OwnAnalysedList {
     all,
     settle(collection, rows) {
       const now = new Map(rows.map((r) => [r.contentId, r]))
-      const entries = all(collection)
-      const kept = entries.filter((e) => {
+      keepOnly(collection, (e) => {
         const row = now.get(e.contentId)
         return row?.analysisPath === e.analysisPath && row.datHash === e.datHash
       })
-      if (kept.length === entries.length) return
-      const { [collection]: _, ...others } = collections
-      collections = kept.length > 0 ? { ...others, [collection]: kept } : others
-      save()
     },
+    forget: (collection, contentIds) =>
+      keepOnly(collection, (e) => !contentIds.includes(e.contentId)),
   }
 }
 
@@ -150,6 +156,33 @@ export async function settleOwnAnalysed(deps: {
     deps.list.settle(at, [...settled, ...since])
   } catch (err) {
     log.warn(`rekordbox own analysed list not settled: ${String(err)}`)
+  }
+}
+
+// The editor reads a track while a settle may still be reading the collection and hashing the
+// DATs, at launch or when rekordbox closes: asked then, the list could still name a track
+// rekordbox analysed again. With nothing remembered of that collection, or no settle in flight,
+// it answers at once, without waiting on the collection.
+export function settlingOwnAnalysed(
+  list: Pick<OwnAnalysedList, 'has' | 'all'>,
+  settle: () => Promise<void>,
+): {
+  settle: () => Promise<void>
+  has: (collection: string, contentId: string) => boolean | Promise<boolean>
+} {
+  let settling: Promise<void> | null = null
+  return {
+    settle: () => {
+      const run: Promise<void> = settle().finally(() => {
+        if (settling === run) settling = null
+      })
+      settling = run
+      return run
+    },
+    has: (collection, contentId) =>
+      settling && list.all(collection).length > 0
+        ? settling.then(() => list.has(collection, contentId))
+        : list.has(collection, contentId),
   }
 }
 
@@ -317,11 +350,33 @@ export function withOwnAnalyses(
   apply: QueueDeps['applyBatch'],
   deps: {
     enabled: () => boolean
-    list: Pick<OwnAnalysedList, 'add'>
+    list: Pick<OwnAnalysedList, 'add' | 'forget'>
     queued: () => QueueOp[]
     discard: Discard
     turn: Turn
   },
+): QueueDeps['applyBatch'] {
+  const withAnalyses = withOwnAnalysesOnly(apply, deps)
+  // A grid the DJ saves makes the DAT the DJ's: its 1 is no longer Surco's guess. Forgotten
+  // before the batch returns, since the editor reads the track again right after, long before
+  // the next settle when rekordbox closes or Surco starts. A save of cues alone keeps it.
+  return async (collectionPath, ops, ensureClosed, stillQueued) => {
+    const result = await withAnalyses(collectionPath, ops, ensureClosed, stillQueued)
+    if (!result.ok) return result
+    const applied = new Set(result.outcomes.filter((o) => o.applied).map((o) => o.id))
+    deps.list.forget(
+      collectionPath,
+      ops.flatMap((op) =>
+        op.kind === 'cues' && op.grid && applied.has(op.id) ? [op.contentId] : [],
+      ),
+    )
+    return result
+  }
+}
+
+function withOwnAnalysesOnly(
+  apply: QueueDeps['applyBatch'],
+  deps: Parameters<typeof withOwnAnalyses>[1],
 ): QueueDeps['applyBatch'] {
   return async (collectionPath, ops, ensureClosed, stillQueued) => {
     const analyses = ops.filter(isAnalysis)
