@@ -82,8 +82,10 @@ export function createElementVoice(
     get playbackRate() {
       return el.playbackRate
     },
+    // The element throws on a rate that is no number, as sync's 0/0 on a grid with two beats on
+    // one instant: it plays on at the one it has.
     set playbackRate(r: number) {
-      el.playbackRate = r
+      if (Number.isFinite(r)) el.playbackRate = r
     },
     get preservesPitch() {
       return false

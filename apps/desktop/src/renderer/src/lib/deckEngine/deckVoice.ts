@@ -260,8 +260,9 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     get playbackRate() {
       return clock.rate
     },
+    // A grid with two beats on one instant gives sync a tempo of 0/0: no rate the clock can count.
     set playbackRate(r: number) {
-      if (r === clock.rate) return
+      if (r === clock.rate || !Number.isFinite(r)) return
       const when = startTime(ctx)
       change(when, { rate: r }, (was) => {
         if (!clock.running) return

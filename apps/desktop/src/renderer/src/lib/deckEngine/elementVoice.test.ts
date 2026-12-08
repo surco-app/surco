@@ -21,7 +21,15 @@ class FakeAudio {
     this.#src = url
   }
   currentTime = 0
-  playbackRate = 1
+  #rate = 1
+  // As WebIDL takes a double: a rate that is no number throws.
+  get playbackRate(): number {
+    return this.#rate
+  }
+  set playbackRate(rate: number) {
+    if (!Number.isFinite(rate)) throw new TypeError('non-finite playbackRate')
+    this.#rate = rate
+  }
   preservesPitch = true
   paused = true
   duration = Number.NaN
@@ -200,6 +208,21 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(el.pause).toHaveBeenCalled()
     expect(voice.paused).toBe(true)
   })
+
+  // A grid with two beats on one instant gives sync a tempo of 0/0: the element threw on it,
+  // every frame.
+  it.each([Number.NaN, Number.POSITIVE_INFINITY])(
+    'plays on at its rate when told to play at %s',
+    async (bad) => {
+      const { voice, el } = await ready()
+      voice.playbackRate = 1.02
+      await voice.play()
+      expect(() => {
+        voice.playbackRate = bad
+      }).not.toThrow()
+      expect(el.playbackRate).toBe(1.02)
+    },
+  )
 
   // Sync reads both decks at once and places one from the other: a memory voice reads where it
   // will be when a change made now is heard, and an element read where it is now would be held

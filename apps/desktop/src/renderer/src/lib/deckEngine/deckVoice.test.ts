@@ -388,6 +388,27 @@ describe('createDeckVoice: the end', () => {
     expect(ended).not.toHaveBeenCalled()
     expect(voice.paused).toBe(false)
   })
+
+  // A grid with two beats on one instant gives sync a tempo of 0/0: taken, it made the deck's
+  // place no number and threw arming its end, every frame.
+  it.each([Number.NaN, Number.POSITIVE_INFINITY])(
+    'plays on at its rate when told to play at %s',
+    async (bad) => {
+      await make()
+      voice.preservesPitch = false
+      voice.playbackRate = 1.02
+      await voice.play()
+      await fake.ctx.advance(101)
+
+      expect(() => {
+        voice.playbackRate = bad
+      }).not.toThrow()
+      await fake.ctx.advance(102)
+
+      expect(voice.playbackRate).toBe(1.02)
+      expect(voice.currentTime).toBeCloseTo(2 * 1.02, 9)
+    },
+  )
 })
 
 describe('createDeckVoice: review focus', () => {
