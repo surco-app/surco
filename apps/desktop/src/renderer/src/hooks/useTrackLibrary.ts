@@ -1039,11 +1039,15 @@ export function useTrackLibrary({
     })
   }, [])
 
+  // Read off a ref rather than inside the state updater: the add switches the list's tab and
+  // starts a walk, which an updater must not do, and StrictMode runs one twice.
+  const pendingNewRef = useRef(pendingNew)
+  pendingNewRef.current = pendingNew
   const loadPending = useCallback((add: (paths: string[]) => void): void => {
-    setPendingNew((p) => {
-      if (p) add(p.paths)
-      return null
-    })
+    const p = pendingNewRef.current
+    pendingNewRef.current = null
+    setPendingNew(null)
+    if (p) add(p.paths)
   }, [])
 
   // Declining is remembered: the files stay on disk, so a forgotten offer would come

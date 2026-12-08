@@ -14,6 +14,7 @@ interface Props {
   playlistIds: readonly string[] | undefined
   visible: string[]
   selection: Selection
+  searchSettled?: boolean
 }
 
 const rows = (ids: string[]) => ids.map((id) => ({ id }))
@@ -25,6 +26,7 @@ function setup(initial: Props) {
       usePruneSelection({
         filterSelection: p.filterSelection,
         deferredSearch: p.deferredSearch,
+        searchSettled: p.searchSettled ?? true,
         source: p.source,
         playlistIds: p.playlistIds,
         visibleTracks: rows(p.visible),
@@ -45,6 +47,7 @@ function setupCommitted(initial: Props) {
       usePruneSelection({
         filterSelection: p.filterSelection,
         deferredSearch: p.deferredSearch,
+        searchSettled: p.searchSettled ?? true,
         source: p.source,
         playlistIds: p.playlistIds,
         visibleTracks: rows(p.visible),
@@ -83,6 +86,7 @@ describe('usePruneSelection', () => {
         usePruneSelection({
           filterSelection: p.filterSelection,
           deferredSearch: p.deferredSearch,
+          searchSettled: p.searchSettled ?? true,
           source: p.source,
           playlistIds: p.playlistIds,
           visibleTracks: rows(p.visible),
@@ -160,6 +164,33 @@ describe('usePruneSelection', () => {
       selection,
     })
     expect(setSelectionState).not.toHaveBeenCalled()
+  })
+
+  // A filter and a search cleared together draw the list once with the old search still
+  // applied. Falling to the first row it shows then moved the selection off a track picked
+  // on purpose; the search catching up shows it again.
+  it('waits for the search to catch up before falling to the first row a new filter shows', () => {
+    const selection = { ids: ['b'], anchor: 'b' }
+    const stale = { ...base, deferredSearch: 'zzz', visible: [], selection }
+    const { rerender, setSelectionState } = setup(stale)
+    const cleared = { ...EMPTY_FILTER }
+    rerender({ ...stale, filterSelection: cleared, searchSettled: false })
+    expect(setSelectionState).not.toHaveBeenCalled()
+
+    rerender({ ...stale, filterSelection: cleared, deferredSearch: '', visible: ['a', 'b'] })
+    expect(setSelectionState).not.toHaveBeenCalled()
+  })
+
+  // Waiting is not letting the new filter off: once the search has caught up, a selection
+  // the filter hides still falls to the first row it shows.
+  it('falls to the first row the new filter shows once the search has caught up', () => {
+    const selection = { ids: ['b'], anchor: 'b' }
+    const stale = { ...base, deferredSearch: 'zzz', visible: [], selection }
+    const { rerender, setSelectionState } = setup(stale)
+    const narrowed = { ...EMPTY_FILTER, format: 'MP3' }
+    rerender({ ...stale, filterSelection: narrowed, searchSettled: false })
+    rerender({ ...stale, filterSelection: narrowed, deferredSearch: '', visible: ['a'] })
+    expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
   })
 
   it('prunes against the new source, so the kept selection cannot reach rows the switch left behind', () => {

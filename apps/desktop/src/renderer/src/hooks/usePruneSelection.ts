@@ -7,6 +7,9 @@ import type { TrackItem } from '../types'
 interface PruneSelectionInputs {
   filterSelection: FilterSelection
   deferredSearch: string
+  // The search typed has reached the rows drawn: false for the one render a search cleared
+  // with the filter still shows the old one applied.
+  searchSettled: boolean
   source: PlaylistSource | null
   playlistIds: readonly string[] | undefined
   visibleTracks: readonly Pick<TrackItem, 'id'>[]
@@ -33,10 +36,12 @@ interface PruneSelectionInputs {
 // source the same way. Keyed on its rows too: a playlist still loading shows none (nothing
 // is pruned then) and its arrival is when its own rows are on screen to prune against.
 // A switch of source brings that source's own filter with it: nobody filtered anything, so
-// the selection kept for the source is not moved to the first row.
+// the selection kept for the source is not moved to the first row. A filter cleared with the
+// search draws the rows once under the old search, so the move waits for the search.
 export function usePruneSelection({
   filterSelection,
   deferredSearch,
+  searchSettled,
   source,
   playlistIds,
   visibleTracks,
@@ -52,6 +57,7 @@ export function usePruneSelection({
   })
   // The selection changes on every ↑/↓, so it is tracked in a ref: a state key would cost
   // App a second render per key even when nothing is pruned.
+  const reanchorOwed = useRef(false)
   const seenSelection = useRef(selection)
   const selectionMoved = seenSelection.current !== selection
   seenSelection.current = selection
@@ -62,12 +68,13 @@ export function usePruneSelection({
     prunedFor.playlistIds !== playlistIds
   ) {
     setPrunedFor({ filterSelection, deferredSearch, source, playlistIds })
+    if (prunedFor.source !== source) reanchorOwed.current = false
+    else if (prunedFor.filterSelection !== filterSelection) reanchorOwed.current = true
+    const reanchor = reanchorOwed.current && searchSettled
+    if (reanchor) reanchorOwed.current = false
     const ids = visibleTracks.map((t) => t.id)
     const next =
-      pruneToVisible(ids, selection) ??
-      (prunedFor.filterSelection !== filterSelection && prunedFor.source === source
-        ? reanchorToVisible(ids, selectedId)
-        : null)
+      pruneToVisible(ids, selection) ?? (reanchor ? reanchorToVisible(ids, selectedId) : null)
     if (next) setSelectionState(next)
   } else if (selectionMoved) {
     const next = pruneToVisible(

@@ -1499,7 +1499,13 @@ export default function App(): React.JSX.Element {
   const selectionBySource = useRef(new Map<PlaylistSource | null, Selection>())
   // The search too: one typed in rekordbox hid rows in Tracks that were never searched for.
   const searchBySource = useRef(new Map<PlaylistSource | null, string>())
-  const [arrivals, setArrivals] = useState<ReadonlySet<string> | null>(null)
+  // The files just added to Tracks, with the search and the filter (by its key) they were
+  // added under, until those are judged; null once judged or set aside by the user's own pick.
+  const [arrivals, setArrivals] = useState<{
+    ids: ReadonlySet<string>
+    search: string | null
+    filter: string | null
+  } | null>(null)
   // The filter too: the dubious tracks filtered in rekordbox hid in Tracks the file dropped
   // afterwards. An Auto mark filter is not kept, its batch belongs to the list left.
   const filterBySource = useRef(new Map<PlaylistSource | null, FilterSelection>())
@@ -1648,6 +1654,11 @@ export default function App(): React.JSX.Element {
     closePlayer()
     return restored
   })
+  // Settings hides a program without a switch of tab, and the list falls back to Tracks: its
+  // view comes back as on any switch, and the program's is kept for when it is shown again.
+  useEffect(() => {
+    if (viewOwner.current !== browser.source) selectSource(browser.source)
+  }, [browser.source, selectSource])
   // What the session keeps is the view of Tracks, whose files it holds: saved from a program
   // tab, it took that tab's search and filter into Tracks on the next launch.
   const tracksListView = useStableCallback(() => {
@@ -1704,16 +1715,43 @@ export default function App(): React.JSX.Element {
     const added = inTracks()
       .filter((t) => !before.has(t.id))
       .map((t) => t.id)
-    if (added.length > 0) setArrivals(new Set(added))
+    if (added.length > 0) {
+      const onTracks = viewOwner.current === null
+      const search = onTracks ? store.getState().search : (searchBySource.current.get(null) ?? '')
+      const filter = onTracks
+        ? filterSelectionOf(store.getState())
+        : (filterBySource.current.get(null) ?? EMPTY_FILTER)
+      setArrivals((prev) => ({
+        ids: new Set([...(prev?.ids ?? []), ...added]),
+        search,
+        filter: filterSessionKey(filter),
+      }))
+    }
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
     // Not when that would pull the editor away from something: a field being typed in or a
     // selection the user made while a slow folder was still being walked. The first row
-    // addPaths opens on an empty list is the add's own doing and does not count as one.
+    // addPaths opens on an empty list is the add's own doing and does not count as one. On
+    // another tab the user went to meanwhile, the list does not hold the file: the row
+    // addPaths opened there goes, and the file waits as the selection of Tracks.
     const typingInEditor =
       ownsKeystroke(document.activeElement) && columnOf(document.activeElement) !== 'list'
     if (added.length === 0 || typingInEditor) return
     const fresh = new Set(added)
+    if (viewOwner.current !== null) {
+      setSelection((current) =>
+        current.ids.length > 0 && current.ids.every((id) => fresh.has(id))
+          ? { ids: [], anchor: null }
+          : current,
+      )
+      const kept = selectionBySource.current.get(null)
+      if (
+        (kept?.anchor ?? null) === selectedBefore.anchor &&
+        (kept?.ids.length ?? 0) === selectedBefore.ids.length
+      )
+        selectionBySource.current.set(null, { ids: [added[0]], anchor: added[0] })
+      return
+    }
     setSelection((current) => {
       const untouched =
         current.anchor === selectedBefore.anchor && current.ids.length === selectedBefore.ids.length
@@ -3191,27 +3229,39 @@ export default function App(): React.JSX.Element {
   )
   // A search or a filter left from earlier work that hides any of what arrived goes, or the
   // add looks like it did nothing. One every new row matches stays: another version of the
-  // tune being searched for lands right beside it. Judged once the rows are read, as the tags
-  // and the library a filter asks about are not known before; a file just dropped is not
-  // analysed by then either, so a quality filter left on goes.
+  // tune being searched for lands right beside it. Judged on Tracks, where the files are: on
+  // another tab the facts at hand are that tab's. The search goes at once; the filter is
+  // judged once the rows are read, as the tags it asks about are not known before (a file
+  // just dropped is not analysed by then either, so a quality filter left on goes). One the
+  // user picks while they are read is a choice made with the files in view, and stays.
   useEffect(() => {
-    if (!arrivals) return
-    const onTracks = viewOwner.current === null
-    const filter = onTracks ? filterSelection : (filterBySource.current.get(null) ?? EMPTY_FILTER)
-    const asksLibrary = filter.library === 'inLibrary' || filter.library === 'notInLibrary'
-    const arrived = tracksView.filter((t) => arrivals.has(t.id))
-    if (arrived.some((t) => t.loadingMeta || (asksLibrary && t.inLibrary === undefined))) return
-    setArrivals(null)
-    const search = onTracks ? store.getState().search : (searchBySource.current.get(null) ?? '')
-    if (!arrived.every(searchMatcher(search))) {
-      if (onTracks) setSearch('')
-      else searchBySource.current.set(null, '')
+    if (!arrivals || browser.source !== null || viewOwner.current !== null) return
+    const arrived = tracksView.filter((t) => arrivals.ids.has(t.id))
+    if (arrivals.search !== null && search === arrivals.search) {
+      if (!arrived.every(searchMatcher(search))) setSearch('')
     }
-    if (!arrived.every((t) => matchesFilter(t, filter, filterFacts))) {
-      if (onTracks) setFilterSelection(EMPTY_FILTER)
-      else filterBySource.current.set(null, EMPTY_FILTER)
-    }
-  }, [arrivals, tracksView, filterSelection, filterFacts, store, setSearch, setFilterSelection])
+    const filterLeft =
+      arrivals.filter !== null && filterSessionKey(filterSelection) === arrivals.filter
+    const filterRead = !arrived.some((t) => t.loadingMeta)
+    if (
+      filterLeft &&
+      filterRead &&
+      !arrived.every((t) => matchesFilter(t, filterSelection, filterFacts))
+    )
+      setFilterSelection(EMPTY_FILTER)
+    const filter = filterLeft && !filterRead ? arrivals.filter : null
+    if (arrivals.search !== null || filter !== arrivals.filter)
+      setArrivals(filter === null ? null : { ...arrivals, search: null })
+  }, [
+    arrivals,
+    browser.source,
+    tracksView,
+    search,
+    filterSelection,
+    filterFacts,
+    setSearch,
+    setFilterSelection,
+  ])
   const filterFactsRef = useRef(filterFacts)
   filterFactsRef.current = filterFacts
   const autoMatchScope = useMemo(() => {
@@ -3489,6 +3539,7 @@ export default function App(): React.JSX.Element {
   usePruneSelection({
     filterSelection: appliedFilter,
     deferredSearch,
+    searchSettled: deferredSearch === search,
     source: browser.source,
     playlistIds,
     visibleTracks,

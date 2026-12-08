@@ -3986,6 +3986,48 @@ describe('App source rail', () => {
     expect(screen.getByTestId('add-files')).toBeInTheDocument()
   })
 
+  // Settings hides a program too, with no switch of tab: the list falls back to Tracks, which
+  // kept the program's filter, and the next click on Tracks swapped in a stale view.
+  it('leaves the filter of a program behind when Settings hides the program on screen', async () => {
+    const base = settings()
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.mp3']),
+      saveSettings: vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...base, ...patch })),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.mp3', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    fireEvent.click(screen.getByTestId('open-settings'))
+    fireEvent.click(await screen.findByTestId('settings-source-engine'))
+    fireEvent.click(screen.getByTestId('settings-close'))
+
+    await waitFor(() => expect(screen.queryByTestId('source-rail-engine')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+  })
+
   // Hiding the program on screen falls back to Tracks, which must not inherit its filter.
   it('leaves the filter of a program behind when the program is hidden while on screen', async () => {
     const base = settings()
@@ -8877,6 +8919,19 @@ describe('App source playlists', () => {
     // rekordbox comes back with the filter it was left with. The track just converted was
     // never played, so the filter hid the row being shown and the cues opened on a row the
     // list did not have.
+    // Both cleared in one go: the list was drawn once with the old search still applied, and
+    // the selection fell off the track being shown to the first row, or to none.
+    it('keeps the track being shown selected when a filter and a search left in rekordbox both go', async () => {
+      await convertAndReveal(async () => {
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zzz' } })
+        fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+        fireEvent.click(screen.getByTestId('quality-filter-section-list'))
+        fireEvent.click(screen.getByTestId('quality-filter-played'))
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+        await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      })
+    })
+
     it('drops a filter left in rekordbox that would hide the track being shown there', async () => {
       await convertAndReveal(async () => {
         fireEvent.click(screen.getByTestId('quality-filter-trigger'))
@@ -13161,12 +13216,128 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     await pickMp3()
 
+    const picked = selectedRowIndexes()
+
     await act(async () => walked(['/music/slow.wav']))
     await act(async () => {})
 
     expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    expect(selectedRowIndexes()).toEqual(picked)
+    expect(screen.queryByTestId('field-title')).toBeNull()
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('slow'))
+  })
+
+  // The files are judged against the filter and search left from earlier work. One the user
+  // picks while the dropped files are still being read is a choice made with them in view,
+  // and the end of the read threw it away.
+  it('keeps a filter picked while the files just added are still being read', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.mp3', '/music/z.wav'])
+        .mockResolvedValueOnce(['/music/b.wav']),
+      readTags: vi
+        .fn()
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              read = () => resolve({ title: 'T', artist: 'A' })
+            }),
+        ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    await act(async () => read())
+    await act(async () => {})
+
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent('MP3')
+  })
+
+  // A search left over hides the files just added straight away, and nothing it asks waits on
+  // the tags: on a NAS the read takes minutes, and the add looked like it did nothing.
+  it('clears a search that hides the files just added before their tags are read', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi
+        .fn()
+        .mockResolvedValueOnce({ title: '', artist: '' })
+        .mockResolvedValueOnce({ title: '', artist: '' })
+        .mockImplementationOnce(() => new Promise(() => {})),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''))
+  })
+
+  // A second drop while the first is still being read judges both: replacing the first set
+  // left its files hidden behind a filter the second one happened to match.
+  it('judges the files of an earlier drop still being read together with a later one', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.mp3', '/music/z.wav'])
+        .mockResolvedValueOnce(['/music/c.wav'])
+        .mockResolvedValueOnce(['/music/d.mp3']),
+      readTags: vi
+        .fn()
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              read = () => resolve({ title: 'T', artist: 'A' })
+            }),
+        )
+        .mockResolvedValue({ title: 'T', artist: 'A' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
+    await act(async () => {})
+    await act(async () => read())
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
   })
 
   // "busco algo y añado una pista nueva... la pista nueva no la veo": a search left over
