@@ -1173,6 +1173,39 @@ describe('applyRekordboxBatch', () => {
     expect(playlistRow(path, '3000')).toEqual({ Name: 'House' })
   })
 
+  it('says rekordbox changed the playlist before anything else wrong with the edit, as an edit decided at its place says', async () => {
+    const path = await collection({
+      content: ORGANISE_FIXTURE.content.filter((c) => c.ID !== '109' && c.ID !== '110'),
+      links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+    })
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        edit('r', { kind: 'remove', playlistId: '2000', linkIds: ['gone'] }, { '2000': 1 }),
+        edit(
+          's',
+          { kind: 'insertSeparator', playlistId: '3000', beforeLinkId: 'h1' },
+          { '3000': 1 },
+        ),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes).toEqual([
+      {
+        id: 'r',
+        applied: false,
+        reason: 'stale',
+        notices: [{ code: 'edit-changed', playlist: 'Factory' }],
+      },
+      {
+        id: 's',
+        applied: false,
+        reason: 'stale',
+        notices: [{ code: 'edit-changed', playlist: 'House' }],
+      },
+    ])
+  })
+
   it('applies an operation whose recorded Timestamp still matches', async () => {
     const path = await collection()
     const result = await applyRekordboxBatch(

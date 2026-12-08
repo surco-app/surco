@@ -260,10 +260,11 @@ function planEdit(
   dependent: boolean,
 ): Plan {
   const { edit } = op
-  const decided = dependent ? null : editDecided(probe, op, edit)
-  if (decided && !decided.applied) return { outcome: decided }
+  // The stamp first, as at the edit's place: the view decides every edit there and must name
+  // the same reason.
   const changed = changedOutcome(probe, xml, op)
   if (changed) return { outcome: changed }
+  const decided = dependent ? null : editDecided(probe, op, edit)
   if (decided) return { outcome: decided }
   const tracks = edit.kind === 'add' || edit.kind === 'create' ? edit.tracks : undefined
   const each = tracks && resolveEach(probe, tracks, find, editSlot(edit))
