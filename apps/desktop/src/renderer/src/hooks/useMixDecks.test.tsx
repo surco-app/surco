@@ -234,6 +234,19 @@ const cue = (ms: number, kind: number): TrackCueRow => ({
 const beats = (everyMs: number, bpm: number) =>
   Array.from({ length: 1000 }, (_, i) => ({ ms: i * everyMs, beat: (i % 4) + 1, bpm }))
 
+// Beats laid one after another in sections of [count, BPM], rounded to 1/perMs of a ms.
+const tempoGrid = (sections: [number, number][], perMs: number) => {
+  let at = 0
+  let i = 0
+  const grid: { ms: number; beat: number; bpm: number }[] = []
+  for (const [count, bpm] of sections)
+    for (let n = 0; n < count; n++, i++) {
+      grid.push({ ms: Math.round(at * perMs) / perMs, beat: (i % 4) + 1, bpm })
+      at += 60_000 / bpm
+    }
+  return grid
+}
+
 interface Read {
   analysed?: boolean
   cues: TrackCueRow[]
@@ -300,6 +313,52 @@ const READS: Record<string, Read> = {
       { ms: 9700, beat: 3, bpm: 150 },
       { ms: 9800, beat: 4, bpm: 150 },
       ...beats(400, 150).slice(26),
+    ],
+    durationMs: 300_000,
+  },
+  // Real grids that change tempo: 200 beats at 87 BPM then 150 at 174, as a program writes
+  // them in whole ms and in µs; and a 174 BPM track with a 300-beat half-time part.
+  g87i: {
+    cues: [],
+    grid: tempoGrid(
+      [
+        [200, 87],
+        [150, 174],
+      ],
+      1,
+    ),
+    durationMs: 300_000,
+  },
+  g87u: {
+    cues: [],
+    grid: tempoGrid(
+      [
+        [200, 87],
+        [150, 174],
+      ],
+      1000,
+    ),
+    durationMs: 300_000,
+  },
+  g174h: {
+    cues: [],
+    grid: tempoGrid(
+      [
+        [100, 174],
+        [300, 87],
+        [100, 174],
+      ],
+      1000,
+    ),
+    durationMs: 400_000,
+  },
+  // A beat 200 ms after a bar's fourth that says it starts a bar: a beat, not a twin.
+  gnt: {
+    cues: [],
+    grid: [
+      ...beats(500, 120).slice(0, 4),
+      { ms: 1700, beat: 1, bpm: 120 },
+      ...beats(500, 120).slice(4),
     ],
     durationMs: 300_000,
   },
@@ -1093,6 +1152,25 @@ describe('useMixDecks: two decks', () => {
     const { grid } = hook.result.current.a
     expect(grid.filter((b) => b.ms === 2000)).toEqual([{ ms: 2000, beat: 1, bpm: 120 }])
     expect(grid[5]).toEqual({ ms: 2500, beat: 2, bpm: 120 })
+  })
+
+  // A grid that changes tempo, or doubles it for a part, is all beats: one dropped is a marker
+  // gone, a loop or a jump the wrong length and sync re-anchoring.
+  it.each([
+    ['87 to 174 BPM in whole ms', 'g87i'],
+    ['87 to 174 BPM in µs', 'g87u'],
+    ['174 BPM with a half-time part', 'g174h'],
+  ])('keeps every beat of a grid going %s', async (_what, id) => {
+    const hook = await loaded(track(id, 174), gb)
+    expect(hook.result.current.a.grid).toEqual(READS[id].grid)
+  })
+
+  // Only a twin moves the bar's start: a beat of its own, whatever it says, leaves the bar line
+  // where the program drew it.
+  it('leaves the bar line where it is for a beat that is no twin', async () => {
+    const hook = await loaded(track('gnt', 120), gb)
+    const { grid } = hook.result.current.a
+    expect(grid.find((b) => b.ms === 1500)?.beat).toBe(4)
   })
 
   // A grid can still be wrong in a way that looks like a beat. Sync then holds B no further from

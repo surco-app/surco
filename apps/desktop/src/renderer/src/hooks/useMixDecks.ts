@@ -364,21 +364,17 @@ const ALIGNED_MS = 10
 // Sync takes a deck's tempo from the step between two beats, and past the grid's first or last
 // beat from that edge's step. A step that cannot be a beat (two beats on one instant, 1 ms apart
 // or stepping back, as a hand-edited grid or a bad read has) gave a tempo of 0, a 500th or
-// hundreds of times the track's own, and sync silenced the follower or threw it away. No beat
-// is shorter than half the grid's middle step: a passage in double time is exactly half, and a
-// stray beat lies nearer. The deck keeps the earlier beat, with the bar's start if the stray one
-// had it, so the bar line stays where the program drew it.
+// hundreds of times the track's own, and sync silenced the follower or threw it away. A grid
+// that changes tempo or doubles it is all beats, so the rule never judges a step by the others:
+// it drops only a beat that steps back or lies nearer the last one kept than BEAT_FLOOR_MS, far
+// under any beat a track has. That beat is a twin of the one kept, which takes its bar's start
+// if the twin had it, so the bar line stays where the program drew it.
+const BEAT_FLOOR_MS = 100
 const risingBeats = <T extends { ms: number; beat: number }>(grid: readonly T[]): T[] => {
-  const steps = grid
-    .slice(1)
-    .map((b, i) => b.ms - grid[i].ms)
-    .filter((step) => step > 0)
-    .sort((x, y) => x - y)
-  const shortest = (steps[Math.floor(steps.length / 2)] ?? 0) / 2
   const kept: T[] = []
   for (const b of grid) {
     const last = kept.at(-1)
-    if (!last || (b.ms > last.ms && b.ms - last.ms >= shortest)) kept.push(b)
+    if (!last || b.ms - last.ms >= BEAT_FLOOR_MS) kept.push(b)
     else if (b.ms >= last.ms && b.beat === 1) kept[kept.length - 1] = { ...last, beat: 1 }
   }
   return kept
