@@ -151,12 +151,15 @@ const T = {
   b: { file: 'click124.wav', title: 'click124', bpm: 124, firstSec: 0.3, secs: 90, side: 'R', hot: [16] },
   ka: { file: 'kick120.wav', title: 'kick120', bpm: 120, firstSec: 0.5, secs: 90, side: 'L', hot: [16] },
   kb: { file: 'kick124.wav', title: 'kick124', bpm: 124, firstSec: 0.3, secs: 90, side: 'R', hot: [16] },
+  // A pair matched exactly at 0 %: sync's rate for B goes round 1 without its tempo moving.
+  // Its name shares no run of letters with another's: a row is found by the text in it.
+  kc: { file: 'r120kick.wav', title: 'r120kick', bpm: 120, firstSec: 0.3, secs: 90, side: 'R', hot: [16] },
   k48: { file: 'kick48k.wav', title: 'kick48k', bpm: 120, firstSec: 0.5, secs: 90, side: 'L', hot: [16] },
   tone: { file: 'tone.wav', title: 'tone', bpm: 120, firstSec: 0.5, secs: 240, hotSec: [10, 200] },
   short: { file: 'short.wav', title: 'short', bpm: 120, firstSec: 0.5, secs: 6, side: 'L', hot: [0] },
   e1: { file: 'noise7a.mp3', title: 'noise7a', bpm: 120, firstSec: 0.5, secs: 420 },
   e2: { file: 'noise7b.mp3', title: 'noise7b', bpm: 124, firstSec: 0.3, secs: 420 },
-  ten: { file: 'ten48k.mp3', title: 'ten48k', bpm: 120, firstSec: 0.5, secs: 600 },
+  ten: { file: 'ten48k.mp3', title: 'ten48k', bpm: 120, firstSec: 0.5, secs: 600, hot: [16, 32] },
   // A sweep whose pitch says where the deck is: 200 Hz at its start, one more each second.
   sweep: { file: 'sweep.wav', title: 'sweep', bpm: 120, firstSec: 0.5, secs: 300 },
   long: { file: 'longset.mp3', title: 'longset', bpm: 120, firstSec: 0.5, secs: 700, hot: [1199] },
@@ -169,6 +172,7 @@ clickTrack(T.a.file, T.a)
 clickTrack(T.b.file, T.b)
 kickTrack(T.ka.file, T.ka)
 kickTrack(T.kb.file, T.kb)
+kickTrack(T.kc.file, T.kc)
 // The 120 BPM kicks on the left and a 1 kHz tone on the right, resampled to 48 kHz: a file at
 // another rate than the context's, its timing and its pitch under key lock.
 {
@@ -370,6 +374,8 @@ function installTap() {
     constructor(c, name, o) {
       super(c, name, o)
       log('worklet', { name })
+      // A processor let go of closes its port: one left running never does.
+      this.port.addEventListener('close', () => log('worklet-closed', { name }))
       this.addEventListener('processorerror', (e) => log('processorerror', { name, message: String(e.message ?? e.error ?? e) }))
       // The worklet reports the input time it plays every 0.1 s; an analyser hung off its output
       // reads its level. Neither changes what it does.
@@ -434,7 +440,7 @@ function installTap() {
       const c = m.ctx()
       if (!ports.has(this)) ports.set(this, portCount++)
       const port = ports.get(this)
-      if (kind === 'schedule') log('schedule', { ...msg[2], ctxNow: c?.currentTime })
+      if (kind === 'schedule') log('schedule', { ...msg[2], ctxNow: c?.currentTime, port })
       else if (kind === 'addBuffers') {
         const bytes = (msg[2] ?? []).reduce((s, a) => s + (a?.byteLength ?? 0), 0)
         m.addBytes += bytes
@@ -452,7 +458,9 @@ function installTap() {
     if (!u.includes('pcm=')) return fetch0.call(this, url, ...rest)
     const id = ++fetches
     log('fetch', { id, url: u })
-    return fetch0.call(this, url, ...rest).then((res) => {
+    // A step may hold decodes back, to see a deck while it decodes for as long as it needs.
+    const held = m.holdDecodes ?? Promise.resolve()
+    return held.then(() => fetch0.call(this, url, ...rest)).then((res) => {
       const body = res.body
       if (!body) return res
       const getReader = body.getReader.bind(body)
@@ -1181,11 +1189,13 @@ await step('ffmpeg', async () => {
 // ---------- sync ----------
 await step('sync', async () => {
   const out = { cases: [] }
-  for (const lock of locks)
-    for (const tempo of [0, 1.9, 3.4, -4]) {
+  const cases = locks.flatMap((lock) => [0, 1.9, 3.4, -4].map((tempo) => ({ lock, tempo, matched: false })))
+  if (locks.includes(true)) cases.push({ lock: true, tempo: 0, matched: true })
+  for (const { lock, tempo, matched } of cases) {
+      const tracks = matched ? { a: T.ka, b: T.kc } : beatTracks(lock)
       await stopBoth()
-      await loadOn(beatTracks(lock).a, 'a')
-      await loadOn(beatTracks(lock).b, 'b')
+      await loadOn(tracks.a, 'a')
+      await loadOn(tracks.b, 'b')
       const sr = await ctxRate()
       out.sr = sr
       await setPressed(sel.quantize, true)
@@ -1199,12 +1209,25 @@ await step('sync', async () => {
       await sleep(1000)
       await press(sel.pad('b'))
       await sleep(300)
+      const recording = await perfNow()
       await recStart()
       await sleep(20500)
       const f = await recStop()
-      // B follows A's tempo: A's 120 BPM moved by the tempo, on B's 124.
+      // B follows A's tempo: A's 120 BPM moved by the tempo, on B's own.
       const a = await heard(lock, 0, undefined, undefined, 1 + tempo / 100)
-      const b = await heard(lock, 1, undefined, undefined, (120 * (1 + tempo / 100)) / 124)
+      const b = await heard(lock, 1, undefined, undefined, (120 * (1 + tempo / 100)) / tracks.b.bpm)
+      // Each change of voice is a crossfade and, to the stretcher, a fresh start: while both play
+      // steady, a stretcher turned on or off, or a plain source started without a seek, is one.
+      const swaps = await ev((t) => {
+        const es = window.__m.eventsSince(t)
+        const was = new Map()
+        let toggles = 0
+        for (const e of es.filter((e) => e.type === 'schedule' && e.port !== undefined)) {
+          if (was.has(e.port) && was.get(e.port) !== !!e.active) toggles++
+          was.set(e.port, !!e.active)
+        }
+        return { stretcherToggles: toggles, stretcherStarts: es.filter((e) => e.type === 'schedule' && e.active).length, plainStarts: es.filter((e) => e.type === 'start').length }
+      }, recording)
       const offs = pairOffsets(a.clicks, b.clicks, sr)
       const intervalsA = a.clicks.slice(1).map((c, i) => ((c.at - a.clicks[i].at) / sr) * 1000)
       const intervalsB = b.clicks.slice(1).map((c, i) => ((c.at - b.clicks[i].at) / sr) * 1000)
@@ -1214,7 +1237,7 @@ await step('sync', async () => {
         return { starts: count('start'), schedules: count('schedule'), addBuffers: count('addBuffers'), drops: count('dropBuffers'), lastSchedules: es.filter((e) => e.type === 'schedule').slice(-3), firstStarts: es.filter((e) => e.type === 'start' || e.type === 'press' || (e.type === 'schedule' && e.active)).slice(0, 8).map(({ type, when, offset, rate, ctxNow, output, input, label }) => ({ type, when, offset, rate, ctxNow, output, input, label })) }
       }, since)
       out.cases.push({
-        lock, tempo, method: lock ? 'kick cross-correlation' : 'click centroid', recordedSec: f.frames / sr, lostFrames: f.lost,
+        lock, tempo, matched, swaps, method: lock ? 'kick cross-correlation' : 'click centroid', recordedSec: f.frames / sr, lostFrames: f.lost,
         offsetsMs: stats(offs),
         firstSecondMs: stats(offs.slice(0, 2)),
         afterFirstSecondMs: stats(offs.slice(2)),
@@ -1227,8 +1250,8 @@ await step('sync', async () => {
         kicksAtEdges: { a: a.atEdges ?? 0, b: b.atEdges ?? 0 },
         cutKicks: { a: a.cut ?? 0, b: b.cut ?? 0 },
       })
-      console.log('  sync', lock ? '♪on ' : '♪off', tempo, JSON.stringify(out.cases.at(-1).offsetsMs))
-    }
+      console.log('  sync', lock ? '♪on ' : '♪off', tempo, matched ? 'matched' : '', JSON.stringify(out.cases.at(-1).offsetsMs), JSON.stringify(swaps))
+  }
   await stopBoth()
   await setTempo('a', 0)
   return out
@@ -2079,6 +2102,88 @@ await step('formats', async () => {
 })
 
 // ---------- dev server's worklet ----------
+// ---------- processors let go of ----------
+// Each track loaded on a key-locked deck builds a stretcher; the one before it must stop running
+// in the audio thread and free its WASM, not live on until the player is left. Counted by the
+// ports the processors close as they let go, and by what the renderer holds and spends after.
+await step('processors', async () => {
+  await stopBoth()
+  await gc()
+  const before = await rendererMem()
+  const since = await perfNow()
+  const LOADS = 12
+  for (let n = 0; n < LOADS; n++) {
+    await loadOn(n % 2 ? T.kc : T.ka, 'a')
+    // Each track comes up with its own key lock and tempo: set again so each plays locked.
+    await setPressed(sel.keyLock('a'), true)
+    await setTempo('a', 3.4)
+    await press(sel.play('a'))
+    await sleep(700)
+    await stopDeck('a')
+  }
+  await sleep(1500)
+  await gc()
+  const after = await rendererMem()
+  const cpu = []
+  for (let k = 0; k < 5; k++) {
+    await sleep(1000)
+    cpu.push((await sampleMetrics()).find((p) => p.renderer)?.cpu ?? null)
+  }
+  const counts = await ev((t) => {
+    const es = window.__m.eventsSince(t)
+    return { built: es.filter((e) => e.type === 'worklet').length, closed: es.filter((e) => e.type === 'worklet-closed').length }
+  }, since)
+  await setTempo('a', 0)
+  await setPressed(sel.keyLock('a'), false)
+  return { loads: LOADS, ...counts, left: counts.built - counts.closed, rssDeltaMB: after.rssMB - before.rssMB, before, after, rendererCpuStopped: cpu }
+})
+
+// ---------- a deck that decodes ----------
+// Its hot cues are known before its audio is: their pads stay dimmed and off until the deck can
+// play them, at the size they keep once it can. Cut out of the window and drawn 3× to look at.
+await step('loadingShot', async () => {
+  await stopBoth()
+  await loadOn(T.ka, 'b')
+  await ev(() => {
+    window.__m.holdDecodes = new Promise((r) => (window.__m.letDecodesGo = r))
+  })
+  const since = await loadOn(T.ten, 'b', { wait: false })
+  const pads = page.locator('[data-testid="mix-cues-b"]')
+  let loading = null
+  for (const end = Date.now() + 10000; Date.now() < end; ) {
+    const disabled = await pads.locator('[data-testid="mix-pad-A"]').isDisabled().catch(() => false)
+    const title = (await page.locator('[data-testid="mix-title-b"]').textContent().catch(() => '')) ?? ''
+    if (title.includes(T.ten.title) && disabled && (await deckCreated(since, T.ten)).length === 0) {
+      // Past the dimming's own fade.
+      await sleep(500)
+      loading = { box: await pads.boundingBox() }
+      break
+    }
+    await sleep(30)
+  }
+  const shot = async (name) => {
+    const box = await pads.boundingBox()
+    const area = await page.locator('[data-testid="mix-deck-b"]').boundingBox().catch(() => null)
+    const clip = area ?? box
+    const raw = join(tmpdir(), `surco-${name}-raw.png`)
+    const out = join(tmpdir(), `surco-${name}-3x.png`)
+    await page.screenshot({ path: raw, clip })
+    ff('-i', raw, '-vf', 'scale=iw*3:ih*3:flags=neighbor', out)
+    return { out, box }
+  }
+  const during = loading ? await shot('deck-loading') : null
+  const stillLoading = (await deckCreated(since, T.ten)).length === 0
+  await ev(() => {
+    window.__m.letDecodesGo()
+    window.__m.holdDecodes = undefined
+  })
+  await waitLoaded(T.ten, since)
+  await sleep(400)
+  const ready = await shot('deck-ready')
+  const padDisabledReady = await pads.locator('[data-testid="mix-pad-A"]').isDisabled()
+  return { caughtLoading: !!loading, stillLoadingAfterShot: stillLoading, during, ready, padDisabledReady, sameBox: JSON.stringify(during?.box) === JSON.stringify(ready.box) }
+})
+
 await step('dev', async () => {
   // The dev server serves the worklet through the plugin's middleware: the plugin is run here
   // against a stand-in server and what it would answer at /stretch-worklet.js compared with the
