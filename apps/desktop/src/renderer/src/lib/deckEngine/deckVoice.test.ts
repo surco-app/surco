@@ -975,12 +975,13 @@ describe('createDeckVoice: what is drawn', () => {
     for (let i = 0; i < 1000; i++) voice.currentTime = 500 - i * 0.25
     const seen: number[] = []
     const original = Array.prototype.findLastIndex
-    const scan = vi
-      .spyOn(Array.prototype, 'findLastIndex')
-      .mockImplementation(function (this: unknown[], ...args: Parameters<typeof original>) {
-        seen.push(this.length)
-        return original.apply(this, args)
-      })
+    const scan = vi.spyOn(Array.prototype, 'findLastIndex').mockImplementation(function (
+      this: unknown[],
+      ...args: Parameters<typeof original>
+    ) {
+      seen.push(this.length)
+      return original.apply(this, args)
+    })
     const shown = voice.soundingTime
     scan.mockRestore()
 

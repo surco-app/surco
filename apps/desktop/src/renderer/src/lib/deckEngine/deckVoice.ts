@@ -37,6 +37,7 @@ export interface DeckVoice {
 
 export const CROSSFADE_SEC = 0.02
 export { DECLICK_SEC }
+
 const REFILL_MS = 1000
 // A jump gives the stretcher only the seconds it sounds before the next refill, and a playing
 // deck's refill comes at whatever phase PLAY set: a moment after the last jump the window is
