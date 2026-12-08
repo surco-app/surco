@@ -100,6 +100,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     jumpCall: vi.fn(),
     jumpHot: vi.fn(),
     position: () => 0,
+    placement: () => 0,
     levels: () => [0, 0],
   }
 }
@@ -1610,6 +1611,60 @@ describe('what draws again while the decks play', () => {
     at(150_000)
     expect(played.style.transform).toBe('scaleX(0.5)')
     expect(played.style.width).toBe('')
+  })
+
+  // The playhead is drawn where the deck sounds, a start lead behind where a change made now
+  // lands: a swipe placed from the drawing read a deck it had just sent on as still where it
+  // was, and the next step sent it to the same beat again.
+  it('moves a playing deck as far on the second of two swipe steps inside one start lead as on the first', () => {
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 120,
+    } as DOMRect)
+    let placed = 4_000
+    const seek = vi.fn((ms: number) => {
+      placed = ms
+    })
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, position: () => 4_000, placement: () => placed, seek }
+    renderDecks(mix)
+    at(0)
+    const stage = lane('a').getByTestId('cue-detail')
+
+    fireEvent.wheel(stage, { deltaX: 40 })
+    at(8)
+    fireEvent.wheel(stage, { deltaX: 40 })
+
+    const targets = seek.mock.calls.map(([ms]) => ms)
+    expect(targets).toHaveLength(2)
+    expect(targets[0]).toBeGreaterThan(4_000)
+    expect(targets[1] - targets[0]).toBeGreaterThan((targets[0] - 4_000) / 2)
+    rect.mockRestore()
+  })
+
+  it('drags a playing deck from where it was just sent, not from where it still sounds', () => {
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 120,
+    } as DOMRect)
+    const seek = vi.fn()
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, position: () => 4_000, placement: () => 6_000, seek }
+    renderDecks(mix)
+    at(0)
+    const stage = lane('a').getByTestId('cue-detail')
+
+    fireEvent.mouseDown(stage, { button: 0, clientX: 200 })
+    fireEvent.mouseMove(window, { clientX: 196 })
+    fireEvent.mouseUp(window)
+
+    expect(seek).toHaveBeenCalledOnce()
+    expect(Math.abs(seek.mock.calls[0][0] - 6_000)).toBeLessThanOrEqual(500)
+    rect.mockRestore()
   })
 
   it('a new beat redraws the beat meter, not the mixer', () => {

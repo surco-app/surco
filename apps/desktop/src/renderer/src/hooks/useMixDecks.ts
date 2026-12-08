@@ -174,8 +174,11 @@ export interface MixDeckControls {
   jumpCall: (step: 1 | -1) => void
   // 0 is hot cue A.
   jumpHot: (letter: number) => void
-  // Read every frame by the view, so not React state.
+  // Read every frame by the view, so not React state. Where the deck sounds: what is drawn.
   position: () => number
+  // Where a change made now lands, a start lead on from `position`: what the view places the
+  // deck from, or a step sent inside the lead reads the deck as not yet sent.
+  placement: () => number
   // The channel's left and right peaks, 0 to 1, after its fader; [0, 0] while the deck is
   // stopped. The same pair comes back each call, read it before the next.
   levels: () => [number, number]
@@ -1924,6 +1927,10 @@ export function useMixDecks(
       position: () => {
         const deck = decks.current[which]
         return deck ? soundingOf(deck) : 0
+      },
+      placement: () => {
+        const deck = decks.current[which]
+        return deck ? positionOf(deck) : 0
       },
       levels: () => {
         const deck = decks.current[which]

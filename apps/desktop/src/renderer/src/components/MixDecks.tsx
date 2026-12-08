@@ -357,6 +357,7 @@ function Lane({
               quantize="beat"
               tone={letter === 'B' ? 'amber' : 'accent'}
               onScrub={view.seek}
+              placeFrom={deck.placement}
               onZoom={onZoom}
               fit
               barNumbers

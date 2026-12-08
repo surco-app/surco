@@ -584,6 +584,7 @@ describe('useMixDecks: two decks', () => {
     act(() => hook.result.current.a.seek(30_000))
     audioOf('ga').behind = 0.0116
     expect(hook.result.current.a.position()).toBeCloseTo(30_000 - 11.6, 6)
+    expect(hook.result.current.a.placement()).toBeCloseTo(30_000, 6)
     act(() => hook.result.current.a.jump(4))
     expect(audioOf('ga').currentTime).toBeCloseTo(29.95 + 2, 6)
   })
