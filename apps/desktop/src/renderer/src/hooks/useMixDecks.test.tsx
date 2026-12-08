@@ -1453,6 +1453,27 @@ describe('useMixDecks: two decks', () => {
       expect(b.playbackRate).toBeCloseTo(0.8 * 0.99, 9)
     })
 
+    // Sync runs on animation frames, which stop while the window is hidden: a bend caught mid-walk
+    // ran on for as long, 4 % fast or slow, and B walked off the beat it was walking to.
+    it('puts the follower back at its tempo, unbent, when the window is hidden mid-walk', async () => {
+      const { b, at } = await synced()
+      b.currentTime = at(-25)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      try {
+        act(() => {
+          document.dispatchEvent(new Event('visibilitychange'))
+        })
+      } finally {
+        delete (document as { visibilityState?: unknown }).visibilityState
+      }
+      expect(b.playbackRate).toBeCloseTo(0.8, 9)
+      b.currentTime = at(-5)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8, 9)
+    })
+
     it('bends as far with key lock off', async () => {
       const { hook, b, at } = await synced()
       act(() => hook.result.current.b.setKeyLock(false))
