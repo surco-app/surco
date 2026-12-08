@@ -1890,18 +1890,28 @@ await step('scrub', async () => {
   const settled = await rendererMem()
   await gc()
   const afterGc = await rendererMem()
-  // The windows let go of live in the worklet's own heap, which the page's collection does not
-  // reach: whether they are given back on their own.
+  // Whether what the drags copied through, long let go of, is given back on its own.
   await sleep(20000)
   await gc()
   const later = await rendererMem()
   await setTempo('a', 0)
+  // Leaving the player ejects both decks and closes the mixer's context, worklet and all: what
+  // is still held after that is no deck's, but the renderer's own.
+  await page.locator('[data-testid="player-switch-list"]').click({ timeout: 10000 })
+  await sleep(1000)
+  await gc()
+  const ejected = await rendererMem()
+  await sleep(20000)
+  await gc()
+  const ejectedLater = await rendererMem()
+  await page.locator('[data-testid="player-switch-player"]').click({ timeout: 10000 })
+  await sleep(1500)
   const shownSec = T.sweep.secs - shown.remainingSec
   const expectedSec = shownSec + (heard.midCtx - shown.ctxNow) * 1.034
   const out = {
     moves: drag.out,
-    rssMB: { before: before.rssMB, peakDuring: drag.peakRssMB, rightAfter: right.rssMB, oneSecondStopped: settled.rssMB, afterGc: afterGc.rssMB, twentySecondsLater: later.rssMB, afterEachOfFourMoreDrags: again },
-    arrayBufferStorageMB: { before: before.arrayBufferStorageMB, rightAfter: right.arrayBufferStorageMB, oneSecondStopped: settled.arrayBufferStorageMB, afterGc: afterGc.arrayBufferStorageMB },
+    rssMB: { before: before.rssMB, peakDuring: drag.peakRssMB, rightAfter: right.rssMB, oneSecondStopped: settled.rssMB, afterGc: afterGc.rssMB, twentySecondsLater: later.rssMB, afterEachOfFourMoreDrags: again, ejected: ejected.rssMB, ejectedTwentySecondsLater: ejectedLater.rssMB },
+    arrayBufferStorageMB: { before: before.arrayBufferStorageMB, rightAfter: right.arrayBufferStorageMB, oneSecondStopped: settled.arrayBufferStorageMB, afterGc: afterGc.arrayBufferStorageMB, ejected: ejected.arrayBufferStorageMB },
     releasedAtSec: to,
     shownSec,
     heardHz: heard.hz,
