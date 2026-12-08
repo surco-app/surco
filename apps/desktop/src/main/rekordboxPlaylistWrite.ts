@@ -346,7 +346,7 @@ function planTrack(
   }
   const entry = resolved.contentIds[0]
   if (op.add && entry) return finish(true)
-  if (!entry && op.wanted.length === 0 && !op.add) return finish(true)
+  if (!entry && op.wanted.length === 0 && !op.add && !dependent) return finish(true)
   if (!entry && (!op.facts || !existsSync(op.path))) {
     notices.push({ code: op.facts ? 'file-missing' : 'not-added', track: op.label })
     return finish(false)
@@ -761,11 +761,15 @@ function writeTrack(
   xml: string | null,
 ): OpOutcome {
   const op = planned.op as TrackOp
-  const known = planned.track?.entry
+  const known = planned.track?.entry ?? draft.inserted.get(nfc(op.path))
   const ctx = { now, newPlaylistId: () => freeId(draft) }
   const work = trackWork(db, xml, op, known, draft.unmade)
   if (work.adds.length === 0 && work.removes.length === 0 && !(op.add && !known))
-    return { id: op.id, applied: !!known, notices: work.notices }
+    return {
+      id: op.id,
+      applied: !!known || (!op.add && op.wanted.length === 0),
+      notices: work.notices,
+    }
   const entry = known ?? insertContent(db, op.facts as ContentFacts, { now })
   if (!known) draft.inserted.set(nfc(op.path), entry)
   for (const add of work.adds) {

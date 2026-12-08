@@ -376,4 +376,23 @@ describe('a rekordbox queue written in the order it was made', () => {
     expect(contentsOf(path, '3000')).toContain(entry)
     expect(contentsOf(path, '2000')).toContain(entry)
   })
+
+  it('lets a later track operation of the batch find the entry an earlier one added', async () => {
+    const path = await collection()
+    const file = join(dir, 'Bam Bam.wav')
+    await writeFile(file, Buffer.alloc(100))
+    const base = { path: file, label: 'Bam Bam', facts: facts(file) }
+    await run(path, [
+      trackOp('t1', { ...base, wanted: [{ id: '3000', name: 'House' }] }),
+      edit('r1', { kind: 'rename', playlistId: '2000', name: 'Renamed' }),
+      trackOp('t2', { ...base, wanted: [], known: ['3000'] }),
+    ])
+    const entries = query<{ ID: string }>(
+      path,
+      'SELECT ID FROM djmdContent WHERE FolderPath = ?',
+      file,
+    )
+    expect(entries).toHaveLength(1)
+    expect(contentsOf(path, '3000')).not.toContain(entries[0].ID)
+  })
 })
