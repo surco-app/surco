@@ -32,7 +32,9 @@ export interface DeckVoice {
   // Why the voice cannot hold the key though its track is in memory: the stretcher could not be
   // made. It plays plain, at the tempo asked, the pitch moving with it.
   readonly noKeyLock: Error | null
-  dispose(): void
+  // Lets go of everything, and says from what context time the voice is silent: whatever it
+  // feeds is to stay connected until then.
+  dispose(): number
 }
 
 export const CROSSFADE_SEC = 0.02
@@ -385,17 +387,31 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     },
     output: out,
     noKeyLock,
+    // Loading over a playing deck, or leaving the player mid-play, cut the waveform wherever it
+    // stood: the voice fades out into a stop a lead ahead, as a pause does, and is cut from the
+    // graph once that is heard. A context not running renders nothing to click.
     dispose() {
-      const now = ctx.currentTime
+      const running = ctx.state === 'running'
+      const when = running ? startTime(ctx) : ctx.currentTime
       const last = plain
-      halt(now)
-      last?.disconnect()
-      plainGain.disconnect()
-      lockedGain.disconnect()
-      out.disconnect()
+      if (running) {
+        fadeOut(plainLevel, when)
+        fadeOut(lockedLevel, when)
+      }
+      halt(when)
       clearTimeout(topping)
       held?.dispose()
-      stretch?.dispose()
+      const cut = (): void => {
+        last?.disconnect()
+        plainGain.disconnect()
+        lockedGain.disconnect()
+        out.disconnect()
+        stretch?.dispose()
+      }
+      // A start lead on: the main thread reads the context up to a callback behind.
+      if (running) setTimeout(cut, (when - contextNow(ctx) + startLeadSec(ctx)) * 1000)
+      else cut()
+      return when
     },
   }
   return voice

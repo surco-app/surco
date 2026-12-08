@@ -121,8 +121,10 @@ export function createElementVoice(
     },
     output: source,
     noKeyLock: null,
+    // The element stops the moment it is paused: there is no sound ahead to fade.
     dispose() {
       letGo()
+      return ctx.currentTime
     },
   }
 

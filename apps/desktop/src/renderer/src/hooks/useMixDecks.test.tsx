@@ -95,8 +95,11 @@ class FakeVoice {
     this.loop = loop
     this.#at = this.currentTime
   })
+  // The context time from which the voice let go of is silent: a playing one fades out first.
+  silentAt = 0
   dispose = vi.fn(() => {
     this.paused = true
+    return this.silentAt
   })
   #land: (pcm: { voice: FakeVoice }) => void = () => {}
   #fail: (err: unknown) => void = () => {}
@@ -2485,6 +2488,40 @@ describe('useMixDecks: the mixer', () => {
     await act(async () => reopened.arrive())
     expect(chainOf(reopened)).toHaveLength(9)
     expect(chainOf(reopened).at(-1)).toBe(contexts[0].destination)
+  })
+
+  // The voice fades out into its stop a lead ahead: its channel cut off the mixer at once cut the
+  // waveform anyway, loading over a playing deck or leaving the player mid-play.
+  describe('a deck let go of while it plays', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('keeps its channel on the mixer until its fade is heard', async () => {
+      const hook = await loaded()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      act(() => hook.result.current.b.play())
+      const b = audioOf('gb')
+      const before = strip(b)
+      b.silentAt = contexts[0].currentTime + 0.015
+      act(() => hook.result.current.loadB(cand))
+      expect(before.xfade.disconnect).not.toHaveBeenCalled()
+      contexts[0].currentTime += 0.015
+      await act(async () => vi.advanceTimersByTime(40))
+      expect(before.xfade.disconnect).toHaveBeenCalled()
+    })
+
+    it('closes the mixer only once the fade of a deck playing when the player is left is heard', async () => {
+      const hook = await loaded()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      act(() => hook.result.current.a.play())
+      audioOf('ga').silentAt = contexts[0].currentTime + 0.015
+      act(() => hook.result.current.eject())
+      expect(contexts[0].close).not.toHaveBeenCalled()
+      contexts[0].currentTime += 0.015
+      await act(async () => vi.advanceTimersByTime(40))
+      expect(contexts[0].close).toHaveBeenCalledOnce()
+    })
   })
 
   it('disconnects a deck that closes', async () => {

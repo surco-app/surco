@@ -392,12 +392,14 @@ const soundingOf = (deck: Deck): number =>
 
 const live = (deck: Deck): boolean => !deck.closed
 
-// A deck's decoded track is hundreds of MB: once let go of, nothing may keep it.
-const drop = (deck: Deck): void => {
+// A deck's decoded track is hundreds of MB: once let go of, nothing may keep it. Says from what
+// context time the voice is silent.
+const drop = (deck: Deck): number => {
   deck.loading?.abort()
   deck.loading = null
-  deck.voice?.dispose()
+  const silentAt = deck.voice?.dispose() ?? 0
   deck.voice = null
+  return silentAt
 }
 
 // The grid's beats in ms, kept per grid: sync reads them every frame.
@@ -686,10 +688,26 @@ export function useMixDecks(
     return ctx
   }, [sleepSoon])
 
-  const unwire = useCallback((deck: Deck) => {
-    if (!deck.strip) return
-    for (const node of Object.values(deck.strip)) node.disconnect()
+  // The context time the last voice let go of is silent from: the mixer is not closed before.
+  const quiet = useRef(0)
+  // A voice let go of while it plays fades out into its stop a lead ahead: its channel cut off
+  // the mixer before that is heard cut the waveform anyway. A start lead on, as the main thread
+  // reads the context up to a callback behind.
+  const unwire = useCallback((deck: Deck, silentAt = 0) => {
+    const strip = deck.strip
+    if (!strip) return
     deck.strip = null
+    const cut = (): void => {
+      for (const node of Object.values(strip)) node.disconnect()
+    }
+    const ctx = context.current
+    const wait = ctx ? silentAt - contextNow(ctx) : 0
+    if (!ctx || wait <= 0) {
+      cut()
+      return
+    }
+    quiet.current = Math.max(quiet.current, silentAt)
+    setTimeout(cut, (wait + startLeadSec(ctx)) * 1000)
   }, [])
 
   // A deck with no voice plays nothing: it runs at no rate.
@@ -937,10 +955,12 @@ export function useMixDecks(
   const letGo = useCallback(
     (deck: Deck) => {
       halt(deck)
-      unwire(deck)
-      if (deck.released || (!deck.voice && !deck.loading)) return
+      if (deck.released || (!deck.voice && !deck.loading)) {
+        unwire(deck)
+        return
+      }
       if (deck.voice) deck.at = deck.voice.currentTime
-      drop(deck)
+      unwire(deck, drop(deck))
       deck.released = true
       deck.loaded = false
     },
@@ -1041,8 +1061,7 @@ export function useMixDecks(
       decks.current[which] = null
       deck.closed = true
       deck.unhold()
-      unwire(deck)
-      drop(deck)
+      unwire(deck, drop(deck))
       anchor.current = null
       if (!replacing) setInfo((i) => ({ ...i, [which]: null }))
       mark(which, false)
@@ -1942,7 +1961,15 @@ export function useMixDecks(
     master.current = null
     asleep.current = false
     waking.current = null
-    ctx?.close().catch(() => {})
+    // Closed, the context renders nothing more: a deck fading out when the player is left is let
+    // finish first.
+    const wait = ctx ? quiet.current - contextNow(ctx) : 0
+    quiet.current = 0
+    const end = (): void => {
+      ctx?.close().catch(() => {})
+    }
+    if (ctx && wait > 0) setTimeout(end, (wait + startLeadSec(ctx)) * 1000)
+    else end()
   }, [wake])
 
   const eject = useCallback(() => {

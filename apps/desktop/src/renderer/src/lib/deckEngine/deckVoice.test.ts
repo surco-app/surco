@@ -679,6 +679,52 @@ describe('createDeckVoice: dispose', () => {
   })
 })
 
+// Loading over a playing deck, or leaving the player mid-play, let go of the voice at once: the
+// waveform was cut wherever it stood.
+describe('createDeckVoice: let go of while it plays', () => {
+  it.each([
+    ['plain', false],
+    ['locked', true],
+  ])(
+    'fades the %s voice out into a stop, and cuts it from the graph only once that is heard',
+    async (_kind, keyLock) => {
+      await make()
+      voice.preservesPitch = keyLock
+      voice.playbackRate = 1.03
+      await voice.play()
+      await fake.ctx.advance(102)
+      const gain = keyLock ? lockedGain() : plainGain()
+      const silent = voice.dispose()
+
+      expect(silent).toBeCloseTo(102 + LEAD, 12)
+      expect(gain.gain.at(102 + LEAD - DECLICK_SEC)).toBeCloseTo(1, 9)
+      expect(gain.gain.at(102 + LEAD)).toBe(0)
+      if (keyLock) expect(lastChange()).toMatchObject({ output: 102 + LEAD, active: false })
+      else expect(fake.sources[0].stopAt).toBeCloseTo(102 + LEAD, 12)
+      expect(gain.disconnect).not.toHaveBeenCalled()
+      expect(stretch.node.disconnect).not.toHaveBeenCalled()
+      expect(stretch.dispose).not.toHaveBeenCalled()
+
+      await fake.ctx.advance(102 + 2 * LEAD)
+      vi.advanceTimersByTime(2 * LEAD * 1000)
+      expect(gain.disconnect).toHaveBeenCalled()
+      expect(stretch.dispose).toHaveBeenCalled()
+    },
+  )
+
+  // A suspended context renders nothing, so there is nothing to click and nothing to wait for.
+  it('lets go at once on a context that is not running', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    fake.ctx.state = 'suspended'
+
+    expect(voice.dispose()).toBe(fake.ctx.currentTime)
+    expect(plainGain().disconnect).toHaveBeenCalled()
+    expect(stretch.dispose).toHaveBeenCalled()
+  })
+})
+
 describe('createDeckVoice: starting ahead of the audio thread', () => {
   // Read on the main thread, the context's time is up to two render quanta behind what the
   // audio thread already rendered: a source started there begins at the next quantum with its
