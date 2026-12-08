@@ -31,8 +31,13 @@ export interface ReplayRow {
 
 export type Resolved = { entry: string } | 'twins' | null
 
+// A live node the tree leaves out, a smart list Surco cannot read ('list') or a node of a kind it
+// does not list ('other'), kept among its siblings: the writer still counts it there, names it
+// as a place to move to, and renames or deletes a smart list. Never shown.
+export type ReplayNode = SourceNode & { unshown?: 'list' | 'other'; children?: ReplayNode[] }
+
 export interface ReplayInput {
-  tree: SourceNode[]
+  tree: ReplayNode[]
   rows: ReadonlyMap<string, ReplayRow[]>
   stamps: Readonly<Record<string, number>> | null
   refs: ReadonlyMap<string, Resolved[]>
@@ -56,7 +61,7 @@ export interface ReplayResult {
 }
 
 interface State {
-  tree: SourceNode[]
+  tree: ReplayNode[]
   rows: Map<string, ReplayRow[]>
   gone: Set<string>
   made: Set<string>
@@ -254,7 +259,8 @@ function editProblem(
     return edit.parentId === 'root' || isFolder(s, edit.parentId) ? null : 'stale'
   }
   if (edit.kind === 'rename' || edit.kind === 'delete') {
-    if (!locate(s.tree, edit.playlistId)) return 'stale'
+    const node: ReplayNode | undefined = locate(s.tree, edit.playlistId)?.node
+    if (!node || node.unshown === 'other') return 'stale'
     return edit.kind === 'rename' && edit.name.trim() === '' ? 'stale' : null
   }
   if (edit.kind === 'moveNode') {
@@ -474,8 +480,13 @@ const madePlaylistIds = (op: QueueOp): string[] => {
 const distinctTracks = (rows: readonly ReplayRow[]): number =>
   new Set(rows.flatMap((r) => (r.live && !r.separator ? [r.entry] : []))).size
 
-function finished(nodes: readonly SourceNode[], s: State): SourceNode[] {
-  return nodes.map((node) => {
+const shown = (nodes: readonly ReplayNode[]): ReplayNode[] => nodes.filter((n) => !n.unshown)
+
+const unshownIn = (nodes: readonly ReplayNode[]): boolean =>
+  nodes.some((n) => n.unshown || unshownIn(n.children ?? []))
+
+function finished(nodes: readonly ReplayNode[], s: State): SourceNode[] {
+  return shown(nodes).map((node) => {
     if (node.kind === 'folder') {
       const children = finished(node.children ?? [], s)
       return { ...node, children, count: children.length }
@@ -514,7 +525,10 @@ export function replayQueue(input: ReplayInput, ops: readonly QueueOp[]): Replay
     if (outcomes.get(op.id)?.applied === false)
       for (const id of madePlaylistIds(op)) s.unmade.add(id)
   }
-  const tree = s.tree === input.tree && s.touched.size === 0 ? input.tree : finished(s.tree, s)
+  const tree =
+    s.tree === input.tree && s.touched.size === 0 && !unshownIn(input.tree)
+      ? input.tree
+      : finished(s.tree, s)
   return { tree, rows: s.rows, gone: s.gone, outcomes }
 }
 

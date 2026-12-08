@@ -9,6 +9,7 @@ import {
   membershipAfter,
   playlistsNamed,
   type ReplayInput,
+  type ReplayNode,
   type ReplayRow,
   type Resolved,
   replayQueue,
@@ -46,7 +47,7 @@ const TREE: SourceNode[] = [
 ]
 
 interface Literal {
-  tree?: SourceNode[]
+  tree?: ReplayNode[]
   rows?: Record<string, ReplayRow[]>
   stamps?: Record<string, number>
   refs?: Record<string, Resolved[]>
@@ -758,6 +759,58 @@ describe('replayQueue, the writer refusals and skips', () => {
     )
     expect(again.outcomes.get('s')).toMatchObject({ applied: true })
     expect(again.rows.get('3000')).toBe(written)
+  })
+
+  const LYRICS: ReplayNode = {
+    id: '5100',
+    name: 'Lyrics',
+    kind: 'playlist',
+    smart: true,
+    unshown: 'list',
+  }
+
+  it('moves a node before a sibling the tree does not show, where the writer puts it, and never shows that sibling', () => {
+    const tree: ReplayNode[] = [
+      folder('1000', 'Folder', [playlist('2000', 'Inside', 2)]),
+      LYRICS,
+      playlist('3000', 'House', 2),
+      playlist('4000', 'Two', 1),
+    ]
+    const result = replayQueue(library({ tree }), [
+      edit('v', { kind: 'moveNode', playlistId: '4000', parentId: 'root', beforeId: '5100' }),
+    ])
+    expect(result.outcomes.get('v')).toMatchObject({ applied: true })
+    expect(result.tree.map((n) => n.id)).toEqual(['1000', '4000', '3000'])
+  })
+
+  it('renames and deletes a smart list the tree does not show, and no node of a kind no edit takes', () => {
+    const tree: ReplayNode[] = [
+      folder('1000', 'Folder', [playlist('2000', 'Inside', 2), LYRICS]),
+      { id: '5200', name: 'Odd', kind: 'playlist', smart: true, unshown: 'other' },
+      playlist('3000', 'House', 2),
+    ]
+    const result = replayQueue(library({ tree }), [
+      edit('n1', { kind: 'rename', playlistId: '5100', name: 'Words' }),
+      edit('n2', { kind: 'rename', playlistId: '5200', name: 'X' }),
+      edit('d2', { kind: 'delete', playlistId: '5200' }),
+      edit('d1', { kind: 'delete', playlistId: '1000' }),
+      edit('n3', { kind: 'rename', playlistId: '5100', name: 'Again' }),
+    ])
+    expect(['n1', 'n2', 'd2', 'd1', 'n3'].map((id) => result.outcomes.get(id)?.applied)).toEqual([
+      true,
+      false,
+      false,
+      true,
+      false,
+    ])
+    expect(result.tree).toEqual([playlist('3000', 'House', 2)])
+  })
+
+  it('never shows a node the tree does not show, even when nothing is queued', () => {
+    const tree: ReplayNode[] = [folder('1000', 'Folder', [playlist('2000', 'Inside', 2), LYRICS])]
+    expect(replayQueue(library({ tree }), []).tree).toEqual([
+      folder('1000', 'Folder', [playlist('2000', 'Inside', 2)]),
+    ])
   })
 
   it('refuses to move a node into itself, a smart list, or before a node of another folder', () => {
