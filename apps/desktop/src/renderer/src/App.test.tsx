@@ -11761,6 +11761,99 @@ describe('App source playlists', () => {
         await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
       })
 
+      // Moves are drawn at the press and answered one by one, so a second press comes before
+      // the first answer: each kept its own way back, and the last one led to a selection the
+      // first had already renamed.
+      describe('with two moves pressed before the first is answered', () => {
+        type Answer = Awaited<ReturnType<ProgramReads['editPlaylist']>>
+        const QUEUED = { applied: false, queued: true, opId: 'op1' } as const
+        const moveDown = () =>
+          fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+        const pressed = async (press: () => void) => {
+          const answers: ((answer: Answer) => void)[] = []
+          const edit = vi
+            .fn<ProgramReads['editPlaylist']>()
+            .mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+          let rows = [...under, SEP]
+          const playlist = vi.fn<ProgramReads['playlist']>().mockImplementation(async () => rows)
+          await openFactory({
+            platform: 'darwin',
+            dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+          })
+          fireEvent.click(screen.getAllByTestId('track-row')[2])
+          moveUp()
+          await waitFor(() => expect(answers).toHaveLength(1))
+          press()
+          await waitFor(() => expect(answers).toHaveLength(2))
+          const answer = async (n: number, result: Answer, read = rows) => {
+            rows = read
+            const reads = playlist.mock.calls.length
+            await act(async () => answers[n](result))
+            return reads
+          }
+          const readAgain = (reads: number) =>
+            waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(reads))
+          return { answer, readAgain }
+        }
+
+        it('leaves the highlight on the copy picked when both are queued for later, as the playlist reads back as it was', async () => {
+          const { answer, readAgain } = await pressed(moveDown)
+          await answer(0, QUEUED)
+          const reads = await answer(1, QUEUED)
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+        })
+
+        // The first move is written, so the way back from the second is to where the first
+        // left the copy, not to where it started.
+        it('leaves the highlight where the first move took the copy when only the second is refused', async () => {
+          const { answer, readAgain } = await pressed(moveDown)
+          const afterFirst = [under[0], under[2], under[1], SEP]
+          await answer(0, { applied: true }, afterFirst)
+          const reads = await answer(1, { applied: false, reason: 'write-failed' })
+          await readAgain(reads)
+          await waitFor(() => expect(titles()[0]).toContain('Bravo'))
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        })
+
+        // Until the last answer the list shows every move pressed, and the highlight with it:
+        // gone back at the first answer, it would sit on the other copy meanwhile.
+        it('keeps the highlight on the copy moved until the last move is answered, then takes it back', async () => {
+          const { answer, readAgain } = await pressed(moveUp)
+          await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+          await answer(0, QUEUED)
+          await act(async () => {})
+          expect(selectedRows()).toEqual(['true', 'false', 'false'])
+          const reads = await answer(1, QUEUED)
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+        })
+
+        it('leaves the selection on a row picked after the presses, whatever the answers', async () => {
+          const { answer, readAgain } = await pressed(moveDown)
+          fireEvent.click(screen.getAllByTestId('track-row')[0])
+          await answer(0, QUEUED)
+          const reads = await answer(1, QUEUED)
+          await readAgain(reads)
+          await act(async () => {})
+          expect(selectedRows()).toEqual(['true', 'false', 'false'])
+        })
+
+        // A row picked between the two presses starts over: the second move goes back to it,
+        // not to the selection the first move began with.
+        it('goes back to the copy picked between the two presses when the second move is refused', async () => {
+          const { answer, readAgain } = await pressed(() => {
+            fireEvent.click(screen.getAllByTestId('track-row')[2])
+            moveUp()
+          })
+          const afterFirst = [under[0], under[2], under[1], SEP]
+          await answer(0, { applied: true }, afterFirst)
+          const reads = await answer(1, { applied: false, reason: 'write-failed' })
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+        })
+      })
+
       it('selects no row after the menu removes the selected first copy, so the second does not inherit it', async () => {
         const { links } = await rewritten([under[1], under[2], under[0]])
         fireEvent.click(screen.getAllByTestId('track-row')[0])

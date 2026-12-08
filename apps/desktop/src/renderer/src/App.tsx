@@ -5493,6 +5493,19 @@ export default function App(): React.JSX.Element {
     focusWhenMounted(rowEls.current, key)
   }
   const shownLinks = (): string[] => visibleKeys.map(linkFor)
+  // Moves are drawn at the press and answered one by one, so a held ⌥⌘↑ has several in
+  // flight, each pressed on the selection the one before renamed. They share one way back:
+  // `back` is the selection over the rows as the program holds them (where the flight began,
+  // then where each written move left it), `last` the selection the latest press left and
+  // `made` every selection a press of the flight renamed. It is taken once the last of them
+  // answers, which is when the playlist is read again; with every move written it is the
+  // selection already there.
+  const movesInFlight = useRef<{
+    back: Selection
+    last: Selection
+    made: Selection[]
+    pending: number
+  } | null>(null)
   const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
     if (!browser.playlist) return
     // Row keys count the copies on screen: a copy moved past the other takes its key, so the
@@ -5511,7 +5524,23 @@ export default function App(): React.JSX.Element {
         visibleKeys,
         moved.filter((key) => rows.has(key)),
       )
-    if (followed) setSelection(followed)
+    // A move pressed from the selection the last one left joins its flight; from any other
+    // selection (the DJ picked a row meanwhile) it starts one of its own.
+    if (movesInFlight.current?.last !== selection)
+      movesInFlight.current = {
+        back: selection,
+        last: selection,
+        made: [],
+        pending: 0,
+      }
+    const mine = movesInFlight.current
+    const landed = followed || selection
+    if (followed) {
+      setSelection(followed)
+      mine.made.push(followed)
+    }
+    mine.last = landed
+    mine.pending += 1
     void editRekordbox(
       {
         kind: 'move',
@@ -5521,9 +5550,14 @@ export default function App(): React.JSX.Element {
       },
       browser.playlist.name,
     ).then((result) => {
+      mine.pending -= 1
+      if (result.applied) mine.back = landed
+      if (mine.pending > 0) return
+      if (movesInFlight.current === mine) movesInFlight.current = null
       // A move refused, or queued for when the program closes, reads back in the order the
-      // playlist still has: the rows are where they were, and their keys with them.
-      if (followed && !result.applied) setSelection((now) => (now === followed ? selection : now))
+      // playlist still has: the rows are where the last written move left them, and their
+      // keys with them. Not if the DJ has picked another row since.
+      if (mine.made.includes(selectionRef.current)) setSelection(mine.back)
     })
   })
   const renumberReason = renumberReasonOf({
