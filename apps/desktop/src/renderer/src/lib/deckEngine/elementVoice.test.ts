@@ -309,6 +309,19 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(el.playedFrom.at(-1)).toBeGreaterThanOrEqual(4_000 - LEAD / 2)
   })
 
+  // A pause read past a loop's end stands where the loop has gone round to, as the reading does.
+  it('stands inside the loop when paused as it goes round', async () => {
+    const { voice, el } = await ready()
+    voice.currentTime = 10
+    await voice.play()
+    voice.setLoop({ start: 10, end: 12 })
+    el.currentTime = 12 - LEAD / 2
+    voice.pause()
+
+    expect(el.currentTime).toBeCloseTo(10 + LEAD / 2, 9)
+    expect(voice.currentTime).toBeCloseTo(10 + LEAD / 2, 9)
+  })
+
   // The memory voice takes the context's lead afresh on every reading: a pair of the two kinds
   // must never be read on two different leads.
   it('takes the start lead from the context on every reading', async () => {
