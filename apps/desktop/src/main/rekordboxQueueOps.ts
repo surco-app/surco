@@ -18,6 +18,16 @@ export interface CrateStamp {
   tracks: string[]
 }
 
+export interface EditMade {
+  playlistId?: string
+  linkIds?: string[]
+}
+
+export interface TrackMade {
+  playlistIds: (string | null)[]
+  linkIds: string[]
+}
+
 export interface EditOp {
   id: string
   kind: 'edit'
@@ -27,6 +37,7 @@ export interface EditOp {
   files?: Record<string, CrateStamp | null>
   // Surco's own separator file, sent only when the collection had none of its own.
   separator?: ContentFacts
+  made?: EditMade
 }
 
 export interface TrackOp {
@@ -42,6 +53,7 @@ export interface TrackOp {
   known: string[]
   stamps: Record<string, number>
   add?: true
+  made?: TrackMade
 }
 
 export interface CuesOp extends Omit<SaveCuesRequest, 'wanted'> {

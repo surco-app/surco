@@ -13,6 +13,7 @@ import type { readWithQueuedEdits } from './queuedPlaylistRead'
 import { stampOf } from './rekordboxCollection'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxRawKey } from './rekordboxDb'
+import { editMade, reservedPlaylistIds } from './queueMade'
 import { readNodeStamps } from './rekordboxMasterXml'
 import type { RekordboxQueue } from './rekordboxQueue'
 import type { EditOp, MatchOp, QueueOp } from './rekordboxQueueOps'
@@ -177,11 +178,25 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
           host.separator ?? surcoSeparatorFacts,
           'rekordbox',
         )
+        // A collection that does not read here cannot take the edit either; the write reports
+        // that, so the edit goes on without ids rather than failing for them.
+        const [playlistId] =
+          edit.kind === 'create'
+            ? await readRekordbox(path, await keyOf(path), 'freePlaylistIds', {
+                count: 1,
+                avoid: reservedPlaylistIds(host.queue.queuedOps()),
+              }).catch(() => [])
+            : []
+        const made =
+          edit.kind === 'create' && playlistId === undefined
+            ? undefined
+            : editMade(edit, { playlist: () => playlistId, link: randomUUID })
         const op: EditOp = {
           id: randomUUID(),
           kind: 'edit',
           edit,
           stamps,
+          ...(made ? { made } : {}),
           ...(label ? { label } : {}),
           ...(separator ? { separator } : {}),
         }

@@ -80,6 +80,45 @@ describe('trackOpsFromRun', () => {
     expect(op.known).toEqual(['3000'])
   })
 
+  it("reserves the ids a run's playlists will need, so the queued state can show them before rekordbox closes", async () => {
+    const { path } = await collection()
+    const [op] = await trackOpsFromRun(
+      path,
+      [
+        {
+          from: '/Volumes/Public/Music/Play This Song.wav',
+          to: '/Volumes/Public/Music/Play This Song (24).wav',
+          meta: META,
+          playlists: [{ id: '3000', name: 'House' }, { name: 'Nuevo' }],
+        },
+      ],
+      { repointing: true, probe, find: TWIN_PATHS, newId, reserved: () => ['555'] },
+    )
+    expect(op.made?.playlistIds[0]).toBeNull()
+    expect(op.made?.playlistIds[1]).toMatch(/^\d+$/)
+    expect(op.made?.playlistIds[1]).not.toBe('555')
+    expect(op.made?.linkIds).toHaveLength(2)
+  })
+
+  it('keeps the staged base of a track the collection does not have yet', async () => {
+    const { path } = await collection()
+    const [op] = await trackOpsFromRun(
+      path,
+      [
+        {
+          from: '/m/new.wav',
+          to: '/m/new.wav',
+          meta: META,
+          playlists: [{ id: '3000', name: 'House' }],
+          playlistsBase: ['3000'],
+        },
+      ],
+      { repointing: true, probe, find: TWIN_PATHS, newId },
+    )
+    expect(op.contentId).toBeUndefined()
+    expect(op.known).toEqual(['3000'])
+  })
+
   it('looks a converted file up by its new path only when the repoint is off so it is added beside the old entry', async () => {
     const { path } = await collection()
     const [op] = await trackOpsFromRun(

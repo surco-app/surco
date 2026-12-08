@@ -2240,6 +2240,7 @@ function registerIpc(): void {
           {
             rekordbox: {
               enqueue: rekordboxQueue.enqueue,
+              queuedOps: rekordboxQueue.queuedOps,
               applyQuietly: () => applyRekordboxQueueQuietly(later),
               witnessed: verifyRegistry.rekordboxWritten,
             },

@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import type { PlaylistTrackRef, SourcePlaylistEntry } from '../shared/types'
 import { collectionMemo, withCollection } from './rekordboxCollection'
 import {
@@ -9,7 +9,9 @@ import {
   rekordboxShareDir,
   trackFinder,
 } from './rekordboxDb'
+import { freePlaylistIds } from './queueMade'
 import { readMatchingPairs, readPlayedSequences } from './rekordboxMatching'
+import { playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
 import { membershipFrom, membershipSnapshot } from './rekordboxMembership'
 import { resolveEach, separatorContent } from './rekordboxPlaylistEdit'
 import {
@@ -121,6 +123,17 @@ const READS = {
         })
       },
     ),
+  },
+  // Ids for the playlists a queued op will make, free in the collection and in the XML now.
+  freePlaylistIds: {
+    empty: [] as string[],
+    run: fresh((db, arg: { count: number; avoid: string[] }, path): string[] => {
+      const xmlPath = playlistXmlPath(path)
+      const xmlIds = existsSync(xmlPath)
+        ? xmlNodeIds(readFileSync(xmlPath, 'utf8'))
+        : new Set<string>()
+      return freePlaylistIds(db, xmlIds, arg.count, arg.avoid)
+    }),
   },
   membership: {
     empty: {},

@@ -46,6 +46,7 @@ import {
   withCollection,
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
+import type { EditOp } from './rekordboxQueueOps'
 import { createRekordboxQueue, type QueueApply, type RekordboxQueue } from './rekordboxQueue'
 import { readRekordbox } from './worker'
 
@@ -986,6 +987,28 @@ describe('rekordboxEdit', () => {
       {},
     )
     expect(await read.membership(['/m/a.wav'])).toEqual({})
+  })
+
+  it('queues a create with the id its playlist will have and an add with the ids of its rows', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    register(() => path, { isRunning: async () => true, queue })
+    const create = {
+      kind: 'create' as const,
+      parentId: 'root',
+      name: 'Bolo',
+      folder: false,
+      tracks: [{ contentId: '101', paths: [] }],
+    }
+    await save(create, 'Bolo')
+    await save({ ...create, name: 'Otro' }, 'Otro')
+    const [first, second] = queue.queuedOps().map((op) => (op as EditOp).made)
+    const taken = new Set(ORGANISE_FIXTURE.playlists.map((p) => p.ID))
+    expect(Number(first?.playlistId)).toBeGreaterThanOrEqual(100)
+    expect(taken.has(first?.playlistId as string)).toBe(false)
+    expect(first?.linkIds).toHaveLength(1)
+    expect(second?.playlistId).not.toBe(first?.playlistId)
   })
 })
 
