@@ -1533,4 +1533,20 @@ describe('as a log', () => {
     q.enqueue([track('b', '/m/a.wav', { facts: null, wanted: [] })])
     expect((q.queuedOps()[0] as TrackOp).facts).toBe(facts)
   })
+
+  it('does not report as unfiled a track operation discarded while the write was in flight', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('t', '/m/a.wav')])
+    d.applyBatch.mockImplementation(async () => {
+      q.drop('t')
+      return {
+        ok: true,
+        wrote: false,
+        outcomes: [{ id: 't', applied: false, reason: 'cancelled', notices: [] }],
+      }
+    })
+    const result = await q.apply(closed)
+    expect(result.status === 'applied' && result.unfiled).toBeUndefined()
+  })
 })

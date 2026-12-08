@@ -514,9 +514,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const written = appliedOps.flatMap((op) =>
       op?.kind === 'track' ? [{ path: op.path, wanted: op.wanted }] : [],
     )
+    const keptById = new Map(kept.map((o) => [o.id, o]))
     const unfiled = ordered
       ? ops.flatMap((op): RekordboxQueueUnfiled[] => {
-          const outcome = result.outcomes.find((o) => o.id === op.id)
+          const outcome = keptById.get(op.id)
           return op.kind === 'track' &&
             outcome &&
             !outcome.applied &&
