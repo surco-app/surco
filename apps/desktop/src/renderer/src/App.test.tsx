@@ -9063,10 +9063,12 @@ describe('App source playlists', () => {
       const changed = new Set<(state: RekordboxQueueState) => void>()
       const applied = new Set<(a: RekordboxQueueApplied) => void>()
       const inRekordbox: Record<string, string[]> = {}
+      let held: Promise<void> | null = null
       const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
-      const membership = vi.fn<ProgramReads['membership']>(async (paths) =>
-        Object.fromEntries(paths.map((p) => [p, inRekordbox[p] ?? []])),
-      )
+      const membership = vi.fn<ProgramReads['membership']>(async (paths) => {
+        if (held) await held
+        return Object.fromEntries(paths.map((p) => [p, inRekordbox[p] ?? []]))
+      })
       await openFactory({
         getSettings: vi.fn().mockResolvedValue(
           settings({
@@ -9089,6 +9091,10 @@ describe('App source playlists', () => {
           },
         }),
       })
+      const readsLanded = () =>
+        act(async () => {
+          await Promise.all(membership.mock.results.map((r) => r.value))
+        })
       fireEvent.click(screen.getByTestId('source-rail-tracks'))
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
@@ -9097,11 +9103,45 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('playlists-summary'))
       fireEvent.click(await screen.findByTestId('process-btn'))
       await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
-      const filed = [{ path: '/out/a.aiff', wanted: [{ id: 'h', name: 'House' }] }]
-      inRekordbox['/out/a.aiff'] = ['h']
-      act(() => {
-        for (const cb of changed) cb({ tracks: 1, changes: 0, items: [], filed })
-      })
+      await waitFor(() =>
+        expect(membership.mock.calls.some(([paths]) => paths.includes('/out/a.aiff'))).toBe(true),
+      )
+      await readsLanded()
+      // Main sends the state as a fresh object on every push, filed included.
+      const push = () =>
+        act(() => {
+          for (const cb of changed)
+            cb({
+              tracks: 1,
+              changes: 0,
+              items: [],
+              filed: [{ path: '/out/a.aiff', wanted: [{ id: 'h', name: 'House' }] }],
+            })
+        })
+      const hold = () => {
+        let release: () => void = () => {}
+        held = new Promise((resolve) => {
+          release = resolve
+        })
+        return () => {
+          held = null
+          release()
+        }
+      }
+      const reread = async (before: number) => {
+        await waitFor(() => expect(membership.mock.calls.length).toBeGreaterThan(before))
+        await readsLanded()
+      }
+      const file = async () => {
+        inRekordbox['/out/a.aiff'] = ['h']
+        const before = membership.mock.calls.length
+        push()
+        await reread(before)
+      }
+      const quiet = () =>
+        act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        })
       const convertAgain = async () => {
         const more = screen.queryByTestId('done-more')
         if (more) fireEvent.click(more)
@@ -9109,20 +9149,29 @@ describe('App source playlists', () => {
         await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
         return processTrack.mock.calls[1][0].playlists?.rekordbox
       }
-      return { inRekordbox, membership, applied, convertAgain }
+      return { inRekordbox, membership, applied, push, hold, reread, file, quiet, convertAgain }
     }
 
     it('keeps the playlists of a converted track ticked from the queue once its pick is filed', async () => {
-      const { convertAgain } = await convertWithPick()
-      await waitFor(() => expect(screen.getByTestId('playlists-where')).toHaveTextContent('House'))
+      const { inRekordbox, membership, push, hold, reread, convertAgain } = await convertWithPick()
+      const release = hold()
+      const before = membership.mock.calls.length
+      push()
+      await waitFor(() => expect(membership.mock.calls.length).toBeGreaterThan(before))
+      expect(screen.getByTestId('playlists-where')).toHaveTextContent('House')
+      inRekordbox['/out/a.aiff'] = ['h']
+      release()
+      await reread(before)
+      expect(screen.getByTestId('playlists-where')).toHaveTextContent('House')
       expect(await convertAgain()).toBeUndefined()
     })
 
     it('stages the pick again when the flush could not file the track', async () => {
-      const { inRekordbox, membership, applied, convertAgain } = await convertWithPick()
-      await waitFor(() => expect(screen.getByTestId('playlists-where')).toHaveTextContent('House'))
+      const { inRekordbox, membership, applied, file, reread, convertAgain } =
+        await convertWithPick()
+      await file()
       inRekordbox['/out/a.aiff'] = []
-      const reads = membership.mock.calls.length
+      const before = membership.mock.calls.length
       act(() => {
         for (const cb of applied)
           cb({
@@ -9133,8 +9182,7 @@ describe('App source playlists', () => {
             unfiled: [{ path: '/out/a.aiff', wanted: [{ id: 'h', name: 'House' }], base: [] }],
           })
       })
-      await waitFor(() => expect(membership.mock.calls.length).toBeGreaterThan(reads))
-      await act(() => membership.mock.results.at(-1)?.value)
+      await reread(before)
       await waitFor(() => expect(screen.getByTestId('playlists-where')).toHaveTextContent('House'))
       expect(await convertAgain()).toEqual({ targets: [{ id: 'h', name: 'House' }], base: [] })
     })
