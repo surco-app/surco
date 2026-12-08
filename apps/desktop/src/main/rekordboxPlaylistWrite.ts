@@ -304,15 +304,19 @@ function trackWork(
       continue
     }
     filed.add(pid)
+    if (unmade.has(pid)) {
+      work.notices.push({ code: 'playlist-gone', track: op.label, playlist: target.name })
+      continue
+    }
     if (current.includes(pid) || work.adds.some((a) => a.playlistId === pid)) continue
-    if (unmade.has(pid) || nodeAttribute(db, pid) !== 0)
+    if (nodeAttribute(db, pid) !== 0)
       work.notices.push({ code: 'playlist-gone', track: op.label, playlist: target.name })
     else if (changed(pid))
       work.notices.push({ code: 'playlist-changed', track: op.label, playlist: target.name })
     else work.adds.push({ playlistId: pid, name, at })
   }
   for (const pid of change.removes) {
-    if (!current.includes(pid) || filed.has(pid)) continue
+    if (unmade.has(pid) || !current.includes(pid) || filed.has(pid)) continue
     if (changed(pid))
       work.notices.push({
         code: 'playlist-changed',

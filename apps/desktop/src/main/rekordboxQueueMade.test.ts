@@ -226,6 +226,38 @@ describe('queued operations written under the ids they recorded', () => {
     expect(contentsOf(path, '2000')).toContain('103')
   })
 
+  it('never takes a track out of the real playlist that holds the id of a refused create', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit(
+        'c1',
+        { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+        { playlistId: '3000' },
+      ),
+      trackOp({ path: '/Volumes/Public/Music/Play This Song.wav', wanted: [], known: ['3000'] }),
+    ])
+    expect(outcomes[1].applied).toBe(true)
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
+  })
+
+  it('says the playlist is gone for a target under a refused create id even when its holder has the track', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit(
+        'c1',
+        { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+        { playlistId: '3000' },
+      ),
+      trackOp({
+        path: '/Volumes/Public/Music/Play This Song.wav',
+        wanted: [{ id: '3000', name: 'Bolo' }],
+      }),
+    ])
+    expect(outcomes[1].notices).toEqual([
+      { code: 'playlist-gone', track: 'Bam Bam', playlist: 'Bolo' },
+    ])
+  })
+
   it('keeps refusing what names the id of a create dropped from the queue', async () => {
     const path = await collection()
     const outcomes = await run(
