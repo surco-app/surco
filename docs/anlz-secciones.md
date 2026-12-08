@@ -81,7 +81,7 @@ Entrada:
 |---|---|---|
 | 0 | u16 | número de tiempo en el compás, 1 a 4 |
 | 2 | u16 | BPM × 100 (12800) |
-| 4 | u32 | tiempo del golpe en ms, truncado (ver PQT2) |
+| 4 | u32 | tiempo del golpe en ms, truncado por rekordbox (ver PQT2; Surco redondea al guardar una rejilla editada) |
 
 **El BPM guardado no marca la separación de los golpes.** Cada entrada lleva el BPM redondeado a centésimas, pero los tiempos de los golpes siguen un tempo más fino. Medición de quien dirige el plan, en solo lectura sobre 450 análisis de tempo fijo escritos por el propio rekordbox. En el último golpe, la desviación frente a las centésimas guardadas tiene una mediana de 2 ms, percentil 90 de 11 ms, y solo 193 de los 450 a 1,5 ms o menos. Surco hace lo mismo. Escribe el BPM en centésimas y separa los golpes con el tempo que ajusta, sin redondear.
 
@@ -166,7 +166,9 @@ Medición de quien dirige el plan, en solo lectura sobre 404 análisis reales de
 
 ## PQT2, rejilla extendida (EXT)
 
-Cabecera de 56 bytes y un u16 por golpe. Hoy `pqt2WithGrid` de `anlzWrite.ts` solo reescribe los dos golpes de la cabecera (`PQT2_FIRST = 24`, `PQT2_LAST = 32`) en una sección que ya existe; no toca el número de golpes, la suma de 44 ni el cuerpo.
+Cabecera de 56 bytes y un u16 por golpe. `encodePqt2` de `anlzWrite.ts` la escribe entera, coherente con PQTZ: primer y último golpe, número de golpes, suma de 44 y cuerpo.
+
+**Qué escribe Surco al guardar una rejilla editada.** `writeGridFiles` de `rekordboxGridWrite.ts` reescribe PQTZ en el DAT y, si el EXT ya tiene PQT2, la sección entera. Antes redondea cada golpe a milisegundos enteros (en `rekordboxPlaylistWrite.ts`, al planificar la rejilla), así que el cuerpo de PQT2 va a cero. Redondea porque el editor de cues solo lee los milisegundos enteros de PQTZ y ajusta una recta sobre ellos; truncados, la rejilla vuelve medio milisegundo antes de media y se adelanta en cada edición, y un golpe que ya cae en un milisegundo entero salta uno entero con el error de coma flotante del ajuste. Los cuatro u32 de la cabecera cuyo significado no se conoce (12, 20, 48 y 52) se copian de la sección que se sustituye; solo el análisis propio de Surco, que la construye desde cero, los deja a cero como en los fixtures.
 
 | Desplazamiento | Tamaño | Valor | Significado |
 |---|---|---|---|

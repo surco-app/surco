@@ -357,8 +357,11 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
     (z.fromMs === undefined || Number.isFinite(z.fromMs))
   if (!zones.every(sane)) return changed('cues-invalid')
   const tempos = gridTempos(op.grid, read.durationMs)
+  // The editor reads PQTZ's whole milliseconds back and fits a line through them, so a floored
+  // save would come back about half a millisecond early and creep on every edit; rounded, it
+  // reads back where it was saved.
   const beats = gridBeats(op.grid, read.durationMs).map((b, i) => ({
-    ms: b.ms,
+    ms: Math.round(b.ms),
     beat: b.beat,
     bpm: tempos[i],
   }))

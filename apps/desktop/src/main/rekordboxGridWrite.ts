@@ -43,6 +43,17 @@ async function replaceAtomically(path: string, bytes: Buffer): Promise<void> {
   await replaceFile(path, bytes)
 }
 
+// Nobody has decoded these PQT2 header words. A grid save rewrites the section whole, so it
+// carries over what rekordbox had there instead of guessing; only Surco's own analysis, built
+// from nothing, leaves them at the zero of the fixtures.
+const PQT2_UNKNOWN = [12, 20, 48, 52]
+
+function withUnknownHeader(pqt2: Buffer, old: Buffer): Buffer {
+  for (const at of PQT2_UNKNOWN)
+    if (at + 4 <= old.length) pqt2.writeUInt32BE(old.readUInt32BE(at), at)
+  return pqt2
+}
+
 export async function writeGridFiles(
   paths: AnlzPaths,
   grid: GridWrite,
@@ -53,8 +64,11 @@ export async function writeGridFiles(
   written.push(paths.dat)
   if (!existsSync(paths.ext)) return
   const ext = await readFile(paths.ext)
-  if (!anlzSections(ext).some((s) => s.tag === 'PQT2')) return
-  await replaceAtomically(paths.ext, replaceSection(ext, 'PQT2', encodePqt2(grid.beats, grid.bpm)))
+  const found = anlzSections(ext).find((s) => s.tag === 'PQT2')
+  if (!found) return
+  const old = ext.subarray(found.start, found.start + found.length)
+  const pqt2 = withUnknownHeader(encodePqt2(grid.beats, grid.bpm), old)
+  await replaceAtomically(paths.ext, replaceSection(ext, 'PQT2', pqt2))
   written.push(paths.ext)
 }
 
