@@ -352,6 +352,23 @@ describe('a program that stages changes', () => {
     ])
   })
 
+  it('counts and toggles a selection on what each track is in now plus its staged change', () => {
+    const a = staged([{ id: '3000', name: 'House' }], [])
+    const b = track({ id: 'b', inputPath: '/m/b.wav' })
+    const now = { [PATH]: ['2000'], '/m/b.wav': ['2000'] }
+    expect(bulkPlaylistState([a, b], now, OPTIONS)).toEqual([
+      { target: { id: '2000', name: 'Factory' }, state: 'all' },
+      { target: { id: '3000', name: 'House' }, state: 'some' },
+    ])
+    expect(withTarget([a, b], now, OPTIONS, { id: '2000', name: 'Factory' }, false)).toEqual([
+      {
+        id: 'a',
+        playlists: { rekordbox: { targets: [{ id: '3000', name: 'House' }], base: ['2000'] } },
+      },
+      { id: 'b', playlists: { rekordbox: { targets: [], base: ['2000'] } } },
+    ])
+  })
+
   it('hands over only the very pick the queue filed, never one staged again while the membership was read', () => {
     const house = [{ id: '3000', name: 'House' }]
     const filedOne = staged(house, [])
