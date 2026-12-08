@@ -150,6 +150,32 @@ describe('createDeckVoice: the stretcher window', () => {
     }
   })
 
+  // A drag on the overview moves the mouse every few milliseconds. With Chromium's 256-frame
+  // callback at 44.1 kHz, the windows still sounding are those of the jumps of the last two
+  // start leads: six at 4 ms apart, each 35 s of audio, never more however long the drag.
+  it('holds the windows of a scrub at 4 ms a move to those of its last two start leads', async () => {
+    await make(600)
+    Object.assign(fake.ctx, { baseLatency: 256 / 44_100 })
+    const lead = startLeadSec(fake.ctx as unknown as BaseAudioContext)
+    const spacing = 0.004
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 590
+    await voice.play()
+    let now = 101
+    await fake.ctx.advance(now)
+    let most = 0
+    for (let jump = 1; jump <= 50; jump++) {
+      voice.currentTime = 590 - 10 * jump
+      most = Math.max(most, stretch.heldSec())
+      now += spacing
+      await fake.ctx.advance(now)
+    }
+    const window = WINDOW_SEC.ahead + WINDOW_SEC.behind + 1
+    expect(most).toBeLessThanOrEqual((Math.ceil((2 * lead) / spacing) + 1) * window)
+    expect(most).toBeGreaterThan(window)
+  })
+
   // The trim of a window held to the track's end falls off the chunks it counts by: it let go of
   // the window still sounding before a jump out of the track's last half minute was heard.
   it('keeps the window still sounding through the trim, for a jump out of the last half minute', async () => {
