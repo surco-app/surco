@@ -3,7 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
-import type { RekordboxRepoint } from './rekordboxBatch'
+import type { ProcessJob } from '../shared/types'
+import { JOB_PLAYLISTS } from './processTrack'
+import {
+  attachPlaylists,
+  beginRekordboxBatch,
+  endRekordboxBatch,
+  type RekordboxRepoint,
+  recordRekordboxRepoint,
+} from './rekordboxBatch'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import {
   ORGANISE_FIXTURE,
@@ -60,6 +68,31 @@ describe('trackOpsFromRun', () => {
     })
     expect(op.known.sort()).toEqual(['2000', '3000'])
     expect(op.stamps).toEqual({ '2000': 1767225600111, '3000': 1767225600000 })
+  })
+
+  // The renderer hands a pick to the queue by matching the queue's filed wanted against the
+  // targets it staged, key by key: anything resolved or reordered on the way, and the pick
+  // would never leave the track.
+  it('queues the very targets the editor staged, ids and new names untouched', async () => {
+    const { path } = await collection()
+    const targets = [
+      { id: '3000', name: 'House' },
+      { name: 'Nueva' },
+      { id: '2000', name: 'Todas' },
+    ]
+    const job = { playlists: { rekordbox: { targets, base: ['2000'] } } } as ProcessJob
+    const to = '/Volumes/Public/Music/Play This Song (24).wav'
+    beginRekordboxBatch()
+    recordRekordboxRepoint({ from: '/Volumes/Public/Music/Play This Song.wav', to, meta: META })
+    const choice = JOB_PLAYLISTS.rekordbox(job)
+    if (choice) attachPlaylists(to, 'rekordbox', choice)
+    const [op] = await trackOpsFromRun(path, endRekordboxBatch(), {
+      repointing: true,
+      probe,
+      find: TWIN_PATHS,
+      newId,
+    })
+    expect(op.wanted).toEqual(targets)
   })
 
   it('takes as known only the playlists the user saw when editing, so one rekordbox gained since is never removed silently', async () => {
