@@ -115,6 +115,35 @@ describe('the worklet walking its held buffers', () => {
     expect(readFrom(p, -40).left).toEqual(expected(p, -40, 0, 150))
   })
 
+  // The plain voice goes round a loop sample after sample. Rounded once per stretch read, a loop
+  // whose ends fall between samples repeated or skipped one sample at the seam.
+  it.each([
+    [60.4, 50.3, 130.7],
+    [60.7, 50.6, 130.2],
+    [60.1, 50.5, 130.9],
+    [60.9, 50.2, 130.45],
+  ])('reads a loop round sample after sample at a seam between samples (from %s, loop %s to %s)', async (from, loopStart, loopEnd) => {
+    const p = await processor()
+    held(p, [100, 100, 100])
+    call(p, 'schedule', {
+      output: 0,
+      active: true,
+      input: from / 1000,
+      rate: 1,
+      loopStart: loopStart / 1000,
+      loopEnd: loopEnd / 1000,
+    })
+    p.process([[]], [[new Float32Array(1), new Float32Array(1)]])
+    const memory = p.wasmModule.exports?.memory.buffer ?? p.wasmModule.HEAP8.buffer
+    const read = [...new Float32Array(memory, p.buffersIn[0], p.bufferLength)]
+    const round = Array.from({ length: p.bufferLength }, (_, i) => {
+      const at = from + i
+      const looped = at < loopEnd ? at : loopStart + ((at - loopStart) % (loopEnd - loopStart))
+      return Math.round(looped) + 1
+    })
+    expect(read).toEqual(round)
+  })
+
   it('reads from the right place once the oldest buffers are dropped', async () => {
     const p = await processor()
     held(p, [50, 50, 50, 50])
