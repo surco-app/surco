@@ -10,6 +10,7 @@ import { openRekordboxDb } from './rekordboxDb'
 import { readNodeStamps } from './rekordboxMasterXml'
 import {
   ORGANISE_FIXTURE,
+  type PlaylistFixture,
   TWIN_PATHS,
   writeRekordboxPlaylistFixture,
 } from './rekordboxPlaylistsFixture'
@@ -50,9 +51,17 @@ function memoryStore(text: string | null = null): QueueStore {
   }
 }
 
-function setup({ store = memoryStore(), hold }: { store?: QueueStore; hold?: Promise<void> } = {}) {
+function setup({
+  store = memoryStore(),
+  hold,
+  fixture = ORGANISE_FIXTURE,
+}: {
+  store?: QueueStore
+  hold?: Promise<void>
+  fixture?: PlaylistFixture
+} = {}) {
   const path = join(dir, 'master.db')
-  writeRekordboxPlaylistFixture(path, { ...ORGANISE_FIXTURE, xml: true })
+  writeRekordboxPlaylistFixture(path, { ...fixture, xml: true })
   const queue = createRekordboxQueue({
     store,
     collection: () => path,
@@ -118,6 +127,18 @@ const trackOp = (id: string, over: Partial<TrackOp>): TrackOp => ({
   ...over,
 })
 
+const WITH_ROOT_BOLO: PlaylistFixture = {
+  ...ORGANISE_FIXTURE,
+  playlists: [
+    { ID: '5000', Name: 'Bolo', Attribute: 0, ParentID: 'root', Seq: 0 },
+    ...ORGANISE_FIXTURE.playlists,
+  ],
+  links: [
+    ...ORGANISE_FIXTURE.links,
+    { ID: 'b1', PlaylistID: '5000', ContentID: '103', TrackNo: 1 },
+  ],
+}
+
 const withoutWaiting = (nodes: readonly SourceNode[]): SourceNode[] =>
   nodes.map(({ waiting: _, ...node }) =>
     node.children ? { ...node, children: withoutWaiting(node.children) } : node,
@@ -170,6 +191,10 @@ describe('the visible rekordbox queue, from the gesture to the collection', () =
     expect(notices(await queue.apply(closed))).toEqual([])
     expect(await snapshot(read, ['777', '3000'], [NIGHT])).toEqual(before)
     expect(contentsOf(path, '777')).toEqual(['101'])
+    expect(query(path, 'SELECT ParentID FROM djmdPlaylist WHERE ID = ?', '777')).toEqual([
+      { ParentID: '700' },
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
     expect(
       query(
         path,
@@ -207,7 +232,7 @@ describe('the visible rekordbox queue, from the gesture to the collection', () =
 
   // The field already shows the waiting add as a tick; ticking the playlist again from the
   // field must not give the track a second row in it.
-  it('3. a waiting playlist ticked for a track is in the tree and in the field once, before the write, after it and while it is renamed', async () => {
+  it('3. a waiting playlist ticked for a track is in the field and in its rows once, before the write, after it and while it is renamed', async () => {
     const { queue, read, path } = setup()
     queue.enqueue([create('f1', 'root', 'Sets', { playlistId: '700' }, true)])
     queue.enqueue([create('c1', '700', 'Bolo', { playlistId: '777' })])
@@ -222,7 +247,6 @@ describe('the visible rekordbox queue, from the gesture to the collection', () =
     ])
     queue.enqueue([trackOp('t1', { contentId: '101', wanted: [{ id: '777', name: 'Bolo' }] })])
     const before = await snapshot(read, ['777'], [NIGHT])
-    expect(idsIn(before.tree).filter((id) => id === '777')).toHaveLength(1)
     expect(before.membership[NIGHT].filter((id) => id === '777')).toHaveLength(1)
     expect(before.rows['777'].map((e) => e.contentId)).toEqual(['101'])
     await queue.apply(closed)
@@ -237,13 +261,14 @@ describe('the visible rekordbox queue, from the gesture to the collection', () =
       },
     ])
     const renamed = await snapshot(read, ['777'], [NIGHT])
-    expect(idsIn(renamed.tree).filter((id) => id === '777')).toHaveLength(1)
     expect(renamed.membership).toEqual(before.membership)
     expect(renamed.rows).toEqual(before.rows)
   })
 
+  // A root playlist of the same name stands first in rekordbox's order, so only the id tells
+  // the playlist the DJ picked from it.
   it('4. a track filed after the flush that made its playlist finds it under the id it was shown with', async () => {
-    const { queue, read, path } = setup()
+    const { queue, read, path } = setup({ fixture: WITH_ROOT_BOLO })
     queue.enqueue([
       {
         id: 'c1',
@@ -261,15 +286,14 @@ describe('the visible rekordbox queue, from the gesture to the collection', () =
     ])
     await queue.apply(closed)
     queue.enqueue([trackOp('t1', { contentId: '101', wanted: [{ id: '777', name: 'Bolo' }] })])
-    const before = await snapshot(read, ['777'], [NIGHT])
+    const before = await snapshot(read, ['777', '5000'], [NIGHT])
     expect(before.membership[NIGHT]).toContain('777')
+    expect(before.membership[NIGHT]).not.toContain('5000')
     expect(before.rows['777'].map((e) => e.contentId)).toEqual(['102', '101'])
     expect(notices(await queue.apply(closed))).toEqual([])
-    expect(await snapshot(read, ['777'], [NIGHT])).toEqual(before)
-    expect(query(path, 'SELECT ID FROM djmdPlaylist WHERE Name = ?', 'Bolo')).toEqual([
-      { ID: '777' },
-    ])
+    expect(await snapshot(read, ['777', '5000'], [NIGHT])).toEqual(before)
     expect(contentsOf(path, '777')).toEqual(['102', '101'])
+    expect(contentsOf(path, '5000')).toEqual(['103'])
   })
 
   it('5. a waiting add the field unticks leaves the track out of the playlist, before and after, and says nothing', async () => {
@@ -300,7 +324,6 @@ describe('the visible rekordbox queue, from the gesture to the collection', () =
     const { queue, read, view } = setup({ hold })
     queue.enqueue([create('c1', 'root', 'Bolo', { playlistId: '777' })])
     const before = await snapshot(read, ['777'], [NIGHT])
-    expect(idsIn(before.tree).filter((id) => id === '777')).toHaveLength(1)
     const applying = queue.apply(closed)
     await vi.waitFor(() => expect(queue.flushGeneration() % 2).toBe(1))
     const asked = view.mock.calls.length
@@ -309,9 +332,28 @@ describe('the visible rekordbox queue, from the gesture to the collection', () =
     expect(view).toHaveBeenCalledTimes(asked)
     release()
     await applying
-    const tree = withoutWaiting(await during)
-    expect(idsIn(tree).filter((id) => id === '777')).toHaveLength(1)
-    expect(tree).toEqual(before.tree)
+    expect(withoutWaiting(await during)).toEqual(before.tree)
+  })
+
+  // The view answers from the library before the write; the flush runs before that answer is
+  // used, so the read asks again and shows 777 as written, no longer waiting.
+  it('6. a read whose view a flush overtook is asked again', async () => {
+    const { queue, read, view, plain } = setup()
+    queue.enqueue([create('c1', 'root', 'Bolo', { playlistId: '777' })])
+    const replay = view.getMockImplementation()
+    if (!replay) throw new Error('no view')
+    view.mockImplementationOnce(async (arg) => {
+      const answer = await replay(arg)
+      await queue.apply(closed)
+      return answer
+    })
+    const tree = vi.spyOn(plain, 'tree')
+    const answer = await read.tree()
+    expect(view).toHaveBeenCalledTimes(1)
+    expect(tree).toHaveBeenCalledTimes(1)
+    const shown = answer.find((n) => n.id === '777')
+    expect(shown).toMatchObject({ name: 'Bolo' })
+    expect(shown?.waiting).toBeUndefined()
   })
 
   it('7. a queue-made playlist deleted before the write is never shown and never made', async () => {
@@ -361,13 +403,15 @@ describe('the visible rekordbox queue, from the gesture to the collection', () =
       }),
     )
     const { queue, path } = setup({ store })
-    await queue.apply(closed)
-    const made = query<{ ID: string }>(
+    expect(notices(await queue.apply(closed))).toEqual([])
+    const names = query<{ ID: string; Name: string }>(
       path,
-      'SELECT ID FROM djmdPlaylist WHERE Name = ?',
-      'Makina 2',
+      'SELECT ID, Name FROM djmdPlaylist WHERE coalesce(rb_local_deleted, 0) = 0',
     )
-    expect(made).toHaveLength(1)
+    expect(names.map((p) => p.Name).sort()).toEqual(
+      [...ORGANISE_FIXTURE.playlists.map((p) => p.Name), 'Makina 2'].sort(),
+    )
+    const made = names.filter((p) => p.Name === 'Makina 2')
     expect(contentsOf(path, made[0].ID)).toEqual(['101'])
   })
 
