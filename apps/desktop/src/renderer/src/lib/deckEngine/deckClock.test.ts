@@ -68,6 +68,12 @@ describe('voiceKind', () => {
   it('locks the key only when key lock is on and the tempo moved', () => {
     expect(voiceKind(true, 1.03)).toBe('locked')
   })
+
+  // A nudge or sync's walk on a deck at 0 % moves the pitch as much as a tempo would.
+  it('locks the key of a deck at 0 % whose rate is taken off 1, and only with key lock on', () => {
+    expect(voiceKind(true, 1, true)).toBe('locked')
+    expect(voiceKind(false, 1, true)).toBe('plain')
+  })
 })
 
 describe('contextNow', () => {

@@ -9,7 +9,7 @@ vi.mock('./stretch', () => ({
 }))
 
 import { type Change, decoded, fakeContext, fakeStretch, ramp } from '../../test/deckVoiceFakes'
-import { startLeadSec } from './deckClock'
+import { LOCK_BAND, LOCK_HOLD_SEC, startLeadSec } from './deckClock'
 import { CROSSFADE_SEC, createDeckVoice, DECLICK_SEC, type DeckVoice } from './deckVoice'
 
 // Every change reaches the audio this far after it is made.
@@ -211,7 +211,7 @@ describe('createDeckVoice: the voice follows the tempo, not the rate sync sets',
     voice.preservesPitch = true
     voice.tempo = 1
     await voice.play()
-    const rates = [469 / 468, 1, 468 / 469, 1, 1.04, 1, 0.99, 1.0021, 1]
+    const rates = [469 / 468, 1, 468 / 469, 1, 1.0021, 1, 0.998, 1.0029, 1]
     for (const [i, rate] of rates.entries()) {
       await fake.ctx.advance(100 + (i + 1) * 0.5)
       voice.playbackRate = rate
@@ -251,6 +251,86 @@ describe('createDeckVoice: the voice follows the tempo, not the rate sync sets',
     expect(stretch.schedule.mock.calls.filter(([c]) => c.active)).toHaveLength(1)
     expect(lastChange()).toMatchObject({ output: 101 + LEAD, active: true, rate: 1.03 })
     expect(fake.sources[0].stop).toHaveBeenCalledWith(101 + LEAD + CROSSFADE_SEC)
+  })
+})
+
+// At 0 % with key lock on, a nudge, sync's coarse walk or its trim move the rate past what an ear
+// lets by: the stretcher holds the key for them, as the media element did, and the plain voice
+// comes back once the rate has settled near 1.
+describe('createDeckVoice: a key-locked deck at 0 % taken off 1', () => {
+  // Each turn of the stretcher on or off is one change of voice: a crossfade.
+  const swaps = (): number => {
+    let on = false
+    let n = 0
+    for (const [c] of stretch.schedule.mock.calls) {
+      if (c.active !== on) n++
+      on = !!c.active
+    }
+    return n
+  }
+  const locked = (): boolean => !!lastChange().active
+  // The page's frames: the context and the page's timers move on together.
+  const frames = async (from: number, to: number, rate: (t: number) => number) => {
+    for (let t = from; t < to; t += 1 / 60) {
+      await fake.ctx.advance(t)
+      vi.advanceTimersByTime(1000 / 60)
+      voice.playbackRate = rate(t)
+    }
+  }
+  const atZero = async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.tempo = 1
+    await voice.play()
+  }
+
+  it('holds the key through a held nudge and the hold after it, then plays plain again: two swaps', async () => {
+    await atZero()
+    await fake.ctx.advance(101)
+    voice.playbackRate = 1.04
+    expect(locked()).toBe(true)
+    await fake.ctx.advance(103)
+    voice.playbackRate = 1
+
+    await fake.ctx.advance(103 + LOCK_HOLD_SEC - 0.2)
+    expect(locked()).toBe(true)
+    vi.advanceTimersByTime(LOCK_HOLD_SEC * 1000)
+
+    expect(swaps()).toBe(2)
+    expect(lastChange()).toMatchObject({ active: false, output: 103 + LEAD + LOCK_HOLD_SEC + CROSSFADE_SEC })
+    expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(103 + LEAD + LOCK_HOLD_SEC, expect.any(Number))
+  })
+
+  it("holds the key through sync's coarse walk on an exactly matched pair, then plays plain: two swaps", async () => {
+    await atZero()
+    const beat = (t: number) => (Math.floor(t / 0.46875) % 2 ? 469 / 468 : 1)
+    await frames(100.1, 102, beat)
+    expect(swaps()).toBe(0)
+    await frames(102, 104.5, (t) => beat(t) * 1.04)
+    expect(locked()).toBe(true)
+    await frames(104.5, 108, beat)
+
+    expect(swaps()).toBe(2)
+    expect(locked()).toBe(false)
+  })
+
+  it("swaps in once and out once for a rate that crosses the band's edge every frame", async () => {
+    await atZero()
+    await frames(100.1, 104, (t) => (Math.round(t * 60) % 2 ? 1 + LOCK_BAND * 1.1 : 1 + LOCK_BAND * 0.9))
+    await frames(104, 107, () => 1)
+
+    expect(swaps()).toBe(2)
+  })
+
+  it('plays a nudge on a deck with key lock off through the plain voice, pitch and all', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    await fake.ctx.advance(101)
+    voice.playbackRate = 1.04
+
+    expect(stretch.schedule).not.toHaveBeenCalled()
+    expect(fake.sources[0].playbackRate.setValueAtTime).toHaveBeenCalledWith(1.04, 101 + LEAD)
   })
 })
 

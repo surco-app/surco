@@ -19,10 +19,21 @@ export const moved = (
   running: change.running ?? c.running,
 })
 
+// A key-locked deck at 0 % is handed rates near 1 all the time: sync's ratio of two grids in whole
+// ms moves 0.21 % from beat to beat (468/469), which no ear hears as pitch, and swapping voices
+// for it ran a crossfade and a stretcher start after the kick. Within 0.3 % of 1 (about 5 cents)
+// it stays plain; a nudge, sync's walk or its trim go past that and would be heard, so they take
+// the stretcher.
+export const LOCK_BAND = 0.003
+// Back to plain only once the rate has stayed inside the band this long, in context time from
+// the change that brought it in: a nudge tapped again or a walk that swings back takes no swap
+// each time it passes through 1.
+export const LOCK_HOLD_SEC = 1
+
 // The stretcher is not transparent even at unity (clicks came out 45 % louder), so it only
 // plays when there is a key to hold.
-export const voiceKind = (keyLock: boolean, rate: number): 'plain' | 'locked' =>
-  keyLock && rate !== 1 ? 'locked' : 'plain'
+export const voiceKind = (keyLock: boolean, tempo: number, offOne = false): 'plain' | 'locked' =>
+  keyLock && (tempo !== 1 || offOne) ? 'locked' : 'plain'
 
 // A jump on a playing deck cut the waveform with a step up to seven times the tone's own: the
 // old audio fades out into the jump and the new in from it, short enough not to be heard as a

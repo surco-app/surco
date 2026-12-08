@@ -6,6 +6,8 @@ import {
   positionAt,
   startLeadSec,
   startTime,
+  LOCK_BAND,
+  LOCK_HOLD_SEC,
   voiceKind,
 } from './deckClock'
 import type { DeckPcm } from './loadDeckPcm'
@@ -114,6 +116,11 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let clock: Clock = { pos: 0, at: ctx.currentTime, rate: 1, running: false }
   let keyLock = true
   let tempo = 1
+  // At a tempo of 1, whether the rate handed to the voice is off 1 by more than an ear lets by,
+  // and from when, in context time, it has been back near 1 (see LOCK_BAND).
+  let offOne = false
+  let backSince: number | null = null
+  let settling: ReturnType<typeof setTimeout> | undefined
   let loop: Loop | null = null
   // The clocks set ahead of the context, each with its loop, from the one being heard on: what
   // is drawn reads the one whose time has come.
@@ -149,7 +156,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     return Math.min(duration, wrapped)
   }
   const here = (at = ahead()): number => placeAt(clock, loop, at)
-  const kind = (): 'plain' | 'locked' => voiceKind(keyLock && !!stretch, tempo)
+  const kind = (): 'plain' | 'locked' => voiceKind(keyLock && !!stretch, tempo, offOne)
 
   const refill = (): boolean => {
     const reset = held?.refill(here(), loop) ?? false
@@ -271,6 +278,40 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     clearInterval(refilling)
   }
 
+  // The plain voice comes back at the instant the hold ends, whatever happens next: a change
+  // made at or after it finds the rate settled.
+  const settleBy = (when: number): void => {
+    if (backSince === null || when < backSince + LOCK_HOLD_SEC) return
+    const was = kind()
+    offOne = false
+    backSince = null
+    clearTimeout(settling)
+    if (clock.running && kind() !== was) swap(when)
+  }
+  // The rate a nudge or sync left near 1 may change no more: the hold's end is set on the
+  // context a lead ahead of it, at its own instant. A page too busy to come in time sets it at
+  // the first instant it still can.
+  const settleSoon = (): void => {
+    clearTimeout(settling)
+    if (backSince === null) return
+    const end = backSince + LOCK_HOLD_SEC
+    const wait = (end - contextNow(ctx) - 2 * startLeadSec(ctx)) * 1000
+    settling = setTimeout(() => {
+      const when = Math.max(end, startTime(ctx))
+      change(when, {}, () => {})
+    }, Math.max(0, wait))
+  }
+  const follow = (r: number, when: number): void => {
+    if (Math.abs(r - 1) > LOCK_BAND) {
+      offOne = true
+      backSince = null
+      clearTimeout(settling)
+    } else if (offOne && backSince === null) {
+      backSince = when
+      settleSoon()
+    }
+  }
+
   // Every change of rate, key lock, place or loop counts the position up to now first, so the
   // clock only ever extrapolates over a stretch played at one rate.
   const change = (
@@ -278,6 +319,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     next: Partial<Pick<Clock, 'pos' | 'rate'>>,
     apply: (was: 'plain' | 'locked') => void,
   ): void => {
+    settleBy(when)
     const was = kind()
     set(moved(clock, when, { pos: here(when), ...next }))
     apply(was)
@@ -320,6 +362,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       if (r === clock.rate || !Number.isFinite(r)) return
       const when = startTime(ctx)
       change(when, { rate: r }, (was) => {
+        follow(r, when)
         if (!clock.running) return
         if (kind() !== was) swap(when)
         else if (was === 'locked') startLocked(when)
@@ -334,6 +377,10 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       const when = startTime(ctx)
       change(when, {}, (was) => {
         tempo = t
+        // A tempo that comes to 1 with the rate at it, the fader back at 0, plays plain at once.
+        offOne = Math.abs(clock.rate - 1) > LOCK_BAND
+        backSince = null
+        clearTimeout(settling)
         if (clock.running && kind() !== was) swap(when)
       })
     },
@@ -357,6 +404,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     play() {
       if (clock.running) return Promise.resolve()
       const when = startTime(ctx)
+      settleBy(when)
       // Like the media element the hook was written against, a voice that ran out starts over.
       set(moved(clock, when, { pos: clock.pos >= duration ? 0 : clock.pos, running: true }))
       refill()
@@ -424,6 +472,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       }
       halt(when)
       clearTimeout(topping)
+      clearTimeout(settling)
       held?.dispose()
       const cut = (): void => {
         last?.disconnect()
