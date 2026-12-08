@@ -3525,10 +3525,11 @@ export default function App(): React.JSX.Element {
   // one that stalls, kept the files out of sight, so past that it is judged on what is known
   // of it (its name, and its tags if read). The filter asks about more than a name, so it is
   // judged once every file is read (one just dropped is not analysed by then, so a quality
-  // filter left on goes). A search or filter the user changes after the drop is a choice made
-  // with its files in view, and stays. With no search typed and no filter on there is
-  // nothing to judge. The row the add picked was hidden by what was judged, and nothing
-  // scrolled to it: it is once it shows.
+  // filter left on goes). A search or filter the user changes
+  // after the drop is a choice made with its files in view, and stays. With no search typed
+  // and no filter on there is nothing to judge. The row the add picked was hidden while it
+  // was judged, and nothing scrolled to it: it is once it shows, within that second. Not
+  // when the user's own change settles it: the list does not move under their typing.
   useEffect(() => {
     if (arrivals.length === 0 || browser.source !== null || viewOwner.current !== null) return
     const now = Math.max(Date.now(), arrivalsWoke)
@@ -3536,35 +3537,43 @@ export default function App(): React.JSX.Element {
     const filterKey = filterSessionKey(filterSelection)
     let searchGoes = false
     let filterGoes = false
-    let settledPick = false
+    let pickHidden = false
+    let pickKept = false
     const next = arrivals.flatMap((drop) => {
       const arrived = tracksView.filter((t) => drop.ids.has(t.id))
+      const known = arrived.filter((t) => !t.loadingMeta || now >= drop.until)
+      const picked = selectedId !== null && drop.ids.has(selectedId)
       let pending = drop.search
       if (pending !== null) {
-        const known = arrived.filter((t) => !t.loadingMeta || now >= drop.until)
         if (search !== pending) pending = null
         else if (!known.every(matches)) {
           searchGoes = true
+          pickHidden ||= picked
           pending = null
-        } else if (known.length === arrived.length) pending = null
+        } else if (known.length === arrived.length) {
+          pickKept ||= picked
+          pending = null
+        }
       }
       let filterPending = drop.filter
       if (filterPending !== null) {
         if (filterKey !== filterPending) filterPending = null
         else if (!arrived.some((t) => t.loadingMeta)) {
-          filterGoes ||= !arrived.every((t) => matchesFilter(t, filterSelection, filterFacts))
+          if (!known.every((t) => matchesFilter(t, filterSelection, filterFacts))) {
+            filterGoes = true
+            pickHidden ||= picked
+          }
           filterPending = null
         }
       }
-      if (pending !== null || filterPending !== null)
-        return [{ ...drop, search: pending, filter: filterPending }]
-      settledPick ||= selectedId !== null && drop.ids.has(selectedId)
-      return []
+      return pending !== null || filterPending !== null
+        ? [{ ...drop, search: pending, filter: filterPending }]
+        : []
     })
     if (searchGoes) setSearch('')
     if (filterGoes) setFilterSelection(EMPTY_FILTER)
-    if (settledPick && (searchGoes || filterGoes)) pendingRestoredReveal.current = selectedId
-    else if (settledPick && visibleTracks.some((t) => t.id === selectedId)) revealSelectedNow()
+    if (pickHidden) pendingRestoredReveal.current = selectedId
+    else if (pickKept && visibleTracks.some((t) => t.id === selectedId)) revealSelectedNow()
     const changed =
       next.length !== arrivals.length ||
       next.some((d, n) => d.search !== arrivals[n].search || d.filter !== arrivals[n].filter)

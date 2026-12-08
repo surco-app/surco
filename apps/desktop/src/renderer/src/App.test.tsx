@@ -13399,17 +13399,8 @@ describe('App multi-select convert', () => {
     runMenu('add')
     await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    const formatFilter = (ext: string): void => {
-      if (!screen.queryByTestId(`quality-filter-ext:${ext}`)) {
-        if (!screen.queryByTestId('quality-filter-section-format'))
-          fireEvent.click(screen.getByTestId('quality-filter-trigger'))
-        fireEvent.click(screen.getByTestId('quality-filter-section-format'))
-      }
-      fireEvent.click(screen.getByTestId(`quality-filter-ext:${ext}`))
-    }
-    formatFilter('WAV')
-    formatFilter('MP3')
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    pickFormat('WAV')
+    pickFormat('MP3')
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
 
     await act(async () => read())
@@ -13466,6 +13457,104 @@ describe('App multi-select convert', () => {
     } finally {
       rect.mockRestore()
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    }
+  })
+
+  function spyScroll(): { scrolledTo: ReturnType<typeof vi.fn>; restore: () => void } {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this.getAttribute('aria-selected') === 'true' ? 2400 : 0
+        return { top, bottom: top + 24, height: 24 } as DOMRect
+      })
+    const scrolledTo = vi.fn()
+    HTMLElement.prototype.scrollTo = scrolledTo
+    return {
+      scrolledTo,
+      restore: () => {
+        rect.mockRestore()
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+      },
+    }
+  }
+
+  function pickFormat(ext: string): void {
+    if (!screen.queryByTestId(`quality-filter-ext:${ext}`)) {
+      if (!screen.queryByTestId('quality-filter-section-format'))
+        fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    }
+    fireEvent.click(screen.getByTestId(`quality-filter-ext:${ext}`))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  }
+
+  // The user typing a new search settles the drop; the list does not jump to the added row
+  // under their keystrokes.
+  it('does not scroll to the added row when the user changes the search it was judged on', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/alpha-two.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('two') ? new Promise(() => {}) : Promise.resolve({ title: '', artist: '' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'a' } })
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'al' } })
+      await act(async () => {})
+      await act(async () => {})
+
+      expect(scrolledTo).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
+  // A filter waits for every file of the drop to be read, which off a NAS takes minutes. The
+  // user works the list meanwhile; a drop that turns out to match does not pull it back.
+  it('does not scroll to the added row when the filter it was judged on stays', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.mp3', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('bravo')
+          ? new Promise((resolve) => {
+              read = () => resolve({ title: '', artist: '' })
+            })
+          : Promise.resolve({ title: '', artist: '' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    pickFormat('WAV')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      await act(async () => read())
+      await act(async () => {})
+
+      expect(scrolledTo).not.toHaveBeenCalled()
+      expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+    } finally {
+      restore()
     }
   })
 
