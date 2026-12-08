@@ -546,10 +546,9 @@ function withAncestors(ids: string[], parents: ReadonlyMap<string, Set<string>>)
 // it or finds by name a root playlist an earlier op touches (the root itself aside: two ops at
 // the root change each other's answer only when one names the other's playlist), names a
 // playlist or row an earlier op makes or touches, or inserts the entry of one of its files (an
-// edit's tracks or a track op's own file); a
-// track op that finds a playlist by name, once something earlier may have made, renamed, moved
-// or deleted a root playlist; one inside a folder an earlier op deletes or moves; and, until
-// placeholders go, what names a queued id.
+// edit's tracks or a track op's own file); a track op that finds a playlist by name, once
+// something earlier may have made, renamed, moved or deleted a root playlist; one inside a
+// folder an earlier op deletes or moves; and, until placeholders go, what names a queued id.
 function dependentOps(
   ops: readonly QueueOp[],
   parents: Map<string, Set<string>>,
