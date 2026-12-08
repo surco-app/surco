@@ -12302,6 +12302,21 @@ describe('App source playlists', () => {
           expect(selectedRows()).toEqual(['false', 'false', 'false'])
         })
 
+        // A move that renamed nothing leaves nothing to put back: taken to the selected
+        // row, the focus would leave the row the DJ is on, which is the one ⌫ acts on.
+        it('leaves the focus where it is when the move had not renamed the selection', async () => {
+          const { edit, answer } = await openSlowMove()
+          const rows = screen.getAllByTestId('track-row')
+          fireEvent.click(rows[0])
+          rows[2].focus()
+          fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+          await waitFor(() => expect(edit).toHaveBeenCalled())
+          await answer()
+          await act(async () => {})
+          expect(selectedRows()).toEqual(['true', 'false', 'false'])
+          expect(rows[2]).toHaveFocus()
+        })
+
         // An edit that fails after the write (here the notice of a queued change) is one the
         // program did not take: left unanswered, the highlight would stay on the other copy
         // and every later move would wait on it.
@@ -12467,6 +12482,19 @@ describe('App source playlists', () => {
         await waitFor(() => expect(playlistReads()).toBeGreaterThan(reads))
         await act(async () => {})
         expect(selectedRows()).toEqual(['false', 'true', 'false'])
+      })
+
+      // ⌫ acts on the focused row, selected or not. Put back on the selected row, the focus
+      // would leave the row the DJ pressed on, and the next ⌫ would ask for another one.
+      it('puts the focus back on the row ⌫ was pressed on when it was not the selected one', async () => {
+        const edit = await openKept()
+        const rows = screen.getAllByTestId('track-row')
+        fireEvent.click(rows[0])
+        rows[2].focus()
+        fireEvent.keyDown(rows[2], { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+        await waitFor(() => expect(selectedRows()).toEqual(['true', 'false', 'false']))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')[2]).toHaveFocus())
       })
 
       // An edit that fails after the write (here the notice of a queued change) is one the

@@ -474,13 +474,14 @@ const MENU_OVER_PANELS = new Set([
 ])
 
 // A move or a removal of playlist rows, as pressed: the rows on screen then (see shownRows),
-// the selection before it and the one it left, the tracks whose rows it renamed, and
-// whether the program took it.
+// the selection before it and the one it left, the tracks whose rows it renamed, the row
+// that had the focus when that is not the selected one, and whether the program took it.
 interface RowGesture {
   rows: string
   before: Selection
   left: Selection
   renamed: string[]
+  focused?: string
   applied: boolean
 }
 
@@ -5539,7 +5540,7 @@ export default function App(): React.JSX.Element {
     if (certain) {
       if (back.before === selection) return
       setSelection(back.before)
-      focusRowFromList(back.before.anchor)
+      focusRowFromList(back.focused ?? back.before.anchor)
       return
     }
     const renamed = new Set(flight.gestures.flatMap((g) => g.renamed))
@@ -5714,6 +5715,8 @@ export default function App(): React.JSX.Element {
         before: selectionRef.current,
         left: selectionRef.current,
         renamed: tracksRenamed(keys, left),
+        // ⌫ acts on the focused row, selected or not: that is the row to go back to.
+        focused: [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0],
         applied: false,
       }
       setSelection((now) => {
