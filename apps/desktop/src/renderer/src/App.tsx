@@ -1776,11 +1776,7 @@ export default function App(): React.JSX.Element {
         current.anchor === selectedBefore.anchor && current.ids.length === selectedBefore.ids.length
       const openedByTheAdd =
         selectedBefore.anchor === null && current.ids.every((id) => fresh.has(id))
-      if (!(untouched || openedByTheAdd)) return current
-      // A search left on can hide the row for up to a second while it waits on the tags, and
-      // a row picked while hidden is not scrolled to: it is once the search lets it show.
-      pendingRestoredReveal.current = added[0]
-      return { ids: [added[0]], anchor: added[0] }
+      return untouched || openedByTheAdd ? { ids: [added[0]], anchor: added[0] } : current
     })
   })
   const loadPendingIntoTracks = useStableCallback(() => loadPending(addToWorkingList))
@@ -3268,7 +3264,8 @@ export default function App(): React.JSX.Element {
     const now = Math.max(Date.now(), arrivalsWoke)
     const searchJudged =
       !searchLeft || !arrived.some((t) => t.loadingMeta && (arrivals.ids.get(t.id) ?? 0) > now)
-    if (searchLeft && searchJudged && !arrived.every(searchMatcher(search))) setSearch('')
+    const searchGoes = searchLeft && searchJudged && !arrived.every(searchMatcher(search))
+    if (searchGoes) setSearch('')
     const filterLeft =
       arrivals.filter !== null && filterSessionKey(filterSelection) === arrivals.filter
     const filterRead = !arrived.some((t) => t.loadingMeta)
@@ -3278,6 +3275,10 @@ export default function App(): React.JSX.Element {
       !arrived.every((t) => matchesFilter(t, filterSelection, filterFacts))
     )
       setFilterSelection(EMPTY_FILTER)
+    // The added row picked while the search hid it was not scrolled to; it is as the search
+    // lets it show. A filter picked meanwhile that still hides it moves the selection off it,
+    // which drops this reveal.
+    if (searchGoes && arrivals.ids.has(selectedId ?? '')) pendingRestoredReveal.current = selectedId
     const next = {
       ...arrivals,
       search: searchJudged ? null : arrivals.search,
@@ -3288,6 +3289,7 @@ export default function App(): React.JSX.Element {
   }, [
     arrivals,
     arrivalsWoke,
+    selectedId,
     browser.source,
     tracksView,
     search,
