@@ -1,4 +1,5 @@
 import { anlzSections } from './anlz'
+import type { colourWaves, monoWaves } from './anlzWaves'
 
 const PQTZ_HEADER = 24
 const PQTZ_ENTRY = 8
@@ -98,6 +99,7 @@ export function encodeEmptyCues(): { pcob: [Buffer, Buffer]; pco2: [Buffer, Buff
 }
 
 const PVBR_INDEX = 400
+const MPEG1_FRAME_SAMPLES = 1152
 
 // Only a constant-bitrate MP3 fills the last word, with its frame count times 1152; the
 // 400-entry index stays zero in every fixture.
@@ -129,4 +131,48 @@ function writeBeat(out: Buffer, at: number, beat: { ms: number; beat: number }, 
   out.writeUInt16BE(beat.beat, at)
   out.writeUInt16BE(tempo, at + 2)
   out.writeUInt32BE(splitMs(beat.ms).whole, at + 4)
+}
+
+// Every file opens with the same 28-byte PMAI header; only the length at 8 differs.
+const PMAI_HEADER = Buffer.from('504d41490000001c0000000000000001000100000001000000000000', 'hex')
+
+function anlzFileOf(sections: Buffer[]): Buffer {
+  const out = Buffer.concat([PMAI_HEADER, ...sections])
+  out.writeUInt32BE(out.length, 8)
+  return out
+}
+
+// The order is rekordbox 7's own (docs/anlz-secciones.md). Its EXT ends with PSSI, the phrases,
+// which Surco leaves out because it does not detect them.
+export function buildAnlzFiles(input: {
+  fileName: string
+  beats: { ms: number; beat: number }[]
+  bpm: number
+  mono: ReturnType<typeof monoWaves>
+  colour: ReturnType<typeof colourWaves>
+  mp3Frames?: number
+}): { dat: Buffer; ext: Buffer; twoEx: Buffer } {
+  const ppth = encodePpth(input.fileName)
+  const { pcob, pco2 } = encodeEmptyCues()
+  const { mono, colour } = input
+  return {
+    dat: anlzFileOf([
+      ppth,
+      encodePvbr((input.mp3Frames ?? 0) * MPEG1_FRAME_SAMPLES),
+      encodePqtz(input.beats, input.bpm),
+      mono.pwav,
+      mono.pwv2,
+      ...pcob,
+    ]),
+    ext: anlzFileOf([
+      ppth,
+      mono.pwv3,
+      ...pcob,
+      ...pco2,
+      encodePqt2(input.beats, input.bpm),
+      colour.pwv5,
+      colour.pwv4,
+    ]),
+    twoEx: anlzFileOf([ppth, colour.pwv7, colour.pwv6, colour.pwvc]),
+  }
 }

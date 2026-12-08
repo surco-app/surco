@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { anlzSections, beatGrid } from './anlz'
+import { anlzSections, beatGrid, colorWave, wavePreview } from './anlz'
 import { anlzFile, pqtzSection, pwavSection } from './anlzFixture'
+import { colourWaves, monoWaves } from './anlzWaves'
 import {
+  buildAnlzFiles,
   encodeEmptyCues,
   encodePpth,
   encodePqt2,
@@ -9,7 +11,7 @@ import {
   encodePvbr,
   replaceSection,
 } from './anlzWrite'
-import { anlzFixture, sectionOf } from './spikeAudioFixture'
+import { anlzFixture, sectionOf, spikeAudio, tags } from './spikeAudioFixture'
 
 const numbered = (ms: number[]) => ms.map((m, i) => ({ ms: m, beat: (i % 4) + 1 }))
 
@@ -126,5 +128,85 @@ describe('the mechanical sections rekordbox 7 wrote for the synthetic track', ()
 
   it('writes the timeline length of a constant-bitrate MP3 in the last word of the seek index', () => {
     expect(encodePvbr(4064 * 1152)).toEqual(sectionOf(anlzFixture('mp3', 'DAT'), 'PVBR'))
+  })
+})
+
+describe('buildAnlzFiles', () => {
+  let waves: { mono: ReturnType<typeof monoWaves>; colour: ReturnType<typeof colourWaves> }
+  const spikeWaves = () => {
+    if (!waves) {
+      const pcm = spikeAudio(44100)
+      waves = { mono: monoWaves(pcm, 44100), colour: colourWaves(pcm, 44100) }
+    }
+    return waves
+  }
+  const spikeInput = () => ({
+    fileName: 'Surco spike WAV.wav',
+    beats: beatGrid(anlzFixture('wav', 'DAT')).map(({ ms, beat }) => ({ ms, beat })),
+    bpm: 128,
+    ...spikeWaves(),
+  })
+
+  it('assembles the sections in the order rekordbox writes them, without phrases', () => {
+    const f = buildAnlzFiles(spikeInput())
+    expect(tags(f.dat)).toEqual(['PPTH', 'PVBR', 'PQTZ', 'PWAV', 'PWV2', 'PCOB', 'PCOB'])
+    expect(tags(f.ext)).toEqual([
+      'PPTH',
+      'PWV3',
+      'PCOB',
+      'PCOB',
+      'PCO2',
+      'PCO2',
+      'PQT2',
+      'PWV5',
+      'PWV4',
+    ])
+    expect(tags(f.twoEx)).toEqual(['PPTH', 'PWV7', 'PWV6', 'PWVC'])
+  })
+
+  it('writes files Surco reads back as it reads rekordbox ones', () => {
+    const f = buildAnlzFiles(spikeInput())
+    expect(beatGrid(f.dat)).toEqual(spikeInput().beats.map((b) => expect.objectContaining(b)))
+    expect(wavePreview(f.dat)).not.toBeNull()
+    expect(colorWave(f.ext)).not.toBeNull()
+    expect(f.dat.readUInt32BE(8)).toBe(f.dat.length)
+  })
+
+  it('writes each file length in its header, because rekordbox reads the file by it', () => {
+    const f = buildAnlzFiles(spikeInput())
+    for (const file of [f.dat, f.ext, f.twoEx]) expect(file.readUInt32BE(8)).toBe(file.length)
+    expect(f.dat.length).toBe(anlzFixture('wav', 'DAT').length)
+  })
+
+  it('writes the file header and every section rekordbox does not draw from the audio byte for byte as rekordbox did for the WAV', () => {
+    const pqt2 = sectionOf(anlzFixture('wav', 'EXT'), 'PQT2')
+    const beats = beatGrid(anlzFixture('wav', 'DAT')).map((b, i) => ({
+      ms: b.ms + pqt2.readUInt16BE(56 + i * 2) / 1000,
+      beat: b.beat,
+    }))
+    const f = buildAnlzFiles({ ...spikeInput(), beats })
+    const same = (kind: 'DAT' | 'EXT' | '2EX', tag: string, nth = 0) => {
+      const mine = { DAT: f.dat, EXT: f.ext, '2EX': f.twoEx }[kind]
+      expect(sectionOf(mine, tag, nth)).toEqual(sectionOf(anlzFixture('wav', kind), tag, nth))
+    }
+    for (const kind of ['DAT', 'EXT', '2EX'] as const) same(kind, 'PPTH')
+    same('DAT', 'PVBR')
+    same('DAT', 'PQTZ')
+    same('DAT', 'PCOB', 0)
+    same('DAT', 'PCOB', 1)
+    same('EXT', 'PCOB', 0)
+    same('EXT', 'PCOB', 1)
+    same('EXT', 'PCO2', 0)
+    same('EXT', 'PCO2', 1)
+    same('EXT', 'PQT2')
+    const head = (file: Buffer) => Buffer.concat([file.subarray(0, 8), file.subarray(12, 28)])
+    expect(head(f.dat)).toEqual(head(anlzFixture('wav', 'DAT')))
+    expect(head(f.ext)).toEqual(head(anlzFixture('wav', 'EXT')))
+    expect(head(f.twoEx)).toEqual(head(anlzFixture('wav', '2EX')))
+  })
+
+  it('writes the timeline length of a constant-bitrate MP3 in its seek index', () => {
+    const f = buildAnlzFiles({ ...spikeInput(), mp3Frames: 4064 })
+    expect(sectionOf(f.dat, 'PVBR')).toEqual(sectionOf(anlzFixture('mp3', 'DAT'), 'PVBR'))
   })
 })
