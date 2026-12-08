@@ -1436,6 +1436,26 @@ describe('separators between Matching blocks in a new playlist', () => {
     expect(contents(path, second.createdId as string)).toEqual(['101', sep, '102', sep, '103'])
   })
 
+  it("inserts a separator that brings none once an earlier op of the batch added Surco's", async () => {
+    const path = await collection(OWN_SEPARATOR_GONE)
+    const surco = await surcoFacts()
+    const insert = (id: string, playlistId: string, beforeLinkId: string): QueueOp => ({
+      id,
+      kind: 'edit',
+      edit: { kind: 'insertSeparator', playlistId, beforeLinkId },
+      stamps: {},
+    })
+    const result = await applyRekordboxBatch(
+      path,
+      [{ ...insert('s1', '3000', 'h1'), separator: surco } as QueueOp, insert('s2', '2000', 'f3')],
+      deps(),
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.id, o.applied])).toEqual([
+      ['s1', true],
+      ['s2', true],
+    ])
+  })
+
   // A title typed on Surco's blank second in rekordbox makes it no separator by what it is;
   // found by its file, it is still never added a second time.
   it("reuses Surco's separator by its file once the DJ gave it a title", async () => {

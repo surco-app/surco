@@ -548,7 +548,8 @@ function withAncestors(ids: string[], parents: ReadonlyMap<string, Set<string>>)
 // playlist or row an earlier op makes or touches, or inserts the entry of one of its files (an
 // edit's tracks or a track op's own file); a track op that finds a playlist by name, once
 // something earlier may have made, renamed, moved or deleted a root playlist; one inside a
-// folder an earlier op deletes or moves; and, until placeholders go, what names a queued id.
+// folder an earlier op deletes or moves; a separator that brings none of Surco's once an
+// earlier op may have added Surco's; and, until placeholders go, what names a queued id.
 function dependentOps(
   ops: readonly QueueOp[],
   parents: Map<string, Set<string>>,
@@ -573,6 +574,7 @@ function dependentOps(
   const made = new Set<string>()
   const files = new Set<string>()
   let rootNamesChanged = false
+  let bringsSeparator = false
   const out = new Set<string>()
   for (const op of ops) {
     const findsByName = op.kind === 'track' && makesPlaylist(op)
@@ -591,6 +593,10 @@ function dependentOps(
       (findsByName && rootNamesChanged) ||
       (op.kind === 'track' && files.has(nfc(op.path))) ||
       (op.kind === 'edit' &&
+        op.edit.kind === 'insertSeparator' &&
+        !op.separator &&
+        bringsSeparator) ||
+      (op.kind === 'edit' &&
         (namesQueued(op.edit) ||
           idsNamedBy(op.edit).some((id) => made.has(id) || (id !== 'root' && touched.has(id))) ||
           firstPaths(op.edit).some((p) => files.has(p))))
@@ -601,6 +607,7 @@ function dependentOps(
       moved.add(op.edit.playlistId)
     for (const id of madeIds(op)) made.add(id)
     if (op.kind === 'track') files.add(nfc(op.path))
+    if (op.kind === 'edit' && op.separator) bringsSeparator = true
     if (findsByName || (op.kind === 'edit' && ROOT_NAME_CHANGES.has(op.edit.kind)))
       rootNamesChanged = true
   }
