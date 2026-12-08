@@ -32,8 +32,11 @@ class FakeAudio {
   onerror: (() => void) | null = null
   onended: (() => void) | null = null
   loads = 0
+  // Where each play started: an element sounds from there at once.
+  playedFrom: number[] = []
   play = vi.fn(async () => {
     if (this.ended) this.currentTime = 0
+    this.playedFrom.push(this.currentTime)
     this.paused = false
   })
   pause = vi.fn(() => {
@@ -189,8 +192,8 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(el.playbackRate).toBe(1.06)
     expect(voice.playbackRate).toBe(1.06)
     voice.currentTime = 1_234.5
-    expect(el.currentTime).toBeCloseTo(1_234.5 - LEAD * 1.06, 12)
-    expect(voice.currentTime).toBeCloseTo(1_234.5, 12)
+    expect(el.currentTime).toBe(1_234.5)
+    expect(voice.currentTime).toBe(1_234.5)
     await voice.play()
     expect(voice.paused).toBe(false)
     voice.pause()
@@ -231,6 +234,16 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(voice.currentTime).toBeCloseTo(read, 12)
   })
 
+  // A cue, a hot cue or a seek on a stopped element sounds from the cue itself: put a lead
+  // before it, the deck played a beat's fraction of what comes before the cue, unfaded.
+  it('starts a stopped element exactly at the place it was sent', async () => {
+    const { voice, el } = await ready()
+    voice.playbackRate = 1.06
+    voice.currentTime = 1_234.5
+    await voice.play()
+    expect(el.playedFrom).toEqual([1_234.5])
+  })
+
   it('places a playing element so it is where it was sent one lead on', async () => {
     const { voice, el } = await ready()
     voice.playbackRate = 1.04
@@ -241,7 +254,9 @@ describe('createElementVoice: a track too long to hold in memory', () => {
 
   // The reading stepped back by a lead when the element stopped: a deck paused read a beat's
   // fraction behind where it had just been.
-  it('reads the same across a pause and a play, holding still between them', async () => {
+  // Stopped, the element stands where its reading said: PLAY then sounds from there, and the
+  // reading, a lead on, runs on from it at once, as the element does.
+  it('reads the same across a pause, standing where it was read, and runs on from there at PLAY', async () => {
     const { voice, el } = await ready()
     voice.playbackRate = 1.04
     await voice.play()
@@ -249,8 +264,26 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     const playing = voice.currentTime
     voice.pause()
     expect(voice.currentTime).toBeCloseTo(playing, 12)
+    expect(el.currentTime).toBeCloseTo(playing, 12)
+    voice.pause()
+    expect(el.currentTime).toBeCloseTo(playing, 12)
     await voice.play()
-    expect(voice.currentTime).toBeCloseTo(playing, 12)
+    expect(el.playedFrom.at(-1)).toBeCloseTo(playing, 12)
+    expect(voice.currentTime).toBeCloseTo(playing + LEAD * 1.04, 12)
+  })
+
+  // The memory voice takes the context's lead afresh on every reading: a pair of the two kinds
+  // must never be read on two different leads.
+  it('takes the start lead from the context on every reading', async () => {
+    const { ctx } = fakeContext()
+    const made = createElementVoice(ctx, URL)
+    elements[0].meta()
+    const voice = await made
+    await voice.play()
+    elements[0].currentTime = 50
+    ;(ctx as unknown as { baseLatency: number }).baseLatency = 512 / 44_100
+    expect(voice.currentTime).toBeCloseTo(50 + startLeadSec(ctx), 12)
+    expect(startLeadSec(ctx)).toBeCloseTo(1024 / 44_100, 12)
   })
 
   it('draws the element where it sounds, the reading one lead behind', async () => {
@@ -368,7 +401,7 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     el.onerror?.()
     expect(failed).toHaveBeenCalledOnce()
     expect(failed.mock.calls[0][0]).toBeInstanceOf(Error)
-    expect(voice.currentTime).toBeCloseTo(1_234, 9)
+    expect(voice.currentTime).toBeCloseTo(1_234 + LEAD, 9)
   })
 
   // A voice let go of is the deck's choice: the element's empty-source error that follows is

@@ -24,8 +24,8 @@ export function createElementVoice(
   el.src = url
   const source = ctx.createMediaElementSource(el)
 
-  const lead = startLeadSec(ctx)
-  const ahead = (): number => lead * el.playbackRate
+  // Taken afresh, as the memory voice takes it: a pair of the two kinds is read on one lead.
+  const ahead = (): number => (el.paused ? 0 : startLeadSec(ctx) * el.playbackRate)
   let loop: Loop | null = null
   let frame: number | null = null
   let released = false
@@ -66,10 +66,10 @@ export function createElementVoice(
     new Error(`the media element could not read the file (code ${el.error?.code ?? '?'})`)
 
   const voice: DeckVoice = {
-    // Read one start lead on, as the memory voice reads, so sync holds a pair of the two kinds
-    // on one instant. Stopped too: the element starts the moment it is told, so a lead after a
-    // PLAY it is a lead on from where it stood, and the reading neither steps at a pause nor at
-    // a play. Written the same way, a reading given back moves nothing.
+    // Playing, read one start lead on, as the memory voice reads, so sync holds a pair of the two
+    // kinds on one instant, and written the same way, so a reading given back moves nothing.
+    // Stopped, the element stands where it reads: PLAY sounds from there at once, a cue from the
+    // cue itself.
     get currentTime() {
       return wrapped(el.currentTime + ahead())
     },
@@ -101,9 +101,13 @@ export function createElementVoice(
       await el.play()
       watch()
     },
+    // The element is moved on to where it was read, so the reading holds across the pause.
     pause() {
       unwatch()
+      if (el.paused) return
+      const at = wrapped(el.currentTime + ahead())
       el.pause()
+      el.currentTime = at
     },
     setLoop(next) {
       loop = next
