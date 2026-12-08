@@ -1206,6 +1206,18 @@ describe('cues in the queue', () => {
     expect(q.state()).toEqual({ tracks: 0, changes: 0, items: [] })
   })
 
+  // The files of an analysis waiting for a collection that is not the one in use are still
+  // needed: it is written when Surco points at that collection again.
+  it('names the ops waiting for every collection, not only the one in use', () => {
+    let at = '/copy/master.db'
+    const q = createRekordboxQueue(deps({ collection: () => at }))
+    q.enqueue([analysis('a1', 128)])
+    at = '/real/master.db'
+    q.enqueue([rename])
+    expect(q.queuedOps()).toEqual([rename])
+    expect(q.everyQueuedOp()).toEqual([analysis('a1', 128), rename])
+  })
+
   it('keeps only the latest analysis of a track, as with comments, since a newer one replaces the last', () => {
     const store = memoryStore()
     const q = createRekordboxQueue(deps({ store }))

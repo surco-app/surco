@@ -392,6 +392,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     // Matches setApi's version so unrelated tests never trigger the launch stamp.
     lastSeenChangelogVersion: '0.0.0-test',
     similarSound: false,
+    rekordboxOwnAnalysis: false,
     ...over,
   }
 }

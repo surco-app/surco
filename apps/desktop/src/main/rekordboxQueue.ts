@@ -106,6 +106,8 @@ export interface RekordboxQueue<R extends QueuedRepoint = RekordboxRepoint> {
   holdsRepoint: (from: string) => boolean
   queuedRepoints: () => R[]
   queuedOps: () => QueueOp[]
+  // What waits for every collection, the one in use or not.
+  everyQueuedOp: () => QueueOp[]
   outcomeOf: (id: string) => OpOutcome | undefined
   busy: () => boolean
   settled: () => Promise<void>
@@ -509,6 +511,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     holdsRepoint: (from) => queueFor(here())?.repoints.some((r) => r.from === from) ?? false,
     queuedRepoints: () => [...(queueFor(here())?.repoints ?? [])],
     queuedOps: () => [...(queueFor(here())?.ops ?? [])],
+    everyQueuedOp: () => file.queues.flatMap((q) => q.ops),
     outcomeOf: (id) => {
       const outcome = editOutcomes.get(id) ?? olderEditOutcomes.get(id)
       editOutcomes.delete(id)

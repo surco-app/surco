@@ -54,6 +54,7 @@ import {
 } from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
+import { gridIsSure } from '../shared/gridSure'
 import { MEDIA_SCHEME } from '../shared/media'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
@@ -78,6 +79,7 @@ import {
   configureFileSignatures,
   pruneAnalysisCache,
 } from './analysisCache'
+import { analysisLimiter } from './analysisLimiter'
 import { registerAppleMusicIpc } from './appleMusicIpc'
 import { loadLibraryCache } from './appleMusicLibraryCache'
 import {
@@ -112,6 +114,7 @@ import { bakenCommand } from './bakenPath'
 import { cachedBeatGrid, cachedGridAudit } from './beatGridCache'
 import { setBeatportSession } from './beatport'
 import { beatportSession, connectBeatport, disconnectBeatport } from './beatportCredentials'
+import { ffmpegPath } from './binaries'
 import { createBusyPaths } from './busyPaths'
 import { AUDIO_ONLY_NAMESPACES } from './carriedAnalysis'
 import { clipboardHasImage, readClipboardImage, writeClipboardImage } from './clipboardImage'
@@ -164,6 +167,7 @@ import {
   convertAudio,
   probeAudio,
   probeDuration,
+  probeProperties,
   readMeta,
   readTags,
   toNmlLocation,
@@ -228,6 +232,7 @@ import { beginNmlBatch, foldNmlBatch, nmlBatchOutputs, redirectNmlPatch } from '
 import { filesFromArgv, routeOpenedFile } from './openedFiles'
 import { configureBackupStore } from './originalKeeper'
 import { createOutputReservations } from './outputReservations'
+import { createOwnAnalysis, type OwnAnalysisRun } from './ownAnalysis'
 import {
   cleanupPlaybackTemps,
   recordPlaybackTempsIn,
@@ -241,7 +246,7 @@ import { readFollowingQueue } from './queuedMembership'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
-import { createAwaitingList, noteSettled } from './rekordboxAwaiting'
+import { createAwaitingList, noteSettled, settledAdditions } from './rekordboxAwaiting'
 import {
   attachPlaylists,
   beginRekordboxBatch,
@@ -256,6 +261,15 @@ import { rekordboxCueSource } from './rekordboxCueSource'
 import { launchRekordbox } from './rekordboxLaunch'
 import { markedTracks, readCollectionMarksAt } from './rekordboxLearnFlow'
 import { playlistXmlPath, readNodeStamps } from './rekordboxMasterXml'
+import {
+  analyseAdditions,
+  createOwnAnalysedList,
+  discardAnalyses,
+  ownAnalysisRunner,
+  settleOwnAnalysed,
+  sweepOwnAnalysis,
+  withOwnAnalyses,
+} from './rekordboxOwnAnalysed'
 import { findRekordboxCollection } from './rekordboxPath'
 import {
   keyOf,
@@ -267,7 +281,9 @@ import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 import { adjustProvisional, createProvisionalList } from './rekordboxProvisional'
 import { fileStore } from './rekordboxQueue'
 import { rekordboxQueueSection } from './rekordboxQueueIpc'
+import type { QueueOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
+import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { entryStillAt } from './removeEverywhere'
 import { statBumpOf, windowSnapshotOf } from './rendererInput'
 import { registerReplacedIpc } from './replacedIpc'
@@ -711,11 +727,54 @@ const markAndPoke = (program: CueProgram) => () => {
   void autoMarker.mark(program)
   programQueues[program].watch.poke()
 }
+// Surco's own analysis of a track it added to rekordbox, written there before rekordbox analyses
+// it. Behind a setting no control shows, off by default (rekordboxOwnAnalysis in types.ts).
+const ownAnalysisRoot = join(app.getPath('userData'), 'own-analysis')
+const ownAnalysis = createOwnAnalysis({
+  root: ownAnalysisRoot,
+  run: ownAnalysisRunner({
+    ffmpegPath,
+    properties: probeProperties,
+    duration: (path) => probeDuration(path),
+    shift: rekordboxShiftOfFile,
+    limit: (task) => analysisLimiter.run(task, 'low'),
+    work: (job) => runInWorker<OwnAnalysisRun>({ type: 'ownAnalysis', ...job }),
+  }),
+  sure: gridIsSure,
+})
+const ownAnalysisFolders = {
+  queued: (): QueueOp[] => rekordboxQueue.everyQueuedOp(),
+  discard: ownAnalysis.discard,
+}
+const ownAnalysed = createOwnAnalysedList(
+  fileStore(join(app.getPath('userData'), 'rekordbox-own-analysed.json')),
+)
+const settleOwnRekordboxAnalysed = (): Promise<void> =>
+  settleOwnAnalysed({ list: ownAnalysed, collection: rekordboxCollectionPath, key: keyOf })
+// Off the opening path, and before any analysis starts, so the sweep never meets one half-way.
+const ownAnalysisSwept = new Promise((done) => setTimeout(done, FILE_CHECK_DELAY_MS)).then(() =>
+  sweepOwnAnalysis(ownAnalysisRoot, ownAnalysisFolders.queued()),
+)
+const analyseRekordboxAdditions = analyseAdditions({
+  enabled: () => getSettings().rekordboxOwnAnalysis,
+  analyse: async (path) => {
+    await ownAnalysisSwept
+    return ownAnalysis.analyse(path)
+  },
+  discard: ownAnalysis.discard,
+  enqueue: (op) => {
+    rekordboxQueue.enqueue([op])
+    applyRekordboxQueueQuietly()
+  },
+  list: ownAnalysed,
+  queued: ownAnalysisFolders.queued,
+})
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
   // Every write of the rekordbox queue ends here, the one a batch asks for at once and the
   // one that waits for rekordbox to close, so this is the only place that knows a row was added.
   noteSettled(program, result, awaiting, rekordboxQueueWatch)
+  void analyseRekordboxAdditions(settledAdditions(program, result))
   void autoMarker.settled(program, result)
 }
 const queueDiscarded = (program: CueProgram): void => {
@@ -724,11 +783,13 @@ const queueDiscarded = (program: CueProgram): void => {
 const programQueueDeps: ProgramQueueDeps = {
   broadcast,
   settled: queueSettled,
-  discarded: (program, ops) =>
+  discarded: (program, ops) => {
     autoMarker.discarded(
       program,
       ops.map((op) => op.id),
-    ),
+    )
+    if (program === 'rekordbox') void discardAnalyses(ops, ownAnalysisFolders)
+  },
   moments,
   serial: serialLibraryFlush,
   processes: DJ_PROCESSES,
@@ -757,13 +818,21 @@ const programQueues = {
         store: fileStore(join(app.getPath('userData'), 'rekordbox-queue.json')),
         collection: rekordboxCollectionPath,
         configured: () => getSettings().rekordboxDbPath,
-        applyBatch: (collectionPath, ops, ensureClosed, stillQueued) =>
-          applyRekordboxBatch(collectionPath, ops, {
-            ensureClosed,
-            stillQueued,
-            sessionBackup: (path) => sessions.rekordbox.ensure(path),
-            realPath: (p: string) => realpathSync(p),
-          }),
+        applyBatch: withOwnAnalyses(
+          (collectionPath, ops, ensureClosed, stillQueued) =>
+            applyRekordboxBatch(collectionPath, ops, {
+              ensureClosed,
+              stillQueued,
+              sessionBackup: (path) => sessions.rekordbox.ensure(path),
+              realPath: (p: string) => realpathSync(p),
+            }),
+          {
+            enabled: () => getSettings().rekordboxOwnAnalysis,
+            list: ownAnalysed,
+            ...ownAnalysisFolders,
+            key: keyOf,
+          },
+        ),
         repoint: async (collectionPath, list) => {
           const results = await repointRekordbox(collectionPath, list, sessions, provisionalCues)
           leaveOutAndTell('rekordbox', queueLeftBehind(list, results))
@@ -792,6 +861,7 @@ const programQueues = {
         })
         adjustProvisionalCues()
         void awaiting.settle()
+        void settleOwnRekordboxAnalysed()
         void autoMarker.mark('rekordbox')
       },
       // rekordbox may still be writing its collection just after it quits.
@@ -1027,6 +1097,7 @@ const adjustProvisionalCuesOnLaunch = async (): Promise<void> => {
   const closed = !(await DJ_PROCESSES.rekordbox.isRunning())
   if (provisionalCues.all().length > 0 && closed) adjustProvisionalCues()
   if (closed) void awaiting.settle()
+  if (closed) void settleOwnRekordboxAnalysed()
   rekordboxQueueWatch.poke()
 }
 const cueSourceHost = {

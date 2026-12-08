@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { GridSignals } from '../shared/gridSure'
 import { forcedInputArgs } from '../shared/inputFormat'
@@ -40,6 +40,14 @@ export interface OwnAnalysis {
 
 const FILE_NAMES = { dat: 'ANLZ0000.DAT', ext: 'ANLZ0000.EXT', twoEx: 'ANLZ0000.2EX' } as const
 
+// Surco only ever puts a folder in place whole, so one of its folders missing a file was cut by
+// something outside Surco. It is the caller's to discard: nothing here removes a finished folder.
+export class IncompleteAnalysis extends Error {
+  constructor(readonly dir: string) {
+    super(`${dir} holds an incomplete analysis`)
+  }
+}
+
 // The folder is named after the file's path, size and date, so two tracks called the same in
 // different folders never share one, and a file rewritten since its analysis gets a new one.
 const folderOf = (path: string, size: number, mtimeMs: number): string =>
@@ -79,6 +87,7 @@ export function createOwnAnalysis(deps: {
     } catch (err) {
       await rm(partial, { recursive: true, force: true })
       if (await complete(dir)) return
+      if (await lstat(dir).catch(() => null)) throw new IncompleteAnalysis(dir)
       throw err
     }
   }

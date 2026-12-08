@@ -166,6 +166,7 @@ export const testSettings: Settings = {
   silenceLossyWarning: false,
   lastSeenChangelogVersion: '',
   similarSound: false,
+  rekordboxOwnAnalysis: false,
 }
 
 export interface ProgramReads {

@@ -173,6 +173,7 @@ const settings: Settings = {
   silenceLossyWarning: false,
   lastSeenChangelogVersion: '',
   similarSound: false,
+  rekordboxOwnAnalysis: false,
 }
 
 const STEP_MARK = {
