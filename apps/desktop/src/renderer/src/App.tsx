@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
@@ -293,7 +294,7 @@ import {
   type SavedCues,
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
-import { reopenedPlaylist, stepBefore } from './lib/playlistEdits'
+import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
   blocksWith,
@@ -309,8 +310,10 @@ import {
   playlistView,
   renumberReason as renumberReasonOf,
   rowKeys,
+  rowsRepeat,
   seratoCrateSpansDisks,
   toolbarScopeFlags,
+  trackIdOfKey,
 } from './lib/playlistView'
 import { needsDiscogsPrefetch } from './lib/prefetch'
 import { similarSweep, sweepTasks, topBarProgress } from './lib/progress'
@@ -344,7 +347,18 @@ import {
   reviewTarget,
 } from './lib/reviewTarget'
 import { sameTracks } from './lib/sameTracks'
-import { type ClickMods, clickSelect, editScope, type Selection } from './lib/selection'
+import {
+  type ClickMods,
+  clickSelect,
+  deselect,
+  editScope,
+  followRows,
+  rowAfterRemoval,
+  type Selection,
+  shownKeyOf,
+  tracksOfKeys,
+  tracksRenamed,
+} from './lib/selection'
 import { hasStagedEdits } from './lib/sessionEdits'
 import { libraryPhases, libraryRoles } from './lib/sessionTree'
 import { filterSelectionOf } from './lib/sessionView'
@@ -459,6 +473,24 @@ const MENU_OVER_PANELS = new Set([
   'toggle-language',
 ])
 
+// A move or a removal of playlist rows, as pressed: the rows on screen then (see shownRows),
+// the selection before it and the one it left, the tracks whose rows it renamed, the row
+// that had the focus at a removal, and whether the program took it.
+interface RowGesture {
+  rows: string
+  before: Selection
+  left: Selection
+  renamed: string[]
+  focused?: string
+  applied: boolean
+}
+
+interface RowFlight {
+  playlistId: string | undefined
+  gestures: RowGesture[]
+  pending: number
+}
+
 interface ListRemoval {
   targets: TrackItem[]
   covers: (string | undefined)[]
@@ -480,11 +512,21 @@ export default function App(): React.JSX.Element {
     flushPendingEdits()
     setSelectionState(next)
   }, [])
-  const selectedId = selection.anchor
-  const selectedIds = selection.ids
+  // The selection names rows by their key: a playlist can hold a track twice, and each copy
+  // is picked, highlighted and dragged on its own.
+  const selectionRef = useRef(selection)
+  selectionRef.current = selection
+  const selectedKey = selection.anchor
+  const selectedKeys = selection.ids
   // A Set for the list's per-row membership test, so the parent's "is this row selected?"
   // pass is O(1) per row instead of Array.includes scanning the whole selection for each
   // of N rows (O(N·selection) on a large multi-selection).
+  const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys])
+  // The tracks behind those rows, each once: what the editor, the player and every action on
+  // the selection read. Two copies of a track are one track to them, so moving between its
+  // copies changes none of these and nothing keyed on them reloads or restarts.
+  const selectedId = selectedKey && trackIdOfKey(selectedKey)
+  const selectedIds = useMemo(() => tracksOfKeys(selectedKeys), [selectedKeys])
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
   // The single-overlay state machine (which modal is open) and its typed openers/closers.
   const overlays = useOverlays()
@@ -850,9 +892,12 @@ export default function App(): React.JSX.Element {
   // without re-subscribing.
   const tracksViewRef = useRef<TrackItem[]>([])
   const settingsRef = useRef<Settings | null>(null)
-  // The current visible (filtered/sorted/searched) order, so the stable select callback
-  // resolves a Shift range over what's on screen rather than the full import order.
+  // The tracks on screen (filtered/sorted/searched), each once, for the stable callbacks
+  // that act on what is shown.
   const visibleTracksRef = useRef<TrackItem[]>([])
+  // The current visible order by row key, so the stable select callback resolves a Shift
+  // range over what's on screen rather than the full import order.
+  const visibleKeysRef = useRef<string[]>([])
   // Ref twin of the bulk-action scope (declared early: the analysis sweep reads it
   // before the memo below exists); assigned right after bulkTracks is computed.
   const bulkTracksRef = useRef<TrackItem[]>([])
@@ -924,7 +969,7 @@ export default function App(): React.JSX.Element {
     subscribeConvertLabel,
     rememberedPick,
     reset: resetEditorPicks,
-  } = useEditorPicks(settings, saveSettings, selection.ids.length === 1 ? selection.anchor : null)
+  } = useEditorPicks(settings, saveSettings, selectedIds.length === 1 ? selectedId : null)
 
   // Prewarms the editor chunk right after first paint, so the first real selection
   // doesn't pay its network/parse cost — most sessions select a track within seconds.
@@ -1189,7 +1234,7 @@ export default function App(): React.JSX.Element {
     askMusic: editorDestinationPickRef.current
       ? fromDestination(editorDestinationPickRef.current).addToAppleMusic
       : !!settings?.addToAppleMusic,
-    first: tracks.find((t) => t.id === selection.anchor)?.inputPath,
+    first: tracks.find((t) => t.id === selectedId)?.inputPath,
     onHolds: (holds) => {
       if (
         !tracksRef.current.some((t) => holds.has(t.inputPath) && holds.get(t.inputPath) !== t.held)
@@ -1629,10 +1674,13 @@ export default function App(): React.JSX.Element {
     setSearch(searchBySource.current.get(next) ?? '')
     const kept = selectionBySource.current.get(next)
     const alive = new Set(tracks.filter((t) => next || t.inFiles).map((t) => t.id))
-    const ids = kept?.ids.filter((id) => alive.has(id)) ?? []
+    const ids = kept?.ids.filter((id) => alive.has(trackIdOfKey(id))) ?? []
     const restored = {
       ids,
-      anchor: kept?.anchor && alive.has(kept.anchor) ? kept.anchor : (ids[ids.length - 1] ?? null),
+      anchor:
+        kept?.anchor && alive.has(trackIdOfKey(kept.anchor))
+          ? kept.anchor
+          : (ids[ids.length - 1] ?? null),
     }
     pendingRestoredReveal.current = restored.anchor
     focusSeedId.current = null
@@ -1879,7 +1927,7 @@ export default function App(): React.JSX.Element {
 
   const onSelectTrack = useCallback(
     (id: string, mods: ClickMods): void => {
-      const order = visibleTracksRef.current.map((t) => t.id)
+      const order = visibleKeysRef.current
       setSelection((s) => clickSelect(s, order, id, mods))
     },
     [setSelection],
@@ -2115,19 +2163,31 @@ export default function App(): React.JSX.Element {
     const shown = shownOnly(tracks.filter((t) => selectedIdSet.has(t.id)))
     return shown.length > 0 ? shown : own
   })
+  const shownSelectedRows = (): string[] => {
+    const shown = new Set(visibleKeysRef.current)
+    return selectedKeys.filter((key) => shown.has(key))
+  }
+  // The same rule by row, for what goes row by row (a removal from a DJ program's playlist):
+  // two selected copies of a track are two rows, and a copy that is not selected is not
+  // taken along with the one that is.
+  const menuRows = (key: string): string[] => {
+    if (!selectedKeySet.has(key) || selectedKeys.length <= 1) return [key]
+    const shown = shownSelectedRows()
+    return shown.length > 0 ? shown : [key]
+  }
 
   // In the Music tab a row is its Music entry, so ⌫ and the swipe are the one Delete its menu
   // offers: taking the row off Surco's list alone would leave the entry and the file behind.
-  const removeFromList = useStableCallback((id: string, onRemoved?: () => void): void => {
-    const targets = menuTargets(id)
+  const removeFromList = useStableCallback((rowKey: string, onRemoved?: () => void): void => {
+    const targets = menuTargets(trackIdOfKey(rowKey))
     if (browser.source === 'appleMusic') askTrash(targets, { musicTab: true, onRemoved })
-    else removeTargets(targets, onRemoved)
+    else removeTargets(targets, menuRows(rowKey), onRemoved)
   })
 
   const removeOne = useStableCallback((id: string): void => {
     const targets = tracks.filter((t) => t.id === id)
     if (browser.source === 'appleMusic') askTrash(targets, { musicTab: true })
-    else removeTargets(targets)
+    else removeTargets(targets, [id])
   })
 
   const onTrashRow = useStableCallback((track: TrackItem): void => {
@@ -2139,14 +2199,14 @@ export default function App(): React.JSX.Element {
     // hits Select All expects only those — sweeping in the hidden FLAC/WAV rows would then
     // convert tracks they never saw. Read through the ref so this stays the latest filtered
     // set without threading visibleTracks (declared below) into the function's closure.
-    const visible = visibleTracksRef.current
+    const visible = visibleKeysRef.current
     if (visible.length === 0) return
     // Adding to the selection keeps the anchor, as a Cmd-click does: the track open in the
     // editor holds a Discogs search that jumping to the first row would throw away.
-    const keepsAnchor = visible.some((t) => t.id === selection.anchor)
+    const keepsAnchor = selection.anchor !== null && visible.includes(selection.anchor)
     setSelection({
-      ids: visible.map((t) => t.id),
-      anchor: keepsAnchor ? selection.anchor : visible[0].id,
+      ids: visible,
+      anchor: keepsAnchor ? selection.anchor : visible[0],
     })
   }
 
@@ -2648,6 +2708,7 @@ export default function App(): React.JSX.Element {
     playerTrack,
     togglePlay,
     playPause,
+    replay,
     scrub,
     seek,
     toggleTrack,
@@ -2707,7 +2768,9 @@ export default function App(): React.JSX.Element {
   const seenInAllRef = useRef(new Set<string>())
   const seenSettle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [seenInAll, setSeenInAll] = useState<ReadonlySet<string>>(() => new Set())
-  const rowsOnScreen = useRef(new Set<string>())
+  // The rows in view of each track. A playlist that holds a track twice has two rows for it,
+  // and the track is on screen while either of them is.
+  const rowsOnScreen = useRef(new Map<string, Set<string>>())
   const cameIntoView = useRef<string[]>([])
   const seenDwell = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const markSeenInAll = useStableCallback((id: string): void => {
@@ -2719,10 +2782,15 @@ export default function App(): React.JSX.Element {
       setSeenInAll(new Set(seenInAllRef.current))
     }, SEEN_SETTLE_MS)
   })
-  const onListRowVisible = useStableCallback((id: string, visible: boolean): void => {
-    if (visible) rowsOnScreen.current.add(id)
-    else {
-      rowsOnScreen.current.delete(id)
+  const onListRowVisible = useStableCallback((rowKey: string, visible: boolean): void => {
+    const id = trackIdOfKey(rowKey)
+    const rows = rowsOnScreen.current.get(id) ?? new Set<string>()
+    if (visible) rows.add(rowKey)
+    else rows.delete(rowKey)
+    if (rows.size > 0) rowsOnScreen.current.set(id, rows)
+    else rowsOnScreen.current.delete(id)
+    if (!visible && rows.size > 0) return
+    if (!visible) {
       clearTimeout(seenDwell.current.get(id))
       seenDwell.current.delete(id)
     }
@@ -2797,15 +2865,27 @@ export default function App(): React.JSX.Element {
   // The list narrowed to the open playlist, in its order. Only what the list shows and
   // counts reads it: the Files rows are what is persisted.
   const prevPlaylistScope = useRef<PlaylistScope | null>(null)
+  const openSmart = useMemo(
+    () =>
+      flattenPlaylists(browser.tree ?? []).some(
+        (h) => h.node.smart && h.node.id === browser.playlist?.id,
+      ),
+    [browser.tree, browser.playlist?.id],
+  )
+  const repeatsShown = rowsRepeat(
+    sourceProgram,
+    browser.playlist?.id,
+    openSmart || similarTo !== null,
+  )
   const playlistScope = useMemo(() => {
     prevPlaylistScope.current =
       browser.playlist && listEntries
         ? playlistView(tracksView, listEntries, prevPlaylistScope.current, {
-            repeats: browser.playlist.id === MATCHING_ID,
+            repeats: repeatsShown,
           })
         : null
     return prevPlaylistScope.current
-  }, [browser.playlist, listEntries, tracksView])
+  }, [browser.playlist, listEntries, tracksView, repeatsShown])
   const playlistIds = playlistScope?.ids
   const playlistPathOf = playlistScope?.pathOf
   const playlistContentOf = playlistScope?.contentOf
@@ -2968,13 +3048,17 @@ export default function App(): React.JSX.Element {
     if (!playlistIds) return
     const held = heldSelection.current
     heldSelection.current = null
-    const shown = new Set(playlistIds)
+    const shown = new Set(rowKeys(playlistIds.map((id) => ({ id }))))
     setSelection((current) => {
       const from = held ?? current
-      const ids = from.ids.filter((id) => shown.has(id))
-      const anchor =
-        from.anchor && shown.has(from.anchor) ? from.anchor : (ids[ids.length - 1] ?? null)
-      return !held && ids.length === current.ids.length && anchor === current.anchor
+      // A copy this list does not hold (the playlist left had the track twice) stands for
+      // the track's row here.
+      const ids = [...new Set(from.ids.flatMap((id) => shownKeyOf(shown, id) ?? []))]
+      const anchor = (from.anchor && shownKeyOf(shown, from.anchor)) ?? ids[ids.length - 1] ?? null
+      return !held &&
+        ids.length === current.ids.length &&
+        ids.every((id, i) => id === current.ids[i]) &&
+        anchor === current.anchor
         ? current
         : { ids, anchor }
     })
@@ -3292,21 +3376,23 @@ export default function App(): React.JSX.Element {
     const filtered = filterWithSticky(scopeRows, appliedFilter, stickyIds.current, filterFacts)
     const shown = new Set(filtered)
     // A Similar to view opened in Matching lists a ranking, not Matching's blocks.
-    const found =
+    const inBlocks =
       sourceProgram !== null && browser.playlist?.id === MATCHING_ID && similarTo === null
-        ? blocksWith(
-            scopeRows,
-            playlistScope?.separatorBefore,
-            searchMatcher(deferredSearch),
-            (t) => shown.has(t),
-          )
-        : {
-            rows: filtered.filter(searchMatcher(deferredSearch)),
-            separatorBefore: playlistScope?.separatorBefore,
-          }
+    const found = inBlocks
+      ? blocksWith(scopeRows, playlistScope?.separatorBefore, searchMatcher(deferredSearch), (t) =>
+          shown.has(t),
+        )
+      : {
+          rows: filtered.filter(searchMatcher(deferredSearch)),
+          separatorBefore: playlistScope?.separatorBefore,
+        }
     return {
+      // A track shared by two Matching blocks is two rows only where the blocks are drawn. A
+      // playlist that holds a track twice lists both copies under any sort, as its program
+      // does: the sort is stable, so the copies stay in the order the playlist holds them and
+      // the nth row of a track on screen is its nth row in the playlist.
       rows: sortTracks(
-        sortBy === 'import' ? found.rows : distinctById(found.rows),
+        inBlocks && sortBy !== 'import' ? distinctById(found.rows) : found.rows,
         sortBy,
         sortDir,
         playlistScope?.addedOf,
@@ -3377,10 +3463,12 @@ export default function App(): React.JSX.Element {
     return prevVisibleTracks.current
   }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
+  visibleTracksRef.current = visibleTracks
+  const visibleKeys = useMemo(() => rowKeys(visibleRows), [visibleRows])
   // The display order a Shift-click ranges over, read by the (ref-stable) select callback
   // so a range spans the rows the user actually sees — not the import order, which would
   // sweep in tracks hidden by the active filter, sort or search.
-  visibleTracksRef.current = visibleTracks
+  visibleKeysRef.current = visibleKeys
   // The count is spoken when what the user searches or filters changes, with the number at
   // that moment: loads and analysis moving it afterwards must not interrupt the reader.
   // The open playlist's rows land after its entries; announced before them, the count would
@@ -3389,7 +3477,7 @@ export default function App(): React.JSX.Element {
   const searchedKey = `${browser.source}|${openPlaylistId}|${rowsLoaded}|${filterKey}|${deferredSearch.trim()}`
   const resultsNow = useRef({ count: 0, narrowed: false })
   resultsNow.current = {
-    count: visibleTracks.length,
+    count: visibleRows.length,
     narrowed: deferredSearch.trim() !== '' || filterActive,
   }
   const [announcedResults, setAnnouncedResults] = useState<{
@@ -3440,14 +3528,16 @@ export default function App(): React.JSX.Element {
     revealSelectedNow,
     onTrackEnded,
   } = useListNavigation({
-    visibleTracks,
-    selectedId,
-    selectedIds: selectedIdSet,
+    visibleKeys,
+    selectedId: selectedKey,
+    selectedIds: selectedKeySet,
+    selectsByTrack: useStableCallback(() => removablePlaylist === null),
     setSelection,
     continuousPlayback,
     playerVisible,
     playerTrack,
     closePlayer,
+    replay,
     rowEls,
     listScrollRef,
     qualityFilterRef,
@@ -3462,34 +3552,34 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const id = pendingRestoredReveal.current
     if (!id) return
-    if (selectedId !== id) {
+    if (selectedKey !== id) {
       pendingRestoredReveal.current = null
       focusSeedId.current = null
       return
     }
-    if (!visibleTracks.some((t) => t.id === id)) return
+    if (!visibleKeys.includes(id)) return
     const focus = focusSeedId.current === id
     focusSeedId.current = null
     pendingRestoredReveal.current = null
     revealSelectedNow()
     if (focus) focusWhenMounted(rowEls.current, id)
-  }, [visibleTracks, selectedId, revealSelectedNow])
+  }, [visibleKeys, selectedKey, revealSelectedNow])
   // 1-based position of the selected row within the current view, for the "54/200" pill —
   // so a DJ auditioning a crate one by one sees how far along they are. Null when nothing
   // is selected (or the selection was filtered out of view).
   const selectedPosition = useMemo(() => {
-    if (!selectedId) return null
-    const i = visibleTracks.findIndex((t) => t.id === selectedId)
+    if (!selectedKey) return null
+    const i = visibleKeys.indexOf(selectedKey)
     return i < 0 ? null : i + 1
-  }, [visibleTracks, selectedId])
+  }, [visibleKeys, selectedKey])
   usePruneSelection({
     filterSelection: appliedFilter,
     deferredSearch,
     source: browser.source,
     playlistIds,
-    visibleTracks,
+    visibleKeys,
     selection,
-    selectedId,
+    selectedId: selectedKey,
     setSelectionState,
   })
   // Drives the toolbar auto-match button: how many visible tracks are still worth a probe, so
@@ -3586,7 +3676,7 @@ export default function App(): React.JSX.Element {
     }),
   )
   const onRemoveSelected = useStableCallback(() =>
-    removeTargets(shownOnly(editScope(selectedTracks, selected))),
+    removeTargets(shownOnly(editScope(selectedTracks, selected)), shownSelectedRows()),
   )
   const onOpenPalette = useStableCallback(overlays.openPalette)
   const onOpenStats = useStableCallback(() => openSettings('stats'))
@@ -4033,13 +4123,6 @@ export default function App(): React.JSX.Element {
     enabled: runningNote !== null,
     staleTime: 0,
   })
-  const openSmart = useMemo(
-    () =>
-      flattenPlaylists(browser.tree ?? []).some(
-        (h) => h.node.smart && h.node.id === browser.playlist?.id,
-      ),
-    [browser.tree, browser.playlist?.id],
-  )
   const pendingCuePaths = useMemo(
     () =>
       new Set(
@@ -4434,7 +4517,9 @@ export default function App(): React.JSX.Element {
     cuesOpen && targets.length === 2 ? pairOfTracks(targets[0], targets[1]) : null
   const matchPairOf = (track: TrackItem) => matchPairIn(menuTargets(track.id))
   const unmatchPairOf = (menu: TrackMenuState) => {
-    const chosen = tracks.find((t) => t.id === menu.chosenId)
+    // The chosen row is named by its key, and a pair is of tracks.
+    const chosenId = menu.chosenId && trackIdOfKey(menu.chosenId)
+    const chosen = tracks.find((t) => t.id === chosenId)
     if (!chosen || !(inRekordbox || otherOpen)) return null
     const others = menuTargets(menu.track.id).filter((t) => t.id !== chosen.id)
     if (others.length !== 1) return null
@@ -4915,7 +5000,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     arrivedOn.current = inPlayer ? selectedId : null
     if (!inPlayer && pickedSort === 'fit') {
-      pendingRestoredReveal.current = selectedId
+      pendingRestoredReveal.current = selectedKey
       revealAfterRestore.current = true
     }
     revealSelectedNow()
@@ -4929,7 +5014,7 @@ export default function App(): React.JSX.Element {
     if (!revealAfterRestore.current || pickedSort === 'fit') return
     revealAfterRestore.current = false
     const id = pendingRestoredReveal.current
-    if (id !== null && !visibleTracks.some((t) => t.id === id)) return
+    if (id !== null && !visibleKeys.includes(id)) return
     pendingRestoredReveal.current = null
   }, [pickedSort])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
@@ -5310,9 +5395,13 @@ export default function App(): React.JSX.Element {
     paths:
       t.outputPath && t.outputPath !== t.inputPath ? [t.inputPath, t.outputPath] : [t.inputPath],
   })
+  // Adding by hand asks for repeats: the DJ who drops a track on a playlist that holds it, or
+  // pastes a set that plays it twice, means another row, as the program itself would add.
+  // Not where a playlist holds a track once: the writer would skip the repeat without a word.
+  const askRepeats = SOURCE_PROGRAMS[editProgram].repeats && { repeats: true as const }
   const addToRekordbox = useStableCallback((node: SourceNode, targets: TrackItem[]) => {
     void editRekordbox(
-      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef) },
+      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef), ...askRepeats },
       node.name,
     )
   })
@@ -5324,13 +5413,16 @@ export default function App(): React.JSX.Element {
   const dropOnRekordbox = useStableCallback((node: SourceNode, files: File[]) => {
     const paths = files.map((f) => window.api.getPathForFile(f).normalize('NFC'))
     const byId = new Map(tracksRef.current.map((t) => [t.id, t]))
-    const held = (draggedRows() ?? []).flatMap((id) => {
-      const t = byId.get(id)
+    const held = (draggedRows() ?? []).flatMap((key) => {
+      const t = byId.get(trackIdOfKey(key))
       return t ? [t] : []
     })
     const heldPaths = new Set(held.map((t) => t.inputPath.normalize('NFC')))
     const fromList = held.length > 0 && paths.every((p) => heldPaths.has(p) || isDraggedPath(p))
     clearDraggedRows()
+    // The open playlist's own rows let go on its name (a drag to reorder that strayed over
+    // the tree) are already in it: the DJ asked for no second copy, and rekordbox adds none.
+    if (fromList && similarTo === null && node.id === browser.playlist?.id) return
     const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
     const tracks = fromList
       ? held.map(trackRef)
@@ -5339,7 +5431,7 @@ export default function App(): React.JSX.Element {
           return t ? trackRef(t) : { paths: [p] }
         })
     if (tracks.length > 0)
-      void editRekordbox({ kind: 'add', playlistId: node.id, tracks }, node.name)
+      void editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...askRepeats }, node.name)
   })
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)
@@ -5384,10 +5476,21 @@ export default function App(): React.JSX.Element {
       await askToApplyEdit()
       if (create && newName)
         await editRekordboxAfterAsking(
-          { kind: 'create', parentId: node.id, name: newName, folder: false, tracks },
+          {
+            kind: 'create',
+            parentId: node.id,
+            name: newName,
+            folder: false,
+            tracks,
+            ...askRepeats,
+          },
           newName,
         )
-      else await editRekordboxAfterAsking({ kind: 'add', playlistId: node.id, tracks }, node.name)
+      else
+        await editRekordboxAfterAsking(
+          { kind: 'add', playlistId: node.id, tracks, ...askRepeats },
+          node.name,
+        )
     },
   )
   const moveInTree = useStableCallback(
@@ -5442,21 +5545,125 @@ export default function App(): React.JSX.Element {
   const exportTreeToUsb = useStableCallback(() => {
     if (treeUsbProgram) openUsbExport(null, treeUsbProgram)
   })
-  // Read at drop time, so a re-read landing mid-drag still names the dragged rows. A track
-  // row stands for every row it has in the playlist (the list shows it once), so all of them
-  // move together; a separator key is its own link.
-  const linksFor = (key: string): readonly string[] => playlistScope?.linksOf.get(key) ?? [key]
+  // Read at drop time, so a re-read landing mid-drag still names the dragged rows. Each shown
+  // row is one row of the playlist, so a repeated track moves one copy at a time; a
+  // separator key is its own link.
+  const linkFor = (key: string): string => playlistScope?.rowLinkOf.get(key) ?? key
+  // Plain ⌫, ⇧↑/↓ and the menu key act on the focused row, so the focus goes with a selection
+  // renamed or put back on another row. Only from a row of the list: focus held anywhere else
+  // stays.
+  const focusRowFromList = (key: string | null): void => {
+    const focused = document.activeElement
+    if (key === null || ![...rowEls.current.values()].some((row) => row === focused)) return
+    const mounted = rowEls.current.get(key)
+    if (mounted) {
+      mounted.focus({ preventScroll: true })
+      return
+    }
+    revealRowRef.current?.(key)
+    focusWhenMounted(rowEls.current, key)
+  }
+  const shownLinks = (): string[] => visibleKeys.map(linkFor)
+  // The rows on screen, each as its key and the playlist row behind it: two lists that read
+  // the same here give every key the same row.
+  const shownRows = useStableCallback((): string =>
+    visibleKeys.map((key) => `${key}\n${linkFor(key)}`).join('\n'),
+  )
+  // An edit refused, or queued for when the program closes, reads back with the rows where
+  // they were. The selection goes back to the one saved at the first such edit only when it
+  // is certain that its keys name the same rows: every edit after it was left out too, each
+  // pressed from the selection the one before left, the selection is still the last one's,
+  // and the list reads row by row as it did at that press. Anything else (an edit written
+  // after one that was not, a search typed meanwhile, another row picked) and the keys may
+  // count other copies: the rows of the tracks renamed leave the selection, since no
+  // highlight is better than one on the wrong copy, which the next ⌫ would take.
+  const settleFlight = useStableCallback((flight: RowFlight): void => {
+    if (flight.playlistId !== browser.playlist?.id) return
+    const from = flight.gestures.slice(flight.gestures.findIndex((g) => !g.applied))
+    const back = from[0]
+    const certain =
+      from.every((g, i) => !g.applied && (i === 0 || g.before === from[i - 1].left)) &&
+      selection === from[from.length - 1].left &&
+      back.rows === shownRows()
+    if (certain) {
+      if (back.before === selection) return
+      setSelection(back.before)
+      focusRowFromList(back.focused ?? back.before.anchor)
+      return
+    }
+    const renamed = new Set(flight.gestures.flatMap((g) => g.renamed))
+    if (selection.ids.some((key) => renamed.has(trackIdOfKey(key))))
+      setSelection([...renamed].reduce(deselect, selection))
+  })
+  // A move or a removal renames the selection at the press, for the list as the program
+  // will hold it once it takes the edit. Each is answered on its own and each was pressed
+  // over the ones before it, so those still unanswered in a playlist are one flight, settled
+  // when the last of them answers, which is when the playlist is read again.
+  const rowsInFlight = useRef<RowFlight | null>(null)
+  const [, drawAgain] = useState(0)
+  const flyRowGesture = useStableCallback(
+    (gesture: RowGesture, sent: Promise<{ applied: boolean }>): void => {
+      const playlistId = browser.playlist?.id
+      const open = rowsInFlight.current
+      const flight =
+        open && open.playlistId === playlistId ? open : { playlistId, gestures: [], pending: 0 }
+      rowsInFlight.current = flight
+      flight.gestures.push(gesture)
+      flight.pending += 1
+      // An edit that fails instead of answering was not taken, as far as Surco can tell, and
+      // still closes the flight: left open, every later edit would wait on it.
+      const taken = sent.then(
+        (result) => result.applied,
+        () => false,
+      )
+      void taken.then((applied) => {
+        gesture.applied = applied
+        flight.pending -= 1
+        if (flight.pending > 0) return
+        if (rowsInFlight.current === flight) rowsInFlight.current = null
+        if (flight.gestures.every((g) => g.applied)) return
+        // The playlist was read again before this answer, but the list may not be drawn with
+        // it yet: it is drawn now, and the flight settled over it before any other key or
+        // click can act on a selection not yet put right.
+        flushSync(() => drawAgain((n) => n + 1))
+        flushSync(() => settleFlight(flight))
+      })
+    },
+  )
   const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
     if (!browser.playlist) return
-    void editRekordbox(
+    // Row keys count the copies on screen: a copy moved past the other takes its key, so the
+    // selection is renamed with the rows, as the list is reordered before the write lands.
+    const moved = moveBefore(
+      orderKeysOf(visibleKeys, shownSeparators, playlistScope?.trailingSeparators),
+      (key) => key,
+      new Set(keys),
+      beforeKey,
+    )
+    const rows = new Set(visibleKeys)
+    const left = moved ? moved.filter((key) => rows.has(key)) : visibleKeys
+    const followed = followRows(selection, visibleKeys, left)
+    if (followed) {
+      setSelection(followed)
+      focusRowFromList(followed.anchor)
+    }
+    flyRowGesture(
       {
-        kind: 'move',
-        playlistId: browser.playlist.id,
-        linkIds: keys.flatMap(linksFor),
-        beforeLinkId:
-          beforeKey === null ? null : (playlistScope?.linkOf.get(beforeKey) ?? beforeKey),
+        rows: shownRows(),
+        before: selection,
+        left: followed ?? selection,
+        renamed: tracksRenamed(visibleKeys, left),
+        applied: false,
       },
-      browser.playlist.name,
+      editRekordbox(
+        {
+          kind: 'move',
+          playlistId: browser.playlist.id,
+          linkIds: keys.map(linkFor),
+          beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
+        },
+        browser.playlist.name,
+      ),
     )
   })
   const renumberReason = renumberReasonOf({
@@ -5467,10 +5674,7 @@ export default function App(): React.JSX.Element {
     search,
     deferredSearch,
     sortBy,
-    unshown: hasUnshownTracks(
-      browser.entries ?? [],
-      new Set(visibleTracks.flatMap((t) => linksFor(t.id))),
-    ),
+    unshown: hasUnshownTracks(browser.entries ?? [], new Set(shownLinks())),
   })
   // The write can wait on the close-the-program dialog, so what is on screen when it lands is
   // read from here, not from the render the press came from.
@@ -5483,7 +5687,7 @@ export default function App(): React.JSX.Element {
       {
         kind: 'reorder',
         playlistId: browser.playlist.id,
-        linkIds: visibleTracks.flatMap((t) => linksFor(t.id)),
+        linkIds: shownLinks(),
       },
       browser.playlist.name,
     )
@@ -5500,35 +5704,86 @@ export default function App(): React.JSX.Element {
     () => (inPlayer ? { reason: renumberReason, onRun: renumberInRekordbox } : undefined),
     [inPlayer, renumberReason, renumberInRekordbox],
   )
+  // Rows asked out of a playlist and not answered yet, each as its playlist and link. The
+  // answer comes once the playlist is read again; until then such a row is still on screen,
+  // and the landing of its removal names it by the key the copy under it will take. Asking
+  // again would have the program refuse a link it no longer has, so those rows are left
+  // out; which other copy a second press meant is not known, so none is sent in its place.
+  const removing = useRef(new Set<string>())
+  const askedOut = (linkId: string): boolean =>
+    removing.current.has(`${browser.playlist?.id}\n${linkId}`)
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
-    if (!browser.playlist || linkIds.length === 0) return
-    void editRekordbox(
-      { kind: 'remove', playlistId: browser.playlist.id, linkIds },
-      browser.playlist.name,
-    )
+    const playlist = browser.playlist
+    if (!playlist) return undefined
+    const asked = (linkId: string): string => `${playlist.id}\n${linkId}`
+    const fresh = linkIds.filter((linkId) => !askedOut(linkId))
+    if (fresh.length === 0) return undefined
+    for (const linkId of fresh) removing.current.add(asked(linkId))
+    return editRekordbox(
+      { kind: 'remove', playlistId: playlist.id, linkIds: fresh },
+      playlist.name,
+    ).finally(() => {
+      for (const linkId of fresh) removing.current.delete(asked(linkId))
+    })
   })
-  const removeSeparator = useStableCallback((key: string) => removeFromRekordbox([key]))
+  const removeSeparator = useStableCallback((key: string) => {
+    void removeFromRekordbox([key])
+  })
   const removeLabel =
     matchingOpen && browser.playlist
       ? tr('sources.menu.removeFrom', { name: browser.playlist.name })
       : removablePlaylist
         ? tr('sources.menu.removeFrom', { name: removablePlaylist.name })
         : undefined
+  // The playlist rows behind rows on screen. Each copy of a repeated track is a row of its
+  // own under any sort, so one goes and the other stays.
+  const linksOfRows = (rows: readonly string[]): string[] =>
+    rows.flatMap((key) => playlistScope?.rowLinkOf.get(key) ?? [])
   // The DJ's playlist has no undo in Surco: one row goes in one click, as the list's own
   // remove does, and several ask first, naming the playlist they leave.
-  const removeFromPlaylist = (targets: TrackItem[], onRemoved?: () => void): void => {
+  const removeFromPlaylist = (picked: readonly string[], onRemoved?: () => void): void => {
     const playlist = removablePlaylist
     if (!playlist || !sourceProgram) return
+    // Only the rows that will be sent: the confirm counts them, and a press on rows that are
+    // all on their way out asks nothing.
+    const rows = picked.filter((key) => linksOfRows([key]).some((linkId) => !askedOut(linkId)))
+    if (rows.length === 0) return
     const remove = () => {
-      removeFromRekordbox(targets.flatMap((t) => playlistScope?.linksOf.get(t.id) ?? []))
+      const sent = removeFromRekordbox(linksOfRows(rows))
+      if (!sent) return
+      // Before the landing, which names its row by the key it will have: a selected row that
+      // goes leaves the selection, or the copy that takes its key would be selected for it.
+      const doomed = new Set(rows)
+      const keys = visibleKeysRef.current
+      const left = keys.filter((key) => !doomed.has(key))
+      // The selection before the press and the one it leaves, landing included, read where
+      // each takes effect: the confirm can be answered renders after it was opened.
+      const gesture: RowGesture = {
+        rows: shownRows(),
+        before: selectionRef.current,
+        left: selectionRef.current,
+        renamed: tracksRenamed(keys, left),
+        // ⌫ acts on the focused row, selected or not: that is the row to go back to.
+        focused: [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0],
+        applied: false,
+      }
+      setSelection((now) => {
+        gesture.before = now
+        return followRows(now, keys, left) ?? now
+      })
       onRemoved?.()
+      setSelection((now) => {
+        gesture.left = now
+        return now
+      })
+      flyRowGesture(gesture, sent)
     }
-    if (targets.length <= 1) {
+    if (rows.length === 1) {
       remove()
       return
     }
     overlays.openConfirm({
-      title: tr('confirm.removeFromPlaylistTitle', { count: targets.length, name: playlist.name }),
+      title: tr('confirm.removeFromPlaylistTitle', { count: rows.length, name: playlist.name }),
       message: tr('confirm.removeFromPlaylistMessage', { program: LIBRARY_NAME[sourceProgram] }),
       confirmLabel: tr('confirm.removeFromPlaylistConfirm'),
       destructive: true,
@@ -5536,16 +5791,18 @@ export default function App(): React.JSX.Element {
     })
   }
   // Inside a playlist the program can edit, taking a track out means out of that playlist,
-  // whichever way it is asked; the list in Surco is only a view of it.
-  const removeTargets = useStableCallback((targets: TrackItem[], onRemoved?: () => void): void =>
-    matchingOpen
-      ? removeFromMatching(targets, onRemoved)
-      : removablePlaylist
-        ? removeFromPlaylist(targets, onRemoved)
-        : dropFromList(targets, onRemoved),
+  // whichever way it is asked; the list in Surco is only a view of it. There the removal goes
+  // by row, as in the program; everywhere else a row is its track.
+  const removeTargets = useStableCallback(
+    (targets: TrackItem[], rows: readonly string[], onRemoved?: () => void): void =>
+      matchingOpen
+        ? removeFromMatching(targets, onRemoved)
+        : removablePlaylist
+          ? removeFromPlaylist(rows, onRemoved)
+          : dropFromList(targets, onRemoved),
   )
   const insertSeparatorAt = useStableCallback((key: string) => {
-    const beforeLinkId = playlistScope?.linkOf.get(key)
+    const beforeLinkId = playlistScope?.rowLinkOf.get(key)
     if (!browser.playlist || !beforeLinkId) return
     void editRekordbox(
       { kind: 'insertSeparator', playlistId: browser.playlist.id, beforeLinkId },
@@ -5572,7 +5829,7 @@ export default function App(): React.JSX.Element {
       shownSeparators,
       playlistScope?.trailingSeparators,
     )
-    const moving = order.filter((k) => selectedIdSet.has(k))
+    const moving = order.filter((k) => selectedKeySet.has(k))
     const before = stepBefore(order, new Set(moving), dir)
     if (before !== undefined) moveInRekordbox(moving, before)
   })
@@ -5588,7 +5845,7 @@ export default function App(): React.JSX.Element {
   // The right-clicked row acts with the selection it belongs to through App's existing
   // menuTargets (the one remove and trash use). Added tracks therefore go in working-list
   // order, which is the order they were loaded in.
-  const trackMenuPlaylist = (track: TrackItem): TrackPlaylistMenu | undefined => {
+  const trackMenuPlaylist = (track: TrackItem, rowKey: string): TrackPlaylistMenu | undefined => {
     if (!editableSource || !browser.tree) return undefined
     const playlist = browser.playlist
     return {
@@ -5605,26 +5862,19 @@ export default function App(): React.JSX.Element {
       openName: crateOpen && playlist && canEdit(sourceEdit, 'remove') ? playlist.name : null,
       canInsertSeparator: insertsSeparator,
       onAddTo: (node) => addToRekordbox(node, menuTargets(track.id)),
-      onInsertSeparator: () => {
-        const beforeLinkId = playlistScope?.linkOf.get(track.id)
-        if (!playlist || !beforeLinkId) return
-        void editRekordbox(
-          { kind: 'insertSeparator', playlistId: playlist.id, beforeLinkId },
-          playlist.name,
-        )
-      },
+      onInsertSeparator: () => insertSeparatorAt(rowKey),
       // Only where separators are drawn (the playlist's own order): under another sort the
       // one "above" is neither on screen nor above the row as shown.
       onRemoveSeparatorAbove:
         sortBy === 'import' &&
         canEdit(sourceEdit, 'remove') &&
-        playlistScope?.separatorBefore.get(track.id)?.length
+        playlistScope?.separatorBefore.get(rowKey)?.length
           ? () => {
-              const above = playlistScope.separatorBefore.get(track.id)
+              const above = playlistScope.separatorBefore.get(rowKey)
               if (above?.length) removeSeparator(above[above.length - 1])
             }
           : undefined,
-      onRemove: () => removeFromPlaylist(menuTargets(track.id)),
+      onRemove: () => removeFromPlaylist(menuRows(rowKey)),
     }
   }
   const loadedInPlayer = (track: TrackItem): boolean =>
@@ -5696,7 +5946,7 @@ export default function App(): React.JSX.Element {
           onCopyPath={onCopyPath}
           onPasteMeta={onPasteMetaMenu}
           canPasteMeta={copiedMeta !== null}
-          onRemove={removeFromList}
+          onRemove={() => removeFromList(menu.rowKey)}
           removeLabel={removeLabel}
           multi={menuTargets(menu.track.id).length > 1}
           onTrash={onTrashRow}
@@ -5704,7 +5954,7 @@ export default function App(): React.JSX.Element {
           onInfo={overlays.openInfo}
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
-          playlist={trackMenuPlaylist(menu.track)}
+          playlist={trackMenuPlaylist(menu.track, menu.rowKey)}
           decks={
             inPlayer
               ? {
@@ -5906,8 +6156,8 @@ export default function App(): React.JSX.Element {
   // tracks: the focused one and the hidden one.
   const focusListFromSearch = (): void => {
     if (inMaximizedSection(document.activeElement)) return
-    const anchor = selected?.id
-    if (anchor && visibleTracksRef.current.some((t) => t.id === anchor)) {
+    const anchor = selectedKey
+    if (anchor && visibleKeysRef.current.includes(anchor)) {
       const mounted = rowEls.current.get(anchor)
       if (mounted) {
         mounted.focus()
@@ -5919,8 +6169,8 @@ export default function App(): React.JSX.Element {
     }
     const row = document.querySelector<HTMLButtonElement>('[data-testid="track-row"][tabindex="0"]')
     if (!row) return
-    const id = [...rowEls.current].find(([, el]) => el === row)?.[0]
-    if (id) onSelectTrack(id, {})
+    const key = [...rowEls.current].find(([, el]) => el === row)?.[0]
+    if (key) onSelectTrack(key, {})
     row.focus()
   }
   const focusMatches = (): void => {
@@ -5959,19 +6209,23 @@ export default function App(): React.JSX.Element {
         ? editScope(selectedTracks, selected)
         : tracks.filter((t) => t.id === id),
     )
-    const doomed = new Set(targets.map((t) => t.id))
-    const last = visibleTracks.findLastIndex((t) => doomed.has(t.id))
-    const first = visibleTracks.findIndex((t) => doomed.has(t.id))
-    const neighbor =
-      visibleTracks.slice(last + 1).find((t) => !doomed.has(t.id)) ??
-      visibleTracks
-        .slice(0, Math.max(first, 0))
-        .reverse()
-        .find((t) => !doomed.has(t.id))
-    removeTargets(targets, () => {
-      if (!neighbor) return
-      onSelectTrack(neighbor.id, {})
-      requestAnimationFrame(() => rowEls.current.get(neighbor.id)?.focus())
+    const rows = selectedIds.includes(id) ? shownSelectedRows() : [id]
+    // A DJ program's playlist loses the rows named; everywhere else every row of the tracks
+    // removed goes, so none of them is a row to land on.
+    const doomedTracks = new Set(targets.map((t) => t.id))
+    const doomed = removablePlaylist
+      ? new Set(rows)
+      : new Set(visibleKeys.filter((key) => doomedTracks.has(trackIdOfKey(key))))
+    const at = visibleKeys.flatMap((key, i) => (doomed.has(key) ? [i] : []))
+    const neighbor = rowAfterRemoval(visibleKeys, doomed, at[0] ?? 0, at[at.length - 1] ?? -1)
+    removeTargets(targets, rows, () => {
+      if (neighbor === null) return
+      onSelectTrack(neighbor, {})
+      // A removal the program did not take can answer within the frame and put the selection
+      // back: the focus lands only where the selection still is.
+      requestAnimationFrame(() => {
+        if (selectionRef.current.anchor === neighbor) rowEls.current.get(neighbor)?.focus()
+      })
     })
   }
 
@@ -6767,10 +7021,13 @@ export default function App(): React.JSX.Element {
                             hasAddedDates={hasAddedDates}
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
-                            tracks={scopeTracks}
-                            visibleTracks={visibleTracks}
+                            // The head counts rows, as the program counts a playlist that
+                            // holds a track twice; Matching repeats a track per block and
+                            // goes on counting its tracks.
+                            tracks={matchingOpen ? scopeTracks : scopeRows}
+                            visibleRows={visibleRows}
                             selectedId={selectedId}
-                            selectedIds={selectedIds}
+                            selectedIds={selectedKeys}
                             selectedPosition={selectedPosition}
                             onAdd={onAdd}
                             onSelectAllTracks={onSelectAllTracks}
@@ -6879,8 +7136,8 @@ export default function App(): React.JSX.Element {
                               showWaves={listWaves}
                               columns={inPlayer}
                               tracks={visibleRows}
-                              selectedId={selectedId}
-                              selectedIds={selectedIdSet}
+                              selectedId={selectedKey}
+                              selectedIds={selectedKeySet}
                               outputFormat={
                                 settings?.outputFormat === 'source'
                                   ? 'aiff'
@@ -6891,6 +7148,7 @@ export default function App(): React.JSX.Element {
                               onActivate={toggleTrack}
                               onPlayKey={playFromKey}
                               onRemove={removeFromList}
+                              removesRows={removablePlaylist !== null}
                               onSwipeRemove={sourceProgram === null ? removeOne : undefined}
                               musicTab={browser.source === 'appleMusic'}
                               fitsKey={similarTo?.key}

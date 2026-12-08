@@ -215,12 +215,30 @@ export interface ReviewRow {
   included: boolean
 }
 
-export function reviewRows(matches: TracklistMatch[]): ReviewRow[] {
-  return matches.map((match) => ({
-    match,
-    picked: 0,
-    included: match.level === 'found' || match.level === 'doubtful',
-  }))
+// A found or doubtful line goes in by default. A set can play a track twice, so a later line
+// naming the same track goes in again; a different line landing on a track already taken
+// (another mix of it, which the collection lacks) starts out, or the playlist would repeat a
+// track the set never does. The user can still tick it. Two lines on one track name the same
+// one when their whole titles, mix included, read the same: each already shares an artist
+// with the track, and a set may credit it to one artist here and to another there.
+// The found lines take their tracks first, wherever they sit: a doubtful line above the one
+// that names the track would otherwise keep the tick and leave the sure line out.
+// In a program whose playlists hold a track once (`repeats` false) no later line goes in
+// again, same title or not: its writer would skip the row.
+export function reviewRows(matches: TracklistMatch[], repeats = true): ReviewRow[] {
+  const takenAs = new Map<string, string>()
+  const included = matches.map(() => false)
+  for (const level of ['found', 'doubtful'] as const) {
+    matches.forEach((match, i) => {
+      const track = match.candidates[0]
+      if (match.level !== level || !track) return
+      const title = fold(match.line.title)
+      const first = takenAs.get(track.contentId)
+      included[i] = first === undefined || (repeats && first === title)
+      if (first === undefined) takenAs.set(track.contentId, title)
+    })
+  }
+  return matches.map((match, i) => ({ match, picked: 0, included: included[i] }))
 }
 
 // A hand pick goes on top of what was offered instead of replacing it, so a wrong pick is
@@ -275,30 +293,45 @@ export function searchIndex(collection: CollectionTrack[]): SearchEntry[] {
   }))
 }
 
-export function searchCollection(
-  query: string,
-  index: SearchEntry[],
-  taken: ReadonlySet<string> = new Set(),
-): CollectionTrack[] {
+export function searchCollection(query: string, index: SearchEntry[]): CollectionTrack[] {
   const words = searchWords(query)
   if (!words.length) return []
   const found: CollectionTrack[] = []
   for (const entry of index) {
-    if (taken.has(entry.track.contentId)) continue
     if (words.every((w) => entry.words.some((o) => o.startsWith(w)))) found.push(entry.track)
     if (found.length === SEARCH_LIMIT) break
   }
   return found
 }
 
-export function chosenTracks(rows: ReviewRow[]): CollectionTrack[] {
-  const seen = new Set<string>()
+// A set can play a track twice and most DJ programs hold it twice in a playlist, so two
+// rows on the same track both go in. Where a playlist holds a track once (`repeats` false)
+// it goes in once, so what is counted and sent is what the program will write.
+export function chosenTracks(rows: ReviewRow[], repeats = true): CollectionTrack[] {
+  const taken = new Set<string>()
   return rows.flatMap((row) => {
-    if (!row.included) return []
-    const track = row.match.candidates[row.picked]
-    if (!track || seen.has(track.contentId)) return []
-    seen.add(track.contentId)
+    const track = row.included ? row.match.candidates[row.picked] : undefined
+    if (!track || (!repeats && taken.has(track.contentId))) return []
+    taken.add(track.contentId)
     return [track]
+  })
+}
+
+// Where a playlist holds a track once, the rows whose track another row adds: the first
+// included row on a track keeps it, as chosenTracks sends it. Such a row cannot be ticked,
+// since its tick would promise a row the program never writes; it can again once the row
+// that keeps the track is unticked.
+export function rowsTakenElsewhere(rows: ReviewRow[]): boolean[] {
+  const keeper = new Map<string, number>()
+  const trackOf = (row: ReviewRow): CollectionTrack | undefined => row.match.candidates[row.picked]
+  rows.forEach((row, i) => {
+    const track = trackOf(row)
+    if (row.included && track && !keeper.has(track.contentId)) keeper.set(track.contentId, i)
+  })
+  return rows.map((row, i) => {
+    const track = trackOf(row)
+    const kept = track ? keeper.get(track.contentId) : undefined
+    return kept !== undefined && kept !== i
   })
 }
 

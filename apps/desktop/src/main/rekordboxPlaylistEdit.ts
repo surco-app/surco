@@ -124,12 +124,14 @@ export interface ResolvedTracks {
 // its entry already; everything else is looked up by path with the same rules the repoint
 // uses (resolved symlinks, and a refusal rather than a guess between two rows for one
 // file). A track the collection does not have is counted, never created. A separator ref
-// is never a track: it becomes `separator` in place, or nothing when none is given.
+// is never a track: it becomes `separator` in place, or nothing when none is given. A track
+// named twice resolves once, unless the gesture asked for `repeats`.
 export function resolveTracks(
   db: Db,
   tracks: PlaylistTrackRef[],
   options: FindOptions = {},
   separator?: string,
+  repeats = false,
 ): ResolvedTracks {
   const known = db.prepare(
     `SELECT 1 FROM djmdContent c WHERE c.ID = ? AND coalesce(c.rb_local_deleted, 0) = 0
@@ -167,7 +169,9 @@ export function resolveTracks(
     else notInCollection++
   }
   const seen = new Set<string>()
-  const contentIds = found.filter((id) => id === separator || (!seen.has(id) && !!seen.add(id)))
+  const contentIds = repeats
+    ? found
+    : found.filter((id) => id === separator || (!seen.has(id) && !!seen.add(id)))
   return {
     contentIds: settleSeparators(contentIds, (id) => id === separator),
     notInCollection,
@@ -179,14 +183,17 @@ export function playlistContents(db: Db, playlistId: string): Set<string> {
   return new Set(links(db, playlistId).map((l) => l.ContentID))
 }
 
-// A track goes into a playlist once; the separator, if named, goes in every time it is
-// listed and is never counted as an added track.
+// A track goes into a playlist once, so an automatic write run twice adds nothing. With
+// `repeats` (a user gesture) it goes in every time it is listed, as one more ordinary link,
+// which is how rekordbox itself stores a repeated track. The separator, if named, goes in
+// every time it is listed and is never counted as an added track.
 export function addToPlaylist(
   db: Db,
   playlistId: string,
   contentIds: string[],
   ctx: EditContext,
   separator?: string,
+  repeats = false,
 ): { added: number; already: number } {
   requirePlaylist(db, playlistId)
   const stamp = rekordboxStamp(ctx.now)
@@ -201,7 +208,7 @@ export function addToPlaylist(
       order.push(insertLink(db, playlistId, id, next, stamp))
       continue
     }
-    if (present.has(id)) {
+    if (!repeats && present.has(id)) {
       already++
       continue
     }
@@ -214,8 +221,8 @@ export function addToPlaylist(
   return { added, already }
 }
 
-// A track row stands for every link of that track in the playlist (the list shows it
-// once), so all of them go; a separator goes one link at a time. Links are deleted, as
+// Each row named goes and no other: the list shows every copy of a repeated track as its
+// own row, so the caller names all of them when it means the track. Links are deleted, as
 // rekordbox does with cloud sync off (measured: no soft-deleted link among 9432).
 export function removeFromPlaylist(
   db: Db,
@@ -226,12 +233,7 @@ export function removeFromPlaylist(
   requirePlaylist(db, playlistId)
   const order = links(db, playlistId)
   requireLinks(order, linkIds)
-  const named = order.filter((l) => linkIds.includes(l.ID))
-  const tracks = new Set(named.filter((l) => !l.sep).map((l) => l.ContentID))
-  const doomed = new Set([
-    ...named.map((l) => l.ID),
-    ...order.filter((l) => tracks.has(l.ContentID)).map((l) => l.ID),
-  ])
+  const doomed = new Set(linkIds)
   const remove = db.prepare('DELETE FROM djmdSongPlaylist WHERE ID = ?')
   for (const id of doomed) remove.run(id)
   writeOrder(

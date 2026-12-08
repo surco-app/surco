@@ -1,15 +1,15 @@
 import { useRef, useState } from 'react'
 import type { PlaylistSource } from '../../../shared/types'
-import { pruneToVisible, reanchorToVisible, type Selection } from '../lib/selection'
+import { pruneToVisible, reanchorToVisible, rehomeCopies, type Selection } from '../lib/selection'
 import type { FilterSelection } from '../lib/triage'
-import type { TrackItem } from '../types'
 
 interface PruneSelectionInputs {
   filterSelection: FilterSelection
   deferredSearch: string
   source: PlaylistSource | null
   playlistIds: readonly string[] | undefined
-  visibleTracks: readonly Pick<TrackItem, 'id'>[]
+  // The row keys on screen, in order: what the selection holds.
+  visibleKeys: readonly string[]
   selection: Selection
   selectedId: string | null
   setSelectionState: (next: Selection) => void
@@ -32,6 +32,8 @@ interface PruneSelectionInputs {
 // The search stays across sources, so a switch narrows the selection kept for the new
 // source the same way. Keyed on its rows too: a playlist still loading shows none (nothing
 // is pruned then) and its arrival is when its own rows are on screen to prune against.
+// A selected copy of a repeated track that the rows shown no longer hold (a list with the
+// track once, Matching sorted by a column) moves onto the track's first row.
 // A switch of source brings that source's own filter with it: nobody filtered anything, so
 // the selection kept for the source is not moved to the first row.
 export function usePruneSelection({
@@ -39,7 +41,7 @@ export function usePruneSelection({
   deferredSearch,
   source,
   playlistIds,
-  visibleTracks,
+  visibleKeys,
   selection,
   selectedId,
   setSelectionState,
@@ -55,6 +57,9 @@ export function usePruneSelection({
   const seenSelection = useRef(selection)
   const selectionMoved = seenSelection.current !== selection
   seenSelection.current = selection
+  const seenKeys = useRef(visibleKeys)
+  const keysMoved = seenKeys.current !== visibleKeys
+  seenKeys.current = visibleKeys
   if (
     prunedFor.filterSelection !== filterSelection ||
     prunedFor.deferredSearch !== deferredSearch ||
@@ -62,18 +67,17 @@ export function usePruneSelection({
     prunedFor.playlistIds !== playlistIds
   ) {
     setPrunedFor({ filterSelection, deferredSearch, source, playlistIds })
-    const ids = visibleTracks.map((t) => t.id)
     const next =
-      pruneToVisible(ids, selection) ??
+      pruneToVisible(visibleKeys, selection) ??
       (prunedFor.filterSelection !== filterSelection && prunedFor.source === source
-        ? reanchorToVisible(ids, selectedId)
+        ? reanchorToVisible(visibleKeys, selectedId)
         : null)
     if (next) setSelectionState(next)
   } else if (selectionMoved) {
-    const next = pruneToVisible(
-      visibleTracks.map((t) => t.id),
-      selection,
-    )
+    const next = pruneToVisible(visibleKeys, selection)
+    if (next) setSelectionState(next)
+  } else if (keysMoved) {
+    const next = rehomeCopies(visibleKeys, selection)
     if (next) setSelectionState(next)
   }
 }

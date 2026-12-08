@@ -10,6 +10,7 @@ import {
   matchTracklist,
   pickTrack,
   reviewRows,
+  rowsTakenElsewhere,
   searchCollection,
   searchIndex,
   searchQuery,
@@ -247,12 +248,65 @@ describe('reviewRows and chosenTracks', () => {
     expect(rows.every((r) => r.picked === 0)).toBe(true)
   })
 
-  it('adds a track once when two lines land on it, where the first line was', () => {
+  it('adds a track at every line that lands on it, since a set can play a track twice and the playlist holds it twice', () => {
     const rows = reviewRows([doubtful, found, doubtful])
     expect(chosenTracks(rows).map((t) => t.contentId)).toEqual([
       '3 Ways - Real Love (Extended Version)',
       'Sergi M, Solar System - Because Of You',
+      '3 Ways - Real Love (Extended Version)',
     ])
+  })
+
+  // Engine DJ and Serato hold a track once per playlist and their writers skip a repeat
+  // without a word: offered ticked, the second line would promise a row that never lands.
+  describe('for a program whose playlists hold a track once', () => {
+    it('leaves out a later line that lands on a track an earlier line already adds', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      expect(rows.map((r) => r.included)).toEqual([true, true, false])
+    })
+
+    it('adds a track once even when two lines on it are ticked, so the count is what lands', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      rows[2].included = true
+      expect(chosenTracks(rows, false).map((t) => t.contentId)).toEqual([
+        '3 Ways - Real Love (Extended Version)',
+        'Sergi M, Solar System - Because Of You',
+      ])
+    })
+  })
+
+  // The review shows which line adds a track that two lines land on: the others cannot be
+  // ticked, since their row would never be written.
+  describe('rowsTakenElsewhere', () => {
+    it('marks a line left out whose track an included line adds, above it or below', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      expect(rowsTakenElsewhere(rows)).toEqual([false, false, true])
+      rows[0].included = false
+      rows[2].included = true
+      expect(rowsTakenElsewhere(rows)).toEqual([true, false, false])
+    })
+
+    it('marks no line while none that lands on the track is included, so either can be ticked', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      rows[0].included = false
+      expect(rowsTakenElsewhere(rows)).toEqual([false, false, false])
+    })
+
+    it('leaves the track to the first of two included lines, the one that is sent', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      rows[2].included = true
+      expect(rowsTakenElsewhere(rows)).toEqual([false, false, true])
+    })
+
+    it('goes by the candidate picked in each line, not the one offered first', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      rows[2].picked = 1
+      expect(rowsTakenElsewhere(rows)).toEqual([false, false, false])
+    })
+
+    it('marks no line that names nothing in the collection', () => {
+      expect(rowsTakenElsewhere(reviewRows([absent, absent], false))).toEqual([false, false])
+    })
   })
 
   it('still adds the track when only the second of two lines is included', () => {
@@ -268,6 +322,56 @@ describe('reviewRows and chosenTracks', () => {
     const rows = reviewRows([doubtful])
     rows[0].picked = 1
     expect(chosenTracks(rows)[0].contentId).toBe('3 Ways - Real Love')
+  })
+})
+
+// The collection often holds one mix of a track the set plays in another: that line lands on
+// the mix it has as a doubt, and ticked by default next to the line that names that mix it
+// would add the track twice to a set that never repeats it.
+describe('reviewRows with two lines on one track', () => {
+  const ONE = [track('Jessy, Kira', 'Silent Tears (Original Mix)')]
+  const original = match(line('Jessy', 'Silent Tears (Original Mix)'), ONE)
+  const dub = match(line('Jessy', 'Silent Tears (Dub Mix)'), ONE)
+
+  it('leaves out a different line that lands on the track an earlier line already adds', () => {
+    const rows = reviewRows([original, dub])
+    expect(rows.map((r) => r.match.level)).toEqual(['found', 'doubtful'])
+    expect(rows.map((r) => r.included)).toEqual([true, false])
+    expect(chosenTracks(rows)).toEqual([ONE[0]])
+  })
+
+  // The line that names the mix the collection has is the one sure of its track: a doubt
+  // above it took the tick, and the exact line of the set started out of the playlist.
+  it('gives the track to the line that names it when a doubtful line above lands on it first', () => {
+    const rows = reviewRows([dub, original])
+    expect(rows.map((r) => r.match.level)).toEqual(['doubtful', 'found'])
+    expect(rows.map((r) => r.included)).toEqual([false, true])
+    expect(chosenTracks(rows)).toEqual([ONE[0]])
+  })
+
+  it('still ticks the first of two doubtful lines on a track no line names', () => {
+    const club = match(line('Jessy', 'Silent Tears (Club Mix)'), ONE)
+    expect(reviewRows([dub, club]).map((r) => r.included)).toEqual([true, false])
+  })
+
+  it('adds the track again once the user ticks the line left out, which is their call', () => {
+    const rows = reviewRows([original, dub])
+    rows[1].included = true
+    expect(chosenTracks(rows)).toEqual([ONE[0], ONE[0]])
+  })
+
+  // Tracklists copied from two places spell the same play apart: case, accents, which of
+  // its artists is credited.
+  it('keeps in a later line that names the same track, since the set plays it twice', () => {
+    const again = match(line('KIRA', 'silent tears (original mix)'), ONE)
+    expect(reviewRows([original, dub, again]).map((r) => r.included)).toEqual([true, false, true])
+  })
+
+  it('keeps in a line on a track that an earlier line only offers without adding it', () => {
+    const similar = match(line('Somebody Else', 'Silent Tears'), ONE)
+    const rows = reviewRows([similar, dub])
+    expect(rows.map((r) => r.match.level)).toEqual(['similar', 'doubtful'])
+    expect(rows.map((r) => r.included)).toEqual([false, true])
   })
 })
 
@@ -357,13 +461,6 @@ describe('searchCollection', () => {
     const own = [track('坂本龍一', '戦場のメリークリスマス'), track('Кино', 'Группа крови')]
     expect(searchCollection('坂本', searchIndex(own))).toEqual([own[0]])
     expect(searchCollection('группа', searchIndex(own))).toEqual([own[1]])
-  })
-
-  it('leaves out the tracks other rows already add, since picking one again would add nothing', () => {
-    const index = searchIndex(collection)
-    expect(searchCollection('my game', index, new Set([collection[0].contentId]))).toEqual([
-      collection[1],
-    ])
   })
 })
 

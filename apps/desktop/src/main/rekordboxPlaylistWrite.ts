@@ -235,17 +235,19 @@ function planEdit(probe: Db, xml: string | null, op: EditOp, find: FindOptions):
   if (edit.kind === 'reorder' && !reorderChangesOrder(probe, edit.playlistId, edit.linkIds))
     return { outcome: { id: op.id, applied: true, notices: [] } }
   if (edit.kind === 'add') {
-    const resolved = resolveTracks(probe, edit.tracks, find)
+    const resolved = resolveTracks(probe, edit.tracks, find, undefined, edit.repeats)
     const unresolved = { notInCollection: resolved.notInCollection, ambiguous: resolved.ambiguous }
     const present = playlistContents(probe, edit.playlistId)
-    const already = resolved.contentIds.filter((id) => present.has(id)).length
+    // A gesture that asks for repeats adds what the playlist already holds, so only an add
+    // that resolved no track at all has nothing to write.
+    const already = edit.repeats ? 0 : resolved.contentIds.filter((id) => present.has(id)).length
     if (already === resolved.contentIds.length)
       return refused('nothing-to-add', { added: 0, already, ...unresolved })
     return { op, contentIds: resolved.contentIds, unresolved }
   }
   if (edit.kind === 'create' && edit.tracks) {
     const slot = edit.tracks.some((t) => t.separator) ? SEPARATOR_SLOT : undefined
-    const resolved = resolveTracks(probe, edit.tracks, find, slot)
+    const resolved = resolveTracks(probe, edit.tracks, find, slot, edit.repeats)
     const unresolved = { notInCollection: resolved.notInCollection, ambiguous: resolved.ambiguous }
     return { op, contentIds: resolved.contentIds, unresolved }
   }
@@ -447,7 +449,14 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
     ...extra,
   })
   if (edit.kind === 'add') {
-    const counts = addToPlaylist(db, edit.playlistId, planned.contentIds ?? [], ctx)
+    const counts = addToPlaylist(
+      db,
+      edit.playlistId,
+      planned.contentIds ?? [],
+      ctx,
+      undefined,
+      edit.repeats,
+    )
     bumpNode(draft, edit.playlistId)
     return done({ report: { ...counts, notInCollection: 0, ambiguous: 0, ...planned.unresolved } })
   }
@@ -492,7 +501,7 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
         )
       ids = ids.flatMap((id) => (id !== SEPARATOR_SLOT ? [id] : separator ? [separator] : []))
     }
-    const counts = addToPlaylist(db, created.id, ids, ctx, separator)
+    const counts = addToPlaylist(db, created.id, ids, ctx, separator, edit.repeats)
     return done({
       createdId: created.id,
       report: { ...counts, notInCollection: 0, ambiguous: 0, ...planned.unresolved },

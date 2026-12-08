@@ -16,14 +16,17 @@ import {
   type OpenPlaylistEditsContext,
   openPlaylistEditsOf,
   orderKeysOf,
+  ownPositions,
   playlistMembership,
   playlistPositions,
   playlistView,
   renumberReason,
   rowKeys,
+  rowsRepeat,
   seratoCrateSpansDisks,
   type ToolbarScopeContext,
   toolbarScopeFlags,
+  trackIdOfKey,
 } from './playlistView'
 import { SOURCE_PROGRAMS } from './sourcePrograms'
 import { EMPTY_FILTER } from './triage'
@@ -110,7 +113,7 @@ describe('playlistView', () => {
     )
   })
 
-  it('gives each shown track the link of its first row and its collection entry', () => {
+  it('gives each shown track the collection entry of its first row', () => {
     const view = playlistView(
       [A, B],
       [
@@ -119,23 +122,7 @@ describe('playlistView', () => {
         entry('/m/A.wav', false, 'l3'),
       ],
     )
-    expect(Object.fromEntries(view.linkOf)).toEqual({ a: 'l1', b: 'l2' })
     expect(Object.fromEntries(view.contentOf)).toEqual({ a: 'c-l1', b: 'c-l2' })
-  })
-
-  // A drag moves every row of a track the playlist holds twice: moving only the first would
-  // leave the second in place, and when it then came first the list would show the track
-  // there, not where it was dropped.
-  it('gives each shown track every link it has in the playlist, in order', () => {
-    const view = playlistView(
-      [A, B],
-      [
-        entry('/m/A.wav', false, 'l1'),
-        entry('/m/B.wav', false, 'l2'),
-        entry('/m/A.wav', false, 'l3'),
-      ],
-    )
-    expect(Object.fromEntries(view.linksOf)).toEqual({ a: ['l1', 'l3'], b: ['l2'] })
   })
 
   // A separator before a row Surco does not show (a missing file) still breaks the set; it
@@ -153,9 +140,57 @@ describe('playlistView', () => {
     expect(Object.fromEntries(view.separatorBefore)).toEqual({ b: ['s1'] })
   })
 
-  it('shows a track the playlist holds twice only once, at its first place', () => {
-    const view = playlistView([A, B], [entry('/m/A.wav'), entry('/m/B.wav'), entry('/m/A.wav')])
-    expect(view.tracks.map((t) => t.id)).toEqual(['a', 'b'])
+  it('shows a track the playlist holds twice at both places, as the DJ program lists it', () => {
+    const view = playlistView(
+      [A, B],
+      [entry('/m/A.wav'), entry('/m/B.wav'), entry('/m/A.wav')],
+      null,
+      { repeats: true },
+    )
+    expect(view.tracks.map((t) => t.id)).toEqual(['a', 'b', 'a'])
+  })
+
+  // All tracks, a smart list, a Music playlist: there a row is its track, and a second row
+  // would be the same track selected, counted and edited twice.
+  it('shows a track once, at its first place, in a list where a row is its track', () => {
+    const view = playlistView(
+      [A, B, C],
+      [
+        entry('/m/A.wav', false, 'l1'),
+        entry('/m/B.wav', false, 'l2'),
+        entry(SEP, true, 's1'),
+        entry('/m/A.wav', false, 'l3'),
+        entry('/m/C.wav', false, 'l4'),
+      ],
+    )
+    expect(view.tracks.map((t) => t.id)).toEqual(['a', 'b', 'c'])
+    expect(view.ids).toEqual(['a', 'b', 'c'])
+    expect(Object.fromEntries(view.rowLinkOf)).toEqual({ a: 'l1', b: 'l2', c: 'l4' })
+    expect(Object.fromEntries(view.separatorBefore)).toEqual({ c: ['s1'] })
+  })
+
+  // The tree that says a list is smart can land after its rows: the same entries are then
+  // laid out the other way, and the keys kept from before would name rows no longer shown.
+  it('lays the playlist out again when its repeats stop being rows', () => {
+    const entries = [entry('/m/A.wav', false, 'l1'), entry('/m/A.wav', false, 'l2')]
+    const before = playlistView([A], entries, null, { repeats: true })
+    const after = playlistView([A], entries, before)
+    expect(after.ids).toEqual(['a'])
+    expect(Object.fromEntries(after.rowLinkOf)).toEqual({ a: 'l1' })
+  })
+
+  it('knows the playlist row behind each repeat, so a drag moves the copy grabbed and not all of them', () => {
+    const view = playlistView(
+      [A, B],
+      [
+        entry('/m/A.wav', false, 'l1'),
+        entry('/m/B.wav', false, 'l2'),
+        entry('/m/A.wav', false, 'l3'),
+      ],
+      null,
+      { repeats: true },
+    )
+    expect(Object.fromEntries(view.rowLinkOf)).toEqual({ a: 'l1', b: 'l2', 'a~1': 'l3' })
   })
 
   it('finds a track whose path the NAS spells decomposed, whichever side holds the decomposed form', () => {
@@ -209,7 +244,7 @@ describe('playlistView', () => {
     expect(after.ids).toBe(before.ids)
     expect(after.contentOf).toBe(before.contentOf)
     expect(after.separatorBefore).toBe(before.separatorBefore)
-    expect(after.linksOf).toBe(before.linksOf)
+    expect(after.rowLinkOf).toBe(before.rowLinkOf)
     expect(after.pathOf).toBe(before.pathOf)
   })
 
@@ -236,24 +271,6 @@ describe('playlistView', () => {
     expect(view.tracks.map((t) => t.id)).toEqual(['a', 'b', 'c', 'c', 'd'])
     expect(view.separatorBefore.has('c~1')).toBe(true)
     expect(view.separatorBefore.has('c')).toBe(false)
-  })
-
-  it('shows a track once in any other playlist, where a second row is the same track', () => {
-    const D = track('d', '/m/D.wav')
-    const entries = [
-      entry('/m/A.wav'),
-      entry('/m/B.wav'),
-      entry('/m/C.wav'),
-      entry(SEP, true, 's1'),
-      entry('/m/C.wav'),
-      entry('/m/D.wav'),
-    ]
-    expect(playlistView([A, B, C, D], entries).tracks.map((t) => t.id)).toEqual([
-      'a',
-      'b',
-      'c',
-      'd',
-    ])
   })
 
   it('lays the playlist out again when its rows change', () => {
@@ -339,6 +356,17 @@ describe('rowKeys', () => {
   })
 })
 
+describe('trackIdOfKey', () => {
+  it('names the track behind any copy of it, so a row can be dragged or focused apart and still act on its track', () => {
+    expect(rowKeys(['a', 'c', 'c', 'c'].map((id) => ({ id }))).map(trackIdOfKey)).toEqual([
+      'a',
+      'c',
+      'c',
+      'c',
+    ])
+  })
+})
+
 // The playlist's lines as a drop and ⌥⌘↑/↓ count them, separators included.
 describe('orderKeysOf', () => {
   it('puts each separator before its row and the trailing ones last', () =>
@@ -369,6 +397,14 @@ describe('playlistPositions', () => {
 
   it('leaves a row the playlist does not hold without a number', () => {
     expect(playlistPositions(ids(['a', 'b']), ids(['x', 'b']))).toEqual([undefined, 2])
+  })
+})
+
+describe('ownPositions', () => {
+  const ids = (list: string[]) => list.map((id) => ({ id }))
+
+  it('gives each copy of a repeated track its own place, in the order the playlist holds them, however the list is sorted', () => {
+    expect(ownPositions(ids(['a', 'b', 'a']), ids(['b', 'a', 'a']))).toEqual([2, 1, 3])
   })
 })
 
@@ -810,6 +846,64 @@ describe('openPlaylistEditsOf', () => {
     expect(openPlaylistEditsOf(ctx('engine', { cuesOpen: true })).cuesMarkable).toBe(true)
     expect(openPlaylistEditsOf(ctx('engine')).cuesMarkable).toBe(false)
     expect(openPlaylistEditsOf(ctx(null, { cuesOpen: true })).cuesMarkable).toBe(false)
+  })
+})
+
+describe('rowsRepeat', () => {
+  const PROGRAMS = ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj'] as const
+
+  // A DJ program lists a track as many times as the playlist holds it, and a Matching block
+  // reads whole only with the track both blocks share.
+  it.each(PROGRAMS)('shows each copy as a row in a playlist and in Matching of %s', (program) => {
+    expect(rowsRepeat(program, 'p1', false)).toBe(true)
+    expect(rowsRepeat(program, MATCHING_ID, false)).toBe(true)
+  })
+
+  // The whole collection, the latest arrivals and what is left to review list tracks, not the
+  // rows of a playlist; a smart list and a ranking are computed, a row there is its track.
+  it.each([
+    ['All tracks', ALL_TRACKS_ID, false],
+    ['Recently added', RECENTLY_ADDED_ID, false],
+    ['To review', TO_REVIEW_ID, false],
+    ['a smart list or a ranking', 'p1', true],
+    ['a ranking opened in Matching', MATCHING_ID, true],
+  ])('shows a track once in %s', (_name, id, computed) => {
+    expect(rowsRepeat('rekordbox', id, computed)).toBe(false)
+  })
+
+  // Music lists each file once and the Files list has no playlist rows at all.
+  it('shows a track once outside a DJ program', () => {
+    expect(rowsRepeat(null, 'p1', false)).toBe(false)
+    expect(rowsRepeat('rekordbox', undefined, false)).toBe(false)
+  })
+
+  // A removal by row names the row behind the key on screen: wherever a playlist loses rows,
+  // each of its copies has to be one.
+  it('shows each copy as a row wherever rows can be taken out of the playlist', () => {
+    const applied = playlistView([A], [entry('/m/A.wav', false, 'l1')])
+    const ids = ['p1', ALL_TRACKS_ID, RECENTLY_ADDED_ID, MATCHING_ID, TO_REVIEW_ID]
+    let removable = 0
+    for (const program of [...PROGRAMS, null])
+      for (const id of ids)
+        for (const openSmart of [false, true]) {
+          const edits = openPlaylistEditsOf({
+            editableSource: program,
+            sourceProgram: program,
+            sourceEdit: program && SOURCE_PROGRAMS[program].edit,
+            browser: { playlist: { id, name: 'Friday', folders: [] } },
+            playlistScope: applied,
+            cuesOpen: false,
+            openSmart,
+            selectedContentId: undefined,
+            sortBy: 'import',
+            search: '',
+            filterActive: false,
+          })
+          if (edits.removablePlaylist === null) continue
+          removable++
+          expect(rowsRepeat(program, id, openSmart)).toBe(true)
+        }
+    expect(removable).toBeGreaterThan(0)
   })
 })
 

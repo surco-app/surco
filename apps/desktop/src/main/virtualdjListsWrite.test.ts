@@ -283,6 +283,108 @@ describe('applyVirtualdjListOps', () => {
     )
   })
 
+  // VirtualDJ writes its lists with noDuplicates="no": the same file may sit in two rows,
+  // each with its own idx.
+  it('adds a track the list already holds again when the gesture asks for repeats, since VirtualDJ itself lets a list hold a file twice', async () => {
+    const lib = library()
+    const c = lib.track('c.mp3', 'abcd')
+    await lib.run({ kind: 'add', playlistId: 'Surco escrita', tracks: [{ paths: [c] }] })
+    const result = await lib.run({
+      kind: 'add',
+      playlistId: 'Surco escrita',
+      tracks: [{ paths: [c] }],
+      repeats: true,
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [
+        { applied: true, report: { added: 1, already: 0, notInCollection: 0, ambiguous: 0 } },
+      ],
+    })
+    expect(lib.text('Surco escrita.vdjfolder')).toBe(
+      original('Surco escrita.vdjfolder')
+        .toString()
+        .replace(
+          '</VirtualFolder>',
+          `\t<song path="${c}" size="4" idx="1" />\r\n\t<song path="${c}" size="4" idx="2" />\r\n</VirtualFolder>`,
+        ),
+    )
+    expect(new Set(lib.links('Surco escrita')).size).toBe(3)
+  })
+
+  // A write that left the state unknown stops the queue with the operation still in it, and
+  // some of its files may be written: what the list held when the gesture was made is what
+  // tells the second run that the row is already there.
+  it('adds the row once when the same queued add that asks for repeats is applied again', async () => {
+    const lib = library()
+    const c = lib.track('c.mp3', 'abcd')
+    await lib.run({ kind: 'add', playlistId: 'Surco escrita', tracks: [{ paths: [c] }] })
+    const again = lib.op({
+      kind: 'add',
+      playlistId: 'Surco escrita',
+      tracks: [{ paths: [c] }],
+      repeats: true,
+    })
+    expect(await applyVirtualdjListOps([again], lib.deps)).toMatchObject({ ok: true, wrote: true })
+    expect(await applyVirtualdjListOps([again], lib.deps)).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'stale' }],
+    })
+    expect(lib.links('Surco escrita')).toHaveLength(3)
+  })
+
+  it('adds a track named twice in one gesture as two rows, in order, when the gesture asks for repeats', async () => {
+    const lib = library()
+    const c = lib.track('c.mp3', 'abcd')
+    const e = lib.track('e.mp3', 'ab')
+    const result = await lib.run({
+      kind: 'add',
+      playlistId: 'Surco escrita',
+      tracks: [{ paths: [c] }, { paths: [e] }, { paths: [c] }, { paths: ['/nowhere/gone.mp3'] }],
+      repeats: true,
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [
+        { applied: true, report: { added: 3, already: 0, notInCollection: 1, ambiguous: 0 } },
+      ],
+    })
+    expect(virtualdjListRows(lib.text('Surco escrita.vdjfolder')).map((r) => r.path)).toEqual([
+      '/Music/VirtualDJ Pruebas/Pray.flac',
+      c,
+      e,
+      c,
+    ])
+  })
+
+  it('creates a list holding a track as often as the gesture named it when it asks for repeats', async () => {
+    const lib = library()
+    const a = lib.track('a.mp3', 'abc')
+    const b = lib.track('b.flac', 'abcdef')
+    const result = await lib.run({
+      kind: 'create',
+      parentId: 'root',
+      name: 'Repetida',
+      folder: false,
+      tracks: [{ paths: [a] }, { paths: [b] }, { paths: [a] }],
+      repeats: true,
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [
+        {
+          applied: true,
+          createdId: 'Repetida',
+          report: { added: 3, already: 0, notInCollection: 0, ambiguous: 0 },
+        },
+      ],
+    })
+    expect(lib.text('Repetida.vdjfolder')).toBe(
+      `${LIST_HEAD}\t<song path="${a}" size="3" idx="0" />\r\n\t<song path="${b}" size="6" idx="1" />\r\n\t<song path="${a}" size="3" idx="2" />\r\n</VirtualFolder>\r\n`,
+    )
+  })
+
   it('matches the rows of a Windows list whatever separator or letter case Surco names them with, and keeps the spelling of the rows it leaves', async () => {
     const lib = library()
     const rows = ['C:/Music/a.mp3', 'C:/Music/b.mp3']

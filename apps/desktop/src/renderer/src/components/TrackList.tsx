@@ -52,7 +52,7 @@ import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum
 import { prefersReducedMotion } from '../lib/motion'
 import { isMacOS } from '../lib/platform'
 import { moveBefore } from '../lib/playlistEdits'
-import { orderKeysOf, rowKeys } from '../lib/playlistView'
+import { orderKeysOf, rowKeys, trackIdOfKey } from '../lib/playlistView'
 import { STAGE_PROGRESS } from '../lib/progress'
 import {
   clearDraggedRows,
@@ -64,7 +64,7 @@ import {
 } from '../lib/reorderDrag'
 import { rowDisplay } from '../lib/rowDisplay'
 import { rowTextCut } from '../lib/rowTextCut'
-import type { ClickMods } from '../lib/selection'
+import { type ClickMods, rowAfterRemoval } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
 import { bpmOf, sourceFormat, type TrackQuality, trackQuality, unanalysedIn } from '../lib/triage'
@@ -95,6 +95,7 @@ const isMac = isMacOS()
 
 interface Props {
   tracks: TrackItem[]
+  // The selection, by row key: a track's id, or `id~1` for its second copy in the list.
   selectedId: string | null
   selectedIds: ReadonlySet<string>
   outputFormat: OutputFormat
@@ -110,7 +111,12 @@ interface Props {
   onActivate: (track: TrackItem) => void
   // Return on a row plays it and never stops it, so it is not the double click's toggle.
   onPlayKey: (track: TrackItem) => void
-  onRemove: (id: string, onRemoved?: () => void) => void
+  // ⌫ on a row, named by its row key.
+  onRemove: (rowKey: string, onRemoved?: () => void) => void
+  // Whether a removal takes the rows selected (a playlist of a DJ program, where each copy
+  // of a track goes on its own) or every row of their tracks (everywhere else). The rows
+  // shown selected follow the same rule, and so do the toggle and the drag of a selection.
+  removesRows?: boolean
   // The swipe's removal: that one row, never the selection around it. Outside the Music tab
   // it goes without asking, the way Mail's swipe deletes one message; ⌫ and the menu keep
   // onRemove and its confirm. Without it the list has no swipe at all: a DJ program's playlist
@@ -133,8 +139,9 @@ interface Props {
   renderMenu: (menu: MenuState, close: () => void) => React.ReactNode
   // Optional viewport tracking: the scroll pane each row observes against and a callback
   // reporting when a row enters or leaves it, so App can gate auto-match to the rows on screen.
+  // By row key: a track the list shows twice has two rows, each in view on its own.
   scrollRootRef?: RefObject<HTMLElement | null>
-  onVisible?: (id: string, visible: boolean) => void
+  onVisible?: (rowKey: string, visible: boolean) => void
   // Row buttons by track id, kept current as rows mount/unmount, so App can focus
   // and measure rows without querying the DOM by test id.
   rowRegistry?: RefObject<Map<string, HTMLButtonElement>>
@@ -407,19 +414,20 @@ interface RowProps {
   onAcceptReview: (id: string) => void
   // Plain ⌫/Supr on the focused row — the keyboard ✕. Separate from onRemove because
   // the list must also hop selection/focus to a surviving neighbour (see TrackList).
-  onRemoveKey: (id: string) => void
-  // Shift+↑/↓ on the focused row: extends the range to its neighbour in that direction.
-  onExtendKey: (id: string, delta: 1 | -1) => void
+  onRemoveKey: (rowKey: string) => void
+  // Shift+↑/↓ on the focused row, named by its row key: extends the range to its neighbour
+  // in that direction.
+  onExtendKey: (rowKey: string, delta: 1 | -1) => void
   onPrefetch: (id: string) => void
   rowKey: string
   onOpenMenu: (track: TrackItem, x: number, y: number, rowKey: string) => void
   // Starts the native drag-out for this row (all selected files when it's part of the
   // selection, just this one otherwise). Stable, so the memoized rows don't re-render.
-  onDragOut: (track: TrackItem) => void
+  onDragOut: (track: TrackItem, rowKey: string) => void
   // Registers the row with the list's shared IntersectionObserver; returns the
   // unobserve cleanup. Undefined when the list doesn't track visibility.
   observeRow?: (el: Element, onVisible: (visible: boolean) => void) => () => void
-  onVisible?: (id: string, visible: boolean) => void
+  onVisible?: (rowKey: string, visible: boolean) => void
   rowRegistry?: RefObject<Map<string, HTMLButtonElement>>
   backupAt?: number
   cuesPending: boolean
@@ -734,9 +742,9 @@ const TrackRow = memo(function TrackRow({
     if (!observeRow || !el) return
     return observeRow(el, (visible) => {
       if (visible) setSeen(true)
-      onVisible?.(t.id, visible)
+      onVisible?.(rowKey, visible)
     })
-  }, [t.id, onVisible, observeRow])
+  }, [rowKey, onVisible, observeRow])
   // The cover doubles as the scan target — DJs recognise a track by its art faster than by its
   // name — so the leading slot shows the artwork with the processing status demoted to a small
   // ringed dot on its corner. While a conversion runs the cover rounds into a disc and a ring
@@ -1169,7 +1177,7 @@ const TrackRow = memo(function TrackRow({
         // so the drag-hosting wrapper drops out of the accessibility tree.
         role="presentation"
         data-testid={`track-drag-${t.id}`}
-        data-reorder-key={t.id}
+        data-reorder-key={rowKey}
         // content-visibility lets the browser skip layout, paint and style for rows
         // scrolled out of the pane, so a 500-track crate doesn't pay that cost for the
         // ~490 rows off screen. The row stays in the DOM — unlike windowing — so keyboard
@@ -1208,15 +1216,15 @@ const TrackRow = memo(function TrackRow({
           // cover uses). The cover rides along so the OS drag thumbnail is the track's own
           // art, not a generic app icon.
           e.preventDefault()
-          onDragOut(t)
+          onDragOut(t, rowKey)
         }}
       >
         <button
           type="button"
           ref={(el) => {
             if (!rowRegistry) return
-            if (el) rowRegistry.current.set(t.id, el)
-            else rowRegistry.current.delete(t.id)
+            if (el) rowRegistry.current.set(rowKey, el)
+            else rowRegistry.current.delete(rowKey)
           }}
           data-testid="track-row"
           data-list-row
@@ -1252,7 +1260,7 @@ const TrackRow = memo(function TrackRow({
               onOpenBackup(t)
               return
             }
-            onSelect(t.id, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey })
+            onSelect(rowKey, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey })
           }}
           onKeyDown={(e) => {
             const chord = eventToChord(e, isMac)
@@ -1262,7 +1270,7 @@ const TrackRow = memo(function TrackRow({
               // click; from the keyboard there are none, so anchor it to the row's own
               // bottom-left corner.
               const r = e.currentTarget.getBoundingClientRect()
-              if (!selected) onSelect(t.id, {})
+              if (!selected) onSelect(rowKey, {})
               onOpenMenu(t, r.left, r.bottom, rowKey)
               return
             }
@@ -1272,7 +1280,7 @@ const TrackRow = memo(function TrackRow({
             const plainShift = e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
             if (plainShift && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
               e.preventDefault()
-              onExtendKey(t.id, e.key === 'ArrowDown' ? 1 : -1)
+              onExtendKey(rowKey, e.key === 'ArrowDown' ? 1 : -1)
               return
             }
             // Plain Space plays, so a modified Space toggles the focused row in or out of the
@@ -1283,7 +1291,7 @@ const TrackRow = memo(function TrackRow({
               : e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
             if (e.key === ' ' && toggleChord) {
               e.preventDefault()
-              if (!e.repeat) onSelect(t.id, { meta: true })
+              if (!e.repeat) onSelect(rowKey, { meta: true })
               return
             }
             // The browser turns a bare Enter on a button into a modifier-less click, which
@@ -1309,7 +1317,7 @@ const TrackRow = memo(function TrackRow({
             if (e.key !== 'Backspace' && e.key !== 'Delete') return
             if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
             e.preventDefault()
-            onRemoveKey(t.id)
+            onRemoveKey(rowKey)
           }}
           onDoubleClick={() => {
             if (!onLoadB) onActivate(t)
@@ -1322,7 +1330,7 @@ const TrackRow = memo(function TrackRow({
             e.currentTarget.focus({ preventScroll: true })
             // Make the right-clicked row the editor's track unless it's already part of
             // the current selection, so the menu's single-track actions are unambiguous.
-            if (!selected) onSelect(t.id, {})
+            if (!selected) onSelect(rowKey, {})
             onOpenMenu(t, e.clientX, e.clientY, rowKey)
           }}
           onMouseEnter={() => onPrefetch(t.id)}
@@ -1688,6 +1696,7 @@ export const TrackList = memo(function TrackList({
   onActivate,
   onPlayKey,
   onRemove,
+  removesRows = false,
   onSwipeRemove,
   musicTab = false,
   fitsKey,
@@ -1733,30 +1742,48 @@ export const TrackList = memo(function TrackList({
   // strand the keyboard on a dead row: hop selection — and focus, via the registry —
   // to the first row OUTSIDE the doomed set (onRemove is selection-aware in App), so
   // ⌫ ⌫ ⌫ walks down the list like Finder's delete does.
-  const removeViaKeyboard = useStableCallback((id: string): void => {
-    const doomed = selectedIds.has(id) ? selectedIds : new Set([id])
-    const i = tracks.findIndex((t) => t.id === id)
-    const neighbor =
-      tracks.slice(i + 1).find((t) => !doomed.has(t.id)) ??
-      tracks
-        .slice(0, Math.max(i, 0))
-        .reverse()
-        .find((t) => !doomed.has(t.id))
-    onRemove(id, () => {
-      if (!neighbor) return
-      onSelect(neighbor.id, {})
-      setRefocusId(neighbor.id)
+  // Where the removal goes by track (Matching, where a track closes one block and opens the
+  // next), every row of a selected track is shown selected: what is highlighted is what ⌫ and
+  // the menu take. The row picked keeps the Tab stop and the editor's mark.
+  const selectedTracks = useMemo(() => new Set([...selectedIds].map(trackIdOfKey)), [selectedIds])
+  // There a toggle (⌘-click, ⇧Space) on any row of a selected track is a toggle of the track:
+  // it goes by the rows of it the selection holds, so the track leaves the selection. Asked
+  // by the key of the row alone, the other row would be added and nothing change on screen.
+  const select = useStableCallback((key: string, mods: ClickMods): void => {
+    const id = trackIdOfKey(key)
+    const held =
+      !removesRows && mods.meta && !mods.shift
+        ? [...selectedIds].filter((k) => trackIdOfKey(k) === id)
+        : []
+    if (held.length === 0) onSelect(key, mods)
+    else for (const k of held) onSelect(k, mods)
+  })
+  const removeViaKeyboard = useStableCallback((key: string): void => {
+    // Where the removal goes by track, every row of a selected track leaves with it, so none
+    // of them is a row to land on.
+    const id = trackIdOfKey(key)
+    const doomedTracks = selectedTracks.has(id) ? selectedTracks : new Set([id])
+    const doomed = removesRows
+      ? selectedIds.has(key)
+        ? selectedIds
+        : new Set([key])
+      : new Set(keys.filter((k) => doomedTracks.has(trackIdOfKey(k))))
+    const i = keys.indexOf(key)
+    const neighbor = rowAfterRemoval(keys, doomed, i, i)
+    onRemove(key, () => {
+      if (neighbor === null) return
+      onSelect(neighbor, {})
+      setRefocusId(neighbor)
     })
   })
   // The moving end of a keyboard range is the focused row, not the anchor: the anchor stays
   // the editor's track (as with a Shift-click), and the focus hops to the new end so the
   // next Shift+↑/↓ keeps growing or shrinking the same range.
-  const extendViaKeyboard = useStableCallback((id: string, delta: 1 | -1): void => {
-    const i = tracks.findIndex((t) => t.id === id)
-    const to = delta === 1 ? tracks.slice(i + 1).find((t) => t.id !== id) : tracks[i - 1]
-    if (!to) return
-    onSelect(to.id, { shift: true })
-    rowRegistry?.current?.get(to.id)?.focus()
+  const extendViaKeyboard = useStableCallback((key: string, delta: 1 | -1): void => {
+    const to = keys[keys.indexOf(key) + delta]
+    if (to === undefined) return
+    onSelect(to, { shift: true })
+    rowRegistry?.current?.get(to)?.focus()
   })
   // Stable so the memoized rows don't all re-render when the menu opens/closes.
   const openMenu = useStableCallback((track: TrackItem, x: number, y: number, rowKey: string) =>
@@ -1902,16 +1929,22 @@ export const TrackList = memo(function TrackList({
   }
   // Reads the live selection at drag time through a ref, so the handler stays stable and
   // the memoized rows don't all re-render whenever the selection changes.
-  const dragState = useRef({ tracks, selectedIds })
-  dragState.current = { tracks, selectedIds }
-  const startDragOut = useCallback((track: TrackItem): void => {
-    const { tracks, selectedIds } = dragState.current
+  const dragState = useRef({ tracks, keys, selectedIds, selectedTracks, removesRows })
+  dragState.current = { tracks, keys, selectedIds, selectedTracks, removesRows }
+  const startDragOut = useCallback((track: TrackItem, rowKey: string): void => {
+    const { tracks, keys, selectedIds, selectedTracks, removesRows } = dragState.current
     // Dragging a row that's part of the selection drags the whole selection (Finder's
     // convention); dragging an unselected row drags just that one. List order is kept.
-    const dragged = selectedIds.has(track.id)
-      ? tracks.filter((t) => selectedIds.has(t.id))
-      : [track]
-    const paths = dragged.map((t) => t.inputPath)
+    // A row is part of it where it is shown selected: every row of a selected track where
+    // the removal goes by track.
+    const inSelection = removesRows ? selectedIds.has(rowKey) : selectedTracks.has(track.id)
+    const dragged = inSelection
+      ? tracks.flatMap((t, i) =>
+          selectedIds.has(keys[i]) ? [{ key: keys[i], path: t.inputPath }] : [],
+        )
+      : [{ key: rowKey, path: track.inputPath }]
+    // Two copies of a track are one file, handed over once.
+    const paths = [...new Set(dragged.map((row) => row.path))]
     // The OS drag thumbnail is the file's own art, matching the row — never the cover
     // the user dropped into the editor form, which lives on the live coverUrl. Sent first:
     // the drag must start on the gesture, before main resolves anything for the record.
@@ -1919,7 +1952,7 @@ export const TrackList = memo(function TrackList({
     // The tree's drop reads these (lib/reorderDrag): the OS drag above carries files for
     // other apps, and is not relied on to bring them back into this window.
     setDraggedRows(
-      dragged.map((t) => t.id),
+      dragged.map((row) => row.key),
       paths,
       track.id,
     )
@@ -2021,15 +2054,15 @@ export const TrackList = memo(function TrackList({
   useEffect(() => {
     if (!revealRowRef) return
     revealRowRef.current = virtual
-      ? (id) => {
-          const i = tracks.findIndex((t) => t.id === id)
+      ? (key) => {
+          const i = keys.indexOf(key)
           if (i !== -1) virtualizer.scrollToIndex(i, { align: 'center' })
         }
       : null
     return () => {
       revealRowRef.current = null
     }
-  }, [revealRowRef, virtual, tracks, virtualizer])
+  }, [revealRowRef, virtual, keys, virtualizer])
   const mountedRange = windowed
     ? `${windowed[0]?.index}-${windowed[windowed.length - 1]?.index}`
     : null
@@ -2052,8 +2085,7 @@ export const TrackList = memo(function TrackList({
   const reachable = windowed ? windowed.map((item) => item.index) : tracks.map((_, i) => i)
   const firstInView =
     windowed?.find((item) => item.start >= (virtualizer.scrollOffset ?? 0))?.index ?? reachable[0]
-  const tabStop =
-    reachable.find((i) => tracks[i].id === selectedId && keys[i] === selectedId) ?? firstInView
+  const tabStop = reachable.find((i) => keys[i] === selectedId) ?? firstInView
   const rowFor = (t: TrackItem, i: number): React.JSX.Element => (
     <Fragment key={keys[i]}>
       {separatorBefore?.get(keys[i])?.map(separatorLine)}
@@ -2061,8 +2093,8 @@ export const TrackList = memo(function TrackList({
         track={t}
         rowKey={keys[i]}
         bindings={bindings}
-        selected={selectedIds.has(t.id)}
-        primary={t.id === selectedId}
+        selected={removesRows ? selectedIds.has(keys[i]) : selectedTracks.has(t.id)}
+        primary={keys[i] === selectedId}
         tabbable={i === tabStop}
         deferPaint={!virtual && tracks.length >= DEFER_PAINT_MIN_ROWS}
         outputFormat={outputFormat}
@@ -2070,7 +2102,7 @@ export const TrackList = memo(function TrackList({
         density={density}
         columns={columns}
         position={positions?.[i]}
-        onSelect={onSelect}
+        onSelect={select}
         onActivate={onActivate}
         onPlayKey={onPlayKey}
         onSwipeRemove={onSwipeRemove ? removeBySwipe : undefined}

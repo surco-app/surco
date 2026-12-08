@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { cloneElement } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -31,7 +39,7 @@ import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
-import { clearDraggedRows, draggedRows } from '../lib/reorderDrag'
+import { clearDraggedRows, draggedRows, grabbedRow } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
 import * as triage from '../lib/triage'
@@ -179,6 +187,7 @@ function renderList(
     offDeck,
     reference,
     fitOf,
+    removesRows,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -210,6 +219,7 @@ function renderList(
     offDeck?: ReadonlySet<string>
     reference?: { bpm?: number; key?: string }
     fitOf?: ReadonlyMap<string, RowFit>
+    removesRows?: boolean
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -239,6 +249,7 @@ function renderList(
       onActivate={onActivate}
       onPlayKey={onPlayKey}
       onRemove={onRemove}
+      removesRows={removesRows}
       onSwipeRemove={swipe ? onSwipeRemove : undefined}
       onAcceptReview={onAcceptReview}
       onPrefetch={onPrefetch}
@@ -422,11 +433,169 @@ describe('TrackList', () => {
       }
     })
 
+    // In Matching a removal or a merge takes the track out of every block it is in, so both
+    // rows light up: one row highlighted while two lose their pairs hid half of what ⌫ does.
     it('marks both rows selected, since they are one track', () => {
       renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
       const shown = screen.getAllByTestId('track-row')
       expect(shown[1]).toHaveAttribute('aria-selected', 'true')
       expect(shown[2]).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('marks both rows selected when the second one is the row picked', () => {
+      renderList(rows(), 'c~1', ['c~1'], { separatorBefore: breaks })
+      const shown = screen.getAllByTestId('track-row')
+      expect(shown.map((r) => r.getAttribute('aria-selected'))).toEqual([
+        'false',
+        'true',
+        'true',
+        'false',
+      ])
+    })
+
+    // In a playlist of a DJ program each row is removed, moved and dragged on its own:
+    // lighting both up read as two rows picked, and those gestures had to guess which was meant.
+    it('marks only the row picked of a track that is there twice where rows are removed one by one', () => {
+      renderList(rows(), 'c~1', ['c~1'], { separatorBefore: breaks, removesRows: true })
+      const shown = screen.getAllByTestId('track-row')
+      expect(shown.map((r) => r.getAttribute('aria-selected'))).toEqual([
+        'false',
+        'false',
+        'true',
+        'false',
+      ])
+    })
+
+    it('marks the first row alone when that is the one picked where rows are removed one by one', () => {
+      renderList(rows(), 'c', ['c'], { separatorBefore: breaks, removesRows: true })
+      const shown = screen.getAllByTestId('track-row')
+      expect(shown[1]).toHaveAttribute('aria-selected', 'true')
+      expect(shown[2]).toHaveAttribute('aria-selected', 'false')
+    })
+
+    it('selects the row clicked by its own key, so the second copy is not taken for the first', () => {
+      const { onSelect } = renderList(rows(), null, [], { separatorBefore: breaks })
+      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      expect(onSelect).toHaveBeenLastCalledWith('c~1', { meta: false, shift: false })
+    })
+
+    it('ends a Shift-click on the second copy, so the range can stop on either row', () => {
+      const { onSelect } = renderList(rows(), 'a', ['a'], { separatorBefore: breaks })
+      fireEvent.click(screen.getAllByTestId('track-row')[2], { shiftKey: true })
+      expect(onSelect).toHaveBeenLastCalledWith('c~1', { meta: false, shift: true })
+    })
+
+    it('selects the second copy on a right click where rows are removed one by one, the row its menu is about', () => {
+      const { onSelect } = renderList(rows(), 'c', ['c'], {
+        separatorBefore: breaks,
+        removesRows: true,
+      })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+      expect(onSelect).toHaveBeenLastCalledWith('c~1', {})
+    })
+
+    // The other row of a selected track is shown selected, and a right click on a selected
+    // row keeps the selection: collapsing it there would drop the other tracks picked with it.
+    it('keeps the selection on a right click on the other row of a selected track', () => {
+      const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+      expect(onSelect).not.toHaveBeenCalled()
+    })
+
+    // Both rows of a selected track are shown selected, so a gesture on either is a gesture
+    // on the selection: asked by the key of the row alone, ⌘-click on the other row added a
+    // second key and nothing changed on screen, and a drag from it left the selection behind.
+    describe('with the row gestured on being the other row of a selected track', () => {
+      it('takes the track out on ⌘-click, by the row of it the selection holds', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+        expect(onSelect).toHaveBeenCalledTimes(1)
+        expect(onSelect).toHaveBeenCalledWith('c', { meta: true, shift: false })
+      })
+
+      it('takes out every row of the track the selection holds, so none is left highlighting it', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c', 'c~1'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+        expect(onSelect.mock.calls).toEqual([
+          ['c', { meta: true, shift: false }],
+          ['c~1', { meta: true, shift: false }],
+        ])
+      })
+
+      it('takes the track out with the toggle key too', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: ' ', shiftKey: true })
+        expect(onSelect.mock.calls).toEqual([['c', { meta: true }]])
+      })
+
+      it('adds the row ⌘-clicked when its track is not selected, by its own key', () => {
+        const { onSelect } = renderList(rows(), 'a', ['a'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+        expect(onSelect.mock.calls).toEqual([['c~1', { meta: true, shift: false }]])
+      })
+
+      // A plain click picks a row: the one clicked takes the Tab stop and the editor's mark.
+      it('picks the row clicked by its own key on a plain click', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        expect(onSelect.mock.calls).toEqual([['c~1', { meta: false, shift: false }]])
+      })
+
+      // A Shift-click ranges from the anchor to the row clicked, whichever rows are selected.
+      it('still ends a range on the row Shift-⌘-clicked', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true, shiftKey: true })
+        expect(onSelect.mock.calls).toEqual([['c~1', { meta: true, shift: true }]])
+      })
+
+      it('drags the selection, each selected row once', () => {
+        renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.dragStart(screen.getAllByTestId('track-drag-c')[1], {
+          dataTransfer: fakeDataTransfer(),
+        })
+        expect(draggedRows()).toEqual(['a', 'c'])
+        expect(api.startTrackDrag).toHaveBeenCalledWith(['/music/a.wav', '/music/c.wav'], undefined)
+      })
+
+      // In a playlist of a DJ program only the row picked is selected, so the other copy is
+      // a row of its own to every gesture.
+      it('adds the other copy on ⌘-click where rows are removed one by one', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], {
+          separatorBefore: breaks,
+          removesRows: true,
+        })
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+        expect(onSelect.mock.calls).toEqual([['c~1', { meta: true, shift: false }]])
+      })
+    })
+
+    it('moves the Tab stop onto the second copy when that is the row selected', () => {
+      renderList(rows(), 'c~1', ['c~1'], { separatorBefore: breaks })
+      const shown = screen.getAllByTestId('track-row')
+      expect(shown.map((r) => r.tabIndex)).toEqual([-1, -1, 0, -1])
+    })
+
+    // The solid fill and aria-current say which row the editor follows: one row, not both.
+    it('marks the second copy alone as the current row when it is the one the editor follows', () => {
+      renderList(rows(), 'c~1', ['c', 'c~1'], { separatorBefore: breaks })
+      const shown = screen.getAllByTestId('track-row')
+      expect(shown[1]).not.toHaveAttribute('aria-current')
+      expect(shown[2]).toHaveAttribute('aria-current', 'true')
+    })
+
+    // In Matching ⌫ removes by track, so every row of a removed track leaves with it: the
+    // row that takes the selection afterwards must be one the removal leaves on screen.
+    it('steps past every selected track after ⌫ on a selected second copy', () => {
+      const { onSelect } = renderList(rows(), 'c~1', ['c~1', 'd'], { separatorBefore: breaks })
+      fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: 'Backspace' })
+      expect(onSelect).toHaveBeenLastCalledWith('a', {})
+    })
+
+    it('steps past the other row of the track after ⌫ on its first row, which leaves with it', () => {
+      const { onSelect, onRemove } = renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
+      fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Backspace' })
+      expect(onRemove).toHaveBeenCalledWith('c', expect.any(Function))
+      expect(onSelect).toHaveBeenLastCalledWith('d', {})
     })
 
     it('keeps one Tab stop for a selected repeated track, on its first row', () => {
@@ -435,20 +604,130 @@ describe('TrackList', () => {
       expect(shown.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1])
     })
 
-    it('extends the range past the repeat with Shift+Down from either of its rows, instead of sticking on the same track', () => {
+    // Each row is a stop of its own, as in rekordbox: a range grown with the keyboard takes
+    // the second copy as its next row instead of jumping over it to the next track.
+    it('extends the range one row at a time with Shift+Down, onto the second copy and then past it', () => {
       const { onSelect } = renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
       const shown = screen.getAllByTestId('track-row')
       fireEvent.keyDown(shown[1], { key: 'ArrowDown', shiftKey: true })
-      expect(onSelect).toHaveBeenLastCalledWith('d', { shift: true })
+      expect(onSelect).toHaveBeenLastCalledWith('c~1', { shift: true })
       fireEvent.keyDown(shown[2], { key: 'ArrowDown', shiftKey: true })
       expect(onSelect).toHaveBeenLastCalledWith('d', { shift: true })
       expect(onSelect).toHaveBeenCalledTimes(2)
     })
 
-    it('leaves a plain Down on the repeat to the list navigation, which steps over distinct tracks', () => {
+    it('extends the range one row at a time with Shift+Up, from the second copy onto the first', () => {
+      const { onSelect } = renderList(rows(), 'd', ['d'], { separatorBefore: breaks })
+      const shown = screen.getAllByTestId('track-row')
+      fireEvent.keyDown(shown[3], { key: 'ArrowUp', shiftKey: true })
+      expect(onSelect).toHaveBeenLastCalledWith('c~1', { shift: true })
+      fireEvent.keyDown(shown[2], { key: 'ArrowUp', shiftKey: true })
+      expect(onSelect).toHaveBeenLastCalledWith('c', { shift: true })
+    })
+
+    it('claims Shift+Down on the last row without extending, though its track has an earlier copy', () => {
+      const { onSelect } = renderList(
+        [track({ id: 'a' }), track({ id: 'c' }), track({ id: 'a' })],
+        'a~1',
+        ['a~1'],
+      )
+      const last = screen.getAllByTestId('track-row')[2]
+      const event = createEvent.keyDown(last, { key: 'ArrowDown', shiftKey: true })
+      fireEvent(last, event)
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(event.defaultPrevented).toBe(true)
+    })
+
+    it('leaves a plain Down on the repeat to the list navigation, which steps over the rows', () => {
       const { onSelect } = renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
       fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'ArrowDown' })
       expect(onSelect).not.toHaveBeenCalled()
+    })
+
+    describe('the registry the keyboard focuses rows through', () => {
+      // One set of handlers for every render: fresh ones would re-render each memoized row,
+      // which registers it again and hides an entry lost when its other copy left.
+      const handlers = {
+        onSelect: vi.fn(),
+        onActivate: vi.fn(),
+        onPlayKey: vi.fn(),
+        onRemove: (_id: string, onRemoved?: () => void) => onRemoved?.(),
+        onSwipeRemove: vi.fn(),
+        onAcceptReview: vi.fn(),
+        onPrefetch: vi.fn(),
+        renderMenu: () => null,
+        selectedIds: new Set<string>(),
+      }
+      const listWith = (
+        tracks: TrackItem[],
+        rowRegistry: { current: Map<string, HTMLButtonElement> },
+      ) => (
+        <TrackList
+          tracks={tracks}
+          selectedId={null}
+          outputFormat="aiff"
+          bindings={bindings}
+          rowRegistry={rowRegistry}
+          {...handlers}
+        />
+      )
+
+      // Both copies used to register under the track id: the last one mounted took the entry,
+      // so focus meant for the track landed on its second row, off the Tab stop.
+      it('focuses the first row of a repeated track after the row above is removed, where its Tab stop is', () => {
+        const rowRegistry = { current: new Map<string, HTMLButtonElement>() }
+        render(listWith(rows(), rowRegistry))
+        const shown = screen.getAllByTestId('track-row')
+        fireEvent.keyDown(shown[0], { key: 'Backspace' })
+        expect(shown[1]).toHaveFocus()
+      })
+
+      // A copy that leaves the list (removed, or scrolled out of a long list's window) used
+      // to take the shared entry with it, and the copy still mounted could not be focused.
+      it('keeps the first copy reachable when the second one leaves the list', () => {
+        const rowRegistry = { current: new Map<string, HTMLButtonElement>() }
+        const [a, c, , d] = rows()
+        const { rerender } = render(listWith([a, c, c, d], rowRegistry))
+        rerender(listWith([a, c, d], rowRegistry))
+        expect(rowRegistry.current.get('c')).toBe(screen.getAllByTestId('track-row')[1])
+        expect(rowRegistry.current.has('c~1')).toBe(false)
+      })
+    })
+
+    // In a playlist of a DJ program each copy is removed on its own, as in rekordbox: the
+    // rows that go are the ones selected, and the other copy is a row to land on.
+    describe('where a removal takes rows, not tracks', () => {
+      it('names the second copy to ⌫ on it and steps to the row below', () => {
+        const { onSelect, onRemove } = renderList(rows(), 'c~1', ['c~1'], { removesRows: true })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: 'Backspace' })
+        expect(onRemove).toHaveBeenCalledWith('c~1', expect.any(Function))
+        expect(onSelect).toHaveBeenLastCalledWith('d', {})
+      })
+
+      // The copy below takes the place and the key of the one removed.
+      it('stays on the copy that is left after ⌫ on the first of two copies in a row', () => {
+        const { onSelect, onRemove } = renderList(rows(), 'c', ['c'], { removesRows: true })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Backspace' })
+        expect(onRemove).toHaveBeenCalledWith('c', expect.any(Function))
+        expect(onSelect).toHaveBeenLastCalledWith('c', {})
+      })
+
+      it('lands on the first copy when the second one and the rows under it are the selection removed', () => {
+        const { onSelect } = renderList(rows(), 'c~1', ['c~1', 'd'], { removesRows: true })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: 'Backspace' })
+        expect(onSelect).toHaveBeenLastCalledWith('c', {})
+      })
+
+      // Focus on a copy that is not selected says that row alone, though its other copy is
+      // part of the selection.
+      it('takes the focused copy alone when it is the other copy that is selected', () => {
+        const { onSelect, onRemove } = renderList(rows(), 'c~1', ['c~1', 'a'], {
+          removesRows: true,
+        })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Backspace' })
+        expect(onRemove).toHaveBeenCalledWith('c', expect.any(Function))
+        expect(onSelect).toHaveBeenLastCalledWith('c', {})
+      })
     })
 
     it('hands the menu the row it was opened on, so an action can tell the two blocks apart', () => {
@@ -3246,6 +3525,81 @@ describe('TrackList reorder', () => {
     expect(reorder.onMove).not.toHaveBeenCalled()
   })
 
+  // A DJ playlist can hold a track twice, and each copy is a row of its own, as in rekordbox:
+  // the drag has to name the row grabbed, or every gesture on the second copy lands on the first.
+  describe('a playlist that holds a track twice', () => {
+    const acc = () => [
+      track({ id: 'a' }),
+      track({ id: 'c' }),
+      track({ id: 'c' }),
+      track({ id: 'd' }),
+    ]
+    const copyOf = (id: string, n: number): HTMLElement =>
+      screen.getAllByTestId(`track-drag-${id}`)[n]
+    const dragCopy = (from: HTMLElement, onto: HTMLElement, above: boolean): void => {
+      const dt = fakeDataTransfer()
+      fireEvent.dragStart(from, { dataTransfer: dt })
+      fireEvent.dragOver(onto, { dataTransfer: dt, clientY: above ? -1 : 1 })
+      fireEvent.drop(onto, { dataTransfer: dt })
+    }
+
+    it('moves the second copy when that is the row dragged, instead of the first one', () => {
+      const reorder = reorderSpy()
+      renderList(acc(), null, [], { reorder })
+      dragCopy(copyOf('c', 1), wrapperOf('a'), true)
+      expect(reorder.onMove).toHaveBeenCalledWith(['c~1'], 'a')
+    })
+
+    it('draws the landing line on the second copy while a row hovers it, not on the first', () => {
+      renderList(acc(), null, [], { reorder: reorderSpy() })
+      const dt = fakeDataTransfer()
+      fireEvent.dragStart(wrapperOf('a'), { dataTransfer: dt })
+      fireEvent.dragOver(copyOf('c', 1), { dataTransfer: dt, clientY: -1 })
+      expect(within(copyOf('c', 1)).getByTestId('reorder-line')).toBeInTheDocument()
+      expect(within(copyOf('c', 0)).queryByTestId('reorder-line')).not.toBeInTheDocument()
+    })
+
+    it('lands a row between the two copies when it is dropped on the second one', () => {
+      const reorder = reorderSpy()
+      renderList(acc(), null, [], { reorder })
+      dragCopy(wrapperOf('a'), copyOf('c', 1), true)
+      expect(reorder.onMove).toHaveBeenCalledWith(['a'], 'c~1')
+    })
+
+    // The mix decks load one track, so they still read the grabbed row as its track.
+    it('records the row grabbed for the list and the tree, and its track for the decks', () => {
+      renderList(acc())
+      fireEvent.dragStart(copyOf('c', 1), { dataTransfer: fakeDataTransfer() })
+      expect(draggedRows()).toEqual(['c~1'])
+      expect(grabbedRow()).toBe('c')
+    })
+
+    it('carries the selected rows alone, so a copy left out of the selection stays where it is', () => {
+      const reorder = reorderSpy()
+      renderList(acc(), 'c~1', ['a', 'c~1'], { reorder })
+      dragCopy(copyOf('c', 1), wrapperOf('d'), false)
+      expect(reorder.onMove).toHaveBeenCalledWith(['a', 'c~1'], null)
+    })
+
+    it('carries both copies of a track when both are selected, as two rows', () => {
+      renderList(acc(), 'c', ['c', 'c~1'])
+      fireEvent.dragStart(copyOf('c', 0), { dataTransfer: fakeDataTransfer() })
+      expect(draggedRows()).toEqual(['c', 'c~1'])
+    })
+
+    it('carries only the copy grabbed when it is the other one that is selected', () => {
+      renderList(acc(), 'c', ['a', 'c'], { removesRows: true })
+      fireEvent.dragStart(copyOf('c', 1), { dataTransfer: fakeDataTransfer() })
+      expect(draggedRows()).toEqual(['c~1'])
+    })
+
+    it('hands the OS each file once, since two copies of a track are one file', () => {
+      renderList(acc(), 'c', ['a', 'c', 'c~1'])
+      fireEvent.dragStart(copyOf('c', 1), { dataTransfer: fakeDataTransfer() })
+      expect(api.startTrackDrag).toHaveBeenCalledWith(['/music/a.wav', '/music/c.wav'], undefined)
+    })
+  })
+
   describe('carrying a row past the rows on screen', () => {
     const frames: FrameRequestCallback[] = []
     const runFrame = (): void => {
@@ -3750,6 +4104,40 @@ describe('TrackList row waves', () => {
 
     expect(onVisible).toHaveBeenLastCalledWith('a', false)
   })
+
+  // Two rows of one track are on and off screen each on its own: reported by track, the
+  // copy that scrolls out would take the one still in view off screen with it.
+  it('reports each copy of a repeated track under its own row key', () => {
+    Object.assign(window, { api: { ...api, rowWaves: vi.fn<Api['rowWaves']>(async () => ({})) } })
+    const onVisible = vi.fn()
+    const a = track({ id: 'a' })
+    render(
+      <TrackList
+        tracks={[a, track({ id: 'b' }), a]}
+        selectedId={null}
+        selectedIds={new Set()}
+        outputFormat="aiff"
+        bindings={bindings}
+        onSelect={vi.fn()}
+        onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
+        onRemove={vi.fn()}
+        onSwipeRemove={vi.fn()}
+        onAcceptReview={vi.fn()}
+        onPrefetch={vi.fn()}
+        onVisible={onVisible}
+        renderMenu={() => null}
+      />,
+    )
+
+    show(observed.slice(0, 3))
+
+    expect(onVisible.mock.calls).toEqual([
+      ['a', true],
+      ['b', true],
+      ['a~1', true],
+    ])
+  })
 })
 
 describe('TrackList past a few hundred rows', () => {
@@ -4023,6 +4411,21 @@ describe('TrackList past a few hundred rows', () => {
     expect(rowRegistry.current.has('t900')).toBe(false)
     act(() => revealRowRef.current?.('t900'))
     expect(rowRegistry.current.get('t900')).toBeInTheDocument()
+  })
+
+  // End, PageDown and continuous playback name the row they land on by its key: looked up
+  // by track id, the second copy of a track at the far end of a long playlist was never found
+  // and the list stayed where it was.
+  it('brings the second copy of a track into view by its row key', () => {
+    const rows = many(1000)
+    const { revealRowRef, rowRegistry } = renderScrolled([
+      ...rows.slice(0, 900),
+      rows[0],
+      ...rows.slice(900),
+    ])
+    expect(rowRegistry.current.has('t0~1')).toBe(false)
+    act(() => revealRowRef.current?.('t0~1'))
+    expect(rowRegistry.current.get('t0~1')).toBeInTheDocument()
   })
 
   it('offers no reveal on a smaller list, where every row is already mounted', () => {

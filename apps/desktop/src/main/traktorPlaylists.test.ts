@@ -139,6 +139,13 @@ describe('rows and separators', () => {
     ])
   })
 
+  // The list shows a row per copy, as Traktor does: a count of distinct tracks would read
+  // one short of the rows under it.
+  it('counts a track the playlist holds twice twice in the tree, one per row', () => {
+    const twice = nml([A, B, SEP], [playlist('Friday', 'fri', [A, B, SEP, A])])
+    expect(readTraktorTree(twice).map((n) => [n.name, n.count])).toEqual([['Friday', 3]])
+  })
+
   it('finds the separator the DJ uses most, to copy it when one is inserted', () => {
     expect(traktorSeparatorKey(doc)).toBe('Macintosh HD/:Users/:dj/:Music/:blank.mp3')
     expect(traktorSeparatorKey(nml([A], [playlist('L', 'l', [A])]))).toBeNull()

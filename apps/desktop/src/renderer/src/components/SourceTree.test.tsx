@@ -780,6 +780,15 @@ describe('SourceTree organising', () => {
     expect(screen.getByTestId('source-drop-count')).toHaveTextContent(/^\+1$/)
   })
 
+  // Two selected copies of a track are one file to the OS and two rows to the playlist: the
+  // badge says what the drop will add, and the add repeats the track.
+  it('counts both copies of a track dragged from the list, though the OS shows their one file', () => {
+    setup(null, true)
+    setDraggedRows(['a', 'a~1'])
+    fireEvent.dragOver(screen.getByTestId('source-node-house'), { dataTransfer: files('a.wav') })
+    expect(screen.getByTestId('source-drop-count')).toHaveTextContent(/^\+2$/)
+  })
+
   // A folder holds playlists, not tracks; a drop there must neither write anything nor
   // fall through to the window, which would import the files into the list.
   it('takes no drop on a folder and keeps it from reaching the window import', () => {

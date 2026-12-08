@@ -1,16 +1,23 @@
-// The rows a drag out of the list carries, recorded by the list when the drag starts. That
+import { trackIdOfKey } from './playlistView'
+
+// The rows a drag out of the list carries, recorded by the list when the drag starts, each
+// by its row key: a playlist can hold a track twice and the drag moves the copy grabbed. That
 // drag hands the OS the files (so a row lands in Spek or Finder), and whether the OS then
 // also delivers them as files to Surco's own window is not something to build on: the tree
 // reads the rows from here instead. Module state, because the list and the tree share no
 // component, and a drag is one at a time.
-let dragged: { ids: string[]; grabbed: string | undefined; aliases: Set<string> } | null = null
+let dragged: { keys: string[]; grabbed: string | undefined; aliases: Set<string> } | null = null
 
 // The paths are the dragged rows' files. Their other spellings (resolved through the
 // symlinked music folder) arrive from main a moment later, long before any drop can.
-// `grabbed` is the row the drag started from: a deck takes one track, and with a selection
-// dragged it is that row, not the first one picked.
-export function setDraggedRows(ids: string[], paths: string[] = [], grabbed = ids[0]): void {
-  const record = { ids, grabbed, aliases: new Set(paths.map((p) => p.normalize('NFC'))) }
+// `grabbed` is the track of the row the drag started from: a deck takes one track, and with a
+// selection dragged it is that row's, not the first one picked.
+export function setDraggedRows(
+  keys: string[],
+  paths: string[] = [],
+  grabbed = keys.map(trackIdOfKey)[0],
+): void {
+  const record = { keys, grabbed, aliases: new Set(paths.map((p) => p.normalize('NFC'))) }
   dragged = record
   if (paths.length === 0) return
   window.api
@@ -23,7 +30,7 @@ export function setDraggedRows(ids: string[], paths: string[] = [], grabbed = id
 }
 
 export function draggedRows(): string[] | null {
-  return dragged?.ids ?? null
+  return dragged?.keys ?? null
 }
 
 export function grabbedRow(): string | null {
@@ -54,11 +61,14 @@ export function ownRowsDropped(
   pathOf: (id: string) => string | undefined,
 ): string[] | null {
   if (!dragged) return null
-  const { ids, aliases } = dragged
-  const held = new Set([...aliases, ...ids.flatMap((id) => pathOf(id)?.normalize('NFC') ?? [])])
+  const { keys, aliases } = dragged
+  const held = new Set([
+    ...aliases,
+    ...keys.flatMap((key) => pathOf(trackIdOfKey(key))?.normalize('NFC') ?? []),
+  ])
   const files = Array.from(e.dataTransfer?.files ?? [])
   if (files.length === 0 && !carriesOnlyFiles(e)) return null
-  return files.every((f) => held.has(window.api.getPathForFile(f).normalize('NFC'))) ? ids : null
+  return files.every((f) => held.has(window.api.getPathForFile(f).normalize('NFC'))) ? keys : null
 }
 
 // A separator dragged to reorder the open playlist. It has no file to hand the OS, so it is

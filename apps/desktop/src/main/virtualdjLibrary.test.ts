@@ -589,4 +589,19 @@ describe('separators in a VirtualDJ list', () => {
       { id: 'Matching', name: 'Matching', kind: 'playlist', count: 4 },
     ])
   })
+
+  // The list shows a row per copy, as VirtualDJ does: a count of distinct songs would read
+  // one short of the rows under it.
+  it('counts a song the list holds twice twice in the tree, one per row', () => {
+    const lib = readVirtualdjLibrary(
+      local(
+        library([song('/m/a.mp3'), song('/m/b.mp3')], {
+          Set: ['/m/a.mp3', '/m/b.mp3', SURCO, '/m/a.mp3'],
+        }),
+      ),
+    )
+    expect(virtualdjTree(lib, SURCO)).toEqual([
+      { id: 'Set', name: 'Set', kind: 'playlist', count: 3 },
+    ])
+  })
 })

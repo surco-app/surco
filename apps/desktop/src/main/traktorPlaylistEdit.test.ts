@@ -126,6 +126,92 @@ describe('applyTraktorEdits', () => {
     expect(nml).toBe(DOC)
   })
 
+  // A Traktor playlist is a plain list of keys and Traktor itself lets one come twice (the
+  // sample's Friday already holds a.mp3 on both sides of its separator).
+  it('adds a track the playlist already holds again when the gesture asks for repeats, since Traktor itself lets a playlist hold it twice', () => {
+    const { nml, outcomes } = run(
+      op({ kind: 'add', playlistId: 'fri', tracks: [{ paths: ['/m/a.mp3'] }], repeats: true }),
+    )
+    expect([...outcomes.values()][0]).toMatchObject({
+      applied: true,
+      report: { added: 1, already: 0, notInCollection: 0, ambiguous: 0 },
+    })
+    expect(rows(nml, 'fri')).toEqual(['a.mp3', '|', 'a.mp3', 'a.mp3'])
+    expect(nml).toContain('ENTRIES="4" TYPE="LIST" UUID="fri"')
+  })
+
+  // The queue keeps an operation whose write it could not confirm and applies it again: the
+  // rows the playlist held when the gesture was made are what tells the second run apart.
+  it('adds the row once when the same queued add that asks for repeats is applied again', () => {
+    const again = op(
+      { kind: 'add', playlistId: 'fri', tracks: [{ paths: ['/m/a.mp3'] }], repeats: true },
+      'fri',
+    )
+    const first = applyTraktorEdits(DOC, [again], 'HD')
+    const second = applyTraktorEdits(first.nml, [again], 'HD')
+    expect([...second.outcomes.values()][0]).toMatchObject({ applied: false, reason: 'stale' })
+    expect(rows(second.nml, 'fri')).toEqual(['a.mp3', '|', 'a.mp3', 'a.mp3'])
+  })
+
+  it('adds a track named twice in one gesture as two rows, in order, when the gesture asks for repeats', () => {
+    const { nml, outcomes } = run(
+      op({
+        kind: 'add',
+        playlistId: 'fri',
+        tracks: [
+          { paths: ['/m/b.mp3'] },
+          { paths: ['/m/c.mp3'] },
+          { contentId: 'traktor:HD/:m/:b.mp3', paths: [] },
+          { paths: ['/elsewhere/z.mp3'] },
+        ],
+        repeats: true,
+      }),
+    )
+    expect([...outcomes.values()][0]).toMatchObject({
+      applied: true,
+      report: { added: 3, already: 0, notInCollection: 1, ambiguous: 0 },
+    })
+    expect(rows(nml, 'fri')).toEqual(['a.mp3', '|', 'a.mp3', 'b.mp3', 'c.mp3', 'b.mp3'])
+  })
+
+  it('creates a playlist holding a track as often as the gesture named it when it asks for repeats', () => {
+    const { nml, outcomes } = run(
+      op({
+        kind: 'create',
+        parentId: 'root',
+        name: 'Sesion',
+        folder: false,
+        tracks: [{ paths: ['/m/a.mp3'] }, { paths: ['/m/b.mp3'] }, { paths: ['/m/a.mp3'] }],
+        repeats: true,
+      }),
+    )
+    const outcome = [...outcomes.values()][0]
+    expect(outcome).toMatchObject({
+      applied: true,
+      report: { added: 3, already: 0, notInCollection: 0, ambiguous: 0 },
+    })
+    expect(rows(nml, outcome.createdId as string)).toEqual(['a.mp3', 'b.mp3', 'a.mp3'])
+  })
+
+  // Automatic writers hand the same list again on a retry and rely on this to add nothing.
+  it('still creates a playlist holding a track named twice only once when nothing asked for repeats', () => {
+    const { nml, outcomes } = run(
+      op({
+        kind: 'create',
+        parentId: 'root',
+        name: 'Sesion',
+        folder: false,
+        tracks: [{ paths: ['/m/a.mp3'] }, { paths: ['/m/b.mp3'] }, { paths: ['/m/a.mp3'] }],
+      }),
+    )
+    const outcome = [...outcomes.values()][0]
+    expect(outcome).toMatchObject({
+      applied: true,
+      report: { added: 2, already: 1, notInCollection: 0, ambiguous: 0 },
+    })
+    expect(rows(nml, outcome.createdId as string)).toEqual(['a.mp3', 'b.mp3'])
+  })
+
   it('applies a move and then a remove queued on the same playlist to the rows the DJ saw', () => {
     const { nml } = run(
       op(
