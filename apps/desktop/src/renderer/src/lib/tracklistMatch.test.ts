@@ -287,6 +287,24 @@ describe('pickTrack', () => {
     const [row] = reviewRows([absent])
     expect(pickTrack(row, picked).match.line).toBe(absent.line)
   })
+
+  it('keeps the offered candidates under the hand pick and the row in its level, so a wrong pick is one click from undone and the row stays where the user was looking', () => {
+    const offered = [track('Jumahla', 'Fly Away'), track('Starsplash', 'Fly Away')]
+    const [matched] = matchTracklist([line('The Thrillseekers', 'Fly Away')], offered)
+    const [row] = reviewRows([matched])
+    const resolved = pickTrack({ ...row, picked: 1, included: false }, picked)
+    expect(resolved.match.candidates).toEqual([picked, ...matched.candidates])
+    expect(resolved.match.level).toBe(matched.level)
+    expect(chosenTracks([resolved])).toEqual([picked])
+  })
+
+  it('moves an offered candidate picked from the search to the top instead of listing it twice', () => {
+    const offered = [track('Jumahla', 'Fly Away'), track('Starsplash', 'Fly Away')]
+    const [matched] = matchTracklist([line('The Thrillseekers', 'Fly Away')], offered)
+    const [row] = reviewRows([matched])
+    const resolved = pickTrack(row, matched.candidates[1])
+    expect(resolved.match.candidates).toEqual([matched.candidates[1], matched.candidates[0]])
+  })
 })
 
 describe('searchQuery', () => {
