@@ -345,6 +345,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       plainGain.disconnect()
       lockedGain.disconnect()
       out.disconnect()
+      held.dispose()
       stretch.dispose()
     },
   }

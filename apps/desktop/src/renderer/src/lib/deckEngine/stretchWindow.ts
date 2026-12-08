@@ -14,6 +14,7 @@ export interface StretchWindow {
   refill(at: number, loop: Loop | null): boolean
   // A track second in the stretcher's own count of the samples it was fed.
   bufferSec(sec: number): number
+  dispose(): void
 }
 
 export function createStretchWindow(
@@ -40,6 +41,14 @@ export function createStretchWindow(
     void stretch.dropBuffers(stale[done].to / ctx.sampleRate)
     stale = stale.slice(done + 1)
   }
+  // A playing deck refills every second, a stopped one never: what a jump left behind is let go
+  // of once the jump is heard, a start lead later still as the main thread reads the context up
+  // to a callback behind.
+  let sweep: ReturnType<typeof setTimeout> | undefined
+  const sweepSoon = (after: number): void => {
+    clearTimeout(sweep)
+    sweep = setTimeout(dropStale, (after - contextNow(ctx) + startLeadSec(ctx)) * 1000)
+  }
 
   return {
     refill(at, loop) {
@@ -60,7 +69,9 @@ export function createStretchWindow(
         // the old place out of the new window's audio. Paused too: the stop it fades out into is
         // no further off.
         const end = heldTo - base
-        stale.push({ to: end, after: ahead() + startLeadSec(ctx) })
+        const after = ahead() + startLeadSec(ctx)
+        stale.push({ to: end, after })
+        sweepSoon(after)
         base = from - end
         heldFrom = heldTo = from
       }
@@ -79,5 +90,6 @@ export function createStretchWindow(
       return reset
     },
     bufferSec: (sec) => (sec * rate - base) / ctx.sampleRate,
+    dispose: () => clearTimeout(sweep),
   }
 }

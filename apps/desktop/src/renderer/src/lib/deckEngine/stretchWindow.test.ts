@@ -195,6 +195,27 @@ describe('createDeckVoice: the stretcher window', () => {
 
   // Going round, nothing past the loop's end is read: the window grew on with the playhead
   // anyway, up to the loop's length over its 35 s.
+  // A stopped deck refills on no timer: the window a jump left behind stayed until the next
+  // PLAY, 35 s of audio for every far jump the DJ made with the deck stopped.
+  it('lets go of the window a jump on a stopped deck left behind once the jump is heard', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 100
+    await voice.play()
+    await fake.ctx.advance(102)
+    voice.pause()
+    await fake.ctx.advance(104)
+
+    voice.currentTime = 400
+    expect(stretch.heldSec()).toBeGreaterThan(WINDOW_SEC.ahead + WINDOW_SEC.behind + 1)
+    await fake.ctx.advance(106)
+    vi.advanceTimersByTime(2000)
+
+    expect(stretch.heldSec()).toBeLessThanOrEqual(WINDOW_SEC.ahead + WINDOW_SEC.behind + 1)
+    expect(trackSecAt(stretch.dropBuffers.mock.calls.at(-1)?.[0] ?? -1)).toBeCloseTo(395, 6)
+  })
+
   it("holds nothing past a loop's end while it goes round", async () => {
     await make(600)
     voice.preservesPitch = true
