@@ -1,6 +1,6 @@
 import vm from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
-import { patchBufferWalk, stretchWorkletSource } from './stretchWorklet'
+import { checkVersion, patchRegister, stretchWorkletSource } from './stretchWorklet'
 
 describe('stretchWorkletSource', () => {
   it('returns the worklet module the package would have put in a blob, so it can be served from the app origin instead', async () => {
@@ -23,13 +23,18 @@ interface Processor {
   process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean
 }
 
-// The worklet as the app serves it, run in node with its real wasm: the walk under test is the
-// one that copies the held buffers into the stretcher's input before each block.
-async function processor(): Promise<Processor> {
+// The audio thread's frame for each processor: the worklet reads the context's time as a global.
+const frames = new WeakMap<Processor, { frame: number }>()
+
+// The worklet as the app serves it, run in node with its real wasm.
+async function processor(sampleRate = 1000): Promise<Processor> {
   let Made: (new (options: object) => Processor) | null = null
+  const clock = { frame: 0 }
   const scope = {
-    sampleRate: 1000,
-    currentTime: 0,
+    sampleRate,
+    get currentTime() {
+      return clock.frame / sampleRate
+    },
     AudioWorkletProcessor: class {
       port = { postMessage: () => {}, onmessage: null }
     },
@@ -45,6 +50,7 @@ async function processor(): Promise<Processor> {
     outputChannelCount: [2],
   })
   for (let i = 0; i < 100 && !p.wasmReady; i++) await new Promise((r) => setTimeout(r, 10))
+  frames.set(p, clock)
   return p
 }
 
@@ -62,11 +68,12 @@ const held = (p: Processor, lengths: number[]): void => {
   }
 }
 
-// The block reads the bufferLength samples ending at its input time plus the input latency:
-// scheduled at input `from` at the context's time 0, that read starts exactly at `from`.
+// A hop reads the bufferLength samples ending at its input time plus the input latency: scheduled
+// at input `from` at the context's time 0, the hop of the first frame reads from exactly `from`.
+// One frame is rendered, as hops follow every 30 frames at this rate.
 const readFrom = (p: Processor, from: number): { left: number[]; right: number[] } => {
   call(p, 'schedule', { output: 0, active: true, input: from / 1000, rate: 1 })
-  p.process([[]], [[new Float32Array(128), new Float32Array(128)]])
+  p.process([[]], [[new Float32Array(1), new Float32Array(1)]])
   const memory = p.wasmModule.exports?.memory.buffer ?? p.wasmModule.HEAP8.buffer
   const channel = (c: number) => [...new Float32Array(memory, p.buffersIn[c], p.bufferLength)]
   return { left: channel(0), right: channel(1) }
@@ -114,9 +121,204 @@ describe('the worklet walking its held buffers', () => {
   })
 })
 
-describe('patchBufferWalk', () => {
-  it('fails the build when the package no longer has the walk it fixes, rather than ship it unfixed', () => {
-    expect(() => patchBufferWalk('registerProcessor()')).toThrow(/signalsmith-stretch/)
+const SR = 44_100
+const LEAD = 512
+const KICK_SEC = 0.25
+
+// A kick as a perfect key lock plays it at `rate`: its own frequencies, every time in it shortened
+// by the rate. Played at 1 it is the kick in the track.
+const kick = (rate: number): Float32Array => {
+  const out = new Float32Array(Math.round((KICK_SEC * SR) / rate))
+  let phase = 0
+  for (let i = 0; i < out.length; i++) {
+    const t = (i * rate) / SR
+    phase += (2 * Math.PI * (45 + 110 * Math.exp(-t / 0.03))) / SR
+    out[i] = 0.6 * Math.min(1, (i * rate) / 22) * Math.exp(-t / 0.09) * Math.sin(phase)
+  }
+  return out
+}
+
+// A kick on every beat at 120 BPM, its beats as track frames.
+const kickTrack = (secs: number): { track: Float32Array; beats: number[] } => {
+  const track = new Float32Array(secs * SR)
+  const beats: number[] = []
+  const one = kick(1)
+  for (let at = Math.round(0.5 * SR); at + one.length < track.length; at += SR / 2) {
+    beats.push(at)
+    track.set(one, at)
+  }
+  return { track, beats }
+}
+
+// In one-second chunks, as the deck feeds it.
+const feed = (p: Processor, track: Float32Array): void => {
+  for (let at = 0; at < track.length; at += SR) {
+    const chunk = track.slice(at, at + SR)
+    call(p, 'addBuffers', [chunk, chunk.slice()])
+  }
+}
+
+const schedule = (p: Processor, change: object): void => call(p, 'schedule', change)
+
+const render = (p: Processor, length: number): Float32Array => {
+  const clock = frames.get(p) as { frame: number }
+  const out = new Float32Array(length)
+  for (let at = 0; at < length; at += 128) {
+    const block = [new Float32Array(128), new Float32Array(128)]
+    p.process([[]], [block])
+    out.set(block[0].subarray(0, length - at), at)
+    clock.frame += 128
+  }
+  return out
+}
+
+// How many frames late the kick expected at `at` is heard, by cross-correlating what came out
+// with the kick a perfect key lock would play there: the timing of the sound, not of a peak.
+const lateness = (out: Float32Array, at: number, rate: number): number => {
+  const ideal = kick(rate)
+  const score = (lag: number): number => {
+    let sum = 0
+    for (let i = 0; i < ideal.length; i++) sum += (out[at + lag + i] ?? 0) * ideal[i]
+    return sum
+  }
+  let best = -300
+  for (let lag = -300; lag <= 300; lag++) if (score(lag) > score(best)) best = lag
+  const [a, b, c] = [score(best - 1), score(best), score(best + 1)]
+  return best + (0.5 * (a - c)) / (a - 2 * b + c)
+}
+
+const energy = (out: Float32Array, at: number): number =>
+  out.subarray(at, at + 4000).reduce((sum, v) => sum + v * v, 0)
+
+// Playing at `rate` from the track's frame 0, started at the context's frame `start`: the frame
+// each beat should be heard at, from 1.5 s on, once whatever a start does has passed.
+const steadyLateness = async (rate: number): Promise<number[]> => {
+  const p = await processor(SR)
+  const { track, beats } = kickTrack(10)
+  feed(p, track)
+  const start = 0.5 * SR
+  schedule(p, { output: start / SR, active: true, input: 0, rate })
+  const out = render(p, 9 * SR)
+  return beats
+    .map((beat) => Math.round(start + beat / rate))
+    .filter((at) => at > 1.5 * SR && at < 8.5 * SR)
+    .map((at) => lateness(out, at, rate))
+}
+
+describe('the key-locked voice in time', () => {
+  // The worklet looked the input up once per render quantum of 128 frames, but the stretcher
+  // takes its spectra every 1323: each was analysed where the quantum began and heard up to 127
+  // frames later, a different amount for every kick. Two synced decks drifted 2.8 ms apart.
+  it('is sample exact when there is nothing to stretch, wherever its hops fall in the render quantum', async () => {
+    const late = await steadyLateness(1)
+    expect(late.length).toBeGreaterThan(10)
+    for (const frames of late) expect(Math.abs(frames)).toBeLessThan(1)
+  })
+
+  // What is left is the stretcher's own: a spectrum is not stretched inside itself, so a kick
+  // moves by the tempo change times its distance from the spectrum's centre, a few hundredths
+  // of a millisecond for each percent. Within 1 ms each, two synced decks stay within the 2 ms.
+  it.each([1.034, 0.96])(
+    'puts every kick within 1 ms of where the tempo puts it at a rate of %s, so two synced decks stay within 2 ms of each other',
+    async (rate) => {
+      for (const frames of await steadyLateness(rate))
+        expect(Math.abs(frames)).toBeLessThan(SR / 1000)
+    },
+  )
+
+  // Told 512 frames ahead, the stretcher only started its spectra then, 60 ms short of what it
+  // needed: the first kick came out at a sixth of its energy and late, and PLAY under key lock
+  // sounded 15 ms after the plain voice.
+  it('sounds a start made one start lead ahead whole and on its beat, as a plain start does', async () => {
+    const p = await processor(SR)
+    const { track, beats } = kickTrack(6)
+    feed(p, track)
+    render(p, 300 * 128)
+    const rate = 1.034
+    schedule(p, { output: (300 * 128 + LEAD) / SR, active: true, input: beats[4] / SR, rate })
+    const out = render(p, SR)
+    const next = Math.round(LEAD + (beats[5] - beats[4]) / rate)
+    expect(energy(out, LEAD)).toBeGreaterThan(0.9 * energy(out, next))
+    expect(Math.abs(lateness(out, LEAD, rate))).toBeLessThan(SR / 1000)
+  })
+
+  // A hot cue or a beat jump on a playing deck: where it lands must not depend on where the
+  // press falls against the render quanta or the stretcher's own hops.
+  it('lands a jump the same wherever it falls against the render quanta and the hops', async () => {
+    const { track, beats } = kickTrack(8)
+    const rate = 1.034
+    const heard: Float32Array[] = []
+    for (const quanta of [300, 337, 371]) {
+      const p = await processor(SR)
+      feed(p, track)
+      schedule(p, { output: 0.1, active: true, input: 1, rate })
+      render(p, quanta * 128)
+      schedule(p, { output: (quanta * 128 + LEAD) / SR, active: true, input: beats[8] / SR, rate })
+      heard.push(render(p, LEAD + SR).subarray(LEAD))
+    }
+    for (const other of heard.slice(1))
+      expect(Math.max(...other.map((v, i) => Math.abs(v - heard[0][i])))).toBeLessThan(1e-4)
+    expect(Math.abs(lateness(heard[0], 0, rate))).toBeLessThan(SR / 1000)
+  })
+
+  // The loop is read round as the plain voice plays it, so the kick on its first beat comes back
+  // in place on every round.
+  it('goes round a loop with the kick on its first beat in place every round', async () => {
+    const p = await processor(SR)
+    const { track, beats } = kickTrack(8)
+    feed(p, track)
+    render(p, 300 * 128)
+    const rate = 1.034
+    const [loopStart, loopEnd] = [beats[4], beats[8]]
+    schedule(p, {
+      output: (300 * 128 + LEAD) / SR,
+      active: true,
+      input: loopStart / SR,
+      rate,
+      loopStart: loopStart / SR,
+      loopEnd: loopEnd / SR,
+    })
+    const out = render(p, 9 * SR)
+    for (let round = 0; round < 4; round++) {
+      const at = Math.round(LEAD + (round * (loopEnd - loopStart)) / rate)
+      expect(Math.abs(lateness(out, at, rate))).toBeLessThan(SR / 1000)
+    }
+  })
+
+  // A sync bend or a loop set on a playing deck carries on from where the stretcher is: starting
+  // it again there would cut the sound with nothing to hide the cut.
+  it('carries on without a step through a tempo change and a loop set while it plays', async () => {
+    const p = await processor(SR)
+    const tone = Float32Array.from({ length: 6 * SR }, (_, i) =>
+      Math.sin((2 * Math.PI * 1000 * i) / SR),
+    )
+    feed(p, tone)
+    schedule(p, { output: 0.1, active: true, input: 1, rate: 1.034 })
+    render(p, SR)
+    const bend = (SR + LEAD) / SR
+    const there = 1 + (bend - 0.1) * 1.034
+    schedule(p, { output: bend, active: true, input: there, rate: 1.02 })
+    const bent = render(p, SR)
+    const looped = (2 * SR + LEAD) / SR
+    const here = there + (looped - bend) * 1.02
+    schedule(p, { output: looped, active: true, input: here, rate: 1.02, loopStart: here - 0.5, loopEnd: here + 1 })
+    const loopSet = render(p, SR)
+    const step = (out: Float32Array): number =>
+      Math.max(...out.subarray(1, 4000).map((v, i) => Math.abs(v - out[i])))
+    const toneStep = (2 * Math.PI * 1000) / SR
+    expect(step(bent)).toBeLessThan(1.2 * toneStep)
+    expect(step(loopSet)).toBeLessThan(1.2 * toneStep)
+  })
+})
+
+describe('the timing patch', () => {
+  it('fails the build when the package no longer registers the processor it takes over, rather than ship it untimed', () => {
+    expect(() => patchRegister('registerProcessor()')).toThrow(/signalsmith-stretch/)
+  })
+
+  it('fails the build on another release of the package, whose fields the timing reads may have moved', () => {
+    expect(() => checkVersion('1.3.3')).toThrow(/signalsmith-stretch 1\.3\.3/)
+    expect(() => checkVersion('1.3.2')).not.toThrow()
   })
 })
 
@@ -141,7 +343,7 @@ describe('the dev server`s worklet', () => {
 
       expect(res.statusCode).toBe(500)
       expect(res.end).toHaveBeenCalledWith(
-        expect.stringMatching(/buffer walk to fix was found 0 times/),
+        expect.stringMatching(/registration was found 0 times/),
       )
     } finally {
       vi.doUnmock('signalsmith-stretch')

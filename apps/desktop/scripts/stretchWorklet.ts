@@ -45,32 +45,156 @@ export async function stretchWorkletSource(): Promise<string> {
     URL.createObjectURL = saved.create
   }
   if (!source) throw new Error('signalsmith-stretch did not build a worklet module')
-  return `// signalsmith-stretch ${version}, MIT License (Signalsmith Audio), buffer walk fixed by Surco\n${patchBufferWalk(source)}`
+  checkVersion(version)
+  return `// signalsmith-stretch ${version}, MIT License (Signalsmith Audio), timing fixed by Surco\n${TIMED}\n${patchRegister(source)}`
 }
 
-// 1.3.2 walks its held buffers counting the samples it copied as if they were the buffer's
-// length, and never moves on the sample it reads from: a block crossing from one buffer into
-// the next indexes the second wrongly and throws, which stops the processor for good. The deck
-// feeds it 1 s chunks, so the key-locked voice went silent within a second.
-const WALK = `\t\t\t\t\t\taudioSamples += count;
-\t\t\t\t\t\tblockSamples += count;
-\t\t\t\t\t} else { // we're already past this buffer - skip it
-\t\t\t\t\t\taudioSamples += audioBuffer[0].length;
-\t\t\t\t\t}`
-const WALKED = `\t\t\t\t\t\tinputSamples += count;
-\t\t\t\t\t\tblockSamples += count;
-\t\t\t\t\t}
-\t\t\t\t\taudioSamples = bufferEnd;`
+// The processor below reads the library's own fields and wasm calls, as 1.3.2 has them.
+export function checkVersion(found: string): void {
+  if (found !== '1.3.2')
+    throw new Error(
+      `signalsmith-stretch ${found}: the key lock's timing was written against 1.3.2, check it again`,
+    )
+}
 
-// Exact text or nothing: a new release that moved the loop fails the build instead of shipping
-// the bug again or half a fix.
-export function patchBufferWalk(source: string): string {
-  const parts = source.split(WALK)
+// The library's processor, with its timing taken over: the time map, the held buffers and the
+// wasm stretcher are its own.
+//
+// - It looked the input up once per render quantum of 128 frames, but the stretcher analyses a
+//   spectrum every 1323 frames (at 44.1 kHz), wherever that falls in the quantum: each spectrum
+//   was taken where the quantum began and heard up to 127 frames later, a different amount for
+//   every kick. Here the input is looked up for each spectrum at its own frame.
+// - Told 512 frames ahead, it began the spectra of a start then, 60 ms short of what they need:
+//   a start or a jump faded in over tens of milliseconds and its first kick came out late and
+//   weak. Here the stretcher is started again at the start's frame, given first the spectra that
+//   would have led up to it, so it sounds there as if it had been playing all along. The deck
+//   fades its sound through zero at every start, which hides the cut.
+// - A change that carries on from where it was (a sync bend, a loop set in place) is not a
+//   start: the stretcher carries on.
+// - A loop is read round, as the plain voice plays it, instead of jumping back once its end
+//   came into view.
+const TIMED = `const surcoTimed = (Processor) => {
+	// Where a segment's input is at a time, read round its loop.
+	let inputAt = (segment, time) => {
+		let input = segment.input + (time - segment.output)*segment.rate;
+		let length = segment.loopEnd - segment.loopStart;
+		return length > 0 && input >= segment.loopEnd ? segment.loopStart + (input - segment.loopStart)%length : input;
+	};
+	let continues = (previous, segment) => previous.active && segment.active
+		&& Math.abs(inputAt(previous, segment.output) - segment.input)*sampleRate < 1;
+	return class extends Processor {
+		process(inputList, outputList) {
+			let outputs = outputList[0];
+			if (!this.wasmReady || !outputs?.length || outputs.length != this.channels) {
+				this.primed = false;
+				return super.process(inputList, outputList);
+			}
+			let wasm = this.wasmModule;
+			let interval = wasm._intervalSamples();
+			let length = outputs[0].length;
+			let frame = Math.round(currentTime*sampleRate);
+			for (let done = 0; done < length;) {
+				let now = frame + done;
+				while (this.timeMap.length > 1 && this.timeMap[1].output*sampleRate <= now + 1e-6) {
+					let previous = this.timeMap.shift();
+					if (!continues(previous, this.timeMap[0])) this.primed = false;
+				}
+				let count = length - done;
+				if (this.timeMap.length > 1) count = Math.min(count, Math.ceil(this.timeMap[1].output*sampleRate - 1e-6) - now);
+				if (!this.timeMap[0].active) {
+					outputs.forEach(channel => channel.fill(0, done, done + count));
+					this.primed = false;
+					done += count;
+					continue;
+				}
+				if (!this.primed) this.preroll(now);
+				if (this.sinceHop >= interval) {
+					this.seekAt(now);
+					this.sinceHop = 0;
+				}
+				count = Math.min(count, interval - this.sinceHop);
+				wasm._process(0, count);
+				this.sinceHop += count;
+				let memory = wasm.exports ? wasm.exports.memory.buffer : wasm.HEAP8.buffer;
+				outputs.forEach((channel, c) => channel.set(new Float32Array(memory, this.buffersOut[c], count), done));
+				done += count;
+			}
+			this.timeIntervalCounter -= length;
+			if (this.timeIntervalCounter <= 0) {
+				this.timeIntervalCounter = this.timeIntervalSamples;
+				this.port.postMessage(['time', inputAt(this.timeMap[0], (frame + length)/sampleRate)]);
+			}
+			return true;
+		}
+
+		// The stretcher's next spectrum is analysed at this frame: it hears whatever every spectrum
+		// whose block reaches the frame was made of, so those are made first, from the input the
+		// start's segment would have had then.
+		preroll(frame) {
+			let wasm = this.wasmModule;
+			let interval = wasm._intervalSamples();
+			wasm._reset();
+			for (let k = Math.ceil(wasm._blockSamples()/interval) - 1; k > 0; --k) {
+				this.seekAt(frame - k*interval);
+				wasm._process(0, interval);
+			}
+			this.sinceHop = interval;
+			this.primed = true;
+		}
+
+		// A spectrum analysed at this frame is heard an output latency later: it is given the input
+		// the time map puts there, up to the input latency ahead, read round the loop.
+		seekAt(frame) {
+			let time = (frame + this.wasmModule._outputLatency())/sampleRate;
+			let segment = this.timeMap[0];
+			for (let i = 1; i < this.timeMap.length && this.timeMap[i].output <= time && continues(segment, this.timeMap[i]); ++i) {
+				segment = this.timeMap[i];
+			}
+			let memory = this.wasmModule.exports ? this.wasmModule.exports.memory.buffer : this.wasmModule.HEAP8.buffer;
+			let buffers = this.buffersIn.map(pointer => new Float32Array(memory, pointer, this.bufferLength));
+			let loopStart = segment.loopStart*sampleRate;
+			let loopEnd = segment.loopEnd*sampleRate;
+			let looped = loopEnd > loopStart;
+			let end = segment.input + (time - segment.output)*segment.rate + this.inputLatencySeconds;
+			let at = end*sampleRate - this.bufferLength;
+			if (looped && at >= loopEnd) at = loopStart + (at - loopStart)%(loopEnd - loopStart);
+			for (let written = 0; written < this.bufferLength;) {
+				let count = this.bufferLength - written;
+				if (looped && at < loopEnd) count = Math.min(count, Math.max(1, Math.round(loopEnd - at)));
+				this.readHeld(buffers, written, Math.round(at), count);
+				written += count;
+				at += count;
+				if (looped && at >= loopEnd) at -= loopEnd - loopStart;
+			}
+			this.wasmModule._seek(this.bufferLength, segment.rate);
+		}
+
+		// The held samples from \`sample\` on, silence where none is held.
+		readHeld(buffers, written, sample, count) {
+			buffers.forEach(buffer => buffer.fill(0, written, written + count));
+			let start = this.audioBuffersStart;
+			for (let held of this.audioBuffers) {
+				let from = Math.max(sample, start);
+				let to = Math.min(sample + count, start + held[0].length);
+				if (from < to) buffers.forEach((buffer, c) => buffer.set(held[c%held.length].subarray(from - start, to - start), written + from - sample));
+				start += held[0].length;
+				if (start >= sample + count) break;
+			}
+		}
+	};
+};`
+
+const REGISTER = 'registerProcessor(audioNodeKey, WasmProcessor);'
+
+// Exact text or nothing: a release that registers its processor otherwise fails the build instead
+// of shipping without the timing.
+export function patchRegister(source: string): string {
+  const parts = source.split(REGISTER)
   if (parts.length !== 2)
     throw new Error(
-      `signalsmith-stretch: the buffer walk to fix was found ${parts.length - 1} times, not once`,
+      `signalsmith-stretch: the processor's registration was found ${parts.length - 1} times, not once`,
     )
-  return parts.join(WALKED)
+  return parts.join('registerProcessor(audioNodeKey, surcoTimed(WasmProcessor));')
 }
 
 export function stretchWorklet(): Plugin {
