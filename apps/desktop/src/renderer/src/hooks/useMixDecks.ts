@@ -939,12 +939,16 @@ export function useMixDecks(
       const { pair } = settings.current
       const follower = followerOf(pair)
       const f = follower && decks.current[follower]
-      if (
-        document.visibilityState !== 'hidden' ||
-        !f?.voice ||
-        !pinning(decks.current, pair, nudging.current)
-      )
+      if (document.visibilityState !== 'hidden' || !f?.voice) return
+      // A nudge held on the follower stops sync, not the bend it caught mid-walk: that bend is
+      // dropped all the same, and the nudge plays on its own.
+      if (!pinning(decks.current, pair, nudging.current)) {
+        if (!bend.current) return
+        bend.current = 0
+        walk.current = { coarse: false, sum: 0, n: 0 }
+        applyRates()
         return
+      }
       countRounds()
       bend.current = 0
       walk.current = { coarse: false, sum: 0, n: 0 }
@@ -954,7 +958,7 @@ export function useMixDecks(
     }
     document.addEventListener('visibilitychange', hidden)
     return () => document.removeEventListener('visibilitychange', hidden)
-  }, [countRounds, bpms, seenOf])
+  }, [countRounds, bpms, seenOf, applyRates])
 
   // Lets the decks' rates and sync work from the tempo a held grid brought. Rates and sync's
   // offset are taken together: the new tempo against the offset of the old one would throw the

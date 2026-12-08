@@ -1561,6 +1561,23 @@ describe('useMixDecks: two decks', () => {
       }
     }
 
+    // A nudge held on the follower halts sync's walk, not its bend: hidden then, the bend caught
+    // mid-walk would run on under the nudge for as long as the window stays hidden.
+    it('drops the bend of a follower nudged when the window hides, keeping the nudge', async () => {
+      const { hook, b, at } = await synced()
+      b.currentTime = at(-25)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
+      act(() => hook.result.current.b.nudge(1, true))
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04 * 1.04, 9)
+
+      showing('hidden')
+
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
+      act(() => hook.result.current.b.nudge(1, false))
+      expect(b.playbackRate).toBeCloseTo(0.8, 9)
+    })
+
     // Hidden, sync's frames stop, and the follower ran on at the last beat's local tempo: on two
     // 128 BPM grids in whole ms that is 468/469, 0.21 % slow, a flam after some 15 s. Hidden, it
     // plays at the tempo it is matched to, which keeps it on the beat for as long.
