@@ -13385,6 +13385,7 @@ describe('App multi-select convert', () => {
   // before the read, a genre being searched for went, though the file dropped carries it: a
   // read that lands within the second is waited for.
   it('keeps a search the files just added match by their tags', async () => {
+    let read: () => void = () => {}
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
@@ -13395,7 +13396,9 @@ describe('App multi-select convert', () => {
         const tagged = { title: '', artist: '', album: 'Techno Tools' }
         if (path.includes('zulu')) return Promise.resolve({ title: '', artist: '' })
         if (!path.includes('bravo')) return Promise.resolve(tagged)
-        return new Promise((resolve) => setTimeout(() => resolve(tagged), 50))
+        return new Promise((resolve) => {
+          read = () => resolve(tagged)
+        })
       }),
     })
     await renderApp()
@@ -13405,9 +13408,60 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
 
     runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await act(async () => {})
+    await act(async () => read())
 
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     expect(screen.getByTestId('track-search')).toHaveValue('techno')
+  })
+
+  // A second drop gets its own second to be read. Sharing the first drop's deadline, a drop
+  // made once that had run out was judged on its names at once, and a genre being searched
+  // for went though the file carries it.
+  it('gives a later drop its own second to read the tags a search matches', async () => {
+    let read: () => void = () => {}
+    let later = 0
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    try {
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(settings()),
+        pickFiles: vi
+          .fn()
+          .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+          .mockResolvedValueOnce(['/music/techno-slow.wav'])
+          .mockResolvedValueOnce(['/music/bravo.wav']),
+        readTags: vi.fn((path: string) => {
+          const tagged = { title: '', artist: '', album: 'Techno Tools' }
+          if (path.includes('zulu')) return Promise.resolve({ title: '', artist: '' })
+          if (path.includes('slow')) return new Promise(() => {})
+          if (!path.includes('bravo')) return Promise.resolve(tagged)
+          return new Promise((resolve) => {
+            read = () => resolve(tagged)
+          })
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'techno' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      runMenu('add')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      later = 5_000
+
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
+      await act(async () => {})
+      expect(screen.getByTestId('track-search')).toHaveValue('techno')
+      await act(async () => read())
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      expect(screen.getByTestId('track-search')).toHaveValue('techno')
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   // A read off a NAS can take minutes, or stall, and the add looked like it did nothing until
@@ -13440,6 +13494,9 @@ describe('App multi-select convert', () => {
     try {
       runMenu('add')
 
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+      await act(async () => {})
+      expect(screen.getByTestId('track-search')).toHaveValue('alpha')
       await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''), {
         timeout: 3000,
       })
