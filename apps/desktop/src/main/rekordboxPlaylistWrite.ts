@@ -346,7 +346,8 @@ function planTrack(
   }
   const entry = resolved.contentIds[0]
   if (op.add && entry) return finish(true)
-  if (!entry && op.wanted.length === 0 && !op.add && !dependent) return finish(true)
+  if (!entry && op.wanted.length === 0 && !op.add)
+    return dependent ? { op, dependent: true, track: { entry, makes: false } } : finish(true)
   if (!entry && (!op.facts || !existsSync(op.path))) {
     notices.push({ code: op.facts ? 'file-missing' : 'not-added', track: op.label })
     return finish(false)

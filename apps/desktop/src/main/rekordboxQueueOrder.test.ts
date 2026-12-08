@@ -395,4 +395,18 @@ describe('a rekordbox queue written in the order it was made', () => {
     expect(entries).toHaveLength(1)
     expect(contentsOf(path, '3000')).not.toContain(entries[0].ID)
   })
+
+  it('says nothing of a file the collection lacks when a track operation behind an edit only takes a pick away', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit('a1', { kind: 'add', playlistId: '3000', tracks: [NIGHT] }, { linkIds: ['u0'] }),
+      trackOp('t1', {
+        path: join(dir, 'Missing.wav'),
+        facts: null,
+        wanted: [],
+        known: ['3000'],
+      }),
+    ])
+    expect(outcomes[1]).toMatchObject({ id: 't1', applied: true, notices: [] })
+  })
 })
