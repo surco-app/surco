@@ -33,7 +33,6 @@ import type { DjApi } from '../../shared/djApi'
 import type { DjProgram } from '../../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { MATCHING_ID } from '../../shared/matching'
-import { queuedPlaylistId } from '../../shared/queuedIds'
 import { emptyMetadata } from '../../shared/metadata'
 import { withPhraseCount } from '../../shared/phraseCount'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
@@ -5810,15 +5809,15 @@ describe('App source playlists', () => {
     )
   })
 
-  // A playlist made while rekordbox is open shows at once under an id of the queue's. When
-  // rekordbox closes and the queue is written it has its own id, and the list the DJ is
-  // looking at must stay on it rather than say it is no longer in rekordbox.
+  // A playlist made while rekordbox is open shows at once under the id rekordbox will give it,
+  // marked as waiting. When rekordbox closes and the queue is written only the mark goes, and
+  // the list the DJ is looking at must stay on it rather than say it is no longer in rekordbox.
   it('keeps a playlist made while rekordbox was open on screen once the queue is written', async () => {
     let applied: (a: RekordboxQueueApplied) => void = () => {}
     const read = vi
       .fn<ProgramReads['tree']>()
       .mockResolvedValueOnce([
-        { id: queuedPlaylistId('op1'), name: 'Bolo', kind: 'playlist', count: 1 },
+        { id: '4711', name: 'Bolo', kind: 'playlist', count: 1, waiting: true },
       ])
       .mockResolvedValue([{ id: '4711', name: 'Bolo', kind: 'playlist', count: 1 }])
     const playlist = vi
@@ -5839,7 +5838,9 @@ describe('App source playlists', () => {
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
-    fireEvent.click(await screen.findByTestId(`source-node-${queuedPlaylistId('op1')}`))
+    fireEvent.click(await screen.findByTestId('source-node-4711'))
+    await waitFor(() => expect(playlist).toHaveBeenCalledWith('4711'))
+    const readsBefore = read.mock.calls.length
     act(() =>
       applied({
         tracks: 0,
@@ -5849,8 +5850,9 @@ describe('App source playlists', () => {
         created: [{ opId: 'op1', createdId: '4711' }],
       }),
     )
-    await waitFor(() => expect(playlist).toHaveBeenCalledWith('4711'))
-    await screen.findByTestId('source-node-4711')
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(readsBefore))
+    await waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(1))
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
     expect(screen.queryByTestId('app-notice')?.textContent ?? '').not.toContain(
       'is no longer in rekordbox',
     )
@@ -22193,6 +22195,65 @@ describe('automatic session from the tree', () => {
       }),
     )
     expect(await screen.findByTestId('session-band')).toBeInTheDocument()
+  })
+
+  // The session waits in the queue under the id rekordbox will give it, so the list opens it
+  // under that same id and the tree read after the write still holds it: nothing is renamed
+  // and nothing reads as a playlist gone from rekordbox.
+  it('opens a session queued while rekordbox was open under its id and keeps it open after the write', async () => {
+    let applied: (a: RekordboxQueueApplied) => void = () => {}
+    let written = false
+    const tree = vi.fn<ProgramReads['tree']>(async () => [
+      ...TREE,
+      {
+        id: 'new',
+        name: 'Session',
+        kind: 'playlist',
+        count: 1,
+        ...(!written && { waiting: true }),
+      },
+    ])
+    openRekordboxTree({
+      dj: djReads({
+        rekordbox: {
+          tree,
+          editPlaylist: vi
+            .fn<ProgramReads['editPlaylist']>()
+            .mockResolvedValue({ applied: false, queued: true, opId: 'op1' }),
+          onCueQueueApplied: (cb) => {
+            applied = cb
+            return () => {}
+          },
+        },
+      }),
+    })
+    await toBuild()
+    fireEvent.click(screen.getByTestId('session-wizard-build'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('session-wizard-dialog')).not.toBeInTheDocument(),
+    )
+    const readsBefore = tree.mock.calls.length
+    written = true
+    act(() =>
+      applied({
+        tracks: 0,
+        changes: 1,
+        notices: [],
+        written: [],
+        created: [{ opId: 'op1', createdId: 'new' }],
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('source-node-new')).toHaveAttribute('aria-current', 'true'),
+    )
+    await waitFor(() => expect(tree.mock.calls.length).toBeGreaterThan(readsBefore))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.getByTestId('source-node-new')).toHaveAttribute('aria-current', 'true')
+    expect(screen.queryByTestId('app-notice')?.textContent ?? '').not.toContain(
+      'is no longer in rekordbox',
+    )
   })
 
   it('builds while the DJ program is open, sending the session to wait for it to close', async () => {

@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import { DJ_PROGRAMS, type DjProgram, RAIL_PROGRAMS } from '../../../shared/djProgram'
 import { MATCHING_ID } from '../../../shared/matching'
-import { isQueuedId } from '../../../shared/queuedIds'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID, type ToReviewEntry } from '../../../shared/toReview'
 import type { PlaylistSource, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
@@ -25,7 +24,6 @@ import { useRekordboxMatching } from './useRekordboxMatching'
 const NO_PAIRS: readonly (readonly [string, string])[] = []
 const NO_REPLACED: readonly ToReviewEntry[] = []
 const NO_PATHS: ReadonlySet<string> = new Set()
-const QUEUED_GRACE_MS = 3000
 
 import { useStableCallback } from './useStableCallback'
 import { useWindowFocus } from './useWindowFocus'
@@ -45,13 +43,17 @@ export interface SourceBrowser {
   canInsertSeparator: boolean
   selectSource: (source: PlaylistSource | null) => void
   selectPlaylist: (node: SourceNode, folders: string[]) => void
-  renamePlaylist: (source: PlaylistSource, from: string, to: string) => void
   openPlaylist: (source: PlaylistSource, node: SourceNode, folders: string[]) => void
   loadTrees: () => Promise<{ source: PlaylistSource; tree: SourceNode[] }[]>
 }
 
-function containsNode(nodes: SourceNode[], id: string): boolean {
-  return nodes.some((n) => n.id === id || (n.children ? containsNode(n.children, id) : false))
+function findNode(nodes: SourceNode[], id: string): SourceNode | undefined {
+  for (const n of nodes) {
+    if (n.id === id) return n
+    const inside = n.children && findNode(n.children, id)
+    if (inside) return inside
+  }
+  return undefined
 }
 
 function readTree(source: PlaylistSource, allTracksName: string): Promise<SourceNode[]> {
@@ -340,10 +342,9 @@ export function useSourceBrowser({
     staleTime: Number.POSITIVE_INFINITY,
   })
 
-  // A playlist made while the program was open is shown under an id of the queue's; once the
-  // queue is written it is renamed to the program's, which the tree read before that does not
-  // hold yet. It is waited for, not taken for a deleted playlist.
-  const arriving = useRef(new Set<string>())
+  // A playlist that was still waiting in the queue the last time the tree held it, and then
+  // left it, had its queue discarded: rekordbox never had it, so nothing was deleted there.
+  const lastSeenWaiting = useRef<{ source: PlaylistSource; id: string } | null>(null)
 
   // A playlist deleted in rekordbox while it was open: once the re-read tree no longer
   // holds it, the list goes back to the tree instead of showing rows of a playlist that is
@@ -355,26 +356,17 @@ export function useSourceBrowser({
   const allTracksUncounted = program !== null && all.data === undefined
   useEffect(() => {
     if (!playlist || !source || !shownTree) return
-    if (containsNode(shownTree, playlist.id)) {
-      arriving.current.delete(playlist.id)
+    const node = findNode(shownTree, playlist.id)
+    if (node) {
+      lastSeenWaiting.current = node.waiting ? { source, id: playlist.id } : null
       return
     }
-    if (arriving.current.has(playlist.id)) return
     if (playlist.id === ALL_TRACKS_ID && allTracksUncounted) return
-    const close = (): void => {
-      setPlaylists(({ [source]: _, ...rest }) => rest)
-      if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id))
-        onPlaylistGoneRef.current(playlist.name, source)
-    }
-    // A read that started before the queue was written can land with neither the queued node
-    // nor the real one; the refetch after the write brings the real one, and the rename of
-    // the open playlist (which clears this wait) comes with it. A queued playlist that never
-    // turns up, such as one whose queue was discarded, is closed after all.
-    if (isQueuedId(playlist.id)) {
-      const wait = setTimeout(close, QUEUED_GRACE_MS)
-      return () => clearTimeout(wait)
-    }
-    close()
+    const wasWaiting =
+      lastSeenWaiting.current?.source === source && lastSeenWaiting.current.id === playlist.id
+    setPlaylists(({ [source]: _, ...rest }) => rest)
+    if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id) && !wasWaiting)
+      onPlaylistGoneRef.current(playlist.name, source)
   }, [playlist, source, shownTree, allTracksUncounted])
 
   // All tracks read only to count To review: a focus marks it stale instead of reading a
@@ -458,11 +450,6 @@ export function useSourceBrowser({
     selectPlaylist: (node, folders) => {
       if (!source) return
       setPlaylists((all) => ({ ...all, [source]: { id: node.id, name: node.name, folders } }))
-    },
-    renamePlaylist: (renamed, from, to) => {
-      if (playlists[renamed]?.id !== from) return
-      arriving.current.add(to)
-      setPlaylists((all) => ({ ...all, [renamed]: { ...all[renamed], id: to } }))
     },
     openPlaylist: (next, node, folders) => {
       setSource(next)

@@ -986,104 +986,62 @@ describe('useSourceBrowser', () => {
     expect(onPlaylistGone).toHaveBeenCalledWith('House', 'rekordbox')
   })
 
-  // A playlist made while rekordbox was open is open under the id the queue gave it; when the
-  // queue is written it has the program's id, and the list must stay where it was instead of
-  // closing as if the playlist had been deleted.
-  it('keeps a queued playlist open when the queue is written and its id becomes the real one', async () => {
-    const loadRekordboxTree = vi
-      .fn()
-      .mockResolvedValueOnce([{ id: 'queued:op1', name: 'New', kind: 'playlist', count: 2 }])
-      .mockResolvedValue([{ id: '4711', name: 'New', kind: 'playlist', count: 2 }])
-    const onPlaylistGone = vi.fn()
-    const { result, focus } = setup(
-      { dj: { rekordbox: { tree: loadRekordboxTree } } },
-      'darwin',
-      onPlaylistGone,
-    )
-    act(() => result.current.selectSource('rekordbox'))
-    await waitFor(() => expect(result.current.tree).toHaveLength(1))
-    act(() =>
-      result.current.selectPlaylist(
-        { id: 'queued:op1', name: 'New', kind: 'playlist', count: 2 },
-        [],
-      ),
-    )
-    act(() => result.current.renamePlaylist('rekordbox', 'queued:op1', '4711'))
-    expect(result.current.playlist).toEqual({ id: '4711', name: 'New', folders: [] })
-    act(() => focus())
-    await waitFor(() => expect(result.current.tree?.[0].id).toBe('4711'))
-    expect(result.current.playlist?.id).toBe('4711')
-    expect(onPlaylistGone).not.toHaveBeenCalled()
-  })
-
-  // A read that started before the queue was written can come back with neither the queued
-  // node nor the real one; the refetch after the write brings the real one.
-  describe('a tree read that holds neither the queued playlist nor the real one', () => {
-    const QUEUED = { id: 'queued:op1', name: 'New', kind: 'playlist' as const, count: 2 }
-    const REAL = { id: '4711', name: 'New', kind: 'playlist' as const, count: 2 }
+  // A playlist made while rekordbox was open has its real id from the start and waits in the
+  // queue; the queue being written only drops the mark, so the list stays where it was.
+  describe('a playlist made while rekordbox was open', () => {
+    const WAITING = {
+      id: '777',
+      name: 'Bolo',
+      kind: 'playlist' as const,
+      count: 1,
+      waiting: true as const,
+    }
+    const WRITTEN = { id: '777', name: 'Bolo', kind: 'playlist' as const, count: 1 }
 
     async function open(...later: SourceNode[][]) {
-      const tree = vi.fn().mockResolvedValueOnce([QUEUED])
+      const tree = vi.fn().mockResolvedValueOnce([WAITING])
       for (const next of later) tree.mockResolvedValueOnce(next)
       const onPlaylistGone = vi.fn()
       const made = setup({ dj: { rekordbox: { tree } } }, 'darwin', onPlaylistGone)
       act(() => made.result.current.selectSource('rekordbox'))
       await waitFor(() => expect(made.result.current.tree).toHaveLength(1))
-      act(() => made.result.current.selectPlaylist(QUEUED, []))
+      act(() => made.result.current.selectPlaylist(WAITING, []))
       return { ...made, onPlaylistGone }
     }
 
-    it('keeps the playlist open when that read lands before the queue gave it its id', async () => {
-      const { result, focus, onPlaylistGone } = await open([], [REAL])
+    it('keeps a waiting playlist open when the queue is written, with no rename', async () => {
+      const { result, focus, onPlaylistGone } = await open([WRITTEN])
       act(() => focus())
-      await waitFor(() => expect(result.current.tree).toEqual([]))
-      expect(result.current.playlist?.id).toBe('queued:op1')
-      act(() => result.current.renamePlaylist('rekordbox', 'queued:op1', '4711'))
-      act(() => focus())
-      await waitFor(() => expect(result.current.tree?.[0]?.id).toBe('4711'))
-      expect(result.current.playlist?.id).toBe('4711')
+      await waitFor(() => expect(result.current.tree?.[0]?.waiting).toBeUndefined())
+      expect(result.current.playlist?.id).toBe('777')
       expect(onPlaylistGone).not.toHaveBeenCalled()
     })
 
-    it('keeps the playlist open when that read lands after the queue gave it its id', async () => {
-      const { result, focus, onPlaylistGone } = await open([], [REAL])
-      act(() => result.current.renamePlaylist('rekordbox', 'queued:op1', '4711'))
-      act(() => focus())
-      await waitFor(() => expect(result.current.tree).toEqual([]))
-      expect(result.current.playlist?.id).toBe('4711')
-      act(() => focus())
-      await waitFor(() => expect(result.current.tree?.[0]?.id).toBe('4711'))
-      expect(onPlaylistGone).not.toHaveBeenCalled()
-    })
-
-    it('still closes a queued playlist that never turns up, such as one whose queue was discarded', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true })
+    // Its queue was discarded: rekordbox never had it, so there is nothing deleted there to
+    // tell about, and nothing to wait for either.
+    it('closes a waiting playlist at once and says nothing when it leaves the tree', async () => {
+      const { result, focus, onPlaylistGone } = await open([])
+      vi.useFakeTimers()
       try {
-        const { result, focus, onPlaylistGone } = await open([], [])
         act(() => focus())
-        await waitFor(() => expect(result.current.tree).toEqual([]))
-        expect(result.current.playlist?.id).toBe('queued:op1')
         await act(async () => {
-          await vi.advanceTimersByTimeAsync(5000)
+          await vi.waitFor(() => expect(result.current.tree).toEqual([]))
         })
         expect(result.current.playlist).toBeNull()
-        expect(onPlaylistGone).toHaveBeenCalledWith('New', 'rekordbox')
+        expect(onPlaylistGone).not.toHaveBeenCalled()
       } finally {
         vi.useRealTimers()
       }
     })
-  })
 
-  it('leaves a playlist of another source or another id alone when a queued id is renamed', async () => {
-    const { result } = setup({})
-    act(() => result.current.selectSource('rekordbox'))
-    await waitFor(() => expect(result.current.tree).toHaveLength(1))
-    act(() =>
-      result.current.selectPlaylist({ id: 'house', name: 'House', kind: 'playlist', count: 1 }, []),
-    )
-    act(() => result.current.renamePlaylist('rekordbox', 'queued:other', '4711'))
-    act(() => result.current.renamePlaylist('engine', 'house', '4711'))
-    expect(result.current.playlist?.id).toBe('house')
+    it('still tells when a playlist rekordbox had is deleted there', async () => {
+      const { result, focus, onPlaylistGone } = await open([WRITTEN], [])
+      act(() => focus())
+      await waitFor(() => expect(result.current.tree?.[0]?.waiting).toBeUndefined())
+      act(() => focus())
+      await waitFor(() => expect(result.current.playlist).toBeNull())
+      expect(onPlaylistGone).toHaveBeenCalledWith('Bolo', 'rekordbox')
+    })
   })
 
   it('closes a playlist Surco itself deleted without saying it went away in rekordbox', async () => {

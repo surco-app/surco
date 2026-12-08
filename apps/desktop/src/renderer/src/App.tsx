@@ -35,7 +35,6 @@ import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
 import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
-import { queuedPlaylistId } from '../../shared/queuedIds'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import type { ReplaceShift } from '../../shared/replaceShift'
 import { blockRefs } from '../../shared/separatorRefs'
@@ -1318,11 +1317,9 @@ export default function App(): React.JSX.Element {
   const restageUnfiled = useStableCallback((unfiled: RekordboxQueueUnfiled[]) =>
     setTracks((prev) => restagePlaylists(prev, unfiled)),
   )
-  const noteSessionCreated = useStableCallback((created: QueuedCreate[]) => {
-    sessionRun.noteCreated(created)
-    for (const { opId, createdId } of created)
-      browser.renamePlaylist('rekordbox', queuedPlaylistId(opId), createdId)
-  })
+  const noteSessionCreated = useStableCallback((created: QueuedCreate[]) =>
+    sessionRun.noteCreated(created),
+  )
   const rekordboxQueue = useRekordboxQueue(
     notifyEdit,
     dropDiscardedPlaylists,
