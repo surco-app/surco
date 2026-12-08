@@ -31,7 +31,7 @@ import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
-import { clearDraggedRows, draggedRows } from '../lib/reorderDrag'
+import { clearDraggedRows, draggedRows, grabbedRow } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
 import * as triage from '../lib/triage'
@@ -3244,6 +3244,76 @@ describe('TrackList reorder', () => {
     fireEvent.dragOver(wrapperOf('a'), { dataTransfer: finder, clientY: -1 })
     fireEvent.drop(wrapperOf('a'), { dataTransfer: finder })
     expect(reorder.onMove).not.toHaveBeenCalled()
+  })
+
+  // A DJ playlist can hold a track twice, and each copy is a row of its own, as in rekordbox:
+  // the drag has to name the row grabbed, or every gesture on the second copy lands on the first.
+  describe('a playlist that holds a track twice', () => {
+    const acc = () => [
+      track({ id: 'a' }),
+      track({ id: 'c' }),
+      track({ id: 'c' }),
+      track({ id: 'd' }),
+    ]
+    const copyOf = (id: string, n: number): HTMLElement =>
+      screen.getAllByTestId(`track-drag-${id}`)[n]
+    const dragCopy = (from: HTMLElement, onto: HTMLElement, above: boolean): void => {
+      const dt = fakeDataTransfer()
+      fireEvent.dragStart(from, { dataTransfer: dt })
+      fireEvent.dragOver(onto, { dataTransfer: dt, clientY: above ? -1 : 1 })
+      fireEvent.drop(onto, { dataTransfer: dt })
+    }
+
+    it('moves the second copy when that is the row dragged, instead of the first one', () => {
+      const reorder = reorderSpy()
+      renderList(acc(), null, [], { reorder })
+      dragCopy(copyOf('c', 1), wrapperOf('a'), true)
+      expect(reorder.onMove).toHaveBeenCalledWith(['c~1'], 'a')
+    })
+
+    it('draws the landing line on the second copy while a row hovers it, not on the first', () => {
+      renderList(acc(), null, [], { reorder: reorderSpy() })
+      const dt = fakeDataTransfer()
+      fireEvent.dragStart(wrapperOf('a'), { dataTransfer: dt })
+      fireEvent.dragOver(copyOf('c', 1), { dataTransfer: dt, clientY: -1 })
+      expect(within(copyOf('c', 1)).getByTestId('reorder-line')).toBeInTheDocument()
+      expect(within(copyOf('c', 0)).queryByTestId('reorder-line')).not.toBeInTheDocument()
+    })
+
+    it('lands a row between the two copies when it is dropped on the second one', () => {
+      const reorder = reorderSpy()
+      renderList(acc(), null, [], { reorder })
+      dragCopy(wrapperOf('a'), copyOf('c', 1), true)
+      expect(reorder.onMove).toHaveBeenCalledWith(['a'], 'c~1')
+    })
+
+    // The mix decks load one track, so they still read the grabbed row as its track.
+    it('records the row grabbed for the list and the tree, and its track for the decks', () => {
+      renderList(acc())
+      fireEvent.dragStart(copyOf('c', 1), { dataTransfer: fakeDataTransfer() })
+      expect(draggedRows()).toEqual(['c~1'])
+      expect(grabbedRow()).toBe('c')
+    })
+
+    it('carries one row of a selected repeated track, the one grabbed, so the other copy stays where it is', () => {
+      const reorder = reorderSpy()
+      renderList(acc(), 'c', ['a', 'c'], { reorder })
+      dragCopy(copyOf('c', 1), wrapperOf('d'), false)
+      expect(reorder.onMove).toHaveBeenCalledWith(['a', 'c~1'], null)
+    })
+
+    it('carries the first copy of a selected repeated track when another selected row is the one grabbed', () => {
+      const reorder = reorderSpy()
+      renderList(acc(), 'c', ['a', 'c'], { reorder })
+      dragCopy(wrapperOf('a'), wrapperOf('d'), false)
+      expect(reorder.onMove).toHaveBeenCalledWith(['a', 'c'], null)
+    })
+
+    it('hands the OS each file once, since two copies of a track are one file', () => {
+      renderList(acc(), 'c', ['a', 'c'])
+      fireEvent.dragStart(copyOf('c', 1), { dataTransfer: fakeDataTransfer() })
+      expect(api.startTrackDrag).toHaveBeenCalledWith(['/music/a.wav', '/music/c.wav'], undefined)
+    })
   })
 
   describe('carrying a row past the rows on screen', () => {

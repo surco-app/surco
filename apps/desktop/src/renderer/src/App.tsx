@@ -311,6 +311,7 @@ import {
   rowKeys,
   seratoCrateSpansDisks,
   toolbarScopeFlags,
+  trackIdOfKey,
 } from './lib/playlistView'
 import { needsDiscogsPrefetch } from './lib/prefetch'
 import { similarSweep, sweepTasks, topBarProgress } from './lib/progress'
@@ -5276,8 +5277,8 @@ export default function App(): React.JSX.Element {
   const dropOnRekordbox = useStableCallback((node: SourceNode, files: File[]) => {
     const paths = files.map((f) => window.api.getPathForFile(f).normalize('NFC'))
     const byId = new Map(tracksRef.current.map((t) => [t.id, t]))
-    const held = (draggedRows() ?? []).flatMap((id) => {
-      const t = byId.get(id)
+    const held = (draggedRows() ?? []).flatMap((key) => {
+      const t = byId.get(trackIdOfKey(key))
       return t ? [t] : []
     })
     const heldPaths = new Set(held.map((t) => t.inputPath.normalize('NFC')))

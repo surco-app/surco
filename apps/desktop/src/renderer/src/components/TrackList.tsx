@@ -415,7 +415,7 @@ interface RowProps {
   onOpenMenu: (track: TrackItem, x: number, y: number, rowKey: string) => void
   // Starts the native drag-out for this row (all selected files when it's part of the
   // selection, just this one otherwise). Stable, so the memoized rows don't re-render.
-  onDragOut: (track: TrackItem) => void
+  onDragOut: (track: TrackItem, rowKey: string) => void
   // Registers the row with the list's shared IntersectionObserver; returns the
   // unobserve cleanup. Undefined when the list doesn't track visibility.
   observeRow?: (el: Element, onVisible: (visible: boolean) => void) => () => void
@@ -1169,7 +1169,7 @@ const TrackRow = memo(function TrackRow({
         // so the drag-hosting wrapper drops out of the accessibility tree.
         role="presentation"
         data-testid={`track-drag-${t.id}`}
-        data-reorder-key={t.id}
+        data-reorder-key={rowKey}
         // content-visibility lets the browser skip layout, paint and style for rows
         // scrolled out of the pane, so a 500-track crate doesn't pay that cost for the
         // ~490 rows off screen. The row stays in the DOM — unlike windowing — so keyboard
@@ -1208,7 +1208,7 @@ const TrackRow = memo(function TrackRow({
           // cover uses). The cover rides along so the OS drag thumbnail is the track's own
           // art, not a generic app icon.
           e.preventDefault()
-          onDragOut(t)
+          onDragOut(t, rowKey)
         }}
       >
         <button
@@ -1902,16 +1902,24 @@ export const TrackList = memo(function TrackList({
   }
   // Reads the live selection at drag time through a ref, so the handler stays stable and
   // the memoized rows don't all re-render whenever the selection changes.
-  const dragState = useRef({ tracks, selectedIds })
-  dragState.current = { tracks, selectedIds }
-  const startDragOut = useCallback((track: TrackItem): void => {
-    const { tracks, selectedIds } = dragState.current
+  const dragState = useRef({ tracks, keys, selectedIds })
+  dragState.current = { tracks, keys, selectedIds }
+  const startDragOut = useCallback((track: TrackItem, rowKey: string): void => {
+    const { tracks, keys, selectedIds } = dragState.current
     // Dragging a row that's part of the selection drags the whole selection (Finder's
     // convention); dragging an unselected row drags just that one. List order is kept.
+    // The selection still names tracks, so a selected track a playlist holds twice would
+    // drag both copies: it carries one row, the grabbed one or else its first copy, until
+    // the selection is kept per row.
     const dragged = selectedIds.has(track.id)
-      ? tracks.filter((t) => selectedIds.has(t.id))
-      : [track]
-    const paths = dragged.map((t) => t.inputPath)
+      ? tracks.flatMap((t, i) =>
+          selectedIds.has(t.id) && keys[i] === (t.id === track.id ? rowKey : t.id)
+            ? [{ key: keys[i], path: t.inputPath }]
+            : [],
+        )
+      : [{ key: rowKey, path: track.inputPath }]
+    // Two copies of a track are one file, handed over once.
+    const paths = [...new Set(dragged.map((row) => row.path))]
     // The OS drag thumbnail is the file's own art, matching the row — never the cover
     // the user dropped into the editor form, which lives on the live coverUrl. Sent first:
     // the drag must start on the gesture, before main resolves anything for the record.
@@ -1919,7 +1927,7 @@ export const TrackList = memo(function TrackList({
     // The tree's drop reads these (lib/reorderDrag): the OS drag above carries files for
     // other apps, and is not relied on to bring them back into this window.
     setDraggedRows(
-      dragged.map((t) => t.id),
+      dragged.map((row) => row.key),
       paths,
       track.id,
     )

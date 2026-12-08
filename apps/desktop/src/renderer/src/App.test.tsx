@@ -10883,6 +10883,66 @@ describe('App source playlists', () => {
     )
   })
 
+  it('moves the second copy when that is the row dragged, leaving the first where it is', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      dj: djReads({
+        rekordbox: {
+          editPlaylist: edit,
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]),
+        },
+      }),
+    })
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(rowWrapper(3), { dataTransfer: dt })
+    fireEvent.dragOver(rowWrapper(2), { dataTransfer: dt, clientY: -1 })
+    fireEvent.drop(rowWrapper(2), { dataTransfer: dt })
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        {
+          kind: 'move',
+          playlistId: 'f',
+          linkIds: ['l4'],
+          beforeLinkId: 'l3',
+        },
+        'Factory',
+      ),
+    )
+  })
+
+  // A drop on a playlist adds a row per row dragged (the add asks for repeats): one copy of a
+  // repeated track dragged there must not take its other copy along and land twice.
+  it('adds a track once to another playlist when one of its two copies is dragged there', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      dj: djReads({
+        rekordbox: {
+          editPlaylist: edit,
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]),
+        },
+      }),
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[3])
+    fireEvent.dragStart(rowWrapper(3), { dataTransfer: fakeDataTransfer() })
+    const house = screen.getByTestId('source-node-h')
+    fireEvent.dragOver(house, { dataTransfer: fakeDataTransfer() })
+    fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
+    await waitFor(() => expect(edit).toHaveBeenCalled())
+    expect(edit).toHaveBeenCalledWith(
+      {
+        kind: 'add',
+        playlistId: 'h',
+        tracks: [expect.objectContaining({ paths: ['/m/a.wav'] })],
+        repeats: true,
+      },
+      'House',
+    )
+  })
+
   // Each copy is a row of its own, so the menu of one removes that copy: a DJ who repeated a
   // track by mistake takes the extra one out without losing the other.
   it('removes only the copy whose menu was opened of a track the playlist holds twice', async () => {

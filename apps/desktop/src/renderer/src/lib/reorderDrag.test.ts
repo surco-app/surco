@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearDraggedRows,
   draggedRows,
+  grabbedRow,
   isReorderDrag,
   isTreeNodeDrag,
   ownRowsDropped,
@@ -22,6 +23,13 @@ describe('dragged rows', () => {
     expect(draggedRows()).toEqual(['a', 'b'])
     clearDraggedRows()
     expect(draggedRows()).toBeNull()
+  })
+
+  // A deck loads a track, so the row a drag started from is read as its track even when the
+  // row is the second copy a playlist holds.
+  it('names the track of the first row as the one grabbed when the list does not say which', () => {
+    setDraggedRows(['c~1', 'a'])
+    expect(grabbedRow()).toBe('c')
   })
 })
 
@@ -89,6 +97,13 @@ describe('ownRowsDropped', () => {
     process.off('unhandledRejection', unhandled)
     expect(unhandled).not.toHaveBeenCalled()
     expect(ownRowsDropped(drop([PATHS.a]), pathOf)).toEqual(['a'])
+  })
+
+  // The rows are row keys and a file belongs to a track: the second copy a playlist holds of
+  // a track is found by that track's file, or its drop would be taken for a Finder import.
+  it('takes the file of a track as its second copy when that is the row dragged', () => {
+    setDraggedRows(['a~1'])
+    expect(ownRowsDropped(drop([PATHS.a]), pathOf)).toEqual(['a~1'])
   })
 
   it('does not take a file the drag did not carry as one of its rows', async () => {
