@@ -10,6 +10,7 @@ import {
   matchTracklist,
   pickTrack,
   reviewRows,
+  rowsTakenElsewhere,
   searchCollection,
   searchIndex,
   searchQuery,
@@ -271,6 +272,40 @@ describe('reviewRows and chosenTracks', () => {
         '3 Ways - Real Love (Extended Version)',
         'Sergi M, Solar System - Because Of You',
       ])
+    })
+  })
+
+  // The review shows which line adds a track that two lines land on: the others cannot be
+  // ticked, since their row would never be written.
+  describe('rowsTakenElsewhere', () => {
+    it('marks a line left out whose track an included line adds, above it or below', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      expect(rowsTakenElsewhere(rows)).toEqual([false, false, true])
+      rows[0].included = false
+      rows[2].included = true
+      expect(rowsTakenElsewhere(rows)).toEqual([true, false, false])
+    })
+
+    it('marks no line while none that lands on the track is included, so either can be ticked', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      rows[0].included = false
+      expect(rowsTakenElsewhere(rows)).toEqual([false, false, false])
+    })
+
+    it('leaves the track to the first of two included lines, the one that is sent', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      rows[2].included = true
+      expect(rowsTakenElsewhere(rows)).toEqual([false, false, true])
+    })
+
+    it('goes by the candidate picked in each line, not the one offered first', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      rows[2].picked = 1
+      expect(rowsTakenElsewhere(rows)).toEqual([false, false, false])
+    })
+
+    it('marks no line that names nothing in the collection', () => {
+      expect(rowsTakenElsewhere(reviewRows([absent, absent], false))).toEqual([false, false])
     })
   })
 

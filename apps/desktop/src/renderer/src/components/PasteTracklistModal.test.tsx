@@ -467,14 +467,15 @@ describe('PasteTracklistModal missing lines', () => {
   })
 
   // An Engine DJ playlist holds a track once and its writer skips a repeat without a word:
-  // the second line starts out, and ticking it does not promise a row that would never land.
+  // the second line starts out and cannot be ticked, so no tick promises a row that would
+  // never land.
   it('offers a track once for Engine DJ when the set plays it twice, and counts what will be added', async () => {
     const { onAdd } = setup({ program: 'engine' })
     paste('Sergi M, Solar System - Because Of You\nSergi M, Solar System - Because Of You')
     await review()
     expect(screen.getByTestId('paste-tracklist-include-0')).toBeChecked()
     expect(screen.getByTestId('paste-tracklist-include-1')).not.toBeChecked()
-    fireEvent.click(screen.getByTestId('paste-tracklist-include-1'))
+    expect(screen.getByTestId('paste-tracklist-include-1')).toBeDisabled()
     expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 1 pista')
     fireEvent.click(screen.getByTestId('paste-tracklist-add'))
     expect(onAdd).toHaveBeenCalledWith(
@@ -486,6 +487,87 @@ describe('PasteTracklistModal missing lines', () => {
       ],
       null,
     )
+  })
+
+  // A tick there did nothing: the track went in once and the count stayed, so the box looked
+  // broken. It is shown off and dimmed while another line adds the track, and is back the
+  // moment that line is unticked.
+  describe.each(['engine', 'serato'] as const)(
+    'in %s, where a playlist holds a track once',
+    (program) => {
+      const include = (i: number) => screen.getByTestId(`paste-tracklist-include-${i}`)
+      const BECAUSE = {
+        contentId: 'Sergi M, Solar System - Because Of You',
+        paths: ['/music/Because Of You.wav'],
+      }
+
+      it('lets the second line on a track be ticked only once the first is unticked, and then holds the first', async () => {
+        const { onAdd } = setup({ program })
+        paste('Sergi M, Solar System - Because Of You\nSergi M, Solar System - Because Of You')
+        await review()
+        expect(include(1)).toBeDisabled()
+        expect(include(0)).toBeEnabled()
+        fireEvent.click(include(0))
+        expect(include(0)).toBeEnabled()
+        expect(include(1)).toBeEnabled()
+        fireEvent.click(include(1))
+        expect(include(1)).toBeChecked()
+        expect(include(0)).toBeDisabled()
+        expect(include(0)).not.toBeChecked()
+        fireEvent.click(screen.getByTestId('paste-tracklist-add'))
+        expect(onAdd).toHaveBeenCalledWith([BECAUSE], null)
+      })
+
+      // The line picked by hand comes after the one that already adds the track, so the
+      // first keeps it. The pick stays: unticking the first hands the track to this line.
+      it('shows a line unticked when its track is picked by hand and a line above already adds it', async () => {
+        const { onAdd } = setup({ program, collection: withOdymel })
+        paste('Sergi M, Solar System - Because Of You\nNadie - Nada')
+        await review()
+        fireEvent.click(screen.getByTestId('paste-tracklist-find-1'))
+        fireEvent.change(screen.getByTestId('paste-tracklist-query-1'), {
+          target: { value: 'because' },
+        })
+        fireEvent.click(screen.getByTestId('paste-tracklist-result-1-0'))
+        expect(include(0)).toBeChecked()
+        expect(include(1)).not.toBeChecked()
+        expect(include(1)).toBeDisabled()
+        expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 1 pista')
+        fireEvent.click(include(0))
+        expect(include(1)).toBeChecked()
+        expect(include(1)).toBeEnabled()
+        expect(include(0)).toBeDisabled()
+        fireEvent.click(screen.getByTestId('paste-tracklist-add'))
+        expect(onAdd).toHaveBeenCalledWith([BECAUSE], null)
+      })
+
+      // The first included line on a track keeps it, so a pick by hand above the line that
+      // was adding it takes it over.
+      it('unticks the line that was adding a track when a line above it takes that track by hand', async () => {
+        setup({ program, collection: withOdymel })
+        paste('Nadie - Nada\nSergi M, Solar System - Because Of You')
+        await review()
+        expect(include(1)).toBeChecked()
+        fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+        fireEvent.change(screen.getByTestId('paste-tracklist-query-0'), {
+          target: { value: 'because' },
+        })
+        fireEvent.click(screen.getByTestId('paste-tracklist-result-0-0'))
+        expect(include(0)).toBeChecked()
+        expect(include(0)).toBeEnabled()
+        expect(include(1)).not.toBeChecked()
+        expect(include(1)).toBeDisabled()
+        expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 1 pista')
+      })
+    },
+  )
+
+  it('lets both lines on a track be ticked and unticked for rekordbox, which holds it twice', async () => {
+    setup()
+    paste('Sergi M, Solar System - Because Of You\nSergi M, Solar System - Because Of You')
+    await review()
+    expect(screen.getByTestId('paste-tracklist-include-0')).toBeEnabled()
+    expect(screen.getByTestId('paste-tracklist-include-1')).toBeEnabled()
   })
 
   it('offers a track at both lines for rekordbox when the set plays it twice', async () => {

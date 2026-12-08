@@ -317,6 +317,24 @@ export function chosenTracks(rows: ReviewRow[], repeats = true): CollectionTrack
   })
 }
 
+// Where a playlist holds a track once, the rows whose track another row adds: the first
+// included row on a track keeps it, as chosenTracks sends it. Such a row cannot be ticked,
+// since its tick would promise a row the program never writes; it can again once the row
+// that keeps the track is unticked.
+export function rowsTakenElsewhere(rows: ReviewRow[]): boolean[] {
+  const keeper = new Map<string, number>()
+  const trackOf = (row: ReviewRow): CollectionTrack | undefined => row.match.candidates[row.picked]
+  rows.forEach((row, i) => {
+    const track = trackOf(row)
+    if (row.included && track && !keeper.has(track.contentId)) keeper.set(track.contentId, i)
+  })
+  return rows.map((row, i) => {
+    const track = trackOf(row)
+    const kept = track ? keeper.get(track.contentId) : undefined
+    return kept !== undefined && kept !== i
+  })
+}
+
 export function absentLines(matches: TracklistMatch[]): string {
   return matches
     .filter((match) => match.level === 'absent')
