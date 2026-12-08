@@ -55,7 +55,11 @@ interface Literal {
   separator?: string
   linkHomes?: Record<string, string>
   xmlOnly?: string[]
+  names?: Record<string, string>
 }
+
+const namesIn = (nodes: readonly SourceNode[]): [string, string][] =>
+  nodes.flatMap((n) => [[n.id, n.name] as [string, string], ...namesIn(n.children ?? [])])
 
 function library(literal: Literal = {}): ReplayInput {
   return {
@@ -67,6 +71,7 @@ function library(literal: Literal = {}): ReplayInput {
     separator: literal.separator ?? null,
     linkHomes: new Map(Object.entries(literal.linkHomes ?? {})),
     xmlOnly: new Set(literal.xmlOnly ?? []),
+    names: new Map(literal.names ? Object.entries(literal.names) : namesIn(literal.tree ?? TREE)),
   }
 }
 
@@ -516,6 +521,17 @@ describe('replayQueue, the writer refusals and skips', () => {
       applied: false,
       reason: 'stale',
       notices: [{ code: 'edit-changed', playlist: 'House' }],
+    })
+  })
+
+  it('names a playlist the tree does not show by the name the library gives it, in the notice of a stale edit', () => {
+    const result = replayQueue(library({ stamps: {}, names: { '6000': 'Old' } }), [
+      { ...add('a', '6000', tracks('A'), ['u0']), stamps: { '6000': 5 } },
+    ])
+    expect(result.outcomes.get('a')).toEqual({
+      applied: false,
+      reason: 'stale',
+      notices: [{ code: 'edit-changed', playlist: 'Old' }],
     })
   })
 

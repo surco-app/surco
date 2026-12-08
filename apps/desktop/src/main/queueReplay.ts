@@ -45,6 +45,9 @@ export interface ReplayInput {
   separator: string | null
   linkHomes: ReadonlyMap<string, string>
   xmlOnly: ReadonlySet<string>
+  // playlistName: the name the library gives each playlist an op's stamps name, shown or not, for
+  // the notice of a stale edit.
+  names: ReadonlyMap<string, string>
 }
 
 export interface ReplayOutcome {
@@ -310,7 +313,7 @@ function staleStamp(input: ReplayInput, op: EditOp): ReplayOutcome | null {
       return refused('stale', [
         {
           code: 'edit-changed',
-          playlist: locate(input.tree, playlistId)?.node.name ?? playlistId,
+          playlist: input.names.get(playlistId) ?? playlistId,
         },
       ])
   return null
