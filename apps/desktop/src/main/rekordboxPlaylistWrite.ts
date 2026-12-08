@@ -14,7 +14,7 @@ import {
 import { GRID_BPM_MAX, GRID_BPM_MIN, gridBeats, gridTempos } from '../shared/gridEdit'
 import { phrasedComment } from '../shared/phraseCount'
 import {
-  isQueuedId,
+  idsNamedBy,
   namesQueued,
   queuedLinkId,
   queuedPlaylistId,
@@ -436,10 +436,21 @@ function freeId(draft: XmlDraft): string {
   }
 }
 
+function playlistRow(db: Db, id: string): boolean {
+  return db.prepare('SELECT 1 FROM djmdPlaylist WHERE ID = ?').get(id) !== undefined
+}
+
+function madePlaylistIds(op: QueueOp): string[] {
+  if (op.kind === 'edit') return op.made?.playlistId ? [op.made.playlistId] : []
+  if (op.kind === 'track') return (op.made?.playlistIds ?? []).flatMap((id) => (id ? [id] : []))
+  return []
+}
+
 function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutcome {
   const op = planned.op as EditOp
   const edit = resolvedEdit(op.edit, draft.placeholders)
-  if (edit === null) return { id: op.id, applied: false, reason: 'stale', notices: [] }
+  if (edit === null || idsNamedBy(edit).some((id) => draft.unmade.has(id)))
+    return { id: op.id, applied: false, reason: 'stale', notices: [] }
   const ctx = { now, newPlaylistId: () => freeId(draft) }
   const done = (extra: Partial<OpOutcome> = {}): OpOutcome => ({
     id: op.id,
@@ -452,6 +463,8 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       if (link !== null && refs[k] !== undefined)
         draft.placeholders.set(queuedLinkId(op.id, refs[k]), link)
   }
+  const rowIds = (refs: number[]): (string | undefined)[] =>
+    refs.map((ref) => op.made?.linkIds?.[ref])
   if (edit.kind === 'add') {
     if (namesQueued(op.edit)) {
       // The plan could not tell whether the playlist already holds these tracks: it was not
@@ -468,7 +481,14 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
           notices: [],
         }
     }
-    const { placed, ...counts } = addToPlaylist(db, edit.playlistId, planned.contentIds ?? [], ctx)
+    const { placed, ...counts } = addToPlaylist(
+      db,
+      edit.playlistId,
+      planned.contentIds ?? [],
+      ctx,
+      undefined,
+      rowIds(planned.refs ?? []),
+    )
     remember(planned.refs ?? [], placed)
     bumpNode(draft, edit.playlistId)
     return done({ report: { ...counts, notInCollection: 0, ambiguous: 0, ...planned.unresolved } })
@@ -495,14 +515,22 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       edit.beforeLinkId,
       ctx,
       separatorId(db, op.separator, now),
+      op.made?.linkIds?.[0],
     )
     remember([0], [link])
     bumpNode(draft, edit.playlistId)
     return done()
   }
   if (edit.kind === 'create') {
-    const created = createNode(db, edit.parentId, edit.name, edit.folder, ctx)
-    if (draft.xml !== null)
+    const recordedId = op.made?.playlistId
+    if (
+      recordedId !== undefined &&
+      draft.taken.has(hexId(recordedId)) &&
+      !playlistRow(db, recordedId)
+    )
+      throw new EditRefused('stale')
+    const created = createNode(db, edit.parentId, edit.name, edit.folder, ctx, recordedId)
+    if (draft.xml !== null && !draft.taken.has(hexId(created.id)))
       draft.xml = withPlaylistNode(draft.xml, {
         id: created.id,
         parentId: edit.parentId,
@@ -525,7 +553,7 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       ids = kept.map((k) => (ids[k] !== SEPARATOR_SLOT ? ids[k] : (separator as string)))
       refs = kept.map((k) => refs[k])
     }
-    const { placed, ...counts } = addToPlaylist(db, created.id, ids, ctx, separator)
+    const { placed, ...counts } = addToPlaylist(db, created.id, ids, ctx, separator, rowIds(refs))
     remember(refs, placed)
     return done({
       createdId: created.id,
@@ -568,12 +596,15 @@ function writeTrack(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOut
   const op = planned.op as TrackOp
   const plan = planned.track as NonNullable<Planned['track']>
   const ctx = { now, newPlaylistId: () => freeId(draft) }
+  if (op.wanted.some((t) => t.id !== undefined && draft.unmade.has(t.id)))
+    throw new EditRefused('stale')
   const entry = plan.entry ?? insertContent(db, op.facts as ContentFacts, { now })
   const adds = [...plan.adds]
   for (const name of plan.names) {
     let pid = draft.created.get(name) ?? liveRootPlaylist(db, name)
     if (!pid) {
-      pid = createNode(db, 'root', name, false, ctx).id
+      const place = op.wanted.findIndex((t) => !t.id && t.name.trim() === name)
+      pid = createNode(db, 'root', name, false, ctx, op.made?.playlistIds[place] ?? undefined).id
       if (draft.xml !== null)
         draft.xml = withPlaylistNode(draft.xml, {
           id: pid,
@@ -586,8 +617,15 @@ function writeTrack(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOut
     draft.created.set(name, pid)
     if (!trackPlaylists(db, entry).includes(pid)) adds.push(pid)
   }
+  const rowOf = new Map<string, string>()
+  for (const [i, t] of op.wanted.entries()) {
+    const target = t.id ?? draft.created.get(t.name.trim()) ?? liveRootPlaylist(db, t.name.trim())
+    const recorded = op.made?.linkIds[i]
+    if (target !== undefined && recorded !== undefined && !rowOf.has(target))
+      rowOf.set(target, recorded)
+  }
   for (const pid of adds) {
-    addToPlaylist(db, pid, [entry], ctx)
+    addToPlaylist(db, pid, [entry], ctx, undefined, [rowOf.get(pid)])
     bumpNode(draft, pid)
   }
   for (const pid of plan.removes) {
@@ -717,6 +755,9 @@ export async function applyRekordboxBatch(
     now: now.getTime(),
     created: new Map<string, string>(),
     placeholders: new Map<string, string>(),
+    unmade: new Set(
+      ops.flatMap((op) => (outcomes.get(op.id)?.applied === false ? madePlaylistIds(op) : [])),
+    ),
   }
   let xmlWritten = false
   let anyApplied = false
@@ -731,10 +772,12 @@ export async function applyRekordboxBatch(
         taken: new Set(draft.taken),
         created: new Map(draft.created),
         placeholders: new Map(draft.placeholders),
+        unmade: new Set(draft.unmade),
       }
       db.exec('SAVEPOINT surco_op')
       try {
         const outcome = writeOp(db, draft, p, now)
+        if (!outcome.applied) for (const id of madePlaylistIds(p.op)) draft.unmade.add(id)
         outcomes.set(p.op.id, outcome)
         if (outcome.applied) anyApplied = true
         db.exec('RELEASE surco_op')
@@ -743,6 +786,7 @@ export async function applyRekordboxBatch(
         db.exec('ROLLBACK TO surco_op')
         db.exec('RELEASE surco_op')
         Object.assign(draft, saved)
+        for (const id of madePlaylistIds(p.op)) draft.unmade.add(id)
         outcomes.set(p.op.id, { id: p.op.id, applied: false, reason: err.reason, notices: [] })
       }
     }

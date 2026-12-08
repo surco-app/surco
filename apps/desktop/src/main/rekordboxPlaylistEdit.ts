@@ -102,14 +102,25 @@ function insertLink(
   trackNo: number,
   stamp: string,
   usn = takeLocalUsn(db, stamp),
+  id: string = randomUUID(),
 ): Link {
-  const id = randomUUID()
   db.prepare(
     `INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo, UUID, rb_data_status,
        rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at,
        updated_at) VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, NULL, ?, ?, ?)`,
   ).run(id, playlistId, contentId, trackNo, randomUUID(), usn, stamp, stamp)
   return { ID: id, ContentID: contentId, TrackNo: trackNo, sep: 0 }
+}
+
+// The id a queued op recorded for a row it makes: found in this playlist, a flush that died
+// before the queue file was saved already wrote it; found in another, something else took it.
+function rowAlreadyThere(db: Db, playlistId: string, id: string): boolean {
+  const row = db.prepare('SELECT PlaylistID FROM djmdSongPlaylist WHERE ID = ?').get(id) as
+    | { PlaylistID: string }
+    | undefined
+  if (!row) return false
+  if (String(row.PlaylistID) !== playlistId) throw new EditRefused('stale')
+  return true
 }
 
 const lastTrackNo = (all: Link[]): number => all.reduce((max, l) => Math.max(max, l.TrackNo), 0)
@@ -204,6 +215,7 @@ export function addToPlaylist(
   contentIds: string[],
   ctx: EditContext,
   separator?: string,
+  linkIds?: readonly (string | undefined)[],
 ): { added: number; already: number; placed: (string | null)[] } {
   requirePlaylist(db, playlistId)
   const stamp = rekordboxStamp(ctx.now)
@@ -214,10 +226,16 @@ export function addToPlaylist(
   let added = 0
   let already = 0
   const placed: (string | null)[] = []
-  for (const id of contentIds) {
+  for (const [k, id] of contentIds.entries()) {
+    const recorded = linkIds?.[k]
+    if (recorded !== undefined && rowAlreadyThere(db, playlistId, recorded)) {
+      if (id !== separator) already++
+      placed.push(recorded)
+      continue
+    }
     if (id === separator) {
       next += 1
-      const link = insertLink(db, playlistId, id, next, stamp)
+      const link = insertLink(db, playlistId, id, next, stamp, undefined, recorded)
       order.push(link)
       placed.push(link.ID)
       continue
@@ -229,7 +247,7 @@ export function addToPlaylist(
       continue
     }
     next += 1
-    const link = insertLink(db, playlistId, id, next, stamp)
+    const link = insertLink(db, playlistId, id, next, stamp, undefined, recorded)
     present.set(id, link.ID)
     order.push(link)
     placed.push(link.ID)
@@ -369,15 +387,17 @@ export function insertSeparator(
   beforeLinkId: string,
   ctx: EditContext,
   separator: string | null = separatorContent(db),
+  linkId?: string,
 ): string {
   requirePlaylist(db, playlistId)
+  if (linkId !== undefined && rowAlreadyThere(db, playlistId, linkId)) return linkId
   if (!separator) throw new EditRefused('no-separator')
   const order = links(db, playlistId)
   requireLinks(order, [beforeLinkId])
   const stamp = rekordboxStamp(ctx.now)
   // One gesture, one change number: the new row and the rows it renumbers share it.
   const usn = takeLocalUsn(db, stamp)
-  const link = insertLink(db, playlistId, separator, lastTrackNo(order) + 1, stamp, usn)
+  const link = insertLink(db, playlistId, separator, lastTrackNo(order) + 1, stamp, usn, linkId)
   order.splice(
     order.findIndex((l) => l.ID === beforeLinkId),
     0,
@@ -437,8 +457,29 @@ export function createNode(
   name: string,
   folder: boolean,
   ctx: EditContext,
+  recordedId?: string,
 ): { id: string; attribute: 0 | 1 } {
   if (parentId !== 'root' && nodeAttribute(db, parentId) !== 1) throw new EditRefused('stale')
+  const attribute = folder ? 1 : 0
+  if (recordedId !== undefined) {
+    const held = db
+      .prepare(
+        'SELECT Name, Attribute, ParentID, rb_local_deleted AS gone FROM djmdPlaylist WHERE ID = ?',
+      )
+      .get(recordedId) as
+      | { Name: string; Attribute: number; ParentID: string; gone: number | null }
+      | undefined
+    // The same node, made by a flush that died before the queue file was saved.
+    if (held) {
+      const same =
+        !held.gone &&
+        held.Name === name.trim() &&
+        held.ParentID === parentId &&
+        Number(held.Attribute) === attribute
+      if (!same) throw new EditRefused('stale')
+      return { id: recordedId, attribute }
+    }
+  }
   const stamp = rekordboxStamp(ctx.now)
   const { last } = db
     .prepare(
@@ -446,8 +487,7 @@ export function createNode(
         WHERE ParentID = ? AND coalesce(rb_local_deleted, 0) = 0`,
     )
     .get(parentId) as { last: number }
-  const id = unusedRowId(db, 'djmdPlaylist', ctx.newPlaylistId ?? randomPlaylistId)
-  const attribute = folder ? 1 : 0
+  const id = recordedId ?? unusedRowId(db, 'djmdPlaylist', ctx.newPlaylistId ?? randomPlaylistId)
   db.prepare(
     `INSERT INTO djmdPlaylist (ID, Seq, Name, ImagePath, Attribute, ParentID, SmartList, UUID,
        rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn,
