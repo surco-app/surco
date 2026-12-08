@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { anlzSections, beatGrid } from './anlz'
 import { anlzFile, pqtzSection, pwavSection } from './anlzFixture'
-import { encodePqtz, pqt2WithGrid, replaceSection } from './anlzWrite'
+import {
+  encodeEmptyCues,
+  encodePpth,
+  encodePqt2,
+  encodePqtz,
+  encodePvbr,
+  pqt2WithGrid,
+  replaceSection,
+} from './anlzWrite'
+import { anlzFixture, sectionOf } from './spikeAudioFixture'
 
 const numbered = (ms: number[]) => ms.map((m, i) => ({ ms: m, beat: (i % 4) + 1 }))
 
@@ -89,5 +98,71 @@ describe('pqt2WithGrid', () => {
 
   it('leaves the section as it was when there are no beats to point at', () => {
     expect(pqt2WithGrid(WHATS_UP_PQT2, [], 150).equals(WHATS_UP_PQT2)).toBe(true)
+  })
+})
+
+describe('the mechanical sections rekordbox 7 wrote for the synthetic track', () => {
+  const kinds = ['wav', 'mp3', 'm4a'] as const
+  const fixtureNames = {
+    wav: 'Surco spike WAV.wav',
+    mp3: 'Surco spike MP3.mp3',
+    m4a: 'Surco spike M4A.m4a',
+  }
+
+  it.each(kinds)('writes the path section of the %s file byte for byte', (kind) => {
+    expect(encodePpth(fixtureNames[kind])).toEqual(sectionOf(anlzFixture(kind, 'DAT'), 'PPTH'))
+  })
+
+  it('writes a decomposed name in its composed form, so the same track gets the same path from any source', () => {
+    expect(encodePpth('Cancio\u0301n.wav')).toEqual(encodePpth('Canci\u00f3n.wav'))
+  })
+
+  it.each(kinds)('writes the beat grid of the %s file, bar numbers included', (kind) => {
+    const dat = anlzFixture(kind, 'DAT')
+    expect(encodePqtz(beatGrid(dat), 128)).toEqual(sectionOf(dat, 'PQTZ'))
+  })
+
+  it.each(kinds)(
+    'writes the extended grid of the %s file from exact beat times, because the body keeps the microseconds below each PQTZ millisecond',
+    (kind) => {
+      const pqt2 = sectionOf(anlzFixture(kind, 'EXT'), 'PQT2')
+      const micros = beatGrid(anlzFixture(kind, 'DAT')).map((b, i) => ({
+        ...b,
+        ms: b.ms + pqt2.readUInt16BE(56 + i * 2) / 1000,
+      }))
+      expect(encodePqt2(micros, 128)).toEqual(pqt2)
+    },
+  )
+
+  it('writes the tempo of each beat in the extended grid when a beat carries its own', () => {
+    const out = encodePqt2(
+      [
+        { ms: 100, beat: 1 },
+        { ms: 600, beat: 2, bpm: 130 },
+      ],
+      120,
+    )
+    expect(out.readUInt16BE(26)).toBe(12000)
+    expect(out.readUInt16BE(34)).toBe(13000)
+    expect(out.readUInt32BE(44)).toBe(1 + 12000 + 100 + 2 + 13000 + 600)
+  })
+
+  it('writes the empty cue lists of a freshly analysed track', () => {
+    const dat = anlzFixture('wav', 'DAT')
+    const ext = anlzFixture('wav', 'EXT')
+    const { pcob, pco2 } = encodeEmptyCues()
+    expect(pcob).toEqual([sectionOf(dat, 'PCOB', 0), sectionOf(dat, 'PCOB', 1)])
+    expect(pco2).toEqual([sectionOf(ext, 'PCO2', 0), sectionOf(ext, 'PCO2', 1)])
+  })
+
+  it.each(['wav', 'm4a'] as const)(
+    'writes the seek index of a %s file, which needs none',
+    (kind) => {
+      expect(encodePvbr()).toEqual(sectionOf(anlzFixture(kind, 'DAT'), 'PVBR'))
+    },
+  )
+
+  it('writes the timeline length of a constant-bitrate MP3 in the last word of the seek index', () => {
+    expect(encodePvbr(4064 * 1152)).toEqual(sectionOf(anlzFixture('mp3', 'DAT'), 'PVBR'))
   })
 })
