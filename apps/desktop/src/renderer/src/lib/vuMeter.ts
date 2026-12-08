@@ -12,8 +12,7 @@ const FALL_DB_PER_S = 20
 
 export type VuZone = 'green' | 'amber' | 'red'
 
-const thresholdOf = (segment: number): number =>
-  FIRST_DB + segment * STEP_DB
+const thresholdOf = (segment: number): number => FIRST_DB + segment * STEP_DB
 
 export const zoneOf = (segment: number): VuZone => {
   const db = thresholdOf(segment)

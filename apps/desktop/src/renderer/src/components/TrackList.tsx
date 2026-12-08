@@ -1186,7 +1186,9 @@ const TrackRow = memo(function TrackRow({
         // swiped aside: the margin opens on every side, and the slid row would show over the
         // list's padding.
         className={`group relative min-h-0 ${removing ? 'overflow-hidden' : ''} ${
-          deferPaint ? `[content-visibility:auto] ${swipe === 0 ? '[overflow-clip-margin:8px]' : ''}` : ''
+          deferPaint
+            ? `[content-visibility:auto] ${swipe === 0 ? '[overflow-clip-margin:8px]' : ''}`
+            : ''
         }`}
         style={
           deferPaint

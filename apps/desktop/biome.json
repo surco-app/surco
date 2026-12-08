@@ -7,7 +7,8 @@
     "root": "../.."
   },
   "files": {
-    "includes": ["src/**", "scripts/**", "*.ts", "*.json"]
+    "includes": ["src/**", "scripts/**", "*.ts", "*.json"],
+    "maxSize": 2097152
   },
   "formatter": {
     "enabled": true,

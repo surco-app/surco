@@ -9,6 +9,17 @@ export function isReturningFocus(): boolean {
   return returningFocus
 }
 
+// Focus handed back by the app is not the user reaching a control with the keyboard, so
+// the tooltip that keyboard focus would raise stays down while this runs.
+export function returnFocusTo(el: HTMLElement | null | undefined): void {
+  returningFocus = true
+  try {
+    el?.focus?.()
+  } finally {
+    returningFocus = false
+  }
+}
+
 const FOCUSABLE_SELECTOR = FOCUSABLE.join(', ')
 
 export function wrapTab(node: HTMLElement, e: KeyboardEvent | React.KeyboardEvent): void {
@@ -81,12 +92,7 @@ export function useFocusTrap(ref: React.RefObject<HTMLElement | null>, active = 
       for (const el of inerted) el.removeAttribute('inert')
       leaveModal()
       const back = previouslyFocused?.isConnected ? previouslyFocused : focusedAtOpen
-      returningFocus = true
-      try {
-        back?.focus?.()
-      } finally {
-        returningFocus = false
-      }
+      returnFocusTo(back)
     }
   }, [ref, previouslyFocused, active])
 }

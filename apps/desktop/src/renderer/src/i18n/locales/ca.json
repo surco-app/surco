@@ -1181,6 +1181,7 @@
     "copyLimitedHereBare": "La nova està més limitada.",
     "libraryCopyKeepsAudio": "Manté el seu àudio",
     "libraryCopyWithThisFile": "Amb aquest fitxer",
+    "libraryCopyAddsNew": "Com a pista nova",
     "requiredEmpty": "Obligatori. Omple'l abans de convertir",
     "coverMixed": "Les pistes seleccionades tenen caràtules diferents",
     "coversDistinct_one": "{{count}} caràtula diferent",

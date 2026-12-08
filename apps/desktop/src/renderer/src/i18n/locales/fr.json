@@ -1181,6 +1181,7 @@
     "copyLimitedHereBare": "La nouvelle est plus limitée.",
     "libraryCopyKeepsAudio": "Garde son audio",
     "libraryCopyWithThisFile": "Avec ce fichier",
+    "libraryCopyAddsNew": "Comme nouveau morceau",
     "requiredEmpty": "Obligatoire : à remplir avant la conversion",
     "coverMixed": "Les morceaux sélectionnés ont des pochettes différentes",
     "coversDistinct_one": "{{count}} pochette différente",

@@ -268,6 +268,7 @@ describe('ToastStack', () => {
         const overlay = document.createElement('div')
         overlay.setAttribute('data-testid', 'section-maximized-overlay')
         overlay.style.paddingLeft = '32px'
+        overlay.style.paddingBottom = '32px'
         document.body.append(overlay)
         return overlay
       }
@@ -330,11 +331,11 @@ describe('ToastStack', () => {
       it('climbs when the bar comes up in an editor already open and comes down when it goes', () => {
         const overlay = editor()
         show()
-        expect(pile().style.bottom).toBe('12px')
+        expect(pile().style.bottom).toBe('32px')
         const bar = render(<Bar into={overlay} />)
         expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
         bar.unmount()
-        expect(pile().style.bottom).toBe('12px')
+        expect(pile().style.bottom).toBe('32px')
       })
 
       // The list column is hidden under the editor, so a pile centred on it floated over
@@ -402,7 +403,60 @@ describe('ToastStack', () => {
       it('stays at the foot of the window while the bar is scrolled out below it', () => {
         barIn(editor(), window.innerHeight + 50)
         show()
-        expect(pile().style.bottom).toBe('12px')
+        expect(pile().style.bottom).toBe('32px')
+      })
+
+      // In a tall window the bar ends halfway down and the rest of the editor is empty. A
+      // pile standing on that bar hung in the middle of the window, over the waveform; with
+      // nothing where it rests it floats in the bottom left corner of the window.
+      it('floats in the corner of the window while the bar ends above where the pile rests', () => {
+        barIn(editor(), 400)
+        show()
+        expect(pile().style.bottom).toBe('32px')
+        expect(pile().style.left).toBe('32px')
+      })
+
+      // The corner is the section's own padding on both sides, so the capsule lines up with
+      // what the section draws and sits evenly while those paddings match.
+      it('floats inside the bottom padding of the section, not at a distance of its own', () => {
+        editor().style.paddingBottom = '20px'
+        show()
+        expect(pile().style.bottom).toBe('20px')
+        expect(pile().style.left).toBe('32px')
+      })
+
+      // The pile needs room for three notices spread under the pointer plus the gap kept
+      // above a bar. Decided from the notices standing now, a second one arriving threw the
+      // pile from the corner to the bar, and spreading it covered the pads.
+      describe('the room it needs in the corner', () => {
+        const roomTop = () => window.innerHeight - 32 - 144 - 8
+
+        it('climbs above a bar that reaches one pixel into that room', () => {
+          barIn(editor(), roomTop() + 1 - tall)
+          show()
+          expect(pile().style.bottom).toBe(`${window.innerHeight - (roomTop() + 1 - tall) + 8}px`)
+        })
+
+        it('floats in the corner over a bar that ends exactly where that room starts', () => {
+          barIn(editor(), roomTop() - tall)
+          show()
+          expect(pile().style.bottom).toBe('32px')
+        })
+
+        it('stands in the same place with one notice as with three', () => {
+          barIn(editor(), roomTop() + 1 - tall)
+          show([three[0]])
+          expect(pile().style.bottom).toBe(`${window.innerHeight - (roomTop() + 1 - tall) + 8}px`)
+        })
+
+        it('drops to the corner once the editor scrolls its bar above that room', () => {
+          const overlay = editor()
+          barIn(overlay)
+          show()
+          overlay.scrollTop = 200
+          fireEvent.scroll(overlay)
+          expect(pile().style.bottom).toBe('32px')
+        })
       })
     })
 

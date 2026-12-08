@@ -1,4 +1,4 @@
-import { ChevronDown, RotateCw } from 'lucide-react'
+import { ChevronDown, Loader2, RotateCw } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -40,7 +40,7 @@ interface ExportButtonProps {
   libraryCopy?: LibraryCopyOffer
   onLibraryAction?: (action: LibraryCopyAction) => void
   // Remembers the action picked from the menu as the body's next press.
-  onLibraryActionChange?: (action: LibraryCopyAction) => void
+  onLibraryActionChange?: (action: LibraryCopyAction | undefined) => void
   done: boolean
   outputFormat: FormatSetting
   // The format the dropdown half displays and the menu marks, when it differs from the pick:
@@ -174,7 +174,6 @@ export function ExportButton({
       : undefined
   const reasonId = useId()
   const upToDateId = useId()
-  const heldId = useId()
 
   // 'source' names no real format, so its display text is the translated setting label
   // ("Same as source") rather than the uppercased extension every real format shows.
@@ -200,9 +199,10 @@ export function ExportButton({
       ? `${tr(labelSpec.key)} · ${tr('editor.libraryStateLibraryIn', { program: libraryCopy.name })}`
       : undefined
   // Update rewrites only the copy's tags, so what gets written keeps the copy's own format
-  // whatever the pick says.
+  // whatever the pick says. Not while the copy is still compared: Update is not settled yet,
+  // and the half said MP3 until the body lit up as Replace with AIFF.
   const shownFormat =
-    libraryAction === 'update' && libraryCopy?.keptFormat
+    libraryAction === 'update' && libraryCopy?.keptFormat && !libraryCopy.held
       ? libraryCopy.keptFormat
       : pickedShownFormat
   // A copy still being compared may yet turn out to be another version, and one without a
@@ -246,9 +246,31 @@ export function ExportButton({
     !quiet && processing && !!onCancel && (stage === 'converting' || stage === 'tags')
   const idleLabel = batchLabel ?? tr(labelSpec.key)
   const label = liveStage ? tr(`trackList.stage.${liveStage}`, { format: formatLabel }) : idleLabel
+  // No verb while the copy is compared: the verdict may turn the action, and a dimmed Update
+  // lit up as Replace under a pointer already on its way (08/12). The spinner takes the
+  // verb's place in a body of the same size: the zero-width space keeps the verb's line box,
+  // without which both halves measured 4 px shorter until the verb came.
+  const comparing = libraryHeld && !softBlocked
+  const face = comparing ? (
+    <span className="inline-flex items-center">
+      {'\u200B'}
+      <Loader2
+        data-testid="process-comparing"
+        aria-hidden="true"
+        className="h-4 w-4 animate-spin motion-reduce:animate-none"
+      />
+    </span>
+  ) : (
+    label
+  )
   // The palette names the action after the face the footer shows, and the up-to-date row
   // replaces the normal button with its own Update.
-  const reportedLabel = upToDate && !quiet ? tr('editor.update') : idleLabel
+  const reportedLabel =
+    upToDate && !quiet
+      ? tr('editor.update')
+      : comparing
+        ? tr('editor.libraryStateMeasuring')
+        : idleLabel
   useEffect(() => {
     onLabelChange?.(reportedLabel)
     return () => onLabelChange?.('')
@@ -264,7 +286,7 @@ export function ExportButton({
   const swapsFace = !quiet && !liveStage
   const faceBlocked = swapsFace && !!shownBlocked
   // The better-copy warning, on the tone and the dot alike, only while Replace can be pressed.
-  const warnTone = !!warnLabel && !liveStage && !faceBlocked
+  const warnTone = !!warnLabel && !liveStage && !faceBlocked && !comparing
   const toggleDimmed = swapsFace && (softBlocked || libraryHeld) && !faceBlocked
   // The fill is decorative, and a button flattens any role nested in it, so how far the
   // export has come is spoken as part of the button's name instead of a progressbar.
@@ -299,7 +321,7 @@ export function ExportButton({
 
   // A pick only sets what the body does (26/11): writing to a library straight from a menu row
   // came as a surprise, so the DJ presses the body once it says what will happen.
-  function pickLibraryAction(action: LibraryCopyAction): void {
+  function pickLibraryAction(action: LibraryCopyAction | undefined): void {
     setOpen(false)
     onLibraryActionChange?.(action)
   }
@@ -307,12 +329,20 @@ export function ExportButton({
   // Only while the body acts on the copy: an in-place update or a re-export outranks it there,
   // and the menu must not run an action the button never shows. Another version with nothing
   // picked converts from the body, yet the menu keeps both actions on it for the DJ to take.
+  // Not once converted: the body then re-exports whatever is picked, and a pick made there
+  // took the rows away with no way back to Convert.
   const otherVersionConverts =
-    !!libraryCopy?.otherVersion && !libraryCopy.action && labelSpec.key === 'editor.convertAction'
+    !!libraryCopy?.otherVersion &&
+    !libraryCopy.action &&
+    !done &&
+    labelSpec.key === 'editor.convertAction'
   const libraryMenu = libraryCopy &&
     (!!libraryAction || otherVersionConverts) && {
       heading: `${libraryCopy.name} · ${libraryCopy.format}`,
-      action: libraryCopy.action,
+      // Before the verdict only the DJ's own pick is marked: the remembered action shown as
+      // chosen there turned into Replace once the file measured better.
+      action: libraryCopy.held && !libraryCopy.picked ? undefined : libraryCopy.action,
+      convertible: !!libraryCopy.otherVersion,
       updatable: libraryCopy.updatable !== false,
       replaceable: libraryCopy.replaceable !== false,
       onPick: pickLibraryAction,
@@ -444,9 +474,7 @@ export function ExportButton({
           disabled={processing && !cancellable}
           aria-disabled={softBlocked || libraryHeld || undefined}
           data-tone={warnTone ? 'warn' : undefined}
-          aria-describedby={
-            softBlocked && incompleteReason ? reasonId : libraryHeld ? heldId : undefined
-          }
+          aria-describedby={softBlocked && incompleteReason ? reasonId : undefined}
           // The visible text is the stage, but pressing cancels: the name says both, keeping
           // the visible words first so voice control still finds it by what it shows.
           aria-label={
@@ -456,9 +484,11 @@ export function ExportButton({
                 ? `${shownBlocked} · ${label}`
                 : quiet
                   ? label
-                  : liveStage
-                    ? undefined
-                    : (warnLabel ?? name)
+                  : comparing
+                    ? tr('editor.libraryStateMeasuring')
+                    : liveStage
+                      ? undefined
+                      : (warnLabel ?? name)
           }
           className={
             quiet
@@ -510,7 +540,7 @@ export function ExportButton({
                     className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-on-accent)]"
                   />
                 )}
-                <span className="truncate">{label}</span>
+                <span className="truncate">{face}</span>
               </span>
             </span>
           ) : quiet ? (
@@ -522,7 +552,7 @@ export function ExportButton({
             <span
               className={`relative ${cancellable ? 'group-hover:hidden group-focus-within:hidden' : ''}`}
             >
-              {label}
+              {face}
             </span>
           )}
           {progressText && <span className="sr-only">{progressText}</span>}
@@ -575,14 +605,7 @@ export function ExportButton({
             {incompleteReason}
           </span>
         )}
-        {libraryHeld && !softBlocked && (
-          <>
-            <Tooltip label={tr('editor.libraryStateMeasuring')} />
-            <span id={heldId} className="sr-only">
-              {tr('editor.libraryStateMeasuring')}
-            </span>
-          </>
-        )}
+        {comparing && <Tooltip label={tr('editor.libraryStateMeasuring')} />}
         {open && (
           <FormatDestinationMenu
             menuRef={menuRef}

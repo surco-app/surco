@@ -317,7 +317,10 @@ describe('useFitScores', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
-    const kept = client.getQueryCache().findAll({ queryKey: ['fit'] }).map((q) => q.queryKey[1])
+    const kept = client
+      .getQueryCache()
+      .findAll({ queryKey: ['fit'] })
+      .map((q) => q.queryKey[1])
     expect(kept).toContain('/m/b.mp3')
     expect(kept).not.toContain(REFERENCE.path)
   })
@@ -329,10 +332,10 @@ describe('useFitScores', () => {
     const rowPathOf = new Map([['x', '/m/x.mp3']])
     const values = vi.spyOn(rowPathOf, 'values')
     const tracks = [row('x')]
-    const { rerender } = renderHook(
-      ({ scope }) => useFitScores(REFERENCE, scope, undefined),
-      { wrapper, initialProps: { scope: { tracks, rowPathOf } as SettledScope } },
-    )
+    const { rerender } = renderHook(({ scope }) => useFitScores(REFERENCE, scope, undefined), {
+      wrapper,
+      initialProps: { scope: { tracks, rowPathOf } as SettledScope },
+    })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300)
     })
