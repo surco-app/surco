@@ -87,12 +87,14 @@ const TIMED = `const surcoTimed = (Processor) => {
 			let outputs = outputList[0];
 			if (!this.wasmReady || !outputs?.length || outputs.length != this.channels) {
 				this.primed = false;
+				this.prepared = null;
 				return super.process(inputList, outputList);
 			}
 			let wasm = this.wasmModule;
 			let interval = wasm._intervalSamples();
 			let length = outputs[0].length;
 			let frame = Math.round(currentTime*sampleRate);
+			this.prepare(frame + length);
 			for (let done = 0; done < length;) {
 				let now = frame + done;
 				while (this.timeMap.length > 1 && this.timeMap[1].output*sampleRate <= now + 1e-6) this.timeMap.shift();
@@ -139,8 +141,10 @@ const TIMED = `const surcoTimed = (Processor) => {
 		preroll(frame) {
 			let wasm = this.wasmModule;
 			let interval = wasm._intervalSamples();
-			wasm._reset();
-			for (let k = Math.ceil(wasm._blockSamples()/interval) - 1; k > 0; --k) {
+			let prepared = this.prepared;
+			this.prepared = null;
+			let left = prepared?.segment === this.timeMap[0] && prepared.at === frame ? prepared.left : this.fresh();
+			for (let k = left; k > 0; --k) {
 				this.seekAt(frame - k*interval);
 				wasm._process(0, interval);
 			}
@@ -148,12 +152,34 @@ const TIMED = `const surcoTimed = (Processor) => {
 			this.primed = true;
 		}
 
+		// Those spectra cost about a millisecond of the audio thread, two decks started together
+		// a third of a 256 frame callback. From silence there is no sound to keep going, so a start
+		// told ahead has them made in the render quanta before it, one in each.
+		prepare(next) {
+			let start = this.timeMap[1];
+			if (this.timeMap[0].active || !start?.active || start.output*sampleRate < next) return;
+			let wasm = this.wasmModule;
+			let at = Math.ceil(start.output*sampleRate - 1e-6);
+			if (this.prepared?.segment !== start || this.prepared.at !== at) this.prepared = {segment: start, at, left: this.fresh()};
+			if (this.prepared.left > 0) {
+				this.seekAt(at - this.prepared.left*wasm._intervalSamples(), start);
+				wasm._process(0, wasm._intervalSamples());
+				this.prepared.left--;
+			}
+		}
+
+		// Cleared of what it heard before, and how many spectra the next must hear first.
+		fresh() {
+			this.wasmModule._reset();
+			return Math.ceil(this.wasmModule._blockSamples()/this.wasmModule._intervalSamples()) - 1;
+		}
+
 		// A spectrum analysed at this frame is heard an output latency later: it is given the input
 		// the time map puts there, up to the input latency ahead, read round the loop.
-		seekAt(frame) {
+		seekAt(frame, from = this.timeMap[0]) {
 			let time = (frame + this.wasmModule._outputLatency())/sampleRate;
-			let segment = this.timeMap[0];
-			for (let i = 1; i < this.timeMap.length && this.timeMap[i].output <= time && continues(segment, this.timeMap[i]); ++i) {
+			let segment = from;
+			for (let i = this.timeMap.indexOf(from) + 1; i < this.timeMap.length && this.timeMap[i].output <= time && continues(segment, this.timeMap[i]); ++i) {
 				segment = this.timeMap[i];
 			}
 			let memory = this.wasmModule.exports ? this.wasmModule.exports.memory.buffer : this.wasmModule.HEAP8.buffer;

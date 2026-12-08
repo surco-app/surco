@@ -218,6 +218,38 @@ const lateness = (out: Float32Array, at: number, rate: number): number => {
   return best + (0.5 * (a - c)) / (a - 2 * b + c)
 }
 
+// How many spectra the stretcher was asked for since the last look.
+const spectra = (p: Processor): (() => number) => {
+  const wasm = p.wasmModule as unknown as Record<string, (...args: number[]) => number>
+  const seek = wasm._seek
+  let seeks = 0
+  // Emscripten's export puts the wasm function in its own place on its first call.
+  const counted = (...args: number[]) => {
+    seeks++
+    const result = seek(...args)
+    wasm._seek = counted
+    return result
+  }
+  wasm._seek = counted
+  return () => {
+    const made = seeks
+    seeks = 0
+    return made
+  }
+}
+
+// One render quantum at a time, with the spectra each asked for.
+const renderCounting = (p: Processor, length: number): { out: Float32Array; perQuantum: number[] } => {
+  const made = spectra(p)
+  const out = new Float32Array(length)
+  const perQuantum: number[] = []
+  for (let at = 0; at < length; at += 128) {
+    out.set(render(p, 128).subarray(0, length - at), at)
+    perQuantum.push(made())
+  }
+  return { out, perQuantum }
+}
+
 const energy = (out: Float32Array, at: number): number =>
   out.subarray(at, at + 4000).reduce((sum, v) => sum + v * v, 0)
 
@@ -271,6 +303,63 @@ describe('the key-locked voice in time', () => {
     const next = Math.round(LEAD + (beats[5] - beats[4]) / rate)
     expect(energy(out, LEAD)).toBeGreaterThan(0.9 * energy(out, next))
     expect(Math.abs(lateness(out, LEAD, rate))).toBeLessThan(SR / 1000)
+  })
+
+  // The spectra a start needs before its frame cost a millisecond of the audio thread, two decks
+  // started together two, a third of a 5.8 ms callback. From silence nothing is playing to keep,
+  // so they are made in the render quanta the start lead leaves before it, one in each.
+  it('makes a start from silence one spectrum at a time in the quanta before it, sounding as one made all at once', async () => {
+    const { track, beats } = kickTrack(6)
+    const rate = 1.034
+    const quanta = 300
+    const when = quanta * 128 + LEAD
+    const start = { active: true, input: beats[4] / SR, rate }
+
+    const spread = await processor(SR)
+    feed(spread, track)
+    render(spread, quanta * 128)
+    schedule(spread, { output: when / SR, ...start })
+    const { out, perQuantum } = renderCounting(spread, LEAD + SR)
+
+    const atOnce = await processor(SR)
+    feed(atOnce, track)
+    render(atOnce, when)
+    schedule(atOnce, { output: when / SR, ...start })
+    const whole = render(atOnce, SR)
+
+    expect(Math.max(...perQuantum)).toBe(1)
+    expect(Math.max(...whole.map((v, i) => Math.abs(v - out[LEAD + i])))).toBeLessThan(1e-6)
+  })
+
+  // A second press before the first is heard replaces it: what was made ahead for the first must
+  // not be heard in the second.
+  it.each([
+    ['due on the same frame', 128, LEAD],
+    ['due at once', 3 * 128, 3 * 128],
+  ])('makes a start replaced by one %s from its own place only, a spectrum a quantum', async (_, after, ahead) => {
+    const { track, beats } = kickTrack(8)
+    const rate = 1.034
+    const when = 300 * 128 + LEAD
+    // Off the beat: every beat of the track sounds the same, and spectra made for one would pass
+    // for another's.
+    const second = { output: (300 * 128 + ahead) / SR, active: true, input: (beats[6] + 5000) / SR, rate }
+
+    const replaced = await processor(SR)
+    feed(replaced, track)
+    render(replaced, 300 * 128)
+    schedule(replaced, { output: when / SR, active: true, input: beats[4] / SR, rate })
+    render(replaced, after)
+    schedule(replaced, second)
+    const { out, perQuantum } = renderCounting(replaced, ahead - after + SR)
+
+    const only = await processor(SR)
+    feed(only, track)
+    render(only, 300 * 128 + ahead)
+    schedule(only, second)
+    const whole = render(only, SR)
+
+    expect(Math.max(...whole.map((v, i) => Math.abs(v - out[ahead - after + i])))).toBeLessThan(1e-6)
+    if (ahead - after >= 3 * 128) expect(Math.max(...perQuantum)).toBe(1)
   })
 
   // Sync moves the follower's tempo a few milliseconds after its start, before the start is due.
