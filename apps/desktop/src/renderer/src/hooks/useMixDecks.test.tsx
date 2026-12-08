@@ -2754,6 +2754,29 @@ describe('useMixDecks: a file that cannot be opened', () => {
     expect(onMissing).toHaveBeenCalledWith(ga)
   })
 
+  // Matching moves on to the next candidate when one is missing, while the seed still decodes. The
+  // try for the missing one was still waiting on the seed: once it was ready, the deck already
+  // replaced was decoded again, reported missing a second time and marked B ready under the new
+  // candidate, which had nothing to play yet.
+  it('lets a candidate replaced after it went missing rest once the seed it waited on is ready', async () => {
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.tryMix(seed, cand))
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => audioOf('cand').fail())
+    expect(onMissing).toHaveBeenCalledOnce()
+    const next = track('next', 137)
+    act(() => hook.result.current.tryMix(seed, next))
+    await waitFor(() => expect(created).toHaveLength(3))
+
+    await act(async () => audioOf('seed').arrive())
+
+    expect(created.filter((v) => v.path.includes('cand.wav'))).toHaveLength(1)
+    expect(onMissing).toHaveBeenCalledOnce()
+    expect(hook.result.current.b.track?.contentId).toBe('next')
+    expect(hook.result.current.b.ready).toBe(false)
+  })
+
   // A conversion asking for the file lets go on purpose, and the element's own empty-source error
   // that follows is not a missing file.
   it('does not report a deck that let go of its file on purpose', async () => {

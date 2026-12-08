@@ -1285,9 +1285,12 @@ export function useMixDecks(
   }, [])
 
   // Runs `fn` once the deck's voice can be moved and played, decoding again a file a
-  // conversion made it let go of.
+  // conversion made it let go of. A deck replaced since is never decoded again: a try still
+  // waiting on the other deck reached one that went missing, read its file a second time and
+  // marked the deck now in its slot ready.
   const whenReady = useCallback(
     (deck: Deck, fn: (voice: DeckVoice) => void) => {
+      if (!live(deck)) return
       const go = (): void => {
         if (live(deck) && deck.voice) fn(deck.voice)
       }
