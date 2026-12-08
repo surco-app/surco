@@ -9,7 +9,7 @@ import {
   voiceKind,
 } from './deckClock'
 import type { DeckPcm } from './loadDeckPcm'
-import { createStretch } from './stretch'
+import { createStretch, type Stretch } from './stretch'
 import { createStretchWindow } from './stretchWindow'
 
 export interface DeckVoice {
@@ -29,6 +29,9 @@ export interface DeckVoice {
   pause(): void
   setLoop(loop: { start: number; end: number } | null): void
   readonly output: AudioNode
+  // Why the voice cannot hold the key though its track is in memory: the stretcher could not be
+  // made. It plays plain, at the tempo asked, the pitch moving with it.
+  readonly noKeyLock: Error | null
   dispose(): void
 }
 
@@ -69,7 +72,15 @@ function level(gain: GainNode): Level {
 }
 
 export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<DeckVoice> {
-  const stretch = await createStretch(ctx)
+  // The stretcher is a worklet and its WASM, which the plain voice needs neither of: one that
+  // cannot be made costs the deck its key lock, not its sound.
+  let stretch: Stretch | null = null
+  let noKeyLock: Error | null = null
+  try {
+    stretch = await createStretch(ctx)
+  } catch (e) {
+    noKeyLock = e instanceof Error ? e : new Error(String(e))
+  }
   // Played as decoded, never copied. The buffer may run past the track into room never
   // written: the deck ends at the frames that came, and the plain source never gets there.
   const { buffer, frames: length } = pcm
@@ -88,7 +99,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   const ahead = (): number => contextNow(ctx) + startLeadSec(ctx)
   plainGain.connect(out)
   lockedGain.connect(out)
-  stretch.node.connect(lockedGain)
+  stretch?.node.connect(lockedGain)
   const plainLevel = level(plainGain)
   const lockedLevel = level(lockedGain)
 
@@ -113,12 +124,14 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let marker: ConstantSourceNode | null = null
   let refilling: ReturnType<typeof setInterval> | undefined
   let topping: ReturnType<typeof setTimeout> | undefined
-  const held = createStretchWindow(ctx, stretch, {
-    left: buffer.getChannelData(0),
-    right: buffer.getChannelData(1),
-    rate,
-    length,
-  })
+  const held =
+    stretch &&
+    createStretchWindow(ctx, stretch, {
+      left: buffer.getChannelData(0),
+      right: buffer.getChannelData(1),
+      rate,
+      length,
+    })
 
   // Wrapped before it is clamped: a loop near the end goes round past the track's length.
   const placeAt = (c: Clock, l: Loop | null, at: number): number => {
@@ -127,10 +140,10 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     return Math.min(duration, wrapped)
   }
   const here = (at = ahead()): number => placeAt(clock, loop, at)
-  const kind = (): 'plain' | 'locked' => voiceKind(keyLock, clock.rate)
+  const kind = (): 'plain' | 'locked' => voiceKind(keyLock && !!stretch, clock.rate)
 
   const refill = (): boolean => {
-    const reset = held.refill(here(), loop)
+    const reset = held?.refill(here(), loop) ?? false
     if (reset) {
       clearTimeout(topping)
       topping = setTimeout(keepUp, TOP_UP_MS)
@@ -145,7 +158,8 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     start(at)
   }
 
-  const startLocked = (when: number): void =>
+  const startLocked = (when: number): void => {
+    if (!stretch || !held) return
     stretch.schedule({
       output: when,
       active: true,
@@ -155,7 +169,8 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       loopStart: loop ? held.bufferSec(loop.start) : 0,
       loopEnd: loop ? held.bufferSec(loop.end) : 0,
     })
-  const stopLocked = (when: number): void => stretch.schedule({ output: when, active: false })
+  }
+  const stopLocked = (when: number): void => stretch?.schedule({ output: when, active: false })
 
   // A swap crossing out of the plain voice leaves its source playing to the crossfade's end: a
   // swap back before then would sound it with the new one, the same audio twice. It is only
@@ -303,7 +318,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       })
     },
     get preservesPitch() {
-      return keyLock
+      return keyLock && !!stretch
     },
     set preservesPitch(on: boolean) {
       if (on === keyLock) return
@@ -368,6 +383,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       })
     },
     output: out,
+    noKeyLock,
     dispose() {
       const now = ctx.currentTime
       const last = plain
@@ -377,8 +393,8 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       lockedGain.disconnect()
       out.disconnect()
       clearTimeout(topping)
-      held.dispose()
-      stretch.dispose()
+      held?.dispose()
+      stretch?.dispose()
     },
   }
   return voice

@@ -984,6 +984,14 @@ export function useMixDecks(
           }
           deck.loading = null
           deck.voice = voice
+          if (voice.noKeyLock && deck.info?.keyLockAvailable) {
+            window.api.logError(
+              `mix deck: ${deck.path} plays without key lock (${reasonOf(voice.noKeyLock)})`,
+            )
+            const info = { ...deck.info, keyLockAvailable: false }
+            deck.info = info
+            setInfo((i) => ({ ...i, [deck.which]: info }))
+          }
           voice.onended = () => stop(deck, true)
           // A streamed file failing mid-play (a NAS dropping out) is the file gone, as a failed
           // decode is: the element plays on in silence otherwise, and sync keeps seeking it.

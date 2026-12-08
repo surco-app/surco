@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const holder = vi.hoisted(() => ({ stretch: null as unknown }))
-vi.mock('./stretch', () => ({ createStretch: vi.fn(async () => holder.stretch) }))
+vi.mock('./stretch', () => ({
+  createStretch: vi.fn(async () => {
+    if (holder.stretch instanceof Error) throw holder.stretch
+    return holder.stretch
+  }),
+}))
 
 import { type Change, decoded, fakeContext, fakeStretch, ramp } from '../../test/deckVoiceFakes'
 import { startLeadSec } from './deckClock'
@@ -597,6 +602,55 @@ describe('createDeckVoice: the decoded track', () => {
     await fake.ctx.advance(100 + LEAD + 1 / 1.03)
     expect(ended).toHaveBeenCalledOnce()
     expect(voice.currentTime).toBe(1)
+  })
+})
+
+// The stretcher is a worklet and its WASM: when it cannot be made, every deck lost its sound
+// with it, though the plain voice needs neither.
+describe('createDeckVoice: no stretcher', () => {
+  const makeWithout = async (): Promise<Error> => {
+    fake = fakeContext(1000)
+    const failure = new Error('the stretcher was not up after 5000 ms')
+    holder.stretch = failure
+    pcm = ramp(600, 1000)
+    voice = await createDeckVoice(fake.ctx as unknown as AudioContext, pcm)
+    return failure
+  }
+
+  it('plays through the plain voice with key lock asked for, and says why it cannot hold the key', async () => {
+    const failure = await makeWithout()
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 12
+    await voice.play()
+
+    expect(voice.noKeyLock).toBe(failure)
+    expect(voice.preservesPitch).toBe(false)
+    expect(fake.sources).toHaveLength(1)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(100 + LEAD, 12)
+    expect(fake.sources[0].playbackRate.value).toBe(1.03)
+  })
+
+  it('jumps, loops, bends, pauses and lets go like any plain voice', async () => {
+    await makeWithout()
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    await voice.play()
+    voice.currentTime = 300
+    voice.setLoop({ start: 300, end: 302 })
+    voice.playbackRate = 0.97
+    voice.preservesPitch = false
+    voice.pause()
+    voice.dispose()
+
+    expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(100 + LEAD, 300)
+    expect(fake.sources.at(-1)?.playbackRate.setValueAtTime).toHaveBeenCalledWith(0.97, 100 + LEAD)
+    expect(voice.paused).toBe(true)
+  })
+
+  it('names no reason when the stretcher was made', async () => {
+    await make()
+    expect(voice.noKeyLock).toBeNull()
   })
 })
 

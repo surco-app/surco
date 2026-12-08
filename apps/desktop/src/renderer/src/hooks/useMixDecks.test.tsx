@@ -77,6 +77,7 @@ class FakeVoice {
   onended: (() => void) | null = null
   onerror: ((error: Error) => void) | null = null
   output = new FakeNode()
+  noKeyLock: Error | null = null
   // The state of the mixer's context each time the voice started: one started while it
   // was suspended, or about to be, plays with no sound.
   startedWith: (string | undefined)[] = []
@@ -4307,6 +4308,28 @@ describe('useMixDecks: a track too long for memory', () => {
     expect(audioOf('nolen').currentTime).toBeCloseTo(29.963, 6)
     act(() => hook.result.current.a.play())
     await waitFor(() => expect(audioOf('nolen').paused).toBe(false))
+  })
+
+  // The worklet or its WASM failing took every deck's sound with it. Now the deck plays plain,
+  // its ♪ dimmed as a set's is, and the log says why once, with the file.
+  it('plays a deck whose stretcher could not be made, without key lock, and logs why once', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(hook.result.current.a.keyLockAvailable).toBe(true)
+    created[0].noKeyLock = new Error('the stretcher was not up after 5000 ms')
+    await act(async () => created[0].arrive())
+
+    expect(hook.result.current.a.keyLockAvailable).toBe(false)
+    expect(hook.result.current.a.keyLock).toBe(true)
+    const said = vi
+      .mocked(window.api.logError)
+      .mock.calls.filter(([line]) => /stretcher was not up/.test(line))
+    expect(said).toEqual([[expect.stringContaining('/m/ga.wav')]])
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created[0].paused).toBe(false))
+    act(() => hook.result.current.a.setTempo(3))
+    expect(vi.mocked(window.api.logError).mock.calls).toHaveLength(said.length)
   })
 
   // Surco's grid landing later is a new read of the track's beats, not of what its voice can do.

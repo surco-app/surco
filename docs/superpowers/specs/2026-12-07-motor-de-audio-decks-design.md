@@ -88,6 +88,7 @@ Calls made while building (08/12/2026):
 - **A jump feeds the stretcher only the 4 s it sounds**, and the window is filled 150 ms after the last jump, on a playing deck or a stopped one (PLAY fills it too). A scrub's moves come closer together than that, so a steady drag no longer copies a whole window per mouse move; a drag that pauses longer than 150 ms copies one 30 s window (about 10 MB) per pause. A jump back by less than the 5 s a window keeps behind the playhead, right after a jump, is a jump of its own.
 - **The stretcher is fed nothing past a loop's end while it goes round** (what was fed before the loop was set stays until the next jump); the window a jump left behind on a stopped deck is let go of a start lead after the jump is heard, by a timer, instead of at the next PLAY.
 - **Open question for Vicent: a voice that cannot be built is only logged.** The deck stays empty and the log names the file and the reason; the DJ sees no message. Whether he wants one is his call; no UI was added.
+- **A stretcher that cannot be made costs the deck its key lock, not its sound.** The stretcher is a worklet and its WASM; one not up after 5 s is given up on. The deck plays with the plain voice, its ♪ dimmed as a set's is, and the log says why once, with the file.
 
 ## Order of work
 

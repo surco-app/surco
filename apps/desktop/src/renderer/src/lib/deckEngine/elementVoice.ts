@@ -120,6 +120,7 @@ export function createElementVoice(
       else unwatch()
     },
     output: source,
+    noKeyLock: null,
     dispose() {
       letGo()
     },
