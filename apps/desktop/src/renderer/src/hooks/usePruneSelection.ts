@@ -33,7 +33,7 @@ interface PruneSelectionInputs {
 // source the same way. Keyed on its rows too: a playlist still loading shows none (nothing
 // is pruned then) and its arrival is when its own rows are on screen to prune against.
 // A selected copy of a repeated track that the rows shown no longer hold (a list with the
-// track once, a sort that shows each track once) moves onto the track's first row.
+// track once, Matching sorted by a column) moves onto the track's first row.
 export function usePruneSelection({
   filterSelection,
   deferredSearch,

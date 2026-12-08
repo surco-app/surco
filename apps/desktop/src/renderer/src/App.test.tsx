@@ -6140,35 +6140,84 @@ describe('App source playlists', () => {
       expect(screen.getByTestId('list-column-order')).toBeInTheDocument()
     })
 
-    it('sends both links of a track linked twice, together, at its row place', async () => {
-      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
-      const twice = [
-        linked('/m/a.wav', 'l1'),
-        linked('/m/_.mp3', 's1', true),
-        linked('/m/b.wav', 'l2'),
-        linked('/m/a.wav', 'l4'),
-      ]
-      await openFactory({
-        dj: djReads({
-          rekordbox: {
-            editPlaylist: edit,
-            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(twice),
-          },
-        }),
+    describe('with a track the playlist holds twice', () => {
+      const openTwice = async () => {
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+        const twice = [
+          linked('/m/a.wav', 'l1'),
+          linked('/m/_.mp3', 's1', true),
+          linked('/m/b.wav', 'l2'),
+          linked('/m/a.wav', 'l4'),
+        ]
+        await openFactory({
+          dj: djReads({
+            rekordbox: {
+              editPlaylist: edit,
+              playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(twice),
+            },
+          }),
+        })
+        await toPlayer()
+        return edit
+      }
+      const reordered = (linkIds: string[]) =>
+        [{ kind: 'reorder', playlistId: 'f', linkIds }, 'Factory'] as const
+
+      // Sorted by a column the playlist still lists both copies, as rekordbox does, each with
+      // the number of its own place.
+      it('numbers both copies under another sort and sends each at the place its row has on screen', async () => {
+        const edit = await openTwice()
+        expect(positions()).toEqual(['1', '2', '3'])
+        fireEvent.click(screen.getByTestId('list-column-title'))
+        fireEvent.click(screen.getByTestId('list-column-title'))
+        await waitFor(() => expect(titles()[0]).toContain('Bravo'))
+        expect(positions()).toEqual(['2', '1', '3'])
+        fireEvent.click(renumber())
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...reordered(['l2', 'l1', 'l4'])))
       })
-      await toPlayer()
-      expect(positions()).toEqual(['1', '2', '3'])
-      fireEvent.click(screen.getByTestId('list-column-title'))
-      fireEvent.click(screen.getByTestId('list-column-title'))
-      await waitFor(() => expect(titles()[0]).toContain('Bravo'))
-      expect(positions()).toEqual(['2', '1'])
-      fireEvent.click(renumber())
-      await waitFor(() =>
-        expect(edit).toHaveBeenCalledWith(
-          { kind: 'reorder', playlistId: 'f', linkIds: ['l2', 'l1', 'l4'] },
-          'Factory',
-        ),
+
+      // Both copies are the same track, so only their order tells them apart: the nth one on
+      // screen is the nth one in the playlist whichever way the sort runs, and the number a
+      // row shows is the place of the playlist row an edit on it names.
+      it.each([
+        ['ascending', 1, ['1', '3', '2']],
+        ['descending', 2, ['2', '1', '3']],
+      ])(
+        'takes out the playlist row whose number the copy shows, sorted %s',
+        async (direction, clicks, numbers) => {
+          const edit = await openTwice()
+          for (let i = 0; i < clicks; i++) fireEvent.click(screen.getByTestId('list-column-title'))
+          await waitFor(() =>
+            expect(screen.getByTestId('list-column-title')).toHaveAttribute('aria-sort', direction),
+          )
+          await waitFor(() => expect(positions()).toEqual(numbers))
+          const third = screen.getAllByTestId('track-row')[numbers.indexOf('3')]
+          fireEvent.click(third)
+          fireEvent.keyDown(third, { key: 'Backspace' })
+          await waitFor(() =>
+            expect(edit).toHaveBeenCalledWith(
+              { kind: 'remove', playlistId: 'f', linkIds: ['l4'] },
+              'Factory',
+            ),
+          )
+        },
       )
+
+      // Every row has the same artist, so that sort leaves the copies apart with another
+      // track between them: sent together, the second copy would jump over that track.
+      it('sends the copies apart when the sort leaves another track between them', async () => {
+        const edit = await openTwice()
+        fireEvent.click(screen.getByTestId('list-column-artist'))
+        await waitFor(() =>
+          expect(screen.getByTestId('list-column-artist')).toHaveAttribute(
+            'aria-sort',
+            'ascending',
+          ),
+        )
+        expect(positions()).toEqual(['1', '2', '3'])
+        fireEvent.click(renumber())
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...reordered(['l1', 'l2', 'l4'])))
+      })
     })
 
     // Renumerar names only the rows on show, and the writer puts every other row after them: a
@@ -9843,6 +9892,20 @@ describe('App source playlists', () => {
         await waitFor(() => expect(titles()).toHaveLength(4))
       })
 
+      // The row picked in the second block has no row of its own once the blocks are gone.
+      it('moves the highlight onto the track when a sort shows it once', async () => {
+        await openTwoBlocks()
+        fireEvent.click(screen.getAllByTestId('track-row')[3])
+        fireEvent.click(screen.getByTestId('track-sort'))
+        fireEvent.click(screen.getByTestId('track-sort-option-artist'))
+        await waitFor(() => expect(titles()).toHaveLength(4))
+        await waitFor(() =>
+          expect(
+            screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected')),
+          ).toEqual(['false', 'false', 'true', 'false']),
+        )
+      })
+
       // The keyboard walks the rows on screen, here as in a playlist: the row of the second
       // block is a stop of its own, and the next Down goes on to the track under it.
       it('steps onto its row in the second block with the down arrow, and past it with the next', async () => {
@@ -11108,19 +11171,48 @@ describe('App source playlists', () => {
       await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false', 'true']))
     })
 
-    // A sort by column shows each track once: the copy picked has no row there.
-    it('moves the highlight onto the track when a sort shows it once, with the editor untouched', async () => {
+    // A playlist of the program lists every copy under any sort, as rekordbox does: the copy
+    // picked still has its row, right under the other one.
+    it('keeps the highlight on the copy picked when the list is sorted by a column, with the editor untouched', async () => {
       await openTwice()
       fireEvent.click(screen.getAllByTestId('track-row')[3])
       const editor = await screen.findByTestId('editor-scroll')
       fireEvent.click(screen.getByTestId('track-sort'))
-      fireEvent.click(screen.getByTestId('track-sort-option-artist'))
-      await waitFor(() => expect(titles()).toHaveLength(3))
-      await waitFor(() => expect(selectedRows().filter((s) => s === 'true')).toHaveLength(1))
-      expect(
-        screen.getAllByTestId('track-row').find((r) => r.textContent?.includes('Alpha')),
-      ).toHaveAttribute('aria-selected', 'true')
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      await waitFor(() => expect(titles()[1]).toContain('Alpha'))
+      expect(titles()).toHaveLength(4)
+      expect(selectedRows()).toEqual(['false', 'true', 'false', 'false'])
       expect(screen.getByTestId('editor-scroll')).toBe(editor)
+    })
+
+    // All tracks and a smart list name tracks, not the rows of a playlist: a second row would
+    // be the same track selected, counted and edited twice.
+    it('shows the track once in All tracks and in a smart list, where a row is its track', async () => {
+      const repeated = [
+        linked('/m/c.wav', 'r3'),
+        linked('/m/a.wav', 'r1'),
+        linked('/m/c.wav', 'r4'),
+      ]
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+              { id: 'f', name: 'Factory', kind: 'playlist', count: 3 },
+              { id: 'sm', name: 'Electronic 2026', kind: 'playlist', count: 2, smart: true },
+            ]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) => (id === 'f' ? FACTORY_ENTRIES : repeated)),
+          },
+        }),
+      })
+      const once = [expect.stringContaining('Charlie'), expect.stringContaining('Alpha')]
+      fireEvent.click(screen.getByTestId('source-node-sm'))
+      await waitFor(() => expect(titles()).toEqual(once))
+      fireEvent.click(screen.getByTestId('source-node-f'))
+      await waitFor(() => expect(titles()).toHaveLength(3))
+      fireEvent.click(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await waitFor(() => expect(titles()).toEqual(once))
     })
 
     it('moves the second copy with Opt+Cmd+Up when that is the row selected, not the first one', async () => {
@@ -11399,19 +11491,21 @@ describe('App source playlists', () => {
       await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l3', 'l4'])))
     })
 
-    // Sorted by a column the list shows the track once, so that row stands for every copy:
-    // taking one of them would leave the row on screen as if the removal had failed.
-    it('removes every copy of the track when the list sorted another way shows it as one row', async () => {
+    // Sorted by a column the playlist still lists both copies, one under the other, in the
+    // order the playlist holds them: each is taken out on its own there too.
+    it('removes only the copy picked when the list is sorted by a column', async () => {
       const edit = await openRows()
       fireEvent.click(screen.getByTestId('track-sort'))
-      fireEvent.click(screen.getByTestId('track-sort-option-artist'))
-      await waitFor(() => expect(titles()).toHaveLength(3))
-      const alpha = screen
-        .getAllByTestId('track-row')
-        .find((r) => r.textContent?.includes('Alpha')) as HTMLElement
-      fireEvent.click(alpha)
-      fireEvent.keyDown(alpha, { key: 'Backspace' })
-      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l4'])))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      await waitFor(() => expect(titles()[1]).toContain('Alpha'))
+      const second = screen.getAllByTestId('track-row')[1]
+      fireEvent.click(second)
+      fireEvent.keyDown(second, { key: 'Backspace' })
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+      const first = screen.getAllByTestId('track-row')[0]
+      fireEvent.click(first)
+      fireEvent.keyDown(first, { key: 'Backspace' })
+      await waitFor(() => expect(edit).toHaveBeenLastCalledWith(...removed(['l1'])))
       expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
     })
 

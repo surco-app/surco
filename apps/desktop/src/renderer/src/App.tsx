@@ -309,6 +309,7 @@ import {
   playlistView,
   renumberReason as renumberReasonOf,
   rowKeys,
+  rowsRepeat,
   seratoCrateSpansDisks,
   toolbarScopeFlags,
   trackIdOfKey,
@@ -2808,13 +2809,27 @@ export default function App(): React.JSX.Element {
   // The list narrowed to the open playlist, in its order. Only what the list shows and
   // counts reads it: the Files rows are what is persisted.
   const prevPlaylistScope = useRef<PlaylistScope | null>(null)
+  const openSmart = useMemo(
+    () =>
+      flattenPlaylists(browser.tree ?? []).some(
+        (h) => h.node.smart && h.node.id === browser.playlist?.id,
+      ),
+    [browser.tree, browser.playlist?.id],
+  )
+  const repeatsShown = rowsRepeat(
+    sourceProgram,
+    browser.playlist?.id,
+    openSmart || similarTo !== null,
+  )
   const playlistScope = useMemo(() => {
     prevPlaylistScope.current =
       browser.playlist && listEntries
-        ? playlistView(tracksView, listEntries, prevPlaylistScope.current)
+        ? playlistView(tracksView, listEntries, prevPlaylistScope.current, {
+            repeats: repeatsShown,
+          })
         : null
     return prevPlaylistScope.current
-  }, [browser.playlist, listEntries, tracksView])
+  }, [browser.playlist, listEntries, tracksView, repeatsShown])
   const playlistIds = playlistScope?.ids
   const playlistPathOf = playlistScope?.pathOf
   const playlistContentOf = playlistScope?.contentOf
@@ -3282,21 +3297,23 @@ export default function App(): React.JSX.Element {
     const filtered = filterWithSticky(scopeRows, appliedFilter, stickyIds.current, filterFacts)
     const shown = new Set(filtered)
     // A Similar to view opened in Matching lists a ranking, not Matching's blocks.
-    const found =
+    const inBlocks =
       sourceProgram !== null && browser.playlist?.id === MATCHING_ID && similarTo === null
-        ? blocksWith(
-            scopeRows,
-            playlistScope?.separatorBefore,
-            searchMatcher(deferredSearch),
-            (t) => shown.has(t),
-          )
-        : {
-            rows: filtered.filter(searchMatcher(deferredSearch)),
-            separatorBefore: playlistScope?.separatorBefore,
-          }
+    const found = inBlocks
+      ? blocksWith(scopeRows, playlistScope?.separatorBefore, searchMatcher(deferredSearch), (t) =>
+          shown.has(t),
+        )
+      : {
+          rows: filtered.filter(searchMatcher(deferredSearch)),
+          separatorBefore: playlistScope?.separatorBefore,
+        }
     return {
+      // A track shared by two Matching blocks is two rows only where the blocks are drawn. A
+      // playlist that holds a track twice lists both copies under any sort, as its program
+      // does: the sort is stable, so the copies stay in the order the playlist holds them and
+      // the nth row of a track on screen is its nth row in the playlist.
       rows: sortTracks(
-        sortBy === 'import' ? found.rows : distinctById(found.rows),
+        inBlocks && sortBy !== 'import' ? distinctById(found.rows) : found.rows,
         sortBy,
         sortDir,
         playlistScope?.addedOf,
@@ -4026,13 +4043,6 @@ export default function App(): React.JSX.Element {
     enabled: runningNote !== null,
     staleTime: 0,
   })
-  const openSmart = useMemo(
-    () =>
-      flattenPlaylists(browser.tree ?? []).some(
-        (h) => h.node.smart && h.node.id === browser.playlist?.id,
-      ),
-    [browser.tree, browser.playlist?.id],
-  )
   const pendingCuePaths = useMemo(
     () =>
       new Set(
@@ -5454,10 +5464,7 @@ export default function App(): React.JSX.Element {
   // row is one row of the playlist, so a repeated track moves one copy at a time; a
   // separator key is its own link.
   const linkFor = (key: string): string => playlistScope?.rowLinkOf.get(key) ?? key
-  // Sorted another way the list shows a repeated track once, so there a row stands for every
-  // copy: Renumerar sends them together at that row's place.
-  const shownLinks = (): string[] =>
-    visibleTracks.flatMap((t) => playlistScope?.linksOf.get(t.id) ?? [t.id])
+  const shownLinks = (): string[] => visibleKeys.map(linkFor)
   const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
     if (!browser.playlist) return
     void editRekordbox(
@@ -5523,22 +5530,9 @@ export default function App(): React.JSX.Element {
         ? tr('sources.menu.removeFrom', { name: removablePlaylist.name })
         : undefined
   // The playlist rows behind rows on screen. Each copy of a repeated track is a row of its
-  // own, so one goes and the other stays. Where the list shows such a track once (a sort
-  // other than the playlist's own order), that row stands for every copy: taking one of them
-  // would leave the row on screen as if the removal had failed.
-  const linksOfRows = (rows: readonly string[]): string[] => {
-    const onScreen = new Map<string, number>()
-    for (const t of visibleRows) onScreen.set(t.id, (onScreen.get(t.id) ?? 0) + 1)
-    return [
-      ...new Set(
-        rows.flatMap((key) => {
-          const id = trackIdOfKey(key)
-          if (onScreen.get(id) === 1) return playlistScope?.linksOf.get(id) ?? []
-          return playlistScope?.rowLinkOf.get(key) ?? []
-        }),
-      ),
-    ]
-  }
+  // own under any sort, so one goes and the other stays.
+  const linksOfRows = (rows: readonly string[]): string[] =>
+    rows.flatMap((key) => playlistScope?.rowLinkOf.get(key) ?? [])
   // The DJ's playlist has no undo in Surco: one row goes in one click, as the list's own
   // remove does, and several ask first, naming the playlist they leave.
   const removeFromPlaylist = (rows: readonly string[], onRemoved?: () => void): void => {

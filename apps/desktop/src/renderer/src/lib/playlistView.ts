@@ -23,12 +23,12 @@ import type { FilterSelection, TrackSort } from './triage'
 //
 // Separators are kept one by one, each under its own key (its playlist row), so each can be
 // dragged and removed; one in a run or after the last row is not folded away. Each shown
-// track also knows every row it has in the playlist and its collection entry: a list that
-// shows it once removes all its rows, a copy links that entry. It also knows the file its
-// first row names, which is not the track's own path when the track converted into it.
-// A track the playlist holds twice is shown at both places, as the DJ program lists it, and
-// rowLinkOf names the playlist row behind each shown row, so a drag moves the copy grabbed
-// and a removal takes that copy alone.
+// track also knows its collection entry, which a copy links, and the file its first row
+// names, which is not the track's own path when the track converted into it.
+// Where repeats are rows (rowsRepeat), a track the playlist holds twice is shown at both
+// places, as the DJ program lists it, and rowLinkOf names the playlist row behind each shown
+// row, so a drag moves the copy grabbed and a removal takes that copy alone. Anywhere else a
+// row is its track, shown once at its first place.
 export interface PlaylistScope {
   tracks: TrackItem[]
   ids: readonly string[]
@@ -37,7 +37,6 @@ export interface PlaylistScope {
   separatorBefore: ReadonlyMap<string, readonly string[]>
   trailingSeparators: readonly string[]
   rowLinkOf: ReadonlyMap<string, string>
-  linksOf: ReadonlyMap<string, readonly string[]>
   contentOf: ReadonlyMap<string, string>
   addedOf: ReadonlyMap<string, number>
 }
@@ -65,6 +64,7 @@ function composed(t: TrackItem): ComposedPaths {
 
 interface LaidOutFrom {
   entries: readonly SourcePlaylistEntry[]
+  repeats: boolean
   ids: readonly (string | undefined)[]
   paths: readonly (string | undefined)[]
 }
@@ -74,6 +74,7 @@ const laidOutFrom = new WeakMap<PlaylistScope, LaidOutFrom>()
 function sameLayout(a: LaidOutFrom, b: LaidOutFrom): boolean {
   return (
     a.entries === b.entries &&
+    a.repeats === b.repeats &&
     a.ids.length === b.ids.length &&
     a.ids.every((id, i) => id === b.ids[i] && a.paths[i] === b.paths[i])
   )
@@ -191,10 +192,30 @@ export function distinctById<T extends { id: string }>(tracks: T[]): T[] {
   return distinct.length === tracks.length ? tracks : distinct
 }
 
+// The rows of a list computed from the collection, not kept by a playlist: nothing there is
+// held twice, taken out or put in another order.
+function listsCollection(playlistId: string): boolean {
+  return (
+    playlistId === RECENTLY_ADDED_ID || playlistId === ALL_TRACKS_ID || playlistId === TO_REVIEW_ID
+  )
+}
+
+// Whether a track the open list holds twice is two rows: in a playlist of a DJ program, which
+// lists it twice, and in Matching, where it closes one block and opens the next. A smart list
+// or a ranking is computed, and Music lists each file once.
+export function rowsRepeat(
+  program: DjProgram | null,
+  playlistId: string | undefined,
+  computed: boolean,
+): boolean {
+  return program !== null && playlistId !== undefined && !computed && !listsCollection(playlistId)
+}
+
 export function playlistView(
   tracks: TrackItem[],
   entries: SourcePlaylistEntry[],
   previous: PlaylistScope | null = null,
+  { repeats = false }: { repeats?: boolean } = {},
 ): PlaylistScope {
   const byPath = new Map<string, TrackItem>()
   for (const t of tracks) for (const p of composed(t).moved) byPath.set(p, t)
@@ -207,7 +228,6 @@ export function playlistView(
   const seen = new Map<string, number>()
   const separatorBefore = new Map<string, string[]>()
   const rowLinkOf = new Map<string, string>()
-  const linksOf = new Map<string, string[]>()
   const contentOf = new Map<string, string>()
   const rowPathOf = new Map<string, string>()
   const addedOf = new Map<string, number>()
@@ -229,9 +249,9 @@ export function playlistView(
     const t = e.path ? byPath.get(e.path.normalize('NFC')) : undefined
     rowIds.push(t?.id)
     rowPaths.push(t?.inputPath)
-    if (t && e.linkId) linksOf.set(t.id, [...(linksOf.get(t.id) ?? []), e.linkId])
     if (!t) return
     const times = seen.get(t.id) ?? 0
+    if (times > 0 && !repeats) return
     seen.set(t.id, times + 1)
     shown.push(t)
     const key = times === 0 ? t.id : `${t.id}~${times}`
@@ -243,7 +263,7 @@ export function playlistView(
     if (pending.length) separatorBefore.set(key, pending)
     pending = []
   })
-  const from = { entries, ids: rowIds, paths: rowPaths }
+  const from = { entries, repeats, ids: rowIds, paths: rowPaths }
   const before = previous && laidOutFrom.get(previous)
   const view =
     previous && before && sameLayout(before, from)
@@ -256,7 +276,6 @@ export function playlistView(
           separatorBefore,
           trailingSeparators: pending,
           rowLinkOf,
-          linksOf,
           contentOf,
           addedOf,
         }
@@ -518,10 +537,8 @@ export function openPlaylistEditsOf({
     browser.playlist !== null &&
     playlistScope !== null &&
     !openSmart &&
-    browser.playlist.id !== RECENTLY_ADDED_ID &&
-    browser.playlist.id !== ALL_TRACKS_ID &&
-    browser.playlist.id !== MATCHING_ID &&
-    browser.playlist.id !== TO_REVIEW_ID
+    !listsCollection(browser.playlist.id) &&
+    browser.playlist.id !== MATCHING_ID
   const crateOpen = editableSource !== null && playlistOpen
   const inRekordbox = sourceProgram === 'rekordbox'
   const otherOpen =
