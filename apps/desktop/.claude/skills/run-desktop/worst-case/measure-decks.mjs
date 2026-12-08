@@ -3,7 +3,7 @@
 // the timeline against the waveform. Every number comes from the mixer's real output, recorded
 // in the page by a tap this script attaches from outside: nothing in the product is changed.
 //
-//   lockf /tmp/surco-heavy.lock sh -c 'caffeinate -dims node measure-decks.mjs [--skip-build] [--keep] [--only a,b] [--fake-output] [--plain-only]'
+//   lockf /tmp/surco-heavy.lock sh -c 'caffeinate -dims node measure-decks.mjs [--skip-build] [--keep] [--only a,b] [--fake-output] [--plain-only | --locked-only]'
 //
 // --fake-output runs the context on Chromium's fake output stream: its clock runs on a timer,
 // with no device. Needed when the Mac's own output does not clock (a display asleep stops its
@@ -31,9 +31,10 @@ const argv = process.argv.slice(2)
 const flag = (name) => argv.includes(name)
 const only = argv.includes('--only') ? new Set(argv[argv.indexOf('--only') + 1].split(',')) : null
 const wants = (step) => !only || only.has(step)
-// --plain-only leaves out the key-locked cases of sync and landing: what the real output is
-// measured for is whether the start lead is enough, which the plain voice shows exactly.
-const locks = flag('--plain-only') ? [false] : [false, true]
+// --plain-only leaves out the key-locked cases of sync, play, landing and loops: what the real
+// output is measured for is whether the start lead is enough, which the plain voice shows exactly.
+// --locked-only leaves out the plain ones, for a change to the stretcher alone.
+const locks = flag('--plain-only') ? [false] : flag('--locked-only') ? [true] : [false, true]
 const resultsFile = join(tmpdir(), 'surco-measure-decks-results.json')
 
 // Every fixture, the profile and the recordings live in one folder of the OS temp dir, removed at
@@ -108,6 +109,35 @@ const clickTrack = (file, { bpm, firstSec, secs, side, click = CLICK }) => {
   }
   writeWav(join(music, file), l, r)
 }
+// A kick on every beat, for the key-locked rows: a stretcher keeps the timing of a sound, not of
+// its peaks or its carrier's cycles, so a 2 kHz click cross-correlated or centroided under key
+// lock can read a cycle (22 frames) off. Kept under the mixer limiter's threshold, so it reaches
+// the tap with its shape.
+const KICK = { sec: 0.25, amp: 0.25 }
+// The kick as a perfect key lock plays it at `rate`: its own frequencies, every time in it
+// shortened by the rate. At 1 it is the kick in the track.
+const kickWave = (rate, sr) => {
+  const out = new Float32Array(Math.round((KICK.sec * sr) / rate))
+  let phase = 0
+  for (let i = 0; i < out.length; i++) {
+    const t = (i * rate) / sr
+    phase += (2 * Math.PI * (45 + 110 * Math.exp(-t / 0.03))) / sr
+    out[i] = KICK.amp * Math.min(1, (i * rate * SR) / (22 * sr)) * Math.exp(-t / 0.09) * Math.sin(phase)
+  }
+  return out
+}
+const kickTrack = (file, { bpm, firstSec, secs, side }) => {
+  const n = Math.round(secs * SR)
+  const l = new Float32Array(n)
+  const r = new Float32Array(n)
+  const kick = kickWave(1, SR)
+  for (const t of beatsOf(bpm, firstSec, secs - KICK.sec)) {
+    const at = Math.round(t * SR)
+    if (side !== 'R') l.set(kick, at)
+    if (side !== 'L') r.set(kick, at)
+  }
+  writeWav(join(music, file), l, r)
+}
 const toneTrack = (file, secs) => {
   const n = Math.round(secs * SR)
   const l = new Float32Array(n)
@@ -119,6 +149,8 @@ const ff = (...args) => execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'erro
 const T = {
   a: { file: 'click120.wav', title: 'click120', bpm: 120, firstSec: 0.5, secs: 90, side: 'L', hot: [16] },
   b: { file: 'click124.wav', title: 'click124', bpm: 124, firstSec: 0.3, secs: 90, side: 'R', hot: [16] },
+  ka: { file: 'kick120.wav', title: 'kick120', bpm: 120, firstSec: 0.5, secs: 90, side: 'L', hot: [16] },
+  kb: { file: 'kick124.wav', title: 'kick124', bpm: 124, firstSec: 0.3, secs: 90, side: 'R', hot: [16] },
   tone: { file: 'tone.wav', title: 'tone', bpm: 120, firstSec: 0.5, secs: 240, hotSec: [10, 200] },
   short: { file: 'short.wav', title: 'short', bpm: 120, firstSec: 0.5, secs: 6, side: 'L', hot: [0] },
   e1: { file: 'noise7a.mp3', title: 'noise7a', bpm: 120, firstSec: 0.5, secs: 420 },
@@ -132,6 +164,8 @@ for (const f of FORMATS) T[`fmt_${f}`] = { file: `fmt-${f}.${f}`, title: `fmt-${
 console.log('fixtures in', work)
 clickTrack(T.a.file, T.a)
 clickTrack(T.b.file, T.b)
+kickTrack(T.ka.file, T.ka)
+kickTrack(T.kb.file, T.kb)
 clickTrack(T.short.file, T.short)
 toneTrack(T.tone.file, T.tone.secs)
 // The 7 and 10 minute tracks are pink noise, which an MP3 encoder cannot shrink much: the decode
@@ -526,6 +560,54 @@ function installTap() {
     }
     return { peak, thr, clicks: out }
   }
+  // Each kick's onset, in absolute context frames, by cross-correlating what was heard with the kick
+  // a perfect key lock plays (`ideal`, from its onset). A kick counts where the sound rises over
+  // the threshold out of 30 ms of quiet before its own first 6 ms, so the tail of a kick cut by a
+  // jump is not one.
+  m.kicks = (c, fromAbs, toAbs, ideal, rel = 0.25) => {
+    const { first, sr } = m.lastFlat
+    const x = chan(c)
+    let peak = 0
+    for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > peak) peak = Math.abs(x[i])
+    const thr = Math.max(0.01, peak * rel)
+    const score = (at) => {
+      let s = 0
+      for (let k = 0; k < ideal.length; k++) {
+        const v = x[at + k]
+        if (Number.isFinite(v)) s += v * ideal[k]
+      }
+      return s
+    }
+    const quiet = Math.round(0.036 * sr)
+    const attack = Math.round(0.006 * sr)
+    const out = []
+    let i = Math.max(quiet, Math.ceil(fromAbs - first))
+    const end = Math.min(x.length, Math.floor(toAbs - first))
+    while (i < end) {
+      if (Math.abs(x[i]) <= thr) {
+        i++
+        continue
+      }
+      let before = 0
+      for (let j = i - quiet; j < i - attack; j++) if (Math.abs(x[j]) > before) before = Math.abs(x[j])
+      if (before < thr / 2) {
+        let best = i - 400
+        let bestScore = score(best)
+        for (let at = i - 399; at <= i + 100; at++) {
+          const s = score(at)
+          if (s > bestScore) {
+            bestScore = s
+            best = at
+          }
+        }
+        const [a, b, d] = [score(best - 1), bestScore, score(best + 1)]
+        const den = a - 2 * b + d
+        out.push({ at: first + best + (den < 0 ? (0.5 * (a - d)) / den : 0), peak: bestScore })
+      }
+      i += Math.round(0.15 * sr)
+    }
+    return { peak, thr, clicks: out }
+  }
   m.onset = (c, fromAbs, thr = 0.02) => {
     const { first } = m.lastFlat
     const x = chan(c)
@@ -708,6 +790,21 @@ const recStop = async () => {
   return f
 }
 const clicks = (c, from, to, rel) => ev(([c, f, t, r]) => window.__m.clicks(c, f ?? -Infinity, t ?? Infinity, r), [c, from, to, rel])
+// The first 90 ms of the kick, where its timing is, keeps the correlation quick. Only whole kicks
+// are timed: one the recording begins or ends inside correlates at a fraction of the others and
+// lands anywhere. How many were left out is kept.
+const kicks = async (c, from, to, rate) => {
+  const ideal = Array.from(kickWave(rate, await ctxRate()).subarray(0, Math.round(0.09 * (await ctxRate()))))
+  const found = await ev(([c, f, t, k]) => window.__m.kicks(c, f ?? -Infinity, t ?? Infinity, k), [c, from, to, ideal])
+  const scores = found.clicks.map((k) => k.peak).sort((x, y) => x - y)
+  const median = scores[Math.floor(scores.length / 2)] ?? 0
+  const whole = found.clicks.filter((k) => k.peak >= median / 2)
+  return { ...found, clicks: whole, partial: found.clicks.length - whole.length }
+}
+// Under key lock the kick tracks, timed by cross-correlation; plain, the click tracks, by their
+// energy centroid, exact for a voice that plays the file as it is.
+const beatTracks = (lock) => (lock ? { a: T.ka, b: T.kb } : { a: T.a, b: T.b })
+const heard = (lock, c, from, to, rate) => (lock ? kicks(c, from, to, rate) : clicks(c, from, to))
 const step = async (name, fn) => {
   if (!wants(name)) return
   console.log(`— ${name}`)
@@ -1031,14 +1128,15 @@ await step('ffmpeg', async () => {
 
 // ---------- sync ----------
 await step('sync', async () => {
-  await loadOn(T.a, 'a')
-  await loadOn(T.b, 'b')
-  const sr = await ctxRate()
-  await setPressed(sel.quantize, true)
-  const out = { sr, cases: [] }
+  const out = { cases: [] }
   for (const lock of locks)
     for (const tempo of [0, 1.9, 3.4, -4]) {
       await stopBoth()
+      await loadOn(beatTracks(lock).a, 'a')
+      await loadOn(beatTracks(lock).b, 'b')
+      const sr = await ctxRate()
+      out.sr = sr
+      await setPressed(sel.quantize, true)
       await setPressed(sel.keyLock('a'), lock)
       await setPressed(sel.keyLock('b'), lock)
       await setTempo('a', tempo)
@@ -1052,8 +1150,9 @@ await step('sync', async () => {
       await recStart()
       await sleep(20500)
       const f = await recStop()
-      const a = await clicks(0)
-      const b = await clicks(1)
+      // B follows A's tempo: A's 120 BPM moved by the tempo, on B's 124.
+      const a = await heard(lock, 0, undefined, undefined, 1 + tempo / 100)
+      const b = await heard(lock, 1, undefined, undefined, (120 * (1 + tempo / 100)) / 124)
       const offs = pairOffsets(a.clicks, b.clicks, sr)
       const intervalsA = a.clicks.slice(1).map((c, i) => ((c.at - a.clicks[i].at) / sr) * 1000)
       const intervalsB = b.clicks.slice(1).map((c, i) => ((c.at - b.clicks[i].at) / sr) * 1000)
@@ -1063,13 +1162,17 @@ await step('sync', async () => {
         return { starts: count('start'), schedules: count('schedule'), addBuffers: count('addBuffers'), drops: count('dropBuffers'), lastSchedules: es.filter((e) => e.type === 'schedule').slice(-3), firstStarts: es.filter((e) => e.type === 'start' || e.type === 'press' || (e.type === 'schedule' && e.active)).slice(0, 8).map(({ type, when, offset, rate, ctxNow, output, input, label }) => ({ type, when, offset, rate, ctxNow, output, input, label })) }
       }, since)
       out.cases.push({
-        lock, tempo, recordedSec: f.frames / sr, lostFrames: f.lost,
+        lock, tempo, method: lock ? 'kick cross-correlation' : 'click centroid', recordedSec: f.frames / sr, lostFrames: f.lost,
         offsetsMs: stats(offs),
         firstSecondMs: stats(offs.slice(0, 2)),
         afterFirstSecondMs: stats(offs.slice(2)),
         beatAms: stats(intervalsA), beatBms: stats(intervalsB), expectedBeatMs: 500 / (1 + tempo / 100), syncOnB, masterA, engine,
         tempoText: { a: await attr(sel.tempo('a'), 'aria-valuetext'), b: await attr(sel.tempo('b'), 'aria-valuetext') },
         peaks: { a: a.peak, b: b.peak },
+        // How whole each deck's first kicks are: a start that came too late loses the head of its
+        // first one.
+        firstScores: { a: a.clicks.slice(0, 3).map((c) => c.peak), b: b.clicks.slice(0, 3).map((c) => c.peak) },
+        partialKicks: { a: a.partial ?? 0, b: b.partial ?? 0 },
       })
       console.log('  sync', lock ? '♪on ' : '♪off', tempo, JSON.stringify(out.cases.at(-1).offsetsMs))
     }
@@ -1238,7 +1341,7 @@ await step('play', async () => {
   const lim = await limiterDelay()
   const out = { sr, limiterDelayFrames: lim.frames, trials: [] }
   for (const awake of [false, true])
-    for (const lock of [false, true])
+    for (const lock of locks)
       for (let n = 0; n < 5; n++) {
         await stopBoth()
         await setPressed(sel.keyLock('a'), lock)
@@ -1308,6 +1411,8 @@ await step('landing', async () => {
   const cueSec = hotMs(T.a)[0] / 1000
   const out = { sr, limiterDelayFrames: lim.frames, hotCue: [], jump4: [] }
   for (const [lock, tempo] of [[false, 0], [false, 3.4], [true, 3.4]].filter(([lock]) => locks.includes(lock))) {
+    await stopBoth()
+    await loadOn(beatTracks(lock).a, 'a')
     await setPressed(sel.keyLock('a'), lock)
     await setTempo('a', tempo)
     const rate = 1 + tempo / 100
@@ -1332,7 +1437,7 @@ await step('landing', async () => {
         continue
       }
       const target = (when + 0.5 / rate) * sr + lim.frames
-      const c = await clicks(0, target - 0.1 * sr, target + 0.1 * sr)
+      const c = await heard(lock, 0, target - 0.1 * sr, target + 0.1 * sr, rate)
       const got = c.clicks[0]?.at
       out.hotCue.push({ lock, tempo, n, errorFrames: got === undefined ? null : got - target, engineWhenMinusPressFrames: (when - s.ctxNow) * sr, startOffsetMinusCueFrames: startTap && !lock ? (startTap.offset - cueSec) * sr : null })
     }
@@ -1351,8 +1456,8 @@ await step('landing', async () => {
       await sleep(1800)
       await recStop()
       const pressAbs = s.ctxNow * sr
-      const before = (await clicks(0, pressAbs - 1.2 * sr, pressAbs - 0.01 * sr)).clicks
-      const after = (await clicks(0, pressAbs + 0.02 * sr + lim.frames, pressAbs + 1.5 * sr)).clicks
+      const before = (await heard(lock, 0, pressAbs - 1.2 * sr, pressAbs - 0.01 * sr, rate)).clicks
+      const after = (await heard(lock, 0, pressAbs + 0.02 * sr + lim.frames, pressAbs + 1.5 * sr, rate)).clicks
       if (before.length < 2 || !after.length) {
         out.jump4.push({ lock, tempo, n, errorFrames: null })
         continue
@@ -1379,8 +1484,9 @@ await step('loops', async () => {
   const sr = await ctxRate()
   await setPressed(sel.quantize, true)
   const out = { sr, fourBeat: [], nearEnd: [] }
-  for (const [lock, tempo] of [[false, 0], [true, 3.4], [false, 3.4]]) {
+  for (const [lock, tempo] of [[false, 0], [true, 3.4], [false, 3.4]].filter(([lock]) => locks.includes(lock))) {
     await stopBoth()
+    await loadOn(beatTracks(lock).a, 'a')
     await setPressed(sel.keyLock('a'), lock)
     await setTempo('a', tempo)
     const rate = 1 + tempo / 100
@@ -1398,7 +1504,7 @@ await step('loops', async () => {
     await sleep((16 * 4 * beatSec + 1.5) * 1000)
     await recStop()
     await press(sel.loop('a'))
-    const c = (await clicks(0, s.ctxNow * sr + 0.6 * sr)).clicks.map((x) => x.at)
+    const c = (await heard(lock, 0, s.ctxNow * sr + 0.6 * sr, undefined, rate)).clicks.map((x) => x.at)
     const beat = beatSec * sr
     // Every click should sit on one straight line of beats from the first one on: a loop that
     // went round long or short by a sample adds that sample at every round.
