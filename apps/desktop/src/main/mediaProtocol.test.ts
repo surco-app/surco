@@ -212,6 +212,18 @@ describe('serveMedia', () => {
     expect(deps.deckPcm).not.toHaveBeenCalled()
   })
 
+  // A context runs at 384 kHz at most: a rate past it is no device's, and would have ffmpeg
+  // write a track several times the memory any deck may hold.
+  it('refuses a deck decode at a rate over the highest an audio context runs at', async () => {
+    const { deps } = fakeDeps([track])
+
+    const over = await serveMedia(get(`${mediaUrl(track)}?pcm=384001`), deps)
+    expect(over.status).toBe(400)
+    expect(deps.deckPcm).not.toHaveBeenCalled()
+    const top = await serveMedia(get(`${mediaUrl(track)}?pcm=384000`), deps)
+    expect(top.status).toBe(200)
+  })
+
   // The deck engine fetches the decode whole, from a page on another origin, and reads it as
   // raw floats: no range, no signature, nothing the element's path needs.
   it('streams the deck decode of a granted path at the asked rate, readable by the page', async () => {

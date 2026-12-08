@@ -26,6 +26,8 @@ export interface MediaProtocolDeps {
 }
 
 const SIGNATURE_PARAM = 'v'
+// The highest rate Chromium makes an audio context at.
+const MAX_PCM_RATE = 384_000
 
 // Serve the local audio file ourselves with real HTTP range support: the
 // <audio> element seeks by re-requesting a byte range, and it only honours the
@@ -60,9 +62,10 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
   // Every refusal of a track has no body: Chromium feeds an error response's body to the
   // decoder as media.
   if (!deps.isAllowed(requested)) return new Response(null, { status: 403 })
-  // ffmpeg takes any rate it is handed, NaN included, and then fails with nothing to show why.
+  // ffmpeg takes any rate it is handed, NaN included, and then fails with nothing to show why;
+  // and one past the 384 kHz a context runs at most is no device's.
   const pcmRate = deckPcmRateOf(req.url)
-  if (pcmRate !== null && !(Number.isInteger(pcmRate) && pcmRate > 0))
+  if (pcmRate !== null && !(Number.isInteger(pcmRate) && pcmRate > 0 && pcmRate <= MAX_PCM_RATE))
     return new Response(null, { status: 400 })
   // A track deleted or moved while it plays, or a recovery ffmpeg cannot make, is answered
   // as a failed request. A thrown handler left the element retrying without ever raising an
