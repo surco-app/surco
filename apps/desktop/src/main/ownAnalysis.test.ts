@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import { describe, expect, it, vi } from 'vitest'
+import type { GridSignals } from '../shared/gridSure'
 import { beatGrid } from './anlz'
 import { spawnBackgroundDecode } from './ffmpegStream'
 import { entries } from './folderTreeFixture'
@@ -20,6 +21,7 @@ import { cbrFrames } from './mp3Head'
 import { createOwnAnalysis, runOwnAnalysis } from './ownAnalysis'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { anlzFixture, sectionOf, spikeAudio } from './spikeAudioFixture'
+import { sendLogsTo } from './threadLog'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
@@ -45,14 +47,14 @@ const files = {
   ext: Buffer.from('ext'),
   twoEx: Buffer.from('2ex'),
 }
-const ran = { files, bpm: 128, key: null, signals: null }
+const ran = { files, bpm: 128, key: null }
 
 function setup(over: Partial<Parameters<typeof createOwnAnalysis>[0]> = {}) {
   const dir = freshDir()
   const root = join(dir, 'own-analysis')
   const track = join(dir, 'track.wav')
   writeFileSync(track, 'audio')
-  const own = createOwnAnalysis({ root, run: async () => ran, sure: () => true, ...over })
+  const own = createOwnAnalysis({ root, run: async () => ran, ...over })
   return { dir, root, track, own }
 }
 
@@ -74,14 +76,6 @@ describe('createOwnAnalysis', () => {
     expect(readFileSync(join(analysis?.dir ?? '', 'ANLZ0000.DAT'))).toEqual(files.dat)
     expect(readFileSync(join(analysis?.dir ?? '', 'ANLZ0000.EXT'))).toEqual(files.ext)
     expect(readFileSync(join(analysis?.dir ?? '', 'ANLZ0000.2EX'))).toEqual(files.twoEx)
-  })
-
-  it('keeps nothing when the grid is not sure, because a wrong analysis rekordbox accepts is worse than none', async () => {
-    const sure = vi.fn(() => false)
-    const { root, track, own } = setup({ sure })
-    expect(await own.analyse(track)).toBeNull()
-    expect(sure).toHaveBeenCalledWith(ran.signals)
-    expect(entries(root)).toEqual([])
   })
 
   it('keeps nothing when the track could not be analysed', async () => {
@@ -241,15 +235,19 @@ describe('runOwnAnalysis', () => {
     writeFileSync(file, bytes)
     return file
   }
+  const sure = () => true
   const job = async (input: string, sampleRate = 44100) => {
     const shiftMs = await rekordboxShiftOfFile(input, 44100)
-    return runOwnAnalysis({
-      input,
-      ffmpegPath: FF,
-      sampleRate,
-      shiftMs,
-      durationMs: shiftMs + (SPIKE_SAMPLES / 44100) * 1000,
-    })
+    return runOwnAnalysis(
+      {
+        input,
+        ffmpegPath: FF,
+        sampleRate,
+        shiftMs,
+        durationMs: shiftMs + (SPIKE_SAMPLES / 44100) * 1000,
+      },
+      sure,
+    )
   }
   const pwv3Entries = (ext: Buffer) => sectionOf(ext, 'PWV3').readUInt32BE(16)
   const pvbrTotal = (dat: Buffer) => {
@@ -268,7 +266,6 @@ describe('runOwnAnalysis', () => {
     expect(Math.abs(grid[0].ms - 100)).toBeLessThan(5)
     expect(grid.length).toBeGreaterThan(220)
     expect(out.key).not.toBeNull()
-    expect(out.signals).not.toBeNull()
     expect(pwv3Entries(Buffer.from(out.files.ext))).toBe(pwv3Entries(anlzFixture('wav', 'EXT')))
     expect(pvbrTotal(Buffer.from(out.files.dat))).toBe(0)
   }, 30_000)
@@ -320,6 +317,41 @@ describe('runOwnAnalysis', () => {
     },
     30_000,
   )
+
+  // The waveform decode and every waveform are most of the work, and an unsure grid is never
+  // written: the verdict comes right after the grid, and its signals stay in the log for the
+  // measurement that will set the thresholds.
+  it('stops after the grid when it is not sure, decoding once and logging the track with its signals', async () => {
+    const input = encode('spike-unsure.wav')
+    const decoder = vi.mocked(spawnBackgroundDecode)
+    decoder.mockClear()
+    const lines: string[] = []
+    sendLogsTo({ info: (text) => lines.push(text), warn: (text) => lines.push(text) })
+    const sure = vi.fn((_signals: GridSignals | null) => false)
+    try {
+      const shiftMs = await rekordboxShiftOfFile(input, 44100)
+      const out = await runOwnAnalysis(
+        {
+          input,
+          ffmpegPath: FF,
+          sampleRate: 44100,
+          shiftMs,
+          durationMs: shiftMs + (SPIKE_SAMPLES / 44100) * 1000,
+        },
+        sure,
+      )
+      expect(out).toBeNull()
+    } finally {
+      sendLogsTo({ info: () => {}, warn: () => {} })
+    }
+    expect(sure).toHaveBeenCalledTimes(1)
+    const signals = sure.mock.calls[0][0]
+    expect(signals).toEqual(expect.objectContaining({ onBeatShare: expect.any(Number) }))
+    expect(decoder.mock.calls.map(([, args]) => args[args.indexOf('-ar') + 1])).toEqual(['11025'])
+    expect(lines).toEqual([
+      `own analysis of spike-unsure.wav left to rekordbox, grid not sure: ${JSON.stringify(signals)}`,
+    ])
+  }, 30_000)
 
   it('leaves out a track over 20 minutes before decoding it, because a long mix would hold more than a gigabyte', async () => {
     const input = encode('spike-long.wav')
@@ -397,13 +429,16 @@ describe('runOwnAnalysis', () => {
     decoder.mockImplementationOnce(real).mockImplementationOnce(spawn)
     const input = encode('spike-lies-wave.wav')
     const shiftMs = await rekordboxShiftOfFile(input, 44100)
-    const out = await runOwnAnalysis({
-      input,
-      ffmpegPath: FF,
-      sampleRate: 8000,
-      shiftMs,
-      durationMs: shiftMs + (SPIKE_SAMPLES / 44100) * 1000,
-    })
+    const out = await runOwnAnalysis(
+      {
+        input,
+        ffmpegPath: FF,
+        sampleRate: 8000,
+        shiftMs,
+        durationMs: shiftMs + (SPIKE_SAMPLES / 44100) * 1000,
+      },
+      sure,
+    )
     expect(out).toBeNull()
     expect(child.kill).toHaveBeenCalled()
     expect(sent.samples).toBeLessThanOrEqual(TWENTY_MINUTES_AT(8000) + CHUNK_SAMPLES)

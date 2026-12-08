@@ -48,6 +48,7 @@ import { trackOpsFromRun } from './rekordboxQueueFromRun'
 import type { AnalysisOp, QueueOp } from './rekordboxQueueOps'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { spikeAudio } from './spikeAudioFixture'
+import { readRekordbox } from './worker'
 
 const LANG_7 = '/Applications/rekordbox 7/rekordbox.app/Contents/Resources/language/'
 const RATE = 44100
@@ -111,14 +112,21 @@ afterEach(() => {
 
 // The pieces index.ts wires for the app, in the same order and with the same deps, but over a
 // fixture collection and a userData folder in the run's temporary folder. Only these stand in:
-// the worker thread (its job runs here), the analysis limiter (a pass-through), the setting
+// the analysis thread (its job runs here), the analysis limiter (a pass-through), the setting
 // (a variable), the grid verdict (as each test says), and what reaches beyond the main process
 // (the window, the dated copies, the OS process list).
-function flow(opts: { sure: (signals: GridSignals | null) => boolean; enabled: boolean }) {
+function flow(opts: {
+  sure: (signals: GridSignals | null) => boolean
+  enabled: boolean
+  langPath?: string
+}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'surco-own-flow-')))
   const collectionPath = join(dir, 'rekordbox', 'master.db')
   mkdirSync(join(dir, 'rekordbox'))
-  writeRekordboxPlaylistFixture(collectionPath, { ...ORGANISE_FIXTURE, langPath: LANG_7 })
+  writeRekordboxPlaylistFixture(collectionPath, {
+    ...ORGANISE_FIXTURE,
+    langPath: opts.langPath ?? LANG_7,
+  })
   const share = join(dir, 'rekordbox', 'share')
   mkdirSync(join(share, 'PIONEER', 'USBANLZ'), { recursive: true })
   const userData = join(dir, 'userData')
@@ -144,12 +152,11 @@ function flow(opts: { sure: (signals: GridSignals | null) => boolean; enabled: b
       limit: (task) => task(),
       work: async (job) => {
         jobs.push(job)
-        const out = await runOwnAnalysis(job)
+        const out = await runOwnAnalysis(job, opts.sure)
         if (out) produced.push(out)
         return out
       },
     }),
-    sure: opts.sure,
   })
   const ownAnalysisFolders = {
     queued: (): QueueOp[] => rekordboxQueue.everyQueuedOp(),
@@ -179,6 +186,7 @@ function flow(opts: { sure: (signals: GridSignals | null) => boolean; enabled: b
     list: ownAnalysed,
     queued: ownAnalysisFolders.queued,
     waiting: () => rekordboxQueue.queuedOps(),
+    writable: async (at) => readRekordbox(at, await keyOf(at), 'rekordbox7', undefined),
   })
   const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
     settled.push(result)
@@ -388,6 +396,17 @@ describe('Surco’s own analysis of a track it added to rekordbox, end to end', 
     const f = flow({ sure: gridIsSure, enabled: true })
     await expectLeftToRekordbox(f)
     expect(f.jobs).toHaveLength(1)
+  }, 120_000)
+
+  // Only rekordbox 7 on macOS was seen taking an analysis it did not write.
+  it('does not even decode the track for a collection rekordbox 7 never opened', async () => {
+    const f = flow({
+      sure: () => true,
+      enabled: true,
+      langPath: '/Applications/rekordbox 6/rekordbox.app/Contents/Resources/language/',
+    })
+    await expectLeftToRekordbox(f)
+    expect(f.jobs).toEqual([])
   }, 120_000)
 
   it('does not even decode the track with the setting off, so off behaves as before', async () => {

@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { isRekordbox7 } from './rekordboxAnalysisWrite'
 import { collectionMemo, withCollection } from './rekordboxCollection'
 import {
   type AmbiguousMatch,
@@ -106,6 +107,8 @@ const READS = {
         quiet: lookup.quiet,
       }),
   },
+  // Whether Surco's own analysis can be written there at all: asked once per run of additions.
+  rekordbox7: { empty: false, run: fresh((db, _arg: undefined) => isRekordbox7(db)) },
   marked: {
     empty: 0,
     run: (path: string, key: string | undefined, _arg: undefined) => marked(path, key) ?? 0,

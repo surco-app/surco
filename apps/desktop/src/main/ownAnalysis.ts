@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
-import type { GridSignals } from '../shared/gridSure'
+import { type GridSignals, gridIsSure } from '../shared/gridSure'
 import { forcedInputArgs } from '../shared/inputFormat'
 import type { KeyResult } from '../shared/types'
 import { colourWaves, monoWaves } from './anlzWaves'
@@ -18,6 +18,7 @@ import {
   type TimelineEnd,
 } from './rekordboxTimeline'
 import { TEMPO_SAMPLE_RATE } from './tempo'
+import { threadLog } from './threadLog'
 
 // What crosses the worker boundary: a Buffer arrives as a plain Uint8Array.
 type AnlzFiles = Record<'dat' | 'ext' | 'twoEx', Uint8Array>
@@ -26,7 +27,6 @@ export interface OwnAnalysisRun {
   files: AnlzFiles
   bpm: number
   key: KeyResult | null
-  signals: GridSignals | null
 }
 
 export interface OwnAnalysis {
@@ -59,7 +59,6 @@ const folderOf = (path: string, size: number, mtimeMs: number): string =>
 export function createOwnAnalysis(deps: {
   root: string
   run: (path: string) => Promise<OwnAnalysisRun | null>
-  sure: (signals: GridSignals | null) => boolean
 }): {
   analyse: (path: string) => Promise<OwnAnalysis | null>
   discard: (analysis: Pick<OwnAnalysis, 'dir'>) => Promise<void>
@@ -96,7 +95,7 @@ export function createOwnAnalysis(deps: {
     async analyse(path) {
       const before = await stat(path)
       const result = await deps.run(path)
-      if (!result || !deps.sure(result.signals)) return null
+      if (!result) return null
       const after = await stat(path).catch(() => null)
       if (after?.size !== before.size || after.mtimeMs !== before.mtimeMs) return null
       const dir = join(root, folderOf(path, before.size, before.mtimeMs))
@@ -252,7 +251,13 @@ export interface OwnAnalysisJob {
   durationMs: number
 }
 
-export async function runOwnAnalysis(job: OwnAnalysisJob): Promise<OwnAnalysisRun | null> {
+// The verdict is taken here, in the job, as soon as the grid is known: a grid that is not sure
+// is never written, and the waveform decode and the waveforms are most of the work. sure is
+// gridIsSure in the app; a function cannot cross to the worker, so tests hand their own here.
+export async function runOwnAnalysis(
+  job: OwnAnalysisJob,
+  sure: (signals: GridSignals | null) => boolean = gridIsSure,
+): Promise<OwnAnalysisRun | null> {
   if (job.durationMs > MAX_DURATION_MS) return null
   const ext = extname(job.input).toLowerCase()
   if (!OWN_FORMATS.has(ext)) return null
@@ -260,6 +265,13 @@ export async function runOwnAnalysis(job: OwnAnalysisJob): Promise<OwnAnalysisRu
   if (end === null) return null
   const grid = await gridOf(job)
   if (grid === null) return null
+  if (!sure(grid.signals)) {
+    // One line per track, read by the measurement that will set gridIsSure's thresholds.
+    threadLog.info(
+      `own analysis of ${basename(job.input)} left to rekordbox, grid not sure: ${JSON.stringify(grid.signals)}`,
+    )
+    return null
+  }
   const rate = Math.min(job.sampleRate, WAVE_MAX_RATE)
   const timeline = rekordboxTimeline(rate, job.shiftMs, end)
   const decoded = await decodeMono(job.input, job.ffmpegPath, rate, timeline.lead, job.durationMs)
@@ -277,6 +289,5 @@ export async function runOwnAnalysis(job: OwnAnalysisJob): Promise<OwnAnalysisRu
     }),
     bpm: grid.bpm,
     key: grid.key,
-    signals: grid.signals,
   }
 }

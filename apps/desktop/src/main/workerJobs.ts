@@ -162,9 +162,9 @@ export type WorkerJob =
     }
   // The whole analysis Surco writes for rekordbox: two decodes (the grid's at 11025 Hz, the
   // waveforms' at the file's rate up to 48 kHz), the grid, key and every waveform. Sweep work,
-  // so its ffmpeg runs on one thread at below-normal priority. The worker runs the newest job
-  // first, so the caller must queue it through analysisLimiter at 'low', or a sweep of these
-  // would jump ahead of the track the user is looking at.
+  // so its ffmpeg runs on one thread at below-normal priority. It runs on a thread of its own
+  // (ownAnalysisThread.ts), never in the shared pool, and the caller queues it through
+  // analysisLimiter at 'low', so its decodes wait behind those of the track the user looks at.
   | ({ type: 'ownAnalysis' } & OwnAnalysisJob)
   | { type: 'setTagFields'; file: string; changes: TagFieldChange[] }
   | { type: 'setSeratoMarkers'; file: string; payload: Uint8Array }

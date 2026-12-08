@@ -54,7 +54,6 @@ import {
 } from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
-import { gridIsSure } from '../shared/gridSure'
 import { MEDIA_SCHEME } from '../shared/media'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
@@ -232,7 +231,7 @@ import { beginNmlBatch, foldNmlBatch, nmlBatchOutputs, redirectNmlPatch } from '
 import { filesFromArgv, routeOpenedFile } from './openedFiles'
 import { configureBackupStore } from './originalKeeper'
 import { createOutputReservations } from './outputReservations'
-import { createOwnAnalysis, type OwnAnalysisRun } from './ownAnalysis'
+import { createOwnAnalysis } from './ownAnalysis'
 import {
   cleanupPlaybackTemps,
   recordPlaybackTempsIn,
@@ -398,7 +397,7 @@ import { onWatchedFilesChanged } from './watchedFiles'
 import { dirRoots, FolderWatcher } from './watcher'
 import { createWindowConfirm } from './windowConfirm'
 import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
-import { runInWorker } from './worker'
+import { ownAnalysisInThread, readRekordbox, releaseOwnAnalysisThread, runInWorker } from './worker'
 import { zoomFit } from './zoomFit'
 
 // At module load so even a throw during startup leaves a trace in the log file.
@@ -739,9 +738,8 @@ const ownAnalysis = createOwnAnalysis({
     duration: (path) => probeDuration(path),
     shift: rekordboxShiftOfFile,
     limit: (task) => analysisLimiter.run(task, 'low'),
-    work: (job) => runInWorker<OwnAnalysisRun>({ type: 'ownAnalysis', ...job }),
+    work: ownAnalysisInThread,
   }),
-  sure: gridIsSure,
 })
 const ownAnalysisFolders = {
   queued: (): QueueOp[] => rekordboxQueue.everyQueuedOp(),
@@ -769,6 +767,8 @@ const analyseRekordboxAdditions = analyseAdditions({
   list: ownAnalysed,
   queued: ownAnalysisFolders.queued,
   waiting: () => rekordboxQueue.queuedOps(),
+  writable: async (at) => readRekordbox(at, await keyOf(at), 'rekordbox7', undefined),
+  rested: releaseOwnAnalysisThread,
 })
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)

@@ -333,18 +333,16 @@ const RUN: OwnAnalysisRun = {
   files: { dat: new Uint8Array([1]), ext: new Uint8Array([2]), twoEx: new Uint8Array([3]) },
   bpm: 128,
   key: { camelot: '8A', name: 'Am', confidence: 0.9 },
-  signals: null,
 }
 
 function analyser(
   c: { root: string },
   over: Partial<Parameters<typeof analyseAdditions>[0]> & {
     run?: (path: string) => Promise<OwnAnalysisRun | null>
-    sure?: () => boolean
   } = {},
 ) {
   const run = vi.fn(over.run ?? (async () => RUN))
-  const own = createOwnAnalysis({ root: c.root, run, sure: over.sure ?? (() => true) })
+  const own = createOwnAnalysis({ root: c.root, run })
   const enqueued: AnalysisOp[] = []
   // How many operations were queued each time a write was asked for.
   const applied: number[] = []
@@ -359,10 +357,11 @@ function analyser(
     list: createOwnAnalysedList(memoryStore()),
     queued: () => [] as QueueOp[],
     waiting: () => [] as QueueOp[],
+    writable: vi.fn(async () => true),
     newId: () => `op${++n}`,
     ...over,
   }
-  return { run, own, enqueued, applied, analyse: analyseAdditions(deps) }
+  return { run, own, enqueued, applied, deps, analyse: analyseAdditions(deps) }
 }
 
 describe('analyseAdditions', () => {
@@ -393,7 +392,7 @@ describe('analyseAdditions', () => {
 
   it('asks for no write when it queued nothing', async () => {
     const c = setup()
-    const { applied, analyse } = analyser(c, { sure: () => false })
+    const { applied, analyse } = analyser(c, { run: async () => null })
     await analyse([
       { path: c.gowan, contentId: '103' },
       { path: c.vacation, contentId: '104' },
@@ -550,7 +549,7 @@ describe('analyseAdditions', () => {
 
   it('queues nothing for a track it is not sure of', async () => {
     const c = setup()
-    const { run, enqueued, analyse } = analyser(c, { sure: () => false })
+    const { run, enqueued, analyse } = analyser(c, { run: async () => null })
     await analyse([{ path: c.gowan, contentId: '103' }])
     expect(run).toHaveBeenCalledTimes(1)
     expect(enqueued).toEqual([])
@@ -630,6 +629,50 @@ describe('analyseAdditions', () => {
     })
     await analyse([{ path: c.gowan, contentId: '103' }])
     expect(entries(c.root)).toEqual([])
+  })
+
+  // rekordbox 7 on macOS is the only one seen taking an analysis it did not write; anywhere else
+  // the write refuses it, so analysing would only spend minutes of decoding for nothing.
+  it('analyses nothing for a collection whose write would refuse it, asking once per run', async () => {
+    const c = setup()
+    const writable = vi.fn(async () => false)
+    const { run, enqueued, applied, analyse } = analyser(c, { writable })
+    await analyse([
+      { path: c.gowan, contentId: '103' },
+      { path: c.vacation, contentId: '104' },
+    ])
+    expect(writable).toHaveBeenCalledTimes(1)
+    expect(writable).toHaveBeenCalledWith(A)
+    expect(run).not.toHaveBeenCalled()
+    expect(enqueued).toEqual([])
+    expect(applied).toEqual([])
+  })
+
+  it('asks whether the collection takes an analysis once per run, not per track', async () => {
+    const c = setup()
+    const { deps, enqueued, analyse } = analyser(c)
+    await analyse([
+      { path: c.gowan, contentId: '103' },
+      { path: c.vacation, contentId: '104' },
+    ])
+    expect(enqueued).toHaveLength(2)
+    expect(deps.writable).toHaveBeenCalledTimes(1)
+  })
+
+  // The analysis thread holds hundreds of megabytes while it works; once nothing more is to be
+  // analysed it is ended, and the next run starts another.
+  it('ends the analysis thread once a run that analysed is over, and not for one that analysed nothing', async () => {
+    const c = setup()
+    const rested = vi.fn()
+    const { analyse } = analyser(c, { rested })
+    await analyse([
+      { path: c.gowan, contentId: '103' },
+      { path: c.vacation, contentId: '104' },
+    ])
+    expect(rested).toHaveBeenCalledTimes(1)
+    const off = analyser(c, { rested, enabled: () => false })
+    await off.analyse([{ path: c.gowan, contentId: '103' }])
+    expect(rested).toHaveBeenCalledTimes(1)
   })
 
   it('goes on with the next track when one fails', async () => {
@@ -733,7 +776,7 @@ describe('withOwnAnalyses', () => {
     const c = setup()
     const path = await collection(over.rows ?? { '103': DATA_PATH }, over.deleted)
     const list = createOwnAnalysedList(memoryStore())
-    const own = createOwnAnalysis({ root: c.root, run: async () => null, sure: () => true })
+    const own = createOwnAnalysis({ root: c.root, run: async () => null })
     const seen: boolean[] = []
     const apply = vi.fn<QueueDeps['applyBatch']>(async (_at, ops, _closed, stillQueued) => {
       seen.push(list.has(path, '103'))
@@ -975,7 +1018,7 @@ describe('discardAnalyses', () => {
     const c = setup()
     mkdirSync(join(c.root, 'abc'), { recursive: true })
     mkdirSync(join(c.root, 'def'), { recursive: true })
-    const own = createOwnAnalysis({ root: c.root, run: async () => null, sure: () => true })
+    const own = createOwnAnalysis({ root: c.root, run: async () => null })
     const op = (dir: string) => ({ kind: 'analysis', contentId: '1', dir }) as AnalysisOp
     await discardAnalyses([op(join(c.root, 'abc')), op(join(c.root, 'def'))], {
       queued: () => [op(join(c.root, 'def'))],
@@ -1038,7 +1081,7 @@ describe('an add applied with the setting off', () => {
     const list = createOwnAnalysedList(store)
     const run = vi.fn(async () => RUN)
     const apply = vi.fn()
-    const own = createOwnAnalysis({ root: c.root, run, sure: () => true })
+    const own = createOwnAnalysis({ root: c.root, run })
     const queue = createRekordboxQueue({
       store: { read: () => null, write: () => {}, setAside: () => {} },
       collection: () => '/c/master.db',
@@ -1066,6 +1109,7 @@ describe('an add applied with the setting off', () => {
       nodeStamps: async () => ({}),
       onChange: () => {},
     })
+    const writable = vi.fn(async () => true)
     const analyse = analyseAdditions({
       enabled: () => false,
       analyse: own.analyse,
@@ -1076,6 +1120,7 @@ describe('an add applied with the setting off', () => {
       list,
       queued: () => queue.everyQueuedOp(),
       waiting: () => queue.queuedOps(),
+      writable,
     })
     queue.enqueue([
       {
@@ -1099,6 +1144,7 @@ describe('an add applied with the setting off', () => {
     expect(queue.isEmpty()).toBe(true)
     expect(store.write).not.toHaveBeenCalled()
     expect(apply).not.toHaveBeenCalled()
+    expect(writable).not.toHaveBeenCalled()
   })
 })
 
@@ -1136,6 +1182,20 @@ describe('own analysis in the main process', () => {
     expect(source).toMatch(/void awaiting\.settle\(\)\s+void settleOwnRekordboxAnalysed\(\)/)
     expect(source).toMatch(
       /if \(closed\) void awaiting\.settle\(\)\s+if \(closed\) void settleOwnRekordboxAnalysed\(\)/,
+    )
+  })
+
+  // The shared pool serves the selected track's BPM and key, the cue editor's waveforms and a
+  // conversion's tags; an analysis holds a thread for minutes.
+  it('runs the analysis on its own thread, never in the shared pool, and ends it after each run', () => {
+    expect(source).toMatch(/work: ownAnalysisInThread,/)
+    expect(source).not.toMatch(/type: 'ownAnalysis'/)
+    expect(source).toMatch(/rested: releaseOwnAnalysisThread,/)
+  })
+
+  it('asks the collection whether it takes an analysis, on the collection thread', () => {
+    expect(source).toMatch(
+      /writable: async \(at\) => readRekordbox\(at, await keyOf\(at\), 'rekordbox7', undefined\),/,
     )
   })
 

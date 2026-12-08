@@ -182,6 +182,11 @@ export function analyseAdditions(deps: {
   queued: () => QueueOp[]
   // The operations queued for the collection in use.
   waiting: () => QueueOp[]
+  // Whether the write would take an analysis in that collection at all (isRekordbox7), asked
+  // once per run, the first time a track is to be analysed.
+  writable: (collection: string) => Promise<boolean>
+  // Once a run that analysed is over.
+  rested?: () => void
   newId?: () => string
 }): (added: { path: string; contentId: string }[]) => Promise<void> {
   // The run is bound to the collection its additions were written to; its caller checks that
@@ -189,6 +194,7 @@ export function analyseAdditions(deps: {
   const one = async (
     { path, contentId }: { path: string; contentId: string },
     at: string,
+    run: { writable?: Promise<boolean>; analysed: boolean },
   ): Promise<boolean> => {
     // Read for every track, so turning the setting off stops what is still to come.
     if (!deps.enabled()) return false
@@ -197,6 +203,9 @@ export function analyseAdditions(deps: {
       deps.waiting().some((op) => isAnalysis(op) && op.contentId === contentId)
     )
       return false
+    run.writable ??= deps.writable(at)
+    if (!(await run.writable)) return false
+    run.analysed = true
     let analysis: OwnAnalysis | null
     try {
       analysis = await deps.analyse(path)
@@ -241,14 +250,16 @@ export function analyseAdditions(deps: {
     turn = turn
       .then(async () => {
         let queued = false
+        const run: { writable?: Promise<boolean>; analysed: boolean } = { analysed: false }
         try {
           for (const a of added) {
             if (!at || deps.collection() !== at) break
-            if (await one(a, at)) queued = true
+            if (await one(a, at, run)) queued = true
           }
         } finally {
           // Also when a later track threw: what was queued must still be written.
           if (queued) deps.apply?.()
+          if (run.analysed) deps.rested?.()
         }
       })
       .catch((err) => log.warn(`own analysis stopped: ${String(err)}`))
@@ -256,8 +267,8 @@ export function analyseAdditions(deps: {
   }
 }
 
-// The worker runs the newest job first, so the job waits for a low-priority slot like every
-// other sweep decode, or a run of these would jump ahead of the track the DJ is looking at.
+// Its decodes wait for a low-priority slot like every other sweep decode, or a run of these
+// would take the decodes of the track the DJ is looking at.
 export function ownAnalysisRunner(deps: {
   ffmpegPath: string
   properties: (path: string) => Promise<{ sampleRateHz: number }>
