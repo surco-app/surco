@@ -1,4 +1,4 @@
-import { type Clock, moved, positionAt, startLeadSec, voiceKind } from './deckClock'
+import { type Clock, contextNow, moved, positionAt, startLeadSec, voiceKind } from './deckClock'
 import type { DeckPcm } from './loadDeckPcm'
 import { createStretch } from './stretch'
 
@@ -78,7 +78,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   const plainGain = ctx.createGain()
   const lockedGain = ctx.createGain()
   const lead = startLeadSec(ctx.sampleRate)
-  const ahead = (): number => ctx.currentTime + lead
+  const ahead = (): number => contextNow(ctx) + lead
   plainGain.connect(out)
   lockedGain.connect(out)
   stretch.node.connect(lockedGain)

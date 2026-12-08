@@ -31,3 +31,18 @@ export const voiceKind = (keyLock: boolean, rate: number): 'plain' | 'locked' =>
 // its sample. Quanta, not milliseconds: the audio thread renders in frames at any rate.
 const START_LEAD_QUANTA = 4
 export const startLeadSec = (sampleRate: number): number => (START_LEAD_QUANTA * 128) / sampleRate
+
+// Chromium moves the context's time on whenever the audio thread renders, halfway through a task
+// too: a deck placed from the other deck's reading and started a few lines later in the same task
+// was a render callback (5.8 ms, measured) off its beat. Every reading in one task is of the first
+// one's instant; the lead covers the few milliseconds a task can take after it.
+const instants = new WeakMap<BaseAudioContext, number>()
+export function contextNow(ctx: BaseAudioContext): number {
+  let t = instants.get(ctx)
+  if (t === undefined) {
+    t = ctx.currentTime
+    instants.set(ctx, t)
+    queueMicrotask(() => instants.delete(ctx))
+  }
+  return t
+}

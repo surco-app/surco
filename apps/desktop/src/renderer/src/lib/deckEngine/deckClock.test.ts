@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Clock, moved, positionAt, voiceKind } from './deckClock'
+import { type Clock, contextNow, moved, positionAt, voiceKind } from './deckClock'
 
 const rolling: Clock = { pos: 10, at: 100, rate: 1.03, running: true }
 
@@ -58,5 +58,23 @@ describe('voiceKind', () => {
 
   it('locks the key only when key lock is on and the tempo moved', () => {
     expect(voiceKind(true, 1.03)).toBe('locked')
+  })
+})
+
+describe('contextNow', () => {
+  // Chromium moves the context's time on whenever the audio thread renders, halfway through a
+  // task too: a deck placed from the other deck's reading and started a few lines later was a
+  // render callback (5.8 ms) off its beat.
+  it('reads every voice of one context at one instant for the rest of the task, and afresh after it', async () => {
+    const ctx = { currentTime: 10 } as BaseAudioContext
+    const other = { currentTime: 50 } as BaseAudioContext
+    expect(contextNow(ctx)).toBe(10)
+    ;(ctx as { currentTime: number }).currentTime = 10.0058
+    expect(contextNow(ctx)).toBe(10)
+    expect(contextNow(other)).toBe(50)
+
+    await Promise.resolve()
+
+    expect(contextNow(ctx)).toBe(10.0058)
   })
 })
