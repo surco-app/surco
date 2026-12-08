@@ -659,6 +659,35 @@ describe('a key-locked jump outside the window', () => {
       expect(read.filter((v) => v === 0).length > 0).toBe(at < 0.5 * SR)
     },
   )
+
+  // A second jump landing just after where the first one's window begins has its spectra lead up
+  // from before that window: it starts one of its own, as the first did.
+  it("makes the spectra leading up to a second jump just past the first's window of the track before it", async () => {
+    const p = await processor(SR)
+    const track = Float32Array.from({ length: 60 * SR }, (_, i) => i + 1)
+    const { window, ctx } = await windowOver(p, track)
+    const rate = 1.034
+    window.refill(20, null)
+    schedule(p, { output: 0.1, active: true, input: window.bufferSec(20), rate })
+    render(p, 300 * 128)
+    window.refill(50, null)
+    schedule(p, { output: ctx.currentTime + LEAD / SR, active: true, input: window.bufferSec(50), rate })
+    render(p, 100 * 128)
+
+    const { LEAD_UP_SEC } = (await import(/* @vite-ignore */ windowModule)) as { LEAD_UP_SEC: number }
+    const target = 50 - LEAD_UP_SEC + 0.05
+    window.refill(target, null)
+    schedule(p, { output: ctx.currentTime + LEAD / SR, active: true, input: window.bufferSec(target), rate })
+    render(p, LEAD)
+    const made = reads(p)
+    render(p, 128)
+
+    const read = made().flat()
+    const off = read.map((v) => v - 1 - Math.round(target * SR))
+    expect(read.length).toBeGreaterThan(0)
+    expect(Math.min(...off)).toBeGreaterThan(-0.5 * SR)
+    expect(Math.max(...off)).toBeLessThan(0.5 * SR)
+  })
 })
 
 // Every track loaded on a deck makes a stretcher. The library's process() always says it is still
