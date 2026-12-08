@@ -143,7 +143,7 @@ At the write, for a reserved id:
 
 - **Free**: used.
 - **Already there as what this op makes** (a playlist with this id, the same name, parent and kind; a row with this id in this playlist): the op was written by a flush that died before the queue file was saved. It is taken as done and the rest of the op goes on (its tracks are added under the usual «already there» rule). A crash between the commit and the save used to duplicate every create. It no longer can.
-- **Taken by something else**: the op is refused as `stale` with the «edit-changed» notice, and every later op of the batch that names the id is refused the same way, so what was meant for the playlist that could not be made never lands in whatever holds its id. The replay applies the same test, so the view stops showing the playlist as soon as a read sees the clash, and from then on the id is, on screen and in the field, the playlist rekordbox gave it to. See Failure handling for the odds.
+- **Taken by something else**: the op is refused as `stale` with the «edit-changed» notice, every later edit of the batch that names the id is refused the same way, and a later track op skips that target with «playlist-gone» and applies the rest of its change, so what was meant for the playlist that could not be made never lands in whatever holds its id. The replay applies the same test, so the view stops showing the playlist as soon as a read sees the clash, and from then on the id is, on screen and in the field, the playlist rekordbox gave it to. See Failure handling for the odds.
 
 A `create` saved by an older version has no `made`. The first read through the queue reserves ids for it and saves them (`queue.assign`). A flush that comes before any read draws them at write time, as before.
 
