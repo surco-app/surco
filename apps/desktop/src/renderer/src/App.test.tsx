@@ -11598,6 +11598,22 @@ describe('App source playlists', () => {
       await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
     })
 
+    // Two copies selected are one track to the menu's own actions and two rows to the
+    // removal: it asks as for any two rows, and Start over stays there for their one track.
+    it('asks before the menu removes both selected copies, as two rows, while the actions on their one track stay', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.click(rows[3], { metaKey: true })
+      fireEvent.contextMenu(rows[3])
+      expect(await screen.findByTestId('track-menu-startover')).toBeEnabled()
+      fireEvent.click(screen.getByTestId('track-menu-remove-from'))
+      expect(await screen.findByText('Remove 2 tracks from “Factory”?')).toBeInTheDocument()
+      expect(edit).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('confirm-ok'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l4'])))
+    })
+
     it('removes the selected copy and the other rows selected with it, leaving the copy not selected', async () => {
       const edit = await openRows()
       const rows = screen.getAllByTestId('track-row')
