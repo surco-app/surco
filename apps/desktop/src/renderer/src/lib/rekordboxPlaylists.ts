@@ -1,7 +1,7 @@
-import { isQueuedId } from '../../../shared/queuedIds'
 import type {
   PlaylistLibrary,
   RekordboxPlaylistTarget,
+  RekordboxQueueUnfiled,
   RekordboxQueueWritten,
   SourceNode,
   SourcePlaylistEntry,
@@ -108,9 +108,37 @@ export function effectivePlaylists(
   library: PlaylistLibrary = 'rekordbox',
 ): RekordboxPlaylistTarget[] | undefined {
   if (!membership || !options) return undefined
+  const path = rekordboxPathOf(track)
   const wanted = wantedOf(track, library)
-  if (wanted) return wanted.map((t) => resolveTarget(t, options))
-  return playlistsOfPath(rekordboxPathOf(track), membership, options)
+  if (!wanted) return playlistsOfPath(path, membership, options)
+  const targets = wanted.map((t) => resolveTarget(t, options))
+  if (!SOURCE_PROGRAMS[library].stagesChanges) return targets
+  return stagedOnNow(targets, baseOf(track, library), path, membership, options)
+}
+
+// The pick is a change against the membership it was made on: what the track is in now keeps
+// showing, minus what the pick unticked, plus what it ticked. A pick with no base is the whole
+// wished set, as the writer then judges it against the membership it finds.
+function stagedOnNow(
+  targets: RekordboxPlaylistTarget[],
+  storedBase: string[] | undefined,
+  path: string,
+  membership: Membership,
+  options: readonly PlaylistOption[],
+): RekordboxPlaylistTarget[] {
+  const base = new Set(storedBase ?? membership[path] ?? [])
+  const ticked = new Set(targets.flatMap((t) => (t.id ? [t.id] : [])))
+  const kept = playlistsOfPath(path, membership, options).filter(
+    ({ id = '' }) => ticked.has(id) || !base.has(id),
+  )
+  const shown = new Set(kept.map((t) => t.id))
+  const byId = namesOf(options)
+  const added = targets.flatMap((t): RekordboxPlaylistTarget[] => {
+    if (!t.id) return [t]
+    const name = byId.get(t.id)
+    return base.has(t.id) || shown.has(t.id) || name === undefined ? [] : [{ id: t.id, name }]
+  })
+  return [...kept, ...added]
 }
 
 export function playlistsOfPath(
@@ -182,11 +210,12 @@ export function playlistsEdit(
   next: RekordboxPlaylistTarget[],
   library: PlaylistLibrary = 'rekordbox',
 ): PlaylistsEdit {
+  const now = membership[rekordboxPathOf(track)] ?? []
   return {
     playlists: {
       [library]: {
-        targets: next.map((t) => (t.id !== undefined && isQueuedId(t.id) ? { name: t.name } : t)),
-        base: baseOf(track, library) ?? membership[rekordboxPathOf(track)] ?? [],
+        targets: next,
+        base: SOURCE_PROGRAMS[library].stagesChanges ? now : (baseOf(track, library) ?? now),
       },
     },
   }
@@ -257,5 +286,21 @@ export function clearWrittenPlaylists(
     const wanted = wantedBy.get(rekordboxPathOf(t))
     const staged = wantedOf(t, library)
     return staged && wanted && sameTargets(staged, wanted) ? withoutPlaylistEdit(t, library) : t
+  })
+}
+
+export function restagePlaylists(
+  tracks: TrackItem[],
+  unfiled: RekordboxQueueUnfiled[],
+  library: PlaylistLibrary = 'rekordbox',
+): TrackItem[] {
+  const byPath = new Map(unfiled.map((u) => [u.path, u]))
+  return tracks.map((t) => {
+    const pick = byPath.get(rekordboxPathOf(t))
+    if (!pick || wantedOf(t, library)) return t
+    return {
+      ...t,
+      playlists: { ...t.playlists, [library]: { targets: pick.wanted, base: pick.base } },
+    }
   })
 }

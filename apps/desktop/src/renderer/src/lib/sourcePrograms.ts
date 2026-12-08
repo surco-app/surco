@@ -84,6 +84,7 @@ export interface SourceProgram {
   invalidatesOnEdit: boolean
   crates: boolean
   idJoin: string | null
+  stagesChanges: boolean
 }
 
 export const SOURCE_PROGRAMS: {
@@ -107,6 +108,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: false,
     idJoin: null,
+    stagesChanges: true,
   },
   traktor: {
     separator: () => window.api.dj.hasSeparator('traktor'),
@@ -131,6 +133,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: false,
     idJoin: null,
+    stagesChanges: false,
   },
   engine: {
     separator: null,
@@ -152,6 +155,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: false,
     idJoin: null,
+    stagesChanges: false,
   },
   serato: {
     separator: null,
@@ -171,6 +175,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: true,
     idJoin: '%%',
+    stagesChanges: false,
   },
   virtualdj: {
     separator: null,
@@ -190,6 +195,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: false,
     idJoin: '/',
+    stagesChanges: false,
   },
 }
 

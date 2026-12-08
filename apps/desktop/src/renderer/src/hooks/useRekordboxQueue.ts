@@ -6,6 +6,7 @@ import type {
   QueuedCreate,
   RekordboxQueueApplied,
   RekordboxQueueState,
+  RekordboxQueueUnfiled,
   RekordboxQueueWritten,
 } from '../../../shared/types'
 import { askToApply } from '../lib/appliesLater'
@@ -81,6 +82,7 @@ export function useRekordboxQueue(
   onWritten: (written: RekordboxQueueWritten[]) => void,
   source: QueueSource = REKORDBOX_QUEUE,
   onCreated?: (created: QueuedCreate[]) => void,
+  onUnfiled?: (unfiled: RekordboxQueueUnfiled[]) => void,
 ): { state: RekordboxQueueState; applyNow: () => Promise<void>; discard: () => Promise<void> } {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
@@ -137,9 +139,10 @@ export function useRekordboxQueue(
       else if (message) notify(message.text, message.tone)
       if ('written' in applied) onWritten(applied.written)
       if ('created' in applied && applied.created) onCreated?.(applied.created)
+      if ('unfiled' in applied && applied.unfiled) onUnfiled?.(applied.unfiled)
       void reread()
     },
-    [tr, notify, reread, onWritten, source, onCreated],
+    [tr, notify, reread, onWritten, source, onCreated, onUnfiled],
   )
 
   useEffect(() => source.onApplied(announce), [source, announce])

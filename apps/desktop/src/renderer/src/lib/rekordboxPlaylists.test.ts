@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
-import type { SourceNode, SourcePlaylistEntry } from '../../../shared/types'
+import type {
+  RekordboxPlaylistTarget,
+  SourceNode,
+  SourcePlaylistEntry,
+} from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { isStale, trackSignature } from './dirty'
 import {
@@ -15,6 +19,7 @@ import {
   playlistOptions,
   playlistsEdit,
   playlistsOfPath,
+  restagePlaylists,
   withTarget,
 } from './rekordboxPlaylists'
 import { hasStagedEdits } from './sessionEdits'
@@ -252,43 +257,108 @@ describe('playlistsEdit', () => {
     })
   })
 
-  it('keeps the first base on later edits, so a refreshed view does not hide what changed in between', () => {
+  it('keeps the first base on later edits in a program that does not stage changes, so a refreshed view does not hide what changed in between', () => {
     const t = track({
       id: 'a',
       inputPath: '/m/a.wav',
-      playlists: { rekordbox: { targets: [{ name: 'Fijas' }], base: ['3000'] } },
+      playlists: { traktor: { targets: [{ name: 'Fijas' }], base: ['3000'] } },
     })
     expect(
-      playlistsEdit(t, { '/m/a.wav': ['3000', '2000'] }, [{ name: 'Otra' }]).playlists?.rekordbox
-        ?.base,
+      playlistsEdit(t, { '/m/a.wav': ['3000', '2000'] }, [{ name: 'Otra' }], 'traktor').playlists
+        ?.traktor?.base,
     ).toEqual(['3000'])
-  })
-
-  // A playlist made while the program is open is in the tree under an id of the queue's; a
-  // staged pick is written when the program closes, where that id means nothing but the
-  // playlist's name does.
-  it('stages a playlist made in the queue by its name, never by its queued id', () => {
-    const t = track({ id: 'a', inputPath: '/m/a.wav' })
-    const staged = playlistsEdit(t, {}, [
-      { id: 'queued:op1', name: 'Bolo' },
-      { id: '3000', name: 'House' },
-    ])
-    expect(staged.playlists?.rekordbox?.targets).toEqual([
-      { name: 'Bolo' },
-      { id: '3000', name: 'House' },
-    ])
-  })
-
-  it('stages a track into a queue-made playlist by name when it is ticked from the options', () => {
-    const queued = [{ id: 'queued:op1', name: 'Bolo', path: '' }]
-    const t = track({ id: 'a', inputPath: '/m/a.wav' })
-    const [edit] = withTarget([t], {}, queued, { id: 'queued:op1', name: 'Bolo' }, true) ?? []
-    expect(edit.playlists?.rekordbox?.targets).toEqual([{ name: 'Bolo' }])
   })
 
   it('records an empty base for a track rekordbox does not hold', () => {
     const t = track({ id: 'a', inputPath: '/m/a.wav' })
     expect(playlistsEdit(t, {}, [{ name: 'Fijas' }]).playlists?.rekordbox?.base).toEqual([])
+  })
+})
+
+describe('a program that stages changes', () => {
+  const PATH = '/m/a.wav'
+  const TRACK = track({ id: 'a', inputPath: PATH })
+  const OPTIONS = [
+    { id: '3000', name: 'House', path: '' },
+    { id: '2000', name: 'Factory', path: 'COMBOS' },
+    { id: '777', name: 'Bolo', path: 'Sets' },
+  ]
+  const TRAKTOR_OPTIONS = [
+    { id: 'a', name: 'A', path: '' },
+    { id: 'b', name: 'B', path: '' },
+    { id: 'c', name: 'C', path: '' },
+  ]
+  const staged = (targets: RekordboxPlaylistTarget[], base: string[]): TrackItem => ({
+    ...TRACK,
+    playlists: { rekordbox: { targets, base } },
+  })
+
+  it('shows what the track is in now plus the ticks staged, minus the unticks staged', () => {
+    const track = staged([{ id: '3000', name: 'House' }], ['2000'])
+    const now = { [PATH]: ['2000', '777'] }
+    expect(effectivePlaylists(track, now, OPTIONS)?.map((t) => t.id)).toEqual(['777', '3000'])
+  })
+
+  it('shows a ticked queue-made playlist once, under its id, and offers it no more', () => {
+    const track = staged([{ id: '777', name: 'Bolo' }], [])
+    const value = effectivePlaylists(track, { [PATH]: [] }, OPTIONS) ?? []
+    expect(value).toEqual([{ id: '777', name: 'Bolo' }])
+    expect(matchingOptions(OPTIONS, 'bolo', value)).toEqual([])
+  })
+
+  it('stores the change against the membership now, keeping the id of every target', () => {
+    const track = staged([{ id: '3000', name: 'House' }], [])
+    const now = { [PATH]: ['2000'] }
+    const next = [
+      { id: '2000', name: 'Factory' },
+      { id: '3000', name: 'House' },
+      { id: '777', name: 'Bolo' },
+    ]
+    expect(playlistsEdit(track, now, next).playlists?.rekordbox).toEqual({
+      targets: next,
+      base: ['2000'],
+    })
+  })
+
+  it('unticks for good a playlist the track is in now, whatever the first base was', () => {
+    const track = staged([{ id: '3000', name: 'House' }], [])
+    const now = { [PATH]: ['2000'] }
+    const shown = effectivePlaylists(track, now, OPTIONS) ?? []
+    const after = {
+      ...track,
+      ...playlistsEdit(
+        track,
+        now,
+        shown.filter((t) => t.id !== '2000'),
+      ),
+    }
+    expect(effectivePlaylists(after, now, OPTIONS)?.map((t) => t.id)).toEqual(['3000'])
+  })
+
+  it('stops showing a staged tick whose playlist is gone', () => {
+    const track = staged([{ id: '999', name: 'Lost' }], [])
+    expect(effectivePlaylists(track, { [PATH]: [] }, OPTIONS)).toEqual([])
+  })
+
+  it('keeps showing only the staged set for a program that does not stage changes', () => {
+    const track = {
+      ...TRACK,
+      playlists: { traktor: { targets: [{ id: 'a', name: 'A' }], base: ['b'] } },
+    }
+    expect(effectivePlaylists(track, { [PATH]: ['b', 'c'] }, TRAKTOR_OPTIONS, 'traktor')).toEqual([
+      { id: 'a', name: 'A' },
+    ])
+  })
+
+  it('stages again the pick of a track a flush could not file', () => {
+    const [track] = restagePlaylists(
+      [TRACK],
+      [{ path: PATH, wanted: [{ id: '3000', name: 'House' }], base: ['2000'] }],
+    )
+    expect(track.playlists?.rekordbox).toEqual({
+      targets: [{ id: '3000', name: 'House' }],
+      base: ['2000'],
+    })
   })
 })
 

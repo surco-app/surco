@@ -98,6 +98,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       invalidatesOnEdit: true,
       crates: false,
       idJoin: null,
+      stagesChanges: true,
     })
   })
 
@@ -116,6 +117,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       invalidatesOnEdit: true,
       crates: false,
       idJoin: null,
+      stagesChanges: false,
     })
   })
 
@@ -134,6 +136,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       invalidatesOnEdit: true,
       crates: false,
       idJoin: null,
+      stagesChanges: false,
     })
   })
 
@@ -173,6 +176,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       invalidatesOnEdit: true,
       crates: true,
       idJoin: '%%',
+      stagesChanges: false,
     })
   })
 
@@ -191,6 +195,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       invalidatesOnEdit: true,
       crates: false,
       idJoin: '/',
+      stagesChanges: false,
     })
   })
 

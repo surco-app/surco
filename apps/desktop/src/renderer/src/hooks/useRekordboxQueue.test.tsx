@@ -49,11 +49,12 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
   const onDiscarded = vi.fn()
   const onWritten = vi.fn()
   const onCreated = vi.fn()
+  const onUnfiled = vi.fn()
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
   const hook = renderHook(
-    () => useRekordboxQueue(notify, onDiscarded, onWritten, undefined, onCreated),
+    () => useRekordboxQueue(notify, onDiscarded, onWritten, undefined, onCreated, onUnfiled),
     { wrapper },
   )
   return {
@@ -63,6 +64,7 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
     onDiscarded,
     onWritten,
     onCreated,
+    onUnfiled,
     invalidate,
     changed: (s: RekordboxQueueState) => changed(s),
     applied: (a: RekordboxQueueApplied) => applied(a),
@@ -220,6 +222,13 @@ describe('useRekordboxQueue', () => {
     const created = [{ opId: 'op1', createdId: '9001' }]
     act(() => applied({ tracks: 0, changes: 1, notices: [], written: [], created }))
     expect(onCreated).toHaveBeenCalledWith(created)
+  })
+
+  it('hands back the picks a flush could not file, so the DJ’s choice goes back to its track', async () => {
+    const { onUnfiled, applied } = setup()
+    const unfiled = [{ path: '/m/a.wav', wanted: [{ id: '3000', name: 'House' }], base: ['2000'] }]
+    act(() => applied({ tracks: 0, changes: 0, notices: [], written: [], unfiled }))
+    expect(onUnfiled).toHaveBeenCalledWith(unfiled)
   })
 
   it('hands back the discarded tracks so their edits go back to rekordbox', async () => {

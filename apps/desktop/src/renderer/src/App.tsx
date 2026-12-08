@@ -69,6 +69,7 @@ import type {
   PlaylistTrackRef,
   QueuedCreate,
   RekordboxQueueState,
+  RekordboxQueueUnfiled,
   RekordboxQueueWritten,
   ReviewedFileUpdate,
   SearchHints,
@@ -320,6 +321,7 @@ import {
   clearWrittenPlaylists,
   discardPlaylistEdits,
   type PlaylistsEdit,
+  restagePlaylists,
 } from './lib/rekordboxPlaylists'
 import type { CueSpot, QueueRow } from './lib/rekordboxQueueText'
 import type { ReleaseMetaPatch } from './lib/release'
@@ -1311,6 +1313,9 @@ export default function App(): React.JSX.Element {
   const dropWrittenPlaylists = useStableCallback((written: RekordboxQueueWritten[]) =>
     setTracks((prev) => clearWrittenPlaylists(prev, written)),
   )
+  const restageUnfiled = useStableCallback((unfiled: RekordboxQueueUnfiled[]) =>
+    setTracks((prev) => restagePlaylists(prev, unfiled)),
+  )
   const noteSessionCreated = useStableCallback((created: QueuedCreate[]) => {
     sessionRun.noteCreated(created)
     for (const { opId, createdId } of created)
@@ -1322,8 +1327,24 @@ export default function App(): React.JSX.Element {
     dropWrittenPlaylists,
     PROGRAM_QUEUES.rekordbox.source,
     noteSessionCreated,
+    restageUnfiled,
   )
   const { applyNow: applyQueueNow, discard: discardQueue } = rekordboxQueue
+  const rekordboxFiled = rekordboxQueue.state.filed
+  // A filed pick is in the queue's replay, which the field reads through the membership. The
+  // pick leaves the track only once that read is back, so the field never shows the track out
+  // of the playlist in between.
+  useEffect(() => {
+    if (!rekordboxFiled) return
+    void queryClient
+      .invalidateQueries({ queryKey: [SOURCE_PROGRAMS.rekordbox.membershipKey] })
+      .then(() =>
+        setTracks((prev) => {
+          const next = clearWrittenPlaylists(prev, rekordboxFiled)
+          return next.every((t, i) => t === prev[i]) ? prev : next
+        }),
+      )
+  }, [rekordboxFiled, queryClient, setTracks])
   const dropDiscardedEngine = useStableCallback((paths: string[]) =>
     setTracks((prev) => discardPlaylistEdits(prev, paths, 'engine')),
   )

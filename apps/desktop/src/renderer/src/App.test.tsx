@@ -9055,6 +9055,91 @@ describe('App source playlists', () => {
     })
   })
 
+  // A pick staged on a track is handed to the rekordbox queue when its conversion files it.
+  // From then the queue is what the field shows, and the track must hold no pick of its own,
+  // or a later conversion would file it a second time against a stale base.
+  describe('a playlist pick the rekordbox queue files', () => {
+    async function convertWithPick() {
+      const changed = new Set<(state: RekordboxQueueState) => void>()
+      const applied = new Set<(a: RekordboxQueueApplied) => void>()
+      const inRekordbox: Record<string, string[]> = {}
+      const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
+      const membership = vi.fn<ProgramReads['membership']>(async (paths) =>
+        Object.fromEntries(paths.map((p) => [p, inRekordbox[p] ?? []])),
+      )
+      await openFactory({
+        getSettings: vi.fn().mockResolvedValue(
+          settings({
+            addToRekordbox: true,
+            visibleFields: ['title', 'artist', 'rekordboxPlaylists'],
+          }),
+        ),
+        processTrack,
+        dj: djReads({
+          rekordbox: {
+            membership,
+            onCueQueueChanged: (cb) => {
+              changed.add(cb)
+              return () => changed.delete(cb)
+            },
+            onCueQueueApplied: (cb) => {
+              applied.add(cb)
+              return () => applied.delete(cb)
+            },
+          },
+        }),
+      })
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('playlists-summary'))
+      fireEvent.click(screen.getByTestId('playlists-check-h'))
+      fireEvent.click(screen.getByTestId('playlists-summary'))
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+      const filed = [{ path: '/out/a.aiff', wanted: [{ id: 'h', name: 'House' }] }]
+      inRekordbox['/out/a.aiff'] = ['h']
+      act(() => {
+        for (const cb of changed) cb({ tracks: 1, changes: 0, items: [], filed })
+      })
+      const convertAgain = async () => {
+        const more = screen.queryByTestId('done-more')
+        if (more) fireEvent.click(more)
+        fireEvent.click(await screen.findByTestId('process-btn'))
+        await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+        return processTrack.mock.calls[1][0].playlists?.rekordbox
+      }
+      return { inRekordbox, membership, applied, convertAgain }
+    }
+
+    it('keeps the playlists of a converted track ticked from the queue once its pick is filed', async () => {
+      const { convertAgain } = await convertWithPick()
+      await waitFor(() => expect(screen.getByTestId('playlists-where')).toHaveTextContent('House'))
+      expect(await convertAgain()).toBeUndefined()
+    })
+
+    it('stages the pick again when the flush could not file the track', async () => {
+      const { inRekordbox, membership, applied, convertAgain } = await convertWithPick()
+      await waitFor(() => expect(screen.getByTestId('playlists-where')).toHaveTextContent('House'))
+      inRekordbox['/out/a.aiff'] = []
+      const reads = membership.mock.calls.length
+      act(() => {
+        for (const cb of applied)
+          cb({
+            tracks: 0,
+            changes: 0,
+            notices: [],
+            written: [],
+            unfiled: [{ path: '/out/a.aiff', wanted: [{ id: 'h', name: 'House' }], base: [] }],
+          })
+      })
+      await waitFor(() => expect(membership.mock.calls.length).toBeGreaterThan(reads))
+      await act(() => membership.mock.results.at(-1)?.value)
+      await waitFor(() => expect(screen.getByTestId('playlists-where')).toHaveTextContent('House'))
+      expect(await convertAgain()).toEqual({ targets: [{ id: 'h', name: 'House' }], base: [] })
+    })
+  })
+
   describe('rekordbox smart playlists', () => {
     const SMART_ENTRIES = [
       { path: '/m/c.wav', separator: false, meta: {}, linkId: 'r3', contentId: 'r3' },
