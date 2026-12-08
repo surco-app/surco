@@ -108,23 +108,26 @@ Vicent on the bar for this work: «no quiero dejar nada flojo, tenemos que salir
 
 ## Measured
 
-Measured on 08/12/2026 in the built app on this Mac (output at 44.1 kHz, `outputLatency` 17 ms), quiet launch, throwaway profile, a synthetic Traktor collection, by `apps/desktop/.claude/skills/run-desktop/worst-case/measure-decks.mjs`. The mixer's output is recorded in the page by a tap attached from outside (every recorded sample carries its context frame, pinned by a pulse started at a known frame); nothing reaches the speakers. Click tracks at 120 and 124 BPM, deck A on the left channel and deck B on the right.
+Measured on 08/12/2026 in the built app on this Mac (context at 44.1 kHz, `outputLatency` 17 ms), quiet launch, throwaway profile, a synthetic Traktor collection, by `apps/desktop/.claude/skills/run-desktop/worst-case/measure-decks.mjs --fake-output`. The mixer's output is recorded in the page by a tap attached from outside (every recorded sample carries its context frame, pinned by a pulse started at a known frame); nothing reaches the speakers. Chromium ran with `--disable-audio-output`: the Mac's output is the display's USB speakers, whose clock stops while the display sleeps, and with it the context's. Click tracks at 120 and 124 BPM, deck A on the left channel and deck B on the right. Values are max |error| over n unless said.
+
+A first run found four defects (♪ on silent, starts up to two render quanta late, clicks at jumps, 2.5 times the decoded track resident). They are fixed: the stretcher's buffer walk is patched where the app builds the worklet; every start and change is scheduled 4 render quanta ahead (11.6 ms at 44.1 kHz) with the clock read at that instant, once per task; jumps, pauses and PLAY fade over 3 ms on both voices; the decode is written straight into the voice's buffer.
 
 | Limit | Measured | |
 |---|---|---|
-| Synced kicks within 2 ms, ♪ off, 0 / +1.9 / +3.4 / −4 %, 20 s | Run 3: 0.001 / 0.003 / 0.001 / 0.001 ms max over 39 to 42 pairs. Final run: 0.001 / 3.70 (first pair; then 0.07) / 5.80 (held for all 20 s) / 0.001 ms | miss |
-| Synced kicks within 2 ms, ♪ on | Not measurable: a deck with ♪ on and its tempo moved is silent | miss |
-| First sound after PLAY ≤ 5 ms over the machine's output delay | Context running: 5.99 ms in 5 of 5 (the mixer limiter's own 6 ms lookahead, 264 frames). Context asleep: 10.7 ms mean (7.1 to 12.7, n 5, through `getOutputTimestamp`, ±2 ms). ♪ on: silent | miss |
-| Hot cue within one sample | Plain voice: 0, 128 or 256 frames late (n 10, render quanta); ♪ on silent | miss |
-| 4-beat jump within one sample | Plain: −256 to +256 frames off the grid it was on (n 10) | miss |
-| 4-beat loop, 16 rounds, within one sample | Plain at 0 % and +3.4 %: 0.03 frames max per round, 0.05 frames after 16 rounds; ♪ on silent | pass plain, miss ♪ on |
-| ≤ 250 MB per deck, 10 min track | Decoded storage 219 MB (at 44.1 kHz; about 238 MB at 48 kHz); renderer RSS +577 MB after a forced GC, peak +800 MB while loading | storage pass, RSS miss |
-| Load ≤ 2 s for a 7 min MP3, window never blocked | 533 and 560 ms from the key to the voice; no frame over 40 ms, no long task | pass |
-| Sound within 1 ms of the waveform | MP3, M4A, FLAC, WAV, AIFF: 0.002 ms (waveform at 4 kHz, ±0.125 ms). Track over 660 s on the element: −0.9 ms mean, 2.9 ms worst (n 12) | pass in memory, miss on the element |
+| Synced kicks within 2 ms, ♪ off, 0 / +1.9 / +3.4 / −4 %, 20 s | 0.001 / 0.003 / 0.001 / 0.001 ms (n 41 / 41 / 42 / 39), first pair included | pass |
+| Synced kicks within 2 ms, ♪ on | 2.78 / 2.36 / 2.51 / 2.73 ms; mean 1.33 / 0.25 / −0.05 / −0.02, sd 0.72 / 1.26 / 1.00 / 1.11 (n 41 / 42 / 42 / 39) | miss by the stretcher's own spread |
+| First sound after PLAY ≤ 5 ms over the machine's output delay | Plain: 11.61 ms lead + 5.99 ms limiter + 0.38 to 0.59 ms (n 5). ♪ on: 11.61 ms lead + 5.99 limiter + 15.8 to 18.2 ms of the stretcher (n 5) | miss: lead and limiter by design, ♪ on adds the stretcher's latency |
+| Hot cue within one sample | Plain 0 % and +3.4 %: −0.081 and −0.088 frames, sd 0 (n 5 each; the click centroid's own bias). ♪ on +3.4 %: +85 frames mean, 19 to 121, sd 41 (n 5) | pass plain; ♪ on is the stretcher's offset |
+| 4-beat jump within one sample | Plain: 0 and 0.002 frames (n 5 each). ♪ on +3.4 %: −74 to +52 frames, sd 49 (n 5) | pass plain; ♪ on as above |
+| 4-beat loop, 16 rounds, within one sample | Plain 0 % / +3.4 %: 0 / 0.032 frames per round, 0 / 0.052 after 16 rounds. ♪ on +3.4 %: sd 53, 93 frames max per round (n 61) | pass plain; ♪ on as above |
+| No click at a jump | Hot cue step against the tone's own: plain 0.999× (n 5), ♪ on 1.001 to 1.004× (n 5); swap plain→locked and back 1.03×; jump outside the stretcher's window: no gap over 1.2 ms | pass |
+| ≤ 250 MB per deck, 10 min track | Decoded storage 219 MB (202 MB of samples plus room); renderer RSS +281 MB after a forced GC (was +577), +327 MB peak while loading (was +800). 7 min: 192 MB RSS a deck for 141 MB decoded (1.36×) | storage pass, RSS over the 250 MB |
+| Load ≤ 2 s for a 7 min MP3, window never blocked | 520 and 525 ms from the key to the voice, no frame over 40 ms. 10 min at 48 kHz: 1022 ms, one 67 ms frame (a 74 ms task) | pass |
+| Sound within 1 ms of the waveform | MP3, M4A, FLAC, WAV, AIFF: −0.002 ms. Track over 660 s on the element: −0.75 ms mean, 1.53 ms worst (n 12) | pass in memory, miss on the element |
+| CPU, two decks playing | Renderer 1.17 % both plain, 1.34 % both locked, 1.19 % with eight idle stretchers; audio service 0.03 % | |
 
-What fails and why, as far as measured:
+What still misses and why:
 
-- **♪ on is silent.** The stretch worklet loads under the packaged policy and runs: a bare node in the app's context plays a tone at full level in every wiring tried. Fed the same tone in 1 s chunks, as the voice's window refill feeds it, it outputs nothing from the first block, with or without a drop. Reading the library's `process()`, its walk over several buffers advances `audioSamples` by the samples copied instead of the buffer's length and never advances `inputSamples`, so a read crossing a chunk boundary goes wrong. The jsdom fakes could not see it.
-- **Starts land 0 to 2 render quanta late.** The voice starts at `ctx.currentTime` read on the main thread, a time the audio thread may already have rendered past; Chromium then starts at its next quantum without moving the offset. The sound trails the deck's clock by 0, 2.9 or 5.8 ms, which sync cannot see (it holds clocks), hence the 5.8 ms held for a whole sync case, and the hot cue and jump errors.
-- **The limiter's lookahead is 6 ms** on every sound, over the 5 ms allowed for PLAY on its own. The playhead is drawn from the clock without it or the output latency, so what is heard trails the drawn playhead by about 6 ms plus the output delay.
-- **Memory.** The decoded track and its stretcher window are 150 MB a deck for 7 minutes, as planned; the process keeps about 2.5 times that resident after the transient copies are freed.
+- **♪ on is about ±1 ms off where the plain voice lands, with up to 2.8 ms between synced kicks.** The scheduled time is exact (512 frames after the press, as for the plain voice); the spread comes out of the stretcher: a click through its STFT comes out smeared, and its centroid moves by up to ±120 frames from one start to the next. Holding a locked deck within 2 ms needs a stretcher whose output can be aligned to its input, or a measured per-start correction.
+- **PLAY sounds 18 ms after the press with ♪ off and 34 ms with ♪ on, beyond the machine's own delay.** 11.6 ms is the start lead that makes every start land on its sample; 6 ms is the limiter's lookahead; ♪ on adds the stretcher's latency.
+- **Memory.** The decoded track itself is now 1.08 times its samples. The rest of the 1.36 times a deck is allocator memory beside it (`partition_alloc` and `malloc`), not a second copy of the track.

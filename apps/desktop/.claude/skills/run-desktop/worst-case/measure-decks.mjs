@@ -3,9 +3,14 @@
 // the timeline against the waveform. Every number comes from the mixer's real output, recorded
 // in the page by a tap this script attaches from outside: nothing in the product is changed.
 //
-//   lockf /tmp/surco-heavy.lock sh -c 'caffeinate -dims node measure-decks.mjs [--skip-build] [--keep] [--only a,b]'
+//   lockf /tmp/surco-heavy.lock sh -c 'caffeinate -dims node measure-decks.mjs [--skip-build] [--keep] [--only a,b] [--fake-output]'
 //
-// Steps: env, cpuIdle, memory, cpuLoaded, cpuPlaying, ffmpeg, sync, stretchProbe, lockedProbe, play,
+// --fake-output runs the context on Chromium's fake output stream: its clock runs on a timer,
+// with no device. Needed when the Mac's own output does not clock (a display asleep stops its
+// USB speakers and the context's time stands still); the output side's own latency is then not
+// the machine's.
+//
+// Steps: env, cpuIdle, memory, memoryBreakdown, cpuLoaded, cpuPlaying, ffmpeg, sync, stretchProbe, lockedProbe, play,
 // landing, loops, swap, ended, element, formats, dev.
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
@@ -33,7 +38,7 @@ const resultsFile = join(tmpdir(), 'surco-measure-decks-results.json')
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'surco-measure-decks-')))
 const music = join(work, 'music')
 mkdirSync(music)
-const R = { startedAt: new Date().toISOString(), work, notes: [] }
+const R = { startedAt: new Date().toISOString(), work, notes: [], fakeOutput: flag('--fake-output') }
 const note = (s) => {
   R.notes.push(s)
   console.log('note:', s)
@@ -174,7 +179,7 @@ writeFileSync(
 const quiet = quietLaunch(join(desk, 'out/main/index.js'), electronPath)
 const app = await electron.launch({
   executablePath: quiet.executablePath,
-  args: [quiet.entry, '--force-device-scale-factor=1', `--user-data-dir=${ud}`],
+  args: [quiet.entry, '--force-device-scale-factor=1', `--user-data-dir=${ud}`, ...(flag('--fake-output') ? ['--disable-audio-output'] : [])],
   env: { ...process.env, ...quiet.env, PATH: `${join(skill, 'fake-bin')}:${process.env.PATH}`, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
 })
 const mainPid = app.process().pid
@@ -330,6 +335,15 @@ function installTap() {
     log('createBuffer', { len, sr, ch, dur: len / sr })
     return createBuffer.call(this, ch, len, sr)
   }
+  // The deck's loader makes the buffer its voice plays with the constructor, sized before the
+  // stream comes.
+  const Ab = window.AudioBuffer
+  window.AudioBuffer = class extends Ab {
+    constructor(o) {
+      super(o)
+      log('audioBuffer', { len: o.length, sr: o.sampleRate, dur: o.length / o.sampleRate })
+    }
+  }
   const onended = Object.getOwnPropertyDescriptor(AudioScheduledSourceNode.prototype, 'onended')
   Object.defineProperty(AudioScheduledSourceNode.prototype, 'onended', {
     configurable: true,
@@ -369,12 +383,15 @@ function installTap() {
     if (String(url).includes('pcm=')) log('fetch', { url: String(url).slice(-80) })
     return fetch0.call(this, url, ...rest)
   }
-  const read = ReadableStreamDefaultReader.prototype.read
-  ReadableStreamDefaultReader.prototype.read = function () {
-    return read.call(this).then((r) => {
-      if (r.done) log('read-done')
-      return r
-    })
+  // The deck's decode reads with a BYOB reader; anything else with the default one.
+  for (const Reader of [ReadableStreamDefaultReader, ReadableStreamBYOBReader]) {
+    const read = Reader.prototype.read
+    Reader.prototype.read = function (...a) {
+      return read.apply(this, a).then((r) => {
+        if (r.done) log('read-done')
+        return r
+      })
+    }
   }
   // The streamed voice hands its element to the context: that is where the script finds it.
   const fromElement = BaseAudioContext.prototype.createMediaElementSource ?? AudioContext.prototype.createMediaElementSource
@@ -630,8 +647,13 @@ const stats = (xs) => {
   const r = (v) => Math.round(v * 1000) / 1000
   return { n, mean: r(mean), sd: r(sd), min: r(Math.min(...xs)), max: r(Math.max(...xs)), maxAbs: r(Math.max(...xs.map(Math.abs))) }
 }
+// A deck's buffer has room for the whole track and a little more; it is the voice's once the
+// stream has ended.
 const deckCreated = (sinceT, durSec) =>
-  ev(([t, d]) => window.__m.eventsSince(t, 'createBuffer').filter((e) => Math.abs(e.dur - d) < 0.5), [sinceT, durSec])
+  ev(([t, d]) => {
+    const made = window.__m.eventsSince(t, 'audioBuffer').filter((e) => e.dur >= d - 0.5)
+    return made.length && window.__m.eventsSince(t, 'read-done').length ? made : []
+  }, [sinceT, durSec])
 
 const loopBeats = async (d) => ((await page.locator(`${deckSel(d)} [data-testid="mix-loop"]`).textContent()) ?? '').match(/([\d/]+)\s*$/)?.[1] ?? null
 const rowOf = (title) => page.locator('[data-testid="track-row"]', { hasText: title }).first()
@@ -760,13 +782,15 @@ const decodeOf = async (since) =>
     const es = window.__m.eventsSince(s)
     const fetch = es.find((e) => e.type === 'fetch')
     const done = es.find((e) => e.type === 'read-done')
-    const built = es.find((e) => e.type === 'createBuffer' && e.dur > 60)
+    const built = es.find((e) => e.type === 'audioBuffer' && e.dur > 60)
     const gaps = window.__m.frames.gaps.filter(([t]) => t >= s).map(([, g]) => g)
     const longs = window.__m.longtasks.filter((l) => l.start >= s).map((l) => l.dur)
     return {
       pressToFetchMs: fetch ? fetch.t - s : null,
       fetchToStreamEndMs: fetch && done ? done.t - fetch.t : null,
-      pressToVoiceBufferMs: built ? built.t - s : null,
+      pressToStorageMs: built ? built.t - s : null,
+      storageSec: built ? built.dur : null,
+      pressToDecodedMs: done ? done.t - s : null,
       longestFrameGapMs: gaps.length ? Math.max(...gaps) : 0,
       frameGapsOver40ms: gaps.length,
       longTasksMs: longs,
@@ -810,6 +834,41 @@ await step('memory', async () => {
     stereoFloatOf10minMB: (600 * sr * 8) / 1048576,
     stereoFloatOf7minMB: (420 * sr * 8) / 1048576,
   }
+})
+
+// Where the renderer's memory sits with the two 7 min decks loaded, by Chromium's own allocators
+// (a memory-infra dump through the page's DevTools session): what the decoded tracks hold against
+// whatever else is resident.
+await step('memoryBreakdown', async () => {
+  await loadOn(T.e1, 'a')
+  await loadOn(T.e2, 'b')
+  await sleep(2000)
+  await gc()
+  const events = []
+  const collect = (e) => events.push(...e.value)
+  cdp.on('Tracing.dataCollected', collect)
+  const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r))
+  await cdp.send('Tracing.start', { traceConfig: { includedCategories: ['disabled-by-default-memory-infra'], memoryDumpConfig: { triggers: [] } }, transferMode: 'ReportEvents' })
+  await sleep(500)
+  await cdp.send('Tracing.requestMemoryDump', { deterministic: true, levelOfDetail: 'detailed' })
+  await sleep(500)
+  await cdp.send('Tracing.end')
+  await done
+  cdp.off('Tracing.dataCollected', collect)
+  const mb = (hex) => (hex ? Number.parseInt(hex, 16) / 1048576 : 0)
+  const out = {}
+  for (const e of events.filter((e) => e.ph === 'v' && e.args?.dumps)) {
+    const d = e.args.dumps
+    const top = {}
+    for (const [name, a] of Object.entries(d.allocators ?? {})) {
+      const size = mb(a.attrs?.size?.value)
+      if (size < 1) continue
+      const depth = name.split('/').length
+      if (depth <= 3) top[name] = Math.round(size * 10) / 10
+    }
+    out[e.pid] = { residentMB: mb(d.process_totals?.resident_set_bytes), privateFootprintMB: mb(d.process_totals?.private_footprint_bytes), allocatorsMB: top }
+  }
+  return { byPid: out }
 })
 
 await step('cpuLoaded', async () => {
@@ -940,7 +999,7 @@ await step('sync', async () => {
       const engine = await ev((t) => {
         const es = window.__m.eventsSince(t)
         const count = (k) => es.filter((e) => e.type === k).length
-        return { starts: count('start'), schedules: count('schedule'), addBuffers: count('addBuffers'), drops: count('dropBuffers'), lastSchedules: es.filter((e) => e.type === 'schedule').slice(-3) }
+        return { starts: count('start'), schedules: count('schedule'), addBuffers: count('addBuffers'), drops: count('dropBuffers'), lastSchedules: es.filter((e) => e.type === 'schedule').slice(-3), firstStarts: es.filter((e) => e.type === 'start' || e.type === 'press' || (e.type === 'schedule' && e.active)).slice(0, 8).map(({ type, when, offset, rate, ctxNow, output, input, label }) => ({ type, when, offset, rate, ctxNow, output, input, label })) }
       }, since)
       out.cases.push({
         lock, tempo, recordedSec: f.frames / sr, lostFrames: f.lost,
@@ -1077,67 +1136,6 @@ await step('lockedProbe', async () => {
   return { state, sent: sent.slice(0, 80), sentCount: sent.length }
 })
 
-// ---------- first sound after PLAY ----------
-await step('play', async () => {
-  await loadOn(T.tone, 'a')
-  await loadOn(T.b, 'b')
-  const sr = await ctxRate()
-  const out = { sr, trials: [] }
-  for (const awake of [false, true])
-    for (const lock of [false, true])
-      for (let n = 0; n < 5; n++) {
-        await stopBoth()
-        await setPressed(sel.keyLock('a'), lock)
-        await setTempo('a', lock ? 3.4 : 0)
-        if (awake) {
-          await press(sel.play('b'))
-          await sleep(800)
-        } else await sleep(4200)
-        const state = await ev(() => window.__m.ctx().state)
-        await recStart()
-        await sleep(awake ? 400 : 0)
-        const s = await press(sel.play('a'))
-        await sleep(1500)
-        const later = await ev(() => window.__m.stamp('after'))
-        await recStop()
-        const on = await ev((s) => window.__m.onset(0, -Infinity), s)
-        if (on === null) {
-          out.trials.push({ awake, lock, n, state, onset: null })
-          continue
-        }
-        const onSec = on / sr
-        // Where the press falls on the context's clock: read at the press when the context runs;
-        // a sleeping context's clock stands still, so the press is placed through the output
-        // timestamp taken once it runs again.
-        const toSpeakerMs = later.outPerf + (onSec - later.outCtx) * 1000 - s.perf
-        const machineMs = (later.ctxNow - later.outCtx) * 1000 + later.outPerf - later.perf
-        out.trials.push({
-          awake, lock, n, state,
-          contextDelayMs: s.state === 'running' ? (onSec - s.ctxNow) * 1000 : null,
-          pressToSpeakerMs: toSpeakerMs,
-          machineOutputDelayMs: machineMs,
-          overMachineMs: toSpeakerMs - machineMs,
-          outputLatencyMs: later.outputLatency * 1000,
-          baseLatencyMs: later.baseLatency * 1000,
-        })
-      }
-  await stopBoth()
-  await setTempo('a', 0)
-  const group = (awake, lock) => out.trials.filter((t) => t.awake === awake && t.lock === lock)
-  out.summary = {}
-  for (const awake of [false, true])
-    for (const lock of [false, true]) {
-      const g = group(awake, lock)
-      out.summary[`${awake ? 'awake' : 'asleep'}-${lock ? 'locked' : 'plain'}`] = {
-        contextDelayMs: stats(g.map((t) => t.contextDelayMs).filter((v) => v !== null && v !== undefined)),
-        overMachineMs: stats(g.map((t) => t.overMachineMs).filter(Number.isFinite)),
-        pressToSpeakerMs: stats(g.map((t) => t.pressToSpeakerMs).filter(Number.isFinite)),
-        states: g.map((t) => t.state),
-      }
-    }
-  return out
-})
-
 // Chromium's DynamicsCompressor delays what passes it by a fixed lookahead; the mixer's limiter is
 // one, so every sound reaches the destination that much after the voice starts. Measured on an
 // offline context with the mixer's own settings.
@@ -1171,6 +1169,74 @@ const limiterDelay = () =>
     return { frames: s / e - at, sr }
   })
 
+// ---------- first sound after PLAY ----------
+await step('play', async () => {
+  await loadOn(T.tone, 'a')
+  await loadOn(T.b, 'b')
+  const sr = await ctxRate()
+  const lim = await limiterDelay()
+  const out = { sr, limiterDelayFrames: lim.frames, trials: [] }
+  for (const awake of [false, true])
+    for (const lock of [false, true])
+      for (let n = 0; n < 5; n++) {
+        await stopBoth()
+        await setPressed(sel.keyLock('a'), lock)
+        await setTempo('a', lock ? 3.4 : 0)
+        if (awake) {
+          await press(sel.play('b'))
+          await sleep(800)
+        } else await sleep(4200)
+        const state = await ev(() => window.__m.ctx().state)
+        await recStart()
+        await sleep(awake ? 400 : 0)
+        const s = await press(sel.play('a'))
+        await sleep(1500)
+        const later = await ev(() => window.__m.stamp('after'))
+        const engineWhen = await ev(([t, lock]) => (lock ? window.__m.eventsSince(t, 'schedule').find((e) => e.active)?.output : window.__m.eventsSince(t, 'start')[0]?.when) ?? null, [s.perf - 1, lock])
+        await recStop()
+        const on = await ev((s) => window.__m.onset(0, -Infinity), s)
+        if (on === null) {
+          out.trials.push({ awake, lock, n, state, onset: null })
+          continue
+        }
+        const onSec = on / sr
+        // Where the press falls on the context's clock: read at the press when the context runs;
+        // a sleeping context's clock stands still, so the press is placed through the output
+        // timestamp taken once it runs again.
+        const toSpeakerMs = later.outPerf + (onSec - later.outCtx) * 1000 - s.perf
+        const machineMs = (later.ctxNow - later.outCtx) * 1000 + later.outPerf - later.perf
+        out.trials.push({
+          awake, lock, n, state,
+          contextDelayMs: s.state === 'running' ? (onSec - s.ctxNow) * 1000 : null,
+          engineLeadMs: s.state === 'running' && engineWhen !== null ? (engineWhen - s.ctxNow) * 1000 : null,
+          limiterMs: (lim.frames / sr) * 1000,
+          afterEngineStartMs: s.state === 'running' && engineWhen !== null ? (onSec - engineWhen) * 1000 - (lim.frames / sr) * 1000 : null,
+          pressToSpeakerMs: toSpeakerMs,
+          machineOutputDelayMs: machineMs,
+          overMachineMs: toSpeakerMs - machineMs,
+          outputLatencyMs: later.outputLatency * 1000,
+          baseLatencyMs: later.baseLatency * 1000,
+        })
+      }
+  await stopBoth()
+  await setTempo('a', 0)
+  const group = (awake, lock) => out.trials.filter((t) => t.awake === awake && t.lock === lock)
+  out.summary = {}
+  for (const awake of [false, true])
+    for (const lock of [false, true]) {
+      const g = group(awake, lock)
+      out.summary[`${awake ? 'awake' : 'asleep'}-${lock ? 'locked' : 'plain'}`] = {
+        contextDelayMs: stats(g.map((t) => t.contextDelayMs).filter((v) => v !== null && v !== undefined)),
+        engineLeadMs: stats(g.map((t) => t.engineLeadMs).filter((v) => v !== null && v !== undefined)),
+        afterEngineStartMs: stats(g.map((t) => t.afterEngineStartMs).filter((v) => v !== null && v !== undefined)),
+        overMachineMs: stats(g.map((t) => t.overMachineMs).filter(Number.isFinite)),
+        pressToSpeakerMs: stats(g.map((t) => t.pressToSpeakerMs).filter(Number.isFinite)),
+        states: g.map((t) => t.state),
+      }
+    }
+  return out
+})
+
 // ---------- landing ----------
 await step('landing', async () => {
   await loadOn(T.a, 'a')
@@ -1194,11 +1260,20 @@ await step('landing', async () => {
       await sleep(1700)
       await recStop()
       const startTap = await ev((t) => window.__m.eventsSince(t, 'start').at(-1) ?? null, s.perf - 1)
-      // The beat after the cue, 0.5 s of track later, is the first whole click after the landing.
-      const target = (s.ctxNow + 0.5 / rate) * sr + lim.frames
+      // The press's own schedule is the first after it: later ones re-schedule the same voice.
+      const scheduled = await ev((t) => window.__m.eventsSince(t, 'schedule').find((e) => e.active) ?? null, s.perf - 1)
+      // The voice starts a few render quanta after the press, on purpose: the target is the beat
+      // after the cue, 0.5 s of track later, from the instant the engine asked for, so a start
+      // landing a quantum late shows here.
+      const when = lock ? scheduled?.output : startTap?.when
+      if (when === undefined) {
+        out.hotCue.push({ lock, tempo, n, errorFrames: null, missing: lock ? 'schedule' : 'start' })
+        continue
+      }
+      const target = (when + 0.5 / rate) * sr + lim.frames
       const c = await clicks(0, target - 0.1 * sr, target + 0.1 * sr)
       const got = c.clicks[0]?.at
-      out.hotCue.push({ lock, tempo, n, errorFrames: got === undefined ? null : got - target, engineWhenMinusPressFrames: startTap && !lock ? (startTap.when - s.ctxNow) * sr : null, startOffsetMinusCueFrames: startTap && !lock ? (startTap.offset - cueSec) * sr : null })
+      out.hotCue.push({ lock, tempo, n, errorFrames: got === undefined ? null : got - target, engineWhenMinusPressFrames: (when - s.ctxNow) * sr, startOffsetMinusCueFrames: startTap && !lock ? (startTap.offset - cueSec) * sr : null })
     }
     // A 4 beat jump forward keeps the place in the beat: the clicks after it continue the grid
     // the clicks before it were on.
