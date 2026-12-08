@@ -144,7 +144,7 @@ Cabecera de 24 bytes.
 | 16 | u32 | WAV 15 915, MP3 15 925, M4A 15 921 | entradas |
 | 20 | u32 | `0x00960000` | fijo (0x96 = 150 entradas por segundo) |
 
-Un byte por entrada, altura en los 5 bits bajos y blancura en los 3 altos, como PWAV. Hay 150 entradas por segundo de la línea de tiempo de rekordbox, es decir una cada 294 muestras a 44,1 kHz, y el número es techo(muestras de la línea de tiempo / 294). WAV da 4 679 010 / 294 = 15 915 justas. MP3 sale de las 4064 tramas de PVBR. En M4A, 15 921 cuadra con techo((4 679 010 + 1024) / 1024) = 4571 bloques AAC de 1024 muestras, 4 680 704 muestras; no lo he podido contrastar con el fichero M4A, que no está en el repo.
+Un byte por entrada, altura en los 5 bits bajos y blancura en los 3 altos, como PWAV. Hay 150 entradas por segundo de la línea de tiempo de rekordbox, es decir una cada 294 muestras a 44,1 kHz, y el número es techo(muestras de la línea de tiempo / 294). WAV da 4 679 010 / 294 = 15 915 justas. MP3 sale de las 4064 tramas de PVBR. En M4A, 15 921 cuadra con techo((4 679 010 + 1024) / 1024) = 4571 bloques AAC de 1024 muestras, 4 680 704 muestras. El análisis del M4A sí está en el repo (`fixtures/anlz/m4a`, y su PWV3 se usa más abajo), y de ahí sale el 15 921; lo que no está es el fichero de audio M4A, así que los 4571 bloques salen de la cuenta y no los he contado en el fichero.
 
 **derivable: el número de entradas es `ceil(muestras × 150 / sampleRate)`** sobre la línea de tiempo decodificada, con la última entrada parcial. Lo fijan el WAV (4 679 010 × 150 / 44 100 = 15 915 justas) y el MP3 (4 681 728 / 294 = 15 924,2, y rekordbox escribe 15 925, así que redondea hacia arriba y no trunca).
 
@@ -193,6 +193,17 @@ Cabecera de 24 bytes.
 
 Un u16 por entrada, con el rojo en los bits 15 a 13, verde en 12 a 10, azul en 9 a 7, altura en 6 a 2 (0 a 31), y los bits 1 y 0 a cero. Coincide con Deep Symmetry y con `colorWave`. Los fixtures empiezan con `ff80` (blanco, altura 0) en el silencio inicial.
 
+**Altura derivable:** es la de PWV3, `min(31, floor(36,48 × pico²))`. Coincide con la de PWV3 del fixture en el 95 % de las entradas y la correlación con el PWV5 del WAV es 0,994.
+
+**El color no es la regla de rekordbox, es una aproximación medida.** Lo que muestran los fixtures:
+
+- El color no se calcula sobre las 294 muestras de la entrada. Las dos entradas anteriores a un bombo ya salen rojas sin audio en ellas, y tras el último bombo de la intro el rojo sigue 4 entradas después de acabar el audio y solo entonces pasa a blanco. La ventana que mejor encaja va de 4 entradas antes a 2 después (7 entradas, 2058 muestras a 44,1 kHz). Con ella, 1813 de las 1821 entradas blancas del WAV salen blancas y solo 8 salen blancas sin serlo.
+- El color depende de la proporción entre bandas, no del nivel: el acorde de la pausa (1, 6, 0) y el bombo (7, 0, 0 a 7, 3, 1). Pero el canal más fuerte no siempre vale 7 (4, 4, 0 en las partes completas), así que no se normaliza por el máximo como hace el editor de cues.
+
+La aproximación que escribe Surco: cada canal es `floor(7 × E_banda / ‖E‖)`, donde E son las energías de la ventana en tres bandas (pasabajos de 2.º orden a 200 Hz, paso banda 200 a 2000 Hz y pasaaltos a 2000 Hz) y ‖E‖ su longitud como vector. Si la ventana no tiene energía, blanco (7, 7, 7). Rojo, verde y azul quedan a un paso o menos del fixture en el 97,7, 93,1 y 96,9 % de las entradas (exactos 39, 63 y 95 %). La regla del editor de cues (`createCueWaveWords`: bandas a 150 y 400 Hz, energía^0,375 normalizada por el máximo, ventana de la entrada) solo llega a 88,7, 40,0 y 49,9 %, así que PWV5 comparte con ella la disposición de la palabra (`cueWaveWord`) y no la regla de color. El editor de cues no cambia.
+
+Umbrales del test: altura 0,99 (llega a 0,994); color a un paso o menos, 0,97, 0,92 y 0,96, justo por debajo de lo medido.
+
 ## PWV4, vista previa en color (EXT)
 
 Cabecera de 24 bytes, cuerpo de 7200 bytes.
@@ -203,7 +214,24 @@ Cabecera de 24 bytes, cuerpo de 7200 bytes.
 | 16 | u32 | 1200 | columnas sobre toda la pista |
 | 20 | u32 | 0 | |
 
-Seis bytes por columna. Deep Symmetry describe estos seis bytes como componentes de color y brillo que el reproductor combina; no recuerdo el papel exacto de cada byte, y los fixtures solo dicen sus rangos (en WAV, byte 0 de 0 a 118, byte 1 de 0 a 255, byte 2 de 0 a 113, byte 3 de 0 a 75, byte 4 de 0 a 34, byte 5 de 0 a 20). Hay que fijarlo contra la documentación antes de codificarla.
+Seis bytes por columna, 1200 columnas repartidas sobre las muestras, `[floor(c × n / 1200), floor((c + 1) × n / 1200))`. Deep Symmetry describe estos seis bytes como componentes de color y brillo que el reproductor combina. Recuerdo que su lector (beat-link) toma los bytes 3, 4 y 5 como rojo, verde y azul y el 5 como altura delantera, y no usa los tres primeros; no lo he podido consultar. En WAV los rangos son byte 0 de 0 a 118, byte 1 de 0 a 255, byte 2 de 0 a 113, byte 3 de 0 a 75, byte 4 de 0 a 34, byte 5 de 0 a 20. Una columna en silencio vale seis ceros.
+
+Lo que dicen los fixtures de cada byte, con la aproximación que escribe Surco y su correlación con el WAV:
+
+| Byte | Qué sigue | Aproximación de Surco | Correlación |
+|---|---|---|---|
+| 0 | pico de la columna | `floor(123,1 × pico)` | 0,994 |
+| 1 | 255 menos el byte 2 (los dos suman de 226 a 326, y de 245 a 265 en el 93 % de las columnas) | `255 − floor(128,2 × pico de graves)`, y 0 si el byte 0 es 0 | 0,967 |
+| 2 | pico de los graves (pasabajos a 300 Hz) | `floor(133,1 × pico de graves)` | 0,996 |
+| 3 | graves profundos | `floor(152 × pico bajo 120 Hz)` | 0,941 |
+| 4 | medios | `floor(255,5 × RMS de 250 a 2500 Hz)` | 0,938 |
+| 5 | agudos | `floor(623,7 × RMS sobre 5000 Hz)` | 0,961 |
+
+Los bytes 3, 4 y 5 son graves, medios y agudos, como las tres bandas de PWV7 y la lectura de rojo, verde y azul de beat-link. Los bytes 0 y 2 son alturas de toda la señal y de los graves.
+
+**no se sabe:** por qué el byte 1 vale 0 en seis columnas con audio. Son columnas con solo un trozo corto de bombo (106 a unas 260 muestras de 3899), al principio o al final; una columna con 1016 muestras de cola ya lleva su valor. Tampoco por qué la columna 16, sin audio, lleva 66 en el byte 3; el bombo empieza 141 muestras después de que acabe la columna, así que rekordbox mide ese byte con una ventana que se sale de la columna. Surco no reproduce ninguno de los dos.
+
+Umbrales del test, justo por debajo de lo medido: 0,99, 0,96, 0,99, 0,93, 0,93 y 0,95.
 
 ## PSSI, frases (EXT)
 
@@ -231,7 +259,19 @@ Cabecera de 24 bytes.
 | 16 | u32 | igual que PWV3 | entradas, 150 por segundo |
 | 20 | u32 | `0x00960000` | fijo |
 
-Tres bytes por entrada, uno por banda. Medido con la pista, en la intro (solo bombo, 45 a 185 Hz) la media es 30 / 13 / 0; en la pausa (solo el acorde, 220 a 330 Hz) 32 / 66 / 0; en las partes completas, con el charles, la tercera sube a 0,8. Así que el orden es graves, medios, agudos. El máximo en los fixtures es 127.
+Tres bytes por entrada, uno por banda. Medido con la pista, en la intro (solo bombo, 45 a 185 Hz) la media es 30 / 13 / 0; en la pausa (solo el acorde, 220 a 330 Hz) 32 / 66 / 0; en las partes completas, con el charles, la tercera sube a 0,8. Así que el orden es graves, medios, agudos. El máximo en los fixtures es 127 (los medios del M4A); en WAV 106, 122 y 27.
+
+**Aproximación que escribe Surco, que no es la regla conocida de rekordbox.** Cada banda es un pico con ataque instantáneo y caída exponencial, lineal en amplitud. Tras el bombo, los graves de rekordbox caen alrededor de un 8 % por entrada aunque el audio ya sea silencio, y las tres bandas se solapan: el acorde de 220 Hz de la pausa sale en graves (unos 31) y en medios (unos 65).
+
+| Banda | Filtro (2.º orden) | Caída | Ganancia | Correlación con WAV |
+|---|---|---|---|---|
+| graves | pasabajos a 300 Hz | 170 ms | 129 | 0,9935 |
+| medios | 250 a 2500 Hz | 70 ms | 282 | 0,9962 |
+| agudos | pasaaltos a 5000 Hz | 20 ms | 89,7 | 0,963 |
+
+Valor `min(127, floor(ganancia × envolvente))`, con la envolvente máxima dentro de la entrada. Silencio es 0, 0, 0. Las ganancias salen del WAV y se contrastan sin tocarlas con MP3 y M4A, tras el desfase entero del códec (8 y 3 o 4 entradas): MP3 0,984, 0,989 y 0,943; M4A 0,962, 0,971 y 0,872 (el AAC apaga los agudos). La altura media de rekordbox entre la de Surco da 1,012, 1,023 y 1,013 en MP3 y 1,002, 1,023 y 0,990 en M4A, así que la escala es la misma. Lo mismo para la altura de PWV5: 0,966 y 0,902, y 0,999 en los dos.
+
+Umbrales del test: 0,99, 0,99 y 0,95 con el WAV; con pérdida 0,98, 0,98 y 0,93 (MP3) y 0,95, 0,96 y 0,86 (M4A), y la altura de PWV5 0,95 y 0,89; altura media a menos del 5 %. A 48 y 96 kHz la misma señal da el mismo dibujo (correlación de más de 0,997 y altura media a menos del 3,5 %), porque filtros, caídas y ventanas van en hercios y segundos. La prueba de frecuencias usa un tono de 7 kHz en lugar del charles, que es ruido generado muestra a muestra y por eso es otro sonido a cada frecuencia (con el ruido, los agudos a 96 kHz salen un 9 % más altos, por la energía entre 22 y 48 kHz).
 
 ## PWV6, vista previa en tres bandas (2EX)
 
@@ -242,7 +282,11 @@ Cabecera de 20 bytes.
 | 12 | u32 | 3 | bytes por columna |
 | 16 | u32 | 1200 | columnas sobre toda la pista |
 
-Tres bytes por columna, en el mismo orden de bandas que PWV7 y a otra escala (máximos 31, 42 y 7 en WAV).
+Tres bytes por columna, en el mismo orden de bandas que PWV7 y a otra escala (máximos 31, 42 y 7 en WAV). Las columnas son las de PWV4.
+
+No es una reducción de PWV7: la columna del bombo vale 19 en graves y la de su cola 26, aunque la cola tiene menos nivel. Un suavizado con subida lenta lo reproduce.
+
+**Aproximación que escribe Surco:** las tres bandas de PWV7, con `|x|` suavizado por un polo de 60, 60 y 20 ms, media de la columna, ganancias 161,7, 431,4 y 953, y `min(255, floor(...))`. Correlación con el WAV 0,933, 0,990 y 0,926; umbrales 0,92, 0,99 y 0,92.
 
 ## PWVC (2EX)
 
@@ -261,4 +305,6 @@ No recuerdo que Deep Symmetry documente esta sección. Según los fixtures, el t
 
 Medición posterior de quien dirige el plan, en solo lectura sobre 2420 análisis reales de rekordbox. Los tres u16 están acotados a [80, 300], [80, 300] y [80, 500], y se comportan como una ganancia de dibujo por banda (graves, medios, agudos, el orden de PWV7). Ninguna estadística de PWV7 los explica; la que mejor se ajusta es el percentil 99 de cada banda, y aun así con una dispersión del 23 al 39 %.
 
-**Aproximación que escribe Surco, que no es la regla de rekordbox:** para cada banda, `clamp(round(C / p99), mín, máx)`, donde `p99` es el percentil 99 de esa banda en el PWV7 que escribe Surco, `C` vale 10 100, 10 764 y 9350, y los límites son [80, 300], [80, 300] y [80, 500]. Si `p99` es 0 se escribe el límite superior de la banda.
+**Aproximación que escribe Surco, que no es la regla de rekordbox:** para cada banda, `clamp(round(C / p99), mín, máx)`, donde `p99` es el percentil 99 de esa banda en el PWV7 que escribe Surco, `C` vale 10 100, 10 764 y 9350, y los límites son [80, 300], [80, 300] y [80, 500]. Si `p99` es 0 se escribe el límite superior de la banda. `p99` es el valor de rango `ceil(0,99 × entradas)` de la banda ordenada, contando todas las entradas.
+
+Con la pista, Surco escribe 104, 116 y 500. Los fixtures dicen 101, 227 y 500 (WAV), 104, 232 y 500 (MP3) y 103, 232 y 500 (M4A): a 3, 0 y 1 del primero, a unos 111 a 116 del segundo y exacto el tercero. La misma regla sobre el PWV7 del propio rekordbox da 104, 113 y 500, así que la distancia del segundo es de la regla y no del PWV7 de Surco. El test solo comprueba que los tres caen dentro de sus límites, también con audio saturado y en silencio.

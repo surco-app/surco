@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { monoWaves } from './anlzWaves'
-import { anlzFixture, correlation, sectionOf, spikeAudio } from './spikeAudioFixture'
+import { colorWaveWords } from './anlz'
+import { anlzFile } from './anlzFixture'
+import { colourWaves, monoWaves } from './anlzWaves'
+import { encodePpth } from './anlzWrite'
+import {
+  addBass,
+  addKick,
+  anlzFixture,
+  correlation,
+  SPIKE_BPM,
+  SPIKE_FIRST_S,
+  sectionOf,
+  spikeAudio,
+} from './spikeAudioFixture'
 
 // PWV3 reaches 0.99995, and a plain-peak curve 0.91, so 0.99 tells the right curve from a close one.
 const PWV3_MIN_CORRELATION = 0.99
@@ -139,5 +151,264 @@ describe('monoWaves', () => {
     expect(w.pwv3.length).toBe(24)
     expect(body(w.pwav).length).toBe(400)
     expect(body(w.pwv2).length).toBe(100)
+  })
+})
+
+// PWV5's height is PWV3's rule and reaches 0.994; rekordbox's own PWV5 and PWV3 differ in 5 % of entries.
+const PWV5_MIN_HEIGHT_CORRELATION = 0.99
+// The colour rule is an approximation (docs/anlz-secciones.md): red, green and blue land within one
+// step of rekordbox's in 97.7, 93.1 and 96.9 % of the entries.
+const PWV5_MIN_COLOUR_NEAR = [0.97, 0.92, 0.96]
+// Lows and mids reach 0.9935 and 0.9962; the highs follow the hat's noise and reach 0.963.
+const PWV7_MIN_CORRELATION = [0.99, 0.99, 0.95]
+// 0.933, 0.990 and 0.926: the preview's smoothing is fitted, not known.
+const PWV6_MIN_CORRELATION = [0.92, 0.99, 0.92]
+// Byte by byte 0.994, 0.967, 0.996, 0.941, 0.938 and 0.961 (what each byte holds is in the document).
+const PWV4_MIN_CORRELATION = [0.99, 0.96, 0.99, 0.93, 0.93, 0.95]
+// After the codec's lag, the MP3 reaches 0.966 in PWV5 and 0.984, 0.989 and 0.943 per band; the
+// M4A 0.902, and 0.962, 0.972 and 0.872, its AAC dulling the highs.
+const LOSSY_COLOUR_MIN_CORRELATION = {
+  mp3: { pwv5: 0.95, pwv7: [0.98, 0.98, 0.93] },
+  m4a: { pwv5: 0.89, pwv7: [0.95, 0.96, 0.86] },
+}
+// Against the 44.1 kHz rendering the lowest is the highs' 0.998, the sampled 7 kHz tone's peaks.
+const COLOUR_RATE_MIN_CORRELATION = 0.99
+const PWVC_LIMITS = [
+  [80, 300],
+  [80, 300],
+  [80, 500],
+]
+
+const words = (b: Buffer) =>
+  Array.from({ length: body(b).length / 2 }, (_, i) => body(b).readUInt16BE(i * 2))
+const wordHeights = (b: Buffer) => words(b).map((w) => (w >> 2) & 0x1f)
+const wordColour = (b: Buffer, channel: number) =>
+  words(b).map((w) => (w >> (13 - channel * 3)) & 7)
+const band = (b: Buffer, width: number, k: number) =>
+  Array.from({ length: body(b).length / width }, (_, i) => body(b)[i * width + k])
+const pwvc = (b: Buffer) => [0, 1, 2].map((k) => b.readUInt16BE(14 + k * 2))
+
+let spikeColour: ReturnType<typeof colourWaves> | undefined
+const spike = () => {
+  spikeColour ??= colourWaves(spikeAudio(44100), 44100)
+  return spikeColour
+}
+
+// Two bars of the spike's kick, bass and chord. Its hat is noise drawn sample by sample, a different
+// sound at each rate, so a decaying 7 kHz tone stands in for it.
+function rateAudio(sampleRate: number): Float32Array {
+  const beat = 60 / SPIKE_BPM
+  const out = new Float32Array(Math.ceil((SPIKE_FIRST_S + 9 * beat) * sampleRate))
+  for (let b = 0; b < 8; b++) {
+    const at = Math.round((SPIKE_FIRST_S + b * beat) * sampleRate)
+    const off = at + Math.round((beat / 2) * sampleRate)
+    addKick(out, at, sampleRate)
+    addBass(out, off, sampleRate)
+    for (let i = 0; i < sampleRate * 0.05; i++)
+      out[off + i] +=
+        0.15 * Math.sin((2 * Math.PI * 7000 * i) / sampleRate) * Math.exp((-i / sampleRate) * 90)
+    for (let i = 0; i < beat * sampleRate; i++) {
+      const t = (at + i) / sampleRate
+      out[at + i] +=
+        0.05 *
+        (Math.sin(2 * Math.PI * 220 * t) +
+          Math.sin(2 * Math.PI * 261.63 * t) +
+          Math.sin(2 * Math.PI * 329.63 * t))
+    }
+  }
+  return out
+}
+
+const rated = new Map<number, ReturnType<typeof colourWaves>>()
+const atRate = (rate: number) => {
+  if (!rated.has(rate)) rated.set(rate, colourWaves(rateAudio(rate), rate))
+  return rated.get(rate) as ReturnType<typeof colourWaves>
+}
+
+describe('colourWaves', () => {
+  it('writes as many entries and columns as rekordbox for the same audio', () => {
+    const w = spike()
+    expect(w.pwv4.length).toBe(7224)
+    expect(w.pwv5.length).toBe(31854)
+    expect(w.pwv6.length).toBe(3620)
+    expect(w.pwv7.length).toBe(47769)
+    expect(w.pwvc.length).toBe(20)
+  })
+
+  it('carries the headers rekordbox writes', () => {
+    const w = spike()
+    const ext = anlzFixture('wav', 'EXT')
+    const twoEx = anlzFixture('wav', '2EX')
+    expect(header(w.pwv4)).toEqual(header(sectionOf(ext, 'PWV4')))
+    expect(header(w.pwv5)).toEqual(header(sectionOf(ext, 'PWV5')))
+    expect(header(w.pwv6)).toEqual(header(sectionOf(twoEx, 'PWV6')))
+    expect(header(w.pwv7)).toEqual(header(sectionOf(twoEx, 'PWV7')))
+    expect(header(w.pwvc)).toEqual(header(sectionOf(twoEx, 'PWVC')))
+  })
+
+  it('reads back through the reader the cue editor uses', () => {
+    const w = spike()
+    const ext = anlzFile(encodePpth('x.wav'), w.pwv5)
+    expect(colorWaveWords(ext)).toHaveLength(15915)
+  })
+
+  it('draws the colour detail as tall as rekordbox and in its colours', () => {
+    const mine = spike().pwv5
+    const theirs = sectionOf(anlzFixture('wav', 'EXT'), 'PWV5')
+    expect(correlation(wordHeights(mine), wordHeights(theirs))).toBeGreaterThan(
+      PWV5_MIN_HEIGHT_CORRELATION,
+    )
+    PWV5_MIN_COLOUR_NEAR.forEach((min, channel) => {
+      const a = wordColour(mine, channel)
+      const b = wordColour(theirs, channel)
+      const near = a.filter((v, i) => Math.abs(v - b[i]) <= 1).length / a.length
+      expect(near).toBeGreaterThan(min)
+    })
+  })
+
+  it('draws the lows, mids and highs of the three-band detail where rekordbox does', () => {
+    const theirs = sectionOf(anlzFixture('wav', '2EX'), 'PWV7')
+    PWV7_MIN_CORRELATION.forEach((min, k) => {
+      expect(correlation(band(spike().pwv7, 3, k), band(theirs, 3, k))).toBeGreaterThan(min)
+    })
+  })
+
+  it('draws the three-band preview close to rekordbox', () => {
+    const theirs = sectionOf(anlzFixture('wav', '2EX'), 'PWV6')
+    PWV6_MIN_CORRELATION.forEach((min, k) => {
+      expect(correlation(band(spike().pwv6, 3, k), band(theirs, 3, k))).toBeGreaterThan(min)
+    })
+  })
+
+  it('fills every byte of the colour preview the way rekordbox fills it', () => {
+    const theirs = sectionOf(anlzFixture('wav', 'EXT'), 'PWV4')
+    PWV4_MIN_CORRELATION.forEach((min, k) => {
+      expect(correlation(band(spike().pwv4, 6, k), band(theirs, 6, k))).toBeGreaterThan(min)
+    })
+  })
+
+  it.each(['mp3', 'm4a'] as const)(
+    'draws the colour and three-band detail rekordbox drew from the %s of the same audio, at its scale',
+    (kind) => {
+      const gates = LOSSY_COLOUR_MIN_CORRELATION[kind]
+      const pairs: [number[], number[], number][] = [
+        [
+          wordHeights(spike().pwv5),
+          wordHeights(sectionOf(anlzFixture(kind, 'EXT'), 'PWV5')),
+          gates.pwv5,
+        ],
+        ...gates.pwv7.map((min, k): [number[], number[], number] => [
+          band(spike().pwv7, 3, k),
+          band(sectionOf(anlzFixture(kind, '2EX'), 'PWV7'), 3, k),
+          min,
+        ]),
+      ]
+      for (const [mine, theirs, min] of pairs) {
+        const aligned = bestLag(mine, theirs)
+        expect(aligned.r).toBeGreaterThan(min)
+        expect(Math.abs(mean(aligned.theirs) / mean(aligned.mine) - 1)).toBeLessThan(MAX_GAIN_DRIFT)
+      }
+    },
+  )
+
+  it.each([48000, 96000])(
+    'draws the same colour and three-band detail at %i Hz as at 44.1 kHz',
+    (rate) => {
+      const mine = atRate(rate)
+      const reference = atRate(44100)
+      const samples = rateAudio(rate).length
+      expect(body(mine.pwv5).length / 2).toBe(Math.ceil((samples * 150) / rate))
+      const series = (w: ReturnType<typeof colourWaves>) => [
+        wordHeights(w.pwv5),
+        band(w.pwv7, 3, 0),
+        band(w.pwv7, 3, 1),
+        band(w.pwv7, 3, 2),
+      ]
+      const theirs = series(reference)
+      series(mine).forEach((a, k) => {
+        const n = Math.min(a.length, theirs[k].length)
+        const x = a.slice(0, n)
+        const y = theirs[k].slice(0, n)
+        expect(correlation(x, y)).toBeGreaterThan(COLOUR_RATE_MIN_CORRELATION)
+        expect(Math.abs(mean(x) / mean(y) - 1)).toBeLessThan(MAX_GAIN_DRIFT)
+      })
+    },
+  )
+
+  it("writes each ruling's draw gain within the limits rekordbox keeps", () => {
+    pwvc(spike().pwvc).forEach((v, k) => {
+      expect(v).toBeGreaterThanOrEqual(PWVC_LIMITS[k][0])
+      expect(v).toBeLessThanOrEqual(PWVC_LIMITS[k][1])
+    })
+  })
+
+  it('writes silence with the bytes rekordbox writes over the silent start of the track', () => {
+    const w = colourWaves(new Float32Array(44100 * 5), 44100)
+    const ext = anlzFixture('wav', 'EXT')
+    const twoEx = anlzFixture('wav', '2EX')
+    const first = (section: Buffer, width: number) => body(section).subarray(0, width)
+    const every = (section: Buffer, width: number, value: Buffer) => {
+      const b = body(section)
+      for (let i = 0; i < b.length; i += width) expect(b.subarray(i, i + width)).toEqual(value)
+    }
+    every(w.pwv5, 2, first(sectionOf(ext, 'PWV5'), 2))
+    every(w.pwv4, 6, first(sectionOf(ext, 'PWV4'), 6))
+    every(w.pwv7, 3, first(sectionOf(twoEx, 'PWV7'), 3))
+    every(w.pwv6, 3, first(sectionOf(twoEx, 'PWV6'), 3))
+    expect(pwvc(w.pwvc)).toEqual(PWVC_LIMITS.map(([, top]) => top))
+  })
+
+  it('keeps the previews at their 1200 columns for a track shorter than one entry, so rekordbox can still draw them', () => {
+    const w = colourWaves(new Float32Array(100).fill(0.5), 44100)
+    expect(body(w.pwv5).length).toBe(2)
+    expect(body(w.pwv7).length).toBe(3)
+    expect(body(w.pwv4).length).toBe(7200)
+    expect(body(w.pwv6).length).toBe(3600)
+  })
+
+  it('writes valid empty sections for empty audio instead of throwing', () => {
+    const w = colourWaves(new Float32Array(0), 44100)
+    expect(w.pwv5.readUInt32BE(16)).toBe(0)
+    expect(w.pwv5.length).toBe(24)
+    expect(w.pwv7.readUInt32BE(16)).toBe(0)
+    expect(w.pwv7.length).toBe(24)
+    expect(body(w.pwv4).length).toBe(7200)
+    expect(body(w.pwv6).length).toBe(3600)
+    expect(w.pwvc.length).toBe(20)
+  })
+
+  it('saturates clipped audio instead of wrapping a field into a smaller value or its neighbour', () => {
+    const quiet = atRate(44100)
+    const loud = colourWaves(
+      rateAudio(44100).map((x) => x * 4),
+      44100,
+    )
+    const loudWords = words(loud.pwv5)
+    const quietWords = words(quiet.pwv5)
+    expect(loudWords.map((w) => w >> 7)).toEqual(quietWords.map((w) => w >> 7))
+    expect(
+      loudWords.every((w, i) => (w & 3) === 0 && ((w >> 2) & 31) >= ((quietWords[i] >> 2) & 31)),
+    ).toBe(true)
+    expect(Math.max(...wordHeights(loud.pwv5))).toBe(31)
+    const louder = (section: 'pwv4' | 'pwv6' | 'pwv7', skip = -1) => {
+      const a = body(loud[section])
+      const b = body(quiet[section])
+      const width = section === 'pwv4' ? 6 : 3
+      for (let i = 0; i < a.length; i++)
+        if (i % width !== skip) expect(a[i]).toBeGreaterThanOrEqual(b[i])
+    }
+    louder('pwv7')
+    louder('pwv6')
+    louder('pwv4', 1)
+    const loudComplement = band(loud.pwv4, 6, 1)
+    const quietDrawn = band(quiet.pwv4, 6, 0)
+    band(quiet.pwv4, 6, 1).forEach((v, c) => {
+      if (quietDrawn[c] > 0) expect(loudComplement[c]).toBeLessThanOrEqual(v)
+    })
+    expect(Math.max(...band(loud.pwv7, 3, 0))).toBe(127)
+    pwvc(loud.pwvc).forEach((v, k) => {
+      expect(v).toBeGreaterThanOrEqual(PWVC_LIMITS[k][0])
+      expect(v).toBeLessThanOrEqual(PWVC_LIMITS[k][1])
+    })
   })
 })
