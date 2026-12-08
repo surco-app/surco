@@ -9941,16 +9941,18 @@ describe('App source playlists', () => {
       })
 
       // The keyboard walks the rows on screen, here as in a playlist: the row of the second
-      // block is a stop of its own, and the next Down goes on to the track under it.
+      // block is a stop of its own, and the next Down goes on to the track under it. Both of
+      // its rows stay highlighted meanwhile, since they are the one track a removal takes.
       it('steps onto its row in the second block with the down arrow, and past it with the next', async () => {
         await openTwoBlocks()
         const selectedRows = () =>
           screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+        const tabStops = () => screen.getAllByTestId('track-row').map((row) => row.tabIndex)
         fireEvent.click(screen.getAllByTestId('track-row')[2])
+        expect(tabStops()).toEqual([-1, -1, 0, -1, -1])
         fireEvent.keyDown(window, { key: 'ArrowDown' })
-        await waitFor(() =>
-          expect(selectedRows()).toEqual(['false', 'false', 'false', 'true', 'false']),
-        )
+        await waitFor(() => expect(tabStops()).toEqual([-1, -1, -1, 0, -1]))
+        expect(selectedRows()).toEqual(['false', 'false', 'true', 'true', 'false'])
         fireEvent.keyDown(window, { key: 'ArrowDown' })
         await waitFor(() =>
           expect(selectedRows()).toEqual(['false', 'false', 'false', 'false', 'true']),
