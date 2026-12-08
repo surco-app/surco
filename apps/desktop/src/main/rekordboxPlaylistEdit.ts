@@ -35,7 +35,7 @@ export interface EditContext {
   newPlaylistId?: () => string
 }
 
-export interface Link {
+interface Link {
   ID: string
   ContentID: string
   TrackNo: number
