@@ -396,6 +396,21 @@ describe('a rekordbox queue written in the order it was made', () => {
     expect(contentsOf(path, '3000')).not.toContain(entries[0].ID)
   })
 
+  it('counts as done a later track operation that changes nothing for the file an earlier one added', async () => {
+    const path = await collection()
+    const file = join(dir, 'Bam Bam.wav')
+    await writeFile(file, Buffer.alloc(100))
+    const base = { path: file, label: 'Bam Bam', facts: facts(file) }
+    const outcomes = await run(path, [
+      trackOp('t1', { ...base, wanted: [{ id: '2000', name: 'Factory' }] }),
+      trackOp('t2', { ...base, wanted: [{ id: '3000', name: 'House' }], known: ['3000'] }),
+    ])
+    expect(outcomes.map((o) => [o.id, o.applied])).toEqual([
+      ['t1', true],
+      ['t2', true],
+    ])
+  })
+
   it('says nothing of a file the collection lacks when a track operation behind an edit only takes a pick away', async () => {
     const path = await collection()
     const outcomes = await run(path, [

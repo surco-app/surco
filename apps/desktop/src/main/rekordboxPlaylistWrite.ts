@@ -545,7 +545,8 @@ function withAncestors(ids: string[], parents: ReadonlyMap<string, Set<string>>)
 // The ops whose answer an earlier op of the batch can change: one that shares a playlist with
 // it or finds by name a root playlist an earlier op touches (the root itself aside: two ops at
 // the root change each other's answer only when one names the other's playlist), names a
-// playlist or row an earlier op makes or touches, or inserts the entry of one of its files; a
+// playlist or row an earlier op makes or touches, or inserts the entry of one of its files (an
+// edit's tracks or a track op's own file); a
 // track op that finds a playlist by name, once something earlier may have made, renamed, moved
 // or deleted a root playlist; one inside a folder an earlier op deletes or moves; and, until
 // placeholders go, what names a queued id.
@@ -589,6 +590,7 @@ function dependentOps(
       own.some((id) => touched.has(id)) ||
       withAncestors(own, parents).some((id) => moved.has(id)) ||
       (findsByName && rootNamesChanged) ||
+      (op.kind === 'track' && files.has(nfc(op.path))) ||
       (op.kind === 'edit' &&
         (namesQueued(op.edit) ||
           idsNamedBy(op.edit).some((id) => made.has(id) || (id !== 'root' && touched.has(id))) ||
