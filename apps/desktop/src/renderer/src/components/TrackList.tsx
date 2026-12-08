@@ -114,7 +114,8 @@ interface Props {
   // ⌫ on a row, named by its row key.
   onRemove: (rowKey: string, onRemoved?: () => void) => void
   // Whether a removal takes the rows selected (a playlist of a DJ program, where each copy
-  // of a track goes on its own) or every row of their tracks (everywhere else).
+  // of a track goes on its own) or every row of their tracks (everywhere else). The rows
+  // shown selected follow the same rule.
   removesRows?: boolean
   // The swipe's removal: that one row, never the selection around it. Outside the Music tab
   // it goes without asking, the way Mail's swipe deletes one message; ⌫ and the menu keep
@@ -1741,10 +1742,13 @@ export const TrackList = memo(function TrackList({
   // strand the keyboard on a dead row: hop selection — and focus, via the registry —
   // to the first row OUTSIDE the doomed set (onRemove is selection-aware in App), so
   // ⌫ ⌫ ⌫ walks down the list like Finder's delete does.
+  // Where the removal goes by track (Matching, where a track closes one block and opens the
+  // next), every row of a selected track is shown selected: what is highlighted is what ⌫ and
+  // the menu take. The row picked keeps the Tab stop and the editor's mark.
+  const selectedTracks = useMemo(() => new Set([...selectedIds].map(trackIdOfKey)), [selectedIds])
   const removeViaKeyboard = useStableCallback((key: string): void => {
     // Where the removal goes by track, every row of a selected track leaves with it, so none
     // of them is a row to land on.
-    const selectedTracks = new Set([...selectedIds].map(trackIdOfKey))
     const id = trackIdOfKey(key)
     const doomedTracks = selectedTracks.has(id) ? selectedTracks : new Set([id])
     const doomed = removesRows
@@ -2074,7 +2078,7 @@ export const TrackList = memo(function TrackList({
         track={t}
         rowKey={keys[i]}
         bindings={bindings}
-        selected={selectedIds.has(keys[i])}
+        selected={removesRows ? selectedIds.has(keys[i]) : selectedTracks.has(t.id)}
         primary={keys[i] === selectedId}
         tabbable={i === tabStop}
         deferPaint={!virtual && tracks.length >= DEFER_PAINT_MIN_ROWS}

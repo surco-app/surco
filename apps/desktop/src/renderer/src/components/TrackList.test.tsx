@@ -433,10 +433,30 @@ describe('TrackList', () => {
       }
     })
 
-    // Each row is selected on its own: lighting both up read as two rows picked, and the
-    // gestures on "the selection" (drag, move) then had to guess which of them was meant.
-    it('marks only the row picked of a track that is there twice', () => {
+    // In Matching a removal or a merge takes the track out of every block it is in, so both
+    // rows light up: one row highlighted while two lose their pairs hid half of what ⌫ does.
+    it('marks both rows selected, since they are one track', () => {
+      renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
+      const shown = screen.getAllByTestId('track-row')
+      expect(shown[1]).toHaveAttribute('aria-selected', 'true')
+      expect(shown[2]).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('marks both rows selected when the second one is the row picked', () => {
       renderList(rows(), 'c~1', ['c~1'], { separatorBefore: breaks })
+      const shown = screen.getAllByTestId('track-row')
+      expect(shown.map((r) => r.getAttribute('aria-selected'))).toEqual([
+        'false',
+        'true',
+        'true',
+        'false',
+      ])
+    })
+
+    // In a playlist of a DJ program each row is removed, moved and dragged on its own:
+    // lighting both up read as two rows picked, and those gestures had to guess which was meant.
+    it('marks only the row picked of a track that is there twice where rows are removed one by one', () => {
+      renderList(rows(), 'c~1', ['c~1'], { separatorBefore: breaks, removesRows: true })
       const shown = screen.getAllByTestId('track-row')
       expect(shown.map((r) => r.getAttribute('aria-selected'))).toEqual([
         'false',
@@ -446,8 +466,8 @@ describe('TrackList', () => {
       ])
     })
 
-    it('marks the first row alone when that is the one picked', () => {
-      renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
+    it('marks the first row alone when that is the one picked where rows are removed one by one', () => {
+      renderList(rows(), 'c', ['c'], { separatorBefore: breaks, removesRows: true })
       const shown = screen.getAllByTestId('track-row')
       expect(shown[1]).toHaveAttribute('aria-selected', 'true')
       expect(shown[2]).toHaveAttribute('aria-selected', 'false')
@@ -465,10 +485,21 @@ describe('TrackList', () => {
       expect(onSelect).toHaveBeenLastCalledWith('c~1', { meta: false, shift: true })
     })
 
-    it('selects the second copy on a right click, the row its menu is about', () => {
-      const { onSelect } = renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
+    it('selects the second copy on a right click where rows are removed one by one, the row its menu is about', () => {
+      const { onSelect } = renderList(rows(), 'c', ['c'], {
+        separatorBefore: breaks,
+        removesRows: true,
+      })
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
       expect(onSelect).toHaveBeenLastCalledWith('c~1', {})
+    })
+
+    // The other row of a selected track is shown selected, and a right click on a selected
+    // row keeps the selection: collapsing it there would drop the other tracks picked with it.
+    it('keeps the selection on a right click on the other row of a selected track', () => {
+      const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+      expect(onSelect).not.toHaveBeenCalled()
     })
 
     it('moves the Tab stop onto the second copy when that is the row selected', () => {

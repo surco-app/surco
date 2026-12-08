@@ -9869,6 +9869,22 @@ describe('App source playlists', () => {
         expect(screen.getByTestId('track-separator-matching-sep-1')).toBeInTheDocument()
       })
 
+      // ⌫ and the menu take the track out of both blocks: one row highlighted would hide
+      // that the other block loses its pairs too.
+      it('highlights it in both blocks when either row is clicked, as removing it empties both', async () => {
+        await openTwoBlocks()
+        fireEvent.click(screen.getAllByTestId('track-row')[3])
+        const rows = screen.getAllByTestId('track-row')
+        expect(rows.map((row) => row.getAttribute('aria-selected'))).toEqual([
+          'false',
+          'false',
+          'true',
+          'true',
+          'false',
+        ])
+        expect(rows.map((row) => row.tabIndex)).toEqual([-1, -1, -1, 0, -1])
+      })
+
       it('puts it in the new playlist once, since the playlist holds tracks, not rows', async () => {
         const editPlaylist = vi
           .fn<ProgramReads['editPlaylist']>()
