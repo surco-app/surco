@@ -3766,7 +3766,9 @@ copia que elegir (`pickedCopyOf`, `:426`).
   de 5 s antes o después solo se puede actualizar, porque Sustituir no encontraría el desfase de sus
   cues (`replaceReaches`, `lib/libraryCopy.ts`; `libraryCopyOfferOf`;
   `REPLACE_REACH_SECONDS`, `shared/replaceShift.ts:7`). Mientras la copia se sigue comparando, el
-  botón espera.
+  botón espera atenuado y enseña un indicador giratorio en vez del verbo (desde el 08/12), porque
+  el veredicto puede cambiar la acción: un «Actualizar» atenuado se encendía como «Sustituir» bajo
+  el puntero. Su nombre accesible y su tooltip dicen «Comparando» (`comparing`, `ExportButton.tsx`).
 - **Otra versión.** Si la única copia es otra versión, el botón convierte al lado como siempre y
   el menú enseña tres filas sobre ella: «Convertir» («Como pista nueva»), marcada mientras sea lo
   que hace el botón, «Actualizar» y «Sustituir». Decidir si es la misma pista es cosa del DJ; lo

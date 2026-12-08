@@ -7788,7 +7788,7 @@ describe('Editor Apple Music library section', () => {
       }),
     })
     const body = screen.getByTestId('process-btn')
-    await waitFor(() => expect(body).toHaveTextContent(/^Replace$/))
+    await waitFor(() => expect(screen.getByTestId('process-comparing')).toBeInTheDocument())
     expect(body).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(screen.getByTestId('process-format-toggle'))
     fireEvent.click(screen.getByTestId('library-copy-update'))
@@ -7837,7 +7837,7 @@ describe('Editor Apple Music library section', () => {
       libraryDuration: 300,
       pair: new Promise(() => {}),
     })
-    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/))
+    await waitFor(() => expect(screen.getByTestId('process-comparing')).toBeInTheDocument())
     expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(onUpdateLibraryCopy).not.toHaveBeenCalled()
@@ -9315,7 +9315,7 @@ describe('Editor Apple Music library section', () => {
           within(rekordboxRow as HTMLElement).getByTestId('library-row-state'),
         ).toHaveAttribute('data-state', 'same')
       })
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+      expect(screen.getByTestId('process-comparing')).toBeInTheDocument()
       expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
@@ -9348,7 +9348,7 @@ describe('Editor Apple Music library section', () => {
           'rekordbox',
         ]),
       )
-      await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/))
+      await waitFor(() => expect(screen.getByTestId('process-comparing')).toBeInTheDocument())
       expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
@@ -9391,7 +9391,7 @@ describe('Editor Apple Music library section', () => {
       await waitFor(() =>
         expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'same'),
       )
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+      expect(screen.getByTestId('process-comparing')).toBeInTheDocument()
       expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
@@ -9474,8 +9474,9 @@ describe('Editor Apple Music library section', () => {
     })
 
     // A copy Surco just added to a program is still measured, with no length yet, for about
-    // a second: saying Convert meanwhile let a press add a duplicate beside it.
-    it('names the action and waits while a copy with no length yet is still measured', async () => {
+    // a second: saying Convert meanwhile let a press add a duplicate beside it. No verb
+    // either, since the verdict may still turn the action (08/12).
+    it('waits with no verb while a copy with no length yet is still measured', async () => {
       renderWithPrograms({
         rekordbox: { path: '/r/Strobe.wav', loudness: wavLoudness },
         hereDuration: 95,
@@ -9484,7 +9485,7 @@ describe('Editor Apple Music library section', () => {
       await waitFor(() =>
         expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'measuring'),
       )
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+      expect(screen.getByTestId('process-comparing')).toBeInTheDocument()
       expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()

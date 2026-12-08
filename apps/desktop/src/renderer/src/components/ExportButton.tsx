@@ -1,4 +1,4 @@
-import { ChevronDown, RotateCw } from 'lucide-react'
+import { ChevronDown, Loader2, RotateCw } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -174,7 +174,6 @@ export function ExportButton({
       : undefined
   const reasonId = useId()
   const upToDateId = useId()
-  const heldId = useId()
 
   // 'source' names no real format, so its display text is the translated setting label
   // ("Same as source") rather than the uppercased extension every real format shows.
@@ -246,6 +245,15 @@ export function ExportButton({
     !quiet && processing && !!onCancel && (stage === 'converting' || stage === 'tags')
   const idleLabel = batchLabel ?? tr(labelSpec.key)
   const label = liveStage ? tr(`trackList.stage.${liveStage}`, { format: formatLabel }) : idleLabel
+  // No verb while the copy is compared: the verdict may turn the action, and a dimmed Update
+  // lit up as Replace under a pointer already on its way (08/12). The spinner takes the
+  // verb's place in a body of the same width.
+  const comparing = libraryHeld && !softBlocked
+  const face = comparing ? (
+    <Loader2 data-testid="process-comparing" aria-hidden="true" className="h-4 w-4 animate-spin" />
+  ) : (
+    label
+  )
   // The palette names the action after the face the footer shows, and the up-to-date row
   // replaces the normal button with its own Update.
   const reportedLabel = upToDate && !quiet ? tr('editor.update') : idleLabel
@@ -450,9 +458,7 @@ export function ExportButton({
           disabled={processing && !cancellable}
           aria-disabled={softBlocked || libraryHeld || undefined}
           data-tone={warnTone ? 'warn' : undefined}
-          aria-describedby={
-            softBlocked && incompleteReason ? reasonId : libraryHeld ? heldId : undefined
-          }
+          aria-describedby={softBlocked && incompleteReason ? reasonId : undefined}
           // The visible text is the stage, but pressing cancels: the name says both, keeping
           // the visible words first so voice control still finds it by what it shows.
           aria-label={
@@ -462,9 +468,11 @@ export function ExportButton({
                 ? `${shownBlocked} · ${label}`
                 : quiet
                   ? label
-                  : liveStage
-                    ? undefined
-                    : (warnLabel ?? name)
+                  : comparing
+                    ? tr('editor.libraryStateMeasuring')
+                    : liveStage
+                      ? undefined
+                      : (warnLabel ?? name)
           }
           className={
             quiet
@@ -516,7 +524,7 @@ export function ExportButton({
                     className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-on-accent)]"
                   />
                 )}
-                <span className="truncate">{label}</span>
+                <span className="truncate">{face}</span>
               </span>
             </span>
           ) : quiet ? (
@@ -528,7 +536,7 @@ export function ExportButton({
             <span
               className={`relative ${cancellable ? 'group-hover:hidden group-focus-within:hidden' : ''}`}
             >
-              {label}
+              {face}
             </span>
           )}
           {progressText && <span className="sr-only">{progressText}</span>}
@@ -581,14 +589,7 @@ export function ExportButton({
             {incompleteReason}
           </span>
         )}
-        {libraryHeld && !softBlocked && (
-          <>
-            <Tooltip label={tr('editor.libraryStateMeasuring')} />
-            <span id={heldId} className="sr-only">
-              {tr('editor.libraryStateMeasuring')}
-            </span>
-          </>
-        )}
+        {comparing && <Tooltip label={tr('editor.libraryStateMeasuring')} />}
         {open && (
           <FormatDestinationMenu
             menuRef={menuRef}

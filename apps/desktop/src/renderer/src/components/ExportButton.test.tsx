@@ -1095,10 +1095,30 @@ describe('ExportButton library copy', () => {
       <ExportButton {...baseProps} incomplete={false} libraryCopy={{ ...offer, held: true }} />,
     )
     const body = screen.getByTestId('process-btn')
-    expect(body).toHaveAccessibleDescription(i18n.t('editor.libraryStateMeasuring'))
+    expect(body).toHaveAccessibleName(i18n.t('editor.libraryStateMeasuring'))
     expect(hoverTooltip(screen.getByTestId('process-btn-wrap'))).toBe(
       i18n.t('editor.libraryStateMeasuring'),
     )
+  })
+
+  // The verdict may turn the action: a dimmed Update lit up as Replace when the file measured
+  // better, under a pointer already on its way (08/12). No verb is promised until it is final.
+  it('shows a spinner and no verb while the copy is still being compared', () => {
+    const { rerender } = render(
+      <ExportButton {...baseProps} incomplete={false} libraryCopy={{ ...offer, held: true }} />,
+    )
+    const body = screen.getByTestId('process-btn')
+    expect(screen.getByTestId('process-comparing')).toBeInTheDocument()
+    expect(body).not.toHaveTextContent('Update')
+    rerender(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: 'replace' }}
+      />,
+    )
+    expect(screen.queryByTestId('process-comparing')).toBeNull()
+    expect(body).toHaveTextContent(/^Replace$/)
   })
 
   // Empty required fields block the action, not the choice: the pick is kept for when the
