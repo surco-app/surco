@@ -425,16 +425,21 @@ function installTap() {
     }
   }
   const post = MessagePort.prototype.postMessage
+  // Each stretcher has its own port: what one holds is counted from its own buffers.
+  const ports = new WeakMap()
+  let portCount = 0
   MessagePort.prototype.postMessage = function (msg, ...rest) {
     if (Array.isArray(msg) && typeof msg[1] === 'string') {
       const kind = msg[1]
       const c = m.ctx()
+      if (!ports.has(this)) ports.set(this, portCount++)
+      const port = ports.get(this)
       if (kind === 'schedule') log('schedule', { ...msg[2], ctxNow: c?.currentTime })
       else if (kind === 'addBuffers') {
         const bytes = (msg[2] ?? []).reduce((s, a) => s + (a?.byteLength ?? 0), 0)
         m.addBytes += bytes
-        log('addBuffers', { bytes })
-      } else if (kind === 'dropBuffers') log('dropBuffers', { to: msg[2] })
+        log('addBuffers', { bytes, port })
+      } else if (kind === 'dropBuffers') log('dropBuffers', { to: msg[2], port })
     }
     return post.call(this, msg, ...rest)
   }
@@ -862,6 +867,27 @@ const pairOffsets = (a, b, sr) =>
     return best
   }).filter((d) => d !== null && Math.abs(d) < 0.1 * sr).map((d) => (d / sr) * 1000)
 const ctxRate = () => ev(() => window.__m.ctx()?.sampleRate ?? null)
+// What the stretcher fed most lately holds, in MB: the buffers fed to its port, less those its
+// drops let go of (whole chunks, up to the buffer second asked).
+const stretcherHeldMB = () =>
+  ev(() => {
+    const sr = window.__m.ctx()?.sampleRate ?? 44100
+    const ports = new Map()
+    let last = null
+    for (const e of window.__m.events) {
+      if ((e.type !== 'addBuffers' && e.type !== 'dropBuffers') || e.port === undefined) continue
+      const p = ports.get(e.port) ?? { chunks: [], end: 0 }
+      ports.set(e.port, p)
+      if (e.type === 'addBuffers') {
+        const sec = e.bytes / 8 / sr
+        p.chunks.push({ end: p.end + sec, bytes: e.bytes })
+        p.end += sec
+        last = e.port
+      } else p.chunks = e.to === undefined ? [] : p.chunks.filter((c) => c.end > e.to + 1e-9)
+    }
+    const p = ports.get(last)
+    return p ? Math.round((p.chunks.reduce((s, c) => s + c.bytes, 0) / 1048576) * 10) / 10 : null
+  })
 
 // ---------- open the player ----------
 // Tall enough for the playlist's 13 rows to be on screen at once.
@@ -1894,6 +1920,22 @@ await step('scrub', async () => {
   await sleep(20000)
   await gc()
   const later = await rendererMem()
+  // The same drags on the deck stopped, once the mixer rests: its context suspended 3 s after
+  // nothing plays, its time standing still. A jump's old window waited for an instant that never
+  // came, and a drag kept every window it crossed. What the stretcher holds is counted from the
+  // buffers fed to it and dropped, on its own port.
+  await sleep(4000)
+  const restingState = await ev(() => window.__m.ctx()?.state ?? null)
+  await gc()
+  const stoppedBefore = await rendererMem()
+  const stopped = []
+  for (let i = 0; i < 5; i++) {
+    const moves = await dragBack()
+    await sleep(1000)
+    stopped.push({ moves, state: await ev(() => window.__m.ctx()?.state ?? null), stretcherHeldMB: await stretcherHeldMB() })
+  }
+  await gc()
+  const stoppedAfter = await rendererMem()
   await setTempo('a', 0)
   // Leaving the player ejects both decks and closes the mixer's context, worklet and all: what
   // is still held after that is no deck's, but the renderer's own.
@@ -1919,7 +1961,9 @@ await step('scrub', async () => {
     expectedSec,
     heardMinusShownSec: heard.hz - 200 - expectedSec,
     heardRms: heard.rms,
+    stoppedResting: { contextBefore: restingState, drags: stopped, rssMB: { before: stoppedBefore.rssMB, afterFiveDrags: stoppedAfter.rssMB } },
   }
+  console.log('  scrub stopped', JSON.stringify(out.stoppedResting))
   console.log('  scrub', JSON.stringify({ moves: out.moves, rss: out.rssMB, heardMinusShownSec: out.heardMinusShownSec, heardRms: out.heardRms }))
   return out
 })
