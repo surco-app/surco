@@ -1010,6 +1010,29 @@ describe('rekordboxEdit', () => {
     expect(first?.linkIds).toHaveLength(1)
     expect(second?.playlistId).not.toBe(first?.playlistId)
   })
+
+  it('still queues a create when its id cannot be reserved, and says so in the log', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    register(() => path, { isRunning: async () => true, queue })
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    const failure = new Error('database is locked')
+    const read = vi.mocked(readRekordbox).getMockImplementation()
+    vi.mocked(readRekordbox).mockImplementation(async (...args) => {
+      if (args[2] === 'freePlaylistIds') throw failure
+      return read ? read(...args) : (undefined as never)
+    })
+    try {
+      await save({ kind: 'create', parentId: 'root', name: 'Bolo', folder: false }, 'Bolo')
+    } finally {
+      vi.mocked(readRekordbox).mockImplementation(read as never)
+    }
+    expect(queue.queuedOps()).toHaveLength(1)
+    expect((queue.queuedOps()[0] as EditOp).made).toBeUndefined()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('without its id'), failure)
+    warn.mockRestore()
+  })
 })
 
 describe('rekordboxEdit with an apply already running', () => {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { ipcMain } from 'electron'
+import log from 'electron-log/main'
 import type { DjEditMain, DjReadMain, MatchingPairEdit } from '../shared/djApi'
 import { mediaPathFromUrl } from '../shared/media'
 import { makersQueued } from '../shared/queuedIds'
@@ -185,7 +186,11 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
             ? await readRekordbox(path, await keyOf(path), 'freePlaylistIds', {
                 count: 1,
                 avoid: reservedPlaylistIds(host.queue.queuedOps()),
-              }).catch(() => [])
+              }).catch((err: unknown) => {
+                // Queued without an id, the create still works; a later step gives it one.
+                log.warn('rekordbox playlist create queued without its id', err)
+                return []
+              })
             : []
         const made =
           edit.kind === 'create' && playlistId === undefined
