@@ -48,6 +48,9 @@ export interface Player {
   togglePlay: () => void
   // The card's Play/Pause. On a track at rest it starts it again from where it stopped.
   playPause: () => void
+  // Starts the playing track over, for continuous playback reaching a second copy of the
+  // track that just ended: the selection it follows changes row and not track.
+  replay: () => void
   // The card's waveform and progress bar: moves the playhead to an absolute time.
   scrub: (seconds: number) => void
   // Nudge the playhead by ±seconds (the ←/→ shortcuts, live while the player is open).
@@ -432,6 +435,14 @@ export function usePlayer({
     audio.play().catch(() => {})
   }, [])
 
+  const replay = useCallback((): void => {
+    const audio = audioRef.current
+    if (!audio || !playingIdRef.current) return
+    audio.currentTime = 0
+    onStartRef.current?.()
+    audio.play().catch(() => {})
+  }, [])
+
   // A failed element ignores a seek, so at rest a click on the waveform loads the track again
   // at that spot, silent: the card shows where it is and Play starts there, which is how a DJ
   // skips past a damaged spot. The rest holds until Play, so a load that fails again stays put.
@@ -497,6 +508,7 @@ export function usePlayer({
     playerTrack,
     togglePlay,
     playPause,
+    replay,
     scrub,
     seek,
     toggleTrack,

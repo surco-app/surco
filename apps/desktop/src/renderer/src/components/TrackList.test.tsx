@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { cloneElement } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -488,17 +496,41 @@ describe('TrackList', () => {
       expect(shown.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1])
     })
 
-    it('extends the range past the repeat with Shift+Down from either of its rows, instead of sticking on the same track', () => {
+    // Each row is a stop of its own, as in rekordbox: a range grown with the keyboard takes
+    // the second copy as its next row instead of jumping over it to the next track.
+    it('extends the range one row at a time with Shift+Down, onto the second copy and then past it', () => {
       const { onSelect } = renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
       const shown = screen.getAllByTestId('track-row')
       fireEvent.keyDown(shown[1], { key: 'ArrowDown', shiftKey: true })
-      expect(onSelect).toHaveBeenLastCalledWith('d', { shift: true })
+      expect(onSelect).toHaveBeenLastCalledWith('c~1', { shift: true })
       fireEvent.keyDown(shown[2], { key: 'ArrowDown', shiftKey: true })
       expect(onSelect).toHaveBeenLastCalledWith('d', { shift: true })
       expect(onSelect).toHaveBeenCalledTimes(2)
     })
 
-    it('leaves a plain Down on the repeat to the list navigation, which steps over distinct tracks', () => {
+    it('extends the range one row at a time with Shift+Up, from the second copy onto the first', () => {
+      const { onSelect } = renderList(rows(), 'd', ['d'], { separatorBefore: breaks })
+      const shown = screen.getAllByTestId('track-row')
+      fireEvent.keyDown(shown[3], { key: 'ArrowUp', shiftKey: true })
+      expect(onSelect).toHaveBeenLastCalledWith('c~1', { shift: true })
+      fireEvent.keyDown(shown[2], { key: 'ArrowUp', shiftKey: true })
+      expect(onSelect).toHaveBeenLastCalledWith('c', { shift: true })
+    })
+
+    it('claims Shift+Down on the last row without extending, though its track has an earlier copy', () => {
+      const { onSelect } = renderList(
+        [track({ id: 'a' }), track({ id: 'c' }), track({ id: 'a' })],
+        'a~1',
+        ['a~1'],
+      )
+      const last = screen.getAllByTestId('track-row')[2]
+      const event = createEvent.keyDown(last, { key: 'ArrowDown', shiftKey: true })
+      fireEvent(last, event)
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(event.defaultPrevented).toBe(true)
+    })
+
+    it('leaves a plain Down on the repeat to the list navigation, which steps over the rows', () => {
       const { onSelect } = renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
       fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'ArrowDown' })
       expect(onSelect).not.toHaveBeenCalled()

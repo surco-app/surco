@@ -9815,17 +9815,20 @@ describe('App source playlists', () => {
         await waitFor(() => expect(titles()).toHaveLength(4))
       })
 
-      it('moves past it with the down arrow instead of stopping on its second row', async () => {
+      // The keyboard walks the rows on screen, here as in a playlist: the row of the second
+      // block is a stop of its own, and the next Down goes on to the track under it.
+      it('steps onto its row in the second block with the down arrow, and past it with the next', async () => {
         await openTwoBlocks()
-        const charlie = screen
-          .getAllByTestId('track-row')
-          .find((r) => r.textContent?.includes('Charlie')) as HTMLElement
-        fireEvent.click(charlie)
+        const selectedRows = () =>
+          screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
         fireEvent.keyDown(window, { key: 'ArrowDown' })
         await waitFor(() =>
-          expect(
-            screen.getAllByTestId('track-row').find((r) => r.textContent?.includes('Delta')),
-          ).toHaveAttribute('aria-selected', 'true'),
+          expect(selectedRows()).toEqual(['false', 'false', 'false', 'true', 'false']),
+        )
+        fireEvent.keyDown(window, { key: 'ArrowDown' })
+        await waitFor(() =>
+          expect(selectedRows()).toEqual(['false', 'false', 'false', 'false', 'true']),
         )
       })
     })
@@ -11146,6 +11149,108 @@ describe('App source playlists', () => {
       expect(screen.getByTestId('track-selected-count')).toHaveAccessibleName('2 selected')
       expect(screen.getByTestId('editor-scroll')).toBe(editor)
       expect(screen.getByTestId('field-title')).toHaveValue('Alpha')
+    })
+  })
+
+  // Each copy is a row the keyboard stops on, as in rekordbox: walking by track skipped the
+  // second copy, so it could be clicked and never reached with the arrows.
+  describe('walking the rows of a playlist that holds a track twice', () => {
+    const twice = [...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]
+    const openRows = (entries = twice, over: Record<string, unknown> = {}) =>
+      openFactory({
+        ...over,
+        dj: djReads({
+          rekordbox: {
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(entries),
+          },
+        }),
+      })
+    const selectedRows = () =>
+      screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+
+    it('reaches the second copy with Down from the row above it, and stops at the end of the list', async () => {
+      await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false', 'true']))
+      expect(screen.getAllByTestId('track-row')[3]).toHaveFocus()
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      expect(selectedRows()).toEqual(['false', 'false', 'false', 'true'])
+    })
+
+    it('steps Up from the second copy to the row above it, not to the one above the first copy', async () => {
+      await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.keyDown(window, { key: 'ArrowUp' })
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
+    })
+
+    it('grows a Shift+Down range onto the second copy and no further', async () => {
+      await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[2])
+      fireEvent.keyDown(rows[2], { key: 'ArrowDown', shiftKey: true })
+      expect(selectedRows()).toEqual(['false', 'false', 'true', 'true'])
+      expect(rows[3]).toHaveFocus()
+      fireEvent.keyDown(rows[3], { key: 'ArrowDown', shiftKey: true })
+      expect(selectedRows()).toEqual(['false', 'false', 'true', 'true'])
+    })
+
+    // rekordbox counts the rows of a playlist, and the pill says how far along the list the
+    // DJ is: the second copy is the fourth of four rows, not the first of three tracks.
+    it('counts rows in the position pill, for the place of the second copy and for the total', async () => {
+      await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      expect(screen.getByTestId('track-position')).toHaveTextContent('4/4')
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      expect(screen.getByTestId('track-position')).toHaveTextContent('1/4')
+    })
+
+    it('announces the rows a search leaves on screen, both copies counted', async () => {
+      await openRows()
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await waitFor(() => expect(screen.getByTestId('list-result-count')).toHaveTextContent('2'))
+    })
+
+    it('goes on to the second copy when the track above it ends in continuous playback', async () => {
+      await openRows(twice, {
+        getSettings: vi.fn().mockResolvedValue(settings({ continuousPlayback: true })),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      fireEvent(document.querySelector('audio') as HTMLAudioElement, new Event('ended'))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false', 'true']))
+    })
+
+    // Two copies in a row are the same track twice: the player follows the track selected,
+    // which does not change here, so the list would fall silent on its second copy.
+    it('plays the track again when it ends and the row below is its other copy', async () => {
+      await openRows([...twice, linked('/m/a.wav', 'l5')], {
+        getSettings: vi.fn().mockResolvedValue(settings({ continuousPlayback: true })),
+      })
+      // The open player takes the list's last 128 px, so the step scrolls the row out from
+      // under it; jsdom has no scrollTo for the list to call.
+      HTMLElement.prototype.scrollTo = () => {}
+      try {
+        fireEvent.click(screen.getAllByTestId('track-row')[3])
+        fireEvent.doubleClick(screen.getAllByTestId('track-row')[3])
+        expect(await screen.findByTestId('player')).toBeInTheDocument()
+        await act(async () => {})
+        const audio = document.querySelector('audio') as HTMLAudioElement
+        const src = audio.src
+        audio.currentTime = 200
+        vi.mocked(HTMLMediaElement.prototype.play).mockClear()
+        fireEvent(audio, new Event('ended'))
+        await waitFor(() =>
+          expect(selectedRows()).toEqual(['false', 'false', 'false', 'false', 'true']),
+        )
+        expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1)
+        expect(audio.currentTime).toBe(0)
+        expect(audio.src).toBe(src)
+        expect(screen.getByTestId('player')).toBeInTheDocument()
+      } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+      }
     })
   })
 

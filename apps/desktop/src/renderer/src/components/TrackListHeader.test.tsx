@@ -52,7 +52,7 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
       sortDir="asc"
       toggleSortDir={() => {}}
       tracks={[track]}
-      visibleTracks={[track]}
+      visibleRows={[track]}
       selectedId="t1"
       selectedIds={['t1']}
       selectedPosition={1}
@@ -121,7 +121,7 @@ describe('TrackListHeader search keys', () => {
   })
 
   it('stays in the field when the search finds nothing', () => {
-    const { onFocusList } = renderHeader({ search: 'zz', visibleTracks: [] })
+    const { onFocusList } = renderHeader({ search: 'zz', visibleRows: [] })
     fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
     fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter' })
     expect(onFocusList).not.toHaveBeenCalled()

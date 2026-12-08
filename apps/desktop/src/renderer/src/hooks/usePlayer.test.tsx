@@ -52,7 +52,7 @@ function Harness({
   tracks: TrackItem[]
   onStart?: () => void
 }): React.JSX.Element {
-  const { audioRef, togglePlay, playPause, scrub } = usePlayer({
+  const { audioRef, togglePlay, playPause, scrub, replay } = usePlayer({
     tracks,
     selected: tracks[0] ?? null,
     selectedId: tracks[0]?.id ?? null,
@@ -65,6 +65,7 @@ function Harness({
       <button type="button" data-testid="toggle" onClick={togglePlay} />
       <button type="button" data-testid="play-pause" onClick={playPause} />
       <button type="button" data-testid="scrub-60" onClick={() => scrub(60)} />
+      <button type="button" data-testid="replay" onClick={replay} />
     </>
   )
 }
@@ -131,6 +132,39 @@ describe('usePlayer', () => {
     expect(audio.pause).toHaveBeenCalled()
     expect(audio.play).toHaveBeenCalledTimes(1)
     expect(audio.getAttribute('src')).toBeNull()
+  })
+
+  // A playlist can hold a track twice in a row. When the first copy ends the selection moves
+  // to the second and its track stays the same, so following the selection starts nothing:
+  // continuous playback asks for the track again, on the stream it already has.
+  it('plays the track that ended from its start when asked to play it again', () => {
+    const onStart = vi.fn()
+    render(<Harness tracks={[track('a', '/m/a.wav')]} onStart={onStart} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+    audio.play = vi.fn().mockResolvedValue(undefined)
+    audio.pause = vi.fn()
+    audio.load = vi.fn()
+    fireEvent.click(screen.getByTestId('toggle'))
+    const src = audio.src
+    audio.currentTime = 240
+    fireEvent.click(screen.getByTestId('replay'))
+    expect(audio.currentTime).toBe(0)
+    expect(audio.play).toHaveBeenCalledTimes(2)
+    expect(onStart).toHaveBeenCalledTimes(2)
+    expect(audio.src).toBe(src)
+    expect(audio.load).not.toHaveBeenCalled()
+  })
+
+  it('plays nothing again once the player is closed', () => {
+    render(<Harness tracks={[track('a', '/m/a.wav')]} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+    audio.play = vi.fn().mockResolvedValue(undefined)
+    audio.pause = vi.fn()
+    audio.load = vi.fn()
+    fireEvent.click(screen.getByTestId('toggle'))
+    fireEvent.click(screen.getByTestId('toggle'))
+    fireEvent.click(screen.getByTestId('replay'))
+    expect(audio.play).toHaveBeenCalledTimes(1)
   })
 
   // App re-renders on every metadata flush; with a library of thousands of tracks and

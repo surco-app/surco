@@ -409,8 +409,9 @@ interface RowProps {
   // Plain ⌫/Supr on the focused row — the keyboard ✕. Separate from onRemove because
   // the list must also hop selection/focus to a surviving neighbour (see TrackList).
   onRemoveKey: (id: string) => void
-  // Shift+↑/↓ on the focused row: extends the range to its neighbour in that direction.
-  onExtendKey: (id: string, delta: 1 | -1) => void
+  // Shift+↑/↓ on the focused row, named by its row key: extends the range to its neighbour
+  // in that direction.
+  onExtendKey: (rowKey: string, delta: 1 | -1) => void
   onPrefetch: (id: string) => void
   rowKey: string
   onOpenMenu: (track: TrackItem, x: number, y: number, rowKey: string) => void
@@ -1273,7 +1274,7 @@ const TrackRow = memo(function TrackRow({
             const plainShift = e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
             if (plainShift && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
               e.preventDefault()
-              onExtendKey(t.id, e.key === 'ArrowDown' ? 1 : -1)
+              onExtendKey(rowKey, e.key === 'ArrowDown' ? 1 : -1)
               return
             }
             // Plain Space plays, so a modified Space toggles the focused row in or out of the
@@ -1755,12 +1756,11 @@ export const TrackList = memo(function TrackList({
   // The moving end of a keyboard range is the focused row, not the anchor: the anchor stays
   // the editor's track (as with a Shift-click), and the focus hops to the new end so the
   // next Shift+↑/↓ keeps growing or shrinking the same range.
-  const extendViaKeyboard = useStableCallback((id: string, delta: 1 | -1): void => {
-    const i = tracks.findIndex((t) => t.id === id)
-    const to = delta === 1 ? tracks.slice(i + 1).find((t) => t.id !== id) : tracks[i - 1]
-    if (!to) return
-    onSelect(to.id, { shift: true })
-    rowRegistry?.current?.get(to.id)?.focus()
+  const extendViaKeyboard = useStableCallback((key: string, delta: 1 | -1): void => {
+    const to = keys[keys.indexOf(key) + delta]
+    if (to === undefined) return
+    onSelect(to, { shift: true })
+    rowRegistry?.current?.get(to)?.focus()
   })
   // Stable so the memoized rows don't all re-render when the menu opens/closes.
   const openMenu = useStableCallback((track: TrackItem, x: number, y: number, rowKey: string) =>

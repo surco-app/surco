@@ -2,10 +2,9 @@
 import '@testing-library/jest-dom/vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { TrackItem } from '../types'
 import { useListNavigation } from './useListNavigation'
 
-const tracks = Array.from({ length: 1000 }, (_, i) => ({ id: `t${i}` }) as TrackItem)
+const keys = Array.from({ length: 1000 }, (_, i) => `t${i}`)
 
 function setup(selectedId: string | null, selectedMounted = true, mountAfterFrames = 0) {
   const rowEls = { current: new Map<string, HTMLButtonElement>() }
@@ -27,7 +26,7 @@ function setup(selectedId: string | null, selectedMounted = true, mountAfterFram
   const setSelection = vi.fn()
   const { result } = renderHook(() =>
     useListNavigation({
-      visibleTracks: tracks,
+      visibleKeys: keys,
       selectedId,
       selectedIds: new Set(selectedId ? [selectedId] : []),
       setSelection,
@@ -35,6 +34,7 @@ function setup(selectedId: string | null, selectedMounted = true, mountAfterFram
       playerVisible: false,
       playerTrack: null,
       closePlayer: vi.fn(),
+      replay: vi.fn(),
       rowEls,
       listScrollRef: { current: document.createElement('div') },
       qualityFilterRef: { current: null },
@@ -75,9 +75,9 @@ describe('useListNavigation on a list that mounts only the rows on screen', () =
 })
 
 describe('useListNavigation after a keyboard range', () => {
-  function rangeSetup(selectedIds: string[], focusedId: string) {
+  function rangeSetup(selectedIds: string[], focusedId: string, visibleKeys = keys) {
     const rowEls = { current: new Map<string, HTMLButtonElement>() }
-    for (const key of new Set([...tracks.slice(0, 10).map((t) => t.id), focusedId])) {
+    for (const key of new Set([...visibleKeys.slice(0, 10), focusedId])) {
       const el = document.createElement('button')
       document.body.append(el)
       rowEls.current.set(key, el)
@@ -86,7 +86,7 @@ describe('useListNavigation after a keyboard range', () => {
     const setSelection = vi.fn()
     const { result } = renderHook(() =>
       useListNavigation({
-        visibleTracks: tracks,
+        visibleKeys,
         selectedId: selectedIds[0],
         selectedIds: new Set(selectedIds),
         setSelection,
@@ -94,6 +94,7 @@ describe('useListNavigation after a keyboard range', () => {
         playerVisible: false,
         playerTrack: null,
         closePlayer: vi.fn(),
+        replay: vi.fn(),
         rowEls,
         listScrollRef: { current: document.createElement('div') },
         qualityFilterRef: { current: null },
@@ -117,9 +118,18 @@ describe('useListNavigation after a keyboard range', () => {
   })
 
   // Rows register and are selected by row key: a range that ends on the second copy a
-  // playlist holds of a track steps on from that track.
+  // playlist holds of a track steps on from that row.
   it('steps a plain Down from the focused end of the range when that row is a second copy of its track', () => {
-    const { result, setSelection } = rangeSetup(['t2', 't3', 't4', 't5~1'], 't5~1')
+    const { result, setSelection } = rangeSetup(['t2', 't3', 't4', 't5~1'], 't5~1', [
+      't0',
+      't1',
+      't5',
+      't2',
+      't3',
+      't4',
+      't5~1',
+      't6',
+    ])
     act(() => result.current.moveSelection(1))
     expect(setSelection).toHaveBeenCalledWith({ ids: ['t6'], anchor: 't6' })
   })
@@ -149,7 +159,7 @@ describe('useListNavigation across renders', () => {
     const revealRow = vi.fn()
     const nav = (selectedId: string) =>
       useListNavigation({
-        visibleTracks: tracks,
+        visibleKeys: keys,
         selectedId,
         selectedIds: new Set([selectedId]),
         setSelection: vi.fn(),
@@ -157,6 +167,7 @@ describe('useListNavigation across renders', () => {
         playerVisible: false,
         playerTrack: null,
         closePlayer: vi.fn(),
+        replay: vi.fn(),
         rowEls: { current: new Map<string, HTMLButtonElement>() },
         listScrollRef: { current: document.createElement('div') },
         qualityFilterRef: { current: null },
@@ -183,18 +194,18 @@ describe('useListNavigation paging', () => {
     list.setAttribute('role', 'listbox')
     list.style.rowGap = '2px'
     document.body.append(list)
-    for (const t of tracks.slice(0, 60)) {
+    for (const id of keys.slice(0, 60)) {
       const el = document.createElement('button')
       el.getBoundingClientRect = () => new DOMRect(0, 0, 300, rowHeight)
       list.append(el)
-      rowEls.current.set(t.id, el)
+      rowEls.current.set(id, el)
     }
     const container = document.createElement('div')
     Object.defineProperty(container, 'clientHeight', { value: viewport })
     const setSelection = vi.fn()
     const { result } = renderHook(() =>
       useListNavigation({
-        visibleTracks: tracks,
+        visibleKeys: keys,
         selectedId,
         selectedIds: new Set(selectedId ? [selectedId] : []),
         setSelection,
@@ -202,6 +213,7 @@ describe('useListNavigation paging', () => {
         playerVisible: false,
         playerTrack: null,
         closePlayer: vi.fn(),
+        replay: vi.fn(),
         rowEls,
         listScrollRef: { current: container },
         qualityFilterRef: { current: null },
@@ -267,7 +279,7 @@ describe('useListNavigation scrolling', () => {
     container.scrollTo = vi.fn()
     const { result } = renderHook(() =>
       useListNavigation({
-        visibleTracks: tracks,
+        visibleKeys: keys,
         selectedId,
         selectedIds: new Set([selectedId]),
         setSelection: vi.fn(),
@@ -275,6 +287,7 @@ describe('useListNavigation scrolling', () => {
         playerVisible: false,
         playerTrack: null,
         closePlayer: vi.fn(),
+        replay: vi.fn(),
         rowEls,
         listScrollRef: { current: container },
         qualityFilterRef: { current: null },
@@ -326,7 +339,7 @@ describe('useListNavigation reveal on entering the player', () => {
     container.scrollTo = scrollTo as unknown as typeof container.scrollTo
     const { result } = renderHook(() =>
       useListNavigation({
-        visibleTracks: tracks,
+        visibleKeys: keys,
         selectedId: 't1',
         selectedIds: new Set(['t1']),
         setSelection: vi.fn(),
@@ -334,6 +347,7 @@ describe('useListNavigation reveal on entering the player', () => {
         playerVisible: false,
         playerTrack: null,
         closePlayer: vi.fn(),
+        replay: vi.fn(),
         rowEls: { current: new Map([['t1', row]]) },
         listScrollRef: { current: container },
         qualityFilterRef: { current: null },
@@ -351,5 +365,128 @@ describe('useListNavigation reveal on entering the player', () => {
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'smooth' }))
     act(() => result.current.revealSelectedNow())
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'auto' }))
+  })
+})
+
+// A playlist can hold a track twice, and each copy is a row the DJ walks onto, as in rekordbox:
+// a keyboard that stepped by track would never reach the second copy.
+describe('useListNavigation over a playlist that holds a track twice', () => {
+  const rows = ['a', 'c', 'c~1', 'd', 'a~1']
+  function rowsSetup(selectedId: string | null, over: { continuousPlayback?: boolean } = {}) {
+    const rowEls = { current: new Map<string, HTMLButtonElement>() }
+    for (const key of rows) {
+      const el = document.createElement('button')
+      document.body.append(el)
+      rowEls.current.set(key, el)
+    }
+    const setSelection = vi.fn()
+    const replay = vi.fn()
+    const closePlayer = vi.fn()
+    const { result } = renderHook(() =>
+      useListNavigation({
+        visibleKeys: rows,
+        selectedId,
+        selectedIds: new Set(selectedId ? [selectedId] : []),
+        setSelection,
+        continuousPlayback: over.continuousPlayback ?? false,
+        playerVisible: false,
+        playerTrack: null,
+        closePlayer,
+        replay,
+        rowEls,
+        listScrollRef: { current: document.createElement('div') },
+        qualityFilterRef: { current: null },
+      }),
+    )
+    return { result, rowEls, setSelection, replay, closePlayer }
+  }
+
+  it('steps Down from the first copy onto the second one right below it, and focuses it', () => {
+    const { result, rowEls, setSelection } = rowsSetup('c')
+    act(() => result.current.moveSelection(1))
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['c~1'], anchor: 'c~1' })
+    expect(rowEls.current.get('c~1')).toHaveFocus()
+  })
+
+  it('steps Down from the second copy to the row below it, not the one below the first copy', () => {
+    const { result, setSelection } = rowsSetup('c~1')
+    act(() => result.current.moveSelection(1))
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['d'], anchor: 'd' })
+  })
+
+  it('steps Up from the row under the second copy onto that copy', () => {
+    const { result, setSelection } = rowsSetup('d')
+    act(() => result.current.moveSelection(-1))
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['c~1'], anchor: 'c~1' })
+  })
+
+  it('lands End on the last row when that row is a second copy', () => {
+    const { result, setSelection } = rowsSetup('a')
+    act(() => result.current.jumpSelection('last'))
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['a~1'], anchor: 'a~1' })
+  })
+
+  // The row asked for sits above the second copy selected, so the list pages up to it and
+  // lands it at the bottom edge. Read from the first copy, at the top of the list, the same
+  // jump paged down and left the row against the wrong edge.
+  it('pages up to a row above the second copy selected, though the first copy sits above that row', () => {
+    const rowEls = { current: new Map<string, HTMLButtonElement>() }
+    rows.forEach((key, i) => {
+      const el = document.createElement('button')
+      el.getBoundingClientRect = () => new DOMRect(0, (i - 4) * 300, 300, 36)
+      document.body.append(el)
+      rowEls.current.set(key, el)
+    })
+    const container = document.createElement('div')
+    Object.defineProperty(container, 'clientHeight', { value: 400 })
+    container.scrollTo = vi.fn()
+    const setSelection = vi.fn()
+    const { result } = renderHook(() =>
+      useListNavigation({
+        visibleKeys: rows,
+        selectedId: 'a~1',
+        selectedIds: new Set(['a~1']),
+        setSelection,
+        continuousPlayback: false,
+        playerVisible: false,
+        playerTrack: null,
+        closePlayer: vi.fn(),
+        replay: vi.fn(),
+        rowEls,
+        listScrollRef: { current: container },
+        qualityFilterRef: { current: null },
+      }),
+    )
+    act(() => result.current.revealSelection('c'))
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['c'], anchor: 'c' })
+    expect(container.scrollTo).toHaveBeenCalledWith({
+      top: -900 + 36 - 400 + 36,
+      behavior: 'instant',
+    })
+  })
+
+  // The last row is a copy of the first track: stepping by track took the end of that track's
+  // first row for the end of the list and played on from the top.
+  it('closes the player when the track of the last row ends, though its other copy has rows below', () => {
+    const { result, setSelection, closePlayer } = rowsSetup('a~1', { continuousPlayback: true })
+    act(() => result.current.onTrackEnded())
+    expect(closePlayer).toHaveBeenCalled()
+    expect(setSelection).not.toHaveBeenCalled()
+  })
+
+  // The player follows the track selected, and here the track stays the same while its row
+  // changes: nothing would start it again, and the playlist would fall silent halfway.
+  it('plays the track again when it ends and the next row is its other copy', () => {
+    const { result, setSelection, replay } = rowsSetup('c', { continuousPlayback: true })
+    act(() => result.current.onTrackEnded())
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['c~1'], anchor: 'c~1' })
+    expect(replay).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the next track to the player when the row below holds another one', () => {
+    const { result, setSelection, replay } = rowsSetup('c~1', { continuousPlayback: true })
+    act(() => result.current.onTrackEnded())
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['d'], anchor: 'd' })
+    expect(replay).not.toHaveBeenCalled()
   })
 })

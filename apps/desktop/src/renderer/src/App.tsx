@@ -2645,6 +2645,7 @@ export default function App(): React.JSX.Element {
     playerTrack,
     togglePlay,
     playPause,
+    replay,
     scrub,
     seek,
     toggleTrack,
@@ -3367,7 +3368,7 @@ export default function App(): React.JSX.Element {
   const searchedKey = `${browser.source}|${openPlaylistId}|${rowsLoaded}|${filterKey}|${deferredSearch.trim()}`
   const resultsNow = useRef({ count: 0, narrowed: false })
   resultsNow.current = {
-    count: visibleTracks.length,
+    count: visibleRows.length,
     narrowed: deferredSearch.trim() !== '' || filterActive,
   }
   const [announcedResults, setAnnouncedResults] = useState<{
@@ -3418,7 +3419,7 @@ export default function App(): React.JSX.Element {
     revealSelectedNow,
     onTrackEnded,
   } = useListNavigation({
-    visibleTracks,
+    visibleKeys,
     selectedId: selectedKey,
     selectedIds: selectedKeySet,
     setSelection,
@@ -3426,6 +3427,7 @@ export default function App(): React.JSX.Element {
     playerVisible,
     playerTrack,
     closePlayer,
+    replay,
     rowEls,
     listScrollRef,
     qualityFilterRef,
@@ -3456,10 +3458,10 @@ export default function App(): React.JSX.Element {
   // so a DJ auditioning a crate one by one sees how far along they are. Null when nothing
   // is selected (or the selection was filtered out of view).
   const selectedPosition = useMemo(() => {
-    if (!selectedId) return null
-    const i = visibleTracks.findIndex((t) => t.id === selectedId)
+    if (!selectedKey) return null
+    const i = visibleKeys.indexOf(selectedKey)
     return i < 0 ? null : i + 1
-  }, [visibleTracks, selectedId])
+  }, [visibleKeys, selectedKey])
   usePruneSelection({
     filterSelection: appliedFilter,
     deferredSearch,
@@ -6749,7 +6751,7 @@ export default function App(): React.JSX.Element {
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
                             tracks={scopeTracks}
-                            visibleTracks={visibleTracks}
+                            visibleRows={visibleRows}
                             selectedId={selectedId}
                             selectedIds={selectedKeys}
                             selectedPosition={selectedPosition}
