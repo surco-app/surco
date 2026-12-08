@@ -13281,7 +13281,7 @@ describe('App multi-select convert', () => {
   // The session is written while the user is on a program, before Tracks is back to judge
   // the files a walk added there. Saved with the filter that hides them, the next launch
   // opened Tracks with the files out of sight.
-  it('saves Tracks without a filter that waits to be judged against the files just added', async () => {
+  it('saves Tracks without a search or filter that waits to be judged against the files just added', async () => {
     let walked: (paths: string[]) => void = () => {}
     const saveLastSession = vi.fn().mockResolvedValue(undefined)
     setApi({
@@ -13311,6 +13311,7 @@ describe('App multi-select convert', () => {
     fireEvent.click(screen.getByTestId('quality-filter-section-format'))
     fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'snare' } })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     const expandPaths = window.api.expandPaths
     window.api.expandPaths = vi.fn<Api['expandPaths']>(expandPaths).mockImplementationOnce(
@@ -13336,7 +13337,7 @@ describe('App multi-select convert', () => {
         ]),
       { timeout: 3000 },
     )
-    expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({ filters: EMPTY_FILTER })
+    expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({ search: '', filters: EMPTY_FILTER })
   })
 
   // The files are judged against the filter and search left from earlier work. One the user
@@ -13380,19 +13381,18 @@ describe('App multi-select convert', () => {
     expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent('MP3')
   })
 
-  // A search left over hides the files just added straight away, and nothing it asks waits on
-  // the tags: on a NAS the read takes minutes, and the add looked like it did nothing.
-  it('clears a search that hides the files just added before every one of them is read', async () => {
+  // A search left over goes as soon as it hides the files just added, judged on their names
+  // while their tags are still being read: a read off a NAS can take minutes, or stall, and
+  // the add looked like it did nothing until it ended.
+  it('clears a search that hides the files just added before their tags are read', async () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
         .fn()
         .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
-        .mockResolvedValueOnce(['/music/bravo.wav', '/music/charlie.wav']),
+        .mockResolvedValueOnce(['/music/bravo.wav']),
       readTags: vi.fn((path: string) =>
-        path.includes('charlie')
-          ? new Promise(() => {})
-          : Promise.resolve({ title: '', artist: '' }),
+        path.includes('bravo') ? new Promise(() => {}) : Promise.resolve({ title: '', artist: '' }),
       ),
     })
     await renderApp()
@@ -13403,42 +13403,9 @@ describe('App multi-select convert', () => {
 
     runMenu('add')
 
-    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
-    await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''))
-  })
-
-  // What a search asks of a file is in its tags as much as its name. Judged on the name alone
-  // before the read, a genre being searched for went, though the file dropped carries it.
-  it('keeps a search the files just added match by their tags', async () => {
-    let read: () => void = () => {}
-    setApi({
-      getSettings: vi.fn().mockResolvedValue(settings()),
-      pickFiles: vi
-        .fn()
-        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
-        .mockResolvedValueOnce(['/music/bravo.wav']),
-      readTags: vi.fn((path: string) => {
-        const tagged = { title: '', artist: '', album: 'Techno Tools' }
-        if (path.includes('zulu')) return Promise.resolve({ title: '', artist: '' })
-        if (!path.includes('bravo')) return Promise.resolve(tagged)
-        return new Promise((resolve) => {
-          read = () => resolve(tagged)
-        })
-      }),
-    })
-    await renderApp()
-    fireEvent.click(await screen.findByTestId('add-files'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'techno' } })
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-
-    runMenu('add')
     await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
-    await act(async () => {})
-    await act(async () => read())
-
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    expect(screen.getByTestId('track-search')).toHaveValue('techno')
+    await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''))
+    expect(screen.getAllByTestId('track-row')).toHaveLength(3)
   })
 
   // A second drop while the first is still being read judges both: replacing the first set

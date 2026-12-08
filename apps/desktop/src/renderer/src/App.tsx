@@ -1720,17 +1720,28 @@ export default function App(): React.JSX.Element {
     const added = inTracks()
       .filter((t) => !before.has(t.id))
       .map((t) => t.id)
+    const fresh = new Set(added)
     if (added.length > 0) {
       const onTracks = viewOwner.current === null
       const search = onTracks ? store.getState().search : (searchBySource.current.get(null) ?? '')
       const filter = onTracks
         ? filterSelectionOf(store.getState())
         : (filterBySource.current.get(null) ?? EMPTY_FILTER)
-      setArrivals((prev) => ({
-        ids: new Set([...(prev?.ids ?? []), ...added]),
-        search,
-        filter: filterSessionKey(filter),
-      }))
+      if (
+        onTracks &&
+        !inTracks()
+          .filter((t) => fresh.has(t.id))
+          .every(searchMatcher(search))
+      )
+        setSearch('')
+      setArrivals((prev) => {
+        const next = {
+          ids: new Set([...(prev?.ids ?? []), ...added]),
+          search: !onTracks && search ? search : (prev?.search ?? null),
+          filter: filterNarrows(filter) ? filterSessionKey(filter) : null,
+        }
+        return next.search === null && next.filter === null ? null : next
+      })
     }
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
@@ -1742,7 +1753,6 @@ export default function App(): React.JSX.Element {
     const typingInEditor =
       ownsKeystroke(document.activeElement) && columnOf(document.activeElement) !== 'list'
     if (added.length === 0 || typingInEditor) return
-    const fresh = new Set(added)
     if (viewOwner.current !== null) {
       const shown = new Set(visibleTracksRef.current.map((t) => t.id))
       setSelection((current) =>
@@ -3236,20 +3246,23 @@ export default function App(): React.JSX.Element {
   // A search or a filter left from earlier work that hides any of what arrived goes, or the
   // add looks like it did nothing. One every new row matches stays: another version of the
   // tune being searched for lands right beside it. Judged on Tracks, where the files are: on
-  // another tab the facts at hand are that tab's. Both ask about tags, which are not known
-  // before a file is read. The search goes as soon as one file read misses it, so a batch
-  // read off a NAS does not stay hidden for the whole read; the filter is judged once every
-  // file is read (one just dropped is not analysed by then, so a quality filter left on
-  // goes). One the user picks while they are read is a choice made with the files in view,
-  // and stays.
+  // another tab the facts at hand are that tab's. The search goes at once, on what is known
+  // of each file by then (its name, and its tags if read): waiting on a read off a NAS, or one
+  // that stalls, kept the files out of sight, and a search they match only by tags still to
+  // be read is cheaper to type again than an add that looks like it did nothing. The filter
+  // asks about more than a name, so it is judged once every file is read (one just dropped is
+  // not analysed by then, so a quality filter left on goes). One the user picks while they are
+  // read is a choice made with the files in view, and stays. With no search typed and no
+  // filter on there is nothing to judge.
   useEffect(() => {
     if (!arrivals || browser.source !== null || viewOwner.current !== null) return
     const arrived = tracksView.filter((t) => arrivals.ids.has(t.id))
-    const searchLeft = arrivals.search !== null && search === arrivals.search
-    const read = arrived.filter((t) => !t.loadingMeta)
-    const searchHides = searchLeft && !read.every(searchMatcher(search))
-    if (searchHides) setSearch('')
-    const searchPending = searchLeft && !searchHides && read.length < arrived.length
+    if (
+      arrivals.search !== null &&
+      search === arrivals.search &&
+      !arrived.every(searchMatcher(search))
+    )
+      setSearch('')
     const filterLeft =
       arrivals.filter !== null && filterSessionKey(filterSelection) === arrivals.filter
     const filterRead = !arrived.some((t) => t.loadingMeta)
@@ -3261,7 +3274,7 @@ export default function App(): React.JSX.Element {
       setFilterSelection(EMPTY_FILTER)
     const next = {
       ...arrivals,
-      search: searchPending ? arrivals.search : null,
+      search: null,
       filter: filterLeft && !filterRead ? arrivals.filter : null,
     }
     if (next.search !== arrivals.search || next.filter !== arrivals.filter)
