@@ -928,11 +928,10 @@ export async function applyRekordboxBatch(
     taken: xml === null ? new Set<string>() : xmlNodeIds(xml),
     now: now.getTime(),
     placeholders: new Map<string, string>(),
-    unmade: new Set(
-      ops.flatMap((op) => (outcomes.get(op.id)?.applied === false ? madePlaylistIds(op) : [])),
-    ),
+    unmade: new Set<string>(),
     inserted: new Map<string, string>(),
   }
+  const toWrite = new Map(stillPlanned.map((p) => [p.op.id, p]))
   let xmlWritten = false
   let anyApplied = false
   const gridFiles: string[] = []
@@ -940,7 +939,15 @@ export async function applyRekordboxBatch(
     for (const p of stillPlanned)
       if (p.grid && p.anlz) await writeGridFiles(p.anlz, p.grid, gridFiles)
     db.exec('BEGIN')
-    for (const p of stillPlanned) {
+    for (const op of ops) {
+      const p = toWrite.get(op.id)
+      // A make refused before the write binds only what comes after it in the queue: an op
+      // queued before it cannot have meant the playlist it would have made.
+      if (!p) {
+        if (outcomes.get(op.id)?.applied === false)
+          for (const id of madePlaylistIds(op)) draft.unmade.add(id)
+        continue
+      }
       const saved = {
         xml: draft.xml,
         taken: new Set(draft.taken),

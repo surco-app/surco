@@ -279,6 +279,26 @@ describe('queued operations written under the ids they recorded', () => {
     expect(contentsOf(path, '3000')).toEqual(['102', '110'])
   })
 
+  it('writes an add queued before a create refused at planning that recorded the same id, which it cannot have meant', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit('a1', { kind: 'add', playlistId: '3000', tracks: [NIGHT] }, { linkIds: ['u0'] }),
+      {
+        ...edit(
+          'c1',
+          { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+          { playlistId: '3000' },
+        ),
+        stamps: { '3000': 1 },
+      },
+    ])
+    expect(outcomes.map((o) => [o.applied, o.reason])).toEqual([
+      [true, undefined],
+      [false, 'stale'],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110', '101'])
+  })
+
   it('files a track under a target named with spaces by the id recorded for it', async () => {
     const path = await collection()
     await run(path, [
