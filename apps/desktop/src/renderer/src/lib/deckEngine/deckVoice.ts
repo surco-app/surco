@@ -343,7 +343,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     output: out,
     dispose() {
       const now = ctx.currentTime
-      set(moved(clock, now, { pos: here(), running: false }))
+      set(moved(clock, now, { pos: here(now), running: false }))
       const last = plain
       halt(now)
       last?.disconnect()

@@ -552,6 +552,20 @@ describe('createDeckVoice: the decoded track', () => {
 })
 
 describe('createDeckVoice: dispose', () => {
+  // Disposed, the deck is cut where it sounds: the place it keeps is that one, not where a
+  // change made then would have been heard.
+  it('stands where it was cut when disposed', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    await fake.ctx.advance(103)
+    const sounding = voice.soundingTime
+
+    voice.dispose()
+
+    expect(voice.currentTime).toBeCloseTo(sounding, 9)
+  })
+
   it('stops and disconnects both voices and lets go of the stretcher', async () => {
     await make()
     voice.preservesPitch = false
