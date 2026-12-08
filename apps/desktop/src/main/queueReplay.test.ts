@@ -54,7 +54,7 @@ interface Literal {
   tracks?: Record<string, { entry: Resolved; fileThere: boolean }>
   separator?: string
   linkHomes?: Record<string, string>
-  xmlOnly?: string[]
+  taken?: string[]
   names?: Record<string, string>
   separatorLinked?: boolean
   separatorFile?: boolean
@@ -74,7 +74,7 @@ function library(literal: Literal = {}): ReplayInput {
     separatorLinked: literal.separatorLinked ?? literal.separator !== undefined,
     separatorFile: literal.separatorFile ?? true,
     linkHomes: new Map(Object.entries(literal.linkHomes ?? {})),
-    xmlOnly: new Set(literal.xmlOnly ?? []),
+    taken: new Set(literal.taken ?? []),
     names: new Map(literal.names ? Object.entries(literal.names) : namesIn(literal.tree ?? TREE)),
   }
 }
@@ -615,7 +615,7 @@ describe('replayQueue, the writer refusals and skips', () => {
       library({
         rows: { '3000': [] },
         tracks: { t1: { entry: { entry: '101' }, fileThere: true } },
-        xmlOnly: ['777', '778'],
+        taken: ['777', '778'],
       }),
       [
         create('c1', 'root', 'Bolo', undefined, { playlistId: '777' }),

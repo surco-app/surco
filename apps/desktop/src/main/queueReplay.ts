@@ -50,7 +50,10 @@ export interface ReplayInput {
   // Whether Surco's separator file is on disk, so it can join the collection when it has none.
   separatorFile: boolean
   linkHomes: ReadonlyMap<string, string>
-  xmlOnly: ReadonlySet<string>
+  // Recorded playlist ids the writer finds held by something no create of the queue made: a node
+  // only the XML has, a soft-deleted row, or a cloud-synced playlist (refuseXmlOnlyId,
+  // createNode). A make under one is refused.
+  taken: ReadonlySet<string>
   // playlistName: the name the library gives each playlist an op's stamps name, shown or not, for
   // the notice of a stale edit.
   names: ReadonlyMap<string, string>
@@ -377,7 +380,7 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
   if (edit.kind === 'create') {
     const id = op.made?.playlistId
     if (id === undefined) return applied()
-    if (input.xmlOnly.has(id)) throw new Refused('stale')
+    if (input.taken.has(id)) throw new Refused('stale')
     createNode(s, edit.parentId, edit.name.trim(), edit.folder, id)
     if (!edit.tracks) return applied()
     const items = editItems(
@@ -467,7 +470,7 @@ function applyTrack(s: State, input: ReplayInput, op: TrackOp): ReplayOutcome {
     if (id === undefined) {
       const recorded = op.made?.playlistIds[add.at] ?? undefined
       if (recorded === undefined) continue
-      if (input.xmlOnly.has(recorded)) throw new Refused('stale')
+      if (input.taken.has(recorded)) throw new Refused('stale')
       createNode(s, 'root', add.name, false, recorded)
       id = recorded
     }
