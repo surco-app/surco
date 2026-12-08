@@ -147,9 +147,10 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     if (reset) {
       // What sounds now goes on reading the old window until the jump is heard, a start lead on
       // (one more for a start moved to a fresh reading): dropped at once, those milliseconds read
-      // the old place out of the new window's audio.
+      // the old place out of the new window's audio. Paused too: the stop it fades out into is
+      // no further off.
       const end = heldTo - base
-      stale.push({ to: end, after: clock.running ? ahead() + startLeadSec(ctx) : 0 })
+      stale.push({ to: end, after: ahead() + startLeadSec(ctx) })
       base = from - end
       heldFrom = heldTo = from
     }

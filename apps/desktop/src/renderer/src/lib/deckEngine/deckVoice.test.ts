@@ -848,6 +848,26 @@ describe('createDeckVoice: the stretcher window', () => {
     }
   })
 
+  // A pause fades the stretcher out into its stop, a start lead on: a jump made in that time
+  // let go of the window the fade still reads.
+  it('keeps the window a pause is fading out of until the fade is heard', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 100
+    await voice.play()
+    await fake.ctx.advance(102)
+    const playing = lastChange()
+    const inputAt = (t: number) => (playing.input ?? 0) + (t - (playing.output ?? 0)) * 1.03
+    const was = trackSecAt(playing.input ?? -1)
+
+    voice.pause()
+    const stop = lastChange()
+    voice.currentTime = 400
+    const t = (stop.output ?? 0) - 0.001
+    expect(trackSecAt(inputAt(t))).toBeCloseTo(was + (t - (playing.output ?? 0)) * 1.03, 2)
+  })
+
   it('keeps a long loop whole in the window, so going round never needs audio it dropped', async () => {
     await make(600)
     voice.preservesPitch = true
