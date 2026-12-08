@@ -262,6 +262,22 @@ const READS: Record<string, Read> = {
     grid: beats(400, 150).map((b, i) => (i > 50 ? { ...b, ms: 20_000 + (i - 50) * 410 } : b)),
     durationMs: 300_000,
   },
+  // Grids with two beats on one instant, as a hand-edited one can have: at the start of a
+  // follower whose first beat is a second in, and at the end of a master's grid that stops at
+  // 49.5 s.
+  gdf: {
+    cues: [],
+    grid: [
+      { ms: 1000, beat: 1, bpm: 150 },
+      ...beats(400, 150).map((b) => ({ ...b, ms: b.ms + 1000 })),
+    ],
+    durationMs: 300_000,
+  },
+  gdl: {
+    cues: [],
+    grid: [...beats(500, 120).slice(0, 100), { ms: 49_500, beat: 4, bpm: 120 }],
+    durationMs: 300_000,
+  },
   // B's own hot cue, on its grid.
   gc: { cues: [cue(20_000, 1)], grid: beats(400, 150), durationMs: 300_000 },
   // The same at half the master's tempo.
@@ -997,6 +1013,29 @@ describe('useMixDecks: two decks', () => {
     b.currentTime = 21.23
     frame()
     expect(b.playbackRate).toBeCloseTo(0.82, 9)
+  })
+
+  // Two beats on one instant made a beat of no length: a follower before its first beat ran at
+  // rate 0, silent, and a master past its grid's last beat gave sync no tempo to hold the
+  // follower at, so it drifted until a seek jumped it back.
+  it.each([
+    ['the follower', 'gdf'],
+    ['the master', 'gdl'],
+  ])('keeps B synced at its tempo when %s has two beats on one instant', async (_who, id) => {
+    const [master, follower] = id === 'gdf' ? [ga, track('gdf', 150)] : [track('gdl', 120), gb]
+    const hook = await loaded(master, follower)
+    const [a, b] = [audioOf(master.contentId), audioOf(follower.contentId)]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = id === 'gdf' ? 10 : 60
+    b.currentTime = id === 'gdf' ? 0.2 : 48
+    for (let i = 0; i < 20; i++) {
+      frame()
+      expect(b.playbackRate).toBeGreaterThan(0.8 * (1 - 0.041))
+      expect(b.playbackRate).toBeLessThan(0.8 * (1 + 0.041))
+    }
+    expect(b.paused).toBe(false)
   })
 
   // With no tempo known the decks cannot be matched, so there are no beats to hold together:

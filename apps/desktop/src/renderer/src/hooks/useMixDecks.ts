@@ -360,6 +360,12 @@ const MEASURE_WAIT_MS = 30_000
 // A deck this near its landing is already aligned: seeking it would only be heard as a stutter.
 const ALIGNED_MS = 10
 
+// Two beats on one instant (a hand-edited grid) are a beat of no length: counted across, a
+// deck's place in beats was no number and its tempo there 0 or endless, and sync silenced the
+// follower or lost hold of it. The deck keeps the first of them.
+const distinctBeats = <T extends { ms: number }>(grid: readonly T[]): T[] =>
+  grid.filter((b, i) => i === 0 || b.ms > grid[i - 1].ms)
+
 const positionOf = (deck: Deck): number =>
   (deck.voice ? deck.voice.currentTime : deck.at) * 1000 + deck.leadMs
 // Where the sound is now: what the playhead draws. A deck is placed from `positionOf`, a start
@@ -1026,7 +1032,7 @@ export function useMixDecks(
       ])
         .then(async ([read, decodedLeadMs]) => {
           if (!live(deck)) return
-          const grid = read?.grid ?? []
+          const grid = distinctBeats(read?.grid ?? [])
           const cues = read?.cues ?? []
           const measuring = !!read && !read.analysed && cueProgramOf(track.contentId).surcoGrid
           // A track whose length neither the read nor the collection knows is tried in memory,
@@ -1111,8 +1117,8 @@ export function useMixDecks(
                   // With no bass to place the bar on, bars count from the first beat: a beat 0
                   // leaves the deck's beat meter blank and a bar jump nothing to stand on.
                   grid: surco.words?.length
-                    ? withBars(surco.grid, surco.words)
-                    : surco.grid.map((b, i) => ({ ...b, beat: (i % 4) + 1 })),
+                    ? withBars(distinctBeats(surco.grid), surco.words)
+                    : distinctBeats(surco.grid).map((b, i) => ({ ...b, beat: (i % 4) + 1 })),
                   bpm: surco.bpm,
                   provisional: true,
                   measuring: false,
