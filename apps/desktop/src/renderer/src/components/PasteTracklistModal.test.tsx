@@ -440,15 +440,22 @@ describe('PasteTracklistModal missing lines', () => {
     await waitFor(() => expect(screen.getByTestId('paste-tracklist-find-1')).toHaveFocus())
   })
 
-  it('leaves out of the results a track another row already adds', async () => {
-    setup({ collection: withOdymel })
+  it('lets a second row take a track another row already adds, since a playlist can hold the same track twice', async () => {
+    const { onAdd } = setup({ collection: withOdymel })
     paste('Sergi M, Solar System - Because Of You\nNadie - Nada')
     await review()
     fireEvent.click(screen.getByTestId('paste-tracklist-find-1'))
     fireEvent.change(screen.getByTestId('paste-tracklist-query-1'), {
       target: { value: 'because' },
     })
-    expect(screen.queryByTestId('paste-tracklist-result-1-0')).toBeNull()
+    fireEvent.click(screen.getByTestId('paste-tracklist-result-1-0'))
+    expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 2 pistas')
+    fireEvent.click(screen.getByTestId('paste-tracklist-add'))
+    const same = {
+      contentId: 'Sergi M, Solar System - Because Of You',
+      paths: ['/music/Because Of You.wav'],
+    }
+    expect(onAdd).toHaveBeenCalledWith([same, same], null)
   })
 
   it('leaves a line found by hand out of the copied missing ones', async () => {

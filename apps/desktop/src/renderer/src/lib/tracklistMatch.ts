@@ -275,30 +275,23 @@ export function searchIndex(collection: CollectionTrack[]): SearchEntry[] {
   }))
 }
 
-export function searchCollection(
-  query: string,
-  index: SearchEntry[],
-  taken: ReadonlySet<string> = new Set(),
-): CollectionTrack[] {
+export function searchCollection(query: string, index: SearchEntry[]): CollectionTrack[] {
   const words = searchWords(query)
   if (!words.length) return []
   const found: CollectionTrack[] = []
   for (const entry of index) {
-    if (taken.has(entry.track.contentId)) continue
     if (words.every((w) => entry.words.some((o) => o.startsWith(w)))) found.push(entry.track)
     if (found.length === SEARCH_LIMIT) break
   }
   return found
 }
 
+// A set can play a track twice and the DJ programs hold it twice in a playlist, so two
+// rows on the same track both go in.
 export function chosenTracks(rows: ReviewRow[]): CollectionTrack[] {
-  const seen = new Set<string>()
   return rows.flatMap((row) => {
-    if (!row.included) return []
-    const track = row.match.candidates[row.picked]
-    if (!track || seen.has(track.contentId)) return []
-    seen.add(track.contentId)
-    return [track]
+    const track = row.included ? row.match.candidates[row.picked] : undefined
+    return track ? [track] : []
   })
 }
 

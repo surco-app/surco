@@ -74,8 +74,6 @@ function FindTrack({
   row,
   line,
   index,
-  taken,
-  held,
   label,
   clearLabel,
   onPick,
@@ -84,8 +82,6 @@ function FindTrack({
   row: number
   line: TracklistLine
   index: SearchEntry[]
-  taken: ReadonlySet<string>
-  held: string | undefined
   label: string
   clearLabel: string
   onPick: (track: CollectionTrack) => void
@@ -98,10 +94,7 @@ function FindTrack({
     input.current?.focus()
     input.current?.select()
   }, [])
-  // The row's own track is offered too: the query starts as the line itself, so hiding it
-  // would open the search of a well matched row with nothing in it.
-  const others = useMemo(() => new Set([...taken].filter((id) => id !== held)), [taken, held])
-  const results = useMemo(() => searchCollection(query, index, others), [query, index, others])
+  const results = useMemo(() => searchCollection(query, index), [query, index])
   const listId = `paste-tracklist-results-${row}`
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (e.nativeEvent.isComposing) return
@@ -223,7 +216,6 @@ export function PasteTracklistModal({
   )
   const settled = collection.data !== undefined || collection.isError
   const chosen = useMemo(() => (review ? chosenTracks(review) : []), [review])
-  const taken = useMemo(() => new Set(chosen.map((t) => t.contentId)), [chosen])
   const hasTimes = review?.some((row) => row.match.line.at) ?? false
   const playlistName = create ? name.trim() : node.name
   const canSearch = parsed.lines.length > 0 && playlistName !== ''
@@ -505,10 +497,6 @@ export function PasteTracklistModal({
                             row={i}
                             line={match.line}
                             index={index}
-                            taken={taken}
-                            held={
-                              row.included ? match.candidates[row.picked]?.contentId : undefined
-                            }
                             label={tr('pasteTracklist.search', {
                               program: tr(`sources.${program}`),
                             })}

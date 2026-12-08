@@ -247,11 +247,12 @@ describe('reviewRows and chosenTracks', () => {
     expect(rows.every((r) => r.picked === 0)).toBe(true)
   })
 
-  it('adds a track once when two lines land on it, where the first line was', () => {
+  it('adds a track at every line that lands on it, since a set can play a track twice and the playlist holds it twice', () => {
     const rows = reviewRows([doubtful, found, doubtful])
     expect(chosenTracks(rows).map((t) => t.contentId)).toEqual([
       '3 Ways - Real Love (Extended Version)',
       'Sergi M, Solar System - Because Of You',
+      '3 Ways - Real Love (Extended Version)',
     ])
   })
 
@@ -357,13 +358,6 @@ describe('searchCollection', () => {
     const own = [track('坂本龍一', '戦場のメリークリスマス'), track('Кино', 'Группа крови')]
     expect(searchCollection('坂本', searchIndex(own))).toEqual([own[0]])
     expect(searchCollection('группа', searchIndex(own))).toEqual([own[1]])
-  })
-
-  it('leaves out the tracks other rows already add, since picking one again would add nothing', () => {
-    const index = searchIndex(collection)
-    expect(searchCollection('my game', index, new Set([collection[0].contentId]))).toEqual([
-      collection[1],
-    ])
   })
 })
 
