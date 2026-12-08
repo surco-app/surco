@@ -5506,9 +5506,9 @@ export default function App(): React.JSX.Element {
       },
       browser.playlist.name,
     ).then((result) => {
-      // A refused move puts the rows back where they were, and their keys with them.
-      if (followed && 'reason' in result)
-        setSelection((now) => (now === followed ? selection : now))
+      // A move refused, or queued for when the program closes, reads back in the order the
+      // playlist still has: the rows are where they were, and their keys with them.
+      if (followed && !result.applied) setSelection((now) => (now === followed ? selection : now))
     })
   })
   const renumberReason = renumberReasonOf({

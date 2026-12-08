@@ -11739,10 +11739,11 @@ describe('App source playlists', () => {
       })
 
       // The list goes back to the order it had, and the highlight with it.
-      it('leaves the highlight on the copy picked when the program refuses the move', async () => {
-        const edit = vi
-          .fn<ProgramReads['editPlaylist']>()
-          .mockResolvedValue({ applied: false, reason: 'write-failed' })
+      it.each([
+        ['refuses the move', { applied: false, reason: 'write-failed' } as const],
+        ['queues the move for later', { applied: false, queued: true, opId: 'op1' } as const],
+      ])('leaves the highlight on the copy picked when the program %s', async (_name, answer) => {
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue(answer)
         await openFactory({
           platform: 'darwin',
           dj: djReads({
