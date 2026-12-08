@@ -142,6 +142,7 @@ import {
   libraryTargetOf,
   musicCopyOf,
   pickedCopyOf,
+  remembersPick,
   replaceCopyPatch,
   type TrackPick,
   type TrackPicks,
@@ -2283,7 +2284,7 @@ export const Editor = memo(function Editor({
   const pickLibraryCopyAction = (action: LibraryCopyAction | undefined) => {
     if (!libraryTarget) return
     const otherVersion = !!libraryTarget.otherVersion
-    const remembered = !!action && !otherVersion && !libraryTarget.fileBetter && !libraryTarget.held
+    const remembered = !!action && remembersPick(libraryTarget, libraryCopy?.updatable !== false)
     // A remembered pick leaves none of this track's own, which would outrank the remembered
     // action here after a later pick on another track changed it.
     onLibraryCopyPick?.(pickKey, action && !remembered ? { action, otherVersion } : undefined)

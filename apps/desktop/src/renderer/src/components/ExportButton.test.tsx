@@ -1121,6 +1121,53 @@ describe('ExportButton library copy', () => {
     expect(body).toHaveTextContent(/^Replace$/)
   })
 
+  // Marked as chosen while comparing, the remembered Update turned into Replace once the
+  // file measured better: only the DJ's own pick is marked before the verdict.
+  it('marks no action in the menu while the copy is compared, unless picked for this track', () => {
+    const { rerender } = render(
+      <ExportButton {...baseProps} incomplete={false} libraryCopy={{ ...offer, held: true }} />,
+    )
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'false')
+    rerender(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, held: true, picked: true }}
+      />,
+    )
+    expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  // The warning is for a Replace that can be pressed: beside a spinner it said the verdict
+  // before there was one, and went away or stayed once it came.
+  it('wears no better-copy warning while the copy is still being compared', () => {
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: 'replace', better: true, held: true }}
+      />,
+    )
+    expect(screen.queryByTestId('process-warn')).toBeNull()
+    expect(screen.getByTestId('process-btn')).not.toHaveAttribute('data-tone')
+  })
+
+  // The palette and the row menu name the action after this label: naming a verb the body
+  // does not show yet promised the same action that may still turn.
+  it('reports no verb to the palette while the copy is still being compared', () => {
+    const onLabelChange = vi.fn()
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, held: true }}
+        onLabelChange={onLabelChange}
+      />,
+    )
+    expect(onLabelChange).toHaveBeenLastCalledWith(i18n.t('editor.libraryStateMeasuring'))
+  })
+
   // The copy's own format is what Update keeps, and Update is not yet settled: the half said
   // MP3 while comparing and AIFF once the body lit up as Replace (08/12).
   it("shows the picked format, not the copy's, while the copy is still being compared", () => {

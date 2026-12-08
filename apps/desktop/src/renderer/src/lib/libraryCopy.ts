@@ -265,6 +265,8 @@ export interface LibraryCopyOffer {
   format: string
   // Unset on another version until the DJ picks one for it: the body then converts.
   action?: LibraryCopyAction
+  // The action is this track's own pick, so the menu may mark it before the verdict lands.
+  picked?: true
   otherVersion?: true
   better: boolean
   held: boolean
@@ -503,6 +505,15 @@ export function trackPickKey(trackId: string, target: LibraryCopyTarget): string
   return `${trackId}\n${ref.musicPersistentId ?? ref.path}`
 }
 
+// Whether a pick becomes the action remembered for every copy. Not where the copy itself
+// decides the action (another version, a file better than it, one still compared), and not
+// where it allows a single one: clicking the only enabled row is no preference.
+export function remembersPick(target: LibraryCopyTarget, updatable: boolean): boolean {
+  return (
+    !target.otherVersion && !target.fileBetter && !target.held && target.replaceable && updatable
+  )
+}
+
 // Each track keeps its own pick: with a single one, picking on a second track dropped the
 // first's, whose body went back to replacing a copy the DJ had said to only retag.
 export function withTrackPick(
@@ -550,6 +561,7 @@ export function libraryCopyOfferOf({
             : LIBRARY_NAME[libraryTarget.program],
         format: libraryTarget.format,
         action: copyAction,
+        ...(pickedAction && pickedAction === copyAction ? { picked: true as const } : {}),
         ...(libraryTarget.otherVersion ? { otherVersion: true as const } : {}),
         better: libraryTarget.better,
         held: libraryTarget.held,

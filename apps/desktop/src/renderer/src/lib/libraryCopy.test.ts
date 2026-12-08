@@ -23,6 +23,7 @@ import {
   type PickedCopyContext,
   pickedCopyOf,
   pickLibraryCopy,
+  remembersPick,
   replaceCopyPatch,
   trackPickKey,
   versionCopyIn,
@@ -1021,6 +1022,29 @@ describe('libraryTargetOf', () => {
   })
 })
 
+describe('remembersPick', () => {
+  const settled = { ...rekordbox, held: false, fileBetter: false, replaceable: true }
+
+  it('remembers a pick made over a settled copy of the same recording', () => {
+    expect(remembersPick(settled, true)).toBe(true)
+  })
+
+  // Each of these gets its action from the copy, so a pick there says nothing about the
+  // copies of every other track.
+  it('keeps for the track alone a pick over another version, a worse copy or one still compared', () => {
+    expect(remembersPick({ ...settled, otherVersion: true }, true)).toBe(false)
+    expect(remembersPick({ ...settled, fileBetter: true }, true)).toBe(false)
+    expect(remembersPick({ ...settled, held: true }, true)).toBe(false)
+  })
+
+  // The only row left enabled is no preference: clicking Replace on a copy Surco can't retag
+  // turned every following copy to Replace.
+  it('does not remember the only action a copy allows', () => {
+    expect(remembersPick(settled, false)).toBe(false)
+    expect(remembersPick({ ...settled, replaceable: false }, true)).toBe(false)
+  })
+})
+
 describe('withTrackPick', () => {
   const update = { action: 'update', otherVersion: false } as const
   const replace = { action: 'replace', otherVersion: true } as const
@@ -1148,6 +1172,16 @@ describe('libraryCopyOfferOf', () => {
     expect(
       libraryCopyOfferOf({ ...base, pick: { action: 'replace', otherVersion: true } }).copyAction,
     ).toBe('update')
+  })
+
+  // The menu marks a row while the copy is still compared only if the DJ picked it: the
+  // remembered action shown as chosen there turned into Replace once the file measured better.
+  it("says when the action is the track's own pick", () => {
+    expect(libraryCopyOfferOf(base).libraryCopy?.picked).toBeUndefined()
+    expect(
+      libraryCopyOfferOf({ ...base, pick: { action: 'replace', otherVersion: false } }).libraryCopy
+        ?.picked,
+    ).toBe(true)
   })
 
   it('names the Apple Music copy after Apple Music', () => {

@@ -257,7 +257,7 @@ export function ExportButton({
       <Loader2
         data-testid="process-comparing"
         aria-hidden="true"
-        className="h-4 w-4 animate-spin"
+        className="h-4 w-4 animate-spin motion-reduce:animate-none"
       />
     </span>
   ) : (
@@ -265,7 +265,12 @@ export function ExportButton({
   )
   // The palette names the action after the face the footer shows, and the up-to-date row
   // replaces the normal button with its own Update.
-  const reportedLabel = upToDate && !quiet ? tr('editor.update') : idleLabel
+  const reportedLabel =
+    upToDate && !quiet
+      ? tr('editor.update')
+      : comparing
+        ? tr('editor.libraryStateMeasuring')
+        : idleLabel
   useEffect(() => {
     onLabelChange?.(reportedLabel)
     return () => onLabelChange?.('')
@@ -281,7 +286,7 @@ export function ExportButton({
   const swapsFace = !quiet && !liveStage
   const faceBlocked = swapsFace && !!shownBlocked
   // The better-copy warning, on the tone and the dot alike, only while Replace can be pressed.
-  const warnTone = !!warnLabel && !liveStage && !faceBlocked
+  const warnTone = !!warnLabel && !liveStage && !faceBlocked && !comparing
   const toggleDimmed = swapsFace && (softBlocked || libraryHeld) && !faceBlocked
   // The fill is decorative, and a button flattens any role nested in it, so how far the
   // export has come is spoken as part of the button's name instead of a progressbar.
@@ -334,7 +339,9 @@ export function ExportButton({
   const libraryMenu = libraryCopy &&
     (!!libraryAction || otherVersionConverts) && {
       heading: `${libraryCopy.name} · ${libraryCopy.format}`,
-      action: libraryCopy.action,
+      // Before the verdict only the DJ's own pick is marked: the remembered action shown as
+      // chosen there turned into Replace once the file measured better.
+      action: libraryCopy.held && !libraryCopy.picked ? undefined : libraryCopy.action,
       convertible: !!libraryCopy.otherVersion,
       updatable: libraryCopy.updatable !== false,
       replaceable: libraryCopy.replaceable !== false,

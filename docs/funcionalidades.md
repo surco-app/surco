@@ -3768,7 +3768,11 @@ copia que elegir (`pickedCopyOf`, `:426`).
   `REPLACE_REACH_SECONDS`, `shared/replaceShift.ts:7`). Mientras la copia se sigue comparando, el
   botón espera atenuado y enseña un indicador giratorio en vez del verbo (desde el 08/12), porque
   el veredicto puede cambiar la acción: un «Actualizar» atenuado se encendía como «Sustituir» bajo
-  el puntero. Su nombre accesible y su tooltip dicen «Comparando» (`comparing`, `ExportButton.tsx`).
+  el puntero. Su nombre accesible y su tooltip dicen «Comparando» (`comparing`, `ExportButton.tsx`). En esa
+  espera la mitad de formato enseña el formato elegido, no el de la copia; el menú no marca
+  ninguna fila salvo la que el DJ haya elegido para esa pista; no hay aviso de copia mejor; y la
+  paleta y el menú de fila nombran la acción «Comparando». Elegir la única acción que una copia
+  permite no cambia la elección guardada (`remembersPick`, `lib/libraryCopy.ts`).
 - **Otra versión.** Si la única copia es otra versión, el botón convierte al lado como siempre y
   el menú enseña tres filas sobre ella: «Convertir» («Como pista nueva»), marcada mientras sea lo
   que hace el botón, «Actualizar» y «Sustituir». Decidir si es la misma pista es cosa del DJ; lo
