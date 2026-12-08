@@ -42,16 +42,17 @@ export interface ReplayInput {
   stamps: Readonly<Record<string, number>> | null
   refs: ReadonlyMap<string, Resolved[]>
   tracks: ReadonlyMap<string, { entry: Resolved; fileThere: boolean }>
-  separator: string | null
-  // separatorContent: whether a playlist links a separator, the one editProblem lets a separator
-  // be inserted from when the edit brings none of Surco's. Surco's own, found by its file while
-  // nothing links it, is not one.
-  separatorLinked: boolean
+  // separatorContent: every separator some playlist links, with its number of links. The writer
+  // takes the one linked most as it stands at each op's place, so the counts move with the replay.
+  separators: ReadonlyMap<string, number>
+  // separatorFor: Surco's own separator, found by its file, for an op that brings it while no
+  // playlist links a separator.
+  surcoSeparator: string | null
+  // Whether surcoSeparator reads as one by what it is (IS_SEPARATOR): once the DJ gives it a
+  // title it counts as a track.
+  separatorBlank: boolean
   // Whether Surco's separator file is on disk, so it can join the collection when it has none.
   separatorFile: boolean
-  // Whether `separator` reads as one by what it is (IS_SEPARATOR): Surco's, found by its file,
-  // stops being one once the DJ gives it a title, and then counts as a track.
-  separatorBlank: boolean
   linkHomes: ReadonlyMap<string, string>
   // Recorded playlist ids the writer finds held by something no create of the queue made: a node
   // only the XML has, a soft-deleted row, or a cloud-synced playlist (refuseXmlOnlyId,
@@ -87,10 +88,10 @@ interface State {
   inserted: Map<string, string>
   // The playlist each recorded row id is in, for rowAlreadyThere.
   homes: Map<string, string>
+  // The waiting entry of Surco's separator once an op added it.
   surcoSeparator: string | null
-  separatorLinked: boolean
-  // The separator entry that reads as one, so its rows are not counted as tracks.
-  blankSeparator: string | null
+  // The links of each separator, as separatorContent counts them.
+  uses: Map<string, number>
 }
 
 const fork = (s: State): State => ({
@@ -102,6 +103,7 @@ const fork = (s: State): State => ({
   unmade: new Set(s.unmade),
   inserted: new Map(s.inserted),
   homes: new Map(s.homes),
+  uses: new Map(s.uses),
 })
 
 // An EditRefused of the writer: the op's savepoint is rolled back, so nothing of it stays.
@@ -153,9 +155,31 @@ const holds = (s: State, id: string, entry: string): boolean =>
 const rootPlaylistNamed = (s: State, name: string): string | undefined =>
   s.tree.find((n) => n.kind === 'playlist' && !n.smart && n.name === name)?.id
 
+const linked = (s: State, r: ReplayRow, by: number): void => {
+  if (r.separator) s.uses.set(r.entry, (s.uses.get(r.entry) ?? 0) + by)
+}
+
+// separatorContent: the separator linked most, the lowest id among equals.
+function djSeparator(s: State): string | null {
+  let most: [string, number] | null = null
+  for (const [entry, uses] of s.uses)
+    if (uses > 0 && (!most || uses > most[1] || (uses === most[1] && entry < most[0])))
+      most = [entry, uses]
+  return most?.[0] ?? null
+}
+
+const blank = (s: State, input: ReplayInput, entry: string): boolean =>
+  s.uses.has(entry) ||
+  entry === s.surcoSeparator ||
+  (entry === input.surcoSeparator && input.separatorBlank)
+
 function withoutRows(s: State, playlistId: string, doomed: (r: ReplayRow) => boolean): void {
   const rows = rowsOf(s, playlistId)
-  for (const r of rows) if (doomed(r)) s.homes.delete(r.linkId)
+  for (const r of rows)
+    if (doomed(r)) {
+      s.homes.delete(r.linkId)
+      linked(s, r, -1)
+    }
   setRows(
     s,
     playlistId,
@@ -174,6 +198,7 @@ function rowAlreadyThere(s: State, playlistId: string, linkId: string): boolean 
 
 function addToPlaylist(
   s: State,
+  input: ReplayInput,
   playlistId: string,
   items: readonly { entry: string; linkId: string | undefined }[],
   separator?: string,
@@ -186,9 +211,10 @@ function addToPlaylist(
     if (entry !== separator && present.has(entry)) continue
     present.add(entry)
     if (linkId === undefined) continue
-    rows.push({ linkId, entry, separator: entry === s.blankSeparator, live: true })
+    const row = { linkId, entry, separator: blank(s, input, entry), live: true }
+    rows.push(row)
     s.homes.set(linkId, playlistId)
-    if (entry === s.blankSeparator) s.separatorLinked = true
+    linked(s, row, 1)
   }
   if (rows.length !== rowsOf(s, playlistId).length) setRows(s, playlistId, rows)
 }
@@ -212,12 +238,14 @@ function createNode(s: State, parentId: string, name: string, folder: boolean, i
   if (!folder) setRows(s, id, [])
 }
 
-// The DJ's own separator first; Surco's joins the collection the first time one is needed.
+// The DJ's own separator first; Surco's, for an op that brings it, is found by its file or
+// joins the collection the first time one is needed.
 function separatorId(s: State, input: ReplayInput, op: EditOp): string | null {
-  const own = input.separator ?? s.surcoSeparator
-  if (own !== null || !op.separator || !input.separatorFile) return own
+  const own = djSeparator(s)
+  if (own !== null || !op.separator) return own
+  const surco = input.surcoSeparator ?? s.surcoSeparator
+  if (surco !== null || !input.separatorFile) return surco
   s.surcoSeparator = waitingEntry(op.separator.path)
-  s.blankSeparator = s.surcoSeparator
   return s.surcoSeparator
 }
 
@@ -305,7 +333,7 @@ function editProblem(
           : []
   if (!knowsLinks(rowsOf(s, edit.playlistId), named)) return 'stale'
   if (edit.kind === 'reorder' && new Set(named).size !== named.length) return 'stale'
-  if (edit.kind === 'insertSeparator' && !surcoSeparator && !s.separatorLinked)
+  if (edit.kind === 'insertSeparator' && !surcoSeparator && djSeparator(s) === null)
     return 'no-separator'
   return null
 }
@@ -343,7 +371,7 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
     const present = new Set(rowsOf(s, edit.playlistId).map((r) => r.entry))
     if (items.every((i) => i.entry !== null && present.has(i.entry)))
       return refused('nothing-to-add')
-    addToPlaylist(s, edit.playlistId, placed(op, items))
+    addToPlaylist(s, input, edit.playlistId, placed(op, items))
     return applied()
   }
   if (edit.kind === 'move') {
@@ -373,14 +401,15 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
     if (separator === null) throw new Refused('no-separator')
     if (linkId === undefined) return applied()
     const rows = [...rowsOf(s, edit.playlistId)]
+    const row = { linkId, entry: separator, separator: blank(s, input, separator), live: true }
     rows.splice(
       rows.findIndex((r) => r.linkId === edit.beforeLinkId),
       0,
-      { linkId, entry: separator, separator: separator === s.blankSeparator, live: true },
+      row,
     )
     setRows(s, edit.playlistId, rows)
     s.homes.set(linkId, edit.playlistId)
-    if (separator === s.blankSeparator) s.separatorLinked = true
+    linked(s, row, 1)
     return applied()
   }
   if (edit.kind === 'create') {
@@ -399,7 +428,7 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
     const separator = items.some((i) => i.entry === null)
       ? (separatorId(s, input, op) ?? undefined)
       : undefined
-    addToPlaylist(s, id, placed(op, items, separator), separator)
+    addToPlaylist(s, input, id, placed(op, items, separator), separator)
     return applied()
   }
   if (edit.kind === 'rename') {
@@ -412,6 +441,7 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
   }
   const doomed = new Set(subtreeIds(s.tree, edit.playlistId))
   for (const id of doomed) {
+    for (const r of rowsOf(s, id)) linked(s, r, -1)
     s.gone.add(id)
     s.rows.delete(id)
     s.touched.delete(id)
@@ -481,7 +511,7 @@ function applyTrack(s: State, input: ReplayInput, op: TrackOp): ReplayOutcome {
       id = recorded
     }
     if (holds(s, id, entry)) continue
-    addToPlaylist(s, id, [{ entry, linkId: op.made?.linkIds[add.at] }])
+    addToPlaylist(s, input, id, [{ entry, linkId: op.made?.linkIds[add.at] }])
   }
   for (const id of removes) withoutRows(s, id, (r) => r.entry === entry)
   return applied(notices)
@@ -525,8 +555,7 @@ export function replayQueue(input: ReplayInput, ops: readonly QueueOp[]): Replay
     inserted: new Map(),
     homes: new Map(input.linkHomes),
     surcoSeparator: null,
-    separatorLinked: input.separatorLinked,
-    blankSeparator: input.separatorBlank ? input.separator : null,
+    uses: new Map(input.separators),
   }
   const outcomes = new Map<string, ReplayOutcome>()
   for (const op of ops) {
@@ -557,6 +586,7 @@ export function playlistsNamed(ops: readonly QueueOp[], tree: readonly SourceNod
     if (op.kind === 'edit') {
       const { edit } = op
       if ('playlistId' in edit) ids.add(edit.playlistId)
+      if (edit.kind === 'delete') for (const id of subtreeIds(tree, edit.playlistId)) ids.add(id)
       if ('parentId' in edit) ids.add(edit.parentId)
       if (op.made?.playlistId) ids.add(op.made.playlistId)
     } else if (op.kind === 'track') {

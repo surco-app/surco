@@ -56,7 +56,8 @@ interface Literal {
   linkHomes?: Record<string, string>
   taken?: string[]
   names?: Record<string, string>
-  separatorLinked?: boolean
+  separators?: Record<string, number>
+  surcoSeparator?: string
   separatorFile?: boolean
   separatorBlank?: boolean
 }
@@ -71,8 +72,10 @@ function library(literal: Literal = {}): ReplayInput {
     stamps: literal.stamps ?? null,
     refs: new Map(Object.entries(literal.refs ?? {})),
     tracks: new Map(Object.entries(literal.tracks ?? {})),
-    separator: literal.separator ?? null,
-    separatorLinked: literal.separatorLinked ?? literal.separator !== undefined,
+    separators: new Map(
+      Object.entries(literal.separators ?? (literal.separator ? { [literal.separator]: 1 } : {})),
+    ),
+    surcoSeparator: literal.surcoSeparator ?? null,
     separatorFile: literal.separatorFile ?? true,
     separatorBlank: literal.separatorBlank ?? true,
     linkHomes: new Map(Object.entries(literal.linkHomes ?? {})),
@@ -506,6 +509,13 @@ describe('playlistsNamed', () => {
       ['1000', '2000', '3000', '4000', '5000', '777', '778'].sort(),
     )
   })
+
+  it('names every playlist inside a folder an operation deletes, whose separators stop counting', () => {
+    const tree = [folder('1000', 'Folder', [folder('1100', 'Sub', [playlist('2000', 'In')])])]
+    expect(
+      playlistsNamed([edit('d', { kind: 'delete', playlistId: '1000' })], tree).sort(),
+    ).toEqual(['1000', '1100', '2000'].sort())
+  })
 })
 
 describe('replayQueue, the writer refusals and skips', () => {
@@ -844,14 +854,11 @@ describe('replayQueue, the writer refusals and skips', () => {
       ),
       ...over,
     })
-    const result = replayQueue(
-      library({ rows: { '3000': BASE }, separator: 'surco', separatorLinked: false }),
-      [
-        insert('s1', 's0'),
-        insert('s2', 's1', { separator: { path: '/s/blank.mp3' } as ContentFacts }),
-        insert('s3', 's2'),
-      ],
-    )
+    const result = replayQueue(library({ rows: { '3000': BASE }, surcoSeparator: 'surco' }), [
+      insert('s1', 's0'),
+      insert('s2', 's1', { separator: { path: '/s/blank.mp3' } as ContentFacts }),
+      insert('s3', 's2'),
+    ])
     expect(['s1', 's2', 's3'].map((id) => result.outcomes.get(id)?.reason)).toEqual([
       'no-separator',
       undefined,
@@ -903,17 +910,44 @@ describe('replayQueue, the writer refusals and skips', () => {
 
   it('counts as a track a separator of Surco that the DJ gave a title, as the playlist will count it', () => {
     const result = replayQueue(
-      library({ rows: { '3000': BASE }, separator: 'titled', separatorBlank: false }),
+      library({ rows: { '3000': BASE }, surcoSeparator: 'titled', separatorBlank: false }),
       [
-        edit(
-          's1',
-          { kind: 'insertSeparator', playlistId: '3000', beforeLinkId: 'h2' },
-          { linkIds: ['s0'] },
-        ),
+        {
+          ...edit(
+            's1',
+            { kind: 'insertSeparator', playlistId: '3000', beforeLinkId: 'h2' },
+            { linkIds: ['s0'] },
+          ),
+          separator: { path: '/s/blank.mp3' } as ContentFacts,
+        },
       ],
     )
     expect(result.rows.get('3000')).toEqual([row('h1', 'X'), row('s0', 'titled'), row('h2', 'Y')])
     expect(result.tree.find((n) => n.id === '3000')?.count).toBe(3)
+  })
+
+  it("takes the separator linked most at the op's place, as the writer finds it there", () => {
+    const library2000 = [row('f1', 'X'), separator('f2'), row('f3', 'Y'), separator('f5')]
+    const rows = { '2000': library2000, '3000': [row('h1', 'Z'), row('h2', 'other', true)] }
+    const insert = edit(
+      's',
+      { kind: 'insertSeparator', playlistId: '3000', beforeLinkId: 'h1' },
+      { linkIds: ['s0'] },
+    )
+    for (const first of [
+      edit('r', { kind: 'remove', playlistId: '2000', linkIds: ['f2', 'f5'] }),
+      edit('d', { kind: 'delete', playlistId: '1000' }),
+    ]) {
+      const result = replayQueue(library({ rows, separators: { sep: 2, other: 1 } }), [
+        first,
+        insert,
+      ])
+      expect(result.rows.get('3000')).toEqual([
+        row('s0', 'other', true),
+        row('h1', 'Z'),
+        row('h2', 'other', true),
+      ])
+    }
   })
 
   it('refuses to move a node into itself, a smart list, or before a node of another folder', () => {
