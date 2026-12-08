@@ -527,8 +527,9 @@ const madePlaylistIds = (op: QueueOp): string[] => {
   return []
 }
 
-const distinctTracks = (rows: readonly ReplayRow[]): number =>
-  new Set(rows.flatMap((r) => (r.live && !r.separator ? [r.entry] : []))).size
+// Rows, as readRekordboxTree counts them: a track linked twice is two rows.
+const trackRows = (rows: readonly ReplayRow[]): number =>
+  rows.filter((r) => r.live && !r.separator).length
 
 const shown = (nodes: readonly ReplayNode[]): ReplayNode[] => nodes.filter((n) => !n.unshown)
 
@@ -542,7 +543,7 @@ function finished(nodes: readonly ReplayNode[], s: State): SourceNode[] {
       return { ...node, children, count: children.length }
     }
     const counted = s.touched.has(node.id)
-      ? { ...node, count: distinctTracks(rowsOf(s, node.id)) }
+      ? { ...node, count: trackRows(rowsOf(s, node.id)) }
       : node
     return s.made.has(node.id) ? { ...counted, waiting: true as const } : counted
   })
