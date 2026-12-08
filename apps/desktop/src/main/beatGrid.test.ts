@@ -293,13 +293,18 @@ describe('numberedGrid', () => {
   const rate = 11025
   const beat = 60 / SPIKE_BPM
 
-  function track(seconds: number, kickFromBeat: number | null, strayBeat?: number): Float32Array {
+  function track(
+    seconds: number,
+    kickFromBeat: number | null,
+    strayBeat?: number,
+    isolated = false,
+  ): Float32Array {
     const out = new Float32Array(Math.ceil(seconds * rate))
     const rnd = hatNoise()
     for (let b = 0; SPIKE_FIRST_S + b * beat < seconds - 1; b++) {
       const at = Math.round((SPIKE_FIRST_S + b * beat) * rate)
       const off = at + Math.round((beat / 2) * rate)
-      if (b === strayBeat) addKick(out, at, rate)
+      if (b === strayBeat || (isolated && b % 4 < 2)) addKick(out, at, rate)
       if (kickFromBeat !== null && b >= kickFromBeat) {
         addKick(out, at, rate)
         addBass(out, off, rate)
@@ -310,6 +315,7 @@ describe('numberedGrid', () => {
   }
   const introThenKick = (beats: number) => track(60, beats, 1)
   const hatsOnly = () => track(60, null)
+  const pairedKicks = () => track(60, null, undefined, true)
   const fitOf = (pcm: Float32Array) => {
     const fit = fitBeatGrid(pcm, rate)
     if (!fit) throw new Error('the track must fit a grid')
@@ -332,6 +338,19 @@ describe('numberedGrid', () => {
 
   it('starts the bar on the first beat of a track with no kick', () => {
     const pcm = hatsOnly()
+    const grid = numberedGrid(pcm, rate, fitOf(pcm), 0, 60000)
+    expect(grid[0].beat).toBe(1)
+  })
+
+  it('keeps the count on the audio when the file timeline is shifted, because the grid times move but the kick does not', () => {
+    const pcm = introThenKick(6)
+    const grid = numberedGrid(pcm, rate, fitOf(pcm), 300, 60300)
+    expect(grid[6].beat).toBe(1)
+    expect(grid[0].beat).toBe(3)
+  })
+
+  it('starts the bar on the first beat when kicks come only in pairs, never four in a row', () => {
+    const pcm = pairedKicks()
     const grid = numberedGrid(pcm, rate, fitOf(pcm), 0, 60000)
     expect(grid[0].beat).toBe(1)
   })
