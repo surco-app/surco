@@ -39,6 +39,24 @@ export function reservedPlaylistIds(ops: readonly QueueOp[]): string[] {
   })
 }
 
+export function touchedBy(op: QueueOp): string[] {
+  if (op.kind === 'edit') {
+    const { edit } = op
+    return [
+      ...('playlistId' in edit ? [edit.playlistId] : []),
+      ...('parentId' in edit ? [edit.parentId] : []),
+      ...(op.made?.playlistId ? [op.made.playlistId] : []),
+    ]
+  }
+  if (op.kind === 'track')
+    return [
+      ...op.wanted.flatMap((t) => (t.id ? [t.id] : [])),
+      ...op.known,
+      ...(op.made?.playlistIds ?? []).flatMap((id) => (id ? [id] : [])),
+    ]
+  return []
+}
+
 export function freePlaylistIds(
   db: Db,
   xmlIds: ReadonlySet<string>,

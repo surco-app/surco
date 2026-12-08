@@ -133,12 +133,14 @@ export function opRank(op: QueueOp): number {
 export interface XmlDraft {
   xml: string | null
   taken: Set<string>
-  created: Map<string, string>
   // The real id of each playlist and row the queue named before it existed (shared/queuedIds.ts).
   placeholders: Map<string, string>
   // The recorded playlist id of every make the batch refused: what was meant for a playlist
   // that could not be made must not land in whatever holds that id.
   unmade: Set<string>
+  // The NFC path of each collection entry the batch inserted, to its id: a later edit's track
+  // that the collection lacked when planned is that entry.
+  inserted: Map<string, string>
   now: number
 }
 

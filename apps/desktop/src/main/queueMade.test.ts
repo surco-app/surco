@@ -12,6 +12,7 @@ import {
   freePlaylistIds,
   type IdSource,
   reservedPlaylistIds,
+  touchedBy,
   trackMade,
 } from './queueMade'
 
@@ -122,5 +123,55 @@ describe('freePlaylistIds', () => {
     } finally {
       db.close()
     }
+  })
+})
+
+describe('touchedBy', () => {
+  it('lists the playlists an edit names and the one it makes, so the writer can tell what an earlier op changes under it', () => {
+    expect(
+      touchedBy({
+        id: 'x',
+        kind: 'edit',
+        edit: { kind: 'moveNode', playlistId: '3000', parentId: '1000', beforeId: null },
+        stamps: {},
+      }),
+    ).toEqual(['3000', '1000'])
+    expect(
+      touchedBy({
+        id: 'c',
+        kind: 'edit',
+        edit: { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+        stamps: {},
+        made: { playlistId: '777' },
+      }),
+    ).toEqual(['root', '777'])
+  })
+
+  it('lists the playlists a track op files into, was known in and makes', () => {
+    expect(
+      touchedBy({
+        id: 't',
+        kind: 'track',
+        path: '/m/Night Train.aiff',
+        label: 'Night Train',
+        facts: null,
+        wanted: [{ id: '3000', name: 'House' }, { name: 'Nuevo' }],
+        known: ['2000'],
+        stamps: {},
+        made: { playlistIds: [null, '888'], linkIds: ['t0', 't1'] },
+      }),
+    ).toEqual(['3000', '2000', '888'])
+  })
+
+  it('lists nothing for an op that touches no playlist', () => {
+    expect(
+      touchedBy({
+        id: 'm',
+        kind: 'match',
+        action: 'add',
+        pair: ['101', '102'],
+        label: 'Night Train',
+      }),
+    ).toEqual([])
   })
 })

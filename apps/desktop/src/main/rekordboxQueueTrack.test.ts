@@ -226,9 +226,7 @@ describe('track operations', () => {
       deps(),
     )
     expect(contentsOf(path, '2000')).toContain('102')
-    expect(result.ok && result.outcomes[0].notices).toEqual([
-      { code: 'playlist-changed', track: 'Bam Bam', playlist: 'Factory' },
-    ])
+    expect(result.ok && result.outcomes[0].notices).toEqual([])
   })
 
   it('says a wanted playlist is gone and applies the rest', async () => {
@@ -387,13 +385,39 @@ describe('track operations', () => {
     }
     const result = await applyRekordboxBatch(
       path,
-      [op({ path: file, facts: facts(file), wanted: [{ name: 'Makina 2' }] }), create],
+      [create, op({ path: file, facts: facts(file), wanted: [{ name: 'Makina 2' }] })],
       deps(),
     )
     const rows = named(path, 'Makina 2')
     expect(rows).toHaveLength(1)
     expect(contentsOf(path, rows[0].ID)).toHaveLength(1)
     expect(result.ok && result.outcomes.map((o) => o.applied)).toEqual([true, true])
+  })
+
+  // The DJ saw the playlist the track made in the tree before creating another of that name.
+  it('makes a second playlist when a tree create of the same name is queued after the track that already made it', async () => {
+    const path = await collection()
+    const file = await newFile('Bam Bam.wav')
+    const create: EditOp = {
+      id: 'e',
+      kind: 'edit',
+      edit: { kind: 'create', parentId: 'root', name: 'Makina 2', folder: false },
+      stamps: {},
+    }
+    const result = await applyRekordboxBatch(
+      path,
+      [op({ path: file, facts: facts(file), wanted: [{ name: 'Makina 2' }] }), create],
+      deps(),
+    )
+    const entry = result.ok ? result.outcomes[0].contentId : undefined
+    const made = result.ok ? result.outcomes[1].createdId : undefined
+    const rows = named(path, 'Makina 2')
+    expect(rows).toHaveLength(2)
+    expect(rows.map((r) => contentsOf(path, r.ID).length).sort()).toEqual([0, 1])
+    expect(contentsOf(path, made as string)).toEqual([])
+    expect(
+      read(path, 'SELECT ContentID FROM djmdSongPlaylist WHERE ContentID = ?', entry as string),
+    ).toHaveLength(1)
   })
 
   // rekordbox marks a playlist synced through Cloud Library Sync -128 (the user's

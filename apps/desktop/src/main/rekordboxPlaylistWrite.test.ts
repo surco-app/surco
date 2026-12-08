@@ -1129,7 +1129,7 @@ describe('applyRekordboxBatch', () => {
     expect(existsSync(backupOf(xmlPath, 'backup'))).toBe(true)
   })
 
-  it('applies links before deletes whatever order the queue holds them in', async () => {
+  it('refuses an add queued after the delete of its playlist', async () => {
     const path = await collection()
     const result = await applyRekordboxBatch(
       path,
@@ -1143,7 +1143,10 @@ describe('applyRekordboxBatch', () => {
       ],
       deps(),
     )
-    expect(result.ok && result.outcomes.map((o) => o.applied)).toEqual([true, true])
+    expect(result.ok && result.outcomes.map((o) => [o.applied, o.reason])).toEqual([
+      [true, undefined],
+      [false, 'stale'],
+    ])
   })
 
   it('drops an operation on a playlist rekordbox changed since it was queued and asks nothing', async () => {

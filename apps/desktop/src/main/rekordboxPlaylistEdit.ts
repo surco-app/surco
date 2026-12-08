@@ -184,10 +184,18 @@ export function resolveTracks(
   options: FindOptions = {},
   separator?: string,
 ): ResolvedTracks {
+  return settledTracks(resolveEach(db, tracks, options, separator), tracks, separator)
+}
+
+export function settledTracks(
+  each: readonly Resolution[],
+  tracks: PlaylistTrackRef[],
+  separator?: string,
+): ResolvedTracks {
   const found: { id: string; ref: number }[] = []
   let notInCollection = 0
   let ambiguous = 0
-  for (const [ref, { id, twins }] of resolveEach(db, tracks, options, separator).entries()) {
+  for (const [ref, { id, twins }] of each.entries()) {
     if (id) found.push({ id, ref })
     else if (twins) ambiguous++
     else if (!tracks[ref].separator) notInCollection++

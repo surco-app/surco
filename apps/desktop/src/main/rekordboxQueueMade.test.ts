@@ -183,7 +183,7 @@ describe('queued operations written under the ids they recorded', () => {
     expect(readFileSync(playlistXmlPath(path), 'utf8').match(/Id="3E7"/g)).toHaveLength(1)
   })
 
-  it('refuses a track filed under an id that a refused create left to something else', async () => {
+  it('says the playlist is gone for a track filed under an id that a refused create left to something else', async () => {
     const path = await collection()
     const outcomes = await run(path, [
       edit(
@@ -195,9 +195,35 @@ describe('queued operations written under the ids they recorded', () => {
     ])
     expect(outcomes.map((o) => [o.applied, o.reason])).toEqual([
       [false, 'stale'],
-      [false, 'stale'],
+      [true, undefined],
+    ])
+    expect(outcomes[1].notices).toEqual([
+      { code: 'playlist-gone', track: 'Bam Bam', playlist: 'House' },
     ])
     expect(contentsOf(path, '3000')).toEqual(['102', '110'])
+  })
+
+  it('still files a track into its other playlist when one target is an id a refused create left to something else', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit(
+        'c1',
+        { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+        { playlistId: '3000' },
+      ),
+      trackOp({
+        wanted: [
+          { id: '3000', name: 'House' },
+          { id: '2000', name: 'Factory' },
+        ],
+      }),
+    ])
+    expect(outcomes[1]).toMatchObject({
+      applied: true,
+      notices: [{ code: 'playlist-gone', track: 'Bam Bam', playlist: 'House' }],
+    })
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
+    expect(contentsOf(path, '2000')).toContain('103')
   })
 
   it('keeps refusing what names the id of a create dropped from the queue', async () => {
