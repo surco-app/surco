@@ -21,6 +21,7 @@ import { parseFileName } from '../lib/filename'
 import { REVIEW_WRITE_FIELDS } from '../lib/incompleteReview'
 import { diskMeta } from '../lib/listReviewEntries'
 import { newTrackPaths } from '../lib/newTracks'
+import { trackIdOfKey } from '../lib/playlistView'
 import { mergeReadMeta } from '../lib/readMerge'
 import { withReviewedFields } from '../lib/reviewedFields'
 import { searchFromTags } from '../lib/search'
@@ -1403,8 +1404,8 @@ export function useTrackLibrary({
         ),
       )
       setSelection((s) => ({
-        ids: s.ids.filter((id) => !drop.has(id)),
-        anchor: s.anchor && drop.has(s.anchor) ? null : s.anchor,
+        ids: s.ids.filter((id) => !drop.has(trackIdOfKey(id))),
+        anchor: s.anchor && drop.has(trackIdOfKey(s.anchor)) ? null : s.anchor,
       }))
       for (const track of leaving) {
         ignoredPaths.current.add(track.inputPath)
