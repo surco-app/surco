@@ -1435,11 +1435,20 @@ describe('as a log', () => {
     expect(q.queuedOps().every((o) => !('made' in o))).toBe(true)
   })
 
-  it('loads a version 1 file as the log of its collection', () => {
+  it('loads a version 1 file as the log of its collection, in the order the old writer applied it', () => {
     const store = memoryStore(
-      JSON.stringify({ version: 1, repoints: [], ops: [rename], collection: '/c/master.db' }),
+      JSON.stringify({
+        version: 1,
+        repoints: [],
+        ops: [rename, track('t', '/m/a.wav')],
+        collection: '/c/master.db',
+      }),
     )
-    expect(createRekordboxQueue(deps({ store, ordered: true })).queuedOps()).toEqual([rename])
+    expect(
+      createRekordboxQueue(deps({ store, ordered: true }))
+        .queuedOps()
+        .map((o) => o.id),
+    ).toEqual(['t', 'e1'])
   })
 
   it('keeps what is queued from now on in the order it was queued, across a restart', () => {
@@ -1579,5 +1588,33 @@ describe('as a log', () => {
       ]),
     )
     expect(q.queuedOps().some((o) => 'made' in o)).toBe(false)
+  })
+
+  it('is even again after the write threw', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    d.applyBatch.mockImplementation(async (_c, _ops, ensureClosed) => {
+      await ensureClosed()
+      throw new Error('disk gone')
+    })
+    q.enqueue([rename])
+    const before = q.flushGeneration()
+    await expect(q.apply(closed)).rejects.toThrow('disk gone')
+    expect(q.flushGeneration()).toBe(before + 2)
+  })
+
+  it('is odd while a repoint is written and even once it settled', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    const seen: number[] = []
+    d.repoint.mockImplementation(async (_c, list) => {
+      seen.push(q.flushGeneration())
+      return list.map((): LibraryRepointResult => ({ written: true }))
+    })
+    q.enqueue([], [{ from: '/m/a.wav', to: '/m/a.flac' } as RekordboxRepoint])
+    const before = q.flushGeneration()
+    await q.apply(closed)
+    expect(seen).toEqual([before + 1])
+    expect(q.flushGeneration()).toBe(before + 2)
   })
 })
