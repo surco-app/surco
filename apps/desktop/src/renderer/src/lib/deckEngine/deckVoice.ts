@@ -10,6 +10,7 @@ import {
 } from './deckClock'
 import type { DeckPcm } from './loadDeckPcm'
 import { createStretch } from './stretch'
+import { createStretchWindow } from './stretchWindow'
 
 export interface DeckVoice {
   // Where the deck is at the instant a change made now is heard: what both decks are read at, so
@@ -33,10 +34,6 @@ export interface DeckVoice {
 
 export const CROSSFADE_SEC = 0.02
 export { DECLICK_SEC }
-// The stretcher holds this much around the playhead instead of a second whole copy of the track.
-export const WINDOW_SEC = { ahead: 30, behind: 5 }
-// Whole chunks keep the window within 40 s and let dropBuffers free exactly what was asked.
-const CHUNK_SEC = 1
 const REFILL_MS = 1000
 
 type Loop = { start: number; end: number }
@@ -73,8 +70,6 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   const { buffer, frames: length } = pcm
   const rate = buffer.sampleRate
   const duration = length / rate
-  const left = buffer.getChannelData(0)
-  const right = buffer.getChannelData(1)
 
   // The worklet counts its buffers in samples at the context's rate. A file at another rate
   // is fed as it is: positions and rate are scaled into that count and the pitch it would
@@ -107,22 +102,12 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let plain: AudioBufferSourceNode | null = null
   let marker: ConstantSourceNode | null = null
   let refilling: ReturnType<typeof setInterval> | undefined
-  // Track sample at the worklet's buffer time 0, and the track samples it holds. Its buffers
-  // can only grow at the end, so a jump outside them puts a new window after them, on a new base.
-  let base = 0
-  let heldFrom = 0
-  let heldTo = 0
-  // The windows jumps left behind, oldest first: where each ends in buffer samples, and the
-  // context time from which nothing reads it any more. Each is heard until the jump after it is,
-  // however briefly (a scrub jumps on every mouse move), and no longer.
-  let stale: { to: number; after: number }[] = []
-  const dropStale = (): void => {
-    const now = contextNow(ctx)
-    const done = stale.findLastIndex((s) => s.after <= now)
-    if (done < 0) return
-    void stretch.dropBuffers(stale[done].to / ctx.sampleRate)
-    stale = stale.slice(done + 1)
-  }
+  const held = createStretchWindow(ctx, stretch, {
+    left: buffer.getChannelData(0),
+    right: buffer.getChannelData(1),
+    rate,
+    length,
+  })
 
   // Wrapped before it is clamped: a loop near the end goes round past the track's length.
   const placeAt = (c: Clock, l: Loop | null, at: number): number => {
@@ -132,52 +117,18 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   }
   const here = (at = ahead()): number => placeAt(clock, loop, at)
   const kind = (): 'plain' | 'locked' => voiceKind(keyLock, clock.rate)
-  const bufferSec = (sec: number): number => (sec * rate - base) / ctx.sampleRate
 
-  const refill = (): boolean => {
-    const pos = Math.round(here() * rate)
-    const from = Math.max(
-      0,
-      Math.round((loop ? Math.min(loop.start, here()) : here()) * rate) - WINDOW_SEC.behind * rate,
-    )
-    const to = Math.min(length, pos + WINDOW_SEC.ahead * rate)
-    const chunk = CHUNK_SEC * rate
-    const reset = from < heldFrom || from > heldTo
-    dropStale()
-    if (reset) {
-      // What sounds now goes on reading the old window until the jump is heard, a start lead on
-      // (one more for a start moved to a fresh reading): dropped at once, those milliseconds read
-      // the old place out of the new window's audio. Paused too: the stop it fades out into is
-      // no further off.
-      const end = heldTo - base
-      stale.push({ to: end, after: ahead() + startLeadSec(ctx) })
-      base = from - end
-      heldFrom = heldTo = from
-    }
-    while (heldTo < to) {
-      const end = Math.min(length, heldTo + chunk)
-      void stretch.addBuffers([left.slice(heldTo, end), right.slice(heldTo, end)])
-      heldTo = end
-    }
-    const dropTo = base + Math.floor((from - base) / chunk) * chunk
-    // Buffers go from the front: trimming this window would take the ones still sounding with it.
-    if (dropTo > heldFrom && stale.length === 0) {
-      heldFrom = dropTo
-      void stretch.dropBuffers((dropTo - base) / ctx.sampleRate)
-    }
-    dropStale()
-    return reset
-  }
+  const refill = (): boolean => held.refill(here(), loop)
 
   const startLocked = (when: number): void =>
     stretch.schedule({
       output: when,
       active: true,
-      input: bufferSec(clock.pos),
+      input: held.bufferSec(clock.pos),
       rate: clock.rate * scale,
       semitones,
-      loopStart: loop ? bufferSec(loop.start) : 0,
-      loopEnd: loop ? bufferSec(loop.end) : 0,
+      loopStart: loop ? held.bufferSec(loop.start) : 0,
+      loopEnd: loop ? held.bufferSec(loop.end) : 0,
     })
   const stopLocked = (when: number): void => stretch.schedule({ output: when, active: false })
 
