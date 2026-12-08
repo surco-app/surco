@@ -278,28 +278,30 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     clearInterval(refilling)
   }
 
-  // The plain voice comes back at the instant the hold ends, whatever happens next: a change
-  // made at or after it finds the rate settled.
+  // The plain voice comes back at the instant the hold ends: a change made at or after it finds
+  // the rate settled. The clock is counted up to that instant first: the plain source starts from
+  // where the deck is then, not from where it was at the last change, a hold or more behind.
   const settleBy = (when: number): void => {
     if (backSince === null || when < backSince + LOCK_HOLD_SEC) return
     const was = kind()
     offOne = false
     backSince = null
     clearTimeout(settling)
-    if (clock.running && kind() !== was) swap(when)
+    if (!clock.running || kind() === was) return
+    set(moved(clock, when, { pos: here(when) }))
+    swap(when)
   }
-  // The rate a nudge or sync left near 1 may change no more: the hold's end is set on the
-  // context a lead ahead of it, at its own instant. A page too busy to come in time sets it at
-  // the first instant it still can.
+  // The rate a nudge or sync left near 1 may change no more: once the hold's end is as near as
+  // the start lead, the plain voice is set to come back then, or at the first instant it still
+  // can if the page came late. Never sooner: a change set ahead of the ones the page goes on making
+  // would have them count the deck's place back from it.
   const settleSoon = (): void => {
     clearTimeout(settling)
     if (backSince === null) return
     const end = backSince + LOCK_HOLD_SEC
-    const wait = (end - contextNow(ctx) - 2 * startLeadSec(ctx)) * 1000
-    settling = setTimeout(() => {
-      const when = Math.max(end, startTime(ctx))
-      change(when, {}, () => {})
-    }, Math.max(0, wait))
+    const wait = (end - startTime(ctx)) * 1000
+    if (wait > 0) settling = setTimeout(settleSoon, wait)
+    else change(Math.max(end, startTime(ctx)), {}, () => {})
   }
   const follow = (r: number, when: number): void => {
     if (Math.abs(r - 1) > LOCK_BAND) {

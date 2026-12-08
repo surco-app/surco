@@ -269,12 +269,41 @@ describe('createDeckVoice: a key-locked deck at 0 % taken off 1', () => {
     return n
   }
   const locked = (): boolean => !!lastChange().active
+  // Every rate the deck was given and the instant it is heard from: where the deck is, worked out
+  // apart from the voice, against which each voice a swap starts is placed.
+  let rates: { at: number; rate: number }[] = []
+  const rateAt = (rate: number) => {
+    if (rate !== rates.at(-1)?.rate) rates.push({ at: fake.ctx.currentTime + LEAD, rate })
+    voice.playbackRate = rate
+  }
+  const placeAt = (t: number): number => {
+    let pos = 0
+    for (const [i, r] of rates.entries()) {
+      const end = Math.min(t, rates[i + 1]?.at ?? t)
+      if (end > r.at) pos += (end - r.at) * r.rate
+    }
+    return pos
+  }
+  // To the sample, at 1000 Hz: the plain source each swap back starts, and the stretcher each swap
+  // in turns on, sound where the deck is at that instant.
+  const placedRight = () => {
+    for (const source of fake.sources.slice(1)) {
+      const [when, offset] = source.start.mock.calls[0]
+      expect(Math.abs(offset - placeAt(when))).toBeLessThan(0.0005)
+    }
+    let on = false
+    for (const [c] of stretch.schedule.mock.calls) {
+      // No jump here: the stretcher's count is the track's own, read as such after the window moved on.
+      if (c.active && !on) expect(Math.abs((c.input ?? -1) - placeAt(c.output ?? -1))).toBeLessThan(0.0005)
+      on = !!c.active
+    }
+  }
   // The page's frames: the context and the page's timers move on together.
   const frames = async (from: number, to: number, rate: (t: number) => number) => {
     for (let t = from; t < to; t += 1 / 60) {
       await fake.ctx.advance(t)
       vi.advanceTimersByTime(1000 / 60)
-      voice.playbackRate = rate(t)
+      rateAt(rate(t))
     }
   }
   const atZero = async () => {
@@ -282,23 +311,41 @@ describe('createDeckVoice: a key-locked deck at 0 % taken off 1', () => {
     voice.preservesPitch = true
     voice.tempo = 1
     await voice.play()
+    rates = [{ at: 100 + LEAD, rate: 1 }]
   }
 
   it('holds the key through a held nudge and the hold after it, then plays plain again: two swaps', async () => {
     await atZero()
     await fake.ctx.advance(101)
-    voice.playbackRate = 1.04
+    rateAt(1.04)
     expect(locked()).toBe(true)
     await fake.ctx.advance(103)
-    voice.playbackRate = 1
+    rateAt(1)
 
     await fake.ctx.advance(103 + LOCK_HOLD_SEC - 0.2)
+    vi.advanceTimersByTime(LOCK_HOLD_SEC * 1000 - 200)
     expect(locked()).toBe(true)
-    vi.advanceTimersByTime(LOCK_HOLD_SEC * 1000)
+    await fake.ctx.advance(103 + LOCK_HOLD_SEC)
+    vi.advanceTimersByTime(200)
 
     expect(swaps()).toBe(2)
     expect(lastChange()).toMatchObject({ active: false, output: 103 + LEAD + LOCK_HOLD_SEC + CROSSFADE_SEC })
-    expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(103 + LEAD + LOCK_HOLD_SEC, expect.any(Number))
+    expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(103 + LEAD + LOCK_HOLD_SEC, 1 + 2 * 1.04 + LOCK_HOLD_SEC)
+    placedRight()
+  })
+
+  // A page busy past the hold's end: the first change after it settles the rate, here.
+  it('plays plain again where the deck is when the change after the hold comes late', async () => {
+    await atZero()
+    await fake.ctx.advance(101)
+    rateAt(1.04)
+    await fake.ctx.advance(103)
+    rateAt(1)
+    await fake.ctx.advance(105)
+    rateAt(469 / 468)
+
+    expect(swaps()).toBe(2)
+    placedRight()
   })
 
   it("holds the key through sync's coarse walk on an exactly matched pair, then plays plain: two swaps", async () => {
@@ -312,6 +359,7 @@ describe('createDeckVoice: a key-locked deck at 0 % taken off 1', () => {
 
     expect(swaps()).toBe(2)
     expect(locked()).toBe(false)
+    placedRight()
   })
 
   it("swaps in once and out once for a rate that crosses the band's edge every frame", async () => {
@@ -320,6 +368,7 @@ describe('createDeckVoice: a key-locked deck at 0 % taken off 1', () => {
     await frames(104, 107, () => 1)
 
     expect(swaps()).toBe(2)
+    placedRight()
   })
 
   it('plays a nudge on a deck with key lock off through the plain voice, pitch and all', async () => {
