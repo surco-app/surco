@@ -248,6 +248,55 @@ describe('createDeckVoice: loops', () => {
     expect(voice.currentTime).toBeCloseTo(13.5, 9)
   })
 
+  // The clock counts the old loop up to the change's instant, a lead on, but a write to the
+  // playing source is taken at once: with the loop's out inside that lead, the clock went round
+  // and the source did not, and the playhead, the waveform and the cues sat a whole loop off the
+  // sound until the next jump. A DJ leaves a loop on the beat, right where that lead is.
+  it.each([
+    ['left', null, null],
+    ['lengthened', { start: 10, end: 14 }, { start: 10, end: 14 }],
+  ])(
+    'restarts the plain source at the clock`s place when a loop is %s inside the lead before its out',
+    async (_how, next, loopOfNew) => {
+      await make()
+      voice.preservesPitch = false
+      voice.currentTime = 10.5
+      await voice.play()
+      voice.setLoop({ start: 10, end: 12 })
+      const now = 101.5 + LEAD / 2
+      await fake.ctx.advance(now)
+      const old = fake.sources[0]
+
+      voice.setLoop(next)
+
+      expect(old).toMatchObject({ loop: true, loopStart: 10, loopEnd: 12 })
+      expect(old.stop).toHaveBeenCalledWith(now + LEAD)
+      const source = fake.sources[1]
+      expect(source.start).toHaveBeenCalledWith(now + LEAD, expect.closeTo(10 + LEAD / 2, 9))
+      expect(source.loop).toBe(loopOfNew !== null)
+      if (loopOfNew) expect(source).toMatchObject({ loopStart: 10, loopEnd: 14 })
+      expect(voice.currentTime).toBeCloseTo(10 + LEAD / 2, 9)
+    },
+  )
+
+  it('leaves a loop well before its out on the playing source itself, with no restart and no fade', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 10.5
+    await voice.play()
+    voice.setLoop({ start: 10, end: 12 })
+    await fake.ctx.advance(100.5 + LEAD)
+    const gain = plainGain().gain
+    const ramps = gain.linearRampToValueAtTime.mock.calls.length
+
+    voice.setLoop(null)
+
+    expect(fake.sources).toHaveLength(1)
+    expect(fake.sources[0].loop).toBe(false)
+    expect(fake.sources[0].stop).not.toHaveBeenCalled()
+    expect(gain.linearRampToValueAtTime.mock.calls.length).toBe(ramps)
+  })
+
   it('hands the locked voice the loop in its buffer time without moving its playhead', async () => {
     await make()
     voice.preservesPitch = true
