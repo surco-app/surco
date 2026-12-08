@@ -6,6 +6,7 @@ vi.mock('./stretch', () => ({ createStretch: vi.fn(async () => holder.stretch) }
 import {
   CROSSFADE_SEC,
   createDeckVoice,
+  DECLICK_SEC,
   type DeckVoice,
   startLeadSec,
   WINDOW_SEC,
@@ -863,5 +864,66 @@ describe('createDeckVoice: starting ahead of the audio thread', () => {
     expect(ended).not.toHaveBeenCalled()
     fake.ctx.advance(100 + LEAD + 0.5)
     expect(ended).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('createDeckVoice: jumps without a click', () => {
+  const dipped = (gain: ReturnType<typeof plainGain>, at: number) => {
+    expect(gain.gain.cancelAndHoldAtTime).toHaveBeenLastCalledWith(at - DECLICK_SEC)
+    expect(gain.gain.linearRampToValueAtTime.mock.calls.slice(-2)).toEqual([
+      [0, at],
+      [1, at + DECLICK_SEC],
+    ])
+  }
+
+  it('fades the old audio out into the jump and the new in from it, the new still starting at its place on time', async () => {
+    expect(DECLICK_SEC).toBeGreaterThanOrEqual(0.003)
+    expect(DECLICK_SEC).toBeLessThanOrEqual(0.005)
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    fake.ctx.advance(101)
+
+    voice.currentTime = 50
+
+    dipped(plainGain(), 101 + LEAD)
+    expect(fake.sources[0].stopAt).toBeCloseTo(101 + LEAD, 12)
+    expect(fake.sources[1].start).toHaveBeenCalledWith(101 + LEAD, 50)
+  })
+
+  it('fades a key-locked jump the same way around the stretcher`s new place', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    await voice.play()
+    fake.ctx.advance(101)
+
+    voice.currentTime = 50
+
+    dipped(lockedGain(), 101 + LEAD)
+    expect(lastChange()).toMatchObject({ output: 101 + LEAD, active: true })
+    expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(50, 6)
+  })
+
+  it('fades in from silence on PLAY, so a start inside the waveform does not click', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 12.3456
+    await voice.play()
+
+    dipped(plainGain(), 100 + LEAD)
+  })
+
+  it('fades out into a pause instead of cutting the waveform', async () => {
+    await make()
+    voice.preservesPitch = false
+    await voice.play()
+    fake.ctx.advance(102)
+
+    voice.pause()
+
+    expect(plainGain().gain.cancelAndHoldAtTime).toHaveBeenLastCalledWith(102 + LEAD - DECLICK_SEC)
+    expect(plainGain().gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 102 + LEAD)
+    expect(fake.sources[0].stopAt).toBeCloseTo(102 + LEAD, 12)
   })
 })

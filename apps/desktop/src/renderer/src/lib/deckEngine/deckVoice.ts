@@ -20,6 +20,10 @@ export interface DeckVoice {
 }
 
 export const CROSSFADE_SEC = 0.02
+// A jump on a playing deck cut the waveform with a step up to seven times the tone's own: the
+// old audio fades out into the jump and the new in from it, short enough not to be heard as a
+// gap.
+export const DECLICK_SEC = 0.003
 // The main thread reads the context's time up to two render quanta behind what the audio thread
 // already rendered (measured in the built app), and a source started in the past begins at the
 // next quantum with its offset unmoved: hot cues landed 0, 128 or 256 frames late and sync could
@@ -142,15 +146,19 @@ export async function createDeckVoice(
     plain.start(when, clock.pos)
   }
 
+  const fadeOut = (gain: GainNode, when: number): void => {
+    gain.gain.cancelAndHoldAtTime(when - DECLICK_SEC)
+    gain.gain.linearRampToValueAtTime(0, when)
+  }
+  // From silence or from other audio alike: whatever sounds fades out into `when` and the new
+  // audio fades in from it, starting on its sample.
   const start = (when: number): void => {
     const locked = kind() === 'locked'
-    for (const [gain, on] of [
-      [plainGain, !locked],
-      [lockedGain, locked],
-    ] as const) {
-      gain.gain.cancelScheduledValues(when)
-      gain.gain.setValueAtTime(on ? 1 : 0, when)
-    }
+    const [on, off] = locked ? [lockedGain, plainGain] : [plainGain, lockedGain]
+    off.gain.cancelScheduledValues(when)
+    off.gain.setValueAtTime(0, when)
+    fadeOut(on, when)
+    on.gain.linearRampToValueAtTime(1, when + DECLICK_SEC)
     if (locked) startLocked(when)
     else startPlain(when)
   }
@@ -284,6 +292,7 @@ export async function createDeckVoice(
       if (!clock.running) return
       const when = ahead()
       clock = moved(clock, when, { pos: here(when), running: false })
+      fadeOut(kind() === 'locked' ? lockedGain : plainGain, when)
       halt(when)
     },
     setLoop(next) {
