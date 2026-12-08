@@ -1650,14 +1650,18 @@ export default function App(): React.JSX.Element {
   })
   // What the session keeps is the view of Tracks, whose files it holds: saved from a program
   // tab, it took that tab's search and filter into Tracks on the next launch.
-  const tracksListView = useStableCallback(() =>
-    viewOwner.current === null
-      ? null
-      : {
-          search: searchBySource.current.get(null) ?? '',
-          filters: filterBySource.current.get(null) ?? EMPTY_FILTER,
-        },
-  )
+  const tracksListView = useStableCallback(() => {
+    if (viewOwner.current === null) return null
+    const kept = selectionBySource.current.get(null)
+    const pathOf = new Map(tracksRef.current.map((t) => [t.id, t.inputPath]))
+    const picked = (kept?.ids ?? []).flatMap((id) => pathOf.get(id) ?? [])
+    return {
+      search: searchBySource.current.get(null) ?? '',
+      filters: filterBySource.current.get(null) ?? EMPTY_FILTER,
+      selectedPath: (kept?.anchor && pathOf.get(kept.anchor)) || null,
+      selectedPaths: picked.length > 1 ? picked : [],
+    }
+  })
   const goToPlaylist = useStableCallback(
     (source: PlaylistSource, node: SourceNode, folders: string[]) => {
       playlistPicks.current++

@@ -11965,6 +11965,44 @@ describe('App multi-select removal', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
   })
 
+  // The session holds the files of Tracks, and the reopen lands on the track picked there.
+  // Written while a program was on screen, it took the program's selection instead, and the
+  // reopen came back with nothing picked.
+  it('saves the track picked in Tracks while a program is on screen, for the reopen to land on', async () => {
+    const saveLastSession = vi.fn().mockResolvedValue(undefined)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']),
+      saveLastSession,
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 1 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/one.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1])
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+
+    await waitFor(
+      () =>
+        expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({
+          selectedPath: '/music/snare.wav',
+        }),
+      { timeout: 3000 },
+    )
+  })
+
   // Tracks gets its search back when the user returns to it, so it can show fewer rows than
   // the selection made there. An action on the selection must never reach a row the user
   // cannot see: the snare, hidden by the search, must stay out of the OS trash.
