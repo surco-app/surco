@@ -466,6 +466,9 @@ export interface Settings {
   // Machine-bound like the channel, so the gig machine can stay frozen alone.
   autoUpdates: boolean
   similarSound: boolean
+  // Surco analysing the tracks it adds to rekordbox and writing that analysis there itself. No
+  // control shows it: it stays off until the thresholds of a sure grid are measured.
+  rekordboxOwnAnalysis: boolean
 }
 
 export interface LifetimeStats {

@@ -59,6 +59,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     cues: track ? cues : [],
     grid: track ? GRID : [],
     durationMs: track ? 300_000 : 0,
+    ready: !!track,
     bpm: track?.bpm,
     drops: [],
     provisional: false,
@@ -72,6 +73,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     sync: false,
     setSync: vi.fn(),
     keyLock: true,
+    keyLockAvailable: true,
     setKeyLock: vi.fn(),
     trim: 0.5,
     hi: 0.5,
@@ -99,6 +101,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     jumpCall: vi.fn(),
     jumpHot: vi.fn(),
     position: () => 0,
+    placement: () => 0,
     levels: () => [0, 0],
   }
 }
@@ -270,6 +273,38 @@ describe('the two decks', () => {
     expect(save).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(save)
     expect(onSave).not.toHaveBeenCalled()
+  })
+
+  // A deck whose track is still decoding has nothing to sound: PLAY and CUE stay off as they are
+  // while its file opens, in their place, while the waveform, the cues and the time show as soon
+  // as they are read.
+  it('keeps PLAY and CUE off while the deck decodes, showing everything else it has read', () => {
+    const mix = mixOf()
+    mix.b = { ...mix.b, ready: false }
+    renderDecks(mix)
+    const play = deck('b').getByTestId('cues-play')
+    expect(play).toHaveAttribute('aria-disabled', 'true')
+    expect(deck('b').getByTestId('mix-cue')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(play)
+    expect(mix.b.toggle).not.toHaveBeenCalled()
+    expect(deck('b').getByTestId('mix-duration')).toBeInTheDocument()
+    expect(deck('b').getByTestId('cue-wave-call-6000')).toBeInTheDocument()
+    expect(lane('b').queryByTestId('mix-skeleton-detail')).toBeNull()
+    expect(deck('a').getByTestId('cues-play')).not.toHaveAttribute('aria-disabled')
+    expect(deck('a').getByTestId('mix-cue')).not.toHaveAttribute('aria-disabled')
+  })
+
+  // A hot cue pressed while the track decodes was queued and sounded late, whenever the decode
+  // ended: the pads are off with PLAY and CUE, dimmed in their place.
+  it('keeps the hot-cue pads off while the deck decodes', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, ready: false }
+    renderDecks(mix)
+    const pad = deck('a').getByTestId('mix-pad-A')
+    expect(pad).toHaveAttribute('data-set', 'true')
+    expect(pad).toBeDisabled()
+    fireEvent.click(pad)
+    expect(mix.a.jumpHot).not.toHaveBeenCalled()
   })
 
   // The deck's keys are in its tooltips, so a DJ finds PLAY, CUE, SYNC and the pads' keys by
@@ -1611,6 +1646,60 @@ describe('what draws again while the decks play', () => {
     expect(played.style.width).toBe('')
   })
 
+  // The playhead is drawn where the deck sounds, a start lead behind where a change made now
+  // lands: a swipe placed from the drawing read a deck it had just sent on as still where it
+  // was, and the next step sent it to the same beat again.
+  it('moves a playing deck as far on the second of two swipe steps inside one start lead as on the first', () => {
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 120,
+    } as DOMRect)
+    let placed = 4_000
+    const seek = vi.fn((ms: number) => {
+      placed = ms
+    })
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, position: () => 4_000, placement: () => placed, seek }
+    renderDecks(mix)
+    at(0)
+    const stage = lane('a').getByTestId('cue-detail')
+
+    fireEvent.wheel(stage, { deltaX: 40 })
+    at(8)
+    fireEvent.wheel(stage, { deltaX: 40 })
+
+    const targets = seek.mock.calls.map(([ms]) => ms)
+    expect(targets).toHaveLength(2)
+    expect(targets[0]).toBeGreaterThan(4_000)
+    expect(targets[1] - targets[0]).toBeGreaterThan((targets[0] - 4_000) / 2)
+    rect.mockRestore()
+  })
+
+  it('drags a playing deck from where it was just sent, not from where it still sounds', () => {
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 120,
+    } as DOMRect)
+    const seek = vi.fn()
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, position: () => 4_000, placement: () => 6_000, seek }
+    renderDecks(mix)
+    at(0)
+    const stage = lane('a').getByTestId('cue-detail')
+
+    fireEvent.mouseDown(stage, { button: 0, clientX: 200 })
+    fireEvent.mouseMove(window, { clientX: 196 })
+    fireEvent.mouseUp(window)
+
+    expect(seek).toHaveBeenCalledOnce()
+    expect(Math.abs(seek.mock.calls[0][0] - 6_000)).toBeLessThanOrEqual(500)
+    rect.mockRestore()
+  })
+
   it('a new beat redraws the beat meter, not the mixer', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true, drops: [60_000], position: () => clock }
@@ -1751,6 +1840,34 @@ describe('the decks laid out as djay', () => {
     )
     fireEvent.click(deck('b').getByTestId('mix-key-lock'))
     expect(mix.b.setKeyLock).toHaveBeenCalledWith(true)
+  })
+
+  // A set too long for memory streams from its file and cannot hold its key: the note stays
+  // where it is, dimmed and not lit, so the column never shifts, and a press changes nothing,
+  // leaving the DJ's key lock for the next track.
+  it('dims the key lock of a deck that cannot hold its key, in its place, and ignores a press', () => {
+    const mix = mixOf()
+    mix.b = { ...mix.b, keyLock: true, keyLockAvailable: false }
+    renderDecks(mix)
+    const note = deck('b').getByTestId('mix-key-lock')
+    expect(note).toHaveAttribute('aria-disabled', 'true')
+    expect(note).toHaveAttribute('aria-pressed', 'false')
+    expect(note).not.toHaveAttribute('data-lit')
+    expect(
+      readsInOrder(deck('b').getByTestId('mix-tempo-column-b'), [
+        'mix-tempo',
+        'mix-key-lock',
+        'mix-nudge-back',
+      ]),
+    ).toBe(true)
+    fireEvent.click(note)
+    fireEvent.keyDown(note, { key: 'Enter' })
+    expect(mix.b.setKeyLock).not.toHaveBeenCalled()
+    const held = deck('a').getByTestId('mix-key-lock')
+    expect(held).not.toHaveAttribute('aria-disabled')
+    expect(held).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(held)
+    expect(mix.a.setKeyLock).toHaveBeenCalledWith(false)
   })
 
   // The range is changed from the ▾ beside the pitch, in a small menu that opens and closes
@@ -2603,6 +2720,15 @@ describe("the decks under rekordbox's keys", () => {
     press('h')
     expect(mix.b.toggle).not.toHaveBeenCalled()
     expect(mix.b.cue).not.toHaveBeenCalled()
+  })
+
+  // The pads' keys are off with the pads while a deck decodes.
+  it('jumps to no hot cue by key while the deck decodes', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, ready: false }
+    renderWithKeys(mix)
+    press('1')
+    expect(mix.a.jumpHot).not.toHaveBeenCalled()
   })
 
   // A held key repeats: Z toggling play many times a second, or a pad stuttering, is not what

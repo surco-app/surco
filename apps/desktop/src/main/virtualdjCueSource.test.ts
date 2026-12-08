@@ -239,6 +239,7 @@ describe('virtualdjCueSource', () => {
     expect(words).toHaveBeenCalledWith('/Music/VirtualDJ Pruebas/Pray.mp3')
     expect((await read.fineWave(VDJ_MP3))?.startMs).toBe(0)
     expect(await read.auditionLead(VDJ_MP3)).toBe(0)
+    expect(await read.deckLead(VDJ_MP3)).toBe(0)
   })
 
   it('gives Auto mark VirtualDJ’s grid over Surco’s words when rekordbox lacks the file', async () => {

@@ -80,7 +80,22 @@ export interface CommentOp {
   mode: CommentMode
 }
 
-export type QueueOp = EditOp | TrackOp | CuesOp | TagsOp | MatchOp | CommentOp
+// Surco's own analysis of the file at path (ownAnalysis.ts), its three files in dir, handed to
+// a track rekordbox has not analysed. size and mtimeMs are the file's when it was analysed.
+export interface AnalysisOp {
+  id: string
+  kind: 'analysis'
+  contentId: string
+  path: string
+  label: string
+  size: number
+  mtimeMs: number
+  bpm: number
+  key: { camelot: string; name: string } | null
+  dir: string
+}
+
+export type QueueOp = EditOp | TrackOp | CuesOp | TagsOp | MatchOp | CommentOp | AnalysisOp
 
 export interface OpOutcome {
   id: string
@@ -91,6 +106,8 @@ export interface OpOutcome {
   contentId?: string
   uncounted?: true
   added?: true
+  // Where an analysis Surco wrote now lives, as the row's AnalysisDataPath holds it.
+  analysisPath?: string
   notices: RekordboxQueueNotice[]
 }
 
@@ -112,7 +129,7 @@ const EDIT_RANK: Record<RekordboxPlaylistEdit['kind'], number> = {
 
 export function opRank(op: QueueOp): number {
   if (op.kind === 'track') return 0
-  if (op.kind === 'tags' || op.kind === 'comment') return 1
+  if (op.kind === 'tags' || op.kind === 'comment' || op.kind === 'analysis') return 1
   if (op.kind === 'cues') return 4
   if (op.kind === 'match') return 2
   return EDIT_RANK[op.edit.kind]

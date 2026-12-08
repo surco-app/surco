@@ -65,6 +65,7 @@ function setup(
     enabled?: boolean
     activeCueFlow?: string
     state?: RekordboxQueueState
+    ownAnalysed?: string[]
   } = {},
 ) {
   const pending = createAutoMarkPending(memoryStore())
@@ -107,6 +108,7 @@ function setup(
     taste: () => null,
     unsaved: () => new Set(over.unsaved ?? []),
     provisional,
+    ownAnalysed: (contentId) => (over.ownAnalysed ?? []).includes(contentId),
     newId: () => 'op-1',
   }
   return { deps, pending, source, queue, provisional }
@@ -166,6 +168,33 @@ describe('markPending', () => {
     await markPending('rekordbox', deps)
     const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
     expect(ops[0].wanted?.map((c) => c.ms)).toContain(bar(64) + 500)
+  })
+
+  it('snaps cues to beats on a track Surco analysed itself, because its bars are only guessed', async () => {
+    dropProposals.mockReturnValue([{ ms: bar(64) + 500, sure: true, quietBars: 8 }])
+    const { deps, queue, provisional } = setup('rekordbox', { ownAnalysed: ['101'] })
+    await markPending('rekordbox', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].wanted?.map((c) => c.ms)).toContain(bar(64) + 500)
+    expect(ops[0].provisional).toBeUndefined()
+    expect(provisional.add).not.toHaveBeenCalled()
+  })
+
+  it('still snaps to bars on a track rekordbox analysed, so an empty own list changes nothing', async () => {
+    dropProposals.mockReturnValue([{ ms: bar(64) + 500, sure: true, quietBars: 8 }])
+    const { deps, queue } = setup('rekordbox', { ownAnalysed: ['202'] })
+    await markPending('rekordbox', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].wanted?.map((c) => c.ms)).not.toContain(bar(64) + 500)
+    expect(ops[0].provisional).toBeUndefined()
+  })
+
+  it('never takes another program’s track for one Surco analysed in rekordbox', async () => {
+    dropProposals.mockReturnValue([{ ms: bar(64) + 500, sure: true, quietBars: 8 }])
+    const { deps, queue } = setup('engine', { ownAnalysed: ['101'] })
+    await markPending('engine', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].wanted?.map((c) => c.ms)).not.toContain(bar(64) + 500)
   })
 
   it('marks an analysed track on its program’s grid without calling it provisional', async () => {

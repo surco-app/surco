@@ -298,6 +298,23 @@ describe('seratoCueSource', () => {
     ).resolves.toBeNull()
   })
 
+  // Serato's cues are moved onto Surco's clock when read, and its fine wave is drawn there
+  // unshifted, so a deck plays a LAME MP3 with no lead: a cue lands on the sound it marks.
+  it('plays a LAME MP3 on the clock its cues and its wave are on, with no lead', async () => {
+    const id = `serato:${lameMp3()}`
+    const read = seratoCueSource(
+      {
+        words: async () => null,
+        fine: async () => new Uint8Array([1]),
+        queue: { enqueue: vi.fn(), cuesOp: vi.fn(), drop: vi.fn() },
+        applyQuietly: vi.fn(),
+      },
+      () => '',
+    )
+    expect(await read.deckLead(id)).toBe((await read.fineWave(id))?.startMs)
+    expect(await read.deckLead(id)).toBe(0)
+  })
+
   it('draws the zoomed wave from the audio of the file, like Traktor', async () => {
     const words = vi.fn(async (_file: string) => new Uint16Array([3, 9]))
     expect([...((await source(words).waveDetail('serato:/Music/a.mp3')) ?? [])]).toEqual([3, 9])

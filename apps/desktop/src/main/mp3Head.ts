@@ -85,6 +85,22 @@ export function gaplessSeconds(head: Buffer): number | null {
   return samples > 0 ? samples / sampleRate : null
 }
 
+const MPEG1 = 3
+
+// rekordbox's seek index (PVBR) is only known for a constant-bitrate MPEG-1 Layer III file that
+// opens with an Info frame: its last word is every frame times 1152, the Info frame counted,
+// because rekordbox decodes that frame as audio. A Xing frame (variable bitrate) or no frame
+// count at all leaves the index unknown (docs/anlz-secciones.md).
+export function cbrFrames(head: Buffer): number | null {
+  const frame = firstFramePair(head, leadingTags(head).end)
+  if (frame === null || ((head[frame + 1] >> 3) & 3) !== MPEG1) return null
+  const mono = head[frame + 3] >> 6 === 3
+  const tag = frame + MPEG_HEADER_BYTES + (mono ? 17 : 32)
+  if (tag + 12 > head.length || head.toString('latin1', tag, tag + 4) !== 'Info') return null
+  if (!(head.readUInt32BE(tag + 4) & XING_FRAMES_FLAG)) return null
+  return head.readUInt32BE(tag + 8) + 1
+}
+
 export async function mp3GaplessSeconds(file: string): Promise<number | null> {
   const fh = await open(file, 'r')
   try {

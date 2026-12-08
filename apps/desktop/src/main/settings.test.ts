@@ -1469,6 +1469,34 @@ describe('cue flows', () => {
     expect(getSettings().cueAutoMarkNew).toBe(false)
   })
 
+  // Surco would write its own analysis into the DJ's rekordbox, and what counts as a sure grid
+  // is not measured yet: it stays off unless set to exactly true, and on this Mac only.
+  it('keeps the setting off by default', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    expect(getSettings().rekordboxOwnAnalysis).toBe(false)
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ rekordboxOwnAnalysis: 'yes' }),
+    )
+    expect(getSettings().rekordboxOwnAnalysis).toBe(false)
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ rekordboxOwnAnalysis: true }),
+    )
+    expect(getSettings().rekordboxOwnAnalysis).toBe(true)
+    expect(LOCAL_KEYS).toContain('rekordboxOwnAnalysis')
+  })
+
+  // Restoring a config exported while trying it, or a patch from the window, must never turn on
+  // a switch no control shows.
+  it('stays as it is when a config is imported or the window sends it', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    replaceSettings({ theme: 'dark', rekordboxOwnAnalysis: true })
+    expect(getSettings().rekordboxOwnAnalysis).toBe(false)
+    expect(getSettings().theme).toBe('dark')
+    expect(sanitizeSettingsPatch({ rekordboxOwnAnalysis: true })).toEqual({})
+  })
+
   it('shows To review unless the DJ hides it, and repairs a value that is not a boolean', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
     expect(getSettings().toReviewShown).toBe(true)

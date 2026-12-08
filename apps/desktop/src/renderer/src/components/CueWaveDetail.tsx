@@ -169,6 +169,7 @@ export function CueWaveDetail({
   quantize,
   tone = 'accent',
   onScrub,
+  placeFrom,
   onZoom,
   compact,
   onPlace,
@@ -200,6 +201,9 @@ export function CueWaveDetail({
   quantize: CueQuantize
   tone?: 'accent' | 'amber'
   onScrub: (ms: number) => void
+  // Where the playhead is for moving it, when that runs ahead of where it is drawn: a deck
+  // draws where it sounds and is sent from where a change made now lands.
+  placeFrom?: () => number
   onZoom: (dir: 'in' | 'out') => void
   compact?: boolean
   onPlace?: (ms: number) => void
@@ -243,6 +247,7 @@ export function CueWaveDetail({
   } | null>(null)
   const [, redraw] = useReducer((n: number) => n + 1, 0)
   const nowMs = (): number => (head ? head.get() : (playheadMs ?? 0))
+  const placedMs = (): number => placeFrom?.() ?? nowMs()
   // With a playhead to follow, the window is drawn around where the playhead was when it last
   // had to be, and the layers slide by the distance since, so a frame of playing draws nothing
   // in React.
@@ -280,7 +285,7 @@ export function CueWaveDetail({
   const latest = useRef({
     span,
     beats,
-    nowMs,
+    placedMs,
     playing,
     onScrub,
     onZoom,
@@ -288,7 +293,7 @@ export function CueWaveDetail({
     onHover,
     gridDrag,
   })
-  latest.current = { span, beats, nowMs, playing, onScrub, onZoom, onPlace, onHover, gridDrag }
+  latest.current = { span, beats, placedMs, playing, onScrub, onZoom, onPlace, onHover, gridDrag }
   const [drag, setDrag] = useState<{
     x0: number
     ms0: number
@@ -561,7 +566,7 @@ export function CueWaveDetail({
       swipe.last = size
       if (swipe.coasting) return
       const { span, beats } = latest.current
-      const playheadMs = latest.current.nowMs()
+      const playheadMs = latest.current.placedMs()
       const deltaMs = (e.deltaX / stage.getBoundingClientRect().width) * span
       // The swipe keeps what it has not yet moved, so the small steps of a slow swipe add up, and
       // counts from the live playhead, so playback during the swipe is never thrown away. It
@@ -884,7 +889,7 @@ export function CueWaveDetail({
             }
             setDrag({
               x0: e.clientX,
-              ms0: nowMs(),
+              ms0: placedMs(),
               width: rect.width,
               pick: onPlace && !onMark ? snapAt(e.clientX, rect) : null,
             })

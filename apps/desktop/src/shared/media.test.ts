@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  deckPcmRateOf,
+  deckPcmUrl,
   isRecoveryUrl,
   mediaMimeType,
   mediaPathFromUrl,
@@ -42,6 +44,32 @@ describe('recovery url', () => {
     expect(isRecoveryUrl(mediaUrl('/m/a.flac'))).toBe(false)
     expect(isRecoveryUrl(mediaUrl('/m/a?recover=1.mp3'))).toBe(false)
     expect(mediaPathFromUrl(mediaRecoveryUrl('/m/a?b&c=d.mp3'))).toBe('/m/a?b&c=d.mp3')
+  })
+})
+
+describe('deck pcm url', () => {
+  // A deck asks main for its track already decoded at the audio context's rate. The rate
+  // rides beside the path, so every path a library can hold must still come back whole
+  // and the rate must not be mistaken for part of it, or for a recovery.
+  const paths = [
+    '/Users/vicent/Music/Artist - Title (Extended Mix).aiff',
+    '/Users/vicent/Música/Café del Mar.flac',
+    '/Users/vicent/Music/a?pcm=1&b.mp3',
+    'C:\\Users\\Vicent\\Music\\Mi Tema #2.wav',
+  ]
+
+  for (const path of paths) {
+    it(`asks for ${path} at the given rate and still names it whole`, () => {
+      const url = deckPcmUrl(path, 48000)
+      expect(mediaPathFromUrl(url)).toBe(path)
+      expect(deckPcmRateOf(url)).toBe(48000)
+      expect(isRecoveryUrl(url)).toBe(false)
+    })
+  }
+
+  it('reads no rate from a plain stream, or from a literal "?pcm=" in the path', () => {
+    expect(deckPcmRateOf(mediaUrl('/m/a.flac'))).toBeNull()
+    expect(deckPcmRateOf(mediaUrl('/m/a?pcm=44100.mp3'))).toBeNull()
   })
 })
 

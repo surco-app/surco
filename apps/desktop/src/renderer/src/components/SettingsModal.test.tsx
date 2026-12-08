@@ -194,6 +194,7 @@ const settings: Settings = {
   silenceLossyWarning: false,
   lastSeenChangelogVersion: '',
   similarSound: false,
+  rekordboxOwnAnalysis: false,
 }
 
 // Joined tabs sit behind their sidebar row: open the row, then pick the tab in its switcher.

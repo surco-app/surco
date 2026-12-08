@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { releaseMediaFile, trackMediaStream, untrackMediaStream } from './mediaStreams'
+import {
+  releaseMediaFile,
+  trackMediaDecode,
+  trackMediaStream,
+  untrackMediaStream,
+} from './mediaStreams'
 
 // Node closes the descriptor and emits 'close' on a later tick, never inside the
 // destroy() call. The double has to match that: a synchronous close would let an
@@ -94,5 +99,39 @@ describe('releaseMediaFile', () => {
     await releaseMediaFile('/music/mid.aiff')
     expect(second.destroy).toHaveBeenCalled()
     expect(second.closed()).toBe(true)
+  })
+})
+
+describe('releaseMediaFile and a deck decode', () => {
+  // A deck's decode holds the file through its ffmpeg: on Windows a save over the track failed
+  // as "in use" because of it. The release asks it to end and waits for it to be gone.
+  it('lets go of the decode of the file and resolves only once it is gone', async () => {
+    let gone = (): void => {}
+    const release = vi.fn(() => new Promise<void>((resolve) => (gone = resolve)))
+    const untrack = trackMediaDecode('/music/d.wav', release)
+    let settled = false
+    const releasing = releaseMediaFile('/music/d.wav').then(() => {
+      settled = true
+    })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(release).toHaveBeenCalledOnce()
+    expect(settled).toBe(false)
+    gone()
+    await releasing
+    expect(settled).toBe(true)
+    untrack()
+  })
+
+  it('leaves a decode of another file, and one that ended, alone', async () => {
+    const other = vi.fn(async () => {})
+    const ended = vi.fn(async () => {})
+    const untrackOther = trackMediaDecode('/music/e.wav', other)
+    trackMediaDecode('/music/f.wav', ended)()
+
+    await releaseMediaFile('/music/f.wav')
+
+    expect(other).not.toHaveBeenCalled()
+    expect(ended).not.toHaveBeenCalled()
+    untrackOther()
   })
 })
