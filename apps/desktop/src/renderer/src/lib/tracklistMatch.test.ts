@@ -272,6 +272,42 @@ describe('reviewRows and chosenTracks', () => {
   })
 })
 
+// The collection often holds one mix of a track the set plays in another: that line lands on
+// the mix it has as a doubt, and ticked by default next to the line that names that mix it
+// would add the track twice to a set that never repeats it.
+describe('reviewRows with two lines on one track', () => {
+  const ONE = [track('Jessy, Kira', 'Silent Tears (Original Mix)')]
+  const original = match(line('Jessy', 'Silent Tears (Original Mix)'), ONE)
+  const dub = match(line('Jessy', 'Silent Tears (Dub Mix)'), ONE)
+
+  it('leaves out a different line that lands on the track an earlier line already adds', () => {
+    const rows = reviewRows([original, dub])
+    expect(rows.map((r) => r.match.level)).toEqual(['found', 'doubtful'])
+    expect(rows.map((r) => r.included)).toEqual([true, false])
+    expect(chosenTracks(rows)).toEqual([ONE[0]])
+  })
+
+  it('adds the track again once the user ticks the line left out, which is their call', () => {
+    const rows = reviewRows([original, dub])
+    rows[1].included = true
+    expect(chosenTracks(rows)).toEqual([ONE[0], ONE[0]])
+  })
+
+  // Tracklists copied from two places spell the same play apart: case, accents, which of
+  // its artists is credited.
+  it('keeps in a later line that names the same track, since the set plays it twice', () => {
+    const again = match(line('KIRA', 'silent tears (original mix)'), ONE)
+    expect(reviewRows([original, dub, again]).map((r) => r.included)).toEqual([true, false, true])
+  })
+
+  it('keeps in a line on a track that an earlier line only offers without adding it', () => {
+    const similar = match(line('Somebody Else', 'Silent Tears'), ONE)
+    const rows = reviewRows([similar, dub])
+    expect(rows.map((r) => r.match.level)).toEqual(['similar', 'doubtful'])
+    expect(rows.map((r) => r.included)).toEqual([false, true])
+  })
+})
+
 describe('pickTrack', () => {
   const absent = match(line('Odymel', 'My Favourite Game'))
   const picked = track('Odymel', 'My Favorite Game (Club Mix)')

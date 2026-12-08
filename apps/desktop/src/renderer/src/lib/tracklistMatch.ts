@@ -215,12 +215,23 @@ export interface ReviewRow {
   included: boolean
 }
 
+// A found or doubtful line goes in by default. A set can play a track twice, so a later line
+// naming the same track goes in again; a different line landing on a track already taken
+// (another mix of it, which the collection lacks) starts out, or the playlist would repeat a
+// track the set never does. The user can still tick it. Two lines on one track name the same
+// one when their whole titles, mix included, read the same: each already shares an artist
+// with the track, and a set may credit it to one artist here and to another there.
 export function reviewRows(matches: TracklistMatch[]): ReviewRow[] {
-  return matches.map((match) => ({
-    match,
-    picked: 0,
-    included: match.level === 'found' || match.level === 'doubtful',
-  }))
+  const takenAs = new Map<string, string>()
+  return matches.map((match) => {
+    const track = match.candidates[0]
+    const offered = match.level === 'found' || match.level === 'doubtful'
+    const title = fold(match.line.title)
+    const first = track && takenAs.get(track.contentId)
+    const included = offered && (first === undefined || first === title)
+    if (included && track && first === undefined) takenAs.set(track.contentId, title)
+    return { match, picked: 0, included }
+  })
 }
 
 // A hand pick goes on top of what was offered instead of replacing it, so a wrong pick is

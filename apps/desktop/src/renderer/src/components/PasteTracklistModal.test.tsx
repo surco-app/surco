@@ -458,6 +458,25 @@ describe('PasteTracklistModal missing lines', () => {
     expect(onAdd).toHaveBeenCalledWith([same, same], null)
   })
 
+  // The Dub Mix is not in the collection and lands, as a doubt, on the Extended Mix the line
+  // above already adds: ticked too it would put that track twice in a set that plays it once.
+  it('leaves unticked a line that lands on the track another line already adds, until the user ticks it', async () => {
+    const { onAdd } = setup()
+    paste('Jessy - Silent Tears (Extended Mix)\nJessy - Silent Tears (Dub Mix)')
+    await review()
+    expect(screen.getByTestId('paste-tracklist-include-0')).toBeChecked()
+    expect(screen.getByTestId('paste-tracklist-include-1')).not.toBeChecked()
+    expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 1 pista')
+    fireEvent.click(screen.getByTestId('paste-tracklist-include-1'))
+    expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 2 pistas')
+    fireEvent.click(screen.getByTestId('paste-tracklist-add'))
+    const same = {
+      contentId: 'Jessy - Silent Tears (Extended Mix)',
+      paths: ['/music/Silent Tears (Extended Mix).wav'],
+    }
+    expect(onAdd).toHaveBeenCalledWith([same, same], null)
+  })
+
   it('leaves a line found by hand out of the copied missing ones', async () => {
     setup({ collection: withOdymel })
     const copyText = vi.fn().mockResolvedValue(undefined)
