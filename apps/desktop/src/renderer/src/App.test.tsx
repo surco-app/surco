@@ -9885,6 +9885,44 @@ describe('App source playlists', () => {
         expect(rows.map((row) => row.tabIndex)).toEqual([-1, -1, -1, 0, -1])
       })
 
+      // Both rows are shown selected, so either answers for the track: asked by row key, the
+      // other row was a row not selected that only looked it.
+      describe('with the track selected by its first row', () => {
+        const selectedRows = () =>
+          screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+
+        it('takes the track out of the selection on ⌘-click on its other row', async () => {
+          await openTwoBlocks()
+          fireEvent.click(screen.getAllByTestId('track-row')[0])
+          fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+          expect(selectedRows()).toEqual(['true', 'false', 'true', 'true', 'false'])
+          fireEvent.click(screen.getAllByTestId('track-row')[3], { metaKey: true })
+          expect(selectedRows()).toEqual(['true', 'false', 'false', 'false', 'false'])
+        })
+
+        it('steps Down from its other row when that is the one focused, not back onto it', async () => {
+          await openTwoBlocks()
+          fireEvent.click(screen.getAllByTestId('track-row')[2])
+          screen.getAllByTestId('track-row')[3].focus()
+          fireEvent.keyDown(window, { key: 'ArrowDown' })
+          await waitFor(() =>
+            expect(selectedRows()).toEqual(['false', 'false', 'false', 'false', 'true']),
+          )
+        })
+
+        it('drags the whole selection from its other row', async () => {
+          await openTwoBlocks()
+          fireEvent.click(screen.getAllByTestId('track-row')[0])
+          fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+          vi.mocked(window.api.startTrackDrag).mockClear()
+          fireEvent.dragStart(rowWrapper(3), { dataTransfer: fakeDataTransfer() })
+          expect(window.api.startTrackDrag).toHaveBeenCalledWith(
+            ['/m/a.wav', '/m/c.wav'],
+            undefined,
+          )
+        })
+      })
+
       it('puts it in the new playlist once, since the playlist holds tracks, not rows', async () => {
         const editPlaylist = vi
           .fn<ProgramReads['editPlaylist']>()
@@ -11423,6 +11461,16 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[3])
       fireEvent.keyDown(window, { key: 'ArrowUp' })
       await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
+    })
+
+    // Only the copy picked is selected here: a focus left on the other copy is a focus on a
+    // row outside the selection, and the arrows go on from the selection.
+    it('steps Down from the copy picked, though the focus was left on its other copy', async () => {
+      await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      screen.getAllByTestId('track-row')[3].focus()
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false', 'false']))
     })
 
     it('grows a Shift+Down range onto the second copy and no further', async () => {

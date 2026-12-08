@@ -115,7 +115,7 @@ interface Props {
   onRemove: (rowKey: string, onRemoved?: () => void) => void
   // Whether a removal takes the rows selected (a playlist of a DJ program, where each copy
   // of a track goes on its own) or every row of their tracks (everywhere else). The rows
-  // shown selected follow the same rule.
+  // shown selected follow the same rule, and so do the toggle and the drag of a selection.
   removesRows?: boolean
   // The swipe's removal: that one row, never the selection around it. Outside the Music tab
   // it goes without asking, the way Mail's swipe deletes one message; ⌫ and the menu keep
@@ -1746,6 +1746,18 @@ export const TrackList = memo(function TrackList({
   // next), every row of a selected track is shown selected: what is highlighted is what ⌫ and
   // the menu take. The row picked keeps the Tab stop and the editor's mark.
   const selectedTracks = useMemo(() => new Set([...selectedIds].map(trackIdOfKey)), [selectedIds])
+  // There a toggle (⌘-click, ⇧Space) on any row of a selected track is a toggle of the track:
+  // it goes by the rows of it the selection holds, so the track leaves the selection. Asked
+  // by the key of the row alone, the other row would be added and nothing change on screen.
+  const select = useStableCallback((key: string, mods: ClickMods): void => {
+    const id = trackIdOfKey(key)
+    const held =
+      !removesRows && mods.meta && !mods.shift
+        ? [...selectedIds].filter((k) => trackIdOfKey(k) === id)
+        : []
+    if (held.length === 0) onSelect(key, mods)
+    else for (const k of held) onSelect(k, mods)
+  })
   const removeViaKeyboard = useStableCallback((key: string): void => {
     // Where the removal goes by track, every row of a selected track leaves with it, so none
     // of them is a row to land on.
@@ -1917,13 +1929,16 @@ export const TrackList = memo(function TrackList({
   }
   // Reads the live selection at drag time through a ref, so the handler stays stable and
   // the memoized rows don't all re-render whenever the selection changes.
-  const dragState = useRef({ tracks, keys, selectedIds })
-  dragState.current = { tracks, keys, selectedIds }
+  const dragState = useRef({ tracks, keys, selectedIds, selectedTracks, removesRows })
+  dragState.current = { tracks, keys, selectedIds, selectedTracks, removesRows }
   const startDragOut = useCallback((track: TrackItem, rowKey: string): void => {
-    const { tracks, keys, selectedIds } = dragState.current
+    const { tracks, keys, selectedIds, selectedTracks, removesRows } = dragState.current
     // Dragging a row that's part of the selection drags the whole selection (Finder's
     // convention); dragging an unselected row drags just that one. List order is kept.
-    const dragged = selectedIds.has(rowKey)
+    // A row is part of it where it is shown selected: every row of a selected track where
+    // the removal goes by track.
+    const inSelection = removesRows ? selectedIds.has(rowKey) : selectedTracks.has(track.id)
+    const dragged = inSelection
       ? tracks.flatMap((t, i) =>
           selectedIds.has(keys[i]) ? [{ key: keys[i], path: t.inputPath }] : [],
         )
@@ -2087,7 +2102,7 @@ export const TrackList = memo(function TrackList({
         density={density}
         columns={columns}
         position={positions?.[i]}
-        onSelect={onSelect}
+        onSelect={select}
         onActivate={onActivate}
         onPlayKey={onPlayKey}
         onSwipeRemove={onSwipeRemove ? removeBySwipe : undefined}

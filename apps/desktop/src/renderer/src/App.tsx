@@ -3462,6 +3462,7 @@ export default function App(): React.JSX.Element {
     visibleKeys,
     selectedId: selectedKey,
     selectedIds: selectedKeySet,
+    selectsByTrack: useStableCallback(() => removablePlaylist === null),
     setSelection,
     continuousPlayback,
     playerVisible,

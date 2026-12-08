@@ -24,6 +24,9 @@ interface Params {
   // The selection, by row key (a track's id for its first copy).
   selectedId: string | null
   selectedIds: ReadonlySet<string>
+  // Whether the list shows every row of a selected track selected (Matching, where a removal
+  // goes by track) and not each row by its own key. Asked at the key press.
+  selectsByTrack?: () => boolean
   setSelection: (selection: Selection) => void
   continuousPlayback: boolean
   // The floating player reserves the list's bottom strip, so paging must account for it.
@@ -66,6 +69,7 @@ export function useListNavigation({
   visibleKeys,
   selectedId,
   selectedIds,
+  selectsByTrack,
   setSelection,
   continuousPlayback,
   playerVisible,
@@ -124,7 +128,13 @@ export function useListNavigation({
     const focused = [...rowEls.current.entries()].find(
       ([, el]) => el === document.activeElement,
     )?.[0]
-    const from = focused && selectedIds.has(focused) ? focused : selectedId
+    // The focused row is where the DJ is when the list shows it selected: the end of a
+    // range, or the other row of a selected track where rows are selected with their track.
+    const shownSelected = (key: string): boolean =>
+      selectsByTrack?.()
+        ? [...selectedIds].some((id) => trackIdOfKey(id) === trackIdOfKey(key))
+        : selectedIds.has(key)
+    const from = focused && shownSelected(focused) ? focused : selectedId
     const current = from ? visibleKeys.indexOf(from) : -1
     const next = moveIndex(visibleKeys.length, current, delta)
     selectIndex(next, delta)

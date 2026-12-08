@@ -502,6 +502,73 @@ describe('TrackList', () => {
       expect(onSelect).not.toHaveBeenCalled()
     })
 
+    // Both rows of a selected track are shown selected, so a gesture on either is a gesture
+    // on the selection: asked by the key of the row alone, ⌘-click on the other row added a
+    // second key and nothing changed on screen, and a drag from it left the selection behind.
+    describe('with the row gestured on being the other row of a selected track', () => {
+      it('takes the track out on ⌘-click, by the row of it the selection holds', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+        expect(onSelect).toHaveBeenCalledTimes(1)
+        expect(onSelect).toHaveBeenCalledWith('c', { meta: true, shift: false })
+      })
+
+      it('takes out every row of the track the selection holds, so none is left highlighting it', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c', 'c~1'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+        expect(onSelect.mock.calls).toEqual([
+          ['c', { meta: true, shift: false }],
+          ['c~1', { meta: true, shift: false }],
+        ])
+      })
+
+      it('takes the track out with the toggle key too', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: ' ', shiftKey: true })
+        expect(onSelect.mock.calls).toEqual([['c', { meta: true }]])
+      })
+
+      it('adds the row ⌘-clicked when its track is not selected, by its own key', () => {
+        const { onSelect } = renderList(rows(), 'a', ['a'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+        expect(onSelect.mock.calls).toEqual([['c~1', { meta: true, shift: false }]])
+      })
+
+      // A plain click picks a row: the one clicked takes the Tab stop and the editor's mark.
+      it('picks the row clicked by its own key on a plain click', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        expect(onSelect.mock.calls).toEqual([['c~1', { meta: false, shift: false }]])
+      })
+
+      // A Shift-click ranges from the anchor to the row clicked, whichever rows are selected.
+      it('still ends a range on the row Shift-⌘-clicked', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true, shiftKey: true })
+        expect(onSelect.mock.calls).toEqual([['c~1', { meta: true, shift: true }]])
+      })
+
+      it('drags the selection, each selected row once', () => {
+        renderList(rows(), 'c', ['a', 'c'], { separatorBefore: breaks })
+        fireEvent.dragStart(screen.getAllByTestId('track-drag-c')[1], {
+          dataTransfer: fakeDataTransfer(),
+        })
+        expect(draggedRows()).toEqual(['a', 'c'])
+        expect(api.startTrackDrag).toHaveBeenCalledWith(['/music/a.wav', '/music/c.wav'], undefined)
+      })
+
+      // In a playlist of a DJ program only the row picked is selected, so the other copy is
+      // a row of its own to every gesture.
+      it('adds the other copy on ⌘-click where rows are removed one by one', () => {
+        const { onSelect } = renderList(rows(), 'c', ['a', 'c'], {
+          separatorBefore: breaks,
+          removesRows: true,
+        })
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { metaKey: true })
+        expect(onSelect.mock.calls).toEqual([['c~1', { meta: true, shift: false }]])
+      })
+    })
+
     it('moves the Tab stop onto the second copy when that is the row selected', () => {
       renderList(rows(), 'c~1', ['c~1'], { separatorBefore: breaks })
       const shown = screen.getAllByTestId('track-row')
@@ -3521,7 +3588,7 @@ describe('TrackList reorder', () => {
     })
 
     it('carries only the copy grabbed when it is the other one that is selected', () => {
-      renderList(acc(), 'c', ['a', 'c'])
+      renderList(acc(), 'c', ['a', 'c'], { removesRows: true })
       fireEvent.dragStart(copyOf('c', 1), { dataTransfer: fakeDataTransfer() })
       expect(draggedRows()).toEqual(['c~1'])
     })

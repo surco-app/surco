@@ -75,7 +75,12 @@ describe('useListNavigation on a list that mounts only the rows on screen', () =
 })
 
 describe('useListNavigation after a keyboard range', () => {
-  function rangeSetup(selectedIds: string[], focusedId: string, visibleKeys = keys) {
+  function rangeSetup(
+    selectedIds: string[],
+    focusedId: string,
+    visibleKeys = keys,
+    selectsByTrack = false,
+  ) {
     const rowEls = { current: new Map<string, HTMLButtonElement>() }
     for (const key of new Set([...visibleKeys.slice(0, 10), focusedId])) {
       const el = document.createElement('button')
@@ -89,6 +94,7 @@ describe('useListNavigation after a keyboard range', () => {
         visibleKeys,
         selectedId: selectedIds[0],
         selectedIds: new Set(selectedIds),
+        selectsByTrack: () => selectsByTrack,
         setSelection,
         continuousPlayback: false,
         playerVisible: false,
@@ -115,6 +121,14 @@ describe('useListNavigation after a keyboard range', () => {
     const { result, setSelection } = rangeSetup(['t5', 't4', 't3', 't2'], 't2')
     act(() => result.current.moveSelection(-1))
     expect(setSelection).toHaveBeenCalledWith({ ids: ['t1'], anchor: 't1' })
+  })
+
+  // Where a removal goes by track (Matching) the list shows every row of a selected track
+  // selected, so the focused one of them is where the DJ is, as the end of a range is.
+  it('steps a plain Down from the focused other row of the selected track, not from the row picked', () => {
+    const { result, setSelection } = rangeSetup(['t5'], 't5~1', ['t5', 't1', 't5~1', 't6'], true)
+    act(() => result.current.moveSelection(1))
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['t6'], anchor: 't6' })
   })
 
   // Rows register and are selected by row key: a range that ends on the second copy a
