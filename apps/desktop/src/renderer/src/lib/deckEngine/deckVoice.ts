@@ -279,10 +279,13 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   }
 
   // The plain voice comes back at the instant the hold ends: a change made at or after it finds
-  // the rate settled. The clock is counted up to that instant first: the plain source starts from
-  // where the deck is then, not from where it was at the last change, a hold or more behind.
-  const settleBy = (when: number): void => {
+  // the rate settled, unless it takes the rate off 1 again itself, which keeps the stretcher on
+  // rather than hand the plain voice a moment it gives straight back. The clock is counted up to
+  // that instant first: the plain source starts from where the deck is then, not from where it
+  // was at the last change, a hold or more behind.
+  const settleBy = (when: number, rate = clock.rate): void => {
     if (backSince === null || when < backSince + LOCK_HOLD_SEC) return
+    if (Math.abs(rate - 1) > LOCK_BAND) return
     const was = kind()
     offOne = false
     backSince = null
@@ -321,7 +324,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     next: Partial<Pick<Clock, 'pos' | 'rate'>>,
     apply: (was: 'plain' | 'locked') => void,
   ): void => {
-    settleBy(when)
+    settleBy(when, next.rate)
     const was = kind()
     set(moved(clock, when, { pos: here(when), ...next }))
     apply(was)

@@ -348,6 +348,22 @@ describe('createDeckVoice: a key-locked deck at 0 % taken off 1', () => {
     placedRight()
   })
 
+  // The change that comes after the hold's end takes the rate off 1 again: it stays where it is,
+  // rather than handing the plain voice a moment it gives straight back.
+  it('stays locked when the change after a late hold takes the rate off 1 again', async () => {
+    await atZero()
+    await fake.ctx.advance(101)
+    rateAt(1.04)
+    await fake.ctx.advance(103)
+    rateAt(1)
+    await fake.ctx.advance(105)
+    rateAt(1.04)
+
+    expect(swaps()).toBe(1)
+    expect(fake.sources).toHaveLength(1)
+    placedRight()
+  })
+
   it("holds the key through sync's coarse walk on an exactly matched pair, then plays plain: two swaps", async () => {
     await atZero()
     const beat = (t: number) => (Math.floor(t / 0.46875) % 2 ? 469 / 468 : 1)
