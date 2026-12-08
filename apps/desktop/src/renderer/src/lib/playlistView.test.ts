@@ -112,7 +112,7 @@ describe('playlistView', () => {
     )
   })
 
-  it('gives each shown track the link of its first row and its collection entry', () => {
+  it('gives each shown track the collection entry of its first row', () => {
     const view = playlistView(
       [A, B],
       [
@@ -121,7 +121,6 @@ describe('playlistView', () => {
         entry('/m/A.wav', false, 'l3'),
       ],
     )
-    expect(Object.fromEntries(view.linkOf)).toEqual({ a: 'l1', b: 'l2' })
     expect(Object.fromEntries(view.contentOf)).toEqual({ a: 'c-l1', b: 'c-l2' })
   })
 

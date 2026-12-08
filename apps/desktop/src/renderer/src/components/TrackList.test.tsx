@@ -187,6 +187,7 @@ function renderList(
     offDeck,
     reference,
     fitOf,
+    removesRows,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -218,6 +219,7 @@ function renderList(
     offDeck?: ReadonlySet<string>
     reference?: { bpm?: number; key?: string }
     fitOf?: ReadonlyMap<string, RowFit>
+    removesRows?: boolean
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -247,6 +249,7 @@ function renderList(
       onActivate={onActivate}
       onPlayKey={onPlayKey}
       onRemove={onRemove}
+      removesRows={removesRows}
       onSwipeRemove={swipe ? onSwipeRemove : undefined}
       onAcceptReview={onAcceptReview}
       onPrefetch={onPrefetch}
@@ -482,12 +485,19 @@ describe('TrackList', () => {
       expect(shown[2]).toHaveAttribute('aria-current', 'true')
     })
 
-    // ⌫ still removes by track until rows are removed one by one: the row that takes the
-    // selection afterwards must be one the removal leaves on screen.
+    // In Matching ⌫ removes by track, so every row of a removed track leaves with it: the
+    // row that takes the selection afterwards must be one the removal leaves on screen.
     it('steps past every selected track after ⌫ on a selected second copy', () => {
       const { onSelect } = renderList(rows(), 'c~1', ['c~1', 'd'], { separatorBefore: breaks })
       fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: 'Backspace' })
       expect(onSelect).toHaveBeenLastCalledWith('a', {})
+    })
+
+    it('steps past the other row of the track after ⌫ on its first row, which leaves with it', () => {
+      const { onSelect, onRemove } = renderList(rows(), 'c', ['c'], { separatorBefore: breaks })
+      fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Backspace' })
+      expect(onRemove).toHaveBeenCalledWith('c', expect.any(Function))
+      expect(onSelect).toHaveBeenLastCalledWith('d', {})
     })
 
     it('keeps one Tab stop for a selected repeated track, on its first row', () => {
@@ -583,6 +593,42 @@ describe('TrackList', () => {
         rerender(listWith([a, c, d], rowRegistry))
         expect(rowRegistry.current.get('c')).toBe(screen.getAllByTestId('track-row')[1])
         expect(rowRegistry.current.has('c~1')).toBe(false)
+      })
+    })
+
+    // In a playlist of a DJ program each copy is removed on its own, as in rekordbox: the
+    // rows that go are the ones selected, and the other copy is a row to land on.
+    describe('where a removal takes rows, not tracks', () => {
+      it('names the second copy to ⌫ on it and steps to the row below', () => {
+        const { onSelect, onRemove } = renderList(rows(), 'c~1', ['c~1'], { removesRows: true })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: 'Backspace' })
+        expect(onRemove).toHaveBeenCalledWith('c~1', expect.any(Function))
+        expect(onSelect).toHaveBeenLastCalledWith('d', {})
+      })
+
+      // The copy below takes the place and the key of the one removed.
+      it('stays on the copy that is left after ⌫ on the first of two copies in a row', () => {
+        const { onSelect, onRemove } = renderList(rows(), 'c', ['c'], { removesRows: true })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Backspace' })
+        expect(onRemove).toHaveBeenCalledWith('c', expect.any(Function))
+        expect(onSelect).toHaveBeenLastCalledWith('c', {})
+      })
+
+      it('lands on the first copy when the second one and the rows under it are the selection removed', () => {
+        const { onSelect } = renderList(rows(), 'c~1', ['c~1', 'd'], { removesRows: true })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: 'Backspace' })
+        expect(onSelect).toHaveBeenLastCalledWith('c', {})
+      })
+
+      // Focus on a copy that is not selected says that row alone, though its other copy is
+      // part of the selection.
+      it('takes the focused copy alone when it is the other copy that is selected', () => {
+        const { onSelect, onRemove } = renderList(rows(), 'c~1', ['c~1', 'a'], {
+          removesRows: true,
+        })
+        fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Backspace' })
+        expect(onRemove).toHaveBeenCalledWith('c', expect.any(Function))
+        expect(onSelect).toHaveBeenLastCalledWith('c', {})
       })
     })
 

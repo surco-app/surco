@@ -1,5 +1,5 @@
 import type { TrackItem } from '../types'
-import { trackIdOfKey } from './playlistView'
+import { rowKeys, trackIdOfKey } from './playlistView'
 
 // Multi-selection state for the track list. `ids` is every selected row, by row key (a
 // track's id, or `id~1` for the second copy a playlist holds of it); `anchor` is the primary
@@ -118,6 +118,23 @@ export function rehomeCopies(visibleIds: readonly string[], state: Selection): S
   const ids = [...new Set(state.ids.map(home))]
   if (ids.length === state.ids.length && ids.every((id, i) => id === state.ids[i])) return null
   return { ids, anchor: state.anchor && home(state.anchor) }
+}
+
+// The row to select once the `doomed` rows of a list are removed: the first that stays below
+// `below`, else the nearest that stays above `above`. Named by the key it will have without
+// them, since row keys count the copies on screen and a copy that leaves renames the copies
+// of its track after it. Null when no row stays.
+export function rowAfterRemoval(
+  keys: readonly string[],
+  doomed: ReadonlySet<string>,
+  above: number,
+  below: number,
+): string | null {
+  const staying = keys.flatMap((key, i) => (doomed.has(key) ? [] : [i]))
+  const at = staying.find((i) => i > below) ?? staying.findLast((i) => i < above)
+  if (at === undefined) return null
+  const left = rowKeys(staying.map((i) => ({ id: trackIdOfKey(keys[i]) })))
+  return left[staying.indexOf(at)]
 }
 
 // The rows an edit acts on: the multi-selection, or the single selected row, or nothing.

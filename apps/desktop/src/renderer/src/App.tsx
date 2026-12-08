@@ -349,6 +349,7 @@ import {
   type ClickMods,
   clickSelect,
   editScope,
+  rowAfterRemoval,
   type Selection,
   shownKeyOf,
   tracksOfKeys,
@@ -2112,19 +2113,31 @@ export default function App(): React.JSX.Element {
     const shown = shownOnly(tracks.filter((t) => selectedIdSet.has(t.id)))
     return shown.length > 0 ? shown : own
   })
+  const shownSelectedRows = (): string[] => {
+    const shown = new Set(visibleKeysRef.current)
+    return selectedKeys.filter((key) => shown.has(key))
+  }
+  // The same rule by row, for what goes row by row (a removal from a DJ program's playlist):
+  // two selected copies of a track are two rows, and a copy that is not selected is not
+  // taken along with the one that is.
+  const menuRows = (key: string): string[] => {
+    if (!selectedKeySet.has(key) || selectedKeys.length <= 1) return [key]
+    const shown = shownSelectedRows()
+    return shown.length > 0 ? shown : [key]
+  }
 
   // In the Music tab a row is its Music entry, so ⌫ and the swipe are the one Delete its menu
   // offers: taking the row off Surco's list alone would leave the entry and the file behind.
-  const removeFromList = useStableCallback((id: string, onRemoved?: () => void): void => {
-    const targets = menuTargets(id)
+  const removeFromList = useStableCallback((rowKey: string, onRemoved?: () => void): void => {
+    const targets = menuTargets(trackIdOfKey(rowKey))
     if (browser.source === 'appleMusic') askTrash(targets, { musicTab: true, onRemoved })
-    else removeTargets(targets, onRemoved)
+    else removeTargets(targets, menuRows(rowKey), onRemoved)
   })
 
   const removeOne = useStableCallback((id: string): void => {
     const targets = tracks.filter((t) => t.id === id)
     if (browser.source === 'appleMusic') askTrash(targets, { musicTab: true })
-    else removeTargets(targets)
+    else removeTargets(targets, [id])
   })
 
   const onTrashRow = useStableCallback((track: TrackItem): void => {
@@ -3566,7 +3579,7 @@ export default function App(): React.JSX.Element {
     }),
   )
   const onRemoveSelected = useStableCallback(() =>
-    removeTargets(shownOnly(editScope(selectedTracks, selected))),
+    removeTargets(shownOnly(editScope(selectedTracks, selected)), shownSelectedRows()),
   )
   const onOpenPalette = useStableCallback(overlays.openPalette)
   const onOpenStats = useStableCallback(() => openSettings('stats'))
@@ -5509,30 +5522,38 @@ export default function App(): React.JSX.Element {
       : removablePlaylist
         ? tr('sources.menu.removeFrom', { name: removablePlaylist.name })
         : undefined
+  // The playlist rows behind rows on screen. Each copy of a repeated track is a row of its
+  // own, so one goes and the other stays. Where the list shows such a track once (a sort
+  // other than the playlist's own order), that row stands for every copy: taking one of them
+  // would leave the row on screen as if the removal had failed.
+  const linksOfRows = (rows: readonly string[]): string[] => {
+    const onScreen = new Map<string, number>()
+    for (const t of visibleRows) onScreen.set(t.id, (onScreen.get(t.id) ?? 0) + 1)
+    return [
+      ...new Set(
+        rows.flatMap((key) => {
+          const id = trackIdOfKey(key)
+          if (onScreen.get(id) === 1) return playlistScope?.linksOf.get(id) ?? []
+          return playlistScope?.rowLinkOf.get(key) ?? []
+        }),
+      ),
+    ]
+  }
   // The DJ's playlist has no undo in Surco: one row goes in one click, as the list's own
-  // remove does, and several ask first, naming the playlist they leave. The menu of a row
-  // names that row, so one copy of a repeated track goes and the other stays; a selection
-  // is kept by track, so it takes every copy of each.
-  const removeFromPlaylist = (
-    targets: TrackItem[],
-    onRemoved?: () => void,
-    rowKey?: string,
-  ): void => {
+  // remove does, and several ask first, naming the playlist they leave.
+  const removeFromPlaylist = (rows: readonly string[], onRemoved?: () => void): void => {
     const playlist = removablePlaylist
     if (!playlist || !sourceProgram) return
-    const row = targets.length === 1 && rowKey ? playlistScope?.rowLinkOf.get(rowKey) : undefined
     const remove = () => {
-      removeFromRekordbox(
-        row ? [row] : targets.flatMap((t) => playlistScope?.linksOf.get(t.id) ?? []),
-      )
+      removeFromRekordbox(linksOfRows(rows))
       onRemoved?.()
     }
-    if (targets.length <= 1) {
+    if (rows.length <= 1) {
       remove()
       return
     }
     overlays.openConfirm({
-      title: tr('confirm.removeFromPlaylistTitle', { count: targets.length, name: playlist.name }),
+      title: tr('confirm.removeFromPlaylistTitle', { count: rows.length, name: playlist.name }),
       message: tr('confirm.removeFromPlaylistMessage', { program: LIBRARY_NAME[sourceProgram] }),
       confirmLabel: tr('confirm.removeFromPlaylistConfirm'),
       destructive: true,
@@ -5540,13 +5561,15 @@ export default function App(): React.JSX.Element {
     })
   }
   // Inside a playlist the program can edit, taking a track out means out of that playlist,
-  // whichever way it is asked; the list in Surco is only a view of it.
-  const removeTargets = useStableCallback((targets: TrackItem[], onRemoved?: () => void): void =>
-    matchingOpen
-      ? removeFromMatching(targets, onRemoved)
-      : removablePlaylist
-        ? removeFromPlaylist(targets, onRemoved)
-        : dropFromList(targets, onRemoved),
+  // whichever way it is asked; the list in Surco is only a view of it. There the removal goes
+  // by row, as in the program; everywhere else a row is its track.
+  const removeTargets = useStableCallback(
+    (targets: TrackItem[], rows: readonly string[], onRemoved?: () => void): void =>
+      matchingOpen
+        ? removeFromMatching(targets, onRemoved)
+        : removablePlaylist
+          ? removeFromPlaylist(rows, onRemoved)
+          : dropFromList(targets, onRemoved),
   )
   const insertSeparatorAt = useStableCallback((key: string) => {
     const beforeLinkId = playlistScope?.rowLinkOf.get(key)
@@ -5609,26 +5632,19 @@ export default function App(): React.JSX.Element {
       openName: crateOpen && playlist && canEdit(sourceEdit, 'remove') ? playlist.name : null,
       canInsertSeparator: insertsSeparator,
       onAddTo: (node) => addToRekordbox(node, menuTargets(track.id)),
-      onInsertSeparator: () => {
-        const beforeLinkId = playlistScope?.linkOf.get(track.id)
-        if (!playlist || !beforeLinkId) return
-        void editRekordbox(
-          { kind: 'insertSeparator', playlistId: playlist.id, beforeLinkId },
-          playlist.name,
-        )
-      },
+      onInsertSeparator: () => insertSeparatorAt(rowKey),
       // Only where separators are drawn (the playlist's own order): under another sort the
       // one "above" is neither on screen nor above the row as shown.
       onRemoveSeparatorAbove:
         sortBy === 'import' &&
         canEdit(sourceEdit, 'remove') &&
-        playlistScope?.separatorBefore.get(track.id)?.length
+        playlistScope?.separatorBefore.get(rowKey)?.length
           ? () => {
-              const above = playlistScope.separatorBefore.get(track.id)
+              const above = playlistScope.separatorBefore.get(rowKey)
               if (above?.length) removeSeparator(above[above.length - 1])
             }
           : undefined,
-      onRemove: () => removeFromPlaylist(menuTargets(track.id), undefined, rowKey),
+      onRemove: () => removeFromPlaylist(menuRows(rowKey)),
     }
   }
   const loadedInPlayer = (track: TrackItem): boolean =>
@@ -5700,7 +5716,7 @@ export default function App(): React.JSX.Element {
           onCopyPath={onCopyPath}
           onPasteMeta={onPasteMetaMenu}
           canPasteMeta={copiedMeta !== null}
-          onRemove={removeFromList}
+          onRemove={() => removeFromList(menu.rowKey)}
           removeLabel={removeLabel}
           multi={menuTargets(menu.track.id).length > 1}
           onTrash={onTrashRow}
@@ -5963,19 +5979,19 @@ export default function App(): React.JSX.Element {
         ? editScope(selectedTracks, selected)
         : tracks.filter((t) => t.id === id),
     )
-    const doomed = new Set(targets.map((t) => t.id))
-    const last = visibleTracks.findLastIndex((t) => doomed.has(t.id))
-    const first = visibleTracks.findIndex((t) => doomed.has(t.id))
-    const neighbor =
-      visibleTracks.slice(last + 1).find((t) => !doomed.has(t.id)) ??
-      visibleTracks
-        .slice(0, Math.max(first, 0))
-        .reverse()
-        .find((t) => !doomed.has(t.id))
-    removeTargets(targets, () => {
-      if (!neighbor) return
-      onSelectTrack(neighbor.id, {})
-      requestAnimationFrame(() => rowEls.current.get(neighbor.id)?.focus())
+    const rows = selectedIds.includes(id) ? shownSelectedRows() : [id]
+    // A DJ program's playlist loses the rows named; everywhere else every row of the tracks
+    // removed goes, so none of them is a row to land on.
+    const doomedTracks = new Set(targets.map((t) => t.id))
+    const doomed = removablePlaylist
+      ? new Set(rows)
+      : new Set(visibleKeys.filter((key) => doomedTracks.has(trackIdOfKey(key))))
+    const at = visibleKeys.flatMap((key, i) => (doomed.has(key) ? [i] : []))
+    const neighbor = rowAfterRemoval(visibleKeys, doomed, at[0] ?? 0, at[at.length - 1] ?? -1)
+    removeTargets(targets, rows, () => {
+      if (neighbor === null) return
+      onSelectTrack(neighbor, {})
+      requestAnimationFrame(() => rowEls.current.get(neighbor)?.focus())
     })
   }
 
@@ -6876,6 +6892,7 @@ export default function App(): React.JSX.Element {
                               onActivate={toggleTrack}
                               onPlayKey={playFromKey}
                               onRemove={removeFromList}
+                              removesRows={removablePlaylist !== null}
                               onSwipeRemove={sourceProgram === null ? removeOne : undefined}
                               musicTab={browser.source === 'appleMusic'}
                               fitsKey={similarTo?.key}

@@ -11282,6 +11282,221 @@ describe('App source playlists', () => {
     })
   })
 
+  // Each copy leaves, moves and takes a separator on its own, as in rekordbox: a DJ who
+  // repeated a track by mistake takes the extra one out without losing the other.
+  describe('removing and moving the copies of a track the playlist holds twice', () => {
+    const twice = [...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]
+    const openRows = async (entries = twice, over: Record<string, unknown> = {}) => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({
+        ...over,
+        dj: djReads({
+          rekordbox: {
+            editPlaylist: edit,
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(entries),
+          },
+        }),
+      })
+      return edit
+    }
+    const selectedRows = () =>
+      screen.getAllByTestId('track-row').map((row) => row.getAttribute('aria-selected'))
+    const removed = (linkIds: string[]) =>
+      [{ kind: 'remove', playlistId: 'f', linkIds }, 'Factory'] as const
+
+    it('removes only the second copy with ⌫ on it and lands on the row above, the last one left', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[3])
+      fireEvent.keyDown(rows[3], { key: 'Backspace' })
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+      expect(edit).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
+      await waitFor(() => expect(rows[2]).toHaveFocus())
+    })
+
+    it('removes only the first copy with ⌫ on it and lands on the row below', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.keyDown(rows[0], { key: 'Backspace' })
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false', 'false']))
+    })
+
+    it('removes only the second copy with the remove shortcut and lands on the row above', async () => {
+      const edit = await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+      expect(edit).toHaveBeenCalledTimes(1)
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
+    })
+
+    // The copy under the one removed takes its place and its key, so the selection stays
+    // where it is: on the old key of that copy it would name a row the list no longer has.
+    it.each([
+      ['the remove shortcut', () => fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })],
+      ['⌫', () => fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Backspace' })],
+    ])(
+      'stays on the copy that is left after %s on the first of two copies in a row',
+      async (_name, press) => {
+        const after = [
+          linked('/m/b.wav', 'l2'),
+          linked('/m/_.mp3', 's1', true),
+          linked('/m/a.wav', 'l4'),
+          linked('/m/c.wav', 'l3'),
+        ]
+        const before = [...after.slice(0, 2), linked('/m/a.wav', 'l1'), ...after.slice(2)]
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+        const playlist = vi
+          .fn<ProgramReads['playlist']>()
+          .mockImplementation(async () => (edit.mock.calls.length > 0 ? after : before))
+        await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }) })
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        press()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        expect(screen.getAllByTestId('track-row')[1]).toHaveFocus()
+      },
+    )
+
+    // Several rows ask first, and two copies of one track are two rows.
+    it('asks before removing both selected copies from the toolbar, then removes the two rows', async () => {
+      const edit = await openRows()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getAllByTestId('track-row')[3], { metaKey: true })
+      fireEvent.click(screen.getByTestId('list-actions-more'))
+      fireEvent.click(screen.getByTestId('remove-selected'))
+      expect(await screen.findByText('Remove 2 tracks from “Factory”?')).toBeInTheDocument()
+      expect(edit).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('confirm-ok'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l4'])))
+    })
+
+    it('asks before removing both selected copies with ⌫, and lands on a row that stays', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.click(rows[3], { metaKey: true })
+      fireEvent.keyDown(rows[3], { key: 'Backspace' })
+      expect(await screen.findByText('Remove 2 tracks from “Factory”?')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('confirm-ok'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l4'])))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true', 'false']))
+    })
+
+    it('removes the selected copy and the other rows selected with it, leaving the copy not selected', async () => {
+      const edit = await openRows()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[2])
+      fireEvent.click(rows[3], { metaKey: true })
+      fireEvent.contextMenu(rows[3])
+      fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+      fireEvent.click(await screen.findByTestId('confirm-ok'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l3', 'l4'])))
+    })
+
+    // Sorted by a column the list shows the track once, so that row stands for every copy:
+    // taking one of them would leave the row on screen as if the removal had failed.
+    it('removes every copy of the track when the list sorted another way shows it as one row', async () => {
+      const edit = await openRows()
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-artist'))
+      await waitFor(() => expect(titles()).toHaveLength(3))
+      const alpha = screen
+        .getAllByTestId('track-row')
+        .find((r) => r.textContent?.includes('Alpha')) as HTMLElement
+      fireEvent.click(alpha)
+      fireEvent.keyDown(alpha, { key: 'Backspace' })
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1', 'l4'])))
+      expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+    })
+
+    it('inserts the separator above the second copy when that is the row whose menu asks for it', async () => {
+      const edit = await openRows()
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(await screen.findByTestId('track-menu-insert-separator'))
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'insertSeparator', playlistId: 'f', beforeLinkId: 'l4' },
+          'Factory',
+        ),
+      )
+    })
+
+    it('offers to remove the separator above only on the copy it sits above, and removes that one', async () => {
+      const edit = await openRows([
+        ...FACTORY_ENTRIES,
+        linked('/m/_.mp3', 's2', true),
+        linked('/m/a.wav', 'l4'),
+      ])
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      await screen.findByTestId('track-menu-insert-separator')
+      expect(screen.queryByTestId('track-menu-remove-separator')).not.toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(await screen.findByTestId('track-menu-remove-separator'))
+      await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['s2'])))
+    })
+
+    it('does not offer the second copy the separator that sits above the first one', async () => {
+      await openRows([
+        linked('/m/b.wav', 'l2'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/a.wav', 'l1'),
+        linked('/m/c.wav', 'l3'),
+        linked('/m/a.wav', 'l4'),
+      ])
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
+      await screen.findByTestId('track-menu-insert-separator')
+      expect(screen.queryByTestId('track-menu-remove-separator')).not.toBeInTheDocument()
+    })
+
+    describe('with the move shortcut', () => {
+      const adjacent = [
+        linked('/m/b.wav', 'l2'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/a.wav', 'l1'),
+        linked('/m/a.wav', 'l4'),
+        linked('/m/c.wav', 'l3'),
+      ]
+      const moved = (linkIds: string[], beforeLinkId: string | null) =>
+        [{ kind: 'move', playlistId: 'f', linkIds, beforeLinkId }, 'Factory'] as const
+
+      it('moves the second copy up over its own first copy', async () => {
+        const edit = await openRows(adjacent, { platform: 'darwin' })
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...moved(['l4'], 'l1')))
+      })
+
+      it('moves the second copy down past the row under it, leaving the first copy where it is', async () => {
+        const edit = await openRows(adjacent, { platform: 'darwin' })
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...moved(['l4'], null)))
+      })
+
+      it('moves the first copy down past its own second copy', async () => {
+        const edit = await openRows(adjacent, { platform: 'darwin' })
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...moved(['l1'], 'l3')))
+      })
+
+      it('moves both copies selected together as one block', async () => {
+        const edit = await openRows(adjacent, { platform: 'darwin' })
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        fireEvent.click(screen.getAllByTestId('track-row')[2], { shiftKey: true })
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...moved(['l1', 'l4'], 's1')))
+      })
+    })
+  })
+
   // The record of a drag-out can outlive it (an OS drag that ended elsewhere tells this
   // window nothing). A Finder drop that finds it must still add its own files.
   it('adds the dropped Finder files, not rows left from an earlier drag-out', async () => {

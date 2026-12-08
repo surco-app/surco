@@ -7,6 +7,7 @@ import {
   pruneToVisible,
   reanchorToVisible,
   rehomeCopies,
+  rowAfterRemoval,
   type Selection,
   shownKeyOf,
   tracksOfKeys,
@@ -257,6 +258,46 @@ describe('rehomeCopies', () => {
 
   it('never drops a selected row the view hides, which is for the filter and search rules to decide', () => {
     expect(rehomeCopies(['b'], { ids: ['a', 'b'], anchor: 'a' })).toBeNull()
+  })
+})
+
+// A removal deselects, so the selection hops to a row that stays: ⌫ ⌫ ⌫ walks down the list.
+describe('rowAfterRemoval', () => {
+  it('lands on the first row below that stays, skipping the others that go', () => {
+    expect(rowAfterRemoval(['a', 'b', 'c', 'd'], new Set(['b', 'c']), 1, 1)).toBe('d')
+  })
+
+  it('falls back to the nearest row above when nothing stays below', () => {
+    expect(rowAfterRemoval(['a', 'b', 'c', 'd'], new Set(['c', 'd']), 2, 3)).toBe('b')
+    expect(rowAfterRemoval(['a', 'b', 'c'], new Set(['a', 'c']), 2, 2)).toBe('b')
+  })
+
+  it('is null when every row goes', () => {
+    expect(rowAfterRemoval(['a', 'b'], new Set(['a', 'b']), 0, 1)).toBeNull()
+  })
+
+  // The first of several doomed rows is where "above" starts and the last where "below"
+  // does: a row between two doomed ones is not the nearest to either end.
+  it('looks below the last doomed row before looking above the first', () => {
+    expect(rowAfterRemoval(['a', 'b', 'c', 'd', 'e'], new Set(['b', 'd']), 1, 3)).toBe('e')
+    expect(rowAfterRemoval(['a', 'b', 'c', 'd'], new Set(['b', 'd']), 1, 3)).toBe('a')
+  })
+
+  it('lands on the other copy of the track when only the second copy goes', () => {
+    expect(rowAfterRemoval(['a', 'b', 'a~1'], new Set(['a~1']), 2, 2)).toBe('b')
+    expect(rowAfterRemoval(['a', 'a~1'], new Set(['a~1']), 1, 1)).toBe('a')
+  })
+
+  // Row keys count the copies on screen, so the copy that stays is renamed once the other is
+  // gone: named as it is now, the selection would point at a row the list no longer has.
+  it('names the copy that stays by the key it will have once the copy above it is gone', () => {
+    expect(rowAfterRemoval(['a', 'a~1', 'b'], new Set(['a']), 0, 0)).toBe('a')
+    expect(rowAfterRemoval(['a', 'a~1', 'a~2', 'b'], new Set(['a~1']), 1, 1)).toBe('a~1')
+    expect(rowAfterRemoval(['a', 'b', 'a~1'], new Set(['a', 'b']), 0, 1)).toBe('a')
+  })
+
+  it('keeps the key of a later copy whose earlier copies all stay', () => {
+    expect(rowAfterRemoval(['a', 'b', 'a~1'], new Set(['b']), 1, 1)).toBe('a~1')
   })
 })
 

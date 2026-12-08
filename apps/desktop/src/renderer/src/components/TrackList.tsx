@@ -64,7 +64,7 @@ import {
 } from '../lib/reorderDrag'
 import { rowDisplay } from '../lib/rowDisplay'
 import { rowTextCut } from '../lib/rowTextCut'
-import type { ClickMods } from '../lib/selection'
+import { type ClickMods, rowAfterRemoval } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
 import { bpmOf, sourceFormat, type TrackQuality, trackQuality, unanalysedIn } from '../lib/triage'
@@ -111,7 +111,11 @@ interface Props {
   onActivate: (track: TrackItem) => void
   // Return on a row plays it and never stops it, so it is not the double click's toggle.
   onPlayKey: (track: TrackItem) => void
-  onRemove: (id: string, onRemoved?: () => void) => void
+  // ⌫ on a row, named by its row key.
+  onRemove: (rowKey: string, onRemoved?: () => void) => void
+  // Whether a removal takes the rows selected (a playlist of a DJ program, where each copy
+  // of a track goes on its own) or every row of their tracks (everywhere else).
+  removesRows?: boolean
   // The swipe's removal: that one row, never the selection around it. Outside the Music tab
   // it goes without asking, the way Mail's swipe deletes one message; ⌫ and the menu keep
   // onRemove and its confirm. Without it the list has no swipe at all: a DJ program's playlist
@@ -408,7 +412,7 @@ interface RowProps {
   onAcceptReview: (id: string) => void
   // Plain ⌫/Supr on the focused row — the keyboard ✕. Separate from onRemove because
   // the list must also hop selection/focus to a surviving neighbour (see TrackList).
-  onRemoveKey: (id: string) => void
+  onRemoveKey: (rowKey: string) => void
   // Shift+↑/↓ on the focused row, named by its row key: extends the range to its neighbour
   // in that direction.
   onExtendKey: (rowKey: string, delta: 1 | -1) => void
@@ -1311,7 +1315,7 @@ const TrackRow = memo(function TrackRow({
             if (e.key !== 'Backspace' && e.key !== 'Delete') return
             if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
             e.preventDefault()
-            onRemoveKey(t.id)
+            onRemoveKey(rowKey)
           }}
           onDoubleClick={() => {
             if (!onLoadB) onActivate(t)
@@ -1690,6 +1694,7 @@ export const TrackList = memo(function TrackList({
   onActivate,
   onPlayKey,
   onRemove,
+  removesRows = false,
   onSwipeRemove,
   musicTab = false,
   fitsKey,
@@ -1735,22 +1740,23 @@ export const TrackList = memo(function TrackList({
   // strand the keyboard on a dead row: hop selection — and focus, via the registry —
   // to the first row OUTSIDE the doomed set (onRemove is selection-aware in App), so
   // ⌫ ⌫ ⌫ walks down the list like Finder's delete does.
-  const removeViaKeyboard = useStableCallback((id: string): void => {
-    // The selection names rows and the removal still goes by track: every copy of a selected
-    // track leaves with it, so none of them is a row to land on.
+  const removeViaKeyboard = useStableCallback((key: string): void => {
+    // Where the removal goes by track, every row of a selected track leaves with it, so none
+    // of them is a row to land on.
     const selectedTracks = new Set([...selectedIds].map(trackIdOfKey))
-    const doomed = selectedTracks.has(id) ? selectedTracks : new Set([id])
-    const i = tracks.findIndex((t) => t.id === id)
-    const neighbor =
-      tracks.slice(i + 1).find((t) => !doomed.has(t.id)) ??
-      tracks
-        .slice(0, Math.max(i, 0))
-        .reverse()
-        .find((t) => !doomed.has(t.id))
-    onRemove(id, () => {
-      if (!neighbor) return
-      onSelect(neighbor.id, {})
-      setRefocusId(neighbor.id)
+    const id = trackIdOfKey(key)
+    const doomedTracks = selectedTracks.has(id) ? selectedTracks : new Set([id])
+    const doomed = removesRows
+      ? selectedIds.has(key)
+        ? selectedIds
+        : new Set([key])
+      : new Set(keys.filter((k) => doomedTracks.has(trackIdOfKey(k))))
+    const i = keys.indexOf(key)
+    const neighbor = rowAfterRemoval(keys, doomed, i, i)
+    onRemove(key, () => {
+      if (neighbor === null) return
+      onSelect(neighbor, {})
+      setRefocusId(neighbor)
     })
   })
   // The moving end of a keyboard range is the focused row, not the anchor: the anchor stays

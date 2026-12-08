@@ -23,11 +23,12 @@ import type { FilterSelection, TrackSort } from './triage'
 //
 // Separators are kept one by one, each under its own key (its playlist row), so each can be
 // dragged and removed; one in a run or after the last row is not folded away. Each shown
-// track also knows its first row in the playlist, every row it has there, and its
-// collection entry: a removal takes all its rows, a copy links that entry. It also knows the
-// file that row names, which is not the track's own path when the track converted into it.
+// track also knows every row it has in the playlist and its collection entry: a list that
+// shows it once removes all its rows, a copy links that entry. It also knows the file its
+// first row names, which is not the track's own path when the track converted into it.
 // A track the playlist holds twice is shown at both places, as the DJ program lists it, and
-// rowLinkOf names the playlist row behind each shown row, so a drag moves the copy grabbed.
+// rowLinkOf names the playlist row behind each shown row, so a drag moves the copy grabbed
+// and a removal takes that copy alone.
 export interface PlaylistScope {
   tracks: TrackItem[]
   ids: readonly string[]
@@ -35,7 +36,6 @@ export interface PlaylistScope {
   rowPathOf: ReadonlyMap<string, string>
   separatorBefore: ReadonlyMap<string, readonly string[]>
   trailingSeparators: readonly string[]
-  linkOf: ReadonlyMap<string, string>
   rowLinkOf: ReadonlyMap<string, string>
   linksOf: ReadonlyMap<string, readonly string[]>
   contentOf: ReadonlyMap<string, string>
@@ -206,7 +206,6 @@ export function playlistView(
   const shown: TrackItem[] = []
   const seen = new Map<string, number>()
   const separatorBefore = new Map<string, string[]>()
-  const linkOf = new Map<string, string>()
   const rowLinkOf = new Map<string, string>()
   const linksOf = new Map<string, string[]>()
   const contentOf = new Map<string, string>()
@@ -236,7 +235,6 @@ export function playlistView(
     seen.set(t.id, times + 1)
     shown.push(t)
     const key = times === 0 ? t.id : `${t.id}~${times}`
-    if (times === 0 && e.linkId) linkOf.set(t.id, e.linkId)
     if (e.linkId) rowLinkOf.set(key, e.linkId)
     if (times === 0 && e.contentId) contentOf.set(t.id, e.contentId)
     if (times === 0 && e.path) rowPathOf.set(t.id, e.path)
@@ -257,7 +255,6 @@ export function playlistView(
           rowPathOf,
           separatorBefore,
           trailingSeparators: pending,
-          linkOf,
           rowLinkOf,
           linksOf,
           contentOf,
