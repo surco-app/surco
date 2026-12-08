@@ -170,7 +170,6 @@ export function fakeStretch(ctxRate: number) {
       return { start: start / ctxRate, end: end / ctxRate }
     }),
     schedule: vi.fn((_change: Change) => undefined),
-    stop: spy(),
     dispose: spy(),
     heldSec: () => (end - start) / ctxRate,
     channelsFed: () => chunks[0]?.length ?? 0,

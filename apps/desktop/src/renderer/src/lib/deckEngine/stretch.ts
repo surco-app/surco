@@ -13,7 +13,6 @@ export interface Stretch {
     loopStart?: number
     loopEnd?: number
   }): void
-  stop(when?: number): void
   dispose(): void
 }
 
@@ -30,7 +29,6 @@ export async function createStretch(ctx: AudioContext): Promise<Stretch> {
       node.addBuffers(channels, [...new Set(channels.map((c) => c.buffer))]),
     dropBuffers: (toSeconds) => node.dropBuffers(toSeconds),
     schedule: (change) => node.schedule(change),
-    stop: (when) => node.stop(when),
     dispose() {
       node.disconnect()
       void node.dropBuffers()

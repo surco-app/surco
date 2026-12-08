@@ -7,7 +7,6 @@ const { fakeNode, factory } = vi.hoisted(() => {
     disconnect: vi.fn(),
     schedule: vi.fn(),
     start: vi.fn(),
-    stop: vi.fn(),
     addBuffers: vi.fn(async () => 2.5),
     dropBuffers: vi.fn(async () => undefined),
   }
@@ -47,15 +46,13 @@ describe('createStretch', () => {
     }
   })
 
-  it('forwards schedule, addBuffers and stop to the node the factory returned', async () => {
+  it('forwards schedule and addBuffers to the node the factory returned', async () => {
     const stretch = await createStretch(ctx)
     stretch.schedule({ active: true, rate: 1.02 })
     const channels = [new Float32Array(4)]
     await expect(stretch.addBuffers(channels)).resolves.toBe(2.5)
-    stretch.stop(3)
     expect(fakeNode.schedule).toHaveBeenCalledWith({ active: true, rate: 1.02 })
     expect(fakeNode.addBuffers).toHaveBeenCalledWith(channels, [channels[0].buffer])
-    expect(fakeNode.stop).toHaveBeenCalledWith(3)
     expect(stretch.node).toBe(fakeNode)
   })
 
