@@ -1,0 +1,240 @@
+# Secciones de los ficheros de análisis de rekordbox 7
+
+Referencia para que Surco escriba `ANLZ0000.DAT`, `.EXT` y `.2EX` por su cuenta. Cada campo está contrastado byte a byte con los nueve ficheros de `apps/desktop/src/main/fixtures/anlz/{wav,mp3,m4a}`, que rekordbox 7 escribió al analizar la pista sintética de `spikeAudio` (`apps/desktop/src/main/spikeAudioFixture.ts`) en WAV, MP3 y M4A. Donde un campo coincide con lo publicado por Deep Symmetry (análisis de ficheros de rekordbox, crate-digger) se dice; donde no lo recuerdo con seguridad, también.
+
+La pista mide 4 679 010 muestras a 44,1 kHz (106,1 s), va a 128 BPM y tiene 227 golpes de rejilla. rekordbox puso el primero a 99 ms en WAV, 150 ms en MP3 y 122 ms en M4A. La diferencia es el desfase de cada códec que ya calcula `rekordboxShiftMs` en `rekordboxTimeline.ts`. En M4A son las 1024 muestras de cebado del codificador AAC de ffmpeg. En MP3 son el retardo de LAME más el decodificador (576 + 529) y una trama entera de 1152, porque rekordbox decodifica la trama Info como si fuera audio.
+
+## Convenciones
+
+Todo es big endian. Los desplazamientos de cada tabla se cuentan desde el principio de la sección, así que la etiqueta está en 0. Toda sección empieza igual.
+
+| Desplazamiento | Tamaño | Campo |
+|---|---|---|
+| 0 | 4 | etiqueta en ASCII |
+| 4 | u32 | longitud de la cabecera (donde empieza el cuerpo) |
+| 8 | u32 | longitud total de la sección |
+
+Las tablas de abajo empiezan en el desplazamiento 12.
+
+## Cabecera del fichero, PMAI
+
+28 bytes, iguales en los nueve ficheros salvo la longitud.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 0 | 4 | `PMAI` | |
+| 4 | u32 | 28 | longitud de la cabecera |
+| 8 | u32 | | longitud del fichero entero |
+| 12 | 16 | `00000001 00010000 00010000 00000000` | fijo |
+
+## Qué secciones lleva cada fichero, en este orden
+
+- DAT: PPTH, PVBR, PQTZ, PWAV, PWV2, PCOB, PCOB (4136 bytes en los tres).
+- EXT: PPTH, PWV3, PCOB, PCOB, PCO2, PCO2, PQT2, PWV5, PWV4, PSSI.
+- 2EX: PPTH, PWV7, PWV6, PWVC.
+- 3EX no es ANLZ (MessagePack) y no se usa.
+
+## PPTH, ruta de la pista
+
+Cabecera de 16 bytes.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 44 | bytes de la ruta, terminador incluido |
+| 16 | n | | ruta en UTF-16BE terminada en `0000` |
+
+En los tres ficheros de cada pista es idéntica. En estos fixtures la ruta es `?/Surco spike WAV.wav` (y `MP3.mp3`, `M4A.m4a`), con `?/` delante del nombre. No sé si rekordbox 7 escribe siempre `?/` más el nombre o si depende de dónde estaba el fichero en el spike, así que no hay que darlo por regla sin otra muestra.
+
+## PVBR, índice de MP3
+
+Cabecera de 16 bytes, cuerpo de 1604 bytes (401 u32), siempre presente en el DAT.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 0 | desconocido, cero en los tres |
+| 16 | 400 × u32 | 0 | índice, todo ceros en los tres |
+| 1616 | u32 | WAV 0, M4A 0, MP3 `0x00477000` | ver abajo |
+
+Deep Symmetry lo describe como un índice de búsqueda para MP3 de tasa variable, sin detallar las entradas. No lo recuerdo con más precisión que eso.
+
+El último u32 del MP3 vale 4 681 728 = 4064 × 1152. Es la longitud de la línea de tiempo que rekordbox decodifica del MP3 contando la trama Info, la misma que da el número de entradas de sus ondas a 150 por segundo, techo(4 681 728 / 294) = 15 925, que es lo que dicen PWV3, PWV5 y PWV7 del MP3. La pista tiene 4 679 010 muestras; con el retardo de 576 de LAME son techo(4 679 586 / 1152) = 4063 tramas de audio, más la Info, 4064.
+
+**derivable: en WAV y M4A los 401 u32 van a cero; en MP3 los 400 primeros van a cero y el último es el número de tramas MPEG del fichero, contada la trama Info, por 1152.** El número de tramas se lee del fichero (campo de tramas de la cabecera Info/Xing más uno, o contando tramas), no del audio decodificado. Queda sin saber qué escribe rekordbox en las 400 entradas de un MP3 de tasa variable: el fixture no dice si su MP3 era de tasa fija o variable, y en él están a cero.
+
+## PQTZ, rejilla
+
+Cabecera de 24 bytes, entradas de 8 bytes. Coincide con Deep Symmetry y con `encodePqtz` de `anlzWrite.ts`.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 0 | |
+| 16 | u32 | `0x00080000` | fijo |
+| 20 | u32 | 227 | número de golpes |
+
+Entrada:
+
+| Desplazamiento | Tamaño | Significado |
+|---|---|---|
+| 0 | u16 | número de tiempo en el compás, 1 a 4 |
+| 2 | u16 | BPM × 100 (12800) |
+| 4 | u32 | tiempo del golpe en ms, truncado (ver PQT2) |
+
+## PWAV, vista previa pequeña
+
+Cabecera de 20 bytes, 400 bytes de cuerpo.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 400 | columnas |
+| 16 | u32 | `0x00010000` | fijo |
+
+Cada byte es una columna, 400 sobre toda la pista, con la altura en los 5 bits bajos (0 a 31) y blancura en los 3 altos. Coincide con Deep Symmetry y con `wavePreview`.
+
+## PWV2, vista previa diminuta
+
+Cabecera de 20 bytes, 100 bytes de cuerpo.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 100 | columnas |
+| 16 | u32 | `0x00010000` | fijo |
+
+Un byte por columna, altura de 4 bits (en los fixtures va de 2 a 15). Deep Symmetry la describe como la vista previa para pantallas pequeñas.
+
+## PCOB, cues (dos en el DAT y dos en el EXT)
+
+Cabecera de 24 bytes y sin cuerpo cuando no hay cues, que es el caso de los fixtures.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 1 la primera, 0 la segunda | tipo: 1 hot cues, 0 memory cues |
+| 16 | u16 | 0 | desconocido |
+| 18 | u16 | 0 | número de cues |
+| 20 | u32 | `0xffffffff` | desconocido (Deep Symmetry lo llama memory count) |
+
+## PCO2, cues extendidas (EXT)
+
+Cabecera de 20 bytes y sin cuerpo en los fixtures.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 1 la primera, 0 la segunda | tipo, como en PCOB |
+| 16 | u16 | 0 | número de cues |
+| 18 | u16 | 0 | relleno |
+
+## PWV3, onda de detalle monocroma (EXT)
+
+Cabecera de 24 bytes.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 1 | bytes por entrada |
+| 16 | u32 | WAV 15 915, MP3 15 925, M4A 15 921 | entradas |
+| 20 | u32 | `0x00960000` | fijo (0x96 = 150 entradas por segundo) |
+
+Un byte por entrada, altura en los 5 bits bajos y blancura en los 3 altos, como PWAV. Hay 150 entradas por segundo de la línea de tiempo de rekordbox, es decir una cada 294 muestras a 44,1 kHz, y el número es techo(muestras de la línea de tiempo / 294). WAV da 4 679 010 / 294 = 15 915 justas. MP3 sale de las 4064 tramas de PVBR. En M4A, 15 921 cuadra con techo((4 679 010 + 1024) / 1024) = 4571 bloques AAC de 1024 muestras, 4 680 704 muestras; no lo he podido contrastar con el fichero M4A, que no está en el repo.
+
+## PQT2, rejilla extendida (EXT)
+
+Cabecera de 56 bytes y un u16 por golpe. `pqt2WithGrid` de `anlzWrite.ts` ya escribe los dos golpes de la cabecera.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 0 | |
+| 16 | u32 | `0x01000002` | fijo |
+| 20 | u32 | 0 | |
+| 24 | 8 | | primer golpe, con el formato de entrada de PQTZ |
+| 32 | 8 | | último golpe, igual |
+| 40 | u32 | 227 | número de golpes |
+| 44 | u32 | WAV `0x00e4283e`, MP3 `0x00e455a2`, M4A `0x00e43cd4` | suma de comprobación de la rejilla |
+| 48 | u32 | 0 | |
+| 52 | u32 | 0 | |
+| 56 | 227 × u16 | | parte submilisegundo de cada golpe |
+
+Deep Symmetry da la cabecera con el primer y el último golpe, pero el u32 de 44 y el cuerpo los deja como desconocidos (eso recuerdo; no lo he podido consultar). Los dos se resuelven con los fixtures.
+
+**El u32 de 44** es la suma, sobre todos los golpes de PQTZ, de número de tiempo + BPM × 100 + ms. En los tres ficheros la suma de tiempos es 566, suma de BPM 227 × 12 800 = 2 905 600, suma de ms 12 046 344 (WAV), 12 057 964 (MP3) y 12 051 614 (M4A); las tres sumas dan exactamente el valor de la cabecera.
+
+**El cuerpo** es la fracción de milisegundo de cada golpe en microsegundos, de 0 a 999. rekordbox guarda cada golpe en una muestra entera `s`; PQTZ lleva `floor(s / 44,1)` ms y PQT2 lleva `floor(s × 1000 / 44,1) mod 1000`. Comprobado en los 227 golpes de los tres ficheros. Reconstruyendo `s` a partir de ms y fracción, truncar reproduce los dos campos en 227 de 227, y redondear solo en la mitad. Las muestras de rekordbox caen todas en múltiplos de 4 y avanzan 20 672 muestras por golpe, con 10 pasos de 20 668 repartidos para no derivar de los 20 671,875 de 128 BPM. Eso es lo que hacía parecer el cuerpo una serie rara, que sube 752 o 753 por golpe módulo 1000 y cae 91 de más cada unos 22 golpes, que son esas 4 muestras (0,091 ms).
+
+El primer golpe está en la muestra 4388 en WAV, 6644 en MP3 y 5412 en M4A. El bombo empieza en la muestra 4410 del audio; rekordbox lo marca 22 muestras antes en WAV y M4A (4410 + 1024 − 22) y 23 antes en MP3 (4410 + 2257 − 23), redondeado a su rejilla de 4 muestras.
+
+**derivable: con cada golpe en un tiempo `t` en segundos de la línea de tiempo de rekordbox, PQTZ lleva `ms = floor(t × 1000)` y PQT2 lleva `floor(t × 1 000 000) − 1000 × ms` por golpe; el u32 de 44 es la suma de número de tiempo + BPM × 100 + ms de todas las entradas de PQTZ.** Lo que no se deriva de la rejilla de 128,00 BPM son las muestras exactas que eligió el detector de rekordbox (la rejilla de 4 muestras y dónde reparte las correcciones). Surco escribe sus propios tiempos y no necesita reproducirlas.
+
+## PWV5, onda de detalle en color (EXT)
+
+Cabecera de 24 bytes.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 2 | bytes por entrada |
+| 16 | u32 | igual que PWV3 | entradas, 150 por segundo |
+| 20 | u32 | `0x00960305` | fijo |
+
+Un u16 por entrada, con el rojo en los bits 15 a 13, verde en 12 a 10, azul en 9 a 7, altura en 6 a 2 (0 a 31), y los bits 1 y 0 a cero. Coincide con Deep Symmetry y con `colorWave`. Los fixtures empiezan con `ff80` (blanco, altura 0) en el silencio inicial.
+
+## PWV4, vista previa en color (EXT)
+
+Cabecera de 24 bytes, cuerpo de 7200 bytes.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 6 | bytes por columna |
+| 16 | u32 | 1200 | columnas sobre toda la pista |
+| 20 | u32 | 0 | |
+
+Seis bytes por columna. Deep Symmetry describe estos seis bytes como componentes de color y brillo que el reproductor combina; no recuerdo el papel exacto de cada byte, y los fixtures solo dicen sus rangos (en WAV, byte 0 de 0 a 118, byte 1 de 0 a 255, byte 2 de 0 a 113, byte 3 de 0 a 75, byte 4 de 0 a 34, byte 5 de 0 a 20). Hay que fijarlo contra la documentación antes de codificarla.
+
+## PSSI, frases (EXT)
+
+Cabecera de 32 bytes, entradas de 24 bytes. En los fixtures va sin enmascarar (rekordbox solo enmascara al exportar; `phrases` de `anlz.ts` lee las dos formas).
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 24 | bytes por entrada |
+| 16 | u16 | 5 | número de frases |
+| 18 | u16 | 1 | mood (1 alto, 2 medio, 3 bajo) |
+| 20 | 6 | 0 | desconocido |
+| 26 | u16 | 225 | golpe donde acaba la última frase |
+| 28 | u16 | 1 | desconocido |
+| 30 | u16 | 0 | desconocido (Deep Symmetry pone aquí el banco) |
+
+Entrada: u16 índice (desde 1), u16 golpe de inicio, u16 tipo, y 18 bytes con variantes y relleno que en estos fixtures van a cero salvo en la tercera frase, que desde el byte 6 lleva `0000 0001 0001 0061 0071 0079` (relleno con sus golpes). Las cinco frases son golpe 1 tipo 1, 33 tipo 5, 97 tipo 2, 129 tipo 5 y 193 tipo 6 (intro, coro, subida, coro, outro en mood alto), que caen en los compases 0, 8, 24, 32 y 48 de la pista.
+
+## PWV7, onda de detalle en tres bandas (2EX)
+
+Cabecera de 24 bytes.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 3 | bytes por entrada |
+| 16 | u32 | igual que PWV3 | entradas, 150 por segundo |
+| 20 | u32 | `0x00960000` | fijo |
+
+Tres bytes por entrada, uno por banda. Medido con la pista, en la intro (solo bombo, 45 a 185 Hz) la media es 30 / 13 / 0; en la pausa (solo el acorde, 220 a 330 Hz) 32 / 66 / 0; en las partes completas, con el charles, la tercera sube a 0,8. Así que el orden es graves, medios, agudos. El máximo en los fixtures es 127.
+
+## PWV6, vista previa en tres bandas (2EX)
+
+Cabecera de 20 bytes.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u32 | 3 | bytes por columna |
+| 16 | u32 | 1200 | columnas sobre toda la pista |
+
+Tres bytes por columna, en el mismo orden de bandas que PWV7 y a otra escala (máximos 31, 42 y 7 en WAV).
+
+## PWVC (2EX)
+
+Cabecera de 14 bytes, cuerpo de 6.
+
+| Desplazamiento | Tamaño | Valor | Significado |
+|---|---|---|---|
+| 12 | u16 | 0 | |
+| 14 | u16 | WAV 101, MP3 104, M4A 103 | desconocido |
+| 16 | u16 | WAV 227, MP3 232, M4A 232 | desconocido |
+| 18 | u16 | 500 en los tres | desconocido |
+
+No recuerdo que Deep Symmetry documente esta sección. Según los fixtures, el tercer valor no cambia entre códecs, y los dos primeros sí, y más en los códecs con pérdida, como una medida de nivel del audio; no dependen de la rejilla, que es la misma salvo el desfase. Que 227 coincida con el número de golpes del WAV es casualidad, porque MP3 y M4A tienen también 227 golpes y dicen 232. Probé el máximo de cada banda de PWV7 (106, 122, 27 en WAV), sumas de bandas (máximo de graves + medios 228, de las tres 229), los máximos de PWV6, PWV5 y PWV3, y el pico y el RMS del audio (pico 0,929, RMS 0,170, −15,4 dBFS). Ninguno da 101 y 227 a la vez en los tres ficheros; el máximo de graves de PWV7 menos 5 da 101, 104 y 103, pero es una sola pista y no explica el segundo valor.
+
+**no derivable del audio y la rejilla: se sabe el formato (cabecera de 14 con un u16 a cero, tres u16), que el tercero vale 500 en los tres códecs y que los dos primeros dependen del audio decodificado y no de la rejilla; no se sabe qué miden ni con qué escala.** Hace falta más de una pista analizada por rekordbox para encontrar la regla.
