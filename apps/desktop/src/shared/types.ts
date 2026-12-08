@@ -1261,6 +1261,7 @@ export interface SourceNode {
   count?: number
   children?: SourceNode[]
   smart?: true
+  waiting?: true
 }
 
 export interface RowCue {

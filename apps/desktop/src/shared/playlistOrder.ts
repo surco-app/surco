@@ -32,10 +32,10 @@ export function movedEntries(
 
 // The playlist as it will read once a reorder is written: the rows named first, in that order,
 // every other row after them in the order it had.
-export function reorderedEntries(
-  entries: SourcePlaylistEntry[],
+export function reorderedEntries<T extends { linkId?: string }>(
+  entries: readonly T[],
   linkIds: string[],
-): SourcePlaylistEntry[] {
+): T[] {
   const byLink = new Map(entries.flatMap((e) => (e.linkId ? [[e.linkId, e] as const] : [])))
   const named = linkIds.flatMap((id) => byLink.get(id) ?? [])
   const first = new Set(linkIds)
