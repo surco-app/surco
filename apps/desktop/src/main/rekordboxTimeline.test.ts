@@ -4,13 +4,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import { describe, expect, it } from 'vitest'
+import { monoWaves } from './anlzWaves'
 import {
   rekordboxLeadMs,
   rekordboxLeadOfFile,
   rekordboxShiftMs,
   rekordboxShiftOfFile,
   rekordboxShiftOfFileIfKnown,
+  rekordboxTimeline,
 } from './rekordboxTimeline'
+import { anlzFixture, sectionOf } from './spikeAudioFixture'
 
 const FF = ffmpegStatic as unknown as string
 const dir = mkdtempSync(join(tmpdir(), 'surco-audition-lead-'))
@@ -444,5 +447,36 @@ describe('rekordboxShiftOfFileIfKnown', () => {
 
   it('knows the shift of the formats that never read a head the same way as before', async () => {
     expect(await rekordboxShiftOfFileIfKnown(join(dir, 'a.wav'), 44100)).toBe(0)
+  })
+})
+
+describe('rekordboxTimeline', () => {
+  // What a gapless decoder (ffmpeg) yields for the spike in any of the three formats: the
+  // 4 679 010 samples it was encoded from, without the codec's priming or padding.
+  const SPIKE_SAMPLES = 4679010
+  const fixtureEntries = (kind: 'wav' | 'mp3' | 'm4a') =>
+    sectionOf(anlzFixture(kind, 'EXT'), 'PWV3').readUInt32BE(16)
+  const drawnEntries = (samples: number) =>
+    monoWaves(new Float32Array(samples), 44100).pwv3.readUInt32BE(16)
+
+  it('keeps a WAV as it decodes, so its waveform has as many entries as rekordbox drew', () => {
+    const timeline = rekordboxTimeline(44100, 0, 'exact')
+    expect(timeline.lead).toBe(0)
+    expect(drawnEntries(timeline.length(SPIKE_SAMPLES))).toBe(fixtureEntries('wav'))
+  })
+
+  it('places an MP3 after its Info frame and the LAME and decoder delays, and runs it to the end of its last frame, as rekordbox decodes it', () => {
+    const shiftMs = rekordboxShiftMs('.mp3', infoFrame(MPEG1_44K_STEREO, 32, 'LAME'), 44100)
+    const timeline = rekordboxTimeline(44100, shiftMs, { mp3Frames: 4064 })
+    expect(timeline.lead).toBe(1152 + 576 + 529)
+    expect(timeline.length(SPIKE_SAMPLES)).toBe(4064 * 1152)
+    expect(drawnEntries(timeline.length(SPIKE_SAMPLES))).toBe(fixtureEntries('mp3'))
+  })
+
+  it('places an AAC file after its priming and pads it to a whole AAC frame, as rekordbox decodes it', () => {
+    const timeline = rekordboxTimeline(44100, (1024 / 44100) * 1000, 'aac')
+    expect(timeline.lead).toBe(1024)
+    expect(timeline.length(SPIKE_SAMPLES)).toBe(4571 * 1024)
+    expect(drawnEntries(timeline.length(SPIKE_SAMPLES))).toBe(fixtureEntries('m4a'))
   })
 })

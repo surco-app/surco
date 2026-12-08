@@ -7,6 +7,7 @@ const ID3V2_HEADER_BYTES = 10
 const MPEG1_SAMPLE_RATES = [44100, 48000, 32000]
 const MPEG1_FRAME_SAMPLES = 1152
 const MP3_DECODER_DELAY = 529
+const AAC_FRAME_SAMPLES = 1024
 const APPLE_AAC_PRIMING = 2112
 const MP4_BOX_HEADER_BYTES = 8
 const MP4_MAX_MOOV_BYTES = 64 << 20
@@ -175,6 +176,31 @@ export function rekordboxShiftMs(ext: string, head: Buffer, sampleRate: number):
   if (!info) return 0
   const skipped = info.encoder === 'LAME' ? info.delay + MP3_DECODER_DELAY : 0
   return ((MPEG1_FRAME_SAMPLES + skipped) / info.sampleRate) * 1000
+}
+
+export type TimelineEnd = { mp3Frames: number } | 'aac' | 'exact'
+
+// rekordbox draws its waveforms over the whole stream its decoder yields, not the gapless audio
+// ffmpeg hands Surco: the codec's delay before it (shiftMs) and, after it, up to the end of the
+// last coded frame. An MP3 runs to its frame count times 1152, the Info frame included; an AAC
+// file to a whole 1024-sample frame; PCM (and ALAC, which shiftMs puts at 0) ends where it ends.
+// The three fixtures pin it: WAV 4 679 010 samples, MP3 2257 + audio up to 4064 × 1152, M4A
+// 1024 + audio up to 4571 × 1024 (docs/anlz-secciones.md).
+export function rekordboxTimeline(
+  sampleRate: number,
+  shiftMs: number,
+  end: TimelineEnd,
+): { lead: number; length: (decoded: number) => number } {
+  const lead = Math.round((shiftMs * sampleRate) / 1000)
+  return {
+    lead,
+    length: (decoded) =>
+      end === 'exact'
+        ? lead + decoded
+        : end === 'aac'
+          ? Math.ceil((lead + decoded) / AAC_FRAME_SAMPLES) * AAC_FRAME_SAMPLES
+          : end.mp3Frames * MPEG1_FRAME_SAMPLES,
+  }
 }
 
 export async function mp3Head(file: string): Promise<Buffer | null> {

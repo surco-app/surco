@@ -1,0 +1,251 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname, join, resolve } from 'node:path'
+import type { GridSignals } from '../shared/gridSure'
+import { forcedInputArgs } from '../shared/inputFormat'
+import type { KeyResult } from '../shared/types'
+import { colourWaves, monoWaves } from './anlzWaves'
+import { buildAnlzFiles } from './anlzWrite'
+import { fitBeatGrid, gridSignals, numberedGrid } from './beatGrid'
+import { f32Chunks, spawnBackgroundDecode } from './ffmpegStream'
+import { cbrFrames } from './mp3Head'
+import { detectKey } from './musicalKey'
+import {
+  m4aIsAlac,
+  m4aMoov,
+  mp3Head,
+  rekordboxTimeline,
+  type TimelineEnd,
+} from './rekordboxTimeline'
+import { TEMPO_SAMPLE_RATE } from './tempo'
+
+interface AnlzFiles {
+  dat: Buffer
+  ext: Buffer
+  twoEx: Buffer
+}
+
+export interface OwnAnalysisRun {
+  files: AnlzFiles
+  bpm: number
+  key: KeyResult | null
+  signals: GridSignals | null
+}
+
+export interface OwnAnalysis {
+  path: string
+  size: number
+  mtimeMs: number
+  bpm: number
+  key: KeyResult | null
+  dir: string
+}
+
+const FILE_NAMES = { dat: 'ANLZ0000.DAT', ext: 'ANLZ0000.EXT', twoEx: 'ANLZ0000.2EX' } as const
+
+// The folder is named after the file's path, size and date, so two tracks called the same in
+// different folders never share one, and a file rewritten since its analysis gets a new one.
+const folderOf = (path: string, size: number, mtimeMs: number): string =>
+  createHash('sha256')
+    .update(`${resolve(path)}\0${size}\0${mtimeMs}`)
+    .digest('hex')
+    .slice(0, 32)
+
+export function createOwnAnalysis(deps: {
+  root: string
+  run: (path: string) => Promise<OwnAnalysisRun | null>
+  sure: (signals: GridSignals | null) => boolean
+}): {
+  analyse: (path: string) => Promise<OwnAnalysis | null>
+  discard: (analysis: Pick<OwnAnalysis, 'dir'>) => Promise<void>
+} {
+  const root = resolve(deps.root)
+
+  async function keep(dir: string, files: AnlzFiles): Promise<void> {
+    await mkdir(root, { recursive: true })
+    // Written beside the folder and renamed into place, so rekordbox's folder never holds one
+    // or two of the three files.
+    const partial = join(root, `.${basename(dir)}.${randomUUID()}.partial`)
+    await mkdir(partial)
+    try {
+      for (const part of ['dat', 'ext', 'twoEx'] as const)
+        await writeFile(join(partial, FILE_NAMES[part]), files[part])
+      await rm(dir, { recursive: true, force: true })
+      await rename(partial, dir)
+    } catch (err) {
+      await rm(partial, { recursive: true, force: true })
+      throw err
+    }
+  }
+
+  return {
+    async analyse(path) {
+      const before = await stat(path)
+      const result = await deps.run(path)
+      if (!result || !deps.sure(result.signals)) return null
+      const after = await stat(path).catch(() => null)
+      if (after?.size !== before.size || after.mtimeMs !== before.mtimeMs) return null
+      const dir = join(root, folderOf(path, before.size, before.mtimeMs))
+      await keep(dir, result.files)
+      return {
+        path,
+        size: before.size,
+        mtimeMs: before.mtimeMs,
+        bpm: result.bpm,
+        key: result.key,
+        dir,
+      }
+    },
+    // A test in this project once emptied a real home folder: nothing is removed unless it is a
+    // folder directly inside root.
+    async discard({ dir }) {
+      const target = resolve(dir)
+      if (dirname(target) !== root || target === root)
+        throw new Error(`${dir} is not an analysis folder of ${root}`)
+      if (!(await stat(target)).isDirectory()) throw new Error(`${dir} is not a folder`)
+      await rm(target, { recursive: true, force: true })
+    },
+  }
+}
+
+const OWN_FORMATS = new Set(['.wav', '.aif', '.aiff', '.flac', '.m4a', '.mp3'])
+// The waveforms come out the same at 44.1, 48 and 96 kHz (docs/anlz-secciones.md, PWV7), and a
+// 10-minute track at 96 kHz would hold about 230 MB of samples, at 48 kHz half.
+const WAVE_MAX_RATE = 48000
+// The same opening four minutes the key Surco shows is measured over (decodeAnalysisPcm).
+const KEY_SECONDS = 240
+const DECODE_TIMEOUT_MS = 120_000
+
+async function timelineEnd(input: string, ext: string): Promise<TimelineEnd | null> {
+  if (ext === '.mp3') {
+    const head = await mp3Head(input)
+    const frames = head && cbrFrames(head)
+    return frames ? { mp3Frames: frames } : null
+  }
+  if (ext === '.m4a') return m4aIsAlac(await m4aMoov(input)) ? 'exact' : 'aac'
+  return 'exact'
+}
+
+// Streams the decode straight into one buffer sized from the track's duration, starting at
+// `at`, so the samples are never held twice; it only grows if the duration was short.
+function decodeMono(
+  input: string,
+  ffmpegPath: string,
+  sampleRate: number,
+  at: number,
+  durationMs: number,
+): Promise<{ pcm: Float32Array; end: number }> {
+  let pcm = new Float32Array(at + Math.ceil(((durationMs + 1000) * sampleRate) / 1000))
+  let end = at
+  return new Promise((done, fail) => {
+    const child = spawnBackgroundDecode(
+      ffmpegPath,
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        // One decoder thread, as the background lane gives every other sweep decode.
+        '-threads',
+        '1',
+        ...forcedInputArgs(input),
+        '-i',
+        input,
+        // Unity-gain downmix, as decodePcm: the heights are read as the file's own level.
+        '-ac',
+        '1',
+        '-rematrix_maxval',
+        '1.0',
+        '-ar',
+        String(sampleRate),
+        '-f',
+        'f32le',
+        '-',
+      ],
+      DECODE_TIMEOUT_MS,
+    )
+    child.stdout.on(
+      'data',
+      f32Chunks((floats) => {
+        if (end + floats.length > pcm.length) {
+          const grown = new Float32Array(Math.max(end + floats.length, Math.ceil(pcm.length * 1.5)))
+          grown.set(pcm.subarray(0, end))
+          pcm = grown
+        }
+        pcm.set(floats, end)
+        end += floats.length
+      }),
+    )
+    child.on('error', fail)
+    child.on('close', (code) => {
+      if (code === 0) done({ pcm, end })
+      else fail(new Error(`own analysis decode exited with code ${code}`))
+    })
+  })
+}
+
+// The decode buffer is zero past what ffmpeg wrote, which is the silence rekordbox's timeline
+// runs on to; only a timeline longer than the buffer needs a copy.
+function padded(pcm: Float32Array, length: number): Float32Array {
+  if (length <= pcm.length) return pcm.subarray(0, length)
+  const out = new Float32Array(length)
+  out.set(pcm)
+  return out
+}
+
+// Its own function so the low-rate samples are gone before the waveform decode starts.
+async function gridOf(job: OwnAnalysisJob) {
+  const { pcm, end } = await decodeMono(
+    job.input,
+    job.ffmpegPath,
+    TEMPO_SAMPLE_RATE,
+    0,
+    job.durationMs,
+  )
+  const tempo = pcm.subarray(0, end)
+  const fit = fitBeatGrid(tempo, TEMPO_SAMPLE_RATE)
+  if (!fit) return null
+  const beats = numberedGrid(tempo, TEMPO_SAMPLE_RATE, fit, job.shiftMs, job.durationMs)
+  if (beats.length === 0) return null
+  return {
+    beats,
+    // rekordbox keeps the tempo as hundredths (BPM × 100 in every beat).
+    bpm: Math.round(fit.bpm * 100) / 100,
+    key: detectKey(tempo.subarray(0, KEY_SECONDS * TEMPO_SAMPLE_RATE), TEMPO_SAMPLE_RATE),
+    signals: gridSignals(tempo, TEMPO_SAMPLE_RATE, beats, fit, job.shiftMs),
+  }
+}
+
+export interface OwnAnalysisJob {
+  input: string
+  ffmpegPath: string
+  sampleRate: number
+  shiftMs: number
+  durationMs: number
+}
+
+export async function runOwnAnalysis(job: OwnAnalysisJob): Promise<OwnAnalysisRun | null> {
+  const ext = extname(job.input).toLowerCase()
+  if (!OWN_FORMATS.has(ext)) return null
+  const end = await timelineEnd(job.input, ext)
+  if (end === null) return null
+  const grid = await gridOf(job)
+  if (grid === null) return null
+  const rate = Math.min(job.sampleRate, WAVE_MAX_RATE)
+  const timeline = rekordboxTimeline(rate, job.shiftMs, end)
+  const decoded = await decodeMono(job.input, job.ffmpegPath, rate, timeline.lead, job.durationMs)
+  const length = timeline.length(decoded.end - timeline.lead)
+  const placed = padded(decoded.pcm, length)
+  return {
+    files: buildAnlzFiles({
+      fileName: basename(job.input),
+      beats: grid.beats,
+      bpm: grid.bpm,
+      mono: monoWaves(placed, rate),
+      colour: colourWaves(placed, rate),
+      mp3Frames: typeof end === 'object' ? end.mp3Frames : undefined,
+    }),
+    bpm: grid.bpm,
+    key: grid.key,
+    signals: grid.signals,
+  }
+}

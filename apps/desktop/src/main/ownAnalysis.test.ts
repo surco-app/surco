@@ -1,0 +1,280 @@
+import { execFileSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
+import { appendFile, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import ffmpegStatic from 'ffmpeg-static'
+import { describe, expect, it, vi } from 'vitest'
+import { beatGrid } from './anlz'
+import { spawnBackgroundDecode } from './ffmpegStream'
+import { cbrFrames } from './mp3Head'
+import { createOwnAnalysis, runOwnAnalysis } from './ownAnalysis'
+import { rekordboxShiftOfFile } from './rekordboxTimeline'
+import { anlzFixture, sectionOf, spikeAudio } from './spikeAudioFixture'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  return { ...actual, writeFile: vi.fn(actual.writeFile) }
+})
+
+vi.mock('./ffmpegStream', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./ffmpegStream')>()
+  return { ...actual, spawnBackgroundDecode: vi.fn(actual.spawnBackgroundDecode) }
+})
+
+const FF = ffmpegStatic as unknown as string
+const work = mkdtempSync(join(tmpdir(), 'surco-own-analysis-'))
+let fresh = 0
+const freshDir = (): string => {
+  const dir = join(work, `case-${fresh++}`)
+  mkdirSync(dir)
+  return dir
+}
+
+const files = {
+  dat: Buffer.from('dat'),
+  ext: Buffer.from('ext'),
+  twoEx: Buffer.from('2ex'),
+}
+const ran = { files, bpm: 128, key: null, signals: null }
+
+function setup(over: Partial<Parameters<typeof createOwnAnalysis>[0]> = {}) {
+  const dir = freshDir()
+  const root = join(dir, 'own-analysis')
+  const track = join(dir, 'track.wav')
+  writeFileSync(track, 'audio')
+  const own = createOwnAnalysis({ root, run: async () => ran, sure: () => true, ...over })
+  return { dir, root, track, own }
+}
+
+const entries = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).sort() : [])
+
+describe('createOwnAnalysis', () => {
+  it('keeps the three files rekordbox reads when the grid is sure, with the analysed file’s size and date', async () => {
+    const { root, track, own } = setup()
+    const analysis = await own.analyse(track)
+    const { size, mtimeMs } = await stat(track)
+    expect(analysis).toEqual({
+      path: track,
+      size,
+      mtimeMs,
+      bpm: 128,
+      key: null,
+      dir: expect.any(String),
+    })
+    expect(entries(root)).toEqual([analysis?.dir.slice(root.length + 1)])
+    expect(entries(analysis?.dir ?? '')).toEqual(['ANLZ0000.2EX', 'ANLZ0000.DAT', 'ANLZ0000.EXT'])
+    expect(readFileSync(join(analysis?.dir ?? '', 'ANLZ0000.DAT'))).toEqual(files.dat)
+    expect(readFileSync(join(analysis?.dir ?? '', 'ANLZ0000.EXT'))).toEqual(files.ext)
+    expect(readFileSync(join(analysis?.dir ?? '', 'ANLZ0000.2EX'))).toEqual(files.twoEx)
+  })
+
+  it('keeps nothing when the grid is not sure, because a wrong analysis rekordbox accepts is worse than none', async () => {
+    const sure = vi.fn(() => false)
+    const { root, track, own } = setup({ sure })
+    expect(await own.analyse(track)).toBeNull()
+    expect(sure).toHaveBeenCalledWith(ran.signals)
+    expect(entries(root)).toEqual([])
+  })
+
+  it('keeps nothing when the track could not be analysed', async () => {
+    const { root, track, own } = setup({ run: async () => null })
+    expect(await own.analyse(track)).toBeNull()
+    expect(entries(root)).toEqual([])
+  })
+
+  it('keeps nothing when the audio changes while it is analysed, because the result belongs to the old audio', async () => {
+    const { root, track, own } = setup({
+      run: async (path) => {
+        await appendFile(path, ' and more')
+        return ran
+      },
+    })
+    expect(await own.analyse(track)).toBeNull()
+    expect(entries(root)).toEqual([])
+  })
+
+  it('keeps two tracks of the same name, size and date in different folders apart', async () => {
+    const { dir, root, track, own } = setup()
+    const twin = join(dir, 'other', 'track.wav')
+    mkdirSync(dirname(twin))
+    writeFileSync(twin, 'audio')
+    const date = new Date('2026-12-01T10:00:00Z')
+    utimesSync(track, date, date)
+    utimesSync(twin, date, date)
+    const first = await own.analyse(track)
+    const second = await own.analyse(twin)
+    expect(first?.dir).not.toBe(second?.dir)
+    expect(entries(root)).toHaveLength(2)
+  })
+
+  it('never reuses the files of a track rewritten since, even at the same size', async () => {
+    const { root, track, own } = setup()
+    utimesSync(track, new Date('2026-12-01T10:00:00Z'), new Date('2026-12-01T10:00:00Z'))
+    const first = await own.analyse(track)
+    writeFileSync(track, 'AUDIO')
+    utimesSync(track, new Date('2026-12-02T10:00:00Z'), new Date('2026-12-02T10:00:00Z'))
+    const rewritten = await own.analyse(track)
+    expect(first?.dir).not.toBe(rewritten?.dir)
+    expect(entries(root)).toHaveLength(2)
+  })
+
+  it('leaves no folder behind when a write fails, so a half-written analysis never reaches rekordbox', async () => {
+    const { root, track, own } = setup()
+    const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    vi.mocked(writeFile)
+      .mockImplementationOnce(real.writeFile)
+      .mockRejectedValueOnce(new Error('disk full'))
+    await expect(own.analyse(track)).rejects.toThrow('disk full')
+    expect(entries(root)).toEqual([])
+  })
+
+  it('discards its own folder and nothing beside it', async () => {
+    const { root, track, own } = setup()
+    const analysis = await own.analyse(track)
+    const neighbour = join(root, 'neighbour')
+    mkdirSync(neighbour)
+    writeFileSync(join(neighbour, 'keep'), 'x')
+    await own.discard({ dir: analysis?.dir ?? '' })
+    expect(entries(root)).toEqual(['neighbour'])
+    expect(entries(neighbour)).toEqual(['keep'])
+  })
+
+  it('refuses to discard a folder outside its own, or its own whole folder', async () => {
+    const { dir, root, track, own } = setup()
+    const analysis = await own.analyse(track)
+    const outside = join(dir, 'outside')
+    mkdirSync(outside)
+    writeFileSync(join(outside, 'keep'), 'x')
+    await expect(own.discard({ dir: outside })).rejects.toThrow()
+    await expect(own.discard({ dir: join(root, '..', 'outside') })).rejects.toThrow()
+    await expect(own.discard({ dir: root })).rejects.toThrow()
+    await expect(own.discard({ dir: join(analysis?.dir ?? '', 'ANLZ0000.DAT') })).rejects.toThrow()
+    expect(entries(outside)).toEqual(['keep'])
+    expect(entries(analysis?.dir ?? '')).toHaveLength(3)
+    expect(existsSync(track)).toBe(true)
+  })
+})
+
+describe('runOwnAnalysis', () => {
+  const audio = join(work, 'audio')
+  mkdirSync(audio)
+  const raw = join(audio, 'spike.f32')
+  writeFileSync(raw, Buffer.from(spikeAudio(44100).buffer))
+  const SPIKE_SAMPLES = spikeAudio(44100).length
+  const encode = (name: string, ...args: string[]): string => {
+    const file = join(audio, name)
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'f32le',
+      '-ar',
+      '44100',
+      '-ac',
+      '1',
+      '-i',
+      raw,
+      ...args,
+      file,
+    ])
+    return file
+  }
+  const job = async (input: string, sampleRate = 44100) => {
+    const shiftMs = await rekordboxShiftOfFile(input, 44100)
+    return runOwnAnalysis({
+      input,
+      ffmpegPath: FF,
+      sampleRate,
+      shiftMs,
+      durationMs: shiftMs + (SPIKE_SAMPLES / 44100) * 1000,
+    })
+  }
+  const pwv3Entries = (ext: Buffer) => sectionOf(ext, 'PWV3').readUInt32BE(16)
+  const pvbrTotal = (dat: Buffer) => {
+    const pvbr = sectionOf(dat, 'PVBR')
+    return pvbr.readUInt32BE(pvbr.length - 4)
+  }
+
+  it('analyses a WAV on rekordbox’s timeline: its grid, tempo, key and as many waveform entries as rekordbox drew', async () => {
+    const out = await job(encode('spike.wav'))
+    expect(out).not.toBeNull()
+    if (!out) return
+    const grid = beatGrid(Buffer.from(out.files.dat))
+    expect(out.bpm).toBeCloseTo(128, 1)
+    expect(Math.round(out.bpm * 100) / 100).toBe(out.bpm)
+    expect(grid[0].bpm).toBe(out.bpm)
+    expect(Math.abs(grid[0].ms - 100)).toBeLessThan(5)
+    expect(grid.length).toBeGreaterThan(220)
+    expect(out.key).not.toBeNull()
+    expect(out.signals).not.toBeNull()
+    expect(pwv3Entries(Buffer.from(out.files.ext))).toBe(pwv3Entries(anlzFixture('wav', 'EXT')))
+    expect(pvbrTotal(Buffer.from(out.files.dat))).toBe(0)
+  }, 30_000)
+
+  it('analyses an M4A on rekordbox’s timeline, priming and last AAC frame included', async () => {
+    const out = await job(encode('spike.m4a', '-c:a', 'aac', '-b:a', '256k'))
+    expect(out).not.toBeNull()
+    if (!out) return
+    expect(pwv3Entries(Buffer.from(out.files.ext))).toBe(pwv3Entries(anlzFixture('m4a', 'EXT')))
+    expect(pvbrTotal(Buffer.from(out.files.dat))).toBe(0)
+  }, 30_000)
+
+  it('analyses a constant-bitrate MP3 over its whole frames and writes them in the seek index', async () => {
+    const input = encode('spike-cbr.mp3', '-b:a', '320k')
+    const out = await job(input)
+    expect(out).not.toBeNull()
+    if (!out) return
+    const frames = cbrFrames(readFileSync(input)) ?? 0
+    expect(pvbrTotal(Buffer.from(out.files.dat))).toBe(frames * 1152)
+    expect(pwv3Entries(Buffer.from(out.files.ext))).toBe(Math.ceil((frames * 1152 * 150) / 44100))
+  }, 30_000)
+
+  it('leaves out a variable-bitrate MP3 and one without an Info header, whose seek index nobody knows', async () => {
+    expect(await job(encode('spike-vbr.mp3', '-q:a', '2'))).toBeNull()
+    expect(await job(encode('spike-bare.mp3', '-b:a', '320k', '-write_xing', '0'))).toBeNull()
+  }, 30_000)
+
+  it('leaves out audio too short to fit a grid', async () => {
+    const file = join(audio, 'short.wav')
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=2',
+      file,
+    ])
+    expect(await job(file)).toBeNull()
+  }, 30_000)
+
+  it('leaves out a format rekordbox does not analyse', async () => {
+    expect(await job(encode('spike.ogg', '-c:a', 'libvorbis'))).toBeNull()
+  }, 30_000)
+
+  it('fails like the other decoding jobs when the audio cannot be decoded', async () => {
+    const file = join(audio, 'broken.wav')
+    writeFileSync(file, 'not audio')
+    await expect(job(file)).rejects.toThrow()
+  }, 30_000)
+
+  it('draws the waveforms of a high-rate file at 48 kHz at most, because the drawing does not depend on the rate and 96 kHz doubles the memory', async () => {
+    vi.mocked(spawnBackgroundDecode).mockClear()
+    await job(encode('spike-rate.wav'), 96000)
+    const rates = vi
+      .mocked(spawnBackgroundDecode)
+      .mock.calls.map(([, args]) => args[args.indexOf('-ar') + 1])
+    expect(rates).toEqual(['11025', '48000'])
+  }, 30_000)
+})

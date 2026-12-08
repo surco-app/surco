@@ -152,6 +152,14 @@ Un byte por entrada, altura en los 5 bits bajos y blancura en los 3 altos, como 
 
 La misma ganancia vale para los otros dos análisis del mismo audio. Sin decodificador en el test, se compara la onda de `spikeAudio(44100)` con el PWV3 del MP3 y del M4A desplazada un número entero de entradas. El mejor desfase es 8 entradas en MP3 y 3 en M4A, los 2257 y 1024 muestras de retardo de cada códec redondeados (7,7 y 3,5 entradas). Ahí la correlación es 0,937 y 0,900, por debajo del WAV porque el desfase real no es entero. La altura media de rekordbox entre la de Surco da 0,9998 en MP3 y 0,9997 en M4A, así que la escala es la misma y no hay que ajustarla por códec.
 
+**derivable: dónde va el audio en la línea de tiempo de las ondas.** rekordbox dibuja sobre todo lo que da su decodificador, no sobre el audio sin huecos que ffmpeg le da a Surco. Delante va el desfase del códec, `lead = round(shiftMs × sampleRate / 1000)` con el `shiftMs` de `rekordboxShiftMs` (0 en WAV, AIFF, FLAC y ALAC; 1024 muestras en el M4A; 1152 + 576 + 529 = 2257 en el MP3). Detrás, el final depende del códec.
+
+- PCM y ALAC acaban donde acaba el audio, `lead + n`.
+- AAC sigue hasta el final de su última trama de 1024, `ceil((lead + n) / 1024) × 1024`.
+- MP3 sigue hasta el final de su última trama, `tramas × 1152` con la trama Info contada, el mismo número que PVBR. Si el audio decodificado pasara de ahí, se corta.
+
+Lo que falta hasta ese final es silencio. Con n = 4 679 010 da 4 679 010 muestras en WAV (15 915 entradas), 4064 × 1152 = 4 681 728 en MP3 (15 925) y 4571 × 1024 = 4 680 704 en M4A (15 921), las tres de los fixtures. Supone que el decodificador da las n muestras del audio original, sin el cebado ni el relleno del códec. Los ficheros de audio MP3 y M4A del spike no están en el repo, pero ffmpeg lo cumple con los que codifica él: el test de `ownAnalysis` codifica la pista en M4A con ffmpeg y le salen las 15 921 entradas del fixture. En MP3 el final se lee del fichero, así que no depende de esa suposición. En ALAC no hay fixture. Se da por PCM porque ALAC no lleva cebado y su última trama es corta. El AAC con más de 48 kHz, que Surco decodifica a 48 kHz, redondea a 1024 muestras de 48 kHz y no a 1024 del fichero, así que puede llevar unas entradas de silencio de más o de menos al final. La regla está en `rekordboxTimeline` de `rekordboxTimeline.ts`.
+
 Medición de quien dirige el plan, en solo lectura sobre 404 análisis reales de rekordbox: en todas las pistas el máximo de PWV3 es 31, y la altura media va de 4,5 (percentil 5) a 9,4 (mediana) y 16,0 (percentil 95). Es lo que da una ganancia fija, sin normalizar cada pista a su nivel.
 
 ## PQT2, rejilla extendida (EXT)
