@@ -451,6 +451,56 @@ describe('TrackList', () => {
       expect(onSelect).not.toHaveBeenCalled()
     })
 
+    describe('the registry the keyboard focuses rows through', () => {
+      // One set of handlers for every render: fresh ones would re-render each memoized row,
+      // which registers it again and hides an entry lost when its other copy left.
+      const handlers = {
+        onSelect: vi.fn(),
+        onActivate: vi.fn(),
+        onPlayKey: vi.fn(),
+        onRemove: (_id: string, onRemoved?: () => void) => onRemoved?.(),
+        onSwipeRemove: vi.fn(),
+        onAcceptReview: vi.fn(),
+        onPrefetch: vi.fn(),
+        renderMenu: () => null,
+        selectedIds: new Set<string>(),
+      }
+      const listWith = (
+        tracks: TrackItem[],
+        rowRegistry: { current: Map<string, HTMLButtonElement> },
+      ) => (
+        <TrackList
+          tracks={tracks}
+          selectedId={null}
+          outputFormat="aiff"
+          bindings={bindings}
+          rowRegistry={rowRegistry}
+          {...handlers}
+        />
+      )
+
+      // Both copies used to register under the track id: the last one mounted took the entry,
+      // so focus meant for the track landed on its second row, off the Tab stop.
+      it('focuses the first row of a repeated track after the row above is removed, where its Tab stop is', () => {
+        const rowRegistry = { current: new Map<string, HTMLButtonElement>() }
+        render(listWith(rows(), rowRegistry))
+        const shown = screen.getAllByTestId('track-row')
+        fireEvent.keyDown(shown[0], { key: 'Backspace' })
+        expect(shown[1]).toHaveFocus()
+      })
+
+      // A copy that leaves the list (removed, or scrolled out of a long list's window) used
+      // to take the shared entry with it, and the copy still mounted could not be focused.
+      it('keeps the first copy reachable when the second one leaves the list', () => {
+        const rowRegistry = { current: new Map<string, HTMLButtonElement>() }
+        const [a, c, , d] = rows()
+        const { rerender } = render(listWith([a, c, c, d], rowRegistry))
+        rerender(listWith([a, c, d], rowRegistry))
+        expect(rowRegistry.current.get('c')).toBe(screen.getAllByTestId('track-row')[1])
+        expect(rowRegistry.current.has('c~1')).toBe(false)
+      })
+    })
+
     it('hands the menu the row it was opened on, so an action can tell the two blocks apart', () => {
       const renderMenu = vi.fn(() => null)
       render(

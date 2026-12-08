@@ -5892,8 +5892,8 @@ export default function App(): React.JSX.Element {
     }
     const row = document.querySelector<HTMLButtonElement>('[data-testid="track-row"][tabindex="0"]')
     if (!row) return
-    const id = [...rowEls.current].find(([, el]) => el === row)?.[0]
-    if (id) onSelectTrack(id, {})
+    const key = [...rowEls.current].find(([, el]) => el === row)?.[0]
+    if (key) onSelectTrack(trackIdOfKey(key), {})
     row.focus()
   }
   const focusMatches = (): void => {

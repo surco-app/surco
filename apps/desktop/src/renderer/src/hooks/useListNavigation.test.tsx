@@ -77,10 +77,10 @@ describe('useListNavigation on a list that mounts only the rows on screen', () =
 describe('useListNavigation after a keyboard range', () => {
   function rangeSetup(selectedIds: string[], focusedId: string) {
     const rowEls = { current: new Map<string, HTMLButtonElement>() }
-    for (const t of tracks.slice(0, 10)) {
+    for (const key of new Set([...tracks.slice(0, 10).map((t) => t.id), focusedId])) {
       const el = document.createElement('button')
       document.body.append(el)
-      rowEls.current.set(t.id, el)
+      rowEls.current.set(key, el)
     }
     rowEls.current.get(focusedId)?.focus()
     const setSelection = vi.fn()
@@ -114,6 +114,14 @@ describe('useListNavigation after a keyboard range', () => {
     const { result, setSelection } = rangeSetup(['t5', 't4', 't3', 't2'], 't2')
     act(() => result.current.moveSelection(-1))
     expect(setSelection).toHaveBeenCalledWith({ ids: ['t1'], anchor: 't1' })
+  })
+
+  // Rows register by row key, and the second copy a playlist holds of a selected track is
+  // still that track: focus on it counts as the end of the range.
+  it('steps a plain Down from the focused end of the range when that row is a second copy of its track', () => {
+    const { result, setSelection } = rangeSetup(['t2', 't3', 't4', 't5'], 't5~1')
+    act(() => result.current.moveSelection(1))
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['t6'], anchor: 't6' })
   })
 
   // Focus left on a row outside the selection says nothing about where the user is: the

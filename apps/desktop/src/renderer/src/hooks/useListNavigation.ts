@@ -2,6 +2,7 @@ import type { RefObject } from 'react'
 import { focusWhenMounted } from '../lib/focusWhenMounted'
 import { jumpIndex, moveIndex, pageSize } from '../lib/keymap'
 import { scrollBehavior } from '../lib/motion'
+import { trackIdOfKey } from '../lib/playlistView'
 import { pageScrollTop } from '../lib/scroll'
 import type { Selection } from '../lib/selection'
 import type { TrackItem } from '../types'
@@ -27,8 +28,9 @@ interface Params {
   playerVisible: boolean
   playerTrack: TrackItem | null
   closePlayer: () => void
-  // Row buttons by track id, the scroll pane, and the sticky filter header — measured to
-  // page the list ourselves rather than let the browser nudge a row flush to the margin.
+  // Row buttons by row key (a track's id for its first copy), the scroll pane, and the sticky
+  // filter header — measured to page the list ourselves rather than let the browser nudge a
+  // row flush to the margin.
   rowEls: RefObject<Map<string, HTMLButtonElement>>
   listScrollRef: RefObject<HTMLDivElement | null>
   qualityFilterRef: RefObject<HTMLDivElement | null>
@@ -114,7 +116,8 @@ export function useListNavigation({
     const focused = [...rowEls.current.entries()].find(
       ([, el]) => el === document.activeElement,
     )?.[0]
-    const from = focused && selectedIds.has(focused) ? focused : selectedId
+    const focusedTrack = focused && trackIdOfKey(focused)
+    const from = focusedTrack && selectedIds.has(focusedTrack) ? focusedTrack : selectedId
     const current = visibleTracks.findIndex((t) => t.id === from)
     selectIndex(moveIndex(visibleTracks.length, current, delta), delta)
   }

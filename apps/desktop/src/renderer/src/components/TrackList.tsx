@@ -1215,8 +1215,8 @@ const TrackRow = memo(function TrackRow({
           type="button"
           ref={(el) => {
             if (!rowRegistry) return
-            if (el) rowRegistry.current.set(t.id, el)
-            else rowRegistry.current.delete(t.id)
+            if (el) rowRegistry.current.set(rowKey, el)
+            else rowRegistry.current.delete(rowKey)
           }}
           data-testid="track-row"
           data-list-row
