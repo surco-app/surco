@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { auditGrid, fitBeatGrid, provisionalGrid, REKORDBOX_BEAT_AFTER_RISE_MS } from './beatGrid'
+import {
+  auditGrid,
+  fitBeatGrid,
+  numberedGrid,
+  provisionalGrid,
+  REKORDBOX_BEAT_AFTER_RISE_MS,
+} from './beatGrid'
+import {
+  addBass,
+  addHat,
+  addKick,
+  hatNoise,
+  SPIKE_BPM,
+  SPIKE_FIRST_S,
+  spikeAudio,
+} from './spikeAudioFixture'
 import { TEMPO_SAMPLE_RATE } from './tempo'
 
 const SR = TEMPO_SAMPLE_RATE
@@ -271,5 +286,53 @@ describe('auditGrid', () => {
     const audit = auditGrid(danceTrack(160, 250, 120), SR, programGrid(160, 250, 120, 0), 0)
     expect(audit.windows.length).toBeGreaterThan(audit.total * 0.8)
     expect(audit.windows.every((w) => Math.abs(w.offsetMs) <= 2)).toBe(true)
+  })
+})
+
+describe('numberedGrid', () => {
+  const rate = 11025
+  const beat = 60 / SPIKE_BPM
+
+  function track(seconds: number, kickFromBeat: number | null, strayBeat?: number): Float32Array {
+    const out = new Float32Array(Math.ceil(seconds * rate))
+    const rnd = hatNoise()
+    for (let b = 0; SPIKE_FIRST_S + b * beat < seconds - 1; b++) {
+      const at = Math.round((SPIKE_FIRST_S + b * beat) * rate)
+      const off = at + Math.round((beat / 2) * rate)
+      if (b === strayBeat) addKick(out, at, rate)
+      if (kickFromBeat !== null && b >= kickFromBeat) {
+        addKick(out, at, rate)
+        addBass(out, off, rate)
+      }
+      addHat(out, off, rate, rnd)
+    }
+    return out
+  }
+  const introThenKick = (beats: number) => track(60, beats, 1)
+  const hatsOnly = () => track(60, null)
+  const fitOf = (pcm: Float32Array) => {
+    const fit = fitBeatGrid(pcm, rate)
+    if (!fit) throw new Error('the track must fit a grid')
+    return fit
+  }
+
+  it('puts bar one on the first sustained kick', () => {
+    const pcm = spikeAudio(rate)
+    const grid = numberedGrid(pcm, rate, fitOf(pcm), 0, 106100)
+    expect(grid[0].beat).toBe(1)
+    expect(grid.slice(0, 8).map((b) => b.beat)).toEqual([1, 2, 3, 4, 1, 2, 3, 4])
+  })
+
+  it('counts back from the kick that comes in after an intro, ignoring a stray hit before it, because a DJ counts bars from the drop', () => {
+    const pcm = introThenKick(6)
+    const grid = numberedGrid(pcm, rate, fitOf(pcm), 0, 60000)
+    expect(grid[6].beat).toBe(1)
+    expect(grid[0].beat).toBe(3)
+  })
+
+  it('starts the bar on the first beat of a track with no kick', () => {
+    const pcm = hatsOnly()
+    const grid = numberedGrid(pcm, rate, fitOf(pcm), 0, 60000)
+    expect(grid[0].beat).toBe(1)
   })
 })

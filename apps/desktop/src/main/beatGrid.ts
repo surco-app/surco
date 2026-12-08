@@ -317,3 +317,38 @@ export function provisionalGrid(
     grid.push({ ms: Math.max(0, Math.round(ms)), beat: 0 })
   return grid
 }
+
+const SUSTAINED_KICKS = 4
+
+// rekordbox counts bars from where the music is heard to start, not from the first beat of
+// the file: a pad or hats intro before the kick must not decide where the 1 falls. A kick
+// is a beat whose lows (measured over the first half of its period, before the off-beat
+// bass) reach half of what the stronger half of the beats typically have; four in a row
+// is a section playing, not a stray hit.
+export function numberedGrid(
+  pcm: Float32Array,
+  sampleRate: number,
+  fit: BeatGridFit,
+  shiftMs: number,
+  durationMs: number,
+): { ms: number; beat: number }[] {
+  const grid = provisionalGrid(fit, shiftMs, durationMs)
+  const lows = energy(lowBand(pcm, sampleRate), FINE_HOP)
+  const msPerFrame = (FINE_HOP / sampleRate) * 1000
+  const period = 60000 / fit.bpm
+  const levels = grid.map(({ ms }) => {
+    const from = Math.max(0, Math.floor((ms - shiftMs) / msPerFrame))
+    const to = Math.min(lows.length, Math.floor((ms - shiftMs + period / 2) / msPerFrame))
+    let sum = 0
+    for (let f = from; f < to; f++) sum += lows[f]
+    return to > from ? sum / (to - from) : 0
+  })
+  const strongest = [...levels].sort((a, b) => b - a).slice(0, Math.ceil(levels.length / 2))
+  const typical = strongest[strongest.length >> 1] ?? 0
+  const kicked = levels.map((level) => level >= KICK_RISE_SHARE * typical)
+  let one = kicked.findIndex(
+    (_, i) => kicked.slice(i, i + SUSTAINED_KICKS).filter(Boolean).length === SUSTAINED_KICKS,
+  )
+  if (one < 0) one = 0
+  return grid.map(({ ms }, i) => ({ ms, beat: ((((i - one) % 4) + 4) % 4) + 1 }))
+}

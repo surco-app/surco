@@ -16,36 +16,57 @@ type Part = 'intro' | 'full' | 'break' | 'outro'
 const partOf = (bar: number): Part =>
   bar < 8 ? 'intro' : bar < 24 ? 'full' : bar < 32 ? 'break' : bar < 48 ? 'full' : 'outro'
 
+export const SPIKE_BPM = BPM
+export const SPIKE_FIRST_S = FIRST
+
+// gen.mjs's LCG with its seed, so the hat noise is the one rekordbox heard.
+export function hatNoise(): () => number {
+  let seed = 1
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return (seed / 2 ** 32) * 2 - 1
+  }
+}
+
+export function addKick(out: Float32Array, at: number, sampleRate: number): void {
+  let phase = 0
+  for (let i = 0; i < sampleRate * 0.25; i++) {
+    const t = i / sampleRate
+    phase += (2 * Math.PI * (45 + 140 * Math.exp(-t * 35))) / sampleRate
+    out[at + i] += 0.8 * Math.sin(phase) * Math.exp(-t * 14)
+  }
+}
+
+export function addHat(
+  out: Float32Array,
+  off: number,
+  sampleRate: number,
+  rnd: () => number,
+): void {
+  for (let i = 0; i < sampleRate * 0.05; i++)
+    out[off + i] += 0.15 * rnd() * Math.exp((-i / sampleRate) * 90)
+}
+
+export function addBass(out: Float32Array, off: number, sampleRate: number): void {
+  for (let i = 0; i < sampleRate * 0.2; i++) {
+    const t = i / sampleRate
+    out[off + i] += 0.3 * Math.sin(2 * Math.PI * 55 * t) * Math.min(1, t * 200) * Math.exp(-t * 8)
+  }
+}
+
 export function spikeAudio(sampleRate: number): Float32Array {
   const beat = 60 / BPM
   const total = Math.ceil((FIRST + BARS * 4 * beat + 1) * sampleRate)
   const out = new Float32Array(total)
-  // gen.mjs's LCG with its seed, so the hat noise is the one rekordbox heard.
-  let seed = 1
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0
-    return (seed / 2 ** 32) * 2 - 1
-  }
+  const rnd = hatNoise()
   for (let b = 0; b < BARS * 4; b++) {
     const part = partOf(Math.floor(b / 4))
     const at = Math.round((FIRST + b * beat) * sampleRate)
-    if (part !== 'break') {
-      let phase = 0
-      for (let i = 0; i < sampleRate * 0.25; i++) {
-        const t = i / sampleRate
-        phase += (2 * Math.PI * (45 + 140 * Math.exp(-t * 35))) / sampleRate
-        out[at + i] += 0.8 * Math.sin(phase) * Math.exp(-t * 14)
-      }
-    }
+    if (part !== 'break') addKick(out, at, sampleRate)
     if (part === 'full') {
       const off = at + Math.round((beat / 2) * sampleRate)
-      for (let i = 0; i < sampleRate * 0.05; i++)
-        out[off + i] += 0.15 * rnd() * Math.exp((-i / sampleRate) * 90)
-      for (let i = 0; i < sampleRate * 0.2; i++) {
-        const t = i / sampleRate
-        out[off + i] +=
-          0.3 * Math.sin(2 * Math.PI * 55 * t) * Math.min(1, t * 200) * Math.exp(-t * 8)
-      }
+      addHat(out, off, sampleRate, rnd)
+      addBass(out, off, sampleRate)
     }
     if (part === 'break' || part === 'full') {
       const gain = part === 'break' ? 0.12 : 0.05
