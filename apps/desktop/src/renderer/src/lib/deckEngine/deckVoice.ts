@@ -1,4 +1,5 @@
-import { type Clock, moved, positionAt, voiceKind } from './deckClock'
+import { type Clock, moved, positionAt, startLeadSec, voiceKind } from './deckClock'
+import type { DeckPcm } from './loadDeckPcm'
 import { createStretch } from './stretch'
 
 export interface DeckVoice {
@@ -24,13 +25,6 @@ export const CROSSFADE_SEC = 0.02
 // old audio fades out into the jump and the new in from it, short enough not to be heard as a
 // gap.
 export const DECLICK_SEC = 0.003
-// The main thread reads the context's time up to two render quanta behind what the audio thread
-// already rendered (measured in the built app), and a source started in the past begins at the
-// next quantum with its offset unmoved: hot cues landed 0, 128 or 256 frames late and sync could
-// not see it. Every change is scheduled this far ahead, twice what was measured, so it lands on
-// its sample. Quanta, not milliseconds: the audio thread renders in frames at any rate.
-const START_LEAD_QUANTA = 4
-export const startLeadSec = (sampleRate: number): number => (START_LEAD_QUANTA * 128) / sampleRate
 // The stretcher holds this much around the playhead instead of a second whole copy of the track.
 export const WINDOW_SEC = { ahead: 30, behind: 5 }
 // Whole chunks keep the window within 40 s and let dropBuffers free exactly what was asked.
@@ -39,17 +33,13 @@ const REFILL_MS = 1000
 
 type Loop = { start: number; end: number }
 
-export async function createDeckVoice(
-  ctx: AudioContext,
-  pcm: { left: Float32Array; right: Float32Array; sampleRate: number },
-): Promise<DeckVoice> {
+export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<DeckVoice> {
   const stretch = await createStretch(ctx)
-  const length = pcm.left.length
-  const rate = pcm.sampleRate
+  // Played as decoded, never copied. The buffer may run past the track into room never
+  // written: the deck ends at the frames that came, and the plain source never gets there.
+  const { buffer, frames: length } = pcm
+  const rate = buffer.sampleRate
   const duration = length / rate
-  const buffer = ctx.createBuffer(2, length, rate)
-  buffer.copyToChannel(pcm.left as Float32Array<ArrayBuffer>, 0)
-  buffer.copyToChannel(pcm.right as Float32Array<ArrayBuffer>, 1)
   const left = buffer.getChannelData(0)
   const right = buffer.getChannelData(1)
 

@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deckPcmUrl } from '../../../../shared/media'
-import { loadDeckPcm } from './loadDeckPcm'
+import { type DeckPcm, loadDeckPcm } from './loadDeckPcm'
 
 // Interleaved stereo as main sends it: left frame i is i + 0.25, right is -(i + 0.5), so a
 // frame read one sample off or a channel swapped shows at once.
@@ -52,16 +52,42 @@ function serve(status = 200): Served {
   return served
 }
 
+// Stands for Chromium's AudioBuffer: its channels are the arrays getChannelData hands out, the
+// storage the voice plays.
+class FakeAudioBuffer {
+  static made: FakeAudioBuffer[] = []
+  readonly numberOfChannels: number
+  readonly length: number
+  readonly sampleRate: number
+  readonly channels: Float32Array[]
+  constructor(o: { numberOfChannels: number; length: number; sampleRate: number }) {
+    this.numberOfChannels = o.numberOfChannels
+    this.length = o.length
+    this.sampleRate = o.sampleRate
+    this.channels = Array.from({ length: o.numberOfChannels }, () => new Float32Array(o.length))
+    FakeAudioBuffer.made.push(this)
+  }
+  getChannelData(c: number): Float32Array {
+    return this.channels[c]
+  }
+}
+
+beforeEach(() => {
+  FakeAudioBuffer.made = []
+  vi.stubGlobal('AudioBuffer', FakeAudioBuffer)
+})
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function expectFrames(pcm: { left: Float32Array; right: Float32Array }, frames: number): void {
-  expect(pcm.left).toHaveLength(frames)
-  expect(pcm.right).toHaveLength(frames)
+function expectFrames(pcm: DeckPcm, frames: number): void {
+  expect(pcm.frames).toBe(frames)
+  expect(pcm.buffer.length).toBeGreaterThanOrEqual(frames)
+  const [left, right] = [pcm.buffer.getChannelData(0), pcm.buffer.getChannelData(1)]
   for (let i = 0; i < frames; i++) {
-    expect(pcm.left[i]).toBe(i + 0.25)
-    expect(pcm.right[i]).toBe(-(i + 0.5))
+    expect(left[i]).toBe(i + 0.25)
+    expect(right[i]).toBe(-(i + 0.5))
   }
 }
 
@@ -70,14 +96,14 @@ describe('loadDeckPcm', () => {
   // would swap the channels and shift every sample after it.
   it('splits a body cut anywhere into its left and right channels', async () => {
     const served = serve()
-    const loading = loadDeckPcm('/m/a.flac', 48000, new AbortController().signal)
+    const loading = loadDeckPcm('/m/a.flac', 48000, new AbortController().signal, 0.02)
     for (const chunk of cut(interleaved(1000), [3, 5, 7, 13, 1, 8, 16, 2])) served.push(chunk)
     served.end()
 
     const pcm = await loading
 
     expectFrames(pcm, 1000)
-    expect(pcm.sampleRate).toBe(48000)
+    expect(pcm.buffer.sampleRate).toBe(48000)
     expect(fetch).toHaveBeenCalledWith(deckPcmUrl('/m/a.flac', 48000), {
       signal: expect.any(AbortSignal),
     })
@@ -87,7 +113,7 @@ describe('loadDeckPcm', () => {
   // must hear that as a failed load, not hold half a track.
   it('fails when the body fails partway', async () => {
     const served = serve()
-    const loading = loadDeckPcm('/m/gone.flac', 48000, new AbortController().signal)
+    const loading = loadDeckPcm('/m/gone.flac', 48000, new AbortController().signal, 0.02)
     served.push(interleaved(10))
     served.fail(new Error('deck decode failed'))
 
@@ -97,9 +123,9 @@ describe('loadDeckPcm', () => {
   it('fails when the request is refused', async () => {
     serve(403)
 
-    await expect(loadDeckPcm('/m/a.flac', 48000, new AbortController().signal)).rejects.toThrow(
-      /403/,
-    )
+    await expect(
+      loadDeckPcm('/m/a.flac', 48000, new AbortController().signal, 0.02),
+    ).rejects.toThrow(/403/)
   })
 
   // Another track put on the deck abandons this one: the reader is let go, which is what tells
@@ -107,7 +133,7 @@ describe('loadDeckPcm', () => {
   it('cancels its reader and rejects as aborted when the load is abandoned mid-stream', async () => {
     const served = serve()
     const abort = new AbortController()
-    const loading = loadDeckPcm('/m/a.flac', 48000, abort.signal)
+    const loading = loadDeckPcm('/m/a.flac', 48000, abort.signal, 0.02)
     served.push(interleaved(10))
     await new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -115,5 +141,58 @@ describe('loadDeckPcm', () => {
 
     await expect(loading).rejects.toMatchObject({ name: 'AbortError' })
     expect(served.cancelled).toBe(true)
+  })
+
+  // Decoded data is about 150 MB a deck for seven minutes: held as chunks, split parts, joined
+  // channels and then a copy in the voice's buffer, the renderer kept two and a half times that.
+  it('writes the stream straight into one buffer sized from the known length, with room to spare', async () => {
+    const served = serve()
+    const loading = loadDeckPcm('/m/a.flac', 1000, new AbortController().signal, 1.5)
+    for (const chunk of cut(interleaved(1500), [3, 5, 7, 13, 1, 8, 16, 2])) served.push(chunk)
+    served.end()
+
+    const pcm = await loading
+
+    expect(FakeAudioBuffer.made).toHaveLength(1)
+    expect(pcm.buffer).toBe(FakeAudioBuffer.made[0])
+    expect(pcm.buffer.length).toBeGreaterThan(1500)
+    expect(pcm.buffer.length).toBeLessThanOrEqual(1500 + 1000 * 2)
+    expectFrames(pcm, 1500)
+  })
+
+  // A length known to the program can be longer than what ffmpeg decodes: the deck plays what
+  // came, and ends where it ends.
+  it('counts only the frames that came when the stream is shorter than the length known', async () => {
+    const served = serve()
+    const loading = loadDeckPcm('/m/a.flac', 1000, new AbortController().signal, 5)
+    served.push(interleaved(1200))
+    served.end()
+
+    const pcm = await loading
+
+    expect(FakeAudioBuffer.made).toHaveLength(1)
+    expectFrames(pcm, 1200)
+  })
+
+  it('grows once, keeping every frame, when the stream runs past the length known', async () => {
+    const served = serve()
+    const loading = loadDeckPcm('/m/a.flac', 1000, new AbortController().signal, 1)
+    for (const chunk of cut(interleaved(4000), [999, 1001])) served.push(chunk)
+    served.end()
+
+    const pcm = await loading
+
+    expect(FakeAudioBuffer.made).toHaveLength(2)
+    expect(pcm.buffer).toBe(FakeAudioBuffer.made[1])
+    expectFrames(pcm, 4000)
+  })
+
+  it('loads a track whose length nobody knows', async () => {
+    const served = serve()
+    const loading = loadDeckPcm('/m/a.flac', 1000, new AbortController().signal, 0)
+    for (const chunk of cut(interleaved(3000), [4096])) served.push(chunk)
+    served.end()
+
+    expectFrames(await loading, 3000)
   })
 })

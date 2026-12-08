@@ -1,4 +1,5 @@
-import { type DeckVoice, startLeadSec } from './deckVoice'
+import { startLeadSec } from './deckClock'
+import type { DeckVoice } from './deckVoice'
 
 // 11 min: 233 MB of stereo float at 44.1 kHz, 253 MB at 48 kHz; confirmed or moved by the
 // measurement of Task 7. A longer track (a recorded set) streams through a media element.

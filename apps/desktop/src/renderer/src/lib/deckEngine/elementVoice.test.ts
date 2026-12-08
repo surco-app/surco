@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type DeckVoice, startLeadSec } from './deckVoice'
+import { startLeadSec } from './deckClock'
+import type { DeckVoice } from './deckVoice'
 import { createElementVoice } from './elementVoice'
 
 // As Chromium's media element: no duration until its metadata is read, a seek reads back at

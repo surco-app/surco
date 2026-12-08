@@ -3491,8 +3491,27 @@ describe('useMixDecks: the decoded track', () => {
   it("asks for the decode at the mixer's sample rate", async () => {
     await loaded()
     const loadDeckPcm = await loadDeckPcmMock()
-    expect(loadDeckPcm).toHaveBeenCalledWith(gb.path, 44100, expect.any(AbortSignal))
+    expect(loadDeckPcm).toHaveBeenCalledWith(
+      gb.path,
+      44100,
+      expect.any(AbortSignal),
+      expect.any(Number),
+    )
     expect(created.every((v) => v.sampleRate === contexts[0].sampleRate)).toBe(true)
+  })
+
+  // The decode is written straight into storage sized from the length the deck knows before it
+  // asks for audio: a copy grown as it came held the track two and a half times.
+  it('tells the decode how long the track is, from the read, else the collection, else unknown', async () => {
+    const loadDeckPcm = await loadDeckPcmMock()
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(gb))
+    act(() => hook.result.current.loadB({ ...track('nolen', 120), durationSec: 200 }))
+    await waitFor(() => expect(created).toHaveLength(2))
+    act(() => hook.result.current.loadA(track('nolen', 120)))
+    await waitFor(() => expect(created).toHaveLength(3))
+
+    expect(loadDeckPcm.mock.calls.map((c) => c[3])).toEqual([300, 200, 0])
   })
 
   // A DJ flicking through tracks on a deck: the decode of the one left behind must stop (it

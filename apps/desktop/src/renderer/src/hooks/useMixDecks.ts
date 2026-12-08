@@ -217,6 +217,9 @@ interface Deck {
   leadMs: number
   // Too long to decode into memory: the deck streams the file through a media element.
   streamed: boolean
+  // What the read or the collection says the track lasts, 0 when neither knows: the decode is
+  // written into storage this long.
+  lengthSec: number
   voice: DeckVoice | null
   // The decode on its way, abandoned when the deck closes or lets go of its file.
   loading: AbortController | null
@@ -913,7 +916,7 @@ export function useMixDecks(
         const ctx = mixer()
         reading = true
         if (deck.streamed) return createElementVoice(ctx, mediaUrl(deck.path), signal)
-        const pcm = await loadDeckPcm(deck.path, ctx.sampleRate, signal)
+        const pcm = await loadDeckPcm(deck.path, ctx.sampleRate, signal, deck.lengthSec)
         reading = false
         // Another track put on the deck meanwhile: this one is never built.
         signal.throwIfAborted()
@@ -991,6 +994,7 @@ export function useMixDecks(
         info: null,
         leadMs: 0,
         streamed: false,
+        lengthSec: 0,
         voice: null,
         loading: null,
         loaded: false,
@@ -1041,6 +1045,7 @@ export function useMixDecks(
           deck.info = deckInfo
           deck.leadMs = leadMs
           deck.streamed = streamed
+          deck.lengthSec = lengthSec
           fetchVoice(deck)
           deck.unhold = holdForAudition(path, () => letGo(deck), DECK_HOLDS)
           applyRates()

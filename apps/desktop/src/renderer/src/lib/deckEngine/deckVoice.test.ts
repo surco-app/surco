@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const holder = vi.hoisted(() => ({ stretch: null as unknown }))
 vi.mock('./stretch', () => ({ createStretch: vi.fn(async () => holder.stretch) }))
 
+import { startLeadSec } from './deckClock'
 import {
   CROSSFADE_SEC,
   createDeckVoice,
   DECLICK_SEC,
   type DeckVoice,
-  startLeadSec,
   WINDOW_SEC,
 } from './deckVoice'
 
@@ -156,17 +156,30 @@ function fakeStretch(ctxRate: number) {
   return stretch
 }
 
+// The decoded track as the loader hands it: an AudioBuffer that may have room past its frames.
+const decoded = (channels: Float32Array[], rate: number, frames = channels[0].length) => ({
+  buffer: {
+    numberOfChannels: 2,
+    length: channels[0].length,
+    sampleRate: rate,
+    duration: channels[0].length / rate,
+    getChannelData: (c: number) => channels[c],
+  } as unknown as AudioBuffer,
+  frames,
+})
+
 // Each sample holds its own index, so a value read back out of the stretcher names the track
 // sample it came from.
 const ramp = (seconds: number, rate: number) => {
   const left = Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => i)
-  return { left, right: left.slice(), sampleRate: rate }
+  return decoded([left, left.slice()], rate)
 }
 
 // Every change reaches the audio this far after it is made.
 const LEAD = startLeadSec(1000)
 
 let fake: ReturnType<typeof fakeContext>
+let pcm: ReturnType<typeof ramp>
 let stretch: ReturnType<typeof fakeStretch>
 let voice: DeckVoice
 
@@ -178,10 +191,8 @@ const make = async (
   fake = fakeContext(ctxRate)
   stretch = fakeStretch(ctxRate)
   holder.stretch = stretch
-  voice = await createDeckVoice(
-    fake.ctx as unknown as AudioContext,
-    ramp(seconds, opts.pcmRate ?? ctxRate),
-  )
+  pcm = ramp(seconds, opts.pcmRate ?? ctxRate)
+  voice = await createDeckVoice(fake.ctx as unknown as AudioContext, pcm)
   return voice
 }
 
@@ -597,7 +608,6 @@ describe('createDeckVoice: review focus', () => {
 
   it('plays a 48 kHz file in a 44.1 kHz context at the same place and pitch through either voice', async () => {
     await make(10, { pcmRate: 48_000, ctxRate: 44_100 })
-    expect(fake.ctx.createBuffer).toHaveBeenCalledWith(2, 480_000, 48_000)
     expect(voice.duration).toBe(10)
 
     voice.preservesPitch = true
@@ -622,17 +632,44 @@ describe('createDeckVoice: review focus', () => {
     stretch = fakeStretch(1000)
     holder.stretch = stretch
     const left = Float32Array.from({ length: 5000 }, (_, i) => i)
-    voice = await createDeckVoice(fake.ctx as unknown as AudioContext, {
-      left,
-      right: left,
-      sampleRate: 1000,
-    })
+    voice = await createDeckVoice(fake.ctx as unknown as AudioContext, decoded([left, left], 1000))
 
-    const buffer = fake.ctx.createBuffer.mock.results[0].value
-    expect(buffer.getChannelData(1)).toEqual(left)
-    expect(buffer.getChannelData(0)).toEqual(left)
     expect(stretch.channelsFed()).toBe(2)
     expect(stretch.sampleAt(1.234, 1)).toBe(1234)
+  })
+})
+
+describe('createDeckVoice: the decoded track', () => {
+  // A second copy of the track in the voice is 150 MB a deck for seven minutes.
+  it('plays the buffer the track was decoded into, never a copy of it', async () => {
+    await make(10)
+    voice.preservesPitch = false
+    await voice.play()
+
+    expect(fake.ctx.createBuffer).not.toHaveBeenCalled()
+    expect(fake.sources[0].buffer).toBe(pcm.buffer)
+  })
+
+  it('lasts as long as the frames decoded, not the room the buffer was given', async () => {
+    fake = fakeContext(1000)
+    stretch = fakeStretch(1000)
+    holder.stretch = stretch
+    const left = Float32Array.from({ length: 3000 }, (_, i) => i)
+    voice = await createDeckVoice(
+      fake.ctx as unknown as AudioContext,
+      decoded([left, left.slice()], 1000, 1000),
+    )
+    const ended = vi.fn()
+    voice.onended = ended
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    await voice.play()
+
+    expect(voice.duration).toBe(1)
+    expect(stretch.heldSec()).toBe(1)
+    fake.ctx.advance(100 + LEAD + 1 / 1.03)
+    expect(ended).toHaveBeenCalledOnce()
+    expect(voice.currentTime).toBe(1)
   })
 })
 
