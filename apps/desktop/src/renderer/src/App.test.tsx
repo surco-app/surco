@@ -22753,6 +22753,30 @@ describe('App row menu', () => {
       appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
       fileExists: vi.fn().mockResolvedValue(true),
       readCoverFull: vi.fn<Api['readCoverFull']>().mockResolvedValue(null),
+      // Readable and measured, so the copy settles as one to update: without these the body
+      // only passed through the verb while the copy was looked up, and it shows none there.
+      properties: vi.fn().mockResolvedValue({
+        container: 'wav',
+        codec: 'pcm_s16le',
+        sampleRateHz: 44100,
+        bitDepth: 16,
+        channels: 2,
+        bitrateKbps: 1411,
+        sizeBytes: 9_000_000,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      }),
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -12.2,
+        truePeakDb: -0.5,
+        lra: 6,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: 13.2,
+        noiseFloorDb: null,
+        peakCount: 2,
+      }),
       fingerprint: vi.fn(async (path: string) => path),
       comparePair: vi
         .fn()

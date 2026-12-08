@@ -53,6 +53,7 @@ vi.hoisted(() => {
   ;(globalThis.window as unknown as { api: unknown }).api = { platform: 'win32' }
 })
 
+import { type TrackPicks, withTrackPick } from '../lib/libraryCopy'
 import { djReads, type ProgramReads } from '../test/api'
 import { hoverTooltip } from '../test/tooltip'
 import { Editor } from './Editor'
@@ -299,6 +300,7 @@ function renderEditor(
   setFilesOpen: (filesOpen: boolean) => void
   setResultsFolded: (folded: boolean) => void
   rerenderItem: (next: typeof over) => void
+  remount: () => void
   rerenderCue: (cue: (typeof props)['rekordboxCue']) => void
   unmount: () => void
 } {
@@ -327,6 +329,10 @@ function renderEditor(
   const onCopyMeta = vi.fn()
   const onPasteMeta = vi.fn()
   const onExportCollection = vi.fn()
+  // The picks live in App, which remounts the editor on every track switch: the helper
+  // holds them the same way, and remount() is that switch away and back.
+  let picks: TrackPicks = {}
+  let mount = 0
   // The panel reads "open Settings" from context now, so the spy rides a provider
   // exactly as App mounts it.
   const ui = (
@@ -336,6 +342,7 @@ function renderEditor(
   ) => (
     <OpenSettingsProvider open={onOpenSettings}>
       <Editor
+        key={mount}
         item={item(current)}
         libraryIndex={props.libraryIndex ?? null}
         libraryLoading={props.libraryLoading}
@@ -346,6 +353,11 @@ function renderEditor(
         libraryCopyAction={props.libraryCopyAction}
         onUpdateLibraryCopy={onUpdateLibraryCopy}
         onLibraryCopyAction={onLibraryCopyAction}
+        libraryCopyPicks={picks}
+        onLibraryCopyPick={(key, pick) => {
+          picks = withTrackPick(picks, key, pick)
+          rerenderUi(ui(props.filesOpen ?? true))
+        }}
         onLibraryRunChange={onLibraryRunChange}
         onFormatChange={onFormatChange}
         onDestinationChange={onDestinationChange}
@@ -452,6 +464,10 @@ function renderEditor(
       rerenderUi(ui(props.filesOpen ?? true))
     },
     rerenderItem: (next: typeof over) => rerenderUi(ui(props.filesOpen ?? true, next)),
+    remount: () => {
+      mount += 1
+      rerenderUi(ui(props.filesOpen ?? true))
+    },
     rerenderCue: (rekordboxCue) => rerenderUi(ui(props.filesOpen ?? true, over, { rekordboxCue })),
     unmount,
   }
@@ -7097,8 +7113,10 @@ describe('Editor Apple Music library section', () => {
     onProcess: ReturnType<typeof vi.fn>
     onChange: ReturnType<typeof vi.fn>
     onUpdateLibraryCopy: ReturnType<typeof vi.fn>
+    onLibraryCopyAction: ReturnType<typeof vi.fn>
     setFilesOpen: (filesOpen: boolean) => void
     rerenderItem: ReturnType<typeof renderEditor>['rerenderItem']
+    remount: () => void
   } {
     setApi(platform)
     const api = window.api as unknown as Record<string, unknown>
@@ -7140,7 +7158,15 @@ describe('Editor Apple Music library section', () => {
     api.readDuration = vi.fn(async (path: string) =>
       path === '/Music/Strobe.wav' ? libraryDuration : (hereDuration ?? null),
     )
-    const { onProcess, onChange, onUpdateLibraryCopy, setFilesOpen, rerenderItem } = renderEditor(
+    const {
+      onProcess,
+      onChange,
+      onUpdateLibraryCopy,
+      onLibraryCopyAction,
+      setFilesOpen,
+      rerenderItem,
+      remount,
+    } = renderEditor(
       {
         id: 'a',
         inputPath: herePath,
@@ -7160,7 +7186,16 @@ describe('Editor Apple Music library section', () => {
         libraryCopyAction,
       },
     )
-    return { api, onProcess, onChange, onUpdateLibraryCopy, setFilesOpen, rerenderItem }
+    return {
+      api,
+      onProcess,
+      onChange,
+      onUpdateLibraryCopy,
+      onLibraryCopyAction,
+      setFilesOpen,
+      rerenderItem,
+      remount,
+    }
   }
 
   // An exact match beside a weaker «(Radio Edit)» is no tie: the exact entry is the copy, so
@@ -7677,7 +7712,7 @@ describe('Editor Apple Music library section', () => {
   it('updates the Apple Music copy from the body by default, leaving the open file alone', async () => {
     const { onProcess, onUpdateLibraryCopy } = renderWithLibraryCopy({
       here: aifLoudness,
-      library: wavLoudness,
+      library: aifLoudness,
       hereDuration: 300,
       libraryDuration: 300,
     })
@@ -7694,6 +7729,105 @@ describe('Editor Apple Music library section', () => {
     expect(onProcess).not.toHaveBeenCalled()
   })
 
+  // A better file is what Replace is for (07/12): with Update remembered the worse audio
+  // stayed in the library unless the DJ opened the menu. Picking Update there holds for this
+  // track alone.
+  it('replaces the Apple Music copy from the body when this file is the better one', async () => {
+    const { onChange, onProcess, onUpdateLibraryCopy } = renderWithLibraryCopy({
+      here: aifLoudness,
+      library: wavLoudness,
+      hereDuration: 300,
+      libraryDuration: 300,
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'here'),
+    )
+    const body = screen.getByTestId('process-btn')
+    await waitFor(() => {
+      expect(body).toHaveTextContent(/^Replace$/)
+      expect(body).not.toHaveAttribute('aria-disabled')
+    })
+    fireEvent.click(body)
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ replacesPath: '/Music/Strobe.wav' }),
+    )
+    expect(onProcess).toHaveBeenCalled()
+    expect(onUpdateLibraryCopy).not.toHaveBeenCalled()
+  })
+
+  it('updates a worse copy once Update is picked for it from the menu', async () => {
+    const { onProcess, onUpdateLibraryCopy } = renderWithLibraryCopy({
+      here: aifLoudness,
+      library: wavLoudness,
+      hereDuration: 300,
+      libraryDuration: 300,
+    })
+    const body = screen.getByTestId('process-btn')
+    await waitFor(() => expect(body).toHaveTextContent(/^Replace$/))
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('library-copy-update'))
+    expect(body).toHaveTextContent(/^Update$/)
+    fireEvent.click(body)
+    expect(onUpdateLibraryCopy).toHaveBeenCalled()
+    expect(onProcess).not.toHaveBeenCalled()
+  })
+
+  // Picked while the copy was still compared, Update was saved as the remembered action and
+  // then ignored here once the file measured better: the press replaced a copy the DJ had
+  // just said to only retag.
+  it('keeps an Update picked while comparing once this file measures better', async () => {
+    let finish: (pair: unknown) => void = () => {}
+    const { onProcess, onUpdateLibraryCopy, onLibraryCopyAction } = renderWithLibraryCopy({
+      here: aifLoudness,
+      library: wavLoudness,
+      hereDuration: 300,
+      libraryDuration: 300,
+      libraryCopyAction: 'replace',
+      pair: new Promise((resolve) => {
+        finish = resolve
+      }),
+    })
+    const body = screen.getByTestId('process-btn')
+    await waitFor(() => expect(screen.getByTestId('process-comparing')).toBeInTheDocument())
+    expect(body).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('library-copy-update'))
+    finish({ correlation: 0.9956, residualDb: -20.5, gainDb: -2.2 })
+    await waitFor(() =>
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'here'),
+    )
+    await waitFor(() => expect(body).not.toHaveAttribute('aria-disabled'))
+    expect(body).toHaveTextContent(/^Update$/)
+    fireEvent.click(body)
+    expect(onUpdateLibraryCopy).toHaveBeenCalled()
+    expect(onProcess).not.toHaveBeenCalled()
+    // This track's alone: saved as the remembered action it turned every other copy to Update.
+    expect(onLibraryCopyAction).not.toHaveBeenCalled()
+  })
+
+  // App remounts the editor on every track switch. With the pick held inside it, coming back
+  // to the track put the body on Replace again, over a copy the DJ had said to only retag.
+  it('still only updates the copy after leaving the track and coming back', async () => {
+    const { remount } = renderWithLibraryCopy({
+      here: aifLoudness,
+      library: wavLoudness,
+      hereDuration: 300,
+      libraryDuration: 300,
+    })
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/))
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('library-copy-update'))
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+    remount()
+    await waitFor(() =>
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'here'),
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('process-btn')).not.toHaveAttribute('aria-disabled'),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+  })
+
   // Until the comparison is done the copy may yet be another version, so the press waits.
   it('waits for the comparison before a press updates or replaces', async () => {
     const { onProcess, onUpdateLibraryCopy } = renderWithLibraryCopy({
@@ -7703,7 +7837,7 @@ describe('Editor Apple Music library section', () => {
       libraryDuration: 300,
       pair: new Promise(() => {}),
     })
-    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/))
+    await waitFor(() => expect(screen.getByTestId('process-comparing')).toBeInTheDocument())
     expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(onUpdateLibraryCopy).not.toHaveBeenCalled()
@@ -9070,6 +9204,9 @@ describe('Editor Apple Music library section', () => {
       fireEvent.click(screen.getByTestId('process-format-toggle'))
       fireEvent.click(screen.getByTestId('library-copy-replace'))
       expect(rendered.onLibraryCopyAction).toHaveBeenCalledWith('replace')
+      // The remembered action alone decides here: with a pick of this track's own left
+      // behind, the body kept saying Replace after another track's pick remembered Update.
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
     })
 
     // ⌘⏎ must do what the body says, or the shortcut converts while the button updates.
@@ -9178,7 +9315,7 @@ describe('Editor Apple Music library section', () => {
           within(rekordboxRow as HTMLElement).getByTestId('library-row-state'),
         ).toHaveAttribute('data-state', 'same')
       })
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+      expect(screen.getByTestId('process-comparing')).toBeInTheDocument()
       expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
@@ -9211,7 +9348,7 @@ describe('Editor Apple Music library section', () => {
           'rekordbox',
         ]),
       )
-      await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/))
+      await waitFor(() => expect(screen.getByTestId('process-comparing')).toBeInTheDocument())
       expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
@@ -9254,7 +9391,7 @@ describe('Editor Apple Music library section', () => {
       await waitFor(() =>
         expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'same'),
       )
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+      expect(screen.getByTestId('process-comparing')).toBeInTheDocument()
       expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
@@ -9293,8 +9430,33 @@ describe('Editor Apple Music library section', () => {
       expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
       fireEvent.click(screen.getByTestId('process-format-toggle'))
       expect(screen.getByTestId('library-copy-heading')).toHaveTextContent(/^rekordbox · /)
+      expect(screen.getByTestId('library-copy-convert')).toHaveAttribute('aria-checked', 'true')
       expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'false')
       expect(screen.getByTestId('library-copy-replace')).toHaveAttribute('aria-checked', 'false')
+    })
+
+    // The radio edit is in the library and the extended mix is to be added too: a pick made
+    // by mistake must leave a way back to adding the file as its own track.
+    it('goes back to converting beside another version once Convert is picked again', async () => {
+      renderWithPrograms({
+        rekordbox: { ...sameRekordboxCopy, durationSec: 400 },
+        hereDuration: 210,
+        identicalPair: true,
+      })
+      await waitFor(() =>
+        expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'different'),
+      )
+      const body = screen.getByTestId('process-btn')
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('library-copy-update'))
+      expect(body).toHaveTextContent(/^Update$/)
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('library-copy-convert'))
+      expect(body).toHaveTextContent(/^Convert$/)
+      fireEvent.click(body)
+      expect(rendered.onProcess).toHaveBeenCalled()
+      expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
+      expect(rendered.onLibraryCopyAction).not.toHaveBeenCalled()
     })
 
     it('waits for the comparison before reading a DJ copy', async () => {
@@ -9312,8 +9474,9 @@ describe('Editor Apple Music library section', () => {
     })
 
     // A copy Surco just added to a program is still measured, with no length yet, for about
-    // a second: saying Convert meanwhile let a press add a duplicate beside it.
-    it('names the action and waits while a copy with no length yet is still measured', async () => {
+    // a second: saying Convert meanwhile let a press add a duplicate beside it. No verb
+    // either, since the verdict may still turn the action (08/12).
+    it('waits with no verb while a copy with no length yet is still measured', async () => {
       renderWithPrograms({
         rekordbox: { path: '/r/Strobe.wav', loudness: wavLoudness },
         hereDuration: 95,
@@ -9322,7 +9485,7 @@ describe('Editor Apple Music library section', () => {
       await waitFor(() =>
         expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'measuring'),
       )
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+      expect(screen.getByTestId('process-comparing')).toBeInTheDocument()
       expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()

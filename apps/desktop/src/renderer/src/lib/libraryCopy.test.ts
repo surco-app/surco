@@ -23,9 +23,12 @@ import {
   type PickedCopyContext,
   pickedCopyOf,
   pickLibraryCopy,
+  remembersPick,
   replaceCopyPatch,
+  trackPickKey,
   versionCopyIn,
   versionCopyPath,
+  withTrackPick,
 } from './libraryCopy'
 import { replacePatch } from './replaceBeforeConvert'
 
@@ -493,6 +496,14 @@ const rekordbox: CopyCandidate = {
 const traktor: CopyCandidate = { ...rekordbox, program: 'traktor', path: '/t/a.aiff' }
 
 describe('pickLibraryCopy', () => {
+  // Only a measured win counts: a tie or a copy still compared must not turn the body to Replace.
+  it('marks this file as the better one only when the comparison said so', () => {
+    expect(pickLibraryCopy([{ ...rekordbox, verdict: 'here' }], 210)?.fileBetter).toBe(true)
+    for (const verdict of ['same', 'even', 'library', 'unmeasurable', 'measuring'] as const) {
+      expect(pickLibraryCopy([{ ...rekordbox, verdict }], 210)?.fileBetter).toBe(false)
+    }
+  })
+
   // Apple Music leads the section, and its copy is the one the convert can update in place.
   it('takes the Apple Music copy before any DJ copy', () => {
     expect(pickLibraryCopy([music, rekordbox], 210)).toMatchObject({
@@ -936,6 +947,7 @@ describe('pickedCopyOf', () => {
       better: true,
       durationSec: 210,
       held: false,
+      fileBetter: false,
       replaceable: true,
     })
   })
@@ -1010,12 +1022,70 @@ describe('libraryTargetOf', () => {
   })
 })
 
+describe('remembersPick', () => {
+  const settled = { ...rekordbox, held: false, fileBetter: false, replaceable: true }
+
+  it('remembers a pick made over a settled copy of the same recording', () => {
+    expect(remembersPick(settled, true)).toBe(true)
+  })
+
+  // Each of these gets its action from the copy, so a pick there says nothing about the
+  // copies of every other track.
+  it('keeps for the track alone a pick over another version, a worse copy or one still compared', () => {
+    expect(remembersPick({ ...settled, otherVersion: true }, true)).toBe(false)
+    expect(remembersPick({ ...settled, fileBetter: true }, true)).toBe(false)
+    expect(remembersPick({ ...settled, held: true }, true)).toBe(false)
+  })
+
+  // The only row left enabled is no preference: clicking Replace on a copy Surco can't retag
+  // turned every following copy to Replace.
+  it('does not remember the only action a copy allows', () => {
+    expect(remembersPick(settled, false)).toBe(false)
+    expect(remembersPick({ ...settled, replaceable: false }, true)).toBe(false)
+  })
+})
+
+describe('withTrackPick', () => {
+  const update = { action: 'update', otherVersion: false } as const
+  const replace = { action: 'replace', otherVersion: true } as const
+
+  it("records a track's pick beside the picks of the others", () => {
+    expect(withTrackPick({ a: update }, 'b', replace)).toEqual({ a: update, b: replace })
+  })
+
+  // Convert over another version is no action at all: the pick goes, the others stay.
+  it("drops only that track's pick when Convert is picked again", () => {
+    expect(withTrackPick({ a: update, b: replace }, 'b', undefined)).toEqual({ a: update })
+  })
+})
+
+describe('trackPickKey', () => {
+  it('names a DJ copy by its path', () => {
+    expect(
+      trackPickKey('a', {
+        ...rekordbox,
+        held: false,
+        fileBetter: false,
+        replaceable: true,
+      }),
+    ).toBe('a\n/r/a.aiff')
+  })
+
+  // Music's copy has no path while Music looks it up: keyed by path, a pick made meanwhile
+  // was lost when the path came, and the body went back to replacing.
+  it('names the Apple Music copy by its entry, the same before and after its path is known', () => {
+    const copy = { ...music, held: true, fileBetter: false, replaceable: true }
+    expect(trackPickKey('a', { ...copy, path: '' })).toBe(trackPickKey('a', copy))
+  })
+})
+
 describe('libraryCopyOfferOf', () => {
   const target = (over: Partial<LibraryCopyTarget> = {}): LibraryCopyTarget => ({
     program: 'rekordbox',
     path: '/r/a.aiff',
     format: 'AIFF 16/44.1',
     better: true,
+    fileBetter: false,
     durationSec: 210,
     held: false,
     replaceable: true,
@@ -1050,9 +1120,68 @@ describe('libraryCopyOfferOf', () => {
     const unpicked = libraryCopyOfferOf(other)
     expect(unpicked.copyAction).toBeUndefined()
     expect(unpicked.libraryCopy).toMatchObject({ otherVersion: true, action: undefined })
-    const picked = libraryCopyOfferOf({ ...other, otherVersionAction: 'replace' })
+    const picked = libraryCopyOfferOf({ ...other, pick: { action: 'replace', otherVersion: true } })
     expect(picked.copyAction).toBe('replace')
     expect(picked.libraryCopy?.action).toBe('replace')
+  })
+
+  // A better file is what Replace is for (07/12): the remembered Update would keep the worse
+  // audio in the library unless the DJ thought of opening the menu.
+  it('replaces the copy of the same recording when this file is the better one', () => {
+    const better = { ...base, libraryTarget: target({ better: false, fileBetter: true }) }
+    expect(libraryCopyOfferOf(better).copyAction).toBe('replace')
+    expect(
+      libraryCopyOfferOf({ ...better, pick: { action: 'update', otherVersion: false } }).copyAction,
+    ).toBe('update')
+  })
+
+  it('still only updates a better file over a copy whose cues Replace would not keep', () => {
+    expect(
+      libraryCopyOfferOf({
+        ...base,
+        libraryTarget: target({ better: false, fileBetter: true, replaceable: false }),
+      }).copyAction,
+    ).toBe('update')
+  })
+
+  // Picked while the copy was still compared, with Replace remembered: once it proves a copy
+  // of the same recording the pick is still what the DJ said for this track.
+  it("takes this track's pick over the remembered action", () => {
+    expect(
+      libraryCopyOfferOf({
+        ...base,
+        libraryCopyAction: 'replace',
+        pick: { action: 'update', otherVersion: false },
+      }).copyAction,
+    ).toBe('update')
+  })
+
+  // A pick over a copy still compared said nothing about another edit: acting on it there
+  // wrote this file's tags or audio over the radio edit unasked.
+  it('converts beside another version whatever was picked before it proved to be one', () => {
+    expect(
+      libraryCopyOfferOf({
+        ...base,
+        libraryTarget: target({ otherVersion: true }),
+        pick: { action: 'replace', otherVersion: false },
+      }).copyAction,
+    ).toBeUndefined()
+  })
+
+  it('drops a pick made for another version once the copy proves the same recording', () => {
+    expect(
+      libraryCopyOfferOf({ ...base, pick: { action: 'replace', otherVersion: true } }).copyAction,
+    ).toBe('update')
+  })
+
+  // The menu marks a row while the copy is still compared only if the DJ picked it: the
+  // remembered action shown as chosen there turned into Replace once the file measured better.
+  it("says when the action is the track's own pick", () => {
+    expect(libraryCopyOfferOf(base).libraryCopy?.picked).toBeUndefined()
+    expect(
+      libraryCopyOfferOf({ ...base, pick: { action: 'replace', otherVersion: false } }).libraryCopy
+        ?.picked,
+    ).toBe(true)
   })
 
   it('names the Apple Music copy after Apple Music', () => {

@@ -180,6 +180,8 @@ export interface CopyCandidate extends CopyLength {
 
 export interface LibraryCopyTarget extends Omit<CopyCandidate, 'verdict'> {
   held: boolean
+  // The comparison measured this file better than the copy, which is what Replace is for.
+  fileBetter: boolean
   // False when only Update keeps the copy's cues where they are, see replaceReaches.
   replaceable: boolean
   // No copy of this recording, only another version: the body converts, and Update or
@@ -219,6 +221,7 @@ export function pickLibraryCopy(
   return {
     ...target,
     held: verdict === 'measuring' || copy.path === '',
+    fileBetter: verdict === 'here',
     replaceable: replaceReaches(copy, fileDurationSec),
   }
 }
@@ -234,7 +237,7 @@ function otherVersionOf(
   )
   if (!copy) return null
   const { verdict, ...target } = copy
-  return { ...target, held: false, replaceable: true, otherVersion: true }
+  return { ...target, held: false, fileBetter: false, replaceable: true, otherVersion: true }
 }
 
 export function replaceCopyPatch(target: LibraryCopyTarget, openPath: string): Partial<TrackItem> {
@@ -262,6 +265,8 @@ export interface LibraryCopyOffer {
   format: string
   // Unset on another version until the DJ picks one for it: the body then converts.
   action?: LibraryCopyAction
+  // The action is this track's own pick, so the menu may mark it before the verdict lands.
+  picked?: true
   otherVersion?: true
   better: boolean
   held: boolean
@@ -465,12 +470,68 @@ export function libraryTargetOf({
   return { libraryTarget, keptFormat }
 }
 
+// Early returns since the order is the precedence. Another version converts until the DJ
+// picks an action for it: Update unasked wrote this file's tags over another edit and left no
+// way to add the file as its own track. A measured better file replaces the same recording by
+// default, whatever was remembered.
+function libraryCopyActionOf(
+  libraryTarget: LibraryCopyTarget | null,
+  updatable: boolean,
+  libraryCopyAction: LibraryCopyAction,
+  pickedAction: LibraryCopyAction | undefined,
+): LibraryCopyAction | undefined {
+  if (libraryTarget?.otherVersion) return pickedAction
+  if (libraryTarget && !libraryTarget.replaceable) return 'update'
+  if (!updatable) return 'replace'
+  if (libraryTarget?.fileBetter) return pickedAction ?? 'replace'
+  return pickedAction ?? libraryCopyAction
+}
+
+// What the DJ picked from the menu for one track and one copy, with what that copy was taken
+// for at the time: a pick made over a copy still compared must not act on it once it proves
+// to be another version, which converts until picked for as such.
+export interface TrackPick {
+  action: LibraryCopyAction
+  otherVersion: boolean
+}
+
+export type TrackPicks = Readonly<Record<string, TrackPick>>
+
+// Apple Music's copy has no path while Music still looks it up, so its entry names it: a pick
+// made meanwhile was dropped when the path came. By the track's id and not its path: the same
+// file dropped again is a new track, and an old pick must not replace another version unasked.
+export function trackPickKey(trackId: string, target: LibraryCopyTarget): string {
+  const ref = copyRefOf(target)
+  return `${trackId}\n${ref.musicPersistentId ?? ref.path}`
+}
+
+// Whether a pick becomes the action remembered for every copy. Not where the copy itself
+// decides the action (another version, a file better than it, one still compared), and not
+// where it allows a single one: clicking the only enabled row is no preference.
+export function remembersPick(target: LibraryCopyTarget, updatable: boolean): boolean {
+  return (
+    !target.otherVersion && !target.fileBetter && !target.held && target.replaceable && updatable
+  )
+}
+
+// Each track keeps its own pick: with a single one, picking on a second track dropped the
+// first's, whose body went back to replacing a copy the DJ had said to only retag.
+export function withTrackPick(
+  picks: TrackPicks,
+  key: string,
+  pick: TrackPick | undefined,
+): Record<string, TrackPick> {
+  const { [key]: _dropped, ...rest } = picks
+  return pick ? { ...rest, [key]: pick } : rest
+}
+
 export interface LibraryCopyOfferContext {
   libraryTarget: LibraryCopyTarget | null
   keptFormat: OutputFormat | undefined
   libraryCopyAction: LibraryCopyAction
-  // The action picked from the menu for another version, this track's alone.
-  otherVersionAction?: LibraryCopyAction
+  // What was picked from the menu for this track and this copy, which outranks the remembered
+  // action and the copy's own default.
+  pick?: TrackPick
 }
 
 export interface LibraryCopyOfferResult {
@@ -482,20 +543,16 @@ export function libraryCopyOfferOf({
   libraryTarget,
   keptFormat,
   libraryCopyAction,
-  otherVersionAction,
+  pick,
 }: LibraryCopyOfferContext): LibraryCopyOfferResult {
   // A copy in no format Surco writes can't be updated in place, but it is still the track, so
   // the body replaces it: offering nothing let the body say Convert and add a second entry
   // beside it. Apple Music's copy with no path yet has no format to judge, so the pick holds.
   const updatable = !!keptFormat || !libraryTarget?.path
   // pickLibraryCopy never targets a copy that is neither updatable nor replaceable.
-  const copyAction: LibraryCopyAction | undefined = libraryTarget?.otherVersion
-    ? otherVersionAction
-    : libraryTarget && !libraryTarget.replaceable
-      ? 'update'
-      : updatable
-        ? libraryCopyAction
-        : 'replace'
+  const pickedAction =
+    pick && pick.otherVersion === !!libraryTarget?.otherVersion ? pick.action : undefined
+  const copyAction = libraryCopyActionOf(libraryTarget, updatable, libraryCopyAction, pickedAction)
   const libraryCopy: LibraryCopyOffer | undefined = libraryTarget
     ? {
         name:
@@ -504,6 +561,7 @@ export function libraryCopyOfferOf({
             : LIBRARY_NAME[libraryTarget.program],
         format: libraryTarget.format,
         action: copyAction,
+        ...(pickedAction && pickedAction === copyAction ? { picked: true as const } : {}),
         ...(libraryTarget.otherVersion ? { otherVersion: true as const } : {}),
         better: libraryTarget.better,
         held: libraryTarget.held,

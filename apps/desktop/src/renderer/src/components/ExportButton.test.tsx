@@ -917,6 +917,62 @@ describe('ExportButton library copy', () => {
     expect(onProcess).toHaveBeenCalled()
   })
 
+  // With both rows unmarked under a body saying Convert the menu read as a bug (07/12), so
+  // over another version Convert is a row of its own, marked while it is what the body does.
+  it('marks Convert in the menu over another version, and hands the pick back as no action', () => {
+    const onLibraryActionChange = vi.fn()
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: undefined, otherVersion: true }}
+        onLibraryActionChange={onLibraryActionChange}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    const convert = screen.getByTestId('library-copy-convert')
+    expect(convert).toHaveAttribute('aria-checked', 'true')
+    expect(convert).toHaveTextContent('As a new track')
+    fireEvent.click(convert)
+    expect(onLibraryActionChange).toHaveBeenCalledWith(undefined)
+  })
+
+  it('unmarks Convert once an action is picked for another version', () => {
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: 'update', otherVersion: true }}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.getByTestId('library-copy-convert')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  // Once converted the body re-exports whatever is picked: a pick made there took the rows
+  // away, the body kept saying Convert and nothing led back to it.
+  it('offers no action on another version once the track is converted beside it', () => {
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        done
+        libraryCopy={{ ...offer, action: undefined, otherVersion: true }}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.queryByTestId('library-copy-convert')).toBeNull()
+    expect(screen.queryByTestId('library-copy-update')).toBeNull()
+  })
+
+  // A copy of the same recording is the track: converting beside it adds a duplicate.
+  it('offers no Convert row over a copy of the same recording', () => {
+    render(<ExportButton {...baseProps} incomplete={false} libraryCopy={offer} />)
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.queryByTestId('library-copy-convert')).toBeNull()
+  })
+
   // A pick only sets what the body does (26/11): writing to a library from a menu row came as a
   // surprise, the DJ presses the body once it says what will happen.
   it('remembers the action picked from the menu and leaves the press to the body', () => {
@@ -1039,10 +1095,98 @@ describe('ExportButton library copy', () => {
       <ExportButton {...baseProps} incomplete={false} libraryCopy={{ ...offer, held: true }} />,
     )
     const body = screen.getByTestId('process-btn')
-    expect(body).toHaveAccessibleDescription(i18n.t('editor.libraryStateMeasuring'))
+    expect(body).toHaveAccessibleName(i18n.t('editor.libraryStateMeasuring'))
     expect(hoverTooltip(screen.getByTestId('process-btn-wrap'))).toBe(
       i18n.t('editor.libraryStateMeasuring'),
     )
+  })
+
+  // The verdict may turn the action: a dimmed Update lit up as Replace when the file measured
+  // better, under a pointer already on its way (08/12). No verb is promised until it is final.
+  it('shows a spinner and no verb while the copy is still being compared', () => {
+    const { rerender } = render(
+      <ExportButton {...baseProps} incomplete={false} libraryCopy={{ ...offer, held: true }} />,
+    )
+    const body = screen.getByTestId('process-btn')
+    expect(screen.getByTestId('process-comparing')).toBeInTheDocument()
+    expect(body).not.toHaveTextContent('Update')
+    rerender(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: 'replace' }}
+      />,
+    )
+    expect(screen.queryByTestId('process-comparing')).toBeNull()
+    expect(body).toHaveTextContent(/^Replace$/)
+  })
+
+  // Marked as chosen while comparing, the remembered Update turned into Replace once the
+  // file measured better: only the DJ's own pick is marked before the verdict.
+  it('marks no action in the menu while the copy is compared, unless picked for this track', () => {
+    const { rerender } = render(
+      <ExportButton {...baseProps} incomplete={false} libraryCopy={{ ...offer, held: true }} />,
+    )
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'false')
+    rerender(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, held: true, picked: true }}
+      />,
+    )
+    expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  // The warning is for a Replace that can be pressed: beside a spinner it said the verdict
+  // before there was one, and went away or stayed once it came.
+  it('wears no better-copy warning while the copy is still being compared', () => {
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: 'replace', better: true, held: true }}
+      />,
+    )
+    expect(screen.queryByTestId('process-warn')).toBeNull()
+    expect(screen.getByTestId('process-btn')).not.toHaveAttribute('data-tone')
+  })
+
+  // The palette and the row menu name the action after this label: naming a verb the body
+  // does not show yet promised the same action that may still turn.
+  it('reports no verb to the palette while the copy is still being compared', () => {
+    const onLabelChange = vi.fn()
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, held: true }}
+        onLabelChange={onLabelChange}
+      />,
+    )
+    expect(onLabelChange).toHaveBeenLastCalledWith(i18n.t('editor.libraryStateMeasuring'))
+  })
+
+  // The copy's own format is what Update keeps, and Update is not yet settled: the half said
+  // MP3 while comparing and AIFF once the body lit up as Replace (08/12).
+  it("shows the picked format, not the copy's, while the copy is still being compared", () => {
+    const { rerender } = render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, keptFormat: 'mp3', held: true }}
+      />,
+    )
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
+    rerender(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, keptFormat: 'mp3' }}
+      />,
+    )
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('MP3')
   })
 
   // Empty required fields block the action, not the choice: the pick is kept for when the

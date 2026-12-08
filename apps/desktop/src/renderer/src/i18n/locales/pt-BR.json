@@ -1181,6 +1181,7 @@
     "copyLimitedHereBare": "A nova está mais limitada.",
     "libraryCopyKeepsAudio": "Mantém o áudio",
     "libraryCopyWithThisFile": "Com este arquivo",
+    "libraryCopyAddsNew": "Como faixa nova",
     "requiredEmpty": "Obrigatório: preencha antes de converter",
     "coverMixed": "As faixas selecionadas têm capas diferentes",
     "coversDistinct_one": "{{count}} capa diferente",

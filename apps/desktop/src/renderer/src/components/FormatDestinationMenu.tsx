@@ -43,9 +43,11 @@ export function FormatDestinationMenu({
   libraryCopy?: {
     heading: string
     action?: LibraryCopyAction
+    // Another version: Convert is a pick too, and the one the body starts on.
+    convertible: boolean
     updatable: boolean
     replaceable: boolean
-    onPick: (action: LibraryCopyAction) => void
+    onPick: (action: LibraryCopyAction | undefined) => void
   }
   // A library track's menu: it has no destination, and these take the destination's place.
   libraryActions?: { revealPath?: string; onExportCollection: () => void; onDone: () => void }
@@ -66,7 +68,9 @@ export function FormatDestinationMenu({
       className={className}
     >
       {/* First, since with a copy in the library the body's press acts on that copy: Update
-          and Replace sound alike, so each says in grey what it does to it. */}
+          and Replace sound alike, so each says in grey what it does to it. Over another
+          version Convert leads them, marked while it is what the body does: with both rows
+          unmarked under a body saying Convert, the menu read as a bug (07/12). */}
       {libraryCopy && (
         <fieldset aria-labelledby={libraryHeadingId} className="min-w-0">
           <p
@@ -78,19 +82,23 @@ export function FormatDestinationMenu({
           </p>
           {(
             [
+              ...(libraryCopy.convertible
+                ? ([[undefined, 'editor.convertAction', 'editor.libraryCopyAddsNew']] as const)
+                : []),
               ['update', 'editor.update', 'editor.libraryCopyKeepsAudio'],
               ['replace', 'editor.replaceAction', 'editor.libraryCopyWithThisFile'],
             ] as const
           ).map(([action, verb, note]) => (
             <button
-              key={action}
+              key={action ?? 'convert'}
               type="button"
-              data-testid={`library-copy-${action}`}
+              data-testid={`library-copy-${action ?? 'convert'}`}
               role="menuitemradio"
               aria-checked={action === libraryCopy.action}
               aria-disabled={
-                (action === 'update' ? !libraryCopy.updatable : !libraryCopy.replaceable) ||
-                undefined
+                (action === 'update'
+                  ? !libraryCopy.updatable
+                  : action === 'replace' && !libraryCopy.replaceable) || undefined
               }
               onClick={() => libraryCopy.onPick(action)}
               className={`${SPLIT_ITEM} aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
