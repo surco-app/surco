@@ -3,7 +3,7 @@ declare module 'signalsmith-stretch' {
     schedule(change: object): void
     start(when?: number): void
     stop(when?: number): void
-    addBuffers(channels: Float32Array[]): Promise<number>
+    addBuffers(channels: Float32Array[], transfer?: ArrayBufferLike[]): Promise<number>
     dropBuffers(toSeconds?: number): Promise<unknown>
   }
   interface StretchFactory {

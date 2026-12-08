@@ -25,7 +25,9 @@ export async function createStretch(ctx: AudioContext): Promise<Stretch> {
   const node = await createNode(ctx)
   return {
     node,
-    addBuffers: (channels) => node.addBuffers(channels),
+    // Handed over, not cloned: a chunk the deck made for the worklet would otherwise live twice.
+    addBuffers: (channels) =>
+      node.addBuffers(channels, [...new Set(channels.map((c) => c.buffer))]),
     dropBuffers: (toSeconds) => node.dropBuffers(toSeconds),
     schedule: (change) => node.schedule(change),
     stop: (when) => node.stop(when),

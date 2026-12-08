@@ -9,6 +9,8 @@ export interface DeckPcm {
 
 // Main sends interleaved stereo float32, little-endian like every machine Surco runs on.
 const FRAME_BYTES = 8
+// What one read takes from the stream: the buffer it lands in is the only one the reads use.
+const READ_BYTES = 1 << 20
 // A length from a DJ program or the collection is rounded, and an MP3's is an estimate.
 const SLACK_SEC = 1
 
@@ -53,7 +55,7 @@ export async function loadDeckPcm(
 ): Promise<DeckPcm> {
   const res = await fetch(deckPcmUrl(path, sampleRate), { signal })
   if (!res.ok || !res.body) throw new Error(`deck decode of ${path} answered ${res.status}`)
-  const reader = res.body.getReader()
+  const reader = res.body.getReader({ mode: 'byob' })
   // Letting go of the reader is what tells main to stop ffmpeg.
   const cancel = (): void => {
     reader.cancel(signal.reason).catch(() => {})
@@ -61,24 +63,21 @@ export async function loadDeckPcm(
   signal.addEventListener('abort', cancel, { once: true })
   try {
     const into = storage(sampleRate, seconds)
-    // A chunk ends wherever the network cut it, inside a float or between a frame's samples:
-    // the unfinished frame waits for the next one.
-    let carry = new Uint8Array(0)
+    // Each read fills the one buffer from its start, handed back by the stream. A read ends
+    // wherever the network cut it, inside a float or between a frame's samples: the unfinished
+    // frame is moved to the start and the next read lands after it.
+    let bytes = new ArrayBuffer(READ_BYTES)
+    let carry = 0
     for (;;) {
-      const { done, value } = await reader.read()
+      const { done, value } = await reader.read(new Uint8Array(bytes, carry))
       signal.throwIfAborted()
-      if (done) break
-      let bytes = value
-      if (carry.length) {
-        bytes = new Uint8Array(carry.length + value.length)
-        bytes.set(carry)
-        bytes.set(value, carry.length)
-      }
-      const whole = bytes.length - (bytes.length % FRAME_BYTES)
-      // A float view needs its bytes on a 4-byte boundary, which a chunk need not start on.
-      const aligned = bytes.byteOffset % 4 === 0 ? bytes : bytes.slice(0, whole)
-      into.add(new Float32Array(aligned.buffer, aligned.byteOffset, whole / 4))
-      carry = bytes.slice(whole)
+      if (done || !value) break
+      bytes = value.buffer
+      const filled = carry + value.byteLength
+      const whole = filled - (filled % FRAME_BYTES)
+      into.add(new Float32Array(bytes, 0, whole / 4))
+      new Uint8Array(bytes).copyWithin(0, whole, filled)
+      carry = filled - whole
     }
     return into.done()
   } finally {

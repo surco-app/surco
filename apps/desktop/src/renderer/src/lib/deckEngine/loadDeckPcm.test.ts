@@ -35,9 +35,11 @@ interface Served {
 
 function serve(status = 200): Served {
   const served: Served = { cancelled: false, push: () => {}, fail: () => {}, end: () => {} }
-  const body = new ReadableStream<Uint8Array>({
+  // Chromium's fetch body is a byte stream.
+  const body = new ReadableStream({
+    type: 'bytes',
     start(controller) {
-      served.push = (chunk) => controller.enqueue(chunk)
+      served.push = (chunk) => controller.enqueue(chunk as Uint8Array<ArrayBuffer>)
       served.fail = (err) => controller.error(err)
       served.end = () => controller.close()
     },
@@ -194,5 +196,21 @@ describe('loadDeckPcm', () => {
     served.end()
 
     expectFrames(await loading, 3000)
+  })
+
+  // Chunks the stream allocates for each read, and the joins and slices made of them, were freed
+  // memory the renderer kept resident beside the track.
+  it('reads the stream into one buffer of its own, reused for every read', async () => {
+    const served = serve()
+    const getReader = vi.spyOn(ReadableStream.prototype, 'getReader')
+    const reads = vi.spyOn(ReadableStreamBYOBReader.prototype, 'read')
+    const loading = loadDeckPcm('/m/a.flac', 1000, new AbortController().signal, 2)
+    for (const chunk of cut(interleaved(1500), [3, 5, 7, 13, 1, 8, 16, 2])) served.push(chunk)
+    served.end()
+
+    expectFrames(await loading, 1500)
+    expect(getReader).toHaveBeenCalledWith({ mode: 'byob' })
+    const sizes = new Set(reads.mock.calls.map(([view]) => (view as Uint8Array).buffer.byteLength))
+    expect(sizes.size).toBe(1)
   })
 })
