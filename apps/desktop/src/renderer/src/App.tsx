@@ -5346,6 +5346,9 @@ export default function App(): React.JSX.Element {
     const heldPaths = new Set(held.map((t) => t.inputPath.normalize('NFC')))
     const fromList = held.length > 0 && paths.every((p) => heldPaths.has(p) || isDraggedPath(p))
     clearDraggedRows()
+    // The open playlist's own rows let go on its name (a drag to reorder that strayed over
+    // the tree) are already in it: the DJ asked for no second copy, and rekordbox adds none.
+    if (fromList && similarTo === null && node.id === browser.playlist?.id) return
     const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
     const tracks = fromList
       ? held.map(trackRef)

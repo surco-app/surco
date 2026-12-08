@@ -11797,6 +11797,52 @@ describe('App source playlists', () => {
 
   // The record of a drag-out can outlive it (an OS drag that ended elsewhere tells this
   // window nothing). A Finder drop that finds it must still add its own files.
+  // A drag to reorder that ends over the playlist's own name in the tree asked for nothing:
+  // every drop asks for repeats, so it would write each dragged row a second time.
+  it('adds nothing when rows of the open playlist are let go on its own name in the tree', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      dj: djReads({ rekordbox: { editPlaylist: edit } }),
+      startTrackDrag: vi.fn(),
+    })
+    fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+    const own = screen.getByTestId('source-node-f')
+    fireEvent.dragOver(own, { dataTransfer: fakeDataTransfer() })
+    fireEvent.drop(own, { dataTransfer: fakeDataTransfer() })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(edit).not.toHaveBeenCalled()
+    // The record is spent: the next drag of that row to another playlist still adds it.
+    fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+    const house = screen.getByTestId('source-node-h')
+    fireEvent.dragOver(house, { dataTransfer: fakeDataTransfer() })
+    fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+    expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
+  })
+
+  it('still adds Finder files dropped on the name of the open playlist', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      dj: djReads({ rekordbox: { editPlaylist: edit } }),
+      getPathForFile: vi.fn((f: File) => `/Volumes/Public/Music/${f.name}`),
+    })
+    const own = screen.getByTestId('source-node-f')
+    const dt = fakeDataTransfer([new File([''], 'Gowan.wav')])
+    fireEvent.dragOver(own, { dataTransfer: dt })
+    fireEvent.drop(own, { dataTransfer: dt })
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        {
+          kind: 'add',
+          playlistId: 'f',
+          tracks: [{ paths: ['/Volumes/Public/Music/Gowan.wav'] }],
+          repeats: true,
+        },
+        'Factory',
+      ),
+    )
+  })
+
   it('adds the dropped Finder files, not rows left from an earlier drag-out', async () => {
     const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     await openFactory({
