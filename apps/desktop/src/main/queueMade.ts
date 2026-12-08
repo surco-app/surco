@@ -39,6 +39,26 @@ export function reservedPlaylistIds(ops: readonly QueueOp[]): string[] {
   })
 }
 
+export function idsNamedBy(edit: RekordboxPlaylistEdit): string[] {
+  switch (edit.kind) {
+    case 'add':
+    case 'rename':
+    case 'delete':
+      return [edit.playlistId]
+    case 'create':
+      return [edit.parentId]
+    case 'move':
+      return [edit.playlistId, ...edit.linkIds, ...(edit.beforeLinkId ? [edit.beforeLinkId] : [])]
+    case 'reorder':
+    case 'remove':
+      return [edit.playlistId, ...edit.linkIds]
+    case 'insertSeparator':
+      return [edit.playlistId, edit.beforeLinkId]
+    case 'moveNode':
+      return [edit.playlistId, edit.parentId, ...(edit.beforeId ? [edit.beforeId] : [])]
+  }
+}
+
 export function touchedBy(op: QueueOp): string[] {
   if (op.kind === 'edit') {
     const { edit } = op

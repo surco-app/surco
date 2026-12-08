@@ -133,8 +133,6 @@ export function opRank(op: QueueOp): number {
 export interface XmlDraft {
   xml: string | null
   taken: Set<string>
-  // The real id of each playlist and row the queue named before it existed (shared/queuedIds.ts).
-  placeholders: Map<string, string>
   // The recorded playlist id of every make the batch refused: what was meant for a playlist
   // that could not be made must not land in whatever holds that id.
   unmade: Set<string>

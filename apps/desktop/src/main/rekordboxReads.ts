@@ -1,5 +1,4 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import type { PlaylistTrackRef, SourcePlaylistEntry } from '../shared/types'
 import { collectionMemo, withCollection } from './rekordboxCollection'
 import {
   type AmbiguousMatch,
@@ -10,12 +9,12 @@ import {
   trackFinder,
 } from './rekordboxDb'
 import { freePlaylistIds } from './queueMade'
+import { createQueueView, type QueueViewAnswer, type QueueViewArg } from './queueView'
 import { readMatchingPairs, readPlayedSequences } from './rekordboxMatching'
 import { playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
 import { membershipFrom, membershipSnapshot } from './rekordboxMembership'
-import { resolveEach, separatorContent } from './rekordboxPlaylistEdit'
+import { separatorContent } from './rekordboxPlaylistEdit'
 import {
-  readEntriesOfContent,
   readRecentlyAddedCount,
   readRekordboxCollection,
   readRekordboxPlaylistWithPreview,
@@ -35,6 +34,7 @@ export const markedIds = (db: Db): string[] =>
   ).map((r) => String(r.ContentID))
 
 const membership = collectionMemo(membershipSnapshot)
+const queueView = createQueueView(undefined, membership)
 const marked = collectionMemo((db) => markedIds(db).length)
 
 const collectionDump = collectionMemo(readRekordboxCollection)
@@ -92,37 +92,10 @@ const READS = {
     empty: false,
     run: fresh((db, _arg: undefined) => separatorContent(db) !== null),
   },
-  // The rows a queued edit will bring, one per track it names (null where the collection
-  // does not have it). A separator is the collection's own, or Surco's file when it has none.
-  queuedRows: {
-    empty: [] as (SourcePlaylistEntry | null)[],
-    run: fresh(
-      (
-        db,
-        arg: { refs: PlaylistTrackRef[]; surcoSeparator?: string },
-        path,
-      ): (SourcePlaylistEntry | null)[] => {
-        const own = separatorContent(db)
-        const found = resolveEach(
-          db,
-          arg.refs,
-          { realPath: (p: string) => realpathSync(p) },
-          own ?? undefined,
-        )
-        const ids = [...new Set(found.flatMap((r) => (r.id ? [r.id] : [])))]
-        const byId = new Map(
-          readEntriesOfContent(db, rekordboxShareDir(path), ids).map((e) => [e.contentId, e]),
-        )
-        return found.map((r, i) => {
-          const entry = r.id ? (byId.get(r.id) ?? null) : null
-          if (entry && arg.refs[i].separator)
-            return { path: entry.path, separator: true, meta: {}, contentId: entry.contentId }
-          if (entry || r.id) return entry
-          if (!arg.refs[i].separator || !arg.surcoSeparator) return null
-          return { path: arg.surcoSeparator, separator: true, meta: {} }
-        })
-      },
-    ),
+  // The tree, a playlist or the playlists of some files, with what waits in the queue replayed.
+  queueView: {
+    empty: [] as QueueViewAnswer,
+    run: (path: string, key: string | undefined, arg: QueueViewArg) => queueView(path, key, arg),
   },
   // Ids for the playlists a queued op will make, free in the collection and in the XML now.
   freePlaylistIds: {

@@ -1,9 +1,24 @@
-import { existsSync, readFileSync } from 'node:fs'
-import type { SourceNode } from '../shared/types'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import type { SourceNode, SourcePlaylistEntry } from '../shared/types'
 import { reservedPlaylistIds } from './queueMade'
-import { playlistsNamed, type ReplayInput, type ReplayNode, type Resolved } from './queueReplay'
+import {
+  membershipAfter,
+  playlistsNamed,
+  type ReplayInput,
+  type ReplayNode,
+  type ReplayResult,
+  type Resolved,
+  replayQueue,
+  waitingEntry,
+} from './queueReplay'
+import { collectionMemo, stampOf, withCollection } from './rekordboxCollection'
 import { type ContentFacts, storedShape } from './rekordboxContentAdd'
-import type { FindOptions, openRekordboxDb } from './rekordboxDb'
+import {
+  type FindOptions,
+  isAmbiguous,
+  type openRekordboxDb,
+  rekordboxShareDir,
+} from './rekordboxDb'
 import { hexId, nodeTimestamps, playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
 import {
   links,
@@ -12,8 +27,16 @@ import {
   separatorUses,
   surcoSeparatorAt,
 } from './rekordboxPlaylistEdit'
-import { CLOUD_SYNCED, IS_SEPARATOR, readRekordboxTree, SMART } from './rekordboxPlaylists'
-import type { QueueOp } from './rekordboxQueueOps'
+import { type MembershipSnapshot, membershipSnapshot } from './rekordboxMembership'
+import {
+  CLOUD_SYNCED,
+  IS_SEPARATOR,
+  readEntriesOfContent,
+  readRekordboxPlaylistWithPreview,
+  readRekordboxTree,
+  SMART,
+} from './rekordboxPlaylists'
+import type { QueueOp, TrackOp } from './rekordboxQueueOps'
 
 type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
 
@@ -157,4 +180,159 @@ export function loadReplayInput(
     taken,
     names,
   }
+}
+
+export type QueueAsk =
+  | { kind: 'tree' }
+  | { kind: 'playlist'; id: string }
+  | { kind: 'membership'; paths: string[] }
+
+export interface QueueViewArg {
+  ops: QueueOp[]
+  revision: number
+  ask: QueueAsk
+}
+
+export type QueueViewAnswer = SourceNode[] | SourcePlaylistEntry[] | Record<string, string[]>
+
+interface Replayed {
+  stamp: string
+  input: ReplayInput
+  result: ReplayResult
+  // The file and the track op of every entry the queue adds to the collection.
+  waiting: Map<string, { path: string; op?: TrackOp }>
+}
+
+const FIND: FindOptions = { realPath: (p: string) => realpathSync(p) }
+
+function waitingOf(ops: readonly QueueOp[]): Replayed['waiting'] {
+  const waiting: Replayed['waiting'] = new Map()
+  for (const op of ops) {
+    if (op.kind === 'edit' && op.separator)
+      waiting.set(waitingEntry(op.separator.path), { path: op.separator.path })
+    if (op.kind === 'track') waiting.set(waitingEntry(op.path), { path: op.path, op })
+  }
+  return waiting
+}
+
+// A row for a file rekordbox does not have yet: what the conversion knows of it, and no
+// collection entry, so nothing reads analysis or a cover rekordbox has not made.
+function waitingRow(path: string, op: TrackOp | undefined, linkId: string): SourcePlaylistEntry {
+  const meta = op?.meta ?? op?.facts?.meta
+  const title = op?.facts ? storedShape(op.facts).Title : (meta?.title ?? '')
+  return {
+    path,
+    separator: false,
+    meta: {},
+    linkId,
+    preview: {
+      title,
+      artist: meta?.artist ?? '',
+      durationSec: op?.facts?.durationSec ?? 0,
+      cues: [],
+    },
+  }
+}
+
+function find(nodes: readonly SourceNode[], id: string): SourceNode | undefined {
+  for (const node of nodes) {
+    if (node.id === id) return node
+    const inside = find(node.children ?? [], id)
+    if (inside) return inside
+  }
+  return undefined
+}
+
+function playlistOf(db: Db, path: string, view: Replayed, id: string): SourcePlaylistEntry[] {
+  const share = rekordboxShareDir(path)
+  const plain = () => readRekordboxPlaylistWithPreview(db, share, id)
+  const { result } = view
+  if (result.gone.has(id)) return []
+  const rows = result.rows.get(id)
+  if (!rows || find(result.tree, id)?.smart) return plain()
+  const live = rows.filter((r) => r.live)
+  const had = new Map(plain().map((e) => [e.linkId, e]))
+  const brought = [
+    ...new Set(
+      live.filter((r) => !had.has(r.linkId) && !view.waiting.has(r.entry)).map((r) => r.entry),
+    ),
+  ]
+  const byEntry = new Map(readEntriesOfContent(db, share, brought).map((e) => [e.contentId, e]))
+  return live.flatMap((r): SourcePlaylistEntry[] => {
+    const kept = had.get(r.linkId)
+    if (kept) return [kept]
+    const waiting = view.waiting.get(r.entry)
+    if (waiting && r.separator)
+      return [{ path: waiting.path, separator: true, meta: {}, linkId: r.linkId }]
+    if (waiting) return [waitingRow(waiting.path, waiting.op, r.linkId)]
+    const entry = byEntry.get(r.entry)
+    if (entry && r.separator)
+      return [
+        {
+          path: entry.path,
+          separator: true,
+          meta: {},
+          contentId: entry.contentId,
+          linkId: r.linkId,
+        },
+      ]
+    return entry ? [{ ...entry, linkId: r.linkId }] : []
+  })
+}
+
+function membershipOf(
+  snapshot: MembershipSnapshot | null,
+  view: Replayed,
+  paths: string[],
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const path of paths) {
+    const match = snapshot?.trackOf(path, { ...FIND, quiet: true }) ?? null
+    let entry: string | undefined
+    if (match && !isAmbiguous(match)) entry = match.id
+    else if (match === null) {
+      const waiting = view.waiting.get(waitingEntry(path))
+      const resolved = waiting?.op && view.input.tracks.get(waiting.op.id)?.entry
+      if (waiting?.op)
+        entry = resolved && resolved !== 'twins' ? resolved.entry : waitingEntry(path)
+    }
+    if (entry === undefined) continue
+    out[path] = membershipAfter(entry, snapshot?.playlistsOf.get(entry) ?? [], view.result)
+  }
+  return out
+}
+
+const emptyFor = (ask: QueueAsk): QueueViewAnswer => (ask.kind === 'membership' ? {} : [])
+
+// The library as the queue will leave it, replayed once per state of the collection, of its
+// XML and of the queue: the tree, the open playlist and the playlists field are asked one after
+// another, and all three answer from the same replay.
+export function createQueueView(
+  load: typeof loadReplayInput = loadReplayInput,
+  snapshot: (path: string, key?: string) => MembershipSnapshot | null = collectionMemo(
+    membershipSnapshot,
+  ),
+): (path: string, key: string | undefined, arg: QueueViewArg) => QueueViewAnswer {
+  let held: Replayed | null = null
+  return (path, key, { ops, revision, ask }) =>
+    withCollection(
+      path,
+      (db) => {
+        db.exec('BEGIN')
+        try {
+          const stamp = [path, stampOf(path), stampOf(playlistXmlPath(path)), revision].join('|')
+          if (held?.stamp !== stamp) {
+            const input = load(db, path, ops, FIND)
+            held = { stamp, input, result: replayQueue(input, ops), waiting: waitingOf(ops) }
+          }
+          if (ask.kind === 'tree') return held.result.tree
+          if (ask.kind === 'playlist') return playlistOf(db, path, held, ask.id)
+          return membershipOf(snapshot(path, key), held, ask.paths)
+        } finally {
+          db.exec('COMMIT')
+        }
+      },
+      emptyFor(ask),
+      key,
+    )
 }

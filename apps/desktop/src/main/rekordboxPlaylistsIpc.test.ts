@@ -7,7 +7,6 @@ import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { MY_FLOW } from '../shared/cueFlows'
 import { emptyMetadata } from '../shared/metadata'
-import { queuedPlaylistId } from '../shared/queuedIds'
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -42,6 +41,7 @@ import {
   collectionMemo,
   type RekordboxEditHost,
   rekordboxEdit,
+  rekordboxQueueReads,
   rekordboxRead,
   withCollection,
 } from './rekordboxPlaylistsIpc'
@@ -1047,47 +1047,52 @@ describe('rekordboxEdit with an apply already running', () => {
   })
 })
 
-describe('rekordboxEdit naming what only the queue has', () => {
-  async function openProgram() {
+describe('rekordboxQueueReads', () => {
+  const NIGHT = '/Volumes/Public/Music/Night Train.aiff'
+  const queued: EditOp = {
+    id: 'a1',
+    kind: 'edit',
+    edit: { kind: 'add', playlistId: '3000', tracks: [{ paths: [NIGHT] }] },
+    stamps: {},
+    made: { linkIds: ['u0'] },
+  }
+
+  it('asks the playlists of a converted file by the file the library still lists while its repoint waits', async () => {
     const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
     writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
-    const queue = queueFor(path)
-    register(() => path, { isRunning: async () => true, queue })
-    return queue
-  }
-  const NEW: RekordboxPlaylistEdit = {
-    kind: 'create',
-    parentId: 'root',
-    name: 'Bolo',
-    folder: false,
-  }
-
-  it('takes an edit on a playlist whose creation still waits in the queue', async () => {
-    await openProgram()
-    const made = await save(NEW, 'Bolo')
-    if (made.applied || !('queued' in made)) throw new Error(JSON.stringify(made))
-    const renamed = await save(
-      { kind: 'rename', playlistId: queuedPlaylistId(made.opId), name: 'Bolo 2' },
-      'Bolo',
+    const converted = '/Volumes/Public/Music/Night Train.wav'
+    const { view } = rekordboxQueueReads(
+      () => path,
+      () => new Map([[NIGHT, converted]]),
     )
-    expect(renamed).toMatchObject({ applied: false, queued: true })
+    const answer = await view({
+      ops: [queued],
+      revision: 1,
+      ask: { kind: 'membership', paths: [converted] },
+    })
+    expect(answer).toEqual({ [converted]: ['2000', '3000'] })
   })
 
-  it('refuses an edit on a queued playlist the queue does not hold, so nothing is applied to another one', async () => {
-    const queue = await openProgram()
-    expect(
-      await save({ kind: 'rename', playlistId: queuedPlaylistId('never-queued'), name: 'x' }),
-    ).toEqual({ applied: false, reason: 'stale' })
-    expect(queue.isEmpty()).toBe(true)
+  it('answers the tree, a playlist and the playlists field with nothing at all without a collection', async () => {
+    const { view } = rekordboxQueueReads(
+      () => '',
+      () => new Map(),
+    )
+    const arg = { ops: [queued], revision: 1 }
+    expect(await view({ ...arg, ask: { kind: 'tree' } })).toEqual([])
+    expect(await view({ ...arg, ask: { kind: 'playlist', id: '3000' } })).toEqual([])
+    expect(await view({ ...arg, ask: { kind: 'membership', paths: [NIGHT] } })).toEqual({})
   })
 
-  it('refuses it once the creation was discarded from the queue', async () => {
-    const queue = await openProgram()
-    const made = await save(NEW, 'Bolo')
-    if (made.applied || !('queued' in made)) throw new Error(JSON.stringify(made))
-    queue.discard()
-    expect(await save({ kind: 'delete', playlistId: queuedPlaylistId(made.opId) }, 'Bolo')).toEqual(
-      { applied: false, reason: 'stale' },
+  it('draws playlist ids free in the collection and apart from the ones asked to avoid', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const { freeIds } = rekordboxQueueReads(
+      () => path,
+      () => new Map(),
     )
+    const ids = await freeIds(2, ['555'])
+    expect(ids).toHaveLength(2)
+    expect(ids.some((id) => ['555', '1000', '2000', '3000', '4000'].includes(id))).toBe(false)
   })
 })

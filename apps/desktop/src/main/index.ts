@@ -238,8 +238,8 @@ import {
 import { runProcessTrack } from './processTrack'
 import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { getProvider } from './providers'
+import { readThroughQueue } from './queueRead'
 import { readFollowingQueue } from './queuedMembership'
-import { readWithQueuedEdits } from './queuedPlaylistRead'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
@@ -263,9 +263,8 @@ import {
   keyOf,
   registerPathAliasesIpc,
   rekordboxEdit,
-  rekordboxQueuedRows,
+  rekordboxQueueReads,
   rekordboxRead,
-  rekordboxStamp,
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 import { adjustProvisional, createProvisionalList } from './rekordboxProvisional'
@@ -1902,15 +1901,14 @@ function registerIpc(): void {
   registerReplacedIpc(replacedStore)
   registerDjIpc({
     rekordbox: {
-      read: readWithQueuedEdits(
+      read: readThroughQueue(
         readFollowingQueue(
           rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
           () => queuedMovesOf('rekordbox'),
         ),
         {
-          ops: () => rekordboxQueue.queuedOps(),
-          rows: rekordboxQueuedRows(rekordboxCollectionNow),
-          stamp: rekordboxStamp(rekordboxCollectionNow),
+          queue: rekordboxQueue,
+          ...rekordboxQueueReads(rekordboxCollectionPath, () => queuedMovesOf('rekordbox')),
           allowMedia,
         },
       ),

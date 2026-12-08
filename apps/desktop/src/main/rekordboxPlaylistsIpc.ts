@@ -5,13 +5,13 @@ import { ipcMain } from 'electron'
 import log from 'electron-log/main'
 import type { DjEditMain, DjReadMain, MatchingPairEdit } from '../shared/djApi'
 import { mediaPathFromUrl } from '../shared/media'
-import { makersQueued } from '../shared/queuedIds'
 import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types'
 import { pathAliasesOf } from './libraryPathKey'
 import { serialLibraryFlush } from './libraryTagSync'
 import { applyEditOps, type PlaylistEditHost } from './playlistEditApply'
-import type { readWithQueuedEdits } from './queuedPlaylistRead'
-import { stampOf } from './rekordboxCollection'
+import type { QueueReadDeps } from './queueRead'
+import { membershipFollowingQueue } from './queuedMembership'
+import type { QueueViewAnswer, QueueViewArg } from './queueView'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxRawKey } from './rekordboxDb'
 import { editMade, reservedPlaylistIds } from './queueMade'
@@ -85,19 +85,34 @@ export function rekordboxRead(
   }
 }
 
-export function rekordboxStamp(collection: () => string): () => string | null {
-  return () => {
-    const path = collection()
-    return path ? stampOf(path) : null
-  }
-}
-
-export function rekordboxQueuedRows(
+// What readThroughQueue asks the worker for, on the collection the queue is for. The playlists
+// field asks for a converted file by its new name, and while its repoint waits the library still
+// lists the file it comes from.
+export function rekordboxQueueReads(
   collection: () => string,
-): NonNullable<Parameters<typeof readWithQueuedEdits>[1]['rows']> {
-  return async (arg) => {
+  queuedMoves: () => ReadonlyMap<string, string>,
+): Pick<QueueReadDeps, 'view' | 'freeIds'> {
+  const view = async (arg: QueueViewArg): Promise<QueueViewAnswer> => {
     const path = collection()
-    return readRekordbox(path, await keyOf(path), 'queuedRows', arg)
+    if (!path) return arg.ask.kind === 'membership' ? {} : []
+    return readRekordbox(path, await keyOf(path), 'queueView', arg)
+  }
+  return {
+    view: (arg) =>
+      arg.ask.kind === 'membership'
+        ? membershipFollowingQueue(
+            async (paths) =>
+              (await view({ ...arg, ask: { kind: 'membership', paths } })) as Record<
+                string,
+                string[]
+              >,
+            queuedMoves,
+          )(arg.ask.paths)
+        : view(arg),
+    freeIds: async (count, avoid) => {
+      const path = collection()
+      return readRekordbox(path, await keyOf(path), 'freePlaylistIds', { count, avoid })
+    },
   }
 }
 
@@ -169,8 +184,6 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
       serialLibraryFlush(async (): Promise<RekordboxEditResult> => {
         const path = collection()
         if (!path) return { applied: false, reason: 'unreadable' }
-        if (!makersQueued(edit, new Set(host.queue.queuedOps().map((op) => op.id))))
-          return { applied: false, reason: 'stale' }
         // Taken before making Surco's separator, so a change during the wait refuses the edit.
         const stamps = editStamps(path, edit)
         const separator = await surcoSeparatorFor(

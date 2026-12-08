@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import log from 'electron-log/main'
-import { settledTargets } from '../shared/queuedIds'
 import type {
   RekordboxEditRefusal,
   RekordboxQueueItem,
@@ -134,16 +133,6 @@ export interface RekordboxQueue<R extends QueuedRepoint = RekordboxRepoint> {
   revision: () => number
   // Records the ids a queued op will make, so what is written is what was shown.
   assign: (made: ReadonlyMap<string, EditMade | TrackMade>) => void
-}
-
-function settledTrack(op: QueueOp, queuedIds: ReadonlySet<string>): QueueOp {
-  if (op.kind !== 'track') return op
-  const { wanted, known } = settledTargets(op.wanted, op.known, queuedIds)
-  return wanted.length === op.wanted.length &&
-    known.length === op.known.length &&
-    wanted.every((t, i) => t === op.wanted[i])
-    ? op
-    : { ...op, wanted, known }
 }
 
 export const COLLECTION_WIDE: ReadonlySet<string> = new Set([
@@ -584,9 +573,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       q.ops.forEach((x, at) => {
         if (!placeOf.has(keyOf(x))) placeOf.set(keyOf(x), at)
       })
-      const queuedIds = new Set([...q.ops, ...ops].map((x) => x.id))
-      for (const queued of ops) {
-        const op = settledTrack(queued, queuedIds)
+      for (const op of ops) {
         if (ordered && op.kind === 'track') {
           for (const [i, earlier] of q.ops.entries())
             if (earlier.kind === 'track' && earlier.path === op.path)

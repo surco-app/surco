@@ -1,6 +1,5 @@
 import { moveBefore, reorderedEntries } from '../shared/playlistOrder'
 import { editedTree, subtreeIds } from '../shared/playlistTree'
-import { idsNamedBy } from '../shared/queuedIds'
 import { settleSeparators } from '../shared/separatorRefs'
 import { trackChange } from '../shared/trackChange'
 import type {
@@ -10,6 +9,7 @@ import type {
   RekordboxQueueNotice,
   SourceNode,
 } from '../shared/types'
+import { idsNamedBy } from './queueMade'
 import type { EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
 
 // The library as it will be once the rekordbox queue is written, as a pure function of the

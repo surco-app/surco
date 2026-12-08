@@ -345,3 +345,101 @@ describe('queued operations written under the ids they recorded', () => {
     ])
   })
 })
+
+describe('queued operations naming what an earlier one recorded', () => {
+  it('removes a row by the id recorded for its track, counted among the tracks of the add and not among those the collection had', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit(
+        'a1',
+        { kind: 'add', playlistId: '3000', tracks: [MISSING, GOWAN] },
+        { linkIds: ['u0', 'u1'] },
+      ),
+      edit('r1', { kind: 'remove', playlistId: '3000', linkIds: ['u1'] }),
+    ])
+    expect(outcomes.map((o) => o.applied)).toEqual([true, true])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
+  })
+
+  it('leaves nothing of an add whose rows were all removed before the queue was written', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit('a1', { kind: 'add', playlistId: '3000', tracks: [NIGHT] }, { linkIds: ['u0'] }),
+      edit('r1', { kind: 'remove', playlistId: '3000', linkIds: ['u0'] }),
+    ])
+    expect(outcomes.map((o) => o.applied)).toEqual([true, true])
+    expect(
+      query(
+        path,
+        'SELECT ID FROM djmdSongPlaylist WHERE PlaylistID = ? AND coalesce(rb_local_deleted, 0) = 0',
+        '3000',
+      ),
+    ).toEqual([{ ID: 'h1' }, { ID: 'h2' }])
+  })
+
+  it('refuses what names a row of an add that was dropped from the queue meanwhile', async () => {
+    const path = await collection()
+    const outcomes = await run(
+      path,
+      [
+        edit('a1', { kind: 'add', playlistId: '3000', tracks: [NIGHT] }, { linkIds: ['u0'] }),
+        edit('r1', { kind: 'remove', playlistId: '3000', linkIds: ['u0'] }),
+      ],
+      { stillQueued: (id: string) => id !== 'a1' },
+    )
+    expect(outcomes.map((o) => [o.applied, o.reason])).toEqual([
+      [false, 'cancelled'],
+      [false, 'stale'],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
+  })
+
+  it('never lets a row id no op recorded stand for a row the queue added', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit('a1', { kind: 'add', playlistId: '3000', tracks: [NIGHT] }, { linkIds: ['u0'] }),
+      edit('r1', { kind: 'remove', playlistId: '3000', linkIds: ['zz-0'] }),
+    ])
+    expect(outcomes.map((o) => o.applied)).toEqual([true, false])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110', '101'])
+  })
+
+  it('refuses only the move of a playlist rekordbox no longer has, when it goes into a folder the queue made', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit(
+        'c1',
+        { kind: 'create', parentId: 'root', name: 'Bolo', folder: true },
+        { playlistId: '777' },
+      ),
+      edit('x1', { kind: 'moveNode', playlistId: '9999', parentId: '777', beforeId: null }),
+      edit('a1', { kind: 'add', playlistId: '3000', tracks: [NIGHT] }, { linkIds: ['u0'] }),
+    ])
+    expect(outcomes.map((o) => [o.applied, o.reason])).toEqual([
+      [true, undefined],
+      [false, 'stale'],
+      [true, undefined],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110', '101'])
+    expect(query(path, 'SELECT Name FROM djmdPlaylist WHERE ID = ?', '777')).toEqual([
+      { Name: 'Bolo' },
+    ])
+  })
+
+  it('reports an add that adds nothing to a playlist the queue made as it does for one rekordbox has', async () => {
+    const path = await collection()
+    const queued = await run(path, [
+      edit(
+        'c1',
+        { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+        { playlistId: '777' },
+      ),
+      edit('a1', { kind: 'add', playlistId: '777', tracks: [MISSING] }, { linkIds: ['u0'] }),
+    ])
+    const existing = await run(path, [
+      edit('a2', { kind: 'add', playlistId: '3000', tracks: [MISSING] }, { linkIds: ['u1'] }),
+    ])
+    expect(queued[1]).toMatchObject({ applied: false, reason: 'nothing-to-add' })
+    expect(queued[1].report).toEqual(existing[0].report)
+  })
+})

@@ -11,6 +11,7 @@ import {
   editMade,
   freePlaylistIds,
   type IdSource,
+  idsNamedBy,
   reservedPlaylistIds,
   touchedBy,
   trackMade,
@@ -173,5 +174,13 @@ describe('touchedBy', () => {
         label: 'Night Train',
       }),
     ).toEqual([])
+  })
+})
+
+describe('idsNamedBy', () => {
+  it('finds every id an edit names, so a refused make binds each edit that meant it', () => {
+    expect(
+      idsNamedBy({ kind: 'move', playlistId: 'p', linkIds: ['a', 'b'], beforeLinkId: 'c' }),
+    ).toEqual(['p', 'a', 'b', 'c'])
   })
 })

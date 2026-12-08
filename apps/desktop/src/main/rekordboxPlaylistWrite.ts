@@ -13,13 +13,6 @@ import {
 } from '../shared/cueRules'
 import { GRID_BPM_MAX, GRID_BPM_MIN, gridBeats, gridTempos } from '../shared/gridEdit'
 import { phrasedComment } from '../shared/phraseCount'
-import {
-  idsNamedBy,
-  namesQueued,
-  queuedLinkId,
-  queuedPlaylistId,
-  resolvedEdit,
-} from '../shared/queuedIds'
 import { trackChange } from '../shared/trackChange'
 import type {
   PlaylistAddReport,
@@ -30,7 +23,7 @@ import type {
   TrackCues,
 } from '../shared/types'
 import { backupOf } from './libraryBackups'
-import { touchedBy } from './queueMade'
+import { idsNamedBy, touchedBy } from './queueMade'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { type ContentFacts, insertContent, insertSeparatorContent } from './rekordboxContentAdd'
 import { applyCueChanges, readLiveCues, readTrackCues } from './rekordboxCues'
@@ -548,8 +541,8 @@ function withAncestors(ids: string[], parents: ReadonlyMap<string, Set<string>>)
 // playlist or row an earlier op makes or touches, or inserts the entry of one of its files (an
 // edit's tracks or a track op's own file); a track op that finds a playlist by name, once
 // something earlier may have made, renamed, moved or deleted a root playlist; one inside a
-// folder an earlier op deletes or moves; a separator that brings none of Surco's once an
-// earlier op may have added Surco's; and, until placeholders go, what names a queued id.
+// folder an earlier op deletes or moves; and a separator that brings none of Surco's once an
+// earlier op may have added Surco's.
 function dependentOps(
   ops: readonly QueueOp[],
   parents: Map<string, Set<string>>,
@@ -597,8 +590,7 @@ function dependentOps(
         !op.separator &&
         bringsSeparator) ||
       (op.kind === 'edit' &&
-        (namesQueued(op.edit) ||
-          idsNamedBy(op.edit).some((id) => made.has(id) || (id !== 'root' && touched.has(id))) ||
+        (idsNamedBy(op.edit).some((id) => made.has(id) || (id !== 'root' && touched.has(id))) ||
           firstPaths(op.edit).some((p) => files.has(p))))
     )
       out.add(op.id)
@@ -629,8 +621,8 @@ function editTracks(planned: Planned, draft: XmlDraft): ResolvedTracks {
 
 function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutcome {
   const op = planned.op as EditOp
-  const edit = resolvedEdit(op.edit, draft.placeholders)
-  if (edit === null || idsNamedBy(edit).some((id) => draft.unmade.has(id)))
+  const { edit } = op
+  if (idsNamedBy(edit).some((id) => draft.unmade.has(id)))
     return { id: op.id, applied: false, reason: 'stale', notices: [] }
   if (planned.dependent) {
     const decided = editDecided(db, op, edit)
@@ -645,11 +637,6 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
   })
   const resolved = editTracks(planned, draft)
   const unresolved = { notInCollection: resolved.notInCollection, ambiguous: resolved.ambiguous }
-  const remember = (refs: number[], placed: (string | null)[]): void => {
-    for (const [k, link] of placed.entries())
-      if (link !== null && refs[k] !== undefined)
-        draft.placeholders.set(queuedLinkId(op.id, refs[k]), link)
-  }
   const rowIds = (refs: number[]): (string | undefined)[] =>
     refs.map((ref) => op.made?.linkIds?.[ref])
   if (edit.kind === 'add') {
@@ -657,7 +644,7 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
     // before in the batch changes it. The answer is the one an add planned alone gets.
     const none = planned.dependent ? nothingToAdd(db, op, edit.playlistId, resolved) : null
     if (none) return none
-    const { placed, ...counts } = addToPlaylist(
+    const { added, already } = addToPlaylist(
       db,
       edit.playlistId,
       resolved.contentIds,
@@ -665,9 +652,8 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       undefined,
       rowIds(resolved.refs),
     )
-    remember(resolved.refs, placed)
     bumpNode(draft, edit.playlistId)
-    return done({ report: { ...counts, ...unresolved } })
+    return done({ report: { added, already, ...unresolved } })
   }
   if (edit.kind === 'move') {
     moveInPlaylist(db, edit.playlistId, edit.linkIds, edit.beforeLinkId, ctx)
@@ -685,7 +671,7 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
     return done()
   }
   if (edit.kind === 'insertSeparator') {
-    const link = insertSeparator(
+    insertSeparator(
       db,
       edit.playlistId,
       edit.beforeLinkId,
@@ -693,7 +679,6 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       separatorId(db, op.separator, now),
       op.made?.linkIds?.[0],
     )
-    remember([0], [link])
     bumpNode(draft, edit.playlistId)
     return done()
   }
@@ -709,7 +694,6 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
         timestamp: draft.now,
       })
     draft.taken.add(hexId(created.id))
-    draft.placeholders.set(queuedPlaylistId(op.id), created.id)
     if (!edit.tracks) return done({ createdId: created.id })
     let ids = resolved.contentIds
     let refs = resolved.refs
@@ -724,11 +708,10 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       ids = kept.map((k) => (ids[k] !== SEPARATOR_SLOT ? ids[k] : (separator as string)))
       refs = kept.map((k) => refs[k])
     }
-    const { placed, ...counts } = addToPlaylist(db, created.id, ids, ctx, separator, rowIds(refs))
-    remember(refs, placed)
+    const { added, already } = addToPlaylist(db, created.id, ids, ctx, separator, rowIds(refs))
     return done({
       createdId: created.id,
-      report: { ...counts, ...unresolved },
+      report: { added, already, ...unresolved },
     })
   }
   if (edit.kind === 'rename') {
@@ -953,7 +936,6 @@ export async function applyRekordboxBatch(
     xml,
     taken: xml === null ? new Set<string>() : xmlNodeIds(xml),
     now: now.getTime(),
-    placeholders: new Map<string, string>(),
     unmade: new Set<string>(),
     inserted: new Map<string, string>(),
   }
@@ -977,7 +959,6 @@ export async function applyRekordboxBatch(
       const saved = {
         xml: draft.xml,
         taken: new Set(draft.taken),
-        placeholders: new Map(draft.placeholders),
         unmade: new Set(draft.unmade),
         inserted: new Map(draft.inserted),
       }
