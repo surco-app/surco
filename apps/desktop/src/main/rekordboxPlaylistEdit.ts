@@ -248,45 +248,38 @@ export function addToPlaylist(
   ctx: EditContext,
   separator?: string,
   linkIds?: readonly (string | undefined)[],
-): { added: number; already: number; placed: (string | null)[] } {
+): { added: number; already: number } {
   requirePlaylist(db, playlistId)
   const stamp = rekordboxStamp(ctx.now)
   const order = links(db, playlistId)
-  const present = new Map<string, string>()
-  for (const l of order) if (!present.has(l.ContentID)) present.set(l.ContentID, l.ID)
+  const present = new Set(order.map((l) => l.ContentID))
   let next = lastTrackNo(order)
   let added = 0
   let already = 0
-  const placed: (string | null)[] = []
   for (const [k, id] of contentIds.entries()) {
     const recorded = linkIds?.[k]
     if (recorded !== undefined && rowAlreadyThere(db, playlistId, recorded)) {
       if (id !== separator) already++
-      placed.push(recorded)
       continue
     }
     if (id === separator) {
       next += 1
       const link = insertLink(db, playlistId, id, next, stamp, undefined, recorded)
       order.push(link)
-      placed.push(link.ID)
       continue
     }
-    const held = present.get(id)
-    if (held !== undefined) {
+    if (present.has(id)) {
       already++
-      placed.push(held)
       continue
     }
     next += 1
     const link = insertLink(db, playlistId, id, next, stamp, undefined, recorded)
-    present.set(id, link.ID)
+    present.add(id)
     order.push(link)
-    placed.push(link.ID)
     added++
   }
   writeOrder(db, order, stamp)
-  return { added, already, placed }
+  return { added, already }
 }
 
 // A track row stands for every link of that track in the playlist (the list shows it
@@ -430,9 +423,9 @@ export function insertSeparator(
   ctx: EditContext,
   separator: string | null = separatorContent(db),
   linkId?: string,
-): string {
+): void {
   requirePlaylist(db, playlistId)
-  if (linkId !== undefined && rowAlreadyThere(db, playlistId, linkId)) return linkId
+  if (linkId !== undefined && rowAlreadyThere(db, playlistId, linkId)) return
   if (!separator) throw new EditRefused('no-separator')
   const order = links(db, playlistId)
   requireLinks(order, [beforeLinkId])
@@ -446,7 +439,6 @@ export function insertSeparator(
     link,
   )
   writeOrder(db, order, stamp, () => usn)
-  return link.ID
 }
 
 // Whether an edit can apply to the collection as it is now, checked on a read-only handle

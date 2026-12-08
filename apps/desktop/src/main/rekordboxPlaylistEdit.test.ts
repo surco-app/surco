@@ -818,8 +818,7 @@ describe('ids recorded by a queued op', () => {
   })
 
   it('takes a row recorded for this playlist as already added, and refuses one held by another playlist', () => {
-    const first = addToPlaylist(db, '3000', ['101'], ctx, undefined, ['u0'])
-    expect(first.placed).toEqual(['u0'])
+    addToPlaylist(db, '3000', ['101'], ctx, undefined, ['u0'])
     expect(addToPlaylist(db, '3000', ['101'], ctx, undefined, ['u0'])).toMatchObject({
       added: 0,
       already: 1,
@@ -829,8 +828,8 @@ describe('ids recorded by a queued op', () => {
 
   it('puts a separator under the recorded id only once', () => {
     const sep = separatorContent(db) as string
-    expect(insertSeparator(db, '3000', 'h2', ctx, sep, 'sep1')).toBe('sep1')
-    expect(insertSeparator(db, '3000', 'h2', ctx, sep, 'sep1')).toBe('sep1')
+    insertSeparator(db, '3000', 'h2', ctx, sep, 'sep1')
+    insertSeparator(db, '3000', 'h2', ctx, sep, 'sep1')
     expect(
       db.prepare('SELECT count(*) AS n FROM djmdSongPlaylist WHERE ID = ?').get('sep1'),
     ).toEqual({ n: 1 })
