@@ -18,7 +18,9 @@ export const STRETCH_WORKLET_FILE = 'stretch-worklet.js'
 // against stubs makes it hand us the exact source it would have put in the blob.
 export async function stretchWorkletSource(): Promise<string> {
   const pkg = 'signalsmith-stretch'
-  const { default: createNode } = (await import(pkg)) as { default: (ctx: unknown) => Promise<unknown> }
+  const { default: createNode } = (await import(pkg)) as {
+    default: (ctx: unknown) => Promise<unknown>
+  }
   const g = globalThis as Record<string, unknown>
   const saved = { Blob: g.Blob, AudioWorkletNode: g.AudioWorkletNode, create: URL.createObjectURL }
   let source = ''
@@ -76,8 +78,14 @@ export function stretchWorklet(): Plugin {
     name: 'surco-stretch-worklet',
     configureServer(server) {
       server.middlewares.use(`/${STRETCH_WORKLET_FILE}`, async (_req, res) => {
-        res.setHeader('Content-Type', 'text/javascript')
-        res.end(await stretchWorkletSource())
+        try {
+          const source = await stretchWorkletSource()
+          res.setHeader('Content-Type', 'text/javascript')
+          res.end(source)
+        } catch (error) {
+          res.statusCode = 500
+          res.end(String(error))
+        }
       })
     },
     async generateBundle() {

@@ -1,5 +1,5 @@
 import vm from 'node:vm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { patchBufferWalk, stretchWorkletSource } from './stretchWorklet'
 
 describe('stretchWorkletSource', () => {
@@ -117,5 +117,35 @@ describe('the worklet walking its held buffers', () => {
 describe('patchBufferWalk', () => {
   it('fails the build when the package no longer has the walk it fixes, rather than ship it unfixed', () => {
     expect(() => patchBufferWalk('registerProcessor()')).toThrow(/signalsmith-stretch/)
+  })
+})
+
+describe('the dev server`s worklet', () => {
+  // A throw left the request open and became an unhandled rejection: the deck waited on a
+  // module that never came, with nothing said.
+  it('answers 500 with the reason when the worklet cannot be built', async () => {
+    vi.resetModules()
+    vi.doMock('signalsmith-stretch', () => ({
+      default: async () => {
+        new Blob(['registerProcessor()'])
+      },
+    }))
+    try {
+      const { stretchWorklet } = await import('./stretchWorklet')
+      let handler: ((req: unknown, res: unknown) => Promise<void>) | undefined
+      const server = { middlewares: { use: (_path: string, h: typeof handler) => (handler = h) } }
+      ;(stretchWorklet().configureServer as (s: unknown) => void)(server)
+      const res = { statusCode: 200, setHeader: vi.fn(), end: vi.fn() }
+
+      await handler?.({}, res)
+
+      expect(res.statusCode).toBe(500)
+      expect(res.end).toHaveBeenCalledWith(
+        expect.stringMatching(/buffer walk to fix was found 0 times/),
+      )
+    } finally {
+      vi.doUnmock('signalsmith-stretch')
+      vi.resetModules()
+    }
   })
 })
