@@ -366,7 +366,11 @@ describe('useSimilarIndex', () => {
     // The fit scores are cached for good like the lists, so a fingerprint stored later reaches
     // them only through this invalidation.
     describe('the fit scores', () => {
-      async function mountFits(client: QueryClient, bare: () => Promise<unknown>, rich: () => Promise<unknown>) {
+      async function mountFits(
+        client: QueryClient,
+        bare: () => Promise<unknown>,
+        rich: () => Promise<unknown>,
+      ) {
         const { useQuery } = await import('@tanstack/react-query')
         renderHook(
           () => {

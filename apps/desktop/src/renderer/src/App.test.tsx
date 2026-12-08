@@ -56,9 +56,9 @@ import type {
   UsbVolumeList,
 } from '../../shared/types'
 import { resetEditorSections } from './hooks/useEditorSections'
+import { useFitScores } from './hooks/useFitScores'
 import { resetGridChecks } from './hooks/useGridChecks'
 import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
-import { useFitScores } from './hooks/useFitScores'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
@@ -6054,7 +6054,7 @@ describe('App source playlists', () => {
       return screen.getByTestId('renumber')
     }
 
-    it("numbers the rows by their place in the playlist, not on screen, counting no separators", async () => {
+    it('numbers the rows by their place in the playlist, not on screen, counting no separators', async () => {
       await openFactory()
       await toPlayer()
       expect(positions()).toEqual(['1', '2', '3'])
@@ -6181,10 +6181,7 @@ describe('App source playlists', () => {
             editPlaylist: edit,
             playlist: vi
               .fn<ProgramReads['playlist']>()
-              .mockResolvedValue([
-                ...FACTORY_ENTRIES,
-                { ...linked('', 'l9'), path: null },
-              ]),
+              .mockResolvedValue([...FACTORY_ENTRIES, { ...linked('', 'l9'), path: null }]),
           },
         }),
       })
@@ -14140,9 +14137,7 @@ describe('App player mode', () => {
     expect(screen.queryByTestId('track-sort')).toBeNull()
     expect(screen.getByTestId('fit-segments')).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(rowMenuItem(0, 'load-a'))
-    await waitFor(() =>
-      expect(screen.getByTestId('mix-title-a')).not.toBeEmptyDOMElement(),
-    )
+    await waitFor(() => expect(screen.getByTestId('mix-title-a')).not.toBeEmptyDOMElement())
     expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
     fireEvent.click(screen.getByTestId('fit-toggle'))
     await waitFor(() =>
@@ -14857,7 +14852,9 @@ describe('App player mode', () => {
       expect(own).toHaveAttribute('data-score', '')
       expect(own).toHaveTextContent('–')
       expect(own).not.toHaveTextContent('%')
-      expect(within(screen.getAllByTestId('track-row')[0]).getByTestId('row-fit')).toHaveTextContent('%')
+      expect(
+        within(screen.getAllByTestId('track-row')[0]).getByTestId('row-fit'),
+      ).toHaveTextContent('%')
     })
 
     // The search is what narrows the player's list.
@@ -14884,7 +14881,9 @@ describe('App player mode', () => {
     // A loads, and does not fight back.
     it('keeps the order the DJ picks while A stays loaded', async () => {
       await loadedOnA()
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
       fireEvent.click(screen.getByTestId('list-column-title'))
       await waitFor(() => expect(titles()).toEqual(['a', 'b', 'c']))
       fireEvent.click(rowMenuItem(1, 'load-a'))
@@ -23843,7 +23842,9 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('fit-toggle'))
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
     })
 
     // The order menu sits inside the list pane, so the pointer is over the list when the DJ
@@ -23884,7 +23885,9 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
       fireEvent.click(screen.getByTestId('fit-toggle'))
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
     })
 
     // A reference pinned to B belongs to the decks that were there: back with an empty B, it would
@@ -23967,7 +23970,17 @@ describe('App Similar to list', () => {
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       const scrollTo = vi.fn()
-      const rect = (top: number) => ({ top, bottom: top + 40, height: 40, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) })
+      const rect = (top: number) => ({
+        top,
+        bottom: top + 40,
+        height: 40,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      })
       const measured = vi
         .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
         .mockImplementation(function measure(this: HTMLElement) {
@@ -23980,7 +23993,10 @@ describe('App Similar to list', () => {
         .mockImplementation(function viewport(this: HTMLElement) {
           return this.dataset.testid === 'track-list-scroll' ? 100 : 0
         })
-      Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+      Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+        configurable: true,
+        value: scrollTo,
+      })
       onTestFinished(() => {
         measured.mockRestore()
         height.mockRestore()
@@ -24036,7 +24052,17 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('fit-toggle'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       const scrollTo = vi.fn()
-      const rect = (top: number) => ({ top, bottom: top + 40, height: 40, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) })
+      const rect = (top: number) => ({
+        top,
+        bottom: top + 40,
+        height: 40,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      })
       const measured = vi
         .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
         .mockImplementation(function measure(this: HTMLElement) {
@@ -24049,7 +24075,10 @@ describe('App Similar to list', () => {
         .mockImplementation(function viewport(this: HTMLElement) {
           return this.dataset.testid === 'track-list-scroll' ? 100 : 0
         })
-      Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+      Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+        configurable: true,
+        value: scrollTo,
+      })
       onTestFinished(() => {
         measured.mockRestore()
         height.mockRestore()
@@ -24107,7 +24136,9 @@ describe('App Similar to list', () => {
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
       fireEvent.click(await screen.findByTestId('track-menu-load-a'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
       await act(async () => {})
       expect(titles()).toEqual(allFive)
       pointerOffList()
@@ -24174,7 +24205,9 @@ describe('App Similar to list', () => {
       fireEvent.click(await screen.findByTestId('track-menu-load-b'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('c.wav'))
       fireEvent.click(screen.getByTestId('fit-toggle'))
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
       await waitFor(() => expect(fit).toHaveBeenLastCalledWith('/m/c.wav', everything))
       expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('.wav')
       await waitFor(() =>
@@ -24184,7 +24217,7 @@ describe('App Similar to list', () => {
 
     // Fixed on a deck, the list follows that deck even while the other one is the master.
     it('scores against A while B is the master when the mode is A, and against B in B and auto', async () => {
-      const fit = matchApi({ saturday: everything })
+      matchApi({ saturday: everything })
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
