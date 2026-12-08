@@ -31,7 +31,11 @@ const ctx = new AudioContext({ sampleRate: rate })
 const stretch = await createStretch(ctx)
 const sine = new Float32Array(rate)
 for (let i = 0; i < rate; i++) sine[i] = Math.sin((2 * Math.PI * 1000 * i) / rate)
-await stretch.addBuffers([sine, sine])
+// Fed in chunks as the deck feeds it: a single buffer played even with the walk broken.
+for (let at = 0; at < rate; at += rate / 4) {
+  const chunk = sine.slice(at, at + rate / 4)
+  await stretch.addBuffers([chunk, chunk.slice()])
+}
 const analyser = ctx.createAnalyser()
 const mute = ctx.createGain()
 mute.gain.value = 0
@@ -41,13 +45,15 @@ mute.connect(ctx.destination)
 await ctx.resume()
 stretch.schedule({ output: ctx.currentTime, active: true, input: 0, rate: 1 })
 const data = new Float32Array(analyser.fftSize)
-let best = 0
+const heard = []
 for (let i = 0; i < 20; i++) {
   await new Promise((r) => setTimeout(r, 50))
   analyser.getFloatTimeDomainData(data)
-  best = Math.max(best, Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length))
+  heard.push(Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length))
 }
-window.__rms = best
+// The quietest moment past the first chunk boundaries: a walk that breaks there plays the
+// first chunk and nothing after it.
+window.__rms = Math.min(...heard.slice(6, 16))
 `,
   )
   writeFileSync(
@@ -74,6 +80,9 @@ async function inElectron(dist) {
   const { app, BrowserWindow } = await import('electron')
   app.dock?.hide()
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+  // A fake output stream keeps the context's clock running when the Mac's own output is not
+  // (a display asleep stops its USB speakers), and nothing can reach the speakers.
+  app.commandLine.appendSwitch('disable-audio-output')
   app.setPath('userData', mkdtempSync(join(tmpdir(), 'surco-stretch-check-user-')))
   // Not awaited at the top level of the entry: an ESM main that awaits ready never gets it.
   await new Promise((done) => app.whenReady().then(done))
