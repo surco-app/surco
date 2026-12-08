@@ -22,13 +22,44 @@ type Change = {
   loopEnd?: number
 }
 
-const fakeParam = (value: number) => ({
-  value,
-  setValueAtTime: vi.fn(),
-  linearRampToValueAtTime: vi.fn(),
-  cancelAndHoldAtTime: vi.fn(),
-  cancelScheduledValues: vi.fn(),
-})
+type ParamEvent = { t: number; v: number; ramp: boolean }
+
+// Automation as Chromium runs it: a ramp runs from the event before it, whenever that was, and
+// cancelAndHoldAtTime holds nothing when no event follows the time it is given. `at(t)` is the
+// value the param has at t.
+const fakeParam = (value: number) => {
+  let events: ParamEvent[] = []
+  const add = (e: ParamEvent) => {
+    events.push(e)
+    events.sort((a, b) => a.t - b.t)
+  }
+  const at = (t: number): number => {
+    let before: ParamEvent = { t: 0, v: value, ramp: false }
+    for (const e of events) {
+      if (e.t <= t) {
+        before = e
+        continue
+      }
+      return e.ramp ? before.v + ((e.v - before.v) * (t - before.t)) / (e.t - before.t) : before.v
+    }
+    return before.v
+  }
+  return {
+    value,
+    at,
+    setValueAtTime: vi.fn((v: number, t: number) => add({ t, v, ramp: false })),
+    linearRampToValueAtTime: vi.fn((v: number, t: number) => add({ t, v, ramp: true })),
+    cancelAndHoldAtTime: vi.fn((t: number) => {
+      const next = events.find((e) => e.t > t)
+      const held = at(t)
+      events = events.filter((e) => e.t <= t)
+      if (next?.ramp) add({ t, v: held, ramp: true })
+    }),
+    cancelScheduledValues: vi.fn((t: number) => {
+      events = events.filter((e) => e.t < t)
+    }),
+  }
+}
 
 const fakeNode = () => ({ connect: vi.fn(), disconnect: vi.fn() })
 
@@ -912,6 +943,57 @@ describe('createDeckVoice: jumps without a click', () => {
       [1, at + DECLICK_SEC],
     ])
   }
+
+  // A ramp left to start from the last fade, seconds before, dropped the deck to near silence the
+  // moment the press landed and held it there for the whole lead: a click and a gap.
+  const heardLevel = (gain: ReturnType<typeof plainGain>, now: number, at: number) => {
+    const level = gain.gain.at
+    expect(level(now)).toBe(1)
+    expect(level(at - DECLICK_SEC - 1e-6)).toBeCloseTo(1, 6)
+    expect(level(at - DECLICK_SEC / 2)).toBeCloseTo(0.5, 6)
+    expect(level(at)).toBe(0)
+    expect(level(at + DECLICK_SEC / 2)).toBeCloseTo(0.5, 6)
+    expect(level(at + DECLICK_SEC)).toBe(1)
+  }
+
+  it.each([
+    ['plain', false, 1],
+    ['locked', true, 1.03],
+  ])(
+    'keeps a playing %s deck at full level until the fade into a jump, seconds after its last one',
+    async (_kind, keyLock, rate) => {
+      await make()
+      voice.preservesPitch = keyLock
+      voice.playbackRate = rate
+      await voice.play()
+      fake.ctx.advance(101.5)
+      voice.currentTime = 50
+      fake.ctx.advance(103.2)
+
+      voice.currentTime = 80
+
+      heardLevel(keyLock ? lockedGain() : plainGain(), 103.2, 103.2 + LEAD)
+    },
+  )
+
+  it('keeps full level until a pause fades out, and the voice swapped out until its crossfade', async () => {
+    await make()
+    voice.preservesPitch = true
+    await voice.play()
+    fake.ctx.advance(102)
+    voice.playbackRate = 1.03
+    expect(plainGain().gain.at(102)).toBe(1)
+    expect(plainGain().gain.at(102 + LEAD + CROSSFADE_SEC / 2)).toBeCloseTo(0.5, 6)
+    expect(lockedGain().gain.at(102 + LEAD + CROSSFADE_SEC)).toBe(1)
+    fake.ctx.advance(104)
+
+    voice.pause()
+
+    const level = lockedGain().gain.at
+    expect(level(104)).toBe(1)
+    expect(level(104 + LEAD - DECLICK_SEC / 2)).toBeCloseTo(0.5, 6)
+    expect(level(104 + LEAD)).toBe(0)
+  })
 
   it('fades the old audio out into the jump and the new in from it, the new still starting at its place on time', async () => {
     expect(DECLICK_SEC).toBeGreaterThanOrEqual(0.003)

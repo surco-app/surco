@@ -33,6 +33,31 @@ const REFILL_MS = 1000
 
 type Loop = { start: number; end: number }
 
+type Point = { t: number; v: number }
+// Ramps from `from` through the points given, in order.
+type Level = (from: number, ...to: Point[]) => void
+
+// A ramp runs from the event before it, and Chromium's cancelAndHoldAtTime holds nothing when no
+// event follows its time: a fade put after one that ended seconds before ramped from that end,
+// and the deck dropped to near silence the moment it was scheduled. Every change is anchored at
+// its start with the level the gain has there, counted from what was scheduled on it.
+function level(gain: GainNode): Level {
+  let points: Point[] = [{ t: 0, v: gain.gain.value }]
+  const at = (t: number): number => {
+    const i = points.findLastIndex((p) => p.t <= t)
+    if (i < 0) return points[0].v
+    const [a, b] = [points[i], points[i + 1]]
+    return b ? a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t) : a.v
+  }
+  return (from, ...to) => {
+    const v = at(from)
+    gain.gain.cancelAndHoldAtTime(from)
+    gain.gain.setValueAtTime(v, from)
+    for (const p of to) gain.gain.linearRampToValueAtTime(p.v, p.t)
+    points = [...points.filter((p) => p.t < from).slice(-1), { t: from, v }, ...to]
+  }
+}
+
 export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<DeckVoice> {
   const stretch = await createStretch(ctx)
   // Played as decoded, never copied. The buffer may run past the track into room never
@@ -57,6 +82,8 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   plainGain.connect(out)
   lockedGain.connect(out)
   stretch.node.connect(lockedGain)
+  const plainLevel = level(plainGain)
+  const lockedLevel = level(lockedGain)
 
   let clock: Clock = { pos: 0, at: ctx.currentTime, rate: 1, running: false }
   let keyLock = true
@@ -136,38 +163,31 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     plain.start(when, clock.pos)
   }
 
-  const fadeOut = (gain: GainNode, when: number): void => {
-    gain.gain.cancelAndHoldAtTime(when - DECLICK_SEC)
-    gain.gain.linearRampToValueAtTime(0, when)
-  }
+  const fadeOut = (gain: Level, when: number): void => gain(when - DECLICK_SEC, { t: when, v: 0 })
   // From silence or from other audio alike: whatever sounds fades out into `when` and the new
   // audio fades in from it, starting on its sample.
   const start = (when: number): void => {
     const locked = kind() === 'locked'
-    const [on, off] = locked ? [lockedGain, plainGain] : [plainGain, lockedGain]
-    off.gain.cancelScheduledValues(when)
-    off.gain.setValueAtTime(0, when)
-    fadeOut(on, when)
-    on.gain.linearRampToValueAtTime(1, when + DECLICK_SEC)
+    const [on, off] = locked ? [lockedLevel, plainLevel] : [plainLevel, lockedLevel]
+    off(when, { t: when, v: 0 })
+    on(when - DECLICK_SEC, { t: when, v: 0 }, { t: when + DECLICK_SEC, v: 1 })
     if (locked) startLocked(when)
     else startPlain(when)
   }
 
-  const fade = (gain: GainNode, to: number, now: number): void => {
-    gain.gain.cancelAndHoldAtTime(now)
-    gain.gain.linearRampToValueAtTime(to, now + CROSSFADE_SEC)
-  }
+  const fade = (gain: Level, to: number, when: number): void =>
+    gain(when, { t: when + CROSSFADE_SEC, v: to })
   const swap = (now: number): void => {
     if (kind() === 'locked') {
       startLocked(now)
       stopPlain(now + CROSSFADE_SEC)
-      fade(lockedGain, 1, now)
-      fade(plainGain, 0, now)
+      fade(lockedLevel, 1, now)
+      fade(plainLevel, 0, now)
     } else {
       startPlain(now)
       stopLocked(now + CROSSFADE_SEC)
-      fade(plainGain, 1, now)
-      fade(lockedGain, 0, now)
+      fade(plainLevel, 1, now)
+      fade(lockedLevel, 0, now)
     }
   }
 
@@ -282,7 +302,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       if (!clock.running) return
       const when = ahead()
       clock = moved(clock, when, { pos: here(when), running: false })
-      fadeOut(kind() === 'locked' ? lockedGain : plainGain, when)
+      fadeOut(kind() === 'locked' ? lockedLevel : plainLevel, when)
       halt(when)
     },
     setLoop(next) {
