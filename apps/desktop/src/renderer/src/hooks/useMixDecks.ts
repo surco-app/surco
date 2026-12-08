@@ -1339,6 +1339,9 @@ export function useMixDecks(
       trial.current++
       const deck = deckOf(which)
       if (!deck) return
+      // A deck still opening its file is read where it was asked to go, so the next step of a
+      // swipe moves on from there instead of asking for the same place again.
+      if (!deck.voice) deck.at = Math.max(0, ms - deck.leadMs) / 1000
       whenReady(deck, () => {
         const stopped = !!deck.voice?.paused
         place(deck, exact ? (heard(deck) ? phased(deck, ms) : ms) : quantized(deck, ms))

@@ -592,6 +592,23 @@ describe('useMixDecks: two decks', () => {
     expect(audioOf('ga').currentTime).toBeCloseTo(29.95 + 2, 6)
   })
 
+  // A swipe steps on from where the last step sent the deck. On a deck that let go of its file
+  // and is opening it again, every step read where it had been let go of and asked for the same
+  // place: the swipe stood still until the file came back.
+  it('moves a deck opening its file again on from each step of a swipe', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.a.seek(10_000))
+    act(() => {
+      stopAuditionsOf(ga.path as string)
+    })
+    act(() => hook.result.current.a.seek(hook.result.current.a.placement() + 1000))
+    act(() => hook.result.current.a.seek(hook.result.current.a.placement() + 1000))
+    expect(hook.result.current.a.placement()).toBeCloseTo(12_000, 6)
+    await act(async () => audioOf('ga').arrive())
+    expect(audioOf('ga').currentTime).toBeCloseTo(12, 6)
+  })
+
   // Quantize keeps a jump on the groove: with A playing, B lands as far into its beat as A
   // is into its own, so the kicks fall together instead of flamming.
   it('lands a jump on the beat phase of the deck that plays', async () => {
