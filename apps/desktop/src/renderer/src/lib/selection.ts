@@ -120,6 +120,27 @@ export function rehomeCopies(visibleIds: readonly string[], state: Selection): S
   return { ids, anchor: state.anchor && home(state.anchor) }
 }
 
+// The selection once the list shows the rows `left`: the rows listed now (`keys`) that stay,
+// in the order they will have, each named by the key it has now. Row keys count the copies on
+// screen, so a row that moves or leaves renames the other copies of its track: each selected
+// row takes the key it will have, and one that leaves is dropped, or the copy that inherits
+// its key would be selected in its place. A selected row the list does not show (a search hid
+// it) is left alone. Null when nothing changes.
+export function followRows(
+  state: Selection,
+  keys: readonly string[],
+  left: readonly string[],
+): Selection | null {
+  const renamed = rowKeys(left.map((key) => ({ id: trackIdOfKey(key) })))
+  const then = new Map(left.map((key, i) => [key, renamed[i]]))
+  const listed = new Set(keys)
+  const follow = (key: string): string | null => then.get(key) ?? (listed.has(key) ? null : key)
+  const ids = state.ids.flatMap((key) => follow(key) ?? [])
+  if (ids.length === state.ids.length && ids.every((id, i) => id === state.ids[i])) return null
+  const anchor = (state.anchor && follow(state.anchor)) ?? ids[ids.length - 1] ?? null
+  return { ids, anchor }
+}
+
 // The row to select once the `doomed` rows of a list are removed: the first that stays below
 // `below`, else the nearest that stays above `above`. Named by the key it will have without
 // them, since row keys count the copies on screen and a copy that leaves renames the copies

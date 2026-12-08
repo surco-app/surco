@@ -11640,6 +11640,92 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('track-menu-remove-separator')).not.toBeInTheDocument()
     })
 
+    // Row keys count the copies on screen, so a copy that moves past the other, or outlives it,
+    // changes key: the selection goes with the row the DJ picked, or the next press, drag or ⌫
+    // would act on the copy that did not move.
+    describe('with the playlist read again after each edit', () => {
+      const rewritten = async (start: ReturnType<typeof linked>[]) => {
+        let rows = [...start, SEP]
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockImplementation(async (e) => {
+          if (e.kind === 'remove') rows = rows.filter((r) => !e.linkIds.includes(r.linkId))
+          if (e.kind === 'move') {
+            const moving = rows.filter((r) => e.linkIds.includes(r.linkId))
+            const rest = rows.filter((r) => !e.linkIds.includes(r.linkId))
+            const at =
+              e.beforeLinkId === null
+                ? rest.length
+                : rest.findIndex((r) => r.linkId === e.beforeLinkId)
+            rows = [...rest.slice(0, at), ...moving, ...rest.slice(at)]
+          }
+          return { applied: true }
+        })
+        const playlist = vi.fn<ProgramReads['playlist']>().mockImplementation(async () => rows)
+        await openFactory({
+          platform: 'darwin',
+          dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+        })
+        return { edit, links: () => rows.slice(0, -1).map((r) => r.linkId) }
+      }
+      const SEP = linked('/m/_.mp3', 's1', true)
+      const under = [linked('/m/b.wav', 'l2'), linked('/m/a.wav', 'l1'), linked('/m/a.wav', 'l4')]
+      const moveUp = () =>
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+
+      it('takes the second copy above the row over both copies in two presses, highlighted all the way', async () => {
+        const { edit, links } = await rewritten(under)
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        moveUp()
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        await waitFor(() => expect(links()).toEqual(['l2', 'l4', 'l1']))
+        moveUp()
+        await waitFor(() => expect(links()).toEqual(['l4', 'l2', 'l1']))
+        await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+        expect(selectedRows()).toEqual(['true', 'false', 'false'])
+        expect(edit).toHaveBeenCalledTimes(2)
+      })
+
+      it('keeps the highlight on the first copy when it is dragged below the second', async () => {
+        const { links } = await rewritten(under)
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        const dt = fakeDataTransfer()
+        fireEvent.dragStart(rowWrapper(1), { dataTransfer: dt })
+        fireEvent.dragOver(rowWrapper(2), { dataTransfer: dt, clientY: 1 })
+        fireEvent.drop(rowWrapper(2), { dataTransfer: dt })
+        await waitFor(() => expect(links()).toEqual(['l2', 'l4', 'l1']))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+      })
+
+      // The list goes back to the order it had, and the highlight with it.
+      it('leaves the highlight on the copy picked when the program refuses the move', async () => {
+        const edit = vi
+          .fn<ProgramReads['editPlaylist']>()
+          .mockResolvedValue({ applied: false, reason: 'write-failed' })
+        await openFactory({
+          platform: 'darwin',
+          dj: djReads({
+            rekordbox: {
+              editPlaylist: edit,
+              playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([...under, SEP]),
+            },
+          }),
+        })
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        moveUp()
+        await waitFor(() => expect(edit).toHaveBeenCalled())
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+      })
+
+      it('selects no row after the menu removes the selected first copy, so the second does not inherit it', async () => {
+        const { links } = await rewritten([under[1], under[2], under[0]])
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+        fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+        await waitFor(() => expect(links()).toEqual(['l4', 'l2']))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        expect(selectedRows()).toEqual(['false', 'false'])
+      })
+    })
+
     describe('with the move shortcut', () => {
       const adjacent = [
         linked('/m/b.wav', 'l2'),

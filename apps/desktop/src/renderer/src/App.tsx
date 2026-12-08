@@ -293,7 +293,7 @@ import {
   type SavedCues,
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
-import { reopenedPlaylist, stepBefore } from './lib/playlistEdits'
+import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
   blocksWith,
@@ -350,6 +350,7 @@ import {
   type ClickMods,
   clickSelect,
   editScope,
+  followRows,
   rowAfterRemoval,
   type Selection,
   shownKeyOf,
@@ -5474,6 +5475,23 @@ export default function App(): React.JSX.Element {
   const shownLinks = (): string[] => visibleKeys.map(linkFor)
   const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
     if (!browser.playlist) return
+    // Row keys count the copies on screen: a copy moved past the other takes its key, so the
+    // selection is renamed with the rows, as the list is reordered before the write lands.
+    const moved = moveBefore(
+      orderKeysOf(visibleKeys, shownSeparators, playlistScope?.trailingSeparators),
+      (key) => key,
+      new Set(keys),
+      beforeKey,
+    )
+    const rows = new Set(visibleKeys)
+    const followed =
+      moved &&
+      followRows(
+        selection,
+        visibleKeys,
+        moved.filter((key) => rows.has(key)),
+      )
+    if (followed) setSelection(followed)
     void editRekordbox(
       {
         kind: 'move',
@@ -5482,7 +5500,11 @@ export default function App(): React.JSX.Element {
         beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
       },
       browser.playlist.name,
-    )
+    ).then((result) => {
+      // A refused move puts the rows back where they were, and their keys with them.
+      if (followed && 'reason' in result)
+        setSelection((now) => (now === followed ? selection : now))
+    })
   })
   const renumberReason = renumberReasonOf({
     canReorder:
@@ -5547,6 +5569,18 @@ export default function App(): React.JSX.Element {
     if (!playlist || !sourceProgram) return
     const remove = () => {
       removeFromRekordbox(linksOfRows(rows))
+      // Before the landing, which names its row by the key it will have: a selected row that
+      // goes leaves the selection, or the copy that takes its key would be selected for it.
+      const doomed = new Set(rows)
+      const keys = visibleKeysRef.current
+      setSelection(
+        (now) =>
+          followRows(
+            now,
+            keys,
+            keys.filter((key) => !doomed.has(key)),
+          ) ?? now,
+      )
       onRemoved?.()
     }
     if (rows.length <= 1) {

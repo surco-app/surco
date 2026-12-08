@@ -4,6 +4,7 @@ import {
   clickSelect,
   deselect,
   editScope,
+  followRows,
   pruneToVisible,
   reanchorToVisible,
   rehomeCopies,
@@ -298,6 +299,51 @@ describe('rowAfterRemoval', () => {
 
   it('keeps the key of a later copy whose earlier copies all stay', () => {
     expect(rowAfterRemoval(['a', 'b', 'a~1'], new Set(['b']), 1, 1)).toBe('a~1')
+  })
+})
+
+// Row keys count the copies on screen, so a row that moves or leaves renames the other copies
+// of its track: the selection has to go with the rows picked, not stay on their old names.
+describe('followRows', () => {
+  it('keeps the highlight on the copy moved above its other copy, which takes its key', () => {
+    expect(
+      followRows({ ids: ['a~1'], anchor: 'a~1' }, ['y', 'a', 'a~1'], ['y', 'a~1', 'a']),
+    ).toEqual({ ids: ['a'], anchor: 'a' })
+  })
+
+  it('renames the copy left behind too when both are selected', () => {
+    expect(
+      followRows({ ids: ['a', 'a~1'], anchor: 'a' }, ['a', 'a~1', 'y'], ['a~1', 'y', 'a']),
+    ).toEqual({ ids: ['a~1', 'a'], anchor: 'a~1' })
+  })
+
+  it('drops a selected row that leaves, so the copy taking its key is not selected in its place', () => {
+    expect(followRows({ ids: ['a'], anchor: 'a' }, ['a', 'a~1', 'y'], ['a~1', 'y'])).toEqual({
+      ids: [],
+      anchor: null,
+    })
+    expect(followRows({ ids: ['y', 'a~1'], anchor: 'a~1' }, ['a', 'a~1', 'y'], ['a', 'y'])).toEqual(
+      { ids: ['y'], anchor: 'y' },
+    )
+  })
+
+  it('renames a selected copy when the copy above it leaves', () => {
+    expect(followRows({ ids: ['a~1'], anchor: 'a~1' }, ['a', 'a~1', 'y'], ['a~1', 'y'])).toEqual({
+      ids: ['a'],
+      anchor: 'a',
+    })
+  })
+
+  // A search keeps a selection it hid: those rows are not listed, so nothing renames them.
+  it('leaves alone a selected row the list does not show', () => {
+    expect(followRows({ ids: ['z', 'a'], anchor: 'z' }, ['a', 'y'], ['y'])).toEqual({
+      ids: ['z'],
+      anchor: 'z',
+    })
+  })
+
+  it('is null when no selected row is renamed or leaves', () => {
+    expect(followRows({ ids: ['y'], anchor: 'y' }, ['y', 'a', 'a~1'], ['a~1', 'y', 'a'])).toBeNull()
   })
 })
 
