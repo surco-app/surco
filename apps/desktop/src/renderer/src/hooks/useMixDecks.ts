@@ -9,7 +9,7 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
 import { createDeckVoice, type DeckVoice } from '../lib/deckEngine/deckVoice'
 import { createElementVoice, MAX_VOICE_FRAMES } from '../lib/deckEngine/elementVoice'
-import { loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
+import { DecodeLetGo, loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
 import {
   beatAt,
   beatMsAt,
@@ -1113,6 +1113,11 @@ export function useMixDecks(
           // A deck that let go on purpose, or closed, abandoned the decode: no file is gone.
           if (signal.aborted) return
           markReady(deck.which, true)
+          // Main let go of it for a save landing over the file: as a deck that let go itself.
+          if (e instanceof DecodeLetGo) {
+            letGo(deck)
+            return
+          }
           window.api.logError(
             reading
               ? `mix deck: ${deck.path} could not be loaded (${reasonOf(e)})`

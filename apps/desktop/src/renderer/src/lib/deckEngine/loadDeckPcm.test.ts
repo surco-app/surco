@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deckPcmUrl } from '../../../../shared/media'
 import { MAX_VOICE_FRAMES } from './elementVoice'
-import { type DeckPcm, loadDeckPcm, TooLongForMemory } from './loadDeckPcm'
+import { type DeckPcm, DecodeLetGo, loadDeckPcm, TooLongForMemory } from './loadDeckPcm'
 
 // Interleaved stereo as main sends it: left frame i is i + 0.25, right is -(i + 0.5), so a
 // frame read one sample off or a channel swapped shows at once.
@@ -121,6 +121,19 @@ describe('loadDeckPcm', () => {
     served.fail(new Error('deck decode failed'))
 
     await expect(loading).rejects.toThrow('deck decode failed')
+  })
+
+  // A save landing over the track has main let go of the decode, and the body ends inside a
+  // frame, which no finished decode does: the deck takes it for let go of, not a file it could
+  // not read, and decodes it again on its next use.
+  it('fails as let go of when the body ends inside a frame', async () => {
+    const served = serve()
+    const loading = loadDeckPcm('/m/a.flac', 48000, new AbortController().signal, 0.02)
+    served.push(interleaved(10))
+    served.push(new Uint8Array(4))
+    served.end()
+
+    await expect(loading).rejects.toBeInstanceOf(DecodeLetGo)
   })
 
   it('fails when the request is refused', async () => {

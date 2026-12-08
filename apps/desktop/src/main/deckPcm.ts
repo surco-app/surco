@@ -2,8 +2,11 @@ import { spawn } from 'node:child_process'
 import log from 'electron-log/main'
 import { forcedInputArgs } from '../shared/inputFormat'
 import { ffmpegPath } from './binaries'
+import { trackMediaDecode } from './mediaStreams'
 
 const STDERR_KEPT = 2000
+// Interleaved stereo float32: every decode that finishes ends on a whole frame.
+const FRAME_BYTES = 8
 
 // The decks play ffmpeg's decode because the waveform is drawn from ffmpeg's decode too:
 // each program's shift onto its timeline (deckLead) is the one the waveform already uses, so
@@ -53,13 +56,33 @@ export function deckPcmStream(
       }
       signal.addEventListener('abort', () => fail(signal.reason), { once: true })
       if (signal.aborted) fail(signal.reason)
+      let sent = 0
       // Paused while the reader is behind: a whole track as floats is hundreds of MB, and
       // ffmpeg blocked on a full pipe is what keeps it out of memory twice.
       child.stdout.on('data', (chunk: Buffer) => {
         if (over) return
         controller.enqueue(chunk)
+        sent += chunk.length
         if ((controller.desiredSize ?? 0) <= 0) child.stdout.pause()
       })
+      // A save landing over the track releases it before each rename attempt: ffmpeg is ended,
+      // and the release waits for it to be gone. The stream closes inside a frame, which no
+      // finished decode does, so the deck takes it for let go of and decodes the file again on
+      // its next use, as a deck the DJ's own save let go of does, instead of a file it could not
+      // read. An ffmpeg that never started holds nothing, and a release must never wait on it.
+      const gone = new Promise<void>((resolve) => {
+        child.once('close', () => resolve())
+        child.once('error', () => resolve())
+      })
+      const untrack = trackMediaDecode(file, () => {
+        if (!over) {
+          stop()
+          if (sent % FRAME_BYTES === 0) controller.enqueue(new Uint8Array(FRAME_BYTES / 2))
+          controller.close()
+        }
+        return gone
+      })
+      void gone.then(untrack)
       // A deck left silent must say why in the log: ffmpeg's own words, kept to their end,
       // where the reason is.
       let said = ''

@@ -18,6 +18,10 @@ const SLACK_SEC = 1
 // streams the track instead.
 export class TooLongForMemory extends Error {}
 
+// Main let go of the decode for a save landing over the file (see deckPcm.ts): the deck holds
+// nothing of it and reads the file again on its next use. Not a file it could not read.
+export class DecodeLetGo extends Error {}
+
 // The voice plays the buffer the stream is written into: anything built beside it (chunks,
 // split parts, joined channels, a copy for the voice) left the renderer holding a deck two and a
 // half times over once freed. Sized from the length the deck already knows, room past what is
@@ -85,6 +89,8 @@ export async function loadDeckPcm(
       new Uint8Array(bytes).copyWithin(0, whole, filled)
       carry = filled - whole
     }
+    // No finished decode ends inside a frame: one that does was let go of.
+    if (carry !== 0) throw new DecodeLetGo(`deck decode of ${path} let go of for a write`)
     return into.done()
   } catch (e) {
     cancel()

@@ -9,7 +9,7 @@ import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { startLeadSec } from '../lib/deckEngine/deckClock'
 import { beatAt } from '../lib/mixTest'
 import { createElementVoice } from '../lib/deckEngine/elementVoice'
-import { loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
+import { DecodeLetGo, loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 import { surcoGridQuery } from './useTrackCues'
 
@@ -2901,6 +2901,26 @@ describe('useMixDecks: a file that cannot be opened', () => {
     expect(onMissing).toHaveBeenCalledOnce()
     expect(hook.result.current.b.track?.contentId).toBe('next')
     expect(hook.result.current.b.ready).toBe(false)
+  })
+
+  // A save landing over the track lets go of the decode in main: the deck holds nothing of the
+  // file and decodes it again on PLAY, as a deck the DJ's own save let go of does. Nothing is
+  // missing.
+  it('decodes again on PLAY a track whose decode main let go of, reporting no file missing', async () => {
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+
+    await act(async () => created[0].fail(new DecodeLetGo('let go of for a write')))
+
+    expect(onMissing).not.toHaveBeenCalled()
+    expect(window.api.logError).not.toHaveBeenCalled()
+    expect(hook.result.current.a.ready).toBe(true)
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => created[1].arrive())
+    await waitFor(() => expect(created[1].paused).toBe(false))
   })
 
   // A conversion asking for the file lets go on purpose, and the element's own empty-source error

@@ -25,6 +25,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 
 import { runCueWaveFine } from './cueWaveFine'
 import { deckPcmStream } from './deckPcm'
+import { releaseMediaFile } from './mediaStreams'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { traktorLeadOfFile } from './traktorTimeline'
 
@@ -264,5 +265,38 @@ describe('deckPcmStream', () => {
 
     await exited(child)
     expect(gone(child.pid)).toBe(true)
+  })
+
+  // A save landing over a track releases it before each rename: on Windows the decode's ffmpeg
+  // holding the file failed the save as "in use", by Surco itself. The release ends it, waits
+  // for it to be gone, and ends the deck's stream inside a frame, which no finished decode does:
+  // the deck reads that as let go of, not as a file it could not read.
+  it('is let go of by a release of its file, which resolves once ffmpeg is gone', async () => {
+    vi.mocked(log.warn).mockClear()
+    const file = stalled('released.wav')
+    const before = spawned.length
+    const reader = deckPcmStream(file, 48000, new AbortController().signal).getReader()
+    const child = await spawnedChild(before)
+
+    await releaseMediaFile(file)
+
+    expect(child.exitCode !== null || child.signalCode !== null).toBe(true)
+    let bytes = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.length
+    }
+    expect(bytes % 8).not.toBe(0)
+    expect(log.warn).not.toHaveBeenCalled()
+  })
+
+  it('leaves nothing for a release to wait on once a decode has ended', async () => {
+    await pcmOf(files.wav, RATE)
+    const before = spawned.length
+
+    await releaseMediaFile(files.wav)
+
+    expect(spawned).toHaveLength(before)
   })
 })
