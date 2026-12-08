@@ -348,7 +348,7 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
   if (!zones.every(sane)) return changed('cues-invalid')
   const tempos = gridTempos(op.grid, read.durationMs)
   const beats = gridBeats(op.grid, read.durationMs).map((b, i) => ({
-    ms: Math.round(b.ms),
+    ms: b.ms,
     beat: b.beat,
     bpm: tempos[i],
   }))

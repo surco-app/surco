@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { gridBeats, gridFingerprint } from '../shared/gridEdit'
-import { anlzSections, beatGrid } from './anlz'
+import { beatGrid } from './anlz'
 import { anlzFile, pqt2Section, pqtzSection } from './anlzFixture'
 import { backupOf } from './libraryBackups'
 import { openRekordboxDb } from './rekordboxDb'
@@ -14,6 +14,7 @@ import {
   writeRekordboxPlaylistFixture,
 } from './rekordboxPlaylistsFixture'
 import type { CuesOp } from './rekordboxQueueOps'
+import { sectionOf } from './spikeAudioFixture'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
@@ -78,7 +79,7 @@ const bpmOf = (path: string): number => columnOf(path, 'BPM')
 const GRID_LOCK = 0x80
 
 const expectedBeats = () =>
-  gridBeats(MOVED, 300000).map((b) => ({ ms: Math.round(b.ms), beat: b.beat, bpm: 120.5 }))
+  gridBeats(MOVED, 300000).map((b) => ({ ms: Math.floor(b.ms), beat: b.beat, bpm: 120.5 }))
 
 describe('saving an edited beat grid to rekordbox', () => {
   it('writes the grid into the analysis file and the BPM into the collection, even with no cue change', async () => {
@@ -87,6 +88,21 @@ describe('saving an edited beat grid to rekordbox', () => {
     expect(result.ok && result.outcomes[0]).toEqual({ id: 'g', applied: true, notices: [] })
     expect(beatGrid(readFileSync(dat))).toEqual(expectedBeats())
     expect(bpmOf(path)).toBe(12050)
+  })
+
+  it('writes the whole extended grid of a moved grid, so rekordbox finds the count, the checksum and every sub-millisecond part it expects', async () => {
+    const { path, dat, ext } = await collection()
+    await applyRekordboxBatch(path, [op()], deps())
+    const exact = gridBeats(MOVED, 300000)
+    const pqtz = beatGrid(readFileSync(dat))
+    const pqt2 = sectionOf(readFileSync(ext), 'PQT2')
+    expect(pqt2.readUInt32BE(40)).toBe(exact.length)
+    expect(pqt2.length).toBe(56 + exact.length * 2)
+    expect(pqt2.readUInt32BE(44)).toBe(pqtz.reduce((n, b) => n + b.beat + 12050 + b.ms, 0))
+    exact.forEach((b, i) => {
+      const micros = pqtz[i].ms * 1000 + pqt2.readUInt16BE(56 + i * 2)
+      expect(micros).toBe(Math.floor(b.ms * 1000))
+    })
   })
 
   it('locks the grid in rekordbox so a re-analysis there cannot wipe the one the DJ fixed in Surco', async () => {
@@ -119,18 +135,17 @@ describe('saving an edited beat grid to rekordbox', () => {
     expect(columnOf(path, 'Analysed')).toBe(105)
   })
 
-  it('points the extended grid at the new first and last beats and keeps its per-beat body', async () => {
+  it('points the extended grid at the new first and last beats, with the tempo rekordbox reads there', async () => {
     const { path, ext } = await collection()
-    const before = readFileSync(ext)
     await applyRekordboxBatch(path, [op()], deps())
-    const after = readFileSync(ext)
-    const s = anlzSections(after).find((x) => x.tag === 'PQT2')
-    if (!s) throw new Error('no PQT2')
+    const pqt2 = sectionOf(readFileSync(ext), 'PQT2')
     const beats = expectedBeats()
-    expect(after.readUInt32BE(s.start + 28)).toBe(beats[0].ms)
-    expect(after.readUInt32BE(s.start + 36)).toBe(beats[beats.length - 1].ms)
-    expect(after.readUInt16BE(s.start + 26)).toBe(12050)
-    expect(after.subarray(s.start + 40).equals(before.subarray(s.start + 40))).toBe(true)
+    const last = beats[beats.length - 1]
+    expect(pqt2.readUInt16BE(24)).toBe(beats[0].beat)
+    expect(pqt2.readUInt16BE(26)).toBe(12050)
+    expect(pqt2.readUInt32BE(28)).toBe(beats[0].ms)
+    expect(pqt2.readUInt16BE(32)).toBe(last.beat)
+    expect(pqt2.readUInt32BE(36)).toBe(last.ms)
   })
 
   it('keeps a copy of each analysis file it rewrites', async () => {

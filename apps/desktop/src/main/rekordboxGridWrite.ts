@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import log from 'electron-log/main'
 import { anlzSections } from './anlz'
-import { encodePqtz, pqt2WithGrid, replaceSection } from './anlzWrite'
+import { encodePqt2, encodePqtz, replaceSection } from './anlzWrite'
 import { backupOf } from './libraryBackups'
 import { insideShare } from './rekordboxArtwork'
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
@@ -53,13 +53,8 @@ export async function writeGridFiles(
   written.push(paths.dat)
   if (!existsSync(paths.ext)) return
   const ext = await readFile(paths.ext)
-  const pqt2 = anlzSections(ext).find((s) => s.tag === 'PQT2')
-  if (!pqt2) return
-  const section = ext.subarray(pqt2.start, pqt2.start + pqt2.length)
-  await replaceAtomically(
-    paths.ext,
-    replaceSection(ext, 'PQT2', pqt2WithGrid(section, grid.beats, grid.bpm)),
-  )
+  if (!anlzSections(ext).some((s) => s.tag === 'PQT2')) return
+  await replaceAtomically(paths.ext, replaceSection(ext, 'PQT2', encodePqt2(grid.beats, grid.bpm)))
   written.push(paths.ext)
 }
 

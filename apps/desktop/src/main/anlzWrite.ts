@@ -128,19 +128,5 @@ const PQT2_LAST = 32
 function writeBeat(out: Buffer, at: number, beat: { ms: number; beat: number }, tempo: number) {
   out.writeUInt16BE(beat.beat, at)
   out.writeUInt16BE(tempo, at + 2)
-  out.writeUInt32BE(Math.round(beat.ms), at + 4)
-}
-
-export function pqt2WithGrid(
-  section: Buffer,
-  beats: { ms: number; beat: number; bpm?: number }[],
-  bpm: number,
-): Buffer {
-  const out = Buffer.from(section)
-  if (beats.length === 0) return out
-  const tempo = Math.round(bpm * 100)
-  const tempoOf = (b: { bpm?: number }) => (b.bpm === undefined ? tempo : Math.round(b.bpm * 100))
-  writeBeat(out, PQT2_FIRST, beats[0], tempoOf(beats[0]))
-  writeBeat(out, PQT2_LAST, beats[beats.length - 1], tempoOf(beats[beats.length - 1]))
-  return out
+  out.writeUInt32BE(splitMs(beat.ms).whole, at + 4)
 }
