@@ -4589,6 +4589,28 @@ describe('useMixDecks: a track too long for memory', () => {
     await waitFor(() => expect(audioOf('nolen').paused).toBe(false))
   })
 
+  // The DJ moves a deck while it decodes, and the decode then finds it too long: the place was
+  // kept in seconds of the decoder that drew the waveform while the deck took the element's lead,
+  // and it read, and came up, the difference between the two off where the DJ sent it.
+  it('keeps the place a deck was sent to while it decoded once it streams instead', async () => {
+    leads.nolen = 50
+    window.api.cues.auditionLead = vi.fn(async (id: string) => (id === 'nolen' ? 37 : 1_000_000))
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(track('nolen', 120)))
+    await waitFor(() => expect(created).toHaveLength(1))
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.a.seek(30_000))
+    expect(hook.result.current.a.placement()).toBeCloseTo(30_000, 6)
+
+    await act(async () => created[0].fail(new TooLongForMemory('over')))
+    await waitFor(() => expect(streamedFor('nolen')).toHaveLength(1))
+
+    expect(hook.result.current.a.placement()).toBeCloseTo(30_000, 6)
+    act(() => hook.result.current.a.seek(hook.result.current.a.placement() + 1000))
+    await act(async () => audioOf('nolen').arrive())
+    expect(audioOf('nolen').currentTime).toBeCloseTo(30.963, 6)
+  })
+
   // The worklet or its WASM failing took every deck's sound with it. Now the deck plays plain,
   // its ♪ dimmed as a set's is, and the log says why once, with the file.
   it('plays a deck whose stretcher could not be made, without key lock, and logs why once', async () => {

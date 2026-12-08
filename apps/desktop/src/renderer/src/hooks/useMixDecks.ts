@@ -1033,6 +1033,9 @@ export function useMixDecks(
     if (!live(deck) || !deck.info) return
     const info = { ...deck.info, keyLockAvailable: false }
     deck.streamed = true
+    // Where the DJ sent the deck while it decoded is a place in the track: kept in seconds of the
+    // decoder the waveform is drawn with, it came up the two leads' difference off.
+    deck.at = Math.max(0, deck.at * 1000 + deck.leadMs - leadMs) / 1000
     deck.leadMs = leadMs
     deck.info = info
     setInfo((i) => ({ ...i, [deck.which]: info }))
