@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, readdir, readFile, rm, unlink } from 'node:fs/promises'
+import { lstat, readdir, readFile, rm, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import log from 'electron-log/main'
 import {
@@ -9,9 +9,9 @@ import {
   type OwnAnalysisRun,
 } from './ownAnalysis'
 import { insideShare, rekordboxShareDir } from './rekordboxDb'
-import { withCollection } from './rekordboxPlaylistsIpc'
 import type { QueueDeps, QueueStore } from './rekordboxQueue'
 import type { AnalysisOp, BatchResult, QueueOp } from './rekordboxQueueOps'
+import { readRekordbox } from './worker'
 
 interface OwnAnalysedEntry {
   contentId: string
@@ -19,9 +19,13 @@ interface OwnAnalysedEntry {
   // sha256 of the DAT Surco wrote. rekordbox analyses a track again into the same folder, so
   // only the bytes tell its files from Surco's.
   datHash: string
+  // Its size: a file of another size is not Surco's, and is let go without reading it.
+  datSize: number
 }
 
-type SettledRow = Omit<OwnAnalysedEntry, 'datHash'> & { datHash: string | null }
+type SettledRow = Pick<OwnAnalysedEntry, 'contentId' | 'analysisPath'> & {
+  datHash: string | null
+}
 
 // Kept per collection, the way the queue is. Unlike the waiting list, which empties when Surco
 // is pointed at another collection, this is Surco's only record that an analysis there is its
@@ -40,7 +44,8 @@ interface OwnAnalysedList {
 const isEntry = (e: unknown): e is OwnAnalysedEntry =>
   typeof (e as OwnAnalysedEntry)?.contentId === 'string' &&
   typeof (e as OwnAnalysedEntry)?.analysisPath === 'string' &&
-  typeof (e as OwnAnalysedEntry)?.datHash === 'string'
+  typeof (e as OwnAnalysedEntry)?.datHash === 'string' &&
+  typeof (e as OwnAnalysedEntry)?.datSize === 'number'
 
 const isCollections = (c: unknown): c is Record<string, unknown[]> =>
   typeof c === 'object' &&
@@ -48,7 +53,8 @@ const isCollections = (c: unknown): c is Record<string, unknown[]> =>
   !Array.isArray(c) &&
   Object.values(c).every((entries) => Array.isArray(entries))
 
-// An entry an earlier build kept without datHash cannot tell a reanalysis apart, so it goes.
+// An entry an earlier build kept without datHash or datSize cannot tell a reanalysis apart, so
+// it goes.
 const onlyEntries = (c: Record<string, unknown[]>): Record<string, OwnAnalysedEntry[]> =>
   Object.fromEntries(
     Object.entries(c)
@@ -100,49 +106,44 @@ export function createOwnAnalysedList(store: QueueStore): OwnAnalysedList {
   }
 }
 
-async function datHashAt(share: string, analysisPath: string): Promise<string | null> {
+// Null when the file is not the one Surco wrote as far as its size says, or does not read.
+async function datHashAt(
+  share: string,
+  analysisPath: string,
+  size: number | undefined,
+): Promise<string | null> {
   const dat = resolve(share, `.${analysisPath}`)
   if (!analysisPath || !insideShare(share, dat)) return null
   try {
+    if ((await stat(dat)).size !== size) return null
     return datHashOf(await readFile(dat))
   } catch {
     return null
   }
 }
 
-// Reads only the rows of the tracks it remembers: reading every row of a big collection blocks
-// the window. A collection that cannot be read leaves the list as it was. Each of those tracks'
-// DAT is read too, after the collection is closed.
+// Reads only the rows of the tracks it remembers, in one read on the collection thread: one query
+// per track in the main process blocked the window with a long list. A collection that cannot be
+// read leaves the list as it was. Each DAT whose size is still the one Surco wrote is read and
+// hashed too, one at a time, after the collection is closed.
 export async function settleOwnAnalysed(deps: {
   list: OwnAnalysedList
   collection: () => string
   key: (collection: string) => Promise<string | undefined>
 }): Promise<void> {
   const at = deps.collection()
-  const ids = deps.list.all(at).map((e) => e.contentId)
-  if (!at || ids.length === 0) return
+  const remembered = new Map(deps.list.all(at).map((e) => [e.contentId, e]))
+  if (!at || remembered.size === 0) return
+  const ids = [...remembered.keys()]
   try {
-    const key = await deps.key(at)
-    const rows = withCollection(
-      at,
-      (db) => {
-        const row = db.prepare(
-          `SELECT coalesce(AnalysisDataPath, '') AS path FROM djmdContent
-            WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
-        )
-        return ids.flatMap((contentId) => {
-          const found = row.get(contentId) as { path: string } | undefined
-          return found ? [{ contentId, analysisPath: found.path }] : []
-        })
-      },
-      null,
-      key,
-    )
+    const rows = await readRekordbox(at, await deps.key(at), 'ownAnalysisPaths', ids)
     if (!rows) return
     const share = rekordboxShareDir(at)
     const settled: SettledRow[] = []
-    for (const row of rows)
-      settled.push({ ...row, datHash: await datHashAt(share, row.analysisPath) })
+    for (const row of rows) {
+      const size = remembered.get(row.contentId)?.datSize
+      settled.push({ ...row, datHash: await datHashAt(share, row.analysisPath, size) })
+    }
     // A track remembered while the DATs were read was not looked at here; it stays as it is.
     const looked = new Set(ids)
     const since = deps.list.all(at).filter((e) => !looked.has(e.contentId))
@@ -154,10 +155,26 @@ export async function settleOwnAnalysed(deps: {
 
 type Discard = (analysis: Pick<OwnAnalysis, 'dir'>) => Promise<void>
 
+export type Turn = <T>(task: () => Promise<T>) => Promise<T>
+
+// One chain for everything that makes or removes a folder of Surco's own analyses: the runs of
+// additions, which find or make a folder and queue it, and the releases, which remove one no
+// queued analysis names. A release reads the queue in its turn, never between a run finding a
+// folder complete and queueing it.
+export function ownAnalysisTurns(): Turn {
+  let last: Promise<unknown> = Promise.resolve()
+  return (task) => {
+    const next = last.then(task)
+    last = next.catch(() => undefined)
+    return next
+  }
+}
+
 const isAnalysis = (op: QueueOp): op is AnalysisOp => op.kind === 'analysis'
 
 // Two rows of one file share a folder, so a folder goes only once no queued analysis names it.
-// discard itself refuses anything but a folder directly inside Surco's own.
+// discard itself refuses anything but a folder directly inside Surco's own. Called only in a turn
+// of ownAnalysisTurns, so needed is never read between a run finding a folder and queueing it.
 async function release(dir: string, needed: QueueOp[], discard: Discard): Promise<void> {
   const target = resolve(dir)
   if (needed.some((op) => isAnalysis(op) && resolve(op.dir) === target)) return
@@ -187,6 +204,8 @@ export function analyseAdditions(deps: {
   writable: (collection: string) => Promise<boolean>
   // Once a run that analysed is over.
   rested?: () => void
+  // Shared with the releases (ownAnalysisTurns); a run releases inside its own turn.
+  turn: Turn
   newId?: () => string
 }): (added: { path: string; contentId: string }[]) => Promise<void> {
   // The run is bound to the collection its additions were written to; its caller checks that
@@ -244,11 +263,10 @@ export function analyseAdditions(deps: {
   // One track at a time across every write: each analysis decodes the whole track twice in
   // Surco's own process. One write per run, not per track: each write opens a dated copy of the
   // collection.
-  let turn: Promise<void> = Promise.resolve()
   return (added) => {
     const at = deps.collection()
-    turn = turn
-      .then(async () => {
+    return deps
+      .turn(async () => {
         let queued = false
         const run: { writable?: Promise<boolean>; analysed: boolean } = { analysed: false }
         try {
@@ -263,7 +281,6 @@ export function analyseAdditions(deps: {
         }
       })
       .catch((err) => log.warn(`own analysis stopped: ${String(err)}`))
-    return turn
   }
 }
 
@@ -303,6 +320,7 @@ export function withOwnAnalyses(
     list: Pick<OwnAnalysedList, 'add'>
     queued: () => QueueOp[]
     discard: Discard
+    turn: Turn
   },
 ): QueueDeps['applyBatch'] {
   return async (collectionPath, ops, ensureClosed, stillQueued) => {
@@ -321,10 +339,10 @@ export function withOwnAnalyses(
       const outcomes = new Map(result.outcomes.map((o) => [o.id, o]))
       for (const op of analyses)
         outcomes.set(op.id, { id: op.id, applied: false, reason: 'cancelled', notices: [] })
-      void (async () => {
+      void deps.turn(async () => {
         const left = deps.queued().filter((op) => !given.has(op.id))
         for (const op of analyses) await release(op.dir, left, deps.discard)
-      })()
+      })
       return { ...result, outcomes: ops.flatMap((op) => outcomes.get(op.id) ?? []) }
     }
     const ids = new Set(analyses.map((op) => op.id))
@@ -352,27 +370,30 @@ export function withOwnAnalyses(
           contentId: op.contentId,
           analysisPath,
           datHash: datHashOf(dat),
+          datSize: dat.length,
         })
       } catch (err) {
         log.warn(`own analysis of ${op.label} not remembered: ${String(err)}`)
       }
     }
-    void (async () => {
-      // Read now, after the batch: an analysis of the same file queued meanwhile needs the same
-      // folder. What the batch was given leaves the queue as soon as this returns.
+    void deps.turn(async () => {
+      // Read in its turn: an analysis of the same file queued meanwhile needs the same folder.
+      // What the batch was given leaves the queue as soon as this returns.
       const left = deps.queued().filter((op) => !given.has(op.id))
       for (const op of analyses) await release(op.dir, left, deps.discard)
-    })()
+    })
     return result
   }
 }
 
 // What a discarded queue dropped is never written.
-export async function discardAnalyses(
+export function discardAnalyses(
   ops: QueueOp[],
-  deps: { queued: () => QueueOp[]; discard: Discard },
+  deps: { queued: () => QueueOp[]; discard: Discard; turn: Turn },
 ): Promise<void> {
-  for (const op of ops.filter(isAnalysis)) await release(op.dir, deps.queued(), deps.discard)
+  return deps.turn(async () => {
+    for (const op of ops.filter(isAnalysis)) await release(op.dir, deps.queued(), deps.discard)
+  })
 }
 
 // Left by a run that ended half-way: a .partial folder, or an analysis whose operation is gone.

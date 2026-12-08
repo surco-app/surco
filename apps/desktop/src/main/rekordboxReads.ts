@@ -31,6 +31,26 @@ export const markedIds = (db: Db): string[] =>
       .all() as { ContentID: string }[]
   ).map((r) => String(r.ContentID))
 
+// SQLite caps the parameters of one statement at 32766, older builds at 999.
+const IDS_PER_QUERY = 500
+
+// Where rekordbox keeps the analysis of each of these tracks, for those it still lists.
+function analysisPathsOf(db: Db, ids: string[]): { contentId: string; analysisPath: string }[] {
+  const rows: { contentId: string; analysisPath: string }[] = []
+  for (let at = 0; at < ids.length; at += IDS_PER_QUERY) {
+    const chunk = ids.slice(at, at + IDS_PER_QUERY)
+    rows.push(
+      ...(db
+        .prepare(
+          `SELECT ID AS contentId, coalesce(AnalysisDataPath, '') AS analysisPath FROM djmdContent
+            WHERE ID IN (${chunk.map(() => '?').join(', ')}) AND coalesce(rb_local_deleted, 0) = 0`,
+        )
+        .all(...chunk) as { contentId: string; analysisPath: string }[]),
+    )
+  }
+  return rows.map((r) => ({ contentId: String(r.contentId), analysisPath: r.analysisPath }))
+}
+
 const membership = collectionMemo(membershipSnapshot)
 const marked = collectionMemo((db) => markedIds(db).length)
 
@@ -109,6 +129,17 @@ const READS = {
   },
   // Whether Surco's own analysis can be written there at all: asked once per run of additions.
   rekordbox7: { empty: false, run: fresh((db, _arg: undefined) => isRekordbox7(db)) },
+  // A collection that does not read throws, so that is never taken for every track gone.
+  ownAnalysisPaths: {
+    empty: null,
+    run: (path: string, key: string | undefined, ids: string[]) =>
+      withCollection<{ contentId: string; analysisPath: string }[] | null>(
+        path,
+        (db) => analysisPathsOf(db, ids),
+        null,
+        key,
+      ),
+  },
   marked: {
     empty: 0,
     run: (path: string, key: string | undefined, _arg: undefined) => marked(path, key) ?? 0,

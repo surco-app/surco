@@ -36,6 +36,7 @@ import {
   createOwnAnalysedList,
   discardAnalyses,
   ownAnalysisRunner,
+  ownAnalysisTurns,
   settleOwnAnalysed,
   sweepOwnAnalysis,
   withOwnAnalyses,
@@ -161,6 +162,7 @@ function flow(opts: {
   const ownAnalysisFolders = {
     queued: (): QueueOp[] => rekordboxQueue.everyQueuedOp(),
     discard: ownAnalysis.discard,
+    turn: ownAnalysisTurns(),
   }
   const ownAnalysed = createOwnAnalysedList(
     fileStore(join(userData, 'rekordbox-own-analysed.json')),
@@ -185,6 +187,7 @@ function flow(opts: {
     collection: rekordboxCollectionPath,
     list: ownAnalysed,
     queued: ownAnalysisFolders.queued,
+    turn: ownAnalysisFolders.turn,
     waiting: () => rekordboxQueue.queuedOps(),
     writable: async (at) => readRekordbox(at, await keyOf(at), 'rekordbox7', undefined),
   })

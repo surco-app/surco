@@ -23,6 +23,7 @@ import {
   createOwnAnalysedList,
   discardAnalyses,
   ownAnalysisRunner,
+  ownAnalysisTurns,
   settleOwnAnalysed,
   sweepOwnAnalysis,
   withOwnAnalyses,
@@ -30,11 +31,16 @@ import {
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
 import type { AnalysisOp, BatchResult, QueueOp } from './rekordboxQueueOps'
+import { readRekordbox } from './worker'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 vi.mock('node:fs/promises', async (load) => {
   const real = await load<typeof import('node:fs/promises')>()
   return { ...real, readFile: vi.fn(real.readFile) }
+})
+vi.mock('./worker', async (load) => {
+  const real = await load<typeof import('./worker')>()
+  return { ...real, readRekordbox: vi.fn(real.readRekordbox) }
 })
 vi.mock('./rekordboxDb', async (load) => {
   const real = await load<typeof import('./rekordboxDb')>()
@@ -46,7 +52,12 @@ const THEIRS = '/PIONEER/USBANLZ/fff/00000/ANLZ0000.DAT'
 const SURCOS_DAT = Buffer.from('the DAT Surco wrote')
 const hashOf = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 const HASH = hashOf(SURCOS_DAT)
-const ours = (contentId: string) => ({ contentId, analysisPath: OURS, datHash: HASH })
+const ours = (contentId: string) => ({
+  contentId,
+  analysisPath: OURS,
+  datHash: HASH,
+  datSize: SURCOS_DAT.length,
+})
 
 // The analysis files of a track, where rekordbox keeps them: in the share folder beside the
 // collection, at the row's AnalysisDataPath.
@@ -190,6 +201,20 @@ describe('the tracks Surco analysed itself', () => {
     expect(list.all(A)).toEqual([ours('104')])
   })
 
+  // The size is what lets a settle drop a rewritten file without reading it: an entry an earlier
+  // build of this branch kept without it goes, as one without the fingerprint does.
+  it('drops an entry kept without the size of its analysis file, and keeps the others', () => {
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        collections: {
+          [A]: [{ contentId: '103', analysisPath: OURS, datHash: HASH }, ours('104')],
+        },
+      }),
+    )
+    expect(createOwnAnalysedList(store).all(A)).toEqual([ours('104')])
+  })
+
   it('writes nothing until it has something to remember', () => {
     const write = vi.fn()
     const list = createOwnAnalysedList({ read: () => null, write, setAside: () => {} })
@@ -282,6 +307,50 @@ describe('settleOwnAnalysed', () => {
     for (const at of places) expect(list.has(at, '103')).toBe(true)
   })
 
+  // A file of another size is not the one Surco wrote: it goes without being read, so a settle
+  // of a long list reads only the files that might still be Surco's.
+  it('forgets a track whose analysis file changed size without reading it, and hashes one of the same size', async () => {
+    const MINE = '/PIONEER/USBANLZ/b2c/3d4e5/ANLZ0000.DAT'
+    const path = await collection({ '103': OURS, '104': MINE })
+    const resized = writeDat(path, OURS, 'rekordbox analysed it again')
+    const sameSize = Buffer.from(SURCOS_DAT).fill('x')
+    writeDat(path, MINE, sameSize)
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(path, ours('103'))
+    list.add(path, { ...ours('104'), analysisPath: MINE })
+    vi.mocked(readFile).mockClear()
+    await settleOwnAnalysed({ list, collection: () => path, key: async () => undefined })
+    expect(list.all(path)).toEqual([])
+    const read = vi.mocked(readFile).mock.calls.map(([file]) => String(file))
+    expect(read).not.toContain(resized)
+    expect(read).toContain(join(dirname(path), 'share', MINE))
+  })
+
+  // On the main thread each remembered track was one synchronous query: a long list blocked the
+  // window at every close and launch of rekordbox.
+  it('reads every remembered row in one read on the collection thread', async () => {
+    const path = await collection({ '103': OURS, '104': OURS })
+    writeDat(path, OURS, SURCOS_DAT)
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(path, ours('103'))
+    list.add(path, ours('104'))
+    const read = vi.mocked(readRekordbox)
+    read.mockClear()
+    await settleOwnAnalysed({ list, collection: () => path, key: async () => undefined })
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(read).toHaveBeenCalledWith(path, undefined, 'ownAnalysisPaths', ['103', '104'])
+    expect(list.all(path)).toEqual([ours('103'), ours('104')])
+  })
+
+  // SQLite caps the parameters of one statement; a list of thousands is read in chunks.
+  it('reads the rows of more remembered tracks than one statement takes', async () => {
+    const path = await collection({ '103': OURS })
+    const ids = [...Array.from({ length: 2500 }, (_, i) => `9${i}`), '103']
+    expect(await readRekordbox(path, undefined, 'ownAnalysisPaths', ids)).toEqual([
+      { contentId: '103', analysisPath: OURS },
+    ])
+  })
+
   // With the setting off the list stays empty, and Surco must not open the collection for it:
   // that is a read of the DJ's database Surco did not make before.
   it('does not open the collection while it remembers nothing of it', async () => {
@@ -359,6 +428,7 @@ function analyser(
     queued: () => [] as QueueOp[],
     waiting: () => [] as QueueOp[],
     writable: vi.fn(async () => true),
+    turn: ownAnalysisTurns(),
     newId: () => `op${++n}`,
     ...over,
   }
@@ -794,6 +864,7 @@ describe('withOwnAnalyses', () => {
       list,
       queued: over.queued ?? (() => []),
       discard: over.discard ?? own.discard,
+      turn: ownAnalysisTurns(),
     })
     return { c, path, list, apply, batch, seen, own }
   }
@@ -821,7 +892,7 @@ describe('withOwnAnalyses', () => {
       () => true,
     )
     expect(list.all(path)).toEqual([
-      { contentId: '103', analysisPath: DATA_PATH, datHash: hashOf('abc') },
+      { contentId: '103', analysisPath: DATA_PATH, datHash: hashOf('abc'), datSize: 3 },
     ])
     await vi.waitFor(() => expect(entries(c.root)).toEqual([]))
     expect(atDiscard).toEqual([true])
@@ -880,7 +951,7 @@ describe('withOwnAnalyses', () => {
     expect(seen).toEqual([false])
     await vi.waitFor(() =>
       expect(list.all(path)).toEqual([
-        { contentId: '103', analysisPath: DATA_PATH, datHash: hashOf('abc') },
+        { contentId: '103', analysisPath: DATA_PATH, datHash: hashOf('abc'), datSize: 3 },
       ]),
     )
   })
@@ -1041,6 +1112,65 @@ describe('withOwnAnalyses', () => {
   })
 })
 
+// What makes a folder of Surco's own analyses and what removes one take turns on one chain: a
+// removal decided from a snapshot of the queue, then made after an await, could otherwise take a
+// folder an analysis of the same file had just found complete and was about to queue.
+describe('one turn for making and removing the folders', () => {
+  it('never removes a folder an analysis found complete and queued while the removal waited', async () => {
+    const c = setup()
+    const turn = ownAnalysisTurns()
+    const first = analyser(c, { turn })
+    await first.analyse([{ path: c.gowan, contentId: '103' }])
+    const written = first.enqueued[0]
+    const queued: QueueOp[] = []
+    let open = (): void => {}
+    const gate = new Promise<void>((done) => {
+      open = done
+    })
+    const removals: Promise<void>[] = []
+    const batch = withOwnAnalyses(
+      async (_at, ops) => ({
+        ok: true,
+        wrote: true,
+        outcomes: ops.map((o) => ({ id: o.id, applied: false, reason: 'stale', notices: [] })),
+      }),
+      {
+        enabled: () => true,
+        list: createOwnAnalysedList(memoryStore()),
+        queued: () => queued,
+        discard: (a) => {
+          const removal = gate.then(() => first.own.discard(a))
+          removals.push(removal)
+          return removal
+        },
+        turn,
+      },
+    )
+    await batch(
+      A,
+      [written],
+      async () => true,
+      () => true,
+    )
+    const again = analyser(c, {
+      turn,
+      queued: () => queued,
+      enqueue: (op) => void queued.push(op),
+    })
+    const running = again.analyse([{ path: c.gowan, contentId: '901' }])
+    await new Promise((r) => setTimeout(r, 30))
+    open()
+    await running
+    await Promise.all(removals)
+    expect(queued.map((o) => (o as AnalysisOp).contentId)).toEqual(['901'])
+    expect(entries((queued[0] as AnalysisOp).dir)).toEqual([
+      'ANLZ0000.2EX',
+      'ANLZ0000.DAT',
+      'ANLZ0000.EXT',
+    ])
+  })
+})
+
 describe('discardAnalyses', () => {
   it('discards the folders of the analyses a discarded queue dropped, but not one still queued', async () => {
     const c = setup()
@@ -1051,6 +1181,7 @@ describe('discardAnalyses', () => {
     await discardAnalyses([op(join(c.root, 'abc')), op(join(c.root, 'def'))], {
       queued: () => [op(join(c.root, 'def'))],
       discard: own.discard,
+      turn: ownAnalysisTurns(),
     })
     expect(entries(c.root)).toEqual(['def'])
   })
@@ -1130,6 +1261,7 @@ describe('an add applied with the setting off', () => {
           list,
           queued: () => [],
           discard: own.discard,
+          turn: ownAnalysisTurns(),
         },
       ),
       repoint: async () => [],
@@ -1148,6 +1280,7 @@ describe('an add applied with the setting off', () => {
       queued: () => queue.everyQueuedOp(),
       waiting: () => queue.queuedOps(),
       writable,
+      turn: ownAnalysisTurns(),
     })
     queue.enqueue([
       {
@@ -1237,6 +1370,12 @@ describe('own analysis in the main process', () => {
     expect(source).toMatch(
       /writable: async \(at\) => readRekordbox\(at, await keyOf\(at\), 'rekordbox7', undefined\),/,
     )
+  })
+
+  it('takes the runs of additions and the releases of folders in turns of one chain', () => {
+    expect(source).toMatch(/discard: ownAnalysis\.discard,\s+turn: ownAnalysisTurns\(\),\s+\}/)
+    expect(source).toMatch(/queued: ownAnalysisFolders\.queued,\s+turn: ownAnalysisFolders\.turn,/)
+    expect(source.match(/ownAnalysisTurns\(\)/g)).toHaveLength(1)
   })
 
   it('discards the folders of a discarded rekordbox queue', () => {
