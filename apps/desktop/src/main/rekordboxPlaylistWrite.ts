@@ -23,8 +23,10 @@ import type {
 } from '../shared/types'
 import { backupOf } from './libraryBackups'
 import {
+  type AnalysisPlan,
   analysisPathOf,
   applyAnalysisRow,
+  type CreationLog,
   planAnalysis,
   removeAnalysisFiles,
   writeAnalysisFiles,
@@ -188,7 +190,7 @@ interface Planned {
   grid?: GridWrite
   anlz?: AnlzPaths
   comment?: string
-  target?: string
+  analysis?: AnalysisPlan
 }
 
 type Plan = Planned | { outcome: OpOutcome }
@@ -377,7 +379,10 @@ function planOp(
     return { outcome: { id: op.id, applied: false, reason: 'write-failed', notices: [] } }
   if (op.kind === 'match') return planMatch(probe, op)
   if (op.kind === 'comment') return planComment(probe, op)
-  if (op.kind === 'analysis') return planAnalysis(probe, op, shareDir)
+  if (op.kind === 'analysis') {
+    const plan = planAnalysis(probe, op, shareDir)
+    return 'outcome' in plan ? plan : { op, analysis: plan }
+  }
   return planEdit(probe, xml, op, find)
 }
 
@@ -574,9 +579,10 @@ function writeOp(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutcom
     ).run(planned.comment, takeLocalUsn(db, stamp), stamp, planned.op.contentId)
     return { id: planned.op.id, applied: true, notices: [] }
   }
-  if (planned.op.kind === 'analysis') {
-    applyAnalysisRow(db, planned.op, analysisPathOf(planned.target as string), { now })
-    return { id: planned.op.id, applied: true, notices: [] }
+  if (planned.analysis) {
+    const { op, target } = planned.analysis
+    applyAnalysisRow(db, op, analysisPathOf(target), { now })
+    return { id: op.id, applied: true, notices: [] }
   }
   if (planned.op.kind === 'cues') {
     applyCueChanges(db, planned.op.contentId, planned.cues as CueChangeSet, { now })
@@ -683,22 +689,21 @@ export async function applyRekordboxBatch(
   const gridFiles: string[] = []
   // Each analysis's files go in before the transaction, like the grid's, and come out again on
   // their own when that one operation fails, so the rest of the batch still goes through.
-  const analysisFiles = new Map<string, string[]>()
+  const created: CreationLog = []
   const toWrite: Planned[] = []
   for (const p of stillPlanned) {
-    if (p.op.kind !== 'analysis') {
+    if (!p.analysis || p.analysis.adopt) {
       toWrite.push(p)
       continue
     }
-    const written: string[] = []
-    analysisFiles.set(p.op.id, written)
+    const { op, target } = p.analysis
     try {
-      await writeAnalysisFiles(p.op.dir, p.target as string, written)
+      await writeAnalysisFiles(op.dir, target, created, op.id)
       toWrite.push(p)
     } catch (err) {
-      log.warn(`rekordbox analysis for ${p.op.contentId} could not be written: ${String(err)}`)
-      await removeAnalysisFiles(written)
-      outcomes.set(p.op.id, { id: p.op.id, applied: false, reason: 'write-failed', notices: [] })
+      log.warn(`rekordbox analysis for ${op.contentId} could not be written: ${String(err)}`)
+      await removeAnalysisFiles(created, op.id)
+      outcomes.set(op.id, { id: op.id, applied: false, reason: 'write-failed', notices: [] })
     }
   }
   try {
@@ -724,7 +729,7 @@ export async function applyRekordboxBatch(
         Object.assign(draft, saved)
         if (p.op.kind === 'analysis') {
           if (!refused) log.warn(`rekordbox analysis row ${p.op.contentId} failed: ${String(err)}`)
-          await removeAnalysisFiles(analysisFiles.get(p.op.id) ?? [])
+          await removeAnalysisFiles(created, p.op.id)
         }
         const reason = refused ? err.reason : 'write-failed'
         outcomes.set(p.op.id, { id: p.op.id, applied: false, reason, notices: [] })
@@ -742,7 +747,7 @@ export async function applyRekordboxBatch(
     if (xmlWritten) await restoreFile(xmlPath)
     if (!known && !(await restoreCollection(collectionPath)))
       return { ok: false, reason: 'write-unknown' }
-    for (const written of analysisFiles.values()) await removeAnalysisFiles(written)
+    await removeAnalysisFiles(created)
     if (!(await restoreGridFiles(gridFiles))) return { ok: false, reason: 'write-unknown' }
     if (isReadOnly(err)) return { ok: false, reason: 'read-only' }
     log.warn(`rekordbox batch failed: ${String(err)}`)

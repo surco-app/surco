@@ -12,7 +12,8 @@ import {
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import log from 'electron-log/main'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
 import { applyAnalysisRow, isRekordbox7 } from './rekordboxAnalysisWrite'
 import { openRekordboxDb } from './rekordboxDb'
@@ -50,6 +51,8 @@ interface Setup {
   sibling?: boolean
   // 'bare': the share folder holds no PIONEER yet; 'none': there is no share folder at all.
   share?: 'bare' | 'none'
+  // The second track's UUID, by default under the same {UUID[0:3]} folder as the first.
+  uuid2?: string
 }
 
 async function collection(setup: Setup = {}) {
@@ -62,7 +65,7 @@ async function collection(setup: Setup = {}) {
   const content = ORGANISE_FIXTURE.content.map((c) => {
     if (c.ID === '103')
       return { ...c, FolderPath: audio, UUID, BPM: 12000, KeyID: '77', ...setup.row }
-    if (c.ID === '104') return { ...c, FolderPath: second, UUID: UUID_2 }
+    if (c.ID === '104') return { ...c, FolderPath: second, UUID: setup.uuid2 ?? UUID_2 }
     return c
   })
   const langPath = setup.langPath === undefined ? LANG_7 : setup.langPath
@@ -193,6 +196,32 @@ const disk = (c: { dir: string; share: string }) => ({
   own: tree(join(c.dir, 'own')),
 })
 
+const vacation = (c: { second: string; own2: string }, over: Partial<AnalysisOp> = {}) =>
+  op({ audio: c.second, own: c.own2 }, { id: 'b', contentId: '104', label: 'Vacation', ...over })
+
+const errors = () => vi.spyOn(log, 'error')
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+function dropKeys(path: string): void {
+  const db = openRekordboxDb(path)
+  if (!db) throw new Error('did not open')
+  db.exec('DROP TABLE djmdKey')
+  db.close()
+}
+
+function placeAnalysis(c: { share: string; own: string }, change?: (target: string) => void) {
+  const target = join(c.share, DATA_PATH, '..')
+  mkdirSync(target, { recursive: true })
+  for (const name of NAMES) writeFileSync(join(target, name), readFileSync(join(c.own, name)))
+  change?.(target)
+  return target
+}
+
+const mtimes = (target: string) => NAMES.map((name) => statSync(join(target, name)).mtimeMs)
+
 const stale = (id = 'a') => ({ id, applied: false, reason: 'stale', notices: [] })
 
 describe('handing Surco’s own analysis to rekordbox', () => {
@@ -291,8 +320,10 @@ describe('handing Surco’s own analysis to rekordbox', () => {
     const c = await collection()
     const gone = op(c)
     unlinkSync(c.audio)
+    const before = disk(c)
     const result = await applyRekordboxBatch(c.path, [gone], deps())
     expect(result.ok && result.outcomes).toEqual([stale()])
+    expect(disk(c)).toEqual(before)
   })
 
   it('drops the analysis of a track repointed to another file', async () => {
@@ -309,12 +340,14 @@ describe('handing Surco’s own analysis to rekordbox', () => {
     ['missing', null],
   ] as const)('drops the analysis of a track no longer in the collection (%s)', async (_, row) => {
     const c = await collection(row ? { row } : {})
+    const before = disk(c)
     const result = await applyRekordboxBatch(
       c.path,
       [op(c, row ? {} : { contentId: '999' })],
       deps(),
     )
     expect(result.ok && result.outcomes).toEqual([stale()])
+    expect(disk(c)).toEqual(before)
   })
 
   it.each(['ANLZ0000.DAT', 'ANLZ0000.EXT', 'ANLZ0000.2EX'])(
@@ -484,6 +517,119 @@ describe('handing Surco’s own analysis to rekordbox', () => {
     expect(rowOf(c.path)).toEqual(row)
   })
 
+  describe('a batch whose analyses share folders they made', () => {
+    it.each([
+      ['one {UUID[0:3]} prefix', UUID_2],
+      ['two prefixes', 'fffeed00-0000-4000-8000-000000000104'],
+    ])('takes back every folder on a rollback when the two share %s', async (_, uuid2) => {
+      const c = await collection({ share: 'bare', uuid2 })
+      const before = disk(c)
+      const error = errors()
+      const result = await applyRekordboxBatch(
+        c.path,
+        [op(c), vacation(c)],
+        deps({
+          onWrite: () => {
+            throw new Error('disk full')
+          },
+        }),
+      )
+      expect(result).toEqual({ ok: false, reason: 'write-failed' })
+      expect(disk(c)).toEqual(before)
+      expect(error).not.toHaveBeenCalled()
+    })
+
+    it('takes back the shared folders once the second analysis fails too', async () => {
+      const c = await collection({ share: 'bare' })
+      dropKeys(c.path)
+      const before = disk(c)
+      const error = errors()
+      const result = await applyRekordboxBatch(c.path, [op(c), vacation(c, { key: KEY })], deps())
+      expect(result.ok && result.outcomes).toEqual([
+        { id: 'a', applied: false, reason: 'write-failed', notices: [] },
+        { id: 'b', applied: false, reason: 'write-failed', notices: [] },
+      ])
+      expect(disk(c)).toEqual(before)
+      expect(error).not.toHaveBeenCalled()
+    })
+
+    it('keeps exactly the folders of the analysis that applied when the other failed', async () => {
+      const c = await collection({ share: 'bare' })
+      dropKeys(c.path)
+      const error = errors()
+      const result = await applyRekordboxBatch(c.path, [op(c), vacation(c, { key: null })], deps())
+      expect(result.ok && result.outcomes).toEqual([
+        { id: 'a', applied: false, reason: 'write-failed', notices: [] },
+        { id: 'b', applied: true, notices: [] },
+      ])
+      const own = 'PIONEER/USBANLZ/a1b/feed0-0000-4000-8000-000000000104'
+      expect(Object.keys(tree(c.share))).toEqual([
+        'PIONEER/',
+        'PIONEER/USBANLZ/',
+        'PIONEER/USBANLZ/a1b/',
+        `${own}/`,
+        `${own}/ANLZ0000.2EX`,
+        `${own}/ANLZ0000.DAT`,
+        `${own}/ANLZ0000.EXT`,
+      ])
+      expect(error).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('an analysis Surco wrote in a batch that never committed', () => {
+    it('adopts it as it is and applies the row', async () => {
+      const c = await collection()
+      const target = placeAnalysis(c)
+      const before = disk(c)
+      const times = mtimes(target)
+      const result = await applyRekordboxBatch(c.path, [op(c)], deps())
+      expect(result.ok && result.outcomes).toEqual([{ id: 'a', applied: true, notices: [] }])
+      expect(rowOf(c.path)).toMatchObject({ AnalysisDataPath: DATA_PATH, Analysed: 105 })
+      expect(disk(c)).toEqual(before)
+      expect(mtimes(target)).toEqual(times)
+    })
+
+    it('refuses one that differs by a byte, and leaves it alone', async () => {
+      const c = await collection()
+      placeAnalysis(c, (target) => {
+        const dat = readFileSync(join(target, 'ANLZ0000.DAT'))
+        dat[0] ^= 1
+        writeFileSync(join(target, 'ANLZ0000.DAT'), dat)
+      })
+      const before = disk(c)
+      const result = await applyRekordboxBatch(c.path, [op(c)], deps())
+      expect(result.ok && result.outcomes).toEqual([stale()])
+      expect(disk(c)).toEqual(before)
+    })
+
+    it('refuses one that holds a fourth file, and leaves it alone', async () => {
+      const c = await collection()
+      placeAnalysis(c, (target) => writeFileSync(join(target, 'ANLZ0000.3EX'), 'phrases'))
+      const before = disk(c)
+      const result = await applyRekordboxBatch(c.path, [op(c)], deps())
+      expect(result.ok && result.outcomes).toEqual([stale()])
+      expect(disk(c)).toEqual(before)
+    })
+
+    it('keeps an adopted analysis when the batch rolls back', async () => {
+      const c = await collection()
+      const target = placeAnalysis(c)
+      const before = disk(c)
+      const result = await applyRekordboxBatch(
+        c.path,
+        [op(c)],
+        deps({
+          onWrite: () => {
+            throw new Error('disk full')
+          },
+        }),
+      )
+      expect(result).toEqual({ ok: false, reason: 'write-failed' })
+      expect(disk(c)).toEqual(before)
+      expect(readdirSync(target).sort()).toEqual([...NAMES].sort())
+    })
+  })
+
   describe('points the key at the collection’s own notation', () => {
     it('finds the key in a collection written in Camelot', async () => {
       const c = await collection({
@@ -507,6 +653,33 @@ describe('handing Surco’s own analysis to rekordbox', () => {
       await applyRekordboxBatch(c.path, [op(c)], deps())
       expect(rowOf(c.path).KeyID).toBe('1')
       expect(keysOf(c.path)).toHaveLength(2)
+    })
+
+    it.each([' am ', 'AM'])(
+      'takes a row spelled %j for A minor rather than add a second one',
+      async (spelled) => {
+        const c = await collection({ keys: [{ ID: '1', ScaleName: spelled }] })
+        await applyRekordboxBatch(c.path, [op(c)], deps())
+        expect(rowOf(c.path).KeyID).toBe('1')
+        expect(keysOf(c.path)).toHaveLength(1)
+      },
+    )
+
+    it('takes a row spelled the other way round the wheel (Dbm for C#m)', async () => {
+      const c = await collection({ keys: [{ ID: '1', ScaleName: 'Dbm' }] })
+      await applyRekordboxBatch(c.path, [op(c, { key: { camelot: '12A', name: 'C#m' } })], deps())
+      expect(rowOf(c.path).KeyID).toBe('1')
+      expect(keysOf(c.path)).toHaveLength(1)
+    })
+
+    it('adds one row by name when no spelling of the key is there', async () => {
+      const c = await collection({ keys: [{ ID: '1', ScaleName: 'Em' }] })
+      await applyRekordboxBatch(c.path, [op(c)], deps())
+      const keyId = rowOf(c.path).KeyID
+      expect(keysOf(c.path)).toEqual([
+        expect.objectContaining({ ID: '1', ScaleName: 'Em' }),
+        expect.objectContaining({ ID: keyId, ScaleName: 'Am' }),
+      ])
     })
 
     it('adds the Camelot key a Camelot collection lacks, as rekordbox would', async () => {

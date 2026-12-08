@@ -1,9 +1,10 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { lstatSync, statSync } from 'node:fs'
-import { lstat, mkdir, open, readFile, rmdir, unlink } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdir, open, readFile, rmdir, unlink } from 'node:fs/promises'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import log from 'electron-log/main'
+import { camelotOf } from '../shared/camelot'
 import { insideShare } from './rekordboxArtwork'
 import { rekordboxPathKey } from './rekordboxDb'
 import { EditRefused } from './rekordboxPlaylistEdit'
@@ -60,11 +61,32 @@ const filesReady = (dir: string): boolean =>
 // older rows can hold NULL.
 const UNANALYSED = `coalesce(AnalysisDataPath, '') = '' AND coalesce(Analysed, 0) = 0`
 
+export interface AnalysisPlan {
+  op: AnalysisOp
+  target: string
+  // The target already holds exactly this analysis: Surco wrote it and the batch never
+  // committed. The row takes it as it is, and nothing in it is ever removed.
+  adopt: boolean
+}
+
+const isFile = (path: string): boolean => !!lstatSync(path, { throwIfNoEntry: false })?.isFile()
+
+function holdsThisAnalysis(target: string, dir: string): boolean {
+  if (!lstatSync(target).isDirectory()) return false
+  const names = readdirSync(target).sort()
+  if (names.join('/') !== [...NAMES].sort().join('/')) return false
+  return NAMES.every(
+    (name) =>
+      isFile(join(target, name)) &&
+      readFileSync(join(target, name)).equals(readFileSync(join(dir, name))),
+  )
+}
+
 export function planAnalysis(
   probe: Db,
   op: AnalysisOp,
   shareDir: string,
-): { op: AnalysisOp; target: string } | { outcome: OpOutcome } {
+): AnalysisPlan | { outcome: OpOutcome } {
   const stale = { outcome: { id: op.id, applied: false, reason: 'stale' as const, notices: [] } }
   if (!isRekordbox7(probe)) return stale
   const row = probe
@@ -77,36 +99,41 @@ export function planAnalysis(
   const key = rekordboxPathKey()
   if (key(row.FolderPath) !== key(op.path) || !sameFile(op) || !filesReady(op.dir)) return stale
   const target = resolve(shareDir, 'PIONEER/USBANLZ', row.UUID.slice(0, 3), row.UUID.slice(3))
-  if (!insideShare(shareDir, target) || lstatSync(target, { throwIfNoEntry: false })) return stale
-  return { op, target }
+  if (!insideShare(shareDir, target)) return stale
+  if (!lstatSync(target, { throwIfNoEntry: false })) return { op, target, adopt: false }
+  return holdsThisAnalysis(target, op.dir) ? { op, target, adopt: true } : stale
 }
+
+// Everything a batch's analyses created, in creation order, each with the operation that made
+// it, so a failure takes back exactly what this batch made and never what was there before.
+export type CreationLog = { path: string; op: string; folder: boolean }[]
 
 // Never overwrites and never removes what it did not make: each missing folder from the share
 // folder down (PIONEER, USBANLZ, the {UUID[0:3]} prefix, the target) is made one at a time, and
-// every folder and file goes into written the moment it exists, so removeAnalysisFiles can take
-// back exactly that after a failure at any point. The share folder itself is never made, and the
-// target must not exist yet.
+// every folder and file goes into the log the moment it exists, so a failure at any point can be
+// taken back. The share folder itself is never made, and the target must not exist yet.
 export async function writeAnalysisFiles(
   dir: string,
   target: string,
-  written: string[],
+  created: CreationLog,
+  op: string,
 ): Promise<void> {
   const chain = [dirname(dirname(dirname(target))), dirname(dirname(target)), dirname(target)]
   for (const folder of chain) {
     try {
       await mkdir(folder)
-      written.push(folder)
+      created.push({ path: folder, op, folder: true })
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
     }
   }
   await mkdir(target)
-  written.push(target)
+  created.push({ path: target, op, folder: true })
   for (const name of NAMES) {
     const bytes = await readFile(join(dir, name))
     const to = join(target, name)
     const file = await open(to, 'wx')
-    written.push(to)
+    created.push({ path: to, op, folder: false })
     try {
       await file.writeFile(bytes)
     } finally {
@@ -115,16 +142,32 @@ export async function writeAnalysisFiles(
   }
 }
 
-// Newest first, so each folder is empty by the time it is reached; a folder that is not (someone
-// else wrote into it meanwhile) stays.
-export async function removeAnalysisFiles(written: string[]): Promise<void> {
-  for (let path = written.pop(); path !== undefined; path = written.pop()) {
-    try {
-      if ((await lstat(path)).isDirectory()) await rmdir(path)
-      else await unlink(path)
-    } catch (err) {
-      log.error(`rekordbox analysis ${path} could not be removed: ${String(err)}`)
-    }
+async function removeOne(entry: CreationLog[number]): Promise<boolean> {
+  try {
+    if (entry.folder) await rmdir(entry.path)
+    else await unlink(entry.path)
+    return true
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    // A folder another analysis of the batch still uses stays; the last one out takes it.
+    if (entry.folder && (code === 'ENOTEMPTY' || code === 'EEXIST')) return false
+    log.error(`rekordbox analysis ${entry.path} could not be removed: ${String(err)}`)
+    return false
+  }
+}
+
+// Newest first, so each folder is reached after what it holds. With op, what that operation
+// made, then every folder above it that the batch made and that is left empty; without, all of
+// it. What is removed leaves the log, so a later failure only takes back what is still there.
+export async function removeAnalysisFiles(created: CreationLog, op?: string): Promise<void> {
+  const removed: string[] = []
+  for (let i = created.length - 1; i >= 0; i--) {
+    const entry = created[i]
+    const above = entry.folder && removed.some((path) => path.startsWith(entry.path + sep))
+    if (op !== undefined && entry.op !== op && !above) continue
+    if (!(await removeOne(entry))) continue
+    removed.push(entry.path)
+    created.splice(i, 1)
   }
 }
 
@@ -136,7 +179,15 @@ function keyIdOf(db: Db, key: { camelot: string; name: string }, stamp: string):
   // keys and rekordbox's default is the name.
   const camelot = rows.some((r) => r.ScaleName !== null && CAMELOT.test(r.ScaleName))
   const name = camelot ? key.camelot : key.name
-  const found = rows.find((r) => r.ScaleName === name)
+  // rekordbox's own spelling of the name notation has not been measured, so a row naming the
+  // same key in any spelling (case, spaces, C# or Db) is taken rather than risk a second row.
+  const same = (scale: string): boolean =>
+    camelot
+      ? scale.trim().toUpperCase() === key.camelot.toUpperCase()
+      : !CAMELOT.test(scale.trim()) &&
+        camelotOf(scale) !== null &&
+        camelotOf(scale) === camelotOf(key.name)
+  const found = rows.find((r) => r.ScaleName !== null && same(r.ScaleName))
   if (found) return found.ID
   const id = unusedRowId(db, 'djmdKey', () => String(randomInt(1, 2 ** 32)))
   // Last in the table's own order, as the rows rekordbox wrote are numbered; the spike did not
