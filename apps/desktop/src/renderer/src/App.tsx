@@ -493,6 +493,8 @@ export default function App(): React.JSX.Element {
   }, [])
   // The selection names rows by their key: a playlist can hold a track twice, and each copy
   // is picked, highlighted and dragged on its own.
+  const selectionRef = useRef(selection)
+  selectionRef.current = selection
   const selectedKey = selection.anchor
   const selectedKeys = selection.ids
   // A Set for the list's per-row membership test, so the parent's "is this row selected?"
@@ -5477,6 +5479,19 @@ export default function App(): React.JSX.Element {
   // row is one row of the playlist, so a repeated track moves one copy at a time; a
   // separator key is its own link.
   const linkFor = (key: string): string => playlistScope?.rowLinkOf.get(key) ?? key
+  // Plain ⌫, ⇧↑/↓ and the menu key act on the focused row, so the focus goes with a selection
+  // put back on another row. Only from a row of the list: focus held anywhere else stays.
+  const focusRowFromList = (key: string | null): void => {
+    const focused = document.activeElement
+    if (key === null || ![...rowEls.current.values()].some((row) => row === focused)) return
+    const mounted = rowEls.current.get(key)
+    if (mounted) {
+      mounted.focus({ preventScroll: true })
+      return
+    }
+    revealRowRef.current?.(key)
+    focusWhenMounted(rowEls.current, key)
+  }
   const shownLinks = (): string[] => visibleKeys.map(linkFor)
   const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
     if (!browser.playlist) return
@@ -5550,13 +5565,15 @@ export default function App(): React.JSX.Element {
     [inPlayer, renumberReason, renumberInRekordbox],
   )
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
-    if (!browser.playlist || linkIds.length === 0) return
-    void editRekordbox(
+    if (!browser.playlist || linkIds.length === 0) return undefined
+    return editRekordbox(
       { kind: 'remove', playlistId: browser.playlist.id, linkIds },
       browser.playlist.name,
     )
   })
-  const removeSeparator = useStableCallback((key: string) => removeFromRekordbox([key]))
+  const removeSeparator = useStableCallback((key: string) => {
+    void removeFromRekordbox([key])
+  })
   const removeLabel =
     matchingOpen && browser.playlist
       ? tr('sources.menu.removeFrom', { name: browser.playlist.name })
@@ -5573,20 +5590,36 @@ export default function App(): React.JSX.Element {
     const playlist = removablePlaylist
     if (!playlist || !sourceProgram) return
     const remove = () => {
-      removeFromRekordbox(linksOfRows(rows))
+      const sent = removeFromRekordbox(linksOfRows(rows))
       // Before the landing, which names its row by the key it will have: a selected row that
       // goes leaves the selection, or the copy that takes its key would be selected for it.
       const doomed = new Set(rows)
       const keys = visibleKeysRef.current
-      setSelection(
-        (now) =>
+      // The selection before the press and the one it leaves, landing included, read where
+      // each takes effect: the confirm can be answered renders after it was opened.
+      const gesture: { before?: Selection; left?: Selection } = {}
+      setSelection((now) => {
+        gesture.before = now
+        return (
           followRows(
             now,
             keys,
             keys.filter((key) => !doomed.has(key)),
-          ) ?? now,
-      )
+          ) ?? now
+        )
+      })
       onRemoved?.()
+      setSelection((now) => {
+        gesture.left = now
+        return now
+      })
+      // A removal refused, or queued for when the program closes, reads back with its rows
+      // still there: the selection goes back to them, unless the DJ has picked another since.
+      void sent?.then((result) => {
+        if (result.applied || !gesture.before || selectionRef.current !== gesture.left) return
+        setSelection(gesture.before)
+        focusRowFromList(gesture.before.anchor)
+      })
     }
     if (rows.length <= 1) {
       remove()
@@ -6031,7 +6064,11 @@ export default function App(): React.JSX.Element {
     removeTargets(targets, rows, () => {
       if (neighbor === null) return
       onSelectTrack(neighbor, {})
-      requestAnimationFrame(() => rowEls.current.get(neighbor)?.focus())
+      // A removal the program did not take can answer within the frame and put the selection
+      // back: the focus lands only where the selection still is.
+      requestAnimationFrame(() => {
+        if (selectionRef.current.anchor === neighbor) rowEls.current.get(neighbor)?.focus()
+      })
     })
   }
 

@@ -11772,6 +11772,93 @@ describe('App source playlists', () => {
       })
     })
 
+    // The playlist reads back with the row still in it: left as the removal predicted, the
+    // selection would be empty (the editor closing on a track that never left) or on the row
+    // the removal would have landed on, which the next ⌫ would then take instead.
+    describe.each([
+      ['refuses the removal', { applied: false, reason: 'write-failed' } as const],
+      ['queues the removal for later', { applied: false, queued: true, opId: 'op1' } as const],
+    ])('when the program %s', (_name, answer) => {
+      const playlist = vi.fn<ProgramReads['playlist']>()
+      const playlistReads = () => playlist.mock.calls.length
+      const openKept = async () => {
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue(answer)
+        playlist
+          .mockReset()
+          .mockResolvedValue([
+            linked('/m/b.wav', 'l2'),
+            linked('/m/a.wav', 'l1'),
+            linked('/m/a.wav', 'l4'),
+            linked('/m/_.mp3', 's1', true),
+          ])
+        await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }) })
+        return edit
+      }
+
+      it('keeps the row selected, and the editor open on it, after its menu asks to remove it', async () => {
+        const edit = await openKept()
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        await screen.findByTestId('editor-scroll')
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+        fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+        expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+        expect(screen.getByTestId('field-title')).toHaveValue('Alpha')
+      })
+
+      it.each([
+        [
+          'the remove shortcut',
+          () => fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true }),
+        ],
+        ['⌫', () => fireEvent.keyDown(screen.getAllByTestId('track-row')[0], { key: 'Backspace' })],
+      ])(
+        'puts the selection and the focus back on the row after %s, not on the row below it',
+        async (_press, press) => {
+          const edit = await openKept()
+          const rows = screen.getAllByTestId('track-row')
+          fireEvent.click(rows[0])
+          rows[0].focus()
+          press()
+          await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l2'])))
+          await waitFor(() => expect(selectedRows()).toEqual(['true', 'false', 'false']))
+          await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveFocus())
+        },
+      )
+
+      // The answer can take as long as the program does: a row picked meanwhile is what the
+      // DJ is on now, and going back to the row removed would move the editor off it.
+      it('leaves the selection on a row picked while the removal was still unanswered', async () => {
+        let settle: (result: typeof answer) => void = () => {}
+        const edit = await openKept()
+        edit.mockReturnValue(new Promise((resolve) => (settle = resolve)))
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+        fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l4'])))
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        const reads = playlistReads()
+        await act(async () => settle(answer))
+        await waitFor(() => expect(playlistReads()).toBeGreaterThan(reads))
+        await act(async () => {})
+        expect(selectedRows()).toEqual(['true', 'false', 'false'])
+      })
+
+      // The focus follows the selection back only from a row: typing in the search goes on.
+      it('keeps the row selected after the toolbar asks to remove it, taking no focus from the search', async () => {
+        const edit = await openKept()
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        fireEvent.click(screen.getByTestId('list-actions-more'))
+        fireEvent.click(screen.getByTestId('remove-selected'))
+        screen.getByTestId('track-search').focus()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        await act(async () => {})
+        expect(screen.getByTestId('track-search')).toHaveFocus()
+      })
+    })
+
     describe('with the move shortcut', () => {
       const adjacent = [
         linked('/m/b.wav', 'l2'),
