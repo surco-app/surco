@@ -347,6 +347,7 @@ import { sameTracks } from './lib/sameTracks'
 import { type ClickMods, clickSelect, editScope, type Selection } from './lib/selection'
 import { hasStagedEdits } from './lib/sessionEdits'
 import { libraryPhases, libraryRoles } from './lib/sessionTree'
+import { filterSelectionOf } from './lib/sessionView'
 import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
 import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
@@ -373,7 +374,6 @@ import {
   filterNarrows,
   filterSessionKey,
   filterWithSticky,
-  fitFilterToTab,
   formatBuckets,
   holdOrder,
   initialSortDir,
@@ -1499,6 +1499,9 @@ export default function App(): React.JSX.Element {
   const selectionBySource = useRef(new Map<PlaylistSource | null, Selection>())
   // The search too: one typed in rekordbox hid rows in Tracks that were never searched for.
   const searchBySource = useRef(new Map<PlaylistSource | null, string>())
+  // The filter too: the dubious tracks filtered in rekordbox hid in Tracks the file dropped
+  // afterwards. An Auto mark filter is not kept, its batch belongs to the list left.
+  const filterBySource = useRef(new Map<PlaylistSource | null, FilterSelection>())
   // Another playlist of the same source hides the rows of the one left, which stay in the
   // collection: a selection kept across the switch let the editor, the row menu (a
   // rekordbox write among its items) and the bulk actions act on rows no longer on screen.
@@ -1627,8 +1630,14 @@ export default function App(): React.JSX.Element {
     pendingRestoredReveal.current = restored.anchor
     focusSeedId.current = null
     setSelection(restored)
-    const fitted = fitFilterToTab(filterSelection, next)
-    if (fitted !== filterSelection) setFilterSelection(fitted)
+    const autoMarkFilter = Object.values(AUTO_MARK_FILTERS).some(
+      (a) => a === filterSelection.attention,
+    )
+    filterBySource.current.set(
+      browser.source,
+      autoMarkFilter ? { ...filterSelection, attention: null } : filterSelection,
+    )
+    setFilterSelection(filterBySource.current.get(next) ?? EMPTY_FILTER)
     browser.selectSource(next)
     closePlayer()
     return restored
@@ -1665,9 +1674,6 @@ export default function App(): React.JSX.Element {
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
   const addToWorkingList = useStableCallback(async (paths: string[]): Promise<void> => {
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
-    const tracksFilterActive = Object.values(fitFilterToTab(filterSelection, null)).some(
-      (axis) => axis !== null,
-    )
     const before = new Set(tracksRef.current.map((t) => t.id))
     const expanded = await window.api.expandPaths(paths, true)
     if (paths.length > 0 && expanded.length === 0) reportNoAudioFound()
@@ -1678,15 +1684,19 @@ export default function App(): React.JSX.Element {
     // like it did nothing. One every new row matches stays: another version of the tune
     // being searched for lands right beside it.
     if (!arrived.every(searchMatcher(store.getState().search))) setSearch('')
+    // A filter too, by the same rule: a file just dropped is not analysed yet, so a quality
+    // filter left on always hid it.
+    const tracksFilter = filterSelectionOf(store.getState())
+    if (!arrived.every((t) => matchesFilter(t, tracksFilter, filterFactsRef.current)))
+      setFilterSelection(EMPTY_FILTER)
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
-    // Not when that would pull the editor away from something: a field being typed in, a
-    // filter that may hide the new rows, or a selection the user made while a slow folder
-    // was still being walked. The first row addPaths opens on an empty list is the add's own
-    // doing and does not count as one.
+    // Not when that would pull the editor away from something: a field being typed in or a
+    // selection the user made while a slow folder was still being walked. The first row
+    // addPaths opens on an empty list is the add's own doing and does not count as one.
     const typingInEditor =
       ownsKeystroke(document.activeElement) && columnOf(document.activeElement) !== 'list'
-    if (added.length === 0 || typingInEditor || tracksFilterActive) return
+    if (added.length === 0 || typingInEditor) return
     const fresh = new Set(added)
     setSelection((current) => {
       const untouched =
