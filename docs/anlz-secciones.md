@@ -83,6 +83,8 @@ Entrada:
 | 2 | u16 | BPM × 100 (12800) |
 | 4 | u32 | tiempo del golpe en ms, truncado (ver PQT2) |
 
+**El BPM guardado no marca la separación de los golpes.** Cada entrada lleva el BPM redondeado a centésimas, pero los tiempos de los golpes siguen un tempo más fino. Medición de quien dirige el plan, en solo lectura sobre 450 análisis de tempo fijo escritos por el propio rekordbox. En el último golpe, la desviación frente a las centésimas guardadas tiene una mediana de 2 ms, percentil 90 de 11 ms, y solo 193 de los 450 a 1,5 ms o menos. Surco hace lo mismo. Escribe el BPM en centésimas y separa los golpes con el tempo que ajusta, sin redondear.
+
 ## PWAV, vista previa pequeña
 
 Cabecera de 20 bytes, 400 bytes de cuerpo.

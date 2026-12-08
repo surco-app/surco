@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { GridSignals } from '../shared/gridSure'
 import { forcedInputArgs } from '../shared/inputFormat'
@@ -19,11 +19,8 @@ import {
 } from './rekordboxTimeline'
 import { TEMPO_SAMPLE_RATE } from './tempo'
 
-interface AnlzFiles {
-  dat: Buffer
-  ext: Buffer
-  twoEx: Buffer
-}
+// What crosses the worker boundary: a Buffer arrives as a plain Uint8Array.
+type AnlzFiles = Record<'dat' | 'ext' | 'twoEx', Uint8Array>
 
 export interface OwnAnalysisRun {
   files: AnlzFiles
@@ -61,19 +58,27 @@ export function createOwnAnalysis(deps: {
 } {
   const root = resolve(deps.root)
 
+  const complete = async (dir: string): Promise<boolean> => {
+    const names = await readdir(dir).catch(() => [] as string[])
+    return Object.values(FILE_NAMES).every((name) => names.includes(name))
+  }
+
+  // The new files are written beside the folder and renamed into place, so it never holds one or
+  // two of the three. The rename fails if the folder is already there; its name comes from the
+  // file's path, size and date, so a complete one holds an analysis of the same bytes and stays.
+  // Nothing complete is ever removed; the only removal is the partial folder, a dot-named child
+  // of root.
   async function keep(dir: string, files: AnlzFiles): Promise<void> {
     await mkdir(root, { recursive: true })
-    // Written beside the folder and renamed into place, so rekordbox's folder never holds one
-    // or two of the three files.
     const partial = join(root, `.${basename(dir)}.${randomUUID()}.partial`)
     await mkdir(partial)
     try {
       for (const part of ['dat', 'ext', 'twoEx'] as const)
         await writeFile(join(partial, FILE_NAMES[part]), files[part])
-      await rm(dir, { recursive: true, force: true })
       await rename(partial, dir)
     } catch (err) {
       await rm(partial, { recursive: true, force: true })
+      if (await complete(dir)) return
       throw err
     }
   }
@@ -108,6 +113,10 @@ export function createOwnAnalysis(deps: {
   }
 }
 
+// A 2-hour mix would hold about 1.4 GB of waveform samples plus 320 MB for the grid, in a worker
+// that shares the app's process: running out of memory there takes Surco down. Audio past 20
+// minutes is left to rekordbox's own analysis.
+const MAX_DURATION_MS = 20 * 60_000
 const OWN_FORMATS = new Set(['.wav', '.aif', '.aiff', '.flac', '.m4a', '.mp3'])
 // The waveforms come out the same at 44.1, 48 and 96 kHz (docs/anlz-secciones.md, PWV7), and a
 // 10-minute track at 96 kHz would hold about 230 MB of samples, at 48 kHz half.
@@ -204,6 +213,8 @@ async function gridOf(job: OwnAnalysisJob) {
   const tempo = pcm.subarray(0, end)
   const fit = fitBeatGrid(tempo, TEMPO_SAMPLE_RATE)
   if (!fit) return null
+  // Spaced on the fitted tempo, not on the hundredths written beside them: rekordbox's own grids
+  // do the same (docs/anlz-secciones.md, PQTZ).
   const beats = numberedGrid(tempo, TEMPO_SAMPLE_RATE, fit, job.shiftMs, job.durationMs)
   if (beats.length === 0) return null
   return {
@@ -224,6 +235,7 @@ export interface OwnAnalysisJob {
 }
 
 export async function runOwnAnalysis(job: OwnAnalysisJob): Promise<OwnAnalysisRun | null> {
+  if (job.durationMs > MAX_DURATION_MS) return null
   const ext = extname(job.input).toLowerCase()
   if (!OWN_FORMATS.has(ext)) return null
   const end = await timelineEnd(job.input, ext)

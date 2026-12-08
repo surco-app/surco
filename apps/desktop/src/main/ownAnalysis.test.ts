@@ -8,7 +8,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs'
-import { appendFile, stat, writeFile } from 'node:fs/promises'
+import { appendFile, rename, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
@@ -22,7 +22,7 @@ import { anlzFixture, sectionOf, spikeAudio } from './spikeAudioFixture'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
-  return { ...actual, writeFile: vi.fn(actual.writeFile) }
+  return { ...actual, writeFile: vi.fn(actual.writeFile), rename: vi.fn(actual.rename) }
 })
 
 vi.mock('./ffmpegStream', async (importOriginal) => {
@@ -148,6 +148,45 @@ describe('createOwnAnalysis', () => {
     expect(entries(neighbour)).toEqual(['keep'])
   })
 
+  it('analyses the same file twice into one complete folder, both calls answering', async () => {
+    const { root, track, own } = setup()
+    const first = await own.analyse(track)
+    const second = await own.analyse(track)
+    expect(second?.dir).toBe(first?.dir)
+    expect(entries(root)).toEqual([first?.dir.slice(root.length + 1)])
+    expect(entries(first?.dir ?? '')).toEqual(['ANLZ0000.2EX', 'ANLZ0000.DAT', 'ANLZ0000.EXT'])
+  })
+
+  it('answers two analyses of the same file at once with one complete folder', async () => {
+    const { root, track, own } = setup()
+    const [a, b] = await Promise.all([own.analyse(track), own.analyse(track)])
+    expect(a?.dir).toBe(b?.dir)
+    expect(entries(root)).toEqual([a?.dir.slice(root.length + 1)])
+    expect(entries(a?.dir ?? '')).toEqual(['ANLZ0000.2EX', 'ANLZ0000.DAT', 'ANLZ0000.EXT'])
+  })
+
+  it('leaves an earlier complete analysis of the same bytes as it is, even when writing again would fail', async () => {
+    const { root, track, own } = setup()
+    const first = await own.analyse(track)
+    vi.mocked(writeFile).mockRejectedValueOnce(new Error('disk full'))
+    vi.mocked(rename).mockRejectedValueOnce(new Error('disk gone'))
+    try {
+      expect((await own.analyse(track))?.dir).toBe(first?.dir)
+      expect(entries(root)).toEqual([first?.dir.slice(root.length + 1)])
+      expect(entries(first?.dir ?? '')).toEqual(['ANLZ0000.2EX', 'ANLZ0000.DAT', 'ANLZ0000.EXT'])
+    } finally {
+      vi.mocked(writeFile).mockReset()
+      vi.mocked(rename).mockReset()
+    }
+  })
+
+  it('leaves no folder when putting the first analysis in place fails', async () => {
+    const { root, track, own } = setup()
+    vi.mocked(rename).mockRejectedValueOnce(new Error('disk gone'))
+    await expect(own.analyse(track)).rejects.toThrow('disk gone')
+    expect(entries(root)).toEqual([])
+  })
+
   it('refuses to discard a folder outside its own, or its own whole folder', async () => {
     const { dir, root, track, own } = setup()
     const analysis = await own.analyse(track)
@@ -157,6 +196,11 @@ describe('createOwnAnalysis', () => {
     await expect(own.discard({ dir: outside })).rejects.toThrow()
     await expect(own.discard({ dir: join(root, '..', 'outside') })).rejects.toThrow()
     await expect(own.discard({ dir: root })).rejects.toThrow()
+    const prefixSibling = `${root}-other`
+    mkdirSync(prefixSibling)
+    writeFileSync(join(prefixSibling, 'keep'), 'x')
+    await expect(own.discard({ dir: prefixSibling })).rejects.toThrow()
+    expect(entries(prefixSibling)).toEqual(['keep'])
     await expect(own.discard({ dir: join(analysis?.dir ?? '', 'ANLZ0000.DAT') })).rejects.toThrow()
     expect(entries(outside)).toEqual(['keep'])
     expect(entries(analysis?.dir ?? '')).toHaveLength(3)
@@ -237,6 +281,50 @@ describe('runOwnAnalysis', () => {
     const frames = cbrFrames(readFileSync(input)) ?? 0
     expect(pvbrTotal(Buffer.from(out.files.dat))).toBe(frames * 1152)
     expect(pwv3Entries(Buffer.from(out.files.ext))).toBe(Math.ceil((frames * 1152 * 150) / 44100))
+  }, 30_000)
+
+  // A beat sits 2 ms after the kick's rise and an entry lasts 6.67 ms, so a grid and a waveform on
+  // the same timeline put the kick's first loud entry within one entry of its beat. The spike's
+  // outro still kicks on beat 223, far enough in for a wrong tempo or length to show.
+  const LOUD = 10
+  const ENTRY_MS = 1000 / 150
+  const firstLoudMs = (ext: Buffer, fromMs: number) => {
+    const pwv3 = sectionOf(ext, 'PWV3')
+    const body = pwv3.subarray(pwv3.readUInt32BE(4))
+    for (let i = Math.max(0, Math.floor(fromMs / ENTRY_MS)); i < body.length; i++)
+      if ((body[i] & 0x1f) >= LOUD) return i * ENTRY_MS
+    return Number.NaN
+  }
+  it.each([
+    ['WAV', 'spike-grid.wav', [] as string[]],
+    ['M4A', 'spike-grid.m4a', ['-c:a', 'aac', '-b:a', '256k']],
+    ['CBR MP3', 'spike-grid.mp3', ['-b:a', '320k']],
+  ])(
+    'lays the %s grid on the kicks its waveform draws',
+    async (_kind, name, args) => {
+      const out = await job(encode(name, ...args))
+      expect(out).not.toBeNull()
+      if (!out) return
+      const grid = beatGrid(Buffer.from(out.files.dat))
+      const ext = Buffer.from(out.files.ext)
+      for (const beat of [grid[0], grid[223]])
+        expect(Math.abs(firstLoudMs(ext, beat.ms - 100) - beat.ms)).toBeLessThanOrEqual(ENTRY_MS)
+    },
+    30_000,
+  )
+
+  it('leaves out a track over 20 minutes before decoding it, because a long mix would hold more than a gigabyte', async () => {
+    const input = encode('spike-long.wav')
+    const decoder = vi.mocked(spawnBackgroundDecode)
+    decoder.mockClear()
+    const at = (durationMs: number) =>
+      runOwnAnalysis({ input, ffmpegPath: FF, sampleRate: 44100, shiftMs: 0, durationMs })
+    expect(await at(20 * 60_000 + 1)).toBeNull()
+    expect(decoder).not.toHaveBeenCalled()
+    decoder.mockImplementationOnce(() => {
+      throw new Error('decoder reached')
+    })
+    await expect(at(20 * 60_000 - 1)).rejects.toThrow('decoder reached')
   }, 30_000)
 
   it('leaves out a variable-bitrate MP3 and one without an Info header, whose seek index nobody knows', async () => {
