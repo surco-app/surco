@@ -809,10 +809,11 @@ export function useTrackLibrary({
     }
     onForgetRef.current(track.id)
     setTracks((prev) => prev.map((t) => (t.id === track.id ? base : t)))
-    setSelection((s) => ({
-      ids: s.ids.map((id) => (id === track.id ? base.id : id)),
-      anchor: s.anchor === track.id ? base.id : s.anchor,
-    }))
+    // The selection names rows: each row of the track keeps its place under the new id, so
+    // the copy the menu was opened on stays the one selected.
+    const renamed = (key: string): string =>
+      trackIdOfKey(key) === track.id ? base.id + key.slice(track.id.length) : key
+    setSelection((s) => ({ ids: s.ids.map(renamed), anchor: s.anchor && renamed(s.anchor) }))
     void loadTrackMeta(base)
   })
 

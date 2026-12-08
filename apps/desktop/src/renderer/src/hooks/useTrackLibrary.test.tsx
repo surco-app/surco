@@ -733,6 +733,42 @@ describe('useTrackLibrary removed tracks vs watcher', () => {
     })
   })
 
+  // Start over swaps the track for one with a new id. The selection names rows, so a row
+  // picked on the second copy has to be renamed too, or it names nothing and the editor closes.
+  it('keeps the row selected when the track started over was picked on its second copy', async () => {
+    setApi()
+    const setSelection = vi.fn()
+    const { result } = renderHook(() =>
+      useTrackLibrary({
+        setSelection,
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped: vi.fn(),
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed: vi.fn(),
+      }),
+    )
+    await act(() => result.current.addPaths(['/m/a.wav', '/m/b.wav']))
+    const [a, b] = result.current.tracks
+    setSelection.mockClear()
+
+    act(() => result.current.startOverTrack(a))
+
+    const fresh = result.current.tracks[0].id
+    expect(fresh).not.toBe(a.id)
+    const update = setSelection.mock.calls[0][0]
+    expect(update({ ids: [b.id, `${a.id}~1`], anchor: `${a.id}~1` })).toEqual({
+      ids: [b.id, `${fresh}~1`],
+      anchor: `${fresh}~1`,
+    })
+    expect(update({ ids: [a.id, `${a.id}~1`], anchor: a.id })).toEqual({
+      ids: [fresh, `${fresh}~1`],
+      anchor: fresh,
+    })
+  })
+
   // Undo puts back the very rows that left, same id and same state: a conversion, a library
   // identity or a match is not something the file on disk can give back.
   it('puts the removed rows back as they were when restored', async () => {

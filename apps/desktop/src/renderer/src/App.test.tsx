@@ -11350,6 +11350,17 @@ describe('App source playlists', () => {
       expect(selectedRows()).toEqual(['false', 'true'])
     })
 
+    // Start over gives the track a new id, and with it both of its rows a new key.
+    it('keeps the second copy highlighted and the editor open after Start over from its menu', async () => {
+      await openTwice()
+      fireEvent.click(screen.getAllByTestId('track-row')[3])
+      await screen.findByTestId('editor-scroll')
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
+      fireEvent.click(await screen.findByTestId('track-menu-startover'))
+      await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false', 'true']))
+      expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+    })
+
     // Counters count rows, as rekordbox does; the editor still has one track to edit.
     it('counts two selected copies as two rows while the editor stays on their one track', async () => {
       await openTwice()
