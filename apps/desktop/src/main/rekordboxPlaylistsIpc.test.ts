@@ -1025,13 +1025,13 @@ describe('rekordboxEdit', () => {
     })
     try {
       await save({ kind: 'create', parentId: 'root', name: 'Bolo', folder: false }, 'Bolo')
+      expect(queue.queuedOps()).toHaveLength(1)
+      expect((queue.queuedOps()[0] as EditOp).made).toBeUndefined()
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('without its id'), failure)
     } finally {
       vi.mocked(readRekordbox).mockImplementation(read as never)
+      warn.mockRestore()
     }
-    expect(queue.queuedOps()).toHaveLength(1)
-    expect((queue.queuedOps()[0] as EditOp).made).toBeUndefined()
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('without its id'), failure)
-    warn.mockRestore()
   })
 })
 
