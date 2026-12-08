@@ -115,7 +115,8 @@ export function useListNavigation({
     if (top !== null) container.scrollTo({ top, behavior: 'instant' })
   }
 
-  // Returns the row landed on, by key.
+  // The key of the row landed on tells continuous playback whether it is another copy of
+  // the track that just ended, which the selected track alone cannot say.
   function stepSelection(delta: number): string | undefined {
     // Step through the rows the user can actually see (after the quality filter and the
     // search), so arrow/j-k navigation never lands on a track hidden by the current view —
