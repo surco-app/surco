@@ -819,6 +819,9 @@ describe('ids recorded by a queued op', () => {
 
   it('takes a row recorded for this playlist as already added, and refuses one held by another playlist', () => {
     addToPlaylist(db, '3000', ['101'], ctx, undefined, ['u0'])
+    expect(
+      db.prepare('SELECT ContentID, PlaylistID FROM djmdSongPlaylist WHERE ID = ?').get('u0'),
+    ).toEqual({ ContentID: '101', PlaylistID: '3000' })
     expect(addToPlaylist(db, '3000', ['101'], ctx, undefined, ['u0'])).toMatchObject({
       added: 0,
       already: 1,
