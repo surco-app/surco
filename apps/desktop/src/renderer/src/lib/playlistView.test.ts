@@ -25,6 +25,7 @@ import {
   seratoCrateSpansDisks,
   type ToolbarScopeContext,
   toolbarScopeFlags,
+  trackIdOfKey,
 } from './playlistView'
 import { SOURCE_PROGRAMS } from './sourcePrograms'
 import { EMPTY_FILTER } from './triage'
@@ -332,6 +333,17 @@ describe('blockGroupsOf', () => {
 describe('rowKeys', () => {
   it('keys each repeat of a track apart, so React and the separators can tell the rows apart', () => {
     expect(rowKeys(['a', 'c', 'c', 'c'].map((id) => ({ id })))).toEqual(['a', 'c', 'c~1', 'c~2'])
+  })
+})
+
+describe('trackIdOfKey', () => {
+  it('names the track behind any copy of it, so a row can be dragged or focused apart and still act on its track', () => {
+    expect(rowKeys(['a', 'c', 'c', 'c'].map((id) => ({ id }))).map(trackIdOfKey)).toEqual([
+      'a',
+      'c',
+      'c',
+      'c',
+    ])
   })
 })
 

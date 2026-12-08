@@ -88,6 +88,11 @@ export function rowKeys(tracks: readonly { id: string }[]): string[] {
   })
 }
 
+// Track ids are UUIDs, so the first ~ in a row key is always the copy's suffix.
+export function trackIdOfKey(key: string): string {
+  return key.split('~')[0]
+}
+
 export function orderKeysOf(
   keys: readonly string[],
   separatorBefore?: ReadonlyMap<string, readonly string[]>,
