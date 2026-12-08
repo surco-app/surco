@@ -278,6 +278,41 @@ const READS: Record<string, Read> = {
     grid: [...beats(500, 120).slice(0, 100), { ms: 49_500, beat: 4, bpm: 120 }],
     durationMs: 300_000,
   },
+  // Beats a hand or a bad read put 1 ms apart, at the start of a follower and at the end of a
+  // master; and a follower whose grid steps back by 300 ms after 10 s.
+  gnf: {
+    cues: [],
+    grid: [
+      { ms: 1000, beat: 1, bpm: 150 },
+      ...beats(400, 150).map((b) => ({ ...b, ms: b.ms + 1001 })),
+    ],
+    durationMs: 300_000,
+  },
+  gnl: {
+    cues: [],
+    grid: [...beats(500, 120).slice(0, 100), { ms: 49_501, beat: 1, bpm: 120 }],
+    durationMs: 300_000,
+  },
+  gof: {
+    cues: [],
+    grid: [
+      ...beats(400, 150).slice(0, 26),
+      { ms: 9700, beat: 3, bpm: 150 },
+      { ms: 9800, beat: 4, bpm: 150 },
+      ...beats(400, 150).slice(26),
+    ],
+    durationMs: 300_000,
+  },
+  // A bar's first beat with a twin before it on the same instant that says it is the fourth.
+  gbt: {
+    cues: [],
+    grid: [
+      ...beats(500, 120).slice(0, 4),
+      { ms: 2000, beat: 4, bpm: 120 },
+      ...beats(500, 120).slice(4),
+    ],
+    durationMs: 300_000,
+  },
   // B's own hot cue, on its grid.
   gc: { cues: [cue(20_000, 1)], grid: beats(400, 150), durationMs: 300_000 },
   // The same at half the master's tempo.
@@ -1018,24 +1053,39 @@ describe('useMixDecks: two decks', () => {
   // Two beats on one instant made a beat of no length: a follower before its first beat ran at
   // rate 0, silent, and a master past its grid's last beat gave sync no tempo to hold the
   // follower at, so it drifted until a seek jumped it back.
+  // Beats 1 ms apart did the same with a number: a follower at a 500th of its tempo, a master
+  // whose last beat lasted 1 ms throwing B to hundreds of times its own, and a grid stepping
+  // back a negative beat.
   it.each([
-    ['the follower', 'gdf'],
-    ['the master', 'gdl'],
-  ])('keeps B synced at its tempo when %s has two beats on one instant', async (_who, id) => {
-    const [master, follower] = id === 'gdf' ? [ga, track('gdf', 150)] : [track('gdl', 120), gb]
+    ['the follower has two beats on one instant', 'gdf', 'follower', 10, 0.2],
+    ['the master has two beats on one instant', 'gdl', 'master', 60, 48],
+    ["the follower's first two beats are 1 ms apart", 'gnf', 'follower', 10, 0.2],
+    ["the master's last two beats are 1 ms apart", 'gnl', 'master', 60, 48],
+    ["the follower's grid steps back", 'gof', 'follower', 30, 10.1],
+  ])('keeps B synced at its tempo when %s', async (_what, id, side, aAt, bAt) => {
+    const [master, follower] = side === 'follower' ? [ga, track(id, 150)] : [track(id, 120), gb]
     const hook = await loaded(master, follower)
     const [a, b] = [audioOf(master.contentId), audioOf(follower.contentId)]
     act(() => hook.result.current.a.play())
     act(() => hook.result.current.b.play())
     await waitFor(() => expect(b.paused).toBe(false))
-    a.currentTime = id === 'gdf' ? 10 : 60
-    b.currentTime = id === 'gdf' ? 0.2 : 48
+    a.currentTime = aAt
+    b.currentTime = bAt
     for (let i = 0; i < 20; i++) {
       frame()
       expect(b.playbackRate).toBeGreaterThan(0.8 * (1 - 0.041))
       expect(b.playbackRate).toBeLessThan(0.8 * (1 + 0.041))
     }
     expect(b.paused).toBe(false)
+  })
+
+  // The waveform draws a bar line on a beat 1 and the meter reads the beat it stands on: the
+  // twin kept in place of the bar's start took the line away and showed 4 on the bar.
+  it('keeps the bar start where a grid has two beats on its instant', async () => {
+    const hook = await loaded(track('gbt', 120), gb)
+    const { grid } = hook.result.current.a
+    expect(grid.filter((b) => b.ms === 2000)).toEqual([{ ms: 2000, beat: 1, bpm: 120 }])
+    expect(grid[5]).toEqual({ ms: 2500, beat: 2, bpm: 120 })
   })
 
   // With no tempo known the decks cannot be matched, so there are no beats to hold together:

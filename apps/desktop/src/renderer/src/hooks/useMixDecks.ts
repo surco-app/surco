@@ -361,11 +361,28 @@ const MEASURE_WAIT_MS = 30_000
 // A deck this near its landing is already aligned: seeking it would only be heard as a stutter.
 const ALIGNED_MS = 10
 
-// Two beats on one instant (a hand-edited grid) are a beat of no length: counted across, a
-// deck's place in beats was no number and its tempo there 0 or endless, and sync silenced the
-// follower or lost hold of it. The deck keeps the first of them.
-const distinctBeats = <T extends { ms: number }>(grid: readonly T[]): T[] =>
-  grid.filter((b, i) => i === 0 || b.ms > grid[i - 1].ms)
+// Sync takes a deck's tempo from the step between two beats, and past the grid's first or last
+// beat from that edge's step. A step that cannot be a beat (two beats on one instant, 1 ms apart
+// or stepping back, as a hand-edited grid or a bad read has) gave a tempo of 0, a 500th or
+// hundreds of times the track's own, and sync silenced the follower or threw it away. No beat
+// is shorter than half the grid's middle step: a passage in double time is exactly half, and a
+// stray beat lies nearer. The deck keeps the earlier beat, with the bar's start if the stray one
+// had it, so the bar line stays where the program drew it.
+const risingBeats = <T extends { ms: number; beat: number }>(grid: readonly T[]): T[] => {
+  const steps = grid
+    .slice(1)
+    .map((b, i) => b.ms - grid[i].ms)
+    .filter((step) => step > 0)
+    .sort((x, y) => x - y)
+  const shortest = (steps[Math.floor(steps.length / 2)] ?? 0) / 2
+  const kept: T[] = []
+  for (const b of grid) {
+    const last = kept.at(-1)
+    if (!last || (b.ms > last.ms && b.ms - last.ms >= shortest)) kept.push(b)
+    else if (b.ms >= last.ms && b.beat === 1) kept[kept.length - 1] = { ...last, beat: 1 }
+  }
+  return kept
+}
 
 const positionOf = (deck: Deck): number =>
   (deck.voice ? deck.voice.currentTime : deck.at) * 1000 + deck.leadMs
@@ -1033,7 +1050,7 @@ export function useMixDecks(
       ])
         .then(async ([read, decodedLeadMs]) => {
           if (!live(deck)) return
-          const grid = distinctBeats(read?.grid ?? [])
+          const grid = risingBeats(read?.grid ?? [])
           const cues = read?.cues ?? []
           const measuring = !!read && !read.analysed && cueProgramOf(track.contentId).surcoGrid
           // A track whose length neither the read nor the collection knows is tried in memory,
@@ -1118,8 +1135,8 @@ export function useMixDecks(
                   // With no bass to place the bar on, bars count from the first beat: a beat 0
                   // leaves the deck's beat meter blank and a bar jump nothing to stand on.
                   grid: surco.words?.length
-                    ? withBars(distinctBeats(surco.grid), surco.words)
-                    : distinctBeats(surco.grid).map((b, i) => ({ ...b, beat: (i % 4) + 1 })),
+                    ? withBars(risingBeats(surco.grid), surco.words)
+                    : risingBeats(surco.grid).map((b, i) => ({ ...b, beat: (i % 4) + 1 })),
                   bpm: surco.bpm,
                   provisional: true,
                   measuring: false,
