@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { fakeNode, factory } = vi.hoisted(() => {
   const fakeNode = {
@@ -19,7 +19,7 @@ const { fakeNode, factory } = vi.hoisted(() => {
 
 vi.mock('signalsmith-stretch', () => ({ default: factory }))
 
-import { createStretch } from './stretch'
+import { createStretch, STRETCH_WAIT_MS } from './stretch'
 
 const ctx = {} as AudioContext
 
@@ -70,6 +70,38 @@ describe('createStretch', () => {
       [left.buffer, right.buffer],
     )
     expect(fakeNode.addBuffers).toHaveBeenNthCalledWith(2, [left, left], [left.buffer])
+  })
+
+  // The library resolves only when the worklet says its WASM is up: one that never came up left
+  // the deck loading for good, PLAY lit and nothing logged.
+  describe('a stretcher that never comes up', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('gives up on it after a while, with a reason the deck can log', async () => {
+      vi.useFakeTimers()
+      factory.mockImplementationOnce(() => new Promise(() => {}))
+      const made = createStretch(ctx)
+      const settled = vi.fn()
+      made.catch(settled)
+      await vi.advanceTimersByTimeAsync(STRETCH_WAIT_MS - 1)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await expect(made).rejects.toThrow(/stretcher/)
+    })
+
+    it('disconnects one that comes up after it was given up on', async () => {
+      vi.useFakeTimers()
+      let comeUp = (_node: typeof fakeNode) => {}
+      factory.mockImplementationOnce(() => new Promise((resolve) => (comeUp = resolve)))
+      const made = createStretch(ctx).catch(() => null)
+      await vi.advanceTimersByTimeAsync(STRETCH_WAIT_MS)
+      expect(await made).toBeNull()
+      comeUp(fakeNode)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fakeNode.disconnect).toHaveBeenCalled()
+    })
   })
 
   it('on dispose disconnects the node and drops its buffers so a closed deck holds no audio', async () => {
