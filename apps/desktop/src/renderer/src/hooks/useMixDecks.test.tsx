@@ -379,6 +379,25 @@ const READS: Record<string, Read> = {
     grid: [...beats(500, 120).slice(0, 100), { ms: 51_000, beat: 1, bpm: 120 }],
     durationMs: 300_000,
   },
+  // A stray beat 120 ms after a master's last: over the floor, so the grid keeps it.
+  gst: {
+    cues: [],
+    grid: [...beats(500, 120).slice(0, 100), { ms: 49_620, beat: 1, bpm: 120 }],
+    durationMs: 300_000,
+  },
+  // An edit that goes from 100 to 128 BPM after a minute, tagged at 100, and a track at 128.
+  gtm: {
+    cues: [],
+    grid: tempoGrid(
+      [
+        [100, 100],
+        [400, 128],
+      ],
+      1000,
+    ),
+    durationMs: 300_000,
+  },
+  gtf: { cues: [], grid: tempoGrid([[600, 128]], 1000), durationMs: 300_000 },
   // B's own hot cue, on its grid.
   gc: { cues: [cue(20_000, 1)], grid: beats(400, 150), durationMs: 300_000 },
   // The same at half the master's tempo.
@@ -1174,10 +1193,13 @@ describe('useMixDecks: two decks', () => {
   })
 
   // A grid can still be wrong in a way that looks like a beat. Sync then holds B no further from
-  // its matched tempo than the widest tempo range and the jog's bend could take it.
-  it("keeps B within the tempo range and bend of its matched tempo when the master's grid skips beats", async () => {
-    const hook = await loaded(track('gsl', 120), gb)
-    const [a, b] = [audioOf('gsl'), audioOf('gb')]
+  // its matched tempo than half or double time leaves it, √2 either way, bent on top.
+  it.each([
+    ['skips beats at its end', 'gsl'],
+    ['has a stray beat 120 ms after its last', 'gst'],
+  ])("keeps B within √2 of its matched tempo when the master's grid %s", async (_what, id) => {
+    const hook = await loaded(track(id, 120), gb)
+    const [a, b] = [audioOf(id), audioOf('gb')]
     act(() => hook.result.current.a.play())
     act(() => hook.result.current.b.play())
     await waitFor(() => expect(b.paused).toBe(false))
@@ -1185,8 +1207,33 @@ describe('useMixDecks: two decks', () => {
     b.currentTime = 40
     for (let i = 0; i < 20; i++) {
       frame()
-      expect(b.playbackRate).toBeGreaterThanOrEqual(0.8 * (1 - 0.16) * (1 - 0.04) - 1e-9)
-      expect(b.playbackRate).toBeLessThanOrEqual(0.8 * (1 + 0.16) * (1 + 0.04) + 1e-9)
+      expect(b.playbackRate).toBeGreaterThanOrEqual((0.8 / Math.SQRT2) * (1 - 0.04) - 1e-9)
+      expect(b.playbackRate).toBeLessThanOrEqual(0.8 * Math.SQRT2 * (1 + 0.04) + 1e-9)
+    }
+    expect(b.paused).toBe(false)
+  })
+
+  // A master tagged at 100 that goes to 128 plays its second part beat for beat with a track at
+  // 128: B runs at its own speed there, 1.28 times the tag's match. Held to a narrower band it
+  // ran 6 % slow and was seeked back every second or two for the whole part.
+  it("holds B on the master's beat where the master's grid speeds up past its tag", async () => {
+    const hook = await loaded(track('gtm', 100), track('gtf', 128))
+    const [a, b] = [audioOf('gtm'), audioOf('gtf')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 80
+    act(() => hook.result.current.b.seek(20_000))
+    frame()
+    for (let i = 0; i < 200; i++) {
+      const step = 0.05
+      a.currentTime += step
+      b.currentTime += step * b.playbackRate
+      const placed = b.currentTime
+      frame()
+      expect(b.currentTime).toBe(placed)
+      expect(b.playbackRate).toBeGreaterThan(1 - 0.041)
+      expect(b.playbackRate).toBeLessThan(1 + 0.041)
     }
   })
 

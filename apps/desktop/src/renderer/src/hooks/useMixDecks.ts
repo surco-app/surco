@@ -850,14 +850,14 @@ export function useMixDecks(
                 : Math.max(-BEND, Math.min(BEND, Math.round((-mean / TRIM_OVER_SEC) * 1000) / 1000))
           }
         }
-        // The last line against a grid wrong in a way that still looks like beats: no further
-        // from the matched tempo than the widest tempo range and the jog's bend could take it.
-        const reach = (TEMPO_RANGES.at(-1) ?? 0) / 100
+        // The last line against a grid wrong in a way that still looks like beats. `per` takes
+        // the half, whole or double of the follower's beat nearest the tempos matched, so where
+        // the grids agree with any of the three the follower runs within a factor of √2 of its
+        // matched rate (the geometric middle between one multiple and the next): a grid that
+        // changes tempo past its tag stays inside, an absurd step does not. The bend goes on top.
         const matched = ratio * rateM
-        const rate = Math.min(
-          matched * (1 + reach) * (1 + NUDGE),
-          Math.max(matched * (1 - reach) * (1 - NUDGE), base * (1 + bend.current)),
-        )
+        const held = Math.min(matched * Math.SQRT2, Math.max(matched / Math.SQRT2, base))
+        const rate = held * (1 + bend.current)
         if (f.voice.playbackRate !== rate) f.voice.playbackRate = rate
       } else if (bend.current) {
         bend.current = 0
