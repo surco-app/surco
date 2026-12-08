@@ -1,6 +1,7 @@
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import type { RekordboxQueueState } from '../shared/types'
+import type { ContentFacts } from './rekordboxContentAdd'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
 import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
@@ -1523,5 +1524,13 @@ describe('as a log', () => {
       { kind: 'collection' },
       { kind: 'playlists', names: ['House', 'Techno'] },
     ])
+  })
+
+  it('keeps the facts of the operation that inserts a file when a later one for it has none', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    const facts = { path: '/m/a.wav' } as ContentFacts
+    q.enqueue([track('a', '/m/a.wav', { facts })])
+    q.enqueue([track('b', '/m/a.wav', { facts: null, wanted: [] })])
+    expect((q.queuedOps()[0] as TrackOp).facts).toBe(facts)
   })
 })

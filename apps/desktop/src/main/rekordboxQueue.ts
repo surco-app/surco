@@ -579,8 +579,8 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
             if (earlier.kind === 'track' && earlier.path === op.path)
               q.ops[i] = {
                 ...earlier,
-                facts: op.facts,
-                meta: op.meta,
+                facts: op.facts ?? earlier.facts,
+                meta: op.meta ?? earlier.meta,
                 label: op.label,
                 ...(op.contentId !== undefined && { contentId: op.contentId }),
               }
