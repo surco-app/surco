@@ -292,22 +292,20 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       log.warn(`library queue for ${at} notices: ${JSON.stringify(result.notices)}`)
   }
 
-  // A batch of Surco's own analyses alone was refused. The refusal stays in the log (logResult)
-  // and never halts the queue. A write left unknown may have left the files in rekordbox's
-  // folder, so those analyses stay for the next batch, which adopts the files or finds the row
-  // analysed; any other refusal wrote nothing, and they go, folders and all.
+  // A batch of Surco's own analyses alone was refused without touching the collection: the
+  // refusal stays in the log (logResult), the queue is not halted and the analyses go, folders
+  // and all, since nothing was written. A write left unknown is not one of these: it halts and
+  // is told like any other batch's.
   const refusedAnalyses = (
     q: CollectionQueue<R>,
     ops: QueueOp[],
     reason: RekordboxEditRefusal,
   ): QueueApply => {
-    if (reason !== 'write-unknown') {
-      const given = new Set(ops.map((o) => o.id))
-      const dropped = q.ops.filter((o) => given.has(o.id))
-      q.ops = q.ops.filter((o) => !given.has(o.id))
-      save()
-      if (dropped.length > 0) deps.onDiscard?.([], dropped)
-    }
+    const given = new Set(ops.map((o) => o.id))
+    const dropped = q.ops.filter((o) => given.has(o.id))
+    q.ops = q.ops.filter((o) => !given.has(o.id))
+    save()
+    if (dropped.length > 0) deps.onDiscard?.([], dropped)
     return { status: 'refused', reason, quiet: true }
   }
 
@@ -403,7 +401,8 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const result = await deps.applyBatch(collectionPath, ops, askAndSnapshot, queued)
     if (!result.ok) {
       const waits = stillWaiting(refused(result.reason))
-      if (!waits && ops.every((op) => op.kind === 'analysis'))
+      const unknown = result.reason === 'write-unknown'
+      if (!waits && !unknown && ops.every((op) => op.kind === 'analysis'))
         return refusedAnalyses(q, ops, result.reason)
       if (result.reason === 'write-unknown') {
         q.halted = true

@@ -551,6 +551,66 @@ describe('measuredM4a', () => {
     expect(measuredM4a(await moovOf('no-edits.m4a', aac))).toBeNull()
   })
 
+  // The fixture's edit list starts at 1024 samples of the media timescale, ffmpeg's priming. An
+  // edit list at 0 or at Apple's 2112 says another priming, whose start rekordbox was never seen
+  // to place: taken as the fixture's, every beat would be a few milliseconds off.
+  it('leaves out an AAC file whose edit list does not start at the measured 1024 samples', async () => {
+    const aac = encodeM4a('primed.m4a', '-c:a', 'aac')
+    const mediaTime = aac.indexOf('elst', 0, 'latin1') + 4 + 8 + 4
+    expect(aac.readInt32BE(mediaTime)).toBe(1024)
+    for (const priming of [0, 2112]) {
+      const other = Buffer.from(aac)
+      other.writeInt32BE(priming, mediaTime)
+      expect(measuredM4a(await moovOf(`primed-${priming}.m4a`, other))).toBeNull()
+    }
+  })
+
+  // A config with 960-sample frames, one that leans on a core coder or one that leaves the
+  // channels to a program config element is not the stream the fixture measured, and the parser
+  // does not read further into any of them.
+  it('leaves out an AAC file whose config has short frames, a core coder or no channel layout', async () => {
+    const aac = encodeM4a('config.m4a', '-c:a', 'aac')
+    const config = aac.indexOf(
+      Buffer.from([0x12, 0x08, 0x56, 0xe5, 0x00]),
+      aac.indexOf('esds', 0, 'latin1'),
+    )
+    expect(config).toBeGreaterThan(0)
+    const short = Buffer.from(aac)
+    short[config + 1] = 0x0c
+    expect(measuredM4a(await moovOf('config-960.m4a', short))).toBeNull()
+    const core = Buffer.from(aac)
+    core[config + 1] = 0x0a
+    expect(measuredM4a(await moovOf('config-core.m4a', core))).toBeNull()
+    const noLayout = Buffer.from(aac)
+    noLayout[config + 1] = 0x00
+    expect(measuredM4a(await moovOf('config-no-layout.m4a', noLayout))).toBeNull()
+  })
+
+  // After the plain config only ffmpeg's sync extension naming SBR with its flag off is known.
+  // Another word, another object type in the extension or an extension cut before its flag says
+  // nothing the parser can stand behind.
+  it('leaves out an AAC file whose config goes on with anything but SBR switched off', async () => {
+    const aac = encodeM4a('extension.m4a', '-c:a', 'aac')
+    const config = aac.indexOf(
+      Buffer.from([0x12, 0x08, 0x56, 0xe5, 0x00]),
+      aac.indexOf('esds', 0, 'latin1'),
+    )
+    expect(config).toBeGreaterThan(0)
+    const otherWord = Buffer.from(aac)
+    otherWord[config + 2] = 0x57
+    expect(measuredM4a(await moovOf('extension-word.m4a', otherWord))).toBeNull()
+    // Object type 22 in the extension where ffmpeg writes 5: 01010110111 10110 0.
+    const otherType = Buffer.from(aac)
+    otherType[config + 3] = 0xf6
+    expect(measuredM4a(await moovOf('extension-type.m4a', otherType))).toBeNull()
+    // The descriptor's last length byte, four bytes instead of five, ends the config on the
+    // extension's object type.
+    expect(aac[config - 1]).toBe(5)
+    const cut = Buffer.from(aac)
+    cut[config - 1] = 4
+    expect(measuredM4a(await moovOf('extension-cut.m4a', cut))).toBeNull()
+  })
+
   // Surco draws above 48 kHz at 48 kHz, and AAC's last frame is 1024 samples of the file's rate:
   // the end of the timeline would be off by a few entries.
   it('leaves out an AAC file above 48 kHz', async () => {

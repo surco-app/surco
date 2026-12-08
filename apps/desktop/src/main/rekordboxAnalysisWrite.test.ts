@@ -174,7 +174,6 @@ const rowOf = (path: string, id = '103'): Row =>
 const keysOf = (path: string) =>
   read<Row>(path, 'SELECT ID, ScaleName, Seq, UUID, rb_local_usn, created_at FROM djmdKey')
 
-// Every entry under a folder with its bytes, so a test can tell the tree is exactly as it was.
 // The share folder rekordbox reads and Surco's own analyses, both exactly as they were.
 const disk = (c: { dir: string; share: string }) => ({
   share: existsSync(c.share) ? tree(c.share) : null,

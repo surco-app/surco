@@ -1291,24 +1291,23 @@ describe('cues in the queue', () => {
     },
   )
 
-  // A write left unknown may have left the analysis files in rekordbox's folder: kept, the next
-  // batch takes them as they are (planAnalysis adopts them) or finds the row analysed. The
-  // queue is not halted for it, and nothing writes again until the DJ or rekordbox does.
-  it('keeps analyses alone that a write left unknown, quietly and without halting the queue', async () => {
+  // A write left unknown means the rollback and the restore both failed: the collection is in a
+  // state nobody knows, whatever the batch held. The queue halts and the DJ is told, as for any
+  // batch, and the analyses stay for the next one, which may adopt the files they left.
+  it('halts and tells a write left unknown on analyses alone, keeping them queued', async () => {
     const onDiscard = vi.fn()
     const d = deps({ onDiscard })
     d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-unknown' })
     const q = createRekordboxQueue(d)
     q.enqueue([analysis('a1', 128)])
     const result = await q.apply(closed)
-    expect(result).toMatchObject({ status: 'refused', reason: 'write-unknown' })
-    expect(appliedNotice(result)).toBeNull()
-    expect(q.state().halted).toBeUndefined()
+    expect(result).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(appliedNotice(result)).toEqual({ refused: 'write-unknown' })
+    expect(q.state().halted).toBe(true)
     expect(q.everyQueuedOp()).toEqual([analysis('a1', 128)])
     expect(onDiscard).not.toHaveBeenCalled()
-    q.enqueue([rename])
-    expect(await q.apply(closed)).toMatchObject({ status: 'applied' })
-    expect(d.applyBatch.mock.calls[1][1]).toEqual([analysis('a1', 128), rename])
+    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(d.applyBatch).toHaveBeenCalledTimes(1)
   })
 
   it.each(['backup-failed', 'read-only', 'unreadable', 'write-failed', 'write-unknown'] as const)(

@@ -155,7 +155,7 @@ export async function settleOwnAnalysed(deps: {
 
 type Discard = (analysis: Pick<OwnAnalysis, 'dir'>) => Promise<void>
 
-export type Turn = <T>(task: () => Promise<T>) => Promise<T>
+type Turn = <T>(task: () => Promise<T>) => Promise<T>
 
 // One chain for everything that makes or removes a folder of Surco's own analyses: the runs of
 // additions, which find or make a folder and queue it, and the releases, which remove one no

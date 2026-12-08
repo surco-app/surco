@@ -10,6 +10,7 @@ export const MPEG1_FRAME_SAMPLES = 1152
 const MP3_DECODER_DELAY = 529
 const AAC_FRAME_SAMPLES = 1024
 const APPLE_AAC_PRIMING = 2112
+const AAC_MEASURED_PRIMING = 1024
 const MP4_BOX_HEADER_BYTES = 8
 const MP4_MAX_MOOV_BYTES = 64 << 20
 const MPEG4_AUDIO = 0x40
@@ -246,26 +247,31 @@ function bitReader(bytes: Buffer): { read: (count: number) => number; left: () =
   }
 }
 
-// AAC-LC (object type 2) at up to 48 kHz, with no SBR named in a sync extension after it:
-// ffmpeg writes that extension with its flag off, an implicitly signalled HE-AAC file with it on.
+// AAC-LC (object type 2) at up to 48 kHz with a channel layout of its own, 1024-sample frames,
+// no core coder and no extension, and no SBR named in a sync extension after it: ffmpeg writes
+// that extension with its flag off, an implicitly signalled HE-AAC file with it on. Anything else
+// is a stream the fixture did not measure; a config cut short reads as no channel layout.
 function plainAacUpTo48k(config: Buffer): boolean {
   const bits = bitReader(config)
   if (bits.read(5) !== AAC_LC) return false
   const index = bits.read(4)
   const rate = index === 15 ? bits.read(24) : AAC_RATES[index]
   if (!(rate <= AAC_MAX_MEASURED_RATE)) return false
-  // The channel configuration and GASpecificConfig's three flags.
-  bits.read(4 + 3)
-  if (bits.left() < 11 + 5 + 1 || bits.read(11) !== AAC_SYNC_EXTENSION) return true
-  return !(bits.read(5) === AAC_SBR && bits.read(1) === 1)
+  if (bits.read(4) === 0) return false
+  // GASpecificConfig: frameLengthFlag, dependsOnCoreCoder, extensionFlag.
+  if (bits.read(3) !== 0) return false
+  if (bits.left() < 11) return true
+  if (bits.read(11) !== AAC_SYNC_EXTENSION || bits.read(5) !== AAC_SBR) return false
+  return bits.left() >= 1 && bits.read(1) === 0
 }
 
 export type TimelineEnd = { mp3Frames: number } | 'aac' | 'exact'
 
-// The only M4A whose timeline in rekordbox is measured: ALAC, which starts and ends where PCM
-// does, and AAC-LC up to 48 kHz whose priming the edit list declares, as ffmpeg writes it and the
-// spike's analysis pins it. A moov that does not read, HE-AAC, an AAC whose priming the file does
-// not say in an edit list, or one above 48 kHz is null.
+// The only M4A whose timeline in rekordbox is measured: AAC-LC up to 48 kHz whose edit list starts
+// at 1024 samples of the media timescale, as ffmpeg writes it and the spike's analysis pins it.
+// ALAC has no fixture and is taken as PCM, which it decodes as, until it is measured. A moov that
+// does not read, HE-AAC, an AAC with any other priming or none in an edit list, or one above
+// 48 kHz is null.
 export function measuredM4a(moov: Buffer): TimelineEnd | null {
   const root = mp4Child(moov, ['moov'])
   const trak = root && soundTrack(moov, root)
@@ -276,7 +282,7 @@ export function measuredM4a(moov: Buffer): TimelineEnd | null {
   const config = entry && audioConfig(moov, entry)
   if (!config || !plainAacUpTo48k(config)) return null
   const elst = mp4Child(moov, ['edts', 'elst'], trak.body, trak.end)
-  return elst && editListStart(moov, elst) !== undefined ? 'aac' : null
+  return elst && editListStart(moov, elst) === AAC_MEASURED_PRIMING ? 'aac' : null
 }
 
 // rekordbox draws its waveforms over the whole stream its decoder yields, not the gapless audio

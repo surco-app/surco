@@ -239,6 +239,17 @@ describe('settleOwnAnalysed', () => {
     expect(kept.all(keep)).toEqual([ours('103')])
   })
 
+  // A row the DJ deleted stays in master.db with rb_local_deleted set until rekordbox purges it,
+  // still pointing at Surco's files. Kept, its folder would never be released.
+  it('forgets a track whose row rekordbox marks as deleted, even with Surco’s analysis still on it', async () => {
+    const path = await collection({ '103': OURS }, ['103'])
+    writeDat(path, OURS, SURCOS_DAT)
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(path, ours('103'))
+    await settleOwnAnalysed({ list, collection: () => path, key: async () => undefined })
+    expect(list.all(path)).toEqual([])
+  })
+
   it('forgets a track rekordbox analysed again into the same folder, and keeps one whose file is as Surco wrote it', async () => {
     const MINE = '/PIONEER/USBANLZ/b2c/3d4e5/ANLZ0000.DAT'
     const path = await collection({ '103': OURS, '104': MINE })
