@@ -2672,8 +2672,8 @@ describe('useMixDecks: beat jump and loop', () => {
     expect(a.currentTime).toBeCloseTo(296, 6)
   })
 
-  // The element ends the deck at the end of the file, so a loop whose out lies beyond it would
-  // never go round: it is cut to the last stretch the deck can reach.
+  // The voice has no sound past the track's end: a loop whose out lies beyond it would go round
+  // on the voice's clock after its sound ran out, so it is cut to the last stretch the track has.
   it('keeps a loop set near the end of the track inside the track', async () => {
     const hook = await loaded(go, gb)
     const a = audioOf('go')
