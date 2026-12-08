@@ -13120,10 +13120,18 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(2))
     await act(async () => {})
     expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
-    await act(async () => read())
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      await act(async () => read())
 
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+      // Hidden by the filter while it was read, the row picked shows once read: within the
+      // second it is scrolled to, as it would be had a search hidden it.
+      await waitFor(() => expect(scrolledTo).toHaveBeenCalled())
+    } finally {
+      restore()
+    }
   })
 
   // A file a program's playlist had already opened has its row before it is dropped: it
@@ -13521,9 +13529,13 @@ describe('App multi-select convert', () => {
   })
 
   // A filter waits for every file of the drop to be read, which off a NAS takes minutes. The
-  // user works the list meanwhile; a drop that turns out to match does not pull it back.
-  it('does not scroll to the added row when the filter it was judged on stays', async () => {
+  // user works the list meanwhile; a drop that turns out to match past its second does not
+  // pull it back.
+  it('does not scroll to the added row when the filter it was judged on stays past the second', async () => {
     let read: () => void = () => {}
+    let later = 0
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
@@ -13548,6 +13560,7 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     const { scrolledTo, restore } = spyScroll()
     try {
+      later = 5_000
       await act(async () => read())
       await act(async () => {})
 
@@ -13555,6 +13568,7 @@ describe('App multi-select convert', () => {
       expect(screen.getAllByTestId('track-row')).toHaveLength(2)
     } finally {
       restore()
+      clock.mockRestore()
     }
   })
 

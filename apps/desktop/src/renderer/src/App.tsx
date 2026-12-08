@@ -3528,8 +3528,9 @@ export default function App(): React.JSX.Element {
   // filter left on goes). A search or filter the user changes
   // after the drop is a choice made with its files in view, and stays. With no search typed
   // and no filter on there is nothing to judge. The row the add picked was hidden while it
-  // was judged, and nothing scrolled to it: it is once it shows, within that second. Not
-  // when the user's own change settles it: the list does not move under their typing.
+  // was judged (a filter on tags or stars hides a row being read), and nothing scrolled to
+  // it: it is once it shows, within that second. Not later, when the user has moved on in
+  // the list, nor when their own change settles it: the list does not move under their typing.
   useEffect(() => {
     if (arrivals.length === 0 || browser.source !== null || viewOwner.current !== null) return
     const now = Math.max(Date.now(), arrivalsWoke)
@@ -3562,7 +3563,7 @@ export default function App(): React.JSX.Element {
           if (!known.every((t) => matchesFilter(t, filterSelection, filterFacts))) {
             filterGoes = true
             pickHidden ||= picked
-          }
+          } else if (now < drop.until) pickKept ||= picked
           filterPending = null
         }
       }
