@@ -4611,6 +4611,43 @@ describe('useMixDecks: a track too long for memory', () => {
     expect(audioOf('nolen').currentTime).toBeCloseTo(30.963, 6)
   })
 
+  // The decode read the file whole; the element's lead that fails to come after it is no file
+  // missing, and the DJ was told it was.
+  it('logs the lead that could not be read for a track the decode found too long, reporting no file missing', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => {
+      throw new Error('probe failed')
+    })
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.loadA(track('nolen', 120)))
+    await waitFor(() => expect(created).toHaveLength(1))
+
+    await act(async () => created[0].fail(new TooLongForMemory('over')))
+
+    await waitFor(() => expect(hook.result.current.a.ready).toBe(true))
+    expect(onMissing).not.toHaveBeenCalled()
+    expect(window.api.logError).toHaveBeenCalledWith(
+      expect.stringMatching(/\/m\/nolen\.wav.*lead.*probe failed/),
+    )
+    expect(window.api.logError).not.toHaveBeenCalledWith(
+      expect.stringContaining('could not be loaded'),
+    )
+  })
+
+  it('reports the file missing when the element a too long track streams through cannot open it', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 37)
+    const onMissing = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    act(() => hook.result.current.loadA(track('nolen', 120)))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].fail(new TooLongForMemory('over')))
+    await waitFor(() => expect(streamedFor('nolen')).toHaveLength(1))
+
+    await act(async () => audioOf('nolen').fail(new Error('MEDIA_ERR_SRC_NOT_SUPPORTED')))
+
+    expect(onMissing).toHaveBeenCalledOnce()
+  })
+
   // The worklet or its WASM failing took every deck's sound with it. Now the deck plays plain,
   // its ♪ dimmed as a set's is, and the log says why once, with the file.
   it('plays a deck whose stretcher could not be made, without key lock, and logs why once', async () => {

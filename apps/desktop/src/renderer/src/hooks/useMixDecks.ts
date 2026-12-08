@@ -1029,7 +1029,9 @@ export function useMixDecks(
   // A track no length said was too long for memory, found so by its decode: it streams from
   // then on, with the element's offset to the program and no key lock, as a set known long does.
   const streamInstead = useCallback(async (deck: Deck) => {
-    const leadMs = await window.api.cues.auditionLead(deck.contentId)
+    const leadMs = await window.api.cues.auditionLead(deck.contentId).catch((e: unknown) => {
+      throw new Error(`the element's lead could not be read: ${reasonOf(e)}`)
+    })
     if (!live(deck) || !deck.info) return
     const info = { ...deck.info, keyLockAvailable: false }
     deck.streamed = true
@@ -1061,8 +1063,12 @@ export function useMixDecks(
             return createDeckVoice(ctx, pcm)
           } catch (e) {
             if (!(e instanceof TooLongForMemory)) throw e
+            // The lead is no read of the file: its failing is not the file missing. The element
+            // that follows reads the file again.
+            reading = false
             await streamInstead(deck)
             signal.throwIfAborted()
+            reading = true
           }
         return createElementVoice(ctx, mediaUrl(deck.path), signal)
       }
