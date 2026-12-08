@@ -1181,6 +1181,7 @@
     "copyLimitedHereBare": "The new one is more limited.",
     "libraryCopyKeepsAudio": "Keeps its audio",
     "libraryCopyWithThisFile": "With this file",
+    "libraryCopyAddsNew": "As a new track",
     "requiredEmpty": "Required: fill it in before converting",
     "coverMixed": "The selected tracks have different artwork",
     "coversDistinct_one": "{{count}} distinct cover",

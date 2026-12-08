@@ -865,6 +865,28 @@ describe('registerCuesIpc', () => {
     expect(out.startMs).toBeCloseTo(((1152 + 576 + 529) / 44100) * 1000, 3)
   })
 
+  // The decks play ffmpeg's decode of the file, the one the fine wave is drawn from, so they
+  // need the wave's own shift onto rekordbox's timeline, not the editor's lead: with the
+  // editor's 26 ms a kick would be heard 25 ms off the beat the waveform shows it on.
+  it('leads a deck by exactly the shift the fine wave starts at, for a LAME MP3', async () => {
+    const path = await collectionWithMp3('LAME')
+    registerWithSources({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      fine: async () => Uint8Array.from([1]),
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+    })
+    const wave = (await handler('cues:waveFine')({}, '101')) as { startMs: number }
+    expect(await handler('cues:deckLead')({}, '101')).toBe(wave.startMs)
+    expect(wave.startMs).toBeCloseTo(((1152 + 576 + 529) / 44100) * 1000, 3)
+    expect(await handler('cues:deckLead')({}, '999')).toBe(0)
+  })
+
   // No fine wave is better than a wrong one: the editor then falls back to rekordbox's own
   // colour wave instead of drawing a file it could not read.
   it('has no fine wave without a reader, for an unknown track or when the file gives none', async () => {
@@ -1664,6 +1686,14 @@ describe('registerCuesIpc for Traktor tracks', () => {
       await registerAll()
       expect(await handler('cues:auditionLead')({}, ID)).toBe(0)
       expect(await handler('cues:auditionLead')({}, 'engine:4')).toBe(0)
+    })
+
+    // Neither source draws a shifted wave for these: the Traktor AIFF and Engine's track sit
+    // on ffmpeg's own clock, so a deck plays them unmoved.
+    it('leads no deck for a Traktor AIFF or an Engine track', async () => {
+      await registerAll()
+      expect(await handler('cues:deckLead')({}, ID)).toBe(0)
+      expect(await handler('cues:deckLead')({}, 'engine:4')).toBe(0)
     })
 
     it('fits the grid of an uncompressed Traktor file on the clock Surco draws, as rekordbox does for PCM', async () => {

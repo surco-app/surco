@@ -357,6 +357,7 @@ function Lane({
               quantize="beat"
               tone={letter === 'B' ? 'amber' : 'accent'}
               onScrub={view.seek}
+              placeFrom={deck.placement}
               onZoom={onZoom}
               fit
               barNumbers
@@ -868,12 +869,15 @@ function TempoColumn({
           <button
             type="button"
             data-testid="mix-key-lock"
-            aria-pressed={deck.keyLock}
+            // A track streamed from its file cannot hold its key: the note shows what is heard,
+            // and the DJ's setting waits for the next track that can.
+            aria-pressed={deck.keyLock && deck.keyLockAvailable}
+            aria-disabled={!deck.keyLockAvailable || undefined}
             aria-label={tr('editor.matchingMixKeyLock')}
-            onClick={() => deck.setKeyLock(!deck.keyLock)}
+            onClick={deck.keyLockAvailable ? () => deck.setKeyLock(!deck.keyLock) : undefined}
             // A bare note in the deck's colour, as djay draws it: a boxed button beside the
             // fader weighed as much as the fader's own cap.
-            data-lit={deck.keyLock ? 'text' : undefined}
+            data-lit={deck.keyLock && deck.keyLockAvailable ? 'text' : undefined}
             className={`${BARE} ${ARMED[letter]} h-5 w-5`}
           >
             <Tooltip label={tr('editor.matchingMixKeyLock')} />
@@ -946,14 +950,19 @@ interface DeckActions {
 // button does.
 function deckActions(view: DeckView, master: boolean): DeckActions {
   const { deck, loaded, moved } = view
+  // Read is not ready: the track's voice may still be decoding, with nothing to sound.
+  const ready = loaded && deck.ready
   return {
-    play: loaded ? moved(deck.toggle) : undefined,
-    cue: loaded ? moved(deck.cue) : undefined,
-    cueRelease: loaded ? moved(deck.cueRelease) : undefined,
+    play: ready ? moved(deck.toggle) : undefined,
+    cue: ready ? moved(deck.cue) : undefined,
+    cueRelease: ready ? moved(deck.cueRelease) : undefined,
     // The master sets the tempo the other follows, so it has nothing to sync to.
     sync: master ? undefined : () => deck.setSync(!deck.sync),
+    // A pad pressed while the track decodes was queued and sounded late, whenever it ended.
     pads: HOT_KINDS.map((kind, index) =>
-      view.cues.some((c) => c.kind === kind) ? moved(() => deck.jumpHot(index)) : undefined,
+      ready && view.cues.some((c) => c.kind === kind)
+        ? moved(() => deck.jumpHot(index))
+        : undefined,
     ),
   }
 }

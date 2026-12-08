@@ -57,9 +57,9 @@ import type {
   UsbVolumeList,
 } from '../../shared/types'
 import { resetEditorSections } from './hooks/useEditorSections'
+import { useFitScores } from './hooks/useFitScores'
 import { resetGridChecks } from './hooks/useGridChecks'
 import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
-import { useFitScores } from './hooks/useFitScores'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
@@ -203,6 +203,57 @@ vi.mock('./components/MixDecks', async (importOriginal) => {
 // Pass-through SourceTree that can withhold the hook a playlist is named through, for the
 // Matching fallback when no tree is there to take the name.
 const { treeNaming } = vi.hoisted(() => ({ treeNaming: { withheld: false } }))
+// jsdom has neither Web Audio nor the surco:// scheme: a deck's decode is held until a test
+// lands it, and the voice it becomes counts as playing from its play() until its pause().
+const deckEngine = vi.hoisted(() => {
+  const voice = () => {
+    let paused = true
+    return {
+      get paused() {
+        return paused
+      },
+      disposed: false,
+      currentTime: 0,
+      playbackRate: 1,
+      preservesPitch: true,
+      duration: 60,
+      onended: null as (() => void) | null,
+      play: async () => {
+        paused = false
+      },
+      pause() {
+        paused = true
+      },
+      setLoop() {},
+      output: { connect: (to: unknown) => to, disconnect() {} },
+      dispose() {
+        paused = true
+        this.disposed = true
+      },
+    }
+  }
+  return {
+    voices: [] as ReturnType<typeof voice>[],
+    landings: [] as (() => void)[],
+    voice,
+    async land() {
+      for (const land of this.landings.splice(0)) land()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    },
+  }
+})
+vi.mock('./lib/deckEngine/loadDeckPcm', () => ({
+  loadDeckPcm: (_path: string, _rate: number, signal: AbortSignal) =>
+    new Promise((resolve, reject) => {
+      const voice = deckEngine.voice()
+      deckEngine.voices.push(voice)
+      deckEngine.landings.push(() => resolve({ voice }))
+      signal.addEventListener('abort', () => reject(signal.reason))
+    }),
+}))
+vi.mock('./lib/deckEngine/deckVoice', () => ({
+  createDeckVoice: async (_ctx: unknown, pcm: { voice: unknown }) => pcm.voice,
+}))
 vi.mock('./components/SourceTree', async (importOriginal) => {
   const real = await importOriginal<typeof import('./components/SourceTree')>()
   function NamingSourceTree(
@@ -586,6 +637,41 @@ function setApi(over: Record<string, unknown> = {}): void {
 
 beforeEach(() => {
   setApi()
+  deckEngine.voices.length = 0
+  deckEngine.landings.length = 0
+  // A deck asks for its decode at the mixer's rate, so the mixer is made with the first track
+  // loaded: a silent one stands in for Web Audio.
+  const node = () => ({
+    connect: (to: unknown) => to,
+    disconnect: () => {},
+    gain: { value: 1 },
+    frequency: { value: 0 },
+    threshold: { value: 0 },
+    knee: { value: 0 },
+    ratio: { value: 1 },
+    attack: { value: 0 },
+    release: { value: 0 },
+    fftSize: 0,
+    getFloatTimeDomainData: () => {},
+  })
+  vi.stubGlobal(
+    'AudioContext',
+    vi.fn(function context() {
+      return {
+        state: 'running',
+        sampleRate: 48000,
+        destination: node(),
+        resume: async () => {},
+        suspend: async () => {},
+        close: async () => {},
+        createGain: node,
+        createBiquadFilter: node,
+        createAnalyser: node,
+        createChannelSplitter: node,
+        createDynamicsCompressor: node,
+      }
+    }),
+  )
   trackListRenders.shown = []
   // The editor section store is module-level and survives across tests; reset it so a
   // test that folds a section away doesn't leak that state into the next.
@@ -6101,7 +6187,7 @@ describe('App source playlists', () => {
       return screen.getByTestId('renumber')
     }
 
-    it("numbers the rows by their place in the playlist, not on screen, counting no separators", async () => {
+    it('numbers the rows by their place in the playlist, not on screen, counting no separators', async () => {
       await openFactory()
       await toPlayer()
       expect(positions()).toEqual(['1', '2', '3'])
@@ -6228,10 +6314,7 @@ describe('App source playlists', () => {
             editPlaylist: edit,
             playlist: vi
               .fn<ProgramReads['playlist']>()
-              .mockResolvedValue([
-                ...FACTORY_ENTRIES,
-                { ...linked('', 'l9'), path: null },
-              ]),
+              .mockResolvedValue([...FACTORY_ENTRIES, { ...linked('', 'l9'), path: null }]),
           },
         }),
       })
@@ -14187,9 +14270,7 @@ describe('App player mode', () => {
     expect(screen.queryByTestId('track-sort')).toBeNull()
     expect(screen.getByTestId('fit-segments')).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(rowMenuItem(0, 'load-a'))
-    await waitFor(() =>
-      expect(screen.getByTestId('mix-title-a')).not.toBeEmptyDOMElement(),
-    )
+    await waitFor(() => expect(screen.getByTestId('mix-title-a')).not.toBeEmptyDOMElement())
     expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
     fireEvent.click(screen.getByTestId('fit-toggle'))
     await waitFor(() =>
@@ -14904,7 +14985,9 @@ describe('App player mode', () => {
       expect(own).toHaveAttribute('data-score', '')
       expect(own).toHaveTextContent('–')
       expect(own).not.toHaveTextContent('%')
-      expect(within(screen.getAllByTestId('track-row')[0]).getByTestId('row-fit')).toHaveTextContent('%')
+      expect(
+        within(screen.getAllByTestId('track-row')[0]).getByTestId('row-fit'),
+      ).toHaveTextContent('%')
     })
 
     // The search is what narrows the player's list.
@@ -14931,7 +15014,9 @@ describe('App player mode', () => {
     // A loads, and does not fight back.
     it('keeps the order the DJ picks while A stays loaded', async () => {
       await loadedOnA()
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
       fireEvent.click(screen.getByTestId('list-column-title'))
       await waitFor(() => expect(titles()).toEqual(['a', 'b', 'c']))
       fireEvent.click(rowMenuItem(1, 'load-a'))
@@ -14974,53 +15059,13 @@ describe('App player mode', () => {
   })
 
   describe('with the decks playing', () => {
-    // jsdom has no Web Audio and its elements never play: the decks get a silent mixer, and an
-    // element counts as playing from its play() until its pause().
-    const elements: HTMLAudioElement[] = []
+    // jsdom's elements never play: the small player's counts as playing from its play() until
+    // its pause(). The decks play voices, which the mocked engine hands out.
+    const elements = deckEngine.voices
     const sounding = new Set<HTMLMediaElement>()
     const paused = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'paused')
     beforeEach(() => {
-      elements.length = 0
       sounding.clear()
-      const RealAudio = window.Audio
-      vi.stubGlobal(
-        'Audio',
-        vi.fn(function audio() {
-          const el = new RealAudio()
-          elements.push(el)
-          return el
-        }),
-      )
-      const node = () => ({
-        connect: (to: unknown) => to,
-        disconnect: () => {},
-        gain: { value: 1 },
-        frequency: { value: 0 },
-        threshold: { value: 0 },
-        knee: { value: 0 },
-        ratio: { value: 1 },
-        attack: { value: 0 },
-        release: { value: 0 },
-        fftSize: 0,
-        getFloatTimeDomainData: () => {},
-      })
-      vi.stubGlobal(
-        'AudioContext',
-        vi.fn(function context() {
-          return {
-            state: 'running',
-            destination: node(),
-            resume: async () => {},
-            suspend: async () => {},
-            createGain: node,
-            createBiquadFilter: node,
-            createAnalyser: node,
-            createChannelSplitter: node,
-            createDynamicsCompressor: node,
-            createMediaElementSource: node,
-          }
-        }),
-      )
       HTMLMediaElement.prototype.play = vi.fn(function play(this: HTMLMediaElement) {
         sounding.add(this)
         return Promise.resolve()
@@ -15056,7 +15101,7 @@ describe('App player mode', () => {
       gridFingerprint: '',
     })
     // b.wav on A, playing; with `heard`, b.wav was first started in the small player.
-    async function playA({ heard = false, heardRow = 1 } = {}): Promise<HTMLAudioElement> {
+    async function playA({ heard = false, heardRow = 1 } = {}) {
       openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
       await openPlaylist()
@@ -15067,8 +15112,8 @@ describe('App player mode', () => {
       if (!heard || heardRow === 1) fireEvent.click(screen.getAllByTestId('track-row')[1])
       toPlayer()
       await waitFor(() => expect(elements.length).toBeGreaterThan(0))
-      act(() => {
-        for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
+      await act(async () => {
+        await deckEngine.land()
       })
       const play = within(screen.getByTestId('mix-deck-a')).getByTestId('cues-play')
       await waitFor(() => expect(play).not.toHaveAttribute('aria-disabled'))
@@ -15175,8 +15220,8 @@ describe('App player mode', () => {
       fireEvent.dragOver(deckB, { dataTransfer: fakeDataTransfer() })
       fireEvent.drop(deckB, { dataTransfer: fakeDataTransfer() })
       await waitFor(() => expect(deckB).toHaveTextContent('a.wav'))
-      act(() => {
-        for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
+      await act(async () => {
+        await deckEngine.land()
       })
       await act(async () => {})
       expect(within(deckB).getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'false')
@@ -15228,8 +15273,8 @@ describe('App player mode', () => {
       await screen.findByTestId('palette-input')
       fireEvent.click(document.getElementById('palette-option-backups') as HTMLElement)
       expect(await screen.findByTestId('copies-screen')).toBeInTheDocument()
-      act(() => {
-        for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
+      await act(async () => {
+        await deckEngine.land()
       })
       await act(async () => {})
       expect(elements.filter((el) => !el.paused)).toEqual([])
@@ -15249,7 +15294,7 @@ describe('App player mode', () => {
       const deckA = await playA()
       fireEvent.click(screen.getByTestId('player-switch-list'))
       expect(deckA.paused).toBe(true)
-      expect(deckA.hasAttribute('src')).toBe(false)
+      expect(deckA.disposed).toBe(true)
       toPlayer()
       expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
       expect(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-deck-empty')).toBeVisible()
@@ -22800,6 +22845,30 @@ describe('App row menu', () => {
       appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
       fileExists: vi.fn().mockResolvedValue(true),
       readCoverFull: vi.fn<Api['readCoverFull']>().mockResolvedValue(null),
+      // Readable and measured, so the copy settles as one to update: without these the body
+      // only passed through the verb while the copy was looked up, and it shows none there.
+      properties: vi.fn().mockResolvedValue({
+        container: 'wav',
+        codec: 'pcm_s16le',
+        sampleRateHz: 44100,
+        bitDepth: 16,
+        channels: 2,
+        bitrateKbps: 1411,
+        sizeBytes: 9_000_000,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      }),
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -12.2,
+        truePeakDb: -0.5,
+        lra: 6,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: 13.2,
+        noiseFloorDb: null,
+        peakCount: 2,
+      }),
       fingerprint: vi.fn(async (path: string) => path),
       comparePair: vi
         .fn()
@@ -23866,7 +23935,9 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('fit-toggle'))
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
     })
 
     // The order menu sits inside the list pane, so the pointer is over the list when the DJ
@@ -23907,7 +23978,9 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
       fireEvent.click(screen.getByTestId('fit-toggle'))
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
     })
 
     // A reference pinned to B belongs to the decks that were there: back with an empty B, it would
@@ -23990,7 +24063,17 @@ describe('App Similar to list', () => {
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       const scrollTo = vi.fn()
-      const rect = (top: number) => ({ top, bottom: top + 40, height: 40, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) })
+      const rect = (top: number) => ({
+        top,
+        bottom: top + 40,
+        height: 40,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      })
       const measured = vi
         .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
         .mockImplementation(function measure(this: HTMLElement) {
@@ -24003,7 +24086,10 @@ describe('App Similar to list', () => {
         .mockImplementation(function viewport(this: HTMLElement) {
           return this.dataset.testid === 'track-list-scroll' ? 100 : 0
         })
-      Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+      Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+        configurable: true,
+        value: scrollTo,
+      })
       onTestFinished(() => {
         measured.mockRestore()
         height.mockRestore()
@@ -24059,7 +24145,17 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('fit-toggle'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       const scrollTo = vi.fn()
-      const rect = (top: number) => ({ top, bottom: top + 40, height: 40, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) })
+      const rect = (top: number) => ({
+        top,
+        bottom: top + 40,
+        height: 40,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      })
       const measured = vi
         .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
         .mockImplementation(function measure(this: HTMLElement) {
@@ -24072,7 +24168,10 @@ describe('App Similar to list', () => {
         .mockImplementation(function viewport(this: HTMLElement) {
           return this.dataset.testid === 'track-list-scroll' ? 100 : 0
         })
-      Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+      Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+        configurable: true,
+        value: scrollTo,
+      })
       onTestFinished(() => {
         measured.mockRestore()
         height.mockRestore()
@@ -24130,7 +24229,9 @@ describe('App Similar to list', () => {
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
       fireEvent.click(await screen.findByTestId('track-menu-load-a'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
       await act(async () => {})
       expect(titles()).toEqual(allFive)
       pointerOffList()
@@ -24197,7 +24298,9 @@ describe('App Similar to list', () => {
       fireEvent.click(await screen.findByTestId('track-menu-load-b'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('c.wav'))
       fireEvent.click(screen.getByTestId('fit-toggle'))
-      await waitFor(() => expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
+      )
       await waitFor(() => expect(fit).toHaveBeenLastCalledWith('/m/c.wav', everything))
       expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('.wav')
       await waitFor(() =>
@@ -24207,7 +24310,7 @@ describe('App Similar to list', () => {
 
     // Fixed on a deck, the list follows that deck even while the other one is the master.
     it('scores against A while B is the master when the mode is A, and against B in B and auto', async () => {
-      const fit = matchApi({ saturday: everything })
+      matchApi({ saturday: everything })
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])

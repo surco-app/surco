@@ -223,8 +223,20 @@ export function reviewRows(matches: TracklistMatch[]): ReviewRow[] {
   }))
 }
 
+// A hand pick goes on top of what was offered instead of replacing it, so a wrong pick is
+// one radio away from undone. Only a line with nothing offered changes level: the others
+// stay where they were, or the filter the user is looking through would drop the row.
 export function pickTrack(row: ReviewRow, track: CollectionTrack): ReviewRow {
-  return { match: { ...row.match, level: 'found', candidates: [track] }, picked: 0, included: true }
+  const { match } = row
+  return {
+    match: {
+      ...match,
+      level: match.level === 'absent' ? 'found' : match.level,
+      candidates: [track, ...match.candidates.filter((c) => c.contentId !== track.contentId)],
+    },
+    picked: 0,
+    included: true,
+  }
 }
 
 const SEARCH_LIMIT = 8

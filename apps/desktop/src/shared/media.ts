@@ -46,6 +46,19 @@ export function isRecoveryUrl(url: string): boolean {
   return new URL(url).searchParams.has(RECOVER)
 }
 
+// A deck's track decoded by ffmpeg to raw float PCM at the deck's audio context rate (see
+// deckPcm.ts). Flagged like a recovery, so a literal "?pcm=" in the path stays the path's.
+const PCM = 'pcm'
+
+export function deckPcmUrl(path: string, sampleRate: number): string {
+  return `${mediaUrl(path)}?${PCM}=${sampleRate}`
+}
+
+export function deckPcmRateOf(url: string): number | null {
+  const rate = new URL(url).searchParams.get(PCM)
+  return rate === null ? null : Number(rate)
+}
+
 const MIME: Record<string, string> = {
   mp3: 'audio/mpeg',
   wav: 'audio/wav',

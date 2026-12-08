@@ -30,6 +30,10 @@ const PILE_GAP_PX = 6
 // from one card to the next; the fold waits long enough for it to arrive.
 const PILE_FOLD_DELAY_MS = 250
 const PLAYER_CLEARANCE_PX = 8
+// The room a pile needs in the corner of a maximized section: three capsules spread under the
+// pointer. A fixed figure, so a notice arriving, leaving or unfolding never moves the pile
+// between the corner and the bar.
+const PILE_ROOM_PX = 144
 const ROWS_SHOWN = 3
 
 const ROW_ICONS = { list: ListX, cue: Flag, tag: Tag } satisfies Record<ToastRow['icon'], unknown>
@@ -66,7 +70,7 @@ function restingOnPage(el: HTMLElement): { top: number; left: number; right: num
 function restingIn(
   section: Element,
   el: HTMLElement,
-): { top: number; left: number; right: number } {
+): { top: number; left: number; right: number; bottom: number } {
   let top = 0
   let left = 0
   for (let at: Element | null = el; at && at !== section; at = (at as HTMLElement).offsetParent) {
@@ -77,15 +81,16 @@ function restingIn(
     top -= up.scrollTop
     left -= up.scrollLeft
   }
-  return { top, left, right: left + el.offsetWidth }
+  return { top, left, right: left + el.offsetWidth, bottom: top + el.offsetHeight }
 }
 
 // Where the pile stands: at the foot of the track list column, centred in it, so it never
 // covers the playlists in the sidebar, and above the mini-player that opens at the foot of
 // the same column. With no list column on screen it stands beside the source rail. A section
 // maximized over the window hides that column, so there the pile starts at the section's own
-// left margin, where the bar at its foot starts too, and stands above that bar with the
-// capsule against the edge.
+// left margin with the capsule against the edge, and floats in the corner inside the section's
+// own padding. In a tall window the bar at the section's foot ends well above that corner, so
+// the pile climbs above the bar only when the bar reaches into the room the pile needs.
 function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | undefined {
   const [anchor, setAnchor] = useState<PileAnchor>()
   useLayoutEffect(() => {
@@ -126,17 +131,22 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       // before it is measured the whole width does.
       const filled = capsuleWidth > 0 ? Math.min(capsuleWidth, width) : width
       const from = aligned ? left : left + (width - filled) / 2
+      const foot = section
+        ? Math.round(Number.parseFloat(getComputedStyle(section).paddingBottom)) || PILE_MARGIN_PX
+        : PILE_MARGIN_PX
+      const roomTop = window.innerHeight - foot - PILE_ROOM_PX - PLAYER_CLEARANCE_PX
       let restsAt = Number.POSITIVE_INFINITY
       for (const lift of lifts) {
-        const box = section ? restingIn(section, lift) : restingOnPage(lift)
+        const inSection = section ? restingIn(section, lift) : undefined
+        const box = inSection ?? restingOnPage(lift)
         if (box.left >= from + filled || box.right <= from) continue
+        // The player always lies along the foot of its column; a section's bar ends wherever
+        // its content does, far above the corner in a tall window.
+        if (inSection && inSection.bottom <= roomTop) continue
         restsAt = Math.min(restsAt, box.top)
       }
       // With nothing under it, or a bar scrolled out below the window, the pile stays down.
-      const bottom = Math.max(
-        PILE_MARGIN_PX,
-        Math.round(window.innerHeight - restsAt) + PLAYER_CLEARANCE_PX,
-      )
+      const bottom = Math.max(foot, Math.round(window.innerHeight - restsAt) + PLAYER_CLEARANCE_PX)
       setAnchor((was) =>
         was?.left === left &&
         was.bottom === bottom &&
