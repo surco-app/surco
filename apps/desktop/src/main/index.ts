@@ -141,6 +141,7 @@ import { cachedCueWaveFine } from './cueWaveFineCache'
 import { cachedCueWaveWords } from './cueWaveWordsCache'
 import { registerDamageIpc } from './damageIpc'
 import { damageDeps } from './damageWiring'
+import { deckPcmStream } from './deckPcm'
 import { registerDjIpc } from './djIpc'
 import {
   anyDjProgramRunning,
@@ -3044,7 +3045,7 @@ app.whenReady().then(() => {
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: surco: https://i.discogs.com https://img.discogs.com https://*.bcbits.com https://*.dzcdn.net https://geo-media.beatport.com https://coverartarchive.org https://archive.org https://*.archive.org https://*.mzstatic.com",
       "media-src 'self' blob: surco:",
-      "connect-src 'self'",
+      "connect-src 'self' surco:",
     ].join('; ')
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       callback({
@@ -3075,6 +3076,7 @@ app.whenReady().then(() => {
       resolveRecovered,
       trackMediaStream,
       mediaWriteSettled,
+      deckPcm: deckPcmStream,
     }),
   )
   migrateProviderDefaults()

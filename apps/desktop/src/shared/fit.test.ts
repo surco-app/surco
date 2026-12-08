@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitScore, type FitWeights } from './fit'
+import { type FitWeights, fitScore } from './fit'
 
 describe('fitScore', () => {
   it('reads 100 when every part is perfect and 0 when every part is the worst', () => {
@@ -16,12 +16,19 @@ describe('fitScore', () => {
   it('counts a part that cannot be judged as neutral, halfway, so an unknown beats a clash but never a good fit', () => {
     expect(fitScore({ keyFits: true, tempoShift: 0 })).toBe(73)
     expect(fitScore({ keyFits: false, tempoShift: 0 })).toBe(53)
-    expect(fitScore({ tempoShift: 0 })).toBeGreaterThan(fitScore({ keyFits: false, tempoShift: 0 }) as number)
+    expect(fitScore({ tempoShift: 0 })).toBeGreaterThan(
+      fitScore({ keyFits: false, tempoShift: 0 }) as number,
+    )
   })
 
   it('never ranks a track with parts missing above one whose parts are all good', () => {
     const unanalysed = fitScore({ keyFits: true, tempoShift: 0 }) as number
-    const judged = fitScore({ complementary: true, keyFits: true, tempoShift: 0, sound: 0.9 }) as number
+    const judged = fitScore({
+      complementary: true,
+      keyFits: true,
+      tempoShift: 0,
+      sound: 0.9,
+    }) as number
     expect(unanalysed).toBeLessThan(judged)
   })
 

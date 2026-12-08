@@ -82,3 +82,19 @@ describe('script-src', () => {
       expect(scripts?.split(/\s+/)).not.toContain("'unsafe-eval'")
   })
 })
+
+describe('connect-src', () => {
+  const metaConnect = readFileSync(join(root, 'src/renderer/index.html'), 'utf-8').match(
+    /connect-src ([^"]+)"/,
+  )?.[1]
+  const headerConnect = readFileSync(join(root, 'src/main/index.ts'), 'utf-8').match(
+    /"connect-src ([^"]+)"/,
+  )?.[1]
+
+  // The decks fetch their track decoded to PCM from surco://; a policy without it blocks the
+  // fetch and the deck never loads, in dev (meta) or packaged (header, intersected with it).
+  it('lets the page fetch the decks’ decoded audio from surco://', () => {
+    for (const connect of [metaConnect, headerConnect])
+      expect(connect?.split(/\s+/)).toContain('surco:')
+  })
+})

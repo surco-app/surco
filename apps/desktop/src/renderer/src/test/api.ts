@@ -316,6 +316,7 @@ const NO_CUES: CuesApi = {
   dropInput: async () => null,
   twins: async () => ({}),
   auditionLead: async () => 0,
+  deckLead: async () => 0,
   surcoGrid: async () => null,
   gridFit: async () => null,
   gridAudit: async () => null,

@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import { autoCueImpl } from './scripts/autoCueImpl'
+import { stretchWorklet } from './scripts/stretchWorklet'
 
 const autoCueEngine = autoCueImpl(__dirname, process.env)
 
@@ -37,7 +38,7 @@ export default defineConfig({
         '@surco/auto-cue-impl': autoCueEngine,
       },
     },
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), stretchWorklet()],
     build: {
       minify: true,
       sourcemap: 'hidden',

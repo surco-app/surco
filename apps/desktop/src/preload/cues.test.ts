@@ -28,6 +28,7 @@ describe('createCuesApi', () => {
     ['dropInput', 'cues:dropInput', ['engine:4']],
     ['twins', 'cues:twins', ['/m/a.aiff']],
     ['auditionLead', 'cues:auditionLead', ['engine:4']],
+    ['deckLead', 'cues:deckLead', ['engine:4']],
     ['surcoGrid', 'cues:surcoGrid', ['engine:4']],
     ['gridFit', 'cues:gridFit', ['engine:4', 'low']],
     ['queued', 'cues:queued', ['engine:4']],

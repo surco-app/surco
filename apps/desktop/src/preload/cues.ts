@@ -10,6 +10,7 @@ export function createCuesApi(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeLi
     dropInput: (contentId) => ipc.invoke('cues:dropInput', contentId),
     twins: (file) => ipc.invoke('cues:twins', file),
     auditionLead: (contentId) => ipc.invoke('cues:auditionLead', contentId),
+    deckLead: (contentId) => ipc.invoke('cues:deckLead', contentId),
     surcoGrid: (contentId) => ipc.invoke('cues:surcoGrid', contentId),
     gridFit: (contentId, priority = 'high') => ipc.invoke('cues:gridFit', contentId, priority),
     gridAudit: (contentId, beats, priority = 'high') =>

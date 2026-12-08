@@ -1051,6 +1051,7 @@ function wiredCues(): CuesApi {
     dropInput: async () => null,
     twins: () => notWiredCues('twins'),
     auditionLead: async () => 0,
+    deckLead: async () => 0,
     surcoGrid: async () => null,
     gridFit: () => notWiredCues('gridFit'),
     gridAudit: () => notWiredCues('gridAudit'),
