@@ -3,7 +3,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -14,6 +13,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { entries } from './folderTreeFixture'
 import { createOwnAnalysis, type OwnAnalysisJob, type OwnAnalysisRun } from './ownAnalysis'
 import { settledAdditions } from './rekordboxAwaiting'
 import { openRekordboxDb } from './rekordboxDb'
@@ -335,8 +335,6 @@ const RUN: OwnAnalysisRun = {
   key: { camelot: '8A', name: 'Am', confidence: 0.9 },
   signals: null,
 }
-
-const entries = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).sort() : [])
 
 function analyser(
   c: { root: string },
@@ -894,22 +892,18 @@ describe('withOwnAnalyses', () => {
   })
 
   // The switch is read when the batch writes, not when the analysis was queued: once it is off,
-  // nothing more of Surco's analysis reaches rekordbox.
-  it('writes no queued analysis once the setting is off, and discards its folder', async () => {
-    const asked: Record<string, boolean> = {}
+  // nothing more of Surco's analysis reaches rekordbox, and the rest of the batch goes as it
+  // would without them.
+  it('writes no queued analysis once the setting is off, discards its folder and applies the rest without it', async () => {
+    const given: string[][] = []
     const { c, path, list, batch } = await wrapped({
       enabled: () => false,
-      result: (ops, stillQueued) => {
-        for (const o of ops) asked[o.id] = stillQueued(o.id)
+      result: (ops) => {
+        given.push(ops.map((o) => o.id))
         return {
           ok: true,
-          wrote: false,
-          outcomes: ops.map((o) => ({
-            id: o.id,
-            applied: asked[o.id],
-            ...(!asked[o.id] && { reason: 'cancelled' as const }),
-            notices: [],
-          })),
+          wrote: true,
+          outcomes: ops.map((o) => ({ id: o.id, applied: true, notices: [] })),
         }
       },
     })
@@ -923,13 +917,47 @@ describe('withOwnAnalyses', () => {
       count: '8',
       mode: 'prepend',
     }
-    await batch(
+    const result = await batch(
       path,
       [analysis('a', '103', join(c.root, 'abc')), comment],
       async () => true,
       () => true,
     )
-    expect(asked).toEqual({ a: false, k: true })
+    expect(given).toEqual([['k']])
+    expect(result).toEqual({
+      ok: true,
+      wrote: true,
+      outcomes: [
+        { id: 'a', applied: false, reason: 'cancelled', notices: [] },
+        { id: 'k', applied: true, notices: [] },
+      ],
+    })
+    await vi.waitFor(() => expect(entries(c.root)).toEqual([]))
+    expect(list.all(path)).toEqual([])
+  })
+
+  // Closing rekordbox, the checkpoint and the dated copy are for a batch that writes; one left
+  // with nothing once its analyses are cancelled must not ask for any of them.
+  it('leaves the collection alone when the setting is off and the batch holds only analyses', async () => {
+    const { c, path, list, apply, batch } = await wrapped({ enabled: () => false })
+    await folders(c, ['abc', 'def'])
+    const ensureClosed = vi.fn(async () => true)
+    const result = await batch(
+      path,
+      [analysis('a', '103', join(c.root, 'abc')), analysis('b', '104', join(c.root, 'def'))],
+      ensureClosed,
+      () => true,
+    )
+    expect(apply).not.toHaveBeenCalled()
+    expect(ensureClosed).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      ok: true,
+      wrote: false,
+      outcomes: [
+        { id: 'a', applied: false, reason: 'cancelled', notices: [] },
+        { id: 'b', applied: false, reason: 'cancelled', notices: [] },
+      ],
+    })
     await vi.waitFor(() => expect(entries(c.root)).toEqual([]))
     expect(list.all(path)).toEqual([])
   })

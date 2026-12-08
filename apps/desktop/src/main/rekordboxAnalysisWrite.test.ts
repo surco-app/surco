@@ -11,10 +11,11 @@ import {
 } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import log from 'electron-log/main'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
+import { tree } from './folderTreeFixture'
 import { applyAnalysisRow, isRekordbox7 } from './rekordboxAnalysisWrite'
 import { openRekordboxDb } from './rekordboxDb'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
@@ -174,22 +175,6 @@ const keysOf = (path: string) =>
   read<Row>(path, 'SELECT ID, ScaleName, Seq, UUID, rb_local_usn, created_at FROM djmdKey')
 
 // Every entry under a folder with its bytes, so a test can tell the tree is exactly as it was.
-function tree(root: string): Record<string, string> {
-  const out: Record<string, string> = {}
-  const walk = (at: string): void => {
-    for (const name of readdirSync(at).sort()) {
-      const full = join(at, name)
-      const key = relative(root, full)
-      if (lstatSync(full).isDirectory()) {
-        out[`${key}/`] = ''
-        walk(full)
-      } else out[key] = readFileSync(full).toString('base64')
-    }
-  }
-  walk(root)
-  return out
-}
-
 // The share folder rekordbox reads and Surco's own analyses, both exactly as they were.
 const disk = (c: { dir: string; share: string }) => ({
   share: existsSync(c.share) ? tree(c.share) : null,
@@ -623,6 +608,31 @@ describe('handing Surco’s own analysis to rekordbox', () => {
       expect(disk(c)).toEqual(before)
     })
 
+    // Finder drops a .DS_Store into any folder the DJ opens; it says nothing about the analysis.
+    it('adopts it with a .DS_Store beside the three files, and leaves that file alone', async () => {
+      const c = await collection()
+      placeAnalysis(c, (target) => writeFileSync(join(target, '.DS_Store'), 'finder'))
+      const before = disk(c)
+      const result = await applyRekordboxBatch(c.path, [op(c)], deps())
+      expect(result.ok && result.outcomes).toEqual([{ id: 'a', applied: true, notices: [] }])
+      expect(rowOf(c.path)).toMatchObject({ AnalysisDataPath: DATA_PATH, Analysed: 105 })
+      expect(disk(c)).toEqual(before)
+    })
+
+    it('still refuses one with a .DS_Store whose files differ by a byte', async () => {
+      const c = await collection()
+      placeAnalysis(c, (target) => {
+        writeFileSync(join(target, '.DS_Store'), 'finder')
+        const ext = readFileSync(join(target, 'ANLZ0000.EXT'))
+        ext[0] ^= 1
+        writeFileSync(join(target, 'ANLZ0000.EXT'), ext)
+      })
+      const before = disk(c)
+      const result = await applyRekordboxBatch(c.path, [op(c)], deps())
+      expect(result.ok && result.outcomes).toEqual([stale()])
+      expect(disk(c)).toEqual(before)
+    })
+
     it('refuses one that holds a fourth file, and leaves it alone', async () => {
       const c = await collection()
       placeAnalysis(c, (target) => writeFileSync(join(target, 'ANLZ0000.3EX'), 'phrases'))
@@ -761,6 +771,13 @@ describe('handing Surco’s own analysis to rekordbox', () => {
 
     it('takes 8a in a Camelot collection for 8A, since there the letter is a ring', async () => {
       const c = await collection({ keys: [{ ID: '1', ScaleName: '8a' }] })
+      await applyRekordboxBatch(c.path, [op(c)], deps())
+      expect(rowOf(c.path).KeyID).toBe('1')
+      expect(keysOf(c.path)).toHaveLength(1)
+    })
+
+    it('takes 08A in a Camelot collection for 8A, the same position written with a zero', async () => {
+      const c = await collection({ keys: [{ ID: '1', ScaleName: '08A' }] })
       await applyRekordboxBatch(c.path, [op(c)], deps())
       expect(rowOf(c.path).KeyID).toBe('1')
       expect(keysOf(c.path)).toHaveLength(1)

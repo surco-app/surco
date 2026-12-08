@@ -438,6 +438,16 @@ describe('colourWaves', () => {
     expect(body(w.pwv7).length).toBe(3)
     expect(body(w.pwv4).length).toBe(7200)
     expect(body(w.pwv6).length).toBe(3600)
+    // Column c holds samples floor(c × n / 1200) up to floor((c + 1) × n / 1200), so with 100
+    // samples most hold none: those read as silence, never as a value divided by nothing.
+    const empty = Array.from({ length: 1200 }, (_, c) => c).filter(
+      (c) => Math.floor((c * 100) / 1200) === Math.floor(((c + 1) * 100) / 1200),
+    )
+    expect(empty).toHaveLength(1100)
+    for (const c of empty) {
+      expect(body(w.pwv4).subarray(c * 6, c * 6 + 6)).toEqual(Buffer.alloc(6))
+      expect(body(w.pwv6).subarray(c * 3, c * 3 + 3)).toEqual(Buffer.alloc(3))
+    }
   })
 
   it('writes valid empty sections for empty audio instead of throwing', () => {
@@ -447,6 +457,7 @@ describe('colourWaves', () => {
     expect(body(w.pwv7).length).toBe(0)
     expect(body(w.pwv4).equals(Buffer.alloc(7200))).toBe(true)
     expect(body(w.pwv6).equals(Buffer.alloc(3600))).toBe(true)
+    expect(w.pwvc.length).toBe(20)
     expect(pwvc(w.pwvc)).toEqual(PWVC_LIMITS.map(([, top]) => top))
   })
 

@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   utimesSync,
   writeFileSync,
@@ -16,6 +15,7 @@ import ffmpegStatic from 'ffmpeg-static'
 import { describe, expect, it, vi } from 'vitest'
 import { beatGrid } from './anlz'
 import { spawnBackgroundDecode } from './ffmpegStream'
+import { entries } from './folderTreeFixture'
 import { cbrFrames } from './mp3Head'
 import { createOwnAnalysis, runOwnAnalysis } from './ownAnalysis'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
@@ -55,8 +55,6 @@ function setup(over: Partial<Parameters<typeof createOwnAnalysis>[0]> = {}) {
   const own = createOwnAnalysis({ root, run: async () => ran, sure: () => true, ...over })
   return { dir, root, track, own }
 }
-
-const entries = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).sort() : [])
 
 describe('createOwnAnalysis', () => {
   it('keeps the three files rekordbox reads when the grid is sure, with the analysed file’s size and date', async () => {

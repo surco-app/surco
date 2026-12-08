@@ -27,6 +27,9 @@ const UUID_SHAPE = /^[0-9a-f-]{4,}$/i
 // The letter of a Camelot position is a ring, not a mode, so its case means nothing.
 const CAMELOT = /^\d{1,2}[AB]$/i
 
+// 08A is the position 8A with a zero in front, as CAMELOT already accepts it.
+const camelotPosition = (scale: string): string => scale.toUpperCase().replace(/^0(?=\d)/, '')
+
 // AnalysisDataPath as rekordbox stores it: from the share folder, with a leading slash, which
 // is how anlzPathsOf and the other readers resolve it.
 export const analysisPathOf = (target: string): string =>
@@ -72,9 +75,14 @@ export interface AnalysisPlan {
 
 const isFile = (path: string): boolean => !!lstatSync(path, { throwIfNoEntry: false })?.isFile()
 
+// Finder drops one into any folder the DJ opens; it is the only file adoption looks past.
+const FINDER_FILE = '.DS_Store'
+
 function holdsThisAnalysis(target: string, dir: string): boolean {
   if (!lstatSync(target).isDirectory()) return false
-  const names = readdirSync(target).sort()
+  const names = readdirSync(target)
+    .filter((name) => name !== FINDER_FILE)
+    .sort()
   if (names.join('/') !== [...NAMES].sort().join('/')) return false
   return NAMES.every(
     (name) =>
@@ -222,7 +230,7 @@ function keyIdOf(db: Db, key: { camelot: string; name: string }, stamp: string):
   const spellings = spellingsOf(key.name)
   const same = (scale: string): boolean =>
     camelot
-      ? scale.toUpperCase() === key.camelot.toUpperCase()
+      ? camelotPosition(scale) === camelotPosition(key.camelot)
       : !CAMELOT.test(scale) && spellings.includes(scale)
   const found = rows.find((r) => r.ScaleName !== null && same(r.ScaleName.trim()))
   if (found) return found.ID

@@ -11,9 +11,9 @@ import {
 import { insideShare, rekordboxShareDir } from './rekordboxDb'
 import { withCollection } from './rekordboxPlaylistsIpc'
 import type { QueueDeps, QueueStore } from './rekordboxQueue'
-import type { AnalysisOp, QueueOp } from './rekordboxQueueOps'
+import type { AnalysisOp, BatchResult, QueueOp } from './rekordboxQueueOps'
 
-export interface OwnAnalysedEntry {
+interface OwnAnalysedEntry {
   contentId: string
   analysisPath: string
   // sha256 of the DAT Surco wrote. rekordbox analyses a track again into the same folder, so
@@ -26,7 +26,7 @@ type SettledRow = Omit<OwnAnalysedEntry, 'datHash'> & { datHash: string | null }
 // Kept per collection, the way the queue is. Unlike the waiting list, which empties when Surco
 // is pointed at another collection, this is Surco's only record that an analysis there is its
 // own, so a switch to a copy and back must not lose it.
-export interface OwnAnalysedList {
+interface OwnAnalysedList {
   add: (collection: string, entry: OwnAnalysedEntry) => void
   has: (collection: string, contentId: string) => boolean
   all: (collection: string) => OwnAnalysedEntry[]
@@ -321,6 +321,25 @@ export function withOwnAnalyses(
   return async (collectionPath, ops, ensureClosed, stillQueued) => {
     const analyses = ops.filter(isAnalysis)
     if (analyses.length === 0) return apply(collectionPath, ops, ensureClosed, stillQueued)
+    const given = new Set(ops.map((op) => op.id))
+    // Turned off since they were queued: they are cancelled before the batch touches the
+    // collection, so one that holds nothing else never closes rekordbox, checkpoints or copies.
+    if (!deps.enabled()) {
+      const rest = ops.filter((op) => !isAnalysis(op))
+      const result: BatchResult =
+        rest.length === 0
+          ? { ok: true, wrote: false, outcomes: [] }
+          : await apply(collectionPath, rest, ensureClosed, stillQueued)
+      if (!result.ok) return result
+      const outcomes = new Map(result.outcomes.map((o) => [o.id, o]))
+      for (const op of analyses)
+        outcomes.set(op.id, { id: op.id, applied: false, reason: 'cancelled', notices: [] })
+      void (async () => {
+        const left = deps.queued().filter((op) => !given.has(op.id))
+        for (const op of analyses) await release(op.dir, left, deps.discard)
+      })()
+      return { ...result, outcomes: ops.flatMap((op) => outcomes.get(op.id) ?? []) }
+    }
     const ids = new Set(analyses.map((op) => op.id))
     // Read when the batch writes, not when the analysis was queued: turned off since, nothing
     // more of Surco's analysis reaches rekordbox.
@@ -331,7 +350,6 @@ export function withOwnAnalyses(
       (id) => stillQueued(id) && (!ids.has(id) || deps.enabled()),
     )
     if (!result.ok) return result
-    const given = new Set(ops.map((op) => op.id))
     const applied = new Set(result.outcomes.filter((o) => o.applied).map((o) => o.id))
     const written = analyses.filter((op) => applied.has(op.id))
     void (async () => {

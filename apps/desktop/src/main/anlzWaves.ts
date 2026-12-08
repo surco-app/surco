@@ -1,4 +1,4 @@
-import { cueWaveWord } from './cueWaveWords'
+import { cueWaveWord, entryEnd } from './cueWaveWords'
 
 // 150 entries per second of the decoded timeline, the last one partial: 4 679 010 samples at
 // 44.1 kHz give the fixture's 15 915, and the MP3's 4 681 728 its 15 925 (docs/anlz-secciones.md).
@@ -130,9 +130,6 @@ const whiteness = (energy: number, high: number, silent: number): number =>
 
 const entryCount = (samples: number, sampleRate: number): number =>
   Math.ceil((samples * ENTRIES_PER_SECOND) / sampleRate)
-
-const entryEnd = (entry: number, sampleRate: number): number =>
-  Math.floor(((entry + 1) * sampleRate) / ENTRIES_PER_SECOND)
 
 const detailHeight = (peak: number): number =>
   Math.min(TOP_HEIGHT, Math.floor(DETAIL_GAIN * peak * peak))
@@ -349,15 +346,15 @@ export function colourWaves(
   for (let c = 0; c < columns; c++) {
     const length = columnLength[c]
     for (let k = 0; k < 3; k++)
-      pwv6[c * 3 + k] = byte(PREVIEW_BAND_GAIN[k], columnSmooth[k][c] / length)
+      pwv6[c * 3 + k] = length === 0 ? 0 : byte(PREVIEW_BAND_GAIN[k], columnSmooth[k][c] / length)
     const drawn = byte(PWV4_PEAK_GAIN, columnPeak[c])
     pwv4[c * 6] = drawn
     pwv4[c * 6 + 1] =
       drawn > 0 ? Math.max(0, TOP_BYTE - Math.floor(PWV4_LOW_COMPLEMENT_GAIN * columnLow[c])) : 0
     pwv4[c * 6 + 2] = byte(PWV4_LOW_GAIN, columnLow[c])
     pwv4[c * 6 + 3] = byte(PWV4_SUB_GAIN, columnSub[c])
-    pwv4[c * 6 + 4] = byte(PWV4_MID_GAIN, Math.sqrt(columnMid[c] / length))
-    pwv4[c * 6 + 5] = byte(PWV4_HIGH_GAIN, Math.sqrt(columnHigh[c] / length))
+    pwv4[c * 6 + 4] = length === 0 ? 0 : byte(PWV4_MID_GAIN, Math.sqrt(columnMid[c] / length))
+    pwv4[c * 6 + 5] = length === 0 ? 0 : byte(PWV4_HIGH_GAIN, Math.sqrt(columnHigh[c] / length))
   }
 
   const pwvc = Buffer.alloc(20)

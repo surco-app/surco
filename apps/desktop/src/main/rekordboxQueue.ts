@@ -186,8 +186,8 @@ function stateOf(
       item(keyOf(op), op.label).parts.push({ kind: 'matching', action: op.action, pair: op.pair })
       continue
     }
-    // How a pending analysis reads in the pill is an open design decision, and nothing
-    // enqueues one yet; until it is decided it adds no line and no text.
+    // How a pending analysis reads in the pill is an open design decision; until it is decided
+    // it adds no line and no text.
     if (op.kind === 'analysis') continue
     const it = item(`track:${op.path}`, op.label)
     if (op.kind === 'cues' || op.kind === 'tags' || op.kind === 'comment') {

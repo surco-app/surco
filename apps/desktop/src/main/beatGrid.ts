@@ -376,15 +376,12 @@ const MIN_SIGNAL_WINDOWS = 6
 const HALF_RISE_FLOOR = 0.1
 const SPREAD_PERCENTILE = 0.9
 
-const middle = (xs: number[]): number => {
-  const sorted = [...xs].sort((a, b) => a - b)
-  return sorted[sorted.length >> 1]
-}
-
 const percentile = (xs: number[], share: number): number => {
   const sorted = [...xs].sort((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))]
 }
+
+const middle = (xs: number[]): number => percentile(xs, 0.5)
 
 // Offsets are folded to half a beat by the audit, so a grid between two kicks reads as well
 // placed as one on them. The lows' rise at the beat against the rise half a period away is

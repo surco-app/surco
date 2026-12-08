@@ -1,15 +1,13 @@
 import {
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DJ_CUE_QUEUE_APPLIED } from '../shared/djApi'
 import { CUE_PROGRAMS } from '../shared/djProgram'
@@ -26,6 +24,7 @@ vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => fal
 import { beatGrid, colorWave, wavePreview } from './anlz'
 import { ffmpegPath } from './binaries'
 import { probeDuration, probeProperties } from './ffmpeg'
+import { entries, tree } from './folderTreeFixture'
 import { createOwnAnalysis, type OwnAnalysisJob, runOwnAnalysis } from './ownAnalysis'
 import { createProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { createAwaitingList, noteSettled, settledAdditions } from './rekordboxAwaiting'
@@ -72,23 +71,6 @@ function wav(samples: Float32Array): Buffer {
   head.write('data', 36)
   head.writeUInt32LE(data.length, 40)
   return Buffer.concat([head, data])
-}
-
-// Every entry under a folder with its bytes, so a test can tell the tree is exactly as it was.
-function tree(root: string): Record<string, string> {
-  const out: Record<string, string> = {}
-  const walk = (at: string): void => {
-    for (const name of readdirSync(at).sort()) {
-      const full = join(at, name)
-      const key = relative(root, full)
-      if (lstatSync(full).isDirectory()) {
-        out[`${key}/`] = ''
-        walk(full)
-      } else out[key] = readFileSync(full).toString('base64')
-    }
-  }
-  walk(root)
-  return out
 }
 
 type Row = {
@@ -265,7 +247,8 @@ function flow(opts: { sure: (signals: GridSignals | null) => boolean; enabled: b
     onChange: () => {},
   })
 
-  // What a conversion run with "Add to rekordbox" on queues and applies (libraryFlushes.ts).
+  // The same operations a conversion run with "Add to rekordbox" on queues (libraryFlushes.ts), so
+  // the analysis starts from the row the app itself adds.
   async function add(): Promise<QueueApply | 'threw'> {
     const ops = await trackOpsFromRun(
       collectionPath,
@@ -307,8 +290,6 @@ function flow(opts: { sure: (signals: GridSignals | null) => boolean; enabled: b
     add,
   }
 }
-
-const entries = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir) : [])
 
 describe('Surco’s own analysis of a track it added to rekordbox, end to end', () => {
   it('writes a sure grid into the row of the track it added and stops counting it as awaiting', async () => {
@@ -360,9 +341,12 @@ describe('Surco’s own analysis of a track it added to rekordbox, end to end', 
 
     const grid = beatGrid(dat)
     expect(grid[0].beat).toBe(1)
-    expect(Math.abs(grid[0].ms - 100)).toBeLessThanOrEqual(3)
+    // 10 ms is the feature's accuracy bar against rekordbox. The fit lands 3 ms early on this
+    // file with the bundled ffmpeg, and rekordbox itself puts that first beat at 99 ms, so a
+    // tighter bound would fail on a 1 ms change in ffmpeg or the fit without saying why.
+    expect(Math.abs(grid[0].ms - 100)).toBeLessThanOrEqual(10)
     expect(grid.every((b) => b.bpm === 128)).toBe(true)
-    expect(Math.abs(grid[100].ms - (100 + 100 * BEAT_MS))).toBeLessThanOrEqual(3)
+    expect(Math.abs(grid[100].ms - (100 + 100 * BEAT_MS))).toBeLessThanOrEqual(10)
     expect(wavePreview(dat)).not.toBeNull()
     expect(colorWave(ext)).not.toBeNull()
 

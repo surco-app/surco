@@ -1,5 +1,6 @@
 import { anlzSections } from './anlz'
 import type { colourWaves, monoWaves } from './anlzWaves'
+import { MPEG1_FRAME_SAMPLES } from './rekordboxTimeline'
 
 const PQTZ_HEADER = 24
 const PQTZ_ENTRY = 8
@@ -99,7 +100,6 @@ export function encodeEmptyCues(): { pcob: [Buffer, Buffer]; pco2: [Buffer, Buff
 }
 
 const PVBR_INDEX = 400
-const MPEG1_FRAME_SAMPLES = 1152
 
 // Only a constant-bitrate MP3 fills the last word, with its frame count times 1152; the
 // 400-entry index stays zero in every fixture.
