@@ -2,7 +2,10 @@ import { contextNow, startLeadSec } from './deckClock'
 import type { Stretch } from './stretch'
 
 // The stretcher holds this much around the playhead instead of a second whole copy of the track.
-export const WINDOW_SEC = { ahead: 30, behind: 5 }
+// A jump starts a window with only what sounds before the next refill (a second on, at any
+// tempo): a scrub jumps on every mouse move, and a whole window each was over a gigabyte copied
+// in a two-second drag, kept by the renderer long after it was let go of.
+export const WINDOW_SEC = { ahead: 30, behind: 5, jump: 4 }
 // Whole chunks keep the window within 40 s and let dropBuffers free exactly what was asked.
 const CHUNK_SEC = 1
 
@@ -53,15 +56,14 @@ export function createStretchWindow(
   return {
     refill(at, loop) {
       const pos = Math.round(at * rate)
-      const from = Math.max(
-        0,
-        Math.round((loop ? Math.min(loop.start, at) : at) * rate) - WINDOW_SEC.behind * rate,
-      )
+      const need = Math.round((loop ? Math.min(loop.start, at) : at) * rate)
+      const from = Math.max(0, need - WINDOW_SEC.behind * rate)
+      const reset = need < heldFrom || from > heldTo
       // Going round, the stretcher reads the loop round and never past its end.
       const end = loop ? Math.ceil(loop.end * rate) : length
-      const to = Math.min(length, end, pos + WINDOW_SEC.ahead * rate)
+      const span = (reset ? WINDOW_SEC.jump : WINDOW_SEC.ahead) * rate
+      const to = Math.min(length, end, pos + span)
       const chunk = CHUNK_SEC * rate
-      const reset = from < heldFrom || from > heldTo
       dropStale()
       if (reset) {
         // What sounds now goes on reading the old window until the jump is heard, a start lead on
@@ -72,8 +74,8 @@ export function createStretchWindow(
         const after = ahead() + startLeadSec(ctx)
         stale.push({ to: end, after })
         sweepSoon(after)
-        base = from - end
-        heldFrom = heldTo = from
+        base = need - end
+        heldFrom = heldTo = need
       }
       while (heldTo < to) {
         const end = Math.min(length, heldTo + chunk)

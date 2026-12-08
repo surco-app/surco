@@ -38,9 +38,13 @@ afterEach(() => {
 })
 
 describe('createDeckVoice: the stretcher window', () => {
-  const heldAround = (pos: number) => {
-    const first = Math.max(0, pos - WINDOW_SEC.behind)
-    const last = Math.min(600, pos + WINDOW_SEC.ahead) - 0.001
+  // A jump outside the window holds only its first seconds until the deck plays on.
+  const heldAround = (
+    pos: number,
+    { behind, ahead }: { behind: number; ahead: number } = WINDOW_SEC,
+  ) => {
+    const first = Math.max(0, pos - behind)
+    const last = Math.min(600, pos + ahead) - 0.001
     const input = lastChange().input ?? 0
     const offset = (sec: number) => input + (sec - voice.currentTime) / 1
     expect(trackSecAt(offset(first))).toBeCloseTo(first, 2)
@@ -82,17 +86,17 @@ describe('createDeckVoice: the stretcher window', () => {
     jumpInPlace()
 
     voice.currentTime = 400
-    heldAround(400)
+    heldAround(400, { behind: 0, ahead: WINDOW_SEC.jump })
     await heard()
     await play(20)
     jumpInPlace()
 
     voice.currentTime = 3
-    heldAround(3)
+    heldAround(3, { behind: 0, ahead: WINDOW_SEC.jump })
     await heard()
 
     voice.currentTime = 590
-    heldAround(590)
+    heldAround(590, { behind: 0, ahead: WINDOW_SEC.jump })
     await heard()
   })
 
@@ -152,7 +156,8 @@ describe('createDeckVoice: the stretcher window', () => {
 
   // A drag on the overview moves the mouse every few milliseconds. With Chromium's 256-frame
   // callback at 44.1 kHz, the windows still sounding are those of the jumps of the last two
-  // start leads: six at 4 ms apart, each 35 s of audio, never more however long the drag.
+  // start leads: six at 4 ms apart, each the few seconds a jump holds, never more however long
+  // the drag.
   it('holds the windows of a scrub at 4 ms a move to those of its last two start leads', async () => {
     await make(600)
     Object.assign(fake.ctx, { baseLatency: 256 / 44_100 })
@@ -171,9 +176,33 @@ describe('createDeckVoice: the stretcher window', () => {
       now += spacing
       await fake.ctx.advance(now)
     }
-    const window = WINDOW_SEC.ahead + WINDOW_SEC.behind + 1
+    const window = WINDOW_SEC.jump + 1
     expect(most).toBeLessThanOrEqual((Math.ceil((2 * lead) / spacing) + 1) * window)
     expect(most).toBeGreaterThan(window)
+  })
+
+  // Every mouse move of a scrub is a jump. Fed a whole window each, a two-second drag copied
+  // over a gigabyte that the renderer kept long after it let go of it.
+  it('feeds a scrub only the few seconds each move sounds, and the rest once the deck plays on', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 270
+    await voice.play()
+    let now = 101
+    await fake.ctx.advance(now)
+    const before = stretch.fedSec()
+    const moves = 120
+    for (let move = 1; move <= moves; move++) {
+      voice.currentTime = 270 - (210 * move) / moves
+      now += 0.017
+      await fake.ctx.advance(now)
+    }
+
+    expect((stretch.fedSec() - before) / moves).toBeLessThan(WINDOW_SEC.jump + 1)
+    await fake.ctx.advance(now + 2)
+    vi.advanceTimersByTime(1000)
+    expect(stretch.furthestHeld() / 1000).toBeGreaterThan(voice.currentTime + WINDOW_SEC.ahead - 1)
   })
 
   // The trim of a window held to the track's end falls off the chunks it counts by: it let go of
@@ -232,12 +261,12 @@ describe('createDeckVoice: the stretcher window', () => {
     await fake.ctx.advance(104)
 
     voice.currentTime = 400
-    expect(stretch.heldSec()).toBeGreaterThan(WINDOW_SEC.ahead + WINDOW_SEC.behind + 1)
+    expect(stretch.heldSec()).toBeGreaterThan(WINDOW_SEC.jump + 1)
     await fake.ctx.advance(106)
     vi.advanceTimersByTime(2000)
 
-    expect(stretch.heldSec()).toBeLessThanOrEqual(WINDOW_SEC.ahead + WINDOW_SEC.behind + 1)
-    expect(trackSecAt(stretch.dropBuffers.mock.calls.at(-1)?.[0] ?? -1)).toBeCloseTo(395, 6)
+    expect(stretch.heldSec()).toBeLessThanOrEqual(WINDOW_SEC.jump + 1)
+    expect(trackSecAt(stretch.dropBuffers.mock.calls.at(-1)?.[0] ?? -1)).toBeCloseTo(400, 6)
   })
 
   // Going round, nothing past the loop's end is read: the window grew on with the playhead

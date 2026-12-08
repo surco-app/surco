@@ -146,6 +146,7 @@ export function fakeStretch(ctxRate: number) {
   let chunks: Float32Array[][] = []
   let start = 0
   let end = 0
+  let fed = 0
   const stretch = {
     node: fakeNode(),
     // Handed over as the real port hands them: what was given is detached here.
@@ -155,6 +156,7 @@ export function fakeStretch(ctxRate: number) {
       })
       chunks.push(channels)
       end += channels[0].length
+      fed += channels[0].length
       return end / ctxRate
     }),
     dropBuffers: vi.fn(async (toSeconds?: number) => {
@@ -172,6 +174,7 @@ export function fakeStretch(ctxRate: number) {
     schedule: vi.fn((_change: Change) => undefined),
     dispose: spy(),
     heldSec: () => (end - start) / ctxRate,
+    fedSec: () => fed / ctxRate,
     channelsFed: () => chunks[0]?.length ?? 0,
     furthestHeld: (): number => Math.max(...chunks.map((c) => c[0][c[0].length - 1])),
     sampleAt(bufferSec: number, channel = 0): number {
