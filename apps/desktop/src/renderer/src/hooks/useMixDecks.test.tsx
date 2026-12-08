@@ -540,6 +540,30 @@ describe('useMixDecks: two decks', () => {
     expect(hook.result.current.a.durationMs).toBe(0)
   })
 
+  // The log says which file's reads failed and why; a deck the DJ already closed has nothing
+  // left to report, and a failure landing after eject is no error of the player's.
+  it('logs the file whose reads failed, and nothing once its deck is closed', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    vi.mocked(window.api.cues.trackCues).mockRejectedValueOnce(new Error('unreadable'))
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() =>
+      expect(window.api.logError).toHaveBeenCalledWith(
+        expect.stringMatching(/\/m\/ga\.wav.*unreadable/),
+      ),
+    )
+
+    vi.mocked(window.api.logError).mockClear()
+    let fail: (e: Error) => void = () => {}
+    vi.mocked(window.api.cues.trackCues).mockImplementationOnce(
+      () => new Promise((_, reject) => (fail = reject)) as never,
+    )
+    act(() => hook.result.current.loadB(gb))
+    act(() => hook.result.current.eject())
+    await act(async () => fail(new Error('unreadable')))
+    await act(async () => {})
+    expect(window.api.logError).not.toHaveBeenCalled()
+  })
+
   // The DJ loads on B the candidate Matching's ▶ has just started mixing; loading it again
   // before its cues are read must not tear down the mix on its way.
   it('keeps the candidate on its way when it is loaded again', async () => {
