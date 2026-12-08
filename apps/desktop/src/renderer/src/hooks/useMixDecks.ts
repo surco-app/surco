@@ -932,19 +932,24 @@ export function useMixDecks(
 
   // Sync runs on animation frames, which stop while the window is hidden: a bend caught mid-walk
   // ran on for as long, up to 4 % off. Hidden, the follower plays at the tempo sync holds it at,
-  // unbent, and the walk starts afresh on the first frame back.
+  // unbent, and the walk starts afresh on the first frame back. The rounds a loop went at the bent
+  // rate are counted first and the decks seen again at the new one: the first frame back counted
+  // the whole time hidden at the bent rate, and a looping follower was seeked every frame.
   useEffect(() => {
     const hidden = (): void => {
       if (document.visibilityState !== 'hidden' || !bend.current) return
+      countRounds()
       bend.current = 0
       walk.current = { coarse: false, sum: 0, n: 0 }
       const follower = followerOf(settings.current.pair)
       const voice = follower && decks.current[follower]?.voice
       if (voice && steady.current !== null) voice.playbackRate = steady.current
+      const { a, b } = decks.current
+      if (anchor.current && a && b) anchor.current.seen = seenOf(a, b)
     }
     document.addEventListener('visibilitychange', hidden)
     return () => document.removeEventListener('visibilitychange', hidden)
-  }, [])
+  }, [countRounds, seenOf])
 
   // Lets the decks' rates and sync work from the tempo a held grid brought. Rates and sync's
   // offset are taken together: the new tempo against the offset of the old one would throw the

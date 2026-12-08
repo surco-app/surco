@@ -1546,6 +1546,50 @@ describe('useMixDecks: two decks', () => {
       expect(b.playbackRate).toBeCloseTo(0.8, 9)
     })
 
+    const showing = (state: 'hidden' | 'visible'): void => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+      try {
+        act(() => {
+          document.dispatchEvent(new Event('visibilitychange'))
+        })
+      } finally {
+        delete (document as { visibilityState?: unknown }).visibilityState
+      }
+    }
+
+    // A loop's rounds are counted from the rates the decks were last seen at: hidden mid-walk,
+    // the follower's rate changed under that reading, and back on screen its rounds were miscounted
+    // by the bend over the whole time hidden, the anchor a beat off and B seeked every frame.
+    it('holds a follower looping one beat without seeking it once the window comes back from hiding mid-walk', async () => {
+      const { hook, a, b, at } = await synced()
+      const run = (sec: number): void => {
+        contexts[0].currentTime += sec
+        a.run(sec)
+        b.run(sec * b.playbackRate)
+      }
+      b.currentTime = at(0)
+      frame()
+      act(() => hook.result.current.b.setLoopBeats(1))
+      act(() => hook.result.current.b.loop())
+      frame()
+      b.currentTime += 0.025
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8 * 0.96, 9)
+      run(0.1)
+      frame()
+
+      showing('hidden')
+      run(10)
+      showing('visible')
+      const seeks = b.seeks
+      for (let i = 0; i < 120; i++) {
+        run(1 / 60)
+        frame()
+      }
+
+      expect(b.seeks - seeks).toBeLessThanOrEqual(1)
+    })
+
     it('bends as far with key lock off', async () => {
       const { hook, b, at } = await synced()
       act(() => hook.result.current.b.setKeyLock(false))
