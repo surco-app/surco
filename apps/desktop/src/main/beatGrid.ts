@@ -221,12 +221,18 @@ function lowBand(pcm: Float32Array, sampleRate: number): Float32Array {
   return out
 }
 
-export function auditGrid(
+export interface KickedWindow {
+  ms: number
+  offsetMs: number
+  lowRises: number[]
+}
+
+function kickedWindows(
   pcm: Float32Array,
   sampleRate: number,
   beatsMs: number[],
   leadMs: number,
-): Pick<GridAudit, 'windows' | 'total'> {
+): { kicked: KickedWindow[]; total: number } {
   const levels = energy(pcm, FINE_HOP)
   const lows = energy(lowBand(pcm, sampleRate), FINE_HOP)
   const msPerFrame = (FINE_HOP / sampleRate) * 1000
@@ -234,7 +240,7 @@ export function auditGrid(
   for (const l of levels) total += l
   const loud = (total / Math.max(1, levels.length)) * SILENT_WINDOW_RATIO
   const reach = (2 * FINE_BINS) / BINS
-  const heard: (GridAudit['windows'][number] & { kick: number })[] = []
+  const heard: (KickedWindow & { kick: number })[] = []
   let count = 0
   for (let i = 0; i + AUDIT_WINDOW_BEATS < beatsMs.length; i += AUDIT_STEP_BEATS) {
     count++
@@ -289,19 +295,31 @@ export function auditGrid(
     const period = (beatsMs[i + AUDIT_WINDOW_BEATS] - beatsMs[i]) / AUDIT_WINDOW_BEATS
     const phase = (best + 0.5) / FINE_BINS - 0.5
     const folded = Math.abs(phase) > 0.25 ? phase - Math.sign(phase) * 0.5 : phase
+    const lowRises = risesOf(lowSum)
     heard.push({
       ms: beatsMs[i + AUDIT_WINDOW_BEATS / 2],
       offsetMs: folded * period + REKORDBOX_BEAT_AFTER_RISE_MS,
-      kick: Math.max(...risesOf(lowSum)),
+      lowRises,
+      kick: Math.max(...lowRises),
     })
   }
   const kicks = heard.map((w) => w.kick).sort((a, b) => a - b)
   const typical = kicks[kicks.length >> 1] ?? 0
   const kicked = heard.filter((w) => w.kick >= KICK_RISE_SHARE * typical)
   return {
-    windows: kicked.map(({ ms, offsetMs }) => ({ ms, offsetMs })),
+    kicked: kicked.map(({ ms, offsetMs, lowRises }) => ({ ms, offsetMs, lowRises })),
     total: count - (heard.length - kicked.length),
   }
+}
+
+export function auditGrid(
+  pcm: Float32Array,
+  sampleRate: number,
+  beatsMs: number[],
+  leadMs: number,
+): Pick<GridAudit, 'windows' | 'total'> {
+  const { kicked, total } = kickedWindows(pcm, sampleRate, beatsMs, leadMs)
+  return { windows: kicked.map(({ ms, offsetMs }) => ({ ms, offsetMs })), total }
 }
 
 export function provisionalGrid(
