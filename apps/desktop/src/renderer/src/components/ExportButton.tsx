@@ -199,9 +199,10 @@ export function ExportButton({
       ? `${tr(labelSpec.key)} · ${tr('editor.libraryStateLibraryIn', { program: libraryCopy.name })}`
       : undefined
   // Update rewrites only the copy's tags, so what gets written keeps the copy's own format
-  // whatever the pick says.
+  // whatever the pick says. Not while the copy is still compared: Update is not settled yet,
+  // and the half said MP3 until the body lit up as Replace with AIFF.
   const shownFormat =
-    libraryAction === 'update' && libraryCopy?.keptFormat
+    libraryAction === 'update' && libraryCopy?.keptFormat && !libraryCopy.held
       ? libraryCopy.keptFormat
       : pickedShownFormat
   // A copy still being compared may yet turn out to be another version, and one without a
@@ -247,10 +248,18 @@ export function ExportButton({
   const label = liveStage ? tr(`trackList.stage.${liveStage}`, { format: formatLabel }) : idleLabel
   // No verb while the copy is compared: the verdict may turn the action, and a dimmed Update
   // lit up as Replace under a pointer already on its way (08/12). The spinner takes the
-  // verb's place in a body of the same width.
+  // verb's place in a body of the same size: the zero-width space keeps the verb's line box,
+  // without which both halves measured 4 px shorter until the verb came.
   const comparing = libraryHeld && !softBlocked
   const face = comparing ? (
-    <Loader2 data-testid="process-comparing" aria-hidden="true" className="h-4 w-4 animate-spin" />
+    <span className="inline-flex items-center">
+      {'\u200B'}
+      <Loader2
+        data-testid="process-comparing"
+        aria-hidden="true"
+        className="h-4 w-4 animate-spin"
+      />
+    </span>
   ) : (
     label
   )

@@ -1121,6 +1121,27 @@ describe('ExportButton library copy', () => {
     expect(body).toHaveTextContent(/^Replace$/)
   })
 
+  // The copy's own format is what Update keeps, and Update is not yet settled: the half said
+  // MP3 while comparing and AIFF once the body lit up as Replace (08/12).
+  it("shows the picked format, not the copy's, while the copy is still being compared", () => {
+    const { rerender } = render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, keptFormat: 'mp3', held: true }}
+      />,
+    )
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
+    rerender(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, keptFormat: 'mp3' }}
+      />,
+    )
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('MP3')
+  })
+
   // Empty required fields block the action, not the choice: the pick is kept for when the
   // fields are filled, and choosing is no press on the blocked body.
   it('only remembers a pick while required fields are empty, without the blocked press', () => {
