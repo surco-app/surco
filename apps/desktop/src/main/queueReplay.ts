@@ -43,6 +43,10 @@ export interface ReplayInput {
   refs: ReadonlyMap<string, Resolved[]>
   tracks: ReadonlyMap<string, { entry: Resolved; fileThere: boolean }>
   separator: string | null
+  // separatorContent: whether a playlist links a separator, the one editProblem lets a separator
+  // be inserted from when the edit brings none of Surco's. Surco's own, found by its file while
+  // nothing links it, is not one.
+  separatorLinked: boolean
   linkHomes: ReadonlyMap<string, string>
   xmlOnly: ReadonlySet<string>
   // playlistName: the name the library gives each playlist an op's stamps name, shown or not, for
@@ -76,6 +80,7 @@ interface State {
   // The playlist each recorded row id is in, for rowAlreadyThere.
   homes: Map<string, string>
   surcoSeparator: string | null
+  separatorLinked: boolean
 }
 
 const fork = (s: State): State => ({
@@ -173,6 +178,7 @@ function addToPlaylist(
     if (linkId === undefined) continue
     rows.push({ linkId, entry, separator: entry === separator, live: true })
     s.homes.set(linkId, playlistId)
+    if (entry === separator) s.separatorLinked = true
   }
   if (rows.length !== rowsOf(s, playlistId).length) setRows(s, playlistId, rows)
 }
@@ -253,7 +259,6 @@ const knowsLinks = (rows: readonly ReplayRow[], ids: readonly string[]): boolean
 // editProblem, against the library as it stands at the op's place.
 function editProblem(
   s: State,
-  input: ReplayInput,
   edit: RekordboxPlaylistEdit,
   surcoSeparator: boolean,
 ): RekordboxEditRefusal | null {
@@ -289,11 +294,7 @@ function editProblem(
           : []
   if (!knowsLinks(rowsOf(s, edit.playlistId), named)) return 'stale'
   if (edit.kind === 'reorder' && new Set(named).size !== named.length) return 'stale'
-  if (
-    edit.kind === 'insertSeparator' &&
-    !surcoSeparator &&
-    (input.separator ?? s.surcoSeparator) === null
-  )
+  if (edit.kind === 'insertSeparator' && !surcoSeparator && !s.separatorLinked)
     return 'no-separator'
   return null
 }
@@ -324,7 +325,7 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
   const stale = staleStamp(input, op)
   if (stale) return stale
   if (idsNamedBy(edit).some((id) => s.unmade.has(id))) return refused('stale')
-  const problem = editProblem(s, input, edit, op.separator !== undefined)
+  const problem = editProblem(s, edit, op.separator !== undefined)
   if (problem) return refused(problem)
   if (edit.kind === 'add') {
     const items = editItems(s, input, op, edit.tracks, false)
@@ -368,6 +369,7 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
     )
     setRows(s, edit.playlistId, rows)
     s.homes.set(linkId, edit.playlistId)
+    s.separatorLinked = true
     return applied()
   }
   if (edit.kind === 'create') {
@@ -512,6 +514,7 @@ export function replayQueue(input: ReplayInput, ops: readonly QueueOp[]): Replay
     inserted: new Map(),
     homes: new Map(input.linkHomes),
     surcoSeparator: null,
+    separatorLinked: input.separatorLinked,
   }
   const outcomes = new Map<string, ReplayOutcome>()
   for (const op of ops) {

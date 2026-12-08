@@ -56,6 +56,7 @@ interface Literal {
   linkHomes?: Record<string, string>
   xmlOnly?: string[]
   names?: Record<string, string>
+  separatorLinked?: boolean
 }
 
 const namesIn = (nodes: readonly SourceNode[]): [string, string][] =>
@@ -69,6 +70,7 @@ function library(literal: Literal = {}): ReplayInput {
     refs: new Map(Object.entries(literal.refs ?? {})),
     tracks: new Map(Object.entries(literal.tracks ?? {})),
     separator: literal.separator ?? null,
+    separatorLinked: literal.separatorLinked ?? literal.separator !== undefined,
     linkHomes: new Map(Object.entries(literal.linkHomes ?? {})),
     xmlOnly: new Set(literal.xmlOnly ?? []),
     names: new Map(literal.names ? Object.entries(literal.names) : namesIn(literal.tree ?? TREE)),
@@ -826,6 +828,36 @@ describe('replayQueue, the writer refusals and skips', () => {
     const tree: ReplayNode[] = [folder('1000', 'Folder', [playlist('2000', 'Inside', 2), LYRICS])]
     expect(replayQueue(library({ tree }), []).tree).toEqual([
       folder('1000', 'Folder', [playlist('2000', 'Inside', 2)]),
+    ])
+  })
+
+  it("refuses a separator while the collection's only one is Surco's own and unlinked, until an edit that brings it links it", () => {
+    const insert = (id: string, linkId: string, over: Partial<EditOp> = {}): EditOp => ({
+      ...edit(
+        id,
+        { kind: 'insertSeparator', playlistId: '3000', beforeLinkId: 'h2' },
+        { linkIds: [linkId] },
+      ),
+      ...over,
+    })
+    const result = replayQueue(
+      library({ rows: { '3000': BASE }, separator: 'surco', separatorLinked: false }),
+      [
+        insert('s1', 's0'),
+        insert('s2', 's1', { separator: { path: '/s/blank.mp3' } as ContentFacts }),
+        insert('s3', 's2'),
+      ],
+    )
+    expect(['s1', 's2', 's3'].map((id) => result.outcomes.get(id)?.reason)).toEqual([
+      'no-separator',
+      undefined,
+      undefined,
+    ])
+    expect(result.rows.get('3000')).toEqual([
+      row('h1', 'X'),
+      row('s1', 'surco', true),
+      row('s2', 'surco', true),
+      row('h2', 'Y'),
     ])
   })
 
