@@ -606,7 +606,7 @@ function installTap() {
       }
       i += Math.round(0.15 * sr)
     }
-    return { peak, thr, clicks: out }
+    return { peak, thr, clicks: out, recorded: { from: first, to: first + x.length } }
   }
   m.onset = (c, fromAbs, thr = 0.02) => {
     const { first } = m.lastFlat
@@ -790,16 +790,19 @@ const recStop = async () => {
   return f
 }
 const clicks = (c, from, to, rel) => ev(([c, f, t, r]) => window.__m.clicks(c, f ?? -Infinity, t ?? Infinity, r), [c, from, to, rel])
-// The first 90 ms of the kick, where its timing is, keeps the correlation quick. Only whole kicks
-// are timed: one the recording begins or ends inside correlates at a fraction of the others and
-// lands anywhere. How many were left out is kept.
+// The first 90 ms of the kick, where its timing is, keeps the correlation quick. A kick the
+// recording begins or ends inside is not timed: it correlates at a fraction of the others and lands
+// anywhere. Any other kick is, cut or not, so a start that loses the head of its kick fails the
+// row; the ones cut are counted.
 const kicks = async (c, from, to, rate) => {
-  const ideal = Array.from(kickWave(rate, await ctxRate()).subarray(0, Math.round(0.09 * (await ctxRate()))))
+  const sr = await ctxRate()
+  const ideal = Array.from(kickWave(rate, sr).subarray(0, Math.round(0.09 * sr)))
   const found = await ev(([c, f, t, k]) => window.__m.kicks(c, f ?? -Infinity, t ?? Infinity, k), [c, from, to, ideal])
-  const scores = found.clicks.map((k) => k.peak).sort((x, y) => x - y)
+  const length = (KICK.sec * sr) / rate
+  const inside = found.clicks.filter((k) => k.at >= found.recorded.from + length && k.at + length <= found.recorded.to)
+  const scores = inside.map((k) => k.peak).sort((x, y) => x - y)
   const median = scores[Math.floor(scores.length / 2)] ?? 0
-  const whole = found.clicks.filter((k) => k.peak >= median / 2)
-  return { ...found, clicks: whole, partial: found.clicks.length - whole.length }
+  return { ...found, clicks: inside, atEdges: found.clicks.length - inside.length, cut: inside.filter((k) => k.peak < median / 2).length }
 }
 // Under key lock the kick tracks, timed by cross-correlation; plain, the click tracks, by their
 // energy centroid, exact for a voice that plays the file as it is.
@@ -1172,7 +1175,8 @@ await step('sync', async () => {
         // How whole each deck's first kicks are: a start that came too late loses the head of its
         // first one.
         firstScores: { a: a.clicks.slice(0, 3).map((c) => c.peak), b: b.clicks.slice(0, 3).map((c) => c.peak) },
-        partialKicks: { a: a.partial ?? 0, b: b.partial ?? 0 },
+        kicksAtEdges: { a: a.atEdges ?? 0, b: b.atEdges ?? 0 },
+        cutKicks: { a: a.cut ?? 0, b: b.cut ?? 0 },
       })
       console.log('  sync', lock ? '♪on ' : '♪off', tempo, JSON.stringify(out.cases.at(-1).offsetsMs))
     }
