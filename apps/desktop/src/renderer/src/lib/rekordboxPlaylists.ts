@@ -289,6 +289,55 @@ export function clearWrittenPlaylists(
   })
 }
 
+type StagedPick = NonNullable<NonNullable<TrackItem['playlists']>[PlaylistLibrary]>
+
+const wantedKey = (wanted: RekordboxPlaylistTarget[]): string =>
+  wanted.map(targetKey).sort().join('\n')
+
+// The queue sends its filed picks on every push for as long as their track ops wait. Only a
+// filing not acted on yet hands a pick over, so a pick staged again with the same playlists
+// after it stays on the track. A filing leaves the memory once the queue no longer names it.
+export function filedPicks(
+  tracks: readonly TrackItem[],
+  filed: readonly RekordboxQueueWritten[],
+  acted: ReadonlyMap<string, string>,
+  library: PlaylistLibrary = 'rekordbox',
+): { picks: Set<StagedPick>; acted: Map<string, string> } {
+  const picks = new Set<StagedPick>()
+  const next = new Map<string, string>()
+  if (filed.length === 0) return { picks, acted: next }
+  const byPath = new Map(tracks.map((t) => [rekordboxPathOf(t), t]))
+  for (const { path, wanted } of filed) {
+    const key = wantedKey(wanted)
+    if (acted.get(path) === key) {
+      next.set(path, key)
+      continue
+    }
+    const staged = byPath.get(path)?.playlists?.[library]
+    if (!staged?.targets || !sameTargets(staged.targets, wanted)) continue
+    picks.add(staged)
+    next.set(path, key)
+  }
+  return { picks, acted: next }
+}
+
+// By the pick itself rather than its playlists: a pick changed or staged again while the
+// membership was being read is not the one the queue filed.
+export function handOverPicks(
+  tracks: TrackItem[],
+  picks: ReadonlySet<StagedPick>,
+  library: PlaylistLibrary = 'rekordbox',
+): TrackItem[] {
+  let changed = false
+  const next = tracks.map((t) => {
+    const staged = t.playlists?.[library]
+    if (!staged || !picks.has(staged)) return t
+    changed = true
+    return withoutPlaylistEdit(t, library)
+  })
+  return changed ? next : tracks
+}
+
 export function restagePlaylists(
   tracks: TrackItem[],
   unfiled: RekordboxQueueUnfiled[],

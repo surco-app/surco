@@ -13,6 +13,8 @@ import {
   clearWrittenPlaylists,
   discardPlaylistEdits,
   effectivePlaylists,
+  filedPicks,
+  handOverPicks,
   linkAfter,
   linkIdsOf,
   matchingOptions,
@@ -348,6 +350,15 @@ describe('a program that stages changes', () => {
     expect(effectivePlaylists(track, { [PATH]: ['b', 'c'] }, TRAKTOR_OPTIONS, 'traktor')).toEqual([
       { id: 'a', name: 'A' },
     ])
+  })
+
+  it('hands over only the very pick the queue filed, never one staged again while the membership was read', () => {
+    const house = [{ id: '3000', name: 'House' }]
+    const filedOne = staged(house, [])
+    const { picks } = filedPicks([filedOne], [{ path: PATH, wanted: house }], new Map())
+    const stagedAgain = staged(house, ['3000'])
+    expect(handOverPicks([stagedAgain], picks)[0]).toBe(stagedAgain)
+    expect(handOverPicks([filedOne], picks)[0].playlists?.rekordbox).toBeUndefined()
   })
 
   it('stages again the pick of a track a flush could not file', () => {

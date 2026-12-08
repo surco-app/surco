@@ -9166,6 +9166,31 @@ describe('App source playlists', () => {
       expect(await convertAgain()).toBeUndefined()
     })
 
+    // The queue pushes its state on every cue save or edit while the track waits, filed
+    // included. Re-reading the membership each time would cancel the read in flight.
+    it('reads the membership again only for a filing that is new', async () => {
+      const { membership, push, file, quiet } = await convertWithPick()
+      await file()
+      const before = membership.mock.calls.length
+      push()
+      await quiet()
+      expect(membership.mock.calls.length).toBe(before)
+    })
+
+    // Ticking a playlist back after its pick was handed over stages the same targets again;
+    // the filing already acted on must not take that new tick away.
+    it('keeps a pick staged again with the same playlists through the next push', async () => {
+      const { push, file, quiet, convertAgain } = await convertWithPick()
+      await file()
+      fireEvent.click(screen.getByTestId('playlists-summary'))
+      fireEvent.click(screen.getByTestId('playlists-check-h'))
+      fireEvent.click(screen.getByTestId('playlists-check-h'))
+      fireEvent.click(screen.getByTestId('playlists-summary'))
+      push()
+      await quiet()
+      expect(await convertAgain()).toEqual({ targets: [{ id: 'h', name: 'House' }], base: ['h'] })
+    })
+
     it('stages the pick again when the flush could not file the track', async () => {
       const { inRekordbox, membership, applied, file, reread, convertAgain } =
         await convertWithPick()
