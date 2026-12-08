@@ -1,6 +1,6 @@
 import vm from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
-import { checkVersion, patchRegister, stretchWorkletSource } from './stretchWorklet'
+import { checkVersion, patchRegister, patchSchedule, stretchWorkletSource } from './stretchWorklet'
 
 describe('stretchWorkletSource', () => {
   it('returns the worklet module the package would have put in a blob, so it can be served from the app origin instead', async () => {
@@ -242,6 +242,27 @@ describe('the key-locked voice in time', () => {
     expect(Math.abs(lateness(out, LEAD, rate))).toBeLessThan(SR / 1000)
   })
 
+  // Sync moves the follower's tempo a few milliseconds after its start, before the start is due.
+  // The library took a change as replacing every change still to come, the start with it, and
+  // the deck began at the second change instead, its first kick cut.
+  it('keeps a start when a change for a later instant is made before it is due', async () => {
+    const p = await processor(SR)
+    const { track, beats } = kickTrack(6)
+    feed(p, track)
+    render(p, 300 * 128)
+    const rate = 0.9677
+    const when = (300 * 128 + LEAD) / SR
+    schedule(p, { output: when, active: true, input: beats[4] / SR, rate })
+    render(p, 256)
+    const later = when + 256 / SR
+    schedule(p, { output: later, active: true, input: (beats[4] + 256 * rate) / SR, rate: rate + 1e-9 })
+    const out = render(p, SR)
+    const at = LEAD - 256
+    const next = Math.round(at + (beats[5] - beats[4]) / rate)
+    expect(energy(out, at)).toBeGreaterThan(0.9 * energy(out, next))
+    expect(Math.abs(lateness(out, at, rate))).toBeLessThan(SR / 1000)
+  })
+
   // A hot cue or a beat jump on a playing deck: where it lands must not depend on where the
   // press falls against the render quanta or the stretcher's own hops.
   it('lands a jump the same wherever it falls against the render quanta and the hops', async () => {
@@ -314,6 +335,10 @@ describe('the key-locked voice in time', () => {
 describe('the timing patch', () => {
   it('fails the build when the package no longer registers the processor it takes over, rather than ship it untimed', () => {
     expect(() => patchRegister('registerProcessor()')).toThrow(/signalsmith-stretch/)
+  })
+
+  it('fails the build when the package no longer replaces later changes the way it is fixed, rather than ship it unfixed', () => {
+    expect(() => patchSchedule('registerProcessor()')).toThrow(/signalsmith-stretch/)
   })
 
   it('fails the build on another release of the package, whose fields the timing reads may have moved', () => {

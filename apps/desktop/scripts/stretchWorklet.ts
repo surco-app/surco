@@ -46,7 +46,7 @@ export async function stretchWorkletSource(): Promise<string> {
   }
   if (!source) throw new Error('signalsmith-stretch did not build a worklet module')
   checkVersion(version)
-  return `// signalsmith-stretch ${version}, MIT License (Signalsmith Audio), timing fixed by Surco\n${TIMED}\n${patchRegister(source)}`
+  return `// signalsmith-stretch ${version}, MIT License (Signalsmith Audio), timing fixed by Surco\n${TIMED}\n${patchSchedule(patchRegister(source))}`
 }
 
 // The processor below reads the library's own fields and wasm calls, as 1.3.2 has them.
@@ -183,6 +183,21 @@ const TIMED = `const surcoTimed = (Processor) => {
 		}
 	};
 };`
+
+// A change was taken as replacing every change still to come, though the library's own notes say
+// only those after it: sync moving a follower's tempo a few milliseconds after its start, before
+// the start was due, removed the start, and the deck began at the tempo change, its first kick cut.
+const POP = 'this.timeMap[this.timeMap.length - 1].output >= outputTime'
+const POPPED = "this.timeMap[this.timeMap.length - 1].output >= ('output' in objIn ? objIn.output : outputTime)"
+
+export function patchSchedule(source: string): string {
+  const parts = source.split(POP)
+  if (parts.length !== 2)
+    throw new Error(
+      `signalsmith-stretch: the schedule's replacement of later changes was found ${parts.length - 1} times, not once`,
+    )
+  return parts.join(POPPED)
+}
 
 const REGISTER = 'registerProcessor(audioNodeKey, WasmProcessor);'
 
