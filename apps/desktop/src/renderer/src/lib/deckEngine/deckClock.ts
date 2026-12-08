@@ -64,7 +64,10 @@ export function contextNow(ctx: BaseAudioContext): number {
 export function startTime(ctx: BaseAudioContext): number {
   const when = contextNow(ctx) + startLeadSec(ctx)
   const fresh = ctx.currentTime
-  if (when >= fresh + callbackSec(ctx)) return when
+  // In frames: the audio thread renders whole ones, and a start exactly a callback ahead, as a
+  // task that ran a whole callback leaves it, compared in seconds fell a rounding short.
+  const frames = (sec: number): number => Math.round(sec * ctx.sampleRate)
+  if (frames(when - fresh) >= frames(callbackSec(ctx))) return when
   console.warn(
     `mix deck: start re-anchored, ${((fresh + callbackSec(ctx) - when) * 1000).toFixed(2)} ms late`,
   )

@@ -116,6 +116,19 @@ describe('startTime', () => {
     expect(startTime(ctx)).toBeCloseTo(10.2, 12)
   })
 
+  // Measured on the real output: the context moved on one whole callback inside a task, leaving
+  // the start exactly a callback ahead, which lands on its sample. Compared in seconds, rounding
+  // put it a hair short, and a start on time was moved a callback off where its deck was placed.
+  it('keeps a start exactly one callback ahead of the context where it was set', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const ctx = context(44_100, 256)
+    move(ctx, 2_000_000 / 44_100)
+    const instant = contextNow(ctx)
+    move(ctx, (2_000_000 + 256) / 44_100)
+    expect(startTime(ctx)).toBe(instant + startLeadSec(ctx))
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   // A slow task (a garbage collection, a long commit) can outlast the lead: the start would be
   // in the audio already rendered, begun a quantum late with its offset unmoved, unseen by the
   // clock.
