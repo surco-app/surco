@@ -4315,6 +4315,21 @@ describe('TrackList past a few hundred rows', () => {
     expect(rowRegistry.current.get('t900')).toBeInTheDocument()
   })
 
+  // End, PageDown and continuous playback name the row they land on by its key: looked up
+  // by track id, the second copy of a track at the far end of a long playlist was never found
+  // and the list stayed where it was.
+  it('brings the second copy of a track into view by its row key', () => {
+    const rows = many(1000)
+    const { revealRowRef, rowRegistry } = renderScrolled([
+      ...rows.slice(0, 900),
+      rows[0],
+      ...rows.slice(900),
+    ])
+    expect(rowRegistry.current.has('t0~1')).toBe(false)
+    act(() => revealRowRef.current?.('t0~1'))
+    expect(rowRegistry.current.get('t0~1')).toBeInTheDocument()
+  })
+
   it('offers no reveal on a smaller list, where every row is already mounted', () => {
     const { revealRowRef } = renderScrolled(many(300))
     expect(revealRowRef.current).toBeNull()

@@ -2035,15 +2035,15 @@ export const TrackList = memo(function TrackList({
   useEffect(() => {
     if (!revealRowRef) return
     revealRowRef.current = virtual
-      ? (id) => {
-          const i = tracks.findIndex((t) => t.id === id)
+      ? (key) => {
+          const i = keys.indexOf(key)
           if (i !== -1) virtualizer.scrollToIndex(i, { align: 'center' })
         }
       : null
     return () => {
       revealRowRef.current = null
     }
-  }, [revealRowRef, virtual, tracks, virtualizer])
+  }, [revealRowRef, virtual, keys, virtualizer])
   const mountedRange = windowed
     ? `${windowed[0]?.index}-${windowed[windowed.length - 1]?.index}`
     : null
