@@ -490,6 +490,25 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     }
   })
 
+  // Only a pause turns the restart down on purpose: the element refusing it for any other
+  // reason leaves the deck reading as playing in silence, as a read failing does.
+  it('tells the deck when the restart of a loop closed at the end fails for another reason', async () => {
+    const { voice, el } = await ready()
+    const failed = vi.fn()
+    voice.onerror = failed
+    voice.currentTime = 3_996
+    await voice.play()
+    voice.setLoop({ start: 3_996, end: 4_000 })
+    const refused = new DOMException('no supported source', 'NotSupportedError')
+    el.play.mockImplementationOnce(() => Promise.reject(refused))
+    el.currentTime = 4_000
+    el.runOut()
+    await flush()
+
+    expect(failed).toHaveBeenCalledOnce()
+    expect(String(failed.mock.calls[0][0])).toMatch(/no supported source/)
+  })
+
   // On Windows an open file blocks a conversion's rename of it: a voice let go of closes the
   // file and leaves the mixer.
   it('lets go of the file and leaves the mixer when disposed', async () => {

@@ -151,7 +151,11 @@ export function createElementVoice(
         if (loop) {
           el.currentTime = loop.start
           // A pause landing before this play settles turns it down: the deck stopped on purpose.
-          voice.play().catch(() => {})
+          // Any other refusal leaves the deck silent while it reads as playing.
+          voice.play().catch((e: unknown) => {
+            if (released || (e instanceof DOMException && e.name === 'AbortError')) return
+            voice.onerror?.(e instanceof Error ? e : new Error(String(e)))
+          })
           return
         }
         unwatch()
