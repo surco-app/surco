@@ -6,6 +6,8 @@ import ffmpegStatic from 'ffmpeg-static'
 import { describe, expect, it } from 'vitest'
 import { monoWaves } from './anlzWaves'
 import {
+  m4aMoov,
+  measuredM4a,
   rekordboxLeadMs,
   rekordboxLeadOfFile,
   rekordboxShiftMs,
@@ -478,5 +480,83 @@ describe('rekordboxTimeline', () => {
     expect(timeline.lead).toBe(1024)
     expect(timeline.length(SPIKE_SAMPLES)).toBe(4571 * 1024)
     expect(drawnEntries(timeline.length(SPIKE_SAMPLES))).toBe(fixtureEntries('m4a'))
+  })
+})
+
+describe('measuredM4a', () => {
+  const encodeM4a = (name: string, ...args: string[]): Buffer => {
+    const file = join(dir, name)
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=duration=1:sample_rate=44100',
+      '-ac',
+      '1',
+      ...args,
+      file,
+    ])
+    return readFileSync(file)
+  }
+  const moovOf = async (name: string, bytes: Buffer): Promise<Buffer> => {
+    const file = join(dir, name)
+    writeFileSync(file, bytes)
+    return m4aMoov(file)
+  }
+
+  // The two kinds the spike's analyses and Surco's own ffmpeg cover: ALAC, with no priming and a
+  // short last frame, and AAC-LC whose 1024 samples of priming the edit list declares.
+  it('takes an ALAC as PCM and an AAC-LC with its priming in the edit list as AAC', async () => {
+    const alac = encodeM4a('measured-alac.m4a', '-c:a', 'alac')
+    const aac = encodeM4a('measured-aac.m4a', '-c:a', 'aac', '-b:a', '256k')
+    expect(measuredM4a(await moovOf('measured-alac.m4a', alac))).toBe('exact')
+    expect(measuredM4a(await moovOf('measured-aac.m4a', aac))).toBe('aac')
+  })
+
+  // Without its moov nothing says the codec or the priming, and a guess of Apple's 2112 samples
+  // would put every waveform and beat a few milliseconds off with nothing to tell.
+  it('leaves out a file whose moov it cannot read', async () => {
+    const aac = encodeM4a('unreadable.m4a', '-c:a', 'aac')
+    aac.write('free', aac.indexOf('moov', 0, 'latin1'), 'latin1')
+    expect(measuredM4a(await moovOf('unreadable.m4a', aac))).toBeNull()
+    expect(measuredM4a(Buffer.alloc(0))).toBeNull()
+  })
+
+  // HE-AAC decodes its core at half the rate and rebuilds the top with SBR: its priming and last
+  // frame are not those of the fixture.
+  it('leaves out an HE-AAC file, whether it says so in the object type or in an extension', async () => {
+    const aac = encodeM4a('he-aac.m4a', '-c:a', 'aac')
+    // ffmpeg's AudioSpecificConfig: AAC-LC (object type 2), 44.1 kHz, mono (00010 0100 0001
+    // 000), then the sync extension 0x2b7 naming SBR (object type 5) with its flag off.
+    const config = aac.indexOf(
+      Buffer.from([0x12, 0x08, 0x56, 0xe5, 0x00]),
+      aac.indexOf('esds', 0, 'latin1'),
+    )
+    expect(config).toBeGreaterThan(0)
+    const explicit = Buffer.from(aac)
+    explicit[config] = 0x2a
+    expect(measuredM4a(await moovOf('he-aac.m4a', explicit))).toBeNull()
+    const implicit = Buffer.from(aac)
+    implicit[config + 4] = 0x80
+    expect(measuredM4a(await moovOf('he-aac-implicit.m4a', implicit))).toBeNull()
+  })
+
+  // With no edit list ffmpeg trims no priming, and whether rekordbox does was never measured.
+  it('leaves out an AAC file without an edit list', async () => {
+    const aac = encodeM4a('no-edits.m4a', '-c:a', 'aac')
+    aac.write('free', aac.indexOf('edts', 0, 'latin1'), 'latin1')
+    expect(measuredM4a(await moovOf('no-edits.m4a', aac))).toBeNull()
+  })
+
+  // Surco draws above 48 kHz at 48 kHz, and AAC's last frame is 1024 samples of the file's rate:
+  // the end of the timeline would be off by a few entries.
+  it('leaves out an AAC file above 48 kHz', async () => {
+    const aac = encodeM4a('aac-96k.m4a', '-c:a', 'aac', '-ar', '96000')
+    expect(measuredM4a(await moovOf('aac-96k.m4a', aac))).toBeNull()
+    const at48 = encodeM4a('aac-48k.m4a', '-c:a', 'aac', '-ar', '48000')
+    expect(measuredM4a(await moovOf('aac-48k.m4a', at48))).toBe('aac')
   })
 })

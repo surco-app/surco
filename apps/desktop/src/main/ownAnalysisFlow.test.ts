@@ -47,7 +47,7 @@ import { fileStore, type QueueApply } from './rekordboxQueue'
 import { trackOpsFromRun } from './rekordboxQueueFromRun'
 import type { AnalysisOp, QueueOp } from './rekordboxQueueOps'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
-import { spikeAudio } from './spikeAudioFixture'
+import { sectionOf, spikeAudio } from './spikeAudioFixture'
 import { readRekordbox } from './worker'
 
 const LANG_7 = '/Applications/rekordbox 7/rekordbox.app/Contents/Resources/language/'
@@ -354,6 +354,9 @@ describe('Surco’s own analysis of a track it added to rekordbox, end to end', 
     expect(Math.abs(grid[0].ms - 100)).toBeLessThanOrEqual(10)
     expect(grid.every((b) => b.bpm === 128)).toBe(true)
     expect(Math.abs(grid[100].ms - (100 + 100 * BEAT_MS))).toBeLessThanOrEqual(10)
+    // Each beat sits at its fitted time: PQTZ holds the whole milliseconds, PQT2 the rest.
+    const pqt2 = sectionOf(ext, 'PQT2')
+    expect(grid.some((_, i) => pqt2.readUInt16BE(56 + i * 2) > 0)).toBe(true)
     expect(wavePreview(dat)).not.toBeNull()
     expect(colorWave(ext)).not.toBeNull()
 

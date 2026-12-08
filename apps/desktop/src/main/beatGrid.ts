@@ -323,18 +323,21 @@ export function auditGrid(
   return { windows: kicked.map(({ ms, offsetMs }) => ({ ms, offsetMs })), total }
 }
 
+function fittedBeats(fit: BeatGridFit, shiftMs: number, durationMs: number): number[] {
+  const period = 60000 / fit.bpm
+  const offset = fit.firstMs + shiftMs + REKORDBOX_BEAT_AFTER_RISE_MS
+  const first = offset - Math.floor((offset + START_SLACK_MS) / period) * period
+  const beats: number[] = []
+  for (let ms = first; ms < durationMs; ms += period) beats.push(Math.max(0, ms))
+  return beats
+}
+
 export function provisionalGrid(
   fit: BeatGridFit,
   shiftMs: number,
   durationMs: number,
 ): { ms: number; beat: number }[] {
-  const period = 60000 / fit.bpm
-  const offset = fit.firstMs + shiftMs + REKORDBOX_BEAT_AFTER_RISE_MS
-  const first = offset - Math.floor((offset + START_SLACK_MS) / period) * period
-  const grid: { ms: number; beat: number }[] = []
-  for (let ms = first; ms < durationMs; ms += period)
-    grid.push({ ms: Math.max(0, Math.round(ms)), beat: 0 })
-  return grid
+  return fittedBeats(fit, shiftMs, durationMs).map((ms) => ({ ms: Math.round(ms), beat: 0 }))
 }
 
 const SUSTAINED_KICKS = 4
@@ -351,7 +354,9 @@ export function numberedGrid(
   shiftMs: number,
   durationMs: number,
 ): { ms: number; beat: number }[] {
-  const grid = provisionalGrid(fit, shiftMs, durationMs)
+  // Unrounded: rekordbox keeps each beat on a whole sample, the milliseconds floored in PQTZ and
+  // the rest in PQT2, so a grid rounded here would always write PQT2 as zero.
+  const grid = fittedBeats(fit, shiftMs, durationMs).map((ms) => ({ ms }))
   const lows = energy(lowBand(pcm, sampleRate), FINE_HOP)
   const msPerFrame = (FINE_HOP / sampleRate) * 1000
   const period = 60000 / fit.bpm

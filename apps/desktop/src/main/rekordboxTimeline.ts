@@ -12,6 +12,16 @@ const AAC_FRAME_SAMPLES = 1024
 const APPLE_AAC_PRIMING = 2112
 const MP4_BOX_HEADER_BYTES = 8
 const MP4_MAX_MOOV_BYTES = 64 << 20
+const MPEG4_AUDIO = 0x40
+const AAC_LC = 2
+const AAC_SBR = 5
+const AAC_SYNC_EXTENSION = 0x2b7
+const AAC_MAX_MEASURED_RATE = 48000
+const AAC_RATES = [
+  96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+]
+// Where a sound sample entry's own boxes start, by its QuickTime version (0, 1, 2).
+const SOUND_ENTRY_BYTES = [28, 44, 64]
 const XING_FIELD_BYTES = [
   [1, 4],
   [2, 4],
@@ -188,7 +198,86 @@ export function measuredMp3Frames(head: Buffer): number | null {
   return mpeg1Info(head)?.encoder === 'LAME' ? cbrFrames(head) : null
 }
 
+interface Descriptor {
+  tag: number
+  body: number
+  end: number
+}
+
+// An MPEG-4 descriptor: a tag, then a length of up to four bytes of seven bits each, the top bit
+// saying another follows.
+function descriptorAt(buf: Buffer, at: number, end: number): Descriptor | undefined {
+  let length = 0
+  for (let p = at + 1; p < Math.min(end, at + 5); p++) {
+    length = (length << 7) | (buf[p] & 0x7f)
+    if (!(buf[p] & 0x80)) return { tag: buf[at], body: p + 1, end: Math.min(end, p + 1 + length) }
+  }
+  return undefined
+}
+
+// The AudioSpecificConfig in the sample entry's esds: the ES descriptor (tag 3) holds the decoder
+// config (4), MPEG-4 audio (0x40), which holds the decoder specific info (5).
+function audioConfig(buf: Buffer, entry: Mp4Box): Buffer | undefined {
+  const children = entry.body + (SOUND_ENTRY_BYTES[buf.readUInt16BE(entry.body + 8)] ?? Infinity)
+  const esds = children < entry.end ? mp4Child(buf, ['esds'], children, entry.end) : undefined
+  const es = esds && descriptorAt(buf, esds.body + 4, esds.end)
+  if (es?.tag !== 3) return undefined
+  const flags = buf[es.body + 2]
+  let at = es.body + 3
+  if (flags & 0x80) at += 2
+  if (flags & 0x40) at += 1 + buf[at]
+  if (flags & 0x20) at += 2
+  const decoder = descriptorAt(buf, at, es.end)
+  if (decoder?.tag !== 4 || buf[decoder.body] !== MPEG4_AUDIO) return undefined
+  const info = descriptorAt(buf, decoder.body + 13, decoder.end)
+  return info?.tag === 5 ? buf.subarray(info.body, info.end) : undefined
+}
+
+function bitReader(bytes: Buffer): { read: (count: number) => number; left: () => number } {
+  let at = 0
+  return {
+    read(count) {
+      let value = 0
+      for (let i = 0; i < count; i++, at++)
+        value = (value << 1) | ((bytes[at >> 3] >> (7 - (at & 7))) & 1)
+      return value
+    },
+    left: () => bytes.length * 8 - at,
+  }
+}
+
+// AAC-LC (object type 2) at up to 48 kHz, with no SBR named in a sync extension after it:
+// ffmpeg writes that extension with its flag off, an implicitly signalled HE-AAC file with it on.
+function plainAacUpTo48k(config: Buffer): boolean {
+  const bits = bitReader(config)
+  if (bits.read(5) !== AAC_LC) return false
+  const index = bits.read(4)
+  const rate = index === 15 ? bits.read(24) : AAC_RATES[index]
+  if (!(rate <= AAC_MAX_MEASURED_RATE)) return false
+  // The channel configuration and GASpecificConfig's three flags.
+  bits.read(4 + 3)
+  if (bits.left() < 11 + 5 + 1 || bits.read(11) !== AAC_SYNC_EXTENSION) return true
+  return !(bits.read(5) === AAC_SBR && bits.read(1) === 1)
+}
+
 export type TimelineEnd = { mp3Frames: number } | 'aac' | 'exact'
+
+// The only M4A whose timeline in rekordbox is measured: ALAC, which starts and ends where PCM
+// does, and AAC-LC up to 48 kHz whose priming the edit list declares, as ffmpeg writes it and the
+// spike's analysis pins it. A moov that does not read, HE-AAC, an AAC whose priming the file does
+// not say in an edit list, or one above 48 kHz is null.
+export function measuredM4a(moov: Buffer): TimelineEnd | null {
+  const root = mp4Child(moov, ['moov'])
+  const trak = root && soundTrack(moov, root)
+  if (!trak) return null
+  if (isAlac(moov, trak)) return 'exact'
+  const stsd = mp4Child(moov, ['mdia', 'minf', 'stbl', 'stsd'], trak.body, trak.end)
+  const entry = stsd && mp4Child(moov, ['mp4a'], stsd.body + 8, stsd.end)
+  const config = entry && audioConfig(moov, entry)
+  if (!config || !plainAacUpTo48k(config)) return null
+  const elst = mp4Child(moov, ['edts', 'elst'], trak.body, trak.end)
+  return elst && editListStart(moov, elst) !== undefined ? 'aac' : null
+}
 
 // rekordbox draws its waveforms over the whole stream its decoder yields, not the gapless audio
 // ffmpeg hands Surco: the codec's delay before it (shiftMs) and, after it, up to the end of the

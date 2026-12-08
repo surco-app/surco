@@ -350,6 +350,18 @@ describe('numberedGrid', () => {
     expect(grid[0].beat).toBe(3)
   })
 
+  // rekordbox keeps each beat on a whole sample: the milliseconds floored in PQTZ and the rest
+  // in PQT2. Rounded to whole milliseconds here, PQT2 would always say zero.
+  it('keeps each beat at its fitted time, unrounded, on the same beats the provisional grid rounds', () => {
+    const pcm = spikeAudio(rate)
+    const fit = fitOf(pcm)
+    const grid = numberedGrid(pcm, rate, fit, 0, 106100)
+    expect(grid.some((b) => !Number.isInteger(b.ms))).toBe(true)
+    expect(grid.map((b) => Math.round(b.ms))).toEqual(
+      provisionalGrid(fit, 0, 106100).map((b) => b.ms),
+    )
+  })
+
   it('starts the bar on the first beat when kicks come only in pairs, never four in a row', () => {
     const pcm = pairedKicks()
     const grid = numberedGrid(pcm, rate, fitOf(pcm), 0, 60000)

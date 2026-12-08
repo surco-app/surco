@@ -266,6 +266,10 @@ describe('runOwnAnalysis', () => {
     expect(Math.abs(grid[0].ms - 100)).toBeLessThan(5)
     expect(grid.length).toBeGreaterThan(220)
     expect(out.key).not.toBeNull()
+    const pqt2 = sectionOf(Buffer.from(out.files.ext), 'PQT2')
+    const micros = grid.map((_, i) => pqt2.readUInt16BE(56 + i * 2))
+    expect(micros.some((us) => us > 0)).toBe(true)
+    expect(micros.every((us) => us < 1000)).toBe(true)
     expect(pwv3Entries(Buffer.from(out.files.ext))).toBe(pwv3Entries(anlzFixture('wav', 'EXT')))
     expect(pvbrTotal(Buffer.from(out.files.dat))).toBe(0)
   }, 30_000)
@@ -443,6 +447,20 @@ describe('runOwnAnalysis', () => {
     expect(child.kill).toHaveBeenCalled()
     expect(sent.samples).toBeLessThanOrEqual(TWENTY_MINUTES_AT(8000) + CHUNK_SAMPLES)
   }, 60_000)
+
+  // Only ALAC and AAC-LC with its priming in the edit list are measured (measuredM4a): an AAC
+  // file that does not say its priming is left out before it is decoded.
+  it('leaves out an M4A whose timeline is not measured, before decoding it', async () => {
+    const file = encode('spike-no-edits.m4a', '-c:a', 'aac', '-b:a', '256k')
+    const bytes = readFileSync(file)
+    bytes.write('free', bytes.indexOf('edts', 0, 'latin1'), 'latin1')
+    writeFileSync(file, bytes)
+    const decoder = vi.mocked(spawnBackgroundDecode)
+    decoder.mockClear()
+    expect(await job(file)).toBeNull()
+    expect(decoder).not.toHaveBeenCalled()
+    expect(await job(encode('spike-alac.m4a', '-c:a', 'alac'))).not.toBeNull()
+  }, 30_000)
 
   it('leaves out a variable-bitrate MP3 and one without an Info header, whose seek index nobody knows', async () => {
     expect(await job(encode('spike-vbr.mp3', '-q:a', '2'))).toBeNull()

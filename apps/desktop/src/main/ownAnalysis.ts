@@ -10,8 +10,8 @@ import { fitBeatGrid, gridSignals, numberedGrid } from './beatGrid'
 import { f32Chunks, spawnBackgroundDecode } from './ffmpegStream'
 import { detectKey } from './musicalKey'
 import {
-  m4aIsAlac,
   m4aMoov,
+  measuredM4a,
   measuredMp3Frames,
   mp3Head,
   rekordboxTimeline,
@@ -139,7 +139,7 @@ async function timelineEnd(input: string, ext: string): Promise<TimelineEnd | nu
     const frames = head && measuredMp3Frames(head)
     return frames ? { mp3Frames: frames } : null
   }
-  if (ext === '.m4a') return m4aIsAlac(await m4aMoov(input)) ? 'exact' : 'aac'
+  if (ext === '.m4a') return measuredM4a(await m4aMoov(input))
   return 'exact'
 }
 
