@@ -593,6 +593,8 @@ const INTERNAL_ONLY_KEYS = [
   'firstConversionAt',
   'beatportUsername',
   'beatportPassword',
+  // A switch no control shows: neither the window nor a restored config may turn it on.
+  'rekordboxOwnAnalysis',
 ] as const satisfies readonly (keyof Settings)[]
 
 export function settingsForRenderer(settings: Settings): Settings {

@@ -762,10 +762,9 @@ const analyseRekordboxAdditions = analyseAdditions({
     return ownAnalysis.analyse(path)
   },
   discard: ownAnalysis.discard,
-  enqueue: (op) => {
-    rekordboxQueue.enqueue([op])
-    applyRekordboxQueueQuietly()
-  },
+  enqueue: (op) => rekordboxQueue.enqueue([op]),
+  apply: () => applyRekordboxQueueQuietly(),
+  collection: rekordboxCollectionPath,
   list: ownAnalysed,
   queued: ownAnalysisFolders.queued,
 })

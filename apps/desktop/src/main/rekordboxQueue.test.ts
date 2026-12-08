@@ -4,6 +4,7 @@ import type { RekordboxQueueState } from '../shared/types'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
 import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
+import { appliedNotice } from './rekordboxQueueIpc'
 import type {
   AnalysisOp,
   BatchResult,
@@ -1216,6 +1217,45 @@ describe('cues in the queue', () => {
     q.enqueue([rename])
     expect(q.queuedOps()).toEqual([rename])
     expect(q.everyQueuedOp()).toEqual([analysis('a1', 128), rename])
+  })
+
+  // The add the analysis follows was already announced: a toast per analysed track would tell
+  // the DJ nothing new.
+  it('announces nothing for a batch that only wrote Surco’s own analyses', async () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([analysis('a1', 128), { ...analysis('a2', 128), contentId: '104', path: '/m/b.wav' }])
+    const result = await q.apply(closed)
+    expect(result).toMatchObject({ status: 'applied', tracks: 2 })
+    expect(appliedNotice(result)).toBeNull()
+    const refused = createRekordboxQueue(
+      deps({
+        applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops) => ({
+          ok: true,
+          wrote: false,
+          outcomes: ops.map((o) => ({ id: o.id, applied: false, reason: 'stale', notices: [] })),
+        })),
+      }),
+    )
+    refused.enqueue([analysis('a1', 128)])
+    expect(appliedNotice(await refused.apply(closed))).toBeNull()
+  })
+
+  it('announces a batch with an analysis and another change as it would without the analysis', async () => {
+    const other = { ...analysis('a2', 128), contentId: '104', path: '/m/b.wav' }
+    for (const extra of [[analysis('a1', 128)], [other], [analysis('a1', 128), other]]) {
+      const plain = createRekordboxQueue(deps())
+      plain.enqueue([comment('k', '8'), rename])
+      const mixed = createRekordboxQueue(deps())
+      mixed.enqueue([comment('k', '8'), ...extra, rename])
+      const result = await mixed.apply(closed)
+      expect(appliedNotice(result)).toEqual(appliedNotice(await plain.apply(closed)))
+    }
+  })
+
+  it('keeps counting an applied analysis as a track, so the waiting list settles at once', async () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([analysis('a1', 128)])
+    expect(await q.apply(closed)).toMatchObject({ status: 'applied', tracks: 1, changes: 0 })
   })
 
   it('keeps only the latest analysis of a track, as with comments, since a newer one replaces the last', () => {

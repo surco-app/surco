@@ -89,6 +89,8 @@ export type QueueApply =
       written: RekordboxQueueWritten[]
       cues?: string[]
       added?: { path: string; contentId: string }[]
+      // Of tracks, those only Surco's own analysis wrote; there whenever the batch held one.
+      analysed?: number
       outcomes: OpOutcome[]
     }
 
@@ -429,13 +431,18 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     }
     const notices = [...repointNotices, ...outcomes.flatMap((o) => o.notices)]
     const appliedOps = outcomes.filter((o) => o.applied).map((o) => byId.get(o.id))
-    const tracks = new Set([
+    const counted = outcomes
+      .filter((o) => o.applied && !o.uncounted)
+      .map((o) => byId.get(o.id))
+      .flatMap((op) => (op && op.kind !== 'edit' && op.kind !== 'match' ? [op] : []))
+    const tracks = new Set([...repointedTo, ...counted.map((op) => op.path)]).size
+    const others = new Set([
       ...repointedTo,
-      ...outcomes
-        .filter((o) => o.applied && !o.uncounted)
-        .map((o) => byId.get(o.id))
-        .flatMap((op) => (op && op.kind !== 'edit' && op.kind !== 'match' ? [op.path] : [])),
-    ]).size
+      ...counted.flatMap((op) => (op.kind === 'analysis' ? [] : [op.path])),
+    ])
+    const analysed = new Set(
+      counted.flatMap((op) => (op.kind === 'analysis' && !others.has(op.path) ? [op.path] : [])),
+    ).size
     const changes = appliedOps.filter((op) => op?.kind === 'edit' || op?.kind === 'match').length
     const written = appliedOps.flatMap((op) =>
       op?.kind === 'track' ? [{ path: op.path, wanted: op.wanted }] : [],
@@ -457,6 +464,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       written,
       ...(cues.length > 0 && { cues }),
       ...(added.length > 0 && { added }),
+      ...(ops.some((op) => op.kind === 'analysis') && { analysed }),
       outcomes,
     }
   }

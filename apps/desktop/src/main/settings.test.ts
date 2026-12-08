@@ -1487,6 +1487,16 @@ describe('cue flows', () => {
     expect(LOCAL_KEYS).toContain('rekordboxOwnAnalysis')
   })
 
+  // Restoring a config exported while trying it, or a patch from the window, must never turn on
+  // a switch no control shows.
+  it('stays as it is when a config is imported or the window sends it', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    replaceSettings({ theme: 'dark', rekordboxOwnAnalysis: true })
+    expect(getSettings().rekordboxOwnAnalysis).toBe(false)
+    expect(getSettings().theme).toBe('dark')
+    expect(sanitizeSettingsPatch({ rekordboxOwnAnalysis: true })).toEqual({})
+  })
+
   it('shows To review unless the DJ hides it, and repairs a value that is not a boolean', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
     expect(getSettings().toReviewShown).toBe(true)

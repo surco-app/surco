@@ -13,8 +13,23 @@ export function appliedNotice(result: QueueApply): RekordboxQueueApplied | null 
   const created = result.outcomes.flatMap((o) =>
     o.applied && o.createdId ? [{ opId: o.id, createdId: o.createdId }] : [],
   )
+  // What the DJ should see when Surco writes its own analysis is an open design decision. Until
+  // it is decided the analysis is left out of what the window is told, and a batch that wrote
+  // nothing else tells nothing: the add the analysis follows was already announced. The tracks
+  // still count it, so the waiting list settles the moment it is written.
+  const tracks = result.tracks - (result.analysed ?? 0)
+  if (
+    result.analysed !== undefined &&
+    tracks === 0 &&
+    result.changes === 0 &&
+    result.notices.length === 0 &&
+    result.written.length === 0 &&
+    !result.cues &&
+    created.length === 0
+  )
+    return null
   return {
-    tracks: result.tracks,
+    tracks,
     changes: result.changes,
     notices: result.notices,
     written: result.written,

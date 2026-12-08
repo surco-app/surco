@@ -17,45 +17,60 @@ export interface OwnAnalysedEntry {
   analysisPath: string
 }
 
+// Kept per collection, the way the queue is. Unlike the waiting list, which empties when Surco
+// is pointed at another collection, this is Surco's only record that an analysis there is its
+// own, so a switch to a copy and back must not lose it.
 export interface OwnAnalysedList {
-  add: (entry: OwnAnalysedEntry) => void
-  has: (contentId: string) => boolean
-  all: () => OwnAnalysedEntry[]
+  add: (collection: string, entry: OwnAnalysedEntry) => void
+  has: (collection: string, contentId: string) => boolean
+  all: (collection: string) => OwnAnalysedEntry[]
   // Leaves out the tracks rekordbox analysed again (another analysis path) or no longer lists.
-  settle: (rows: OwnAnalysedEntry[]) => void
+  settle: (collection: string, rows: OwnAnalysedEntry[]) => void
 }
 
 const isEntry = (e: unknown): e is OwnAnalysedEntry =>
   typeof (e as OwnAnalysedEntry)?.contentId === 'string' &&
   typeof (e as OwnAnalysedEntry)?.analysisPath === 'string'
 
+const isCollections = (c: unknown): c is Record<string, OwnAnalysedEntry[]> =>
+  typeof c === 'object' &&
+  c !== null &&
+  !Array.isArray(c) &&
+  Object.values(c).every((entries) => Array.isArray(entries) && entries.every(isEntry))
+
 export function createOwnAnalysedList(store: QueueStore): OwnAnalysedList {
-  let entries: OwnAnalysedEntry[] = []
+  let collections: Record<string, OwnAnalysedEntry[]> = {}
   try {
     const text = store.read()
     if (text) {
-      const saved = JSON.parse(text) as { version?: unknown; entries?: unknown }
-      if (saved.version === 1 && Array.isArray(saved.entries) && saved.entries.every(isEntry))
-        entries = saved.entries
+      const saved = JSON.parse(text) as { version?: unknown; collections?: unknown }
+      if (saved.version === 2 && isCollections(saved.collections)) collections = saved.collections
       else log.warn('rekordbox own analysed list unreadable, starting empty')
     }
   } catch (err) {
     log.warn(`rekordbox own analysed list unreadable, starting empty: ${String(err)}`)
-    entries = []
+    collections = {}
   }
-  const save = () => store.write(JSON.stringify({ version: 1, entries }))
+  const save = () => store.write(JSON.stringify({ version: 2, collections }))
+  const all = (collection: string): OwnAnalysedEntry[] =>
+    Object.hasOwn(collections, collection) ? collections[collection] : []
   return {
-    add(entry) {
-      entries = [...entries.filter((e) => e.contentId !== entry.contentId), entry]
+    add(collection, entry) {
+      collections = {
+        ...collections,
+        [collection]: [...all(collection).filter((e) => e.contentId !== entry.contentId), entry],
+      }
       save()
     },
-    has: (contentId) => entries.some((e) => e.contentId === contentId),
-    all: () => entries,
-    settle(rows) {
+    has: (collection, contentId) => all(collection).some((e) => e.contentId === contentId),
+    all,
+    settle(collection, rows) {
       const now = new Map(rows.map((r) => [r.contentId, r.analysisPath]))
+      const entries = all(collection)
       const kept = entries.filter((e) => now.get(e.contentId) === e.analysisPath)
       if (kept.length === entries.length) return
-      entries = kept
+      const { [collection]: _, ...others } = collections
+      collections = kept.length > 0 ? { ...others, [collection]: kept } : others
       save()
     },
   }
@@ -68,10 +83,9 @@ export async function settleOwnAnalysed(deps: {
   collection: () => string
   key: (collection: string) => Promise<string | undefined>
 }): Promise<void> {
-  const ids = deps.list.all().map((e) => e.contentId)
-  if (ids.length === 0) return
   const at = deps.collection()
-  if (!at) return
+  const ids = deps.list.all(at).map((e) => e.contentId)
+  if (ids.length === 0) return
   try {
     const key = await deps.key(at)
     const rows = withCollection(
@@ -89,7 +103,7 @@ export async function settleOwnAnalysed(deps: {
       null,
       key,
     )
-    if (rows) deps.list.settle(rows)
+    if (rows) deps.list.settle(at, rows)
   } catch (err) {
     log.warn(`rekordbox own analysed list not settled: ${String(err)}`)
   }
@@ -117,32 +131,41 @@ export function analyseAdditions(deps: {
   analyse: (path: string) => Promise<OwnAnalysis | null>
   discard: Discard
   enqueue: (op: AnalysisOp) => void
+  // Asked once when a run of additions has queued anything.
+  apply?: () => void
+  collection: () => string
   list: Pick<OwnAnalysedList, 'has'>
   // Every queued operation, of every collection.
   queued: () => QueueOp[]
   newId?: () => string
 }): (added: { path: string; contentId: string }[]) => Promise<void> {
-  const one = async ({ path, contentId }: { path: string; contentId: string }): Promise<void> => {
+  const one = async ({
+    path,
+    contentId,
+  }: {
+    path: string
+    contentId: string
+  }): Promise<boolean> => {
     // Read for every track, so turning the setting off stops what is still to come.
-    if (!deps.enabled()) return
+    if (!deps.enabled()) return false
     if (
-      deps.list.has(contentId) ||
+      deps.list.has(deps.collection(), contentId) ||
       deps.queued().some((op) => isAnalysis(op) && op.contentId === contentId)
     )
-      return
+      return false
     let analysis: OwnAnalysis | null
     try {
       analysis = await deps.analyse(path)
     } catch (err) {
       if (err instanceof IncompleteAnalysis) await release(err.dir, deps.queued(), deps.discard)
       log.warn(`own analysis of ${basename(path)} left to rekordbox: ${String(err)}`)
-      return
+      return false
     }
-    if (!analysis) return
+    if (!analysis) return false
     // The analysis takes seconds, and the setting may have been turned off meanwhile.
     if (!deps.enabled()) {
       await release(analysis.dir, deps.queued(), deps.discard)
-      return
+      return false
     }
     try {
       deps.enqueue({
@@ -157,18 +180,23 @@ export function analyseAdditions(deps: {
         key: analysis.key && { camelot: analysis.key.camelot, name: analysis.key.name },
         dir: analysis.dir,
       })
+      return true
     } catch (err) {
       log.warn(`own analysis of ${basename(path)} not queued: ${String(err)}`)
       await release(analysis.dir, deps.queued(), deps.discard)
+      return false
     }
   }
   // One track at a time across every write: each analysis decodes the whole track twice in
-  // Surco's own process.
+  // Surco's own process. One write per run, not per track: each write opens a dated copy of the
+  // collection.
   let turn: Promise<void> = Promise.resolve()
   return (added) => {
     turn = turn
       .then(async () => {
-        for (const a of added) await one(a)
+        let queued = false
+        for (const a of added) if (await one(a)) queued = true
+        if (queued) deps.apply?.()
       })
       .catch((err) => log.warn(`own analysis stopped: ${String(err)}`))
     return turn
@@ -209,7 +237,10 @@ async function writtenPaths(
   const rows = withCollection(
     collection,
     (db) => {
-      const row = db.prepare('SELECT AnalysisDataPath AS path FROM djmdContent WHERE ID = ?')
+      const row = db.prepare(
+        `SELECT AnalysisDataPath AS path FROM djmdContent
+          WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
+      )
       return ids.flatMap((id) => {
         const found = row.get(id) as { path: string | null } | undefined
         return found?.path ? [[id, found.path] as const] : []
@@ -247,9 +278,7 @@ export function withOwnAnalyses(
       (id) => stillQueued(id) && (!ids.has(id) || deps.enabled()),
     )
     if (!result.ok) return result
-    // The queue drops every operation it gave the batch right after this returns.
     const given = new Set(ops.map((op) => op.id))
-    const left = deps.queued().filter((op) => !given.has(op.id))
     const applied = new Set(result.outcomes.filter((o) => o.applied).map((o) => o.id))
     const written = analyses.filter((op) => applied.has(op.id))
     void (async () => {
@@ -262,12 +291,16 @@ export function withOwnAnalyses(
           )
           for (const op of written) {
             const analysisPath = paths.get(op.contentId)
-            if (analysisPath) deps.list.add({ contentId: op.contentId, analysisPath })
+            if (analysisPath)
+              deps.list.add(collectionPath, { contentId: op.contentId, analysisPath })
           }
         } catch (err) {
           log.warn(`rekordbox own analysed list not updated: ${String(err)}`)
         }
       }
+      // Read now, not before the paths were: an analysis of the same file queued meanwhile needs
+      // the same folder. What the batch was given leaves the queue as soon as this returns.
+      const left = deps.queued().filter((op) => !given.has(op.id))
       for (const op of analyses) await release(op.dir, left, deps.discard)
     })()
     return result

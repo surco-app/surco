@@ -11,8 +11,8 @@ import {
 } from 'node:fs'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { basename, dirname, join, resolve } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createOwnAnalysis, type OwnAnalysisJob, type OwnAnalysisRun } from './ownAnalysis'
 import { settledAdditions } from './rekordboxAwaiting'
 import {
@@ -38,49 +38,75 @@ function memoryStore(text: string | null = null): QueueStore & { text: () => str
   return { read: () => saved, write: (t) => (saved = t), setAside: () => {}, text: () => saved }
 }
 
-async function collection(paths: Record<string, string | null>): Promise<string> {
+async function collection(
+  paths: Record<string, string | null>,
+  deleted: string[] = [],
+): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'surco-own-analysed-'))
   const path = join(dir, 'master.db')
   writeRekordboxPlaylistFixture(path, {
     ...ORGANISE_FIXTURE,
     content: ORGANISE_FIXTURE.content
       .filter((c) => paths[c.ID] !== null)
-      .map((c) => (paths[c.ID] ? { ...c, AnalysisDataPath: paths[c.ID] as string } : c)),
+      .map((c) => ({
+        ...c,
+        ...(paths[c.ID] && { AnalysisDataPath: paths[c.ID] as string }),
+        ...(deleted.includes(c.ID) && { deleted: true }),
+      })),
   })
   return path
 }
 
+const A = '/Volumes/Real/rekordbox/master.db'
+const B = '/Users/dj/copy/master.db'
+
 describe('the tracks Surco analysed itself', () => {
   it('remembers a track across a restart, so Surco still knows the analysis is its own', () => {
     const store = memoryStore()
-    createOwnAnalysedList(store).add({ contentId: '103', analysisPath: OURS })
+    createOwnAnalysedList(store).add(A, { contentId: '103', analysisPath: OURS })
     const again = createOwnAnalysedList(store)
-    expect(again.has('103')).toBe(true)
-    expect(again.has('104')).toBe(false)
+    expect(again.has(A, '103')).toBe(true)
+    expect(again.has(A, '104')).toBe(false)
   })
 
   // rekordbox analysing the track again replaces Surco's files with its own: from then on the
   // analysis is rekordbox's, whatever Surco wrote first.
   it('forgets a track rekordbox analysed again', () => {
     const list = createOwnAnalysedList(memoryStore())
-    list.add({ contentId: '103', analysisPath: OURS })
-    list.add({ contentId: '104', analysisPath: OURS })
-    list.settle([
+    list.add(A, { contentId: '103', analysisPath: OURS })
+    list.add(A, { contentId: '104', analysisPath: OURS })
+    list.settle(A, [
       { contentId: '103', analysisPath: THEIRS },
       { contentId: '104', analysisPath: OURS },
     ])
-    expect(list.has('103')).toBe(false)
-    expect(list.has('104')).toBe(true)
+    expect(list.has(A, '103')).toBe(false)
+    expect(list.has(A, '104')).toBe(true)
   })
 
   it('forgets a track that left the collection', () => {
     const store = memoryStore()
     const list = createOwnAnalysedList(store)
-    list.add({ contentId: '103', analysisPath: OURS })
-    list.add({ contentId: '104', analysisPath: OURS })
-    list.settle([{ contentId: '104', analysisPath: OURS }])
-    expect(list.has('103')).toBe(false)
-    expect(createOwnAnalysedList(store).has('103')).toBe(false)
+    list.add(A, { contentId: '103', analysisPath: OURS })
+    list.add(A, { contentId: '104', analysisPath: OURS })
+    list.settle(A, [{ contentId: '104', analysisPath: OURS }])
+    expect(list.has(A, '103')).toBe(false)
+    expect(createOwnAnalysedList(store).has(A, '103')).toBe(false)
+  })
+
+  // Unlike the waiting list, this one does not empty on a switch: it is Surco's only record that
+  // an analysis in a collection is its own, and pointing Surco at a copy and back must keep it.
+  it('keeps each collection’s tracks apart, so a switch to a copy and back loses nothing', () => {
+    const store = memoryStore()
+    const list = createOwnAnalysedList(store)
+    list.add(A, { contentId: '103', analysisPath: OURS })
+    expect(list.has(B, '103')).toBe(false)
+    list.settle(B, [{ contentId: '104', analysisPath: OURS }])
+    list.add(B, { contentId: '104', analysisPath: OURS })
+    expect(list.has(A, '103')).toBe(true)
+    expect(list.has(A, '104')).toBe(false)
+    const again = createOwnAnalysedList(store)
+    expect(again.all(A)).toEqual([{ contentId: '103', analysisPath: OURS }])
+    expect(again.all(B)).toEqual([{ contentId: '104', analysisPath: OURS }])
   })
 
   // A corrupt file must never stop Surco from starting: what it held only says which analyses
@@ -88,8 +114,13 @@ describe('the tracks Surco analysed itself', () => {
   it('starts empty from a list it cannot read', () => {
     for (const store of [
       memoryStore('{ not json'),
-      memoryStore(JSON.stringify({ version: 1, entries: [{ contentId: 7 }] })),
-      memoryStore(JSON.stringify({ version: 1, entries: 'x' })),
+      memoryStore(JSON.stringify({ version: 2, collections: { [A]: [{ contentId: 7 }] } })),
+      memoryStore(JSON.stringify({ version: 2, collections: { [A]: 'x' } })),
+      memoryStore(JSON.stringify({ version: 2, collections: [] })),
+      // The first form this list had, never shipped: one collection's entries, without its path.
+      memoryStore(
+        JSON.stringify({ version: 1, entries: [{ contentId: '103', analysisPath: OURS }] }),
+      ),
       {
         read: () => {
           throw new Error('EACCES')
@@ -99,14 +130,15 @@ describe('the tracks Surco analysed itself', () => {
       },
     ]) {
       const list = createOwnAnalysedList(store)
-      expect(list.all()).toEqual([])
+      expect(list.all(A)).toEqual([])
+      expect(list.has(A, '103')).toBe(false)
     }
   })
 
   it('writes nothing until it has something to remember', () => {
     const write = vi.fn()
     const list = createOwnAnalysedList({ read: () => null, write, setAside: () => {} })
-    list.settle([])
+    list.settle(A, [])
     expect(write).not.toHaveBeenCalled()
   })
 })
@@ -115,15 +147,25 @@ describe('settleOwnAnalysed', () => {
   it('reads the rows of the tracks it remembers and forgets those rekordbox analysed again or deleted', async () => {
     const path = await collection({ '103': THEIRS, '104': null })
     const list = createOwnAnalysedList(memoryStore())
-    list.add({ contentId: '103', analysisPath: OURS })
-    list.add({ contentId: '104', analysisPath: OURS })
+    list.add(path, { contentId: '103', analysisPath: OURS })
+    list.add(path, { contentId: '104', analysisPath: OURS })
     const keep = await collection({ '103': OURS })
     const kept = createOwnAnalysedList(memoryStore())
-    kept.add({ contentId: '103', analysisPath: OURS })
+    kept.add(keep, { contentId: '103', analysisPath: OURS })
     await settleOwnAnalysed({ list, collection: () => path, key: async () => undefined })
     await settleOwnAnalysed({ list: kept, collection: () => keep, key: async () => undefined })
-    expect(list.all()).toEqual([])
-    expect(kept.all()).toEqual([{ contentId: '103', analysisPath: OURS }])
+    expect(list.all(path)).toEqual([])
+    expect(kept.all(keep)).toEqual([{ contentId: '103', analysisPath: OURS }])
+  })
+
+  it('settles only the collection in use, leaving another one’s tracks as they are', async () => {
+    const copy = await collection({ '103': null, '104': null })
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(A, { contentId: '103', analysisPath: OURS })
+    list.add(copy, { contentId: '104', analysisPath: OURS })
+    await settleOwnAnalysed({ list, collection: () => copy, key: async () => undefined })
+    expect(list.all(copy)).toEqual([])
+    expect(list.has(A, '103')).toBe(true)
   })
 
   // An unplugged drive or rekordbox holding the file must not read as every track gone.
@@ -132,26 +174,34 @@ describe('settleOwnAnalysed', () => {
     const broken = join(dir, 'master.db')
     await writeFile(broken, 'not a database')
     const list = createOwnAnalysedList(memoryStore())
-    list.add({ contentId: '103', analysisPath: OURS })
-    for (const at of [broken, join(dir, 'missing.db'), ''])
+    for (const at of [broken, join(dir, 'missing.db')]) {
+      list.add(at, { contentId: '103', analysisPath: OURS })
       await settleOwnAnalysed({ list, collection: () => at, key: async () => undefined })
-    expect(list.has('103')).toBe(true)
+      expect(list.has(at, '103')).toBe(true)
+    }
   })
 
-  it('does not open the collection while it remembers nothing', async () => {
+  it('does not open the collection while it remembers nothing of it', async () => {
     const key = vi.fn(async () => undefined)
-    const collectionPath = vi.fn(() => '/nowhere/master.db')
-    await settleOwnAnalysed({
-      list: createOwnAnalysedList(memoryStore()),
-      collection: collectionPath,
-      key,
-    })
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(A, { contentId: '103', analysisPath: OURS })
+    await settleOwnAnalysed({ list, collection: () => '/nowhere/master.db', key })
+    await settleOwnAnalysed({ list, collection: () => '', key })
     expect(key).not.toHaveBeenCalled()
-    expect(collectionPath).not.toHaveBeenCalled()
   })
 })
 
-const work = mkdtempSync(join(tmpdir(), 'surco-own-analysis-wiring-'))
+const WORK_PREFIX = 'surco-own-analysis-wiring-'
+let work = ''
+beforeAll(() => {
+  work = mkdtempSync(join(tmpdir(), WORK_PREFIX))
+})
+// Removes only the folder this suite made under the system's temp folder.
+afterAll(() => {
+  const at = resolve(work)
+  if (dirname(at) === resolve(tmpdir()) && basename(at).startsWith(WORK_PREFIX))
+    rmSync(at, { recursive: true, force: true })
+})
 let fresh = 0
 function setup() {
   const dir = join(work, `case-${fresh++}`)
@@ -184,18 +234,22 @@ function analyser(
   const run = vi.fn(over.run ?? (async () => RUN))
   const own = createOwnAnalysis({ root: c.root, run, sure: over.sure ?? (() => true) })
   const enqueued: AnalysisOp[] = []
+  // How many operations were queued each time a write was asked for.
+  const applied: number[] = []
   let n = 0
   const deps = {
     enabled: () => true,
     analyse: own.analyse,
     discard: own.discard,
     enqueue: (op: AnalysisOp) => void enqueued.push(op),
+    apply: () => void applied.push(enqueued.length),
+    collection: () => A,
     list: createOwnAnalysedList(memoryStore()),
     queued: () => [] as QueueOp[],
     newId: () => `op${++n}`,
     ...over,
   }
-  return { run, own, enqueued, analyse: analyseAdditions(deps) }
+  return { run, own, enqueued, applied, analyse: analyseAdditions(deps) }
 }
 
 describe('analyseAdditions', () => {
@@ -206,6 +260,59 @@ describe('analyseAdditions', () => {
     expect(run).not.toHaveBeenCalled()
     expect(enqueued).toEqual([])
     expect(existsSync(c.root)).toBe(false)
+  })
+
+  // Each write opens a dated copy of the collection and tells the user: one per track would
+  // fill the backups and the screen for what the DJ sees as one add.
+  it('asks for one write once the run is over, not one per track', async () => {
+    const c = setup()
+    const third = join(c.dir, 'Third.wav')
+    writeFileSync(third, 'third')
+    const { enqueued, applied, analyse } = analyser(c)
+    await analyse([
+      { path: c.gowan, contentId: '103' },
+      { path: c.vacation, contentId: '104' },
+      { path: third, contentId: '105' },
+    ])
+    expect(enqueued).toHaveLength(3)
+    expect(applied).toEqual([3])
+  })
+
+  it('asks for no write when it queued nothing', async () => {
+    const c = setup()
+    const { applied, analyse } = analyser(c, { sure: () => false })
+    await analyse([
+      { path: c.gowan, contentId: '103' },
+      { path: c.vacation, contentId: '104' },
+    ])
+    expect(applied).toEqual([])
+    await analyser(c, { enabled: () => false }).analyse([{ path: c.gowan, contentId: '103' }])
+  })
+
+  it('takes a run that starts during another after it, one track at a time, each asking for one write', async () => {
+    const c = setup()
+    let running = 0
+    let most = 0
+    const { enqueued, applied, analyse } = analyser(c, {
+      run: async () => {
+        most = Math.max(most, ++running)
+        await new Promise((r) => setTimeout(r, 5))
+        running--
+        return RUN
+      },
+    })
+    const third = join(c.dir, 'Third.wav')
+    writeFileSync(third, 'third')
+    await Promise.all([
+      analyse([
+        { path: c.gowan, contentId: '103' },
+        { path: c.vacation, contentId: '104' },
+      ]),
+      analyse([{ path: third, contentId: '105' }]),
+    ])
+    expect(most).toBe(1)
+    expect(enqueued.map((o) => o.contentId)).toEqual(['103', '104', '105'])
+    expect(applied).toEqual([2, 3])
   })
 
   // Each analysis decodes the whole track twice in the app's own process: two at once would
@@ -303,7 +410,8 @@ describe('analyseAdditions', () => {
   it('analyses a track once: not one it already analysed, nor one whose analysis waits in the queue', async () => {
     const c = setup()
     const list = createOwnAnalysedList(memoryStore())
-    list.add({ contentId: '103', analysisPath: OURS })
+    list.add(A, { contentId: '103', analysisPath: OURS })
+    list.add(B, { contentId: '104', analysisPath: OURS })
     const waiting = { kind: 'analysis', contentId: '104' } as AnalysisOp
     const { run, enqueued, analyse } = analyser(c, { list, queued: () => [waiting] })
     await analyse([
@@ -312,6 +420,16 @@ describe('analyseAdditions', () => {
     ])
     expect(run).not.toHaveBeenCalled()
     expect(enqueued).toEqual([])
+  })
+
+  // The same id in another collection is another track.
+  it('analyses a track whose id only another collection’s list names', async () => {
+    const c = setup()
+    const list = createOwnAnalysedList(memoryStore())
+    list.add(B, { contentId: '103', analysisPath: OURS })
+    const { enqueued, analyse } = analyser(c, { list })
+    await analyse([{ path: c.gowan, contentId: '103' }])
+    expect(enqueued.map((o) => o.contentId)).toEqual(['103'])
   })
 
   // Something outside Surco removed a file from a finished folder: the folder is not trusted,
@@ -437,15 +555,17 @@ describe('withOwnAnalyses', () => {
       enabled?: () => boolean
       queued?: () => QueueOp[]
       rows?: Record<string, string>
+      deleted?: string[]
+      key?: () => Promise<string | undefined>
     } = {},
   ) {
     const c = setup()
-    const path = await collection(over.rows ?? { '103': DATA_PATH })
+    const path = await collection(over.rows ?? { '103': DATA_PATH }, over.deleted)
     const list = createOwnAnalysedList(memoryStore())
     const own = createOwnAnalysis({ root: c.root, run: async () => null, sure: () => true })
     const seen: boolean[] = []
     const apply = vi.fn<QueueDeps['applyBatch']>(async (_at, ops, _closed, stillQueued) => {
-      seen.push(list.has('103'))
+      seen.push(list.has(path, '103'))
       return over.result
         ? over.result(ops, stillQueued)
         : {
@@ -459,10 +579,49 @@ describe('withOwnAnalyses', () => {
       list,
       queued: over.queued ?? (() => []),
       discard: own.discard,
-      key: async () => undefined,
+      key: over.key ?? (async () => undefined),
     })
     return { c, path, list, apply, batch, seen }
   }
+
+  it('remembers nothing for a row rekordbox deleted, even with its analysis path still on it', async () => {
+    const { c, path, list, batch } = await wrapped({ deleted: ['103'] })
+    await folders(c, ['abc'])
+    await batch(
+      path,
+      [analysis('a', '103', join(c.root, 'abc'))],
+      async () => true,
+      () => true,
+    )
+    await vi.waitFor(() => expect(entries(c.root)).toEqual([]))
+    expect(list.all(path)).toEqual([])
+  })
+
+  // The written paths are read after the batch, and meanwhile an analysis of the same file may
+  // be queued again: its folder is the same one and must stay.
+  it('keeps a folder an analysis queued while the written paths were read still needs', async () => {
+    let read = (): void => {}
+    const reading = new Promise<undefined>((done) => {
+      read = () => done(undefined)
+    })
+    const queued: QueueOp[] = []
+    const { c, path, list, batch } = await wrapped({
+      key: () => reading,
+      queued: () => queued,
+    })
+    await folders(c, ['abc'])
+    await batch(
+      path,
+      [analysis('a', '103', join(c.root, 'abc'))],
+      async () => true,
+      () => true,
+    )
+    queued.push(analysis('b', '901', join(c.root, 'abc')))
+    read()
+    await vi.waitFor(() => expect(list.has(path, '103')).toBe(true))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(entries(c.root)).toEqual(['abc'])
+  })
 
   it('remembers a track only once its analysis was written, with the path rekordbox got', async () => {
     const { c, path, list, batch, seen } = await wrapped()
@@ -476,7 +635,7 @@ describe('withOwnAnalyses', () => {
     )
     expect(seen).toEqual([false])
     await vi.waitFor(() =>
-      expect(list.all()).toEqual([{ contentId: '103', analysisPath: DATA_PATH }]),
+      expect(list.all(path)).toEqual([{ contentId: '103', analysisPath: DATA_PATH }]),
     )
   })
 
@@ -506,7 +665,7 @@ describe('withOwnAnalyses', () => {
       (id) => id !== 'c',
     )
     await vi.waitFor(() => expect(entries(c.root)).toEqual([]))
-    expect(list.all().map((e) => e.contentId)).toEqual(['103'])
+    expect(list.all(path).map((e) => e.contentId)).toEqual(['103'])
   })
 
   // A batch that did not go through leaves every operation queued for the next one.
@@ -523,7 +682,7 @@ describe('withOwnAnalyses', () => {
     )
     await new Promise((r) => setTimeout(r, 20))
     expect(entries(c.root)).toEqual(['abc'])
-    expect(list.all()).toEqual([])
+    expect(list.all(path)).toEqual([])
   })
 
   it('keeps a folder another queued analysis still needs', async () => {
@@ -581,7 +740,7 @@ describe('withOwnAnalyses', () => {
     )
     expect(asked).toEqual({ a: false, k: true })
     await vi.waitFor(() => expect(entries(c.root)).toEqual([]))
-    expect(list.all()).toEqual([])
+    expect(list.all(path)).toEqual([])
   })
 
   it('leaves a batch without analyses as it is', async () => {
@@ -659,6 +818,7 @@ describe('an add applied with the setting off', () => {
     const store = { read: vi.fn(() => null), write: vi.fn(), setAside: vi.fn() }
     const list = createOwnAnalysedList(store)
     const run = vi.fn(async () => RUN)
+    const apply = vi.fn()
     const own = createOwnAnalysis({ root: c.root, run, sure: () => true })
     const queue = createRekordboxQueue({
       store: { read: () => null, write: () => {}, setAside: () => {} },
@@ -692,6 +852,8 @@ describe('an add applied with the setting off', () => {
       analyse: own.analyse,
       discard: own.discard,
       enqueue: (op) => queue.enqueue([op]),
+      apply,
+      collection: () => '/c/master.db',
       list,
       queued: () => queue.everyQueuedOp(),
     })
@@ -716,6 +878,7 @@ describe('an add applied with the setting off', () => {
     expect(existsSync(c.root)).toBe(false)
     expect(queue.isEmpty()).toBe(true)
     expect(store.write).not.toHaveBeenCalled()
+    expect(apply).not.toHaveBeenCalled()
   })
 })
 
@@ -728,8 +891,19 @@ describe('own analysis in the main process', () => {
     )
   })
 
-  it('reads the switch from the settings each time', () => {
-    expect(source).toMatch(/enabled: \(\) => getSettings\(\)\.rekordboxOwnAnalysis,/)
+  it('reads the switch from the settings each time, when a track is analysed and when a batch writes', () => {
+    expect(source).toMatch(
+      /analyseAdditions\(\{\s+enabled: \(\) => getSettings\(\)\.rekordboxOwnAnalysis,/,
+    )
+    expect(source).toMatch(
+      /\{\s+enabled: \(\) => getSettings\(\)\.rekordboxOwnAnalysis,\s+list: ownAnalysed,\s+\.\.\.ownAnalysisFolders,/,
+    )
+    expect(source.match(/getSettings\(\)\.rekordboxOwnAnalysis/g)).toHaveLength(2)
+  })
+
+  it('asks for one quiet write per run of additions', () => {
+    expect(source).toMatch(/apply: \(\) => applyRekordboxQueueQuietly\(\),/)
+    expect(source).toMatch(/enqueue: \(op\) => rekordboxQueue\.enqueue\(\[op\]\),/)
   })
 
   it('hands every rekordbox batch through withOwnAnalyses', () => {
