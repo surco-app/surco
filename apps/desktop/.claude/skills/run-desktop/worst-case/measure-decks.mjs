@@ -2102,6 +2102,74 @@ await step('formats', async () => {
 })
 
 // ---------- dev server's worklet ----------
+// ---------- a nudge on a key-locked deck at 0 % ----------
+// An exactly matched pair, ♪ on both, 0 %: the follower (a 1 kHz tone on the left, the master's
+// kicks on the right only) nudged ahead for 1.5 s. The key holds through the nudge, by the tone's
+// pitch, and the stretcher takes it on once and gives it back once, a second after the release.
+await step('nudgeLocked', async () => {
+  await stopBoth()
+  await loadOn(T.kc, 'a')
+  await loadOn(T.tone, 'b')
+  await setPressed(sel.quantize, true)
+  await setPressed(sel.keyLock('a'), true)
+  await setPressed(sel.keyLock('b'), true)
+  await setTempo('a', 0)
+  await setTempo('b', 0)
+  await press(sel.pad('a'))
+  await sleep(1000)
+  await press(sel.pad('b'))
+  await sleep(1500)
+  const since = await perfNow()
+  await recStart()
+  await sleep(1500)
+  const nudge = `[data-testid="mix-tempo-column-b"] [data-testid="mix-nudge-ahead"]`
+  const pointer = (s, type) =>
+    ev(([s, type]) => {
+      const st = window.__m.stamp(type)
+      document.querySelector(s).dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1 }))
+      return st
+    }, [s, type])
+  const down = await pointer(nudge, 'pointerdown')
+  await sleep(1500)
+  const up = await pointer(nudge, 'pointerup')
+  await sleep(3000)
+  await recStop()
+  // The tone's frequency from its rising zero crossings, each placed between its two samples.
+  const hz = (from, to) =>
+    ev(([from, to]) => {
+      const { first, L, sr } = window.__m.lastFlat
+      const rises = []
+      for (let i = Math.max(1, Math.round(from * sr - first)); i < Math.min(L.length, Math.round(to * sr - first)); i++)
+        if (L[i - 1] < 0 && L[i] >= 0) rises.push(i - 1 + -L[i - 1] / (L[i] - L[i - 1]))
+      return rises.length > 1 ? ((rises.length - 1) * sr) / (rises.at(-1) - rises[0]) : null
+    }, [from, to])
+  const cents = (f) => (f === null ? null : Math.round(1200 * Math.log2(f / 1000) * 100) / 100)
+  const before = await hz(down.ctxNow - 1.2, down.ctxNow - 0.1)
+  const during = await hz(down.ctxNow + 0.2, up.ctxNow - 0.05)
+  const after = await hz(up.ctxNow + 1.3, up.ctxNow + 2.8)
+  const swaps = await ev((t) => {
+    const ports = new Map()
+    for (const e of window.__m.eventsSince(t).filter((e) => e.type === 'schedule' && e.port !== undefined)) {
+      const p = ports.get(e.port) ?? { on: false, toggles: 0, at: [] }
+      if (p.on !== !!e.active) {
+        p.toggles++
+        p.at.push(e.output)
+      }
+      p.on = !!e.active
+      ports.set(e.port, p)
+    }
+    return [...ports.values()].map(({ toggles, at }) => ({ toggles, at }))
+  }, since)
+  await stopBoth()
+  return {
+    pressCtx: down.ctxNow,
+    releaseCtx: up.ctxNow,
+    hz: { before, during, after },
+    cents: { before: cents(before), during: cents(during), after: cents(after) },
+    swaps,
+  }
+})
+
 // ---------- processors let go of ----------
 // Each track loaded on a key-locked deck builds a stretcher; the one before it must stop running
 // in the audio thread and free its WASM, not live on until the player is left. Counted by the
