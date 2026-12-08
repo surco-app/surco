@@ -223,7 +223,9 @@ export interface ReviewRow {
 // with the track, and a set may credit it to one artist here and to another there.
 // The found lines take their tracks first, wherever they sit: a doubtful line above the one
 // that names the track would otherwise keep the tick and leave the sure line out.
-export function reviewRows(matches: TracklistMatch[]): ReviewRow[] {
+// In a program whose playlists hold a track once (`repeats` false) no later line goes in
+// again, same title or not: its writer would skip the row.
+export function reviewRows(matches: TracklistMatch[], repeats = true): ReviewRow[] {
   const takenAs = new Map<string, string>()
   const included = matches.map(() => false)
   for (const level of ['found', 'doubtful'] as const) {
@@ -232,7 +234,7 @@ export function reviewRows(matches: TracklistMatch[]): ReviewRow[] {
       if (match.level !== level || !track) return
       const title = fold(match.line.title)
       const first = takenAs.get(track.contentId)
-      included[i] = first === undefined || first === title
+      included[i] = first === undefined || (repeats && first === title)
       if (first === undefined) takenAs.set(track.contentId, title)
     })
   }
@@ -302,12 +304,16 @@ export function searchCollection(query: string, index: SearchEntry[]): Collectio
   return found
 }
 
-// A set can play a track twice and the DJ programs hold it twice in a playlist, so two
-// rows on the same track both go in.
-export function chosenTracks(rows: ReviewRow[]): CollectionTrack[] {
+// A set can play a track twice and most DJ programs hold it twice in a playlist, so two
+// rows on the same track both go in. Where a playlist holds a track once (`repeats` false)
+// it goes in once, so what is counted and sent is what the program will write.
+export function chosenTracks(rows: ReviewRow[], repeats = true): CollectionTrack[] {
+  const taken = new Set<string>()
   return rows.flatMap((row) => {
     const track = row.included ? row.match.candidates[row.picked] : undefined
-    return track ? [track] : []
+    if (!track || (!repeats && taken.has(track.contentId))) return []
+    taken.add(track.contentId)
+    return [track]
   })
 }
 

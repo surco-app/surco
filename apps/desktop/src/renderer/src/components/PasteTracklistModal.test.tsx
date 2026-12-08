@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { DjProgram } from '../../../shared/djProgram'
 import type { CollectionTrack, SourceNode } from '../../../shared/types'
 import i18n from '../i18n'
 import { djReads, installApi, type ProgramReads } from '../test/api'
@@ -50,10 +51,17 @@ const LEVELS = ['found', 'doubtful', 'similar'] as const
 const NODE: SourceNode = { id: 'todo', name: 'Todo', kind: 'playlist', count: 3 }
 const FOLDER: SourceNode = { id: 'sets', name: 'Sets', kind: 'folder', count: 1 }
 
-function setup(over: { create?: boolean; collection?: () => Promise<CollectionTrack[]> } = {}) {
+function setup(
+  over: {
+    create?: boolean
+    collection?: () => Promise<CollectionTrack[]>
+    program?: DjProgram
+  } = {},
+) {
+  const program = over.program ?? 'rekordbox'
   installApi({
     dj: djReads({
-      rekordbox: {
+      [program]: {
         collection: vi
           .fn<ProgramReads['collection']>()
           .mockImplementation(over.collection ?? (async () => SMALL)),
@@ -67,7 +75,7 @@ function setup(over: { create?: boolean; collection?: () => Promise<CollectionTr
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <PasteTracklistModal
-        program="rekordbox"
+        program={program}
         node={over.create ? FOLDER : NODE}
         create={over.create ?? false}
         onAdd={onAdd}
@@ -456,6 +464,36 @@ describe('PasteTracklistModal missing lines', () => {
       paths: ['/music/Because Of You.wav'],
     }
     expect(onAdd).toHaveBeenCalledWith([same, same], null)
+  })
+
+  // An Engine DJ playlist holds a track once and its writer skips a repeat without a word:
+  // the second line starts out, and ticking it does not promise a row that would never land.
+  it('offers a track once for Engine DJ when the set plays it twice, and counts what will be added', async () => {
+    const { onAdd } = setup({ program: 'engine' })
+    paste('Sergi M, Solar System - Because Of You\nSergi M, Solar System - Because Of You')
+    await review()
+    expect(screen.getByTestId('paste-tracklist-include-0')).toBeChecked()
+    expect(screen.getByTestId('paste-tracklist-include-1')).not.toBeChecked()
+    fireEvent.click(screen.getByTestId('paste-tracklist-include-1'))
+    expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 1 pista')
+    fireEvent.click(screen.getByTestId('paste-tracklist-add'))
+    expect(onAdd).toHaveBeenCalledWith(
+      [
+        {
+          contentId: 'Sergi M, Solar System - Because Of You',
+          paths: ['/music/Because Of You.wav'],
+        },
+      ],
+      null,
+    )
+  })
+
+  it('offers a track at both lines for rekordbox when the set plays it twice', async () => {
+    setup()
+    paste('Sergi M, Solar System - Because Of You\nSergi M, Solar System - Because Of You')
+    await review()
+    expect(screen.getByTestId('paste-tracklist-include-1')).toBeChecked()
+    expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 2 pistas')
   })
 
   // The Dub Mix is not in the collection and lands, as a doubt, on the Extended Mix the line

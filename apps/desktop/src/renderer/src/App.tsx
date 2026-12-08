@@ -5325,9 +5325,11 @@ export default function App(): React.JSX.Element {
   })
   // Adding by hand asks for repeats: the DJ who drops a track on a playlist that holds it, or
   // pastes a set that plays it twice, means another row, as the program itself would add.
+  // Not where a playlist holds a track once: the writer would skip the repeat without a word.
+  const askRepeats = SOURCE_PROGRAMS[editProgram].repeats && { repeats: true as const }
   const addToRekordbox = useStableCallback((node: SourceNode, targets: TrackItem[]) => {
     void editRekordbox(
-      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef), repeats: true },
+      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef), ...askRepeats },
       node.name,
     )
   })
@@ -5357,7 +5359,7 @@ export default function App(): React.JSX.Element {
           return t ? trackRef(t) : { paths: [p] }
         })
     if (tracks.length > 0)
-      void editRekordbox({ kind: 'add', playlistId: node.id, tracks, repeats: true }, node.name)
+      void editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...askRepeats }, node.name)
   })
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)
@@ -5408,13 +5410,13 @@ export default function App(): React.JSX.Element {
             name: newName,
             folder: false,
             tracks,
-            repeats: true,
+            ...askRepeats,
           },
           newName,
         )
       else
         await editRekordboxAfterAsking(
-          { kind: 'add', playlistId: node.id, tracks, repeats: true },
+          { kind: 'add', playlistId: node.id, tracks, ...askRepeats },
           node.name,
         )
     },

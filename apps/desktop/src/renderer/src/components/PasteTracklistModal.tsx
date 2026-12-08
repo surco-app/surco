@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { CollectionTrack, PlaylistTrackRef, SourceNode } from '../../../shared/types'
-import { sourceCollectionOptions } from '../lib/sourcePrograms'
+import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
 import {
   absentLines,
   chosenTracks,
@@ -209,13 +209,14 @@ export function PasteTracklistModal({
     () => (collection.data ? matchTracklist(parsed.lines, collection.data) : null),
     [collection.data, parsed.lines],
   )
-  const review = rows ?? (matches ? reviewRows(matches) : null)
+  const { repeats } = SOURCE_PROGRAMS[program]
+  const review = rows ?? (matches ? reviewRows(matches, repeats) : null)
   const index = useMemo(
     () => (collection.data ? searchIndex(collection.data) : []),
     [collection.data],
   )
   const settled = collection.data !== undefined || collection.isError
-  const chosen = useMemo(() => (review ? chosenTracks(review) : []), [review])
+  const chosen = useMemo(() => (review ? chosenTracks(review, repeats) : []), [review, repeats])
   const hasTimes = review?.some((row) => row.match.line.at) ?? false
   const playlistName = create ? name.trim() : node.name
   const canSearch = parsed.lines.length > 0 && playlistName !== ''

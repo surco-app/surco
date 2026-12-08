@@ -256,6 +256,24 @@ describe('reviewRows and chosenTracks', () => {
     ])
   })
 
+  // Engine DJ and Serato hold a track once per playlist and their writers skip a repeat
+  // without a word: offered ticked, the second line would promise a row that never lands.
+  describe('for a program whose playlists hold a track once', () => {
+    it('leaves out a later line that lands on a track an earlier line already adds', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      expect(rows.map((r) => r.included)).toEqual([true, true, false])
+    })
+
+    it('adds a track once even when two lines on it are ticked, so the count is what lands', () => {
+      const rows = reviewRows([doubtful, found, doubtful], false)
+      rows[2].included = true
+      expect(chosenTracks(rows, false).map((t) => t.contentId)).toEqual([
+        '3 Ways - Real Love (Extended Version)',
+        'Sergi M, Solar System - Because Of You',
+      ])
+    })
+  })
+
   it('still adds the track when only the second of two lines is included', () => {
     const rows = reviewRows([doubtful, found, doubtful])
     rows[0].included = false

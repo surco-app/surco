@@ -11836,6 +11836,63 @@ describe('App source playlists', () => {
     expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
   })
 
+  // A Serato crate lists a file once and an Engine DJ playlist a track once: asked for
+  // repeats, the edit would promise rows their writers skip without a word.
+  describe.each(['serato', 'engine'] as const)(
+    'in %s, where a playlist holds a track once',
+    (program) => {
+      const openOnce = async () => {
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+        setApi({
+          pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav', '/m/c.wav']),
+          readTags: vi.fn(async (path: string) => ({ title: TITLES[path], artist: 'DJ' })),
+          startTrackDrag: vi.fn(),
+          dj: djReads({
+            [program]: {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+                { id: 'f', name: 'Factory', kind: 'playlist', count: 3 },
+                { id: 'h', name: 'House', kind: 'playlist', count: 0 },
+              ]),
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockResolvedValue(FACTORY_ENTRIES.filter((e) => !e.separator)),
+              editPlaylist: edit,
+            },
+          }),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+        fireEvent.click(await screen.findByTestId(`source-rail-${program}`))
+        fireEvent.click(await screen.findByTestId('source-node-f'))
+        await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+        return edit
+      }
+
+      it('asks for no repeats when a row is dropped on another playlist', async () => {
+        const edit = await openOnce()
+        fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+        const house = screen.getByTestId('source-node-h')
+        fireEvent.dragOver(house, { dataTransfer: fakeDataTransfer() })
+        fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
+        await waitFor(() => expect(edit).toHaveBeenCalled())
+        expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
+        expect(edit.mock.calls[0][0]).not.toHaveProperty('repeats')
+      })
+
+      it('asks for no repeats when a row is added to another playlist from its menu', async () => {
+        const edit = await openOnce()
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+        fireEvent.click(await screen.findByTestId('track-menu-add-to'))
+        fireEvent.click(screen.getByTestId('track-menu-playlist-h'))
+        await waitFor(() => expect(edit).toHaveBeenCalled())
+        expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
+        expect(edit.mock.calls[0][0]).not.toHaveProperty('repeats')
+      })
+    },
+  )
+
   it('still adds Finder files dropped on the name of the open playlist', async () => {
     const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     await openFactory({
@@ -22409,7 +22466,10 @@ describe('paste tracklist from the tree', () => {
     { id: 'sets', name: 'Sets', kind: 'folder' as const, count: 1, children: [] },
     { id: 'f', name: 'Factory', kind: 'playlist' as const, count: 2 },
   ]
-  function openRekordboxTree(editOverride?: Mock<ProgramReads['editPlaylist']>) {
+  function openRekordboxTree(
+    editOverride?: Mock<ProgramReads['editPlaylist']>,
+    program: DjProgram = 'rekordbox',
+  ) {
     const editPlaylist =
       editOverride ??
       vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({
@@ -22418,7 +22478,7 @@ describe('paste tracklist from the tree', () => {
       })
     setApi({
       dj: djReads({
-        rekordbox: {
+        [program]: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
           editPlaylist,
           tree: vi.fn<ProgramReads['tree']>().mockResolvedValue(TREE),
@@ -22435,9 +22495,13 @@ describe('paste tracklist from the tree', () => {
     })
     return editPlaylist
   }
-  async function pasteAndAdd(nodeId: string, name?: string): Promise<void> {
+  async function pasteAndAdd(
+    nodeId: string,
+    name?: string,
+    program: DjProgram = 'rekordbox',
+  ): Promise<void> {
     await renderApp()
-    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId(`source-rail-${program}`))
     fireEvent.contextMenu(await screen.findByTestId(`source-node-${nodeId}`))
     fireEvent.click(screen.getByTestId('source-tree-paste-tracklist'))
     fireEvent.change(await screen.findByTestId('paste-tracklist-text'), {
@@ -22449,6 +22513,30 @@ describe('paste tracklist from the tree', () => {
     await waitFor(() => expect(screen.getByTestId('paste-tracklist-add')).toBeEnabled())
     fireEvent.click(screen.getByTestId('paste-tracklist-add'))
   }
+
+  // A Serato crate lists a file once and an Engine DJ playlist a track once: asked for
+  // repeats, the edit would promise rows their writers skip without a word.
+  it.each(['serato', 'engine'] as const)(
+    'asks %s for no repeats when the matched tracks are added',
+    async (program) => {
+      const edit = openRekordboxTree(undefined, program)
+      await pasteAndAdd('f', undefined, program)
+      await waitFor(() => expect(edit).toHaveBeenCalled())
+      expect(edit.mock.calls[0][0]).toEqual({
+        kind: 'add',
+        playlistId: 'f',
+        tracks: [{ contentId: '41', paths: ['/m/a.wav'] }],
+      })
+    },
+  )
+
+  it('asks serato for no repeats when the matched tracks go into a new crate', async () => {
+    const edit = openRekordboxTree(undefined, 'serato')
+    await pasteAndAdd('sets', 'Mi set', 'serato')
+    await waitFor(() => expect(edit).toHaveBeenCalled())
+    expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'create', name: 'Mi set' })
+    expect(edit.mock.calls[0][0]).not.toHaveProperty('repeats')
+  })
 
   it('adds the matched tracks to the playlist the menu was opened on', async () => {
     const edit = openRekordboxTree()
