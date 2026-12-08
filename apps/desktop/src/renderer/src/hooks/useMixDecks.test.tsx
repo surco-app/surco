@@ -7,6 +7,7 @@ import { mediaUrl } from '../../../shared/media'
 import type { SurcoGrid, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { startLeadSec } from '../lib/deckEngine/deckClock'
+import { beatAt } from '../lib/mixTest'
 import { createElementVoice } from '../lib/deckEngine/elementVoice'
 import { loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
@@ -406,6 +407,9 @@ const READS: Record<string, Read> = {
     durationMs: 300_000,
   },
   gtf: { cues: [], grid: tempoGrid([[600, 128]], 1000), durationMs: 300_000 },
+  // A 128 BPM track as rekordbox writes it, in whole ms: its steps go 469, 469, 468, 469.
+  gi: { cues: [], grid: tempoGrid([[600, 128]], 1), durationMs: 300_000 },
+  gi2: { cues: [], grid: tempoGrid([[600, 128]], 1), durationMs: 300_000 },
   // B's own hot cue, on its grid.
   gc: { cues: [cue(20_000, 1)], grid: beats(400, 150), durationMs: 300_000 },
   // The same at half the master's tempo.
@@ -1556,6 +1560,41 @@ describe('useMixDecks: two decks', () => {
         delete (document as { visibilityState?: unknown }).visibilityState
       }
     }
+
+    // Hidden, sync's frames stop, and the follower ran on at the last beat's local tempo: on two
+    // 128 BPM grids in whole ms that is 468/469, 0.21 % slow, a flam after some 15 s. Hidden, it
+    // plays at the tempo it is matched to, which keeps it on the beat for as long.
+    it('keeps two decks on 128 BPM grids in whole ms within 2 ms through a minute hidden', async () => {
+      const hook = await loaded(track('gi', 128), track('gi2', 128))
+      const [a, b] = [audioOf('gi'), audioOf('gi2')]
+      const grid = (READS.gi.grid ?? []).map((g) => g.ms)
+      act(() => hook.result.current.a.play())
+      act(() => hook.result.current.b.play())
+      await waitFor(() => expect(b.paused).toBe(false))
+      a.currentTime = 10
+      act(() => hook.result.current.b.seek(20_000))
+      const phase = () => beatAt(grid, b.currentTime * 1000) - beatAt(grid, a.currentTime * 1000)
+      const run = (sec: number): void => {
+        contexts[0].currentTime += sec
+        a.run(sec)
+        b.run(sec * b.playbackRate)
+      }
+      frame()
+      expect(b.playbackRate).toBeCloseTo(468 / 469, 9)
+      const held = phase()
+      const seeks = b.seeks
+
+      showing('hidden')
+      run(60)
+      showing('visible')
+
+      expect(Math.abs(phase() - held) * 468.75).toBeLessThan(2)
+      for (let i = 0; i < 60; i++) {
+        run(1 / 60)
+        frame()
+      }
+      expect(b.seeks).toBe(seeks)
+    })
 
     // A loop's rounds are counted from the rates the decks were last seen at: hidden mid-walk,
     // the follower's rate changed under that reading, and back on screen its rounds were miscounted

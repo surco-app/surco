@@ -558,8 +558,6 @@ export function useMixDecks(
   // How far off its tempo the follower runs while sync walks a slip back, put right once sync
   // lets go.
   const bend = useRef(0)
-  // The follower's rate as sync last set it, the bend left out.
-  const steady = useRef<number | null>(null)
   const rest = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Set the moment a suspend is asked for: until it settles the context still reads running,
   // and a deck started then would play into a context about to go quiet.
@@ -915,7 +913,6 @@ export function useMixDecks(
         // changes tempo past its tag stays inside, an absurd step does not. The bend goes on top.
         const matched = ratio * rateM
         const held = Math.min(matched * Math.SQRT2, Math.max(matched / Math.SQRT2, base))
-        steady.current = held
         const rate = held * (1 + bend.current)
         if (f.voice.playbackRate !== rate) f.voice.playbackRate = rate
       } else if (bend.current) {
@@ -931,25 +928,33 @@ export function useMixDecks(
   }, [bpms, applyRates, setAnchor, seenOf, countRounds])
 
   // Sync runs on animation frames, which stop while the window is hidden: a bend caught mid-walk
-  // ran on for as long, up to 4 % off. Hidden, the follower plays at the tempo sync holds it at,
-  // unbent, and the walk starts afresh on the first frame back. The rounds a loop went at the bent
-  // rate are counted first and the decks seen again at the new one: the first frame back counted
-  // the whole time hidden at the bent rate, and a looping follower was seeked every frame.
+  // ran on for as long, up to 4 % off, and the follower left at the last beat's local tempo drifted
+  // (468/469 on two 128 BPM grids in whole ms, a flam after some 15 s). Hidden, the follower plays
+  // at the tempo it is matched to, unbent; a grid whose tempo really changes goes unfollowed until
+  // the window is back. The rounds a loop went at the old rate are counted first and the decks
+  // seen again at the new one, so the first frame back counts the time hidden at the rate it was
+  // played at, and the walk starts afresh.
   useEffect(() => {
     const hidden = (): void => {
-      if (document.visibilityState !== 'hidden' || !bend.current) return
+      const { pair } = settings.current
+      const follower = followerOf(pair)
+      const f = follower && decks.current[follower]
+      if (
+        document.visibilityState !== 'hidden' ||
+        !f?.voice ||
+        !pinning(decks.current, pair, nudging.current)
+      )
+        return
       countRounds()
       bend.current = 0
       walk.current = { coarse: false, sum: 0, n: 0 }
-      const follower = followerOf(settings.current.pair)
-      const voice = follower && decks.current[follower]?.voice
-      if (voice && steady.current !== null) voice.playbackRate = steady.current
+      f.voice.playbackRate = rateOf(f.which, pair, bpms())
       const { a, b } = decks.current
       if (anchor.current && a && b) anchor.current.seen = seenOf(a, b)
     }
     document.addEventListener('visibilitychange', hidden)
     return () => document.removeEventListener('visibilitychange', hidden)
-  }, [countRounds, seenOf])
+  }, [countRounds, bpms, seenOf])
 
   // Lets the decks' rates and sync work from the tempo a held grid brought. Rates and sync's
   // offset are taken together: the new tempo against the offset of the old one would throw the
