@@ -85,7 +85,7 @@ export async function settleOwnAnalysed(deps: {
 }): Promise<void> {
   const at = deps.collection()
   const ids = deps.list.all(at).map((e) => e.contentId)
-  if (ids.length === 0) return
+  if (!at || ids.length === 0) return
   try {
     const key = await deps.key(at)
     const rows = withCollection(
@@ -137,20 +137,21 @@ export function analyseAdditions(deps: {
   list: Pick<OwnAnalysedList, 'has'>
   // Every queued operation, of every collection.
   queued: () => QueueOp[]
+  // The operations queued for the collection in use.
+  waiting: () => QueueOp[]
   newId?: () => string
 }): (added: { path: string; contentId: string }[]) => Promise<void> {
-  const one = async ({
-    path,
-    contentId,
-  }: {
-    path: string
-    contentId: string
-  }): Promise<boolean> => {
+  // The run is bound to the collection its additions were written to; its caller checks that
+  // collection is still the one in use, so waiting() holds that collection's operations.
+  const one = async (
+    { path, contentId }: { path: string; contentId: string },
+    at: string,
+  ): Promise<boolean> => {
     // Read for every track, so turning the setting off stops what is still to come.
     if (!deps.enabled()) return false
     if (
-      deps.list.has(deps.collection(), contentId) ||
-      deps.queued().some((op) => isAnalysis(op) && op.contentId === contentId)
+      deps.list.has(at, contentId) ||
+      deps.waiting().some((op) => isAnalysis(op) && op.contentId === contentId)
     )
       return false
     let analysis: OwnAnalysis | null
@@ -162,8 +163,9 @@ export function analyseAdditions(deps: {
       return false
     }
     if (!analysis) return false
-    // The analysis takes seconds, and the setting may have been turned off meanwhile.
-    if (!deps.enabled()) {
+    // The analysis takes seconds: the setting may have been turned off meanwhile, or Surco
+    // pointed at another collection, whose queue this track's row does not belong to.
+    if (!deps.enabled() || deps.collection() !== at) {
       await release(analysis.dir, deps.queued(), deps.discard)
       return false
     }
@@ -192,11 +194,19 @@ export function analyseAdditions(deps: {
   // collection.
   let turn: Promise<void> = Promise.resolve()
   return (added) => {
+    const at = deps.collection()
     turn = turn
       .then(async () => {
         let queued = false
-        for (const a of added) if (await one(a)) queued = true
-        if (queued) deps.apply?.()
+        try {
+          for (const a of added) {
+            if (!at || deps.collection() !== at) break
+            if (await one(a, at)) queued = true
+          }
+        } finally {
+          // Also when a later track threw: what was queued must still be written.
+          if (queued) deps.apply?.()
+        }
       })
       .catch((err) => log.warn(`own analysis stopped: ${String(err)}`))
     return turn

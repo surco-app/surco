@@ -15,6 +15,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createOwnAnalysis, type OwnAnalysisJob, type OwnAnalysisRun } from './ownAnalysis'
 import { settledAdditions } from './rekordboxAwaiting'
+import { openRekordboxDb } from './rekordboxDb'
 import {
   analyseAdditions,
   createOwnAnalysedList,
@@ -29,6 +30,10 @@ import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordb
 import type { AnalysisOp, BatchResult, QueueOp } from './rekordboxQueueOps'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+vi.mock('./rekordboxDb', async (load) => {
+  const real = await load<typeof import('./rekordboxDb')>()
+  return { ...real, openRekordboxDb: vi.fn(real.openRekordboxDb) }
+})
 
 const OURS = '/PIONEER/USBANLZ/a1b/2c3d4/ANLZ0000.DAT'
 const THEIRS = '/PIONEER/USBANLZ/fff/00000/ANLZ0000.DAT'
@@ -174,20 +179,33 @@ describe('settleOwnAnalysed', () => {
     const broken = join(dir, 'master.db')
     await writeFile(broken, 'not a database')
     const list = createOwnAnalysedList(memoryStore())
-    for (const at of [broken, join(dir, 'missing.db')]) {
+    const places = [broken, join(dir, 'missing.db'), '']
+    for (const at of places) {
       list.add(at, { contentId: '103', analysisPath: OURS })
       await settleOwnAnalysed({ list, collection: () => at, key: async () => undefined })
-      expect(list.has(at, '103')).toBe(true)
     }
+    for (const at of places) expect(list.has(at, '103')).toBe(true)
   })
 
+  // With the setting off the list stays empty, and Surco must not open the collection for it:
+  // that is a read of the DJ's database Surco did not make before.
   it('does not open the collection while it remembers nothing of it', async () => {
+    const open = vi.mocked(openRekordboxDb)
+    open.mockClear()
     const key = vi.fn(async () => undefined)
-    const list = createOwnAnalysedList(memoryStore())
-    list.add(A, { contentId: '103', analysisPath: OURS })
-    await settleOwnAnalysed({ list, collection: () => '/nowhere/master.db', key })
-    await settleOwnAnalysed({ list, collection: () => '', key })
+    const path = await collection({ '103': OURS })
+    const collectionPath = vi.fn(() => path)
+    await settleOwnAnalysed({
+      list: createOwnAnalysedList(memoryStore()),
+      collection: collectionPath,
+      key,
+    })
+    const elsewhere = createOwnAnalysedList(memoryStore())
+    elsewhere.add(A, { contentId: '103', analysisPath: OURS })
+    await settleOwnAnalysed({ list: elsewhere, collection: collectionPath, key })
+    expect(open).not.toHaveBeenCalled()
     expect(key).not.toHaveBeenCalled()
+    expect(elsewhere.has(A, '103')).toBe(true)
   })
 })
 
@@ -246,6 +264,7 @@ function analyser(
     collection: () => A,
     list: createOwnAnalysedList(memoryStore()),
     queued: () => [] as QueueOp[],
+    waiting: () => [] as QueueOp[],
     newId: () => `op${++n}`,
     ...over,
   }
@@ -286,7 +305,64 @@ describe('analyseAdditions', () => {
       { path: c.vacation, contentId: '104' },
     ])
     expect(applied).toEqual([])
-    await analyser(c, { enabled: () => false }).analyse([{ path: c.gowan, contentId: '103' }])
+    const off = analyser(c, { enabled: () => false })
+    await off.analyse([{ path: c.gowan, contentId: '103' }])
+    expect(off.applied).toEqual([])
+  })
+
+  it('still asks for the write of what it queued when a later track throws', async () => {
+    const c = setup()
+    const list = {
+      has: (_at: string, contentId: string) => {
+        if (contentId === '104') throw new Error('list unreadable')
+        return false
+      },
+    }
+    const { enqueued, applied, analyse } = analyser(c, { list })
+    await analyse([
+      { path: c.gowan, contentId: '103' },
+      { path: c.vacation, contentId: '104' },
+    ])
+    expect(enqueued.map((o) => o.contentId)).toEqual(['103'])
+    expect(applied).toEqual([1])
+  })
+
+  // The additions belong to the collection their batch wrote to: a track's row id means
+  // nothing in another one.
+  it('stops the run when Surco is pointed at another collection, queueing nothing for the rest', async () => {
+    const c = setup()
+    let at = A
+    const { run, enqueued, applied, analyse } = analyser(c, {
+      collection: () => at,
+      enqueue: (op) => {
+        enqueued.push(op)
+        at = B
+      },
+    })
+    await analyse([
+      { path: c.gowan, contentId: '103' },
+      { path: c.vacation, contentId: '104' },
+    ])
+    expect(enqueued.map((o) => o.contentId)).toEqual(['103'])
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(applied).toEqual([1])
+    expect(entries(c.root)).toHaveLength(1)
+  })
+
+  it('queues nothing for a track whose analysis ended after Surco was pointed at another collection', async () => {
+    const c = setup()
+    let at = A
+    const { enqueued, applied, analyse } = analyser(c, {
+      collection: () => at,
+      run: async () => {
+        at = B
+        return RUN
+      },
+    })
+    await analyse([{ path: c.gowan, contentId: '103' }])
+    expect(enqueued).toEqual([])
+    expect(applied).toEqual([])
+    expect(entries(c.root)).toEqual([])
   })
 
   it('takes a run that starts during another after it, one track at a time, each asking for one write', async () => {
@@ -413,7 +489,7 @@ describe('analyseAdditions', () => {
     list.add(A, { contentId: '103', analysisPath: OURS })
     list.add(B, { contentId: '104', analysisPath: OURS })
     const waiting = { kind: 'analysis', contentId: '104' } as AnalysisOp
-    const { run, enqueued, analyse } = analyser(c, { list, queued: () => [waiting] })
+    const { run, enqueued, analyse } = analyser(c, { list, waiting: () => [waiting] })
     await analyse([
       { path: c.gowan, contentId: '103' },
       { path: c.vacation, contentId: '104' },
@@ -423,11 +499,12 @@ describe('analyseAdditions', () => {
   })
 
   // The same id in another collection is another track.
-  it('analyses a track whose id only another collection’s list names', async () => {
+  it('analyses a track whose id only another collection’s list or queue names', async () => {
     const c = setup()
     const list = createOwnAnalysedList(memoryStore())
     list.add(B, { contentId: '103', analysisPath: OURS })
-    const { enqueued, analyse } = analyser(c, { list })
+    const elsewhere = { kind: 'analysis', contentId: '103' } as AnalysisOp
+    const { enqueued, analyse } = analyser(c, { list, queued: () => [elsewhere] })
     await analyse([{ path: c.gowan, contentId: '103' }])
     expect(enqueued.map((o) => o.contentId)).toEqual(['103'])
   })
@@ -856,6 +933,7 @@ describe('an add applied with the setting off', () => {
       collection: () => '/c/master.db',
       list,
       queued: () => queue.everyQueuedOp(),
+      waiting: () => queue.queuedOps(),
     })
     queue.enqueue([
       {

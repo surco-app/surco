@@ -1220,13 +1220,15 @@ describe('cues in the queue', () => {
   })
 
   // The add the analysis follows was already announced: a toast per analysed track would tell
-  // the DJ nothing new.
-  it('announces nothing for a batch that only wrote Surco’s own analyses', async () => {
+  // the DJ nothing new. The notice still goes out empty, so the window reads the new BPM, key
+  // and analysed state back from the collection.
+  it('tells the window of a batch that only wrote Surco’s own analyses with nothing to show', async () => {
+    const empty = { tracks: 0, changes: 0, notices: [], written: [] }
     const q = createRekordboxQueue(deps())
     q.enqueue([analysis('a1', 128), { ...analysis('a2', 128), contentId: '104', path: '/m/b.wav' }])
     const result = await q.apply(closed)
     expect(result).toMatchObject({ status: 'applied', tracks: 2 })
-    expect(appliedNotice(result)).toBeNull()
+    expect(appliedNotice(result)).toEqual(empty)
     const refused = createRekordboxQueue(
       deps({
         applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops) => ({
@@ -1237,19 +1239,32 @@ describe('cues in the queue', () => {
       }),
     )
     refused.enqueue([analysis('a1', 128)])
-    expect(appliedNotice(await refused.apply(closed))).toBeNull()
+    expect(appliedNotice(await refused.apply(closed))).toEqual(empty)
   })
 
   it('announces a batch with an analysis and another change as it would without the analysis', async () => {
     const other = { ...analysis('a2', 128), contentId: '104', path: '/m/b.wav' }
-    for (const extra of [[analysis('a1', 128)], [other], [analysis('a1', 128), other]]) {
-      const plain = createRekordboxQueue(deps())
-      plain.enqueue([comment('k', '8'), rename])
-      const mixed = createRekordboxQueue(deps())
-      mixed.enqueue([comment('k', '8'), ...extra, rename])
-      const result = await mixed.apply(closed)
-      expect(appliedNotice(result)).toEqual(appliedNotice(await plain.apply(closed)))
-    }
+    const refusing = () =>
+      deps({
+        applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops) => ({
+          ok: true,
+          wrote: true,
+          outcomes: ops.map((o) =>
+            o.kind === 'analysis'
+              ? { id: o.id, applied: true, notices: [] }
+              : { id: o.id, applied: false, reason: 'stale', notices: [] },
+          ),
+        })),
+      })
+    for (const made of [deps, refusing])
+      for (const extra of [[analysis('a1', 128)], [other], [analysis('a1', 128), other]]) {
+        const plain = createRekordboxQueue(made())
+        plain.enqueue([comment('k', '8'), rename])
+        const mixed = createRekordboxQueue(made())
+        mixed.enqueue([comment('k', '8'), ...extra, rename])
+        const result = await mixed.apply(closed)
+        expect(appliedNotice(result)).toEqual(appliedNotice(await plain.apply(closed)))
+      }
   })
 
   it('keeps counting an applied analysis as a track, so the waiting list settles at once', async () => {

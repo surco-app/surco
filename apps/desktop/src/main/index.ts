@@ -767,6 +767,7 @@ const analyseRekordboxAdditions = analyseAdditions({
   collection: rekordboxCollectionPath,
   list: ownAnalysed,
   queued: ownAnalysisFolders.queued,
+  waiting: () => rekordboxQueue.queuedOps(),
 })
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
