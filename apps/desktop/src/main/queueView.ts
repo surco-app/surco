@@ -21,7 +21,7 @@ import {
 } from './rekordboxDb'
 import { hexId, nodeTimestamps, playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
 import {
-  links,
+  linksOf,
   type Resolution,
   resolveEach,
   separatorUses,
@@ -105,9 +105,9 @@ export function loadReplayInput(
   const xmlIds = xml === null ? new Set<string>() : xmlNodeIds(xml)
   const tree = treeWithUnshown(db)
   const rows = new Map(
-    playlistsNamed(ops, tree).map((id) => [
+    [...linksOf(db, playlistsNamed(ops, tree))].map(([id, held]) => [
       id,
-      links(db, id).map((l) => ({
+      held.map((l) => ({
         linkId: String(l.ID),
         entry: String(l.ContentID),
         separator: l.sep === 1,

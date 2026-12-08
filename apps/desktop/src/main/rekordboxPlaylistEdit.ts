@@ -45,16 +45,38 @@ interface Link {
 
 // Every live link of the playlist, in its order. A link whose content row is gone still
 // holds a number, so it is kept here (LEFT JOIN): numbering around it would collide.
+const LINK_COLUMNS = `s.ID, s.ContentID, s.TrackNo, coalesce(${IS_SEPARATOR}, 0) AS sep,
+              c.ID IS NOT NULL AND coalesce(c.rb_local_deleted, 0) = 0 AS live`
+const LINK_ROWS = 'FROM djmdSongPlaylist s LEFT JOIN djmdContent c ON c.ID = s.ContentID'
+
 export function links(db: Db, playlistId: string): Link[] {
   return db
     .prepare(
-      `SELECT s.ID, s.ContentID, s.TrackNo, coalesce(${IS_SEPARATOR}, 0) AS sep,
-              c.ID IS NOT NULL AND coalesce(c.rb_local_deleted, 0) = 0 AS live
-         FROM djmdSongPlaylist s LEFT JOIN djmdContent c ON c.ID = s.ContentID
+      `SELECT ${LINK_COLUMNS} ${LINK_ROWS}
         WHERE s.PlaylistID = ? AND coalesce(s.rb_local_deleted, 0) = 0
         ORDER BY s.TrackNo, s.ID`,
     )
     .all(playlistId) as Link[]
+}
+
+// The links of many playlists, each as links() gives them, in one pass over the table: a
+// folder the queue deletes names every playlist inside it, and one query each scanned the
+// table once per playlist.
+export function linksOf(db: Db, playlistIds: readonly string[]): Map<string, Link[]> {
+  const out = new Map<string, Link[]>(playlistIds.map((id) => [id, []]))
+  for (let at = 0; at < playlistIds.length; at += 500) {
+    const ids = playlistIds.slice(at, at + 500)
+    const rows = db
+      .prepare(
+        `SELECT ${LINK_COLUMNS}, s.PlaylistID ${LINK_ROWS}
+          WHERE s.PlaylistID IN (${ids.map(() => '?').join(',')})
+            AND coalesce(s.rb_local_deleted, 0) = 0
+          ORDER BY s.PlaylistID, s.TrackNo, s.ID`,
+      )
+      .all(...ids) as (Link & { PlaylistID: string })[]
+    for (const { PlaylistID, ...link } of rows) out.get(String(PlaylistID))?.push(link)
+  }
+  return out
 }
 
 export function nodeAttribute(db: Db, id: string): number | null {

@@ -17,6 +17,7 @@ import type { ContentFacts } from './rekordboxContentAdd'
 import { openRekordboxDb, rekordboxShareDir } from './rekordboxDb'
 import { playlistXmlPath, withNodeTimestamp } from './rekordboxMasterXml'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
+import { links } from './rekordboxPlaylistEdit'
 import { readRekordboxPlaylistWithPreview } from './rekordboxPlaylists'
 import {
   ORGANISE_FIXTURE,
@@ -287,3 +288,62 @@ describe('createQueueView', () => {
   })
 })
 
+describe('loadReplayInput', () => {
+  const FOLDER: PlaylistFixture = {
+    ...ORGANISE_FIXTURE,
+    playlists: [
+      ...ORGANISE_FIXTURE.playlists,
+      { ID: '9000', Name: 'Big', Attribute: 1, ParentID: 'root', Seq: 9 },
+      ...Array.from({ length: 30 }, (_, p) => ({
+        ID: String(9001 + p),
+        Name: `P${p}`,
+        Attribute: 0,
+        ParentID: '9000',
+        Seq: p + 1,
+      })),
+    ],
+    links: [
+      ...ORGANISE_FIXTURE.links,
+      ...Array.from({ length: 30 }, (_, p) =>
+        ['101', '109', '102', '999'].map((ContentID, k) => ({
+          ID: `L${p}-${k}`,
+          PlaylistID: String(9001 + p),
+          ContentID,
+          TrackNo: 4 - k,
+        })),
+      ).flat(),
+    ],
+  }
+
+  it('reads the rows of every playlist in a folder the queue deletes in one go, since a big folder took a query per playlist', async () => {
+    const path = await collection(FOLDER)
+    const db = openRekordboxDb(path, { readonly: true })
+    if (!db) throw new Error('did not open')
+    try {
+      const ops = [edit('d1', { kind: 'delete', playlistId: '9000' })]
+      const prepare = vi.spyOn(db, 'prepare')
+      const input = loadReplayInput(db, path, ops, {})
+      const rowReads = prepare.mock.calls.filter(([sql]) => sql.includes('FROM djmdSongPlaylist s'))
+      expect(rowReads.length).toBeLessThanOrEqual(2)
+      prepare.mockRestore()
+      for (let p = 0; p < 30; p++)
+        expect([p, input.rows.get(String(9001 + p))]).toEqual([
+          p,
+          links(db, String(9001 + p)).map((l) => ({
+            linkId: String(l.ID),
+            entry: String(l.ContentID),
+            separator: l.sep === 1,
+            live: l.live === 1,
+          })),
+        ])
+      expect(input.rows.get('9001')?.map((r) => [r.linkId, r.separator, r.live])).toEqual([
+        ['L0-3', false, false],
+        ['L0-2', false, true],
+        ['L0-1', true, true],
+        ['L0-0', false, true],
+      ])
+    } finally {
+      db.close()
+    }
+  })
+})
