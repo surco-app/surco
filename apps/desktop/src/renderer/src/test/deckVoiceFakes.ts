@@ -173,6 +173,7 @@ export function fakeStretch(ctxRate: number) {
     dispose: spy(),
     heldSec: () => (end - start) / ctxRate,
     channelsFed: () => chunks[0]?.length ?? 0,
+    furthestHeld: (): number => Math.max(...chunks.map((c) => c[0][c[0].length - 1])),
     sampleAt(bufferSec: number, channel = 0): number {
       let at = Math.round(bufferSec * ctxRate) - start
       for (const chunk of chunks) {
