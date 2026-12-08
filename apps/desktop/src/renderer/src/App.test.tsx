@@ -11575,6 +11575,97 @@ describe('App source playlists', () => {
       },
     )
 
+    // Until the playlist is read again the row just removed is still on screen, under the key
+    // the copy below it will take, and that is where the selection lands: a second ⌫ names
+    // the same row. Sent again, the program refuses a link it no longer has (an error for a
+    // removal that worked); which copy the press meant is not known, so it removes nothing.
+    describe('with ⌫ pressed again before the playlist is read', () => {
+      const after = [
+        linked('/m/b.wav', 'l2'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/a.wav', 'l4'),
+        linked('/m/c.wav', 'l3'),
+      ]
+      const before = [...after.slice(0, 2), linked('/m/a.wav', 'l1'), ...after.slice(2)]
+      const openSlow = async () => {
+        const answers: (() => void)[] = []
+        let rows = before
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockImplementation(
+          (e) =>
+            new Promise((resolve) =>
+              answers.push(() => {
+                if (e.kind === 'remove') rows = rows.filter((r) => !e.linkIds.includes(r.linkId))
+                resolve({ applied: true })
+              }),
+            ),
+        )
+        const playlist = vi.fn<ProgramReads['playlist']>().mockImplementation(async () => rows)
+        await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }) })
+        const answer = async (n: number) => {
+          await act(async () => answers[n]())
+        }
+        return { edit, answer }
+      }
+      const backspace = () =>
+        fireEvent.keyDown(document.activeElement as Element, { key: 'Backspace' })
+
+      it('sends the first of two copies in a row once, and removes the copy left once it is read', async () => {
+        const { edit, answer } = await openSlow()
+        const row = screen.getAllByTestId('track-row')[1]
+        fireEvent.click(row)
+        row.focus()
+        backspace()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        backspace()
+        await act(async () => {})
+        expect(edit).toHaveBeenCalledTimes(1)
+        expect(selectedRows()).toEqual(['false', 'true', 'false', 'false'])
+        await answer(0)
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+        backspace()
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(...removed(['l4']))
+      })
+
+      it('sends only the rows not yet asked for when the selection removed holds one that was', async () => {
+        const { edit } = await openSlow()
+        const rows = screen.getAllByTestId('track-row')
+        fireEvent.click(rows[1])
+        rows[1].focus()
+        backspace()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        fireEvent.click(rows[1])
+        fireEvent.click(rows[3], { metaKey: true })
+        fireEvent.keyDown(rows[3], { key: 'Backspace' })
+        fireEvent.click(await screen.findByTestId('confirm-ok'))
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(...removed(['l3']))
+      })
+
+      // The same link in another playlist is another row: only the open playlist's own
+      // unanswered removals are held back.
+      it('still removes a row of another playlist that has the link of a row just removed here', async () => {
+        const { edit } = await openSlow()
+        const row = screen.getAllByTestId('track-row')[1]
+        fireEvent.click(row)
+        row.focus()
+        backspace()
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        fireEvent.click(screen.getByTestId('source-node-h'))
+        await waitFor(() =>
+          expect(screen.getByTestId('source-node-h')).toHaveAttribute('aria-current'),
+        )
+        const there = (await screen.findAllByTestId('track-row'))[1]
+        fireEvent.click(there)
+        fireEvent.keyDown(there, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(
+          { kind: 'remove', playlistId: 'h', linkIds: ['l1'] },
+          'House',
+        )
+      })
+    })
+
     // Several rows ask first, and two copies of one track are two rows.
     it('asks before removing both selected copies from the toolbar, then removes the two rows', async () => {
       const edit = await openRows()
@@ -12005,6 +12096,21 @@ describe('App source playlists', () => {
           await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveFocus())
         },
       )
+
+      // A removal is held back only while it is unanswered: once the program has said no,
+      // the row is there to be removed again.
+      it('asks for the row again on a second ⌫ after the answer', async () => {
+        const edit = await openKept()
+        const row = screen.getAllByTestId('track-row')[0]
+        fireEvent.click(row)
+        row.focus()
+        fireEvent.keyDown(row, { key: 'Backspace' })
+        await waitFor(() => expect(selectedRows()).toEqual(['true', 'false', 'false']))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveFocus())
+        fireEvent.keyDown(document.activeElement as Element, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(...removed(['l2']))
+      })
 
       // The answer can take as long as the program does: a row picked meanwhile is what the
       // DJ is on now, and going back to the row removed would move the editor off it.

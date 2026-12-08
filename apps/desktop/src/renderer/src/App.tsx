@@ -5603,12 +5603,25 @@ export default function App(): React.JSX.Element {
     () => (inPlayer ? { reason: renumberReason, onRun: renumberInRekordbox } : undefined),
     [inPlayer, renumberReason, renumberInRekordbox],
   )
+  // Rows asked out of a playlist and not answered yet, each as its playlist and link. The
+  // answer comes once the playlist is read again; until then such a row is still on screen,
+  // and the landing of its removal names it by the key the copy under it will take. Asking
+  // again would have the program refuse a link it no longer has, so those rows are left
+  // out; which other copy a second press meant is not known, so none is sent in its place.
+  const removing = useRef(new Set<string>())
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
-    if (!browser.playlist || linkIds.length === 0) return undefined
+    const playlist = browser.playlist
+    if (!playlist) return undefined
+    const asked = (linkId: string): string => `${playlist.id}\n${linkId}`
+    const fresh = linkIds.filter((linkId) => !removing.current.has(asked(linkId)))
+    if (fresh.length === 0) return undefined
+    for (const linkId of fresh) removing.current.add(asked(linkId))
     return editRekordbox(
-      { kind: 'remove', playlistId: browser.playlist.id, linkIds },
-      browser.playlist.name,
-    )
+      { kind: 'remove', playlistId: playlist.id, linkIds: fresh },
+      playlist.name,
+    ).finally(() => {
+      for (const linkId of fresh) removing.current.delete(asked(linkId))
+    })
   })
   const removeSeparator = useStableCallback((key: string) => {
     void removeFromRekordbox([key])
@@ -5630,6 +5643,7 @@ export default function App(): React.JSX.Element {
     if (!playlist || !sourceProgram) return
     const remove = () => {
       const sent = removeFromRekordbox(linksOfRows(rows))
+      if (!sent) return
       // Before the landing, which names its row by the key it will have: a selected row that
       // goes leaves the selection, or the copy that takes its key would be selected for it.
       const doomed = new Set(rows)
@@ -5654,7 +5668,7 @@ export default function App(): React.JSX.Element {
       })
       // A removal refused, or queued for when the program closes, reads back with its rows
       // still there: the selection goes back to them, unless the DJ has picked another since.
-      void sent?.then((result) => {
+      void sent.then((result) => {
         if (result.applied || !gesture.before || selectionRef.current !== gesture.left) return
         setSelection(gesture.before)
         focusRowFromList(gesture.before.anchor)
