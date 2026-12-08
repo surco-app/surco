@@ -440,6 +440,13 @@ function playlistRow(db: Db, id: string): boolean {
   return db.prepare('SELECT 1 FROM djmdPlaylist WHERE ID = ?').get(id) !== undefined
 }
 
+// An id the XML holds while the database does not belongs to a node rekordbox knows of and
+// Surco does not; a second node under it would leave the XML with two.
+function refuseXmlOnlyId(db: Db, draft: XmlDraft, id: string | undefined): void {
+  if (id !== undefined && draft.taken.has(hexId(id)) && !playlistRow(db, id))
+    throw new EditRefused('stale')
+}
+
 function madePlaylistIds(op: QueueOp): string[] {
   if (op.kind === 'edit') return op.made?.playlistId ? [op.made.playlistId] : []
   if (op.kind === 'track') return (op.made?.playlistIds ?? []).flatMap((id) => (id ? [id] : []))
@@ -523,12 +530,7 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
   }
   if (edit.kind === 'create') {
     const recordedId = op.made?.playlistId
-    if (
-      recordedId !== undefined &&
-      draft.taken.has(hexId(recordedId)) &&
-      !playlistRow(db, recordedId)
-    )
-      throw new EditRefused('stale')
+    refuseXmlOnlyId(db, draft, recordedId)
     const created = createNode(db, edit.parentId, edit.name, edit.folder, ctx, recordedId)
     if (draft.xml !== null && !draft.taken.has(hexId(created.id)))
       draft.xml = withPlaylistNode(draft.xml, {
@@ -604,8 +606,10 @@ function writeTrack(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOut
     let pid = draft.created.get(name) ?? liveRootPlaylist(db, name)
     if (!pid) {
       const place = op.wanted.findIndex((t) => !t.id && t.name.trim() === name)
-      pid = createNode(db, 'root', name, false, ctx, op.made?.playlistIds[place] ?? undefined).id
-      if (draft.xml !== null)
+      const recordedId = op.made?.playlistIds[place] ?? undefined
+      refuseXmlOnlyId(db, draft, recordedId)
+      pid = createNode(db, 'root', name, false, ctx, recordedId).id
+      if (draft.xml !== null && !draft.taken.has(hexId(pid)))
         draft.xml = withPlaylistNode(draft.xml, {
           id: pid,
           parentId: 'root',

@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RekordboxPlaylistEdit } from '../shared/types'
 import { openRekordboxDb } from './rekordboxDb'
-import { playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
+import { playlistXmlPath, withPlaylistNode, xmlNodeIds } from './rekordboxMasterXml'
 import {
   ORGANISE_FIXTURE,
   TWIN_PATHS,
@@ -13,7 +13,7 @@ import {
 } from './rekordboxPlaylistsFixture'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 import { isRekordboxRunning } from './rekordboxProcess'
-import type { EditMade, EditOp, QueueOp, TrackMade, TrackOp } from './rekordboxQueueOps'
+import type { EditMade, EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
@@ -40,12 +40,34 @@ const edit = (id: string, e: RekordboxPlaylistEdit, made?: EditMade): EditOp => 
   ...(made ? { made } : {}),
 })
 
-async function run(path: string, ops: QueueOp[]) {
+const trackOp = (over: Partial<TrackOp>): TrackOp => ({
+  id: 't',
+  kind: 'track',
+  path: '/Volumes/Public/Music/Gowan.wav',
+  label: 'Bam Bam',
+  facts: null,
+  wanted: [],
+  known: [],
+  stamps: {},
+  ...over,
+})
+
+async function withXmlOnlyNode(path: string, id: string): Promise<void> {
+  const xmlPath = playlistXmlPath(path)
+  const xml = readFileSync(xmlPath, 'utf8')
+  writeFileSync(
+    xmlPath,
+    withPlaylistNode(xml, { id, parentId: 'root', attribute: 0, timestamp: 1 }),
+  )
+}
+
+async function run(path: string, ops: QueueOp[], over: Record<string, unknown> = {}) {
   const result = await applyRekordboxBatch(path, ops, {
     ensureClosed: async () => true,
     sessionBackup: async () => {},
     now: () => NOW,
     ...TWIN_PATHS,
+    ...over,
   })
   if (!result.ok) throw new Error(result.reason)
   return result.outcomes
@@ -138,14 +160,75 @@ describe('queued operations written under the ids they recorded', () => {
 
   it('refuses a create whose id the XML holds while the database does not', async () => {
     const path = await collection()
+    await withXmlOnlyNode(path, '999')
     const outcomes = await run(path, [
       edit(
         'c1',
         { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
-        { playlistId: '1000' },
+        { playlistId: '999' },
       ),
     ])
     expect(outcomes[0]).toMatchObject({ applied: false, reason: 'stale' })
+    expect(query(path, 'SELECT ID FROM djmdPlaylist WHERE ID = ?', '999')).toEqual([])
+  })
+
+  it('refuses a track whose new playlist id the XML holds while the database does not', async () => {
+    const path = await collection()
+    await withXmlOnlyNode(path, '999')
+    const outcomes = await run(path, [
+      trackOp({ wanted: [{ name: 'Nuevo' }], made: { playlistIds: ['999'], linkIds: ['t0'] } }),
+    ])
+    expect(outcomes[0]).toMatchObject({ applied: false, reason: 'stale' })
+    expect(query(path, 'SELECT ID FROM djmdPlaylist WHERE Name = ?', 'Nuevo')).toEqual([])
+    expect(readFileSync(playlistXmlPath(path), 'utf8').match(/Id="3E7"/g)).toHaveLength(1)
+  })
+
+  it('refuses a track filed under an id that a refused create left to something else', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit(
+        'c1',
+        { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+        { playlistId: '3000' },
+      ),
+      trackOp({ path: NIGHT.paths[0], wanted: [{ id: '3000', name: 'House' }] }),
+    ])
+    expect(outcomes.map((o) => [o.applied, o.reason])).toEqual([
+      [false, 'stale'],
+      [false, 'stale'],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
+  })
+
+  it('keeps refusing what names the id of a create dropped from the queue', async () => {
+    const path = await collection()
+    const outcomes = await run(
+      path,
+      [
+        edit(
+          'c1',
+          { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+          { playlistId: '3000' },
+        ),
+        edit('a1', { kind: 'add', playlistId: '3000', tracks: [NIGHT] }, { linkIds: ['u0'] }),
+      ],
+      { stillQueued: (id: string) => id !== 'c1' },
+    )
+    expect(outcomes.map((o) => [o.applied, o.reason])).toEqual([
+      [false, 'cancelled'],
+      [false, 'stale'],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
+  })
+
+  it('files a track under a target named with spaces by the id recorded for it', async () => {
+    const path = await collection()
+    await run(path, [
+      trackOp({ wanted: [{ name: ' Nuevo ' }], made: { playlistIds: ['888'], linkIds: ['t0'] } }),
+    ])
+    expect(query(path, 'SELECT Name FROM djmdPlaylist WHERE ID = ?', '888')).toEqual([
+      { Name: 'Nuevo' },
+    ])
   })
 
   it('refuses a row whose recorded id another playlist already holds', async () => {
@@ -171,18 +254,10 @@ describe('queued operations written under the ids they recorded', () => {
 
   it('files a track into a new playlist under the id its op recorded for that name', async () => {
     const path = await collection()
-    const made: TrackMade = { playlistIds: ['888'], linkIds: ['t0'] }
-    const op: TrackOp = {
-      id: 't',
-      kind: 'track',
-      path: '/Volumes/Public/Music/Gowan.wav',
-      label: 'Bam Bam',
-      facts: null,
+    const op = trackOp({
       wanted: [{ name: 'Nuevo' }],
-      known: [],
-      stamps: {},
-      made,
-    }
+      made: { playlistIds: ['888'], linkIds: ['t0'] },
+    })
     await run(path, [op])
     expect(query(path, 'SELECT Name, ParentID FROM djmdPlaylist WHERE ID = ?', '888')).toEqual([
       { Name: 'Nuevo', ParentID: 'root' },
