@@ -149,6 +149,27 @@ describe('createDeckVoice: swapping voices', () => {
     expect(lastChange()).toEqual({ output: 101 + LEAD + CROSSFADE_SEC, active: false })
   })
 
+  // ♪ pressed twice inside one crossfade: the plain source crossed out was left to its fade's
+  // end while a new one started on the same sample, the same audio twice, 6 dB up.
+  it('never sounds two plain sources at once when key lock goes on and off inside a crossfade', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.playbackRate = 1.03
+    await voice.play()
+    await fake.ctx.advance(101)
+
+    voice.preservesPitch = true
+    await fake.ctx.advance(101.005)
+    voice.preservesPitch = false
+
+    const spans = fake.sources.map((s) => ({
+      from: s.start.mock.calls[0][0] as number,
+      to: s.stopAt ?? Number.POSITIVE_INFINITY,
+    }))
+    expect(spans).toHaveLength(2)
+    expect(spans[0].to).toBeLessThanOrEqual(spans[1].from)
+  })
+
   it('bends a playing voice in place when the tempo moves without changing voice', async () => {
     await make()
     voice.preservesPitch = false

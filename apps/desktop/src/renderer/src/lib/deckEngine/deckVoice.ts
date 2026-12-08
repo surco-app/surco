@@ -132,12 +132,18 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     })
   const stopLocked = (when: number): void => stretch.schedule({ output: when, active: false })
 
+  // A swap crossing out of the plain voice leaves its source playing to the crossfade's end: a
+  // swap back before then would sound it with the new one, the same audio twice. It is only
+  // ever stopped sooner: a stop moved later would sound it again past a pause's fade.
+  let fading: { source: AudioBufferSourceNode; end: number } | null = null
   const stopPlain = (when: number): void => {
     plain?.stop(when)
     plain = null
   }
   const startPlain = (when: number): void => {
     stopPlain(when)
+    if (fading && when < fading.end) fading.source.stop(when)
+    fading = null
     plain = ctx.createBufferSource()
     plain.buffer = buffer
     plain.playbackRate.value = clock.rate
@@ -169,6 +175,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   const swap = (now: number): void => {
     if (kind() === 'locked') {
       startLocked(now)
+      fading = plain && { source: plain, end: now + CROSSFADE_SEC }
       stopPlain(now + CROSSFADE_SEC)
       fade(lockedLevel, 1, now)
       fade(plainLevel, 0, now)
