@@ -11,7 +11,7 @@
 // the machine's.
 //
 // Steps: env, cpuIdle, memory, room, memoryBreakdown, cpuLoaded, cpuPlaying, ffmpeg, sync, stretchProbe, lockedProbe, play,
-// landing, loops, swap, ended, swipe, element, formats, dev.
+// landing, locked48k, loops, swap, ended, swipe, element, formats, dev.
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -151,6 +151,7 @@ const T = {
   b: { file: 'click124.wav', title: 'click124', bpm: 124, firstSec: 0.3, secs: 90, side: 'R', hot: [16] },
   ka: { file: 'kick120.wav', title: 'kick120', bpm: 120, firstSec: 0.5, secs: 90, side: 'L', hot: [16] },
   kb: { file: 'kick124.wav', title: 'kick124', bpm: 124, firstSec: 0.3, secs: 90, side: 'R', hot: [16] },
+  k48: { file: 'kick48k.wav', title: 'kick48k', bpm: 120, firstSec: 0.5, secs: 90, side: 'L', hot: [16] },
   tone: { file: 'tone.wav', title: 'tone', bpm: 120, firstSec: 0.5, secs: 240, hotSec: [10, 200] },
   short: { file: 'short.wav', title: 'short', bpm: 120, firstSec: 0.5, secs: 6, side: 'L', hot: [0] },
   e1: { file: 'noise7a.mp3', title: 'noise7a', bpm: 120, firstSec: 0.5, secs: 420 },
@@ -166,6 +167,18 @@ clickTrack(T.a.file, T.a)
 clickTrack(T.b.file, T.b)
 kickTrack(T.ka.file, T.ka)
 kickTrack(T.kb.file, T.kb)
+// The 120 BPM kicks on the left and a 1 kHz tone on the right, resampled to 48 kHz: a file at
+// another rate than the context's, its timing and its pitch under key lock.
+{
+  const n = Math.round(T.k48.secs * SR)
+  const l = new Float32Array(n)
+  const r = Float32Array.from({ length: n }, (_, i) => 0.1 * Math.sin((2 * Math.PI * 1000 * i) / SR))
+  const kick = kickWave(1, SR)
+  for (const t of beatsOf(T.k48.bpm, T.k48.firstSec, T.k48.secs - KICK.sec)) l.set(kick, Math.round(t * SR))
+  writeWav(join(music, 'k48src.wav'), l, r)
+  ff('-i', join(music, 'k48src.wav'), '-ar', '48000', '-c:a', 'pcm_s16le', join(music, T.k48.file))
+  rmSync(join(music, 'k48src.wav'))
+}
 clickTrack(T.short.file, T.short)
 toneTrack(T.tone.file, T.tone.secs)
 // The 7 and 10 minute tracks are pink noise, which an MP3 encoder cannot shrink much: the decode
@@ -1479,6 +1492,53 @@ await step('landing', async () => {
   out.summary = {}
   for (const [lock, tempo] of [[false, 0], [false, 3.4], [true, 3.4]])
     out.summary[`${lock ? 'locked' : 'plain'} ${tempo}%`] = { hotCueFrames: sum(out.hotCue, lock, tempo), jump4Frames: sum(out.jump4, lock, tempo) }
+  return out
+})
+
+// ---------- a 48 kHz file under key lock ----------
+// The deck feeds the file's own samples and shifts the pitch back by the rates' ratio: a hot cue
+// on the beat as the 44.1 kHz kicks land, and the tone on the right at 1 kHz.
+await step('locked48k', async () => {
+  await stopBoth()
+  await loadOn(T.k48, 'a')
+  const sr = await ctxRate()
+  const lim = await limiterDelay()
+  await setPressed(sel.quantize, false)
+  await setPressed(sel.keyLock('a'), true)
+  await setTempo('a', 3.4)
+  const rate = 1.034
+  const out = { sr, trials: [] }
+  for (let n = 0; n < 5; n++) {
+    await press(sel.pad('a'))
+    await sleep(2300 + n * 37)
+    await recStart()
+    await sleep(400)
+    const s = await press(sel.pad('a'))
+    await sleep(1700)
+    await recStop()
+    const when = await ev((t) => window.__m.eventsSince(t, 'schedule').find((e) => e.active)?.output ?? null, s.perf - 1)
+    if (when === null) {
+      out.trials.push({ n, errorFrames: null, hz: null })
+      continue
+    }
+    const target = (when + 0.5 / rate) * sr + lim.frames
+    const got = (await kicks(0, target - 0.1 * sr, target + 0.1 * sr, rate)).clicks[0]?.at
+    const hz = await ev(([from, sr]) => {
+      const { first, R } = window.__m.lastFlat
+      const start = Math.round(from - first)
+      let up = 0
+      for (let i = start + 1; i < start + sr; i++) if (R[i - 1] < 0 && R[i] >= 0) up++
+      return up
+    }, [(when + 0.1) * sr, sr])
+    out.trials.push({ n, errorFrames: got === undefined ? null : got - target, hz })
+  }
+  await stopDeck('a')
+  await setTempo('a', 0)
+  await setPressed(sel.quantize, true)
+  out.summary = {
+    hotCueFrames: stats(out.trials.map((t) => t.errorFrames).filter((v) => v !== null)),
+    hz: stats(out.trials.map((t) => t.hz).filter((v) => v !== null)),
+  }
   return out
 })
 
