@@ -54,10 +54,10 @@ export function usePruneSelection({
     deferredSearch,
     source,
     playlistIds,
+    reanchorOwed: false,
   })
   // The selection changes on every ↑/↓, so it is tracked in a ref: a state key would cost
   // App a second render per key even when nothing is pruned.
-  const reanchorOwed = useRef(false)
   const seenSelection = useRef(selection)
   const selectionMoved = seenSelection.current !== selection
   seenSelection.current = selection
@@ -65,13 +65,20 @@ export function usePruneSelection({
     prunedFor.filterSelection !== filterSelection ||
     prunedFor.deferredSearch !== deferredSearch ||
     prunedFor.source !== source ||
-    prunedFor.playlistIds !== playlistIds
+    prunedFor.playlistIds !== playlistIds ||
+    (prunedFor.reanchorOwed && searchSettled)
   ) {
-    setPrunedFor({ filterSelection, deferredSearch, source, playlistIds })
-    if (prunedFor.source !== source) reanchorOwed.current = false
-    else if (prunedFor.filterSelection !== filterSelection) reanchorOwed.current = true
-    const reanchor = reanchorOwed.current && searchSettled
-    if (reanchor) reanchorOwed.current = false
+    const owed =
+      prunedFor.source === source &&
+      (prunedFor.reanchorOwed || prunedFor.filterSelection !== filterSelection)
+    const reanchor = owed && searchSettled
+    setPrunedFor({
+      filterSelection,
+      deferredSearch,
+      source,
+      playlistIds,
+      reanchorOwed: owed && !reanchor,
+    })
     const ids = visibleTracks.map((t) => t.id)
     const next =
       pruneToVisible(ids, selection) ?? (reanchor ? reanchorToVisible(ids, selectedId) : null)

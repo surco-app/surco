@@ -77,6 +77,7 @@ import { createQueryClient } from './lib/queryClient'
 import { clearDraggedRows, draggedRows, TREE_NODE_TYPE } from './lib/reorderDrag'
 import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { formatCount } from './lib/stats'
+import { EMPTY_FILTER } from './lib/triage'
 import { usbExportStore } from './lib/usbExportStore'
 import {
   type ApiOverrides,
@@ -8916,9 +8917,6 @@ describe('App source playlists', () => {
       await convertAndReveal(async () => {})
     })
 
-    // rekordbox comes back with the filter it was left with. The track just converted was
-    // never played, so the filter hid the row being shown and the cues opened on a row the
-    // list did not have.
     // Both cleared in one go: the list was drawn once with the old search still applied, and
     // the selection fell off the track being shown to the first row, or to none.
     it('keeps the track being shown selected when a filter and a search left in rekordbox both go', async () => {
@@ -8932,6 +8930,9 @@ describe('App source playlists', () => {
       })
     })
 
+    // rekordbox comes back with the filter it was left with. The track just converted was
+    // never played, so the filter hid the row being shown and the cues opened on a row the
+    // list did not have.
     it('drops a filter left in rekordbox that would hide the track being shown there', async () => {
       await convertAndReveal(async () => {
         fireEvent.click(screen.getByTestId('quality-filter-trigger'))
@@ -13229,6 +13230,115 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('slow'))
   })
 
+  // A file of the slow folder can be in the program's playlist too, and the user may pick it
+  // there while the folder is walked. It is the user's pick, not the row the add opened.
+  it('keeps the row picked in a program when it is one of the files a slow walk adds', async () => {
+    let walked: (paths: string[]) => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/kick.wav'])
+        .mockResolvedValueOnce(['/m/one.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.wav', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    const expandPaths = window.api.expandPaths
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(expandPaths).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          walked = resolve
+        }),
+    )
+    runMenu('add')
+    await waitFor(() => expect(window.api.expandPaths).toHaveBeenCalled())
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+
+    await act(async () => walked(['/m/one.wav']))
+    await act(async () => {})
+
+    expect(selectedRowIndexes()).toEqual([0])
+  })
+
+  // The session is written while the user is on a program, before Tracks is back to judge
+  // the files a walk added there. Saved with the filter that hides them, the next launch
+  // opened Tracks with the files out of sight.
+  it('saves Tracks without a filter that waits to be judged against the files just added', async () => {
+    let walked: (paths: string[]) => void = () => {}
+    const saveLastSession = vi.fn().mockResolvedValue(undefined)
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      saveLastSession,
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/kick.wav', '/music/snare.mp3'])
+        .mockResolvedValueOnce(['/music/slow.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 1 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/one.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    const expandPaths = window.api.expandPaths
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(expandPaths).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          walked = resolve
+        }),
+    )
+    runMenu('add')
+    await waitFor(() => expect(window.api.expandPaths).toHaveBeenCalled())
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    await act(async () => walked(['/music/slow.wav']))
+
+    await waitFor(
+      () =>
+        expect(saveLastSession.mock.lastCall?.[0]).toEqual([
+          '/music/kick.wav',
+          '/music/snare.mp3',
+          '/music/slow.wav',
+        ]),
+      { timeout: 3000 },
+    )
+    expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({ filters: EMPTY_FILTER })
+  })
+
   // The files are judged against the filter and search left from earlier work. One the user
   // picks while the dropped files are still being read is a choice made with them in view,
   // and the end of the read threw it away.
@@ -13272,18 +13382,18 @@ describe('App multi-select convert', () => {
 
   // A search left over hides the files just added straight away, and nothing it asks waits on
   // the tags: on a NAS the read takes minutes, and the add looked like it did nothing.
-  it('clears a search that hides the files just added before their tags are read', async () => {
+  it('clears a search that hides the files just added before every one of them is read', async () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
         .fn()
         .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
-        .mockResolvedValueOnce(['/music/bravo.wav']),
-      readTags: vi
-        .fn()
-        .mockResolvedValueOnce({ title: '', artist: '' })
-        .mockResolvedValueOnce({ title: '', artist: '' })
-        .mockImplementationOnce(() => new Promise(() => {})),
+        .mockResolvedValueOnce(['/music/bravo.wav', '/music/charlie.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('charlie')
+          ? new Promise(() => {})
+          : Promise.resolve({ title: '', artist: '' }),
+      ),
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
@@ -13293,8 +13403,42 @@ describe('App multi-select convert', () => {
 
     runMenu('add')
 
-    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
     await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''))
+  })
+
+  // What a search asks of a file is in its tags as much as its name. Judged on the name alone
+  // before the read, a genre being searched for went, though the file dropped carries it.
+  it('keeps a search the files just added match by their tags', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) => {
+        const tagged = { title: '', artist: '', album: 'Techno Tools' }
+        if (path.includes('zulu')) return Promise.resolve({ title: '', artist: '' })
+        if (!path.includes('bravo')) return Promise.resolve(tagged)
+        return new Promise((resolve) => {
+          read = () => resolve(tagged)
+        })
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'techno' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await act(async () => {})
+    await act(async () => read())
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('track-search')).toHaveValue('techno')
   })
 
   // A second drop while the first is still being read judges both: replacing the first set

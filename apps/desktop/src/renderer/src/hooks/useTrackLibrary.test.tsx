@@ -827,6 +827,22 @@ describe('useTrackLibrary new-tracks prompt lifetime', () => {
 
     expect(add).toHaveBeenCalledTimes(1)
     expect(add).toHaveBeenCalledWith(['/m/b.wav'])
+  })
+
+  // The watcher can report a file in the same moment the offer is taken. Read off the last
+  // drawn offer, that file was neither added nor offered again.
+  it('hands over a file the watcher reported just before the offer was taken', async () => {
+    const { result, fire } = setupWithTracks()
+    await act(() => result.current.addPaths(['/m/a.wav']))
+    act(() => fire('/m', ['/m/a.wav', '/m/b.wav']))
+    const add = vi.fn()
+
+    act(() => {
+      fire('/m', ['/m/a.wav', '/m/b.wav', '/m/c.wav'])
+      result.current.loadPending(add)
+    })
+
+    expect(add).toHaveBeenCalledWith(['/m/b.wav', '/m/c.wav'])
     expect(result.current.pendingNew).toBeNull()
   })
 

@@ -181,6 +181,23 @@ describe('usePruneSelection', () => {
     expect(setSelectionState).not.toHaveBeenCalled()
   })
 
+  // A letter typed and deleted before the search catches up never changes the search the
+  // rows were drawn with, so nothing but the search settling is left to pay the move owed.
+  it('falls to the first row the new filter shows when the search settles back unchanged', () => {
+    const selection = { ids: ['b'], anchor: 'b' }
+    const { rerender, setSelectionState } = setup({ ...base, selection })
+    const narrowed = { ...EMPTY_FILTER, format: 'MP3' }
+    rerender({
+      ...base,
+      filterSelection: narrowed,
+      visible: ['a'],
+      selection,
+      searchSettled: false,
+    })
+    rerender({ ...base, filterSelection: narrowed, visible: ['a'], selection })
+    expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
+  })
+
   // Waiting is not letting the new filter off: once the search has caught up, a selection
   // the filter hides still falls to the first row it shows.
   it('falls to the first row the new filter shows once the search has caught up', () => {

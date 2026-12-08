@@ -1661,14 +1661,19 @@ export default function App(): React.JSX.Element {
   }, [browser.source, selectSource])
   // What the session keeps is the view of Tracks, whose files it holds: saved from a program
   // tab, it took that tab's search and filter into Tracks on the next launch.
+  // A search or filter still waiting to be judged against files just added is saved as
+  // cleared: the files may be what it hides, and a relaunch does not judge them again.
   const tracksListView = useStableCallback(() => {
     if (viewOwner.current === null) return null
     const kept = selectionBySource.current.get(null)
     const pathOf = new Map(tracksRef.current.map((t) => [t.id, t.inputPath]))
     const picked = (kept?.ids ?? []).flatMap((id) => pathOf.get(id) ?? [])
     return {
-      search: searchBySource.current.get(null) ?? '',
-      filters: filterBySource.current.get(null) ?? EMPTY_FILTER,
+      search: arrivals?.search != null ? '' : (searchBySource.current.get(null) ?? ''),
+      filters:
+        arrivals?.filter != null
+          ? EMPTY_FILTER
+          : (filterBySource.current.get(null) ?? EMPTY_FILTER),
       selectedPath: (kept?.anchor && pathOf.get(kept.anchor)) || null,
       selectedPaths: picked.length > 1 ? picked : [],
     }
@@ -1739,8 +1744,9 @@ export default function App(): React.JSX.Element {
     if (added.length === 0 || typingInEditor) return
     const fresh = new Set(added)
     if (viewOwner.current !== null) {
+      const shown = new Set(visibleTracksRef.current.map((t) => t.id))
       setSelection((current) =>
-        current.ids.length > 0 && current.ids.every((id) => fresh.has(id))
+        current.ids.length > 0 && current.ids.every((id) => fresh.has(id) && !shown.has(id))
           ? { ids: [], anchor: null }
           : current,
       )
@@ -3230,16 +3236,20 @@ export default function App(): React.JSX.Element {
   // A search or a filter left from earlier work that hides any of what arrived goes, or the
   // add looks like it did nothing. One every new row matches stays: another version of the
   // tune being searched for lands right beside it. Judged on Tracks, where the files are: on
-  // another tab the facts at hand are that tab's. The search goes at once; the filter is
-  // judged once the rows are read, as the tags it asks about are not known before (a file
-  // just dropped is not analysed by then either, so a quality filter left on goes). One the
-  // user picks while they are read is a choice made with the files in view, and stays.
+  // another tab the facts at hand are that tab's. Both ask about tags, which are not known
+  // before a file is read. The search goes as soon as one file read misses it, so a batch
+  // read off a NAS does not stay hidden for the whole read; the filter is judged once every
+  // file is read (one just dropped is not analysed by then, so a quality filter left on
+  // goes). One the user picks while they are read is a choice made with the files in view,
+  // and stays.
   useEffect(() => {
     if (!arrivals || browser.source !== null || viewOwner.current !== null) return
     const arrived = tracksView.filter((t) => arrivals.ids.has(t.id))
-    if (arrivals.search !== null && search === arrivals.search) {
-      if (!arrived.every(searchMatcher(search))) setSearch('')
-    }
+    const searchLeft = arrivals.search !== null && search === arrivals.search
+    const read = arrived.filter((t) => !t.loadingMeta)
+    const searchHides = searchLeft && !read.every(searchMatcher(search))
+    if (searchHides) setSearch('')
+    const searchPending = searchLeft && !searchHides && read.length < arrived.length
     const filterLeft =
       arrivals.filter !== null && filterSessionKey(filterSelection) === arrivals.filter
     const filterRead = !arrived.some((t) => t.loadingMeta)
@@ -3249,9 +3259,13 @@ export default function App(): React.JSX.Element {
       !arrived.every((t) => matchesFilter(t, filterSelection, filterFacts))
     )
       setFilterSelection(EMPTY_FILTER)
-    const filter = filterLeft && !filterRead ? arrivals.filter : null
-    if (arrivals.search !== null || filter !== arrivals.filter)
-      setArrivals(filter === null ? null : { ...arrivals, search: null })
+    const next = {
+      ...arrivals,
+      search: searchPending ? arrivals.search : null,
+      filter: filterLeft && !filterRead ? arrivals.filter : null,
+    }
+    if (next.search !== arrivals.search || next.filter !== arrivals.filter)
+      setArrivals(next.search === null && next.filter === null ? null : next)
   }, [
     arrivals,
     browser.source,

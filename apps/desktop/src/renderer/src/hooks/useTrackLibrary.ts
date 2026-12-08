@@ -271,6 +271,15 @@ export function useTrackLibrary({
   const readSlot = useRef(createPriorityLimit(READ_CONCURRENCY))
   // Tracks the watcher found in a loaded folder, parked until the user accepts the prompt.
   const [pendingNew, setPendingNew] = useState<PendingNew | null>(null)
+  // The offer as last merged, kept beside the state and changed with it. Taking it reads
+  // here rather than inside a state updater: the add switches the list's tab and starts a
+  // walk, which an updater must not do, and StrictMode runs one twice. An updater also runs
+  // only at the next render, after a take in the same moment, which lost the file reported.
+  const pendingNewRef = useRef<PendingNew | null>(null)
+  const offerPending = useCallback((next: PendingNew | null): void => {
+    pendingNewRef.current = next
+    setPendingNew(next)
+  }, [])
   // Paths the user said no to: removed from the crate (row X or the multi-delete button) or
   // offered by the watcher and declined (✕, or the prompt timing out). Their files are still
   // on disk, so without this the watcher's next report — the safety poll fires every minute
@@ -1025,7 +1034,9 @@ export function useTrackLibrary({
           ...(t.outputPath ? [t.outputPath] : []),
         ]),
       ).filter((p) => !ignoredPaths.current.has(p))
-      setPendingNew((prev) => {
+      const next = nextPending(pendingNewRef.current)
+      if (next !== pendingNewRef.current) offerPending(next)
+      function nextPending(prev: PendingNew | null): PendingNew | null {
         if (fresh.length === 0) return prev?.root === root ? null : prev
         // Union with an outstanding prompt for the same folder so a second copy-in adds to
         // the count instead of replacing it; a different folder takes over the prompt.
@@ -1035,30 +1046,26 @@ export function useTrackLibrary({
         // twin every minute would keep the toast alive forever.
         if (prev && prev.root === root && merged.length === prev.paths.length) return prev
         return { root, paths: merged }
-      })
+      }
     })
-  }, [])
+  }, [offerPending])
 
-  // Read off a ref rather than inside the state updater: the add switches the list's tab and
-  // starts a walk, which an updater must not do, and StrictMode runs one twice.
-  const pendingNewRef = useRef(pendingNew)
-  pendingNewRef.current = pendingNew
-  const loadPending = useCallback((add: (paths: string[]) => void): void => {
-    const p = pendingNewRef.current
-    pendingNewRef.current = null
-    setPendingNew(null)
-    if (p) add(p.paths)
-  }, [])
+  const loadPending = useCallback(
+    (add: (paths: string[]) => void): void => {
+      const p = pendingNewRef.current
+      offerPending(null)
+      if (p) add(p.paths)
+    },
+    [offerPending],
+  )
 
   // Declining is remembered: the files stay on disk, so a forgotten offer would come
   // straight back on the watcher's next report. Dragging a declined file in by hand
   // still works — addPaths never consults the ignore set.
   const dismissPending = useCallback((): void => {
-    setPendingNew((p) => {
-      if (p) for (const path of p.paths) ignoredPaths.current.add(path)
-      return null
-    })
-  }, [])
+    for (const path of pendingNewRef.current?.paths ?? []) ignoredPaths.current.add(path)
+    offerPending(null)
+  }, [offerPending])
 
   // A playlist opened from a source is browsing, not importing: the files go through the
   // same add path as a drop so every filter and analysis behaves alike, but stay out of
@@ -1482,7 +1489,7 @@ export function useTrackLibrary({
     // An import still reading is reading for a crate that no longer exists: without
     // this the pill kept counting toward a total whose rows had just been emptied out.
     cancelImport()
-    setPendingNew(null)
+    offerPending(null)
     // Emptying the list is a context change like an import: drop any full-window maximized
     // view now, so it can't linger on the store and re-open over the next crate's still-
     // analyzing spectrum. Belt-and-braces with the clear in addPaths.
