@@ -862,6 +862,29 @@ describe('createDeckVoice: what is drawn', () => {
     expect(voice.currentTime).toBeCloseTo(11 + LEAD, 9)
   })
 
+  // Each place set is kept until its instant is heard, and a suspended context's time stands
+  // still: a scrub on a stopped deck while the mixer rests kept one more per mouse move, and the
+  // playhead looked through all of them on every frame.
+  it('keeps no more than the newest place of a stopped deck moved while the mixer rests', async () => {
+    await make()
+    voice.preservesPitch = false
+    fake.ctx.state = 'suspended'
+    for (let i = 0; i < 1000; i++) voice.currentTime = 500 - i * 0.25
+    const seen: number[] = []
+    const original = Array.prototype.findLastIndex
+    const scan = vi
+      .spyOn(Array.prototype, 'findLastIndex')
+      .mockImplementation(function (this: unknown[], ...args: Parameters<typeof original>) {
+        seen.push(this.length)
+        return original.apply(this, args)
+      })
+    const shown = voice.soundingTime
+    scan.mockRestore()
+
+    expect(shown).toBeCloseTo(250.25, 9)
+    expect(Math.max(...seen)).toBeLessThanOrEqual(2)
+  })
+
   it('draws the old place running on until a jump is heard, and the new one from then', async () => {
     await make()
     voice.preservesPitch = false

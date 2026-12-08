@@ -103,7 +103,10 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     // The task's instant, which the drawing reads: the context moved on since may already be
     // past a change still to come at that instant.
     const now = contextNow(ctx)
-    const from = heard.findLastIndex((h) => h.clock.at <= now)
+    // A suspended context's time stands still, so none of the places a scrub sets while the
+    // mixer rests is ever heard: only the newest is drawn, and each move would be kept.
+    const from =
+      ctx.state === 'running' ? heard.findLastIndex((h) => h.clock.at <= now) : heard.length - 1
     heard = [...heard.slice(Math.max(0, from)), { clock, loop }]
   }
   let plain: AudioBufferSourceNode | null = null
