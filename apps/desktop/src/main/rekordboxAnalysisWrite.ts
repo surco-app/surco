@@ -4,7 +4,7 @@ import { mkdir, open, readFile, rmdir, unlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import log from 'electron-log/main'
-import { camelotOf } from '../shared/camelot'
+import { ENHARMONIC, MAJOR_NAMES, MINOR_NAMES } from '../shared/keyNames'
 import { insideShare } from './rekordboxArtwork'
 import { rekordboxPathKey } from './rekordboxDb'
 import { EditRefused } from './rekordboxPlaylistEdit'
@@ -24,7 +24,8 @@ const ANALYSED = 105
 // character. Anything but hex digits and dashes there is not a UUID rekordbox wrote.
 const UUID_SHAPE = /^[0-9a-f-]{4,}$/i
 
-const CAMELOT = /^\d{1,2}[AB]$/
+// The letter of a Camelot position is a ring, not a mode, so its case means nothing.
+const CAMELOT = /^\d{1,2}[AB]$/i
 
 // AnalysisDataPath as rekordbox stores it: from the share folder, with a leading slash, which
 // is how anlzPathsOf and the other readers resolve it.
@@ -82,6 +83,16 @@ function holdsThisAnalysis(target: string, dir: string): boolean {
   )
 }
 
+// Whatever cannot be read here (an existing folder or file someone else made unreadable) is not
+// Surco's to take, and must not stop the batch, so it reads as no.
+const readable = (check: () => boolean): boolean => {
+  try {
+    return check()
+  } catch {
+    return false
+  }
+}
+
 export function planAnalysis(
   probe: Db,
   op: AnalysisOp,
@@ -97,11 +108,13 @@ export function planAnalysis(
     .get(op.contentId) as { FolderPath: string | null; UUID: string | null } | undefined
   if (!row?.FolderPath || !row.UUID || !UUID_SHAPE.test(row.UUID)) return stale
   const key = rekordboxPathKey()
-  if (key(row.FolderPath) !== key(op.path) || !sameFile(op) || !filesReady(op.dir)) return stale
+  if (key(row.FolderPath) !== key(op.path)) return stale
+  if (!readable(() => sameFile(op)) || !readable(() => filesReady(op.dir))) return stale
   const target = resolve(shareDir, 'PIONEER/USBANLZ', row.UUID.slice(0, 3), row.UUID.slice(3))
   if (!insideShare(shareDir, target)) return stale
-  if (!lstatSync(target, { throwIfNoEntry: false })) return { op, target, adopt: false }
-  return holdsThisAnalysis(target, op.dir) ? { op, target, adopt: true } : stale
+  if (readable(() => !lstatSync(target, { throwIfNoEntry: false })))
+    return { op, target, adopt: false }
+  return readable(() => holdsThisAnalysis(target, op.dir)) ? { op, target, adopt: true } : stale
 }
 
 // Everything a batch's analyses created, in creation order, each with the operation that made
@@ -142,15 +155,20 @@ export async function writeAnalysisFiles(
   }
 }
 
-async function removeOne(entry: CreationLog[number]): Promise<boolean> {
+async function removeOne(entry: CreationLog[number], wholeBatch: boolean): Promise<boolean> {
   try {
     if (entry.folder) await rmdir(entry.path)
     else await unlink(entry.path)
     return true
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code
-    // A folder another analysis of the batch still uses stays; the last one out takes it.
-    if (entry.folder && (code === 'ENOTEMPTY' || code === 'EEXIST')) return false
+    if (entry.folder && (code === 'ENOTEMPTY' || code === 'EEXIST')) {
+      // When one analysis fails, a folder another analysis of the batch still uses stays and
+      // the last one out takes it. When the whole batch is taken back nothing of it is left, so
+      // something foreign was written there and the share is not as it was.
+      if (wholeBatch) log.warn(`rekordbox analysis folder ${entry.path} kept: it is not empty`)
+      return false
+    }
     log.error(`rekordbox analysis ${entry.path} could not be removed: ${String(err)}`)
     return false
   }
@@ -165,29 +183,48 @@ export async function removeAnalysisFiles(created: CreationLog, op?: string): Pr
     const entry = created[i]
     const above = entry.folder && removed.some((path) => path.startsWith(entry.path + sep))
     if (op !== undefined && entry.op !== op && !above) continue
-    if (!(await removeOne(entry))) continue
+    if (!(await removeOne(entry, op === undefined))) continue
     removed.push(entry.path)
     created.splice(i, 1)
   }
 }
 
+// The names Surco writes for a key: its own and the other spelling of the same pitch (G#m and
+// Abm), never one whose mode would have to be guessed from case (AM, am, a).
+function spellingsOf(name: string): string[] {
+  for (const [names, suffix] of [
+    [MAJOR_NAMES, ''],
+    [MINOR_NAMES, 'm'],
+  ] as const) {
+    const pitch = names.findIndex(
+      (n, p) => n === name || (ENHARMONIC[p] ?? []).some((e) => `${e}${suffix}` === name),
+    )
+    if (pitch >= 0) return [names[pitch], ...(ENHARMONIC[pitch] ?? []).map((e) => `${e}${suffix}`)]
+  }
+  return [name]
+}
+
 function keyIdOf(db: Db, key: { camelot: string; name: string }, stamp: string): string {
   const rows = db
-    .prepare('SELECT ID, ScaleName FROM djmdKey WHERE coalesce(rb_local_deleted, 0) = 0')
+    .prepare(
+      `SELECT ID, ScaleName FROM djmdKey WHERE coalesce(rb_local_deleted, 0) = 0
+        ORDER BY Seq IS NULL, Seq, CAST(ID AS INTEGER), ID`,
+    )
     .all() as { ID: string; ScaleName: string | null }[]
   // A collection keeps one notation, the one its DJ chose in rekordbox; a new collection has no
   // keys and rekordbox's default is the name.
-  const camelot = rows.some((r) => r.ScaleName !== null && CAMELOT.test(r.ScaleName))
+  const camelot = rows.some((r) => r.ScaleName !== null && CAMELOT.test(r.ScaleName.trim()))
   const name = camelot ? key.camelot : key.name
-  // rekordbox's own spelling of the name notation has not been measured, so a row naming the
-  // same key in any spelling (case, spaces, C# or Db) is taken rather than risk a second row.
+  // rekordbox's own spelling of the name notation has not been measured, so a row is taken in
+  // any spelling Surco itself writes for the key, rather than risk a second row; never with its
+  // case folded, since AM (A major as a chord) and a (A minor, classically) are opposite modes.
+  // Several matching rows: the first in the table's own order.
+  const spellings = spellingsOf(key.name)
   const same = (scale: string): boolean =>
     camelot
-      ? scale.trim().toUpperCase() === key.camelot.toUpperCase()
-      : !CAMELOT.test(scale.trim()) &&
-        camelotOf(scale) !== null &&
-        camelotOf(scale) === camelotOf(key.name)
-  const found = rows.find((r) => r.ScaleName !== null && same(r.ScaleName))
+      ? scale.toUpperCase() === key.camelot.toUpperCase()
+      : !CAMELOT.test(scale) && spellings.includes(scale)
+  const found = rows.find((r) => r.ScaleName !== null && same(r.ScaleName.trim()))
   if (found) return found.ID
   const id = unusedRowId(db, 'djmdKey', () => String(randomInt(1, 2 ** 32)))
   // Last in the table's own order, as the rows rekordbox wrote are numbered; the spike did not

@@ -576,6 +576,27 @@ describe('handing Surco’s own analysis to rekordbox', () => {
     })
   })
 
+  it('warns when a rollback finds something foreign in a folder the batch made', async () => {
+    const c = await collection({ share: 'bare' })
+    const warn = vi.spyOn(log, 'warn')
+    const error = errors()
+    const prefix = join(c.share, 'PIONEER/USBANLZ/a1b')
+    await applyRekordboxBatch(
+      c.path,
+      [op(c)],
+      deps({
+        onWrite: () => {
+          writeFileSync(join(prefix, 'foreign'), 'not Surco’s')
+          throw new Error('disk full')
+        },
+      }),
+    )
+    expect(readFileSync(join(prefix, 'foreign'), 'utf8')).toBe('not Surco’s')
+    expect(existsSync(join(c.share, DATA_PATH))).toBe(false)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(prefix))
+    expect(error).not.toHaveBeenCalled()
+  })
+
   describe('an analysis Surco wrote in a batch that never committed', () => {
     it('adopts it as it is and applies the row', async () => {
       const c = await collection()
@@ -608,6 +629,45 @@ describe('handing Surco’s own analysis to rekordbox', () => {
       const before = disk(c)
       const result = await applyRekordboxBatch(c.path, [op(c)], deps())
       expect(result.ok && result.outcomes).toEqual([stale()])
+      expect(disk(c)).toEqual(before)
+    })
+
+    it.each([
+      ['folder', (target: string) => target],
+      ['EXT file', (target: string) => join(target, 'ANLZ0000.EXT')],
+    ])('refuses one whose %s cannot be read, and the rest of the batch applies', async (_, at) => {
+      const c = await collection()
+      const locked = at(placeAnalysis(c))
+      const before = disk(c)
+      chmodSync(locked, 0o000)
+      let result: Awaited<ReturnType<typeof applyRekordboxBatch>>
+      try {
+        result = await applyRekordboxBatch(c.path, [op(c), comment()], deps())
+      } finally {
+        chmodSync(locked, lstatSync(locked).isDirectory() ? 0o755 : 0o644)
+      }
+      expect(result.ok && result.outcomes).toEqual([
+        stale(),
+        { id: 'c', applied: true, notices: [] },
+      ])
+      expect(disk(c)).toEqual(before)
+      expect(rowOf(c.path).Analysed).toBe(null)
+    })
+
+    it('refuses an analysis whose own folder cannot be read, and the rest of the batch applies', async () => {
+      const c = await collection()
+      const before = disk(c)
+      chmodSync(c.own, 0o000)
+      let result: Awaited<ReturnType<typeof applyRekordboxBatch>>
+      try {
+        result = await applyRekordboxBatch(c.path, [op(c), comment()], deps())
+      } finally {
+        chmodSync(c.own, 0o755)
+      }
+      expect(result.ok && result.outcomes).toEqual([
+        stale(),
+        { id: 'c', applied: true, notices: [] },
+      ])
       expect(disk(c)).toEqual(before)
     })
 
@@ -655,15 +715,56 @@ describe('handing Surco’s own analysis to rekordbox', () => {
       expect(keysOf(c.path)).toHaveLength(2)
     })
 
-    it.each([' am ', 'AM'])(
-      'takes a row spelled %j for A minor rather than add a second one',
+    it('takes a row with a stray space around Am for A minor', async () => {
+      const c = await collection({ keys: [{ ID: '1', ScaleName: 'Am ' }] })
+      await applyRekordboxBatch(c.path, [op(c)], deps())
+      expect(rowOf(c.path).KeyID).toBe('1')
+      expect(keysOf(c.path)).toHaveLength(1)
+    })
+
+    it.each(['AM', 'am', 'a'])(
+      'never takes %j for A minor, since its case would have to say the mode',
       async (spelled) => {
         const c = await collection({ keys: [{ ID: '1', ScaleName: spelled }] })
         await applyRekordboxBatch(c.path, [op(c)], deps())
-        expect(rowOf(c.path).KeyID).toBe('1')
-        expect(keysOf(c.path)).toHaveLength(1)
+        const keyId = rowOf(c.path).KeyID
+        expect(keyId).not.toBe('1')
+        expect(keysOf(c.path)).toEqual([
+          expect.objectContaining({ ID: '1', ScaleName: spelled }),
+          expect.objectContaining({ ID: keyId, ScaleName: 'Am' }),
+        ])
       },
     )
+
+    it('takes Abm for G sharp minor', async () => {
+      const c = await collection({ keys: [{ ID: '1', ScaleName: 'Abm' }] })
+      await applyRekordboxBatch(c.path, [op(c, { key: { camelot: '1A', name: 'G#m' } })], deps())
+      expect(rowOf(c.path).KeyID).toBe('1')
+      expect(keysOf(c.path)).toHaveLength(1)
+    })
+
+    it('takes the first in the table’s order when G#m and Abm are both there', async () => {
+      const c = await collection({
+        keys: [
+          { ID: '1', ScaleName: 'G#m' },
+          { ID: '2', ScaleName: 'Abm' },
+        ],
+      })
+      const db = openRekordboxDb(c.path)
+      if (!db) throw new Error('did not open')
+      db.exec(`UPDATE djmdKey SET Seq = CASE ID WHEN '1' THEN 2 ELSE 1 END`)
+      db.close()
+      await applyRekordboxBatch(c.path, [op(c, { key: { camelot: '1A', name: 'G#m' } })], deps())
+      expect(rowOf(c.path).KeyID).toBe('2')
+      expect(keysOf(c.path)).toHaveLength(2)
+    })
+
+    it('takes 8a in a Camelot collection for 8A, since there the letter is a ring', async () => {
+      const c = await collection({ keys: [{ ID: '1', ScaleName: '8a' }] })
+      await applyRekordboxBatch(c.path, [op(c)], deps())
+      expect(rowOf(c.path).KeyID).toBe('1')
+      expect(keysOf(c.path)).toHaveLength(1)
+    })
 
     it('takes a row spelled the other way round the wheel (Dbm for C#m)', async () => {
       const c = await collection({ keys: [{ ID: '1', ScaleName: 'Dbm' }] })
