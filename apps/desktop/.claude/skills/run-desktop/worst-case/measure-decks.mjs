@@ -2170,6 +2170,99 @@ await step('nudgeLocked', async () => {
   }
 })
 
+// ---------- the swap back after a nudge, by the kicks ----------
+// The same nudge on a key-locked follower at 0 %, on kicks (A left, B right): B is ahead of A by
+// what the nudge moved it, and the swap back to the plain voice must not move it again. B's kicks
+// against A's before, during, between the release and the swap back, and after; and B's kicks
+// after it against where the voice was started and where the deck shows it.
+await step('nudgeKicks', async () => {
+  await stopBoth()
+  await loadOn(T.ka, 'a')
+  await loadOn(T.kc, 'b')
+  const sr = await ctxRate()
+  const lim = await limiterDelay()
+  await setPressed(sel.quantize, true)
+  await setPressed(sel.keyLock('a'), true)
+  await setPressed(sel.keyLock('b'), true)
+  await setTempo('a', 0)
+  await setTempo('b', 0)
+  await press(sel.pad('a'))
+  await sleep(1000)
+  await press(sel.pad('b'))
+  await sleep(1500)
+  const since = await perfNow()
+  await recStart()
+  await sleep(4500)
+  const nudge = `[data-testid="mix-tempo-column-b"] [data-testid="mix-nudge-ahead"]`
+  const pointer = (type) =>
+    ev(([s, type]) => {
+      const st = window.__m.stamp(type)
+      document.querySelector(s).dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1 }))
+      return st
+    }, [nudge, type])
+  const down = await pointer('pointerdown')
+  await sleep(1500)
+  const up = await pointer('pointerup')
+  await sleep(8000)
+  const shown = await ev((s) => {
+    const at = window.__m.stamp('shown')
+    const text = document.querySelector(s)?.textContent ?? ''
+    const [m, sec] = text.replace('−', '').split(':').map(Number)
+    return { ctxNow: at.ctxNow, remainingSec: m * 60 + sec }
+  }, `${deckSel('b')} [data-testid="mix-remaining"]`)
+  await recStop()
+  const engine = await ev((t) => {
+    const es = window.__m.eventsSince(t)
+    const ports = new Map()
+    for (const e of es.filter((e) => e.type === 'schedule' && e.port !== undefined)) {
+      const p = ports.get(e.port) ?? { on: false, toggles: [] }
+      if (p.on !== !!e.active) p.toggles.push({ active: !!e.active, output: e.output })
+      p.on = !!e.active
+      ports.set(e.port, p)
+    }
+    return { toggles: [...ports.values()].map((p) => p.toggles), starts: es.filter((e) => e.type === 'start').map(({ when, offset, rate }) => ({ when, offset, rate })) }
+  }, since)
+  const b = engine.toggles.find((t) => t.length) ?? []
+  const back = b.find((t) => !t.active)?.output ?? null
+  const span = async (from, to, rateB) => {
+    const ka = (await kicks(0, from * sr, to * sr, 1)).clicks
+    const kb = (await kicks(1, from * sr, to * sr, rateB)).clicks
+    return stats(pairOffsets(ka, kb, sr))
+  }
+  const out = {
+    sr,
+    pressCtx: down.ctxNow,
+    releaseCtx: up.ctxNow,
+    stretcherToggles: b,
+    offsetsBminusAms: {
+      before: await span(down.ctxNow - 4, down.ctxNow - 0.05, 1),
+      during: await span(down.ctxNow + 0.1, up.ctxNow - 0.05, 1.04),
+      beforeSwapBack: back === null ? null : await span(up.ctxNow + 0.05, back - 0.02, 1),
+      afterSwapBack: back === null ? null : await span(back + 0.05, back + 7, 1),
+    },
+  }
+  // The plain source the swap back started, and B's kicks after it against the kicks it was asked
+  // to play from there (kicks on the track at 0.3 s and every 0.5 s after), and against the place
+  // the deck shows.
+  // The stretcher is stopped a crossfade after the plain source starts.
+  const plain = back === null ? null : engine.starts.find((e) => Math.abs(e.when + 0.02 - back) < 0.005)
+  if (plain) {
+    const kb = (await kicks(1, (back + 0.05) * sr, (back + 7) * sr, 1)).clicks
+    const asked = kb.map((k) => {
+      const atSec = (k.at - lim.frames) / sr
+      const pos = plain.offset + (atSec - plain.when) * plain.rate
+      const beat = (pos - T.kc.firstSec) / 0.5
+      return (beat - Math.round(beat)) * 0.5 * 1000
+    })
+    out.plainStart = plain
+    out.heardMinusAskedMs = stats(asked)
+    const sourcePos = plain.offset + (shown.ctxNow - plain.when) * plain.rate
+    out.shownMinusSourceSec = Math.round((T.kc.secs - shown.remainingSec - sourcePos) * 1000) / 1000
+  }
+  await stopBoth()
+  return out
+})
+
 // ---------- processors let go of ----------
 // Each track loaded on a key-locked deck builds a stretcher; the one before it must stop running
 // in the audio thread and free its WASM, not live on until the player is left. Counted by the
