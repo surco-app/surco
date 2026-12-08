@@ -110,11 +110,12 @@ export function pruneToVisible(visibleIds: readonly string[], state: Selection):
 // A view that shows each track once (Matching sorted by a column, where no block is drawn)
 // hides the second copy of a track without hiding the track. The selected copy moves onto the track's
 // own key, so the highlight stays on the row that is left; nothing else in the selection is
-// touched, since rows a view hides are otherwise the caller's call. Null when nothing moves.
+// touched, since rows a view hides are otherwise the caller's call: a copy whose track the
+// view hides whole (a search) stays as picked. Null when nothing moves.
 export function rehomeCopies(visibleIds: readonly string[], state: Selection): Selection | null {
   if (state.ids.every((id) => id === trackIdOfKey(id))) return null
   const visible = new Set(visibleIds)
-  const home = (id: string): string => (visible.has(id) ? id : trackIdOfKey(id))
+  const home = (id: string): string => shownKeyOf(visible, id) ?? id
   const ids = [...new Set(state.ids.map(home))]
   if (ids.length === state.ids.length && ids.every((id, i) => id === state.ids[i])) return null
   return { ids, anchor: state.anchor && home(state.anchor) }

@@ -257,6 +257,12 @@ describe('rehomeCopies', () => {
     expect(rehomeCopies(['a', 'b', 'a~1'], { ids: ['a~1'], anchor: 'a~1' })).toBeNull()
   })
 
+  // A search that hides the whole track keeps the selection for when it is cleared: moved
+  // onto the first copy meanwhile, clearing the search would highlight the wrong row.
+  it('leaves the copy picked alone while the view shows neither of the rows of its track', () => {
+    expect(rehomeCopies(['b'], { ids: ['a~1'], anchor: 'a~1' })).toBeNull()
+  })
+
   it('never drops a selected row the view hides, which is for the filter and search rules to decide', () => {
     expect(rehomeCopies(['b'], { ids: ['a', 'b'], anchor: 'a' })).toBeNull()
   })

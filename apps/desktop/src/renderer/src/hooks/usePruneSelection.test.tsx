@@ -181,6 +181,21 @@ describe('usePruneSelection', () => {
     expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
   })
 
+  // A search that hides both rows of the track keeps the selection for when it is cleared. A
+  // read landing meanwhile rebuilds the rows on screen: the copy picked must not drift to the
+  // first one, or clearing the search highlights a row the DJ did not pick.
+  it('keeps a second copy the search hid when the rows on screen are rebuilt under it', () => {
+    const hidden = {
+      ...base,
+      deferredSearch: 'b',
+      visible: ['b'],
+      selection: { ids: ['a~1'], anchor: 'a~1' },
+    }
+    const { rerender, setSelectionState } = setup(hidden)
+    rerender({ ...hidden, visible: ['b'] })
+    expect(setSelectionState).not.toHaveBeenCalled()
+  })
+
   it('prunes in the same render the search narrows the list, so a selection reaching hidden rows is never on screen for a frame', () => {
     const { result, rerender, committed } = setupCommitted(base)
     rerender({ ...base, deferredSearch: 'x', visible: ['a', 'c'] })
