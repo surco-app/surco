@@ -94,7 +94,10 @@ export function readThroughQueue<R extends DjReadMain>(read: R, deps: QueueReadD
       while (queue.flushGeneration() % 2 === 1) await queue.settled()
       const generation = queue.flushGeneration()
       if (!queue.queuedOps().some(showsInPlaylists)) return plain()
-      if (queue.queuedOps().some(lacksIds)) await giveIds()
+      if (queue.queuedOps().some(lacksIds)) {
+        await giveIds()
+        continue
+      }
       const answer = await deps.view({ ops: queue.queuedOps(), revision: queue.revision(), ask })
       if (queue.flushGeneration() === generation) {
         viewed(answer as T)

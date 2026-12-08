@@ -190,6 +190,22 @@ describe('readThroughQueue', () => {
     ])
   })
 
+  it('never replays an operation that arrived without ids while ids were drawn for the others', async () => {
+    const { read, deps, queue } = setup({ ops: [create('c1', 'root', 'Bolo')] })
+    deps.freeIds
+      .mockImplementationOnce(async () => {
+        queue.ops = [...queue.ops, create('c2', 'root', 'Otro')]
+        return ['777']
+      })
+      .mockResolvedValueOnce(['888'])
+    await readThroughQueue(read, deps).tree()
+    expect(deps.view).toHaveBeenCalledTimes(1)
+    expect(deps.view.mock.calls[0][0].ops.map((op) => 'made' in op && op.made)).toEqual([
+      expect.objectContaining({ playlistId: '777' }),
+      expect.objectContaining({ playlistId: '888' }),
+    ])
+  })
+
   it('gives one set of ids to reads that come together, so a waiting playlist never shows under two', async () => {
     const { read, deps, queue } = setup({ ops: [create('c1', 'root', 'Bolo')] })
     let first = true
