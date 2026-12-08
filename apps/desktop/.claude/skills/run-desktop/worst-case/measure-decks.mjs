@@ -11,7 +11,7 @@
 // the machine's.
 //
 // Steps: env, cpuIdle, memory, room, memoryBreakdown, cpuLoaded, cpuPlaying, ffmpeg, sync, stretchProbe, lockedProbe, play,
-// landing, locked48k, loops, swap, ended, swipe, element, formats, dev.
+// landing, locked48k, loops, swap, ended, swipe, scrub, element, formats, dev.
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -157,6 +157,8 @@ const T = {
   e1: { file: 'noise7a.mp3', title: 'noise7a', bpm: 120, firstSec: 0.5, secs: 420 },
   e2: { file: 'noise7b.mp3', title: 'noise7b', bpm: 124, firstSec: 0.3, secs: 420 },
   ten: { file: 'ten48k.mp3', title: 'ten48k', bpm: 120, firstSec: 0.5, secs: 600 },
+  // A sweep whose pitch says where the deck is: 200 Hz at its start, one more each second.
+  sweep: { file: 'sweep.wav', title: 'sweep', bpm: 120, firstSec: 0.5, secs: 300 },
   long: { file: 'longset.mp3', title: 'longset', bpm: 120, firstSec: 0.5, secs: 700, hot: [1199] },
 }
 const FORMATS = ['mp3', 'm4a', 'flac', 'wav', 'aiff']
@@ -180,6 +182,14 @@ kickTrack(T.kb.file, T.kb)
   rmSync(join(music, 'k48src.wav'))
 }
 clickTrack(T.short.file, T.short)
+{
+  const n = Math.round(T.sweep.secs * SR)
+  const ch = Float32Array.from({ length: n }, (_, i) => {
+    const t = i / SR
+    return 0.25 * Math.sin(2 * Math.PI * (200 * t + (t * t) / 2))
+  })
+  writeWav(join(music, T.sweep.file), ch, ch)
+}
 toneTrack(T.tone.file, T.tone.secs)
 // The 7 and 10 minute tracks are pink noise, which an MP3 encoder cannot shrink much: the decode
 // does the work a real track asks of it.
@@ -1807,6 +1817,100 @@ await step('swipe', async () => {
     await sleep(300)
   }
   console.log('  swipe', JSON.stringify(out.trials.map((t) => ({ gap: t.gapMs, steps: t.stepsMs }))))
+  return out
+})
+
+// A playing key-locked deck dragged back across its overview with real mouse moves for about 2 s:
+// each move is a jump outside the stretcher's window, which keeps the one it leaves until the
+// jump is heard. The renderer's memory is read during the drag and after it, and the deck must
+// sound where it was let go: the sweep's pitch, which key lock keeps at any tempo, says where.
+await step('scrub', async () => {
+  await stopBoth()
+  await loadOn(T.sweep, 'a')
+  await setPressed(sel.quantize, false)
+  await setTempo('a', 3.4)
+  await setPressed(sel.keyLock('a'), true)
+  const box = await page.locator('[data-testid="mix-overview-a"]').boundingBox()
+  if (!box) throw new Error('no overview for deck A')
+  const y = box.y + box.height / 2
+  const xAt = (sec) => box.x + (sec / T.sweep.secs) * box.width
+  const [from, to] = [270, 60]
+  await gc()
+  const before = await rendererMem()
+  await page.mouse.click(xAt(from), y)
+  await press(sel.play('a'))
+  await sleep(1500)
+  const dragBack = async () => {
+    await page.mouse.move(xAt(from), y)
+    await page.mouse.down()
+    const t0 = Date.now()
+    let moves = 0
+    while (Date.now() - t0 < 2000) {
+      await page.mouse.move(xAt(from + ((to - from) * (Date.now() - t0)) / 2000), y)
+      moves++
+    }
+    await page.mouse.move(xAt(to), y)
+    await page.mouse.up()
+    return moves
+  }
+  const drag = await memoryDuring(dragBack)
+  const right = await rendererMem()
+  await sleep(300)
+  const shown = await ev((s) => {
+    const at = window.__m.stamp('shown')
+    const text = document.querySelector(s)?.textContent ?? ''
+    const [m, sec] = text.replace('−', '').split(':').map(Number)
+    return { ctxNow: at.ctxNow, remainingSec: m * 60 + sec }
+  }, `${deckSel('a')} [data-testid="mix-remaining"]`)
+  await recStart()
+  await sleep(1500)
+  await recStop()
+  // Rising zero crossings over one second from the middle of the recording.
+  const heard = await ev(() => {
+    const { first, L, sr } = window.__m.lastFlat
+    const from = Math.floor(L.length / 2 - sr / 2)
+    let rises = 0
+    let rms = 0
+    for (let i = from + 1; i < from + sr; i++) {
+      if (L[i - 1] < 0 && L[i] >= 0) rises++
+      rms += L[i] * L[i]
+    }
+    return { hz: rises, rms: Math.sqrt(rms / sr), midCtx: (first + from + sr / 2) / sr }
+  })
+  // Four drags more: whether what the drags leave behind adds up or is given back.
+  const again = []
+  for (let i = 0; i < 4; i++) {
+    await dragBack()
+    await sleep(1000)
+    await gc()
+    again.push((await rendererMem()).rssMB)
+  }
+  await stopDeck('a')
+  await sleep(1000)
+  const settled = await rendererMem()
+  await gc()
+  const afterGc = await rendererMem()
+  // The windows let go of live in the worklet's own heap, which the page's collection does not
+  // reach: whether they are given back on their own.
+  await sleep(20000)
+  await gc()
+  const later = await rendererMem()
+  await setTempo('a', 0)
+  const shownSec = T.sweep.secs - shown.remainingSec
+  const expectedSec = shownSec + (heard.midCtx - shown.ctxNow) * 1.034
+  const out = {
+    moves: drag.out,
+    rssMB: { before: before.rssMB, peakDuring: drag.peakRssMB, rightAfter: right.rssMB, oneSecondStopped: settled.rssMB, afterGc: afterGc.rssMB, twentySecondsLater: later.rssMB, afterEachOfFourMoreDrags: again },
+    arrayBufferStorageMB: { before: before.arrayBufferStorageMB, rightAfter: right.arrayBufferStorageMB, oneSecondStopped: settled.arrayBufferStorageMB, afterGc: afterGc.arrayBufferStorageMB },
+    releasedAtSec: to,
+    shownSec,
+    heardHz: heard.hz,
+    heardSec: heard.hz - 200,
+    expectedSec,
+    heardMinusShownSec: heard.hz - 200 - expectedSec,
+    heardRms: heard.rms,
+  }
+  console.log('  scrub', JSON.stringify({ moves: out.moves, rss: out.rssMB, heardMinusShownSec: out.heardMinusShownSec, heardRms: out.heardRms }))
   return out
 })
 
