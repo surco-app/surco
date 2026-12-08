@@ -335,6 +335,25 @@ describe('the key-locked voice in time', () => {
     expect(Math.abs(crossings / 0.5 - 1000)).toBeLessThan(10)
   })
 
+  // Every start falls on a callback's edge, and a message handled there (a sync correction, a
+  // second press) moved the jump in force before the stretcher saw it: no fresh start, and the
+  // jump came out nearly silent.
+  it('starts a jump afresh though a message handled on its frame moved it in first', async () => {
+    const { track, beats } = kickTrack(8)
+    const rate = 1.034
+    const p = await processor(SR)
+    feed(p, track)
+    schedule(p, { output: 0.1, active: true, input: 1, rate })
+    render(p, 300 * 128)
+    const jump = 300 * 128 + LEAD
+    schedule(p, { output: jump / SR, active: true, input: beats[8] / SR, rate })
+    render(p, LEAD)
+    schedule(p, { output: (jump + LEAD) / SR, active: true, input: (beats[8] + LEAD * rate) / SR, rate })
+    const out = render(p, SR)
+    const next = Math.round((beats[9] - beats[8]) / rate)
+    expect(energy(out, 0)).toBeGreaterThan(0.9 * energy(out, next))
+  })
+
   // A sync bend or a loop set on a playing deck carries on from where the stretcher is: starting
   // it again there would cut the sound with nothing to hide the cut.
   it('carries on without a step through a tempo change and a loop set while it plays', async () => {

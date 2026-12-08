@@ -95,9 +95,12 @@ const TIMED = `const surcoTimed = (Processor) => {
 			let frame = Math.round(currentTime*sampleRate);
 			for (let done = 0; done < length;) {
 				let now = frame + done;
-				while (this.timeMap.length > 1 && this.timeMap[1].output*sampleRate <= now + 1e-6) {
-					let previous = this.timeMap.shift();
-					if (!continues(previous, this.timeMap[0])) this.primed = false;
+				while (this.timeMap.length > 1 && this.timeMap[1].output*sampleRate <= now + 1e-6) this.timeMap.shift();
+				// Judged against what was last played, not only across the shifts made here: a schedule
+				// handled on the frame a jump is due moves the jump in itself.
+				if (this.timeMap[0] !== this.playing) {
+					if (!this.playing || !continues(this.playing, this.timeMap[0])) this.primed = false;
+					this.playing = this.timeMap[0];
 				}
 				let count = length - done;
 				if (this.timeMap.length > 1) count = Math.min(count, Math.ceil(this.timeMap[1].output*sampleRate - 1e-6) - now);
