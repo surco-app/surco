@@ -415,9 +415,30 @@ const beatsOf = (deck: Deck | null): readonly number[] => {
   return beats
 }
 
+// Past a grid's first or last beat, beats carry on at the step of the edge's two. A stray last
+// beat (over the floor, 120 ms after the one before) made the master's beats come four times too
+// fast past it, and the follower was seeked several times a second for as long as the outro
+// played. Sync's beats have one more at each end, the grid's median step out, so past the
+// edges they come at the track's usual beat.
+const steadyEdges = new WeakMap<readonly number[], readonly number[]>()
+const withSteadyEdges = (beats: readonly number[]): readonly number[] => {
+  if (beats.length < 2) return beats
+  let edged = steadyEdges.get(beats)
+  if (!edged) {
+    const steps = beats
+      .slice(1)
+      .map((ms, i) => ms - beats[i])
+      .sort((x, y) => x - y)
+    const step = steps[steps.length >> 1]
+    edged = [beats[0] - step, ...beats, beats[beats.length - 1] + step]
+    steadyEdges.set(beats, edged)
+  }
+  return edged
+}
+
 // The beats sync holds a deck by: none while its grid is held back from the rates.
 const syncBeatsOf = (deck: Deck | null): readonly number[] =>
-  deck?.info?.held ? [] : beatsOf(deck)
+  deck?.info?.held ? [] : withSteadyEdges(beatsOf(deck))
 
 const rolling = (deck: Deck | null): boolean => !!deck?.voice && !deck.voice.paused
 

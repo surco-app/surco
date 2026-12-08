@@ -1221,6 +1221,32 @@ describe('useMixDecks: two decks', () => {
     expect(b.paused).toBe(false)
   })
 
+  // Past a grid's last beat sync carried on with the step of its last two: a stray beat 120 ms
+  // after the last made the master's beats come four times too fast there, and B was seeked
+  // about 8.5 times a second for as long as the outro played. Past the edges it takes the
+  // grid's usual step.
+  it("holds B without seeking it past the master's last beat when that beat is a stray", async () => {
+    const hook = await loaded(track('gst', 120), gb)
+    const [a, b] = [audioOf('gst'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 60
+    act(() => hook.result.current.b.seek(20_000))
+    frame()
+    let seeks = 0
+    for (let i = 0; i < 600; i++) {
+      const step = 1 / 60
+      a.currentTime += step
+      b.currentTime += step * b.playbackRate
+      const placed = b.currentTime
+      frame()
+      if (b.currentTime !== placed) seeks++
+    }
+    expect(seeks).toBe(0)
+    expect(b.playbackRate).toBeCloseTo(0.8, 2)
+  })
+
   // A master tagged at 100 that goes to 128 plays its second part beat for beat with a track at
   // 128: B runs at its own speed there, 1.28 times the tag's match. Held to a narrower band it
   // ran 6 % slow and was seeked back every second or two for the whole part.
