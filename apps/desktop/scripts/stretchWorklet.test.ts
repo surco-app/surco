@@ -15,6 +15,7 @@ describe('stretchWorkletSource', () => {
 })
 
 interface Processor {
+  sent: unknown[][]
   wasmReady: boolean
   bufferLength: number
   buffersIn: number[]
@@ -36,7 +37,8 @@ async function processor(sampleRate = 1000): Promise<Processor> {
       return clock.frame / sampleRate
     },
     AudioWorkletProcessor: class {
-      port = { postMessage: () => {}, onmessage: null }
+      sent: unknown[][] = []
+      port = { postMessage: (message: unknown[]) => this.sent.push(message), onmessage: null }
     },
     registerProcessor: (_key: string, made: new (options: object) => Processor) => {
       Made = made
@@ -352,6 +354,17 @@ describe('the key-locked voice in time', () => {
     const out = render(p, SR)
     const next = Math.round((beats[9] - beats[8]) / rate)
     expect(energy(out, 0)).toBeGreaterThan(0.9 * energy(out, next))
+  })
+
+  // As the library did: the deck reads nothing from a stopped stretcher's time.
+  it('tells its input time only while it plays', async () => {
+    const p = await processor(SR)
+    feed(p, kickTrack(4).track)
+    render(p, SR)
+    expect(p.sent.filter((m) => m[0] === 'time')).toEqual([])
+    schedule(p, { output: SR / SR + 0.01, active: true, input: 0, rate: 1.034 })
+    render(p, SR)
+    expect(p.sent.filter((m) => m[0] === 'time').length).toBeGreaterThan(0)
   })
 
   // A sync bend or a loop set on a playing deck carries on from where the stretcher is: starting

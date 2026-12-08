@@ -122,10 +122,13 @@ const TIMED = `const surcoTimed = (Processor) => {
 				outputs.forEach((channel, c) => channel.set(new Float32Array(memory, this.buffersOut[c], count), done));
 				done += count;
 			}
-			this.timeIntervalCounter -= length;
-			if (this.timeIntervalCounter <= 0) {
-				this.timeIntervalCounter = this.timeIntervalSamples;
-				this.port.postMessage(['time', inputAt(this.timeMap[0], (frame + length)/sampleRate)]);
+			// As the library: only a playing stretcher tells its time.
+			if (this.timeMap[0].active) {
+				this.timeIntervalCounter -= length;
+				if (this.timeIntervalCounter <= 0) {
+					this.timeIntervalCounter = this.timeIntervalSamples;
+					this.port.postMessage(['time', inputAt(this.timeMap[0], (frame + length)/sampleRate)]);
+				}
 			}
 			return true;
 		}
