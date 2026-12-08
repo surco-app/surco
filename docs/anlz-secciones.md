@@ -59,7 +59,11 @@ Deep Symmetry lo describe como un índice de búsqueda para MP3 de tasa variable
 
 El último u32 del MP3 vale 4 681 728 = 4064 × 1152. Es la longitud de la línea de tiempo que rekordbox decodifica del MP3 contando la trama Info, la misma que da el número de entradas de sus ondas a 150 por segundo, techo(4 681 728 / 294) = 15 925, que es lo que dicen PWV3, PWV5 y PWV7 del MP3. La pista tiene 4 679 010 muestras; con el retardo de 576 de LAME son techo(4 679 586 / 1152) = 4063 tramas de audio, más la Info, 4064.
 
-**derivable: en WAV y M4A los 401 u32 van a cero; en MP3 los 400 primeros van a cero y el último es el número de tramas MPEG del fichero, contada la trama Info, por 1152.** El número de tramas se lee del fichero (campo de tramas de la cabecera Info/Xing más uno, o contando tramas), no del audio decodificado. Queda sin saber qué escribe rekordbox en las 400 entradas de un MP3 de tasa variable: el fixture no dice si su MP3 era de tasa fija o variable, y en él están a cero.
+La regla sale de un solo MP3, así que solo cubre ficheros como ese.
+
+**derivable para WAV, AIFF, M4A y MP3 de tasa fija con cabecera Info: en WAV, AIFF y M4A los 401 u32 van a cero; en un MP3 de tasa fija con cabecera Info los 400 primeros van a cero y el último es el número de tramas MPEG del fichero, contada la trama Info, por 1152.** El número de tramas se lee del fichero (campo de tramas de la cabecera Info más uno, o contando tramas), no del audio decodificado. AIFF no está en los fixtures; lo da por cero quien dirige el plan, igual que WAV.
+
+**no se sabe: qué escribe rekordbox en las 400 entradas de un MP3 de tasa variable (cabecera Xing) o sin cabecera.** El fixture no lo muestra. Por eso esos MP3 quedan fuera del análisis propio de Surco, que no escribe PVBR para ellos.
 
 ## PQTZ, rejilla
 
@@ -136,7 +140,7 @@ Un byte por entrada, altura en los 5 bits bajos y blancura en los 3 altos, como 
 
 ## PQT2, rejilla extendida (EXT)
 
-Cabecera de 56 bytes y un u16 por golpe. `pqt2WithGrid` de `anlzWrite.ts` ya escribe los dos golpes de la cabecera.
+Cabecera de 56 bytes y un u16 por golpe. Hoy `pqt2WithGrid` de `anlzWrite.ts` solo reescribe los dos golpes de la cabecera (`PQT2_FIRST = 24`, `PQT2_LAST = 32`) en una sección que ya existe; no toca el número de golpes, la suma de 44 ni el cuerpo.
 
 | Desplazamiento | Tamaño | Valor | Significado |
 |---|---|---|---|
@@ -155,11 +159,11 @@ Deep Symmetry da la cabecera con el primer y el último golpe, pero el u32 de 44
 
 **El u32 de 44** es la suma, sobre todos los golpes de PQTZ, de número de tiempo + BPM × 100 + ms. En los tres ficheros la suma de tiempos es 566, suma de BPM 227 × 12 800 = 2 905 600, suma de ms 12 046 344 (WAV), 12 057 964 (MP3) y 12 051 614 (M4A); las tres sumas dan exactamente el valor de la cabecera.
 
-**El cuerpo** es la fracción de milisegundo de cada golpe en microsegundos, de 0 a 999. rekordbox guarda cada golpe en una muestra entera `s`; PQTZ lleva `floor(s / 44,1)` ms y PQT2 lleva `floor(s × 1000 / 44,1) mod 1000`. Comprobado en los 227 golpes de los tres ficheros. Reconstruyendo `s` a partir de ms y fracción, truncar reproduce los dos campos en 227 de 227, y redondear solo en la mitad. Las muestras de rekordbox caen todas en múltiplos de 4 y avanzan 20 672 muestras por golpe, con 10 pasos de 20 668 repartidos para no derivar de los 20 671,875 de 128 BPM. Eso es lo que hacía parecer el cuerpo una serie rara, que sube 752 o 753 por golpe módulo 1000 y cae 91 de más cada unos 22 golpes, que son esas 4 muestras (0,091 ms).
+**El cuerpo** es la fracción de milisegundo de cada golpe en microsegundos, de 0 a 999. rekordbox guarda cada golpe en una muestra entera `s`; con `sr` = 44 100, PQTZ lleva `floor(s × 1000 / sr)` ms y PQT2 lleva `floor(s × 1 000 000 / sr) mod 1000`, en aritmética entera. Comprobado en los 227 golpes de los tres ficheros. Reconstruyendo `s` a partir de ms y fracción, truncar reproduce los dos campos en 227 de 227, y redondear solo en la mitad. Las muestras de rekordbox caen todas en múltiplos de 4 y avanzan 20 672 muestras por golpe, con 10 pasos de 20 668 repartidos para no derivar de los 20 671,875 de 128 BPM. Eso es lo que hacía parecer el cuerpo una serie rara, que sube 752 o 753 por golpe módulo 1000 y cae 91 de más cada unos 22 golpes, que son esas 4 muestras (0,091 ms).
 
 El primer golpe está en la muestra 4388 en WAV, 6644 en MP3 y 5412 en M4A. El bombo empieza en la muestra 4410 del audio; rekordbox lo marca 22 muestras antes en WAV y M4A (4410 + 1024 − 22) y 23 antes en MP3 (4410 + 2257 − 23), redondeado a su rejilla de 4 muestras.
 
-**derivable: con cada golpe en un tiempo `t` en segundos de la línea de tiempo de rekordbox, PQTZ lleva `ms = floor(t × 1000)` y PQT2 lleva `floor(t × 1 000 000) − 1000 × ms` por golpe; el u32 de 44 es la suma de número de tiempo + BPM × 100 + ms de todas las entradas de PQTZ.** Lo que no se deriva de la rejilla de 128,00 BPM son las muestras exactas que eligió el detector de rekordbox (la rejilla de 4 muestras y dónde reparte las correcciones). Surco escribe sus propios tiempos y no necesita reproducirlas.
+**derivable: con cada golpe en una muestra entera `s` de la línea de tiempo de rekordbox a la frecuencia `sr`, PQTZ lleva `ms = floor(s × 1000 / sr)` y PQT2 lleva `floor(s × 1 000 000 / sr) mod 1000` por golpe, en aritmética entera; el u32 de 44 es la suma de número de tiempo + BPM × 100 + ms de todas las entradas de PQTZ.** Lo que no se deriva de la rejilla de 128,00 BPM son las muestras exactas que eligió el detector de rekordbox (la rejilla de 4 muestras y dónde reparte las correcciones). Surco escribe sus propios tiempos y no necesita reproducirlas.
 
 ## PWV5, onda de detalle en color (EXT)
 
@@ -237,4 +241,8 @@ Cabecera de 14 bytes, cuerpo de 6.
 
 No recuerdo que Deep Symmetry documente esta sección. Según los fixtures, el tercer valor no cambia entre códecs, y los dos primeros sí, y más en los códecs con pérdida, como una medida de nivel del audio; no dependen de la rejilla, que es la misma salvo el desfase. Que 227 coincida con el número de golpes del WAV es casualidad, porque MP3 y M4A tienen también 227 golpes y dicen 232. Probé el máximo de cada banda de PWV7 (106, 122, 27 en WAV), sumas de bandas (máximo de graves + medios 228, de las tres 229), los máximos de PWV6, PWV5 y PWV3, y el pico y el RMS del audio (pico 0,929, RMS 0,170, −15,4 dBFS). Ninguno da 101 y 227 a la vez en los tres ficheros; el máximo de graves de PWV7 menos 5 da 101, 104 y 103, pero es una sola pista y no explica el segundo valor.
 
-**no derivable del audio y la rejilla: se sabe el formato (cabecera de 14 con un u16 a cero, tres u16), que el tercero vale 500 en los tres códecs y que los dos primeros dependen del audio decodificado y no de la rejilla; no se sabe qué miden ni con qué escala.** Hace falta más de una pista analizada por rekordbox para encontrar la regla.
+**no derivable del audio y la rejilla: se sabe el formato (cabecera de 14 con un u16 a cero, tres u16), que el tercero vale 500 en los tres códecs y que los dos primeros dependen del audio decodificado y no de la rejilla; no se sabe qué miden ni con qué escala.**
+
+Medición posterior de quien dirige el plan, en solo lectura sobre 2420 análisis reales de rekordbox. Los tres u16 están acotados a [80, 300], [80, 300] y [80, 500], y se comportan como una ganancia de dibujo por banda (graves, medios, agudos, el orden de PWV7). Ninguna estadística de PWV7 los explica; la que mejor se ajusta es el percentil 99 de cada banda, y aun así con una dispersión del 23 al 39 %.
+
+**Aproximación que escribe Surco, que no es la regla de rekordbox:** para cada banda, `clamp(round(C / p99), mín, máx)`, donde `p99` es el percentil 99 de esa banda en el PWV7 que escribe Surco, `C` vale 10 100, 10 764 y 9350, y los límites son [80, 300], [80, 300] y [80, 500]. Si `p99` es 0 se escribe el límite superior de la banda.

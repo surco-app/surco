@@ -58,4 +58,16 @@ describe('spikeAudio', () => {
     expect(audio.subarray(0, 4410).every((v) => v === 0)).toBe(true)
     expect(Math.abs(audio[4411])).toBeGreaterThan(0)
   })
+
+  // The fixtures are rekordbox's analysis of the 16-bit WAV gen.mjs wrote; these samples are
+  // read from that WAV (kick, hat and bass, break chord, outro), so a drift in the port shows
+  // here before it shows as an analysis that no longer matches rekordbox's.
+  it('reproduces the samples of the WAV rekordbox analysed', () => {
+    const audio = spikeAudio(44100)
+    expect(audio).toHaveLength(4679010)
+    const pcm = (i: number) => Math.round(audio[i] * 32767)
+    expect([4411, 4500, 15000, 1000000, 1010000, 2000000, 2500000, 3000000].map(pcm)).toEqual([
+      1380, 18387, -849, 2832, -5072, 10987, -6363, -3378,
+    ])
+  })
 })
