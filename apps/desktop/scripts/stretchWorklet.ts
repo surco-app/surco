@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import type { Plugin } from 'vite'
+import { STRETCH_WORKLET_FILE } from '../src/shared/stretchWorklet.ts'
 
 // The package exports no package.json: it is read beside the module it resolves to.
 const { version } = JSON.parse(
@@ -10,8 +11,6 @@ const { version } = JSON.parse(
     'utf8',
   ),
 ) as { version: string }
-
-export const STRETCH_WORKLET_FILE = 'stretch-worklet.js'
 
 // The package only exposes this module as a blob URL it builds inside createNode, and
 // the packaged policy (script-src 'self') refuses blob scripts. Running createNode

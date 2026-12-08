@@ -1,4 +1,5 @@
 import createNode from 'signalsmith-stretch'
+import { STRETCH_WORKLET_FILE } from '../../../../shared/stretchWorklet'
 
 export interface Stretch {
   readonly node: AudioNode
@@ -25,7 +26,7 @@ export async function createStretch(ctx: AudioContext): Promise<Stretch> {
   // Relative to the page so it resolves under file:// in the packaged app and under the
   // dev server alike; both are 'self', which is all the packaged policy allows scripts from.
   // Read here, not on import: a module with no page imports this one too.
-  createNode.moduleUrl = new URL('./stretch-worklet.js', document.baseURI).href
+  createNode.moduleUrl = new URL(`./${STRETCH_WORKLET_FILE}`, document.baseURI).href
   const made = createNode(ctx)
   let wait: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
