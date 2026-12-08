@@ -12,6 +12,7 @@ import {
   type Selection,
   shownKeyOf,
   tracksOfKeys,
+  tracksRenamed,
 } from './selection'
 
 const ORDER = ['a', 'b', 'c', 'd']
@@ -350,6 +351,23 @@ describe('followRows', () => {
 
   it('is null when no selected row is renamed or leaves', () => {
     expect(followRows({ ids: ['y'], anchor: 'y' }, ['y', 'a', 'a~1'], ['a~1', 'y', 'a'])).toBeNull()
+  })
+})
+
+// When the program does not take the move or the removal and the rows cannot be told apart
+// any more, these are the tracks whose keys may name another copy.
+describe('tracksRenamed', () => {
+  it('names the track whose copies swap keys when one moves above the other', () => {
+    expect(tracksRenamed(['y', 'a', 'a~1'], ['y', 'a~1', 'a'])).toEqual(['a'])
+  })
+
+  it('names no track when a copy moves without passing another copy of its track', () => {
+    expect(tracksRenamed(['y', 'a', 'a~1'], ['a', 'y', 'a~1'])).toEqual([])
+  })
+
+  it('names the track of a row that leaves, once, even when the copy under it is renamed too', () => {
+    expect(tracksRenamed(['a', 'a~1', 'y'], ['a~1', 'y'])).toEqual(['a'])
+    expect(tracksRenamed(['a', 'y'], ['a'])).toEqual(['y'])
   })
 })
 

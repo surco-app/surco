@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
@@ -349,12 +350,14 @@ import { sameTracks } from './lib/sameTracks'
 import {
   type ClickMods,
   clickSelect,
+  deselect,
   editScope,
   followRows,
   rowAfterRemoval,
   type Selection,
   shownKeyOf,
   tracksOfKeys,
+  tracksRenamed,
 } from './lib/selection'
 import { hasStagedEdits } from './lib/sessionEdits'
 import { libraryPhases, libraryRoles } from './lib/sessionTree'
@@ -469,6 +472,23 @@ const MENU_OVER_PANELS = new Set([
   'list-review',
   'toggle-language',
 ])
+
+// A move or a removal of playlist rows, as pressed: the rows on screen then (see shownRows),
+// the selection before it and the one it left, the tracks whose rows it renamed, and
+// whether the program took it.
+interface RowGesture {
+  rows: string
+  before: Selection
+  left: Selection
+  renamed: string[]
+  applied: boolean
+}
+
+interface RowFlight {
+  playlistId: string | undefined
+  gestures: RowGesture[]
+  pending: number
+}
 
 interface ListRemoval {
   targets: TrackItem[]
@@ -5495,19 +5515,66 @@ export default function App(): React.JSX.Element {
     focusWhenMounted(rowEls.current, key)
   }
   const shownLinks = (): string[] => visibleKeys.map(linkFor)
-  // Moves are drawn at the press and answered one by one, so a held ⌥⌘↑ has several in
-  // flight, each pressed on the selection the one before renamed. They share one way back:
-  // `back` is the selection over the rows as the program holds them (where the flight began,
-  // then where each written move left it), `last` the selection the latest press left and
-  // `made` every selection a press of the flight renamed. It is taken once the last of them
-  // answers, which is when the playlist is read again; with every move written there is
-  // nowhere to go back to.
-  const movesInFlight = useRef<{
-    back: Selection
-    last: Selection
-    made: Selection[]
-    pending: number
-  } | null>(null)
+  // The rows on screen, each as its key and the playlist row behind it: two lists that read
+  // the same here give every key the same row.
+  const shownRows = useStableCallback((): string =>
+    visibleKeys.map((key) => `${key}\n${linkFor(key)}`).join('\n'),
+  )
+  // An edit refused, or queued for when the program closes, reads back with the rows where
+  // they were. The selection goes back to the one saved at the first such edit only when it
+  // is certain that its keys name the same rows: every edit after it was left out too, each
+  // pressed from the selection the one before left, the selection is still the last one's,
+  // and the list reads row by row as it did at that press. Anything else (an edit written
+  // after one that was not, a search typed meanwhile, another row picked) and the keys may
+  // count other copies: the rows of the tracks renamed leave the selection, since no
+  // highlight is better than one on the wrong copy, which the next ⌫ would take.
+  const settleFlight = useStableCallback((flight: RowFlight): void => {
+    if (flight.playlistId !== browser.playlist?.id) return
+    const from = flight.gestures.slice(flight.gestures.findIndex((g) => !g.applied))
+    const back = from[0]
+    const certain =
+      from.every((g, i) => !g.applied && (i === 0 || g.before === from[i - 1].left)) &&
+      selection === from[from.length - 1].left &&
+      back.rows === shownRows()
+    if (certain) {
+      if (back.before === selection) return
+      setSelection(back.before)
+      focusRowFromList(back.before.anchor)
+      return
+    }
+    const renamed = new Set(flight.gestures.flatMap((g) => g.renamed))
+    if (selection.ids.some((key) => renamed.has(trackIdOfKey(key))))
+      setSelection([...renamed].reduce(deselect, selection))
+  })
+  // A move or a removal renames the selection at the press, for the list as the program
+  // will hold it once it takes the edit. Each is answered on its own and each was pressed
+  // over the ones before it, so those still unanswered in a playlist are one flight, settled
+  // when the last of them answers, which is when the playlist is read again.
+  const rowsInFlight = useRef<RowFlight | null>(null)
+  const [, drawAgain] = useState(0)
+  const flyRowGesture = useStableCallback(
+    (gesture: RowGesture, sent: Promise<{ applied: boolean }>): void => {
+      const playlistId = browser.playlist?.id
+      const open = rowsInFlight.current
+      const flight =
+        open && open.playlistId === playlistId ? open : { playlistId, gestures: [], pending: 0 }
+      rowsInFlight.current = flight
+      flight.gestures.push(gesture)
+      flight.pending += 1
+      void sent.then((result) => {
+        gesture.applied = result.applied
+        flight.pending -= 1
+        if (flight.pending > 0) return
+        if (rowsInFlight.current === flight) rowsInFlight.current = null
+        if (flight.gestures.every((g) => g.applied)) return
+        // The playlist was read again before this answer, but the list may not be drawn with
+        // it yet: it is drawn now, and the flight settled over it before any other key or
+        // click can act on a selection not yet put right.
+        flushSync(() => drawAgain((n) => n + 1))
+        flushSync(() => settleFlight(flight))
+      })
+    },
+  )
   const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
     if (!browser.playlist) return
     // Row keys count the copies on screen: a copy moved past the other takes its key, so the
@@ -5519,52 +5586,30 @@ export default function App(): React.JSX.Element {
       beforeKey,
     )
     const rows = new Set(visibleKeys)
-    const followed =
-      moved &&
-      followRows(
-        selection,
-        visibleKeys,
-        moved.filter((key) => rows.has(key)),
-      )
-    // A move pressed from the selection the last one left joins its flight; from any other
-    // selection (the DJ picked a row meanwhile) it starts one of its own.
-    if (movesInFlight.current?.last !== selection)
-      movesInFlight.current = {
-        back: selection,
-        last: selection,
-        made: [],
-        pending: 0,
-      }
-    const mine = movesInFlight.current
-    const landed = followed || selection
+    const left = moved ? moved.filter((key) => rows.has(key)) : visibleKeys
+    const followed = followRows(selection, visibleKeys, left)
     if (followed) {
       setSelection(followed)
-      mine.made.push(followed)
       focusRowFromList(followed.anchor)
     }
-    mine.last = landed
-    mine.pending += 1
-    void editRekordbox(
+    flyRowGesture(
       {
-        kind: 'move',
-        playlistId: browser.playlist.id,
-        linkIds: keys.map(linkFor),
-        beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
+        rows: shownRows(),
+        before: selection,
+        left: followed ?? selection,
+        renamed: tracksRenamed(visibleKeys, left),
+        applied: false,
       },
-      browser.playlist.name,
-    ).then((result) => {
-      mine.pending -= 1
-      if (result.applied) mine.back = landed
-      if (mine.pending > 0) return
-      if (movesInFlight.current === mine) movesInFlight.current = null
-      // A move refused, or queued for when the program closes, reads back in the order the
-      // playlist still has: the rows are where the last written move left them, and their
-      // keys with them. Not if the DJ has picked another row since.
-      const now = selectionRef.current
-      if (now === mine.back || !mine.made.includes(now)) return
-      setSelection(mine.back)
-      focusRowFromList(mine.back.anchor)
-    })
+      editRekordbox(
+        {
+          kind: 'move',
+          playlistId: browser.playlist.id,
+          linkIds: keys.map(linkFor),
+          beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
+        },
+        browser.playlist.name,
+      ),
+    )
   })
   const renumberReason = renumberReasonOf({
     canReorder:
@@ -5655,31 +5700,26 @@ export default function App(): React.JSX.Element {
       // goes leaves the selection, or the copy that takes its key would be selected for it.
       const doomed = new Set(rows)
       const keys = visibleKeysRef.current
+      const left = keys.filter((key) => !doomed.has(key))
       // The selection before the press and the one it leaves, landing included, read where
       // each takes effect: the confirm can be answered renders after it was opened.
-      const gesture: { before?: Selection; left?: Selection } = {}
+      const gesture: RowGesture = {
+        rows: shownRows(),
+        before: selectionRef.current,
+        left: selectionRef.current,
+        renamed: tracksRenamed(keys, left),
+        applied: false,
+      }
       setSelection((now) => {
         gesture.before = now
-        return (
-          followRows(
-            now,
-            keys,
-            keys.filter((key) => !doomed.has(key)),
-          ) ?? now
-        )
+        return followRows(now, keys, left) ?? now
       })
       onRemoved?.()
       setSelection((now) => {
         gesture.left = now
         return now
       })
-      // A removal refused, or queued for when the program closes, reads back with its rows
-      // still there: the selection goes back to them, unless the DJ has picked another since.
-      void sent.then((result) => {
-        if (result.applied || !gesture.before || selectionRef.current !== gesture.left) return
-        setSelection(gesture.before)
-        focusRowFromList(gesture.before.anchor)
-      })
+      flyRowGesture(gesture, sent)
     }
     if (rows.length === 1) {
       remove()

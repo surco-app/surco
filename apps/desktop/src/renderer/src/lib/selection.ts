@@ -121,6 +121,19 @@ export function rehomeCopies(visibleIds: readonly string[], state: Selection): S
   return { ids, anchor: state.anchor && home(state.anchor) }
 }
 
+function keysAfter(left: readonly string[]): Map<string, string> {
+  const renamed = rowKeys(left.map((key) => ({ id: trackIdOfKey(key) })))
+  return new Map(left.map((key, i) => [key, renamed[i]]))
+}
+
+// The tracks with a row that takes another key, or leaves, once the list shows the rows
+// `left`: the ones whose selected rows followRows renames. If the list then reads back some
+// other way, a key of theirs may name another copy.
+export function tracksRenamed(keys: readonly string[], left: readonly string[]): string[] {
+  const then = keysAfter(left)
+  return [...new Set(keys.filter((key) => then.get(key) !== key).map(trackIdOfKey))]
+}
+
 // The selection once the list shows the rows `left`: the rows listed now (`keys`) that stay,
 // in the order they will have, each named by the key it has now. Row keys count the copies on
 // screen, so a row that moves or leaves renames the other copies of its track: each selected
@@ -132,8 +145,7 @@ export function followRows(
   keys: readonly string[],
   left: readonly string[],
 ): Selection | null {
-  const renamed = rowKeys(left.map((key) => ({ id: trackIdOfKey(key) })))
-  const then = new Map(left.map((key, i) => [key, renamed[i]]))
+  const then = keysAfter(left)
   const listed = new Set(keys)
   const follow = (key: string): string | null => then.get(key) ?? (listed.has(key) ? null : key)
   const ids = state.ids.flatMap((key) => follow(key) ?? [])

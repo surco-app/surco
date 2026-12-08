@@ -12017,12 +12017,12 @@ describe('App source playlists', () => {
         const QUEUED = { applied: false, queued: true, opId: 'op1' } as const
         const moveDown = () =>
           fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
-        const pressed = async (press: () => void) => {
+        const pressed = async (press: () => void, start = under) => {
           const answers: ((answer: Answer) => void)[] = []
           const edit = vi
             .fn<ProgramReads['editPlaylist']>()
             .mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
-          let rows = [...under, SEP]
+          let rows = [...start, SEP]
           const playlist = vi.fn<ProgramReads['playlist']>().mockImplementation(async () => rows)
           await openFactory({
             platform: 'darwin',
@@ -12075,6 +12075,81 @@ describe('App source playlists', () => {
           const reads = await answer(1, QUEUED)
           await readAgain(reads)
           await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+        })
+
+        // The second move was drawn on the order the first would leave. With the first
+        // refused that order never was, and the key the highlight went to counts copies the
+        // program may hold another way: no copy is highlighted rather than maybe the wrong
+        // one, which the next ⌫ would take.
+        it('drops the highlight when a move is written after an earlier one was refused, as the order it was drawn on never was', async () => {
+          const start = [under[1], under[0], under[2]]
+          const { answer, readAgain } = await pressed(moveUp, start)
+          await answer(0, { applied: false, reason: 'write-failed' })
+          const reads = await answer(1, { applied: true }, [start[0], start[2], start[1], SEP])
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false']))
+        })
+
+        // Traktor and VirtualDJ name a row by its place, so a playlist that reads back with
+        // its tracks in the order it began in looks row by row like the one the first press
+        // saw, whichever copy is where. With moves written after the refused one, the
+        // selection saved at that press is not known to name the copy picked.
+        it('drops the highlight when moves written after a refused one read back like the list before them', async () => {
+          const { answer, readAgain } = await pressed(moveDown)
+          moveUp()
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+          await answer(0, { applied: false, reason: 'write-failed' })
+          await answer(1, { applied: true })
+          const reads = await answer(2, { applied: true })
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false']))
+        })
+
+        // The second press started from a row picked on the list the first move drew. With
+        // both refused that list never was, and neither the row picked then nor the one
+        // picked first is known to be the DJ's: going back to the first would undo the pick.
+        it('drops the highlight when a row of the track was picked between two presses that are both refused', async () => {
+          const { answer, readAgain } = await pressed(() => {
+            fireEvent.click(screen.getAllByTestId('track-row')[2])
+            moveUp()
+          })
+          await answer(0, { applied: false, reason: 'write-failed' })
+          const reads = await answer(1, { applied: false, reason: 'write-failed' })
+          await readAgain(reads)
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false']))
+        })
+
+        // A removal renames the selection over the list the unanswered move drew. With that
+        // move refused the playlist reads back in an order the keys were never counted on.
+        it('drops the highlight when a copy is removed while a move later refused was unanswered, so it does not sit on another copy', async () => {
+          const start = [under[0], under[1], linked('/m/a.wav', 'l3'), under[2]]
+          let rows = [...start, SEP]
+          let refuse: () => void = () => {}
+          const edit = vi.fn<ProgramReads['editPlaylist']>().mockImplementation((e) => {
+            if (e.kind === 'move')
+              return new Promise((resolve) => {
+                refuse = () => resolve({ applied: false, reason: 'write-failed' })
+              })
+            if (e.kind === 'remove') rows = rows.filter((r) => !e.linkIds.includes(r.linkId))
+            return Promise.resolve({ applied: true })
+          })
+          const playlist = vi.fn<ProgramReads['playlist']>().mockImplementation(async () => rows)
+          await openFactory({
+            platform: 'darwin',
+            dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+          })
+          fireEvent.click(screen.getAllByTestId('track-row')[3])
+          moveUp()
+          await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+          expect(selectedRows()).toEqual(['false', 'false', 'true', 'false'])
+          const first = screen.getAllByTestId('track-row')[1]
+          first.focus()
+          fireEvent.keyDown(first, { key: 'Backspace' })
+          await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+          await act(async () => {})
+          await act(async () => refuse())
+          await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'false']))
         })
 
         it('leaves the selection on a row picked after the presses, whatever the answers', async () => {
@@ -12188,6 +12263,45 @@ describe('App source playlists', () => {
         },
       )
 
+      describe('with a move the program does not take', () => {
+        const QUEUED = { applied: false, queued: true, opId: 'op1' } as const
+        const openSlowMove = async () => {
+          let settle: (result: typeof QUEUED) => void = () => {}
+          const edit = vi
+            .fn<ProgramReads['editPlaylist']>()
+            .mockReturnValue(new Promise((resolve) => (settle = resolve)))
+          const playlist = vi.fn<ProgramReads['playlist']>().mockResolvedValue([...under, SEP])
+          await openFactory({
+            platform: 'darwin',
+            dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+          })
+          const answer = async () => {
+            const reads = playlist.mock.calls.length
+            await act(async () => settle(QUEUED))
+            await waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(reads))
+          }
+          return { edit, answer }
+        }
+
+        // Row keys count the copies the list shows. The selection saved at the press names
+        // rows of the list as it was: over a list a search has since changed, nothing says
+        // its keys still name those rows, so it is not put back.
+        it('does not put the selection back when a search has changed the list since the press', async () => {
+          const { edit, answer } = await openSlowMove()
+          fireEvent.click(screen.getAllByTestId('track-row')[2])
+          moveUp()
+          await waitFor(() => expect(edit).toHaveBeenCalled())
+          fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Bravo' } })
+          await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+          await answer()
+          await act(async () => {})
+          fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+          await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+          await act(async () => {})
+          expect(selectedRows()).toEqual(['false', 'false', 'false'])
+        })
+      })
+
       it('selects no row after the menu removes the selected first copy, so the second does not inherit it', async () => {
         const { links } = await rewritten([under[1], under[2], under[0]])
         fireEvent.click(screen.getAllByTestId('track-row')[0])
@@ -12285,6 +12399,53 @@ describe('App source playlists', () => {
         await waitFor(() => expect(playlistReads()).toBeGreaterThan(reads))
         await act(async () => {})
         expect(selectedRows()).toEqual(['true', 'false', 'false'])
+      })
+
+      // Row keys count the copies the list shows. The selection saved at the press names rows
+      // of the list as it was: over a list a search has since changed, nothing says its keys
+      // still name those rows, so it is not put back.
+      it('does not put the selection back when a search has changed the list since the removal was asked', async () => {
+        let settle: (result: typeof answer) => void = () => {}
+        const edit = await openKept()
+        edit.mockReturnValue(new Promise((resolve) => (settle = resolve)))
+        const row = screen.getAllByTestId('track-row')[1]
+        fireEvent.click(row)
+        row.focus()
+        fireEvent.keyDown(row, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Bravo' } })
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+        const reads = playlistReads()
+        await act(async () => settle(answer))
+        await waitFor(() => expect(playlistReads()).toBeGreaterThan(reads))
+        await act(async () => {})
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+        await act(async () => {})
+        expect(selectedRows()).toEqual(['false', 'false', 'false'])
+      })
+
+      // The removal renamed rows of the playlist it was pressed in. The rows of another one,
+      // opened meanwhile, are its own: nothing of theirs was renamed, same track or not.
+      it('leaves alone a row picked in another playlist opened while the removal was unanswered', async () => {
+        let settle: (result: typeof answer) => void = () => {}
+        const edit = await openKept()
+        edit.mockReturnValue(new Promise((resolve) => (settle = resolve)))
+        const row = screen.getAllByTestId('track-row')[1]
+        fireEvent.click(row)
+        row.focus()
+        fireEvent.keyDown(row, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
+        fireEvent.click(screen.getByTestId('source-node-h'))
+        await waitFor(() =>
+          expect(screen.getByTestId('source-node-h')).toHaveAttribute('aria-current'),
+        )
+        fireEvent.click((await screen.findAllByTestId('track-row'))[1])
+        const reads = playlistReads()
+        await act(async () => settle(answer))
+        await waitFor(() => expect(playlistReads()).toBeGreaterThan(reads))
+        await act(async () => {})
+        expect(selectedRows()).toEqual(['false', 'true', 'false'])
       })
 
       // The focus follows the selection back only from a row: typing in the search goes on.
