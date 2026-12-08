@@ -1,7 +1,6 @@
-// A playlist or row that only exists in a program's queue has no id of the program's own
-// until the queue is written, so it is named by the op that makes it. The id is derived
-// from the op id, which is stored with the op: it is the same on every read and the writer
-// can map it to the real id the moment it creates the thing. Program ids never hold a colon.
+// The placeholder ids main gave a playlist that only existed in the rekordbox queue, before
+// queued ops recorded real ids. Main no longer hands them out; the renderer still guards against
+// them until its own branches go.
 const PREFIX = 'queued:'
 
 export const queuedPlaylistId = (opId: string): string => `${PREFIX}${opId}`
