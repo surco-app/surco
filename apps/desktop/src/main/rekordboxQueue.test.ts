@@ -4,7 +4,15 @@ import type { RekordboxQueueState } from '../shared/types'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
 import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
-import type { BatchResult, CommentOp, CuesOp, QueueOp, TagsOp, TrackOp } from './rekordboxQueueOps'
+import type {
+  AnalysisOp,
+  BatchResult,
+  CommentOp,
+  CuesOp,
+  QueueOp,
+  TagsOp,
+  TrackOp,
+} from './rekordboxQueueOps'
 
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 
@@ -1177,6 +1185,33 @@ describe('cues in the queue', () => {
         },
       ],
     })
+  })
+
+  const analysis = (id: string, bpm: number): AnalysisOp => ({
+    id,
+    kind: 'analysis',
+    contentId: '103',
+    path: '/m/a.wav',
+    label: 'a.wav',
+    size: 1000,
+    mtimeMs: 1,
+    bpm,
+    key: null,
+    dir: '/own/abc',
+  })
+
+  it('shows nothing in the pill for a waiting analysis, since its wording is not decided yet', () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([analysis('a1', 128)])
+    expect(q.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+  })
+
+  it('keeps only the latest analysis of a track, as with comments, since a newer one replaces the last', () => {
+    const store = memoryStore()
+    const q = createRekordboxQueue(deps({ store }))
+    q.enqueue([analysis('a1', 128)])
+    q.enqueue([analysis('a2', 126)])
+    expect(savedQueue<QueueOp>(store).ops).toEqual([analysis('a2', 126)])
   })
 
   it('counts an applied comment as a track done, so "Listo en rekordbox" appears', async () => {

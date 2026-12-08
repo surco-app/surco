@@ -127,6 +127,7 @@ export function keyOf(op: QueueOp): string {
   if (op.kind === 'tags') return `tags:${op.id}`
   if (op.kind === 'match') return `match:${op.id}`
   if (op.kind === 'comment') return `comment:${op.contentId}`
+  if (op.kind === 'analysis') return `analysis:${op.contentId}`
   return `edit:${op.id}`
 }
 
@@ -181,6 +182,9 @@ function stateOf(
       item(keyOf(op), op.label).parts.push({ kind: 'matching', action: op.action, pair: op.pair })
       continue
     }
+    // How a pending analysis reads in the pill is an open design decision, and nothing
+    // enqueues one yet; until it is decided it adds no line and no text.
+    if (op.kind === 'analysis') continue
     const it = item(`track:${op.path}`, op.label)
     if (op.kind === 'cues' || op.kind === 'tags' || op.kind === 'comment') {
       it.parts.push({ kind: op.kind })
@@ -393,7 +397,8 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
             op.kind === 'cues' ||
             op.kind === 'tags' ||
             op.kind === 'match' ||
-            op.kind === 'comment'
+            op.kind === 'comment' ||
+            op.kind === 'analysis'
           )
             continue
           for (const [id, stamp] of Object.entries(op.stamps))

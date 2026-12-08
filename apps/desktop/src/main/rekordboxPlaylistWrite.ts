@@ -22,6 +22,13 @@ import type {
   TrackCues,
 } from '../shared/types'
 import { backupOf } from './libraryBackups'
+import {
+  analysisPathOf,
+  applyAnalysisRow,
+  planAnalysis,
+  removeAnalysisFiles,
+  writeAnalysisFiles,
+} from './rekordboxAnalysisWrite'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { type ContentFacts, insertContent, insertSeparatorContent } from './rekordboxContentAdd'
 import { applyCueChanges, readLiveCues, readTrackCues } from './rekordboxCues'
@@ -181,6 +188,7 @@ interface Planned {
   grid?: GridWrite
   anlz?: AnlzPaths
   comment?: string
+  target?: string
 }
 
 type Plan = Planned | { outcome: OpOutcome }
@@ -369,6 +377,7 @@ function planOp(
     return { outcome: { id: op.id, applied: false, reason: 'write-failed', notices: [] } }
   if (op.kind === 'match') return planMatch(probe, op)
   if (op.kind === 'comment') return planComment(probe, op)
+  if (op.kind === 'analysis') return planAnalysis(probe, op, shareDir)
   return planEdit(probe, xml, op, find)
 }
 
@@ -565,6 +574,10 @@ function writeOp(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutcom
     ).run(planned.comment, takeLocalUsn(db, stamp), stamp, planned.op.contentId)
     return { id: planned.op.id, applied: true, notices: [] }
   }
+  if (planned.op.kind === 'analysis') {
+    applyAnalysisRow(db, planned.op, analysisPathOf(planned.target as string), { now })
+    return { id: planned.op.id, applied: true, notices: [] }
+  }
   if (planned.op.kind === 'cues') {
     applyCueChanges(db, planned.op.contentId, planned.cues as CueChangeSet, { now })
     if (planned.grid) applyGridBpm(db, planned.op.contentId, planned.grid.bpm, { now })
@@ -578,7 +591,8 @@ function needsNode(planned: Planned): boolean {
     planned.op.kind === 'cues' ||
     planned.op.kind === 'tags' ||
     planned.op.kind === 'match' ||
-    planned.op.kind === 'comment'
+    planned.op.kind === 'comment' ||
+    planned.op.kind === 'analysis'
   )
     return false
   if (planned.op.kind === 'track') return (planned.track?.names.length ?? 0) > 0
@@ -667,11 +681,30 @@ export async function applyRekordboxBatch(
   let xmlWritten = false
   let anyApplied = false
   const gridFiles: string[] = []
+  // Each analysis's files go in before the transaction, like the grid's, and come out again on
+  // their own when that one operation fails, so the rest of the batch still goes through.
+  const analysisFiles = new Map<string, string[]>()
+  const toWrite: Planned[] = []
+  for (const p of stillPlanned) {
+    if (p.op.kind !== 'analysis') {
+      toWrite.push(p)
+      continue
+    }
+    const written: string[] = []
+    analysisFiles.set(p.op.id, written)
+    try {
+      await writeAnalysisFiles(p.op.dir, p.target as string, written)
+      toWrite.push(p)
+    } catch (err) {
+      log.warn(`rekordbox analysis for ${p.op.contentId} could not be written: ${String(err)}`)
+      await removeAnalysisFiles(written)
+      outcomes.set(p.op.id, { id: p.op.id, applied: false, reason: 'write-failed', notices: [] })
+    }
+  }
   try {
-    for (const p of stillPlanned)
-      if (p.grid && p.anlz) await writeGridFiles(p.anlz, p.grid, gridFiles)
+    for (const p of toWrite) if (p.grid && p.anlz) await writeGridFiles(p.anlz, p.grid, gridFiles)
     db.exec('BEGIN')
-    for (const p of [...stillPlanned].sort((a, b) => opRank(a.op) - opRank(b.op))) {
+    for (const p of [...toWrite].sort((a, b) => opRank(a.op) - opRank(b.op))) {
       const saved = {
         xml: draft.xml,
         taken: new Set(draft.taken),
@@ -684,11 +717,17 @@ export async function applyRekordboxBatch(
         if (outcome.applied) anyApplied = true
         db.exec('RELEASE surco_op')
       } catch (err) {
-        if (!(err instanceof EditRefused)) throw err
+        const refused = err instanceof EditRefused
+        if (!refused && p.op.kind !== 'analysis') throw err
         db.exec('ROLLBACK TO surco_op')
         db.exec('RELEASE surco_op')
         Object.assign(draft, saved)
-        outcomes.set(p.op.id, { id: p.op.id, applied: false, reason: err.reason, notices: [] })
+        if (p.op.kind === 'analysis') {
+          if (!refused) log.warn(`rekordbox analysis row ${p.op.contentId} failed: ${String(err)}`)
+          await removeAnalysisFiles(analysisFiles.get(p.op.id) ?? [])
+        }
+        const reason = refused ? err.reason : 'write-failed'
+        outcomes.set(p.op.id, { id: p.op.id, applied: false, reason, notices: [] })
       }
     }
     deps.onWrite?.()
@@ -703,6 +742,7 @@ export async function applyRekordboxBatch(
     if (xmlWritten) await restoreFile(xmlPath)
     if (!known && !(await restoreCollection(collectionPath)))
       return { ok: false, reason: 'write-unknown' }
+    for (const written of analysisFiles.values()) await removeAnalysisFiles(written)
     if (!(await restoreGridFiles(gridFiles))) return { ok: false, reason: 'write-unknown' }
     if (isReadOnly(err)) return { ok: false, reason: 'read-only' }
     log.warn(`rekordbox batch failed: ${String(err)}`)
