@@ -94,6 +94,8 @@ const READS = {
   },
   // The tree, a playlist or the playlists of some files, with what waits in the queue replayed.
   queueView: {
+    // Never answered: the empty read depends on the ask, so rekordboxQueueReads answers it
+    // without a collection before asking the worker.
     empty: [] as QueueViewAnswer,
     run: (path: string, key: string | undefined, arg: QueueViewArg) => queueView(path, key, arg),
   },
