@@ -256,6 +256,35 @@ describe('Engine DJ playlist edits', () => {
     expect(titles(dir, '5')).toEqual(['b', 'a', 'c'])
   })
 
+  // PlaylistEntity is UNIQUE on (listId, databaseUuid, trackId): a second row for the same
+  // track would fail the write, so the flag other programs honour changes nothing here. A
+  // track named twice in the gesture is one track to Engine, as it is without the flag.
+  it('still adds a track once and counts the one the playlist holds as already there when the gesture asks for repeats, since an Engine playlist cannot hold a track twice', async () => {
+    const dir = await library(true)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [
+        op({
+          kind: 'add',
+          playlistId: '5',
+          tracks: [
+            { paths: [at(dir, 'c.mp3')] },
+            { contentId: 'engine:1', paths: [] },
+            { paths: [at(dir, 'c.mp3')] },
+          ],
+          repeats: true,
+        }),
+      ],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      outcomes: [
+        { applied: true, report: { added: 1, already: 1, notInCollection: 0, ambiguous: 0 } },
+      ],
+    })
+    expect(titles(dir, '5')).toEqual(['b', 'a', 'c'])
+  })
+
   it('files tracks added to a list inside a folder in the folder too', async () => {
     const dir = await library(true)
     await applyEngineCuesBatch(

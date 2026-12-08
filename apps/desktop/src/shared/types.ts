@@ -1328,7 +1328,11 @@ export interface CollectionTrack {
 // name typed. Each is written on its own, so the dialog asking to close rekordbox comes at
 // most once per gesture and every gesture has its own backup.
 export type RekordboxPlaylistEdit =
-  | { kind: 'add'; playlistId: string; tracks: PlaylistTrackRef[] }
+  // repeats: a user gesture may put a track in a playlist again, or twice at once, as
+  // rekordbox, Traktor and VirtualDJ themselves allow. Automatic writes leave it off, so
+  // running them twice adds nothing. Engine DJ and Serato cannot hold a track twice and
+  // skip the repeat either way.
+  | { kind: 'add'; playlistId: string; tracks: PlaylistTrackRef[]; repeats?: true }
   // beforeLinkId null moves the rows to the end.
   | { kind: 'move'; playlistId: string; linkIds: string[]; beforeLinkId: string | null }
   // The rows named go first, in this order; every other row of the playlist follows in the order it had.
@@ -1336,7 +1340,14 @@ export type RekordboxPlaylistEdit =
   | { kind: 'remove'; playlistId: string; linkIds: string[] }
   | { kind: 'insertSeparator'; playlistId: string; beforeLinkId: string }
   // parentId 'root' is the top of the tree, as rekordbox spells it.
-  | { kind: 'create'; parentId: string; name: string; folder: boolean; tracks?: PlaylistTrackRef[] }
+  | {
+      kind: 'create'
+      parentId: string
+      name: string
+      folder: boolean
+      tracks?: PlaylistTrackRef[]
+      repeats?: true
+    }
   | { kind: 'rename'; playlistId: string; name: string }
   | { kind: 'delete'; playlistId: string }
   | { kind: 'moveNode'; playlistId: string; parentId: string; beforeId: string | null }

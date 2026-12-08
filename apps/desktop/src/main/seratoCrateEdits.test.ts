@@ -312,6 +312,27 @@ describe('tracks in a crate', () => {
     expect(outcome.report).toMatchObject({ added: 0, already: 1 })
   })
 
+  // Serato refuses a track a crate already holds, so the flag other programs honour changes
+  // nothing here.
+  it('still adds a track once and counts the repeat as already there when the gesture asks for repeats, since a Serato crate cannot hold a track twice', async () => {
+    const { base, roots, deps } = twoRoots({ internal: [['A', []]] })
+    const a = join(base, 'home', 'dj', 'a.mp3')
+    const c = join(base, 'home', 'dj', 'c.mp3')
+    onDisk(a, c)
+    await apply(roots, deps, addTo('A', a))
+    const outcome = await apply(roots, deps, {
+      kind: 'add',
+      playlistId: 'A',
+      tracks: [{ paths: [a] }, { paths: [c] }, { paths: [c] }],
+      repeats: true,
+    })
+    expect(outcome.report).toEqual({ added: 1, already: 2, notInCollection: 0, ambiguous: 0 })
+    expect(crateTrackPaths(readFileSync(crateFileOf(roots[0], 'A')))).toEqual([
+      a.slice(1),
+      c.slice(1),
+    ])
+  })
+
   it('refuses a track for a crate that only lives on another drive', async () => {
     const { roots, deps } = twoRoots({ gig: ['OnlyGig'] })
     expect((await apply(roots, deps, addTo('OnlyGig', '/Users/dj/a.mp3'))).report).toMatchObject({
