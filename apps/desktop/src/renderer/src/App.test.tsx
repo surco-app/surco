@@ -11707,7 +11707,7 @@ describe('App source playlists', () => {
         await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l1'])))
         await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
         await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
-        expect(screen.getAllByTestId('track-row')[1]).toHaveFocus()
+        await waitFor(() => expect(screen.getAllByTestId('track-row')[1]).toHaveFocus())
       },
     )
 
