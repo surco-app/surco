@@ -9,6 +9,7 @@ const { fakeNode, factory } = vi.hoisted(() => {
     start: vi.fn(),
     addBuffers: vi.fn(async () => 2.5),
     dropBuffers: vi.fn(async () => undefined),
+    release: vi.fn(async () => undefined),
   }
   const factory = Object.assign(
     vi.fn(async () => fakeNode),
@@ -101,6 +102,7 @@ describe('createStretch', () => {
       comeUp(fakeNode)
       await vi.advanceTimersByTimeAsync(0)
       expect(fakeNode.disconnect).toHaveBeenCalled()
+      expect(fakeNode.release).toHaveBeenCalled()
     })
   })
 
@@ -109,5 +111,16 @@ describe('createStretch', () => {
     stretch.dispose()
     expect(fakeNode.disconnect).toHaveBeenCalled()
     expect(fakeNode.dropBuffers).toHaveBeenCalled()
+  })
+
+  // Every track loaded makes a stretcher: one left asking the audio thread to keep it stayed alive,
+  // its WASM instance with it, for as long as the player was open.
+  it('on dispose tells the worklet to let go of its processor, after its buffers are dropped', async () => {
+    const stretch = await createStretch(ctx)
+    stretch.dispose()
+    expect(fakeNode.release).toHaveBeenCalledOnce()
+    expect(fakeNode.release.mock.invocationCallOrder[0]).toBeGreaterThan(
+      fakeNode.dropBuffers.mock.invocationCallOrder[0],
+    )
   })
 })

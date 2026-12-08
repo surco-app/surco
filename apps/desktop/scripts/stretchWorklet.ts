@@ -45,7 +45,7 @@ export async function stretchWorkletSource(): Promise<string> {
   }
   if (!source) throw new Error('signalsmith-stretch did not build a worklet module')
   checkVersion(version)
-  return `// signalsmith-stretch ${version}, MIT License (Signalsmith Audio), timing fixed by Surco\n${TIMED}\n${patchSchedule(patchRegister(source))}`
+  return `// signalsmith-stretch ${version}, MIT License (Signalsmith Audio), timing fixed by Surco\n${TIMED}\n${patchRelease(patchSchedule(patchRegister(source)))}`
 }
 
 // The processor below reads the library's own fields and wasm calls, as 1.3.2 has them.
@@ -83,6 +83,8 @@ const TIMED = `const surcoTimed = (Processor) => {
 		&& Math.abs(inputAt(previous, segment.output) - segment.input)*sampleRate < 1;
 	return class extends Processor {
 		process(inputList, outputList) {
+			// Let go of by its deck: the audio thread may drop it, and its WASM instance with it.
+			if (this.released) return false;
 			let outputs = outputList[0];
 			if (!this.wasmReady || !outputs?.length || outputs.length != this.channels) {
 				this.primed = false;
@@ -234,6 +236,21 @@ export function patchSchedule(source: string): string {
       `signalsmith-stretch: the schedule's replacement of later changes was found ${parts.length - 1} times, not once`,
     )
   return parts.join(POPPED)
+}
+
+// The library's process() always asks to be kept, so every stretcher made stayed alive in the
+// mixer's context, its WASM instance with it, until the player was left. A method of its own, among
+// the ones the node calls, has it ask no more and close its port.
+const METHODS = 'dropBuffers: toSeconds => {'
+const RELEASE = 'release: () => { this.released = true; this.port.close(); },'
+
+export function patchRelease(source: string): string {
+  const parts = source.split(METHODS)
+  if (parts.length !== 2)
+    throw new Error(
+      `signalsmith-stretch: the worklet's methods were found ${parts.length - 1} times, not once`,
+    )
+  return parts.join(`${RELEASE}\n${METHODS}`)
 }
 
 const REGISTER = 'registerProcessor(audioNodeKey, WasmProcessor);'

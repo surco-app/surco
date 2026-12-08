@@ -41,7 +41,10 @@ export async function createStretch(ctx: AudioContext): Promise<Stretch> {
   } catch (e) {
     // One that comes up after all would sit in the mixer's graph with no deck to let go of it.
     made.then(
-      (n) => n.disconnect(),
+      (n) => {
+        n.disconnect()
+        void n.release()
+      },
       () => {},
     )
     throw e
@@ -58,6 +61,9 @@ export async function createStretch(ctx: AudioContext): Promise<Stretch> {
     dispose() {
       node.disconnect()
       void node.dropBuffers()
+      // The worklet's own process() always asked the audio thread to keep it: every track loaded
+      // left a processor and its WASM instance alive until the player was left.
+      void node.release()
     },
   }
 }

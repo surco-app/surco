@@ -1,6 +1,12 @@
 import vm from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
-import { checkVersion, patchRegister, patchSchedule, stretchWorkletSource } from './stretchWorklet'
+import {
+  checkVersion,
+  patchRegister,
+  patchRelease,
+  patchSchedule,
+  stretchWorkletSource,
+} from './stretchWorklet'
 
 describe('stretchWorkletSource', () => {
   it('returns the worklet module the package would have put in a blob, so it can be served from the app origin instead', async () => {
@@ -16,6 +22,7 @@ describe('stretchWorkletSource', () => {
 
 interface Processor {
   sent: unknown[][]
+  closed: boolean
   wasmReady: boolean
   bufferLength: number
   buffersIn: number[]
@@ -38,7 +45,14 @@ async function processor(sampleRate = 1000): Promise<Processor> {
     },
     AudioWorkletProcessor: class {
       sent: unknown[][] = []
-      port = { postMessage: (message: unknown[]) => this.sent.push(message), onmessage: null }
+      closed = false
+      port = {
+        postMessage: (message: unknown[]) => this.sent.push(message),
+        onmessage: null,
+        close: () => {
+          this.closed = true
+        },
+      }
     },
     registerProcessor: (_key: string, made: new (options: object) => Processor) => {
       Made = made
@@ -647,6 +661,24 @@ describe('a key-locked jump outside the window', () => {
   )
 })
 
+// Every track loaded on a deck makes a stretcher. The library's process() always says it is still
+// needed, so each one, its WASM instance with it, stayed alive in the mixer's context until the
+// player was left. A deck letting go of one tells it to say so no more.
+describe('a stretcher let go of', () => {
+  it('stops asking the audio thread to keep it, and closes its port', async () => {
+    const p = await processor(SR)
+    feed(p, kickTrack(2).track)
+    schedule(p, { output: 0.01, active: true, input: 0, rate: 1.034 })
+    const quantum = () => p.process([[]], [[new Float32Array(128), new Float32Array(128)]])
+    expect(quantum()).toBe(true)
+
+    call(p, 'release')
+
+    expect(quantum()).toBe(false)
+    expect(p.closed).toBe(true)
+  })
+})
+
 describe('the timing patch', () => {
   it('fails the build when the package no longer registers the processor it takes over, rather than ship it untimed', () => {
     expect(() => patchRegister('registerProcessor()')).toThrow(/signalsmith-stretch/)
@@ -654,6 +686,10 @@ describe('the timing patch', () => {
 
   it('fails the build when the package no longer replaces later changes the way it is fixed, rather than ship it unfixed', () => {
     expect(() => patchSchedule('registerProcessor()')).toThrow(/signalsmith-stretch/)
+  })
+
+  it('fails the build when the package no longer lists its worklet methods the way the release is added, rather than ship stretchers that are never let go of', () => {
+    expect(() => patchRelease('registerProcessor()')).toThrow(/signalsmith-stretch/)
   })
 
   it('fails the build on another release of the package, whose fields the timing reads may have moved', () => {
