@@ -41,7 +41,9 @@ export interface ReplayInput {
   rows: ReadonlyMap<string, ReplayRow[]>
   stamps: Readonly<Record<string, number>> | null
   refs: ReadonlyMap<string, Resolved[]>
-  tracks: ReadonlyMap<string, { entry: Resolved; fileThere: boolean }>
+  // blank: the entry the op would add reads as a separator (IS_SEPARATOR), a second or two with
+  // no title, so rekordbox counts it as none.
+  tracks: ReadonlyMap<string, { entry: Resolved; fileThere: boolean; blank?: true }>
   // separatorContent: every separator some playlist links, with its number of links. The writer
   // takes the one linked most as it stands at each op's place, so the counts move with the replay.
   separators: ReadonlyMap<string, number>
@@ -501,6 +503,8 @@ function applyTrack(s: State, input: ReplayInput, op: TrackOp): ReplayOutcome {
     return { applied: !!known || (!op.add && op.wanted.length === 0), notices }
   const entry = known ?? waitingEntry(op.path)
   if (!known) s.inserted.set(nfc(op.path), entry)
+  // From then on rekordbox reads the new entry as a separator, one that may be linked most.
+  if (!known && read?.blank) s.uses.set(entry, 0)
   for (const add of adds) {
     let id = add.playlistId ?? rootPlaylistNamed(s, add.name)
     if (id === undefined) {

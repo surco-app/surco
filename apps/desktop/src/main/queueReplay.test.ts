@@ -51,7 +51,7 @@ interface Literal {
   rows?: Record<string, ReplayRow[]>
   stamps?: Record<string, number>
   refs?: Record<string, Resolved[]>
-  tracks?: Record<string, { entry: Resolved; fileThere: boolean }>
+  tracks?: Record<string, { entry: Resolved; fileThere: boolean; blank?: true }>
   separator?: string
   linkHomes?: Record<string, string>
   taken?: string[]
@@ -325,6 +325,25 @@ describe('replayQueue, the rows of a playlist', () => {
     )
     expect(result.rows.get('3000')).toEqual([row('h1', '102'), row('u0', '101')])
     expect(membershipAfter('101', [], result)).toEqual(['3000'])
+  })
+
+  it('counts no track for a waiting file that will read as a separator, a second with no title', () => {
+    const result = replayQueue(
+      library({
+        rows: { '3000': BASE },
+        tracks: { t1: { entry: null, fileThere: true, blank: true } },
+      }),
+      [
+        trackOp('t1', {
+          path: '/m/ .wav',
+          facts: FACTS,
+          wanted: [{ id: '3000', name: 'House' }],
+          made: { playlistIds: [null], linkIds: ['u0'] },
+        }),
+      ],
+    )
+    expect(result.rows.get('3000')).toEqual([...BASE, row('u0', waitingEntry('/m/ .wav'), true)])
+    expect(result.tree.find((n) => n.id === '3000')?.count).toBe(2)
   })
 
   it('shows a file the collection does not have yet as a waiting entry', () => {
