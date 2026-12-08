@@ -32,6 +32,8 @@ interface PruneSelectionInputs {
 // The search stays across sources, so a switch narrows the selection kept for the new
 // source the same way. Keyed on its rows too: a playlist still loading shows none (nothing
 // is pruned then) and its arrival is when its own rows are on screen to prune against.
+// A switch of source brings that source's own filter with it: nobody filtered anything, so
+// the selection kept for the source is not moved to the first row.
 export function usePruneSelection({
   filterSelection,
   deferredSearch,
@@ -63,7 +65,9 @@ export function usePruneSelection({
     const ids = visibleTracks.map((t) => t.id)
     const next =
       pruneToVisible(ids, selection) ??
-      (prunedFor.filterSelection !== filterSelection ? reanchorToVisible(ids, selectedId) : null)
+      (prunedFor.filterSelection !== filterSelection && prunedFor.source === source
+        ? reanchorToVisible(ids, selectedId)
+        : null)
     if (next) setSelectionState(next)
   } else if (selectionMoved) {
     const next = pruneToVisible(

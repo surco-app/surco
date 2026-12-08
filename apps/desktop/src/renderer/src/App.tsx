@@ -1499,9 +1499,14 @@ export default function App(): React.JSX.Element {
   const selectionBySource = useRef(new Map<PlaylistSource | null, Selection>())
   // The search too: one typed in rekordbox hid rows in Tracks that were never searched for.
   const searchBySource = useRef(new Map<PlaylistSource | null, string>())
+  const [arrivals, setArrivals] = useState<ReadonlySet<string> | null>(null)
   // The filter too: the dubious tracks filtered in rekordbox hid in Tracks the file dropped
   // afterwards. An Auto mark filter is not kept, its batch belongs to the list left.
   const filterBySource = useRef(new Map<PlaylistSource | null, FilterSelection>())
+  // The source the list's search, filter and selection belong to right now. A ref and not
+  // the browser's source, which a file walk that ends after a switch would read as it was
+  // when the walk began.
+  const viewOwner = useRef<PlaylistSource | null>(null)
   // Another playlist of the same source hides the rows of the one left, which stay in the
   // collection: a selection kept across the switch let the editor, the row menu (a
   // rekordbox write among its items) and the bulk actions act on rows no longer on screen.
@@ -1614,11 +1619,13 @@ export default function App(): React.JSX.Element {
   })
   const selectSource = useStableCallback((next: PlaylistSource | null): Selection => {
     setPendingPartner(null)
-    if (next === browser.source) return selection
+    const left = viewOwner.current
+    if (next === left) return selection
+    viewOwner.current = next
     closeSimilar()
     heldSelection.current = null
-    selectionBySource.current.set(browser.source, selection)
-    searchBySource.current.set(browser.source, store.getState().search)
+    selectionBySource.current.set(left, selection)
+    searchBySource.current.set(left, store.getState().search)
     setSearch(searchBySource.current.get(next) ?? '')
     const kept = selectionBySource.current.get(next)
     const alive = new Set(tracks.filter((t) => next || t.inFiles).map((t) => t.id))
@@ -1630,18 +1637,27 @@ export default function App(): React.JSX.Element {
     pendingRestoredReveal.current = restored.anchor
     focusSeedId.current = null
     setSelection(restored)
-    const autoMarkFilter = Object.values(AUTO_MARK_FILTERS).some(
-      (a) => a === filterSelection.attention,
-    )
+    const leftFilter = filterSelectionOf(store.getState())
+    const autoMarkFilter = Object.values(AUTO_MARK_FILTERS).some((a) => a === leftFilter.attention)
     filterBySource.current.set(
-      browser.source,
-      autoMarkFilter ? { ...filterSelection, attention: null } : filterSelection,
+      left,
+      autoMarkFilter ? { ...leftFilter, attention: null } : leftFilter,
     )
     setFilterSelection(filterBySource.current.get(next) ?? EMPTY_FILTER)
     browser.selectSource(next)
     closePlayer()
     return restored
   })
+  // What the session keeps is the view of Tracks, whose files it holds: saved from a program
+  // tab, it took that tab's search and filter into Tracks on the next launch.
+  const tracksListView = useStableCallback(() =>
+    viewOwner.current === null
+      ? null
+      : {
+          search: searchBySource.current.get(null) ?? '',
+          filters: filterBySource.current.get(null) ?? EMPTY_FILTER,
+        },
+  )
   const goToPlaylist = useStableCallback(
     (source: PlaylistSource, node: SourceNode, folders: string[]) => {
       playlistPicks.current++
@@ -1674,21 +1690,17 @@ export default function App(): React.JSX.Element {
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
   const addToWorkingList = useStableCallback(async (paths: string[]): Promise<void> => {
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
-    const before = new Set(tracksRef.current.map((t) => t.id))
+    // Counted on the rows of Tracks alone: a file whose row a program playlist had already
+    // opened joins Tracks without being a new row, and arrived all the same.
+    const inTracks = (): TrackItem[] => tracksRef.current.filter((t) => t.inFiles)
+    const before = new Set(inTracks().map((t) => t.id))
     const expanded = await window.api.expandPaths(paths, true)
     if (paths.length > 0 && expanded.length === 0) reportNoAudioFound()
     await addPaths(expanded)
-    const arrived = tracksRef.current.filter((t) => !before.has(t.id))
-    const added = arrived.map((t) => t.id)
-    // A search left from earlier work that hides any of what arrived goes, or the add looks
-    // like it did nothing. One every new row matches stays: another version of the tune
-    // being searched for lands right beside it.
-    if (!arrived.every(searchMatcher(store.getState().search))) setSearch('')
-    // A filter too, by the same rule: a file just dropped is not analysed yet, so a quality
-    // filter left on always hid it.
-    const tracksFilter = filterSelectionOf(store.getState())
-    if (!arrived.every((t) => matchesFilter(t, tracksFilter, filterFactsRef.current)))
-      setFilterSelection(EMPTY_FILTER)
+    const added = inTracks()
+      .filter((t) => !before.has(t.id))
+      .map((t) => t.id)
+    if (added.length > 0) setArrivals(new Set(added))
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
     // Not when that would pull the editor away from something: a field being typed in or a
@@ -1706,6 +1718,7 @@ export default function App(): React.JSX.Element {
       return untouched || openedByTheAdd ? { ids: [added[0]], anchor: added[0] } : current
     })
   })
+  const loadPendingIntoTracks = useStableCallback(() => loadPending(addToWorkingList))
   const pickFiles = useStableCallback(
     async (): Promise<void> => addToWorkingList(await window.api.pickFiles()),
   )
@@ -1856,11 +1869,13 @@ export default function App(): React.JSX.Element {
     selectedPath: selectedSourcePath,
     selectedPaths: selectedSourcePaths,
     selectRestored,
+    tracksListView,
+    showTracks: () => selectSource(null),
     playbackPosition: () => playbackPositionRef.current(),
     resumePlayback: (path, time) => resumeAtRef.current(path, time),
   })
 
-  useAppNotifications({ store, pendingNew, loadPending, dismissPending })
+  useAppNotifications({ store, pendingNew, loadPending: loadPendingIntoTracks, dismissPending })
 
   const onSelectTrack = useCallback(
     (id: string, mods: ClickMods): void => {
@@ -3170,6 +3185,29 @@ export default function App(): React.JSX.Element {
       batchMarks,
     ],
   )
+  // A search or a filter left from earlier work that hides any of what arrived goes, or the
+  // add looks like it did nothing. One every new row matches stays: another version of the
+  // tune being searched for lands right beside it. Judged once the rows are read, as the tags
+  // and the library a filter asks about are not known before; a file just dropped is not
+  // analysed by then either, so a quality filter left on goes.
+  useEffect(() => {
+    if (!arrivals) return
+    const onTracks = viewOwner.current === null
+    const filter = onTracks ? filterSelection : (filterBySource.current.get(null) ?? EMPTY_FILTER)
+    const asksLibrary = filter.library === 'inLibrary' || filter.library === 'notInLibrary'
+    const arrived = tracksView.filter((t) => arrivals.has(t.id))
+    if (arrived.some((t) => t.loadingMeta || (asksLibrary && t.inLibrary === undefined))) return
+    setArrivals(null)
+    const search = onTracks ? store.getState().search : (searchBySource.current.get(null) ?? '')
+    if (!arrived.every(searchMatcher(search))) {
+      if (onTracks) setSearch('')
+      else searchBySource.current.set(null, '')
+    }
+    if (!arrived.every((t) => matchesFilter(t, filter, filterFacts))) {
+      if (onTracks) setFilterSelection(EMPTY_FILTER)
+      else filterBySource.current.set(null, EMPTY_FILTER)
+    }
+  }, [arrivals, tracksView, filterSelection, filterFacts, store, setSearch, setFilterSelection])
   const filterFactsRef = useRef(filterFacts)
   filterFactsRef.current = filterFacts
   const autoMatchScope = useMemo(() => {
@@ -6079,6 +6117,13 @@ export default function App(): React.JSX.Element {
   // dismissal. Deselect is skipped while a field is focused so Escape stays a field action
   // (cancel an edit, close a field's own popover) instead of yanking the editor away.
   const { maximized, setMaximized } = useMaximizedSection()
+  // The program comes back with the search and the filter it was left with, and either can
+  // hide the very row being revealed.
+  const showRevealed = useStableCallback((id: string) => {
+    if (visibleTracks.some((t) => t.id === id)) return
+    setFilterSelection(EMPTY_FILTER)
+    setSearch('')
+  })
   useEffect(() => {
     if (!revealing) return
     const step = revealStep(revealing.contentId, {
@@ -6093,11 +6138,21 @@ export default function App(): React.JSX.Element {
       const recent = browser.tree?.find((n) => n.id === RECENTLY_ADDED_ID)
       if (recent) selectPlaylist(recent, [])
     } else if (step.do === 'select') {
+      showRevealed(step.id)
       setSelection({ ids: [step.id], anchor: step.id })
       setMaximized('cues')
       setRevealing(null)
     } else if (step.do === 'give-up') setRevealing(null)
-  }, [revealing, browser, playlistScope, selectSource, selectPlaylist, setMaximized, setSelection])
+  }, [
+    revealing,
+    browser,
+    playlistScope,
+    selectSource,
+    selectPlaylist,
+    setMaximized,
+    setSelection,
+    showRevealed,
+  ])
   const [revealingTrack, setRevealingTrack] = useState<{
     source: PlaylistSource
     trackId: string
@@ -6115,6 +6170,7 @@ export default function App(): React.JSX.Element {
       const recent = browser.tree?.find((n) => n.id === RECENTLY_ADDED_ID)
       if (recent) selectPlaylist(recent, [])
     } else if (step.do === 'select') {
+      showRevealed(step.id)
       setSelection({ ids: [step.id], anchor: step.id })
       setMaximized('cues')
       setRevealingTrack(null)
@@ -6127,6 +6183,7 @@ export default function App(): React.JSX.Element {
     selectPlaylist,
     setMaximized,
     setSelection,
+    showRevealed,
   ])
   const onRevealIn = useStableCallback((source: PlaylistSource) => {
     if (selected) setRevealingTrack({ source, trackId: selected.id })

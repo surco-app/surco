@@ -148,7 +148,7 @@ interface PendingNew {
 interface TrackLibrary {
   tracks: TrackItem[]
   pendingNew: PendingNew | null
-  loadPending: () => void
+  loadPending: (add: (paths: string[]) => void) => void
   dismissPending: () => void
   // Cumulative metadata-read progress across overlapping drops (null when idle), so the top
   // bar can fill determinately and the toolbar can show a "212/319" counter instead of an
@@ -1039,9 +1039,9 @@ export function useTrackLibrary({
     })
   }, [])
 
-  const loadPending = useCallback((): void => {
+  const loadPending = useCallback((add: (paths: string[]) => void): void => {
     setPendingNew((p) => {
-      if (p) void addPathsRef.current(p.paths)
+      if (p) add(p.paths)
       return null
     })
   }, [])
