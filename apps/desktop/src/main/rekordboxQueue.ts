@@ -313,8 +313,11 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     return unplugged ? { ...waiting, unplugged: true } : waiting
   }
 
+  const opsChanged = (q: CollectionQueue<R> | undefined): void => {
+    if (q && q === queueFor(here())) revision += 1
+  }
+
   const save = (): void => {
-    revision += 1
     file.queues = file.queues.filter((q) => !isEmptyQueue(q) || q.halted)
     deps.store.write(JSON.stringify(file))
     deps.onChange(state())
@@ -324,6 +327,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const dropped = gone.flatMap((q) => q.repoints)
     const droppedOps = gone.flatMap((q) => q.ops)
     for (const q of gone) {
+      if (q.ops.length > 0) opsChanged(q)
       q.repoints = []
       q.ops = []
       delete q.halted
@@ -464,6 +468,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const kept = result.outcomes.filter((o) => queued(o.id))
     const given = new Set(ops.map((o) => o.id))
     q.ops = q.ops.filter((o) => !given.has(o.id))
+    opsChanged(q)
     delete q.halted
     save()
     if (result.wrote && before) {
@@ -550,6 +555,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
 
   return {
     announce() {
+      revision += 1
       deps.onChange(state())
     },
     enqueue(ops, repoints = []) {
@@ -594,19 +600,26 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
           q.ops.push(op)
         } else q.ops[at] = op
       }
+      if (ops.length > 0) opsChanged(q)
       save()
     },
     state,
     flushGeneration: () => generation,
     revision: () => revision,
     assign(made) {
+      let assigned = false
       for (const q of file.queues)
         for (const op of q.ops) {
           const ids = made.get(op.id)
-          if (ids && op.kind === 'edit') op.made = ids as EditMade
-          else if (ids && op.kind === 'track') op.made = ids as TrackMade
+          if (!ids) continue
+          const ofTrack = 'playlistIds' in ids
+          if (op.kind === 'edit' && !ofTrack) op.made = ids
+          else if (op.kind === 'track' && ofTrack) op.made = ids
+          else continue
+          assigned = true
+          opsChanged(q)
         }
-      save()
+      if (assigned) save()
     },
     isEmpty: () => file.queues.every(isEmptyQueue),
     discard() {
@@ -619,7 +632,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     },
     drop(id) {
       const q = shown()
-      if (q) q.ops = q.ops.filter((o) => o.id !== id)
+      if (q?.ops.some((o) => o.id === id)) {
+        q.ops = q.ops.filter((o) => o.id !== id)
+        opsChanged(q)
+      }
       save()
     },
     cuesOp: (contentId) =>

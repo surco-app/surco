@@ -1549,4 +1549,35 @@ describe('as a log', () => {
     const result = await q.apply(closed)
     expect(result.status === 'applied' && result.unfiled).toBeUndefined()
   })
+
+  it('moves the revision only when it changes the operations of the collection in use', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    const rev = q.revision()
+    d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
+    await q.apply(closed)
+    expect(q.state().halted).toBe(true)
+    expect(q.revision()).toBe(rev)
+  })
+
+  it('assigns nothing, and moves nothing, for an id no queued operation has', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    q.enqueue([rename])
+    const rev = q.revision()
+    q.assign(new Map([['nobody', { playlistId: '1' }]]))
+    expect(q.revision()).toBe(rev)
+  })
+
+  it('sets the ids made only on an operation of the kind they describe', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    q.enqueue([track('t', '/m/a.wav'), rename])
+    q.assign(
+      new Map([
+        ['t', { playlistId: '1' }],
+        ['e1', { playlistIds: ['2'], linkIds: [] }],
+      ]),
+    )
+    expect(q.queuedOps().some((o) => 'made' in o)).toBe(false)
+  })
 })
