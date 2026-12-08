@@ -181,6 +181,20 @@ describe('createDeckVoice: the stretcher window', () => {
     expect(most).toBeGreaterThan(window)
   })
 
+  // A stopped deck has no refill timer: what a jump left it is all the stretcher has to play
+  // from until PLAY fills the window.
+  it('fills the window ahead at PLAY on a stopped deck a jump left with its first seconds', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 400
+    expect(stretch.furthestHeld() / 1000).toBeLessThan(400 + WINDOW_SEC.jump + 1)
+
+    await voice.play()
+
+    expect(stretch.furthestHeld() / 1000).toBeGreaterThan(400 + WINDOW_SEC.ahead - 1)
+  })
+
   // Every mouse move of a scrub is a jump. Fed a whole window each, a two-second drag copied
   // over a gigabyte that the renderer kept long after it let go of it.
   it('feeds a scrub only the few seconds each move sounds, and the rest once the deck plays on', async () => {
