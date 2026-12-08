@@ -273,6 +273,48 @@ describe('a rekordbox queue written in the order it was made', () => {
     expect(contentsOf(path, '3000')).toEqual(['102', '110', '103'])
   })
 
+  // deleteNode drops the folder's whole subtree, so at the track's place Factory is not there.
+  it('says the playlist is gone for a track filed into it after its folder was deleted', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit('d1', { kind: 'delete', playlistId: '1000' }),
+      trackOp('t1', {
+        path: GOWAN.paths[0],
+        label: 'Gowan',
+        contentId: '103',
+        wanted: [{ id: '2000', name: 'Factory' }],
+        made: { playlistIds: [null], linkIds: ['t0'] },
+      }),
+    ])
+    expect(outcomes[1]).toMatchObject({
+      applied: true,
+      notices: [{ code: 'playlist-gone', track: 'Gowan', playlist: 'Factory' }],
+    })
+    expect(query(path, 'SELECT ID FROM djmdSongPlaylist WHERE ID = ?', 't0')).toEqual([])
+  })
+
+  // Moving the folder moves the playlist with it; the playlist is still the one the DJ picked.
+  it('files a track into a playlist whose folder an earlier op moved', async () => {
+    const path = await collection()
+    const outcomes = await run(path, [
+      edit(
+        'f1',
+        { kind: 'create', parentId: 'root', name: 'Sets', folder: true },
+        { playlistId: '700' },
+      ),
+      edit('m1', { kind: 'moveNode', playlistId: '1000', parentId: '700', beforeId: null }),
+      trackOp('t1', {
+        path: GOWAN.paths[0],
+        label: 'Gowan',
+        contentId: '103',
+        wanted: [{ id: '2000', name: 'Factory' }],
+        made: { playlistIds: [null], linkIds: ['t0'] },
+      }),
+    ])
+    expect(outcomes[2]).toMatchObject({ applied: true, notices: [] })
+    expect(contentsOf(path, '2000')).toContain('103')
+  })
+
   it('moves a playlist before one an earlier op moved to the root', async () => {
     const path = await collection()
     const outcomes = await run(path, [
