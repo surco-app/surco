@@ -94,6 +94,12 @@ Cabecera de 20 bytes, 400 bytes de cuerpo.
 
 Cada byte es una columna, 400 sobre toda la pista, con la altura en los 5 bits bajos (0 a 31) y blancura en los 3 altos. Coincide con Deep Symmetry y con `wavePreview`.
 
+Las columnas son `[floor(c × n / 400), floor((c + 1) × n / 400))` sobre las n muestras; un barrido de ancho y desfase lo confirma. La columna en silencio vale altura 2 y blancura 5.
+
+**no se sabe: la regla de altura de rekordbox.** No es un nivel de la columna. En la intro, solo bombo, las columnas alternan 2 y 12 a 18 aunque todas tienen parte de un bombo. Una columna que empieza 231 muestras después del golpe vale 14, a 847 vale 4 y a 1036 vale 2. En la pausa, con nivel constante (PWV3 máximo 4), PWAV va de 3 a 12 con blancura 0, como si el acorde se submuestreara. Probé pico, RMS, media del valor absoluto y logaritmo de la columna, máximo y media de las entradas de PWV3 con cualquier ancho y desfase, submuestreo del audio y de PWV3, subventanas cortas, retardos de −1500 a +3000 muestras y pasaaltos de orden 2 a 8 entre 60 y 2000 Hz. Lo mejor es un pasaaltos de 4.º orden a 140 Hz (dos biquads Butterworth iguales) y `min(31, 2 + floor(64 × pico²))` sobre el pico de la columna filtrada, que llega a una correlación de 0,87 con el fixture (el pico sin filtrar se queda en 0,82). Por eso el test de `anlzWaves` exige 0,85 en PWAV y 0,99 en PWV3.
+
+**Aproximación de la blancura que escribe Surco, en PWAV y PWV3, que no es la regla de rekordbox:** `min(7, floor(7 × raíz(E₂₆₀ / E)))`, donde E es la energía de la ventana y E₂₆₀ la que pasa un pasaaltos Butterworth de 2.º orden a 260 Hz. Una ventana sin energía vale 7 en PWV3 y 5 en PWAV, como el silencio de los fixtures. Acierta el 61 % de las entradas de PWV3 y el 66 % de las columnas de PWAV, y en torno al 90 % de las dos queda a un paso o menos.
+
 ## PWV2, vista previa diminuta
 
 Cabecera de 20 bytes, 100 bytes de cuerpo.
@@ -104,6 +110,8 @@ Cabecera de 20 bytes, 100 bytes de cuerpo.
 | 16 | u32 | `0x00010000` | fijo |
 
 Un byte por columna, altura de 4 bits (en los fixtures va de 2 a 15). Deep Symmetry la describe como la vista previa para pantallas pequeñas.
+
+Surco la dibuja como PWAV con tope 15 y sin blancura. Como el fixture vale 15 casi entero, la correlación dice poco. La diferencia media de altura con el fixture es 0,72 y no es un desfase constante (la media con signo es 0,06). Se nota sobre todo en la pausa, donde Surco pone 8 y rekordbox 9 a 12, y en las tres primeras columnas de la pausa, que rekordbox deja en 2.
 
 ## PCOB, cues (dos en el DAT y dos en el EXT)
 
@@ -137,6 +145,10 @@ Cabecera de 24 bytes.
 | 20 | u32 | `0x00960000` | fijo (0x96 = 150 entradas por segundo) |
 
 Un byte por entrada, altura en los 5 bits bajos y blancura en los 3 altos, como PWAV. Hay 150 entradas por segundo de la línea de tiempo de rekordbox, es decir una cada 294 muestras a 44,1 kHz, y el número es techo(muestras de la línea de tiempo / 294). WAV da 4 679 010 / 294 = 15 915 justas. MP3 sale de las 4064 tramas de PVBR. En M4A, 15 921 cuadra con techo((4 679 010 + 1024) / 1024) = 4571 bloques AAC de 1024 muestras, 4 680 704 muestras; no lo he podido contrastar con el fichero M4A, que no está en el repo.
+
+**derivable: el número de entradas es `ceil(muestras × 150 / sampleRate)`** sobre la línea de tiempo decodificada, con la última entrada parcial. Lo fijan el WAV (4 679 010 × 150 / 44 100 = 15 915 justas) y el MP3 (4 681 728 / 294 = 15 924,2, y rekordbox escribe 15 925, así que redondea hacia arriba y no trunca).
+
+**derivable para la altura:** `min(31, floor(36,48 × pico²))` con el pico absoluto de las 294 muestras de la entrada da 15 912 de las 15 915 entradas del WAV, con una correlación de 0,99995. Las tres que fallan están en el borde, seguramente por la cuantización a 16 bits. La blancura es la aproximación descrita en PWAV.
 
 ## PQT2, rejilla extendida (EXT)
 

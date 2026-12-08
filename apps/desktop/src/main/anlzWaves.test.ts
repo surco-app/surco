@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { monoWaves } from './anlzWaves'
 import { anlzFixture, correlation, sectionOf, spikeAudio } from './spikeAudioFixture'
 
-// rekordbox's preview filter is unknown: no reasonable curve brought PWAV past 0.87 (PWV3 reaches
-// 0.9999), so the bar sits just under it and still catches a drawing that stops following the audio.
-const MIN_CORRELATION = 0.85
+// PWV3 reaches 0.99995, and a plain-peak curve 0.91, so 0.99 tells the right curve from a close one.
+const PWV3_MIN_CORRELATION = 0.99
+// rekordbox's preview filter is unknown (docs/anlz-secciones.md): no reasonable curve brought PWAV
+// past 0.87, so the bar sits just under it and still catches a drawing that stops following the audio.
+const PWAV_MIN_CORRELATION = 0.85
+// PWV2 is 15 almost everywhere, so correlation says little; the mean height gap measures 0.72.
+const PWV2_MAX_MEAN_GAP = 0.8
 
 const body = (section: Buffer) => section.subarray(section.readUInt32BE(4))
 const heights = (b: Buffer) => Array.from(body(b), (v) => v & 0x1f)
@@ -31,11 +35,19 @@ describe('monoWaves', () => {
     const w = monoWaves(spikeAudio(44100), 44100)
     const theirs = (file: Buffer, tag: string) => heights(sectionOf(file, tag))
     expect(correlation(heights(w.pwv3), theirs(anlzFixture('wav', 'EXT'), 'PWV3'))).toBeGreaterThan(
-      MIN_CORRELATION,
+      PWV3_MIN_CORRELATION,
     )
     expect(correlation(heights(w.pwav), theirs(anlzFixture('wav', 'DAT'), 'PWAV'))).toBeGreaterThan(
-      MIN_CORRELATION,
+      PWAV_MIN_CORRELATION,
     )
+  })
+
+  it('draws the tiny preview within its four bits and close to rekordbox', () => {
+    const mine = Array.from(body(monoWaves(spikeAudio(44100), 44100).pwv2))
+    const theirs = Array.from(body(sectionOf(anlzFixture('wav', 'DAT'), 'PWV2')))
+    expect(mine.every((v) => v <= 0x0f)).toBe(true)
+    const gap = mine.reduce((sum, v, i) => sum + Math.abs(v - theirs[i]), 0) / mine.length
+    expect(gap).toBeLessThan(PWV2_MAX_MEAN_GAP)
   })
 
   it('writes a flat wave for silence instead of failing', () => {
