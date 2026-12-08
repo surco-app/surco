@@ -312,6 +312,28 @@ describe('applyVirtualdjListOps', () => {
     expect(new Set(lib.links('Surco escrita')).size).toBe(3)
   })
 
+  // A write that left the state unknown stops the queue with the operation still in it, and
+  // some of its files may be written: what the list held when the gesture was made is what
+  // tells the second run that the row is already there.
+  it('adds the row once when the same queued add that asks for repeats is applied again', async () => {
+    const lib = library()
+    const c = lib.track('c.mp3', 'abcd')
+    await lib.run({ kind: 'add', playlistId: 'Surco escrita', tracks: [{ paths: [c] }] })
+    const again = lib.op({
+      kind: 'add',
+      playlistId: 'Surco escrita',
+      tracks: [{ paths: [c] }],
+      repeats: true,
+    })
+    expect(await applyVirtualdjListOps([again], lib.deps)).toMatchObject({ ok: true, wrote: true })
+    expect(await applyVirtualdjListOps([again], lib.deps)).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'stale' }],
+    })
+    expect(lib.links('Surco escrita')).toHaveLength(3)
+  })
+
   it('adds a track named twice in one gesture as two rows, in order, when the gesture asks for repeats', async () => {
     const lib = library()
     const c = lib.track('c.mp3', 'abcd')

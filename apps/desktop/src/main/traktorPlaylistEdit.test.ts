@@ -140,6 +140,19 @@ describe('applyTraktorEdits', () => {
     expect(nml).toContain('ENTRIES="4" TYPE="LIST" UUID="fri"')
   })
 
+  // The queue keeps an operation whose write it could not confirm and applies it again: the
+  // rows the playlist held when the gesture was made are what tells the second run apart.
+  it('adds the row once when the same queued add that asks for repeats is applied again', () => {
+    const again = op(
+      { kind: 'add', playlistId: 'fri', tracks: [{ paths: ['/m/a.mp3'] }], repeats: true },
+      'fri',
+    )
+    const first = applyTraktorEdits(DOC, [again], 'HD')
+    const second = applyTraktorEdits(first.nml, [again], 'HD')
+    expect([...second.outcomes.values()][0]).toMatchObject({ applied: false, reason: 'stale' })
+    expect(rows(second.nml, 'fri')).toEqual(['a.mp3', '|', 'a.mp3', 'a.mp3'])
+  })
+
   it('adds a track named twice in one gesture as two rows, in order, when the gesture asks for repeats', () => {
     const { nml, outcomes } = run(
       op({
