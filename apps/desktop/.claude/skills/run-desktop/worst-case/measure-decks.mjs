@@ -1,0 +1,1604 @@
+// Measures the decks' own audio engine in the built app: sync between two click tracks, the
+// delay from PLAY to sound, landing of hot cues, jumps and loops, memory, decode time, CPU and
+// the timeline against the waveform. Every number comes from the mixer's real output, recorded
+// in the page by a tap this script attaches from outside: nothing in the product is changed.
+//
+//   lockf /tmp/surco-heavy.lock sh -c 'caffeinate -dims node measure-decks.mjs [--skip-build] [--keep] [--only a,b]'
+//
+// Steps: env, cpuIdle, memory, cpuLoaded, cpuPlaying, ffmpeg, sync, stretchProbe, lockedProbe, play,
+// landing, loops, swap, ended, element, formats, dev.
+import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const desk = resolve(import.meta.dirname, '../../../..')
+const skill = join(desk, '.claude/skills/run-desktop')
+const require = createRequire(join(skill, 'driver.mjs'))
+const { _electron: electron } = require('playwright-core')
+const { quietLaunch } = await import(join(skill, 'quiet-launch.mjs'))
+const electronPath = createRequire(resolve(desk, '../../index.js'))('electron')
+const ffmpeg = createRequire(resolve(desk, '../../package.json'))('ffmpeg-static')
+
+const argv = process.argv.slice(2)
+const flag = (name) => argv.includes(name)
+const only = argv.includes('--only') ? new Set(argv[argv.indexOf('--only') + 1].split(',')) : null
+const wants = (step) => !only || only.has(step)
+const resultsFile = join(tmpdir(), 'surco-measure-decks-results.json')
+
+// Every fixture, the profile and the recordings live in one folder of the OS temp dir, removed at
+// the end: the run never reads or writes the home directory or a DJ library.
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'surco-measure-decks-')))
+const music = join(work, 'music')
+mkdirSync(music)
+const R = { startedAt: new Date().toISOString(), work, notes: [] }
+const note = (s) => {
+  R.notes.push(s)
+  console.log('note:', s)
+}
+const save = () => writeFileSync(resultsFile, JSON.stringify(R, null, 1))
+
+if (!flag('--skip-build')) {
+  console.log('building…')
+  execFileSync(join(desk, '../../node_modules/.bin/electron-vite'), ['build'], { cwd: desk, stdio: 'ignore' })
+}
+
+// ---------- fixtures ----------
+const SR = 44100
+const CLICK = { hz: 2000, sec: 0.0016, amp: 0.25 }
+// The waveform is decoded at 4 kHz, where a 2 kHz click would be filtered away: the tracks
+// whose clicks are looked for in the waveform too carry a lower, longer one.
+const LOW_CLICK = { hz: 500, sec: 0.006, amp: 0.25 }
+const writeWav = (path, left, right) => {
+  const n = left.length
+  const buf = Buffer.alloc(44 + n * 4)
+  buf.write('RIFF', 0)
+  buf.writeUInt32LE(36 + n * 4, 4)
+  buf.write('WAVEfmt ', 8)
+  buf.writeUInt32LE(16, 16)
+  buf.writeUInt16LE(1, 20)
+  buf.writeUInt16LE(2, 22)
+  buf.writeUInt32LE(SR, 24)
+  buf.writeUInt32LE(SR * 4, 28)
+  buf.writeUInt16LE(4, 32)
+  buf.writeUInt16LE(16, 34)
+  buf.write('data', 36)
+  buf.writeUInt32LE(n * 4, 40)
+  const q = (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32767)))
+  for (let i = 0; i < n; i++) {
+    buf.writeInt16LE(q(left[i]), 44 + i * 4)
+    buf.writeInt16LE(q(right[i]), 46 + i * 4)
+  }
+  writeFileSync(path, buf)
+}
+// A Hann-shaped burst with a cosine carrier centred on the beat: its energy is symmetric about
+// the beat, so the energy centroid of what is heard is the beat itself, to a fraction of a sample.
+const addClick = (ch, t, CLICK) => {
+  const half = CLICK.sec / 2
+  for (let i = Math.ceil((t - half) * SR); i <= Math.floor((t + half) * SR); i++) {
+    if (i < 0 || i >= ch.length) continue
+    const tau = i / SR - t
+    ch[i] += CLICK.amp * 0.5 * (1 + Math.cos((Math.PI * tau) / half)) * Math.cos(2 * Math.PI * CLICK.hz * tau)
+  }
+}
+const beatsOf = (bpm, firstSec, secs) => {
+  const out = []
+  for (let k = 0; firstSec + (k * 60) / bpm < secs - 0.01; k++) out.push(firstSec + (k * 60) / bpm)
+  return out
+}
+// Deck A's track sounds only on the left and deck B's only on the right, so the mixer's stereo
+// output holds each deck's kicks apart even when they land together.
+const clickTrack = (file, { bpm, firstSec, secs, side, click = CLICK }) => {
+  const n = Math.round(secs * SR)
+  const l = new Float32Array(n)
+  const r = new Float32Array(n)
+  for (const t of beatsOf(bpm, firstSec, secs)) {
+    if (side !== 'R') addClick(l, t, click)
+    if (side !== 'L') addClick(r, t, click)
+  }
+  writeWav(join(music, file), l, r)
+}
+const toneTrack = (file, secs) => {
+  const n = Math.round(secs * SR)
+  const l = new Float32Array(n)
+  for (let i = 0; i < n; i++) l[i] = 0.25 * Math.sin((2 * Math.PI * 1000 * i) / SR)
+  writeWav(join(music, file), l, new Float32Array(n))
+}
+const ff = (...args) => execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'ignore' })
+
+const T = {
+  a: { file: 'click120.wav', title: 'click120', bpm: 120, firstSec: 0.5, secs: 90, side: 'L', hot: [16] },
+  b: { file: 'click124.wav', title: 'click124', bpm: 124, firstSec: 0.3, secs: 90, side: 'R', hot: [16] },
+  tone: { file: 'tone.wav', title: 'tone', bpm: 120, firstSec: 0.5, secs: 240, hotSec: [10, 200] },
+  short: { file: 'short.wav', title: 'short', bpm: 120, firstSec: 0.5, secs: 6, side: 'L', hot: [0] },
+  e1: { file: 'noise7a.mp3', title: 'noise7a', bpm: 120, firstSec: 0.5, secs: 420 },
+  e2: { file: 'noise7b.mp3', title: 'noise7b', bpm: 124, firstSec: 0.3, secs: 420 },
+  ten: { file: 'ten48k.mp3', title: 'ten48k', bpm: 120, firstSec: 0.5, secs: 600 },
+  long: { file: 'longset.mp3', title: 'longset', bpm: 120, firstSec: 0.5, secs: 700, hot: [1199] },
+}
+const FORMATS = ['mp3', 'm4a', 'flac', 'wav', 'aiff']
+for (const f of FORMATS) T[`fmt_${f}`] = { file: `fmt-${f}.${f}`, title: `fmt-${f}`, bpm: 120, firstSec: 0.5, secs: 20, hot: [7] }
+
+console.log('fixtures in', work)
+clickTrack(T.a.file, T.a)
+clickTrack(T.b.file, T.b)
+clickTrack(T.short.file, T.short)
+toneTrack(T.tone.file, T.tone.secs)
+// The 7 and 10 minute tracks are pink noise, which an MP3 encoder cannot shrink much: the decode
+// does the work a real track asks of it.
+const noiseMp3 = (t, rate) =>
+  ff('-f', 'lavfi', '-i', `anoisesrc=color=pink:amplitude=0.2:duration=${t.secs}:sample_rate=${rate}`, '-ac', '2', '-ar', String(rate), '-b:a', '320k', join(music, t.file))
+noiseMp3(T.e1, 44100)
+noiseMp3(T.e2, 44100)
+noiseMp3(T.ten, 48000)
+clickTrack('long.wav', { ...T.long, side: 'B', click: LOW_CLICK })
+ff('-i', join(music, 'long.wav'), '-b:a', '128k', join(music, T.long.file))
+rmSync(join(music, 'long.wav'))
+clickTrack('fmt-src.wav', { ...T.fmt_wav, side: 'B', click: LOW_CLICK })
+for (const f of FORMATS) {
+  const out = join(music, `fmt-${f}.${f}`)
+  if (f === 'wav') execFileSync('cp', [join(music, 'fmt-src.wav'), out])
+  else ff('-i', join(music, 'fmt-src.wav'), ...(f === 'mp3' ? ['-b:a', '320k'] : f === 'm4a' ? ['-c:a', 'aac', '-b:a', '256k'] : []), out)
+}
+rmSync(join(music, 'fmt-src.wav'))
+
+// A Traktor collection with exact grids (AutoGrid on button 1) and hot cue A on button 2, on beats.
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const dir = `/:${music.replace(/^\//, '').split('/').join('/:')}/:`
+const keyOf = (t) => `Macintosh HD${dir}${t.file}`
+const hotMs = (t) => (t.hotSec ?? (t.hot ?? []).map((k) => t.firstSec + (k * 60) / t.bpm)).map((s) => s * 1000)
+const entryOf = (t) => {
+  const cues = hotMs(t).map((ms, i) => `<CUE_V2 NAME="H${i}" DISPL_ORDER="0" TYPE="0" START="${ms.toFixed(6)}" LEN="0.000000" REPEATS="-1" HOTCUE="${i + 1}"></CUE_V2>`)
+  const grid = `<CUE_V2 NAME="AutoGrid" DISPL_ORDER="0" TYPE="4" START="${(t.firstSec * 1000).toFixed(6)}" LEN="0.000000" REPEATS="-1" HOTCUE="0"><GRID BPM="${t.bpm.toFixed(6)}"></GRID></CUE_V2>`
+  return `<ENTRY TITLE="${esc(t.title)}" ARTIST="Surco measure"><LOCATION DIR="${esc(dir)}" FILE="${esc(t.file)}" VOLUME="Macintosh HD" VOLUMEID="v"></LOCATION><INFO PLAYTIME="${Math.round(t.secs)}" PLAYTIME_FLOAT="${t.secs}.0" GENRE="Test" IMPORT_DATE="2026/1/1"></INFO><TEMPO BPM="${t.bpm.toFixed(6)}" BPM_QUALITY="100.000000"></TEMPO>${cues.join('')}${grid}</ENTRY>`
+}
+const all = Object.values(T)
+writeFileSync(
+  join(work, 'collection.nml'),
+  `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n<NML VERSION="20"><HEAD COMPANY="www.native-instruments.com" PROGRAM="Traktor"></HEAD><COLLECTION ENTRIES="${all.length}">${all.map(entryOf).join('')}</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="1"><NODE TYPE="PLAYLIST" NAME="Measure"><PLAYLIST ENTRIES="${all.length}" TYPE="LIST" UUID="m1">${all.map((t) => `<ENTRY><PRIMARYKEY TYPE="TRACK" KEY="${esc(keyOf(t))}"></PRIMARYKEY></ENTRY>`).join('')}</PLAYLIST></NODE></SUBNODES></NODE></PLAYLISTS></NML>`,
+)
+
+// ---------- launch ----------
+const ud = join(work, 'profile')
+mkdirSync(ud)
+writeFileSync(
+  join(ud, 'settings.json'),
+  JSON.stringify({
+    hasSeenOnboarding: true, lastSeenChangelogVersion: '99.0.0', donateNudgeDismissed: true, addToAppleMusic: false,
+    outputDir: join(ud, 'Surco'), language: 'en', theme: 'dark', autoMatch: false, analyzeInBackground: false, learnCues: false,
+    traktorNmlPath: join(work, 'collection.nml'),
+  }),
+)
+const quiet = quietLaunch(join(desk, 'out/main/index.js'), electronPath)
+const app = await electron.launch({
+  executablePath: quiet.executablePath,
+  args: [quiet.entry, '--force-device-scale-factor=1', `--user-data-dir=${ud}`],
+  env: { ...process.env, ...quiet.env, PATH: `${join(skill, 'fake-bin')}:${process.env.PATH}`, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
+})
+const mainPid = app.process().pid
+const page = await app.firstWindow()
+const consoleErrors = []
+page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && consoleErrors.push({ at: Date.now(), type: m.type(), text: m.text().slice(0, 300) }))
+page.on('pageerror', (e) => consoleErrors.push({ at: Date.now(), type: 'pageerror', text: String(e).slice(0, 300) }))
+await page.waitForLoadState('domcontentloaded')
+
+// The packaged build sends this policy as a header (main/index.ts, only when app.isPackaged);
+// the unpackaged build this script runs sends none, so it is put on here, word for word, and the
+// page reloaded under it. The window is muted for the whole run.
+const PACKAGED_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: surco: https://i.discogs.com https://img.discogs.com https://*.bcbits.com https://*.dzcdn.net https://geo-media.beatport.com https://coverartarchive.org https://archive.org https://*.archive.org https://*.mzstatic.com",
+  "media-src 'self' blob: surco:",
+  "connect-src 'self' surco:",
+].join('; ')
+await app.evaluate(({ BrowserWindow, dialog, ipcMain, session }, csp) => {
+  BrowserWindow.getAllWindows().forEach((w) => w.webContents.setAudioMuted(true))
+  dialog.showMessageBox = async () => ({ response: 1 })
+  for (const c of ['similar:status', 'similar:missing', 'similar:compute', 'similar:rank', 'similar:fit']) ipcMain.removeHandler(c)
+  ipcMain.handle('similar:status', () => ({ state: 'ready' }))
+  ipcMain.handle('similar:missing', () => [])
+  ipcMain.handle('similar:compute', () => true)
+  ipcMain.handle('similar:rank', () => [])
+  ipcMain.handle('similar:fit', () => ({ seedVocal: true, rows: [] }))
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [csp] } })
+  })
+}, PACKAGED_CSP)
+await page.reload()
+await page.waitForLoadState('domcontentloaded')
+const cdp = await page.context().newCDPSession(page)
+
+// ---------- the tap, attached from outside ----------
+// Runs before the app makes its mixer (made at the first track loaded). Whatever the app connects
+// to a destination goes into a recorder instead: a splitter and a merger put the mix's two
+// channels beside a ramp whose value is the context's frame, a ScriptProcessor copies the three
+// out, and a zero gain sits before the real destination so nothing reaches the speakers. The ramp
+// makes every recorded sample carry its exact frame, whatever the ScriptProcessor's own latency.
+// The engine's own calls (buffer starts, stretcher schedules, buffers fed, markers) are logged by
+// wrapping the Web Audio prototypes they go through.
+function installTap() {
+  if (window.__m) return
+  const m = (window.__m = { worklets: [], ctxs: [], events: [], chunks: [], recording: false, csp: [], longtasks: [], media: [], addBytes: 0, frames: { last: 0, gaps: [] } })
+  const now = () => performance.now()
+  const log = (type, o = {}) => m.events.push({ type, t: now(), ...o })
+  document.addEventListener('securitypolicyviolation', (e) => m.csp.push({ t: now(), dir: e.violatedDirective, uri: e.blockedURI }))
+  try {
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) m.longtasks.push({ start: e.startTime, dur: e.duration }) }).observe({ entryTypes: ['longtask'] })
+  } catch {}
+  const tick = (t) => {
+    if (m.frames.last && t - m.frames.last > 40) m.frames.gaps.push([m.frames.last, t - m.frames.last])
+    m.frames.last = t
+    m.frames.count = (m.frames.count ?? 0) + 1
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+
+  const connect = AudioNode.prototype.connect
+  const disconnect = AudioNode.prototype.disconnect
+  const startBuffer = AudioBufferSourceNode.prototype.start
+  const stopBuffer = AudioBufferSourceNode.prototype.stop
+  const createBuffer = BaseAudioContext.prototype.createBuffer
+  const N = 1 << 22
+  const taps = new Map()
+  const tapOf = (ctx) => {
+    if (taps.has(ctx)) return taps.get(ctx)
+    const sr = ctx.sampleRate
+    const input = ctx.createGain()
+    const split = ctx.createChannelSplitter(2)
+    const merge = ctx.createChannelMerger(4)
+    const rampBuf = createBuffer.call(ctx, 1, N, sr)
+    const d = rampBuf.getChannelData(0)
+    for (let i = 0; i < N; i++) d[i] = i
+    const ramp = ctx.createBufferSource()
+    ramp.buffer = rampBuf
+    ramp.loop = true
+    const sp = ctx.createScriptProcessor(16384, 4, 1)
+    const mute = ctx.createGain()
+    mute.gain.value = 0
+    connect.call(input, split)
+    connect.call(split, merge, 0, 0)
+    connect.call(split, merge, 1, 1)
+    connect.call(ramp, merge, 0, 2)
+    connect.call(merge, sp)
+    connect.call(sp, mute)
+    connect.call(mute, ctx.destination)
+    const rampStart = Math.ceil((ctx.currentTime + 0.02) * sr)
+    startBuffer.call(ramp, rampStart / sr)
+    const t = { ctx, input, sp, sr, rampStart, merge }
+    sp.onaudioprocess = (e) => {
+      if (!m.recording || m.tap !== t) return
+      const ib = e.inputBuffer
+      m.chunks.push([ib.getChannelData(0).slice(), ib.getChannelData(1).slice(), ib.getChannelData(2).slice(), ib.getChannelData(3).slice(), e.playbackTime])
+    }
+    taps.set(ctx, t)
+    m.tap = t
+    return t
+  }
+  m.ctx = () => m.tap?.ctx ?? null
+  AudioNode.prototype.connect = function (dest, ...rest) {
+    // An offline context renders into a buffer, not the speakers: it is left alone.
+    if (dest instanceof AudioDestinationNode && dest.context instanceof AudioContext) {
+      connect.call(this, tapOf(dest.context).input, ...rest)
+      return dest
+    }
+    return connect.call(this, dest, ...rest)
+  }
+  AudioNode.prototype.disconnect = function (dest, ...rest) {
+    if (dest instanceof AudioDestinationNode && dest.context instanceof AudioContext) return disconnect.call(this, tapOf(dest.context).input, ...rest)
+    return disconnect.call(this, dest, ...rest)
+  }
+  const Ctx = window.AudioContext
+  window.AudioContext = class extends Ctx {
+    constructor(...a) {
+      super(...a)
+      const rec = { born: now(), states: [[now(), this.state]], sampleRate: this.sampleRate, baseLatency: this.baseLatency }
+      m.ctxs.push(rec)
+      this.addEventListener('statechange', () => rec.states.push([now(), this.state]))
+    }
+  }
+  const Wn = window.AudioWorkletNode
+  window.AudioWorkletNode = class extends Wn {
+    constructor(c, name, o) {
+      super(c, name, o)
+      log('worklet', { name })
+      this.addEventListener('processorerror', (e) => log('processorerror', { name, message: String(e.message ?? e.error ?? e) }))
+      // The worklet reports the input time it plays every 0.1 s; an analyser hung off its output
+      // reads its level. Neither changes what it does.
+      const node = this
+      this.port.addEventListener('message', (e) => {
+        if (e.data?.[0] === 'time') node.__time = e.data[1]
+      })
+      const an = c.createAnalyser()
+      an.fftSize = 2048
+      connect.call(this, an)
+      m.worklets.push({ node, an, born: now() })
+    }
+  }
+  AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0, ...rest) {
+    log('start', { when, offset, rate: this.playbackRate.value, dur: this.buffer?.duration, ctxNow: this.context.currentTime, loop: this.loop })
+    return startBuffer.call(this, when, offset, ...rest)
+  }
+  AudioBufferSourceNode.prototype.stop = function (when = 0) {
+    log('stop', { when, dur: this.buffer?.duration, ctxNow: this.context.currentTime })
+    return stopBuffer.call(this, when)
+  }
+  BaseAudioContext.prototype.createBuffer = function (ch, len, sr) {
+    log('createBuffer', { len, sr, ch, dur: len / sr })
+    return createBuffer.call(this, ch, len, sr)
+  }
+  const onended = Object.getOwnPropertyDescriptor(AudioScheduledSourceNode.prototype, 'onended')
+  Object.defineProperty(AudioScheduledSourceNode.prototype, 'onended', {
+    configurable: true,
+    get() { return onended.get.call(this) },
+    set(fn) {
+      const node = this
+      onended.set.call(this, fn && node instanceof ConstantSourceNode ? function (e) { log('marker-ended', { ctxNow: node.context.currentTime }); return fn.call(this, e) } : fn)
+    },
+  })
+  const startConst = ConstantSourceNode.prototype.start
+  const stopConst = ConstantSourceNode.prototype.stop
+  ConstantSourceNode.prototype.start = function (when = 0) { log('marker-start', { when, ctxNow: this.context.currentTime }); return startConst.call(this, when) }
+  ConstantSourceNode.prototype.stop = function (when = 0) {
+    try {
+      return stopConst.call(this, when)
+    } catch (e) {
+      log('marker-stop-threw', { error: String(e) })
+      throw e
+    }
+  }
+  const post = MessagePort.prototype.postMessage
+  MessagePort.prototype.postMessage = function (msg, ...rest) {
+    if (Array.isArray(msg) && typeof msg[1] === 'string') {
+      const kind = msg[1]
+      const c = m.ctx()
+      if (kind === 'schedule') log('schedule', { ...msg[2], ctxNow: c?.currentTime })
+      else if (kind === 'addBuffers') {
+        const bytes = (msg[2] ?? []).reduce((s, a) => s + (a?.byteLength ?? 0), 0)
+        m.addBytes += bytes
+        log('addBuffers', { bytes })
+      } else if (kind === 'dropBuffers') log('dropBuffers', { to: msg[2] })
+    }
+    return post.call(this, msg, ...rest)
+  }
+  const fetch0 = window.fetch
+  window.fetch = function (url, ...rest) {
+    if (String(url).includes('pcm=')) log('fetch', { url: String(url).slice(-80) })
+    return fetch0.call(this, url, ...rest)
+  }
+  const read = ReadableStreamDefaultReader.prototype.read
+  ReadableStreamDefaultReader.prototype.read = function () {
+    return read.call(this).then((r) => {
+      if (r.done) log('read-done')
+      return r
+    })
+  }
+  // The streamed voice hands its element to the context: that is where the script finds it.
+  const fromElement = BaseAudioContext.prototype.createMediaElementSource ?? AudioContext.prototype.createMediaElementSource
+  AudioContext.prototype.createMediaElementSource = function (el) {
+    m.media.push(el)
+    log('media-source')
+    return fromElement.call(this, el)
+  }
+
+  // ---- helpers the script calls ----
+  m.stamp = (label) => {
+    const c = m.ctx()
+    const out = c?.getOutputTimestamp?.()
+    return { label, perf: now(), ctxNow: c?.currentTime ?? null, state: c?.state ?? null, outCtx: out?.contextTime ?? null, outPerf: out?.performanceTime ?? null, outputLatency: c?.outputLatency ?? null, baseLatency: c?.baseLatency ?? null }
+  }
+  m.press = (selector) => {
+    const el = document.querySelector(selector)
+    if (!el) throw new Error(`no ${selector}`)
+    const s = m.stamp(selector)
+    el.click()
+    log('press', s)
+    return s
+  }
+  m.attr = (selector, name) => document.querySelector(selector)?.getAttribute(name) ?? null
+  m.setRange = (selector, v) => {
+    const el = document.querySelector(selector)
+    if (!el) throw new Error(`no ${selector}`)
+    const s = m.stamp(selector)
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(v))
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+    log('range', { ...s, v })
+    return s
+  }
+  // Each recording carries a pulse started at a frame chosen ahead of time, which a source started
+  // in the future hits exactly: where it lands in the recording pins the recorder's frames to the
+  // context's clock, whatever the ramp's own start did.
+  m.rec = (on) => {
+    if (on) {
+      m.chunks = []
+      const t = m.tap
+      const pulse = t.ctx.createConstantSource()
+      connect.call(pulse, t.merge, 0, 3)
+      t.pulseFrame = Math.ceil(t.ctx.currentTime * t.sr) + Math.round(0.05 * t.sr)
+      startConst.call(pulse, t.pulseFrame / t.sr)
+      stopConst.call(pulse, (t.pulseFrame + 64) / t.sr)
+    }
+    m.recording = on
+  }
+  // The recording laid out on the context's frames, with any frame the recorder lost left as NaN.
+  m.flat = () => {
+    const t = m.tap
+    const parts = []
+    let broken = 0
+    for (const [l, r, ramp, pulse, pt] of m.chunks) {
+      const v = ramp[0]
+      const len = ramp.length
+      if (ramp[len - 1] !== (v + len - 1) % N && ramp[len - 1] !== v + len - 1) {
+        broken++
+        continue
+      }
+      if (v === 0 && ramp[len - 1] === 0) continue
+      const approx = pt * t.sr
+      const k = Math.round((approx - t.rampStart - v) / N)
+      parts.push([t.rampStart + v + k * N, l, r, pulse])
+    }
+    if (!parts.length) return null
+    let first = parts[0][0]
+    const last = parts.at(-1)[0] + parts.at(-1)[1].length
+    const L = new Float32Array(last - first).fill(Number.NaN)
+    const Rr = new Float32Array(last - first).fill(Number.NaN)
+    for (const [a, l, r] of parts) {
+      L.set(l, a - first)
+      Rr.set(r, a - first)
+    }
+    let lost = 0
+    for (let i = 0; i < L.length; i++) if (Number.isNaN(L[i])) lost++
+    let cal = null
+    for (const [a, , , pulse] of parts) {
+      const i = pulse.findIndex((v) => v > 0.5)
+      if (i >= 0) {
+        cal = a + i - t.pulseFrame
+        break
+      }
+    }
+    if (cal !== null) first -= cal
+    m.lastFlat = { first, L, R: Rr, sr: t.sr, lost, broken }
+    return { first, frames: L.length, lost, broken, sr: t.sr, calibrationFrames: cal }
+  }
+  const chan = (c) => (c === 0 ? m.lastFlat.L : m.lastFlat.R)
+  // Energy centroid of each click, in absolute context frames.
+  m.clicks = (c, fromAbs = -Infinity, toAbs = Infinity, rel = 0.25) => {
+    const { first, sr } = m.lastFlat
+    const x = chan(c)
+    let peak = 0
+    for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > peak) peak = Math.abs(x[i])
+    const thr = Math.max(0.01, peak * rel)
+    const out = []
+    const back = Math.round(0.004 * sr)
+    const ahead = Math.round(0.008 * sr)
+    let i = Math.max(0, Math.ceil(fromAbs - first))
+    const end = Math.min(x.length, Math.floor(toAbs - first))
+    while (i < end) {
+      if (Math.abs(x[i]) > thr) {
+        let e = 0
+        let s = 0
+        let pk = 0
+        for (let j = Math.max(0, i - back); j < Math.min(x.length, i + ahead); j++) {
+          const v = x[j] * x[j]
+          if (!Number.isFinite(v)) continue
+          e += v
+          s += v * j
+          pk = Math.max(pk, Math.abs(x[j]))
+        }
+        out.push({ at: first + s / e, peak: pk })
+        i += Math.round(0.15 * sr)
+      } else i++
+    }
+    return { peak, thr, clicks: out }
+  }
+  m.onset = (c, fromAbs, thr = 0.02) => {
+    const { first } = m.lastFlat
+    const x = chan(c)
+    for (let i = Math.max(0, Math.ceil(fromAbs - first)); i < x.length; i++) if (Math.abs(x[i]) > thr) return first + i
+    return null
+  }
+  m.steps = (c, fromAbs, toAbs) => {
+    const { first } = m.lastFlat
+    const x = chan(c)
+    let max = 0
+    let at = null
+    for (let i = Math.max(1, Math.ceil(fromAbs - first)); i < Math.min(x.length, toAbs - first); i++) {
+      const d = Math.abs(x[i] - x[i - 1])
+      if (d > max) {
+        max = d
+        at = first + i
+      }
+    }
+    return { max, at }
+  }
+  // Root mean square in 1 ms windows: the lowest and highest over a stretch.
+  m.rms = (c, fromAbs, toAbs) => {
+    const { first, sr } = m.lastFlat
+    const x = chan(c)
+    const w = Math.round(sr / 1000)
+    let lo = Infinity
+    let hi = 0
+    for (let a = Math.max(0, Math.ceil(fromAbs - first)); a + w <= Math.min(x.length, toAbs - first); a += w) {
+      let s = 0
+      for (let j = a; j < a + w; j++) s += x[j] * x[j]
+      const v = Math.sqrt(s / w)
+      lo = Math.min(lo, v)
+      hi = Math.max(hi, v)
+    }
+    return { lo, hi }
+  }
+  m.silence = (c, fromAbs, toAbs, thr = 0.02) => {
+    const { first } = m.lastFlat
+    const x = chan(c)
+    let best = 0
+    let run = 0
+    let bestEnd = null
+    for (let i = Math.max(0, Math.ceil(fromAbs - first)); i < Math.min(x.length, toAbs - first); i++) {
+      if (Math.abs(x[i]) < thr) run++
+      else {
+        if (run > best) {
+          best = run
+          bestEnd = first + i
+        }
+        run = 0
+      }
+    }
+    if (run > best) {
+      best = run
+      bestEnd = first + Math.min(x.length, toAbs - first)
+    }
+    return { frames: best, endAbs: bestEnd }
+  }
+  m.eventsSince = (t, type) => m.events.filter((e) => e.t >= t && (!type || e.type === type))
+  m.workletState = () =>
+    m.worklets.map(({ node, an, born }) => {
+      const d = new Float32Array(2048)
+      an.getFloatTimeDomainData(d)
+      return { born, inputTime: node.__time ?? null, rms: Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length) }
+    })
+}
+await page.evaluate(installTap)
+
+// ---------- driving helpers ----------
+const sleep = (ms) => page.waitForTimeout(ms)
+const ev = (fn, arg) => page.evaluate(fn, arg)
+const press = (sel) => ev((s) => window.__m.press(s), sel)
+const attr = (sel, a) => ev(([s, n]) => window.__m.attr(s, n), [sel, a])
+const perfNow = () => ev(() => performance.now())
+const deckSel = (d) => `[data-testid="mix-deck-${d}"]`
+const sel = {
+  play: (d) => `${deckSel(d)} [data-testid="cues-play"]`,
+  cue: (d) => `${deckSel(d)} [data-testid="mix-cue"]`,
+  pad: (d, letter = 'A') => `[data-testid="mix-cues-${d}"] [data-testid="mix-pad-${letter}"]`,
+  // Each deck's tempo column is its own element, mirrored beside the mixer.
+  keyLock: (d) => `[data-testid="mix-tempo-column-${d}"] [data-testid="mix-key-lock"]`,
+  tempo: (d) => `[data-testid="mix-tempo-column-${d}"] [data-testid="mix-tempo"]`,
+  sync: (d) => `[data-testid="mix-tempo-column-${d}"] [data-testid="mix-sync"]`,
+  loop: (d) => `${deckSel(d)} [data-testid="mix-loop"]`,
+  loopHalve: (d) => `${deckSel(d)} [data-testid="mix-loop-halve"]`,
+  jumpAhead: (d) => `${deckSel(d)} [data-testid="mix-jump-ahead"]`,
+  jumpSize: (d) => `${deckSel(d)} [data-testid="mix-jump-size"]`,
+  quantize: '[data-testid="mix-quantize"]',
+}
+const pressed = async (s) => (await attr(s, 'aria-pressed')) === 'true'
+const setPressed = async (s, on) => {
+  if ((await pressed(s)) !== on) await press(s)
+  await sleep(150)
+  if ((await pressed(s)) !== on) throw new Error(`${s} did not turn ${on ? 'on' : 'off'}`)
+}
+const stopDeck = async (d) => {
+  if (await pressed(sel.play(d))) await press(sel.play(d))
+  await sleep(200)
+}
+// The follower first: a master stopped while the other deck plays hands the master over, as a
+// CDJ does, and every case here needs A to stay the master.
+const stopBoth = async () => {
+  await stopDeck('b')
+  await stopDeck('a')
+}
+const setTempo = async (d, pct) => {
+  await ev(([s, v]) => window.__m.setRange(s, v), [sel.tempo(d), pct])
+  await sleep(200)
+}
+const sampleMetrics = () =>
+  app.evaluate(({ app, BrowserWindow }) => {
+    const rpid = BrowserWindow.getAllWindows()[0].webContents.getOSProcessId()
+    return app.getAppMetrics().map((p) => ({ pid: p.pid, type: p.type, name: p.name ?? p.serviceName ?? '', cpu: p.cpu.percentCPUUsage, wsMB: p.memory.workingSetSize / 1024, renderer: p.pid === rpid }))
+  })
+const gc = async () => {
+  await cdp.send('HeapProfiler.collectGarbage')
+  await sleep(300)
+  await cdp.send('HeapProfiler.collectGarbage')
+}
+const rendererMem = async () => {
+  const ms = await sampleMetrics()
+  const r = ms.find((p) => p.renderer)
+  const heap = await cdp.send('Runtime.getHeapUsage')
+  const pm = await ev(() => ({ used: performance.memory.usedJSHeapSize / 1048576, total: performance.memory.totalJSHeapSize / 1048576 }))
+  // The decoded tracks live in array buffers outside the JS heap: backingStorageSize counts them.
+  return { rssMB: r?.wsMB, heapUsedMB: heap.usedSize / 1048576, arrayBufferStorageMB: (heap.backingStorageSize ?? 0) / 1048576, perfMemUsedMB: pm.used }
+}
+const stats = (xs) => {
+  if (!xs.length) return { n: 0 }
+  const n = xs.length
+  const mean = xs.reduce((a, b) => a + b, 0) / n
+  const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / n)
+  const r = (v) => Math.round(v * 1000) / 1000
+  return { n, mean: r(mean), sd: r(sd), min: r(Math.min(...xs)), max: r(Math.max(...xs)), maxAbs: r(Math.max(...xs.map(Math.abs))) }
+}
+const deckCreated = (sinceT, durSec) =>
+  ev(([t, d]) => window.__m.eventsSince(t, 'createBuffer').filter((e) => Math.abs(e.dur - d) < 0.5), [sinceT, durSec])
+
+const loopBeats = async (d) => ((await page.locator(`${deckSel(d)} [data-testid="mix-loop"]`).textContent()) ?? '').match(/([\d/]+)\s*$/)?.[1] ?? null
+const rowOf = (title) => page.locator('[data-testid="track-row"]', { hasText: title }).first()
+const loadOn = async (t, deck, { wait = true } = {}) => {
+  // The same track put on its own deck again is not loaded again: there is nothing to wait for.
+  if (wait && ((await page.locator(`[data-testid="mix-title-${deck}"]`).textContent().catch(() => '')) ?? '').includes(t.title)) return perfNow()
+  // The list shows a file's own tags, and these files have none: each row reads its file name.
+  await rowOf(t.title).click({ timeout: 8000 })
+  const since = await perfNow()
+  await page.keyboard.press(deck === 'a' ? 'Shift+Enter' : 'Enter')
+  if (wait) await waitLoaded(t, since)
+  return since
+}
+const waitLoaded = async (t, since, timeout = 30000) => {
+  const end = Date.now() + timeout
+  const streamed = t.secs > 660
+  for (;;) {
+    if (streamed) {
+      const ready = await ev((s) => window.__m.events.some((e) => e.t >= s && e.type === 'media-source') && window.__m.media.at(-1).readyState >= 1, since)
+      if (ready) return
+    } else if ((await deckCreated(since, t.secs)).length) {
+      await sleep(300)
+      return
+    }
+    if (Date.now() > end) throw new Error(`${t.title} did not load in ${timeout} ms`)
+    await sleep(100)
+  }
+}
+const recStart = () => ev(() => window.__m.rec(true))
+const recStop = async () => {
+  const f = await ev(() => {
+    window.__m.rec(false)
+    return window.__m.flat()
+  })
+  if (!f) throw new Error('nothing recorded')
+  if (f.lost || f.broken) note(`recording lost ${f.lost} frames, ${f.broken} broken chunks`)
+  R.calibrationFrames = [...(R.calibrationFrames ?? []), f.calibrationFrames]
+  return f
+}
+const clicks = (c, from, to, rel) => ev(([c, f, t, r]) => window.__m.clicks(c, f ?? -Infinity, t ?? Infinity, r), [c, from, to, rel])
+const step = async (name, fn) => {
+  if (!wants(name)) return
+  console.log(`— ${name}`)
+  const t0 = Date.now()
+  try {
+    R[name] = await fn()
+  } catch (e) {
+    R[name] = { failed: String(e?.stack ?? e).slice(0, 800) }
+    console.log(`  ${name} FAILED`, String(e).slice(0, 300))
+    await page.screenshot({ path: join(tmpdir(), `surco-measure-${name}.png`) }).catch(() => {})
+  }
+  R[name] = { ...(R[name] ?? {}), tookSec: Math.round((Date.now() - t0) / 1000) }
+  save()
+}
+// Offsets between deck A's kicks (left) and deck B's (right), in ms: B minus A, nearest pairs.
+const pairOffsets = (a, b, sr) =>
+  a.map((x) => {
+    let best = null
+    for (const y of b) if (best === null || Math.abs(y.at - x.at) < Math.abs(best)) best = y.at - x.at
+    return best
+  }).filter((d) => d !== null && Math.abs(d) < 0.1 * sr).map((d) => (d / sr) * 1000)
+const ctxRate = () => ev(() => window.__m.ctx()?.sampleRate ?? null)
+
+// ---------- open the player ----------
+// Tall enough for the playlist's 13 rows to be on screen at once.
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 1200))
+await page.getByTestId('source-rail-traktor').click({ timeout: 60000 })
+await sleep(2500)
+await page.getByText('Measure', { exact: true }).first().click({ timeout: 20000 })
+await page.locator('[data-testid="track-row"]').first().waitFor({ timeout: 60000 })
+await sleep(1500)
+await page.locator('[data-testid="player-switch-player"]').click({ timeout: 10000 })
+await sleep(2500)
+
+await step('env', async () => {
+  const inline = await ev(() => {
+    window.__inlineRan = false
+    const s = document.createElement('script')
+    s.textContent = 'window.__inlineRan = true'
+    document.head.appendChild(s)
+    s.remove()
+    return window.__inlineRan
+  })
+  const f0 = await ev(() => window.__m.frames.count ?? 0)
+  await sleep(2000)
+  const f1 = await ev(() => window.__m.frames.count ?? 0)
+  const fps = (f1 - f0) / 2
+  return {
+    packagedCspHeaderActive: !inline,
+    rafPerSecHiddenWindow: fps,
+    visibility: await ev(() => document.visibilityState),
+    baseURI: await ev(() => document.baseURI),
+  }
+})
+if ((R.env?.rafPerSecHiddenWindow ?? 60) < 30) {
+  // A window never shown may have its frames throttled; a DJ's window is on screen, so frames run.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(false))
+  note('frames were throttled in the hidden window: background throttling turned off for the run')
+}
+
+await step('cpuIdle', async () => {
+  await sampleMetrics()
+  await sleep(5000)
+  return { idleNothingLoaded: await sampleMetrics() }
+})
+
+// ---------- memory and decode ----------
+const memoryDuring = async (fn) => {
+  let peak = 0
+  let on = true
+  const poll = (async () => {
+    while (on) {
+      const ms = await sampleMetrics()
+      peak = Math.max(peak, ms.find((p) => p.renderer)?.wsMB ?? 0)
+      await new Promise((r) => setTimeout(r, 50))
+    }
+  })()
+  const out = await fn()
+  await sleep(800)
+  on = false
+  await poll
+  return { out, peakRssMB: peak }
+}
+const decodeOf = async (since) =>
+  ev((s) => {
+    const es = window.__m.eventsSince(s)
+    const fetch = es.find((e) => e.type === 'fetch')
+    const done = es.find((e) => e.type === 'read-done')
+    const built = es.find((e) => e.type === 'createBuffer' && e.dur > 60)
+    const gaps = window.__m.frames.gaps.filter(([t]) => t >= s).map(([, g]) => g)
+    const longs = window.__m.longtasks.filter((l) => l.start >= s).map((l) => l.dur)
+    return {
+      pressToFetchMs: fetch ? fetch.t - s : null,
+      fetchToStreamEndMs: fetch && done ? done.t - fetch.t : null,
+      pressToVoiceBufferMs: built ? built.t - s : null,
+      longestFrameGapMs: gaps.length ? Math.max(...gaps) : 0,
+      frameGapsOver40ms: gaps.length,
+      longTasksMs: longs,
+    }
+  }, since)
+
+await step('memory', async () => {
+  await gc()
+  const base = await rendererMem()
+  const ten = await memoryDuring(async () => {
+    const since = await loadOn(T.ten, 'a')
+    return since
+  })
+  const tenDecode = await decodeOf(ten.out)
+  await sleep(2000)
+  await gc()
+  const withTen = await rendererMem()
+  const sr = await ctxRate()
+  const e1 = await memoryDuring(() => loadOn(T.e1, 'a'))
+  const e1Decode = await decodeOf(e1.out)
+  await sleep(2000)
+  await gc()
+  const oneSeven = await rendererMem()
+  const e2 = await memoryDuring(() => loadOn(T.e2, 'b'))
+  const e2Decode = await decodeOf(e2.out)
+  await sleep(2000)
+  await gc()
+  const twoSeven = await rendererMem()
+  const ctxInfo = await ev(() => window.__m.ctxs.map((c) => ({ ...c })))
+  return {
+    contextSampleRate: sr,
+    contexts: ctxInfo,
+    base,
+    ten48k: { peakRssMB: ten.peakRssMB, steady: withTen, deltaRssMB: withTen.rssMB - base.rssMB, decode: tenDecode },
+    sevenA: { peakRssMB: e1.peakRssMB, steady: oneSeven, decode: e1Decode },
+    sevenB: { peakRssMB: e2.peakRssMB, steady: twoSeven, decode: e2Decode },
+    twoSevenDeltaRssMB: twoSeven.rssMB - base.rssMB,
+    perDeckSevenRssMB: (twoSeven.rssMB - base.rssMB) / 2,
+    perDeckSevenStorageMB: (twoSeven.arrayBufferStorageMB - base.arrayBufferStorageMB) / 2,
+    tenStorageDeltaMB: withTen.arrayBufferStorageMB - base.arrayBufferStorageMB,
+    stereoFloatOf10minMB: (600 * sr * 8) / 1048576,
+    stereoFloatOf7minMB: (420 * sr * 8) / 1048576,
+  }
+})
+
+await step('cpuLoaded', async () => {
+  await stopBoth()
+  await sleep(5000)
+  const state = await ev(() => window.__m.ctx()?.state)
+  await sampleMetrics()
+  await sleep(5000)
+  return { contextState: state, restingTwoLoaded: await sampleMetrics() }
+})
+
+await step('cpuPlaying', async () => {
+  const out = {}
+  for (const [name, lock, tempo] of [['plainBoth', false, 0], ['lockedBoth', true, 3.4]]) {
+    await stopBoth()
+    await setPressed(sel.keyLock('a'), lock)
+    await setPressed(sel.keyLock('b'), lock)
+    await setTempo('a', tempo)
+    await press(sel.play('a'))
+    await sleep(300)
+    await press(sel.play('b'))
+    await sleep(1500)
+    await sampleMetrics()
+    await sleep(5000)
+    out[name] = await sampleMetrics()
+  }
+  // Each deck keeps a stretcher connected even when its plain voice plays. What one idle node
+  // costs is measured by adding 8 more, idle, to the mixer's own context for 5 s.
+  await setTempo('a', 0)
+  await setPressed(sel.keyLock('a'), false)
+  await setPressed(sel.keyLock('b'), false)
+  await sleep(500)
+  await sampleMetrics()
+  await sleep(5000)
+  const before = await sampleMetrics()
+  await ev(() => {
+    const ctx = window.__m.ctx()
+    const sink = ctx.createGain()
+    sink.gain.value = 0
+    sink.connect(ctx.destination)
+    window.__idle = Array.from({ length: 8 }, () => {
+      const n = new AudioWorkletNode(ctx, 'signalsmith-stretch', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] })
+      n.connect(sink)
+      return n
+    })
+  })
+  await sampleMetrics()
+  await sleep(5000)
+  const withIdle = await sampleMetrics()
+  await ev(() => window.__idle.forEach((n) => n.disconnect()))
+  out.plainBothAgain = before
+  out.plainBothPlus8IdleStretchers = withIdle
+  await stopBoth()
+  return out
+})
+
+// ---------- ffmpeg left behind ----------
+const deckFfmpegs = () => {
+  const rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,args='], { encoding: 'utf8' }).split('\n').map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)).filter(Boolean)
+  const kids = new Map()
+  for (const [, pid, ppid] of rows) kids.set(ppid, [...(kids.get(ppid) ?? []), pid])
+  const tree = new Set([String(mainPid)])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const p of [...tree]) for (const k of kids.get(p) ?? []) if (!tree.has(k)) { tree.add(k); grew = true }
+  }
+  const mine = rows.filter(([, pid, , args]) => tree.has(pid) && /ffmpeg/.test(args))
+  return { deck: mine.filter(([, , , a]) => /f32le/.test(a)).length, other: mine.filter(([, , , a]) => !/f32le/.test(a)).length }
+}
+await step('ffmpeg', async () => {
+  const watch = async (ms) => {
+    const seen = []
+    const end = Date.now() + ms
+    while (Date.now() < end) {
+      seen.push(deckFfmpegs().deck)
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    return seen
+  }
+  const before = deckFfmpegs()
+  await loadOn(T.ten, 'a', { wait: false })
+  await sleep(150)
+  await loadOn(T.e1, 'a', { wait: false })
+  await sleep(150)
+  const replaced = await watch(300)
+  await loadOn(T.a, 'a', { wait: false })
+  const during = await watch(6000)
+  const afterReplace = deckFfmpegs()
+  // Leaving the player while a deck decodes unmounts the decks.
+  await loadOn(T.ten, 'b', { wait: false })
+  await sleep(200)
+  const mid = deckFfmpegs()
+  await page.locator('[data-testid="player-switch-list"]').click({ timeout: 10000 })
+  const left = await watch(3000)
+  await page.locator('[data-testid="player-switch-player"]').click({ timeout: 10000 })
+  await sleep(1500)
+  return { before, replacedWithin300ms: replaced, duringNextLoad: during.filter((v, i) => i % 5 === 0), afterReplace, midLoadBeforeLeaving: mid, afterLeavingPlayer: left.filter((v, i) => i % 5 === 0), endCount: deckFfmpegs() }
+})
+
+// ---------- sync ----------
+await step('sync', async () => {
+  await loadOn(T.a, 'a')
+  await loadOn(T.b, 'b')
+  const sr = await ctxRate()
+  await setPressed(sel.quantize, true)
+  const out = { sr, cases: [] }
+  for (const lock of [false, true])
+    for (const tempo of [0, 1.9, 3.4, -4]) {
+      await stopBoth()
+      await setPressed(sel.keyLock('a'), lock)
+      await setPressed(sel.keyLock('b'), lock)
+      await setTempo('a', tempo)
+      const syncOnB = await attr(sel.sync('b'), 'aria-pressed')
+      const masterA = await attr('[data-testid="mix-tempo-column-a"] [data-testid="mix-master"]', 'aria-pressed')
+      const since = await perfNow()
+      await press(sel.pad('a'))
+      await sleep(1000)
+      await press(sel.pad('b'))
+      await sleep(300)
+      await recStart()
+      await sleep(20500)
+      const f = await recStop()
+      const a = await clicks(0)
+      const b = await clicks(1)
+      const offs = pairOffsets(a.clicks, b.clicks, sr)
+      const intervalsA = a.clicks.slice(1).map((c, i) => ((c.at - a.clicks[i].at) / sr) * 1000)
+      const intervalsB = b.clicks.slice(1).map((c, i) => ((c.at - b.clicks[i].at) / sr) * 1000)
+      const engine = await ev((t) => {
+        const es = window.__m.eventsSince(t)
+        const count = (k) => es.filter((e) => e.type === k).length
+        return { starts: count('start'), schedules: count('schedule'), addBuffers: count('addBuffers'), drops: count('dropBuffers'), lastSchedules: es.filter((e) => e.type === 'schedule').slice(-3) }
+      }, since)
+      out.cases.push({
+        lock, tempo, recordedSec: f.frames / sr, lostFrames: f.lost,
+        offsetsMs: stats(offs),
+        firstSecondMs: stats(offs.slice(0, 2)),
+        afterFirstSecondMs: stats(offs.slice(2)),
+        beatAms: stats(intervalsA), beatBms: stats(intervalsB), expectedBeatMs: 500 / (1 + tempo / 100), syncOnB, masterA, engine,
+        tempoText: { a: await attr(sel.tempo('a'), 'aria-valuetext'), b: await attr(sel.tempo('b'), 'aria-valuetext') },
+        peaks: { a: a.peak, b: b.peak },
+      })
+      console.log('  sync', lock ? '♪on ' : '♪off', tempo, JSON.stringify(out.cases.at(-1).offsetsMs))
+    }
+  await stopBoth()
+  await setTempo('a', 0)
+  return out
+})
+
+// ---------- why a locked voice may be silent ----------
+// A bare stretch node in the mixer's own context, spoken to over its port the way the library
+// does, fed a 1 kHz tone, read through an analyser: (a) wired to the output from the start, (b)
+// created and left unconnected for a second first, (c) behind a gain wired later, as the deck's
+// locked voice is (its channel goes on the mixer only at the first PLAY).
+await step('stretchProbe', async () => {
+  await loadOn(T.a, 'a')
+  return ev(async () => {
+    const ctx = window.__m.ctx()
+    await ctx.resume()
+    const sr = ctx.sampleRate
+    const tone = new Float32Array(sr * 10)
+    for (let i = 0; i < tone.length; i++) tone[i] = 0.25 * Math.sin((2 * Math.PI * 1000 * i) / sr)
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    const make = async () => {
+      const n = new AudioWorkletNode(ctx, 'signalsmith-stretch', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] })
+      await new Promise((r) => { n.port.onmessage = (e) => { if (e.data[0] === 'ready') r() } })
+      return n
+    }
+    const feed = (n, input) => {
+      n.port.postMessage([1, 'addBuffers', [tone.slice(), tone.slice()]])
+      n.port.postMessage([2, 'schedule', { output: ctx.currentTime, active: true, input, rate: 1.034, semitones: 0, loopStart: 0, loopEnd: 0 }])
+    }
+    // The mixer puts its context to sleep 3 s after the decks stop: each reading wakes it first.
+    const level = async (node) => {
+      await ctx.resume()
+      const an = ctx.createAnalyser()
+      an.fftSize = 2048
+      node.connect(an)
+      const sink = ctx.createGain()
+      sink.gain.value = 0
+      an.connect(sink).connect(ctx.destination)
+      await wait(600)
+      const d = new Float32Array(2048)
+      an.getFloatTimeDomainData(d)
+      if (ctx.state !== 'running') return `context ${ctx.state}`
+      return Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length)
+    }
+    const out = {}
+    const a = await make()
+    feed(a, 1)
+    out.wiredAtOnce = await level(a)
+    const b = await make()
+    feed(b, 1)
+    await wait(1000)
+    out.unconnectedFor1s = await level(b)
+    const c = await make()
+    const g = ctx.createGain()
+    c.connect(g)
+    feed(c, 1)
+    await wait(1000)
+    out.behindGainWiredLater = await level(g)
+    const d2 = await make()
+    await wait(1000)
+    feed(d2, 1)
+    out.fedAfter1sUnconnected = await level(d2)
+    const e = await make()
+    const e2 = await make()
+    feed(e, 1)
+    const wiredLate = level(e2)
+    await wait(1000)
+    feed(e2, 1)
+    out.wiredAtOnceFedAfter1s = await level(e2)
+    await wiredLate
+    out.wiredAtOnceRepeat = await (async () => { const n = await make(); feed(n, 1); return level(n) })()
+    // Fed late with input 0: whether the stretcher holds what it was fed at the first schedule only.
+    const f = await make()
+    await wait(1000)
+    f.port.postMessage([1, 'addBuffers', [tone.slice(), tone.slice()]])
+    await wait(200)
+    f.port.postMessage([2, 'schedule', { output: ctx.currentTime, active: true, input: 1, rate: 1.034, semitones: 0, loopStart: 0, loopEnd: 0 }])
+    out.fedAfter1sScheduled200msLater = await level(f)
+    // Built while the context sleeps, as a deck's voice is when the context has just been made
+    // or the decks have rested: then fed and read once it runs.
+    await ctx.suspend()
+    const g2 = await make()
+    feed(g2, 1)
+    out.builtWhileSuspended = await level(g2)
+    // The deck voice's own sequence: the track fed in 1 s chunks, the window's start dropped,
+    // then a schedule deep into what was fed.
+    const chunked = async (drop, input, chunks = 30) => {
+      const n = await make()
+      for (let k = 0; k < chunks; k++) {
+        const part = tone.subarray(0, sr).slice()
+        n.port.postMessage([10 + k, 'addBuffers', [part, part.slice()]])
+      }
+      if (drop !== null) n.port.postMessage([99, 'dropBuffers', drop])
+      n.port.postMessage([100, 'schedule', { output: ctx.currentTime, active: true, input, rate: 1.034, semitones: 0, loopStart: 0, loopEnd: 0 }])
+      const r = await level(n)
+      n.disconnect()
+      return r
+    }
+    out.chunkedInput1 = await chunked(null, 1)
+    out.chunkedInput8_5 = await chunked(null, 8.5)
+    out.chunkedDrop3Input8_5 = await chunked(3, 8.5)
+    out.wholeInput8_5 = await (async () => { const n = await make(); n.port.postMessage([1, 'addBuffers', [tone.slice(), tone.slice()]]); n.port.postMessage([2, 'schedule', { output: ctx.currentTime, active: true, input: 8.5, rate: 1.034, semitones: 0, loopStart: 0, loopEnd: 0 }]); const r = await level(n); n.disconnect(); return r })()
+    out.workletsNow = window.__m.workletState()
+    for (const n of [a, b, c, d2, e, e2, f, g2]) n.disconnect()
+    out.expectedRms = 0.25 / Math.SQRT2
+    return out
+  })
+})
+
+// A deck playing with ♪ on: what its stretcher was sent, where it says it plays, how loud it is.
+await step('lockedProbe', async () => {
+  await loadOn(T.a, 'a')
+  await stopBoth()
+  await setPressed(sel.keyLock('a'), true)
+  await setTempo('a', 3.4)
+  const since = await perfNow()
+  await press(sel.pad('a'))
+  await sleep(2500)
+  const state = await ev(() => window.__m.workletState())
+  const sent = await ev((t) => window.__m.eventsSince(t).filter((e) => ['schedule', 'addBuffers', 'dropBuffers', 'start', 'stop', 'press'].includes(e.type)).map((e) => ({ ...e, t: Math.round(e.t - t) })), since)
+  await stopDeck('a')
+  await setTempo('a', 0)
+  return { state, sent: sent.slice(0, 80), sentCount: sent.length }
+})
+
+// ---------- first sound after PLAY ----------
+await step('play', async () => {
+  await loadOn(T.tone, 'a')
+  await loadOn(T.b, 'b')
+  const sr = await ctxRate()
+  const out = { sr, trials: [] }
+  for (const awake of [false, true])
+    for (const lock of [false, true])
+      for (let n = 0; n < 5; n++) {
+        await stopBoth()
+        await setPressed(sel.keyLock('a'), lock)
+        await setTempo('a', lock ? 3.4 : 0)
+        if (awake) {
+          await press(sel.play('b'))
+          await sleep(800)
+        } else await sleep(4200)
+        const state = await ev(() => window.__m.ctx().state)
+        await recStart()
+        await sleep(awake ? 400 : 0)
+        const s = await press(sel.play('a'))
+        await sleep(1500)
+        const later = await ev(() => window.__m.stamp('after'))
+        await recStop()
+        const on = await ev((s) => window.__m.onset(0, -Infinity), s)
+        if (on === null) {
+          out.trials.push({ awake, lock, n, state, onset: null })
+          continue
+        }
+        const onSec = on / sr
+        // Where the press falls on the context's clock: read at the press when the context runs;
+        // a sleeping context's clock stands still, so the press is placed through the output
+        // timestamp taken once it runs again.
+        const toSpeakerMs = later.outPerf + (onSec - later.outCtx) * 1000 - s.perf
+        const machineMs = (later.ctxNow - later.outCtx) * 1000 + later.outPerf - later.perf
+        out.trials.push({
+          awake, lock, n, state,
+          contextDelayMs: s.state === 'running' ? (onSec - s.ctxNow) * 1000 : null,
+          pressToSpeakerMs: toSpeakerMs,
+          machineOutputDelayMs: machineMs,
+          overMachineMs: toSpeakerMs - machineMs,
+          outputLatencyMs: later.outputLatency * 1000,
+          baseLatencyMs: later.baseLatency * 1000,
+        })
+      }
+  await stopBoth()
+  await setTempo('a', 0)
+  const group = (awake, lock) => out.trials.filter((t) => t.awake === awake && t.lock === lock)
+  out.summary = {}
+  for (const awake of [false, true])
+    for (const lock of [false, true]) {
+      const g = group(awake, lock)
+      out.summary[`${awake ? 'awake' : 'asleep'}-${lock ? 'locked' : 'plain'}`] = {
+        contextDelayMs: stats(g.map((t) => t.contextDelayMs).filter((v) => v !== null && v !== undefined)),
+        overMachineMs: stats(g.map((t) => t.overMachineMs).filter(Number.isFinite)),
+        pressToSpeakerMs: stats(g.map((t) => t.pressToSpeakerMs).filter(Number.isFinite)),
+        states: g.map((t) => t.state),
+      }
+    }
+  return out
+})
+
+// Chromium's DynamicsCompressor delays what passes it by a fixed lookahead; the mixer's limiter is
+// one, so every sound reaches the destination that much after the voice starts. Measured on an
+// offline context with the mixer's own settings.
+const limiterDelay = () =>
+  ev(async () => {
+    const sr = window.__m.ctx().sampleRate
+    const off = new OfflineAudioContext(2, sr, sr)
+    const b = off.createBuffer(2, sr, sr)
+    const at = 2000
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c)
+      for (let i = -40; i <= 40; i++) d[at + i] = 0.18 * 0.5 * (1 + Math.cos((Math.PI * i) / 40)) * Math.cos((2 * Math.PI * 2000 * i) / sr)
+    }
+    const src = off.createBufferSource()
+    src.buffer = b
+    const lim = off.createDynamicsCompressor()
+    lim.threshold.value = -5
+    lim.knee.value = 0
+    lim.ratio.value = 20
+    lim.attack.value = 0
+    lim.release.value = 0.1
+    src.connect(lim).connect(off.destination)
+    src.start(0)
+    const out = (await off.startRendering()).getChannelData(0)
+    let e = 0
+    let s = 0
+    for (let i = 0; i < out.length; i++) {
+      e += out[i] * out[i]
+      s += out[i] * out[i] * i
+    }
+    return { frames: s / e - at, sr }
+  })
+
+// ---------- landing ----------
+await step('landing', async () => {
+  await loadOn(T.a, 'a')
+  await stopBoth()
+  const sr = await ctxRate()
+  const lim = await limiterDelay()
+  await setPressed(sel.quantize, false)
+  const cueSec = hotMs(T.a)[0] / 1000
+  const out = { sr, limiterDelayFrames: lim.frames, hotCue: [], jump4: [] }
+  for (const [lock, tempo] of [[false, 0], [false, 3.4], [true, 3.4]]) {
+    await setPressed(sel.keyLock('a'), lock)
+    await setTempo('a', tempo)
+    const rate = 1 + tempo / 100
+    for (let n = 0; n < 5; n++) {
+      // Playing from somewhere else, so the hot cue is a jump on a running deck.
+      await press(sel.pad('a'))
+      await sleep(2300 + n * 37)
+      await recStart()
+      await sleep(400)
+      const s = await press(sel.pad('a'))
+      await sleep(1700)
+      await recStop()
+      const startTap = await ev((t) => window.__m.eventsSince(t, 'start').at(-1) ?? null, s.perf - 1)
+      // The beat after the cue, 0.5 s of track later, is the first whole click after the landing.
+      const target = (s.ctxNow + 0.5 / rate) * sr + lim.frames
+      const c = await clicks(0, target - 0.1 * sr, target + 0.1 * sr)
+      const got = c.clicks[0]?.at
+      out.hotCue.push({ lock, tempo, n, errorFrames: got === undefined ? null : got - target, engineWhenMinusPressFrames: startTap && !lock ? (startTap.when - s.ctxNow) * sr : null, startOffsetMinusCueFrames: startTap && !lock ? (startTap.offset - cueSec) * sr : null })
+    }
+    // A 4 beat jump forward keeps the place in the beat: the clicks after it continue the grid
+    // the clicks before it were on.
+    await ev(([s]) => window.__m.press(s), [sel.jumpSize('a')])
+    await sleep(300)
+    await page.locator('[data-testid="mix-jump-size-option-4"]').first().click({ timeout: 4000 }).catch(() => note('jump size 4 option not found'))
+    await sleep(300)
+    for (let n = 0; n < 5; n++) {
+      await press(sel.pad('a'))
+      await sleep(1000)
+      await recStart()
+      await sleep(1600 + n * 53)
+      const s = await press(sel.jumpAhead('a'))
+      await sleep(1800)
+      await recStop()
+      const pressAbs = s.ctxNow * sr
+      const before = (await clicks(0, pressAbs - 1.2 * sr, pressAbs - 0.01 * sr)).clicks
+      const after = (await clicks(0, pressAbs + 0.02 * sr + lim.frames, pressAbs + 1.5 * sr)).clicks
+      if (before.length < 2 || !after.length) {
+        out.jump4.push({ lock, tempo, n, errorFrames: null })
+        continue
+      }
+      const beat = (0.5 / rate) * sr
+      const last = before.at(-1).at
+      const k = Math.round((after[0].at - last) / beat)
+      out.jump4.push({ lock, tempo, n, errorFrames: after[0].at - (last + k * beat), measuredBeatFrames: before.at(-1).at - before.at(-2).at, expectedBeatFrames: beat })
+    }
+    await stopDeck('a')
+  }
+  await setTempo('a', 0)
+  await setPressed(sel.quantize, true)
+  const sum = (xs, lock, tempo) => stats(xs.filter((x) => x.lock === lock && x.tempo === tempo && x.errorFrames !== null).map((x) => x.errorFrames))
+  out.summary = {}
+  for (const [lock, tempo] of [[false, 0], [false, 3.4], [true, 3.4]])
+    out.summary[`${lock ? 'locked' : 'plain'} ${tempo}%`] = { hotCueFrames: sum(out.hotCue, lock, tempo), jump4Frames: sum(out.jump4, lock, tempo) }
+  return out
+})
+
+// ---------- loops ----------
+await step('loops', async () => {
+  await loadOn(T.a, 'a')
+  const sr = await ctxRate()
+  await setPressed(sel.quantize, true)
+  const out = { sr, fourBeat: [], nearEnd: [] }
+  for (const [lock, tempo] of [[false, 0], [true, 3.4], [false, 3.4]]) {
+    await stopBoth()
+    await setPressed(sel.keyLock('a'), lock)
+    await setTempo('a', tempo)
+    const rate = 1 + tempo / 100
+    if ((await attr(sel.loop('a'), 'aria-pressed')) === 'true') await press(sel.loop('a'))
+    for (let i = 0; i < 4 && (await loopBeats('a')) !== '4'; i++) {
+      await press(sel.loopHalve('a'))
+      await sleep(200)
+    }
+    await press(sel.pad('a'))
+    await sleep(1100)
+    await recStart()
+    await sleep(300)
+    const s = await press(sel.loop('a'))
+    const beatSec = 0.5 / rate
+    await sleep((16 * 4 * beatSec + 1.5) * 1000)
+    await recStop()
+    await press(sel.loop('a'))
+    const c = (await clicks(0, s.ctxNow * sr + 0.6 * sr)).clicks.map((x) => x.at)
+    const beat = beatSec * sr
+    // Every click should sit on one straight line of beats from the first one on: a loop that
+    // went round long or short by a sample adds that sample at every round.
+    const resid = c.map((x, i) => x - (c[0] + i * beat))
+    const rounds = c.slice(4).map((x, i) => x - c[i] - 4 * beat)
+    out.fourBeat.push({ lock, tempo, clicks: c.length, roundsCovered: (c.length - 1) / 4, residualFromFirstFrames: stats(resid), perRoundErrorFrames: stats(rounds), loopBeats: await loopBeats("a") })
+  }
+  // A loop set at the track's end.
+  await loadOn(T.short, 'a')
+  for (const [lock, tempo] of [[false, 0], [true, 3.4]]) {
+    await stopBoth()
+    await setPressed(sel.keyLock('a'), lock)
+    await setTempo('a', tempo)
+    await press(sel.pad('a'))
+    await sleep(((T.short.secs - 1.4) / (1 + tempo / 100)) * 1000)
+    await recStart()
+    const s = await press(sel.loop('a'))
+    await sleep(6000)
+    await recStop()
+    const playing = await pressed(sel.play('a'))
+    const looping = await pressed(sel.loop('a'))
+    const c = (await clicks(0, s.ctxNow * (await ctxRate()))).clicks.map((x) => x.at)
+    out.nearEnd.push({ lock, tempo, stillPlaying: playing, loopOn: looping, clicksIn6s: c.length, gapsMs: c.slice(1).map((x, i) => Math.round(((x - c[i]) / sr) * 10000) / 10), loopBeats: await loopBeats("a") })
+    if (looping) await press(sel.loop('a'))
+    await stopDeck('a')
+  }
+  await setTempo('a', 0)
+  return out
+})
+
+// ---------- voice swaps, hard cuts, a jump outside the stretcher's window ----------
+await step('swap', async () => {
+  const sr = await ctxRate()
+  const out = { sr }
+  // Position: both click decks synced, ♪ toggled on B and tempo across 0 on A while they play.
+  await loadOn(T.a, 'a')
+  await loadOn(T.b, 'b')
+  await setPressed(sel.quantize, true)
+  await stopBoth()
+  await setPressed(sel.keyLock('a'), false)
+  await setPressed(sel.keyLock('b'), false)
+  await setTempo('a', 3.4)
+  await press(sel.pad('a'))
+  await sleep(800)
+  await press(sel.pad('b'))
+  await sleep(1200)
+  await recStart()
+  await sleep(5000)
+  const t1 = await press(sel.keyLock('b'))
+  await sleep(5000)
+  const t2 = await press(sel.keyLock('b'))
+  await sleep(5000)
+  await recStop()
+  const offs = async (from, to) => {
+    const a = (await clicks(0, from * sr, to * sr)).clicks
+    const b = (await clicks(1, from * sr, to * sr)).clicks
+    return stats(pairOffsets(a, b, sr))
+  }
+  out.keyLockToggleOnB = {
+    before: await offs(t1.ctxNow - 4.5, t1.ctxNow),
+    lockedAfter: await offs(t1.ctxNow + 0.05, t2.ctxNow),
+    plainAgain: await offs(t2.ctxNow + 0.05, t2.ctxNow + 4.8),
+  }
+  await stopBoth()
+  await setPressed(sel.keyLock('a'), true)
+  await setPressed(sel.keyLock('b'), true)
+  await setTempo('a', 1)
+  await press(sel.pad('a'))
+  await sleep(800)
+  await press(sel.pad('b'))
+  await sleep(1200)
+  await recStart()
+  await sleep(5000)
+  const t3 = await ev(([s]) => window.__m.setRange(s, 0), [sel.tempo('a')])
+  await sleep(4000)
+  const t4 = await ev(([s]) => window.__m.setRange(s, -1), [sel.tempo('a')])
+  await sleep(4000)
+  await recStop()
+  out.tempoAcrossZeroOnA = {
+    lockedAt1: await offs(t3.ctxNow - 4.5, t3.ctxNow),
+    plainAt0: await offs(t3.ctxNow + 0.05, t4.ctxNow),
+    lockedAtMinus1: await offs(t4.ctxNow + 0.05, t4.ctxNow + 3.8),
+  }
+  await stopBoth()
+
+  // Sound: the tone (1 kHz, left only) through a swap, and a hard cut at a hot cue.
+  await loadOn(T.tone, 'a')
+  const natural = (0.25 * Math.SQRT1_2 * 2 * Math.PI * 1000) / sr
+  out.toneNaturalMaxStep = natural
+  for (const [label, from, to] of [['plain→locked', false, true], ['locked→plain', true, false]]) {
+    await stopBoth()
+    await setPressed(sel.keyLock('a'), from)
+    await setTempo('a', 3.4)
+    await press(sel.pad('a'))
+    await sleep(1500)
+    await recStart()
+    await sleep(600)
+    const s = await press(sel.keyLock('a'))
+    await sleep(800)
+    await recStop()
+    const at = s.ctxNow * sr
+    const steady = await ev(([a, sr]) => window.__m.rms(0, a - 0.5 * sr, a - 0.05 * sr), [at, sr])
+    const around = await ev(([a, sr]) => ({ steps: window.__m.steps(0, a - 0.01 * sr, a + 0.06 * sr), rms: window.__m.rms(0, a, a + 0.04 * sr) }), [at, sr])
+    out[`swap ${label}`] = { maxStep: around.steps.max, stepOverNatural: around.steps.max / natural, rmsDuringFade: around.rms, rmsSteady: steady }
+    await setPressed(sel.keyLock('a'), to)
+  }
+  for (const lock of [false, true]) {
+    await stopBoth()
+    await setPressed(sel.keyLock('a'), lock)
+    await setTempo('a', lock ? 3.4 : 0)
+    const trials = []
+    for (let n = 0; n < 5; n++) {
+      await press(sel.pad('a'))
+      await sleep(1337 + n * 71)
+      await recStart()
+      await sleep(500)
+      const s = await press(sel.pad('a'))
+      await sleep(700)
+      await recStop()
+      const at = s.ctxNow * sr
+      const st = await ev(([a, sr]) => window.__m.steps(0, a - 0.01 * sr, a + 0.05 * sr), [at, sr])
+      const quiet = await ev(([a, sr]) => window.__m.silence(0, a, a + 0.3 * sr, 0.02), [at, sr])
+      trials.push({ stepOverNatural: st.max / natural, stepAtMsAfterPress: st.at === null ? null : ((st.at - at) / sr) * 1000, longestSilenceMs: (quiet.frames / sr) * 1000 })
+    }
+    out[`hotCueCut ${lock ? 'locked' : 'plain'}`] = { stepOverNatural: stats(trials.map((t) => t.stepOverNatural)), trials }
+  }
+  // Hot cue B sits 190 s past hot cue A: with ♪ on, far outside the stretcher's held window.
+  for (const lock of [true, false]) {
+    await stopBoth()
+    await setPressed(sel.keyLock('a'), lock)
+    await setTempo('a', 3.4)
+    await press(sel.pad('a'))
+    await sleep(2000)
+    await recStart()
+    await sleep(500)
+    const s = await press(sel.pad('a', 'B'))
+    await sleep(1500)
+    await recStop()
+    const at = s.ctxNow * sr
+    const quiet = await ev(([a, sr]) => window.__m.silence(0, a, a + 1.2 * sr, 0.02), [at, sr])
+    const on = await ev(([a]) => window.__m.onset(0, a), [at])
+    const firstLoud = await ev(([a, sr]) => {
+      for (let t = a; t < a + 1.2 * sr; t += sr / 1000) {
+        const r = window.__m.rms(0, t, t + sr / 1000)
+        if (r.lo > 0.1) return t
+      }
+      return null
+    }, [at, sr])
+    out[`farJump ${lock ? 'locked' : 'plain'}`] = {
+      longestSilenceMs: (quiet.frames / sr) * 1000,
+      silenceEndsMsAfterPress: quiet.endAbs === null ? null : ((quiet.endAbs - at) / sr) * 1000,
+      firstSoundMsAfterPress: on === null ? null : ((on - at) / sr) * 1000,
+      fullLevelMsAfterPress: firstLoud === null ? null : ((firstLoud - at) / sr) * 1000,
+    }
+  }
+  await stopBoth()
+  await setTempo('a', 0)
+  return out
+})
+
+// ---------- end of track ----------
+await step('ended', async () => {
+  await loadOn(T.short, 'a')
+  const out = {}
+  for (const [lock, tempo] of [[false, 0], [true, 3.4]]) {
+    await stopBoth()
+    await setPressed(sel.keyLock('a'), lock)
+    await setTempo('a', tempo)
+    const since = await perfNow()
+    await press(sel.play('a'))
+    const errs0 = consoleErrors.length
+    // Rate changes while it plays move the end marker each time.
+    for (const v of [tempo + 0.5, tempo - 0.5, tempo + 1, tempo]) {
+      await sleep(250)
+      await setTempo('a', v)
+    }
+    await sleep(((T.short.secs + 1) / (1 + tempo / 100)) * 1000)
+    const ev1 = await ev((t) => window.__m.eventsSince(t).filter((e) => e.type.startsWith('marker')).map((e) => e.type), since)
+    out[lock ? 'locked' : 'plain'] = {
+      stoppedAtEnd: !(await pressed(sel.play('a'))),
+      markerEndedCalls: ev1.filter((t) => t === 'marker-ended').length,
+      markerStopThrew: ev1.filter((t) => t === 'marker-stop-threw').length,
+      markersStarted: ev1.filter((t) => t === 'marker-start').length,
+      consoleErrorsDuring: consoleErrors.slice(errs0).filter((e) => e.type !== 'warning'),
+    }
+  }
+  await setTempo('a', 0)
+  return out
+})
+
+// ---------- a track over 660 s ----------
+const contentIdOf = (t) => `traktor:${keyOf(t)}`
+// Where the waveform puts the click nearest a file time: its window API decodes at 4 kHz, one
+// bucket per sample over half a second around it (the clicks are half a second apart, so no
+// other click is in it), and the loudest bucket is the click's middle.
+const drawnAt = async (path, sec) => {
+  const win = await ev(([p, from]) => window.api.waveformWindow(p, from, 0.5, 2000), [path, sec - 0.25])
+  if (!win?.peaks?.length) return null
+  let peakI = 0
+  for (let i = 0; i < win.peaks.length; i++) if (win.peaks[i] > win.peaks[peakI]) peakI = i
+  drawnAt.last = { buckets: win.peaks.length, maxPeak: win.peaks[peakI], peakIndex: peakI, nonZero: win.peaks.filter((v) => v > 0.01).length }
+  return sec - 0.25 + (peakI / win.peaks.length) * 0.5
+}
+await step('element', async () => {
+  const sr = await ctxRate()
+  await stopBoth()
+  await setPressed(sel.quantize, false)
+  const since = await loadOn(T.long, 'b')
+  await sleep(1500)
+  const out = {
+    keyLockAriaDisabled: await attr(sel.keyLock('b'), 'aria-disabled'),
+    keyLockAriaPressed: await attr(sel.keyLock('b'), 'aria-pressed'),
+    builtInMemory: (await deckCreated(since, T.long.secs)).length > 0,
+    mediaElements: await ev(() => window.__m.media.length),
+  }
+  const leads = await ev(async (id) => ({ audition: await window.api.cues.auditionLead(id), deck: await window.api.cues.deckLead(id) }), contentIdOf(T.long))
+  out.leads = leads
+  // While it plays, the element's position is read against the context's clock on every frame;
+  // a click heard at a context frame is where the element said it was at that frame.
+  await press(sel.pad('b'))
+  await sleep(1000)
+  await ev(() => {
+    window.__pos = []
+    const el = window.__m.media.at(-1)
+    const ctx = window.__m.ctx()
+    const tick = () => {
+      if (!window.__pos) return
+      window.__pos.push([ctx.currentTime, el.currentTime])
+      requestAnimationFrame(tick)
+    }
+    tick()
+  })
+  await recStart()
+  await sleep(6000)
+  await recStop()
+  const pos = await ev(() => {
+    const p = window.__pos
+    window.__pos = null
+    return p
+  })
+  const lim = await limiterDelay()
+  const heard = (await clicks(1)).clicks.map((c) => c.at)
+  const drawn = await drawnAt(join(music, T.long.file), 601)
+  const vsDrawn = []
+  const diffs = []
+  for (const f of heard) {
+    const t = (f - lim.frames) / sr
+    const i = pos.findIndex(([c]) => c >= t)
+    if (i < 1) continue
+    const [c0, p0] = pos[i - 1]
+    const [c1, p1] = pos[i]
+    if (c1 === c0) continue
+    const p = p0 + ((t - c0) / (c1 - c0)) * (p1 - p0)
+    const beat = Math.round((p - T.long.firstSec) / 0.5)
+    const fileSec = T.long.firstSec + beat * 0.5
+    diffs.push((p - fileSec) * 1000)
+    // Heard and drawn on the program's timeline, each with the lead the hook gives it; the
+    // clicks are 0.5 s apart, so the difference is taken within half a beat.
+    const d = p + leads.audition / 1000 - (drawn + leads.deck / 1000)
+    vsDrawn.push((((d + 0.25) % 0.5 + 0.5) % 0.5 - 0.25) * 1000)
+  }
+  out.elementPositionMinusClickMs = stats(diffs)
+  out.heardMinusDrawnMs = stats(vsDrawn)
+  await stopDeck('b')
+  await setPressed(sel.quantize, true)
+  return out
+})
+
+// ---------- every format: sound against the waveform ----------
+await step('formats', async () => {
+  // The mixer's context exists from the first track loaded on.
+  await loadOn(T.fmt_mp3, 'b')
+  const sr = await ctxRate()
+  const lim = await limiterDelay()
+  await setPressed(sel.quantize, false)
+  const out = { sr, limiterDelayFrames: lim.frames }
+  for (const f of FORMATS) {
+    const t = T[`fmt_${f}`]
+    try {
+      await stopBoth()
+      await loadOn(t, 'b')
+      await setPressed(sel.keyLock('b'), false)
+      const id = contentIdOf(t)
+      const lead = await ev((id) => window.api.cues.deckLead(id), id)
+      const s = await press(sel.pad('b'))
+      await recStart()
+      await sleep(2200)
+      await recStop()
+      await stopDeck('b')
+      const startTap = await ev((tt) => window.__m.eventsSince(tt, 'start').at(-1) ?? null, s.perf - 1)
+      const heard = (await clicks(1, s.ctxNow * sr)).clicks.map((c) => c.at)
+      // Heard file seconds through the voice's own start: what it was told to play from and when.
+      const fileOf = (frame) => startTap.offset + ((frame - lim.frames) / sr - startTap.when) * startTap.rate
+      const cueSec = hotMs(t)[0] / 1000
+      const target = cueSec + 1
+      const nearest = heard.map(fileOf).reduce((b, x) => (Math.abs(x - target) < Math.abs(b - target) ? x : b), Number.POSITIVE_INFINITY)
+      const drawnFileSec = await drawnAt(join(music, t.file), target)
+      out[f] = {
+        deckLeadMs: lead,
+        heardProgramMs: nearest * 1000 + lead,
+        drawnProgramMs: drawnFileSec === null ? null : drawnFileSec * 1000 + lead,
+        heardMinusDrawnMs: drawnFileSec === null ? null : (nearest - drawnFileSec) * 1000,
+        waveformWindow: drawnAt.last,
+        engineStartLateFrames: (startTap.when - s.ctxNow) * sr,
+      }
+    } catch (e) {
+      out[f] = { failed: String(e).slice(0, 300) }
+    }
+  }
+  await setPressed(sel.quantize, true)
+  return out
+})
+
+// ---------- dev server's worklet ----------
+await step('dev', async () => {
+  // The dev server serves the worklet through the plugin's middleware: the plugin is run here
+  // against a stand-in server and what it would answer at /stretch-worklet.js compared with the
+  // file the build emitted.
+  const { stretchWorklet } = await import(pathToFileURL(join(desk, 'scripts/stretchWorklet.ts')).href)
+  const plugin = stretchWorklet()
+  let route = null
+  let handler = null
+  plugin.configureServer({ middlewares: { use: (r, h) => { route = r; handler = h } } })
+  let body = ''
+  let type = ''
+  await handler({}, { setHeader: (k, v) => { if (k === 'Content-Type') type = v }, end: (b) => { body = b } })
+  const { readFileSync } = await import('node:fs')
+  const built = readFileSync(join(desk, 'out/renderer/stretch-worklet.js'), 'utf8')
+  return { route, contentType: type, bytes: body.length, sameAsBuilt: body === built }
+})
+
+R.worklet = await ev(() => ({ created: window.__m.events.filter((e) => e.type === 'worklet').map((e) => e.name), processorErrors: window.__m.events.filter((e) => e.type === 'processorerror'), cspViolations: window.__m.csp }))
+R.contexts = await ev(() => window.__m.ctxs)
+R.consoleErrors = consoleErrors.filter((e) => e.type !== 'warning').map((e) => e.text)
+R.consoleWarnings = [...new Set(consoleErrors.filter((e) => e.type === 'warning').map((e) => e.text))].slice(0, 30)
+save()
+await app.close()
+if (!flag('--keep')) rmSync(work, { recursive: true, force: true })
+console.log('results:', resultsFile)
