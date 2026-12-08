@@ -181,6 +181,52 @@ describe('createDeckVoice: the stretcher window', () => {
     expect(most).toBeGreaterThan(window)
   })
 
+  // A playing deck's refill comes once a second, at whatever phase PLAY set: a block of the
+  // main thread right after a jump left the stretcher only the jump's 4 s to play from.
+  it('fills the window ahead a moment after a jump on a playing deck, without waiting for the refill', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    await voice.play()
+    vi.advanceTimersByTime(1000)
+
+    voice.currentTime = 400
+    vi.advanceTimersByTime(150)
+
+    expect(stretch.furthestHeld() / 1000).toBeGreaterThan(400 + WINDOW_SEC.ahead - 1)
+  })
+
+  // A deck let go of right after a jump hands nothing more to a stretcher already disposed.
+  it('feeds nothing once disposed, a moment after a jump', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.currentTime = 400
+    const fed = stretch.fedSec()
+
+    voice.dispose()
+    vi.advanceTimersByTime(150)
+
+    expect(stretch.fedSec()).toBe(fed)
+  })
+
+  // The moment is counted from the last jump: a scrub's moves, 10 ms apart, are each fed only
+  // what they sound.
+  it('still feeds a scrub of moves 10 ms apart only the seconds each sounds', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 270
+    await voice.play()
+    const before = stretch.fedSec()
+    const moves = 120
+    for (let move = 1; move <= moves; move++) {
+      voice.currentTime = 270 - (210 * move) / moves
+      vi.advanceTimersByTime(10)
+    }
+
+    expect((stretch.fedSec() - before) / moves).toBeLessThan(WINDOW_SEC.jump + 1)
+  })
+
   // A stopped deck has no refill timer: what a jump left it is all the stretcher has to play
   // from until PLAY fills the window.
   it('fills the window ahead at PLAY on a stopped deck a jump left with its first seconds', async () => {
@@ -279,7 +325,8 @@ describe('createDeckVoice: the stretcher window', () => {
     await fake.ctx.advance(106)
     vi.advanceTimersByTime(2000)
 
-    expect(stretch.heldSec()).toBeLessThanOrEqual(WINDOW_SEC.jump + 1)
+    // The new window, filled a moment after the jump, and nothing of the old.
+    expect(stretch.heldSec()).toBeLessThanOrEqual(WINDOW_SEC.ahead + 1)
     expect(trackSecAt(stretch.dropBuffers.mock.calls.at(-1)?.[0] ?? -1)).toBeCloseTo(400, 6)
   })
 

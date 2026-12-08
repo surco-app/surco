@@ -35,6 +35,11 @@ export interface DeckVoice {
 export const CROSSFADE_SEC = 0.02
 export { DECLICK_SEC }
 const REFILL_MS = 1000
+// A jump gives the stretcher only the seconds it sounds before the next refill, and a playing
+// deck's refill comes at whatever phase PLAY set: a moment after the last jump the window is
+// filled anyway, so a busy main thread cannot run it dry. Each jump restarts the wait, so a
+// scrub's moves are still fed only what they sound.
+const TOP_UP_MS = 150
 
 type Loop = { start: number; end: number }
 
@@ -104,6 +109,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let plain: AudioBufferSourceNode | null = null
   let marker: ConstantSourceNode | null = null
   let refilling: ReturnType<typeof setInterval> | undefined
+  let topping: ReturnType<typeof setTimeout> | undefined
   const held = createStretchWindow(ctx, stretch, {
     left: buffer.getChannelData(0),
     right: buffer.getChannelData(1),
@@ -120,7 +126,21 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   const here = (at = ahead()): number => placeAt(clock, loop, at)
   const kind = (): 'plain' | 'locked' => voiceKind(keyLock, clock.rate)
 
-  const refill = (): boolean => held.refill(here(), loop)
+  const refill = (): boolean => {
+    const reset = held.refill(here(), loop)
+    if (reset) {
+      clearTimeout(topping)
+      topping = setTimeout(keepUp, TOP_UP_MS)
+    }
+    return reset
+  }
+  // A window started afresh under a playing stretcher is read from where the deck is now.
+  const keepUp = (): void => {
+    if (!refill() || !clock.running || kind() !== 'locked') return
+    const at = startTime(ctx)
+    set(moved(clock, at, { pos: here(at) }))
+    start(at)
+  }
 
   const startLocked = (when: number): void =>
     stretch.schedule({
@@ -304,12 +324,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       refill()
       start(when)
       arm(when)
-      refilling = setInterval(() => {
-        if (!refill() || kind() !== 'locked') return
-        const at = startTime(ctx)
-        set(moved(clock, at, { pos: here(at) }))
-        start(at)
-      }, REFILL_MS)
+      refilling = setInterval(keepUp, REFILL_MS)
       return Promise.resolve()
     },
     pause() {
@@ -352,6 +367,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       plainGain.disconnect()
       lockedGain.disconnect()
       out.disconnect()
+      clearTimeout(topping)
       held.dispose()
       stretch.dispose()
     },
