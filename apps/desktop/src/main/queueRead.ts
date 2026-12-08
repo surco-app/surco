@@ -52,6 +52,7 @@ export function readThroughQueue<R extends DjReadMain>(read: R, deps: QueueReadD
       try {
         const lacking = queue.queuedOps().filter(lacksIds)
         if (lacking.length === 0) return
+        const generation = queue.flushGeneration()
         const count = lacking.reduce((n, op) => n + playlistsMade(op), 0)
         const free =
           count === 0 ? [] : await deps.freeIds(count, reservedPlaylistIds(queue.queuedOps()))
@@ -73,7 +74,10 @@ export function readThroughQueue<R extends DjReadMain>(read: R, deps: QueueReadD
                 : undefined
           if (given) made.set(op.id, given)
         }
-        if (made.size > 0) queue.assign(made)
+        // A flush writes the very op objects assign records into: ids drawn while one ran are
+        // dropped, and the next read draws again.
+        if (made.size > 0 && queue.flushGeneration() === generation && generation % 2 === 0)
+          queue.assign(made)
       } finally {
         giving = null
       }

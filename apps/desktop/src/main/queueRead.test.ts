@@ -115,13 +115,11 @@ describe('readThroughQueue', () => {
 
   it('asks again when a flush began or ended while the view was read', async () => {
     const { read, deps, queue } = setup({ ops: [add('a1', '3000', [NIGHT], ['u0'])] })
-    deps.view
-      .mockImplementationOnce(async () => {
-        queue.generation += 2
-        queue.ops = []
-        return STALE_TREE
-      })
-      .mockResolvedValueOnce(FRESH_TREE)
+    deps.view.mockImplementationOnce(async () => {
+      queue.generation += 2
+      queue.ops = []
+      return STALE_TREE
+    })
     read.tree.mockResolvedValue(FRESH_TREE)
     expect(await readThroughQueue(read, deps).tree()).toBe(FRESH_TREE)
     expect(read.tree).toHaveBeenCalledTimes(1)
@@ -158,6 +156,38 @@ describe('readThroughQueue', () => {
     await through.tree()
     expect(deps.freeIds).toHaveBeenCalledTimes(1)
     expect(queue.assign).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives no ids drawn while a flush ran, since the flush writes those very operations', async () => {
+    const { read, deps, queue } = setup({ ops: [create('c1', 'root', 'Bolo')] })
+    deps.freeIds
+      .mockImplementationOnce(async () => {
+        queue.generation += 2
+        return ['777']
+      })
+      .mockResolvedValueOnce(['888'])
+    await readThroughQueue(read, deps).tree()
+    expect(queue.assign).toHaveBeenCalledTimes(1)
+    expect(queue.assign.mock.calls[0][0].get('c1')).toMatchObject({ playlistId: '888' })
+  })
+
+  it('gives no ids while a flush is writing, and the next read gives them', async () => {
+    const { read, deps, queue } = setup({ ops: [create('c1', 'root', 'Bolo')] })
+    deps.freeIds.mockImplementationOnce(async () => {
+      queue.generation = 1
+      return ['777']
+    })
+    const asked = readThroughQueue(read, deps).tree()
+    await vi.waitFor(() => expect(deps.freeIds).toHaveBeenCalledTimes(1))
+    await Promise.resolve()
+    expect(queue.assign).not.toHaveBeenCalled()
+    deps.freeIds.mockResolvedValueOnce(['888'])
+    queue.generation = 2
+    queue.settle()
+    await asked
+    expect(queue.assign.mock.calls.map(([made]) => made.get('c1'))).toEqual([
+      expect.objectContaining({ playlistId: '888' }),
+    ])
   })
 
   it('gives one set of ids to reads that come together, so a waiting playlist never shows under two', async () => {
