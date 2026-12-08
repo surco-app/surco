@@ -287,6 +287,20 @@ describe('reviewRows with two lines on one track', () => {
     expect(chosenTracks(rows)).toEqual([ONE[0]])
   })
 
+  // The line that names the mix the collection has is the one sure of its track: a doubt
+  // above it took the tick, and the exact line of the set started out of the playlist.
+  it('gives the track to the line that names it when a doubtful line above lands on it first', () => {
+    const rows = reviewRows([dub, original])
+    expect(rows.map((r) => r.match.level)).toEqual(['doubtful', 'found'])
+    expect(rows.map((r) => r.included)).toEqual([false, true])
+    expect(chosenTracks(rows)).toEqual([ONE[0]])
+  })
+
+  it('still ticks the first of two doubtful lines on a track no line names', () => {
+    const club = match(line('Jessy', 'Silent Tears (Club Mix)'), ONE)
+    expect(reviewRows([dub, club]).map((r) => r.included)).toEqual([true, false])
+  })
+
   it('adds the track again once the user ticks the line left out, which is their call', () => {
     const rows = reviewRows([original, dub])
     rows[1].included = true

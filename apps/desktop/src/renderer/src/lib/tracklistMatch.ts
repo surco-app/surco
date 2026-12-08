@@ -221,17 +221,22 @@ export interface ReviewRow {
 // track the set never does. The user can still tick it. Two lines on one track name the same
 // one when their whole titles, mix included, read the same: each already shares an artist
 // with the track, and a set may credit it to one artist here and to another there.
+// The found lines take their tracks first, wherever they sit: a doubtful line above the one
+// that names the track would otherwise keep the tick and leave the sure line out.
 export function reviewRows(matches: TracklistMatch[]): ReviewRow[] {
   const takenAs = new Map<string, string>()
-  return matches.map((match) => {
-    const track = match.candidates[0]
-    const offered = match.level === 'found' || match.level === 'doubtful'
-    const title = fold(match.line.title)
-    const first = track && takenAs.get(track.contentId)
-    const included = offered && (first === undefined || first === title)
-    if (included && track && first === undefined) takenAs.set(track.contentId, title)
-    return { match, picked: 0, included }
-  })
+  const included = matches.map(() => false)
+  for (const level of ['found', 'doubtful'] as const) {
+    matches.forEach((match, i) => {
+      const track = match.candidates[0]
+      if (match.level !== level || !track) return
+      const title = fold(match.line.title)
+      const first = takenAs.get(track.contentId)
+      included[i] = first === undefined || first === title
+      if (first === undefined) takenAs.set(track.contentId, title)
+    })
+  }
+  return matches.map((match, i) => ({ match, picked: 0, included: included[i] }))
 }
 
 // A hand pick goes on top of what was offered instead of replacing it, so a wrong pick is
