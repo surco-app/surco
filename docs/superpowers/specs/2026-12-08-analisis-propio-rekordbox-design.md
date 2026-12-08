@@ -55,7 +55,8 @@ Los scripts y los datos están en `~/rekordbox-respaldo-spike-analisis` (`measur
 
 - La función sale detrás de un booleano en Ajustes. Cada usuario decide.
 - Con rejilla dudosa, Surco no escribe y la pista espera a rekordbox.
-- El compás se decide con datos. La medición dio 87,6 % para «el 1 es el primer bombo sostenido», y falta que elija con ese número.
+- El compás. Con el 87,6 % medido, eligió que el 1 sea el primer bombo sostenido (cuatro golpes seguidos con graves). El compás no entra en «seguro». Acepta que una de cada ocho pistas lleve el compás corrido en rekordbox y haya que moverlo allí a mano.
+- Orden. Los bloques 2 y 3 se construyen ya, con el ajuste oculto, sin esperar a la medición. Acepta que ese trabajo se quede sin salir si la regla no llega al listón.
 - Listón. De las pistas que Surco declare seguras, el 99 % o más debe tener los golpes a 10 ms o menos de los de rekordbox, medido en su colección.
 
 Cómo se cuenta el listón (decisión mía). Una pista acierta si su BPM coincide a ±0,03 y los siete puntos de muestra (10, 25, 40, 50, 60, 75 y 90 % de la pista) quedan a 10 ms o menos. Una pista con rejilla variable en rekordbox que Surco declare segura cuenta como fallo. Una pista donde la rejilla de rekordbox no cae sobre el bombo y la de Surco sí (auditando las dos con `auditGrid`) se aparta de la cuenta y se le enseña a Vicent en lista aparte. No hay cobertura mínima fijada. Vicent ve acierto y cobertura juntos antes de que el ajuste se exponga.
@@ -90,7 +91,7 @@ La memoria del 22/10 anota que desempatar la fase con un paso bajo a 100 Hz empe
 
 Un módulo puro que recibe el audio decodificado, la rejilla, el BPM y el nombre del fichero, y devuelve los tres buffers. Amplía `anlzWrite.ts`, que hoy codifica PQTZ entero y de PQT2 solo retoca dos entradas de una sección que ya existe. PQT2 desde cero está por hacer.
 
-- PPTH, PQTZ y PQT2. Mecánicos. PQTZ lleva el número de tiempo (1 a 4), que hoy `provisionalGrid` deja a 0.
+- PPTH, PQTZ y PQT2. Mecánicos. PQTZ lleva el número de tiempo (1 a 4), que hoy `provisionalGrid` deja a 0. El 1 se pone en el primer bombo sostenido y se cuenta hacia atrás y hacia delante desde ahí. Si la pista no tiene ninguno, el 1 es el primer golpe de la rejilla.
 - PCOB y PCO2. Listas de cues vacías, como las deja rekordbox en una pista recién analizada. Los cues de Surco van por `djmdCue`, como hoy.
 - PVBR. Índice de saltos para MP3 de tasa variable. Para ficheros de tasa constante y sin compresión se escribe como lo hace rekordbox en los ejemplos.
 - PWAV, PWV2, PWV3, PWV4, PWV5, PWV6, PWV7 y PWVC. Las ondas. El formato de cada una está documentado por Deep Symmetry (análisis de ficheros de rekordbox), y `anlz.ts` ya lee PWAV y PWV5.
@@ -134,7 +135,6 @@ El ajuste no existe en la interfaz hasta que el bloque 1 pase su criterio.
 - **rekordbox 6.** Todo está medido en rekordbox 7. (`Analysed = 233` no es otra versión, es 105 con el bit de rejilla bloqueada, `GRID_LOCK` en `rekordboxGridWrite.ts`.) Decisión mía, pendiente de su sí. El ajuste solo actúa con colecciones que rekordbox 7 abrió por última vez, hasta que alguien lo pruebe en 6. El código no distingue hoy 6 de 7. La pista es `agentRegistry`, donde la fila `LangPath` guarda la ruta de la aplicación (`/Applications/rekordbox 7/...`). Quien lo construya comprueba si es fiable. Si no lo es, vuelve a Vicent antes de inventar otra guarda.
 - **CDJ antiguos.** El export a USB de rekordbox reutiliza estos ficheros. No se ha probado un USB hecho con análisis de Surco en un reproductor.
 - **Cloud Library Sync.** Las filas de `contentFile` son las que rekordbox usa para sincronizar ficheros de análisis. Sin ellas, una colección sincronizada puede no subir el análisis de Surco. No se ha medido.
-- **El compás.** Con la regla del primer bombo, una de cada ocho pistas llevará el 1 corrido. Falta que Vicent decida si eso entra en «seguro», se acepta o se busca una señal mejor.
 
 ## Lo que queda a quien lo construya
 
