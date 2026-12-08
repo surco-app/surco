@@ -242,13 +242,16 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       return here()
     },
     // A playing deck runs on where it was until a change is heard; a stopped one sounds nowhere,
-    // so it shows the newest place at once, held there until a start set on it is heard.
+    // so it shows the newest place at once, held there until a start set on it is heard. Not past
+    // that start: a pause right after it is heard later, and shown first the deck stepped back.
     get soundingTime() {
       const now = contextNow(ctx)
-      const h = heard.findLast((e) => e.clock.at <= now) ?? heard[0]
+      const i = Math.max(0, heard.findLastIndex((e) => e.clock.at <= now))
+      const h = heard[i]
       if (h.clock.running) return placeAt(h.clock, h.loop, now)
-      const last = heard[heard.length - 1]
-      return placeAt(last.clock, last.loop, Math.max(now, last.clock.at))
+      const next = heard.slice(i + 1)
+      const shown = next.find((e) => e.clock.running) ?? next.at(-1) ?? h
+      return placeAt(shown.clock, shown.loop, Math.max(now, shown.clock.at))
     },
     set currentTime(t: number) {
       const when = startTime(ctx)

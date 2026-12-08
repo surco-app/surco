@@ -896,6 +896,27 @@ describe('createDeckVoice: what is drawn', () => {
     expect(drawn.every((d, i) => i === 0 || d >= drawn[i - 1])).toBe(true)
   })
 
+  // PLAY and a pause a moment later, both inside one start lead: the stopped deck showed the
+  // pause's place at once, fell back to the start when it was heard, and ran on to the pause.
+  it('draws a deck started and paused inside one lead from its start, never ahead and back', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 10
+    await voice.play()
+    await fake.ctx.advance(100 + LEAD / 2)
+    voice.pause()
+    const stopped = voice.currentTime
+
+    const drawn = [voice.soundingTime]
+    for (const t of [100 + LEAD, 100 + (5 * LEAD) / 4, 100 + 2 * LEAD, 101 + 2 * LEAD]) {
+      await fake.ctx.advance(t)
+      drawn.push(voice.soundingTime)
+    }
+    expect(drawn[0]).toBe(10)
+    expect(drawn.at(-1)).toBeCloseTo(stopped, 9)
+    expect(drawn.every((d, i) => i === 0 || d >= drawn[i - 1])).toBe(true)
+  })
+
   it('draws a loop going round where it is heard', async () => {
     await make()
     voice.preservesPitch = false
