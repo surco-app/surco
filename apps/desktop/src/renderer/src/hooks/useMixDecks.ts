@@ -6,6 +6,7 @@ import { mediaUrl } from '../../../shared/media'
 import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
+import { contextNow } from '../lib/deckEngine/deckClock'
 import { createDeckVoice, type DeckVoice } from '../lib/deckEngine/deckVoice'
 import { createElementVoice, MAX_VOICE_SEC } from '../lib/deckEngine/elementVoice'
 import { loadDeckPcm } from '../lib/deckEngine/loadDeckPcm'
@@ -358,6 +359,10 @@ const ALIGNED_MS = 10
 
 const positionOf = (deck: Deck): number =>
   (deck.voice ? deck.voice.currentTime : deck.at) * 1000 + deck.leadMs
+// Where the sound is now: what the playhead draws. A deck is placed from `positionOf`, a start
+// lead on, where a change made now is heard.
+const soundingOf = (deck: Deck): number =>
+  (deck.voice ? deck.voice.soundingTime : deck.at) * 1000 + deck.leadMs
 
 const live = (deck: Deck): boolean => !deck.closed
 
@@ -659,7 +664,7 @@ export function useMixDecks(
   // A deck with no voice plays nothing: it runs at no rate.
   const seenOf = useCallback(
     (a: Deck, b: Deck): Seen => ({
-      at: (context.current as AudioContext).currentTime,
+      at: contextNow(context.current as AudioContext),
       ms: { a: positionOf(a), b: positionOf(b) },
       rate: { a: a.voice?.playbackRate ?? 0, b: b.voice?.playbackRate ?? 0 },
     }),
@@ -713,7 +718,7 @@ export function useMixDecks(
       if (!bounds) continue
       const { seen } = held
       const length = bounds.end - bounds.start
-      const played = (context.current as AudioContext).currentTime - seen.at
+      const played = contextNow(context.current as AudioContext) - seen.at
       const wraps = Math.round(
         (seen.ms[deck.which] / 1000 + played * seen.rate[deck.which] - positionOf(deck) / 1000) /
           length,
@@ -1918,7 +1923,7 @@ export function useMixDecks(
       jumpHot: (letter) => jumpHot(which, letter),
       position: () => {
         const deck = decks.current[which]
-        return deck ? positionOf(deck) : 0
+        return deck ? soundingOf(deck) : 0
       },
       levels: () => {
         const deck = decks.current[which]

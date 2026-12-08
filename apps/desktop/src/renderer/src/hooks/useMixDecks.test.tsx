@@ -17,6 +17,13 @@ vi.mock('../lib/deckEngine/loadDeckPcm', () => ({
       new FakeVoice(path, sampleRate, signal).decoded,
   ),
 }))
+// The page's tasks are this test's statements: the instant a task reads the mixer at is the
+// context's time unless a test says the context ran on past it.
+vi.mock('../lib/deckEngine/deckClock', async (original) => ({
+  ...(await original<typeof import('../lib/deckEngine/deckClock')>()),
+  contextNow: (ctx: { currentTime: number; taskInstant?: number }) =>
+    ctx.taskInstant ?? ctx.currentTime,
+}))
 vi.mock('../lib/deckEngine/deckVoice', () => ({
   createDeckVoice: vi.fn(async (_ctx: unknown, pcm: { voice: FakeVoice }) => {
     pcm.voice.made = true
@@ -52,6 +59,11 @@ class FakeVoice {
   set currentTime(t: number) {
     this.#at = t
     this.seeks++
+  }
+  // How far the sound trails the reading placements are made from: a change not heard yet.
+  behind = 0
+  get soundingTime(): number {
+    return this.currentTime - this.behind
   }
   // The voice playing on for `sec` of its track.
   run(sec: number): void {
@@ -163,6 +175,7 @@ class FakeCompressor extends FakeNode {
 class FakeContext {
   state = 'running'
   currentTime = 0
+  taskInstant: number | undefined = undefined
   destination = new FakeNode()
   sampleRate = 44100
   close = vi.fn(async () => {
@@ -560,6 +573,19 @@ describe('useMixDecks: two decks', () => {
     act(() => hook.result.current.a.seek(30_000))
     expect(audioOf('ga').currentTime).toBeCloseTo(29.95, 6)
     expect(hook.result.current.a.position()).toBeCloseTo(30_000, 6)
+  })
+
+  // Placements read a deck where a change made now is heard; the playhead is drawn where the
+  // sound is, or it would run ahead of what the DJ hears by the start lead.
+  it('draws the playhead where the deck sounds, and places it from where a change lands', async () => {
+    leads = { ga: 50 }
+    const hook = await loaded()
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.a.seek(30_000))
+    audioOf('ga').behind = 0.0116
+    expect(hook.result.current.a.position()).toBeCloseTo(30_000 - 11.6, 6)
+    act(() => hook.result.current.a.jump(4))
+    expect(audioOf('ga').currentTime).toBeCloseTo(29.95 + 2, 6)
   })
 
   // Quantize keeps a jump on the groove: with A playing, B lands as far into its beat as A
@@ -1225,6 +1251,32 @@ describe('useMixDecks: two decks', () => {
         slips.push(b.currentTime - at(0) - 0.8 * music)
       }
       expect(wraps).toBeGreaterThan(25)
+      for (const slip of slips) expect(Math.abs(slip)).toBeLessThan(0.005)
+      expect(b.seeks).toBe(seeks)
+    })
+
+    // Chromium moves the context's time on in the middle of a task: read raw, the time a frame
+    // counted a looping deck's rounds over took in a stretch the decks' places were not read at.
+    it('counts a looping A`s rounds at the instant the decks are read, however far the context ran on in the task', async () => {
+      const { hook, a, b, at } = await synced()
+      b.currentTime = at(0)
+      act(() => hook.result.current.a.setLoopBeats(2))
+      act(() => hook.result.current.a.loop())
+      const seeks = b.seeks
+      const dt = 1 / 60
+      let music = 0
+      let t = contexts[0].currentTime
+      const slips: number[] = []
+      for (let i = 0; i < 10 * 60; i++) {
+        t += dt
+        contexts[0].taskInstant = t
+        contexts[0].currentTime = t + (i % 2 ? 0.7 : 0)
+        a.run(dt)
+        music += dt
+        b.run(dt * b.playbackRate)
+        frame()
+        slips.push(b.currentTime - at(0) - 0.8 * music)
+      }
       for (const slip of slips) expect(Math.abs(slip)).toBeLessThan(0.005)
       expect(b.seeks).toBe(seeks)
     })
