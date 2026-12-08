@@ -416,6 +416,8 @@ const READS: Record<string, Read> = {
   },
   // Tracks rekordbox has not analysed yet: no grid of its own until Surco measures one.
   ua: { analysed: false, cues: [cue(60_000, 0)], grid: [], durationMs: 300_000 },
+  // A grid the program wrote though it says the track is not analysed: Surco measures it too.
+  ug: { analysed: false, cues: [], grid: beats(400, 150), durationMs: 300_000 },
   ub: { analysed: false, cues: [cue(40_000, 0)], grid: [], durationMs: 300_000 },
   uc: { analysed: false, cues: [], grid: [], durationMs: 300_000 },
   'engine:7': { analysed: false, cues: [], grid: [], durationMs: 300_000 },
@@ -3791,6 +3793,29 @@ describe("useMixDecks: Surco's grid", () => {
       expect(a.currentTime).toBe(atA)
       expect(b.playbackRate).toBeCloseTo(140 / 150, 6)
       expect(b.currentTime).toBeCloseTo(atB, 6)
+    })
+
+    // Held by their beats, a grid held back from the rates has none for sync to read: every
+    // reading was no number, and the follower's rate with it.
+    it('holds the pair by the clocks when the follower held by its beats gets a grid mid-mix', async () => {
+      const measure = measuring('ug')
+      const hook = await loaded(ga, track('ug', 150))
+      const [a, b] = [audioOf('ga'), audioOf('ug')]
+      act(() => hook.result.current.a.play())
+      act(() => hook.result.current.b.play())
+      await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+      a.currentTime = 10
+      act(() => hook.result.current.b.seek(4800, true))
+      frame()
+      await act(async () => measure.land(surcoMeasured()))
+      const placed = b.currentTime
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8, 6)
+      expect(b.currentTime).toBe(placed)
+      aMinute(a, b, 0.8)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8, 6)
+      expect(b.currentTime).toBeCloseTo(placed + 60 * 0.8, 6)
     })
 
     it('takes the tempo at once on a pair that is stopped', async () => {

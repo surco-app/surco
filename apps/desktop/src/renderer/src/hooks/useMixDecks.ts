@@ -837,8 +837,12 @@ export function useMixDecks(
         const ratio = rateOf(follower, pair, bpm) / rateM
         let base = ratio * rateM
         let expected: number
+        const [beatsM, beatsF] = [syncBeatsOf(m), syncBeatsOf(f)]
+        // Taken by their beats, both grids had two at least. One held back from the rates since
+        // has none for sync to read, and every reading was no number: the pair is held by the
+        // clocks from where it stands.
+        if (anchor.current.beats && (beatsM.length < 2 || beatsF.length < 2)) setAnchor()
         if (anchor.current.beats) {
-          const [beatsM, beatsF] = [syncBeatsOf(m), syncBeatsOf(f)]
           const beatM = beatAt(beatsM, positionOf(m))
           // The tempo each track has here, from its grid: the follower runs at the one that
           // keeps its beats under the master's, so the bend only walks back what slips. Run
