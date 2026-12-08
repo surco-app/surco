@@ -166,6 +166,11 @@ const TIMED = `const surcoTimed = (Processor) => {
 				at += count;
 				if (looped && at >= loopEnd) at -= loopEnd - loopStart;
 			}
+			// The pitch a spectrum is made at is the one of the segment it is made for, set as the library
+			// set it every block: a file at another rate than the context's is shifted back by it.
+			this.wasmModule._setTransposeSemitones(segment.semitones, segment.tonalityHz/sampleRate);
+			this.wasmModule._setFormantSemitones(segment.formantSemitones, segment.formantCompensation);
+			this.wasmModule._setFormantBase(segment.formantBaseHz/sampleRate);
 			this.wasmModule._seek(this.bufferLength, segment.rate);
 		}
 

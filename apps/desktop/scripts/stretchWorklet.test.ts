@@ -306,6 +306,35 @@ describe('the key-locked voice in time', () => {
     }
   })
 
+  // A file at another rate than the context's is fed as it is and shifted back by the semitones the
+  // deck sends: a 48 kHz file on a 44.1 kHz output played 1.47 semitones off its key.
+  it('plays at the semitones the segment asks for', async () => {
+    const p = await processor(SR)
+    const tone = Float32Array.from({ length: 4 * SR }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / SR))
+    feed(p, tone)
+    schedule(p, { output: 0.1, active: true, input: 1, rate: 1.034, semitones: 12 })
+    const out = render(p, SR).subarray(0.4 * SR, 0.9 * SR)
+    let crossings = 0
+    for (let i = 1; i < out.length; i++) if (out[i - 1] < 0 && out[i] >= 0) crossings++
+    expect(crossings / 0.5).toBeGreaterThan(1980)
+    expect(crossings / 0.5).toBeLessThan(2020)
+  })
+
+  // As the deck feeds it: the file's own samples, the rate and position scaled into the context's
+  // count, and the pitch that leaves shifted back.
+  it('plays a 48 kHz file`s 1 kHz tone at 1 kHz on a 44.1 kHz output, key-locked', async () => {
+    const p = await processor(SR)
+    const fileRate = 48_000
+    const tone = Float32Array.from({ length: 4 * fileRate }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / fileRate))
+    feed(p, tone)
+    const scale = fileRate / SR
+    schedule(p, { output: 0.1, active: true, input: scale, rate: 1.034 * scale, semitones: 12 * Math.log2(scale) })
+    const out = render(p, SR).subarray(0.4 * SR, 0.9 * SR)
+    let crossings = 0
+    for (let i = 1; i < out.length; i++) if (out[i - 1] < 0 && out[i] >= 0) crossings++
+    expect(Math.abs(crossings / 0.5 - 1000)).toBeLessThan(10)
+  })
+
   // A sync bend or a loop set on a playing deck carries on from where the stretcher is: starting
   // it again there would cut the sound with nothing to hide the cut.
   it('carries on without a step through a tempo change and a loop set while it plays', async () => {
