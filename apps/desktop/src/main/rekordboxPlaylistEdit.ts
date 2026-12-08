@@ -35,19 +35,21 @@ export interface EditContext {
   newPlaylistId?: () => string
 }
 
-interface Link {
+export interface Link {
   ID: string
   ContentID: string
   TrackNo: number
   sep: number
+  live?: number
 }
 
 // Every live link of the playlist, in its order. A link whose content row is gone still
 // holds a number, so it is kept here (LEFT JOIN): numbering around it would collide.
-function links(db: Db, playlistId: string): Link[] {
+export function links(db: Db, playlistId: string): Link[] {
   return db
     .prepare(
-      `SELECT s.ID, s.ContentID, s.TrackNo, coalesce(${IS_SEPARATOR}, 0) AS sep
+      `SELECT s.ID, s.ContentID, s.TrackNo, coalesce(${IS_SEPARATOR}, 0) AS sep,
+              c.ID IS NOT NULL AND coalesce(c.rb_local_deleted, 0) = 0 AS live
          FROM djmdSongPlaylist s LEFT JOIN djmdContent c ON c.ID = s.ContentID
         WHERE s.PlaylistID = ? AND coalesce(s.rb_local_deleted, 0) = 0
         ORDER BY s.TrackNo, s.ID`,
@@ -361,16 +363,22 @@ export function reorderChangesOrder(db: Db, playlistId: string, linkIds: string[
 // The DJ's own separator, found by what it is (a blank file of a second or two) and, among
 // several, the one linked most: the measured collection links one 345 times. A blank file no
 // playlist links may be an untagged sample or a broken file, so it is never taken for theirs.
-export function separatorContent(db: Db): string | null {
-  const row = db
-    .prepare(
-      `SELECT c.ID, count(s.ID) AS uses FROM djmdContent c
+const SEPARATOR_USES = `SELECT c.ID, count(s.ID) AS uses FROM djmdContent c
          LEFT JOIN djmdSongPlaylist s ON s.ContentID = c.ID AND coalesce(s.rb_local_deleted, 0) = 0
         WHERE coalesce(c.rb_local_deleted, 0) = 0 AND c.FileType <> ? AND ${IS_SEPARATOR}
-        GROUP BY c.ID HAVING uses > 0 ORDER BY uses DESC, c.ID LIMIT 1`,
-    )
+        GROUP BY c.ID HAVING uses > 0`
+
+export function separatorContent(db: Db): string | null {
+  const row = db
+    .prepare(`${SEPARATOR_USES} ORDER BY uses DESC, c.ID LIMIT 1`)
     .get(STREAMING_FILE_TYPE) as { ID: string } | undefined
   return row ? String(row.ID) : null
+}
+
+// Every separator separatorContent chooses among, with its links.
+export function separatorUses(db: Db): Map<string, number> {
+  const rows = db.prepare(SEPARATOR_USES).all(STREAMING_FILE_TYPE) as { ID: string; uses: number }[]
+  return new Map(rows.map((r) => [String(r.ID), r.uses]))
 }
 
 // Surco's own separator is also found by its file, so a row whose title was filled in later
@@ -380,6 +388,10 @@ export function separatorContent(db: Db): string | null {
 export function separatorFor(db: Db, surcoPath: string | null): string | null {
   const own = separatorContent(db)
   if (own !== null || surcoPath === null) return own
+  return surcoSeparatorAt(db, surcoPath)
+}
+
+export function surcoSeparatorAt(db: Db, surcoPath: string): string | null {
   const row = db
     .prepare(
       `SELECT ID FROM djmdContent
