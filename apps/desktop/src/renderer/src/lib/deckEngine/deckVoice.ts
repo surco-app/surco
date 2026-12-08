@@ -159,7 +159,8 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       heldTo = end
     }
     const dropTo = base + Math.floor((from - base) / chunk) * chunk
-    if (dropTo > heldFrom) {
+    // Buffers go from the front: trimming this window would take the ones still sounding with it.
+    if (dropTo > heldFrom && stale.length === 0) {
       heldFrom = dropTo
       void stretch.dropBuffers((dropTo - base) / ctx.sampleRate)
     }

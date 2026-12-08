@@ -825,6 +825,29 @@ describe('createDeckVoice: the stretcher window', () => {
     }
   })
 
+  // The trim of a window held to the track's end falls off the chunks it counts by: it let go of
+  // the window still sounding before a jump out of the track's last half minute was heard.
+  it('keeps the window still sounding through the trim, for a jump out of the last half minute', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.currentTime = 580.4
+    await voice.play()
+    await fake.ctx.advance(101)
+    const playing = lastChange()
+    const inputAt = (t: number) => (playing.input ?? 0) + (t - (playing.output ?? 0)) * 1.03
+    const was = trackSecAt(playing.input ?? -1)
+
+    voice.currentTime = 100.3
+    const jump = lastChange()
+    const t = (jump.output ?? 0) - 0.001
+    for (let ms = 0; ms < 2 * LEAD * 1000 - 50; ms += 50) {
+      await fake.ctx.advance(101 + ms / 1000)
+      vi.advanceTimersByTime(1000)
+      expect(trackSecAt(inputAt(t))).toBeCloseTo(was + (t - (playing.output ?? 0)) * 1.03, 2)
+    }
+  })
+
   it('keeps a long loop whole in the window, so going round never needs audio it dropped', async () => {
     await make(600)
     voice.preservesPitch = true
