@@ -1396,11 +1396,24 @@ describe('cues:liveCues', () => {
   })
 
   it('marks the read of a track Surco analysed itself and no other, since only on it the bar numbering is a guess and cues must snap to beats', async () => {
-    registerWithSources({ ...host(await twoCuedTracks()), ownAnalysed: (id) => id === '101' })
+    registerWithSources({ ...host(await twoCuedTracks()), ownAnalysed: (_at, id) => id === '101' })
     const own = (await handler('cues:trackCues')({}, '101')) as TrackCues
     const other = (await handler('cues:trackCues')({}, '102')) as TrackCues
     expect(own.ownAnalysed).toBe(true)
     expect(other).not.toHaveProperty('ownAnalysed')
+  })
+
+  it('asks the list of the collection it read, even when Surco is pointed elsewhere meanwhile', async () => {
+    const path = await twoCuedTracks()
+    const asked = vi.fn((_at: string, _id: string) => true)
+    let calls = 0
+    registerWithSources({
+      ...host(path),
+      collection: () => (calls++ === 0 ? path : '/elsewhere/master.db'),
+      ownAnalysed: asked,
+    })
+    await handler('cues:trackCues')({}, '101')
+    expect(asked).toHaveBeenCalledWith(path, '101')
   })
 
   it('uses the source’s own batch when it has one and falls back to trackCues for a program without it, merging both', async () => {

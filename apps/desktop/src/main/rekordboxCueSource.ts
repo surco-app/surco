@@ -19,7 +19,7 @@ export function rekordboxCueSource(host: {
   gridAudit: GridAuditOf
   words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
   fine?: (file: string) => Promise<Uint8Array | null>
-  ownAnalysed: (contentId: string) => boolean
+  ownAnalysed: (collection: string, contentId: string) => boolean | Promise<boolean>
 }): CueSource {
   const audioRowOf = async (
     contentId: string,
@@ -62,7 +62,9 @@ export function rekordboxCueSource(host: {
         null,
         await keyOf(path),
       )
-      return read && host.ownAnalysed(contentId) ? { ...read, ownAnalysed: true } : read
+      return read && (await host.ownAnalysed(path, contentId))
+        ? { ...read, ownAnalysed: true }
+        : read
     },
     liveCues: async (contentIds) => {
       const path = host.collection()
