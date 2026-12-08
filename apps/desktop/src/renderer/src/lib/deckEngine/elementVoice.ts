@@ -88,6 +88,8 @@ export function createElementVoice(
     set playbackRate(r: number) {
       if (Number.isFinite(r)) el.playbackRate = r
     },
+    // One voice and no key lock: the tempo picks nothing.
+    tempo: 1,
     get preservesPitch() {
       return false
     },

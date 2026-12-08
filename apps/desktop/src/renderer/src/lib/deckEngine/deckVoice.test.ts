@@ -54,6 +54,7 @@ describe('createDeckVoice: which voice plays', () => {
     await make()
     voice.preservesPitch = false
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 12
     await voice.play()
 
@@ -68,6 +69,7 @@ describe('createDeckVoice: which voice plays', () => {
     await make()
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 12
     await voice.play()
 
@@ -101,6 +103,7 @@ describe('createDeckVoice: swapping voices', () => {
     const before = voice.currentTime
 
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
 
     expect(voice.currentTime).toBe(before)
     expect(lastChange()).toMatchObject({ output: 101 + LEAD, active: true, rate: 1.03 })
@@ -120,6 +123,7 @@ describe('createDeckVoice: swapping voices', () => {
     await make()
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 30
     await voice.play()
     await fake.ctx.advance(102)
@@ -143,11 +147,13 @@ describe('createDeckVoice: swapping voices', () => {
     await make()
     voice.preservesPitch = true
     voice.playbackRate = 0.98
+    voice.tempo = 0.98
     await voice.play()
     await fake.ctx.advance(101)
     const before = voice.currentTime
 
     voice.playbackRate = 1
+    voice.tempo = 1
 
     expect(fake.sources).toHaveLength(1)
     expect(fake.sources[0].start).toHaveBeenCalledWith(101 + LEAD, before)
@@ -160,6 +166,7 @@ describe('createDeckVoice: swapping voices', () => {
     await make()
     voice.preservesPitch = false
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
     await fake.ctx.advance(101)
 
@@ -182,11 +189,68 @@ describe('createDeckVoice: swapping voices', () => {
     await fake.ctx.advance(101)
 
     voice.playbackRate = 1.02
+    voice.tempo = 1.02
 
     expect(fake.sources).toHaveLength(1)
     expect(fake.sources[0].playbackRate.setValueAtTime).toHaveBeenCalledWith(1.02, 101 + LEAD)
     await fake.ctx.advance(102)
     expect(voice.currentTime).toBeCloseTo(1 + 1.02, 9)
+  })
+})
+
+// Sync sets a follower's rate every frame from the two grids' beat lengths and its bend: on an
+// exactly matched pair that lands on 1 on some beats and just off it on others (468/469 ms steps
+// of a 128 BPM grid in whole ms), and each crossing ran a crossfade and a stretcher start right
+// after the kick. The voice is picked by the deck's tempo, which the hook sets, not by that rate.
+describe('createDeckVoice: the voice follows the tempo, not the rate sync sets', () => {
+  const starts = (): number =>
+    stretch.schedule.mock.calls.filter(([c]) => c.active).length + fake.sources.length
+
+  it('swaps nothing while sync walks the rate of a key-locked deck at 0 % round 1', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.tempo = 1
+    await voice.play()
+    const rates = [469 / 468, 1, 468 / 469, 1, 1.04, 1, 0.99, 1.0021, 1]
+    for (const [i, rate] of rates.entries()) {
+      await fake.ctx.advance(100 + (i + 1) * 0.5)
+      voice.playbackRate = rate
+    }
+
+    expect(starts()).toBe(1)
+    expect(stretch.schedule).not.toHaveBeenCalled()
+    expect(fake.sources[0].playbackRate.setValueAtTime).toHaveBeenLastCalledWith(1, 104.5 + LEAD)
+  })
+
+  it('keeps a key-locked deck matched at +3 % in the stretcher while sync takes its rate through exactly 1', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.tempo = 1.03
+    voice.playbackRate = 1.03
+    await voice.play()
+    for (const [i, rate] of [1.01, 1, 0.99, 1, 1.03].entries()) {
+      await fake.ctx.advance(100 + (i + 1) * 0.5)
+      voice.playbackRate = rate
+    }
+
+    expect(fake.sources).toHaveLength(0)
+    expect(stretch.schedule.mock.calls.every(([c]) => c.active)).toBe(true)
+    expect(lastChange()).toMatchObject({ output: 102.5 + LEAD, rate: 1.03 })
+  })
+
+  it('still crosses into the stretcher once when the tempo itself leaves 0 %', async () => {
+    await make()
+    voice.preservesPitch = true
+    voice.tempo = 1
+    await voice.play()
+    await fake.ctx.advance(101)
+
+    voice.playbackRate = 1.03
+    voice.tempo = 1.03
+
+    expect(stretch.schedule.mock.calls.filter(([c]) => c.active)).toHaveLength(1)
+    expect(lastChange()).toMatchObject({ output: 101 + LEAD, active: true, rate: 1.03 })
+    expect(fake.sources[0].stop).toHaveBeenCalledWith(101 + LEAD + CROSSFADE_SEC)
   })
 })
 
@@ -208,6 +272,7 @@ describe('createDeckVoice: jumps', () => {
     await make()
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
     await fake.ctx.advance(101)
 
@@ -221,6 +286,7 @@ describe('createDeckVoice: jumps', () => {
     await make()
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
 
     voice.currentTime = 50
     await fake.ctx.advance(110)
@@ -306,6 +372,7 @@ describe('createDeckVoice: loops', () => {
     await make()
     voice.preservesPitch = true
     voice.playbackRate = 1.25
+    voice.tempo = 1.25
     voice.currentTime = 10.5
     await voice.play()
     await fake.ctx.advance(101)
@@ -345,6 +412,7 @@ describe('createDeckVoice: loops', () => {
     await make(360)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 350
     await voice.play()
     voice.setLoop({ start: 350, end: 358 })
@@ -354,6 +422,7 @@ describe('createDeckVoice: loops', () => {
     expect(voice.currentTime).toBeCloseTo(inLoop, 9)
 
     voice.playbackRate = 1.05
+    voice.tempo = 1.05
     expect(trackSecAt(lastChange().input ?? -1)).toBeCloseTo(inLoop, 6)
 
     voice.setLoop(null)
@@ -370,6 +439,7 @@ describe('createDeckVoice: loops', () => {
       await make()
       voice.preservesPitch = keyLock
       voice.playbackRate = 1.03
+      voice.tempo = 1.03
       voice.currentTime = 13
       await voice.play()
 
@@ -391,6 +461,7 @@ describe('createDeckVoice: the end', () => {
     for (let i = 1; i <= 200; i++) {
       await fake.ctx.advance(100 + i * 0.01)
       voice.playbackRate = 1 + (i % 7) * 0.001
+      voice.tempo = 1 + (i % 7) * 0.001
       voice.currentTime = 30
     }
 
@@ -409,6 +480,7 @@ describe('createDeckVoice: the end', () => {
       await make(1)
       voice.preservesPitch = keyLock
       voice.playbackRate = rate
+      voice.tempo = rate
       voice.currentTime = 0.9
       const ended = vi.fn()
       voice.onended = ended
@@ -436,6 +508,7 @@ describe('createDeckVoice: the end', () => {
 
     expect(() => {
       voice.playbackRate = 0
+      voice.tempo = 0
     }).not.toThrow()
     await fake.ctx.advance(1000)
 
@@ -451,11 +524,13 @@ describe('createDeckVoice: the end', () => {
       await make()
       voice.preservesPitch = false
       voice.playbackRate = 1.02
+      voice.tempo = 1.02
       await voice.play()
       await fake.ctx.advance(101)
 
       expect(() => {
         voice.playbackRate = bad
+        voice.tempo = bad
       }).not.toThrow()
       await fake.ctx.advance(102)
 
@@ -470,6 +545,7 @@ describe('createDeckVoice: review focus', () => {
     await make()
     voice.preservesPitch = false
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
     await fake.ctx.advance(101)
     const before = voice.currentTime
@@ -486,6 +562,7 @@ describe('createDeckVoice: review focus', () => {
     voice.preservesPitch = false
     voice.currentTime = 20
     voice.playbackRate = 1.05
+    voice.tempo = 1.05
     await voice.play()
 
     expect(fake.sources[0].start).toHaveBeenCalledWith(100 + LEAD, 20)
@@ -501,6 +578,7 @@ describe('createDeckVoice: review focus', () => {
       await make(0.05)
       voice.preservesPitch = keyLock
       voice.playbackRate = rate
+      voice.tempo = rate
       voice.currentTime = 0.04
       const ended = vi.fn()
       voice.onended = ended
@@ -528,6 +606,7 @@ describe('createDeckVoice: review focus', () => {
     await voice.play()
 
     voice.playbackRate = 0.5
+    voice.tempo = 0.5
     await fake.ctx.advance(100.15 + LEAD)
 
     expect(ended).not.toHaveBeenCalled()
@@ -541,6 +620,7 @@ describe('createDeckVoice: review focus', () => {
 
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 3
     await voice.play()
 
@@ -595,6 +675,7 @@ describe('createDeckVoice: the decoded track', () => {
     voice.onended = ended
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
 
     expect(voice.duration).toBe(1)
@@ -621,6 +702,7 @@ describe('createDeckVoice: no stretcher', () => {
     const failure = await makeWithout()
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 12
     await voice.play()
 
@@ -635,10 +717,12 @@ describe('createDeckVoice: no stretcher', () => {
     await makeWithout()
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
     voice.currentTime = 300
     voice.setLoop({ start: 300, end: 302 })
     voice.playbackRate = 0.97
+    voice.tempo = 0.97
     voice.preservesPitch = false
     voice.pause()
     voice.dispose()
@@ -691,6 +775,7 @@ describe('createDeckVoice: let go of while it plays', () => {
       await make()
       voice.preservesPitch = keyLock
       voice.playbackRate = 1.03
+      voice.tempo = 1.03
       await voice.play()
       await fake.ctx.advance(102)
       const gain = keyLock ? lockedGain() : plainGain()
@@ -745,6 +830,7 @@ describe('createDeckVoice: starting ahead of the audio thread', () => {
     voice.pause()
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
     expect(lastChange()).toMatchObject({ output: 100 + LEAD, active: true })
   })
@@ -753,6 +839,7 @@ describe('createDeckVoice: starting ahead of the audio thread', () => {
     await make()
     voice.preservesPitch = false
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 12
     const reads = [voice.currentTime]
     await voice.play()
@@ -858,6 +945,7 @@ describe('createDeckVoice: starting ahead of the audio thread', () => {
     await fake.ctx.advance(101)
 
     voice.playbackRate = 1.02
+    voice.tempo = 1.02
 
     expect(fake.sources).toHaveLength(1)
     expect(fake.sources[0].playbackRate.setValueAtTime).toHaveBeenCalledWith(1.02, 101 + LEAD)
@@ -912,6 +1000,7 @@ describe('createDeckVoice: jumps without a click', () => {
       await make()
       voice.preservesPitch = keyLock
       voice.playbackRate = rate
+      voice.tempo = rate
       await voice.play()
       await fake.ctx.advance(101.5)
       voice.currentTime = 50
@@ -929,6 +1018,7 @@ describe('createDeckVoice: jumps without a click', () => {
     await voice.play()
     await fake.ctx.advance(102)
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     expect(plainGain().gain.at(102)).toBe(1)
     expect(plainGain().gain.at(102 + LEAD + CROSSFADE_SEC / 2)).toBeCloseTo(0.5, 6)
     expect(lockedGain().gain.at(102 + LEAD + CROSSFADE_SEC)).toBe(1)
@@ -961,6 +1051,7 @@ describe('createDeckVoice: jumps without a click', () => {
     await make()
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
     await fake.ctx.advance(101)
 
@@ -1104,6 +1195,7 @@ describe('createDeckVoice: what is drawn', () => {
     const before = voice.soundingTime
     fake.ctx.currentTime = 102 + LEAD + 0.01
     voice.playbackRate = 1.02
+    voice.tempo = 1.02
 
     expect(before).toBeCloseTo(2 - 0.01, 9)
     expect(voice.soundingTime).toBeCloseTo(before, 9)
@@ -1129,6 +1221,7 @@ describe('createDeckVoice: fades that meet', () => {
     await voice.play()
     await fake.ctx.advance(101)
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await fake.ctx.advance(101.01)
 
     voice.currentTime = 50
@@ -1145,6 +1238,7 @@ describe('createDeckVoice: fades that meet', () => {
     await voice.play()
     await fake.ctx.advance(101)
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await fake.ctx.advance(101.01)
 
     voice.pause()

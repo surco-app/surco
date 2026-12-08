@@ -19,6 +19,11 @@ export interface DeckVoice {
   // Where the sound is now, for drawing: a change not heard yet does not show.
   readonly soundingTime: number
   playbackRate: number
+  // The deck's own tempo as a rate: its fader, or for a synced follower the tempo it is matched
+  // to, without sync's per-beat ratio and bend. It alone picks the voice: sync's rate on an
+  // exactly matched pair lands on 1 on some beats and off it on others, and choosing by it ran a
+  // crossfade and a stretcher start every few beats, right after the kick.
+  tempo: number
   preservesPitch: boolean
   readonly paused: boolean
   readonly duration: number
@@ -108,6 +113,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
 
   let clock: Clock = { pos: 0, at: ctx.currentTime, rate: 1, running: false }
   let keyLock = true
+  let tempo = 1
   let loop: Loop | null = null
   // The clocks set ahead of the context, each with its loop, from the one being heard on: what
   // is drawn reads the one whose time has come.
@@ -143,7 +149,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     return Math.min(duration, wrapped)
   }
   const here = (at = ahead()): number => placeAt(clock, loop, at)
-  const kind = (): 'plain' | 'locked' => voiceKind(keyLock && !!stretch, clock.rate)
+  const kind = (): 'plain' | 'locked' => voiceKind(keyLock && !!stretch, tempo)
 
   const refill = (): boolean => {
     const reset = held?.refill(here(), loop) ?? false
@@ -318,6 +324,17 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
         if (kind() !== was) swap(when)
         else if (was === 'locked') startLocked(when)
         else plain?.playbackRate.setValueAtTime(r, when)
+      })
+    },
+    get tempo() {
+      return tempo
+    },
+    set tempo(t: number) {
+      if (t === tempo || !Number.isFinite(t)) return
+      const when = startTime(ctx)
+      change(when, {}, (was) => {
+        tempo = t
+        if (clock.running && kind() !== was) swap(when)
       })
     },
     get preservesPitch() {

@@ -72,6 +72,7 @@ class FakeVoice {
     this.#at = this.currentTime + sec
   }
   playbackRate = 1
+  tempo = 1
   preservesPitch = false
   duration = 300
   onended: (() => void) | null = null

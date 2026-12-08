@@ -55,9 +55,12 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
     voice.playbackRate = 1
+    voice.tempo = 1
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
 
     const jumpInPlace = () => {
       const at = voice.currentTime
@@ -107,6 +110,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 100
     await voice.play()
     await fake.ctx.advance(102)
@@ -133,6 +137,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 590
     await voice.play()
     let now = 101
@@ -165,6 +170,7 @@ describe('createDeckVoice: the stretcher window', () => {
     const spacing = 0.004
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 590
     await voice.play()
     let now = 101
@@ -187,6 +193,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
     vi.advanceTimersByTime(1000)
 
@@ -215,6 +222,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 270
     await voice.play()
     const before = stretch.fedSec()
@@ -233,6 +241,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 400
     expect(stretch.furthestHeld() / 1000).toBeLessThan(400 + WINDOW_SEC.jump + 1)
 
@@ -247,6 +256,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 270
     await voice.play()
     let now = 101
@@ -271,6 +281,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 580.4
     await voice.play()
     await fake.ctx.advance(101)
@@ -294,6 +305,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 100
     await voice.play()
     await fake.ctx.advance(102)
@@ -314,6 +326,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 100
     await voice.play()
     await fake.ctx.advance(102)
@@ -338,6 +351,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     fake.ctx.state = 'suspended'
     const window = WINDOW_SEC.ahead + WINDOW_SEC.behind + 1
     let most = 0
@@ -360,6 +374,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.setLoop({ start: 100, end: 116 })
     voice.currentTime = 100
     await voice.play()
@@ -377,6 +392,7 @@ describe('createDeckVoice: the stretcher window', () => {
     await make(600)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     voice.currentTime = 100
     await voice.play()
     voice.setLoop({ start: 100, end: 116 })
@@ -401,6 +417,7 @@ describe('createDeckVoice: the stretcher`s chunks', () => {
     await make(10)
     voice.preservesPitch = true
     voice.playbackRate = 1.03
+    voice.tempo = 1.03
     await voice.play()
 
     expect(stretch.addBuffers).toHaveBeenCalled()

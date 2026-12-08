@@ -596,8 +596,10 @@ export function useMixDecks(
       const voice = decks.current[which]?.voice
       if (!voice) continue
       const walk = followerOf(pair) === which ? bend.current : 0
-      voice.playbackRate =
-        rateOf(which, pair, bpms()) * (1 + NUDGE * nudging.current[which]) * (1 + walk)
+      const tempo = rateOf(which, pair, bpms())
+      voice.playbackRate = tempo * (1 + NUDGE * nudging.current[which]) * (1 + walk)
+      // After the rate: a voice that changes with it starts at the rate it is to play at.
+      voice.tempo = tempo
       voice.preservesPitch = pair.deck[which].keyLock
     }
   }, [bpms])
