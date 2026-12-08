@@ -92,6 +92,8 @@ export function fakeContext(sampleRate: number) {
   const gains: (ReturnType<typeof fakeNode> & { gain: ReturnType<typeof fakeParam> })[] = []
   const ctx = {
     currentTime: 100,
+    // Suspended, the context's time stands still: the mixer rests 3 s after nothing plays.
+    state: 'running' as AudioContextState,
     sampleRate,
     // Chromium's callback here: 256 frames.
     baseLatency: 256 / sampleRate,

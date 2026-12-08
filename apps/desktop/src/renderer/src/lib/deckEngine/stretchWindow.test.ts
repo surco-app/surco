@@ -330,6 +330,30 @@ describe('createDeckVoice: the stretcher window', () => {
     expect(trackSecAt(stretch.dropBuffers.mock.calls.at(-1)?.[0] ?? -1)).toBeCloseTo(400, 6)
   })
 
+  // The mixer suspends its context 3 s after nothing plays, and a fresh one rests too: its time
+  // stands still, so the instant a window is let go of never came, and a scrub on the stopped
+  // deck kept every window it left behind (170 MB over 120 moves), forward moves too, as the
+  // front of the window is not trimmed while an old one waits.
+  it('lets go of every window a scrub on a stopped deck leaves behind while the mixer rests', async () => {
+    await make(600)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    fake.ctx.state = 'suspended'
+    const window = WINDOW_SEC.ahead + WINDOW_SEC.behind + 1
+    let most = 0
+    const move = (to: number) => {
+      voice.currentTime = to
+      vi.advanceTimersByTime(200)
+      most = Math.max(most, stretch.heldSec())
+    }
+
+    for (let i = 1; i <= 120; i++) move(590 - 4 * i)
+    for (let i = 1; i <= 120; i++) move(110 + 4 * i)
+
+    expect(most).toBeLessThanOrEqual(window)
+    expect(stretch.heldSec()).toBeGreaterThan(WINDOW_SEC.jump)
+  })
+
   // Going round, nothing past the loop's end is read: the window grew on with the playhead
   // anyway, up to the loop's length over its 35 s.
   it("holds nothing past a loop's end while it goes round", async () => {

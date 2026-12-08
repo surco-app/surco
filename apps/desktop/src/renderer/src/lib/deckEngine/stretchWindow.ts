@@ -38,7 +38,9 @@ export function createStretchWindow(
   // however briefly (a scrub jumps on every mouse move), and no longer.
   let stale: { to: number; after: number }[] = []
   const dropStale = (): void => {
-    const now = contextNow(ctx)
+    // A suspended context's time stands still, so the instant each waits for never comes; but
+    // nothing renders, so nothing reads any of them.
+    const now = ctx.state === 'running' ? contextNow(ctx) : Number.POSITIVE_INFINITY
     const done = stale.findLastIndex((s) => s.after <= now)
     if (done < 0) return
     void stretch.dropBuffers(stale[done].to / ctx.sampleRate)
