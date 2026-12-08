@@ -10,6 +10,14 @@ const HEIGHT_GAIN = 1.1
 const HEIGHT_POWER = 2
 const COLOUR_POWER = 0.375
 
+// Where entry `entry` of a 150-per-second waveform ends, in samples: rekordbox's detail
+// waveforms and the cue editor's words split the audio the same way.
+export const entryEnd = (entry: number, sampleRate: number): number =>
+  Math.floor(((entry + 1) * sampleRate) / WORDS_PER_SECOND)
+
+export const cueWaveWord = (low: number, mid: number, high: number, height: number): number =>
+  (low << 13) | (mid << 10) | (high << 7) | (height << 2)
+
 export function createCueWaveWords(sampleRate: number): {
   push: (chunk: Float32Array) => void
   finish: () => Uint16Array
@@ -20,18 +28,18 @@ export function createCueWaveWords(sampleRate: number): {
   let channel = 0
   let frames = 0
   let inWord = 0
-  let end = Math.floor(sampleRate / WORDS_PER_SECOND)
+  let end = entryEnd(0, sampleRate)
 
   function close(): void {
     const height = Math.round(TOP_HEIGHT * Math.min(1, peak * HEIGHT_GAIN) ** HEIGHT_POWER)
     const levels = energy.map((e) => e ** COLOUR_POWER)
     const top = Math.max(...levels)
     const [low, mid, high] = levels.map((v) => (top > 0 ? Math.round((TOP_COLOUR * v) / top) : 0))
-    words.push((low << 13) | (mid << 10) | (high << 7) | (height << 2))
+    words.push(cueWaveWord(low, mid, high, height))
     peak = 0
     energy.fill(0)
     inWord = 0
-    end = Math.floor(((words.length + 1) * sampleRate) / WORDS_PER_SECOND)
+    end = entryEnd(words.length, sampleRate)
   }
 
   return {

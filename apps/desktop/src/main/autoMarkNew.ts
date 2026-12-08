@@ -35,6 +35,7 @@ export interface AutoMarkDeps {
   taste: () => DropTaste | null
   unsaved: () => ReadonlySet<string>
   provisional: Pick<ProvisionalList, 'add'>
+  ownAnalysed: (contentId: string) => boolean
   newId?: () => string
 }
 
@@ -50,6 +51,7 @@ async function readingOf(
   contentId: string,
   read: TrackCues,
   source: CueSource,
+  ownAnalysed: AutoMarkDeps['ownAnalysed'],
 ): Promise<Reading | null> {
   if (read.analysed && read.grid.length > 0) {
     const input =
@@ -60,7 +62,15 @@ async function readingOf(
         : await source.dropInput(contentId, 'low')
     if (!input) return null
     const { cues, grid, strong, phrases } = read
-    return { read: { cues, grid, strong, phrases }, input, quantize: null, provisional: false }
+    // The bar count Surco wrote into its own analysis is guessed from the bass, so cues snap to
+    // beats there, while rekordbox's own analysis keeps snapping to bars.
+    const own = program === 'rekordbox' && ownAnalysed(contentId)
+    return {
+      read: { cues, grid, strong, phrases },
+      input,
+      quantize: own ? 'beat' : null,
+      provisional: false,
+    }
   }
   const surco = await source.surcoGrid(contentId, 'low')
   if (!surco?.words) return null
@@ -93,7 +103,7 @@ async function markOne(
     pending.remove(mark.path, program)
     return false
   }
-  const reading = await readingOf(program, contentId, read, source)
+  const reading = await readingOf(program, contentId, read, source, deps.ownAnalysed)
   if (!reading) return false
   const settings = deps.settings()
   const wanted = autoMarkNew({

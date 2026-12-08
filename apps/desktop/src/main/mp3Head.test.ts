@@ -6,7 +6,7 @@ import ffmpegStatic from 'ffmpeg-static'
 import { File as TagFile } from 'node-taglib-sharp'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { leadingId3v2Size } from './id3Header'
-import { absorbMp3HeadJunk } from './mp3Head'
+import { absorbMp3HeadJunk, cbrFrames } from './mp3Head'
 
 const FF = ffmpegStatic as unknown as string
 const dir = mkdtempSync(join(tmpdir(), 'surco-mp3head-'))
@@ -123,5 +123,41 @@ describe('absorbMp3HeadJunk', () => {
     expect(bytes.subarray(tagSize, tagSize + 3).toString('latin1')).toBe('ID3')
     expect(tagLibTitle(file)).toBe('Original')
     expect(decodable(file)).toBe(true)
+  })
+})
+
+describe('cbrFrames', () => {
+  const CBR_KBPS = 128
+  const encoded = (name: string, ...args: string[]): Buffer => {
+    const file = join(dir, name)
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=3',
+      '-ar',
+      '44100',
+      ...args,
+      file,
+    ])
+    return readFileSync(file)
+  }
+
+  it('counts every frame of a constant-bitrate MP3, its Info frame included, because rekordbox decodes that frame as audio', () => {
+    const bytes = encoded('cbr.mp3', '-b:a', `${CBR_KBPS}k`)
+    const frameBytes = (144 * CBR_KBPS * 1000) / 44100
+    const frames = (bytes.length - leadingId3v2Size(bytes)) / frameBytes
+    expect(cbrFrames(bytes)).toBe(Math.round(frames))
+  })
+
+  it('gives nothing for a variable-bitrate MP3, whose seek index rekordbox fills in a way nobody has seen', () => {
+    expect(cbrFrames(encoded('vbr.mp3', '-q:a', '2'))).toBeNull()
+  })
+
+  it('gives nothing for an MP3 without an Info header, which carries no frame count to trust', () => {
+    expect(cbrFrames(encoded('bare.mp3', '-b:a', `${CBR_KBPS}k`, '-write_xing', '0'))).toBeNull()
   })
 })

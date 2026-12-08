@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import log from 'electron-log/main'
 import { anlzSections } from './anlz'
-import { encodePqtz, pqt2WithGrid, replaceSection } from './anlzWrite'
+import { encodePqt2, encodePqtz, replaceSection } from './anlzWrite'
 import { backupOf } from './libraryBackups'
 import { insideShare } from './rekordboxArtwork'
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
@@ -43,6 +43,17 @@ async function replaceAtomically(path: string, bytes: Buffer): Promise<void> {
   await replaceFile(path, bytes)
 }
 
+// Nobody has decoded these PQT2 header words. A grid save rewrites the section whole, so it
+// carries over what rekordbox had there instead of guessing; only Surco's own analysis, built
+// from nothing, leaves them at the zero of the fixtures.
+const PQT2_UNKNOWN = [12, 20, 48, 52]
+
+function withUnknownHeader(pqt2: Buffer, old: Buffer): Buffer {
+  for (const at of PQT2_UNKNOWN)
+    if (at + 4 <= old.length) pqt2.writeUInt32BE(old.readUInt32BE(at), at)
+  return pqt2
+}
+
 export async function writeGridFiles(
   paths: AnlzPaths,
   grid: GridWrite,
@@ -53,13 +64,11 @@ export async function writeGridFiles(
   written.push(paths.dat)
   if (!existsSync(paths.ext)) return
   const ext = await readFile(paths.ext)
-  const pqt2 = anlzSections(ext).find((s) => s.tag === 'PQT2')
-  if (!pqt2) return
-  const section = ext.subarray(pqt2.start, pqt2.start + pqt2.length)
-  await replaceAtomically(
-    paths.ext,
-    replaceSection(ext, 'PQT2', pqt2WithGrid(section, grid.beats, grid.bpm)),
-  )
+  const found = anlzSections(ext).find((s) => s.tag === 'PQT2')
+  if (!found) return
+  const old = ext.subarray(found.start, found.start + found.length)
+  const pqt2 = withUnknownHeader(encodePqt2(grid.beats, grid.bpm), old)
+  await replaceAtomically(paths.ext, replaceSection(ext, 'PQT2', pqt2))
   written.push(paths.ext)
 }
 

@@ -1,15 +1,28 @@
 import { open } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { leadingId3v2Size } from './id3Header'
+import { cbrFrames } from './mp3Head'
 
 const HEAD_SCAN_BYTES = 1 << 20
 const ID3V2_HEADER_BYTES = 10
 const MPEG1_SAMPLE_RATES = [44100, 48000, 32000]
-const MPEG1_FRAME_SAMPLES = 1152
+export const MPEG1_FRAME_SAMPLES = 1152
 const MP3_DECODER_DELAY = 529
+const AAC_FRAME_SAMPLES = 1024
 const APPLE_AAC_PRIMING = 2112
+const AAC_MEASURED_PRIMING = 1024
 const MP4_BOX_HEADER_BYTES = 8
 const MP4_MAX_MOOV_BYTES = 64 << 20
+const MPEG4_AUDIO = 0x40
+const AAC_LC = 2
+const AAC_SBR = 5
+const AAC_SYNC_EXTENSION = 0x2b7
+const AAC_MAX_MEASURED_RATE = 48000
+const AAC_RATES = [
+  96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+]
+// Where a sound sample entry's own boxes start, by its QuickTime version (0, 1, 2).
+const SOUND_ENTRY_BYTES = [28, 44, 64]
 const XING_FIELD_BYTES = [
   [1, 4],
   [2, 4],
@@ -175,6 +188,124 @@ export function rekordboxShiftMs(ext: string, head: Buffer, sampleRate: number):
   if (!info) return 0
   const skipped = info.encoder === 'LAME' ? info.delay + MP3_DECODER_DELAY : 0
   return ((MPEG1_FRAME_SAMPLES + skipped) / info.sampleRate) * 1000
+}
+
+// The only MP3 whose timeline in rekordbox is measured: constant bitrate with an Info frame
+// (whose frame count PVBR needs) and LAME's tag (whose delay rekordboxShiftMs adds). An ffmpeg
+// (Lavc) file starts about 1105 samples off in rekordbox with no fixture to pin it, and the grid
+// audit runs on Surco's own decode with the same shift removed, so it would read a constant
+// error as a perfect grid. Answers the frame count, Info frame included, or null.
+export function measuredMp3Frames(head: Buffer): number | null {
+  return mpeg1Info(head)?.encoder === 'LAME' ? cbrFrames(head) : null
+}
+
+interface Descriptor {
+  tag: number
+  body: number
+  end: number
+}
+
+// An MPEG-4 descriptor: a tag, then a length of up to four bytes of seven bits each, the top bit
+// saying another follows.
+function descriptorAt(buf: Buffer, at: number, end: number): Descriptor | undefined {
+  let length = 0
+  for (let p = at + 1; p < Math.min(end, at + 5); p++) {
+    length = (length << 7) | (buf[p] & 0x7f)
+    if (!(buf[p] & 0x80)) return { tag: buf[at], body: p + 1, end: Math.min(end, p + 1 + length) }
+  }
+  return undefined
+}
+
+// The AudioSpecificConfig in the sample entry's esds: the ES descriptor (tag 3) holds the decoder
+// config (4), MPEG-4 audio (0x40), which holds the decoder specific info (5).
+function audioConfig(buf: Buffer, entry: Mp4Box): Buffer | undefined {
+  const children = entry.body + (SOUND_ENTRY_BYTES[buf.readUInt16BE(entry.body + 8)] ?? Infinity)
+  const esds = children < entry.end ? mp4Child(buf, ['esds'], children, entry.end) : undefined
+  const es = esds && descriptorAt(buf, esds.body + 4, esds.end)
+  if (es?.tag !== 3) return undefined
+  const flags = buf[es.body + 2]
+  let at = es.body + 3
+  if (flags & 0x80) at += 2
+  if (flags & 0x40) at += 1 + buf[at]
+  if (flags & 0x20) at += 2
+  const decoder = descriptorAt(buf, at, es.end)
+  if (decoder?.tag !== 4 || buf[decoder.body] !== MPEG4_AUDIO) return undefined
+  const info = descriptorAt(buf, decoder.body + 13, decoder.end)
+  return info?.tag === 5 ? buf.subarray(info.body, info.end) : undefined
+}
+
+function bitReader(bytes: Buffer): { read: (count: number) => number; left: () => number } {
+  let at = 0
+  return {
+    read(count) {
+      let value = 0
+      for (let i = 0; i < count; i++, at++)
+        value = (value << 1) | ((bytes[at >> 3] >> (7 - (at & 7))) & 1)
+      return value
+    },
+    left: () => bytes.length * 8 - at,
+  }
+}
+
+// AAC-LC (object type 2) at up to 48 kHz with a channel layout of its own, 1024-sample frames,
+// no core coder and no extension, and no SBR named in a sync extension after it: ffmpeg writes
+// that extension with its flag off, an implicitly signalled HE-AAC file with it on. Anything else
+// is a stream the fixture did not measure; a config cut short reads as no channel layout.
+function plainAacUpTo48k(config: Buffer): boolean {
+  const bits = bitReader(config)
+  if (bits.read(5) !== AAC_LC) return false
+  const index = bits.read(4)
+  const rate = index === 15 ? bits.read(24) : AAC_RATES[index]
+  if (!(rate <= AAC_MAX_MEASURED_RATE)) return false
+  if (bits.read(4) === 0) return false
+  // GASpecificConfig: frameLengthFlag, dependsOnCoreCoder, extensionFlag.
+  if (bits.read(3) !== 0) return false
+  if (bits.left() < 11) return true
+  if (bits.read(11) !== AAC_SYNC_EXTENSION || bits.read(5) !== AAC_SBR) return false
+  return bits.left() >= 1 && bits.read(1) === 0
+}
+
+export type TimelineEnd = { mp3Frames: number } | 'aac' | 'exact'
+
+// The only M4A whose timeline in rekordbox is measured: AAC-LC up to 48 kHz whose edit list starts
+// at 1024 samples of the media timescale, as ffmpeg writes it and the spike's analysis pins it.
+// ALAC has no fixture and is taken as PCM, which it decodes as, until it is measured. A moov that
+// does not read, HE-AAC, an AAC with any other priming or none in an edit list, or one above
+// 48 kHz is null.
+export function measuredM4a(moov: Buffer): TimelineEnd | null {
+  const root = mp4Child(moov, ['moov'])
+  const trak = root && soundTrack(moov, root)
+  if (!trak) return null
+  if (isAlac(moov, trak)) return 'exact'
+  const stsd = mp4Child(moov, ['mdia', 'minf', 'stbl', 'stsd'], trak.body, trak.end)
+  const entry = stsd && mp4Child(moov, ['mp4a'], stsd.body + 8, stsd.end)
+  const config = entry && audioConfig(moov, entry)
+  if (!config || !plainAacUpTo48k(config)) return null
+  const elst = mp4Child(moov, ['edts', 'elst'], trak.body, trak.end)
+  return elst && editListStart(moov, elst) === AAC_MEASURED_PRIMING ? 'aac' : null
+}
+
+// rekordbox draws its waveforms over the whole stream its decoder yields, not the gapless audio
+// ffmpeg hands Surco: the codec's delay before it (shiftMs) and, after it, up to the end of the
+// last coded frame. An MP3 runs to its frame count times 1152, the Info frame included; an AAC
+// file to a whole 1024-sample frame; PCM (and ALAC, which shiftMs puts at 0) ends where it ends.
+// The three fixtures pin it: WAV 4 679 010 samples, MP3 2257 + audio up to 4064 × 1152, M4A
+// 1024 + audio up to 4571 × 1024 (docs/anlz-secciones.md).
+export function rekordboxTimeline(
+  sampleRate: number,
+  shiftMs: number,
+  end: TimelineEnd,
+): { lead: number; length: (decoded: number) => number } {
+  const lead = Math.round((shiftMs * sampleRate) / 1000)
+  return {
+    lead,
+    length: (decoded) =>
+      end === 'exact'
+        ? lead + decoded
+        : end === 'aac'
+          ? Math.ceil((lead + decoded) / AAC_FRAME_SAMPLES) * AAC_FRAME_SAMPLES
+          : end.mp3Frames * MPEG1_FRAME_SAMPLES,
+  }
 }
 
 export async function mp3Head(file: string): Promise<Buffer | null> {

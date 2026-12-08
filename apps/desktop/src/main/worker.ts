@@ -8,6 +8,8 @@ import {
   emptyEngineRead,
 } from './engineReads'
 import type { PathMatchOptions } from './libraryPathKey'
+import type { OwnAnalysisJob, OwnAnalysisRun } from './ownAnalysis'
+import { createOwnAnalysisThread } from './ownAnalysisThread'
 import type { AmbiguousMatch, FindOptions, RekordboxTrack } from './rekordboxDb'
 import {
   emptyRekordboxRead,
@@ -88,6 +90,19 @@ export const embedInWorker = (assetsDir: string, pcm: Float32Array): Promise<Flo
   embeddingThread.embed(assetsDir, pcm)
 
 export const releaseEmbeddingWorker = (): void => embeddingThread.release()
+
+const ownAnalysisThread = createOwnAnalysisThread(
+  () =>
+    import('./analysisWorker?nodeWorker').then((mod) =>
+      typeof mod.default === 'function' ? () => logging(mod.default({})) : null,
+    ),
+  async (job) => (await import('./workerJobs')).runWorkerJob(job),
+)
+
+export const ownAnalysisInThread = (job: OwnAnalysisJob): Promise<OwnAnalysisRun | null> =>
+  ownAnalysisThread.run(job)
+
+export const releaseOwnAnalysisThread = (): void => ownAnalysisThread.release()
 
 export async function readRekordbox<N extends RekordboxReadName>(
   path: string,
