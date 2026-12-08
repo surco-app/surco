@@ -10,6 +10,9 @@ const HEIGHT_GAIN = 1.1
 const HEIGHT_POWER = 2
 const COLOUR_POWER = 0.375
 
+export const cueWaveWord = (low: number, mid: number, high: number, height: number): number =>
+  (low << 13) | (mid << 10) | (high << 7) | (height << 2)
+
 export function createCueWaveWords(sampleRate: number): {
   push: (chunk: Float32Array) => void
   finish: () => Uint16Array
@@ -27,7 +30,7 @@ export function createCueWaveWords(sampleRate: number): {
     const levels = energy.map((e) => e ** COLOUR_POWER)
     const top = Math.max(...levels)
     const [low, mid, high] = levels.map((v) => (top > 0 ? Math.round((TOP_COLOUR * v) / top) : 0))
-    words.push((low << 13) | (mid << 10) | (high << 7) | (height << 2))
+    words.push(cueWaveWord(low, mid, high, height))
     peak = 0
     energy.fill(0)
     inWord = 0

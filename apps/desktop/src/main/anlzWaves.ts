@@ -72,6 +72,15 @@ const whiteness = (energy: number, high: number, silent: number): number =>
     ? Math.min(TOP_WHITENESS, Math.floor(TOP_WHITENESS * Math.sqrt(high / energy)))
     : silent
 
+const entryCount = (samples: number, sampleRate: number): number =>
+  Math.ceil((samples * ENTRIES_PER_SECOND) / sampleRate)
+
+const entryEnd = (entry: number, sampleRate: number): number =>
+  Math.floor(((entry + 1) * sampleRate) / ENTRIES_PER_SECOND)
+
+const detailHeight = (peak: number): number =>
+  Math.min(TOP_HEIGHT, Math.floor(DETAIL_GAIN * peak * peak))
+
 const previewHeight = (peak: number, top: number): number =>
   Math.min(top, PREVIEW_FLOOR + Math.floor(PREVIEW_GAIN * peak * peak))
 
@@ -80,7 +89,7 @@ export function monoWaves(
   sampleRate: number,
 ): { pwav: Buffer; pwv2: Buffer; pwv3: Buffer } {
   const n = pcm.length
-  const entries = Math.ceil((n * ENTRIES_PER_SECOND) / sampleRate)
+  const entries = entryCount(n, sampleRate)
   const detail = Buffer.alloc(entries)
   const pwav = Buffer.alloc(PWAV_COLUMNS)
   const pwv2 = Buffer.alloc(PWV2_COLUMNS)
@@ -89,7 +98,7 @@ export function monoWaves(
   const bright = new HighPass(WHITENESS_HIGH_PASS_HZ, sampleRate)
 
   let entry = 0
-  let entryEnd = Math.floor(sampleRate / ENTRIES_PER_SECOND)
+  let entryClose = entryEnd(0, sampleRate)
   let peak = 0
   let energy = 0
   let high = 0
@@ -103,8 +112,7 @@ export function monoWaves(
   let smallPeak = 0
 
   const closeEntry = () => {
-    const height = Math.min(TOP_HEIGHT, Math.floor(DETAIL_GAIN * peak * peak))
-    detail[entry] = (whiteness(energy, high, SILENT_DETAIL_WHITENESS) << 5) | height
+    detail[entry] = (whiteness(energy, high, SILENT_DETAIL_WHITENESS) << 5) | detailHeight(peak)
     peak = 0
     energy = 0
     high = 0
@@ -119,10 +127,10 @@ export function monoWaves(
   }
 
   for (let i = 0; i < n; i++) {
-    while (i >= entryEnd) {
+    while (i >= entryClose) {
       closeEntry()
       entry++
-      entryEnd = Math.floor(((entry + 1) * sampleRate) / ENTRIES_PER_SECOND)
+      entryClose = entryEnd(entry, sampleRate)
     }
     while (i >= columnEnd) {
       if (column >= 0) closeColumn()
