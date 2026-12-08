@@ -103,11 +103,13 @@ export function createElementVoice(
       await el.play()
       watch()
     },
-    // The element is moved on to where it was read, so the reading holds across the pause.
+    // The element is moved on to where it was read, so the reading holds across the pause. Never
+    // onto its end: an element standing there has ended, and PLAY starts it over from 0.
     pause() {
       unwatch()
       if (el.paused) return
-      const at = wrapped(el.currentTime + ahead())
+      const end = Math.max(el.currentTime, el.duration - 1 / ctx.sampleRate)
+      const at = Math.min(end, wrapped(el.currentTime + ahead()))
       el.pause()
       el.currentTime = at
     },

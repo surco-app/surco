@@ -295,6 +295,20 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(voice.currentTime).toBeCloseTo(playing + LEAD * 1.04, 12)
   })
 
+  // Paused in the last start lead of the track, the element was moved on to where it was read,
+  // at or past its end: it had ended, and the next PLAY started the track over from 0.
+  it('stays short of the end when paused in its last start lead, and plays the end out at PLAY', async () => {
+    const { voice, el } = await ready()
+    await voice.play()
+    el.currentTime = 4_000 - LEAD / 2
+    voice.pause()
+
+    expect(el.ended).toBe(false)
+    expect(voice.paused).toBe(true)
+    await voice.play()
+    expect(el.playedFrom.at(-1)).toBeGreaterThanOrEqual(4_000 - LEAD / 2)
+  })
+
   // The memory voice takes the context's lead afresh on every reading: a pair of the two kinds
   // must never be read on two different leads.
   it('takes the start lead from the context on every reading', async () => {
