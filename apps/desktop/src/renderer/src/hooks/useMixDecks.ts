@@ -799,7 +799,9 @@ export function useMixDecks(
           length,
       )
       if (wraps <= 0) continue
-      const beats = beatsOf(deck)
+      // In the beats the anchor is counted in: past a grid's edges the grid as read steps at its
+      // edge's two beats, a stray last one four times too fast, and B was seeked every round.
+      const beats = withSteadyEdges(beatsOf(deck))
       held[deck.which] -= held.beats
         ? wraps *
           (beatAt(beats, bounds.end * 1000 + deck.leadMs) -
@@ -1452,7 +1454,8 @@ export function useMixDecks(
     const { quantize, pair } = settings.current
     if (!quantize || followerOf(pair) === null || !other?.loaded || !rolling(other))
       return { ms, phased: false }
-    const [beatsD, beatsO] = [beatsOf(deck), beatsOf(other)]
+    // The beats sync counts by, so it holds the deck where the jump put it.
+    const [beatsD, beatsO] = [withSteadyEdges(beatsOf(deck)), withSteadyEdges(beatsOf(other))]
     if (beatsD.length < 2 || beatsO.length < 2) return { ms, phased: false }
     // With a tempo missing the decks play unmatched: there is no beat to land on.
     const [bpmD, bpmO] = [tempoOf(deck.info), tempoOf(other.info)]
@@ -1460,7 +1463,9 @@ export function useMixDecks(
     // This deck's beats to each of the other's, as sync holds them: matched, half or double.
     const ratio = bpmD / bpmO
     const per = ratio > HALF_OR_DOUBLE ? 2 : ratio < 1 / HALF_OR_DOUBLE ? 0.5 : 1
-    const at = beatAt(beatsO, positionOf(other)) * per
+    // Counted from the grid's first beat, which the edged grid has one before: half time puts
+    // the deck's beat on the other's beats the grids count even, as before past the edges too.
+    const at = (beatAt(beatsO, positionOf(other)) - 1) * per
     const phase = at - Math.floor(at)
     // The hair under a whole beat is a cue already in place, not one a beat away.
     const to = msAtBeat(beatsD, Math.ceil(beatAt(beatsD, ms) - phase - 1e-6) + phase)
@@ -1636,7 +1641,9 @@ export function useMixDecks(
           endLoop(deck)
           return
         }
-        const grid = deck.info?.grid.map((b) => b.ms) ?? []
+        // Whole beats of the grid sync counts by: past a stray last beat the grid as read made an
+        // 8-beat loop a quarter of its length, and sync moved B on every round.
+        const grid = withSteadyEdges(beatsOf(deck))
         if (grid.length < 2) return
         const at = positionOf(deck)
         const startMs = settings.current.quantize ? quantizeTo(grid, at, 0) : at
@@ -1661,7 +1668,7 @@ export function useMixDecks(
     (which: Which, beats: Beats) => {
       settings.current.pair.deck[which].loopBeats = beats
       const deck = decks.current[which]
-      const grid = deck?.info?.grid.map((b) => b.ms) ?? []
+      const grid = withSteadyEdges(beatsOf(deck))
       if (deck?.loop && grid.length >= 2) {
         countRounds()
         deck.loop.endMs = loopEndOf(deck, grid, deck.loop.startMs, beats)

@@ -1250,6 +1250,49 @@ describe('useMixDecks: two decks', () => {
     expect(b.playbackRate).toBeCloseTo(0.8, 2)
   })
 
+  // A loop's rounds were counted in beats of the grid as read, while sync holds the decks by the
+  // grid with its edges at the median step: past a stray last beat the two disagree by a factor
+  // of four, and B was seeked on every round of a loop set in the outro.
+  it('holds B without seeking it while the master loops past a stray last beat', async () => {
+    const hook = await loaded(track('gst', 120), gb)
+    const [a, b] = [audioOf('gst'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 60
+    act(() => hook.result.current.b.seek(20_000))
+    frame()
+    act(() => hook.result.current.a.setLoopBeats(1))
+    act(() => hook.result.current.a.loop())
+    frame()
+    const seeks = b.seeks
+    let wraps = 0
+    for (let i = 0; i < 600; i++) {
+      const step = 1 / 60
+      contexts[0].currentTime += step
+      const wasA = a.currentTime
+      a.run(step)
+      b.run(step * b.playbackRate)
+      if (a.currentTime < wasA) wraps++
+      frame()
+    }
+    expect(wraps).toBeGreaterThanOrEqual(8)
+    expect(b.seeks).toBe(seeks)
+  })
+
+  // A synced hot cue lands where the master is in the beat sync holds it by: past a stray last
+  // beat the grid as read put the master's beat at 120 ms steps, and B landed off it.
+  it("lands a synced hot cue in the master's beat past the master's stray last beat", async () => {
+    const hook = await loaded(track('gst', 120), gc)
+    const [a, b] = [audioOf('gst'), audioOf('gc')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(b.paused).toBe(false))
+    a.currentTime = 60.1
+    act(() => hook.result.current.b.jumpHot(0))
+    expect(b.currentTime).toBeCloseTo(20 + 0.96 * 0.4, 6)
+  })
+
   // A master tagged at 100 that goes to 128 plays its second part beat for beat with a track at
   // 128: B runs at its own speed there, 1.28 times the tag's match. Held to a narrower band it
   // ran 6 % slow and was seeked back every second or two for the whole part.
