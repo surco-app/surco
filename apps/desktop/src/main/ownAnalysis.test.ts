@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import {
   existsSync,
   mkdirSync,
@@ -233,6 +234,15 @@ describe('runOwnAnalysis', () => {
     ])
     return file
   }
+  // ffmpeg writes its own Lavc tag in the Info frame; LAME's tag has the same layout, so naming
+  // the encoder LAME gives the MP3 rekordbox's measured LAME timeline, as cuesIpc's tests do.
+  const encodeLame = (name: string, ...args: string[]): string => {
+    const file = encode(name, ...args)
+    const bytes = readFileSync(file)
+    bytes.write('LAME', bytes.indexOf('Lavc'), 'latin1')
+    writeFileSync(file, bytes)
+    return file
+  }
   const job = async (input: string, sampleRate = 44100) => {
     const shiftMs = await rekordboxShiftOfFile(input, 44100)
     return runOwnAnalysis({
@@ -274,7 +284,7 @@ describe('runOwnAnalysis', () => {
   }, 30_000)
 
   it('analyses a constant-bitrate MP3 over its whole frames and writes them in the seek index', async () => {
-    const input = encode('spike-cbr.mp3', '-b:a', '320k')
+    const input = encodeLame('spike-cbr.mp3', '-b:a', '320k')
     const out = await job(input)
     expect(out).not.toBeNull()
     if (!out) return
@@ -296,13 +306,13 @@ describe('runOwnAnalysis', () => {
     return Number.NaN
   }
   it.each([
-    ['WAV', 'spike-grid.wav', [] as string[]],
-    ['M4A', 'spike-grid.m4a', ['-c:a', 'aac', '-b:a', '256k']],
-    ['CBR MP3', 'spike-grid.mp3', ['-b:a', '320k']],
+    ['WAV', 'spike-grid.wav', [] as string[], encode],
+    ['M4A', 'spike-grid.m4a', ['-c:a', 'aac', '-b:a', '256k'], encode],
+    ['CBR MP3', 'spike-grid.mp3', ['-b:a', '320k'], encodeLame],
   ])(
     'lays the %s grid on the kicks its waveform draws',
-    async (_kind, name, args) => {
-      const out = await job(encode(name, ...args))
+    async (_kind, name, args, encoded) => {
+      const out = await job(encoded(name, ...args))
       expect(out).not.toBeNull()
       if (!out) return
       const grid = beatGrid(Buffer.from(out.files.dat))
@@ -326,6 +336,80 @@ describe('runOwnAnalysis', () => {
     })
     await expect(at(20 * 60_000 - 1)).rejects.toThrow('decoder reached')
   }, 30_000)
+
+  it('leaves out a constant-bitrate MP3 that ffmpeg encoded, because rekordbox starts it about 25 ms off and nothing has measured by how much', async () => {
+    expect(await job(encode('spike-lavc.mp3', '-b:a', '320k'))).toBeNull()
+    expect(await job(encodeLame('spike-lame.mp3', '-b:a', '320k'))).not.toBeNull()
+  }, 30_000)
+
+  // A decoder that keeps going past what the probe promised, as a file whose header
+  // under-reports its length would: the samples stream in until somebody stops it.
+  const endless = (cap: number) => {
+    const sent = { samples: 0 }
+    const child = Object.assign(new EventEmitter(), {
+      stdout: new EventEmitter(),
+      killed: false,
+      kill: vi.fn(() => {
+        child.killed = true
+        setImmediate(() => child.emit('close', null))
+        return true
+      }),
+    })
+    const chunk = Buffer.alloc(1 << 20)
+    const feed = () => {
+      for (let i = 0; i < 16 && !child.killed; i++) {
+        child.stdout.emit('data', chunk)
+        sent.samples += chunk.length / 4
+      }
+      if (child.killed) return
+      if (sent.samples > cap) child.emit('close', 0)
+      else setImmediate(feed)
+    }
+    const spawn = () => {
+      setImmediate(feed)
+      return child as unknown as ReturnType<typeof spawnBackgroundDecode>
+    }
+    return { spawn, child, sent }
+  }
+  const TWENTY_MINUTES_AT = (rate: number) => 20 * 60 * rate
+  const CHUNK_SAMPLES = (1 << 20) / 4
+
+  it('stops the grid decode and keeps nothing once it passes 20 minutes, whatever the probe said, so a lying header cannot fill the app’s memory', async () => {
+    const decoder = vi.mocked(spawnBackgroundDecode)
+    const { spawn, child, sent } = endless(2 * TWENTY_MINUTES_AT(11025))
+    decoder.mockImplementationOnce(spawn)
+    const input = encode('spike-lies.wav')
+    const out = await runOwnAnalysis({
+      input,
+      ffmpegPath: FF,
+      sampleRate: 44100,
+      shiftMs: 0,
+      durationMs: 60_000,
+    })
+    expect(out).toBeNull()
+    expect(child.kill).toHaveBeenCalled()
+    expect(sent.samples).toBeLessThanOrEqual(TWENTY_MINUTES_AT(11025) + CHUNK_SAMPLES)
+  }, 60_000)
+
+  it('stops the waveform decode and keeps nothing once it passes 20 minutes, whatever the probe said', async () => {
+    const decoder = vi.mocked(spawnBackgroundDecode)
+    const { spawnBackgroundDecode: real } =
+      await vi.importActual<typeof import('./ffmpegStream')>('./ffmpegStream')
+    const { spawn, child, sent } = endless(2 * TWENTY_MINUTES_AT(8000))
+    decoder.mockImplementationOnce(real).mockImplementationOnce(spawn)
+    const input = encode('spike-lies-wave.wav')
+    const shiftMs = await rekordboxShiftOfFile(input, 44100)
+    const out = await runOwnAnalysis({
+      input,
+      ffmpegPath: FF,
+      sampleRate: 8000,
+      shiftMs,
+      durationMs: shiftMs + (SPIKE_SAMPLES / 44100) * 1000,
+    })
+    expect(out).toBeNull()
+    expect(child.kill).toHaveBeenCalled()
+    expect(sent.samples).toBeLessThanOrEqual(TWENTY_MINUTES_AT(8000) + CHUNK_SAMPLES)
+  }, 60_000)
 
   it('leaves out a variable-bitrate MP3 and one without an Info header, whose seek index nobody knows', async () => {
     expect(await job(encode('spike-vbr.mp3', '-q:a', '2'))).toBeNull()

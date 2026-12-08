@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { leadingId3v2Size } from './id3Header'
+import { cbrFrames } from './mp3Head'
 
 const HEAD_SCAN_BYTES = 1 << 20
 const ID3V2_HEADER_BYTES = 10
@@ -176,6 +177,15 @@ export function rekordboxShiftMs(ext: string, head: Buffer, sampleRate: number):
   if (!info) return 0
   const skipped = info.encoder === 'LAME' ? info.delay + MP3_DECODER_DELAY : 0
   return ((MPEG1_FRAME_SAMPLES + skipped) / info.sampleRate) * 1000
+}
+
+// The only MP3 whose timeline in rekordbox is measured: constant bitrate with an Info frame
+// (whose frame count PVBR needs) and LAME's tag (whose delay rekordboxShiftMs adds). An ffmpeg
+// (Lavc) file starts about 1105 samples off in rekordbox with no fixture to pin it, and the grid
+// audit runs on Surco's own decode with the same shift removed, so it would read a constant
+// error as a perfect grid. Answers the frame count, Info frame included, or null.
+export function measuredMp3Frames(head: Buffer): number | null {
+  return mpeg1Info(head)?.encoder === 'LAME' ? cbrFrames(head) : null
 }
 
 export type TimelineEnd = { mp3Frames: number } | 'aac' | 'exact'

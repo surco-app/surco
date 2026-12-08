@@ -8,11 +8,11 @@ import { colourWaves, monoWaves } from './anlzWaves'
 import { buildAnlzFiles } from './anlzWrite'
 import { fitBeatGrid, gridSignals, numberedGrid } from './beatGrid'
 import { f32Chunks, spawnBackgroundDecode } from './ffmpegStream'
-import { cbrFrames } from './mp3Head'
 import { detectKey } from './musicalKey'
 import {
   m4aIsAlac,
   m4aMoov,
+  measuredMp3Frames,
   mp3Head,
   rekordboxTimeline,
   type TimelineEnd,
@@ -137,7 +137,7 @@ const DECODE_TIMEOUT_MS = 120_000
 async function timelineEnd(input: string, ext: string): Promise<TimelineEnd | null> {
   if (ext === '.mp3') {
     const head = await mp3Head(input)
-    const frames = head && cbrFrames(head)
+    const frames = head && measuredMp3Frames(head)
     return frames ? { mp3Frames: frames } : null
   }
   if (ext === '.m4a') return m4aIsAlac(await m4aMoov(input)) ? 'exact' : 'aac'
@@ -145,16 +145,20 @@ async function timelineEnd(input: string, ext: string): Promise<TimelineEnd | nu
 }
 
 // Streams the decode straight into one buffer sized from the track's duration, starting at
-// `at`, so the samples are never held twice; it only grows if the duration was short.
+// `at`, so the samples are never held twice; it only grows if the duration was short. The probe
+// can under-report a file's length, so the 20-minute cap is held here too, on what the decoder
+// actually yields: past it the decode stops and answers null.
 function decodeMono(
   input: string,
   ffmpegPath: string,
   sampleRate: number,
   at: number,
   durationMs: number,
-): Promise<{ pcm: Float32Array; end: number }> {
+): Promise<{ pcm: Float32Array; end: number } | null> {
+  const limit = at + Math.ceil((MAX_DURATION_MS * sampleRate) / 1000)
   let pcm = new Float32Array(at + Math.ceil(((durationMs + 1000) * sampleRate) / 1000))
   let end = at
+  let over = false
   return new Promise((done, fail) => {
     const child = spawnBackgroundDecode(
       ffmpegPath,
@@ -184,8 +188,17 @@ function decodeMono(
     child.stdout.on(
       'data',
       f32Chunks((floats) => {
+        if (over) return
+        if (end + floats.length > limit) {
+          over = true
+          pcm = new Float32Array(0)
+          child.kill()
+          return
+        }
         if (end + floats.length > pcm.length) {
-          const grown = new Float32Array(Math.max(end + floats.length, Math.ceil(pcm.length * 1.5)))
+          const grown = new Float32Array(
+            Math.min(limit, Math.max(end + floats.length, Math.ceil(pcm.length * 1.5))),
+          )
           grown.set(pcm.subarray(0, end))
           pcm = grown
         }
@@ -195,7 +208,8 @@ function decodeMono(
     )
     child.on('error', fail)
     child.on('close', (code) => {
-      if (code === 0) done({ pcm, end })
+      if (over) done(null)
+      else if (code === 0) done({ pcm, end })
       else fail(new Error(`own analysis decode exited with code ${code}`))
     })
   })
@@ -212,14 +226,9 @@ function padded(pcm: Float32Array, length: number): Float32Array {
 
 // Its own function so the low-rate samples are gone before the waveform decode starts.
 async function gridOf(job: OwnAnalysisJob) {
-  const { pcm, end } = await decodeMono(
-    job.input,
-    job.ffmpegPath,
-    TEMPO_SAMPLE_RATE,
-    0,
-    job.durationMs,
-  )
-  const tempo = pcm.subarray(0, end)
+  const decoded = await decodeMono(job.input, job.ffmpegPath, TEMPO_SAMPLE_RATE, 0, job.durationMs)
+  if (!decoded) return null
+  const tempo = decoded.pcm.subarray(0, decoded.end)
   const fit = fitBeatGrid(tempo, TEMPO_SAMPLE_RATE)
   if (!fit) return null
   // Spaced on the fitted tempo, not on the hundredths written beside them: rekordbox's own grids
@@ -254,6 +263,7 @@ export async function runOwnAnalysis(job: OwnAnalysisJob): Promise<OwnAnalysisRu
   const rate = Math.min(job.sampleRate, WAVE_MAX_RATE)
   const timeline = rekordboxTimeline(rate, job.shiftMs, end)
   const decoded = await decodeMono(job.input, job.ffmpegPath, rate, timeline.lead, job.durationMs)
+  if (!decoded) return null
   const length = timeline.length(decoded.end - timeline.lead)
   const placed = padded(decoded.pcm, length)
   return {
