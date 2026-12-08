@@ -294,6 +294,19 @@ describe('the two decks', () => {
     expect(deck('a').getByTestId('mix-cue')).not.toHaveAttribute('aria-disabled')
   })
 
+  // A hot cue pressed while the track decodes was queued and sounded late, whenever the decode
+  // ended: the pads are off with PLAY and CUE, dimmed in their place.
+  it('keeps the hot-cue pads off while the deck decodes', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, ready: false }
+    renderDecks(mix)
+    const pad = deck('a').getByTestId('mix-pad-A')
+    expect(pad).toHaveAttribute('data-set', 'true')
+    expect(pad).toBeDisabled()
+    fireEvent.click(pad)
+    expect(mix.a.jumpHot).not.toHaveBeenCalled()
+  })
+
   // The deck's keys are in its tooltips, so a DJ finds PLAY, CUE, SYNC and the pads' keys by
   // hovering what they press, as rekordbox shows them.
   // The CUE tooltip says all three things the button does, where its name stays short.
@@ -2707,6 +2720,15 @@ describe("the decks under rekordbox's keys", () => {
     press('h')
     expect(mix.b.toggle).not.toHaveBeenCalled()
     expect(mix.b.cue).not.toHaveBeenCalled()
+  })
+
+  // The pads' keys are off with the pads while a deck decodes.
+  it('jumps to no hot cue by key while the deck decodes', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, ready: false }
+    renderWithKeys(mix)
+    press('1')
+    expect(mix.a.jumpHot).not.toHaveBeenCalled()
   })
 
   // A held key repeats: Z toggling play many times a second, or a pad stuttering, is not what

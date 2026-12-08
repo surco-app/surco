@@ -958,8 +958,11 @@ function deckActions(view: DeckView, master: boolean): DeckActions {
     cueRelease: ready ? moved(deck.cueRelease) : undefined,
     // The master sets the tempo the other follows, so it has nothing to sync to.
     sync: master ? undefined : () => deck.setSync(!deck.sync),
+    // A pad pressed while the track decodes was queued and sounded late, whenever it ended.
     pads: HOT_KINDS.map((kind, index) =>
-      view.cues.some((c) => c.kind === kind) ? moved(() => deck.jumpHot(index)) : undefined,
+      ready && view.cues.some((c) => c.kind === kind)
+        ? moved(() => deck.jumpHot(index))
+        : undefined,
     ),
   }
 }
