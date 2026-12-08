@@ -5480,7 +5480,8 @@ export default function App(): React.JSX.Element {
   // separator key is its own link.
   const linkFor = (key: string): string => playlistScope?.rowLinkOf.get(key) ?? key
   // Plain ⌫, ⇧↑/↓ and the menu key act on the focused row, so the focus goes with a selection
-  // put back on another row. Only from a row of the list: focus held anywhere else stays.
+  // renamed or put back on another row. Only from a row of the list: focus held anywhere else
+  // stays.
   const focusRowFromList = (key: string | null): void => {
     const focused = document.activeElement
     if (key === null || ![...rowEls.current.values()].some((row) => row === focused)) return
@@ -5498,8 +5499,8 @@ export default function App(): React.JSX.Element {
   // `back` is the selection over the rows as the program holds them (where the flight began,
   // then where each written move left it), `last` the selection the latest press left and
   // `made` every selection a press of the flight renamed. It is taken once the last of them
-  // answers, which is when the playlist is read again; with every move written it is the
-  // selection already there.
+  // answers, which is when the playlist is read again; with every move written there is
+  // nowhere to go back to.
   const movesInFlight = useRef<{
     back: Selection
     last: Selection
@@ -5538,6 +5539,7 @@ export default function App(): React.JSX.Element {
     if (followed) {
       setSelection(followed)
       mine.made.push(followed)
+      focusRowFromList(followed.anchor)
     }
     mine.last = landed
     mine.pending += 1
@@ -5557,7 +5559,10 @@ export default function App(): React.JSX.Element {
       // A move refused, or queued for when the program closes, reads back in the order the
       // playlist still has: the rows are where the last written move left them, and their
       // keys with them. Not if the DJ has picked another row since.
-      if (mine.made.includes(selectionRef.current)) setSelection(mine.back)
+      const now = selectionRef.current
+      if (now === mine.back || !mine.made.includes(now)) return
+      setSelection(mine.back)
+      focusRowFromList(mine.back.anchor)
     })
   })
   const renumberReason = renumberReasonOf({

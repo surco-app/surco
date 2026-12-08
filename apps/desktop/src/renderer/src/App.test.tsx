@@ -11854,6 +11854,92 @@ describe('App source playlists', () => {
         })
       })
 
+      // Plain ⌫, ⇧↑/↓ and the menu key act on the focused row: left on the old key, the
+      // focus would sit on the other copy and ⌫ would take the one that did not move.
+      it('takes the focus with the copy moved over its other copy, so ⌫ removes the copy highlighted', async () => {
+        const { edit, links } = await rewritten(under)
+        const row = screen.getAllByTestId('track-row')[2]
+        fireEvent.click(row)
+        row.focus()
+        moveUp()
+        // At the press, not at the answer: ⌫ can come while the program is still writing.
+        expect(screen.getAllByTestId('track-row')[1]).toHaveFocus()
+        await waitFor(() => expect(links()).toEqual(['l2', 'l4', 'l1']))
+        moveUp()
+        await waitFor(() => expect(links()).toEqual(['l4', 'l2', 'l1']))
+        await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+        expect(screen.getAllByTestId('track-row')[0]).toHaveFocus()
+        fireEvent.keyDown(document.activeElement as Element, { key: 'Backspace' })
+        await waitFor(() => expect(edit).toHaveBeenLastCalledWith(...removed(['l4'])))
+      })
+
+      // The focus went with the copy at the press. A written move has nothing to put back,
+      // so its answer leaves the focus where the DJ has taken it since.
+      it('leaves the focus on the row the DJ went to while the move was being written', async () => {
+        let settle: (result: { applied: true }) => void = () => {}
+        const edit = vi
+          .fn<ProgramReads['editPlaylist']>()
+          .mockReturnValue(new Promise((resolve) => (settle = resolve)))
+        const playlist = vi.fn<ProgramReads['playlist']>().mockResolvedValue([...under, SEP])
+        await openFactory({
+          platform: 'darwin',
+          dj: djReads({ rekordbox: { editPlaylist: edit, playlist } }),
+        })
+        const rows = screen.getAllByTestId('track-row')
+        fireEvent.click(rows[2])
+        rows[2].focus()
+        moveUp()
+        await waitFor(() => expect(edit).toHaveBeenCalled())
+        rows[0].focus()
+        const reads = playlist.mock.calls.length
+        playlist.mockResolvedValue([under[0], under[2], under[1], SEP])
+        await act(async () => settle({ applied: true }))
+        await waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(reads))
+        await act(async () => {})
+        expect(selectedRows()).toEqual(['false', 'true', 'false'])
+        expect(screen.getAllByTestId('track-row')[0]).toHaveFocus()
+      })
+
+      // The move shortcut works from the toolbar too, and the focus held there is not taken.
+      it('leaves the focus on a control outside the list when the selected copy is moved from there', async () => {
+        const { links } = await rewritten(under)
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        const outside = screen.getByTestId('list-actions-more')
+        outside.focus()
+        moveUp()
+        await waitFor(() => expect(links()).toEqual(['l2', 'l4', 'l1']))
+        await waitFor(() => expect(selectedRows()).toEqual(['false', 'true', 'false']))
+        expect(outside).toHaveFocus()
+      })
+
+      it.each([
+        ['refuses the move', { applied: false, reason: 'write-failed' } as const],
+        ['queues the move for later', { applied: false, queued: true, opId: 'op1' } as const],
+      ])(
+        'takes the focus back to the copy picked when the program %s, so ⌫ removes that copy',
+        async (_name, answer) => {
+          const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue(answer)
+          await openFactory({
+            platform: 'darwin',
+            dj: djReads({
+              rekordbox: {
+                editPlaylist: edit,
+                playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([...under, SEP]),
+              },
+            }),
+          })
+          const row = screen.getAllByTestId('track-row')[2]
+          fireEvent.click(row)
+          row.focus()
+          moveUp()
+          await waitFor(() => expect(edit).toHaveBeenCalled())
+          await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+          await waitFor(() => expect(screen.getAllByTestId('track-row')[2]).toHaveFocus())
+          fireEvent.keyDown(document.activeElement as Element, { key: 'Backspace' })
+          await waitFor(() => expect(edit).toHaveBeenLastCalledWith(...removed(['l4'])))
+        },
+      )
+
       it('selects no row after the menu removes the selected first copy, so the second does not inherit it', async () => {
         const { links } = await rewritten([under[1], under[2], under[0]])
         fireEvent.click(screen.getAllByTestId('track-row')[0])
