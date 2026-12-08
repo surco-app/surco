@@ -3,14 +3,14 @@
 // the timeline against the waveform. Every number comes from the mixer's real output, recorded
 // in the page by a tap this script attaches from outside: nothing in the product is changed.
 //
-//   lockf /tmp/surco-heavy.lock sh -c 'caffeinate -dims node measure-decks.mjs [--skip-build] [--keep] [--only a,b] [--fake-output]'
+//   lockf /tmp/surco-heavy.lock sh -c 'caffeinate -dims node measure-decks.mjs [--skip-build] [--keep] [--only a,b] [--fake-output] [--plain-only]'
 //
 // --fake-output runs the context on Chromium's fake output stream: its clock runs on a timer,
 // with no device. Needed when the Mac's own output does not clock (a display asleep stops its
 // USB speakers and the context's time stands still); the output side's own latency is then not
 // the machine's.
 //
-// Steps: env, cpuIdle, memory, memoryBreakdown, cpuLoaded, cpuPlaying, ffmpeg, sync, stretchProbe, lockedProbe, play,
+// Steps: env, cpuIdle, memory, room, memoryBreakdown, cpuLoaded, cpuPlaying, ffmpeg, sync, stretchProbe, lockedProbe, play,
 // landing, loops, swap, ended, element, formats, dev.
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
@@ -31,6 +31,9 @@ const argv = process.argv.slice(2)
 const flag = (name) => argv.includes(name)
 const only = argv.includes('--only') ? new Set(argv[argv.indexOf('--only') + 1].split(',')) : null
 const wants = (step) => !only || only.has(step)
+// --plain-only leaves out the key-locked cases of sync and landing: what the real output is
+// measured for is whether the start lead is enough, which the plain voice shows exactly.
+const locks = flag('--plain-only') ? [false] : [false, true]
 const resultsFile = join(tmpdir(), 'surco-measure-decks-results.json')
 
 // Every fixture, the profile and the recordings live in one folder of the OS temp dir, removed at
@@ -378,20 +381,31 @@ function installTap() {
     }
     return post.call(this, msg, ...rest)
   }
+  // Each decode is its own fetch: its end is logged with that fetch's id, so two decks loading
+  // at once never count as each other's.
   const fetch0 = window.fetch
+  let fetches = 0
   window.fetch = function (url, ...rest) {
-    if (String(url).includes('pcm=')) log('fetch', { url: String(url).slice(-80) })
-    return fetch0.call(this, url, ...rest)
-  }
-  // The deck's decode reads with a BYOB reader; anything else with the default one.
-  for (const Reader of [ReadableStreamDefaultReader, ReadableStreamBYOBReader]) {
-    const read = Reader.prototype.read
-    Reader.prototype.read = function (...a) {
-      return read.apply(this, a).then((r) => {
-        if (r.done) log('read-done')
-        return r
-      })
-    }
+    const u = String(url)
+    if (!u.includes('pcm=')) return fetch0.call(this, url, ...rest)
+    const id = ++fetches
+    log('fetch', { id, url: u })
+    return fetch0.call(this, url, ...rest).then((res) => {
+      const body = res.body
+      if (!body) return res
+      const getReader = body.getReader.bind(body)
+      body.getReader = (...a) => {
+        const reader = getReader(...a)
+        const read = reader.read.bind(reader)
+        reader.read = (...b) =>
+          read(...b).then((r) => {
+            if (r.done) log('read-done', { id })
+            return r
+          })
+        return reader
+      }
+      return res
+    })
   }
   // The streamed voice hands its element to the context: that is where the script finds it.
   const fromElement = BaseAudioContext.prototype.createMediaElementSource ?? AudioContext.prototype.createMediaElementSource
@@ -647,13 +661,13 @@ const stats = (xs) => {
   const r = (v) => Math.round(v * 1000) / 1000
   return { n, mean: r(mean), sd: r(sd), min: r(Math.min(...xs)), max: r(Math.max(...xs)), maxAbs: r(Math.max(...xs.map(Math.abs))) }
 }
-// A deck's buffer has room for the whole track and a little more; it is the voice's once the
-// stream has ended.
-const deckCreated = (sinceT, durSec) =>
-  ev(([t, d]) => {
-    const made = window.__m.eventsSince(t, 'audioBuffer').filter((e) => e.dur >= d - 0.5)
-    return made.length && window.__m.eventsSince(t, 'read-done').length ? made : []
-  }, [sinceT, durSec])
+// A deck's track is in memory once the decode of that track's own file has ended.
+const deckCreated = (sinceT, track) =>
+  ev(([t, file]) => {
+    const es = window.__m.eventsSince(t)
+    const own = es.filter((e) => e.type === 'fetch' && e.url.includes(encodeURIComponent(file)))
+    return es.filter((e) => e.type === 'read-done' && own.some((f) => f.id === e.id))
+  }, [sinceT, track.file])
 
 const loopBeats = async (d) => ((await page.locator(`${deckSel(d)} [data-testid="mix-loop"]`).textContent()) ?? '').match(/([\d/]+)\s*$/)?.[1] ?? null
 const rowOf = (title) => page.locator('[data-testid="track-row"]', { hasText: title }).first()
@@ -674,7 +688,7 @@ const waitLoaded = async (t, since, timeout = 30000) => {
     if (streamed) {
       const ready = await ev((s) => window.__m.events.some((e) => e.t >= s && e.type === 'media-source') && window.__m.media.at(-1).readyState >= 1, since)
       if (ready) return
-    } else if ((await deckCreated(since, t.secs)).length) {
+    } else if ((await deckCreated(since, t)).length) {
       await sleep(300)
       return
     }
@@ -698,6 +712,7 @@ const step = async (name, fn) => {
   if (!wants(name)) return
   console.log(`— ${name}`)
   const t0 = Date.now()
+  const logged0 = consoleErrors.length
   try {
     R[name] = await fn()
   } catch (e) {
@@ -705,7 +720,15 @@ const step = async (name, fn) => {
     console.log(`  ${name} FAILED`, String(e).slice(0, 300))
     await page.screenshot({ path: join(tmpdir(), `surco-measure-${name}.png`) }).catch(() => {})
   }
-  R[name] = { ...(R[name] ?? {}), tookSec: Math.round((Date.now() - t0) / 1000) }
+  // A start the context caught up with is moved by the engine and says so: how often the lead
+  // was not enough, and by how much.
+  const late = consoleErrors
+    .slice(logged0)
+    .map((e) => e.text.match(/^mix deck: start re-anchored, ([\d.]+) ms late/)?.[1])
+    .filter(Boolean)
+    .map(Number)
+  if (late.length) console.log(`  ${name}: ${late.length} starts re-anchored, worst ${Math.max(...late)} ms`)
+  R[name] = { ...(R[name] ?? {}), reanchored: { n: late.length, worstMs: late.length ? Math.max(...late) : 0 }, tookSec: Math.round((Date.now() - t0) / 1000) }
   save()
 }
 // Offsets between deck A's kicks (left) and deck B's (right), in ms: B minus A, nearest pairs.
@@ -781,8 +804,8 @@ const decodeOf = async (since) =>
   ev((s) => {
     const es = window.__m.eventsSince(s)
     const fetch = es.find((e) => e.type === 'fetch')
-    const done = es.find((e) => e.type === 'read-done')
-    const built = es.find((e) => e.type === 'audioBuffer' && e.dur > 60)
+    const done = fetch && es.find((e) => e.type === 'read-done' && e.id === fetch.id)
+    const built = fetch && es.find((e) => e.type === 'audioBuffer' && e.t >= fetch.t && e.dur > 60)
     const gaps = window.__m.frames.gaps.filter(([t]) => t >= s).map(([, g]) => g)
     const longs = window.__m.longtasks.filter((l) => l.start >= s).map((l) => l.dur)
     return {
@@ -839,6 +862,44 @@ await step('memory', async () => {
 // Where the renderer's memory sits with the two 7 min decks loaded, by Chromium's own allocators
 // (a memory-infra dump through the page's DevTools session): what the decoded tracks hold against
 // whatever else is resident.
+// A track of unknown length is given room for 661 s: whether room never written is resident.
+await step('room', async () => {
+  await stopBoth()
+  await gc()
+  const base = await rendererMem()
+  const sr = await ev(() => {
+    const sr = window.__m.ctx()?.sampleRate ?? 44100
+    window.__room = new AudioBuffer({ numberOfChannels: 2, length: 661 * sr, sampleRate: sr })
+    return sr
+  })
+  await gc()
+  const made = await rendererMem()
+  await ev(() => {
+    for (let c = 0; c < 2; c++) window.__room.getChannelData(c).fill(0.25, 0, 60 * window.__room.sampleRate)
+  })
+  await gc()
+  const sixty = await rendererMem()
+  await ev(() => {
+    for (let c = 0; c < 2; c++) window.__room.getChannelData(c).fill(0.25)
+  })
+  await gc()
+  const whole = await rendererMem()
+  await ev(() => {
+    window.__room = null
+  })
+  await gc()
+  const after = await rendererMem()
+  const mb = (sec) => (sec * sr * 2 * 4) / 1048576
+  return {
+    roomMB: mb(661),
+    untouchedRssMB: made.rssMB - base.rssMB,
+    written60sRssMB: sixty.rssMB - base.rssMB,
+    expected60sMB: mb(60),
+    writtenWholeRssMB: whole.rssMB - base.rssMB,
+    releasedRssMB: after.rssMB - base.rssMB,
+  }
+})
+
 await step('memoryBreakdown', async () => {
   await loadOn(T.e1, 'a')
   await loadOn(T.e2, 'b')
@@ -975,7 +1036,7 @@ await step('sync', async () => {
   const sr = await ctxRate()
   await setPressed(sel.quantize, true)
   const out = { sr, cases: [] }
-  for (const lock of [false, true])
+  for (const lock of locks)
     for (const tempo of [0, 1.9, 3.4, -4]) {
       await stopBoth()
       await setPressed(sel.keyLock('a'), lock)
@@ -1246,7 +1307,7 @@ await step('landing', async () => {
   await setPressed(sel.quantize, false)
   const cueSec = hotMs(T.a)[0] / 1000
   const out = { sr, limiterDelayFrames: lim.frames, hotCue: [], jump4: [] }
-  for (const [lock, tempo] of [[false, 0], [false, 3.4], [true, 3.4]]) {
+  for (const [lock, tempo] of [[false, 0], [false, 3.4], [true, 3.4]].filter(([lock]) => locks.includes(lock))) {
     await setPressed(sel.keyLock('a'), lock)
     await setTempo('a', tempo)
     const rate = 1 + tempo / 100
@@ -1550,7 +1611,7 @@ await step('element', async () => {
   const out = {
     keyLockAriaDisabled: await attr(sel.keyLock('b'), 'aria-disabled'),
     keyLockAriaPressed: await attr(sel.keyLock('b'), 'aria-pressed'),
-    builtInMemory: (await deckCreated(since, T.long.secs)).length > 0,
+    builtInMemory: (await deckCreated(since, T.long)).length > 0,
     mediaElements: await ev(() => window.__m.media.length),
   }
   const leads = await ev(async (id) => ({ audition: await window.api.cues.auditionLead(id), deck: await window.api.cues.deckLead(id) }), contentIdOf(T.long))
