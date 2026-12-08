@@ -62,6 +62,7 @@ import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
+import { onAppliesLater } from './lib/appliesLater'
 import {
   autoMarkOf,
   forgetDraft,
@@ -12300,6 +12301,26 @@ describe('App source playlists', () => {
           await act(async () => {})
           expect(selectedRows()).toEqual(['false', 'false', 'false'])
         })
+
+        // An edit that fails after the write (here the notice of a queued change) is one the
+        // program did not take: left unanswered, the highlight would stay on the other copy
+        // and every later move would wait on it.
+        it('takes the highlight back to the copy picked when the edit fails instead of answering', async () => {
+          const unhear = onAppliesLater(() => {
+            throw new Error('notice failed')
+          })
+          try {
+            const { edit, answer } = await openSlowMove()
+            fireEvent.click(screen.getAllByTestId('track-row')[2])
+            moveUp()
+            await waitFor(() => expect(edit).toHaveBeenCalled())
+            expect(selectedRows()).toEqual(['false', 'true', 'false'])
+            await answer()
+            await waitFor(() => expect(selectedRows()).toEqual(['false', 'false', 'true']))
+          } finally {
+            unhear()
+          }
+        })
       })
 
       it('selects no row after the menu removes the selected first copy, so the second does not inherit it', async () => {
@@ -12446,6 +12467,27 @@ describe('App source playlists', () => {
         await waitFor(() => expect(playlistReads()).toBeGreaterThan(reads))
         await act(async () => {})
         expect(selectedRows()).toEqual(['false', 'true', 'false'])
+      })
+
+      // An edit that fails after the write (here the notice of a queued change) is one the
+      // program did not take: the row is still in the playlist, and the selection goes back.
+      it('puts the selection back on the row when the removal fails instead of answering', async () => {
+        const unhear = onAppliesLater(() => {
+          throw new Error('notice failed')
+        })
+        try {
+          const edit = await openKept()
+          edit.mockResolvedValue({ applied: false, queued: true, opId: 'op1' })
+          const row = screen.getAllByTestId('track-row')[0]
+          fireEvent.click(row)
+          row.focus()
+          fireEvent.keyDown(row, { key: 'Backspace' })
+          await waitFor(() => expect(edit).toHaveBeenCalledWith(...removed(['l2'])))
+          await act(async () => {})
+          await waitFor(() => expect(selectedRows()).toEqual(['true', 'false', 'false']))
+        } finally {
+          unhear()
+        }
       })
 
       // The focus follows the selection back only from a row: typing in the search goes on.

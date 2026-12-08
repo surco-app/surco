@@ -5561,8 +5561,14 @@ export default function App(): React.JSX.Element {
       rowsInFlight.current = flight
       flight.gestures.push(gesture)
       flight.pending += 1
-      void sent.then((result) => {
-        gesture.applied = result.applied
+      // An edit that fails instead of answering was not taken, as far as Surco can tell, and
+      // still closes the flight: left open, every later edit would wait on it.
+      const taken = sent.then(
+        (result) => result.applied,
+        () => false,
+      )
+      void taken.then((applied) => {
+        gesture.applied = applied
         flight.pending -= 1
         if (flight.pending > 0) return
         if (rowsInFlight.current === flight) rowsInFlight.current = null
