@@ -6157,7 +6157,7 @@ describe('App source playlists', () => {
         }),
       })
       await toPlayer()
-      expect(positions()).toEqual(['1', '2'])
+      expect(positions()).toEqual(['1', '2', '3'])
       fireEvent.click(screen.getByTestId('list-column-title'))
       fireEvent.click(screen.getByTestId('list-column-title'))
       await waitFor(() => expect(titles()[0]).toContain('Bravo'))
@@ -8206,6 +8206,7 @@ describe('App source playlists', () => {
               { contentId: 'c-h2', paths: ['/m/b.wav'] },
               { contentId: 'c-h3', paths: ['/m/c.wav'] },
             ],
+            repeats: true,
           },
           'Gym',
         ),
@@ -8297,6 +8298,7 @@ describe('App source playlists', () => {
             kind: 'add',
             playlistId: 'h',
             tracks: [{ contentId: 'c-l3', paths: ['/m/c.wav'] }],
+            repeats: true,
           },
           'House',
         ),
@@ -8396,6 +8398,7 @@ describe('App source playlists', () => {
           kind: 'add',
           playlistId: 'h',
           tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
+          repeats: true,
         },
         'House',
       ),
@@ -8856,7 +8859,12 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('track-menu-playlist-h'))
       await waitFor(() =>
         expect(edit).toHaveBeenCalledWith(
-          { kind: 'add', playlistId: 'h', tracks: [{ contentId: 'r3', paths: ['/m/c.wav'] }] },
+          {
+            kind: 'add',
+            playlistId: 'h',
+            tracks: [{ contentId: 'r3', paths: ['/m/c.wav'] }],
+            repeats: true,
+          },
           'House',
         ),
       )
@@ -10614,6 +10622,7 @@ describe('App source playlists', () => {
           kind: 'add',
           playlistId: 'h',
           tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
+          repeats: true,
         },
         'House',
       ),
@@ -10637,7 +10646,12 @@ describe('App source playlists', () => {
     fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
     await waitFor(() =>
       expect(edit).toHaveBeenCalledWith(
-        { kind: 'add', playlistId: 'h', tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }] },
+        {
+          kind: 'add',
+          playlistId: 'h',
+          tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
+          repeats: true,
+        },
         'House',
       ),
     )
@@ -10669,6 +10683,7 @@ describe('App source playlists', () => {
           kind: 'add',
           playlistId: 'h',
           tracks: [{ paths: ['/Volumes/Public/Music/Gowan.wav'] }],
+          repeats: true,
         },
         'House',
       ),
@@ -10759,6 +10774,7 @@ describe('App source playlists', () => {
             kind: 'add',
             playlistId: 'h',
             tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
+            repeats: true,
           },
           'House',
         ),
@@ -10836,9 +10852,9 @@ describe('App source playlists', () => {
     expectNoReorderLine()
   })
 
-  // A track the playlist holds twice is one row: dragging it moves both of its rekordbox
-  // rows, or the one left behind would decide where the row is shown after the re-read.
-  it('moves every row of a track the playlist holds twice', async () => {
+  // A track the playlist holds twice is two rows, as in rekordbox: dragging one moves that
+  // copy and leaves the other where the DJ put it.
+  it('moves only the copy dragged of a track the playlist holds twice', async () => {
     const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     await openFactory({
       dj: djReads({
@@ -10859,18 +10875,17 @@ describe('App source playlists', () => {
         {
           kind: 'move',
           playlistId: 'f',
-          linkIds: ['l1', 'l4'],
-          beforeLinkId: null,
+          linkIds: ['l1'],
+          beforeLinkId: 'l4',
         },
         'Factory',
       ),
     )
   })
 
-  // The row stands for every row the track has in the playlist. Traktor deletes only the
-  // rows it is named, so naming the first left the track in the playlist, shown again on
-  // the re-read as if the remove had failed.
-  it('removes every row of a track the playlist holds twice', async () => {
+  // Each copy is a row of its own, so the menu of one removes that copy: a DJ who repeated a
+  // track by mistake takes the extra one out without losing the other.
+  it('removes only the copy whose menu was opened of a track the playlist holds twice', async () => {
     const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     await openFactory({
       dj: djReads({
@@ -10882,11 +10897,12 @@ describe('App source playlists', () => {
         },
       }),
     })
-    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    expect(screen.getAllByTestId('track-row')).toHaveLength(4)
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[3])
     fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
     await waitFor(() =>
       expect(edit).toHaveBeenCalledWith(
-        { kind: 'remove', playlistId: 'f', linkIds: ['l1', 'l4'] },
+        { kind: 'remove', playlistId: 'f', linkIds: ['l4'] },
         'Factory',
       ),
     )
@@ -10912,6 +10928,7 @@ describe('App source playlists', () => {
           kind: 'add',
           playlistId: 'h',
           tracks: [{ paths: ['/Volumes/Public/Music/Gowan.wav'] }],
+          repeats: true,
         },
         'House',
       ),
@@ -21489,7 +21506,12 @@ describe('paste tracklist from the tree', () => {
     await pasteAndAdd('f')
     await waitFor(() =>
       expect(edit).toHaveBeenCalledWith(
-        { kind: 'add', playlistId: 'f', tracks: [{ contentId: '41', paths: ['/m/a.wav'] }] },
+        {
+          kind: 'add',
+          playlistId: 'f',
+          tracks: [{ contentId: '41', paths: ['/m/a.wav'] }],
+          repeats: true,
+        },
         'Factory',
       ),
     )
@@ -21545,6 +21567,7 @@ describe('paste tracklist from the tree', () => {
         name: 'Mi set',
         folder: false,
         tracks: [{ contentId: '41', paths: ['/m/a.wav'] }],
+        repeats: true,
       },
       'Mi set',
     )

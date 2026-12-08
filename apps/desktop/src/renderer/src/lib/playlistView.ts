@@ -24,8 +24,10 @@ import type { FilterSelection, TrackSort } from './triage'
 // Separators are kept one by one, each under its own key (its playlist row), so each can be
 // dragged and removed; one in a run or after the last row is not folded away. Each shown
 // track also knows its first row in the playlist, every row it has there, and its
-// collection entry: a drag moves all its rows, a copy links that entry. It also knows the
+// collection entry: a removal takes all its rows, a copy links that entry. It also knows the
 // file that row names, which is not the track's own path when the track converted into it.
+// A track the playlist holds twice is shown at both places, as the DJ program lists it, and
+// rowLinkOf names the playlist row behind each shown row, so a drag moves the copy grabbed.
 export interface PlaylistScope {
   tracks: TrackItem[]
   ids: readonly string[]
@@ -34,6 +36,7 @@ export interface PlaylistScope {
   separatorBefore: ReadonlyMap<string, readonly string[]>
   trailingSeparators: readonly string[]
   linkOf: ReadonlyMap<string, string>
+  rowLinkOf: ReadonlyMap<string, string>
   linksOf: ReadonlyMap<string, readonly string[]>
   contentOf: ReadonlyMap<string, string>
   addedOf: ReadonlyMap<string, number>
@@ -163,8 +166,18 @@ export function ownPositions(
   all: readonly { id: string }[],
   shown: readonly { id: string }[],
 ): (number | undefined)[] {
-  const at = new Map(all.map((t, i) => [t.id, i + 1]))
-  return shown.map((row) => at.get(row.id))
+  // A track the playlist holds twice has two places: its copies take them in the order the
+  // playlist holds them, since nothing else tells one copy from the other.
+  const places = new Map<string, number[]>()
+  all.forEach((t, i) => {
+    places.set(t.id, [...(places.get(t.id) ?? []), i + 1])
+  })
+  const taken = new Map<string, number>()
+  return shown.map((row) => {
+    const n = taken.get(row.id) ?? 0
+    taken.set(row.id, n + 1)
+    return places.get(row.id)?.[n]
+  })
 }
 
 export function distinctById<T extends { id: string }>(tracks: T[]): T[] {
@@ -177,7 +190,6 @@ export function playlistView(
   tracks: TrackItem[],
   entries: SourcePlaylistEntry[],
   previous: PlaylistScope | null = null,
-  { repeats = false }: { repeats?: boolean } = {},
 ): PlaylistScope {
   const byPath = new Map<string, TrackItem>()
   for (const t of tracks) for (const p of composed(t).moved) byPath.set(p, t)
@@ -190,6 +202,7 @@ export function playlistView(
   const seen = new Map<string, number>()
   const separatorBefore = new Map<string, string[]>()
   const linkOf = new Map<string, string>()
+  const rowLinkOf = new Map<string, string>()
   const linksOf = new Map<string, string[]>()
   const contentOf = new Map<string, string>()
   const rowPathOf = new Map<string, string>()
@@ -215,11 +228,11 @@ export function playlistView(
     if (t && e.linkId) linksOf.set(t.id, [...(linksOf.get(t.id) ?? []), e.linkId])
     if (!t) return
     const times = seen.get(t.id) ?? 0
-    if (times > 0 && !repeats) return
     seen.set(t.id, times + 1)
     shown.push(t)
     const key = times === 0 ? t.id : `${t.id}~${times}`
     if (times === 0 && e.linkId) linkOf.set(t.id, e.linkId)
+    if (e.linkId) rowLinkOf.set(key, e.linkId)
     if (times === 0 && e.contentId) contentOf.set(t.id, e.contentId)
     if (times === 0 && e.path) rowPathOf.set(t.id, e.path)
     const added = e.meta.addedAt ?? Date.parse(e.meta.dateAdded ?? '')
@@ -240,6 +253,7 @@ export function playlistView(
           separatorBefore,
           trailingSeparators: pending,
           linkOf,
+          rowLinkOf,
           linksOf,
           contentOf,
           addedOf,

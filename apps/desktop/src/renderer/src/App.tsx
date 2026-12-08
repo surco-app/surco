@@ -2775,9 +2775,7 @@ export default function App(): React.JSX.Element {
   const playlistScope = useMemo(() => {
     prevPlaylistScope.current =
       browser.playlist && listEntries
-        ? playlistView(tracksView, listEntries, prevPlaylistScope.current, {
-            repeats: browser.playlist.id === MATCHING_ID,
-          })
+        ? playlistView(tracksView, listEntries, prevPlaylistScope.current)
         : null
     return prevPlaylistScope.current
   }, [browser.playlist, listEntries, tracksView])
@@ -5262,9 +5260,11 @@ export default function App(): React.JSX.Element {
     paths:
       t.outputPath && t.outputPath !== t.inputPath ? [t.inputPath, t.outputPath] : [t.inputPath],
   })
+  // Adding by hand asks for repeats: the DJ who drops a track on a playlist that holds it, or
+  // pastes a set that plays it twice, means another row, as the program itself would add.
   const addToRekordbox = useStableCallback((node: SourceNode, targets: TrackItem[]) => {
     void editRekordbox(
-      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef) },
+      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef), repeats: true },
       node.name,
     )
   })
@@ -5291,7 +5291,7 @@ export default function App(): React.JSX.Element {
           return t ? trackRef(t) : { paths: [p] }
         })
     if (tracks.length > 0)
-      void editRekordbox({ kind: 'add', playlistId: node.id, tracks }, node.name)
+      void editRekordbox({ kind: 'add', playlistId: node.id, tracks, repeats: true }, node.name)
   })
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)
@@ -5336,10 +5336,21 @@ export default function App(): React.JSX.Element {
       await askToApplyEdit()
       if (create && newName)
         await editRekordboxAfterAsking(
-          { kind: 'create', parentId: node.id, name: newName, folder: false, tracks },
+          {
+            kind: 'create',
+            parentId: node.id,
+            name: newName,
+            folder: false,
+            tracks,
+            repeats: true,
+          },
           newName,
         )
-      else await editRekordboxAfterAsking({ kind: 'add', playlistId: node.id, tracks }, node.name)
+      else
+        await editRekordboxAfterAsking(
+          { kind: 'add', playlistId: node.id, tracks, repeats: true },
+          node.name,
+        )
     },
   )
   const moveInTree = useStableCallback(
@@ -5394,19 +5405,22 @@ export default function App(): React.JSX.Element {
   const exportTreeToUsb = useStableCallback(() => {
     if (treeUsbProgram) openUsbExport(null, treeUsbProgram)
   })
-  // Read at drop time, so a re-read landing mid-drag still names the dragged rows. A track
-  // row stands for every row it has in the playlist (the list shows it once), so all of them
-  // move together; a separator key is its own link.
-  const linksFor = (key: string): readonly string[] => playlistScope?.linksOf.get(key) ?? [key]
+  // Read at drop time, so a re-read landing mid-drag still names the dragged rows. Each shown
+  // row is one row of the playlist, so a repeated track moves one copy at a time; a
+  // separator key is its own link.
+  const linkFor = (key: string): string => playlistScope?.rowLinkOf.get(key) ?? key
+  // Sorted another way the list shows a repeated track once, so there a row stands for every
+  // copy: Renumerar sends them together at that row's place.
+  const shownLinks = (): string[] =>
+    visibleTracks.flatMap((t) => playlistScope?.linksOf.get(t.id) ?? [t.id])
   const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
     if (!browser.playlist) return
     void editRekordbox(
       {
         kind: 'move',
         playlistId: browser.playlist.id,
-        linkIds: keys.flatMap(linksFor),
-        beforeLinkId:
-          beforeKey === null ? null : (playlistScope?.linkOf.get(beforeKey) ?? beforeKey),
+        linkIds: keys.map(linkFor),
+        beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
       },
       browser.playlist.name,
     )
@@ -5419,10 +5433,7 @@ export default function App(): React.JSX.Element {
     search,
     deferredSearch,
     sortBy,
-    unshown: hasUnshownTracks(
-      browser.entries ?? [],
-      new Set(visibleTracks.flatMap((t) => linksFor(t.id))),
-    ),
+    unshown: hasUnshownTracks(browser.entries ?? [], new Set(shownLinks())),
   })
   // The write can wait on the close-the-program dialog, so what is on screen when it lands is
   // read from here, not from the render the press came from.
@@ -5435,7 +5446,7 @@ export default function App(): React.JSX.Element {
       {
         kind: 'reorder',
         playlistId: browser.playlist.id,
-        linkIds: visibleTracks.flatMap((t) => linksFor(t.id)),
+        linkIds: shownLinks(),
       },
       browser.playlist.name,
     )
@@ -5467,12 +5478,21 @@ export default function App(): React.JSX.Element {
         ? tr('sources.menu.removeFrom', { name: removablePlaylist.name })
         : undefined
   // The DJ's playlist has no undo in Surco: one row goes in one click, as the list's own
-  // remove does, and several ask first, naming the playlist they leave.
-  const removeFromPlaylist = (targets: TrackItem[], onRemoved?: () => void): void => {
+  // remove does, and several ask first, naming the playlist they leave. The menu of a row
+  // names that row, so one copy of a repeated track goes and the other stays; a selection
+  // is kept by track, so it takes every copy of each.
+  const removeFromPlaylist = (
+    targets: TrackItem[],
+    onRemoved?: () => void,
+    rowKey?: string,
+  ): void => {
     const playlist = removablePlaylist
     if (!playlist || !sourceProgram) return
+    const row = targets.length === 1 && rowKey ? playlistScope?.rowLinkOf.get(rowKey) : undefined
     const remove = () => {
-      removeFromRekordbox(targets.flatMap((t) => playlistScope?.linksOf.get(t.id) ?? []))
+      removeFromRekordbox(
+        row ? [row] : targets.flatMap((t) => playlistScope?.linksOf.get(t.id) ?? []),
+      )
       onRemoved?.()
     }
     if (targets.length <= 1) {
@@ -5497,7 +5517,7 @@ export default function App(): React.JSX.Element {
         : dropFromList(targets, onRemoved),
   )
   const insertSeparatorAt = useStableCallback((key: string) => {
-    const beforeLinkId = playlistScope?.linkOf.get(key)
+    const beforeLinkId = playlistScope?.rowLinkOf.get(key)
     if (!browser.playlist || !beforeLinkId) return
     void editRekordbox(
       { kind: 'insertSeparator', playlistId: browser.playlist.id, beforeLinkId },
@@ -5540,7 +5560,7 @@ export default function App(): React.JSX.Element {
   // The right-clicked row acts with the selection it belongs to through App's existing
   // menuTargets (the one remove and trash use). Added tracks therefore go in working-list
   // order, which is the order they were loaded in.
-  const trackMenuPlaylist = (track: TrackItem): TrackPlaylistMenu | undefined => {
+  const trackMenuPlaylist = (track: TrackItem, rowKey: string): TrackPlaylistMenu | undefined => {
     if (!editableSource || !browser.tree) return undefined
     const playlist = browser.playlist
     return {
@@ -5576,7 +5596,7 @@ export default function App(): React.JSX.Element {
               if (above?.length) removeSeparator(above[above.length - 1])
             }
           : undefined,
-      onRemove: () => removeFromPlaylist(menuTargets(track.id)),
+      onRemove: () => removeFromPlaylist(menuTargets(track.id), undefined, rowKey),
     }
   }
   const loadedInPlayer = (track: TrackItem): boolean =>
@@ -5656,7 +5676,7 @@ export default function App(): React.JSX.Element {
           onInfo={overlays.openInfo}
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
-          playlist={trackMenuPlaylist(menu.track)}
+          playlist={trackMenuPlaylist(menu.track, menu.rowKey)}
           decks={
             inPlayer
               ? {

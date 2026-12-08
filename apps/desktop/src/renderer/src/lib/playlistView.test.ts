@@ -16,6 +16,7 @@ import {
   type OpenPlaylistEditsContext,
   openPlaylistEditsOf,
   orderKeysOf,
+  ownPositions,
   playlistMembership,
   playlistPositions,
   playlistView,
@@ -153,9 +154,22 @@ describe('playlistView', () => {
     expect(Object.fromEntries(view.separatorBefore)).toEqual({ b: ['s1'] })
   })
 
-  it('shows a track the playlist holds twice only once, at its first place', () => {
+  it('shows a track the playlist holds twice at both places, as the DJ program lists it', () => {
     const view = playlistView([A, B], [entry('/m/A.wav'), entry('/m/B.wav'), entry('/m/A.wav')])
-    expect(view.tracks.map((t) => t.id)).toEqual(['a', 'b'])
+    expect(view.tracks.map((t) => t.id)).toEqual(['a', 'b', 'a'])
+  })
+
+  it('knows the playlist row behind each repeat, so a drag moves the copy grabbed and not all of them', () => {
+    const view = playlistView(
+      [A, B],
+      [
+        entry('/m/A.wav', false, 'l1'),
+        entry('/m/B.wav', false, 'l2'),
+        entry('/m/A.wav', false, 'l3'),
+      ],
+    )
+    expect(Object.fromEntries(view.rowLinkOf)).toEqual({ a: 'l1', b: 'l2', 'a~1': 'l3' })
+    expect(view.linksOf.get('a')).toEqual(['l1', 'l3'])
   })
 
   it('finds a track whose path the NAS spells decomposed, whichever side holds the decomposed form', () => {
@@ -232,28 +246,10 @@ describe('playlistView', () => {
       entry('/m/C.wav'),
       entry('/m/D.wav'),
     ]
-    const view = playlistView([A, B, C, D], entries, null, { repeats: true })
+    const view = playlistView([A, B, C, D], entries)
     expect(view.tracks.map((t) => t.id)).toEqual(['a', 'b', 'c', 'c', 'd'])
     expect(view.separatorBefore.has('c~1')).toBe(true)
     expect(view.separatorBefore.has('c')).toBe(false)
-  })
-
-  it('shows a track once in any other playlist, where a second row is the same track', () => {
-    const D = track('d', '/m/D.wav')
-    const entries = [
-      entry('/m/A.wav'),
-      entry('/m/B.wav'),
-      entry('/m/C.wav'),
-      entry(SEP, true, 's1'),
-      entry('/m/C.wav'),
-      entry('/m/D.wav'),
-    ]
-    expect(playlistView([A, B, C, D], entries).tracks.map((t) => t.id)).toEqual([
-      'a',
-      'b',
-      'c',
-      'd',
-    ])
   })
 
   it('lays the playlist out again when its rows change', () => {
@@ -369,6 +365,14 @@ describe('playlistPositions', () => {
 
   it('leaves a row the playlist does not hold without a number', () => {
     expect(playlistPositions(ids(['a', 'b']), ids(['x', 'b']))).toEqual([undefined, 2])
+  })
+})
+
+describe('ownPositions', () => {
+  const ids = (list: string[]) => list.map((id) => ({ id }))
+
+  it('gives each copy of a repeated track its own place, in the order the playlist holds them, however the list is sorted', () => {
+    expect(ownPositions(ids(['a', 'b', 'a']), ids(['b', 'a', 'a']))).toEqual([2, 1, 3])
   })
 })
 
