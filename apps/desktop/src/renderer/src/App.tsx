@@ -1795,6 +1795,10 @@ export default function App(): React.JSX.Element {
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
   const addToWorkingList = useStableCallback(async (paths: string[]): Promise<void> => {
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
+    // The search and filter the drop was made under: one typed while a slow folder is walked
+    // is the user's choice about the rows streamed in meanwhile, and is not judged.
+    const dropSearch = store.getState().search
+    const dropFilter = filterSelectionOf(store.getState())
     // Counted on the rows of Tracks alone: a file whose row a program playlist had already
     // opened joins Tracks without being a new row, and arrived all the same.
     const inTracks = (): TrackItem[] => tracksRef.current.filter((t) => t.inFiles)
@@ -1806,23 +1810,16 @@ export default function App(): React.JSX.Element {
       .filter((t) => !before.has(t.id))
       .map((t) => t.id)
     const fresh = new Set(added)
-    if (added.length > 0) {
-      const onTracks = viewOwner.current === null
-      const search = onTracks ? store.getState().search : (searchBySource.current.get(null) ?? '')
-      const filter = onTracks
-        ? filterSelectionOf(store.getState())
-        : (filterBySource.current.get(null) ?? EMPTY_FILTER)
-      if (search || filterNarrows(filter))
-        setArrivals((prev) => [
-          ...prev,
-          {
-            ids: fresh,
-            search: search || null,
-            filter: filterNarrows(filter) ? filterSessionKey(filter) : null,
-            at: Date.now(),
-          },
-        ])
-    }
+    if (added.length > 0 && (dropSearch || filterNarrows(dropFilter)))
+      setArrivals((prev) => [
+        ...prev,
+        {
+          ids: fresh,
+          search: dropSearch || null,
+          filter: filterNarrows(dropFilter) ? filterSessionKey(dropFilter) : null,
+          at: Date.now(),
+        },
+      ])
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
     // Not when that would pull the editor away from something: a field being typed in or a
@@ -1836,7 +1833,8 @@ export default function App(): React.JSX.Element {
     if (viewOwner.current !== null) {
       const shown = new Set(visibleTracksRef.current.map((t) => t.id))
       setSelection((current) =>
-        current.ids.length > 0 && current.ids.every((id) => fresh.has(id) && !shown.has(id))
+        current.ids.length > 0 &&
+        current.ids.every((key) => fresh.has(trackIdOfKey(key)) && !shown.has(trackIdOfKey(key)))
           ? { ids: [], anchor: null }
           : current,
       )
@@ -3651,16 +3649,24 @@ export default function App(): React.JSX.Element {
     const now = Math.max(Date.now(), arrivalsWoke)
     const matches = searchMatcher(search)
     const filterKey = filterSessionKey(filterSelection)
+    // Whether a file is in the library is known once the library index has an answer for it,
+    // which at launch or off a slow NAS comes after its tags.
+    const asksLibrary =
+      filterSelection.library === 'inLibrary' || filterSelection.library === 'notInLibrary'
+    const unread = (t: TrackItem): boolean =>
+      t.loadingMeta || (asksLibrary && t.inLibrary === undefined)
     let searchGoes = false
     let filterGoes = false
     let pickHidden = false
     let pickKept = false
-    const next = arrivals.flatMap((drop) => {
+    const judged = new Map<(typeof arrivals)[number], (typeof arrivals)[number] | null>()
+    for (const drop of arrivals) {
       const arrived = tracksView.filter((t) => drop.ids.has(t.id))
       const searchKnown = now >= drop.at + ARRIVAL_SEARCH_WAIT_MS
       const filterKnown = now >= drop.at + ARRIVAL_FILTER_WAIT_MS
       const known = arrived.filter((t) => !t.loadingMeta || searchKnown)
       const picked = selectedId !== null && drop.ids.has(selectedId)
+      const firstSecond = Date.now() < drop.at + ARRIVAL_SEARCH_WAIT_MS
       let pending = drop.search
       if (pending !== null) {
         if (search !== pending) pending = null
@@ -3676,12 +3682,12 @@ export default function App(): React.JSX.Element {
       let filterPending = drop.filter
       if (filterPending !== null) {
         if (filterKey !== filterPending) filterPending = null
-        else if (filterKnown || !arrived.some((t) => t.loadingMeta)) {
+        else if (filterKnown || !arrived.some(unread)) {
           if (!arrived.every((t) => matchesFilter(t, filterSelection, filterFacts))) {
             filterGoes = true
-            pickHidden ||= picked
+            pickHidden ||= picked && firstSecond
           } else if (
-            Date.now() < drop.at + ARRIVAL_SEARCH_WAIT_MS &&
+            firstSecond &&
             arrived.some(
               (t) =>
                 t.id === selectedId &&
@@ -3692,19 +3698,27 @@ export default function App(): React.JSX.Element {
           filterPending = null
         }
       }
-      return pending !== null || filterPending !== null
-        ? [{ ...drop, search: pending, filter: filterPending }]
-        : []
-    })
+      if (pending !== drop.search || filterPending !== drop.filter)
+        judged.set(
+          drop,
+          pending !== null || filterPending !== null
+            ? { ...drop, search: pending, filter: filterPending }
+            : null,
+        )
+    }
     if (searchGoes) setSearch('')
     if (filterGoes) setFilterSelection(EMPTY_FILTER)
     if (pickHidden) pendingRestoredReveal.current = selectedKey
     else if (pickKept && selectedKey !== null && visibleKeys.includes(selectedKey))
       revealSelectedNow()
-    const changed =
-      next.length !== arrivals.length ||
-      next.some((d, n) => d.search !== arrivals[n].search || d.filter !== arrivals[n].filter)
-    if (changed) setArrivals(next)
+    // By identity on the latest list: a drop recorded since this render is kept as it is.
+    if (judged.size > 0)
+      setArrivals((prev) =>
+        prev.flatMap((drop) => {
+          const after = judged.get(drop)
+          return after === undefined ? [drop] : after === null ? [] : [after]
+        }),
+      )
   }, [
     arrivals,
     arrivalsWoke,

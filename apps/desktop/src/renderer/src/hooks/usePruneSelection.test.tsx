@@ -208,6 +208,28 @@ describe('usePruneSelection', () => {
     expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
   })
 
+  // A filter picked with a search already settled is the user narrowing the list: a
+  // selection it hides falls to the first row left, whatever the search.
+  it('falls to the first row a filter picked under a typed search leaves', () => {
+    const selection = { ids: ['b'], anchor: 'b' }
+    const typed = { ...base, deferredSearch: 'acid', visible: ['a', 'b'], selection }
+    const { rerender, setSelectionState } = setup(typed)
+    rerender({ ...typed, filterSelection: { ...EMPTY_FILTER, format: 'MP3' }, visible: ['a'] })
+    expect(setSelectionState).toHaveBeenCalledWith({ ids: ['a'], anchor: 'a' })
+  })
+
+  // The wait is for a search cleared with the filter. One the user typed in the meantime hides
+  // the row by their own hand, as typing always may, and the selection stays on it.
+  it('keeps the selection a search typed while the filter changed hides', () => {
+    const selection = { ids: ['b'], anchor: 'b' }
+    const typing = { ...base, deferredSearch: '', visible: ['a', 'b'], selection }
+    const { rerender, setSelectionState } = setup(typing)
+    const narrowed = { ...EMPTY_FILTER, format: 'MP3' }
+    rerender({ ...typing, filterSelection: narrowed, searchSettled: false })
+    rerender({ ...typing, filterSelection: narrowed, deferredSearch: 'acid', visible: ['a'] })
+    expect(setSelectionState).not.toHaveBeenCalled()
+  })
+
   it('prunes against the new source, so the kept selection cannot reach rows the switch left behind', () => {
     const { rerender, setSelectionState } = setup(base)
     rerender({ ...base, source: 'rekordbox', visible: ['b'] })
