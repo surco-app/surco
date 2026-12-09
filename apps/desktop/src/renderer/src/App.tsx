@@ -1812,7 +1812,8 @@ export default function App(): React.JSX.Element {
     if (viewOwner.current !== null) {
       const shown = new Set(visibleTracksRef.current.map((t) => t.id))
       setSelection((current) =>
-        current.ids.length > 0 && current.ids.every((id) => fresh.has(id) && !shown.has(id))
+        current.ids.length > 0 &&
+        current.ids.every((key) => fresh.has(trackIdOfKey(key)) && !shown.has(trackIdOfKey(key)))
           ? { ids: [], anchor: null }
           : current,
       )
