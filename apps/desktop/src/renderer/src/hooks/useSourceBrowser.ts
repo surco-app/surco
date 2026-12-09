@@ -343,7 +343,8 @@ export function useSourceBrowser({
   })
 
   // A playlist that was still waiting in the queue the last time the tree held it, and then
-  // left it, had its queue discarded: rekordbox never had it, so nothing was deleted there.
+  // left it, had its queue discarded or its create refused: rekordbox never had it, so nothing
+  // was deleted there.
   const lastSeenWaiting = useRef<{ source: PlaylistSource; id: string } | null>(null)
 
   // A playlist deleted in rekordbox while it was open: once the re-read tree no longer
