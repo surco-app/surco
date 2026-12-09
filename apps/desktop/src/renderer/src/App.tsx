@@ -5305,6 +5305,9 @@ export default function App(): React.JSX.Element {
     if (id !== null && !visibleKeys.includes(id)) return
     pendingRestoredReveal.current = null
   }, [pickedSort])
+  // A track the small player holds on arrival is the one the DJ was hearing: A takes it over,
+  // where it was and playing on if it played, and the small player closes. Its card stayed
+  // under the decks otherwise, across the whole list, sounding apart from them.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
   useEffect(() => {
     if (!inPlayer || arrivedOn.current === null) return
@@ -5312,9 +5315,29 @@ export default function App(): React.JSX.Element {
       arrivedOn.current = null
       return
     }
-    if (!mixSeed) return
+    // The card names the selection while its track is being changed: only the file sounding
+    // is handed over.
+    const sounding = playbackPosition()?.path
+    const card = playerTrack ? deckTrackOf(playerTrack) : undefined
+    const heard =
+      card?.path && sounding?.normalize('NFC') === card.path.normalize('NFC') ? card : undefined
+    const seed = heard ?? mixSeed
+    if (!seed) return
     arrivedOn.current = null
-    mix.loadA(mixSeed)
+    if (!heard) {
+      mix.loadA(seed)
+      return
+    }
+    mix.handOver(
+      seed,
+      () => {
+        const audio = audioRef.current
+        return audio && playbackPosition()
+          ? { seconds: audio.currentTime, playing: !audio.paused }
+          : null
+      },
+      closePlayer,
+    )
   }, [inPlayer, mixSeed, selectedId])
   const togglePlayer = useStableCallback(() => (inPlayer ? leavePlayer() : enterPlayer()))
   const onPlayer = useStableCallback((on: boolean) => (on ? enterPlayer() : leavePlayer()))

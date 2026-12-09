@@ -112,6 +112,7 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     b: { ...deckOf(ALIKE[0], [cue(6_000, 0), cue(10_000, 2)]), sync: true },
     loadA: vi.fn(),
     loadB: vi.fn(),
+    handOver: vi.fn(),
     tryMix: vi.fn(),
     alignDrops: vi.fn(),
     master: 'a',

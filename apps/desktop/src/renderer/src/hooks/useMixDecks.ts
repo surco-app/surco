@@ -195,7 +195,16 @@ export interface MixDecks {
   // DJ starts it, and the other deck goes on untouched.
   loadA: (track: DeckTrack) => void
   loadB: (track: DeckTrack) => void
-  // Matching's «Probar la mezcla», the one load that plays: the pair on A and B lined up on
+  // The small player's track coming into the player: A takes it where `from` says it stands
+  // once the deck can play, at the audio's own second, and plays on if it was playing. The
+  // small player keeps sounding until then, so the track is never cut while A reads it, and
+  // `done` closes it.
+  handOver: (
+    track: DeckTrack,
+    from: () => { seconds: number; playing: boolean } | null,
+    done: () => void,
+  ) => void
+  // Matching's «Probar la mezcla», the one load that plays both decks: the pair on A and B lined up on
   // their drops and both started; while A already plays the pair's track, B comes in on its
   // beat and A goes on.
   tryMix: (a: DeckTrack, b: DeckTrack) => void
@@ -1745,11 +1754,20 @@ export function useMixDecks(
     [ratioBA, setAnchor, start, leaveLoop],
   )
 
+  // A handed-over track A has not taken yet. Another track put on A first ends the handover
+  // there: the small player closes all the same, or it went on sounding under the decks.
+  const handing = useRef<{ deck: Deck; done: () => void } | null>(null)
+
   // The deck that holds the track already, or a new one with it.
   const put = useCallback(
     (which: Which, track: DeckTrack): Deck | null => {
       const current = decks.current[which]
       if (holds(current, track) && current) return current
+      const handed = handing.current
+      if (which === 'a' && handed) {
+        handing.current = null
+        handed.done()
+      }
       // The deck keeps showing the track it leaves until the new one's reads land: a deck that
       // went empty in between read as A emptied, and the list took back the order it had.
       close(which, true)
@@ -1986,14 +2004,54 @@ export function useMixDecks(
         heard(decks.current[other])
       )
         setMaster(other)
-      put(which, track)
+      return put(which, track)
     },
     [put, setMaster],
   )
 
-  const loadA = useCallback((track: DeckTrack) => loadOn('a', track), [loadOn])
+  const loadA = useCallback(
+    (track: DeckTrack) => {
+      loadOn('a', track)
+    },
+    [loadOn],
+  )
 
-  const loadB = useCallback((track: DeckTrack) => loadOn('b', track), [loadOn])
+  const loadB = useCallback(
+    (track: DeckTrack) => {
+      loadOn('b', track)
+    },
+    [loadOn],
+  )
+
+  const handOver = useCallback(
+    (
+      track: DeckTrack,
+      from: () => { seconds: number; playing: boolean } | null,
+      done: () => void,
+    ) => {
+      trial.current++
+      // The small player's second is its element's, whose decoder starts the track a lead apart
+      // from the deck's: through the program's time, or A came in that difference off.
+      const lead = window.api.cues.auditionLead(track.contentId).catch(() => null)
+      const deck = loadOn('a', track)
+      if (!deck) return
+      handing.current = { deck, done }
+      whenReady(deck, () => {
+        void lead.then((leadMs) => {
+          if (handing.current?.deck !== deck) return
+          handing.current = null
+          const at = from()
+          if (at) {
+            place(deck, at.seconds * 1000 + (leadMs ?? deck.leadMs))
+            setAnchor()
+            if (at.playing) start(deck)
+          }
+          done()
+        })
+      })
+    },
+    [loadOn, whenReady, place, setAnchor, start],
+  )
 
   const setKeyLock = useCallback(
     (which: Which, on: boolean) => {
@@ -2062,6 +2120,9 @@ export function useMixDecks(
   }, [wake])
 
   const eject = useCallback(() => {
+    // Leaving the player before A took the small player's track leaves that track to the small
+    // player, sounding where the DJ is going.
+    handing.current = null
     close('a')
     close('b')
     shut()
@@ -2157,6 +2218,7 @@ export function useMixDecks(
       b,
       loadA,
       loadB,
+      handOver,
       tryMix,
       alignDrops,
       master: pair.master,
@@ -2172,6 +2234,7 @@ export function useMixDecks(
       b,
       loadA,
       loadB,
+      handOver,
       tryMix,
       alignDrops,
       pair.master,
