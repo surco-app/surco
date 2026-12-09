@@ -11,6 +11,7 @@ import type { CueProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
+import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { ToReviewEntry } from '../shared/toReview'
 import type {
@@ -310,6 +311,7 @@ export interface Api {
     askAgain: boolean
   }>
   dj: DjApi
+  quit: QuitApi
   cues: CuesApi
   similar: SimilarApi
   djAppRunning: () => Promise<boolean>
