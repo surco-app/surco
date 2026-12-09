@@ -1042,12 +1042,16 @@ export default function App(): React.JSX.Element {
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
+  // Declared before the source browser, which leaves To review out of the player.
+  const [playerMode, setPlayerMode] = useState(false)
+  const decksShown = playerMode && review === null && !copiesOpen
   const browser = useSourceBrowser({
     matchingPathPairs,
     replacedEntries,
     selectedPaths,
     hiddenSources,
     toReviewShown,
+    player: decksShown,
     libraryFolders: settings && [
       settings.rekordboxDbPath,
       settings.engineLibraryDir,
@@ -3007,8 +3011,7 @@ export default function App(): React.JSX.Element {
   // Music show the list whatever it says. A review and Copias take the window as in Lista:
   // the review's detail lives where the editor does, which the player hides. The player comes
   // back when they close.
-  const [playerMode, setPlayerMode] = useState(false)
-  const inPlayer = playerMode && sourceProgram !== null && review === null && !copiesOpen
+  const inPlayer = decksShown && sourceProgram !== null
   // A filter set in Lista is for tidying a list, and the player has nowhere to show or clear it:
   // the player lists the whole playlist, narrowed only by the search.
   const appliedFilter = inPlayer ? EMPTY_FILTER : filterSelection
@@ -5146,6 +5149,23 @@ export default function App(): React.JSX.Element {
     playerLeftFrom.current = null
     setPlayerMode(false)
   }, [sourceProgram])
+  // The decks draw no To review row, so the program they show, however it was reached (the
+  // switch, Files, the rail, a review closing), opens where its tracks all are. All tracks may
+  // not be counted yet, so the node is made here: the playlist is read by id either way.
+  // A layout effect, so the review the hook keeps for this never paints under the decks. It is
+  // a pick like selectPlaylist's, but the picked row stays: the player loads it on deck A.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the program shown or the decks coming back move it.
+  useLayoutEffect(() => {
+    if (!inPlayer || browser.playlist?.id !== TO_REVIEW_ID) return
+    playlistPicks.current++
+    closeSimilar()
+    setPendingPartner(null)
+    setSearch('')
+    browser.selectPlaylist(
+      { id: ALL_TRACKS_ID, name: tr('sources.allTracks'), kind: 'playlist', count: 0 },
+      [],
+    )
+  }, [inPlayer, browser.playlist?.id])
   inPlayerRef.current = inPlayer
   // Lista has no decks: whatever way the DJ leaves the player (the switch, ⌘⇧P, Editar on a deck,
   // Escape with both decks empty, Files or Music reached another way), a deck left loaded would go

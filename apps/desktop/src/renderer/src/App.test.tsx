@@ -9872,6 +9872,173 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId(`track-menu-playlist-${TO_REVIEW_ID}`)).not.toBeInTheDocument()
     })
 
+    // Cues are reviewed in the editor, which lives in Lista; the player is for mixing, so the
+    // row would offer there a job the view cannot do.
+    it('leaves To review out of the sidebar in the player and draws it again back in Lista', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      expect(screen.getByTestId('source-node-f')).toBeInTheDocument()
+      expect(screen.queryByTestId(`source-node-${TO_REVIEW_ID}`)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+    })
+
+    // A review opened from the player takes the window as in Lista, sidebar included, so the
+    // row is back there while the decks are away.
+    it('draws To review beside a review opened from the player', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('toolbar-review'))
+      expect(await screen.findByTestId('music-review-detail')).toBeInTheDocument()
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+    })
+
+    // The player has no To review row to show its tracks under, so it opens the collection
+    // they belong to. The pick is the library's too, so Lista comes back on All tracks.
+    it('opens All tracks on entering the player with To review open, and keeps it back in Lista', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+          'aria-current',
+          'true',
+        ),
+      )
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+      expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+      expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+    })
+
+    // Opening All tracks is going to another playlist, so the search typed in To review goes as
+    // with any other pick, but the picked row stays: the player loads it on deck A.
+    it('clears the search but keeps the picked row when the player opens All tracks for To review', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Charlie' } })
+      await waitFor(() => expect(titles()).toEqual([expect.stringContaining('Charlie')]))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      const picked = screen
+        .getAllByTestId('track-row')
+        .filter((r) => r.getAttribute('aria-selected') === 'true')
+      expect(picked).toHaveLength(1)
+      expect(picked[0]).toHaveTextContent('Charlie')
+    })
+
+    it('opens All tracks of a program left on To review when the player is entered from Files', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      await waitFor(() => expect(screen.queryByTestId('source-tree-content')).toBeNull())
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+          'aria-current',
+          'true',
+        ),
+      )
+      expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+    })
+
+    it('opens All tracks of a program left on To review when the player switches to it', async () => {
+      const traktorReads = djReads(reviewReads(), {
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 't1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(1),
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(ALL_ENTRIES),
+        },
+      })
+      await openFactory({
+        replacedTracks: vi
+          .fn()
+          .mockResolvedValue(REPLACED.map((r) => ({ ...r, pending: ['rekordbox', 'traktor'] }))),
+        dj: traktorReads,
+      })
+      fireEvent.click(screen.getByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+      fireEvent.click(screen.getByTestId('source-rail-rekordbox'))
+      await screen.findByTestId('source-node-f')
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('source-rail-traktor'))
+      await waitFor(() =>
+        expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+          'aria-current',
+          'true',
+        ),
+      )
+      expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+    })
+
+    // The whole collection is read only to count the row, and the player draws no row.
+    it('leaves the collection unread for the To review count while in the player', async () => {
+      const playlist = vi
+        .fn<ProgramReads['playlist']>()
+        .mockImplementation(async (id) => (id === ALL_TRACKS_ID ? ALL_ENTRIES : FACTORY_ENTRIES))
+      const replacedTracks = vi.fn().mockResolvedValue(REPLACED)
+      setApi({
+        replacedTracks,
+        dj: djReads({
+          rekordbox: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 3 }]),
+            playlist,
+          },
+        }),
+      })
+      const collectionReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
+      await renderApp()
+      await waitFor(() => expect(replacedTracks).toHaveBeenCalled())
+      const beforePlayer = collectionReads()
+      fireEvent.click(await screen.findByTestId('player-switch-player'))
+      expect(await screen.findByTestId('source-node-f')).toBeInTheDocument()
+      await waitFor(() => expect(window.api.dj.trackCount).toHaveBeenCalledWith('rekordbox'))
+      expect(collectionReads()).toBe(beforePlayer)
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+      expect(collectionReads()).toBeGreaterThan(beforePlayer)
+    })
+
     // A DJ who checks cues in the editor alone asked for the row out of the sidebar; the
     // setting decides whether it is drawn at all, pending tracks or not.
     // The whole collection is read only to count the row, so with the row hidden that read
@@ -17684,6 +17851,60 @@ describe('App player mode', () => {
     expect(read).toHaveBeenCalledWith('traktor:HD/:m/:a.wav')
     expect(read).toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
     expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+  })
+
+  // From To review the player moves the list to All tracks as it opens, a pick of its own that
+  // cancels a Matching partner the list was waiting to select: «Probar» loads the decks itself,
+  // so the pair must reach them all the same.
+  it("loads Probar's pair on the decks when To review is the open playlist", async () => {
+    const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      cues: { trackCues: read },
+      replacedTracks: vi.fn().mockResolvedValue(
+        ['/m/a.wav', '/m/b.wav'].map((path, i) => ({
+          newPath: path,
+          oldPath: path.replace('.wav', '.mp3'),
+          replacedAt: i + 1,
+          shift: { moved: 40 },
+          pending: ['traktor'],
+        })),
+      ),
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([entry('/m/a.wav'), entry('/m/b.wav')]),
+          playedTogether: vi
+            .fn<ProgramReads['playedTogether']>()
+            .mockResolvedValue(Array.from({ length: 3 }, () => ['/m/a.wav', '/m/b.wav'])),
+        },
+      }),
+    })
+    await openPlaylist()
+    fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+    await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+    const rowA = screen.getAllByTestId('track-row')[1]
+    expect(rowA.textContent).toMatch(/^a/)
+    fireEvent.click(rowA)
+    fireEvent.click(await screen.findByTestId('matching-mix'))
+    expect(screen.getByTestId('player-switch-player')).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() =>
+      expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      ),
+    )
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+    await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+    expect(read).toHaveBeenCalledWith('traktor:HD/:m/:a.wav')
+    expect(read).toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
   })
 
   // A pair Traktor lists under no id of its own would reach main as a bare path, which main
