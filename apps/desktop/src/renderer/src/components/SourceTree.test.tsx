@@ -758,6 +758,17 @@ describe('SourceTree organising', () => {
     expect(edit.onDropTracks).toHaveBeenCalledWith(NODES[2], [])
   })
 
+  // The badge sits in the column of playlist tallies, which group thousands; an ungrouped
+  // "+1234" beside "2,419" reads as a different kind of number.
+  it('groups the thousands of a large drop like the tallies beside it', () => {
+    setup(null, true)
+    setDraggedRows(Array.from({ length: 1234 }, (_, i) => `r${i}`))
+    fireEvent.dragOver(screen.getByTestId('source-node-house'), {
+      dataTransfer: fakeDataTransfer(),
+    })
+    expect(screen.getByTestId('source-drop-count')).toHaveTextContent(/^\+1,234$/)
+  })
+
   // A record outlives a drag-out that ended in Finder. A link or text dragged from a browser
   // afterwards is not those rows: taking it would write them into the DJ's playlist unasked.
   it('takes no link or text drag for the rows of an earlier drag-out', () => {

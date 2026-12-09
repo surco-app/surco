@@ -665,9 +665,9 @@ export const SourceTree = memo(function SourceTree({
                 {dropOn?.id === node.id ? (
                   <span
                     data-testid="source-drop-count"
-                    className="ml-auto text-xs text-[var(--color-accent)]"
+                    className="ml-auto text-xs tabular-nums text-[var(--color-accent)]"
                   >
-                    {`+${dropOn.count}`}
+                    {`+${formatCount(dropOn.count, i18n.language)}`}
                   </span>
                 ) : (
                   !isFolder && (
