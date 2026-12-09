@@ -1774,6 +1774,10 @@ export default function App(): React.JSX.Element {
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
   const addToWorkingList = useStableCallback(async (paths: string[]): Promise<void> => {
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
+    // The search and filter the drop was made under: one typed while a slow folder is walked
+    // is the user's choice about the rows streamed in meanwhile, and is not judged.
+    const dropSearch = store.getState().search
+    const dropFilter = filterSelectionOf(store.getState())
     // Counted on the rows of Tracks alone: a file whose row a program playlist had already
     // opened joins Tracks without being a new row, and arrived all the same.
     const inTracks = (): TrackItem[] => tracksRef.current.filter((t) => t.inFiles)
@@ -1785,23 +1789,16 @@ export default function App(): React.JSX.Element {
       .filter((t) => !before.has(t.id))
       .map((t) => t.id)
     const fresh = new Set(added)
-    if (added.length > 0) {
-      const onTracks = viewOwner.current === null
-      const search = onTracks ? store.getState().search : (searchBySource.current.get(null) ?? '')
-      const filter = onTracks
-        ? filterSelectionOf(store.getState())
-        : (filterBySource.current.get(null) ?? EMPTY_FILTER)
-      if (search || filterNarrows(filter))
-        setArrivals((prev) => [
-          ...prev,
-          {
-            ids: fresh,
-            search: search || null,
-            filter: filterNarrows(filter) ? filterSessionKey(filter) : null,
-            at: Date.now(),
-          },
-        ])
-    }
+    if (added.length > 0 && (dropSearch || filterNarrows(dropFilter)))
+      setArrivals((prev) => [
+        ...prev,
+        {
+          ids: fresh,
+          search: dropSearch || null,
+          filter: filterNarrows(dropFilter) ? filterSessionKey(dropFilter) : null,
+          at: Date.now(),
+        },
+      ])
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
     // Not when that would pull the editor away from something: a field being typed in or a
