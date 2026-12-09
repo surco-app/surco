@@ -88,7 +88,7 @@ export type DraftAction =
   | { type: 'add-call'; ms: number }
   | { type: 'use-flow'; flowId: string }
   | { type: 'clear' }
-  | { type: 'batch'; actions: DraftAction[] }
+  | { type: 'batch'; actions: DraftAction[]; whole?: boolean }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cancel-grid-gesture'; depth: number }
@@ -620,7 +620,14 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     return commit(state, moved, { grid: action.grid, edited, gridGesture: gesture })
   }
   if (action.type === 'batch') {
-    const next = action.actions.reduce((s, a) => reduceDraft(s, a, ctx), state)
+    // A whole batch is one edit to the DJ (a conversion is a remove and an add): a step refused
+    // halfway would leave the remove alone and lose the cue.
+    let next = state
+    for (const a of action.actions) {
+      const stepped = reduceDraft(next, a, ctx)
+      if (action.whole && stepped.cues === next.cues) return state
+      next = stepped
+    }
     if (next.cues === state.cues) return { ...next, past: state.past, future: state.future }
     return { ...next, past: [...state.past, snapshot(state)], future: [] }
   }

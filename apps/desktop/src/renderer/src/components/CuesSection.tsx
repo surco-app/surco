@@ -1471,8 +1471,11 @@ function Editing({
     )
   const lettersFull = state.cues.filter((c) => c.kind !== 0).length >= ctx.slots.kinds.length
   const noCallFits = callsFull(state.cues, ctx.slots)
+  const cannotConvert =
+    paired || (markTarget !== undefined && (markTarget.kind === 0 ? lettersFull : noCallFits))
   const convertOf = (cue: DraftCue): DraftAction => ({
     type: 'batch',
+    whole: true,
     actions: [
       { type: 'remove', key: cue.key },
       { type: cue.kind === 0 ? 'add-hot' : 'add-call', ms: cue.ms },
@@ -2730,10 +2733,10 @@ function Editing({
                 type="button"
                 role="menuitem"
                 data-testid={markTarget.kind === 0 ? 'cues-menu-to-hot' : 'cues-menu-to-call'}
-                aria-disabled={
-                  paired || (markTarget.kind === 0 ? lettersFull : noCallFits) || undefined
-                }
-                onClick={() => fromMarkMenu(convertOf(markTarget))}
+                aria-disabled={cannotConvert || undefined}
+                onClick={() => {
+                  if (!cannotConvert) fromMarkMenu(convertOf(markTarget))
+                }}
                 className={MENU_ITEM}
               >
                 {tr(markTarget.kind === 0 ? 'editor.cues.menuToHot' : 'editor.cues.menuToCall')}

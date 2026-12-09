@@ -1817,6 +1817,8 @@ describe('CuesSection maximized over the rest of the editor', () => {
     seek(120000)
     fireEvent.contextMenu(screen.getByTestId('cue-wave-call-120000'), { clientX: 100, clientY: 5 })
     expect(screen.getByTestId('cues-menu-to-hot')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('cues-menu-to-hot'))
+    expect(screen.getByTestId('cue-wave-call-120000')).toBeInTheDocument()
   })
 
   // rekordbox shows only the first 10 CALLs of a track and hides the rest. The twin under each
@@ -1878,6 +1880,8 @@ describe('CuesSection maximized over the rest of the editor', () => {
       await maximize()
       fireEvent.contextMenu(screen.getByTestId('cue-wave-hot-A'), { clientX: 100, clientY: 5 })
       expect(screen.getByTestId('cues-menu-to-call')).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(screen.getByTestId('cues-menu-to-call'))
+      expect(screen.getByTestId('cue-wave-hot-A')).toBeInTheDocument()
     })
 
     it('still adds the 10th CALL', async () => {

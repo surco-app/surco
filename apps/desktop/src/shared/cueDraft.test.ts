@@ -1722,6 +1722,38 @@ describe("reduceDraft within rekordbox's ten CALLs", () => {
     expect(reduceDraft(start, { type: 'mark-drop', ms: bar(64) }, rb)).toBe(start)
   })
 
+  // Converting is a remove and an add in one step: at ten, the add of the CALL is refused, and
+  // applying the remove alone would lose the hot cue the DJ only meant to turn into a CALL.
+  it('keeps the hot cue when turning it into a CALL is refused at ten', () => {
+    const full = twinsAndLoose(0, 10)
+    const hot = run(full, { type: 'add-hot', ms: bar(100) })
+    const start = startDraft(wantedOfDraft(hot.cues), 'mine')
+    const target = start.cues.find((c) => c.kind !== 0) as DraftCue
+    const convert: DraftAction = {
+      type: 'batch',
+      whole: true,
+      actions: [
+        { type: 'remove', key: target.key },
+        { type: 'add-call', ms: target.ms },
+      ],
+    }
+    expect(reduceDraft(start, convert, rb)).toBe(start)
+  })
+
+  it('keeps the CALL when turning it into a hot cue is refused with the 8 letters taken', () => {
+    const start = twinsAndLoose(8, 1)
+    const call = start.cues.find((c) => c.id === 'c0') as DraftCue
+    const convert: DraftAction = {
+      type: 'batch',
+      whole: true,
+      actions: [
+        { type: 'remove', key: call.key },
+        { type: 'add-hot', ms: call.ms },
+      ],
+    }
+    expect(reduceDraft(start, convert, ctx)).toBe(start)
+  })
+
   it('caps the CALLs of a drop placed by a flow other than the one that drew the draft', () => {
     const loops = Array.from({ length: 9 }, (_, i) => ({
       id: `l${i}`,
