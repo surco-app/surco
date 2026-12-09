@@ -4140,5 +4140,22 @@
     "withCues_other": "{{count}} tenen cues posats amb la reixeta de Surco. S'ajustaran sols quan rekordbox les analitzi.",
     "show": "Veure pistes",
     "open": "Obrir rekordbox"
+  },
+  "quit": {
+    "cuesTitle": "Hi ha cues sense desar",
+    "cuesMessage": "Si surts sense desar, es perden els canvis en aquestes pistes.",
+    "busyTitle": "Hi ha feina sense acabar",
+    "converting_one": "{{count}} conversió en curs s'atura",
+    "converting_other": "{{count}} conversions en curs s'aturen",
+    "usb": "L'USB s'atura en acabar la pista que copia",
+    "cues": "Cues sense desar en aquestes pistes",
+    "more": "+{{count}}",
+    "discard": "Sortir sense desar",
+    "save": "Desar i sortir",
+    "saving": "Desant",
+    "quitAnyway": "Sortir igualment",
+    "keepConverting": "Continuar convertint",
+    "keepExporting": "Continuar exportant",
+    "saveFailed": "No s'ha pogut desar. Els cues continuen sense desar"
   }
 }

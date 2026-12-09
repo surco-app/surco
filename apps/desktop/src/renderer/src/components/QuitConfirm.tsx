@@ -1,0 +1,272 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { AudioLines, CircleAlert, Loader2, RefreshCw, Usb } from 'lucide-react'
+import type React from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { DjProgram } from '../../../shared/djProgram'
+import type { QuitAsk } from '../../../shared/quitApi'
+import { keptDrafts } from '../lib/cueSession'
+import { twinSettingsOf } from '../lib/cueTwins'
+import { saveAllCueDrafts } from '../lib/saveCueDrafts'
+import { useAppSettings } from '../lib/settingsContext'
+import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_OK, DIALOG_PANEL } from './ConfirmDialog'
+import { ModalExit, ModalShell } from './ModalShell'
+
+export interface QuitTrack {
+  title: string
+  artist: string
+}
+
+interface Question {
+  ask: QuitAsk
+  tracks: (QuitTrack & { contentId: string })[]
+}
+
+const SHOWN_TRACKS = 5
+
+const SAVE_FAILED: Record<DjProgram, string> = {
+  rekordbox: 'editor.cues.saveFailed',
+  engine: 'editor.cues.engine.saveFailed',
+  traktor: 'editor.cues.traktor.saveFailed',
+  serato: 'editor.cues.serato.saveFailed',
+  virtualdj: 'editor.cues.virtualdj.saveFailed',
+}
+
+const SECONDARY = `${DIALOG_CANCEL} disabled:opacity-40`
+
+// The main process's "quit with work pending?" question, in Surco's own dialog so it can
+// name the tracks whose cues would be lost and save them before quitting.
+export function QuitConfirm({
+  trackOf,
+}: {
+  trackOf: (path: string) => QuitTrack | undefined
+}): React.JSX.Element {
+  const [question, setQuestion] = useState<Question | null>(null)
+  const answered = useRef(new Set<number>())
+
+  useEffect(
+    () =>
+      window.api.quit.onAsk((ask) => {
+        window.api.quit.seen(ask.id)
+        // Taken once: saving empties the drafts, and the dialog must not change under the DJ
+        // in the frames between the save and its exit.
+        const tracks = keptDrafts().map(({ contentId, path, label }) => ({
+          contentId,
+          ...(trackOf(path) ?? { title: label, artist: '' }),
+        }))
+        setQuestion({ ask, tracks })
+      }),
+    [trackOf],
+  )
+  useEffect(
+    () =>
+      window.api.quit.onWithdrawn((id) => {
+        answered.current.add(id)
+        setQuestion((q) => (q?.ask.id === id ? null : q))
+      }),
+    [],
+  )
+
+  const answer = useCallback((id: number, quit: boolean): void => {
+    if (answered.current.has(id)) return
+    answered.current.add(id)
+    window.api.quit.answer(id, quit)
+    setQuestion((q) => (q?.ask.id === id ? null : q))
+  }, [])
+
+  const currentId = useRef<number | undefined>(undefined)
+  currentId.current = question?.ask.id
+  const saving = useRef(false)
+  // Listening from mount, as DjCloseConfirm does, before any sheet that adds its own capture
+  // listener on window once opened, so one Escape answers only this and never also closes
+  // the sheet behind it. A save under way has already chosen to quit, so Escape waits.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const id = currentId.current
+      if (e.key !== 'Escape' || id === undefined) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (!saving.current) answer(id, false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [answer])
+
+  return (
+    <ModalExit>
+      {question && (
+        <QuitDialog key={question.ask.id} question={question} answer={answer} savingRef={saving} />
+      )}
+    </ModalExit>
+  )
+}
+
+function QuitDialog({
+  question: { ask, tracks },
+  answer,
+  savingRef,
+}: {
+  question: Question
+  answer: (id: number, quit: boolean) => void
+  savingRef: React.RefObject<boolean>
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const client = useQueryClient()
+  const settings = useAppSettings()
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState<DjProgram | 'unknown' | null>(null)
+  const saveRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const busy = ask.running > 0 || ask.exporting
+  const cues = tracks.length > 0
+
+  // After the shell's focus trap. Enter saves when only cues are at stake, but a conversion
+  // can have run for minutes, so then a reflex Enter only cancels.
+  useEffect(() => {
+    ;(busy ? cancelRef : saveRef).current?.focus()
+  }, [busy])
+
+  savingRef.current = saving
+
+  const save = async (): Promise<void> => {
+    if (savingRef.current) return
+    setSaving(true)
+    setFailed(null)
+    const result = await saveAllCueDrafts(client, twinSettingsOf(settings))
+    if (result.ok) return answer(ask.id, true)
+    setSaving(false)
+    setFailed(result.program ?? 'unknown')
+  }
+
+  const list = cues && (
+    <ul className={`${busy ? 'mt-2 ml-[26px]' : 'mt-4'} flex flex-col gap-0.5 text-section`}>
+      {tracks.slice(0, SHOWN_TRACKS).map((track) => (
+        <li
+          key={track.contentId}
+          data-testid="quit-track"
+          className="flex min-w-0 items-baseline gap-2 rounded-lg bg-[var(--color-field-rest)] px-2.5 py-[5px]"
+        >
+          <span className="shrink truncate font-medium">{track.title}</span>
+          <span className="shrink-[2] truncate text-fg-faint">{track.artist}</span>
+        </li>
+      ))}
+      {tracks.length > SHOWN_TRACKS && (
+        <li data-testid="quit-more" className="px-2.5 py-[5px] text-fg-faint">
+          {tr('quit.more', { count: tracks.length - SHOWN_TRACKS })}
+        </li>
+      )}
+    </ul>
+  )
+
+  return (
+    <ModalShell
+      onClose={() => answer(ask.id, false)}
+      backdropTestId="quit-backdrop"
+      dialogTestId="quit-dialog"
+      backdropCloses={false}
+      labelledBy="quit-title"
+      className={DIALOG_PANEL}
+    >
+      <h2 id="quit-title" className="break-words text-base font-semibold">
+        {tr(busy ? 'quit.busyTitle' : 'quit.cuesTitle')}
+      </h2>
+      {busy ? (
+        <div className="mt-3 flex flex-col gap-2 text-sm text-fg-dim">
+          {ask.running > 0 && (
+            <Line testId="quit-converting" icon={RefreshCw}>
+              {tr('quit.converting', { count: ask.running })}
+            </Line>
+          )}
+          {ask.exporting && (
+            <Line testId="quit-usb" icon={Usb}>
+              {tr('quit.usb')}
+            </Line>
+          )}
+          {cues && (
+            <Line testId="quit-cues" icon={AudioLines}>
+              {tr('quit.cues')}
+            </Line>
+          )}
+        </div>
+      ) : (
+        <p className="mt-2 break-words text-sm text-fg-dim">{tr('quit.cuesMessage')}</p>
+      )}
+      {list}
+      {failed && (
+        <p
+          role="alert"
+          className="mt-4 flex items-center gap-2 text-section text-[var(--color-danger)]"
+        >
+          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+          {tr(failed === 'unknown' ? 'quit.saveFailed' : SAVE_FAILED[failed])}
+        </p>
+      )}
+      <div className="mt-6 flex items-center gap-2">
+        <button
+          type="button"
+          data-testid="quit-discard"
+          disabled={saving}
+          onClick={() => answer(ask.id, true)}
+          className={SECONDARY}
+        >
+          {tr(cues ? 'quit.discard' : 'quit.quitAnyway')}
+        </button>
+        <div className="flex-1" />
+        <button
+          ref={cancelRef}
+          type="button"
+          data-testid="quit-cancel"
+          disabled={saving}
+          onClick={() => answer(ask.id, false)}
+          className={cues ? SECONDARY : `${DIALOG_BUTTON} ${DIALOG_OK}`}
+        >
+          {tr(
+            cues ? 'common.cancel' : ask.running > 0 ? 'quit.keepConverting' : 'quit.keepExporting',
+          )}
+        </button>
+        {cues && (
+          <button
+            ref={saveRef}
+            type="button"
+            data-testid="quit-save"
+            aria-busy={saving}
+            onClick={() => void save()}
+            className={`${DIALOG_BUTTON} ${DIALOG_OK} relative`}
+          >
+            {/* The label stays under the spinner so the button never changes width. */}
+            <span
+              data-testid="quit-save-label"
+              style={{ visibility: saving ? 'hidden' : 'visible' }}
+            >
+              {tr('quit.save')}
+            </span>
+            {saving && (
+              <Loader2
+                data-testid="quit-saving"
+                aria-label={tr('quit.saving')}
+                className="absolute inset-0 m-auto size-4 animate-spin"
+              />
+            )}
+          </button>
+        )}
+      </div>
+    </ModalShell>
+  )
+}
+
+function Line({
+  testId,
+  icon: Icon,
+  children,
+}: {
+  testId: string
+  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div data-testid={testId} className="flex items-center gap-2.5">
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-warn" />
+      <span>{children}</span>
+    </div>
+  )
+}

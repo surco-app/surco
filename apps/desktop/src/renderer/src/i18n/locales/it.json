@@ -4140,5 +4140,22 @@
     "withCues_other": "{{count}} hanno cue messi con la griglia di Surco. Si aggiusteranno da soli quando rekordbox li analizzerà.",
     "show": "Mostra i brani",
     "open": "Apri rekordbox"
+  },
+  "quit": {
+    "cuesTitle": "Ci sono cue non salvati",
+    "cuesMessage": "Se esci senza salvare, le modifiche a questi brani vanno perse.",
+    "busyTitle": "C'è del lavoro non finito",
+    "converting_one": "{{count}} conversione in corso si interrompe",
+    "converting_other": "{{count}} conversioni in corso si interrompono",
+    "usb": "L'esportazione USB si ferma alla fine del brano che sta copiando",
+    "cues": "Cue non salvati in questi brani",
+    "more": "+{{count}}",
+    "discard": "Esci senza salvare",
+    "save": "Salva ed esci",
+    "saving": "Salvataggio",
+    "quitAnyway": "Esci comunque",
+    "keepConverting": "Continua a convertire",
+    "keepExporting": "Continua a esportare",
+    "saveFailed": "Impossibile salvare. I cue restano non salvati"
   }
 }

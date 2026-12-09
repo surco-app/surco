@@ -1099,6 +1099,8 @@ function scenarioApi(
     // queries App mounts get an answer instead of the proxy's "not wired" throw.
     dj: wiredDj(),
     cues: wiredCues(),
+    // A scenario closes its app without a quit question: main's guard is not in the harness.
+    quit: { onAsk: () => () => {}, onWithdrawn: () => () => {}, seen: () => {}, answer: () => {} },
     // The sound engine is off in every scenario: App asks its state on mount and must not
     // reach the proxy's "not wired" throw.
     similar: {
