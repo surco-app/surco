@@ -1334,7 +1334,6 @@ export default function App(): React.JSX.Element {
     },
     filesOpen: browser.source === null,
   })
-  // The quit dialog names a track with unsaved cues as its row does, when the list holds it.
   const quitTrackOf = useStableCallback((path: string) => {
     const track = tracksRef.current.find((t) => t.inputPath === path)
     return track && rowDisplay(track)

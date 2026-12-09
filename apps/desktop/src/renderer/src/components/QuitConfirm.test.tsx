@@ -63,8 +63,8 @@ function unsaved(path: string, label = path): void {
   })
 }
 
-function mount(): void {
-  render(
+function mount() {
+  return render(
     <QueryClientProvider client={new QueryClient()}>
       <QuitConfirm trackOf={(path) => LIBRARY[path]} />
     </QueryClientProvider>,
@@ -186,19 +186,32 @@ describe('QuitConfirm', () => {
 
   // Clicking Cancel or Quit without saving mid-save would answer a question whose save is
   // still writing; and the button must not change width, or the row jumps under the pointer.
-  it('locks the other answers while saving and keeps the button its size', () => {
+  it('locks quitting without saving while saving and keeps the button its size', () => {
     unsaved('/m/strings.wav')
     askNow()
     pending()
     fireEvent.click(screen.getByTestId('quit-save'))
-    expect(screen.getByTestId('quit-cancel')).toBeDisabled()
     expect(screen.getByTestId('quit-discard')).toBeDisabled()
+    expect(screen.getByTestId('quit-cancel')).toBeEnabled()
     expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByTestId('quit-save-label')).toHaveTextContent('Save and quit')
     expect(screen.getByTestId('quit-save-label')).toHaveStyle({ visibility: 'hidden' })
     expect(screen.getByTestId('quit-saving')).toBeInTheDocument()
-    fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(answer).not.toHaveBeenCalled()
+  })
+
+  // A save that never lands must not trap the DJ in a quit that never ends: Cancel still
+  // answers, and the save carries on behind, so if it lands the cues are simply saved.
+  it('lets the DJ cancel the quit while saving, without quitting once the save lands', async () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    const save = pending()
+    fireEvent.click(screen.getByTestId('quit-save'))
+    fireEvent.click(screen.getByTestId('quit-cancel'))
+    expect(answer).toHaveBeenCalledWith(4, false)
+    await waitFor(() => expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument())
+    save.resolve({ ok: true })
+    await Promise.resolve()
+    expect(answer).toHaveBeenCalledTimes(1)
   })
 
   // Quitting after a failed save would throw away exactly what the DJ asked to keep.
@@ -259,29 +272,52 @@ describe('QuitConfirm', () => {
   // Main's count of unsaved cues is only what this page reported, so with no draft left here
   // and nothing running, quitting loses nothing; asking would offer a save of nothing and a
   // dialog whose focus lands on quitting anyway.
+  // No seen: main shows a hidden window on seen, and here there is nothing to show.
   it('quits at once without a dialog when nothing is pending or running', () => {
     askNow()
-    expect(seen).toHaveBeenCalledWith(4)
+    expect(seen).not.toHaveBeenCalled()
     expect(answer).toHaveBeenCalledWith(4, true)
     expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument()
   })
 
-  // While the save runs Escape has nothing to answer here, and the key belongs to whatever
-  // else listens for it.
-  it('lets Escape through while saving, without answering', () => {
+  // Escape is Cancel while saving too, and as at any other time it closes nothing behind.
+  it('cancels the quit on Escape while saving, without closing the sheet behind it', () => {
     unsaved('/m/strings.wav')
-    askNow()
-    pending()
-    fireEvent.click(screen.getByTestId('quit-save'))
-    const after = vi.fn()
-    window.addEventListener('keydown', after, true)
+    mount()
+    const sheet = vi.fn()
+    window.addEventListener('keydown', sheet, true)
     try {
+      askNow({}, true)
+      pending()
+      fireEvent.click(screen.getByTestId('quit-save'))
       fireEvent.keyDown(document.body, { key: 'Escape' })
-      expect(after).toHaveBeenCalledTimes(1)
-      expect(answer).not.toHaveBeenCalled()
+      expect(answer).toHaveBeenCalledWith(4, false)
+      expect(sheet).not.toHaveBeenCalled()
     } finally {
-      window.removeEventListener('keydown', after, true)
+      window.removeEventListener('keydown', sheet, true)
     }
+  })
+
+  // Main stops waiting for its native fallback once the page says it shows the question, so a
+  // dialog torn down with it (the error screen replacing the app) must still answer, or the
+  // quit hangs until Force Quit.
+  it('answers no to an open question when it is torn down', () => {
+    unsaved('/m/strings.wav')
+    const { unmount } = mount()
+    askNow({}, true)
+    expect(seen).toHaveBeenCalledWith(4)
+    unmount()
+    expect(answer).toHaveBeenCalledWith(4, false)
+  })
+
+  it('answers nothing more on teardown once the question was answered', () => {
+    unsaved('/m/strings.wav')
+    const { unmount } = mount()
+    askNow({}, true)
+    fireEvent.click(screen.getByTestId('quit-discard'))
+    unmount()
+    expect(answer).toHaveBeenCalledTimes(1)
+    expect(answer).toHaveBeenCalledWith(4, true)
   })
 
   // Main already answered it in the native box; answering again would be a second reply.

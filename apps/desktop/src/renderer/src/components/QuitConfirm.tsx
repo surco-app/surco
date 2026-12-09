@@ -49,11 +49,11 @@ export function QuitConfirm({
 }): React.JSX.Element {
   const [question, setQuestion] = useState<Question | null>(null)
   const answered = useRef(new Set<number>())
+  const asked = useRef(new Set<number>())
 
   useEffect(
     () =>
       window.api.quit.onAsk((ask) => {
-        window.api.quit.seen(ask.id)
         const drafts = keptDrafts()
         // Main's count of unsaved cues is only what this page reported, so with no draft
         // left and nothing running, quitting loses nothing and there is nothing to ask.
@@ -68,6 +68,7 @@ export function QuitConfirm({
           contentId,
           ...(trackOf(path) ?? { title: label, artist: '' }),
         }))
+        asked.current.add(ask.id)
         setQuestion({ ask, tracks })
       }),
     [trackOf],
@@ -88,18 +89,29 @@ export function QuitConfirm({
     setQuestion((q) => (q?.ask.id === id ? null : q))
   }, [])
 
+  // Main stops waiting for its native fallback once the dialog says it is up, so a question
+  // still open when this goes away (the error screen replacing the app) is answered no, or
+  // the quit would hang until Force Quit.
+  useEffect(
+    () => () => {
+      for (const id of asked.current) {
+        if (answered.current.has(id)) continue
+        answered.current.add(id)
+        window.api.quit.answer(id, false)
+      }
+    },
+    [],
+  )
+
   const currentId = useRef<number | undefined>(undefined)
   currentId.current = question?.ask.id
-  const saving = useRef(false)
   // Listening from mount, as DjCloseConfirm does, before any sheet that adds its own capture
   // listener on window once opened, so one Escape answers only this and never also closes
-  // the sheet behind it. A save under way has already chosen to quit, so Escape is not ours
-  // then, and neither is it while a DJ close question the save raised sits on top.
+  // the sheet behind it. A DJ close question a save raised sits on top, and its Escape is its own.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const id = currentId.current
-      if (e.key !== 'Escape' || id === undefined) return
-      if (saving.current || djCloseQuestionShowing()) return
+      if (e.key !== 'Escape' || id === undefined || djCloseQuestionShowing()) return
       e.preventDefault()
       e.stopImmediatePropagation()
       answer(id, false)
@@ -110,9 +122,7 @@ export function QuitConfirm({
 
   return (
     <ModalExit>
-      {question && (
-        <QuitDialog key={question.ask.id} question={question} answer={answer} savingRef={saving} />
-      )}
+      {question && <QuitDialog key={question.ask.id} question={question} answer={answer} />}
     </ModalExit>
   )
 }
@@ -120,11 +130,9 @@ export function QuitConfirm({
 function QuitDialog({
   question: { ask, tracks },
   answer,
-  savingRef,
 }: {
   question: Question
   answer: (id: number, quit: boolean) => void
-  savingRef: React.RefObject<boolean>
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const client = useQueryClient()
@@ -142,14 +150,19 @@ function QuitDialog({
     ;(busy ? cancelRef : saveRef).current?.focus()
   }, [busy])
 
-  savingRef.current = saving
+  // Sent once the dialog is up and not when the question arrives: main then shows its window
+  // and stops waiting to ask in the native box instead.
+  useEffect(() => window.api.quit.seen(ask.id), [ask.id])
 
+  const savingNow = useRef(false)
   const save = async (): Promise<void> => {
-    if (savingRef.current) return
+    if (savingNow.current) return
+    savingNow.current = true
     setSaving(true)
     setFailed(null)
     const result = await saveAllCueDrafts(client, twinSettingsOf(settings))
     if (result.ok) return answer(ask.id, true)
+    savingNow.current = false
     setSaving(false)
     setFailed(result.program ?? 'unknown')
   }
@@ -235,7 +248,6 @@ function QuitDialog({
           ref={cancelRef}
           type="button"
           data-testid="quit-cancel"
-          disabled={saving}
           onClick={() => answer(ask.id, false)}
           className={cues ? SECONDARY : PRIMARY}
         >
