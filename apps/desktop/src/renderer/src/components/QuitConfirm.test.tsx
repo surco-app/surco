@@ -239,12 +239,12 @@ describe('QuitConfirm', () => {
     unsaved('/m/strings.wav')
     earlierSave()
     askNow({ id: 5 })
-    expect(screen.getByTestId('quit-discard')).toBeEnabled()
     expect(screen.getByTestId('quit-cancel')).toHaveFocus()
-    expect(screen.getByTestId('quit-cancel')).toBeEnabled()
     expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'true')
     fireEvent.click(screen.getByTestId('quit-save'))
     expect(saveAllCueDrafts).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('quit-discard'))
+    expect(answer).toHaveBeenCalledWith(5, true)
   })
 
   // That save was the DJ's Save and quit; once it has written everything, quitting loses
