@@ -269,6 +269,19 @@ jobs:
             sleep "$backoff"
           done
 
+      # The analysis worker reads every collection, the tags, the waveform, the BPM and the key,
+      # and it can break in the packaged app alone: 1.49.0 shipped unable to read any collection
+      # because the thread required 'electron', which every check before packaging finds in
+      # node_modules. The app's own binary, run as Node, starts it from the app.asar about to
+      # ship, and a thread that cannot start stops the release before anything is uploaded.
+      - name: Start the packaged analysis worker (macOS)
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          app=$(ls -d dist/mac*/Surco.app | head -1)
+          ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/Surco" ../../scripts/check-packaged-worker.cjs "$app/Contents/Resources"
+
       # Uploaded here rather than by electron-builder — see the note on the build step.
       # --clobber so a re-run of a failed job replaces its own half-uploaded assets
       # instead of failing on "asset already exists". The dmg/zip globs are anchored to
@@ -320,6 +333,7 @@ jobs:
         run: |
           npx electron-vite build
           npx electron-builder --win --publish never
+          ELECTRON_RUN_AS_NODE=1 dist/win-unpacked/Surco.exe ../../scripts/check-packaged-worker.cjs dist/win-unpacked/resources
           version="${GITHUB_REF_NAME#v}"
           gh release upload "$GITHUB_REF_NAME" --repo surco-app/surco-releases --clobber \
             dist/Surco-"$version"-Setup.exe dist/Surco-"$version"-Setup.exe.blockmap \
@@ -359,6 +373,7 @@ jobs:
         run: |
           npx electron-vite build
           npx electron-builder --linux --publish never
+          ELECTRON_RUN_AS_NODE=1 dist/linux-unpacked/surco ../../scripts/check-packaged-worker.cjs dist/linux-unpacked/resources
           version="${GITHUB_REF_NAME#v}"
           gh release upload "$GITHUB_REF_NAME" --repo surco-app/surco-releases --clobber \
             dist/Surco-"$version"-x86_64.AppImage dist/latest-linux.yml
