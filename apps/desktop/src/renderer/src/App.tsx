@@ -1048,14 +1048,14 @@ export default function App(): React.JSX.Element {
   // the review's detail lives where the editor does, which the player hides. The player comes
   // back when they close.
   const [playerMode, setPlayerMode] = useState(false)
-  const playerShown = playerMode && review === null && !copiesOpen
   const browser = useSourceBrowser({
     matchingPathPairs,
     replacedEntries,
     selectedPaths,
     hiddenSources,
-    toReviewShown,
-    player: playerShown,
+    // Cues are reviewed in the editor, which lives in Lista: the player draws no To review
+    // row, nor reads the collection to count it.
+    toReviewShown: toReviewShown && !playerMode,
     libraryFolders: settings && [
       settings.rekordboxDbPath,
       settings.engineLibraryDir,
@@ -3010,7 +3010,7 @@ export default function App(): React.JSX.Element {
   const loadedA = mix.a.track !== null
   const loadedB = mix.b.track !== null
   const loadedDecks = loadedA || loadedB
-  const inPlayer = playerShown && sourceProgram !== null
+  const inPlayer = playerMode && sourceProgram !== null && review === null && !copiesOpen
   // A filter set in Lista is for tidying a list, and the player has nowhere to show or clear it:
   // the player lists the whole playlist, narrowed only by the search.
   const appliedFilter = inPlayer ? EMPTY_FILTER : filterSelection

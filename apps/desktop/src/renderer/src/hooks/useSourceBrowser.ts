@@ -128,7 +128,6 @@ export function useSourceBrowser({
   replacedEntries = NO_REPLACED,
   selectedPaths = NO_PATHS,
   toReviewShown = true,
-  player = false,
 }: {
   onPlaylistGone: (name: string, source: PlaylistSource) => void
   hiddenSources: PlaylistSource[]
@@ -137,7 +136,6 @@ export function useSourceBrowser({
   replacedEntries?: readonly ToReviewEntry[]
   selectedPaths?: ReadonlySet<string>
   toReviewShown?: boolean
-  player?: boolean
 }): SourceBrowser {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
@@ -266,7 +264,7 @@ export function useSourceBrowser({
                   },
                 ]
               : []),
-            ...(!player && toReviewShown && (reviewRows?.length ?? 0) > 0
+            ...(toReviewShown && (reviewRows?.length ?? 0) > 0
               ? [
                   {
                     id: TO_REVIEW_ID,
@@ -305,7 +303,6 @@ export function useSourceBrowser({
       all.data,
       recent.data,
       toReviewShown,
-      player,
       reviewRows,
       reviewCount,
       matchingCount,

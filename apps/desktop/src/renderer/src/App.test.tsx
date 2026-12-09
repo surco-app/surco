@@ -9888,6 +9888,37 @@ describe('App source playlists', () => {
       expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
     })
 
+    // The whole collection is read only to count the row, and the player draws no row.
+    it('leaves the collection unread for the To review count while in the player', async () => {
+      const playlist = vi
+        .fn<ProgramReads['playlist']>()
+        .mockImplementation(async (id) => (id === ALL_TRACKS_ID ? ALL_ENTRIES : FACTORY_ENTRIES))
+      const replacedTracks = vi.fn().mockResolvedValue(REPLACED)
+      setApi({
+        replacedTracks,
+        dj: djReads({
+          rekordbox: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 3 }]),
+            playlist,
+          },
+        }),
+      })
+      await renderApp()
+      await waitFor(() => expect(replacedTracks).toHaveBeenCalled())
+      fireEvent.click(await screen.findByTestId('player-switch-player'))
+      expect(await screen.findByTestId('source-node-f')).toBeInTheDocument()
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
+      expect(playlist).not.toHaveBeenCalledWith(ALL_TRACKS_ID)
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+    })
+
     // A DJ who checks cues in the editor alone asked for the row out of the sidebar; the
     // setting decides whether it is drawn at all, pending tracks or not.
     // The whole collection is read only to count the row, so with the row hidden that read
