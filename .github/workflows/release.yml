@@ -112,8 +112,12 @@ jobs:
             fi
           fi
 
+  # Builds while check runs instead of after it: the installers only land on the prerelease
+  # prepare made, and what offers them, the update feeds and the public flag, waits for check
+  # (merge-mac-feed, verify). A red check leaves installers nobody is offered. Waiting for
+  # check here put its whole run, 13 to 19 minutes, in front of a 13-minute build.
   release:
-    needs: [prepare, check]
+    needs: [prepare]
     strategy:
       # A transient install hiccup on one runner (e.g. ffmpeg-static's binary
       # download getting a 504 from GitHub) shouldn't cancel the other arches'
@@ -336,8 +340,17 @@ jobs:
           ELECTRON_RUN_AS_NODE=1 dist/win-unpacked/Surco.exe ../../scripts/check-packaged-worker.cjs dist/win-unpacked/resources
           version="${GITHUB_REF_NAME#v}"
           gh release upload "$GITHUB_REF_NAME" --repo surco-app/surco-releases --clobber \
-            dist/Surco-"$version"-Setup.exe dist/Surco-"$version"-Setup.exe.blockmap \
-            dist/latest.yml
+            dist/Surco-"$version"-Setup.exe dist/Surco-"$version"-Setup.exe.blockmap
+
+      # The feed is what offers the update, beta testers included, who also take a prerelease.
+      # It goes up with the feeds job, once check has passed, never straight from the build.
+      - name: Stash the Windows update feed
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: feed-windows
+          path: apps/desktop/dist/latest.yml
+          if-no-files-found: error
 
       # The Microsoft Store package, built from the same compiled app after the installer
       # is already up, so a failure here costs only the Store copy of this version. It is
@@ -376,19 +389,34 @@ jobs:
           ELECTRON_RUN_AS_NODE=1 dist/linux-unpacked/surco ../../scripts/check-packaged-worker.cjs dist/linux-unpacked/resources
           version="${GITHUB_REF_NAME#v}"
           gh release upload "$GITHUB_REF_NAME" --repo surco-app/surco-releases --clobber \
-            dist/Surco-"$version"-x86_64.AppImage dist/latest-linux.yml
+            dist/Surco-"$version"-x86_64.AppImage
+
+      - name: Stash the Linux update feed
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: feed-linux
+          path: apps/desktop/dist/latest-linux.yml
+          if-no-files-found: error
 
   # The arm64 and x64 runners each uploaded a single-arch latest-mac.yml and the
   # last one won. Rebuild one feed that lists BOTH arch zips so electron-updater
-  # serves each Mac the matching build, then overwrite the clobbered copy.
+  # serves each Mac the matching build, then overwrite the clobbered copy. Every feed, the
+  # Windows and Linux ones too, goes up here and only after check: the builds no longer wait
+  # for it, and a feed on the prerelease is enough for a beta tester's Surco to take it.
   merge-mac-feed:
-    needs: release
+    needs: [release, check]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           pattern: latest-mac-*
           path: feeds
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feed-*
+          path: other-feeds
+          merge-multiple: true
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -418,7 +446,9 @@ jobs:
       - name: Overwrite the feed on the release
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" latest-mac.yml --clobber --repo surco-app/surco-releases
+        run: |
+          gh release upload "$GITHUB_REF_NAME" latest-mac.yml other-feeds/latest.yml \
+            other-feeds/latest-linux.yml --clobber --repo surco-app/surco-releases
 
   # The per-release test for the publish pipeline: a release is only good when its
   # tag carries exactly ONE release with the full asset set. A duplicate release
