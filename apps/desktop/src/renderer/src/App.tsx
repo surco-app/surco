@@ -13,6 +13,7 @@ import {
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
+import { hashOf } from '../../shared/autoCue/tasteTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
 import { trashLimits } from '../../shared/backupPolicy'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
@@ -420,10 +421,12 @@ const inFiles = (t: TrackItem): boolean => !!t.inFiles
 const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
   !!s?.cuePhrasesShown && !!s.cuePhrasesAuto
 
-// Built outside App on purpose: a callback made inside App keeps that whole render's scope,
-// and that scope holds the memos of the render before, each holding its own render's scope
-// in turn. With this callback and filterFacts rebuilt on different renders, every render a
-// big playlist went through stayed in memory, its half-megabyte list keys included.
+// The memoised readers below are built outside App on purpose. A function made inside App
+// keeps that whole render's scope, and that scope holds the memos an earlier render made,
+// each keeping its own render's scope in turn. Memos rebuilt on different renders (the deck
+// reader, the filter facts, the auto-match scope) so chained every render a big playlist
+// went through, its half-megabyte list keys and row arrays included, and the window grew by
+// tens of megabytes with every track picked or search typed.
 const deckTrackReader =
   (
     program: DjProgram | null | undefined,
@@ -442,6 +445,52 @@ const deckTrackReader =
     const known = programById.get(path.normalize('NFC'))
     return known && entryId ? { ...known, contentId: entryId, program } : undefined
   }
+
+const filterFactsOf = (i: {
+  requiredFields: Parameters<typeof missingRequiredOf>[1]
+  customFields: Parameters<typeof missingRequiredOf>[2]
+  gridTolerance: number
+  contentOf: ReadonlyMap<string, string> | undefined
+  unsavedCues: ReadonlySet<string>
+  gridCheckOf: (contentId: string) => ReturnType<FilterFacts['gridCheck']>
+  libraryCopy: FilterFacts['libraryCopy']
+  playedPaths: ReadonlySet<string>
+  selection: ReadonlySet<string> | null
+  markIds: ReadonlySet<string> | undefined
+  batchMarks: ReadonlyMap<string, { kind: AutoMarkKind }> | null
+  awaitingKeys: ReadonlySet<string>
+}): FilterFacts => ({
+  incomplete: (t) => missingRequiredOf(t, i.requiredFields, i.customFields).length > 0,
+  unsaved: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    return hasStagedEdits(t) || (contentId !== undefined && i.unsavedCues.has(contentId))
+  },
+  gridTolerance: i.gridTolerance,
+  gridCheck: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    return contentId === undefined ? undefined : i.gridCheckOf(contentId)
+  },
+  libraryCopy: i.libraryCopy,
+  played: (t) => i.playedPaths.has(t.inputPath),
+  selected: (t) => i.selection?.has(t.id) ?? false,
+  autoMark: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    return contentId !== undefined && i.markIds?.has(contentId)
+      ? i.batchMarks?.get(contentId)?.kind
+      : undefined
+  },
+  awaiting: (t) => i.awaitingKeys.has(pathKey(t.inputPath)),
+})
+
+const autoMatchScopeOf = (
+  sweepScope: (t: TrackItem) => boolean,
+  search: string,
+  filter: FilterSelection,
+  facts: { readonly current: FilterFacts },
+): ((t: TrackItem) => boolean) => {
+  const searched = searchMatcher(search)
+  return (t) => sweepScope(t) && searched(t) && matchesFilter(t, filter, facts.current)
+}
 
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
@@ -3179,7 +3228,13 @@ export default function App(): React.JSX.Element {
   }, [playlistIds, setSelection])
   // The playlist's order, so a reorder (or a re-read bringing another order) is a new view:
   // the order held for the selected row would otherwise keep the old one on screen.
-  const playlistOrder = useMemo(() => playlistIds?.join('\n') ?? '', [playlistIds])
+  // The order goes into the list's view keys as a hash: a big playlist's ids joined are half a
+  // megabyte, and every render a cached query still holds would otherwise keep its own copy.
+  const playlistOrder = useMemo(
+    () =>
+      playlistIds ? `${playlistIds.length}:${hashOf(playlistIds.join('\n')).toString(36)}` : '',
+    [playlistIds],
+  )
   // The background sweeps work on the open playlist only: the collection keeps every
   // playlist passed through, and sweeping all of it spent Discogs and ffmpeg on sets the
   // user had left. Narrowed from the moment a playlist is picked, before its entries land
@@ -3344,30 +3399,22 @@ export default function App(): React.JSX.Element {
   }, [autoMarkBatch, openList, dropMarkFilter])
   // What the filter asks about a row that the row does not carry: the fields Settings
   // require (the same rule that keeps Convert all off it) and the open playlist's cue drafts.
-  const filterFacts = useMemo<FilterFacts>(
-    () => ({
-      incomplete: (t) =>
-        missingRequiredOf(t, requiredFields, settings?.customFields ?? []).length > 0,
-      unsaved: (t) => {
-        const contentId = playlistContentOf?.get(t.id)
-        return hasStagedEdits(t) || (contentId !== undefined && unsavedCues.has(contentId))
-      },
-      gridTolerance: settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE,
-      gridCheck: (t) => {
-        const contentId = playlistContentOf?.get(t.id)
-        return contentId === undefined ? undefined : gridCheckOf(contentId)
-      },
-      libraryCopy: libraryCopyVerdicts.verdictOf,
-      played: (t) => playedPaths.has(t.inputPath),
-      selected: (t) => filteredSelection?.has(t.id) ?? false,
-      autoMark: (t) => {
-        const contentId = playlistContentOf?.get(t.id)
-        return contentId !== undefined && markBatch?.ids.has(contentId)
-          ? batchMarks?.get(contentId)?.kind
-          : undefined
-      },
-      awaiting: (t) => awaitingKeys.has(pathKey(t.inputPath)),
-    }),
+  const filterFacts = useMemo(
+    () =>
+      filterFactsOf({
+        requiredFields,
+        customFields: settings?.customFields ?? [],
+        gridTolerance: settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE,
+        contentOf: playlistContentOf,
+        unsavedCues,
+        gridCheckOf,
+        libraryCopy: libraryCopyVerdicts.verdictOf,
+        playedPaths,
+        selection: filteredSelection,
+        markIds: markBatch?.ids,
+        batchMarks,
+        awaitingKeys,
+      }),
     [
       awaitingKeys,
       gridCheckOf,
@@ -3385,11 +3432,10 @@ export default function App(): React.JSX.Element {
   )
   const filterFactsRef = useRef(filterFacts)
   filterFactsRef.current = filterFacts
-  const autoMatchScope = useMemo(() => {
-    const searched = searchMatcher(deferredSearch)
-    return (t: TrackItem): boolean =>
-      sweepScope(t) && searched(t) && matchesFilter(t, appliedFilter, filterFactsRef.current)
-  }, [sweepScope, deferredSearch, appliedFilter])
+  const autoMatchScope = useMemo(
+    () => autoMatchScopeOf(sweepScope, deferredSearch, appliedFilter, filterFactsRef),
+    [sweepScope, deferredSearch, appliedFilter],
+  )
   useEffect(() => {
     scopeAutoMatch(autoMatchScope)
   }, [autoMatchScope, scopeAutoMatch])
