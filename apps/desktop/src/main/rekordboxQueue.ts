@@ -164,8 +164,17 @@ const isQueue = (q: CollectionQueue<QueuedRepoint> | undefined): boolean =>
 const isEmptyQueue = (q: CollectionQueue<QueuedRepoint>): boolean =>
   q.repoints.length === 0 && q.ops.length === 0
 
+// An earlier build of the queue could save an empty id when the collection gave none: the writer
+// would make the playlist under it. Without ids the op is shown once a read draws real ones.
+const emptyMadeId = (op: QueueOp): boolean =>
+  (op.kind === 'edit' && op.made?.playlistId === '') ||
+  (op.kind === 'track' && (op.made?.playlistIds ?? []).includes(''))
+
 function load<R extends QueuedRepoint>(store: QueueStore, ordered: boolean): QueueFile<R> {
   const file = read<R>(store)
+  for (const q of file.queues)
+    for (const op of q.ops)
+      if (emptyMadeId(op) && (op.kind === 'edit' || op.kind === 'track')) delete op.made
   if (ordered)
     for (const q of file.queues)
       if (!q.ordered) {

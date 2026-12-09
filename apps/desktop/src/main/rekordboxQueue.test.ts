@@ -1582,6 +1582,37 @@ describe('as a log', () => {
     expect(q.queuedOps().map((o) => o.id)).toEqual(['c', 'an', 'e1'])
   })
 
+  // A build of this branch could save an empty id for a playlist to make; the writer and the
+  // replay would make it under that id, so the op loads without ids and the next read draws.
+  it('loads an operation saved with an empty playlist id as one still without ids', () => {
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        queues: [
+          {
+            collection: '/c/master.db',
+            ordered: true,
+            repoints: [],
+            ops: [
+              { ...createOp, made: { playlistId: '', linkIds: [] } },
+              track('t', '/m/a.wav', {
+                wanted: [{ name: 'Bolo' }],
+                made: { playlistIds: [''], linkIds: ['u0'] },
+              }),
+              track('k', '/m/b.wav', { made: { playlistIds: [null], linkIds: ['u1'] } }),
+            ],
+          },
+        ],
+      }),
+    )
+    const ops = createRekordboxQueue(deps({ store, ordered: true })).queuedOps()
+    expect(ops.map((o) => (o as { made?: unknown }).made)).toEqual([
+      undefined,
+      undefined,
+      { playlistIds: [null], linkIds: ['u1'] },
+    ])
+  })
+
   // A halted queue is still what will be written once the DJ applies it: every operation stays,
   // so the reads keep replaying the playlist edits next to the analysis.
   it('keeps every operation queued and shown when a batch with an analysis left the collection unknown', async () => {

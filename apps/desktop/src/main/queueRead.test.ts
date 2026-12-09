@@ -199,6 +199,22 @@ describe('readThroughQueue', () => {
     ])
   })
 
+  // An unplugged drive answers no ids at all: an empty one saved would count as given, and the
+  // flush would make the playlist under it.
+  it('saves no ids while the collection gives fewer than asked, and the next read draws again', async () => {
+    const { read, deps, queue } = setup({ ops: [create('c1', 'root', 'Bolo')] })
+    deps.freeIds.mockResolvedValueOnce([]).mockResolvedValueOnce(['777'])
+    const through = readThroughQueue(read, deps)
+    expect(await through.tree()).toBe(FRESH_TREE)
+    expect(queue.assign).not.toHaveBeenCalled()
+    expect(deps.view.mock.calls[0][0].ops[0]).not.toHaveProperty('made')
+    await through.tree()
+    expect(deps.freeIds).toHaveBeenCalledTimes(2)
+    expect(queue.assign.mock.calls.map(([made]) => made.get('c1'))).toEqual([
+      { playlistId: '777', linkIds: [] },
+    ])
+  })
+
   it('never replays an operation that arrived without ids while ids were drawn for the others', async () => {
     const { read, deps, queue } = setup({ ops: [create('c1', 'root', 'Bolo')] })
     deps.freeIds

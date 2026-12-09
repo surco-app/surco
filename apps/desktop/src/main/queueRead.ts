@@ -45,24 +45,30 @@ export function readThroughQueue<R extends DjReadMain>(read: R, deps: QueueReadD
 
   // An op saved by an older Surco has no ids yet, and the replay shows only what has one. One
   // drawing at a time, for what still lacks them once the ids are back, so two reads at once
-  // never show one playlist under two ids.
-  let giving: Promise<void> | null = null
-  const giveIds = (): Promise<void> => {
+  // never show one playlist under two ids. True when the read should look at the queue again.
+  let giving: Promise<boolean> | null = null
+  const giveIds = (): Promise<boolean> => {
     giving ??= (async () => {
       try {
         const lacking = queue.queuedOps().filter(lacksIds)
-        if (lacking.length === 0) return
+        if (lacking.length === 0) return true
         const generation = queue.flushGeneration()
         const count = lacking.reduce((n, op) => n + playlistsMade(op), 0)
         const free =
           count === 0 ? [] : await deps.freeIds(count, reservedPlaylistIds(queue.queuedOps()))
+        // A flush writes the very op objects assign records into: ids drawn while one ran are
+        // dropped, and the read asks again once it settled.
+        if (queue.flushGeneration() !== generation || generation % 2 === 1) return true
+        // A collection that does not read (a drive unplugged) answers fewer ids than asked: the
+        // ops are shown without what they make, and the next read draws again.
+        if (free.length < count) return false
         const still = new Set(
           queue
             .queuedOps()
             .filter(lacksIds)
             .map((op) => op.id),
         )
-        const ids = { playlist: () => free.shift() ?? '', link: randomUUID }
+        const ids = { playlist: () => free.shift() as string, link: randomUUID }
         const made = new Map<string, EditMade | TrackMade>()
         for (const op of lacking) {
           if (!still.has(op.id)) continue
@@ -74,10 +80,8 @@ export function readThroughQueue<R extends DjReadMain>(read: R, deps: QueueReadD
                 : undefined
           if (given) made.set(op.id, given)
         }
-        // A flush writes the very op objects assign records into: ids drawn while one ran are
-        // dropped, and the next read draws again.
-        if (made.size > 0 && queue.flushGeneration() === generation && generation % 2 === 0)
-          queue.assign(made)
+        if (made.size > 0) queue.assign(made)
+        return true
       } finally {
         giving = null
       }
@@ -94,10 +98,7 @@ export function readThroughQueue<R extends DjReadMain>(read: R, deps: QueueReadD
       while (queue.flushGeneration() % 2 === 1) await queue.settled()
       const generation = queue.flushGeneration()
       if (!queue.queuedOps().some(showsInPlaylists)) return plain()
-      if (queue.queuedOps().some(lacksIds)) {
-        await giveIds()
-        continue
-      }
+      if (queue.queuedOps().some(lacksIds) && (await giveIds())) continue
       const answer = await deps.view({ ops: queue.queuedOps(), revision: queue.revision(), ask })
       if (queue.flushGeneration() === generation) {
         viewed(answer as T)
