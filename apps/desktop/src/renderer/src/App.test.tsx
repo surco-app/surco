@@ -13615,6 +13615,45 @@ describe('App multi-select convert', () => {
     }
   })
 
+  // A read that stalls (a NAS gone quiet) left a filter waiting on it for good, and the file
+  // dropped never showed. The filter waits five seconds for the tags, longer than the search
+  // since stars or a BPM are not in a name (decided with Vicent on 09/12), then is judged on
+  // what is known of the files.
+  it('drops a filter that hides the files just added once their read takes over five seconds', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.mp3', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('bravo') ? new Promise(() => {}) : Promise.resolve({ title: '', artist: '' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    pickFormat('MP3')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+      await act(async () => {
+        vi.advanceTimersByTime(2_000)
+      })
+      expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+
+      await act(async () => {
+        vi.advanceTimersByTime(4_000)
+      })
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // Each drop is judged on its own. A file of an earlier drop whose second ran out and that
   // misses the search settles it, though a later drop's files are still being read: one
   // judgment held for every file of a stream of drops kept the first ones out of sight.

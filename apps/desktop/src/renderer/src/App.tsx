@@ -468,6 +468,9 @@ interface ListRemoval {
 // How long a search left on in Tracks waits for the tags of the files just added before it is
 // judged on their names alone (decided with Vicent on 08/12).
 const ARRIVAL_SEARCH_WAIT_MS = 1_000
+// The same for a filter left on, longer: stars or a BPM are never in a name, and the reads of
+// an import land a second at a time (decided with Vicent on 09/12).
+const ARRIVAL_FILTER_WAIT_MS = 5_000
 
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -3524,8 +3527,9 @@ export default function App(): React.JSX.Element {
   // yet (a genre), so a file waits for them, but for a second at most: a read off a NAS, or
   // one that stalls, kept the files out of sight, so past that it is judged on what is known
   // of it (its name, and its tags if read). The filter asks about more than a name, so it is
-  // judged once every file is read (one just dropped is not analysed by then, so a quality
-  // filter left on goes). A search or filter the user changes after the drop is a choice
+  // judged once every file is read, or after five seconds on what is known (one just dropped
+  // is not analysed by then, so a quality filter left on goes; a row still being read misses
+  // one on tags or stars). A search or filter the user changes after the drop is a choice
   // made with its files in view, and stays. With no search typed and no filter on there is
   // nothing to judge. The row the add picked was hidden while it was judged (a filter on tags
   // or stars hides a row being read), and nothing scrolled to it: it is once it shows, within
@@ -3543,6 +3547,7 @@ export default function App(): React.JSX.Element {
     const next = arrivals.flatMap((drop) => {
       const arrived = tracksView.filter((t) => drop.ids.has(t.id))
       const searchKnown = now >= drop.at + ARRIVAL_SEARCH_WAIT_MS
+      const filterKnown = now >= drop.at + ARRIVAL_FILTER_WAIT_MS
       const known = arrived.filter((t) => !t.loadingMeta || searchKnown)
       const picked = selectedId !== null && drop.ids.has(selectedId)
       let pending = drop.search
@@ -3560,7 +3565,7 @@ export default function App(): React.JSX.Element {
       let filterPending = drop.filter
       if (filterPending !== null) {
         if (filterKey !== filterPending) filterPending = null
-        else if (!arrived.some((t) => t.loadingMeta)) {
+        else if (filterKnown || !arrived.some((t) => t.loadingMeta)) {
           if (!arrived.every((t) => matchesFilter(t, filterSelection, filterFacts))) {
             filterGoes = true
             pickHidden ||= picked
@@ -3606,7 +3611,10 @@ export default function App(): React.JSX.Element {
     const now = Math.max(Date.now(), arrivalsWoke)
     let next = Number.POSITIVE_INFINITY
     for (const drop of arrivals) {
-      const ends = [drop.search !== null ? drop.at + ARRIVAL_SEARCH_WAIT_MS : 0]
+      const ends = [
+        drop.search !== null ? drop.at + ARRIVAL_SEARCH_WAIT_MS : 0,
+        drop.filter !== null ? drop.at + ARRIVAL_FILTER_WAIT_MS : 0,
+      ]
       for (const end of ends) if (end > now) next = Math.min(next, end)
     }
     if (next === Number.POSITIVE_INFINITY) return
