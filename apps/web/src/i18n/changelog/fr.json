@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.49",
+    "date": "December 9, 2026",
+    "title": "Lecteur",
+    "items": [
+      {
+        "text": "Nouveau mode « Lecteur » : deux platines et une table de mixage au-dessus de ta liste, pour essayer un mix avant de le jouer. Fais glisser un morceau sur une platine pour le charger.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Les platines ont Sync, Quantize, les boucles, les sauts, les hot cues et le verrouillage de tonalité, avec les formes d’onde, les cues et la grille de ton logiciel DJ. Si ton logiciel n’a pas encore analysé le morceau, elles prennent la grille de Surco.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "« Accord avec » trie la liste selon comment chaque morceau va avec celui qui joue : tonalité, tempo et son. Si une instru joue, les morceaux chantés montent, et inversement.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Trie la liste comme tu veux, puis clic droit sur « # » et « Renuméroter » enregistre cet ordre dans la playlist de rekordbox, Traktor, Serato ou VirtualDJ. Clique sur « # » pour revenir à l’ordre de la playlist.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Avec rekordbox ouvert, tes changements de playlists se voient tout de suite dans Surco : nouvelles playlists, morceaux ajoutés, déplacés ou retirés. Surco les enregistre dans rekordbox quand tu le fermes.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Une playlist peut contenir le même morceau deux fois, comme dans rekordbox. Chaque copie est sa propre ligne, que tu déplaces ou retires toute seule.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Quand tu colles une tracklist, chaque ligne a une loupe pour chercher le morceau à la main quand aucune proposition n’est la bonne. Un morceau joué deux fois dans le set est ajouté deux fois.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Une pastille dans la barre compte les morceaux que Surco a ajoutés à rekordbox et que rekordbox n’a pas encore analysés. De là, tu les vois ou tu ouvres rekordbox. Tu as aussi le filtre « En attente de rekordbox ».",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Quand tu crées une playlist depuis Matching, Surco met un séparateur entre chaque bloc de paires dans rekordbox, Traktor et VirtualDJ. Et en passant la souris entre deux lignes d’une playlist, tu peux y glisser un séparateur.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Chaque onglet garde son propre filtre. Si tu ajoutes des morceaux qu’une recherche ou un filtre cacherait, Surco l’enlève pour que tu les voies.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Dans l’éditeur de cues, « Auto » est mis en avant sur chaque morceau tant que tu n’as pas calé la grille avec, pour le faire avant de poser des cues. La barre est mieux rangée et, quand la place manque, les outils fins se replient dans « Réglage fin ».",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Si ta bibliothèque a une autre version du morceau, le bouton dit « Convertir » et l’ajoute comme nouveau morceau. Si ton fichier sonne mieux que la copie du même enregistrement, il propose « Remplacer ».",
+        "in": "1.49.0"
+      }
+    ]
+  },
+  {
     "version": "1.48",
     "date": "December 5, 2026",
     "title": "Sonnent pareil",

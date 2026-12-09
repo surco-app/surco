@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.49",
+    "date": "December 9, 2026",
+    "title": "Player",
+    "items": [
+      {
+        "text": "Neuer Modus „Player“: zwei Decks und ein Mixer über deiner Liste, um einen Mix zu testen, bevor du ihn auflegst. Zieh einen Track auf ein Deck, um ihn zu laden.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Die Decks haben Sync, Quantize, Loops, Sprünge, Hot Cues und Key Lock, mit den Wellenformen, Cues und dem Raster deines DJ-Programms. Hat dein Programm den Track noch nicht analysiert, nutzen sie Surcos Raster.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "„Passung mit“ sortiert die Liste danach, wie gut jeder Track zu dem passt, der gerade läuft: Tonart, Tempo und Klang. Läuft ein Instrumental, rücken Tracks mit Gesang nach oben, und umgekehrt.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Sortier die Liste, wie du willst, dann Rechtsklick auf „#“, und „Reihenfolge neu nummerieren“ speichert diese Reihenfolge in der Playlist von rekordbox, Traktor, Serato oder VirtualDJ. Ein Klick auf „#“ bringt dich zur Reihenfolge der Playlist zurück.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Ist rekordbox offen, siehst du deine Playlist-Änderungen sofort in Surco: neue Playlists, hinzugefügte, verschobene oder entfernte Tracks. Surco speichert sie in rekordbox, sobald du es schließt.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Eine Playlist kann denselben Track zweimal enthalten, wie in rekordbox. Jede Kopie ist eine eigene Zeile, die du einzeln verschiebst oder entfernst.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Wenn du eine Tracklist einfügst, hat jede Zeile eine Lupe, um den Track von Hand zu suchen, wenn keiner der Vorschläge passt. Ein Track, der im Set zweimal läuft, wird zweimal hinzugefügt.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Eine Pille in der Leiste zählt die Tracks, die Surco zu rekordbox hinzugefügt hat und die rekordbox noch nicht analysiert hat. Von dort siehst du sie oder öffnest rekordbox. Dazu gibt es den Filter „Warten auf rekordbox“.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Erstellst du eine Playlist aus Matching, setzt Surco in rekordbox, Traktor und VirtualDJ einen Trenner zwischen jeden Block von Paaren. Und fährst du zwischen zwei Zeilen einer Playlist, kannst du genau dort einen Trenner einfügen.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Jeder Tab merkt sich seinen eigenen Filter. Fügst du Tracks hinzu, die eine Suche oder ein Filter verstecken würde, entfernt Surco ihn, damit du sie siehst.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Im Cue-Editor ist „Auto“ bei jedem Track hervorgehoben, bis du das Raster damit anpasst, damit du das vor den Cues erledigst. Die Leiste ist aufgeräumter, und bei wenig Platz klappen die feinen Werkzeuge unter „Feinabstimmung“ zusammen.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Hat deine Bibliothek eine andere Version des Tracks, sagt der Button „Konvertieren“ und fügt ihn als neuen Track hinzu. Klingt deine Datei besser als die Kopie derselben Aufnahme, schlägt er „Ersetzen“ vor.",
+        "in": "1.49.0"
+      }
+    ]
+  },
+  {
     "version": "1.48",
     "date": "December 5, 2026",
     "title": "Klingt ähnlich",

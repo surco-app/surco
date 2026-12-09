@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.49",
+    "date": "December 9, 2026",
+    "title": "Player",
+    "items": [
+      {
+        "text": "New “Player” mode: two decks and a mixer over your list, to try a mix before you play it out. Drag a track onto a deck to load it.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "The decks have Sync, Quantize, loops, jumps, hot cues and key lock, with your DJ program's waveforms, cues and grid. If your program hasn't analyzed the track yet, they use Surco's grid.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "“Fit with” sorts the list by how well each track goes with the one playing: key, tempo and sound. If an instrumental is playing, vocal tracks rise, and the other way round.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Sort the list however you like, then right-click “#” and “Renumber track order” saves that order in the rekordbox, Traktor, Serato or VirtualDJ playlist. Click “#” to go back to the playlist's order.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "With rekordbox open, your playlist changes show up in Surco right away: new playlists, tracks added, moved or removed. Surco saves them to rekordbox when you close it.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "A playlist can hold the same track twice, as in rekordbox. Each copy is its own row, and you move or remove it on its own.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "When you paste a tracklist, every row has a magnifier to search for the track by hand when none of the suggestions is right. A track played twice in the set is added twice.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "A pill in the toolbar counts the tracks Surco added to rekordbox that rekordbox hasn't analyzed yet. From it you see them or open rekordbox. There's also the “Waiting on rekordbox” filter.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "When you create a playlist from Matching, Surco puts a separator between each block of pairs in rekordbox, Traktor and VirtualDJ. And hovering between two rows of a playlist lets you drop a separator right there.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Each tab remembers its own filter. If you add tracks a search or a filter would hide, Surco clears it so you see them.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "In the cue editor, “Auto” is highlighted on every track until you fit the grid with it, so you do it before placing cues. The bar is tidier and, when space is short, the fine tools fold into “Fine tuning”.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "If your library has another version of the track, the button says “Convert” and adds it as a new track. If your file sounds better than the copy of the same recording, it suggests “Replace”.",
+        "in": "1.49.0"
+      }
+    ]
+  },
+  {
     "version": "1.48",
     "date": "December 5, 2026",
     "title": "Sound alike",

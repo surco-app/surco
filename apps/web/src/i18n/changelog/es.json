@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.49",
+    "date": "December 9, 2026",
+    "title": "Reproductor",
+    "items": [
+      {
+        "text": "Nuevo modo «Reproductor»: dos decks y un mixer encima de tu lista para probar una mezcla antes de pincharla. Arrastra una pista a un deck para cargarla.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Los decks tienen Sync, Quantize, loops, saltos, hot cues y bloqueo de tono, con las ondas, los cues y la rejilla de tu programa DJ. Si tu programa aún no ha analizado la pista, usan la rejilla de Surco.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "«Encaje con» ordena la lista por lo bien que cada pista casa con la que suena: tono, tempo y sonido. Si suena una base, suben las cantadas, y al revés.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Ordena la lista como quieras y, con clic derecho en «#», «Renumerar» guarda ese orden en la playlist de rekordbox, Traktor, Serato o VirtualDJ. Pulsa «#» y vuelves al orden de la playlist.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Con rekordbox abierto, tus cambios en las playlists se ven al momento en Surco: playlists nuevas, pistas añadidas, movidas o quitadas. Surco los guarda en rekordbox cuando lo cierras.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Una playlist puede tener la misma pista dos veces, como en rekordbox. Cada copia es su propia fila, y la mueves o la quitas por separado.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Al pegar un tracklist, cada fila tiene una lupa para buscar la pista a mano cuando ninguna propuesta es la buena. Una pista que suena dos veces en el set se añade dos veces.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Una pastilla en la barra cuenta las pistas que Surco añadió a rekordbox y que rekordbox aún no ha analizado. Desde ella las ves o abres rekordbox. También tienes el filtro «Esperan a rekordbox».",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Al crear una playlist desde Matching, Surco pone un separador entre cada bloque de parejas en rekordbox, Traktor y VirtualDJ. Y pasando el ratón entre dos filas de una playlist puedes meter un separador ahí mismo.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Cada pestaña recuerda su propio filtro. Si añades pistas que una búsqueda o un filtro esconderían, Surco lo quita para que las veas.",
+        "in": "1.49.0"
+      },
+      {
+        "text": "En el editor de cues, «Auto» se resalta en cada pista hasta que ajustas la rejilla con él, para que lo hagas antes de poner cues. La barra está más ordenada y, si falta sitio, el ajuste fino se recoge en «Ajuste fino».",
+        "in": "1.49.0"
+      },
+      {
+        "text": "Si tu biblioteca tiene otra versión de la pista, el botón dice «Convertir» y la añade como una pista nueva. Si tu archivo suena mejor que la copia de la misma grabación, te propone «Sustituir».",
+        "in": "1.49.0"
+      }
+    ]
+  },
+  {
     "version": "1.48",
     "date": "December 5, 2026",
     "title": "Suenan parecido",
