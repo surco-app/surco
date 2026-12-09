@@ -145,14 +145,16 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(vi.mocked(checkOfAudit).mock.calls.length - before).toBe(0)
   })
 
-  it('stays calm on a grid already on the kicks of a track with cues, so the accent only asks for real work', async () => {
+  // Cues and CALLs go on the grid Auto leaves, so Auto asks to come first on every track,
+  // even where the offsets read fine.
+  it('asks to be pressed first on a track with cues, even on a grid already on the kicks', async () => {
     setup(ON_BEAT)
     await ready()
-    await waitFor(() => expect(fitButton()).toBeEnabled())
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
   })
 
-  // The cues of a track not marked yet go on the grid Auto leaves, so Auto asks to come first.
   it('asks to be pressed first on a track with no cues, even on a grid already on the kicks', async () => {
     setup(ON_BEAT, { ...READ, cues: [] })
     await ready()
