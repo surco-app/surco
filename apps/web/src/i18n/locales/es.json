@@ -371,7 +371,7 @@
           {
             "t": "Encaje con Auto, A o B",
             "s": "Cada pista de la lista lleva una nota de 0 a 100 % frente al deck que elijas.",
-            "d": "Encaje compara cada pista con un deck. En Auto es el Master, o el que tenga pista, y con A o B lo fijas tú. La nota cuenta si es una base o una cantada, el tono, cuánto hay que mover el tempo, si suenan parecido y si ya las pinchas juntas. Una pareja guardada vale 100 %. Ordena la lista por Encaje y suben las que mejor casan."
+            "d": "Encaje compara cada pista con un deck. Empieza en «No», y al elegir Auto, A o B se enciende. En Auto es el Master, o el que tenga pista, y con A o B lo fijas tú. La nota cuenta si es una base o una cantada, el tono, cuánto hay que mover el tempo, si suenan parecido y si ya las pinchas juntas. Una pareja guardada vale 100 %. Ordena la lista por Encaje y suben las que mejor casan."
           },
           {
             "t": "Bases y cantadas",
@@ -386,7 +386,7 @@
           {
             "t": "Salir del Reproductor lo para todo",
             "s": "Al volver a Lista los decks se paran y se vacían, así que nada suena sin que puedas pararlo.",
-            "d": "Salgas como salgas, con el selector, con Editar en un deck o al cambiar de sección, los dos decks se paran y se vacían y el mixer vuelve a su punto de partida. Así no queda nada sonando sin una pantalla desde la que pararlo. Si abres una revisión o Copias desde el Reproductor, las pistas se quedan en sus decks, paradas. Encaje vuelve a Auto."
+            "d": "Salgas como salgas, con el selector, con Editar en un deck o al cambiar de sección, los dos decks se paran y se vacían y el mixer vuelve a su punto de partida. Así no queda nada sonando sin una pantalla desde la que pararlo. Si abres una revisión o Copias desde el Reproductor, las pistas se quedan en sus decks, paradas. Encaje se apaga."
           },
           {
             "t": "Escape no te saca con un deck cargado",

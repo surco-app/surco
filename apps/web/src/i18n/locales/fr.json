@@ -371,7 +371,7 @@
           {
             "t": "Accord avec Auto, A ou B",
             "s": "Chaque morceau de la liste reçoit une note de 0 à 100 % face au deck que tu choisis.",
-            "d": "Accord compare chaque morceau à un deck. En Auto, c'est le Master, ou celui qui a un morceau, et avec A ou B tu le fixes toi-même. La note compte si c'est un instrumental ou une voix, la tonalité, de combien il faut bouger le tempo, s'ils sonnent pareil et si tu les passes déjà ensemble. Une paire enregistrée vaut 100 %. Trie la liste par Accord et les meilleurs accords remontent."
+            "d": "Accord compare chaque morceau à un deck. Il démarre sur « Désactivé », et choisir Auto, A ou B l'active. En Auto, c'est le Master, ou celui qui a un morceau, et avec A ou B tu le fixes toi-même. La note compte si c'est un instrumental ou une voix, la tonalité, de combien il faut bouger le tempo, s'ils sonnent pareil et si tu les passes déjà ensemble. Une paire enregistrée vaut 100 %. Trie la liste par Accord et les meilleurs accords remontent."
           },
           {
             "t": "Instrumentaux et voix",
@@ -386,7 +386,7 @@
           {
             "t": "Quitter le Lecteur arrête tout",
             "s": "En revenant à Liste, les decks s'arrêtent et se vident, donc rien ne joue sans que tu puisses l'arrêter.",
-            "d": "Quelle que soit ta sortie, par le sélecteur, avec Modifier sur un deck ou en changeant de section, les deux decks s'arrêtent et se vident et la table revient à son point de départ. Ainsi rien ne reste en train de jouer sans écran pour l'arrêter. Si tu ouvres une révision ou Copies depuis le Lecteur, les morceaux restent sur leurs decks, à l'arrêt. Accord revient sur Auto."
+            "d": "Quelle que soit ta sortie, par le sélecteur, avec Modifier sur un deck ou en changeant de section, les deux decks s'arrêtent et se vident et la table revient à son point de départ. Ainsi rien ne reste en train de jouer sans écran pour l'arrêter. Si tu ouvres une révision ou Copies depuis le Lecteur, les morceaux restent sur leurs decks, à l'arrêt. Accord se désactive."
           },
           {
             "t": "Échap ne te fait pas quitter avec un deck chargé",

@@ -371,7 +371,7 @@
           {
             "t": "Encaixe com Auto, A ou B",
             "s": "Cada faixa da lista recebe uma nota de 0 a 100 % em relação ao deck que você escolher.",
-            "d": "O Encaixe compara cada faixa com um deck. Em Auto é o Master, ou o que tiver faixa, e com A ou B você o fixa. A nota conta se é uma base ou uma cantada, o tom, quanto é preciso mover o tempo, se soam parecido e se você já toca as duas juntas. Um par salvo vale 100 %. Ordene a lista por Encaixe e sobem as que combinam melhor."
+            "d": "O Encaixe compara cada faixa com um deck. Começa em “Desligado”, e ao escolher Auto, A ou B ele liga. Em Auto é o Master, ou o que tiver faixa, e com A ou B você o fixa. A nota conta se é uma base ou uma cantada, o tom, quanto é preciso mover o tempo, se soam parecido e se você já toca as duas juntas. Um par salvo vale 100 %. Ordene a lista por Encaixe e sobem as que combinam melhor."
           },
           {
             "t": "Bases e cantadas",
@@ -386,7 +386,7 @@
           {
             "t": "Sair do Player para tudo",
             "s": "Ao voltar para Lista, os decks param e se esvaziam, e nada toca sem você poder parar.",
-            "d": "Saia como sair, pelo seletor, com Editar num deck ou ao trocar de seção, os dois decks param e se esvaziam e o mixer volta ao ponto de partida. Assim nada fica tocando sem uma tela para parar. Se você abre uma revisão ou Cópias a partir do Player, as faixas ficam nos decks, paradas. O Encaixe volta para Auto."
+            "d": "Saia como sair, pelo seletor, com Editar num deck ou ao trocar de seção, os dois decks param e se esvaziam e o mixer volta ao ponto de partida. Assim nada fica tocando sem uma tela para parar. Se você abre uma revisão ou Cópias a partir do Player, as faixas ficam nos decks, paradas. O Encaixe se desliga."
           },
           {
             "t": "Esc não tira você com um deck carregado",
