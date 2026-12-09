@@ -54,6 +54,7 @@ import type { Verification } from '../shared/verification'
 import type { Api } from './api'
 import { createCuesApi } from './cues'
 import { createDjApi } from './dj'
+import { createQuitApi } from './quit'
 
 // The renderer half of shared/audioIpcContract.ts: every analysis invoke goes
 // through here, so its channel name, arguments and promised result stay welded
@@ -223,6 +224,7 @@ const api: Api = {
   appleMusicArtwork: (persistentIds, how) =>
     ipcRenderer.invoke('applemusic:artwork', persistentIds, how),
   dj: createDjApi(ipcRenderer),
+  quit: createQuitApi(ipcRenderer),
   cues: createCuesApi(ipcRenderer),
   similar: {
     status: () => ipcRenderer.invoke('similar:status'),

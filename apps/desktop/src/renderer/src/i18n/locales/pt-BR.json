@@ -4140,5 +4140,22 @@
     "withCues_other": "{{count}} têm cues colocados com a grade do Surco. Eles se ajustam sozinhos quando o rekordbox as analisar.",
     "show": "Ver faixas",
     "open": "Abrir o rekordbox"
+  },
+  "quit": {
+    "cuesTitle": "Há cues não salvos",
+    "cuesMessage": "Se você sair sem salvar, as alterações nestas faixas serão perdidas.",
+    "busyTitle": "Há trabalho não terminado",
+    "converting_one": "{{count}} conversão em andamento será interrompida",
+    "converting_other": "{{count}} conversões em andamento serão interrompidas",
+    "usb": "A exportação para o USB para depois da faixa que está copiando",
+    "cues": "Cues não salvos nestas faixas",
+    "more": "+{{count}}",
+    "discard": "Sair sem salvar",
+    "save": "Salvar e sair",
+    "saving": "Salvando",
+    "quitAnyway": "Sair mesmo assim",
+    "keepConverting": "Continuar convertendo",
+    "keepExporting": "Continuar exportando",
+    "saveFailed": "Não foi possível salvar. Os cues continuam sem salvar"
   }
 }

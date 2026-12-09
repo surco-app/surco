@@ -335,6 +335,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     platform: 'darwin',
     dj: djReads(),
     cues: { ...NO_CUES, ...cues },
+    quit: { onAsk: unsubscribe, onWithdrawn: unsubscribe, seen: noop, answer: noop },
     similar: {
       status: async () => ({ state: 'off' }),
       onStatus: () => () => {},

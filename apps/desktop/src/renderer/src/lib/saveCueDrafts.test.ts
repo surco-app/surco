@@ -1,0 +1,227 @@
+// @vitest-environment jsdom
+import { QueryClient } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import { quantizePoints } from '../../../shared/cueBeats'
+import { type DraftContext, reduceDraft, startDraft } from '../../../shared/cueDraft'
+import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
+import { ALL_SLOTS } from '../../../shared/cueRules'
+import type { LibraryTracks, TrackCues } from '../../../shared/types'
+import { installApi } from '../test/api'
+import {
+  autoMarkAnswered,
+  cueDraftKey,
+  keepDraft,
+  resetCueSession,
+  unsavedCueTracks,
+} from './cueSession'
+import { saveAllCueDrafts } from './saveCueDrafts'
+
+const recordCueEdits = vi.hoisted(() => vi.fn())
+vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))
+
+const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const READ: TrackCues = {
+  contentId: '103',
+  analysed: true,
+  grid: GRID,
+  strong: [],
+  phrases: [],
+  cues: [],
+  wave: null,
+  durationMs: 400000,
+  fingerprint: 'f0',
+  gridFingerprint: '',
+}
+const TRAKTOR = 'traktor:M/:Music/:a.wav'
+const flows = normalizeCueFlows(undefined)
+const SETTINGS = {
+  cueFlows: flows,
+  cueLettersByTime: false,
+  cueFlowToRekordbox: true,
+  cueFlowToTraktor: true,
+  cueFlowToEngine: true,
+  cueFlowToSerato: true,
+  cueFlowToVirtualdj: true,
+  cueLearnFromEdits: true,
+}
+const ctx: DraftContext = {
+  beats: GRID.map((b) => b.ms),
+  snapTo: quantizePoints(GRID, 'beat'),
+  strong: [],
+  phrases: [],
+  flows,
+  lettersByTime: false,
+  slots: ALL_SLOTS,
+}
+const flowPlaced = () =>
+  reduceDraft(startDraft([], MIX_IN.id), { type: 'mark-drop', ms: 128000 }, ctx)
+const handPlaced = () => startDraft([{ ms: 1000, kind: 1, color: 22 }], MIX_IN.id)
+
+const keep = (contentId: string, path: string, draft = handPlaced()) =>
+  keepDraft(contentId, cueDraftKey(contentId, 'f0', null), draft, {
+    path,
+    label: path,
+    fingerprint: 'f0',
+  })
+
+afterEach(() => {
+  resetCueSession()
+  recordCueEdits.mockReset()
+})
+
+function setup({
+  twins = {},
+  traktorCanSave = true,
+}: {
+  twins?: Record<string, LibraryTracks>
+  traktorCanSave?: boolean
+} = {}) {
+  const save = vi.fn<Api['cues']['save']>(async () => {})
+  const canSave = vi.fn<Api['traktorCanSave']>(async () => traktorCanSave)
+  const api = installApi({
+    cues: {
+      save,
+      twins: vi.fn<Api['cues']['twins']>(async (file) => twins[file] ?? {}),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({ ...READ, contentId: id })),
+      liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+        Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
+      ),
+      queued: vi.fn<Api['cues']['queued']>(async () => null),
+    },
+    traktorCanSave: canSave,
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { api, save, canSave, client }
+}
+
+const savedIds = (save: ReturnType<typeof setup>['save']) =>
+  save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId)).sort()
+
+describe('saving every pending draft on quit, with no editor open', () => {
+  it('saves the drafts of every track in one save and forgets them, so quitting loses nothing', async () => {
+    const { save, client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+    expect(save).toHaveBeenCalledOnce()
+    expect(savedIds(save)).toEqual(['103', 'engine:7'])
+    expect([...unsavedCueTracks()]).toEqual([])
+    expect(recordCueEdits).toHaveBeenCalledOnce()
+  })
+
+  // A saved track is the DJ's answer for it, as in the editor: next session must not
+  // propose cues over what they just kept.
+  it('takes every saved track as answered, so no suggestion comes back over it', async () => {
+    const { client } = setup()
+    keep('103', '/m/a.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(autoMarkAnswered('103')).toBe(true)
+  })
+
+  // The editor's save carries a flow onto the same file in the other programs; saving on
+  // quit must leave the libraries as the editor's Save would have.
+  it('saves the flow on the twins in the other programs too', async () => {
+    const { save, client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
+    keep('103', '/m/a.wav', flowPlaced())
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+    expect(savedIds(save)).toEqual(['103', TRAKTOR].sort())
+  })
+
+  it('asks every program it reaches to apply once, before saving', async () => {
+    const { api, save, client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(api.dj.askToApply).toHaveBeenCalledOnce()
+    expect(api.dj.askToApply).toHaveBeenCalledWith(['rekordbox', 'engine'])
+    expect(vi.mocked(api.dj.askToApply).mock.invocationCallOrder[0]).toBeLessThan(
+      save.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('has nothing to do and succeeds when no draft is pending', async () => {
+    const { save, client } = setup()
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  // The app would quit on success, so a failed save must keep every draft and say so: the
+  // dialog stays open with the cues still unsaved.
+  it('keeps every draft and names the program when the save fails', async () => {
+    const { save, client } = setup()
+    save.mockRejectedValueOnce(new Error('locked'))
+    keep('103', '/m/a.wav')
+    keep('104', '/m/b.wav')
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({
+      ok: false,
+      program: 'rekordbox',
+    })
+    expect([...unsavedCueTracks()].sort()).toEqual(['103', '104'])
+    expect(autoMarkAnswered('103')).toBe(false)
+  })
+
+  it('names no program when the failed save reached several', async () => {
+    const { save, client } = setup()
+    save.mockRejectedValueOnce(new Error('locked'))
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: false })
+    expect([...unsavedCueTracks()].sort()).toEqual(['103', 'engine:7'])
+  })
+
+  it('keeps every draft when the program refuses to apply', async () => {
+    const { api, save, client } = setup()
+    vi.mocked(api.dj.askToApply).mockRejectedValueOnce(new Error('gone'))
+    keep('103', '/m/a.wav')
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({
+      ok: false,
+      program: 'rekordbox',
+    })
+    expect(save).not.toHaveBeenCalled()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // The editor leaves a Traktor draft unsaved while Traktor holds its collection. On quit
+  // that draft would be lost without a word, so the whole save fails instead, before writing
+  // anything, and names Traktor.
+  it('fails without saving anything when an open Traktor locks a pending track', async () => {
+    const { save, client } = setup({ traktorCanSave: false })
+    keep('103', '/m/a.wav')
+    keep(TRAKTOR, '/m/b.wav')
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({
+      ok: false,
+      program: 'traktor',
+    })
+    expect(save).not.toHaveBeenCalled()
+    expect([...unsavedCueTracks()].sort()).toEqual(['103', TRAKTOR].sort())
+  })
+
+  it('does not ask Traktor when no pending track is in it, and saves', async () => {
+    const { canSave, save, client } = setup({ traktorCanSave: false })
+    keep('103', '/m/a.wav')
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+    expect(savedIds(save)).toEqual(['103'])
+    expect(canSave).not.toHaveBeenCalled()
+  })
+
+  it('fails and keeps every draft when Traktor cannot be asked whether it holds its collection', async () => {
+    const { canSave, save, client } = setup()
+    canSave.mockRejectedValueOnce(new Error('ipc'))
+    keep(TRAKTOR, '/m/a.wav')
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: false })
+    expect(save).not.toHaveBeenCalled()
+    expect([...unsavedCueTracks()]).toEqual([TRAKTOR])
+  })
+
+  // The dialog only says the save failed; the log is the one place left to learn why.
+  it('logs what threw, so a failed save on quit can be traced', async () => {
+    const { api, canSave, client } = setup()
+    const logError = vi.fn<Api['logError']>()
+    api.logError = logError
+    canSave.mockRejectedValueOnce(new Error('ipc down'))
+    keep(TRAKTOR, '/m/a.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(logError).toHaveBeenCalledWith('Error: ipc down')
+  })
+})

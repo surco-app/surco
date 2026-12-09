@@ -4140,5 +4140,22 @@
     "withCues_other": "{{count}} ont des cues posés sur la grille de Surco. Ils se recaleront tout seuls dès que rekordbox les aura analysés.",
     "show": "Voir les morceaux",
     "open": "Ouvrir rekordbox"
+  },
+  "quit": {
+    "cuesTitle": "Des cues ne sont pas enregistrés",
+    "cuesMessage": "Si tu quittes sans enregistrer, les modifications de ces morceaux sont perdues.",
+    "busyTitle": "Du travail n’est pas terminé",
+    "converting_one": "{{count}} conversion en cours s’arrête",
+    "converting_other": "{{count}} conversions en cours s’arrêtent",
+    "usb": "L’export USB s’arrête après le morceau en cours de copie",
+    "cues": "Cues non enregistrés sur ces morceaux",
+    "more": "+{{count}}",
+    "discard": "Quitter sans enregistrer",
+    "save": "Enregistrer et quitter",
+    "saving": "Enregistrement",
+    "quitAnyway": "Quitter quand même",
+    "keepConverting": "Continuer la conversion",
+    "keepExporting": "Continuer l’export",
+    "saveFailed": "Impossible d’enregistrer. Les cues ne sont toujours pas enregistrés"
   }
 }
