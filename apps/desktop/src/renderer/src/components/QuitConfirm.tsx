@@ -10,6 +10,7 @@ import { twinSettingsOf } from '../lib/cueTwins'
 import { saveAllCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_OK, DIALOG_PANEL } from './ConfirmDialog'
+import { djCloseQuestionShowing } from './DjCloseConfirm'
 import { ModalExit, ModalShell } from './ModalShell'
 
 export interface QuitTrack {
@@ -48,9 +49,17 @@ export function QuitConfirm({
     () =>
       window.api.quit.onAsk((ask) => {
         window.api.quit.seen(ask.id)
+        const drafts = keptDrafts()
+        // Main's count of unsaved cues is only what this page reported, so with no draft
+        // left and nothing running, quitting loses nothing and there is nothing to ask.
+        if (drafts.length === 0 && ask.running === 0 && !ask.exporting) {
+          answered.current.add(ask.id)
+          window.api.quit.answer(ask.id, true)
+          return
+        }
         // Taken once: saving empties the drafts, and the dialog must not change under the DJ
         // in the frames between the save and its exit.
-        const tracks = keptDrafts().map(({ contentId, path, label }) => ({
+        const tracks = drafts.map(({ contentId, path, label }) => ({
           contentId,
           ...(trackOf(path) ?? { title: label, artist: '' }),
         }))
@@ -79,14 +88,16 @@ export function QuitConfirm({
   const saving = useRef(false)
   // Listening from mount, as DjCloseConfirm does, before any sheet that adds its own capture
   // listener on window once opened, so one Escape answers only this and never also closes
-  // the sheet behind it. A save under way has already chosen to quit, so Escape waits.
+  // the sheet behind it. A save under way has already chosen to quit, so Escape is not ours
+  // then, and neither is it while a DJ close question the save raised sits on top.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const id = currentId.current
       if (e.key !== 'Escape' || id === undefined) return
+      if (saving.current || djCloseQuestionShowing()) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      if (!saving.current) answer(id, false)
+      answer(id, false)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)

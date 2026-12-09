@@ -241,6 +241,34 @@ describe('QuitConfirm', () => {
     expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit anyway')
   })
 
+  // Main's count of unsaved cues is only what this page reported, so with no draft left here
+  // and nothing running, quitting loses nothing; asking would offer a save of nothing and a
+  // dialog whose focus lands on quitting anyway.
+  it('quits at once without a dialog when nothing is pending or running', () => {
+    askNow()
+    expect(seen).toHaveBeenCalledWith(4)
+    expect(answer).toHaveBeenCalledWith(4, true)
+    expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument()
+  })
+
+  // While the save runs Escape has nothing to answer here, and the key belongs to whatever
+  // else listens for it.
+  it('lets Escape through while saving, without answering', () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    pending()
+    fireEvent.click(screen.getByTestId('quit-save'))
+    const after = vi.fn()
+    window.addEventListener('keydown', after, true)
+    try {
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(after).toHaveBeenCalledTimes(1)
+      expect(answer).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', after, true)
+    }
+  })
+
   // Main already answered it in the native box; answering again would be a second reply.
   it('closes a question main took back, without answering it', async () => {
     unsaved('/m/strings.wav')
