@@ -13,7 +13,8 @@ import { installApi } from '../test/api'
 import { QuitConfirm, type QuitTrack } from './QuitConfirm'
 
 const saveAllCueDrafts = vi.hoisted(() => vi.fn<() => Promise<CueDraftsSaveAll>>())
-vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts }))
+const quitSaveRunning = vi.hoisted(() => vi.fn(() => false))
+vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts, quitSaveRunning }))
 
 let ask: (question: QuitAsk) => void = () => {}
 let withdraw: (id: number) => void = () => {}
@@ -24,6 +25,7 @@ beforeEach(() => {
   seen.mockClear()
   answer.mockClear()
   saveAllCueDrafts.mockReset()
+  quitSaveRunning.mockReturnValue(false)
   installApi({
     quit: {
       onAsk: (cb) => {
@@ -212,6 +214,21 @@ describe('QuitConfirm', () => {
     save.resolve({ ok: true })
     await Promise.resolve()
     expect(answer).toHaveBeenCalledTimes(1)
+  })
+
+  // After Cancel the save carries on, so the next quit question finds it still writing. Quit
+  // without saving would then stop the app halfway through a write the DJ asked for.
+  it('opens already saving when an earlier save still runs, and quits once it lands', async () => {
+    unsaved('/m/strings.wav')
+    mount()
+    const save = pending()
+    quitSaveRunning.mockReturnValue(true)
+    act(() => ask({ id: 5, running: 0, exporting: false }))
+    expect(screen.getByTestId('quit-discard')).toBeDisabled()
+    expect(screen.getByTestId('quit-cancel')).toBeEnabled()
+    expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'true')
+    save.resolve({ ok: true })
+    await waitFor(() => expect(answer).toHaveBeenCalledWith(5, true))
   })
 
   // Quitting after a failed save would throw away exactly what the DJ asked to keep.

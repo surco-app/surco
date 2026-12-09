@@ -216,17 +216,59 @@ describe('saving every pending draft on quit, with no editor open', () => {
 
   // Cancel leaves a running save behind, and quitting again offers Save and quit again. A
   // second save of the same drafts would write every track twice, so it waits on the first.
-  it('joins a save already running instead of writing the same drafts twice', async () => {
+  it('waits for a save already running instead of writing the same drafts twice', async () => {
     const { save, client } = setup()
     let release = (): void => {}
     save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
     keep('103', '/m/a.wav')
-    const first = saveAllCueDrafts(client, SETTINGS)
-    const second = saveAllCueDrafts(client, SETTINGS)
-    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
-    release()
-    await expect(Promise.all([first, second])).resolves.toEqual([{ ok: true }, { ok: true }])
-    expect(save).toHaveBeenCalledOnce()
+    try {
+      const first = saveAllCueDrafts(client, SETTINGS)
+      const second = saveAllCueDrafts(client, SETTINGS)
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      release()
+      await expect(Promise.all([first, second])).resolves.toEqual([{ ok: true }, { ok: true }])
+      expect(save).toHaveBeenCalledOnce()
+    } finally {
+      release()
+    }
+  })
+
+  // The running save chose its tracks before Cancel; what the DJ edited since is only in the
+  // second Save and quit, and the app quits on its answer.
+  it('saves what was edited after the running save began before saying the cues are safe', async () => {
+    const { save, client } = setup()
+    let release = (): void => {}
+    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    keep('103', '/m/a.wav')
+    try {
+      const first = saveAllCueDrafts(client, SETTINGS)
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      keep('104', '/m/b.wav')
+      const second = saveAllCueDrafts(client, SETTINGS)
+      release()
+      await expect(Promise.all([first, second])).resolves.toEqual([{ ok: true }, { ok: true }])
+      expect(savedIds(save)).toEqual(['103', '104'])
+      expect([...unsavedCueTracks()]).toEqual([])
+    } finally {
+      release()
+    }
+  })
+
+  it('keeps a draft edited again while its save runs, so the newer cues are not lost', async () => {
+    const { save, client } = setup()
+    let release = (): void => {}
+    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    keep('103', '/m/a.wav')
+    try {
+      const first = saveAllCueDrafts(client, SETTINGS)
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      keep('103', '/m/a.wav', flowPlaced())
+      release()
+      await expect(first).resolves.toEqual({ ok: true })
+      expect([...unsavedCueTracks()]).toEqual(['103'])
+    } finally {
+      release()
+    }
   })
 
   it('starts a new save once the last one has finished', async () => {

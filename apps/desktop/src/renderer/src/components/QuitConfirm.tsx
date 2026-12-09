@@ -7,7 +7,7 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { QuitAsk } from '../../../shared/quitApi'
 import { keptDrafts } from '../lib/cueSession'
 import { twinSettingsOf } from '../lib/cueTwins'
-import { saveAllCueDrafts } from '../lib/saveCueDrafts'
+import { quitSaveRunning, saveAllCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_CHROME, DIALOG_OK } from './ConfirmDialog'
 import { djCloseQuestionShowing } from './DjCloseConfirm'
@@ -137,7 +137,7 @@ function QuitDialog({
   const { t: tr } = useTranslation()
   const client = useQueryClient()
   const settings = useAppSettings()
-  const [saving, setSaving] = useState(false)
+  const [saving, setSaving] = useState(quitSaveRunning)
   const [failed, setFailed] = useState<DjProgram | 'unknown' | null>(null)
   const saveRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -166,6 +166,13 @@ function QuitDialog({
     setSaving(false)
     setFailed(result.program ?? 'unknown')
   }
+
+  // The DJ pressed Save and quit, cancelled while it wrote, and is quitting again: the dialog
+  // carries on with that save rather than offering to quit halfway through its write.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the save running at mount
+  useEffect(() => {
+    if (quitSaveRunning()) void save()
+  }, [])
 
   const list = cues && (
     <ul className={`${busy ? 'mt-2 ml-[26px]' : 'mt-4'} flex flex-col gap-0.5 text-section`}>

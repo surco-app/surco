@@ -45,6 +45,7 @@ export async function saveCueDrafts(
     ...others.flatMap((p) => (p.status === 'planned' && savable(p.contentId) ? [p.request] : [])),
   ]
   const programs = programsOfSave(reqs)
+  const sent = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
   const saved = await askToApply(programs)
     .then(() => window.api.cues.save(reqs))
     .then(
@@ -52,33 +53,47 @@ export async function saveCueDrafts(
       () => false,
     )
   if (!saved) return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
-  const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
   void recordCueEdits(
     client,
-    keptDrafts()
-      .filter((d) => mineIds.has(d.contentId))
-      .map(({ contentId, draft }) => ({ contentId, draft })),
+    [...sent]
+      .filter(([contentId]) => mineIds.has(contentId))
+      .map(([contentId, draft]) => ({ contentId, draft })),
   )
   for (const r of reqs) keepAutoMarkAnswered(r.contentId)
-  forgetDrafts(reqs.map((r) => r.contentId))
-  return { ok: true, mine, draftOf: (contentId) => kept.get(contentId) }
+  // A track edited again while the save ran keeps its newer draft: only what was written goes.
+  const now = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
+  forgetDrafts(
+    reqs
+      .map((r) => r.contentId)
+      .filter((id) => !sent.has(id) || now.get(id) === sent.get(id)),
+  )
+  return { ok: true, mine, draftOf: (contentId) => sent.get(contentId) }
 }
 
 export type CueDraftsSaveAll = { ok: true } | { ok: false; program?: DjProgram }
 
 let running: Promise<CueDraftsSaveAll> | null = null
 
+export function quitSaveRunning(): boolean {
+  return running !== null
+}
+
 // Every pending draft, from outside any editor, for the quit dialog's Save and quit. Cancel
 // leaves a save running and the next quit offers Save again, so a call while one runs waits
-// on it instead of writing the same drafts a second time.
-export function saveAllCueDrafts(
+// for it and then saves only what is still pending: the same drafts are never written twice,
+// and what the DJ edited after the running save chose its tracks is not left out.
+export async function saveAllCueDrafts(
   client: QueryClient,
   settings: TwinSettings,
 ): Promise<CueDraftsSaveAll> {
-  running ??= saveAll(client, settings).finally(() => {
-    running = null
-  })
-  return running
+  while (running) await running
+  const mine = saveAll(client, settings)
+  running = mine
+  try {
+    return await mine
+  } finally {
+    if (running === mine) running = null
+  }
 }
 
 // Traktor is asked only when a pending track is in it, as the editor does.
