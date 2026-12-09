@@ -40,12 +40,15 @@ export function deckPcmStream(
     { stdio: ['ignore', 'pipe', 'pipe'] },
   )
   // Once the reader is gone the stream can take nothing more, and ffmpeg may still be
-  // flushing: the pipe is cut so no late chunk is enqueued on a finished stream.
+  // flushing: the pipe is cut so no late chunk is enqueued on a finished stream. The kill is
+  // one ffmpeg cannot catch: a SIGTERM only sets its quit flag, and on Linux an ffmpeg waiting
+  // on a stalled file goes back to waiting, with a save over the track waiting on it. It
+  // writes nothing but this pipe, so there is nothing for it to clean up.
   let over = false
   const stop = () => {
     over = true
     child.stdout.destroy()
-    child.kill()
+    child.kill('SIGKILL')
   }
   return new ReadableStream<Uint8Array>({
     start(controller) {

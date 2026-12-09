@@ -195,7 +195,9 @@ describe('deckPcmStream', () => {
   // Loading another track over a deck abandons the decode in flight; an ffmpeg left behind
   // keeps a core busy and a file open (on Windows, unsaveable) for the rest of the track. A
   // pipe that never delivers stands for a file on a stalled share: ffmpeg waits on it without
-  // ever writing, so only a kill can end it.
+  // ever writing, so only a kill can end it. It has to be one ffmpeg cannot catch: on Linux a
+  // SIGTERM that lands once ffmpeg is up only sets its quit flag, and the open of the stalled
+  // file goes back to waiting, so the release of a saved-over track would wait for ever.
   function stalled(name: string): string {
     const fifo = join(dir, name)
     execFileSync('mkfifo', [fifo])
@@ -218,6 +220,7 @@ describe('deckPcmStream', () => {
     await expect(reader.read()).rejects.toBeDefined()
     await exited(child)
     expect(gone(child.pid)).toBe(true)
+    expect(child.signalCode).toBe('SIGKILL')
   })
 
   // A deck left silent by a file ffmpeg cannot read must say why in the log: a user's report
