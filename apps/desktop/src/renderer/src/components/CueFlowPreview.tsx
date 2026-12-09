@@ -11,7 +11,7 @@ import { rejectedCues } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { foldAccents } from '../../../shared/foldAccents'
 import type { TrackCues } from '../../../shared/types'
-import { readPlaylist } from '../hooks/useSourceBrowser'
+import { readAllTracksOf } from '../hooks/useSourceBrowser'
 import { useTrackCues } from '../hooks/useTrackCues'
 import { HEAVY_PROBE_GC_MS } from '../lib/analysisQueries'
 import { dropInputOf } from '../lib/cueAutoMark'
@@ -65,7 +65,6 @@ const NO_PROGRAMS: readonly DjProgram[] = []
 // made inside would keep this render, and App's behind it, in memory.
 const readDropInput = (client: QueryClient, cues: TrackCues) => () =>
   dropInputOf(client, cues.contentId, cues)
-const readAllTracksOf = (program: DjProgram) => () => readPlaylist(program, ALL_TRACKS_ID)
 
 const NO_POINTS: number[] = []
 const MAX_CHOICES = 100

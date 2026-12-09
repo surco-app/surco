@@ -1,3 +1,4 @@
+import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Check,
@@ -141,7 +142,7 @@ import {
   useUnsavedCueTracks,
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
-import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
+import { planTwins, type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { formatTime, signedWhole } from '../lib/duration'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
@@ -195,14 +196,9 @@ export interface CueTrackInfo {
 
 const ignore = () => {}
 
-// Built here and not inline in the component: a query keeps its function for minutes after the
-// editor moves on (the running one is keyed by track), and a function made inside the
+// Built here and not inline in the component: the query cache keeps a query's function for
+// the whole session (the running one is keyed by track), and a function made inside the
 // component would keep that whole render, the editor's and App's behind it, in memory.
-const planTwins =
-  (...args: Parameters<typeof twinPlansOf>) =>
-  () =>
-    twinPlansOf(...args)
-const askTraktorCanSave = () => window.api.traktorCanSave()
 const askCollectionInUse = (nmlPath: string) => () => window.api.traktorCollectionInUse(nmlPath)
 const askRunning = (program: DjProgram) => () => window.api.dj.running(program)
 
@@ -942,7 +938,8 @@ function Editing({
   // the program did even when the offsets read fine, so it asks to come first on every track
   // until the grid is the one it left.
   const asksForAuto =
-    needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+    needsFix ||
+    (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
     setGridPressed(false)
     fitGridTo(next)

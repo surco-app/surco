@@ -1,3 +1,4 @@
+import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -138,7 +139,7 @@ export function usePlaylistsSpec(
   const { traktorNmlPath } = useAppSettings()
   const { data: canSave } = useQuery({
     queryKey: ['traktor-can-save', traktorNmlPath],
-    queryFn: () => window.api.traktorCanSave(),
+    queryFn: askTraktorCanSave,
     enabled: shown && gated,
   })
   const copy = copyPathOf && copyOf(item, library, copyPathOf)

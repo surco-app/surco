@@ -1,3 +1,4 @@
+import { askTraktorCanSave } from './lib/askTraktorCanSave'
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import {
@@ -185,7 +186,7 @@ import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
-import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
+import { readAllTracksOf, useSourceBrowser } from './hooks/useSourceBrowser'
 import { spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
 import { useTrackLibrary } from './hooks/useTrackLibrary'
@@ -422,10 +423,10 @@ const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
 
 // The memoised readers below are built outside App on purpose. A function made inside App
 // keeps that whole render's scope, and that scope holds the memos an earlier render made,
-// each keeping its own render's scope in turn. Memos rebuilt on different renders (the deck
-// reader, the filter facts, the auto-match scope, the sweep scope, the grid notes) so chained every render a big playlist
-// went through, its half-megabyte list keys and row arrays included, and the window grew by
-// tens of megabytes with every track picked or search typed.
+// each keeping its own render's scope in turn. Rebuilt on different renders, the deck reader,
+// the filter facts, the auto-match scope, the sweep scope and the grid notes chained every
+// render a big playlist went through, its half-megabyte list keys and row arrays included,
+// and the window grew by tens of megabytes with every track picked or search typed.
 const deckTrackReader =
   (
     program: DjProgram | null | undefined,
@@ -510,29 +511,32 @@ const gridNoteReader =
     return check ? gridNote(check, toleranceMs, tr, language) : undefined
   }
 
-// Two FNV-1a passes from different seeds, 64 bits in all, read straight off the ids: two orders
-// of one playlist sharing a key would hold the old order on screen, and joining a big
-// playlist's ids first would build half a megabyte of text on every read of the list.
+// Two 32-bit hashes with their own multipliers and a final mix each, read straight off the
+// ids: two orders of one playlist sharing a key would hold the old order on screen, and
+// joining a big playlist's ids first would build half a megabyte of text on every read.
+const mix32 = (h: number): number => {
+  let x = Math.imul(h ^ (h >>> 16), 0x85ebca6b)
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35)
+  return (x ^ (x >>> 16)) >>> 0
+}
 const orderKeyOf = (ids: readonly string[]): string => {
   let a = 2166136261
   let b = 0x9e3779b9
   for (const id of ids) {
     for (let i = 0; i < id.length; i++) {
       const c = id.charCodeAt(i)
-      a = Math.imul(a ^ c, 16777619) >>> 0
-      b = Math.imul(b ^ c, 16777619) >>> 0
+      a = Math.imul(a ^ c, 16777619)
+      b = Math.imul(b ^ c, 0x5bd1e995) + 0x7f4a7c15
     }
-    a = Math.imul(a ^ 10, 16777619) >>> 0
-    b = Math.imul(b ^ 10, 16777619) >>> 0
+    a = Math.imul(a ^ 10, 16777619)
+    b = Math.imul(b ^ 10, 0x5bd1e995) + 0x7f4a7c15
   }
-  return `${ids.length}:${a.toString(36)}:${b.toString(36)}`
+  return `${ids.length}:${mix32(a).toString(36)}:${mix32(b).toString(36)}`
 }
 
 // The query functions App hands React Query are built out here: the cache keeps a query's
 // function for the whole session, and one made inside App would keep that render with it.
-const askTraktorCanSave = () => window.api.traktorCanSave()
 const readTreeOf = (source: keyof typeof SOURCE_READ) => () => SOURCE_READ[source].tree()
-const readAllTracksOf = (source: PlaylistSource) => () => readPlaylist(source, ALL_TRACKS_ID)
 const askProgramRunning = (program: DjProgram | null) => async () =>
   program !== null && window.api.dj.running(program)
 const readMatchingPlaylist = () => SOURCE_READ.rekordbox.playlist(MATCHING_ID)

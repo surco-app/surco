@@ -1,4 +1,4 @@
-import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
@@ -114,6 +114,35 @@ export function readPlaylist(source: PlaylistSource, id: string): Promise<Source
     : SOURCE_READ[source].playlist(id)
 }
 
+// The query functions below are built at module level, never inline in a render: the query
+// cache keeps a query's function for the whole session, and one made inside a render keeps
+// that render, and App's behind it, in memory.
+export const readAllTracksOf = (source: PlaylistSource) => () => readPlaylist(source, ALL_TRACKS_ID)
+
+const readTreeOf =
+  (of: PlaylistSource, allTracks: string, client: QueryClient, queryKey: unknown[]) => () =>
+    of === 'appleMusic'
+      ? readMusicTree(allTracks, (last: SourceNode[]) => {
+          if (client.getQueryData(queryKey) === undefined) client.setQueryData(queryKey, last)
+        })
+      : readTree(of, allTracks)
+
+const readRecentCountOf = (source: PlaylistSource) => () =>
+  source === 'appleMusic'
+    ? window.api.loadAppleMusicRecentCount()
+    : SOURCE_READ[source].recentCount()
+
+const readTrackCountOf = (program: DjProgram) => () => SOURCE_READ[program].trackCount()
+
+const readEntriesOf =
+  (source: PlaylistSource, id: string, client: QueryClient, queryKey: unknown[]) =>
+  ({ signal }: { signal: AbortSignal }) => {
+    if (source !== 'appleMusic') return readPlaylist(source, id)
+    return readMusicPlaylist(id, signal, (last) => {
+      if (client.getQueryData(queryKey) === undefined) client.setQueryData(queryKey, last)
+    })
+  }
+
 // Which source and playlist the list is showing, and their data. The DJ library is the
 // single truth, so nothing here is kept beyond the session: the tree and the open playlist
 // are re-read whenever Surco gets the focus back, which is when a change made in rekordbox
@@ -164,13 +193,7 @@ export function useSourceBrowser({
     const queryKey = ['source-tree', of]
     return {
       queryKey,
-      queryFn: () =>
-        of === 'appleMusic'
-          ? readMusicTree(tr('sources.allTracks'), (last: SourceNode[]) => {
-              if (queryClient.getQueryData(queryKey) === undefined)
-                queryClient.setQueryData(queryKey, last)
-            })
-          : readTree(of as PlaylistSource, tr('sources.allTracks')),
+      queryFn: readTreeOf(of as PlaylistSource, tr('sources.allTracks'), queryClient, queryKey),
       staleTime: Number.POSITIVE_INFINITY,
     }
   }
@@ -179,17 +202,14 @@ export function useSourceBrowser({
   const hasRecent = source !== null
   const recent = useQuery({
     queryKey: ['source-tree', source, 'recent'],
-    queryFn: () =>
-      source === 'appleMusic'
-        ? window.api.loadAppleMusicRecentCount()
-        : SOURCE_READ[program as DjProgram].recentCount(),
+    queryFn: readRecentCountOf(source as PlaylistSource),
     enabled: hasRecent,
     staleTime: Number.POSITIVE_INFINITY,
   })
   // Music's tree carries its own All tracks: the library playlist, under Music's own ID.
   const all = useQuery({
     queryKey: ['source-tree', source, 'all'],
-    queryFn: () => SOURCE_READ[program as DjProgram].trackCount(),
+    queryFn: readTrackCountOf(program as DjProgram),
     enabled: program !== null,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -204,7 +224,7 @@ export function useSourceBrowser({
     replacedEntries.some((entry) => entry.pending.includes(program))
   const allForMatching = useQuery({
     queryKey: ['source-playlist', source, ALL_TRACKS_ID],
-    queryFn: () => readPlaylist(source as PlaylistSource, ALL_TRACKS_ID),
+    queryFn: readAllTracksOf(source as PlaylistSource),
     enabled: (otherProgram && matchingPathPairs.length > 0) || reviewHere,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -318,14 +338,7 @@ export function useSourceBrowser({
   const entriesKey = ['source-playlist', source, playlist?.id]
   const entries = useQuery({
     queryKey: entriesKey,
-    queryFn: ({ signal }) => {
-      if (source !== 'appleMusic')
-        return readPlaylist(source as PlaylistSource, playlist?.id as string)
-      return readMusicPlaylist(playlist?.id as string, signal, (last) => {
-        if (queryClient.getQueryData(entriesKey) === undefined)
-          queryClient.setQueryData(entriesKey, last)
-      })
-    },
+    queryFn: readEntriesOf(source as PlaylistSource, playlist?.id as string, queryClient, entriesKey),
     enabled: source !== null && playlist !== null && !otherMatchingOpen && !reviewOpen,
     staleTime: Number.POSITIVE_INFINITY,
   })

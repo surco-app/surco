@@ -436,14 +436,14 @@ const SPECTRUM_REASONS: ReadonlySet<CopyReason> = new Set([
   'upsampled',
 ])
 
-// Memoized: App keeps every prop identity-stable (useStableCallback handlers, kept
-// selectedTracks identity), so search keystrokes and progress ticks on other tracks
-// skip this whole subtree.
 // Built outside the component: the cache keeps a query's function for the session, and one
 // made inside would keep this render, and App's behind it, in memory.
 const askEntryLocation = (persistentId: string) => () =>
   window.api.appleMusicEntryLocation(persistentId)
 
+// Memoized: App keeps every prop identity-stable (useStableCallback handlers, kept
+// selectedTracks identity), so search keystrokes and progress ticks on other tracks
+// skip this whole subtree.
 export const Editor = memo(function Editor({
   item,
   libraryIndex,

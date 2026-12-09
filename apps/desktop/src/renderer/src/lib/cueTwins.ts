@@ -250,6 +250,12 @@ export interface DraftToCarry {
 // The same for drafts saved together, each on its own grid. A track that is one of them is
 // saved with its own draft, so no other draft's flow is planned over it, and a track two
 // drafts reach is planned once, by the first.
+// For a query's function: built here, it keeps nothing of the render that asks for the plans.
+export const planTwins =
+  (...args: Parameters<typeof twinPlansOf>) =>
+  (): Promise<TwinPlan[]> =>
+    twinPlansOf(...args)
+
 export async function twinPlansOf(
   client: QueryClient,
   drafts: DraftToCarry[],

@@ -1,3 +1,4 @@
+import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Sparkle } from 'lucide-react'
 import type React from 'react'
@@ -29,7 +30,7 @@ import {
   useUnsavedCueTracks,
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
-import { twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
+import { planTwins, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import {
   handOverSavedCues,
   type PhrasedComment,
@@ -70,14 +71,6 @@ const OPTIONS_ITEM =
 // The cues slot with several tracks selected: pick the flow, Auto marcar them all, accept
 // every proposal at once and save, without opening each track. Accepting leaves the cues as
 // unsaved drafts, the same ones the single-track editor shows and can still adjust.
-// Built outside the component: the cache keeps a query's function for the session, and one
-// made inside would keep this render, and App's behind it, in memory.
-const askTraktorCanSave = () => window.api.traktorCanSave()
-const planTwins =
-  (...args: Parameters<typeof twinPlansOf>) =>
-  () =>
-    twinPlansOf(...args)
-
 export function CuesBatchSection({
   targets,
   onMark,
