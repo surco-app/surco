@@ -9929,6 +9929,29 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
     })
 
+    // Opening All tracks is going to another playlist, so the search typed in To review goes as
+    // with any other pick, but the picked row stays: the player loads it on deck A.
+    it('clears the search but keeps the picked row when the player opens All tracks for To review', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Charlie' } })
+      await waitFor(() => expect(titles()).toEqual([expect.stringContaining('Charlie')]))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      const picked = screen
+        .getAllByTestId('track-row')
+        .filter((r) => r.getAttribute('aria-selected') === 'true')
+      expect(picked).toHaveLength(1)
+      expect(picked[0]).toHaveTextContent('Charlie')
+    })
+
     it('opens All tracks of a program left on To review when the player is entered from Files', async () => {
       await openFactory({
         replacedTracks: vi.fn().mockResolvedValue(REPLACED),

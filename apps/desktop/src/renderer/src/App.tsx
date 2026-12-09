@@ -5152,10 +5152,15 @@ export default function App(): React.JSX.Element {
   // The decks draw no To review row, so the program they show, however it was reached (the
   // switch, Files, the rail, a review closing), opens where its tracks all are. All tracks may
   // not be counted yet, so the node is made here: the playlist is read by id either way.
-  // A layout effect, so the review the hook keeps for this never paints under the decks.
+  // A layout effect, so the review the hook keeps for this never paints under the decks. It is
+  // a pick like selectPlaylist's, but the picked row stays: the player loads it on deck A.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the program shown or the decks coming back move it.
   useLayoutEffect(() => {
     if (!inPlayer || browser.playlist?.id !== TO_REVIEW_ID) return
+    playlistPicks.current++
+    closeSimilar()
+    setPendingPartner(null)
+    setSearch('')
     browser.selectPlaylist(
       { id: ALL_TRACKS_ID, name: tr('sources.allTracks'), kind: 'playlist', count: 0 },
       [],
