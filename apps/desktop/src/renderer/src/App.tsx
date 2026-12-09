@@ -420,6 +420,29 @@ const inFiles = (t: TrackItem): boolean => !!t.inFiles
 const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
   !!s?.cuePhrasesShown && !!s.cuePhrasesAuto
 
+// Built outside App on purpose: a callback made inside App keeps that whole render's scope,
+// and that scope holds the memos of the render before, each holding its own render's scope
+// in turn. With this callback and filterFacts rebuilt on different renders, every render a
+// big playlist went through stayed in memory, its half-megabyte list keys included.
+const deckTrackReader =
+  (
+    program: DjProgram | null | undefined,
+    scope: PlaylistScope | null,
+    collectionById: ReadonlyMap<string, CollectionTrack>,
+    programById: ReadonlyMap<string, CollectionTrack>,
+  ) =>
+  (row: TrackItem): DeckTrack | undefined => {
+    if (!program) return undefined
+    const entryId = scope?.contentOf.get(row.id)
+    if (program === 'rekordbox') {
+      const known = collectionById.get(entryId ?? '')
+      return known?.path ? { ...known, program } : undefined
+    }
+    const path = scope?.rowPathOf.get(row.id) ?? row.inputPath
+    const known = programById.get(path.normalize('NFC'))
+    return known && entryId ? { ...known, contentId: entryId, program } : undefined
+  }
+
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
 const SIMILAR_VIEW_LIMIT = 100
@@ -5087,18 +5110,8 @@ export default function App(): React.JSX.Element {
   // the playlist entry's own id (traktor:, engine:, serato:, virtualdj:), the one the cue
   // editor reads, and not the path the pairs are kept by. An entry with no id of its own
   // takes no deck.
-  const deckTrackOf = useCallback(
-    (row: TrackItem): DeckTrack | undefined => {
-      if (!sourceProgram) return undefined
-      const entryId = playlistScope?.contentOf.get(row.id)
-      if (sourceProgram === 'rekordbox') {
-        const known = collectionById.get(entryId ?? '')
-        return known?.path ? { ...known, program: sourceProgram } : undefined
-      }
-      const path = playlistScope?.rowPathOf.get(row.id) ?? row.inputPath
-      const known = programById.get(path.normalize('NFC'))
-      return known && entryId ? { ...known, contentId: entryId, program: sourceProgram } : undefined
-    },
+  const deckTrackOf = useMemo(
+    () => deckTrackReader(sourceProgram, playlistScope, collectionById, programById),
     [sourceProgram, playlistScope, collectionById, programById],
   )
   // Matching reads the open tab's library, so its tracks belong to that program.
