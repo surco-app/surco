@@ -5126,13 +5126,20 @@ export default function App(): React.JSX.Element {
     if (sourceProgram !== null) lastProgram.current = sourceProgram
   }, [sourceProgram])
   const playerLeftFrom = useRef<{ source: PlaylistSource | null } | null>(null)
+  // The player draws no To review row, so its tracks are opened where they all are. Through the
+  // store, not selectPlaylist, which would clear the picked row the player loads on deck A.
+  const openPlayer = (): void => {
+    const allTracks = browser.tree?.find((n) => n.id === ALL_TRACKS_ID)
+    if (browser.playlist?.id === TO_REVIEW_ID && allTracks) browser.selectPlaylist(allTracks, [])
+    setPlayerMode(true)
+  }
   const enterPlayer = useStableCallback(() => {
     if (sourceProgram === null) {
       playerLeftFrom.current = { source: browser.source }
       const last = lastProgram.current
       selectSource(last !== null && djSources.includes(last) ? last : djSources[0])
     }
-    setPlayerMode(true)
+    openPlayer()
   })
   const leavePlayer = useStableCallback(() => {
     setPlayerMode(false)
@@ -5241,7 +5248,7 @@ export default function App(): React.JSX.Element {
       : programEntryIds.get(partner.path.normalize('NFC'))
     if (!contentId) return
     mix.tryMix(mixSeed, { ...partner, contentId, program: mixSeed.program })
-    setPlayerMode(true)
+    openPlayer()
   })
   const rowDeckTrack = (id: string): DeckTrack | undefined => {
     const row = visibleRows.find((t) => t.id === id)

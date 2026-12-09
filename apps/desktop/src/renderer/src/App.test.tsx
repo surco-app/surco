@@ -9888,6 +9888,32 @@ describe('App source playlists', () => {
       expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
     })
 
+    // The player has no To review row to show its tracks under, so it opens the collection
+    // they belong to. The pick is the library's too, so Lista comes back on All tracks.
+    it('opens All tracks on entering the player with To review open, and keeps it back in Lista', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+          'aria-current',
+          'true',
+        ),
+      )
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+      expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+      expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+    })
+
     // The whole collection is read only to count the row, and the player draws no row.
     it('leaves the collection unread for the To review count while in the player', async () => {
       const playlist = vi
