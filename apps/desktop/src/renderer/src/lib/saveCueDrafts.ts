@@ -66,12 +66,23 @@ export async function saveCueDrafts(
 
 export type CueDraftsSaveAll = { ok: true } | { ok: false; program?: DjProgram }
 
-// Every pending draft, from outside any editor, for the quit dialog's Save and quit. Traktor
-// is asked only when a pending track is in it, as the editor does.
-export async function saveAllCueDrafts(
+let running: Promise<CueDraftsSaveAll> | null = null
+
+// Every pending draft, from outside any editor, for the quit dialog's Save and quit. Cancel
+// leaves a save running and the next quit offers Save again, so a call while one runs waits
+// on it instead of writing the same drafts a second time.
+export function saveAllCueDrafts(
   client: QueryClient,
   settings: TwinSettings,
 ): Promise<CueDraftsSaveAll> {
+  running ??= saveAll(client, settings).finally(() => {
+    running = null
+  })
+  return running
+}
+
+// Traktor is asked only when a pending track is in it, as the editor does.
+async function saveAll(client: QueryClient, settings: TwinSettings): Promise<CueDraftsSaveAll> {
   try {
     const gated = [...unsavedCueTracks()].some((id) => cueProgramOf(id).collectionGate !== null)
     const canSave = !gated || (await askTraktorCanSave())

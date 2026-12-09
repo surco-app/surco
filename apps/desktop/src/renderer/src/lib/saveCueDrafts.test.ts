@@ -214,6 +214,30 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect([...unsavedCueTracks()]).toEqual([TRAKTOR])
   })
 
+  // Cancel leaves a running save behind, and quitting again offers Save and quit again. A
+  // second save of the same drafts would write every track twice, so it waits on the first.
+  it('joins a save already running instead of writing the same drafts twice', async () => {
+    const { save, client } = setup()
+    let release = (): void => {}
+    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    keep('103', '/m/a.wav')
+    const first = saveAllCueDrafts(client, SETTINGS)
+    const second = saveAllCueDrafts(client, SETTINGS)
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    release()
+    await expect(Promise.all([first, second])).resolves.toEqual([{ ok: true }, { ok: true }])
+    expect(save).toHaveBeenCalledOnce()
+  })
+
+  it('starts a new save once the last one has finished', async () => {
+    const { save, client } = setup()
+    save.mockRejectedValueOnce(new Error('locked'))
+    keep('103', '/m/a.wav')
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toMatchObject({ ok: false })
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
   // The dialog only says the save failed; the log is the one place left to learn why.
   it('logs what threw, so a failed save on quit can be traced', async () => {
     const { api, canSave, client } = setup()
