@@ -1742,6 +1742,37 @@ describe('as a log', () => {
     ])
   })
 
+  // The renderer puts an unfiled pick back on the track: an older pick refused before a later
+  // one was written would undo what the DJ chose last.
+  it('names as unfiled only the last pick of a track, and only when that one was not written', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    const house = { id: '3000', name: 'House' }
+    const techno = { id: '4000', name: 'Techno' }
+    const outcome = (id: string, ok: boolean) => ({ id, applied: ok, notices: [] })
+    q.enqueue([track('t1', '/m/a.wav', { wanted: [house] })])
+    q.enqueue([track('t2', '/m/a.wav', { wanted: [techno] })])
+    d.applyBatch.mockResolvedValueOnce({
+      ok: true,
+      wrote: true,
+      outcomes: [outcome('t1', false), outcome('t2', true)],
+    })
+    const written = await q.apply(closed)
+    expect(written.status === 'applied' && written.unfiled).toBeUndefined()
+
+    q.enqueue([track('t3', '/m/a.wav', { wanted: [house] })])
+    q.enqueue([track('t4', '/m/a.wav', { wanted: [techno] })])
+    d.applyBatch.mockResolvedValueOnce({
+      ok: true,
+      wrote: true,
+      outcomes: [outcome('t3', true), outcome('t4', false)],
+    })
+    const refused = await q.apply(closed)
+    expect(refused.status === 'applied' && refused.unfiled).toEqual([
+      { path: '/m/a.wav', wanted: [techno], base: [] },
+    ])
+  })
+
   it('keeps the ids assigned to an operation saved without them', () => {
     const d = deps({ ordered: true })
     const q = createRekordboxQueue(d)

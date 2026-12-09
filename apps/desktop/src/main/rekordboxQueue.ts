@@ -560,10 +560,16 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       op?.kind === 'track' ? [{ path: op.path, wanted: op.wanted }] : [],
     )
     const keptById = new Map(kept.map((o) => [o.id, o]))
+    // Only the last pick of a file is what the DJ wants now: an older one refused before it was
+    // written must not come back over it.
+    const lastOfPath = new Map(
+      ops.flatMap((op) => (op.kind === 'track' ? [[op.path, op.id] as const] : [])),
+    )
     const unfiled = ordered
       ? ops.flatMap((op): RekordboxQueueUnfiled[] => {
           const outcome = keptById.get(op.id)
           return op.kind === 'track' &&
+            lastOfPath.get(op.path) === op.id &&
             outcome &&
             !outcome.applied &&
             (!op.add || op.wanted.length > 0)
