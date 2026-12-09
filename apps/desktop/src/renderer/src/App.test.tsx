@@ -15394,6 +15394,46 @@ describe('App multi-select convert', () => {
     expect(screen.getByTestId('track-search')).toHaveValue('bravo')
   })
 
+  // A filter judged at its five seconds goes long after the drop; the user has moved on in
+  // the list by then, and it does not jump back to the added row.
+  it('does not scroll to the added row a filter hid when it goes after five seconds', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.wav'])
+        .mockResolvedValueOnce(['/music/b.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('/b.wav')
+          ? new Promise(() => {})
+          : Promise.resolve({ title: 'T', artist: 'A' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(2))
+      await act(async () => {
+        vi.advanceTimersByTime(6_000)
+      })
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await act(async () => {})
+      expect(scrolledTo).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      restore()
+    }
+  })
+
   // Each drop is judged on its own. A file of an earlier drop whose second ran out and that
   // misses the search settles it, though a later drop's files are still being read: one
   // judgment held for every file of a stream of drops kept the first ones out of sight.
