@@ -520,13 +520,22 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const memory = existing.filter((c) => c.kind === 0)
   const slots = input.slots ?? ALL_SLOTS
   const letters = slots.kinds
-  const wantedDrops = flowDrops(flow, { beats, drops: input.drops, strong, phrases, byHand })
+  const markedDrops = flowDrops(flow, { beats, drops: input.drops, strong, phrases, byHand })
   const currentDrops = memory.filter((m) => !m.loop && hot.every((h) => !near(m.ms, h.ms)))
   const removed = new Set(
-    currentDrops.filter((m) => !wantedDrops.some((d) => near(d, m.ms))).map((m) => m.id),
+    currentDrops.filter((m) => !markedDrops.some((d) => near(d, m.ms))).map((m) => m.id),
   )
   const unmarked = (ms: number): boolean =>
     !flow.markPoint && input.point !== undefined && near(ms, input.point)
+  // A drop is kept by its own CALL: a new one with no room for it is left out whole, as a
+  // countdown placed without it would point at a break the track no longer remembers.
+  const calls: { kind: number }[] = memory.filter((m) => !removed.has(m.id))
+  const wantedDrops = markedDrops.filter((ms) => {
+    if (memory.some((m) => near(m.ms, ms)) || unmarked(ms)) return true
+    if (callsFull(calls, slots)) return false
+    calls.push({ kind: 0 })
+    return true
+  })
   const added: WantedCue[] = wantedDrops
     .filter((ms) => !memory.some((m) => near(m.ms, ms)) && !unmarked(ms))
     .map((ms) => ({ ms, kind: 0, color: null }))

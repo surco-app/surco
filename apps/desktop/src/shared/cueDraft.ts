@@ -174,6 +174,10 @@ export function draftPoints(
   })
 }
 
+// A flow that marks its point keeps the drop as a CALL, so marking one needs room for it.
+export const dropFits = (state: CueDraft, ctx: DraftContext): boolean =>
+  !flowById(ctx, state.flowId).markPoint || !callsFull(state.cues, ctx.slots)
+
 export function freeLetters(
   cues: WantedCue[],
   current?: number,
@@ -697,7 +701,7 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
   if (action.type === 'mark-drop') {
     const ms = snap(ctx, action.ms)
     const drops = draftDrops(state.cues, state.locked)
-    if (drops.some((d) => near(d, ms))) return state
+    if (drops.some((d) => near(d, ms)) || !dropFits(state, ctx)) return state
     const hand = action.byHand ? [...handPoints(state), ms] : handPoints(state)
     const drawn = !flow.markPoint
       ? placeOnce(state, ctx, ms, flow, true, hand)

@@ -39,6 +39,7 @@ import {
   draftGridChanged,
   draftGridEdited,
   draftPoints,
+  dropFits,
   ghostOf,
   gridRequestOf,
   reduceDraft,
@@ -2670,6 +2671,7 @@ function Editing({
               type="button"
               role="menuitem"
               data-testid="cues-menu-mark-drop"
+              aria-disabled={!dropFits(state, ctx) || undefined}
               onClick={() => fromMenu({ type: 'mark-drop', ms: menu.ms, byHand: true })}
               className={MENU_ITEM}
             >

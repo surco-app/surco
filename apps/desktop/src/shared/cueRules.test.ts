@@ -472,6 +472,29 @@ describe("flowOutcome within rekordbox's ten CALLs", () => {
     expect(callsFull(rekordbox, CUE_SLOTS.rekordbox)).toBe(true)
   })
 
+  it('places nothing of a new drop whose own CALL has no room, as the drop would be lost', () => {
+    const ten: ExistingCue[] = Array.from({ length: 10 }, (_, i) => ({
+      id: `c${i}`,
+      ms: beat(200 + i * 4),
+      kind: 0,
+      color: null,
+      loop: true,
+    }))
+    const out = flowOutcome({
+      existing: ten,
+      drops: [beat(64)],
+      previousDrops: [],
+      beats: grid(400),
+      strong: [],
+      phrases: [],
+      flow: MY_FLOW,
+      slots: CUE_SLOTS.rekordbox,
+    })
+    expect(out.status === 'too-many' ? [] : out.wanted).toEqual(
+      ten.map(({ id, ms, kind, color }) => ({ id, ms, kind, color })),
+    )
+  })
+
   it('keeps every CALL the track already has, even past ten, since rekordbox tracks carry them', () => {
     const many: ExistingCue[] = Array.from({ length: 12 }, (_, i) => ({
       id: `c${i}`,

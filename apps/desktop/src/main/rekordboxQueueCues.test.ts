@@ -335,6 +335,20 @@ describe('cues operations', () => {
 
   // rekordbox shows only the first 10 memory cues of a track and hides the rest, so a queued
   // drop adds its twins only up to ten, while the hot cues of its countdown all go in.
+  it('lands nothing of a queued drop whose own CALL would be the 11th, as the drop would be lost', async () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      ID: `l${i}`,
+      InMsec: bar(100 + i * 4),
+      Kind: 0,
+      ColorTableIndex: null,
+      OutMsec: bar(101 + i * 4),
+    }))
+    const path = await collection(loops)
+    const legacy = op(path, { wanted: undefined, drops: [bar(64)], previousDrops: [] })
+    await applyRekordboxBatch(path, [legacy], deps())
+    expect(cuesOf(path).map((c) => c.id)).toEqual(loops.map((l) => l.ID))
+  })
+
   it('lands a queued drops operation with its twins only up to the ten CALLs rekordbox shows', async () => {
     const loops = Array.from({ length: 8 }, (_, i) => ({
       ID: `l${i}`,

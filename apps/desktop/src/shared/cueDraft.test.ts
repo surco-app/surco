@@ -8,6 +8,7 @@ import {
   draftGridChanged,
   draftGridEdited,
   draftPoints,
+  dropFits,
   freeLetters,
   ghostOf,
   gridRequestOf,
@@ -1752,6 +1753,33 @@ describe("reduceDraft within rekordbox's ten CALLs", () => {
       ],
     }
     expect(reduceDraft(start, convert, ctx)).toBe(start)
+  })
+
+  // The drop's own CALL is what keeps the drop: a countdown without it would lose the break.
+  it('places nothing of a drop whose own CALL has no room, with either way of placing it', () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(300 + i * 8),
+      kind: 0,
+      color: null,
+    }))
+    const start = startDraft(
+      loops,
+      'mine',
+      loops.map((l) => l.id),
+    )
+    expect(dropFits(start, rb)).toBe(false)
+    expect(dropFits(start, ctx)).toBe(true)
+    expect(reduceDraft(start, { type: 'mark-drop', ms: bar(64) }, rb)).toBe(start)
+    const flows = [...KEPT, MIX_IN_3X64]
+    const other = run(start, { type: 'use-flow', flowId: MIX_IN_3X64.id })
+    expect(reduceDraft(other, { type: 'mark-drop', ms: bar(64) }, { ...rb, flows })).toBe(other)
+  })
+
+  it('still marks a drop at ten with a flow that leaves the point without a CALL', () => {
+    const start = run(twinsAndLoose(0, 10), { type: 'use-flow', flowId: 'unmarked' })
+    const flows = [...KEPT, { ...MIX_IN_3X64, id: 'unmarked', markPoint: false }]
+    expect(dropFits(start, { ...rb, flows })).toBe(true)
   })
 
   it('caps the CALLs of a drop placed by a flow other than the one that drew the draft', () => {

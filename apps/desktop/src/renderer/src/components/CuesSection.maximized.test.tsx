@@ -1884,6 +1884,21 @@ describe('CuesSection maximized over the rest of the editor', () => {
       expect(screen.getByTestId('cue-wave-hot-A')).toBeInTheDocument()
     })
 
+    // The drop's own CALL is what keeps the drop, so with no room for it the flow is not
+    // placed at all rather than leaving a countdown that points at a forgotten break.
+    it('greys out placing the flow at ten and places nothing from the menu or Enter', async () => {
+      setup(null, withCalls(0, 10))
+      await maximize()
+      seek(120000)
+      fireEvent.contextMenu(screen.getByTestId('cue-wave'), { clientX: 120, clientY: 30 })
+      expect(screen.getByTestId('cues-menu-mark-drop')).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(screen.getByTestId('cues-menu-mark-drop'))
+      editor().focus()
+      key('Enter')
+      expect(screen.queryAllByTestId(/^cue-wave-hot-/)).toHaveLength(0)
+      expect(callsShown()).toBe(10)
+    })
+
     it('still adds the 10th CALL', async () => {
       setup(null, withCalls(6, 3))
       await maximize()
