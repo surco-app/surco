@@ -264,6 +264,17 @@ describe('CueDeck', () => {
     }
   })
 
+  // Bar and Beat alone read like a view switch. Beside the jump, in one group, an icon of a
+  // mark held on the grid names them, as the arrows name the jump, without a word on screen.
+  it('gathers the jump and the quantize in one group and names Bar and Beat with an icon', () => {
+    setupMoves()
+    const moves = screen.getByTestId('cues-moves')
+    expect(moves).toContainElement(screen.getByTestId('cues-jump'))
+    expect(moves).toContainElement(screen.getByTestId('cues-quantize-bar'))
+    expect(screen.getByTestId('cues-quantize-icon')).toBeInTheDocument()
+    expect(moves).not.toHaveTextContent('Quantize')
+  })
+
   // The word Jump took room on a crowded bar; the arrows icon names the ← → keys it sets.
   it('names the jump for screen readers without the word on screen', () => {
     setupMoves()

@@ -158,7 +158,7 @@ export function CueDeck({
     <div
       data-testid="cues-deck"
       data-toast-lift
-      className="mt-3 flex shrink-0 items-center gap-x-1"
+      className="@container mt-3 flex shrink-0 items-center gap-x-1"
     >
       <CuePlayButton
         playing={playing}
@@ -290,7 +290,6 @@ export function CueDeck({
           {gridControls}
         </div>
       )}
-      {onClearAll && <DeckDivider />}
       {onClearAll && (
         <button
           type="button"
@@ -298,7 +297,7 @@ export function CueDeck({
           aria-label={tr('editor.cues.clearAll')}
           disabled={!canClearAll}
           onClick={onClearAll}
-          className={`${STEP} disabled:pointer-events-none disabled:opacity-40`}
+          className="press ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--color-danger)]/70 transition-colors hover:bg-[var(--color-line-strong)] hover:text-[var(--color-danger)] disabled:pointer-events-none disabled:opacity-40"
         >
           <Tooltip label={tr('editor.cues.clearAll')} />
           <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -335,7 +334,10 @@ export function CueMoves({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
-    <div data-testid="cues-moves" className="flex shrink-0 items-center gap-3">
+    <div
+      data-testid="cues-moves"
+      className="ml-2 flex h-8 shrink-0 items-center gap-2 rounded-lg bg-[var(--color-line)] pr-0.5 pl-2.5"
+    >
       <div className="flex items-center gap-0.5 text-xs">
         <span aria-hidden="true" className="relative flex text-fg-dim">
           <Tooltip label={tr('editor.cues.jump')} />
@@ -359,6 +361,22 @@ export function CueMoves({
           }))}
         />
       </div>
+      <span aria-hidden="true" className="h-4 w-px shrink-0 bg-[var(--color-line-strong)]" />
+      <span aria-hidden="true" className="relative flex text-fg-dim">
+        <Tooltip label={tr('editor.cues.quantize')} />
+        <svg
+          data-testid="cues-quantize-icon"
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        >
+          <path d="M2 2v12M8 2v12M14 2v12" />
+          <circle cx="8" cy="8" r="2.2" fill="currentColor" />
+        </svg>
+      </span>
       <SegmentedControl
         testidPrefix="cues-quantize"
         dense

@@ -157,7 +157,7 @@ import { formatShortcut } from '../lib/shortcuts'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
-import { CueDeck, CueMoves, CuePlayButton } from './CueDeck'
+import { CueDeck, CueMoves, CuePlayButton, DeckDivider } from './CueDeck'
 import { CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
 import { CueOffGridBar } from './CueOffGridBar'
@@ -931,8 +931,7 @@ function Editing({
   // the program did even when the offsets read fine, so it asks to come first on every track
   // until the grid is the one it left.
   const asksForAuto =
-    needsFix ||
-    (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+    needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
     setGridPressed(false)
     fitGridTo(next)
@@ -2460,39 +2459,20 @@ function Editing({
       <span className="flex-1" />
       <AtHead head={head} of={atMs}>
         {(playheadMs) => {
-          const offsets = offsetsAt(playheadMs)
           const toCall = toCallAt(playheadMs)
           return (
             <>
-              {offsets && (
-                <span
-                  data-testid="cues-grid-offsets"
-                  className="flex h-7 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg bg-[var(--color-line)] px-2.5 text-xs text-fg-dim"
-                >
-                  <span data-testid="cues-grid-offsets-label" aria-hidden="true">
-                    {tr('editor.cues.grid.label')}
-                  </span>
-                  <GridOffset
-                    testid="cues-grid-here"
-                    label={tr('editor.cues.grid.here')}
-                    ms={offsets.hereMs}
-                    tolerance={tolerance}
-                  />
-                  <GridOffset
-                    testid="cues-grid-end"
-                    label={tr('editor.cues.grid.end')}
-                    ms={offsets.endMs}
-                    tolerance={tolerance}
-                  />
-                  <span data-testid="cues-grid-offsets-unit" aria-hidden="true" className="-ml-1.5">
-                    ms
-                  </span>
-                </span>
-              )}
+              <span
+                data-testid="cues-position"
+                style={{ display: 'inline-block', minWidth: '6ch', textAlign: 'right' }}
+                className="shrink-0 text-[15px] font-semibold tabular-nums text-fg"
+              >
+                {cueClock(playheadMs)}
+              </span>
               {pointMs.length > 0 && (
                 <span
                   data-testid="cue-to-call-slot"
-                  style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+                  style={{ textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}
                   className="grid shrink-0 whitespace-nowrap text-xs text-fg-dim"
                 >
                   <span
@@ -2509,18 +2489,10 @@ function Editing({
                   )}
                 </span>
               )}
-              <span
-                data-testid="cues-position"
-                style={{ display: 'inline-block', minWidth: '6ch', textAlign: 'right' }}
-                className="shrink-0 text-sm font-semibold tabular-nums text-fg"
-              >
-                {cueClock(playheadMs)}
-              </span>
             </>
           )
         }}
       </AtHead>
-      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--color-line-strong)]" />
       <CueMoves
         jumpBars={settings.cueJumpBars}
         quantize={quantize}
@@ -2944,29 +2916,64 @@ function Editing({
                 gridControls={
                   <>
                     <AtHead head={head} of={atMs}>
-                      {(playheadMs) => (
-                        <CueGridControls
-                          grid={state.grid}
-                          disabledReason={gridOff}
-                          measuredBpm={provisional?.bpm}
-                          fit={gridFit}
-                          needsFix={asksForAuto}
-                          playheadMs={playheadMs}
-                          onChange={setGrid}
-                          onFit={fitGridByHand}
-                          onDone={focusEditor}
-                          zones={rekordboxGrid}
-                          kicks={programBeats}
-                          bars={programGrid}
-                          onPin={pin}
-                          dragArmed={dragArmed}
-                          onDragArmed={setDragArmed}
-                          magnet={settings.cueGridMagnet}
-                          onMagnet={(on) => onGridMagnet?.(on)}
-                          magnetReason={noKicks ? tr('editor.cues.gridBatch.unmeasured') : null}
-                        />
-                      )}
+                      {(playheadMs) => {
+                        const offsets = offsetsAt(playheadMs)
+                        return (
+                          <>
+                            {offsets && (
+                              <span
+                                data-testid="cues-grid-offsets"
+                                className="flex h-7 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg bg-[var(--color-line)] px-2.5 text-xs text-fg-dim"
+                              >
+                                <span data-testid="cues-grid-offsets-label" aria-hidden="true">
+                                  {tr('editor.cues.grid.label')}
+                                </span>
+                                <GridOffset
+                                  testid="cues-grid-here"
+                                  label={tr('editor.cues.grid.here')}
+                                  ms={offsets.hereMs}
+                                  tolerance={tolerance}
+                                />
+                                <GridOffset
+                                  testid="cues-grid-end"
+                                  label={tr('editor.cues.grid.end')}
+                                  ms={offsets.endMs}
+                                  tolerance={tolerance}
+                                />
+                                <span
+                                  data-testid="cues-grid-offsets-unit"
+                                  aria-hidden="true"
+                                  className="-ml-1.5"
+                                >
+                                  ms
+                                </span>
+                              </span>
+                            )}
+                            <CueGridControls
+                              grid={state.grid}
+                              disabledReason={gridOff}
+                              measuredBpm={provisional?.bpm}
+                              fit={gridFit}
+                              needsFix={asksForAuto}
+                              playheadMs={playheadMs}
+                              onChange={setGrid}
+                              onFit={fitGridByHand}
+                              onDone={focusEditor}
+                              zones={rekordboxGrid}
+                              kicks={programBeats}
+                              bars={programGrid}
+                              onPin={pin}
+                              dragArmed={dragArmed}
+                              onDragArmed={setDragArmed}
+                              magnet={settings.cueGridMagnet}
+                              onMagnet={(on) => onGridMagnet?.(on)}
+                              magnetReason={noKicks ? tr('editor.cues.gridBatch.unmeasured') : null}
+                            />
+                          </>
+                        )
+                      }}
                     </AtHead>
+                    <DeckDivider />
                     <CueZoom
                       row
                       bars={zoom}
