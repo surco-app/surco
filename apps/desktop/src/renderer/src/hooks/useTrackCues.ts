@@ -160,12 +160,12 @@ export function useGridAudit(
   beats: number[],
   enabled: boolean,
 ): { audit: GridAudit | null | undefined; stale: boolean } {
-  const { data, isPlaceholderData } = useQuery({
+  const { data, isPlaceholderData, isError } = useQuery({
     ...gridAuditQuery(contentId, beats),
     enabled,
     placeholderData: keepPreviousData,
   })
-  return { audit: enabled ? data : null, stale: isPlaceholderData }
+  return { audit: enabled && !isError ? data : null, stale: isPlaceholderData }
 }
 
 export function useGridFit(contentId: string, enabled: boolean): GridFit | null {
