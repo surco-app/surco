@@ -10025,17 +10025,18 @@ describe('App source playlists', () => {
           },
         }),
       })
+      const collectionReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
       await renderApp()
       await waitFor(() => expect(replacedTracks).toHaveBeenCalled())
+      const beforePlayer = collectionReads()
       fireEvent.click(await screen.findByTestId('player-switch-player'))
       expect(await screen.findByTestId('source-node-f')).toBeInTheDocument()
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 50))
-      })
-      expect(playlist).not.toHaveBeenCalledWith(ALL_TRACKS_ID)
+      await waitFor(() => expect(window.api.dj.trackCount).toHaveBeenCalledWith('rekordbox'))
+      expect(collectionReads()).toBe(beforePlayer)
       fireEvent.click(screen.getByTestId('player-switch-list'))
       fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
       expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+      expect(collectionReads()).toBeGreaterThan(beforePlayer)
     })
 
     // A DJ who checks cues in the editor alone asked for the row out of the sidebar; the
