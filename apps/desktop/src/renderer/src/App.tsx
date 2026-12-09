@@ -13,7 +13,6 @@ import {
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
-import { hashOf } from '../../shared/autoCue/tasteTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
 import { trashLimits } from '../../shared/backupPolicy'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
@@ -424,7 +423,7 @@ const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
 // The memoised readers below are built outside App on purpose. A function made inside App
 // keeps that whole render's scope, and that scope holds the memos an earlier render made,
 // each keeping its own render's scope in turn. Memos rebuilt on different renders (the deck
-// reader, the filter facts, the auto-match scope) so chained every render a big playlist
+// reader, the filter facts, the auto-match scope, the sweep scope, the grid notes) so chained every render a big playlist
 // went through, its half-megabyte list keys and row arrays included, and the window grew by
 // tens of megabytes with every track picked or search typed.
 const deckTrackReader =
@@ -491,6 +490,52 @@ const autoMatchScopeOf = (
   const searched = searchMatcher(search)
   return (t) => sweepScope(t) && searched(t) && matchesFilter(t, filter, facts.current)
 }
+
+const seenScopeOf =
+  (seen: ReadonlySet<string>, inPlaylist: (t: TrackItem) => boolean) =>
+  (t: TrackItem): boolean =>
+    seen.has(t.id) && inPlaylist(t)
+
+const gridNoteReader =
+  (
+    contentOf: ReadonlyMap<string, string> | undefined,
+    gridCheckOf: (contentId: string) => ReturnType<FilterFacts['gridCheck']>,
+    toleranceMs: number,
+    tr: Parameters<typeof gridNote>[2],
+    language: string,
+  ) =>
+  (t: TrackItem) => {
+    const contentId = contentOf?.get(t.id)
+    const check = contentId === undefined ? undefined : gridCheckOf(contentId)
+    return check ? gridNote(check, toleranceMs, tr, language) : undefined
+  }
+
+// Two FNV-1a passes from different seeds, 64 bits in all, read straight off the ids: two orders
+// of one playlist sharing a key would hold the old order on screen, and joining a big
+// playlist's ids first would build half a megabyte of text on every read of the list.
+const orderKeyOf = (ids: readonly string[]): string => {
+  let a = 2166136261
+  let b = 0x9e3779b9
+  for (const id of ids) {
+    for (let i = 0; i < id.length; i++) {
+      const c = id.charCodeAt(i)
+      a = Math.imul(a ^ c, 16777619) >>> 0
+      b = Math.imul(b ^ c, 16777619) >>> 0
+    }
+    a = Math.imul(a ^ 10, 16777619) >>> 0
+    b = Math.imul(b ^ 10, 16777619) >>> 0
+  }
+  return `${ids.length}:${a.toString(36)}:${b.toString(36)}`
+}
+
+// The query functions App hands React Query are built out here: the cache keeps a query's
+// function for the whole session, and one made inside App would keep that render with it.
+const askTraktorCanSave = () => window.api.traktorCanSave()
+const readTreeOf = (source: keyof typeof SOURCE_READ) => () => SOURCE_READ[source].tree()
+const readAllTracksOf = (source: PlaylistSource) => () => readPlaylist(source, ALL_TRACKS_ID)
+const askProgramRunning = (program: DjProgram | null) => async () =>
+  program !== null && window.api.dj.running(program)
+const readMatchingPlaylist = () => SOURCE_READ.rekordbox.playlist(MATCHING_ID)
 
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
@@ -1411,7 +1456,7 @@ export default function App(): React.JSX.Element {
   const traktorCanSave =
     useQuery({
       queryKey: ['traktor-can-save', traktorNmlPath],
-      queryFn: () => window.api.traktorCanSave(),
+      queryFn: askTraktorCanSave,
       enabled: checksTraktorCollection,
     }).data === true
   const {
@@ -1628,7 +1673,7 @@ export default function App(): React.JSX.Element {
   const usbSource = usbModal?.source ?? 'rekordbox'
   const usbTree = useQuery({
     queryKey: ['source-tree', usbSource],
-    queryFn: () => SOURCE_READ[usbSource].tree(),
+    queryFn: readTreeOf(usbSource),
     enabled: usbModal !== null,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -2982,7 +3027,7 @@ export default function App(): React.JSX.Element {
   // place of the open playlist's entries: the same rows, sort, search and filters apply.
   const { data: similarAll } = useQuery({
     queryKey: ['source-playlist', browser.source, ALL_TRACKS_ID],
-    queryFn: () => readPlaylist(browser.source as PlaylistSource, ALL_TRACKS_ID),
+    queryFn: readAllTracksOf(browser.source as PlaylistSource),
     enabled: similarTo !== null && browser.source !== null,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -3230,11 +3275,7 @@ export default function App(): React.JSX.Element {
   // the order held for the selected row would otherwise keep the old one on screen.
   // The order goes into the list's view keys as a hash: a big playlist's ids joined are half a
   // megabyte, and every render a cached query still holds would otherwise keep its own copy.
-  const playlistOrder = useMemo(
-    () =>
-      playlistIds ? `${playlistIds.length}:${hashOf(playlistIds.join('\n')).toString(36)}` : '',
-    [playlistIds],
-  )
+  const playlistOrder = useMemo(() => (playlistIds ? orderKeyOf(playlistIds) : ''), [playlistIds])
   // The background sweeps work on the open playlist only: the collection keeps every
   // playlist passed through, and sweeping all of it spent Discogs and ffmpeg on sets the
   // user had left. Narrowed from the moment a playlist is picked, before its entries land
@@ -3244,7 +3285,7 @@ export default function App(): React.JSX.Element {
     if (!browser.source) return inFiles
     const inPlaylist = playlistMembership(browser.playlist ? (listEntries ?? []) : [])
     if (similarEntries || browser.playlist?.id !== ALL_TRACKS_ID) return inPlaylist
-    return (t: TrackItem): boolean => seenInAll.has(t.id) && inPlaylist(t)
+    return seenScopeOf(seenInAll, inPlaylist)
   }, [browser.source, browser.playlist, listEntries, similarEntries, seenInAll])
   useEffect(() => {
     scopeAnalysis(sweepScope)
@@ -3309,18 +3350,13 @@ export default function App(): React.JSX.Element {
   )
   const gridNoteOf = useMemo(() => {
     if (appliedFilter.attention !== 'badGrid') return undefined
-    return (t: TrackItem) => {
-      const contentId = playlistContentOf?.get(t.id)
-      const check = contentId === undefined ? undefined : gridCheckOf(contentId)
-      return check
-        ? gridNote(
-            check,
-            settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE,
-            tr,
-            i18n.language,
-          )
-        : undefined
-    }
+    return gridNoteReader(
+      playlistContentOf,
+      gridCheckOf,
+      settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE,
+      tr,
+      i18n.language,
+    )
   }, [
     appliedFilter.attention,
     gridCheckOf,
@@ -4376,7 +4412,7 @@ export default function App(): React.JSX.Element {
   })
   const { data: programRunning = false } = useQuery({
     queryKey: [`${sourceProgram}-running`],
-    queryFn: async () => sourceProgram !== null && window.api.dj.running(sourceProgram),
+    queryFn: askProgramRunning(sourceProgram),
     enabled: runningNote !== null,
     staleTime: 0,
   })
@@ -4594,7 +4630,7 @@ export default function App(): React.JSX.Element {
   )
   const { data: matchingEntries } = useQuery({
     queryKey: ['source-playlist', 'rekordbox', MATCHING_ID],
-    queryFn: () => SOURCE_READ.rekordbox.playlist(MATCHING_ID),
+    queryFn: readMatchingPlaylist,
     enabled: inRekordbox && (writtenPairs?.length ?? 0) > 0,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -4628,7 +4664,7 @@ export default function App(): React.JSX.Element {
   const similarOn = settings?.similarSound === true
   const { data: allEntries } = useQuery({
     queryKey: ['source-playlist', browser.source, ALL_TRACKS_ID],
-    queryFn: () => readPlaylist(browser.source as PlaylistSource, ALL_TRACKS_ID),
+    queryFn: readAllTracksOf(browser.source as PlaylistSource),
     enabled: otherOpen,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -4651,7 +4687,7 @@ export default function App(): React.JSX.Element {
     queryClient
       .fetchQuery({
         queryKey,
-        queryFn: () => readPlaylist(source, ALL_TRACKS_ID),
+        queryFn: readAllTracksOf(source),
         staleTime: Number.POSITIVE_INFINITY,
       })
       .then(
