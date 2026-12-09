@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3-multiple-ciphers'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -11,6 +12,7 @@ import { openRekordboxDb } from './rekordboxDb'
 import {
   coverFileOf,
   entryPath,
+  readEntriesOfContent,
   readRecentlyAddedCount,
   readRekordboxCollection,
   readRekordboxPlaylist,
@@ -671,5 +673,55 @@ describe('rekordbox smart playlists', () => {
   it('opens a smart playlist on the tracks its rules match, newest first', () => {
     const rows = readRekordboxPlaylistWithPreview(rdb, share, '900', () => false, now)
     expect(rows.map((r) => r.contentId)).toEqual(['c2', 'c1', 'sep'])
+  })
+})
+
+// The queue view asks for every entry the queue brings into a playlist: a whole collection
+// dragged in names more entries than SQLite binds in one statement (32766).
+describe('readEntriesOfContent', () => {
+  it('reads more entries than one statement binds, newest first as one query lists them', () => {
+    const db = new Database(':memory:')
+    db.exec(`
+      CREATE TABLE djmdContent (ID VARCHAR(255) PRIMARY KEY, FolderPath VARCHAR(255),
+        Title VARCHAR(255), ArtistID VARCHAR(255), KeyID VARCHAR(255), BPM INTEGER, Length INTEGER,
+        FileType INTEGER, Rating INTEGER, DJPlayCount INTEGER, StockDate VARCHAR(255),
+        ImagePath VARCHAR(255), AnalysisDataPath VARCHAR(255), rb_local_deleted INTEGER DEFAULT 0,
+        created_at DATETIME);
+      CREATE TABLE djmdArtist (ID VARCHAR(255) PRIMARY KEY, Name VARCHAR(255));
+      CREATE TABLE djmdKey (ID VARCHAR(255) PRIMARY KEY, ScaleName VARCHAR(255));
+      CREATE TABLE djmdCue (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), InMsec INTEGER,
+        Kind INTEGER, ColorTableIndex INTEGER, rb_local_deleted INTEGER DEFAULT 0);
+      INSERT INTO djmdArtist VALUES ('a', 'Sister Nancy');
+    `)
+    const count = 33000
+    const insert = db.prepare(
+      `INSERT INTO djmdContent (ID, FolderPath, Title, ArtistID, Length, FileType, StockDate, created_at)
+        VALUES (?, ?, ?, 'a', 300, 11, ?, ?)`,
+    )
+    db.transaction(() => {
+      for (let i = 0; i < count; i++)
+        insert.run(
+          `c${i}`,
+          `/m/${i}.wav`,
+          `T${i}`,
+          `2026-0${1 + (i % 9)}-01`,
+          `2026-01-01 00:00:${String(i).padStart(6, '0')}`,
+        )
+      db.prepare(`INSERT INTO djmdCue VALUES ('q', 'c${count - 1}', 1000, 0, 1, 0)`).run()
+    })()
+    const ids = Array.from({ length: count }, (_, i) => `c${i}`)
+    const rows = readEntriesOfContent(db, '/share', ids, () => false)
+    const newestFirst = [...ids].sort(
+      (a, b) =>
+        (Number(b.slice(1)) % 9) - (Number(a.slice(1)) % 9) ||
+        Number(b.slice(1)) - Number(a.slice(1)),
+    )
+    expect(rows.map((r) => r.contentId)).toEqual(newestFirst)
+    expect(rows.find((r) => r.contentId === `c${count - 1}`)?.preview).toMatchObject({
+      title: `T${count - 1}`,
+      artist: 'Sister Nancy',
+      cues: [{ ms: 1000, kind: 0, color: 1 }],
+    })
+    db.close()
   })
 })
