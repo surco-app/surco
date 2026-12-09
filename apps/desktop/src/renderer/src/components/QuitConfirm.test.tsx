@@ -241,6 +241,21 @@ describe('QuitConfirm', () => {
     expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit anyway')
   })
 
+  // German's «Ohne Speichern beenden» broke onto three lines; a button label must stay on one
+  // line in every language, and the dialog widens for it instead.
+  it('keeps every button label on one line', () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    for (const id of ['quit-discard', 'quit-cancel', 'quit-save'])
+      expect(screen.getByTestId(id)).toHaveClass('whitespace-nowrap')
+  })
+
+  it('keeps the busy buttons on one line too', () => {
+    askNow({ running: 1 })
+    for (const id of ['quit-discard', 'quit-cancel'])
+      expect(screen.getByTestId(id)).toHaveClass('whitespace-nowrap')
+  })
+
   // Main's count of unsaved cues is only what this page reported, so with no draft left here
   // and nothing running, quitting loses nothing; asking would offer a save of nothing and a
   // dialog whose focus lands on quitting anyway.

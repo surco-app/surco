@@ -20,8 +20,9 @@ interface Props {
 }
 
 // The confirmation chrome, shared with the other sheets that ask before writing.
-export const DIALOG_PANEL =
-  'w-[440px] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6'
+export const DIALOG_CHROME =
+  'rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6'
+export const DIALOG_PANEL = `w-[440px] ${DIALOG_CHROME}`
 export const DIALOG_CANCEL =
   'press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]'
 export const DIALOG_BUTTON =

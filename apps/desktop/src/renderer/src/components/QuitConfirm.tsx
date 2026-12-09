@@ -9,7 +9,7 @@ import { keptDrafts } from '../lib/cueSession'
 import { twinSettingsOf } from '../lib/cueTwins'
 import { saveAllCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
-import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_OK, DIALOG_PANEL } from './ConfirmDialog'
+import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_CHROME, DIALOG_OK } from './ConfirmDialog'
 import { djCloseQuestionShowing } from './DjCloseConfirm'
 import { ModalExit, ModalShell } from './ModalShell'
 
@@ -33,7 +33,12 @@ const SAVE_FAILED: Record<DjProgram, string> = {
   virtualdj: 'editor.cues.virtualdj.saveFailed',
 }
 
-const SECONDARY = `${DIALOG_CANCEL} disabled:opacity-40`
+// A long translation («Ohne Speichern beenden») wrapped a label onto three lines. Labels stay
+// on one line and the dialog widens for them instead: German's row measures about 580 px.
+const PANEL = `w-fit min-w-[440px] max-w-[600px] ${DIALOG_CHROME}`
+const SECONDARY = `${DIALOG_CANCEL} whitespace-nowrap disabled:opacity-40`
+// The transparent border gives it the outlined buttons' height, so the row lines up.
+const PRIMARY = `${DIALOG_BUTTON} ${DIALOG_OK} whitespace-nowrap border border-transparent`
 
 // The main process's "quit with work pending?" question, in Surco's own dialog so it can
 // name the tracks whose cues would be lost and save them before quitting.
@@ -155,7 +160,7 @@ function QuitDialog({
         <li
           key={track.contentId}
           data-testid="quit-track"
-          className="flex min-w-0 items-baseline gap-2 rounded-lg bg-[var(--color-field-rest)] px-2.5 py-[5px]"
+          className="flex min-w-0 items-baseline gap-2 rounded-lg bg-[color-mix(in_srgb,var(--color-fg)_4%,transparent)] px-2.5 py-[5px]"
         >
           <span className="shrink truncate font-medium">{track.title}</span>
           <span className="shrink-[2] truncate text-fg-faint">{track.artist}</span>
@@ -176,42 +181,45 @@ function QuitDialog({
       dialogTestId="quit-dialog"
       backdropCloses={false}
       labelledBy="quit-title"
-      className={DIALOG_PANEL}
+      className={PANEL}
     >
-      <h2 id="quit-title" className="break-words text-base font-semibold">
-        {tr(busy ? 'quit.busyTitle' : 'quit.cuesTitle')}
-      </h2>
-      {busy ? (
-        <div className="mt-3 flex flex-col gap-2 text-sm text-fg-dim">
-          {ask.running > 0 && (
-            <Line testId="quit-converting" icon={RefreshCw}>
-              {tr('quit.converting', { count: ask.running })}
-            </Line>
-          )}
-          {ask.exporting && (
-            <Line testId="quit-usb" icon={Usb}>
-              {tr('quit.usb')}
-            </Line>
-          )}
-          {cues && (
-            <Line testId="quit-cues" icon={AudioLines}>
-              {tr('quit.cues')}
-            </Line>
-          )}
-        </div>
-      ) : (
-        <p className="mt-2 break-words text-sm text-fg-dim">{tr('quit.cuesMessage')}</p>
-      )}
-      {list}
-      {failed && (
-        <p
-          role="alert"
-          className="mt-4 flex items-center gap-2 text-section text-[var(--color-danger)]"
-        >
-          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
-          {tr(failed === 'unknown' ? 'quit.saveFailed' : SAVE_FAILED[failed])}
-        </p>
-      )}
+      {/* Zero intrinsic width, so only the buttons decide how wide the dialog grows. */}
+      <div className="w-0 min-w-full">
+        <h2 id="quit-title" className="break-words text-base font-semibold">
+          {tr(busy ? 'quit.busyTitle' : 'quit.cuesTitle')}
+        </h2>
+        {busy ? (
+          <div className="mt-3 flex flex-col gap-2 text-sm text-fg-dim">
+            {ask.running > 0 && (
+              <Line testId="quit-converting" icon={RefreshCw}>
+                {tr('quit.converting', { count: ask.running })}
+              </Line>
+            )}
+            {ask.exporting && (
+              <Line testId="quit-usb" icon={Usb}>
+                {tr('quit.usb')}
+              </Line>
+            )}
+            {cues && (
+              <Line testId="quit-cues" icon={AudioLines}>
+                {tr('quit.cues')}
+              </Line>
+            )}
+          </div>
+        ) : (
+          <p className="mt-2 break-words text-sm text-fg-dim">{tr('quit.cuesMessage')}</p>
+        )}
+        {list}
+        {failed && (
+          <p
+            role="alert"
+            className="mt-4 flex items-center gap-2 text-section text-[var(--color-danger)]"
+          >
+            <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+            {tr(failed === 'unknown' ? 'quit.saveFailed' : SAVE_FAILED[failed])}
+          </p>
+        )}
+      </div>
       <div className="mt-6 flex items-center gap-2">
         <button
           type="button"
@@ -229,7 +237,7 @@ function QuitDialog({
           data-testid="quit-cancel"
           disabled={saving}
           onClick={() => answer(ask.id, false)}
-          className={cues ? SECONDARY : `${DIALOG_BUTTON} ${DIALOG_OK}`}
+          className={cues ? SECONDARY : PRIMARY}
         >
           {tr(
             cues ? 'common.cancel' : ask.running > 0 ? 'quit.keepConverting' : 'quit.keepExporting',
@@ -242,7 +250,7 @@ function QuitDialog({
             data-testid="quit-save"
             aria-busy={saving}
             onClick={() => void save()}
-            className={`${DIALOG_BUTTON} ${DIALOG_OK} relative`}
+            className={`${PRIMARY} relative`}
           >
             {/* The label stays under the spinner so the button never changes width. */}
             <span
