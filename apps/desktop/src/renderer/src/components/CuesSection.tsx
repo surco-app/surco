@@ -82,6 +82,7 @@ import { useSettled } from '../hooks/useSettled'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import {
   cueDropInputQuery,
+  cueWaveFineQuery,
   gridAuditQuery,
   gridFitQuery,
   trackCuesQuery,
@@ -803,6 +804,7 @@ function Editing({
     maximized && !fitting && !auditing && audit !== undefined,
     maximized,
   )
+  const fineReading = useQuery({ ...cueWaveFineQuery(cue.contentId), enabled: false }).isFetching
   // The audit on screen stays the previous one until the new fetch lands, so the shift is
   // measured from the grid that audit was taken on, not from the settled one.
   const [auditGrid, setAuditGrid] = useState(settledGrid.grid)
@@ -810,7 +812,9 @@ function Editing({
   const shiftMs = pendingShiftMs(auditGrid, state.grid)
   const gridFit = useGridFit(
     cue.contentId,
-    measuring && (!maximized || fine !== undefined) && (state.grid === null || audit !== undefined),
+    measuring &&
+      (!maximized || (fine !== undefined && !fineReading)) &&
+      (state.grid === null || audit !== undefined),
   )
   const fitPending = gridOff === null && (fitting || (auditing && gridFit === null))
   const gridCheck = useMemo(

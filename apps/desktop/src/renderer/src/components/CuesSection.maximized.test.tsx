@@ -525,6 +525,28 @@ describe('CuesSection maximized', () => {
     await waitFor(() => expect(gridFit).toHaveBeenCalledWith('104'))
   })
 
+  // A grid step disables the fine query while it is measured, and the disabled hook reads as
+  // a wave that is in, so the fit used to decode the file beside the fine wave still running.
+  it('keeps the next track fit waiting for its fine wave while a grid step is measured', async () => {
+    const fine = vi.fn<Api['cues']['waveFine']>(async (id) =>
+      id === '104' ? new Promise<null>(() => {}) : null,
+    )
+    const gridFit = vi.fn<Api['cues']['gridFit']>(async () => ({ bpm: 120, firstMs: 46 }))
+    let audits = 0
+    const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (id, beats) => {
+      if (id === '104' && ++audits > 1) await new Promise(() => {})
+      return auditHeard({ bpm: 120, firstMs: 46 }, beats)
+    })
+    const { rerender } = setup(null, READ, { cues: { waveFine: fine, gridAudit, gridFit } })
+    await maximize()
+    rerender({ cue: { contentId: '104', path: '/m/h.wav', label: 'Next' } })
+    await waitFor(() => expect(fine).toHaveBeenCalledWith('104'))
+    fireEvent.click(screen.getByTestId('cues-grid-right'))
+    await waitFor(() => expect(gridAudit.mock.calls.filter(([id]) => id === '104')).toHaveLength(2))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(gridFit).not.toHaveBeenCalledWith('104')
+  })
+
   it('still decodes the fine wave in full screen when the grid cannot be measured', async () => {
     const fine = vi.fn<Api['cues']['waveFine']>(async () => null)
     const gridAudit = vi.fn<Api['cues']['gridAudit']>(async () => {

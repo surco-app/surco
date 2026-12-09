@@ -134,17 +134,18 @@ export function useCueWaveDetail(
   return { data }
 }
 
+export const cueWaveFineQuery = (contentId: string) => ({
+  queryKey: ['rekordbox-cue-wave-fine', contentId],
+  queryFn: () => window.api.cues.waveFine(contentId),
+  staleTime: Number.POSITIVE_INFINITY,
+})
+
 export function useCueWaveFine(
   contentId: string,
   enabled: boolean,
   held = false,
 ): FineWave | null | undefined {
-  const { data, isPending } = useQuery({
-    queryKey: ['rekordbox-cue-wave-fine', contentId],
-    queryFn: () => window.api.cues.waveFine(contentId),
-    enabled,
-    staleTime: Number.POSITIVE_INFINITY,
-  })
+  const { data, isPending } = useQuery({ ...cueWaveFineQuery(contentId), enabled })
   if (!enabled) return held ? (data ?? null) : null
   return isPending ? undefined : (data ?? null)
 }
