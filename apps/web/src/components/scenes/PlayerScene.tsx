@@ -592,12 +592,25 @@ export default function PlayerScene() {
               {t('home.player.ui.tracks', { count: PLAYER_ROWS.length })}
             </span>
             <span className="flex-1" />
-            <span className="flex items-center gap-1.5">
+            <span data-testid="player-fit" className="flex items-center gap-1.5">
               {ui('fitWith')}
               <span className="inline-flex rounded-md bg-field p-0.5 text-[11px]">
-                <span className="rounded bg-highlight px-2 py-0.5 text-fg">{ui('auto')}</span>
-                <span className="px-2 py-0.5 text-faint">A</span>
-                <span className="px-2 py-0.5 text-faint">B</span>
+                <span data-testid="player-fit-off" className="px-2 py-0.5 text-faint">
+                  {ui('off')}
+                </span>
+                <span
+                  data-testid="player-fit-auto"
+                  data-checked=""
+                  className="rounded bg-highlight px-2 py-0.5 text-fg"
+                >
+                  {ui('auto')}
+                </span>
+                <span data-testid="player-fit-a" className="px-2 py-0.5 text-faint">
+                  A
+                </span>
+                <span data-testid="player-fit-b" className="px-2 py-0.5 text-faint">
+                  B
+                </span>
               </span>
             </span>
             <span className="hidden h-7 w-36 items-center gap-1.5 rounded-lg border border-line bg-field px-2 text-faint sm:flex">
