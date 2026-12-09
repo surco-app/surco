@@ -13092,6 +13092,7 @@ describe('App multi-select convert', () => {
   // a filter every one of them would match a second later was thrown away.
   it('keeps a tags filter the files just added match once they are read', async () => {
     let read: () => void = () => {}
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
@@ -13131,6 +13132,7 @@ describe('App multi-select convert', () => {
       await waitFor(() => expect(scrolledTo).toHaveBeenCalled())
     } finally {
       restore()
+      clock.mockRestore()
     }
   })
 
@@ -13528,14 +13530,11 @@ describe('App multi-select convert', () => {
     }
   })
 
-  // A filter waits for every file of the drop to be read, which off a NAS takes minutes. The
-  // user works the list meanwhile; a drop that turns out to match past its second does not
-  // pull it back.
-  it('does not scroll to the added row when the filter it was judged on stays past the second', async () => {
+  // A filter on the format knows a file from its name: the row shows while it is read and
+  // the user can move on from it. Its read landing does not pull the list back to it.
+  it('does not scroll to an added row the filter showed while it was read', async () => {
     let read: () => void = () => {}
-    let later = 0
-    const now = Date.now.bind(Date)
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
@@ -13560,12 +13559,56 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     const { scrolledTo, restore } = spyScroll()
     try {
-      later = 5_000
       await act(async () => read())
       await act(async () => {})
 
       expect(scrolledTo).not.toHaveBeenCalled()
       expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+    } finally {
+      restore()
+      clock.mockRestore()
+    }
+  })
+
+  // A filter on tags hides a row while it is read, which off a NAS takes seconds. Shown past
+  // the second the scroll is owed in, the user has moved on in the list, and it stays put.
+  it('does not scroll to an added row a tags filter shows past the second', async () => {
+    let read: () => void = () => {}
+    let later = 0
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.wav'])
+        .mockResolvedValueOnce(['/music/b.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('/b.wav')
+          ? new Promise((resolve) => {
+              read = () => resolve({ title: 'T', artist: 'A' })
+            })
+          : Promise.resolve({ title: 'T', artist: 'A' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      later = 2_000
+      await act(async () => read())
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await act(async () => {})
+      expect(scrolledTo).not.toHaveBeenCalled()
     } finally {
       restore()
       clock.mockRestore()

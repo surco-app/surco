@@ -1512,7 +1512,7 @@ export default function App(): React.JSX.Element {
       ids: ReadonlySet<string>
       search: string | null
       filter: string | null
-      until: number
+      at: number
     }[]
   >([])
   // The deadline the last wait woke at, which counts as reached: a timer can fire a
@@ -1747,7 +1747,7 @@ export default function App(): React.JSX.Element {
             ids: fresh,
             search: search || null,
             filter: filterNarrows(filter) ? filterSessionKey(filter) : null,
-            until: Date.now() + ARRIVAL_SEARCH_WAIT_MS,
+            at: Date.now(),
           },
         ])
     }
@@ -3525,12 +3525,12 @@ export default function App(): React.JSX.Element {
   // one that stalls, kept the files out of sight, so past that it is judged on what is known
   // of it (its name, and its tags if read). The filter asks about more than a name, so it is
   // judged once every file is read (one just dropped is not analysed by then, so a quality
-  // filter left on goes). A search or filter the user changes
-  // after the drop is a choice made with its files in view, and stays. With no search typed
-  // and no filter on there is nothing to judge. The row the add picked was hidden while it
-  // was judged (a filter on tags or stars hides a row being read), and nothing scrolled to
-  // it: it is once it shows, within that second. Not later, when the user has moved on in
-  // the list, nor when their own change settles it: the list does not move under their typing.
+  // filter left on goes). A search or filter the user changes after the drop is a choice
+  // made with its files in view, and stays. With no search typed and no filter on there is
+  // nothing to judge. The row the add picked was hidden while it was judged (a filter on tags
+  // or stars hides a row being read), and nothing scrolled to it: it is once it shows, within
+  // the first second. Not later, when the user has moved on in the list, nor when their own
+  // change settles it, nor when it showed all along: the list does not move under them.
   useEffect(() => {
     if (arrivals.length === 0 || browser.source !== null || viewOwner.current !== null) return
     const now = Math.max(Date.now(), arrivalsWoke)
@@ -3542,7 +3542,8 @@ export default function App(): React.JSX.Element {
     let pickKept = false
     const next = arrivals.flatMap((drop) => {
       const arrived = tracksView.filter((t) => drop.ids.has(t.id))
-      const known = arrived.filter((t) => !t.loadingMeta || now >= drop.until)
+      const searchKnown = now >= drop.at + ARRIVAL_SEARCH_WAIT_MS
+      const known = arrived.filter((t) => !t.loadingMeta || searchKnown)
       const picked = selectedId !== null && drop.ids.has(selectedId)
       let pending = drop.search
       if (pending !== null) {
@@ -3560,10 +3561,18 @@ export default function App(): React.JSX.Element {
       if (filterPending !== null) {
         if (filterKey !== filterPending) filterPending = null
         else if (!arrived.some((t) => t.loadingMeta)) {
-          if (!known.every((t) => matchesFilter(t, filterSelection, filterFacts))) {
+          if (!arrived.every((t) => matchesFilter(t, filterSelection, filterFacts))) {
             filterGoes = true
             pickHidden ||= picked
-          } else if (now < drop.until) pickKept ||= picked
+          } else if (
+            Date.now() < drop.at + ARRIVAL_SEARCH_WAIT_MS &&
+            arrived.some(
+              (t) =>
+                t.id === selectedId &&
+                !matchesFilter({ ...t, loadingMeta: true }, filterSelection, filterFacts),
+            )
+          )
+            pickKept = true
           filterPending = null
         }
       }
@@ -3596,8 +3605,10 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const now = Math.max(Date.now(), arrivalsWoke)
     let next = Number.POSITIVE_INFINITY
-    for (const drop of arrivals)
-      if (drop.search !== null && drop.until > now) next = Math.min(next, drop.until)
+    for (const drop of arrivals) {
+      const ends = [drop.search !== null ? drop.at + ARRIVAL_SEARCH_WAIT_MS : 0]
+      for (const end of ends) if (end > now) next = Math.min(next, end)
+    }
     if (next === Number.POSITIVE_INFINITY) return
     const wake = setTimeout(() => setArrivalsWoke(next), next - Date.now())
     return () => clearTimeout(wake)
