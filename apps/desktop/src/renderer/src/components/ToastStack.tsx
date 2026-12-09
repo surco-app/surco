@@ -30,10 +30,11 @@ const PILE_GAP_PX = 6
 // from one card to the next; the fold waits long enough for it to arrive.
 const PILE_FOLD_DELAY_MS = 250
 const PLAYER_CLEARANCE_PX = 8
-// The room a pile needs in the corner of a maximized section: three capsules spread under the
-// pointer. A fixed figure, so a notice arriving, leaving or unfolding never moves the pile
-// between the corner and the bar.
-const PILE_ROOM_PX = 144
+// The room a pile needs in the corner of a maximized section: one capsule (min-h-11) with the
+// edges of the notices tucked behind it. Spread under the pointer it may cover the bar above
+// while the pointer stays on it. A fixed figure, so a notice arriving, leaving or unfolding
+// never moves the pile between the corner and the bar.
+const PILE_ROOM_PX = 44 + (PILE_SHOWN - 1) * PILE_PEEK_PX
 const ROWS_SHOWN = 3
 
 const ROW_ICONS = { list: ListX, cue: Flag, tag: Tag } satisfies Record<ToastRow['icon'], unknown>

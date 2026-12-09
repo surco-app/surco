@@ -393,9 +393,9 @@ describe('ToastStack', () => {
         const overlay = editor()
         barIn(overlay)
         show()
-        overlay.scrollTop = 100
+        overlay.scrollTop = 40
         fireEvent.scroll(overlay)
-        expect(pile().style.bottom).toBe(`${window.innerHeight - 600 + 8}px`)
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 660 + 8}px`)
       })
 
       // With many notes in a short window the bar rests below the fold, where the pile
@@ -425,11 +425,14 @@ describe('ToastStack', () => {
         expect(pile().style.left).toBe('32px')
       })
 
-      // The pile needs room for three notices spread under the pointer plus the gap kept
-      // above a bar. Decided from the notices standing now, a second one arriving threw the
-      // pile from the corner to the bar, and spreading it covered the pads.
+      // The pile needs room for one capsule with the edges of two notices tucked behind it,
+      // plus the gap kept above a bar. Reserving three spread notices lifted a lone notice
+      // over the waveform in a window with plenty of room below the bar; spread under the
+      // pointer, the pile may cover the bar for as long as the pointer stays on it. Decided
+      // from the notices standing now, a second one arriving threw the pile from the corner
+      // to the bar.
       describe('the room it needs in the corner', () => {
-        const roomTop = () => window.innerHeight - 32 - 144 - 8
+        const roomTop = () => window.innerHeight - 32 - 58 - 8
 
         it('climbs above a bar that reaches one pixel into that room', () => {
           barIn(editor(), roomTop() + 1 - tall)
