@@ -1216,6 +1216,65 @@ describe('OnboardingWizard destination order', () => {
     expect(screen.getByTestId('onboarding-destination-note')).toHaveTextContent(
       i18n.t('onboarding.destinationKeepsCollection'),
     )
+    expect(screen.queryByTestId('onboarding-destination-adds')).toBeNull()
+  })
+
+  // A DJ without Apple Music read three destinations, none of them their DJ program, and
+  // took it that Surco would never reach their collection. Every destination adds the new
+  // tracks to the programs ticked a step earlier, and the step has to say so where it is seen.
+  it('names the programs the new tracks are added to, whatever the destination', async () => {
+    const api = window as unknown as {
+      api: {
+        rekordboxCollection: () => Promise<string>
+        detectTraktorNmlPath: () => Promise<string | null>
+      }
+    }
+    api.api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
+    api.api.detectTraktorNmlPath = async () => '/Users/dj/Documents/NI/collection.nml'
+    try {
+      render(<OnboardingWizard settings={settings} onFinish={vi.fn()} />)
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 }))
+      goTo('format')
+      const programs = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format([
+        'rekordbox',
+        'Traktor',
+      ])
+      const adds = screen.getByTestId('onboarding-destination-adds')
+      expect(adds).toHaveTextContent(i18n.t('onboarding.destinationAddsTo', { programs }))
+      expect(screen.queryByTestId('onboarding-destination-note')).toBeNull()
+      fireEvent.click(screen.getByTestId('onboarding-destination-appleMusic'))
+      expect(screen.getByTestId('onboarding-destination-adds')).toHaveTextContent(
+        i18n.t('onboarding.destinationAddsTo', { programs }),
+      )
+    } finally {
+      api.api.rekordboxCollection = async () => ''
+      api.api.detectTraktorNmlPath = async () => null
+    }
+  })
+
+  // The line must not promise a program the DJ unticked: nothing new reaches it.
+  it('leaves out a program unticked on the previous step', async () => {
+    const api = window as unknown as {
+      api: {
+        rekordboxCollection: () => Promise<string>
+        detectTraktorNmlPath: () => Promise<string | null>
+      }
+    }
+    api.api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
+    api.api.detectTraktorNmlPath = async () => '/Users/dj/Documents/NI/collection.nml'
+    try {
+      render(<OnboardingWizard settings={settings} onFinish={vi.fn()} />)
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 }))
+      goTo('programs')
+      fireEvent.click(await screen.findByTestId('onboarding-sync-traktor'))
+      goTo('format')
+      expect(screen.getByTestId('onboarding-destination-adds')).toHaveTextContent(
+        i18n.t('onboarding.destinationAddsTo', { programs: 'rekordbox' }),
+      )
+    } finally {
+      api.api.rekordboxCollection = async () => ''
+      api.api.detectTraktorNmlPath = async () => null
+    }
   })
 })
 

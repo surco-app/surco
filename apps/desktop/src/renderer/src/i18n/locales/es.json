@@ -2580,6 +2580,7 @@
     },
     "djLibraryNone": "Ninguno, solo etiqueto archivos",
     "destinationKeepsCollection": "Las pistas que ya están en tu programa de DJ o en Apple Music se actualizan donde están, así conservan su sitio en tu colección.",
+    "destinationAddsTo": "Las pistas nuevas entran en la colección de {{programs}}.",
     "searchProvidersIntro": "Catálogos donde busca el editor.",
     "tokenOffer": "La búsqueda funciona tal cual. Un token de Discogs activa «Auto-emparejar al importar» y mantiene las búsquedas estables en horas punta.",
     "tokenAdd": "Añadir un token de Discogs",

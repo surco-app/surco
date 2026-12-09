@@ -2580,6 +2580,7 @@
     },
     "djLibraryNone": "Cap, només etiqueto fitxers",
     "destinationKeepsCollection": "Les pistes que ja són al teu programa de DJ o a Apple Music s'actualitzen on són, i així conserven el seu lloc a la teva col·lecció.",
+    "destinationAddsTo": "Les pistes noves entren a la col·lecció de {{programs}}.",
     "searchProvidersIntro": "Catàlegs on cerca l'editor.",
     "tokenOffer": "La cerca funciona tal com està. Un token de Discogs activa «Aparellar automàticament en importar» i manté les cerques estables a les hores punta.",
     "tokenAdd": "Afegir un token de Discogs",

@@ -2580,6 +2580,7 @@
     },
     "djLibraryNone": "使っていない（ファイルのタグ付けだけ）",
     "destinationKeepsCollection": "DJソフトやApple Musicにすでにあるトラックはその場で更新され、コレクション内の位置が保たれます。",
+    "destinationAddsTo": "新しいトラックは{{programs}}のコレクションに追加されます。",
     "searchProvidersIntro": "エディタが検索するカタログ。",
     "tokenOffer": "検索はそのまま使えます。Discogsトークンがあると「インポート時の自動マッチング」が使え、混雑時も検索が安定します。",
     "tokenAdd": "Discogsトークンを追加",

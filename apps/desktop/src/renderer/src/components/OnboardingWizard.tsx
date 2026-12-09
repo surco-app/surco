@@ -1,4 +1,4 @@
-import { AudioLines } from 'lucide-react'
+import { AudioLines, CirclePlus } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -70,7 +70,7 @@ export function OnboardingWizard({
   onFinish,
   onSettingsReplaced,
 }: Props): React.JSX.Element {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   // Read at render (not module load) like the rest of the tree; Apple Music is the one
   // destination that only exists on macOS.
   const isMac = isMacOS()
@@ -280,6 +280,9 @@ export function OnboardingWizard({
     return toDjReach(synced[keys.sync], synced[keys.add]) !== 'off'
   }
   const reachesProgram = djLibraries.some(reaches)
+  const addingTo = djLibraries.filter(
+    (library) => !onlyRead(library) && synced[DJ_REACH_SETTINGS[library.id].add],
+  )
   function toggleIntent(intent: AudioIntent, on: boolean): void {
     setAudioIntents((prev) => (on ? [...prev, intent] : prev.filter((i) => i !== intent)))
   }
@@ -594,9 +597,34 @@ export function OnboardingWizard({
                       ),
                     }}
                   />
-                  <p data-testid="onboarding-destination-note" className="mt-3 text-xs text-fg-dim">
-                    {tr('onboarding.destinationKeepsCollection')}
-                  </p>
+                  {/* Every destination, Apple Music too, adds the new tracks to the programs
+                  ticked a step earlier. A DJ without Apple Music saw no option naming their
+                  program and took it that Surco never reaches it, so the line names them, on a
+                  tint that keeps it from reading as one more grey hint. */}
+                  {addingTo.length > 0 ? (
+                    <p
+                      data-testid="onboarding-destination-adds"
+                      className="mt-3.5 flex items-start gap-2 rounded-lg bg-[var(--color-accent-soft)] px-3 py-2.5 text-sm text-pretty text-fg"
+                    >
+                      <CirclePlus
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-accent)]"
+                        strokeWidth={1.8}
+                        aria-hidden="true"
+                      />
+                      {tr('onboarding.destinationAddsTo', {
+                        programs: new Intl.ListFormat(i18n.language, {
+                          type: 'conjunction',
+                        }).format(addingTo.map((l) => tr(`onboarding.djLibrary.${l.id}`))),
+                      })}
+                    </p>
+                  ) : (
+                    <p
+                      data-testid="onboarding-destination-note"
+                      className="mt-3 text-xs text-fg-dim"
+                    >
+                      {tr('onboarding.destinationKeepsCollection')}
+                    </p>
+                  )}
                 </div>
               </>
             )}

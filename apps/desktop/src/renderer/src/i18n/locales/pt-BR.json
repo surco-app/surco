@@ -2580,6 +2580,7 @@
     },
     "djLibraryNone": "Nenhum, só edito as tags dos arquivos",
     "destinationKeepsCollection": "As faixas que já estão no seu programa de DJ ou no Apple Music são atualizadas onde estão e mantêm o lugar na sua coleção.",
+    "destinationAddsTo": "As faixas novas entram na coleção de {{programs}}.",
     "searchProvidersIntro": "Catálogos onde o editor busca.",
     "tokenOffer": "A busca funciona assim mesmo. Um token do Discogs ativa “Auto-associar ao importar” e mantém as buscas estáveis nos horários de pico.",
     "tokenAdd": "Adicionar um token do Discogs",
