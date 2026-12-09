@@ -10,6 +10,7 @@ import { rekordboxPathKey } from './rekordboxDb'
 import { EditRefused } from './rekordboxPlaylistEdit'
 import type { AnalysisOp, OpOutcome } from './rekordboxQueueOps'
 import { rekordboxStamp, takeLocalUsn, unusedRowId } from './rekordboxRows'
+import { isRekordbox7 } from './rekordboxVersion'
 
 type Db = InstanceType<typeof Database>
 
@@ -34,21 +35,6 @@ const camelotPosition = (scale: string): string => scale.toUpperCase().replace(/
 // is how anlzPathsOf and the other readers resolve it.
 export const analysisPathOf = (target: string): string =>
   `/PIONEER/USBANLZ/${basename(dirname(target))}/${basename(target)}/${NAMES[0]}`
-
-// Only rekordbox 7 was seen taking an analysis it did not write; LangPath is the one row of
-// agentRegistry read here, since the table also holds the account's credentials. Only the macOS
-// form of LangPath was measured; the Windows one has not been, so on Windows this is false and
-// nothing is written until it is.
-export function isRekordbox7(db: Db): boolean {
-  try {
-    const row = db
-      .prepare(`SELECT str_1 FROM agentRegistry WHERE registry_id = 'LangPath'`)
-      .get() as { str_1: string | null } | undefined
-    return typeof row?.str_1 === 'string' && row.str_1.includes('/rekordbox 7/')
-  } catch {
-    return false
-  }
-}
 
 const sameFile = (op: AnalysisOp): boolean => {
   const st = statSync(op.path, { throwIfNoEntry: false })

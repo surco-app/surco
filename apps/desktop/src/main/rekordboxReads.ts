@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { isRekordbox7 } from './rekordboxAnalysisWrite'
+import { isRekordbox7 } from './rekordboxVersion'
 import { collectionMemo, withCollection } from './rekordboxCollection'
 import {
   type AmbiguousMatch,

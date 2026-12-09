@@ -16,7 +16,7 @@ import log from 'electron-log/main'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
 import { tree } from './folderTreeFixture'
-import { applyAnalysisRow, isRekordbox7 } from './rekordboxAnalysisWrite'
+import { applyAnalysisRow } from './rekordboxAnalysisWrite'
 import { openRekordboxDb } from './rekordboxDb'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import { EditRefused } from './rekordboxPlaylistEdit'
@@ -27,6 +27,7 @@ import {
   writeRekordboxPlaylistFixture,
 } from './rekordboxPlaylistsFixture'
 import type { AnalysisOp, CommentOp, TrackOp } from './rekordboxQueueOps'
+import { isRekordbox7 } from './rekordboxVersion'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
