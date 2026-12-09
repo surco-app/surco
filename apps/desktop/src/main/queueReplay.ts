@@ -222,6 +222,11 @@ function addToPlaylist(
   if (rows.length !== rowsOf(s, playlistId).length) setRows(s, playlistId, rows)
 }
 
+// A playlist the queue deleted keeps its node id in the XML the writer read before the batch,
+// so refuseXmlOnlyId takes a later make under that id for a node only the XML has.
+const takenId = (s: State, input: ReplayInput, id: string): boolean =>
+  input.taken.has(id) || (input.stamps !== null && s.gone.has(id))
+
 // createNode with a recorded id: one already there as this very node is taken as done.
 function createNode(s: State, parentId: string, name: string, folder: boolean, id: string): void {
   const held = locate(s.tree, id)
@@ -418,7 +423,7 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
   if (edit.kind === 'create') {
     const id = op.made?.playlistId
     if (id === undefined) return applied()
-    if (input.taken.has(id)) throw new Refused('stale')
+    if (takenId(s, input, id)) throw new Refused('stale')
     createNode(s, edit.parentId, edit.name.trim(), edit.folder, id)
     if (!edit.tracks) return applied()
     const items = editItems(
@@ -512,7 +517,7 @@ function applyTrack(s: State, input: ReplayInput, op: TrackOp): ReplayOutcome {
     if (id === undefined) {
       const recorded = op.made?.playlistIds[add.at] ?? undefined
       if (recorded === undefined) continue
-      if (input.taken.has(recorded)) throw new Refused('stale')
+      if (takenId(s, input, recorded)) throw new Refused('stale')
       createNode(s, 'root', add.name, false, recorded)
       id = recorded
     }

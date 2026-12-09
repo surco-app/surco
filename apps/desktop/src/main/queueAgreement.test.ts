@@ -558,6 +558,14 @@ describe('the replay of the rekordbox queue agrees with the writer: sequences', 
       made: { playlistIds: ['2000'], linkIds: ['x'] },
     }),
   ])
+  agree('a recorded playlist id of a playlist an earlier op deleted', () => [
+    edit('d1', { kind: 'delete', playlistId: '3000' }),
+    create('c1', '3000', 'Nuevo', { parentId: '1000' }),
+    track('t1', NIGHT.paths[0], {
+      wanted: [{ name: 'Otro' }],
+      made: { playlistIds: ['3000'], linkIds: ['x'] },
+    }),
+  ])
   agree('a recorded playlist id already made', () => [
     create('c1', '3000', 'House', { tracks: [NIGHT] }),
     add('a1', '3000', [GOWAN]),
