@@ -465,9 +465,9 @@ function applyTrack(s: State, input: ReplayInput, op: TrackOp): ReplayOutcome {
   if (read?.entry === 'twins') return refused(undefined, [{ code: 'ambiguous', track: op.label }])
   const found = read?.entry?.entry
   if (op.add && found) return applied()
-  if (!found && (op.wanted.length > 0 || op.add) && (!op.facts || !read?.fileThere))
-    return refused(undefined, [{ code: op.facts ? 'file-missing' : 'not-added', track: op.label }])
   const known = found ?? s.inserted.get(nfc(op.path))
+  if (!known && (op.wanted.length > 0 || op.add) && (!op.facts || !read?.fileThere))
+    return refused(undefined, [{ code: op.facts ? 'file-missing' : 'not-added', track: op.label }])
   // Against the stamps read before the batch: the batch's own bumps are not rekordbox's.
   const changed = (id: string): boolean =>
     input.stamps !== null && op.stamps[id] !== undefined && input.stamps[id] !== op.stamps[id]

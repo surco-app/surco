@@ -470,6 +470,53 @@ describe('track operations', () => {
     expect(contentsOf(path, '3000')).toEqual(['102', '110', '103'])
   })
 
+  // A pick made after the file was queued may come without its facts: the file is the entry
+  // the earlier op of the batch inserts, so the pick is written there instead of refused.
+  it('files a later pick without facts into the entry an earlier op of the batch inserted', async () => {
+    const path = await collection()
+    const file = await newFile('Bam Bam.wav')
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({ id: 't1', path: file, facts: facts(file), wanted: [{ id: '3000', name: 'House' }] }),
+        op({
+          id: 't2',
+          path: file,
+          wanted: [{ id: '2000', name: 'Factory' }],
+          known: ['3000'],
+        }),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.id, o.applied, o.notices])).toEqual([
+      ['t1', true, []],
+      ['t2', true, []],
+    ])
+    const entry = result.ok ? result.outcomes[0].contentId : undefined
+    expect(contentsOf(path, '2000')).toContain(entry)
+    expect(contentsOf(path, '3000')).not.toContain(entry)
+  })
+
+  it('still refuses a pick without facts when the earlier op for its file inserted nothing', async () => {
+    const path = await collection()
+    const file = await newFile('Bam Bam.wav')
+    const before = read(path, 'SELECT ID FROM djmdContent').length
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({ id: 't1', path: file, facts: facts(file), wanted: [{ id: '9999', name: 'Gone' }] }),
+        op({ id: 't2', path: file, wanted: [{ id: '2000', name: 'Factory' }] }),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes[1]).toEqual({
+      id: 't2',
+      applied: false,
+      notices: [{ code: 'not-added', track: 'Bam Bam' }],
+    })
+    expect(read(path, 'SELECT ID FROM djmdContent')).toHaveLength(before)
+  })
+
   it('does not add a new track to the collection when every playlist it wanted is gone', async () => {
     const path = await collection()
     const file = await newFile('Bam Bam.wav')

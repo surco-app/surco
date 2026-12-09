@@ -803,6 +803,36 @@ describe('replayQueue, the writer refusals and skips', () => {
     expect(membershipAfter(waiting, [], result)).toEqual(['4000'])
   })
 
+  it('files a later pick without facts into the waiting entry an earlier track op inserts', () => {
+    const waiting = waitingEntry('/m/new.wav')
+    const result = replayQueue(
+      library({
+        rows: { '3000': [], '4000': [] },
+        tracks: {
+          t1: { entry: null, fileThere: true },
+          t2: { entry: null, fileThere: true },
+        },
+      }),
+      [
+        trackOp('t1', {
+          path: '/m/new.wav',
+          facts: FACTS,
+          wanted: [HOUSE],
+          made: { playlistIds: [null], linkIds: ['u0'] },
+        }),
+        trackOp('t2', {
+          path: '/m/new.wav',
+          wanted: [{ id: '4000', name: 'Two' }],
+          known: ['3000'],
+          made: { playlistIds: [null], linkIds: ['u1'] },
+        }),
+      ],
+    )
+    expect(result.outcomes.get('t2')).toEqual({ applied: true, notices: [] })
+    expect(result.rows.get('3000')).toEqual([])
+    expect(result.rows.get('4000')).toEqual([row('u1', waiting)])
+  })
+
   it('settles the separators of a create, from the collection, from Surco, or not at all', () => {
     const refs = [
       { separator: true as const, paths: [] },

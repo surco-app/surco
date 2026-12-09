@@ -341,6 +341,8 @@ function trackWork(
   return work
 }
 
+const insertable = (op: TrackOp): boolean => !!op.facts && existsSync(op.path)
+
 const makesPlaylist = (op: TrackOp): boolean => op.wanted.some((t) => !t.id && t.name.trim() !== '')
 
 function planTrack(
@@ -361,7 +363,8 @@ function planTrack(
   if (op.add && entry) return finish(true)
   if (!entry && op.wanted.length === 0 && !op.add)
     return dependent ? { op, dependent: true, track: { entry, makes: false } } : finish(true)
-  if (!entry && (!op.facts || !existsSync(op.path))) {
+  // An earlier op of the batch may insert the file (a dependent op): the write decides then.
+  if (!entry && !dependent && !insertable(op)) {
     notices.push({ code: op.facts ? 'file-missing' : 'not-added', track: op.label })
     return finish(false)
   }
@@ -793,6 +796,12 @@ function writeTrack(
 ): OpOutcome {
   const op = planned.op as TrackOp
   const known = planned.track?.entry ?? draft.inserted.get(nfc(op.path))
+  if (!known && (op.wanted.length > 0 || op.add) && !insertable(op))
+    return {
+      id: op.id,
+      applied: false,
+      notices: [{ code: op.facts ? 'file-missing' : 'not-added', track: op.label }],
+    }
   const ctx = { now, newPlaylistId: () => freeId(draft) }
   const work = trackWork(db, xml, op, known, draft.unmade)
   if (work.adds.length === 0 && work.removes.length === 0 && !(op.add && !known))

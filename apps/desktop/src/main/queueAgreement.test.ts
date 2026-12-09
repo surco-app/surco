@@ -601,6 +601,18 @@ describe('the replay of the rekordbox queue agrees with the writer: sequences', 
     edit('r1', { kind: 'remove', playlistId: '3000', linkIds: ['t1-0'] }),
     track('t2', file('Two'), { facts: facts(file('Two')), wanted: [FACTORY], known: ['3000'] }),
   ])
+  agree('a later track op without facts for a file an earlier one inserts', () => [
+    track('t1', file('One'), { facts: facts(file('One')), wanted: [HOUSE] }),
+    track('t2', file('One'), { wanted: [FACTORY], known: ['3000'] }),
+  ])
+  agree('a later track op without facts for a file the earlier one could not insert', () => [
+    track('t1', file('Two'), {
+      facts: facts(file('Two')),
+      wanted: [HOUSE],
+      stamps: { '3000': STALE },
+    }),
+    track('t2', file('Two'), { wanted: [FACTORY] }),
+  ])
   agree('track ops the writer refuses whole', () => [
     track('t1', EKKAH.paths[0], { wanted: [HOUSE] }),
     track('t2', MISSING.paths[0], { facts: facts(MISSING.paths[0]), wanted: [HOUSE] }),
