@@ -371,7 +371,7 @@
           {
             "t": "Encaix amb Auto, A o B",
             "s": "Cada pista de la llista porta una nota de 0 a 100 % davant del deck que triïs.",
-            "d": "Encaix compara cada pista amb un deck. En Auto és el Master, o el que tingui pista, i amb A o B el fixes tu. La nota compta si és una base o una vocal, el to, quant cal moure el tempo, si sonen semblant i si ja les punxes juntes. Una parella desada val 100 %. Ordena la llista per Encaix i pugen les que millor lliguen."
+            "d": "Encaix compara cada pista amb un deck. Comença en «No», i en triar Auto, A o B s'encén. En Auto és el Master, o el que tingui pista, i amb A o B el fixes tu. La nota compta si és una base o una vocal, el to, quant cal moure el tempo, si sonen semblant i si ja les punxes juntes. Una parella desada val 100 %. Ordena la llista per Encaix i pugen les que millor lliguen."
           },
           {
             "t": "Bases i vocals",
@@ -386,7 +386,7 @@
           {
             "t": "Sortir del Reproductor ho atura tot",
             "s": "En tornar a Llista els decks s'aturen i es buiden, així que res sona sense que ho puguis aturar.",
-            "d": "Surtis com surtis, amb el selector, amb Edita en un deck o en canviar de secció, els dos decks s'aturen i es buiden i el mixer torna al seu punt de partida. Així no queda res sonant sense una pantalla des d'on aturar-ho. Si obres una revisió o Còpies des del Reproductor, les pistes es queden als seus decks, aturades. Encaix torna a Auto."
+            "d": "Surtis com surtis, amb el selector, amb Edita en un deck o en canviar de secció, els dos decks s'aturen i es buiden i el mixer torna al seu punt de partida. Així no queda res sonant sense una pantalla des d'on aturar-ho. Si obres una revisió o Còpies des del Reproductor, les pistes es queden als seus decks, aturades. Encaix s'apaga."
           },
           {
             "t": "Escape no et treu amb un deck carregat",
@@ -1530,6 +1530,7 @@
         "list": "Llista",
         "player": "Reproductor",
         "fitWith": "Encaix amb",
+        "off": "No",
         "auto": "Auto",
         "call": "Call",
         "jump": "Salt",

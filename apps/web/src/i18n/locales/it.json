@@ -371,7 +371,7 @@
           {
             "t": "Intesa con Auto, A o B",
             "s": "Ogni brano della lista riceve un voto da 0 a 100 % rispetto al deck che scegli.",
-            "d": "Intesa confronta ogni brano con un deck. In Auto è il Master, o quello che ha un brano, e con A o B lo fissi tu. Il voto conta se è una base o un vocale, la tonalità, quanto si deve spostare il tempo, se suonano simili e se li metti già insieme. Una coppia salvata vale 100 %. Ordina la lista per Intesa e salgono quelli che si abbinano meglio."
+            "d": "Intesa confronta ogni brano con un deck. Parte da «No», e scegliendo Auto, A o B si accende. In Auto è il Master, o quello che ha un brano, e con A o B lo fissi tu. Il voto conta se è una base o un vocale, la tonalità, quanto si deve spostare il tempo, se suonano simili e se li metti già insieme. Una coppia salvata vale 100 %. Ordina la lista per Intesa e salgono quelli che si abbinano meglio."
           },
           {
             "t": "Basi e vocali",
@@ -386,7 +386,7 @@
           {
             "t": "Uscire dal Player ferma tutto",
             "s": "Tornando a Lista i deck si fermano e si svuotano, così niente suona senza che tu possa fermarlo.",
-            "d": "In qualunque modo esci, con il selettore, con Modifica su un deck o cambiando sezione, i due deck si fermano e si svuotano e il mixer torna al punto di partenza. Così niente resta in riproduzione senza uno schermo da cui fermarlo. Se apri una revisione o Copie dal Player, i brani restano sui loro deck, fermi. Intesa torna su Auto."
+            "d": "In qualunque modo esci, con il selettore, con Modifica su un deck o cambiando sezione, i due deck si fermano e si svuotano e il mixer torna al punto di partenza. Così niente resta in riproduzione senza uno schermo da cui fermarlo. Se apri una revisione o Copie dal Player, i brani restano sui loro deck, fermi. Intesa si spegne."
           },
           {
             "t": "Esc non ti fa uscire con un deck carico",
@@ -1530,6 +1530,7 @@
         "list": "Lista",
         "player": "Player",
         "fitWith": "Intesa con",
+        "off": "No",
         "auto": "Auto",
         "call": "Call",
         "jump": "Salto",

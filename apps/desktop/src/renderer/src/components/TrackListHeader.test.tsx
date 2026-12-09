@@ -64,11 +64,10 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
       showSidebar
       fit={{
         on: true,
-        onToggle: () => {},
+        onSwitch: () => {},
         mode: 'auto',
         onMode: () => {},
         following: 'a',
-        loaded: { a: true, b: true },
       }}
       {...handlers}
       {...over}
@@ -1033,26 +1032,26 @@ describe('TrackListHeader in the player', () => {
   })
 
   describe('reference control', () => {
-    const decks = { a: true, b: true }
     const fitProps = (
       over: Partial<NonNullable<Parameters<typeof TrackListHeader>[0]['fit']>> = {},
     ) => ({
       on: true,
-      onToggle: vi.fn(),
+      onSwitch: vi.fn(),
       mode: 'auto' as const,
       onMode: vi.fn(),
       following: 'a' as const,
-      loaded: decks,
       ...over,
     })
+    const SEGMENTS = ['off', 'auto', 'a', 'b']
 
-    it('is a radio group named after the reference deck, with Auto, A and B', () => {
+    it('is a radio group named after the reference deck, with Off, Auto, A and B', () => {
       renderHeader({ player: true, fit: fitProps() })
       const group = screen.getByTestId('fit-segments')
       expect(group).toHaveAttribute('role', 'radiogroup')
       expect(group).toHaveAccessibleName(i18n.t('player.fitDeck'))
+      expect(screen.getByTestId('fit-reference-off')).toHaveTextContent(i18n.t('player.fitOff'))
       expect(screen.getByTestId('fit-reference-auto')).toHaveTextContent(i18n.t('player.fitAuto'))
-      for (const id of ['auto', 'a', 'b'])
+      for (const id of SEGMENTS)
         expect(screen.getByTestId(`fit-reference-${id}`)).toHaveAttribute('role', 'radio')
     })
 
@@ -1061,114 +1060,147 @@ describe('TrackListHeader in the player', () => {
       renderHeader({ player: true, fit: props })
       expect(screen.getByTestId('fit-reference-a')).toHaveAttribute('aria-checked', 'true')
       expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'false')
       fireEvent.click(screen.getByTestId('fit-reference-b'))
       expect(props.onMode).toHaveBeenCalledWith('b')
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       expect(props.onMode).toHaveBeenCalledWith('auto')
+      expect(props.onSwitch).not.toHaveBeenCalledWith(false)
     })
 
     // A radiogroup answers Up and Down like Left and Right, and Home and End jump to the ends.
-    it('moves the choice with the arrow keys, Up and Down too, and Home and End', () => {
+    // The keys only travel the decks: an arrow that landed on Off would switch Encaje off on the
+    // way past and throw away the order the DJ had picked while it was on.
+    it('moves the choice over Auto, A and B with the arrow keys, Up and Down too, and Home and End', () => {
       const props = fitProps()
       renderHeader({ player: true, fit: props })
       const press = (id: string, key: string) =>
         fireEvent.keyDown(screen.getByTestId(`fit-reference-${id}`), { key })
       press('auto', 'ArrowDown')
       expect(props.onMode).toHaveBeenLastCalledWith('a')
+      press('auto', 'ArrowLeft')
+      expect(props.onMode).toHaveBeenLastCalledWith('b')
       press('auto', 'ArrowUp')
       expect(props.onMode).toHaveBeenLastCalledWith('b')
+      press('b', 'ArrowRight')
+      expect(props.onMode).toHaveBeenLastCalledWith('auto')
       press('a', 'End')
       expect(props.onMode).toHaveBeenLastCalledWith('b')
       press('b', 'Home')
       expect(props.onMode).toHaveBeenLastCalledWith('auto')
+      expect(props.onSwitch).not.toHaveBeenCalledWith(false)
+    })
+
+    // Off, the first key that moves picks Auto, whichever way it points; Off is left with a
+    // click or with Space or Enter on it, never by an arrow.
+    it('picks Auto with any arrow, Home or End pressed on Off while off', () => {
+      for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home']) {
+        const props = fitProps({ on: false })
+        renderHeader({ player: true, fit: props })
+        fireEvent.keyDown(screen.getByTestId('fit-reference-off'), { key })
+        expect(props.onMode).toHaveBeenLastCalledWith('auto')
+        expect(props.onSwitch).toHaveBeenLastCalledWith(true)
+        cleanup()
+      }
+      const props = fitProps({ on: false })
+      renderHeader({ player: true, fit: props })
+      fireEvent.keyDown(screen.getByTestId('fit-reference-off'), { key: 'End' })
+      expect(props.onMode).toHaveBeenLastCalledWith('b')
+      expect(props.onSwitch).toHaveBeenLastCalledWith(true)
+    })
+
+    // With Encaje on, Off is still one Tab away, so a keyboard can reach it without an arrow.
+    it('keeps Off in the tab order next to the picked deck while on', () => {
+      renderHeader({ player: true, fit: fitProps({ mode: 'a' }) })
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('tabindex', '0')
+      expect(screen.getByTestId('fit-reference-a')).toHaveAttribute('tabindex', '0')
+      expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('tabindex', '-1')
+      expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('tabindex', '-1')
     })
 
     // In Auto the list follows the master, which changes under the DJ's hands: a line under the
-    // letter says which deck it is now.
-    it('marks the deck Auto follows, only in Auto', () => {
+    // letter says which deck it is now. Off, nothing follows anything.
+    it('marks the deck Auto follows, only in Auto and only while on', () => {
       renderHeader({ player: true, fit: fitProps({ following: 'b' }) })
       expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('data-following', 'true')
       expect(screen.getByTestId('fit-reference-a')).not.toHaveAttribute('data-following')
       cleanup()
       renderHeader({ player: true, fit: fitProps({ mode: 'b', following: 'b' }) })
       expect(screen.getByTestId('fit-reference-b')).not.toHaveAttribute('data-following')
-    })
-
-    // Nothing changes size when the first track lands on a deck: the control is there, dimmed,
-    // and still takes clicks and keys so the DJ can pick B before loading it. Only the segments
-    // dim, the switch is the one control that works with no deck. How strong the single dim looks
-    // is checked by eye.
-    it('stays in place with the segments dimmed once, and still takes picks, with no deck loaded', () => {
-      const props = fitProps({ following: null, loaded: { a: false, b: false } })
-      renderHeader({ player: true, fit: props })
-      expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
-      expect(screen.getByTestId('fit-toggle')).not.toHaveAttribute('aria-disabled')
-      const segments = screen.getByTestId('fit-segments')
-      expect(segments).toHaveAttribute('data-idle', 'true')
-      expect(segments).not.toHaveAttribute('aria-disabled')
-      fireEvent.click(screen.getByTestId('fit-reference-b'))
-      expect(props.onMode).toHaveBeenCalledWith('b')
-      fireEvent.keyDown(screen.getByTestId('fit-reference-auto'), { key: 'ArrowRight' })
-      expect(props.onMode).toHaveBeenCalledWith('a')
       cleanup()
-      renderHeader({ player: true, fit: fitProps() })
-      expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('data-idle')
-    })
-
-    // Off and with no deck the segments are already dimmed by being inert: a second dim on top
-    // of it would make them nearly vanish.
-    it('dims the segments only once when off with no deck loaded', () => {
-      renderHeader({
-        player: true,
-        fit: fitProps({ on: false, following: null, loaded: { a: false, b: false } }),
-      })
-      const segments = screen.getByTestId('fit-segments')
-      expect(segments).toHaveAttribute('aria-disabled', 'true')
-      expect(segments).not.toHaveAttribute('data-idle')
-      expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
-    })
-
-    // The two controls sit side by side and a screen reader lists both: they cannot share a name.
-    it('names the segments after the reference deck, not after the switch', () => {
-      renderHeader({ player: true, fit: fitProps() })
-      expect(screen.getByTestId('fit-segments')).toHaveAccessibleName(i18n.t('player.fitDeck'))
-      expect(i18n.t('player.fitDeck')).not.toBe(i18n.t('player.fitWith'))
-    })
-
-    // Fit is a switch the DJ turns on: loading a track must never reorder a playlist numbered
-    // by hand, so the words «Fit with» are the button that turns it on.
-    it('has the Fit with label as a switch that says whether it is on', () => {
-      const props = fitProps({ on: false })
-      renderHeader({ player: true, fit: props })
-      const toggle = screen.getByTestId('fit-toggle')
-      expect(toggle).toHaveRole('button')
-      expect(toggle).toHaveAccessibleName(i18n.t('player.fitWith'))
-      expect(toggle).toHaveAttribute('aria-pressed', 'false')
-      fireEvent.click(toggle)
-      expect(props.onToggle).toHaveBeenCalledTimes(1)
-      cleanup()
-      renderHeader({ player: true, fit: fitProps() })
-      expect(screen.getByTestId('fit-toggle')).toHaveAttribute('aria-pressed', 'true')
-    })
-
-    // The segments never leave, so nothing changes size between on and off; off, they are
-    // dimmed and take neither clicks nor keys, and no deck is marked as followed.
-    it('keeps Auto, A and B in place but inert and unmarked while off', () => {
-      const props = fitProps({ on: false })
-      renderHeader({ player: true, fit: props })
-      expect(screen.getByTestId('fit-segments')).toHaveAttribute('aria-disabled', 'true')
-      for (const id of ['auto', 'a', 'b'])
-        expect(screen.getByTestId(`fit-reference-${id}`)).toHaveAttribute('aria-disabled', 'true')
-      fireEvent.click(screen.getByTestId('fit-reference-b'))
-      fireEvent.keyDown(screen.getByTestId('fit-reference-auto'), { key: 'ArrowRight' })
-      expect(props.onMode).not.toHaveBeenCalled()
+      renderHeader({ player: true, fit: fitProps({ on: false }) })
       expect(screen.getByTestId('fit-reference-a')).not.toHaveAttribute('data-following')
       expect(screen.getByTestId('fit-reference-a').querySelector('[aria-hidden]')).toBeNull()
     })
 
-    it('leaves the segments live while on', () => {
+    // Nothing changes size when the first track lands on a deck: the control is there from the
+    // start and takes clicks and keys, so the DJ can pick B before loading it. A dimmed segment
+    // read as dead, and DJs did not find how to turn Encaje on, so nothing dims for want of a deck.
+    it('stays in place, undimmed, and still takes picks, with no deck loaded', () => {
+      const props = fitProps({ following: null })
+      renderHeader({ player: true, fit: props })
+      expect(screen.getByTestId('fit-reference')).not.toHaveAttribute('data-idle')
+      expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('data-idle')
+      fireEvent.click(screen.getByTestId('fit-reference-b'))
+      expect(props.onMode).toHaveBeenCalledWith('b')
+      fireEvent.keyDown(screen.getByTestId('fit-reference-auto'), { key: 'ArrowRight' })
+      expect(props.onMode).toHaveBeenCalledWith('a')
+    })
+
+    // Fit with is the words before the choice, not a second control: a screen reader lists one
+    // group, named after the reference deck.
+    it('says Fit with as plain words before the group, not as a button', () => {
       renderHeader({ player: true, fit: fitProps() })
-      expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('aria-disabled')
+      expect(screen.getByTestId('fit-reference')).toHaveTextContent(i18n.t('player.fitWith'))
+      expect(screen.queryByRole('button', { name: i18n.t('player.fitWith') })).toBeNull()
+      expect(screen.getByTestId('fit-segments')).toHaveAccessibleName(i18n.t('player.fitDeck'))
+      expect(i18n.t('player.fitDeck')).not.toBe(i18n.t('player.fitWith'))
+    })
+
+    // Encaje is the DJ's to turn on, so a numbered playlist never reshuffles by a load: off is
+    // Off checked, and Off is the one segment that switches it off.
+    it('checks Off while Encaje is off and switches it off when Off is picked', () => {
+      renderHeader({ player: true, fit: fitProps({ on: false }) })
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'true')
+      for (const id of ['auto', 'a', 'b'])
+        expect(screen.getByTestId(`fit-reference-${id}`)).toHaveAttribute('aria-checked', 'false')
+      cleanup()
+      const props = fitProps()
+      renderHeader({ player: true, fit: props })
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'false')
+      fireEvent.click(screen.getByTestId('fit-reference-off'))
+      expect(props.onSwitch).toHaveBeenCalledWith(false)
+      expect(props.onMode).not.toHaveBeenCalled()
+    })
+
+    // The old switch made DJs look for the way in: picking a deck while off is the way in, with
+    // that deck, the same as switching on and then picking it.
+    it('switches Encaje on with the picked deck when one is picked while off', () => {
+      const props = fitProps({ on: false })
+      renderHeader({ player: true, fit: props })
+      fireEvent.click(screen.getByTestId('fit-reference-a'))
+      expect(props.onMode).toHaveBeenLastCalledWith('a')
+      expect(props.onSwitch).toHaveBeenLastCalledWith(true)
+      fireEvent.keyDown(screen.getByTestId('fit-reference-off'), { key: 'ArrowRight' })
+      expect(props.onMode).toHaveBeenLastCalledWith('auto')
+      expect(props.onSwitch).toHaveBeenLastCalledWith(true)
+    })
+
+    // The segments looked dead while off and DJs did not know they could pick one: no segment
+    // and not the group is ever marked unavailable, off or on, with decks or without.
+    it('marks nothing unavailable, off or on, with or without a deck', () => {
+      for (const over of [
+        { on: false },
+        { on: true },
+        { on: false, following: null },
+        { on: true, following: null },
+      ]) {
+        renderHeader({ player: true, fit: fitProps(over) })
+        expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('aria-disabled')
+        for (const id of SEGMENTS)
+          expect(screen.getByTestId(`fit-reference-${id}`)).not.toHaveAttribute('aria-disabled')
+        cleanup()
+      }
     })
 
     it('dims the Encaje column name and makes it inert while off, even with a deck loaded', () => {
