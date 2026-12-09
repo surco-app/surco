@@ -782,7 +782,9 @@ const flat = (nodes: readonly SourceNode[]): SourceNode[] =>
   nodes.flatMap((n) => [n, ...flat(n.children ?? [])])
 
 // Twelve ops, each built from the replay of the ones before it, as the DJ builds a gesture from
-// what the view shows; now and then one names what is not there or carries a stale stamp.
+// what the view shows; now and then one names what is not there or carries a stale stamp. An
+// add or a create may ask for repeats and name a track twice, and a remove names rows, so a
+// copy of a repeated track goes alone.
 async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<QueueOp[]> {
   const next = random(seed)
   const chance = (p: number): boolean => next() < p
@@ -894,7 +896,9 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
           continue
         }
         if (kind === 'add' || kind === 'create') {
+          const repeats = chance(0.3)
           const tracks = some(pool, 4)
+          if (repeats && tracks.length > 0 && chance(0.5)) tracks.push(pick(tracks))
           const linkIds = tracks.map(() =>
             chance(0.03) && allRows.length ? pick(allRows) : linkId(),
           )
@@ -903,7 +907,7 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
             ops.push(
               edit(
                 id,
-                { kind, playlistId: target, tracks },
+                { kind, playlistId: target, tracks, ...(repeats && { repeats: true as const }) },
                 { linkIds },
                 { stamps: stamps(target), ...surco() },
               ),
@@ -920,6 +924,7 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
                   name: chance(0.05) ? ' ' : pick(NAMES),
                   folder,
                   ...(!folder && chance(0.5) && { tracks }),
+                  ...(repeats && { repeats: true as const }),
                 },
                 { playlistId: chance(0.05) ? anyNode() : playlistId(), linkIds },
                 { stamps: stamps(parentId), ...surco() },
@@ -974,7 +979,7 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
                   linkIds: chance(0.05) ? [aRow(rows), aRow(rows)] : [...named].reverse(),
                 }
               : kind === 'remove'
-                ? { kind, playlistId: target, linkIds: [aRow(rows)] }
+                ? { kind, playlistId: target, linkIds: named.length ? named : [aRow(rows)] }
                 : { kind: 'insertSeparator', playlistId: target, beforeLinkId: aRow(rows) }
         ops.push(
           edit(
