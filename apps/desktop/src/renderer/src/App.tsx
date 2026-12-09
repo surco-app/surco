@@ -1042,12 +1042,20 @@ export default function App(): React.JSX.Element {
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
+  // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
+  // library to read its wave and grid from, so the player opens on a DJ program and Files and
+  // Music show the list whatever it says. A review and Copias take the window as in Lista:
+  // the review's detail lives where the editor does, which the player hides. The player comes
+  // back when they close.
+  const [playerMode, setPlayerMode] = useState(false)
+  const playerShown = playerMode && review === null && !copiesOpen
   const browser = useSourceBrowser({
     matchingPathPairs,
     replacedEntries,
     selectedPaths,
     hiddenSources,
     toReviewShown,
+    player: playerShown,
     libraryFolders: settings && [
       settings.rekordboxDbPath,
       settings.engineLibraryDir,
@@ -3002,13 +3010,7 @@ export default function App(): React.JSX.Element {
   const loadedA = mix.a.track !== null
   const loadedB = mix.b.track !== null
   const loadedDecks = loadedA || loadedB
-  // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
-  // library to read its wave and grid from, so the player opens on a DJ program and Files and
-  // Music show the list whatever it says. A review and Copias take the window as in Lista:
-  // the review's detail lives where the editor does, which the player hides. The player comes
-  // back when they close.
-  const [playerMode, setPlayerMode] = useState(false)
-  const inPlayer = playerMode && sourceProgram !== null && review === null && !copiesOpen
+  const inPlayer = playerShown && sourceProgram !== null
   // A filter set in Lista is for tidying a list, and the player has nowhere to show or clear it:
   // the player lists the whole playlist, narrowed only by the search.
   const appliedFilter = inPlayer ? EMPTY_FILTER : filterSelection

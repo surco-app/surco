@@ -128,6 +128,7 @@ export function useSourceBrowser({
   replacedEntries = NO_REPLACED,
   selectedPaths = NO_PATHS,
   toReviewShown = true,
+  player = false,
 }: {
   onPlaylistGone: (name: string, source: PlaylistSource) => void
   hiddenSources: PlaylistSource[]
@@ -136,6 +137,7 @@ export function useSourceBrowser({
   replacedEntries?: readonly ToReviewEntry[]
   selectedPaths?: ReadonlySet<string>
   toReviewShown?: boolean
+  player?: boolean
 }): SourceBrowser {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
@@ -239,7 +241,15 @@ export function useSourceBrowser({
           : null,
     [recent.data, all.data, tr],
   )
-  const playlist = source ? (playlists[source] ?? (hasRecent ? startingPlaylist : null)) : null
+  // The player has no To review row (its cues are reviewed in the editor), so a review left
+  // open in Lista shows the collection its tracks belong to there, and is still open on return.
+  const stored = source ? playlists[source] : undefined
+  const allTracksInstead = useMemo(
+    () => ({ id: ALL_TRACKS_ID, name: tr('sources.allTracks'), folders: [] }),
+    [tr],
+  )
+  const shownPick = player && stored?.id === TO_REVIEW_ID ? allTracksInstead : stored
+  const playlist = source ? (shownPick ?? (hasRecent ? startingPlaylist : null)) : null
   const reviewOpen = program !== null && playlist?.id === TO_REVIEW_ID
   const shownReview = useRef<SourcePlaylistEntry[] | undefined>(undefined)
   const reviewRows = useMemo(() => {
