@@ -366,6 +366,7 @@ export function CueMoves({
         <Tooltip label={tr('editor.cues.quantize')} />
         <svg
           data-testid="cues-quantize-icon"
+          aria-hidden="true"
           width="14"
           height="14"
           viewBox="0 0 16 16"
