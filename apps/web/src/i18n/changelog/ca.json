@@ -9,11 +9,11 @@
         "in": "1.49.0"
       },
       {
-        "text": "Els decks tenen Sync, Quantize, loops, salts, hot cues i bloqueig de to, amb les ones, els cues i la graella del teu programa DJ. Si el teu programa encara no ha analitzat la pista, fan servir la graella de Surco.",
+        "text": "Els decks tenen Sync, Quantize, loops, salts, hot cues i bloqueig de to, amb les ones, els cues i la graella del teu programa DJ. A rekordbox, Traktor i VirtualDJ, si encara no han analitzat la pista, fan servir la graella de Surco.",
         "in": "1.49.0"
       },
       {
-        "text": "«Encaix amb» ordena la llista per com encaixa cada pista amb la que sona: to, tempo i so. Si sona una base, pugen les cantades, i al revés.",
+        "text": "«Encaix amb» ordena la llista per com encaixa cada pista amb la que sona: to, tempo i so. Amb «Sonen semblant» activat, si sona una base pugen les cantades, i al revés.",
         "in": "1.49.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.49.0"
       },
       {
-        "text": "En crear una playlist des de Matching, Surco posa un separador entre cada bloc de parelles a rekordbox, Traktor i VirtualDJ. I passant el ratolí entre dues files d’una playlist hi pots posar un separador.",
+        "text": "En crear una playlist des de Matching, Surco posa un separador entre cada bloc de parelles a rekordbox, Traktor i VirtualDJ. I a rekordbox i Traktor, passant el ratolí entre dues files d’una playlist, hi pots posar un separador.",
         "in": "1.49.0"
       },
       {

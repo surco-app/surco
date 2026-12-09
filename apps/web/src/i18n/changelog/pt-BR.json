@@ -9,11 +9,11 @@
         "in": "1.49.0"
       },
       {
-        "text": "Os decks têm Sync, Quantize, loops, saltos, hot cues e trava de tom, com as ondas, os cues e a grade do seu programa de DJ. Se o seu programa ainda não analisou a faixa, eles usam a grade do Surco.",
+        "text": "Os decks têm Sync, Quantize, loops, saltos, hot cues e trava de tom, com as ondas, os cues e a grade do seu programa de DJ. No rekordbox, Traktor e VirtualDJ, se a faixa ainda não foi analisada, eles usam a grade do Surco.",
         "in": "1.49.0"
       },
       {
-        "text": "“Encaixe com” ordena a lista pelo quanto cada faixa combina com a que está tocando: tom, tempo e som. Se toca uma instrumental, as cantadas sobem, e vice-versa.",
+        "text": "“Encaixe com” ordena a lista pelo quanto cada faixa combina com a que está tocando: tom, tempo e som. Com “Soam parecido” ativado, se toca uma instrumental, as cantadas sobem, e vice-versa.",
         "in": "1.49.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.49.0"
       },
       {
-        "text": "Ao criar uma playlist pelo Matching, o Surco põe um separador entre cada bloco de pares no rekordbox, Traktor e VirtualDJ. E passando o mouse entre duas linhas de uma playlist você coloca um separador ali mesmo.",
+        "text": "Ao criar uma playlist pelo Matching, o Surco põe um separador entre cada bloco de pares no rekordbox, Traktor e VirtualDJ. E no rekordbox e no Traktor, passando o mouse entre duas linhas de uma playlist, você coloca um separador ali mesmo.",
         "in": "1.49.0"
       },
       {

@@ -9,11 +9,11 @@
         "in": "1.49.0"
       },
       {
-        "text": "Die Decks haben Sync, Quantize, Loops, Sprünge, Hot Cues und Key Lock, mit den Wellenformen, Cues und dem Raster deines DJ-Programms. Hat dein Programm den Track noch nicht analysiert, nutzen sie Surcos Raster.",
+        "text": "Die Decks haben Sync, Quantize, Loops, Sprünge, Hot Cues und Key Lock, mit den Wellenformen, Cues und dem Raster deines DJ-Programms. In rekordbox, Traktor und VirtualDJ nutzen sie Surcos Raster, solange der Track nicht analysiert ist.",
         "in": "1.49.0"
       },
       {
-        "text": "„Passung mit“ sortiert die Liste danach, wie gut jeder Track zu dem passt, der gerade läuft: Tonart, Tempo und Klang. Läuft ein Instrumental, rücken Tracks mit Gesang nach oben, und umgekehrt.",
+        "text": "„Passung mit“ sortiert die Liste danach, wie gut jeder Track zu dem passt, der gerade läuft: Tonart, Tempo und Klang. Ist „Klingt ähnlich“ an und läuft ein Instrumental, rücken Tracks mit Gesang nach oben, und umgekehrt.",
         "in": "1.49.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.49.0"
       },
       {
-        "text": "Erstellst du eine Playlist aus Matching, setzt Surco in rekordbox, Traktor und VirtualDJ einen Trenner zwischen jeden Block von Paaren. Und fährst du zwischen zwei Zeilen einer Playlist, kannst du genau dort einen Trenner einfügen.",
+        "text": "Erstellst du eine Playlist aus Matching, setzt Surco in rekordbox, Traktor und VirtualDJ einen Trenner zwischen jeden Block von Paaren. Und in rekordbox und Traktor kannst du zwischen zwei Zeilen einer Playlist mit der Maus genau dort einen Trenner einfügen.",
         "in": "1.49.0"
       },
       {

@@ -9,11 +9,11 @@
         "in": "1.49.0"
       },
       {
-        "text": "I deck hanno Sync, Quantize, loop, salti, hot cue e blocco della tonalità, con le forme d’onda, i cue e la griglia del tuo programma DJ. Se il programma non ha ancora analizzato il brano, usano la griglia di Surco.",
+        "text": "I deck hanno Sync, Quantize, loop, salti, hot cue e blocco della tonalità, con le forme d’onda, i cue e la griglia del tuo programma DJ. In rekordbox, Traktor e VirtualDJ, se il brano non è ancora analizzato, usano la griglia di Surco.",
         "in": "1.49.0"
       },
       {
-        "text": "«Intesa con» ordina la lista in base a quanto ogni brano va d’accordo con quello che suona: tonalità, tempo e suono. Se suona una base, salgono i brani cantati, e viceversa.",
+        "text": "«Intesa con» ordina la lista in base a quanto ogni brano va d’accordo con quello che suona: tonalità, tempo e suono. Con «Suonano simili» attivo, se suona una base salgono i brani cantati, e viceversa.",
         "in": "1.49.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.49.0"
       },
       {
-        "text": "Quando crei una playlist da Matching, Surco mette un separatore tra ogni blocco di coppie in rekordbox, Traktor e VirtualDJ. E passando il mouse tra due righe di una playlist puoi mettere un separatore proprio lì.",
+        "text": "Quando crei una playlist da Matching, Surco mette un separatore tra ogni blocco di coppie in rekordbox, Traktor e VirtualDJ. E in rekordbox e Traktor, passando il mouse tra due righe di una playlist, puoi mettere un separatore proprio lì.",
         "in": "1.49.0"
       },
       {

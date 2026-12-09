@@ -9,11 +9,11 @@
         "in": "1.49.0"
       },
       {
-        "text": "Les platines ont Sync, Quantize, les boucles, les sauts, les hot cues et le verrouillage de tonalité, avec les formes d’onde, les cues et la grille de ton logiciel DJ. Si ton logiciel n’a pas encore analysé le morceau, elles prennent la grille de Surco.",
+        "text": "Les platines ont Sync, Quantize, les boucles, les sauts, les hot cues et le verrouillage de tonalité, avec les formes d’onde, les cues et la grille de ton logiciel DJ. Dans rekordbox, Traktor et VirtualDJ, tant que le morceau n’est pas analysé, elles prennent la grille de Surco.",
         "in": "1.49.0"
       },
       {
-        "text": "« Accord avec » trie la liste selon comment chaque morceau va avec celui qui joue : tonalité, tempo et son. Si une instru joue, les morceaux chantés montent, et inversement.",
+        "text": "« Accord avec » trie la liste selon comment chaque morceau va avec celui qui joue : tonalité, tempo et son. Avec « Sonnent pareil » activé, si une instru joue, les morceaux chantés montent, et inversement.",
         "in": "1.49.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.49.0"
       },
       {
-        "text": "Quand tu crées une playlist depuis Matching, Surco met un séparateur entre chaque bloc de paires dans rekordbox, Traktor et VirtualDJ. Et en passant la souris entre deux lignes d’une playlist, tu peux y glisser un séparateur.",
+        "text": "Quand tu crées une playlist depuis Matching, Surco met un séparateur entre chaque bloc de paires dans rekordbox, Traktor et VirtualDJ. Et dans rekordbox et Traktor, en passant la souris entre deux lignes d’une playlist, tu peux y glisser un séparateur.",
         "in": "1.49.0"
       },
       {

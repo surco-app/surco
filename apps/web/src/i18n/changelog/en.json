@@ -9,11 +9,11 @@
         "in": "1.49.0"
       },
       {
-        "text": "The decks have Sync, Quantize, loops, jumps, hot cues and key lock, with your DJ program's waveforms, cues and grid. If your program hasn't analyzed the track yet, they use Surco's grid.",
+        "text": "The decks have Sync, Quantize, loops, jumps, hot cues and key lock, with your DJ program's waveforms, cues and grid. In rekordbox, Traktor and VirtualDJ, if the track isn't analyzed yet, they use Surco's grid.",
         "in": "1.49.0"
       },
       {
-        "text": "“Fit with” sorts the list by how well each track goes with the one playing: key, tempo and sound. If an instrumental is playing, vocal tracks rise, and the other way round.",
+        "text": "“Fit with” sorts the list by how well each track goes with the one playing: key, tempo and sound. With “Sound alike” on, if an instrumental is playing, vocal tracks rise, and the other way round.",
         "in": "1.49.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.49.0"
       },
       {
-        "text": "When you create a playlist from Matching, Surco puts a separator between each block of pairs in rekordbox, Traktor and VirtualDJ. And hovering between two rows of a playlist lets you drop a separator right there.",
+        "text": "When you create a playlist from Matching, Surco puts a separator between each block of pairs in rekordbox, Traktor and VirtualDJ. And in rekordbox and Traktor, hovering between two rows of a playlist lets you drop a separator right there.",
         "in": "1.49.0"
       },
       {

@@ -9,11 +9,11 @@
         "in": "1.49.0"
       },
       {
-        "text": "Los decks tienen Sync, Quantize, loops, saltos, hot cues y bloqueo de tono, con las ondas, los cues y la rejilla de tu programa DJ. Si tu programa aún no ha analizado la pista, usan la rejilla de Surco.",
+        "text": "Los decks tienen Sync, Quantize, loops, saltos, hot cues y bloqueo de tono, con las ondas, los cues y la rejilla de tu programa DJ. En rekordbox, Traktor y VirtualDJ, si aún no han analizado la pista, usan la rejilla de Surco.",
         "in": "1.49.0"
       },
       {
-        "text": "«Encaje con» ordena la lista por lo bien que cada pista casa con la que suena: tono, tempo y sonido. Si suena una base, suben las cantadas, y al revés.",
+        "text": "«Encaje con» ordena la lista por lo bien que cada pista casa con la que suena: tono, tempo y sonido. Con «Suenan parecido» activado, si suena una base suben las cantadas, y al revés.",
         "in": "1.49.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.49.0"
       },
       {
-        "text": "Al crear una playlist desde Matching, Surco pone un separador entre cada bloque de parejas en rekordbox, Traktor y VirtualDJ. Y pasando el ratón entre dos filas de una playlist puedes meter un separador ahí mismo.",
+        "text": "Al crear una playlist desde Matching, Surco pone un separador entre cada bloque de parejas en rekordbox, Traktor y VirtualDJ. Y en rekordbox y Traktor, pasando el ratón entre dos filas de una playlist, puedes meter un separador ahí mismo.",
         "in": "1.49.0"
       },
       {
