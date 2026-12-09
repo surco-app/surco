@@ -1068,23 +1068,54 @@ describe('TrackListHeader in the player', () => {
       expect(props.onSwitch).not.toHaveBeenCalledWith(false)
     })
 
-    // A radiogroup answers Up and Down like Left and Right, and Home and End jump to the ends,
-    // which run from Off to B.
-    it('moves the choice with the arrow keys, Up and Down too, and Home and End', () => {
+    // A radiogroup answers Up and Down like Left and Right, and Home and End jump to the ends.
+    // The keys only travel the decks: an arrow that landed on Off would switch Encaje off on the
+    // way past and throw away the order the DJ had picked while it was on.
+    it('moves the choice over Auto, A and B with the arrow keys, Up and Down too, and Home and End', () => {
       const props = fitProps()
       renderHeader({ player: true, fit: props })
       const press = (id: string, key: string) =>
         fireEvent.keyDown(screen.getByTestId(`fit-reference-${id}`), { key })
       press('auto', 'ArrowDown')
       expect(props.onMode).toHaveBeenLastCalledWith('a')
-      press('auto', 'ArrowUp')
-      expect(props.onSwitch).toHaveBeenLastCalledWith(false)
-      press('off', 'ArrowUp')
+      press('auto', 'ArrowLeft')
       expect(props.onMode).toHaveBeenLastCalledWith('b')
+      press('auto', 'ArrowUp')
+      expect(props.onMode).toHaveBeenLastCalledWith('b')
+      press('b', 'ArrowRight')
+      expect(props.onMode).toHaveBeenLastCalledWith('auto')
       press('a', 'End')
       expect(props.onMode).toHaveBeenLastCalledWith('b')
       press('b', 'Home')
-      expect(props.onSwitch).toHaveBeenLastCalledWith(false)
+      expect(props.onMode).toHaveBeenLastCalledWith('auto')
+      expect(props.onSwitch).not.toHaveBeenCalledWith(false)
+    })
+
+    // Off, the first key that moves picks Auto, whichever way it points; Off is left with a
+    // click or with Space or Enter on it, never by an arrow.
+    it('picks Auto with any arrow, Home or End pressed on Off while off', () => {
+      for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home']) {
+        const props = fitProps({ on: false })
+        renderHeader({ player: true, fit: props })
+        fireEvent.keyDown(screen.getByTestId('fit-reference-off'), { key })
+        expect(props.onMode).toHaveBeenLastCalledWith('auto')
+        expect(props.onSwitch).toHaveBeenLastCalledWith(true)
+        cleanup()
+      }
+      const props = fitProps({ on: false })
+      renderHeader({ player: true, fit: props })
+      fireEvent.keyDown(screen.getByTestId('fit-reference-off'), { key: 'End' })
+      expect(props.onMode).toHaveBeenLastCalledWith('b')
+      expect(props.onSwitch).toHaveBeenLastCalledWith(true)
+    })
+
+    // With Encaje on, Off is still one Tab away, so a keyboard can reach it without an arrow.
+    it('keeps Off in the tab order next to the picked deck while on', () => {
+      renderHeader({ player: true, fit: fitProps({ mode: 'a' }) })
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('tabindex', '0')
+      expect(screen.getByTestId('fit-reference-a')).toHaveAttribute('tabindex', '0')
+      expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('tabindex', '-1')
+      expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('tabindex', '-1')
     })
 
     // In Auto the list follows the master, which changes under the DJ's hands: a line under the

@@ -26923,6 +26923,23 @@ describe('App Similar to list', () => {
       for (const cell of screen.getAllByTestId('row-fit')) expect(cell).toBeEmptyDOMElement()
     })
 
+    // An arrow that passed through Off would switch Encaje off and put the order from before it
+    // back, losing the sort the DJ picked while it was on.
+    it('keeps a sort picked while on when ArrowLeft moves the reference from Auto to B', async () => {
+      matchApi({ saturday: everything })
+      await loadAlphaOnA()
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
+      fireEvent.keyDown(screen.getByTestId('fit-reference-auto'), { key: 'ArrowLeft' })
+      expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'false')
+      await act(async () => {})
+      expect(titles()).toEqual([...allFive].reverse())
+    })
+
     it('gives back the order the DJ had picked before turning it on', async () => {
       matchApi({ saturday: everything })
       await openSaturday(allFive)

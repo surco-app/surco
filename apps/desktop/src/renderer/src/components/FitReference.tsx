@@ -27,6 +27,22 @@ const CHECKED = {
 
 const LINE = { a: 'bg-[var(--color-accent)]', b: 'bg-[var(--color-warn)]' } as const
 
+const DECKS: FitMode[] = ['auto', 'a', 'b']
+
+// The keys travel the decks only: an arrow that crossed Off would switch Encaje off on the way
+// past and put back the order from before it, losing the sort the DJ picked while it was on. From
+// Off, the first arrow picks Auto. Off stays one Tab away, and Space or Enter on it switches off.
+function step(from: Segment, key: string): FitMode | null {
+  const last = DECKS.length - 1
+  if (key === 'Home') return DECKS[0]
+  if (key === 'End') return DECKS[last]
+  const forward = key === 'ArrowRight' || key === 'ArrowDown'
+  if (!forward && key !== 'ArrowLeft' && key !== 'ArrowUp') return null
+  if (from === 'off') return DECKS[0]
+  const at = DECKS.indexOf(from)
+  return DECKS[forward ? (at + 1) % DECKS.length : (at + last) % DECKS.length]
+}
+
 // One choice turns Encaje on and says which deck the column and the shifts are measured against:
 // a separate switch beside dimmed segments read as a label, and DJs did not find the way in. It
 // keeps its place and takes picks with no deck loaded, so nothing in the bar changes size when
@@ -73,24 +89,14 @@ export function FitReference({
               data-testid={`fit-reference-${id}`}
               aria-checked={checked === id}
               data-following={line ? 'true' : undefined}
-              tabIndex={checked === id ? 0 : -1}
+              tabIndex={checked === id || id === 'off' ? 0 : -1}
               onClick={() => pick(id)}
               onKeyDown={(e) => {
-                const last = SEGMENTS.length - 1
-                const target =
-                  e.key === 'ArrowRight' || e.key === 'ArrowDown'
-                    ? (at + 1) % SEGMENTS.length
-                    : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
-                      ? (at + last) % SEGMENTS.length
-                      : e.key === 'Home'
-                        ? 0
-                        : e.key === 'End'
-                          ? last
-                          : null
-                if (target === null) return
+                const next = step(id, e.key)
+                if (next === null) return
                 e.preventDefault()
-                pick(SEGMENTS[target])
-                buttons.current[target]?.focus()
+                pick(next)
+                buttons.current[SEGMENTS.indexOf(next)]?.focus()
               }}
               className={`press relative h-6 min-w-8 rounded px-2 text-xs font-medium outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
                 checked === id ? CHECKED[id] : 'text-fg-faint hover:text-fg'
