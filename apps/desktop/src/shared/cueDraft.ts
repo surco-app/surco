@@ -689,11 +689,23 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     if (action.type === 'remove-point') return commit(state, cues, { selected: null })
     const target = state.cues.find((c) => c.key === action.key) as DraftCue
     if (near(snap(ctx, action.ms), target.ms)) return state
+    // Moving a point adds no CALL, so a track already past the limit keeps its count.
+    const slots = ctx.slots
+    const room =
+      slots?.calls === undefined
+        ? ctx
+        : {
+            ...ctx,
+            slots: {
+              ...slots,
+              calls: Math.max(slots.calls, state.cues.filter((c) => !isHot(c)).length),
+            },
+          }
     // The point is placed again by the flow that placed it, whatever flow is chosen now.
     const moved = reduceDraft(
       { ...state, cues, selected: null, flowId: state.origin[target.key] },
       { type: 'mark-drop', ms: action.ms, byHand: state.marked.includes(target.key) },
-      ctx,
+      room,
     )
     if (moved.cues === cues) return { ...state, notice: moved.notice }
     return { ...moved, flowId: state.flowId, past: [...state.past, snapshot(state)] }

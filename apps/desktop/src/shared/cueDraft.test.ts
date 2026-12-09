@@ -1782,6 +1782,30 @@ describe("reduceDraft within rekordbox's ten CALLs", () => {
     expect(dropFits(start, { ...rb, flows })).toBe(true)
   })
 
+  // rekordbox tracks already carry 11 or 12 CALLs: dragging a point there moves a CALL and adds
+  // none, so the limit must not stop it.
+  it('moves a point on a track already past ten CALLs', () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(300 + i * 8),
+      kind: 0,
+      color: null,
+    }))
+    const marked = run(
+      startDraft(
+        loops,
+        'mine',
+        loops.map((l) => l.id),
+      ),
+      { type: 'mark-drop', ms: bar(64) },
+    )
+    const point = at(marked, bar(64), false) as DraftCue
+    expect(calls(marked).length).toBeGreaterThan(10)
+    const moved = reduceDraft(marked, { type: 'move-point', key: point.key, ms: bar(80) }, rb)
+    expect(draftDrops(moved.cues, moved.locked)).toEqual([bar(80)])
+    expect(calls(moved)).toHaveLength(calls(marked).length)
+  })
+
   it('caps the CALLs of a drop placed by a flow other than the one that drew the draft', () => {
     const loops = Array.from({ length: 9 }, (_, i) => ({
       id: `l${i}`,
