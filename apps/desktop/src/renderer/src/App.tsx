@@ -1042,11 +1042,7 @@ export default function App(): React.JSX.Element {
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
-  // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
-  // library to read its wave and grid from, so the player opens on a DJ program and Files and
-  // Music show the list whatever it says. A review and Copias take the window as in Lista:
-  // the review's detail lives where the editor does, which the player hides. The player comes
-  // back when they close.
+  // Declared before the source browser, which leaves To review out of the player.
   const [playerMode, setPlayerMode] = useState(false)
   const browser = useSourceBrowser({
     matchingPathPairs,
@@ -3010,6 +3006,11 @@ export default function App(): React.JSX.Element {
   const loadedA = mix.a.track !== null
   const loadedB = mix.b.track !== null
   const loadedDecks = loadedA || loadedB
+  // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
+  // library to read its wave and grid from, so the player opens on a DJ program and Files and
+  // Music show the list whatever it says. A review and Copias take the window as in Lista:
+  // the review's detail lives where the editor does, which the player hides. The player comes
+  // back when they close.
   const inPlayer = playerMode && sourceProgram !== null && review === null && !copiesOpen
   // A filter set in Lista is for tidying a list, and the player has nowhere to show or clear it:
   // the player lists the whole playlist, narrowed only by the search.
