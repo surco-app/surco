@@ -8,7 +8,10 @@ import type { RekordboxQueue } from './rekordboxQueue'
 import type { EditMade, QueueOp, TrackMade } from './rekordboxQueueOps'
 
 export interface QueueReadDeps {
-  queue: Pick<RekordboxQueue, 'queuedOps' | 'flushGeneration' | 'revision' | 'settled' | 'assign'>
+  queue: Pick<
+    RekordboxQueue,
+    'queuedOps' | 'flushGeneration' | 'revision' | 'settled' | 'assign' | 'busy'
+  >
   view: (arg: QueueViewArg) => Promise<QueueViewAnswer>
   freeIds: (count: number, avoid: string[]) => Promise<string[]>
   allowMedia?: (paths: string[]) => void
@@ -52,6 +55,10 @@ export function readThroughQueue<R extends DjReadMain>(read: R, deps: QueueReadD
       try {
         const lacking = queue.queuedOps().filter(lacksIds)
         if (lacking.length === 0) return true
+        // A batch plans on the very op objects assign records into, long before rekordbox is
+        // closed and the generation turns odd: while one runs the ops are shown without what
+        // they make, and a read after it draws.
+        if (queue.busy()) return false
         const generation = queue.flushGeneration()
         const count = lacking.reduce((n, op) => n + playlistsMade(op), 0)
         const free =
@@ -61,7 +68,7 @@ export function readThroughQueue<R extends DjReadMain>(read: R, deps: QueueReadD
         if (queue.flushGeneration() !== generation || generation % 2 === 1) return true
         // A collection that does not read (a drive unplugged) answers fewer ids than asked: the
         // ops are shown without what they make, and the next read draws again.
-        if (free.length < count) return false
+        if (free.length < count || queue.busy()) return false
         const still = new Set(
           queue
             .queuedOps()

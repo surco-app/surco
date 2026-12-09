@@ -3,6 +3,7 @@ import type { DjReadMain } from '../shared/djApi'
 import { mediaUrl } from '../shared/media'
 import type { PlaylistTrackRef, SourceNode, SourcePlaylistEntry } from '../shared/types'
 import { type QueueReadDeps, readThroughQueue } from './queueRead'
+import { createRekordboxQueue } from './rekordboxQueue'
 import type { AnalysisOp, EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
 
 const NIGHT: PlaylistTrackRef = { paths: ['/m/night.wav'] }
@@ -39,6 +40,7 @@ function setup({ ops }: { ops: QueueOp[] }) {
     queuedOps: () => [...queue.ops],
     flushGeneration: () => queue.generation,
     revision: () => queue.rev,
+    busy: () => false,
     settled: () =>
       new Promise<void>((resolve) => {
         release = resolve
@@ -213,6 +215,33 @@ describe('readThroughQueue', () => {
     expect(queue.assign.mock.calls.map(([made]) => made.get('c1'))).toEqual([
       { playlistId: '777', linkIds: [] },
     ])
+  })
+
+  // A batch plans on the very op objects assign records into, before rekordbox is closed and
+  // the generation turns odd: ids given then would be written without having been planned.
+  it('gives no ids while a batch plans, and still answers the reads meanwhile', async () => {
+    let text: string | null = null
+    let madeWhilePlanned: unknown = 'not read'
+    const { read, deps } = setup({ ops: [] })
+    const queue = createRekordboxQueue({
+      store: { read: () => text, write: (t) => (text = t), setAside: () => {} },
+      collection: () => '/c/master.db',
+      ordered: true,
+      repoint: async () => [],
+      nodeStamps: async () => ({}),
+      onChange: () => {},
+      applyBatch: async (_path, ops, ensureClosed) => {
+        expect(await readThroughQueue(read, { ...deps, queue }).tree()).toBe(FRESH_TREE)
+        madeWhilePlanned = (ops[0] as EditOp).made
+        await ensureClosed()
+        return { ok: true, wrote: false, outcomes: [] }
+      },
+    })
+    deps.freeIds.mockResolvedValue(['777'])
+    queue.enqueue([create('c1', 'root', 'Bolo')])
+    await queue.apply(async () => true)
+    expect(madeWhilePlanned).toBeUndefined()
+    expect(deps.view.mock.calls[0][0].ops[0]).not.toHaveProperty('made')
   })
 
   it('never replays an operation that arrived without ids while ids were drawn for the others', async () => {
