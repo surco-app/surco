@@ -2580,7 +2580,7 @@
     },
     "djLibraryNone": "Keine, ich tagge nur Dateien",
     "destinationKeepsCollection": "Tracks, die schon in deiner DJ-Software oder in Apple Music sind, werden an Ort und Stelle aktualisiert und behalten so ihren Platz in deiner Sammlung.",
-    "destinationAddsTo": "Neue Tracks kommen in deine Sammlung in {{programs}}.",
+    "destinationAddsTo": "Neue Tracks kommen in {{programs}}.",
     "searchProvidersIntro": "Kataloge, in denen der Editor sucht.",
     "tokenOffer": "Die Suche funktioniert auch so. Ein Discogs-Token schaltet „Beim Import automatisch abgleichen“ frei und hält die Suche zu Stoßzeiten stabil.",
     "tokenAdd": "Discogs-Token hinzufügen",

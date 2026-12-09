@@ -2580,7 +2580,7 @@
     },
     "djLibraryNone": "None, I only tag files",
     "destinationKeepsCollection": "Tracks already in your DJ software or in Apple Music are updated where they are, so they keep their place in your collection.",
-    "destinationAddsTo": "New tracks are added to your {{programs}} collection.",
+    "destinationAddsTo": "New tracks are added to {{programs}}.",
     "searchProvidersIntro": "Catalogs the editor searches.",
     "tokenOffer": "Search works as it is. A Discogs token turns on auto-match on import and keeps searches steady at busy times.",
     "tokenAdd": "Add a Discogs token",
