@@ -383,7 +383,7 @@ function useCueSaveEcho(cue: { contentId: string; path: string }): {
 }
 
 const MENU_ITEM =
-  'block w-full whitespace-nowrap px-3 py-1 text-left hover:bg-[var(--color-hover)] aria-disabled:opacity-40'
+  'block w-full whitespace-nowrap px-3 py-1 text-left hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent'
 
 function CueKeys({
   jumpBars,
