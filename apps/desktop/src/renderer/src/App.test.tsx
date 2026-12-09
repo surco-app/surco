@@ -78,6 +78,7 @@ import { createQueryClient } from './lib/queryClient'
 import { clearDraggedRows, draggedRows, TREE_NODE_TYPE } from './lib/reorderDrag'
 import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { formatCount } from './lib/stats'
+import { EMPTY_FILTER } from './lib/triage'
 import { usbExportStore } from './lib/usbExportStore'
 import {
   type ApiOverrides,
@@ -3985,6 +3986,48 @@ describe('App source rail', () => {
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
     expect(screen.queryByTestId('copies-screen')).not.toBeInTheDocument()
     expect(screen.getByTestId('add-files')).toBeInTheDocument()
+  })
+
+  // Settings hides a program too, with no switch of tab: the list falls back to Tracks, which
+  // kept the program's filter, and the next click on Tracks swapped in a stale view.
+  it('leaves the filter of a program behind when Settings hides the program on screen', async () => {
+    const base = settings()
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.mp3']),
+      saveSettings: vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...base, ...patch })),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.mp3', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    fireEvent.click(screen.getByTestId('open-settings'))
+    fireEvent.click(await screen.findByTestId('settings-source-engine'))
+    fireEvent.click(screen.getByTestId('settings-close'))
+
+    await waitFor(() => expect(screen.queryByTestId('source-rail-engine')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
   })
 
   // Hiding the program on screen falls back to Tracks, which must not inherit its filter.
@@ -9013,6 +9056,19 @@ describe('App source playlists', () => {
       await convertAndReveal(async () => {})
     })
 
+    // Both cleared in one go: the list was drawn once with the old search still applied, and
+    // the selection fell off the track being shown to the first row, or to none.
+    it('keeps the track being shown selected when a filter and a search left in rekordbox both go', async () => {
+      await convertAndReveal(async () => {
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zzz' } })
+        fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+        fireEvent.click(screen.getByTestId('quality-filter-section-list'))
+        fireEvent.click(screen.getByTestId('quality-filter-played'))
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+        await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      })
+    })
+
     // rekordbox comes back with the filter it was left with. The track just converted was
     // never played, so the filter hid the row being shown and the cues opened on a row the
     // list did not have.
@@ -13876,6 +13932,44 @@ describe('App multi-select removal', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
   })
 
+  // The session holds the files of Tracks, and the reopen lands on the track picked there.
+  // Written while a program was on screen, it took the program's selection instead, and the
+  // reopen came back with nothing picked.
+  it('saves the track picked in Tracks while a program is on screen, for the reopen to land on', async () => {
+    const saveLastSession = vi.fn().mockResolvedValue(undefined)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']),
+      saveLastSession,
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 1 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/one.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1])
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+
+    await waitFor(
+      () =>
+        expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({
+          selectedPath: '/music/snare.wav',
+        }),
+      { timeout: 3000 },
+    )
+  })
+
   // Tracks gets its search back when the user returns to it, so it can show fewer rows than
   // the selection made there. An action on the selection must never reach a row the user
   // cannot see: the snare, hidden by the search, must stay out of the OS trash.
@@ -14909,6 +15003,7 @@ describe('App multi-select convert', () => {
   // a filter every one of them would match a second later was thrown away.
   it('keeps a tags filter the files just added match once they are read', async () => {
     let read: () => void = () => {}
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings()),
       pickFiles: vi
@@ -14937,10 +15032,19 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(2))
     await act(async () => {})
     expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
-    await act(async () => read())
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      await act(async () => read())
 
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+      // Hidden by the filter while it was read, the row picked shows once read: within the
+      // second it is scrolled to, as it would be had a search hidden it.
+      await waitFor(() => expect(scrolledTo).toHaveBeenCalled())
+    } finally {
+      restore()
+      clock.mockRestore()
+    }
   })
 
   // A file a program's playlist had already opened has its row before it is dropped: it
@@ -15034,12 +15138,662 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     await pickMp3()
 
+    const picked = selectedRowIndexes()
+
     await act(async () => walked(['/music/slow.wav']))
     await act(async () => {})
 
     expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    expect(selectedRowIndexes()).toEqual(picked)
+    expect(screen.queryByTestId('field-title')).toBeNull()
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('slow'))
+  })
+
+  // A file of the slow folder can be in the program's playlist too, and the user may pick it
+  // there while the folder is walked. It is the user's pick, not the row the add opened.
+  it('keeps the row picked in a program when it is one of the files a slow walk adds', async () => {
+    let walked: (paths: string[]) => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/kick.wav'])
+        .mockResolvedValueOnce(['/m/one.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/one.wav', separator: false, meta: {} },
+            { path: '/m/two.wav', separator: false, meta: {} },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    const expandPaths = window.api.expandPaths
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(expandPaths).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          walked = resolve
+        }),
+    )
+    runMenu('add')
+    await waitFor(() => expect(window.api.expandPaths).toHaveBeenCalled())
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+
+    await act(async () => walked(['/m/one.wav']))
+    await act(async () => {})
+
+    expect(selectedRowIndexes()).toEqual([0])
+  })
+
+  // The session is written while the user is on a program, before Tracks is back to judge
+  // the files a walk added there. Saved with the filter that hides them, the next launch
+  // opened Tracks with the files out of sight.
+  it('saves Tracks without a search or filter that waits to be judged against the files just added', async () => {
+    let walked: (paths: string[]) => void = () => {}
+    const saveLastSession = vi.fn().mockResolvedValue(undefined)
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      saveLastSession,
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/kick.wav', '/music/snare.mp3'])
+        .mockResolvedValueOnce(['/music/slow.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 1 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/one.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'snare' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    const expandPaths = window.api.expandPaths
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(expandPaths).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          walked = resolve
+        }),
+    )
+    runMenu('add')
+    await waitFor(() => expect(window.api.expandPaths).toHaveBeenCalled())
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    await act(async () => walked(['/music/slow.wav']))
+
+    await waitFor(
+      () =>
+        expect(saveLastSession.mock.lastCall?.[0]).toEqual([
+          '/music/kick.wav',
+          '/music/snare.mp3',
+          '/music/slow.wav',
+        ]),
+      { timeout: 3000 },
+    )
+    expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({ search: '', filters: EMPTY_FILTER })
+  })
+
+  // The same for the search: one typed while the files are read is the user's, and the second
+  // the files wait for their tags running out does not take it away.
+  it('keeps a search typed while the files just added are still being read', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('bravo') ? new Promise(() => {}) : Promise.resolve({ title: '', artist: '' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zulu' } })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1_500)))
+
+    expect(screen.getByTestId('track-search')).toHaveValue('zulu')
+  })
+
+  // The files are judged against the filter and search left from earlier work. One the user
+  // picks while the dropped files are still being read is a choice made with them in view,
+  // and the end of the read threw it away.
+  it('keeps a filter picked while the files just added are still being read', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.mp3', '/music/z.wav'])
+        .mockResolvedValueOnce(['/music/b.wav']),
+      readTags: vi
+        .fn()
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              read = () => resolve({ title: 'T', artist: 'A' })
+            }),
+        ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:WAV'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    pickFormat('WAV')
+    pickFormat('MP3')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    await act(async () => read())
+    await act(async () => {})
+
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent('MP3')
+  })
+
+  // What a search asks of a file is in its tags as much as its name. Judged on the name alone
+  // before the read, a genre being searched for went, though the file dropped carries it: a
+  // read that lands within the second is waited for.
+  it('keeps a search the files just added match by their tags', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) => {
+        const tagged = { title: '', artist: '', album: 'Techno Tools' }
+        if (path.includes('zulu')) return Promise.resolve({ title: '', artist: '' })
+        if (!path.includes('bravo')) return Promise.resolve(tagged)
+        return new Promise((resolve) => {
+          read = () => resolve(tagged)
+        })
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'techno' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await act(async () => {})
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this.getAttribute('aria-selected') === 'true' ? 2400 : 0
+        return { top, bottom: top + 24, height: 24 } as DOMRect
+      })
+    const scrolledTo = vi.fn()
+    HTMLElement.prototype.scrollTo = scrolledTo
+    try {
+      await act(async () => read())
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.getByTestId('track-search')).toHaveValue('techno')
+      expect(selectedRowIndexes()).toEqual([1])
+      await waitFor(() => expect(scrolledTo).toHaveBeenCalled())
+    } finally {
+      rect.mockRestore()
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    }
+  })
+
+  function spyScroll(): { scrolledTo: ReturnType<typeof vi.fn>; restore: () => void } {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this.getAttribute('aria-selected') === 'true' ? 2400 : 0
+        return { top, bottom: top + 24, height: 24 } as DOMRect
+      })
+    const scrolledTo = vi.fn()
+    HTMLElement.prototype.scrollTo = scrolledTo
+    return {
+      scrolledTo,
+      restore: () => {
+        rect.mockRestore()
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+      },
+    }
+  }
+
+  function pickFormat(ext: string): void {
+    if (!screen.queryByTestId(`quality-filter-ext:${ext}`)) {
+      if (!screen.queryByTestId('quality-filter-section-format'))
+        fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    }
+    fireEvent.click(screen.getByTestId(`quality-filter-ext:${ext}`))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  }
+
+  // The user typing a new search settles the drop; the list does not jump to the added row
+  // under their keystrokes.
+  it('does not scroll to the added row when the user changes the search it was judged on', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/alpha-two.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('two') ? new Promise(() => {}) : Promise.resolve({ title: '', artist: '' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'a' } })
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'al' } })
+      await act(async () => {})
+      await act(async () => {})
+
+      expect(scrolledTo).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
+  // A filter on the format knows a file from its name: the row shows while it is read and
+  // the user can move on from it. Its read landing does not pull the list back to it.
+  it('does not scroll to an added row the filter showed while it was read', async () => {
+    let read: () => void = () => {}
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.mp3', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('bravo')
+          ? new Promise((resolve) => {
+              read = () => resolve({ title: '', artist: '' })
+            })
+          : Promise.resolve({ title: '', artist: '' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    pickFormat('WAV')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      await act(async () => read())
+      await act(async () => {})
+
+      expect(scrolledTo).not.toHaveBeenCalled()
+      expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+    } finally {
+      restore()
+      clock.mockRestore()
+    }
+  })
+
+  // A filter on tags hides a row while it is read, which off a NAS takes seconds. Shown past
+  // the second the scroll is owed in, the user has moved on in the list, and it stays put.
+  it('does not scroll to an added row a tags filter shows past the second', async () => {
+    let read: () => void = () => {}
+    let later = 0
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.wav'])
+        .mockResolvedValueOnce(['/music/b.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('/b.wav')
+          ? new Promise((resolve) => {
+              read = () => resolve({ title: 'T', artist: 'A' })
+            })
+          : Promise.resolve({ title: 'T', artist: 'A' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      later = 2_000
+      await act(async () => read())
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await act(async () => {})
+      expect(scrolledTo).not.toHaveBeenCalled()
+    } finally {
+      restore()
+      clock.mockRestore()
+    }
+  })
+
+  // A read that stalls (a NAS gone quiet) left a filter waiting on it for good, and the file
+  // dropped never showed. The filter waits five seconds for the tags, longer than the search
+  // since stars or a BPM are not in a name (decided with Vicent on 09/12), then is judged on
+  // what is known of the files.
+  it('drops a filter that hides the files just added once their read takes over five seconds', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.mp3', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('bravo') ? new Promise(() => {}) : Promise.resolve({ title: '', artist: '' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    pickFormat('MP3')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+      await act(async () => {
+        vi.advanceTimersByTime(2_000)
+      })
+      expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+
+      await act(async () => {
+        vi.advanceTimersByTime(4_000)
+      })
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Each drop is judged on its own. A file of an earlier drop whose second ran out and that
+  // misses the search settles it, though a later drop's files are still being read: one
+  // judgment held for every file of a stream of drops kept the first ones out of sight.
+  it('clears a search an earlier drop misses while a later drop is still read', async () => {
+    let later = 0
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    try {
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(settings()),
+        pickFiles: vi
+          .fn()
+          .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+          .mockResolvedValueOnce(['/music/bravo.wav'])
+          .mockResolvedValueOnce(['/music/charlie.wav']),
+        readTags: vi.fn((path: string) =>
+          path.includes('bravo') || path.includes('charlie')
+            ? new Promise(() => {})
+            : Promise.resolve({ title: '', artist: '' }),
+        ),
+        dj: djReads({
+          engine: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([]),
+            recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.click(await screen.findByTestId('source-rail-engine'))
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+      later = 5_000
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
+
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+
+      await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''), {
+        timeout: 500,
+      })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  // A search typed with the files of an earlier drop in view is the user's choice about them.
+  // A later drop is judged against it on its own files: judged on every file still waiting,
+  // the search went because of rows the user had just chosen to hide.
+  it('judges a search typed after a drop only against the files dropped under it', async () => {
+    let later = 0
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    try {
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(settings()),
+        pickFiles: vi
+          .fn()
+          .mockResolvedValueOnce(['/music/alpha.mp3', '/music/zulu.wav'])
+          .mockResolvedValueOnce(['/music/bravo.wav'])
+          .mockResolvedValueOnce(['/music/alpha-two.mp3']),
+        readTags: vi.fn((path: string) =>
+          path.includes('bravo')
+            ? new Promise(() => {})
+            : Promise.resolve({ title: '', artist: '' }),
+        ),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+      fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+      later = 5_000
+
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 1_500)))
+
+      expect(screen.getByTestId('track-search')).toHaveValue('alpha')
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  // A second drop gets its own second to be read. Sharing the first drop's deadline, a drop
+  // made once that had run out was judged on its names at once, and a genre being searched
+  // for went though the file carries it.
+  it('gives a later drop its own second to read the tags a search matches', async () => {
+    let read: () => void = () => {}
+    let later = 0
+    const now = Date.now.bind(Date)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + later)
+    try {
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(settings()),
+        pickFiles: vi
+          .fn()
+          .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+          .mockResolvedValueOnce(['/music/techno-slow.wav'])
+          .mockResolvedValueOnce(['/music/bravo.wav']),
+        readTags: vi.fn((path: string) => {
+          const tagged = { title: '', artist: '', album: 'Techno Tools' }
+          if (path.includes('zulu')) return Promise.resolve({ title: '', artist: '' })
+          if (path.includes('slow')) return new Promise(() => {})
+          if (!path.includes('bravo')) return Promise.resolve(tagged)
+          return new Promise((resolve) => {
+            read = () => resolve(tagged)
+          })
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'techno' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      runMenu('add')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      later = 5_000
+
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
+      await act(async () => {})
+      expect(screen.getByTestId('track-search')).toHaveValue('techno')
+      await act(async () => read())
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      expect(screen.getByTestId('track-search')).toHaveValue('techno')
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  // A read off a NAS can take minutes, or stall, and the add looked like it did nothing until
+  // it ended. Past a second the search is judged on what is known of the files, their names.
+  it('clears a search that hides the files just added once their read takes over a second', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/alpha.wav', '/music/zulu.wav'])
+        .mockResolvedValueOnce(['/music/bravo.wav']),
+      readTags: vi.fn((path: string) =>
+        path.includes('bravo') ? new Promise(() => {}) : Promise.resolve({ title: '', artist: '' }),
+      ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this.getAttribute('aria-selected') === 'true' ? 2400 : 0
+        return { top, bottom: top + 24, height: 24 } as DOMRect
+      })
+    const scrolledTo = vi.fn()
+    HTMLElement.prototype.scrollTo = scrolledTo
+    try {
+      runMenu('add')
+
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+      await act(async () => {})
+      expect(screen.getByTestId('track-search')).toHaveValue('alpha')
+      await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue(''), {
+        timeout: 3000,
+      })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      expect(selectedRowIndexes()).toEqual([2])
+      await waitFor(() => expect(scrolledTo).toHaveBeenCalled())
+      expect(scrolledTo.mock.contexts.at(-1)).toBe(screen.getByTestId('track-list-scroll'))
+    } finally {
+      rect.mockRestore()
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    }
+  })
+
+  // A second drop while the first is still being read judges both: replacing the first set
+  // left its files hidden behind a filter the second one happened to match.
+  it('judges the files of an earlier drop still being read together with a later one', async () => {
+    let read: () => void = () => {}
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/a.mp3', '/music/z.wav'])
+        .mockResolvedValueOnce(['/music/c.wav'])
+        .mockResolvedValueOnce(['/music/d.mp3']),
+      readTags: vi
+        .fn()
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockResolvedValueOnce({ title: 'T', artist: 'A' })
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              read = () => resolve({ title: 'T', artist: 'A' })
+            }),
+        )
+        .mockResolvedValue({ title: 'T', artist: 'A' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+    fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(3))
+    runMenu('add')
+    await waitFor(() => expect(window.api.readTags).toHaveBeenCalledTimes(4))
+    await act(async () => {})
+    await act(async () => read())
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
   })
 
   // "busco algo y añado una pista nueva... la pista nueva no la veo": a search left over

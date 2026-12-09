@@ -501,6 +501,13 @@ interface ListRemoval {
   batches: { rows: TrackItem[]; positions: number[]; seq: number }[]
 }
 
+// How long a search left on in Tracks waits for the tags of the files just added before it is
+// judged on their names alone (decided with Vicent on 08/12).
+const ARRIVAL_SEARCH_WAIT_MS = 1_000
+// The same for a filter left on, longer: stars or a BPM are never in a name, and the reads of
+// an import land a second at a time (decided with Vicent on 09/12).
+const ARRIVAL_FILTER_WAIT_MS = 5_000
+
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // Screen readers pick their voice from the document language, and index.html can only
@@ -1565,7 +1572,21 @@ export default function App(): React.JSX.Element {
   const selectionBySource = useRef(new Map<PlaylistSource | null, Selection>())
   // The search too: one typed in rekordbox hid rows in Tracks that were never searched for.
   const searchBySource = useRef(new Map<PlaylistSource | null, string>())
-  const [arrivals, setArrivals] = useState<ReadonlySet<string> | null>(null)
+  // Each drop into Tracks still to be judged: its files, the search and the filter (by its
+  // key) it was made under, and when its wait for tags ends. A drop is judged on its own: one
+  // judgment over every file kept the first drops of a stream out of sight, and put a search
+  // typed after a drop on files the user had just chosen to hide.
+  const [arrivals, setArrivals] = useState<
+    readonly {
+      ids: ReadonlySet<string>
+      search: string | null
+      filter: string | null
+      at: number
+    }[]
+  >([])
+  // The deadline the last wait woke at, which counts as reached: a timer can fire a
+  // millisecond before the clock says it is due.
+  const [arrivalsWoke, setArrivalsWoke] = useState(0)
   // The filter too: the dubious tracks filtered in rekordbox hid in Tracks the file dropped
   // afterwards. An Auto mark filter is not kept, its batch belongs to the list left.
   const filterBySource = useRef(new Map<PlaylistSource | null, FilterSelection>())
@@ -1717,16 +1738,31 @@ export default function App(): React.JSX.Element {
     closePlayer()
     return restored
   })
+  // Settings hides a program without a switch of tab, and the list falls back to Tracks: its
+  // view comes back as on any switch, and the program's is kept for when it is shown again.
+  useEffect(() => {
+    if (viewOwner.current !== browser.source) selectSource(browser.source)
+  }, [browser.source, selectSource])
   // What the session keeps is the view of Tracks, whose files it holds: saved from a program
   // tab, it took that tab's search and filter into Tracks on the next launch.
-  const tracksListView = useStableCallback(() =>
-    viewOwner.current === null
-      ? null
-      : {
-          search: searchBySource.current.get(null) ?? '',
-          filters: filterBySource.current.get(null) ?? EMPTY_FILTER,
-        },
-  )
+  // A search or filter still waiting to be judged against files just added is saved as
+  // cleared: the files may be what it hides, and a relaunch does not judge them again.
+  const tracksListView = useStableCallback(() => {
+    if (viewOwner.current === null) return null
+    const kept = selectionBySource.current.get(null)
+    const pathOf = new Map(tracksRef.current.map((t) => [t.id, t.inputPath]))
+    const picked = (kept?.ids ?? []).flatMap((id) => pathOf.get(id) ?? [])
+    return {
+      search: arrivals.some((d) => d.search !== null)
+        ? ''
+        : (searchBySource.current.get(null) ?? ''),
+      filters: arrivals.some((d) => d.filter !== null)
+        ? EMPTY_FILTER
+        : (filterBySource.current.get(null) ?? EMPTY_FILTER),
+      selectedPath: (kept?.anchor && pathOf.get(kept.anchor)) || null,
+      selectedPaths: picked.length > 1 ? picked : [],
+    }
+  })
   const goToPlaylist = useStableCallback(
     (source: PlaylistSource, node: SourceNode, folders: string[]) => {
       playlistPicks.current++
@@ -1769,16 +1805,49 @@ export default function App(): React.JSX.Element {
     const added = inTracks()
       .filter((t) => !before.has(t.id))
       .map((t) => t.id)
-    if (added.length > 0) setArrivals(new Set(added))
+    const fresh = new Set(added)
+    if (added.length > 0) {
+      const onTracks = viewOwner.current === null
+      const search = onTracks ? store.getState().search : (searchBySource.current.get(null) ?? '')
+      const filter = onTracks
+        ? filterSelectionOf(store.getState())
+        : (filterBySource.current.get(null) ?? EMPTY_FILTER)
+      if (search || filterNarrows(filter))
+        setArrivals((prev) => [
+          ...prev,
+          {
+            ids: fresh,
+            search: search || null,
+            filter: filterNarrows(filter) ? filterSessionKey(filter) : null,
+            at: Date.now(),
+          },
+        ])
+    }
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
     // Not when that would pull the editor away from something: a field being typed in or a
     // selection the user made while a slow folder was still being walked. The first row
-    // addPaths opens on an empty list is the add's own doing and does not count as one.
+    // addPaths opens on an empty list is the add's own doing and does not count as one. On
+    // another tab the user went to meanwhile, the list does not hold the file: the row
+    // addPaths opened there goes, and the file waits as the selection of Tracks.
     const typingInEditor =
       ownsKeystroke(document.activeElement) && columnOf(document.activeElement) !== 'list'
     if (added.length === 0 || typingInEditor) return
-    const fresh = new Set(added)
+    if (viewOwner.current !== null) {
+      const shown = new Set(visibleTracksRef.current.map((t) => t.id))
+      setSelection((current) =>
+        current.ids.length > 0 && current.ids.every((id) => fresh.has(id) && !shown.has(id))
+          ? { ids: [], anchor: null }
+          : current,
+      )
+      const kept = selectionBySource.current.get(null)
+      if (
+        (kept?.anchor ?? null) === selectedBefore.anchor &&
+        (kept?.ids.length ?? 0) === selectedBefore.ids.length
+      )
+        selectionBySource.current.set(null, { ids: [added[0]], anchor: added[0] })
+      return
+    }
     setSelection((current) => {
       const untouched =
         current.anchor === selectedBefore.anchor && current.ids.length === selectedBefore.ids.length
@@ -3290,29 +3359,6 @@ export default function App(): React.JSX.Element {
       batchMarks,
     ],
   )
-  // A search or a filter left from earlier work that hides any of what arrived goes, or the
-  // add looks like it did nothing. One every new row matches stays: another version of the
-  // tune being searched for lands right beside it. Judged once the rows are read, as the tags
-  // and the library a filter asks about are not known before; a file just dropped is not
-  // analysed by then either, so a quality filter left on goes.
-  useEffect(() => {
-    if (!arrivals) return
-    const onTracks = viewOwner.current === null
-    const filter = onTracks ? filterSelection : (filterBySource.current.get(null) ?? EMPTY_FILTER)
-    const asksLibrary = filter.library === 'inLibrary' || filter.library === 'notInLibrary'
-    const arrived = tracksView.filter((t) => arrivals.has(t.id))
-    if (arrived.some((t) => t.loadingMeta || (asksLibrary && t.inLibrary === undefined))) return
-    setArrivals(null)
-    const search = onTracks ? store.getState().search : (searchBySource.current.get(null) ?? '')
-    if (!arrived.every(searchMatcher(search))) {
-      if (onTracks) setSearch('')
-      else searchBySource.current.set(null, '')
-    }
-    if (!arrived.every((t) => matchesFilter(t, filter, filterFacts))) {
-      if (onTracks) setFilterSelection(EMPTY_FILTER)
-      else filterBySource.current.set(null, EMPTY_FILTER)
-    }
-  }, [arrivals, tracksView, filterSelection, filterFacts, store, setSearch, setFilterSelection])
   const filterFactsRef = useRef(filterFacts)
   filterFactsRef.current = filterFacts
   const autoMatchScope = useMemo(() => {
@@ -3585,6 +3631,109 @@ export default function App(): React.JSX.Element {
     revealSelectedNow()
     if (focus) focusWhenMounted(rowEls.current, id)
   }, [visibleKeys, selectedKey, revealSelectedNow])
+  // A search or a filter left from earlier work that hides any of what arrived goes, or the
+  // add looks like it did nothing. One every new row matches stays: another version of the
+  // tune being searched for lands right beside it. Judged on Tracks, where the files are: on
+  // another tab the facts at hand are that tab's. A search can be matched by tags not read
+  // yet (a genre), so a file waits for them, but for a second at most: a read off a NAS, or
+  // one that stalls, kept the files out of sight, so past that it is judged on what is known
+  // of it (its name, and its tags if read). The filter asks about more than a name, so it is
+  // judged once every file is read, or after five seconds on what is known (one just dropped
+  // is not analysed by then, so a quality filter left on goes; a row still being read misses
+  // one on tags or stars). A search or filter the user changes after the drop is a choice
+  // made with its files in view, and stays. With no search typed and no filter on there is
+  // nothing to judge. The row the add picked was hidden while it was judged (a filter on tags
+  // or stars hides a row being read), and nothing scrolled to it: it is once it shows, within
+  // the first second. Not later, when the user has moved on in the list, nor when their own
+  // change settles it, nor when it showed all along: the list does not move under them.
+  useEffect(() => {
+    if (arrivals.length === 0 || browser.source !== null || viewOwner.current !== null) return
+    const now = Math.max(Date.now(), arrivalsWoke)
+    const matches = searchMatcher(search)
+    const filterKey = filterSessionKey(filterSelection)
+    let searchGoes = false
+    let filterGoes = false
+    let pickHidden = false
+    let pickKept = false
+    const next = arrivals.flatMap((drop) => {
+      const arrived = tracksView.filter((t) => drop.ids.has(t.id))
+      const searchKnown = now >= drop.at + ARRIVAL_SEARCH_WAIT_MS
+      const filterKnown = now >= drop.at + ARRIVAL_FILTER_WAIT_MS
+      const known = arrived.filter((t) => !t.loadingMeta || searchKnown)
+      const picked = selectedId !== null && drop.ids.has(selectedId)
+      let pending = drop.search
+      if (pending !== null) {
+        if (search !== pending) pending = null
+        else if (!known.every(matches)) {
+          searchGoes = true
+          pickHidden ||= picked
+          pending = null
+        } else if (known.length === arrived.length) {
+          pickKept ||= picked
+          pending = null
+        }
+      }
+      let filterPending = drop.filter
+      if (filterPending !== null) {
+        if (filterKey !== filterPending) filterPending = null
+        else if (filterKnown || !arrived.some((t) => t.loadingMeta)) {
+          if (!arrived.every((t) => matchesFilter(t, filterSelection, filterFacts))) {
+            filterGoes = true
+            pickHidden ||= picked
+          } else if (
+            Date.now() < drop.at + ARRIVAL_SEARCH_WAIT_MS &&
+            arrived.some(
+              (t) =>
+                t.id === selectedId &&
+                !matchesFilter({ ...t, loadingMeta: true }, filterSelection, filterFacts),
+            )
+          )
+            pickKept = true
+          filterPending = null
+        }
+      }
+      return pending !== null || filterPending !== null
+        ? [{ ...drop, search: pending, filter: filterPending }]
+        : []
+    })
+    if (searchGoes) setSearch('')
+    if (filterGoes) setFilterSelection(EMPTY_FILTER)
+    if (pickHidden) pendingRestoredReveal.current = selectedKey
+    else if (pickKept && selectedKey !== null && visibleKeys.includes(selectedKey))
+      revealSelectedNow()
+    const changed =
+      next.length !== arrivals.length ||
+      next.some((d, n) => d.search !== arrivals[n].search || d.filter !== arrivals[n].filter)
+    if (changed) setArrivals(next)
+  }, [
+    arrivals,
+    arrivalsWoke,
+    selectedId,
+    selectedKey,
+    browser.source,
+    tracksView,
+    visibleKeys,
+    search,
+    filterSelection,
+    filterFacts,
+    setSearch,
+    setFilterSelection,
+    revealSelectedNow,
+  ])
+  useEffect(() => {
+    const now = Math.max(Date.now(), arrivalsWoke)
+    let next = Number.POSITIVE_INFINITY
+    for (const drop of arrivals) {
+      const ends = [
+        drop.search !== null ? drop.at + ARRIVAL_SEARCH_WAIT_MS : 0,
+        drop.filter !== null ? drop.at + ARRIVAL_FILTER_WAIT_MS : 0,
+      ]
+      for (const end of ends) if (end > now) next = Math.min(next, end)
+    }
+    if (next === Number.POSITIVE_INFINITY) return
+    const wake = setTimeout(() => setArrivalsWoke(next), next - Date.now())
+    return () => clearTimeout(wake)
+  }, [arrivals, arrivalsWoke])
   // 1-based position of the selected row within the current view, for the "54/200" pill —
   // so a DJ auditioning a crate one by one sees how far along they are. Null when nothing
   // is selected (or the selection was filtered out of view).
@@ -3596,6 +3745,7 @@ export default function App(): React.JSX.Element {
   usePruneSelection({
     filterSelection: appliedFilter,
     deferredSearch,
+    searchSettled: deferredSearch === search,
     source: browser.source,
     playlistIds,
     visibleKeys,

@@ -2252,6 +2252,7 @@ describe('CuesSection maximized grid', () => {
   const bars = () => screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
   const fitAt = (firstMs: number, bpm = 120) =>
     vi.fn<Api['cues']['gridFit']>(async () => ({ bpm, firstMs }))
+  const MARKED: TrackCues = { ...READ, cues: [{ id: 'c1', ms: 32000, kind: 1, color: 0 }] }
   const DROPS = [128000, 256000]
   const toggle = () => screen.getByTestId('cues-auto-grid')
   const placed = () =>
@@ -3657,7 +3658,7 @@ describe('CuesSection maximized grid', () => {
   // The numbers on screen follow a moved grid at once, so the Auto highlight must too: a
   // verdict from the grid before the move would say the opposite of the numbers beside it.
   it('stops asking for Auto the moment a late grid is moved onto the kicks', async () => {
-    setup(null, READ, { cues: { gridFit: fitAt(485) } })
+    setup(null, MARKED, { cues: { gridFit: fitAt(485) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+15$/))
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
@@ -3667,7 +3668,7 @@ describe('CuesSection maximized grid', () => {
   })
 
   it('asks for Auto the moment a grid on the kicks is moved off them', async () => {
-    setup(null, READ, { cues: { gridFit: fitAt(0) } })
+    setup(null, MARKED, { cues: { gridFit: fitAt(0) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/))
     expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
@@ -3700,10 +3701,55 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-grid-here').textContent).not.toMatch(/[.,]/)
   })
 
-  it('keeps Auto calm when the grid already sits within the tolerance', async () => {
+  // A track that comes with cues is the DJ checking it: they wait for the offsets and press
+  // Auto only when they read wrong, so the accent asks only for real work.
+  it('keeps Auto calm on a track with cues when the grid already sits within the tolerance', async () => {
+    setup(null, MARKED, { cues: { gridFit: fitAt(5) } })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^−5$/))
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+  })
+
+  // A track with no cues yet is about to be marked, and Auto puts the grid on the kicks better
+  // than the program did even when the offsets read fine: the cues go on that grid, so Auto
+  // asks to come first until the grid is the one it left.
+  it('asks for Auto first on a track with no cues, even on a grid within the tolerance', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(5) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^−5$/))
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+    key('z', { metaKey: true })
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+  })
+
+  it('keeps asking for Auto on a track with no cues when the grid is moved onto the kicks by hand', async () => {
+    setup(null, READ, { cues: { gridFit: fitAt(485) } })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+15$/))
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId('cues-grid-left'))
+    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/)
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+  })
+
+  // Cues marked by hand before Auto are not a reason to stop asking: Auto carries them onto
+  // the beats it fits, which is where they should fire.
+  it('keeps asking for Auto on a track with no cues after a cue is marked by hand', async () => {
+    setup({ cueLettersByTime: false }, READ, { cues: { gridFit: fitAt(5) } })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^−5$/))
+    key('ArrowRight')
+    key('m')
+    expect(screen.getByTestId('cue-wave-call-32000')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+  })
+
+  it('stops asking for Auto once Auto marcar has fitted the grid on accepting', async () => {
+    await suggested(null, fitAt(46))
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
   })
 
