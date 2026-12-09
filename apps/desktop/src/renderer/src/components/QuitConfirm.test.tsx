@@ -14,7 +14,8 @@ import { QuitConfirm, type QuitTrack } from './QuitConfirm'
 
 const saveAllCueDrafts = vi.hoisted(() => vi.fn<() => Promise<CueDraftsSaveAll>>())
 const quitSaveRunning = vi.hoisted(() => vi.fn(() => false))
-vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts, quitSaveRunning }))
+const quitSaveSettled = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts, quitSaveRunning, quitSaveSettled }))
 
 let ask: (question: QuitAsk) => void = () => {}
 let withdraw: (id: number) => void = () => {}
@@ -218,17 +219,64 @@ describe('QuitConfirm', () => {
 
   // After Cancel the save carries on, so the next quit question finds it still writing. Quit
   // without saving would then stop the app halfway through a write the DJ asked for.
-  it('opens already saving when an earlier save still runs, and quits once it lands', async () => {
-    unsaved('/m/strings.wav')
-    mount()
-    const save = pending()
+  const earlierSave = (): { land: () => Promise<void> } => {
+    let land = (): void => {}
     quitSaveRunning.mockReturnValue(true)
-    act(() => ask({ id: 5, running: 0, exporting: false }))
+    quitSaveSettled.mockImplementation(() => new Promise<void>((r) => (land = r)))
+    return {
+      land: async () => {
+        quitSaveRunning.mockReturnValue(false)
+        await act(async () => land())
+      },
+    }
+  }
+
+  it('waits for an earlier save still running, without letting the DJ quit unsaved meanwhile', () => {
+    unsaved('/m/strings.wav')
+    earlierSave()
+    askNow({ id: 5 })
     expect(screen.getByTestId('quit-discard')).toBeDisabled()
     expect(screen.getByTestId('quit-cancel')).toBeEnabled()
     expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'true')
-    save.resolve({ ok: true })
-    await waitFor(() => expect(answer).toHaveBeenCalledWith(5, true))
+    fireEvent.click(screen.getByTestId('quit-save'))
+    expect(saveAllCueDrafts).not.toHaveBeenCalled()
+  })
+
+  // That save was the DJ's Save and quit; once it has written everything, quitting loses
+  // nothing, as when nothing was pending.
+  it('quits once the earlier save has written every track', async () => {
+    unsaved('/m/strings.wav')
+    const save = earlierSave()
+    askNow({ id: 5 })
+    resetCueSession()
+    await save.land()
+    expect(answer).toHaveBeenCalledWith(5, true)
+  })
+
+  it('asks again with the tracks still unsaved when the earlier save left some', async () => {
+    unsaved('/m/strings.wav')
+    unsaved('/m/spastik.wav')
+    const save = earlierSave()
+    askNow({ id: 5 })
+    resetCueSession()
+    unsaved('/m/spastik.wav')
+    await save.land()
+    expect(answer).not.toHaveBeenCalled()
+    expect(screen.getAllByTestId('quit-track')).toHaveLength(1)
+    expect(screen.getByTestId('quit-track')).toHaveTextContent('Spastik')
+    expect(screen.getByTestId('quit-discard')).toBeEnabled()
+    expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'false')
+  })
+
+  // A conversion still running is the DJ's to stop: the saved cues do not answer for it.
+  it('does not quit over a running conversion when the earlier save lands', async () => {
+    unsaved('/m/strings.wav')
+    const save = earlierSave()
+    askNow({ id: 5, running: 1 })
+    resetCueSession()
+    await save.land()
+    expect(answer).not.toHaveBeenCalled()
+    expect(screen.getByTestId('quit-dialog')).toBeInTheDocument()
   })
 
   // Quitting after a failed save would throw away exactly what the DJ asked to keep.

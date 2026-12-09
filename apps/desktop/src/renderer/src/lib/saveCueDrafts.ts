@@ -32,6 +32,8 @@ export async function saveCueDrafts(
   await forgetStaleDrafts(client)
   const mine = draftsToSave().filter((r) => pick(r.contentId))
   if (mine.length === 0) return null
+  // What `mine` was built from, taken before any wait: a draft edited later was not written.
+  const sent = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
   const locked = mine.find((r) => !savable(r.contentId))
   if (locked) return { ok: false, program: programOf(locked.contentId) }
   const mineIds = new Set(mine.map((r) => r.contentId))
@@ -45,7 +47,6 @@ export async function saveCueDrafts(
     ...others.flatMap((p) => (p.status === 'planned' && savable(p.contentId) ? [p.request] : [])),
   ]
   const programs = programsOfSave(reqs)
-  const sent = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
   const saved = await askToApply(programs)
     .then(() => window.api.cues.save(reqs))
     .then(
@@ -59,14 +60,12 @@ export async function saveCueDrafts(
       .filter(([contentId]) => mineIds.has(contentId))
       .map(([contentId, draft]) => ({ contentId, draft })),
   )
-  for (const r of reqs) keepAutoMarkAnswered(r.contentId)
-  // A track edited again while the save ran keeps its newer draft: only what was written goes.
+  // A track edited again while the save ran, or a twin the DJ started editing meanwhile,
+  // keeps its draft and stays unanswered: only what was written goes.
   const now = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
-  forgetDrafts(
-    reqs
-      .map((r) => r.contentId)
-      .filter((id) => !sent.has(id) || now.get(id) === sent.get(id)),
-  )
+  const written = reqs.map((r) => r.contentId).filter((id) => now.get(id) === sent.get(id))
+  for (const id of written) keepAutoMarkAnswered(id)
+  forgetDrafts(written)
   return { ok: true, mine, draftOf: (contentId) => sent.get(contentId) }
 }
 
@@ -76,6 +75,10 @@ let running: Promise<CueDraftsSaveAll> | null = null
 
 export function quitSaveRunning(): boolean {
   return running !== null
+}
+
+export async function quitSaveSettled(): Promise<void> {
+  while (running) await running
 }
 
 // Every pending draft, from outside any editor, for the quit dialog's Save and quit. Cancel

@@ -7,7 +7,7 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { QuitAsk } from '../../../shared/quitApi'
 import { keptDrafts } from '../lib/cueSession'
 import { twinSettingsOf } from '../lib/cueTwins'
-import { quitSaveRunning, saveAllCueDrafts } from '../lib/saveCueDrafts'
+import { quitSaveRunning, quitSaveSettled, saveAllCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_CHROME, DIALOG_OK } from './ConfirmDialog'
 import { djCloseQuestionShowing } from './DjCloseConfirm'
@@ -21,6 +21,9 @@ export interface QuitTrack {
 interface Question {
   ask: QuitAsk
   tracks: (QuitTrack & { contentId: string })[]
+  // An earlier Save and quit the DJ cancelled is still writing; what is pending is only
+  // known once it lands.
+  waiting: boolean
 }
 
 const SHOWN_TRACKS = 5
@@ -51,28 +54,44 @@ export function QuitConfirm({
   const answered = useRef(new Set<number>())
   const asked = useRef(new Set<number>())
 
-  useEffect(
-    () =>
-      window.api.quit.onAsk((ask) => {
-        const drafts = keptDrafts()
-        // Main's count of unsaved cues is only what this page reported, so with no draft
-        // left and nothing running, quitting loses nothing and there is nothing to ask.
-        if (drafts.length === 0 && ask.running === 0 && !ask.exporting) {
-          answered.current.add(ask.id)
-          window.api.quit.answer(ask.id, true)
-          return
-        }
-        // Taken once: saving empties the drafts, and the dialog must not change under the DJ
-        // in the frames between the save and its exit.
-        const tracks = drafts.map(({ contentId, path, label }) => ({
-          contentId,
-          ...(trackOf(path) ?? { title: label, artist: '' }),
-        }))
-        asked.current.add(ask.id)
-        setQuestion({ ask, tracks })
-      }),
-    [trackOf],
-  )
+  const answer = useCallback((id: number, quit: boolean): void => {
+    if (answered.current.has(id)) return
+    answered.current.add(id)
+    window.api.quit.answer(id, quit)
+    setQuestion((q) => (q?.ask.id === id ? null : q))
+  }, [])
+
+  useEffect(() => {
+    // Taken once per question: saving empties the drafts, and the dialog must not change
+    // under the DJ in the frames between the save and its exit.
+    const pendingTracks = (): Question['tracks'] =>
+      keptDrafts().map(({ contentId, path, label }) => ({
+        contentId,
+        ...(trackOf(path) ?? { title: label, artist: '' }),
+      }))
+    // Main's count of unsaved cues is only what this page reported, so with no draft left
+    // and nothing running, quitting loses nothing and there is nothing to ask.
+    const losesNothing = (ask: QuitAsk, tracks: Question['tracks']): boolean =>
+      tracks.length === 0 && ask.running === 0 && !ask.exporting
+    return window.api.quit.onAsk((ask) => {
+      const tracks = pendingTracks()
+      const waiting = quitSaveRunning()
+      if (!waiting && losesNothing(ask, tracks)) {
+        answered.current.add(ask.id)
+        window.api.quit.answer(ask.id, true)
+        return
+      }
+      asked.current.add(ask.id)
+      setQuestion({ ask, tracks, waiting })
+      if (!waiting) return
+      void quitSaveSettled().then(() => {
+        if (answered.current.has(ask.id)) return
+        const left = pendingTracks()
+        if (losesNothing(ask, left)) return answer(ask.id, true)
+        setQuestion((q) => (q?.ask.id === ask.id ? { ask, tracks: left, waiting: false } : q))
+      })
+    })
+  }, [trackOf, answer])
   useEffect(
     () =>
       window.api.quit.onWithdrawn((id) => {
@@ -81,13 +100,6 @@ export function QuitConfirm({
       }),
     [],
   )
-
-  const answer = useCallback((id: number, quit: boolean): void => {
-    if (answered.current.has(id)) return
-    answered.current.add(id)
-    window.api.quit.answer(id, quit)
-    setQuestion((q) => (q?.ask.id === id ? null : q))
-  }, [])
 
   // Main stops waiting for its native fallback once the dialog says it is up, so a question
   // still open when this goes away (the error screen replacing the app) is answered no, or
@@ -128,7 +140,7 @@ export function QuitConfirm({
 }
 
 function QuitDialog({
-  question: { ask, tracks },
+  question: { ask, tracks, waiting },
   answer,
 }: {
   question: Question
@@ -137,7 +149,8 @@ function QuitDialog({
   const { t: tr } = useTranslation()
   const client = useQueryClient()
   const settings = useAppSettings()
-  const [saving, setSaving] = useState(quitSaveRunning)
+  const [savingHere, setSaving] = useState(false)
+  const saving = savingHere || waiting
   const [failed, setFailed] = useState<DjProgram | 'unknown' | null>(null)
   const saveRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -156,7 +169,7 @@ function QuitDialog({
 
   const savingNow = useRef(false)
   const save = async (): Promise<void> => {
-    if (savingNow.current) return
+    if (savingNow.current || waiting) return
     savingNow.current = true
     setSaving(true)
     setFailed(null)
@@ -166,13 +179,6 @@ function QuitDialog({
     setSaving(false)
     setFailed(result.program ?? 'unknown')
   }
-
-  // The DJ pressed Save and quit, cancelled while it wrote, and is quitting again: the dialog
-  // carries on with that save rather than offering to quit halfway through its write.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only the save running at mount
-  useEffect(() => {
-    if (quitSaveRunning()) void save()
-  }, [])
 
   const list = cues && (
     <ul className={`${busy ? 'mt-2 ml-[26px]' : 'mt-4'} flex flex-col gap-0.5 text-section`}>

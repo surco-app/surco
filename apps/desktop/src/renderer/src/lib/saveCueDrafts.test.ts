@@ -271,6 +271,65 @@ describe('saving every pending draft on quit, with no editor open', () => {
     }
   })
 
+  // A draft still pending was not answered by this save; its suggestion must still count.
+  it('leaves a track edited again during its save unanswered', async () => {
+    const { save, client } = setup()
+    let release = (): void => {}
+    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    keep('103', '/m/a.wav')
+    try {
+      const first = saveAllCueDrafts(client, SETTINGS)
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      keep('103', '/m/a.wav', flowPlaced())
+      release()
+      await first
+      expect(autoMarkAnswered('103')).toBe(false)
+    } finally {
+      release()
+    }
+  })
+
+  // The tracks to write are chosen before the twins are looked up; an edit in that wait is
+  // not in the save, so its draft must outlive it.
+  it('keeps a draft edited while the twins are looked up, as it was not written', async () => {
+    const { api, save, client } = setup()
+    let release = (): void => {}
+    api.cues.twins = vi.fn<Api['cues']['twins']>(
+      () => new Promise((r) => (release = () => r({ traktor: TRAKTOR }))),
+    )
+    keep('103', '/m/a.wav', flowPlaced())
+    try {
+      const first = saveAllCueDrafts(client, SETTINGS)
+      await vi.waitFor(() => expect(api.cues.twins).toHaveBeenCalled())
+      keep('103', '/m/a.wav', handPlaced())
+      release()
+      await expect(first).resolves.toEqual({ ok: true })
+      expect(save).toHaveBeenCalledOnce()
+      expect([...unsavedCueTracks()]).toEqual(['103'])
+    } finally {
+      release()
+    }
+  })
+
+  // The flow goes onto the twin from 103's draft; a draft the DJ keeps on the twin itself
+  // while that is written is their own edit and was never sent.
+  it('keeps a draft the DJ starts on a twin while the flow is written onto it', async () => {
+    const { save, client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
+    let release = (): void => {}
+    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    keep('103', '/m/a.wav', flowPlaced())
+    try {
+      const first = saveAllCueDrafts(client, SETTINGS)
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      keep(TRAKTOR, '/m/a.wav')
+      release()
+      await expect(first).resolves.toEqual({ ok: true })
+      expect([...unsavedCueTracks()]).toEqual([TRAKTOR])
+    } finally {
+      release()
+    }
+  })
+
   it('starts a new save once the last one has finished', async () => {
     const { save, client } = setup()
     save.mockRejectedValueOnce(new Error('locked'))
