@@ -8,6 +8,7 @@ import type {
   Settings,
   SourceNode,
 } from '../../../shared/types'
+import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import type { PlaylistsSpec } from '../lib/fieldSpecs'
 import { PLAYLIST_FIELDS, withPlaylistField } from '../lib/fields'
 import {
@@ -62,6 +63,9 @@ export function useRekordboxPlaylistOptions(
   return useMemo(() => (data ? playlistOptions(data) : undefined), [data])
 }
 
+const readMembershipOf = (library: PlaylistLibrary, key: string[]) => () =>
+  SOURCE_READ[library].membership(key)
+
 export function useRekordboxMembership(
   paths: string[],
   enabled: boolean,
@@ -70,7 +74,7 @@ export function useRekordboxMembership(
   const key = useMemo(() => [...new Set(paths)].sort(), [paths])
   const { data } = useQuery({
     queryKey: [SOURCE_PROGRAMS[library].membershipKey, key],
-    queryFn: () => SOURCE_READ[library].membership(key),
+    queryFn: readMembershipOf(library, key),
     enabled: enabled && key.length > 0,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -138,7 +142,7 @@ export function usePlaylistsSpec(
   const { traktorNmlPath } = useAppSettings()
   const { data: canSave } = useQuery({
     queryKey: ['traktor-can-save', traktorNmlPath],
-    queryFn: () => window.api.traktorCanSave(),
+    queryFn: askTraktorCanSave,
     enabled: shown && gated,
   })
   const copy = copyPathOf && copyOf(item, library, copyPathOf)

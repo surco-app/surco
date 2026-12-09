@@ -10,6 +10,7 @@ import type { CommentMode } from '../../../shared/phraseCount'
 import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from '../lib/appliesLater'
+import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
   type AutoMarkTarget,
   acceptAutoMarks,
@@ -29,7 +30,7 @@ import {
   useUnsavedCueTracks,
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
-import { twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
+import { planTwins, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import {
   handOverSavedCues,
   type PhrasedComment,
@@ -224,7 +225,7 @@ export function CuesBatchSection({
   const gated = ids.some((id) => cueProgramOf(id).collectionGate !== null)
   const { data: canSave = true } = useQuery({
     queryKey: ['traktor-can-save', settings.traktorNmlPath],
-    queryFn: () => window.api.traktorCanSave(),
+    queryFn: askTraktorCanSave,
     enabled: gated,
   })
   const savable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
@@ -246,7 +247,7 @@ export function CuesBatchSection({
       [...unsavedAll].sort(),
       twinSettings,
     ],
-    queryFn: () => twinPlansOf(queryClient, drafts, twinSettings),
+    queryFn: planTwins(queryClient, drafts, twinSettings),
     enabled: drafts.length > 0,
   })
   const twins = drafts.length > 0 ? plans.filter((p) => savable(p.contentId)) : []

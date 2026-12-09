@@ -185,7 +185,7 @@ import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
-import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
+import { readAllTracksOf, useSourceBrowser } from './hooks/useSourceBrowser'
 import { spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
 import { useTrackLibrary } from './hooks/useTrackLibrary'
@@ -203,6 +203,7 @@ import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/an
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
 import { askToApply } from './lib/appliesLater'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
+import { askTraktorCanSave } from './lib/askTraktorCanSave'
 import { cleanupPatcher, planAutoClean } from './lib/autoClean'
 import {
   acceptReviewOf,
@@ -275,6 +276,7 @@ import {
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
+import { orderKeyOf } from './lib/orderKey'
 import { type Order, orderOnDecks } from './lib/orderOnDecks'
 import { outputNamePatches, renderOutputName, titleFormatSummary } from './lib/outputName'
 import {
@@ -419,6 +421,103 @@ const QUEUE_PILL_ORDER = CUE_PROGRAMS
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
 const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
   !!s?.cuePhrasesShown && !!s.cuePhrasesAuto
+
+// The memoised readers below are built outside App on purpose. A function made inside App
+// keeps that whole render's scope, and that scope holds the memos an earlier render made,
+// each keeping its own render's scope in turn. Rebuilt on different renders, the deck reader,
+// the filter facts, the auto-match scope, the sweep scope and the grid notes chained every
+// render a big playlist went through, its half-megabyte list keys and row arrays included,
+// and the window grew by tens of megabytes with every track picked or search typed.
+const deckTrackReader =
+  (
+    program: DjProgram | null | undefined,
+    scope: PlaylistScope | null,
+    collectionById: ReadonlyMap<string, CollectionTrack>,
+    programById: ReadonlyMap<string, CollectionTrack>,
+  ) =>
+  (row: TrackItem): DeckTrack | undefined => {
+    if (!program) return undefined
+    const entryId = scope?.contentOf.get(row.id)
+    if (program === 'rekordbox') {
+      const known = collectionById.get(entryId ?? '')
+      return known?.path ? { ...known, program } : undefined
+    }
+    const path = scope?.rowPathOf.get(row.id) ?? row.inputPath
+    const known = programById.get(path.normalize('NFC'))
+    return known && entryId ? { ...known, contentId: entryId, program } : undefined
+  }
+
+const filterFactsOf = (i: {
+  requiredFields: Parameters<typeof missingRequiredOf>[1]
+  customFields: Parameters<typeof missingRequiredOf>[2]
+  gridTolerance: number
+  contentOf: ReadonlyMap<string, string> | undefined
+  unsavedCues: ReadonlySet<string>
+  gridCheckOf: (contentId: string) => ReturnType<FilterFacts['gridCheck']>
+  libraryCopy: FilterFacts['libraryCopy']
+  playedPaths: ReadonlySet<string>
+  selection: ReadonlySet<string> | null
+  markIds: ReadonlySet<string> | undefined
+  batchMarks: ReadonlyMap<string, { kind: AutoMarkKind }> | null
+  awaitingKeys: ReadonlySet<string>
+}): FilterFacts => ({
+  incomplete: (t) => missingRequiredOf(t, i.requiredFields, i.customFields).length > 0,
+  unsaved: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    return hasStagedEdits(t) || (contentId !== undefined && i.unsavedCues.has(contentId))
+  },
+  gridTolerance: i.gridTolerance,
+  gridCheck: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    return contentId === undefined ? undefined : i.gridCheckOf(contentId)
+  },
+  libraryCopy: i.libraryCopy,
+  played: (t) => i.playedPaths.has(t.inputPath),
+  selected: (t) => i.selection?.has(t.id) ?? false,
+  autoMark: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    return contentId !== undefined && i.markIds?.has(contentId)
+      ? i.batchMarks?.get(contentId)?.kind
+      : undefined
+  },
+  awaiting: (t) => i.awaitingKeys.has(pathKey(t.inputPath)),
+})
+
+const autoMatchScopeOf = (
+  sweepScope: (t: TrackItem) => boolean,
+  search: string,
+  filter: FilterSelection,
+  facts: { readonly current: FilterFacts },
+): ((t: TrackItem) => boolean) => {
+  const searched = searchMatcher(search)
+  return (t) => sweepScope(t) && searched(t) && matchesFilter(t, filter, facts.current)
+}
+
+const seenScopeOf =
+  (seen: ReadonlySet<string>, inPlaylist: (t: TrackItem) => boolean) =>
+  (t: TrackItem): boolean =>
+    seen.has(t.id) && inPlaylist(t)
+
+const gridNoteReader =
+  (
+    contentOf: ReadonlyMap<string, string> | undefined,
+    gridCheckOf: (contentId: string) => ReturnType<FilterFacts['gridCheck']>,
+    toleranceMs: number,
+    tr: Parameters<typeof gridNote>[2],
+    language: string,
+  ) =>
+  (t: TrackItem) => {
+    const contentId = contentOf?.get(t.id)
+    const check = contentId === undefined ? undefined : gridCheckOf(contentId)
+    return check ? gridNote(check, toleranceMs, tr, language) : undefined
+  }
+
+// The query functions App hands React Query are built out here: the cache keeps a query's
+// function for the whole session, and one made inside App would keep that render with it.
+const readTreeOf = (source: keyof typeof SOURCE_READ) => () => SOURCE_READ[source].tree()
+const askProgramRunning = (program: DjProgram | null) => async () =>
+  program !== null && window.api.dj.running(program)
+const readMatchingPlaylist = () => SOURCE_READ.rekordbox.playlist(MATCHING_ID)
 
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
@@ -1339,7 +1438,7 @@ export default function App(): React.JSX.Element {
   const traktorCanSave =
     useQuery({
       queryKey: ['traktor-can-save', traktorNmlPath],
-      queryFn: () => window.api.traktorCanSave(),
+      queryFn: askTraktorCanSave,
       enabled: checksTraktorCollection,
     }).data === true
   const {
@@ -1556,7 +1655,7 @@ export default function App(): React.JSX.Element {
   const usbSource = usbModal?.source ?? 'rekordbox'
   const usbTree = useQuery({
     queryKey: ['source-tree', usbSource],
-    queryFn: () => SOURCE_READ[usbSource].tree(),
+    queryFn: readTreeOf(usbSource),
     enabled: usbModal !== null,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -2910,7 +3009,7 @@ export default function App(): React.JSX.Element {
   // place of the open playlist's entries: the same rows, sort, search and filters apply.
   const { data: similarAll } = useQuery({
     queryKey: ['source-playlist', browser.source, ALL_TRACKS_ID],
-    queryFn: () => readPlaylist(browser.source as PlaylistSource, ALL_TRACKS_ID),
+    queryFn: readAllTracksOf(browser.source as PlaylistSource),
     enabled: similarTo !== null && browser.source !== null,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -3156,7 +3255,9 @@ export default function App(): React.JSX.Element {
   }, [playlistIds, setSelection])
   // The playlist's order, so a reorder (or a re-read bringing another order) is a new view:
   // the order held for the selected row would otherwise keep the old one on screen.
-  const playlistOrder = useMemo(() => playlistIds?.join('\n') ?? '', [playlistIds])
+  // The order goes into the list's view keys as a hash: a big playlist's ids joined are half a
+  // megabyte, and every render a cached query still holds would otherwise keep its own copy.
+  const playlistOrder = useMemo(() => (playlistIds ? orderKeyOf(playlistIds) : ''), [playlistIds])
   // The background sweeps work on the open playlist only: the collection keeps every
   // playlist passed through, and sweeping all of it spent Discogs and ffmpeg on sets the
   // user had left. Narrowed from the moment a playlist is picked, before its entries land
@@ -3166,7 +3267,7 @@ export default function App(): React.JSX.Element {
     if (!browser.source) return inFiles
     const inPlaylist = playlistMembership(browser.playlist ? (listEntries ?? []) : [])
     if (similarEntries || browser.playlist?.id !== ALL_TRACKS_ID) return inPlaylist
-    return (t: TrackItem): boolean => seenInAll.has(t.id) && inPlaylist(t)
+    return seenScopeOf(seenInAll, inPlaylist)
   }, [browser.source, browser.playlist, listEntries, similarEntries, seenInAll])
   useEffect(() => {
     scopeAnalysis(sweepScope)
@@ -3231,18 +3332,13 @@ export default function App(): React.JSX.Element {
   )
   const gridNoteOf = useMemo(() => {
     if (appliedFilter.attention !== 'badGrid') return undefined
-    return (t: TrackItem) => {
-      const contentId = playlistContentOf?.get(t.id)
-      const check = contentId === undefined ? undefined : gridCheckOf(contentId)
-      return check
-        ? gridNote(
-            check,
-            settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE,
-            tr,
-            i18n.language,
-          )
-        : undefined
-    }
+    return gridNoteReader(
+      playlistContentOf,
+      gridCheckOf,
+      settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE,
+      tr,
+      i18n.language,
+    )
   }, [
     appliedFilter.attention,
     gridCheckOf,
@@ -3321,30 +3417,22 @@ export default function App(): React.JSX.Element {
   }, [autoMarkBatch, openList, dropMarkFilter])
   // What the filter asks about a row that the row does not carry: the fields Settings
   // require (the same rule that keeps Convert all off it) and the open playlist's cue drafts.
-  const filterFacts = useMemo<FilterFacts>(
-    () => ({
-      incomplete: (t) =>
-        missingRequiredOf(t, requiredFields, settings?.customFields ?? []).length > 0,
-      unsaved: (t) => {
-        const contentId = playlistContentOf?.get(t.id)
-        return hasStagedEdits(t) || (contentId !== undefined && unsavedCues.has(contentId))
-      },
-      gridTolerance: settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE,
-      gridCheck: (t) => {
-        const contentId = playlistContentOf?.get(t.id)
-        return contentId === undefined ? undefined : gridCheckOf(contentId)
-      },
-      libraryCopy: libraryCopyVerdicts.verdictOf,
-      played: (t) => playedPaths.has(t.inputPath),
-      selected: (t) => filteredSelection?.has(t.id) ?? false,
-      autoMark: (t) => {
-        const contentId = playlistContentOf?.get(t.id)
-        return contentId !== undefined && markBatch?.ids.has(contentId)
-          ? batchMarks?.get(contentId)?.kind
-          : undefined
-      },
-      awaiting: (t) => awaitingKeys.has(pathKey(t.inputPath)),
-    }),
+  const filterFacts = useMemo(
+    () =>
+      filterFactsOf({
+        requiredFields,
+        customFields: settings?.customFields ?? [],
+        gridTolerance: settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE,
+        contentOf: playlistContentOf,
+        unsavedCues,
+        gridCheckOf,
+        libraryCopy: libraryCopyVerdicts.verdictOf,
+        playedPaths,
+        selection: filteredSelection,
+        markIds: markBatch?.ids,
+        batchMarks,
+        awaitingKeys,
+      }),
     [
       awaitingKeys,
       gridCheckOf,
@@ -3362,11 +3450,10 @@ export default function App(): React.JSX.Element {
   )
   const filterFactsRef = useRef(filterFacts)
   filterFactsRef.current = filterFacts
-  const autoMatchScope = useMemo(() => {
-    const searched = searchMatcher(deferredSearch)
-    return (t: TrackItem): boolean =>
-      sweepScope(t) && searched(t) && matchesFilter(t, appliedFilter, filterFactsRef.current)
-  }, [sweepScope, deferredSearch, appliedFilter])
+  const autoMatchScope = useMemo(
+    () => autoMatchScopeOf(sweepScope, deferredSearch, appliedFilter, filterFactsRef),
+    [sweepScope, deferredSearch, appliedFilter],
+  )
   useEffect(() => {
     scopeAutoMatch(autoMatchScope)
   }, [autoMatchScope, scopeAutoMatch])
@@ -4307,7 +4394,7 @@ export default function App(): React.JSX.Element {
   })
   const { data: programRunning = false } = useQuery({
     queryKey: [`${sourceProgram}-running`],
-    queryFn: async () => sourceProgram !== null && window.api.dj.running(sourceProgram),
+    queryFn: askProgramRunning(sourceProgram),
     enabled: runningNote !== null,
     staleTime: 0,
   })
@@ -4525,7 +4612,7 @@ export default function App(): React.JSX.Element {
   )
   const { data: matchingEntries } = useQuery({
     queryKey: ['source-playlist', 'rekordbox', MATCHING_ID],
-    queryFn: () => SOURCE_READ.rekordbox.playlist(MATCHING_ID),
+    queryFn: readMatchingPlaylist,
     enabled: inRekordbox && (writtenPairs?.length ?? 0) > 0,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -4559,7 +4646,7 @@ export default function App(): React.JSX.Element {
   const similarOn = settings?.similarSound === true
   const { data: allEntries } = useQuery({
     queryKey: ['source-playlist', browser.source, ALL_TRACKS_ID],
-    queryFn: () => readPlaylist(browser.source as PlaylistSource, ALL_TRACKS_ID),
+    queryFn: readAllTracksOf(browser.source as PlaylistSource),
     enabled: otherOpen,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -4582,7 +4669,7 @@ export default function App(): React.JSX.Element {
     queryClient
       .fetchQuery({
         queryKey,
-        queryFn: () => readPlaylist(source, ALL_TRACKS_ID),
+        queryFn: readAllTracksOf(source),
         staleTime: Number.POSITIVE_INFINITY,
       })
       .then(
@@ -5087,18 +5174,8 @@ export default function App(): React.JSX.Element {
   // the playlist entry's own id (traktor:, engine:, serato:, virtualdj:), the one the cue
   // editor reads, and not the path the pairs are kept by. An entry with no id of its own
   // takes no deck.
-  const deckTrackOf = useCallback(
-    (row: TrackItem): DeckTrack | undefined => {
-      if (!sourceProgram) return undefined
-      const entryId = playlistScope?.contentOf.get(row.id)
-      if (sourceProgram === 'rekordbox') {
-        const known = collectionById.get(entryId ?? '')
-        return known?.path ? { ...known, program: sourceProgram } : undefined
-      }
-      const path = playlistScope?.rowPathOf.get(row.id) ?? row.inputPath
-      const known = programById.get(path.normalize('NFC'))
-      return known && entryId ? { ...known, contentId: entryId, program: sourceProgram } : undefined
-    },
+  const deckTrackOf = useMemo(
+    () => deckTrackReader(sourceProgram, playlistScope, collectionById, programById),
     [sourceProgram, playlistScope, collectionById, programById],
   )
   // Matching reads the open tab's library, so its tracks belong to that program.

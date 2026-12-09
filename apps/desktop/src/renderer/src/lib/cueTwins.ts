@@ -272,3 +272,9 @@ export async function twinPlansOf(
   }
   return plans
 }
+
+// For a query's function: built here, it keeps nothing of the render that asks for the plans.
+export const planTwins =
+  (...args: Parameters<typeof twinPlansOf>) =>
+  (): Promise<TwinPlan[]> =>
+    twinPlansOf(...args)
