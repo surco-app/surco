@@ -56,13 +56,15 @@ export function QuitConfirm({
   const [question, setQuestion] = useState<Question | null>(null)
   const answered = useRef(new Set<number>())
   const asked = useRef(new Set<number>())
+  // Kept by hand, not from each render: a question arrives over IPC and an earlier save can
+  // land before React draws it, and that save's reply must still find it current.
   const currentId = useRef<number | undefined>(undefined)
-  currentId.current = question?.ask.id
 
   const answer = useCallback((id: number, quit: boolean): void => {
     if (answered.current.has(id)) return
     answered.current.add(id)
     window.api.quit.answer(id, quit)
+    if (currentId.current === id) currentId.current = undefined
     setQuestion((q) => (q?.ask.id === id ? null : q))
   }, [])
 
@@ -87,6 +89,7 @@ export function QuitConfirm({
         return
       }
       asked.current.add(ask.id)
+      currentId.current = ask.id
       setQuestion({ ask, tracks, waiting })
       if (!waiting) return
       void quitSaveSettled().then((result) => {
@@ -104,6 +107,7 @@ export function QuitConfirm({
     () =>
       window.api.quit.onWithdrawn((id) => {
         answered.current.add(id)
+        if (currentId.current === id) currentId.current = undefined
         setQuestion((q) => (q?.ask.id === id ? null : q))
       }),
     [],
@@ -157,10 +161,9 @@ function QuitDialog({
   const settings = useAppSettings()
   const [savingHere, setSaving] = useState(false)
   const saving = savingHere || waiting
-  useEffect(() => {
-    if (earlierFailed) setFailed(earlierFailed)
-  }, [earlierFailed])
-  const [failed, setFailed] = useState<SaveFailure | null>(null)
+  // Until the DJ saves from this dialog, the failure shown is the earlier save's, if it failed.
+  const [ownFailure, setFailed] = useState<SaveFailure | null | undefined>(undefined)
+  const failed = ownFailure === undefined ? (earlierFailed ?? null) : ownFailure
   const saveRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const busy = ask.running > 0 || ask.exporting
@@ -259,7 +262,7 @@ function QuitDialog({
         <button
           type="button"
           data-testid="quit-discard"
-          disabled={savingHere}
+          disabled={saving}
           onClick={() => answer(ask.id, true)}
           className={SECONDARY}
         >

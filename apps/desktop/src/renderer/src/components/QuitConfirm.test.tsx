@@ -232,13 +232,13 @@ describe('QuitConfirm', () => {
     }
   }
 
-  // Main lets the cue writes already queued finish before it exits, so quitting here loses
-  // only what that save had not sent; a save stuck on a prompt must not keep the app open.
-  it('waits for an earlier save still running, leaving quit without saving open', () => {
+  // Main waits only for cue writes already queued, and that save may still be on its way to
+  // queueing them, so quitting now could stop the app halfway through a write.
+  it('waits for an earlier save still running, without letting the DJ quit unsaved meanwhile', () => {
     unsaved('/m/strings.wav')
     earlierSave()
     askNow({ id: 5 })
-    expect(screen.getByTestId('quit-discard')).toBeEnabled()
+    expect(screen.getByTestId('quit-discard')).toBeDisabled()
     expect(screen.getByTestId('quit-cancel')).toBeEnabled()
     expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'true')
     fireEvent.click(screen.getByTestId('quit-save'))
@@ -269,6 +269,22 @@ describe('QuitConfirm', () => {
     expect(screen.getByTestId('quit-track')).toHaveTextContent('Spastik')
     expect(screen.getByTestId('quit-discard')).toBeEnabled()
     expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'false')
+  })
+
+  // The question arrives over IPC, outside React's batching, and the save's reply can come
+  // before React draws it; the dialog must still learn the save is done.
+  it('quits when the earlier save lands before the question is drawn', async () => {
+    unsaved('/m/strings.wav')
+    mount()
+    quitSaveRunning.mockReturnValue(true)
+    quitSaveSettled.mockImplementation(async () => {
+      resetCueSession()
+      return { ok: true }
+    })
+    ask({ id: 5, running: 0, exporting: false })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(answer).toHaveBeenCalledWith(5, true)
   })
 
   it('says the earlier save failed once it lands, with its tracks still listed', async () => {
