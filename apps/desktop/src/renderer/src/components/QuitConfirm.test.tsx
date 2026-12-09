@@ -232,13 +232,15 @@ describe('QuitConfirm', () => {
     }
   }
 
-  // Main waits only for cue writes already queued, and that save may still be on its way to
-  // queueing them, so quitting now could stop the app halfway through a write.
-  it('waits for an earlier save still running, without letting the DJ quit unsaved meanwhile', () => {
+  // Main turns away cue saves once the DJ agrees to quit and waits for those already queued,
+  // so quitting here never stops a write halfway; a save stuck on a prompt must not keep the
+  // app open. Enter would do nothing on Save, so it cancels instead.
+  it('waits for an earlier save still running, leaving quit without saving open', () => {
     unsaved('/m/strings.wav')
     earlierSave()
     askNow({ id: 5 })
-    expect(screen.getByTestId('quit-discard')).toBeDisabled()
+    expect(screen.getByTestId('quit-discard')).toBeEnabled()
+    expect(screen.getByTestId('quit-cancel')).toHaveFocus()
     expect(screen.getByTestId('quit-cancel')).toBeEnabled()
     expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'true')
     fireEvent.click(screen.getByTestId('quit-save'))
@@ -282,9 +284,22 @@ describe('QuitConfirm', () => {
       return { ok: true }
     })
     ask({ id: 5, running: 0, exporting: false })
-    await Promise.resolve()
-    await Promise.resolve()
+    await waitFor(() => expect(answer).toHaveBeenCalledWith(5, true))
+  })
+
+  // With no track left to save, the earlier save has nothing to do with this question.
+  it('quits at once when an earlier save runs but no track is unsaved', () => {
+    earlierSave()
+    askNow({ id: 5 })
     expect(answer).toHaveBeenCalledWith(5, true)
+    expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument()
+  })
+
+  it('asks only about the conversion when an earlier save runs but no track is unsaved', () => {
+    earlierSave()
+    askNow({ id: 5, running: 1 })
+    expect(screen.getByTestId('quit-discard')).toBeEnabled()
+    expect(screen.queryByTestId('quit-save')).not.toBeInTheDocument()
   })
 
   it('says the earlier save failed once it lands, with its tracks still listed', async () => {

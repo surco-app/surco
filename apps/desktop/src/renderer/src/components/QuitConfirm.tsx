@@ -82,7 +82,8 @@ export function QuitConfirm({
       tracks.length === 0 && ask.running === 0 && !ask.exporting
     return window.api.quit.onAsk((ask) => {
       const tracks = pendingTracks()
-      const waiting = quitSaveRunning()
+      // A save running with no track left unsaved has nothing to do with this question.
+      const waiting = quitSaveRunning() && tracks.length > 0
       if (!waiting && losesNothing(ask, tracks)) {
         answered.current.add(ask.id)
         window.api.quit.answer(ask.id, true)
@@ -171,9 +172,10 @@ function QuitDialog({
 
   // After the shell's focus trap. Enter saves when only cues are at stake, but a conversion
   // can have run for minutes, so then a reflex Enter only cancels.
+  // While an earlier save runs Save does nothing, so Enter cancels then too.
   useEffect(() => {
-    ;(busy ? cancelRef : saveRef).current?.focus()
-  }, [busy])
+    ;(busy || waiting ? cancelRef : saveRef).current?.focus()
+  }, [busy, waiting])
 
   // Sent once the dialog is up and not when the question arrives: main then shows its window
   // and stops waiting to ask in the native box instead.
@@ -262,7 +264,7 @@ function QuitDialog({
         <button
           type="button"
           data-testid="quit-discard"
-          disabled={saving}
+          disabled={savingHere}
           onClick={() => answer(ask.id, true)}
           className={SECONDARY}
         >
