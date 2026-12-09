@@ -1034,6 +1034,32 @@ describe('rekordboxEdit', () => {
       warn.mockRestore()
     }
   })
+
+  // The id is drawn free in the collection the edit writes, while the tree shows the one the
+  // view reads. Should they ever part, the log is where the clash it can cause gets explained.
+  it('notes in the log a create whose id comes from another collection than the view reads', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      register(() => path, { isRunning: async () => true, queue, viewCollection: () => path })
+      await save({ kind: 'create', parentId: 'root', name: 'Bolo', folder: false }, 'Bolo')
+      expect(warn).not.toHaveBeenCalled()
+      register(() => path, {
+        isRunning: async () => true,
+        queue,
+        viewCollection: () => '/elsewhere/master.db',
+      })
+      await save({ kind: 'create', parentId: 'root', name: 'Otro', folder: false }, 'Otro')
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('/elsewhere/master.db'))
+      expect(queue.queuedOps()).toHaveLength(2)
+      expect((queue.queuedOps()[1] as EditOp).made?.playlistId).toBeDefined()
+    } finally {
+      warn.mockRestore()
+    }
+  })
 })
 
 describe('rekordboxEdit with an apply already running', () => {
