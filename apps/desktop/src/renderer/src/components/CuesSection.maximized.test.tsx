@@ -3804,6 +3804,23 @@ describe('CuesSection maximized grid', () => {
     expect(screen.queryByTestId('cues-grid-strip')).toBeNull()
   })
 
+  // The readout sits right before BPM and Auto, so it holds its room while the grid is still
+  // measured: its arrival must not push Auto from under the pointer.
+  it('holds the room of the grid readout before the audit lands', async () => {
+    const gridAudit = vi.fn<Api['cues']['gridAudit']>(() => new Promise(() => {}))
+    setup(null, READ, { cues: { gridFit: fitAt(454), gridAudit } })
+    await maximize()
+    await waitFor(() => expect(gridAudit).toHaveBeenCalled())
+    expect(screen.queryByTestId('cues-grid-offsets')).toBeNull()
+    const reserve = screen.getByTestId('cues-grid-offsets-reserve')
+    expect(screen.getByTestId('cues-deck')).toContainElement(reserve)
+    expect(reserve).toHaveAttribute('aria-hidden', 'true')
+    expect(
+      reserve.compareDocumentPosition(screen.getByTestId('cues-grid-bpm')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('has no grid row in the small editor', async () => {
     setup()
     await ready()

@@ -931,7 +931,8 @@ function Editing({
   // the program did even when the offsets read fine, so it asks to come first on every track
   // until the grid is the one it left.
   const asksForAuto =
-    needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+    needsFix ||
+    (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
     setGridPressed(false)
     fitGridTo(next)
@@ -2947,6 +2948,25 @@ function Editing({
                                 >
                                   ms
                                 </span>
+                              </span>
+                            )}
+                            {!offsets && (
+                              <span
+                                data-testid="cues-grid-offsets-reserve"
+                                aria-hidden="true"
+                                className="invisible flex h-7 shrink-0 items-center gap-2.5 whitespace-nowrap px-2.5 text-xs"
+                              >
+                                <span>{tr('editor.cues.grid.label')}</span>
+                                {[0, 1].map((n) => (
+                                  <span
+                                    key={n}
+                                    className="flex items-center gap-1.5 font-semibold tabular-nums"
+                                  >
+                                    <span className="h-1.5 w-1.5" />
+                                    −888
+                                  </span>
+                                ))}
+                                <span className="-ml-1.5">ms</span>
                               </span>
                             )}
                             <CueGridControls

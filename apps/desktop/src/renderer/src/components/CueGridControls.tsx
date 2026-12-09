@@ -157,17 +157,25 @@ export function CueGridControls({
     }
   }, [menu])
   const [fineOpen, setFineOpen] = useState(false)
+  const fineButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!fineOpen) return
+    // An armed drag or another open popover takes Escape first. With the Fine button hidden
+    // the window grew past the fold and no panel is on screen, so Escape goes on its way.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      if (dragArmed || document.querySelector('[aria-haspopup][aria-expanded="true"]')) return
+      if (fineButton.current && getComputedStyle(fineButton.current).display === 'none') {
+        setFineOpen(false)
+        return
+      }
       e.stopPropagation()
       setFineOpen(false)
       onDone?.()
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [fineOpen, onDone])
+  }, [fineOpen, onDone, dragArmed])
   const off = disabledReason !== null || grid === null
   const bpm = grid ? zoneAt(grid, playheadMs).bpm : 0
   const inZone = (edit: (zone: EditableGrid) => EditableGrid | null): EditableGrid | null =>
@@ -290,15 +298,17 @@ export function CueGridControls({
           line never runs off the window at its smallest size. */}
       <div className="relative flex items-center">
         <button
+          ref={fineButton}
           type="button"
           data-testid="cues-grid-fine"
+          data-armed={dragArmed ? 'true' : 'false'}
           aria-label={tr('editor.cues.grid.fine')}
           aria-expanded={fineOpen}
           onClick={() => {
             setFineOpen((open) => !open)
             onDone?.()
           }}
-          className={`${ICON} aria-expanded:text-[var(--color-accent)] @min-[1260px]:hidden`}
+          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] @min-[1260px]:hidden`}
         >
           <Tooltip label={tr('editor.cues.grid.fine')} />
           <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">

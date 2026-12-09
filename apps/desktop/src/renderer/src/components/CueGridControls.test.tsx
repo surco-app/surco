@@ -77,6 +77,49 @@ describe('CueGridControls', () => {
 
   // Fine work goes back and forth between the wave and the tools: a click on the wave moves the
   // playhead and the next press pins or nudges there, so the panel stays as the DJ left it.
+  // Escape disarms a drag armed from inside the panel before it closes the panel, or the drag
+  // would stay armed behind a closed panel with nothing on screen saying so.
+  it('leaves Escape to an armed drag while the fine tools are open', () => {
+    setup({ dragArmed: true })
+    const panel = screen.getByTestId('cues-grid-fine-panel')
+    fireEvent.click(screen.getByTestId('cues-grid-fine'))
+    const outer = vi.fn()
+    window.addEventListener('keydown', outer)
+    try {
+      fireEvent.keyDown(document, { key: 'Escape' })
+    } finally {
+      window.removeEventListener('keydown', outer)
+    }
+    expect(panel).toHaveAttribute('data-open', 'true')
+    expect(outer).toHaveBeenCalled()
+  })
+
+  // Widened past the fold, the tools sit on the line and the Fine button is gone: an open panel
+  // left over must not swallow the Escape that leaves the editor.
+  it('lets Escape through once the window is wide enough to hide the Fine button', () => {
+    setup()
+    const fine = screen.getByTestId('cues-grid-fine')
+    fireEvent.click(fine)
+    fine.style.display = 'none'
+    const outer = vi.fn()
+    window.addEventListener('keydown', outer)
+    try {
+      fireEvent.keyDown(document, { key: 'Escape' })
+    } finally {
+      window.removeEventListener('keydown', outer)
+    }
+    expect(outer).toHaveBeenCalled()
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveAttribute('data-open', 'false')
+  })
+
+  // Folded and closed, the drag button is out of sight, so the Fine button says it is armed.
+  it('marks the Fine button while the drag is armed', () => {
+    const onChange = setup()
+    expect(screen.getByTestId('cues-grid-fine')).toHaveAttribute('data-armed', 'false')
+    onChange.rerender({ dragArmed: true })
+    expect(screen.getByTestId('cues-grid-fine')).toHaveAttribute('data-armed', 'true')
+  })
+
   it('keeps the fine tools open through a click on the wave, and Escape closes them', () => {
     setup()
     const fine = screen.getByTestId('cues-grid-fine')
