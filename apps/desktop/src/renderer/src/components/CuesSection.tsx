@@ -117,6 +117,7 @@ import {
 import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
+  autoFittedGrid,
   autoMarkAnswered,
   autoMarkOf,
   cueDraftKey,
@@ -124,6 +125,7 @@ import {
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
+  keepAutoFittedGrid,
   keepAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
@@ -917,12 +919,22 @@ function Editing({
     setGrid(next)
     setPinned({ grid: next, pins: [...pins, at].sort((a, b) => a - b) })
   }
-  const fitGridTo = (next: EditableGrid) =>
+  const fitGridTo = (next: EditableGrid) => {
+    keepAutoFittedGrid(cue.contentId, next)
     dispatch({
       type: 'fit-grid',
       grid: next,
       beats: gridBeats(next, read.durationMs).map((b) => b.ms),
     })
+  }
+  // On a track with no cues yet the DJ fits the grid before marking: Auto puts it on the kicks
+  // better than the program did even when the offsets read fine. A track that comes with cues
+  // is being checked, and there Auto asks only when the offsets go past the tolerance.
+  const asksForAuto =
+    needsFix ||
+    (baseline.length === 0 &&
+      gridFit !== null &&
+      !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
     setGridPressed(false)
     fitGridTo(next)
@@ -2150,7 +2162,7 @@ function Editing({
     <button
       type="button"
       data-testid="cues-fit-grid"
-      data-needs-fix={needsFix ? 'true' : undefined}
+      data-needs-fix={asksForAuto ? 'true' : undefined}
       aria-busy={fitPending || undefined}
       disabled={!state.grid || !gridFit}
       onClick={() =>
@@ -2940,7 +2952,7 @@ function Editing({
                           disabledReason={gridOff}
                           measuredBpm={provisional?.bpm}
                           fit={gridFit}
-                          needsFix={needsFix}
+                          needsFix={asksForAuto}
                           playheadMs={playheadMs}
                           onChange={setGrid}
                           onFit={fitGridByHand}

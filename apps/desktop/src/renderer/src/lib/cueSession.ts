@@ -44,6 +44,9 @@ const playheads = new Map<string, number>()
 // full screen, and pressed again there it would fit over a grid they moved by hand. It lives
 // as long as the draft: saved or discarded, the hand-moved grid is written or gone.
 const autoGridPressed = new Map<string, { draftKey: string; pressed: boolean }>()
+// The grid Auto last left on each track. Auto asks to come first on a track with no cues
+// until its grid is this one, and the session keeps it past a save, when the draft is gone.
+const autoFitted = new Map<string, EditableGrid>()
 let focus: { contentId: string; ms: number } | null = null
 const listeners = new Set<() => void>()
 let unsaved: ReadonlySet<string> = new Set()
@@ -234,6 +237,14 @@ export function keepAutoGridPressed(contentId: string, draftKey: string, pressed
   autoGridPressed.set(contentId, { draftKey, pressed })
 }
 
+export function autoFittedGrid(contentId: string): EditableGrid | undefined {
+  return autoFitted.get(contentId)
+}
+
+export function keepAutoFittedGrid(contentId: string, grid: EditableGrid): void {
+  autoFitted.set(contentId, grid)
+}
+
 export function forgetDraft(contentId: string): void {
   autoGridPressed.delete(contentId)
   if (drafts.delete(contentId)) changed()
@@ -363,6 +374,7 @@ export function settleCueFocus(): void {
 export function resetCueSession(): void {
   drafts.clear()
   autoGridPressed.clear()
+  autoFitted.clear()
   playheads.clear()
   focus = null
   marks = new Map()
