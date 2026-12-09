@@ -83,6 +83,24 @@ describe('player scene', () => {
     )
   })
 
+  // The page shows the bar the app has: Fit with as words, then one choice from Off to B, with
+  // Auto picked since the list in the scene is scored.
+  it('draws Fit with as words before Off, Auto, A and B, with Auto picked', async () => {
+    const container = await mount(true)
+    const bar = container.querySelector('[data-testid="player-fit"]')
+    expect(bar?.textContent).toBe('Fit withOffAutoAB')
+    const segments = [...(bar?.querySelectorAll('[data-testid^="player-fit-"]') ?? [])]
+    expect(segments.map((s) => s.getAttribute('data-testid'))).toEqual([
+      'player-fit-off',
+      'player-fit-auto',
+      'player-fit-a',
+      'player-fit-b',
+    ])
+    expect(
+      segments.filter((s) => s.hasAttribute('data-checked')).map((s) => s.textContent),
+    ).toEqual(['Auto'])
+  })
+
   it('marks a vocal track with the microphone and leaves a base bare, as the app does', async () => {
     const container = await mount(true)
     for (const row of rowsOf(container)) {

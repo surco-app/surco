@@ -371,7 +371,7 @@
           {
             "t": "Passung mit Auto, A oder B",
             "s": "Jeder Track der Liste bekommt eine Note von 0 bis 100 % gegenüber dem Deck, das du wählst.",
-            "d": "Passung vergleicht jeden Track mit einem Deck. In Auto ist es der Master oder das Deck mit einem Track, mit A oder B legst du es selbst fest. Die Note zählt, ob es ein Instrumental oder Gesang ist, die Tonart, wie weit das Tempo bewegt werden muss, ob sie ähnlich klingen und ob du sie schon zusammen auflegst. Ein gespeichertes Paar zählt 100 %. Sortierst du die Liste nach Passung, steigen die besten Treffer nach oben."
+            "d": "Passung vergleicht jeden Track mit einem Deck. Sie startet auf „Aus“, und mit Auto, A oder B schaltest du sie ein. In Auto ist es der Master oder das Deck mit einem Track, mit A oder B legst du es selbst fest. Die Note zählt, ob es ein Instrumental oder Gesang ist, die Tonart, wie weit das Tempo bewegt werden muss, ob sie ähnlich klingen und ob du sie schon zusammen auflegst. Ein gespeichertes Paar zählt 100 %. Sortierst du die Liste nach Passung, steigen die besten Treffer nach oben."
           },
           {
             "t": "Instrumentals und Gesang",
@@ -386,7 +386,7 @@
           {
             "t": "Den Player zu verlassen stoppt alles",
             "s": "Zurück zu Liste werden die Decks gestoppt und geleert, damit nichts läuft, das du nicht stoppen kannst.",
-            "d": "Wie du auch gehst, über den Schalter, mit Bearbeiten auf einem Deck oder durch einen Wechsel des Bereichs, beide Decks werden gestoppt und geleert, und der Mixer geht auf seinen Ausgangspunkt zurück. So läuft nichts weiter, ohne dass ein Bildschirm da ist, auf dem du es stoppen kannst. Öffnest du aus dem Player eine Überprüfung oder Kopien, bleiben die Tracks gestoppt auf ihren Decks. Passung geht zurück auf Auto."
+            "d": "Wie du auch gehst, über den Schalter, mit Bearbeiten auf einem Deck oder durch einen Wechsel des Bereichs, beide Decks werden gestoppt und geleert, und der Mixer geht auf seinen Ausgangspunkt zurück. So läuft nichts weiter, ohne dass ein Bildschirm da ist, auf dem du es stoppen kannst. Öffnest du aus dem Player eine Überprüfung oder Kopien, bleiben die Tracks gestoppt auf ihren Decks. Passung schaltet sich aus."
           },
           {
             "t": "Escape verlässt den Player nicht mit geladenem Deck",
@@ -1532,6 +1532,7 @@
         "list": "Liste",
         "player": "Player",
         "fitWith": "Passung mit",
+        "off": "Aus",
         "auto": "Auto",
         "call": "Call",
         "jump": "Sprung",

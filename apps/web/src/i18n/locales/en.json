@@ -371,7 +371,7 @@
           {
             "t": "Fit with Auto, A or B",
             "s": "Every track in the list gets a score from 0 to 100% against the deck you choose.",
-            "d": "Fit compares each track with one deck. In Auto it is the Master, or whichever has a track, and with A or B you fix it yourself. The score counts whether it is an instrumental or a vocal, the key, how far the tempo has to move, whether they sound alike and whether you already play them together. A saved pair is worth 100%. Sort the list by Fit and the best matches rise."
+            "d": "Fit compares each track with one deck. It starts on “Off”, and picking Auto, A or B turns it on. In Auto it is the Master, or whichever has a track, and with A or B you fix it yourself. The score counts whether it is an instrumental or a vocal, the key, how far the tempo has to move, whether they sound alike and whether you already play them together. A saved pair is worth 100%. Sort the list by Fit and the best matches rise."
           },
           {
             "t": "Instrumentals and vocals",
@@ -386,7 +386,7 @@
           {
             "t": "Leaving the Player stops everything",
             "s": "Going back to List stops and empties the decks, so nothing plays that you can't stop.",
-            "d": "However you leave, with the switch, with Edit on a deck or by changing section, both decks stop and empty and the mixer goes back to its starting point. That way nothing is left playing with no screen to stop it from. If you open a review or Copies from the Player, the tracks stay on their decks, stopped. Fit goes back to Auto."
+            "d": "However you leave, with the switch, with Edit on a deck or by changing section, both decks stop and empty and the mixer goes back to its starting point. That way nothing is left playing with no screen to stop it from. If you open a review or Copies from the Player, the tracks stay on their decks, stopped. Fit switches off."
           },
           {
             "t": "Escape doesn't leave with a deck loaded",
@@ -1530,6 +1530,7 @@
         "list": "List",
         "player": "Player",
         "fitWith": "Fit with",
+        "off": "Off",
         "auto": "Auto",
         "call": "Call",
         "jump": "Jump",
