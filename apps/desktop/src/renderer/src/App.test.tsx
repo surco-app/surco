@@ -9888,6 +9888,21 @@ describe('App source playlists', () => {
       expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
     })
 
+    // A review opened from the player takes the window as in Lista, sidebar included, so the
+    // row is back there while the decks are away.
+    it('draws To review beside a review opened from the player', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('toolbar-review'))
+      expect(await screen.findByTestId('music-review-detail')).toBeInTheDocument()
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+    })
+
     // The player has no To review row to show its tracks under, so it opens the collection
     // they belong to. The pick is the library's too, so Lista comes back on All tracks.
     it('opens All tracks on entering the player with To review open, and keeps it back in Lista', async () => {
