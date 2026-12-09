@@ -1547,6 +1547,62 @@ describe('as a log', () => {
     stamps: {},
     edit: { kind: 'create', parentId: 'root', name: 'Makina 2', folder: false },
   }
+  const analysisOp: AnalysisOp = {
+    id: 'an',
+    kind: 'analysis',
+    contentId: '103',
+    path: '/m/a.wav',
+    label: 'a.wav',
+    size: 1000,
+    mtimeMs: 1,
+    bpm: 128,
+    key: null,
+    dir: '/own/abc',
+  }
+
+  it('keeps an analysis of Surco at its place among the playlist edits and hands the writer that order', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    q.enqueue([analysisOp])
+    q.enqueue([createOp])
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['e1', 'an', 'c'])
+    await q.apply(closed)
+    expect(d.applyBatch.mock.calls[0][1].map((o) => o.id)).toEqual(['e1', 'an', 'c'])
+  })
+
+  it('loads analyses saved before the log in the order the old writer applied them', () => {
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        queues: [{ collection: '/c/master.db', repoints: [], ops: [rename, analysisOp, createOp] }],
+      }),
+    )
+    const q = createRekordboxQueue(deps({ store, ordered: true }))
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['c', 'an', 'e1'])
+  })
+
+  // A halted queue is still what will be written once the DJ applies it: every operation stays,
+  // so the reads keep replaying the playlist edits next to the analysis.
+  it('keeps every operation queued and shown when a batch with an analysis left the collection unknown', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename, analysisOp])
+    d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(q.state()).toMatchObject({ halted: true, changes: 1 })
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['e1', 'an'])
+  })
+
+  it('keeps an analysis alone queued and halted when its write was left unknown', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([analysisOp])
+    d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
+    await q.apply(closed)
+    expect(q.state().halted).toBe(true)
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['an'])
+  })
 
   it('appends a second operation for a track already queued, and gives the first the newer file facts', () => {
     const d = deps({ ordered: true })
