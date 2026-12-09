@@ -46,7 +46,10 @@ try {
 } catch {}
 run('git', ['fetch', '--quiet', '--tags', 'origin'], work)
 run('git', ['checkout', '--quiet', '--force', commit], work)
-run('git', ['clean', '-fdq'], work)
+// baken's repo ignores nothing, so cargo's target/ counts as untracked: cleaned with the rest,
+// it threw away the build the CI cache had just restored, and every release compiled baken and
+// all its crates from scratch.
+run('git', ['clean', '-fdq', '-e', 'target'], work)
 const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: work }).toString().trim()
 if (head !== commit) throw new Error(`baken ${tag} is ${head}, expected ${commit}`)
 const patches = readdirSync(join(vendor, 'patches'))
