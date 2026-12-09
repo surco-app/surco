@@ -425,14 +425,14 @@ describe('ToastStack', () => {
         expect(pile().style.left).toBe('32px')
       })
 
-      // The pile needs room for one capsule with the edges of two notices tucked behind it,
-      // plus the gap kept above a bar. Reserving three spread notices lifted a lone notice
-      // over the waveform in a window with plenty of room below the bar; spread under the
-      // pointer, the pile may cover the bar for as long as the pointer stays on it. Decided
-      // from the notices standing now, a second one arriving threw the pile from the corner
-      // to the bar.
+      // The pile needs room for the notice in front with the edges of two notices tucked
+      // behind it, plus the gap kept above a bar. Reserving three spread notices lifted a lone
+      // notice over the waveform in a window with plenty of room below the bar; spread under
+      // the pointer, the pile may cover the bar while the pointer stays on it. Reserving the
+      // edges even with one notice keeps a second one arriving from throwing the pile from the
+      // corner to the bar.
       describe('the room it needs in the corner', () => {
-        const roomTop = () => window.innerHeight - 32 - 58 - 8
+        const roomTop = (front = tall) => window.innerHeight - 32 - (front + 2 * 7) - 8
 
         it('climbs above a bar that reaches one pixel into that room', () => {
           barIn(editor(), roomTop() + 1 - tall)
@@ -450,6 +450,22 @@ describe('ToastStack', () => {
           barIn(editor(), roomTop() + 1 - tall)
           show([three[0]])
           expect(pile().style.bottom).toBe(`${window.innerHeight - (roomTop() + 1 - tall) + 8}px`)
+        })
+
+        // A notice with rows or a wrapped message stands taller than a capsule, and folded in
+        // the corner it covered the pads of a bar that left room for a capsule only.
+        it('climbs above a bar that leaves room for a capsule but not for a taller notice', () => {
+          const front = 110
+          vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+            this: HTMLElement,
+          ) {
+            return this.parentElement?.dataset.testid === 'toast-slot' ? front : tall
+          })
+          barIn(editor(), roomTop(front) + 1 - tall)
+          show([three[0]])
+          expect(pile().style.bottom).toBe(
+            `${window.innerHeight - (roomTop(front) + 1 - tall) + 8}px`,
+          )
         })
 
         it('drops to the corner once the editor scrolls its bar above that room', () => {
