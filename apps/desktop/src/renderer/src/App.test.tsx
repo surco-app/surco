@@ -7168,7 +7168,7 @@ describe('App source playlists', () => {
       fireEvent.click(rowTitled('Alpha'))
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() =>
         expect(within(rowTitled('Bravo')).getByTestId('row-fit-history')).toHaveAttribute(
           'data-history',
@@ -17250,18 +17250,18 @@ describe('App player mode', () => {
   })
 
   // A track landing on A must not push the list's toolbar along: the reference control is in the
-  // bar from the start, dimmed while no deck holds a track.
+  // bar from the start, set to Off while no deck holds a track.
   it('keeps the reference control in the bar before a deck holds a track', async () => {
     openTraktor()
     await openPlaylist()
     toPlayer()
     expect(screen.queryByTestId('filter-key-fits')).toBeNull()
     expect(screen.queryByTestId('track-sort')).toBeNull()
-    expect(screen.getByTestId('fit-segments')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(rowMenuItem(0, 'load-a'))
     await waitFor(() => expect(screen.getByTestId('mix-title-a')).not.toBeEmptyDOMElement())
     expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
-    fireEvent.click(screen.getByTestId('fit-toggle'))
+    fireEvent.click(screen.getByTestId('fit-reference-auto'))
     await waitFor(() =>
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
     )
@@ -17838,7 +17838,7 @@ describe('App player mode', () => {
       await openPlaylist(3)
       fireEvent.click(screen.getAllByTestId('track-row')[2])
       toPlayer()
-      if (turnOn) fireEvent.click(screen.getByTestId('fit-toggle'))
+      if (turnOn) fireEvent.click(screen.getByTestId('fit-reference-auto'))
     }
     const titles = () => screen.getAllByTestId('track-title').map((t) => t.textContent)
 
@@ -17862,7 +17862,7 @@ describe('App player mode', () => {
       await act(async () => {})
       expect(titles()).toEqual(['b', 'c', 'a'])
       fireEvent.pointerEnter(screen.getByTestId('track-list-scroll'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
     })
 
@@ -17872,7 +17872,7 @@ describe('App player mode', () => {
     it('holds the order a later deck load brings after the pointer has been over the list before', async () => {
       await loadedOnA({}, false)
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
       fireEvent.click(screen.getByTestId('fit-reference-b'))
       await waitFor(() => expect(titles()).toEqual(['b', 'c', 'a']))
@@ -17989,10 +17989,9 @@ describe('App player mode', () => {
     it('gives no scores while the deck the mode is fixed on is empty', async () => {
       await loadedOnA()
       await waitFor(() =>
-        expect(screen.getByTestId('fit-segments')).not.toHaveAttribute('data-idle'),
+        expect(screen.getByTestId('fit-reference-a')).toHaveAttribute('data-following', 'true'),
       )
       expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('aria-checked', 'true')
-      expect(screen.getByTestId('fit-reference-a')).toHaveAttribute('data-following', 'true')
       fireEvent.click(screen.getByTestId('fit-reference-b'))
       expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('aria-checked', 'true')
       await waitFor(() => expect(screen.getAllByTestId('row-fit')).toHaveLength(3))
@@ -26802,7 +26801,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
     }
 
     const reasons = () =>
@@ -26867,7 +26866,7 @@ describe('App Similar to list', () => {
     it('leaves the order alone, asks nothing and shows no score when a deck loads with Encaje off', async () => {
       const fit = matchApi({ saturday: everything })
       await loadAlphaOnA()
-      expect(screen.getByTestId('fit-toggle')).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'true')
       await act(async () => {})
       expect(titles()).toEqual(allFive)
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
@@ -26879,11 +26878,47 @@ describe('App Similar to list', () => {
     it('scores and sorts best first when Encaje is turned on, and puts the order back when it is turned off', async () => {
       matchApi({ saturday: everything })
       await loadAlphaOnA()
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending')
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-off'))
       await waitFor(() => expect(titles()).toEqual(allFive))
+      expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-disabled', 'true')
+      for (const cell of screen.getAllByTestId('row-fit')) expect(cell).toBeEmptyDOMElement()
+    })
+
+    // Off is where the player starts: a playlist numbered by hand keeps its order until the DJ
+    // picks a deck to fit with.
+    it('starts with Off checked and Encaje off', async () => {
+      matchApi({ saturday: everything })
+      await loadAlphaOnA()
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'true')
+      for (const id of ['auto', 'a', 'b'])
+        expect(screen.getByTestId(`fit-reference-${id}`)).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    // Picking a deck while off is how Encaje is switched on: it must sort as the switch did, at
+    // once, against the deck picked.
+    it('turns Encaje on against A and sorts best first when A is picked while off', async () => {
+      const fit = matchApi({ saturday: everything })
+      await loadAlphaOnA()
+      fireEvent.click(screen.getByTestId('fit-reference-a'))
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      expect(fit).toHaveBeenLastCalledWith('/m/a.wav', everything)
+      expect(screen.getByTestId('fit-reference-a')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending')
+    })
+
+    it('turns Encaje off and puts the order back when Off is picked', async () => {
+      matchApi({ saturday: everything })
+      await loadAlphaOnA()
+      fireEvent.click(screen.getByTestId('fit-reference-a'))
+      await waitFor(() => expect(titles()).toEqual(bestFirst))
+      fireEvent.click(screen.getByTestId('fit-reference-off'))
+      await waitFor(() => expect(titles()).toEqual(allFive))
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'true')
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-disabled', 'true')
       for (const cell of screen.getAllByTestId('row-fit')) expect(cell).toBeEmptyDOMElement()
     })
@@ -26898,22 +26933,22 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[4])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-off'))
       await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
     })
 
     it('leaves an order the DJ picked while it was on when it is turned off', async () => {
       matchApi({ saturday: everything })
       await loadAlphaOnA()
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.click(screen.getByTestId('list-column-title'))
       await waitFor(() => expect(titles()).toEqual(allFive))
       fireEvent.click(screen.getByTestId('list-column-title'))
       await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-off'))
       await act(async () => {})
       expect(titles()).toEqual([...allFive].reverse())
     })
@@ -26924,8 +26959,9 @@ describe('App Similar to list', () => {
       matchApi({ saturday: everything })
       await openSaturday(allFive)
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
-      expect(screen.getByTestId('fit-toggle')).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
+      expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'false')
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-disabled', 'true')
       await act(async () => {})
       expect(titles()).toEqual(allFive)
@@ -26935,12 +26971,16 @@ describe('App Similar to list', () => {
       expect(screen.getByTestId('list-column-fit')).not.toHaveAttribute('aria-disabled')
     })
 
-    it('keeps the segments in place but inert while off', async () => {
+    // Off, a deck is not a dead choice: picking B is Encaje on, fixed on B, with no deck
+    // marked as followed since B is no longer Auto.
+    it('switches Encaje on fixed on B when B is picked while off', async () => {
       matchApi({ saturday: everything })
       await loadAlphaOnA()
       fireEvent.click(screen.getByTestId('fit-reference-b'))
-      expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'false')
       expect(screen.getByTestId('fit-reference-a')).not.toHaveAttribute('data-following')
+      expect(screen.getByTestId('list-column-fit')).not.toHaveAttribute('aria-disabled')
     })
 
     // The saved pair is the DJ's own word and goes first; after it the opposite type that sounds
@@ -27017,7 +27057,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
       await waitFor(() =>
@@ -27061,7 +27101,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
       await waitFor(() =>
         expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
@@ -27069,7 +27109,8 @@ describe('App Similar to list', () => {
     })
 
     // A reference pinned to B belongs to the decks that were there: back with an empty B, it would
-    // leave the Encaje column empty for a track the DJ loaded on A.
+    // leave the Encaje column empty for a track the DJ loaded on A. Back in the player Encaje is
+    // off, so the deck is picked again with the switch.
     it('goes back to the auto reference when the player is left with it pinned to B', async () => {
       matchApi({ saturday: everything })
       await toPlayerWithAlpha(allFive)
@@ -27079,9 +27120,9 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      expect(screen.getByTestId('fit-reference-auto')).toHaveAttribute('aria-checked', 'true')
-      expect(screen.getByTestId('fit-toggle')).toHaveAttribute('aria-pressed', 'false')
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('aria-checked', 'false')
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
     })
 
@@ -27101,7 +27142,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
       await screen.findByTestId('palette-input')
@@ -27204,7 +27245,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       await findSimilarOfAlpha()
       await waitFor(() => expect(screen.getByTestId('similar-lead')).toBeInTheDocument())
@@ -27227,7 +27268,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[4])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       const scrollTo = vi.fn()
       const rect = (top: number) => ({
@@ -27278,7 +27319,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(fit).toHaveBeenCalled())
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 400))
@@ -27291,16 +27332,19 @@ describe('App Similar to list', () => {
       expect(titles()[0]).toBe('Charlie')
     })
 
-    // A click is one activation: two in the same batch are an on and an off, not two ons.
-    it('leaves Encaje off after two clicks in the same batch', async () => {
+    // A click is one activation: Auto then Off in the same batch, before a render, is an on and
+    // an off, not an on left standing because the control still drew Off.
+    it('leaves Encaje off after Auto and Off are picked in the same batch', async () => {
       matchApi({ saturday: everything })
       await loadAlphaOnA()
-      const toggle = screen.getByTestId('fit-toggle')
       act(() => {
-        fireEvent.click(toggle)
-        fireEvent.click(toggle)
+        fireEvent.click(screen.getByTestId('fit-reference-auto'))
+        fireEvent.click(screen.getByTestId('fit-reference-off'))
       })
-      expect(toggle).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'true')
+      await act(async () => {})
+      expect(titles()).toEqual(allFive)
+      expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-disabled', 'true')
     })
 
     // With Encaje already on, a deck taking its first track is the decks acting by themselves: the
@@ -27309,7 +27353,7 @@ describe('App Similar to list', () => {
       matchApi({ saturday: everything })
       await openSaturday(allFive)
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       pointerOverList()
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
       fireEvent.click(await screen.findByTestId('track-menu-load-a'))
@@ -27382,7 +27426,7 @@ describe('App Similar to list', () => {
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
       fireEvent.click(await screen.findByTestId('track-menu-load-b'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('c.wav'))
-      fireEvent.click(screen.getByTestId('fit-toggle'))
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() =>
         expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
       )
