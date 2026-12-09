@@ -789,12 +789,19 @@ function Editing({
     ...gridAuditQuery(cue.contentId, settledBeats),
     enabled: false,
   }).isFetching
-  const fine = useCueWaveFine(cue.contentId, maximized && !fitting && !auditing, maximized)
-  const measuring = gridOff === null && (!maximized || fine !== undefined)
+  const measuring = gridOff === null
   const { audit, stale: auditStale } = useGridAudit(
     cue.contentId,
     settledBeats,
     measuring && state.grid !== null,
+  )
+  // The audit is nearly always cached by the list's grid check and the fine wave rarely is, so
+  // the audit goes first and the offsets show at once; the fine wave waits for its answer, so a
+  // file neither has seen is still read off the NAS once at a time.
+  const fine = useCueWaveFine(
+    cue.contentId,
+    maximized && !fitting && !auditing && audit !== undefined,
+    maximized,
   )
   // The audit on screen stays the previous one until the new fetch lands, so the shift is
   // measured from the grid that audit was taken on, not from the settled one.
@@ -803,7 +810,7 @@ function Editing({
   const shiftMs = pendingShiftMs(auditGrid, state.grid)
   const gridFit = useGridFit(
     cue.contentId,
-    measuring && (state.grid === null || audit !== undefined),
+    measuring && (!maximized || fine !== undefined) && (state.grid === null || audit !== undefined),
   )
   const fitPending = gridOff === null && (fitting || (auditing && gridFit === null))
   const gridCheck = useMemo(
