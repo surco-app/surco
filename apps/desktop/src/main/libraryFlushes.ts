@@ -56,6 +56,7 @@ import { findRekordboxCollection } from './rekordboxPath'
 import { isRekordboxRunning } from './rekordboxProcess'
 import type { ProvisionalList } from './rekordboxProvisional'
 import { COLLECTION_WIDE, type RekordboxQueue } from './rekordboxQueue'
+import { reservedPlaylistIds } from './queueMade'
 import { libraryTrackOps, queueConversionRun, trackOpsFromRun } from './rekordboxQueueFromRun'
 import type { QueueOp } from './rekordboxQueueOps'
 import type { createSessionBackup } from './rekordboxSessionBackup'
@@ -722,6 +723,7 @@ export type ConversionQueues = {
   rekordbox: {
     enqueue: RekordboxQueue['enqueue']
     applyQuietly: () => void
+    queuedOps?: RekordboxQueue['queuedOps']
     // Hears what the flush's own write did to the rows it moved, for the check.
     witnessed?: (list: RekordboxRepoint[], results: RepointResult[]) => void
   }
@@ -1082,6 +1084,7 @@ function rekordboxConversionFlusher(
             probe: { properties: probeProperties, duration: (p) => probeDuration(p) },
             find: { realPath: (p: string) => realpathSync(p) },
             addNew: getSettings().addToRekordbox,
+            reserved: () => reservedPlaylistIds(queue.queuedOps?.() ?? []),
           }),
         enqueue: (ops, waiting) => {
           if (waiting && waiting.length > 0) rekordboxQueued = true

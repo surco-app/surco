@@ -25,6 +25,7 @@ export function appliedNotice(result: QueueApply): RekordboxQueueApplied | null 
     written: result.written,
     ...(result.cues && { cues: result.cues }),
     ...(created.length > 0 && { created }),
+    ...(result.unfiled && { unfiled: result.unfiled }),
   }
 }
 

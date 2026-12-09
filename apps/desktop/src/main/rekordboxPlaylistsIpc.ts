@@ -2,14 +2,19 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { ipcMain } from 'electron'
+import log from 'electron-log/main'
 import type { DjEditMain, DjReadMain, MatchingPairEdit } from '../shared/djApi'
 import { mediaPathFromUrl } from '../shared/media'
 import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types'
 import { pathAliasesOf } from './libraryPathKey'
 import { serialLibraryFlush } from './libraryTagSync'
 import { applyEditOps, type PlaylistEditHost } from './playlistEditApply'
+import type { QueueReadDeps } from './queueRead'
+import { membershipFollowingQueue } from './queuedMembership'
+import type { QueueViewAnswer, QueueViewArg } from './queueView'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxRawKey } from './rekordboxDb'
+import { editMade, reservedPlaylistIds } from './queueMade'
 import { readNodeStamps } from './rekordboxMasterXml'
 import type { RekordboxQueue } from './rekordboxQueue'
 import type { EditOp, MatchOp, QueueOp } from './rekordboxQueueOps'
@@ -77,6 +82,37 @@ export function rekordboxRead(
       return entries
     },
     membership: (paths: string[]) => read(membershipCollection(), 'membership', paths),
+  }
+}
+
+// What readThroughQueue asks the worker for, on the collection the queue is for. The playlists
+// field asks for a converted file by its new name, and while its repoint waits the library still
+// lists the file it comes from.
+export function rekordboxQueueReads(
+  collection: () => string,
+  queuedMoves: () => ReadonlyMap<string, string>,
+): Pick<QueueReadDeps, 'view' | 'freeIds'> {
+  const view = async (arg: QueueViewArg): Promise<QueueViewAnswer> => {
+    const path = collection()
+    if (!path) return arg.ask.kind === 'membership' ? {} : []
+    return readRekordbox(path, await keyOf(path), 'queueView', arg)
+  }
+  return {
+    view: (arg) =>
+      arg.ask.kind === 'membership'
+        ? membershipFollowingQueue(
+            async (paths) =>
+              (await view({ ...arg, ask: { kind: 'membership', paths } })) as Record<
+                string,
+                string[]
+              >,
+            queuedMoves,
+          )(arg.ask.paths)
+        : view(arg),
+    freeIds: async (count, avoid) => {
+      const path = collection()
+      return readRekordbox(path, await keyOf(path), 'freePlaylistIds', { count, avoid })
+    },
   }
 }
 
@@ -156,11 +192,29 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
           host.separator ?? surcoSeparatorFacts,
           'rekordbox',
         )
+        // A collection that does not read here cannot take the edit either; the write reports
+        // that, so the edit goes on without ids rather than failing for them.
+        const [playlistId] =
+          edit.kind === 'create'
+            ? await readRekordbox(path, await keyOf(path), 'freePlaylistIds', {
+                count: 1,
+                avoid: reservedPlaylistIds(host.queue.queuedOps()),
+              }).catch((err: unknown) => {
+                // Queued without an id, the create still works; a later step gives it one.
+                log.warn('rekordbox playlist create queued without its id', err)
+                return []
+              })
+            : []
+        const made =
+          edit.kind === 'create' && playlistId === undefined
+            ? undefined
+            : editMade(edit, { playlist: () => playlistId, link: randomUUID })
         const op: EditOp = {
           id: randomUUID(),
           kind: 'edit',
           edit,
           stamps,
+          ...(made ? { made } : {}),
           ...(label ? { label } : {}),
           ...(separator ? { separator } : {}),
         }

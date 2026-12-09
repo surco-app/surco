@@ -29,7 +29,7 @@ export function withCollection<T>(
   }
 }
 
-const stampOf = (path: string): string =>
+export const stampOf = (path: string): string =>
   [path, `${path}-wal`]
     .map((file) => {
       try {

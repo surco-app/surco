@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isRekordbox7 } from './rekordboxAnalysisWrite'
 import { collectionMemo, withCollection } from './rekordboxCollection'
 import {
@@ -9,7 +9,10 @@ import {
   rekordboxShareDir,
   trackFinder,
 } from './rekordboxDb'
+import { freePlaylistIds } from './queueMade'
+import { createQueueView, type QueueViewAnswer, type QueueViewArg } from './queueView'
 import { readMatchingPairs, readPlayedSequences } from './rekordboxMatching'
+import { playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
 import { membershipFrom, membershipSnapshot } from './rekordboxMembership'
 import { separatorContent } from './rekordboxPlaylistEdit'
 import {
@@ -52,6 +55,7 @@ function analysisPathsOf(db: Db, ids: string[]): { contentId: string; analysisPa
 }
 
 const membership = collectionMemo(membershipSnapshot)
+const queueView = createQueueView(undefined, membership)
 const marked = collectionMemo((db) => markedIds(db).length)
 
 const collectionDump = collectionMemo(readRekordboxCollection)
@@ -108,6 +112,24 @@ const READS = {
   ownSeparator: {
     empty: false,
     run: fresh((db, _arg: undefined) => separatorContent(db) !== null),
+  },
+  // The tree, a playlist or the playlists of some files, with what waits in the queue replayed.
+  queueView: {
+    // Never answered: the empty read depends on the ask, so rekordboxQueueReads answers it
+    // without a collection before asking the worker.
+    empty: [] as QueueViewAnswer,
+    run: (path: string, key: string | undefined, arg: QueueViewArg) => queueView(path, key, arg),
+  },
+  // Ids for the playlists a queued op will make, free in the collection and in the XML now.
+  freePlaylistIds: {
+    empty: [] as string[],
+    run: fresh((db, arg: { count: number; avoid: string[] }, path): string[] => {
+      const xmlPath = playlistXmlPath(path)
+      const xmlIds = existsSync(xmlPath)
+        ? xmlNodeIds(readFileSync(xmlPath, 'utf8'))
+        : new Set<string>()
+      return freePlaylistIds(db, xmlIds, arg.count, arg.avoid)
+    }),
   },
   membership: {
     empty: {},

@@ -40,19 +40,43 @@ interface Link {
   ContentID: string
   TrackNo: number
   sep: number
+  live?: number
 }
 
 // Every live link of the playlist, in its order. A link whose content row is gone still
 // holds a number, so it is kept here (LEFT JOIN): numbering around it would collide.
-function links(db: Db, playlistId: string): Link[] {
+const LINK_COLUMNS = `s.ID, s.ContentID, s.TrackNo, coalesce(${IS_SEPARATOR}, 0) AS sep,
+              c.ID IS NOT NULL AND coalesce(c.rb_local_deleted, 0) = 0 AS live`
+const LINK_ROWS = 'FROM djmdSongPlaylist s LEFT JOIN djmdContent c ON c.ID = s.ContentID'
+
+export function links(db: Db, playlistId: string): Link[] {
   return db
     .prepare(
-      `SELECT s.ID, s.ContentID, s.TrackNo, coalesce(${IS_SEPARATOR}, 0) AS sep
-         FROM djmdSongPlaylist s LEFT JOIN djmdContent c ON c.ID = s.ContentID
+      `SELECT ${LINK_COLUMNS} ${LINK_ROWS}
         WHERE s.PlaylistID = ? AND coalesce(s.rb_local_deleted, 0) = 0
         ORDER BY s.TrackNo, s.ID`,
     )
     .all(playlistId) as Link[]
+}
+
+// The links of many playlists, each as links() gives them, in one pass over the table: a
+// folder the queue deletes names every playlist inside it, and one query each scanned the
+// table once per playlist.
+export function linksOf(db: Db, playlistIds: readonly string[]): Map<string, Link[]> {
+  const out = new Map<string, Link[]>(playlistIds.map((id) => [id, []]))
+  for (let at = 0; at < playlistIds.length; at += 500) {
+    const ids = playlistIds.slice(at, at + 500)
+    const rows = db
+      .prepare(
+        `SELECT ${LINK_COLUMNS}, s.PlaylistID ${LINK_ROWS}
+          WHERE s.PlaylistID IN (${ids.map(() => '?').join(',')})
+            AND coalesce(s.rb_local_deleted, 0) = 0
+          ORDER BY s.PlaylistID, s.TrackNo, s.ID`,
+      )
+      .all(...ids) as (Link & { PlaylistID: string })[]
+    for (const { PlaylistID, ...link } of rows) out.get(String(PlaylistID))?.push(link)
+  }
+  return out
 }
 
 export function nodeAttribute(db: Db, id: string): number | null {
@@ -102,8 +126,8 @@ function insertLink(
   trackNo: number,
   stamp: string,
   usn = takeLocalUsn(db, stamp),
+  id: string = randomUUID(),
 ): Link {
-  const id = randomUUID()
   db.prepare(
     `INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo, UUID, rb_data_status,
        rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at,
@@ -112,44 +136,52 @@ function insertLink(
   return { ID: id, ContentID: contentId, TrackNo: trackNo, sep: 0 }
 }
 
+// The id a queued op recorded for a row it makes: found in this playlist, a flush that died
+// before the queue file was saved already wrote it; found in another, something else took it.
+function rowAlreadyThere(db: Db, playlistId: string, id: string): boolean {
+  const row = db.prepare('SELECT PlaylistID FROM djmdSongPlaylist WHERE ID = ?').get(id) as
+    | { PlaylistID: string }
+    | undefined
+  if (!row) return false
+  if (String(row.PlaylistID) !== playlistId) throw new EditRefused('stale')
+  return true
+}
+
 const lastTrackNo = (all: Link[]): number => all.reduce((max, l) => Math.max(max, l.TrackNo), 0)
 
 export interface ResolvedTracks {
   contentIds: string[]
+  // The place in the list given of the track each content id came from, so a row the queue
+  // promised for that place can be found once it is written.
+  refs: number[]
   notInCollection: number
   ambiguous: number
 }
 
-// The collection entries for the tracks to add. A row read from a rekordbox playlist names
-// its entry already; everything else is looked up by path with the same rules the repoint
-// uses (resolved symlinks, and a refusal rather than a guess between two rows for one
-// file). A track the collection does not have is counted, never created. A separator ref
-// is never a track: it becomes `separator` in place, or nothing when none is given. A track
-// named twice resolves once, unless the gesture asked for `repeats`.
-export function resolveTracks(
+export interface Resolution {
+  id: string | null
+  twins: boolean
+}
+
+// The collection entry of each track given, in the order given. A row read from a rekordbox
+// playlist names its entry already; everything else is looked up by path with the same rules
+// the repoint uses (resolved symlinks, and a refusal rather than a guess between two rows for
+// one file). A separator ref is never a track: it is `separator`, or nothing when none is given.
+export function resolveEach(
   db: Db,
   tracks: PlaylistTrackRef[],
   options: FindOptions = {},
   separator?: string,
-  repeats = false,
-): ResolvedTracks {
+): Resolution[] {
   const known = db.prepare(
     `SELECT 1 FROM djmdContent c WHERE c.ID = ? AND coalesce(c.rb_local_deleted, 0) = 0
         AND c.FileType <> ? AND NOT ${IS_SEPARATOR}`,
   )
   let trackOf: TrackFinder | undefined
-  const found: string[] = []
-  let notInCollection = 0
-  let ambiguous = 0
-  for (const track of tracks) {
-    if (track.separator) {
-      if (separator !== undefined) found.push(separator)
-      continue
-    }
-    if (track.contentId && known.get(track.contentId, STREAMING_FILE_TYPE)) {
-      found.push(track.contentId)
-      continue
-    }
+  return tracks.map((track) => {
+    if (track.separator) return { id: separator ?? null, twins: false }
+    if (track.contentId && known.get(track.contentId, STREAMING_FILE_TYPE))
+      return { id: track.contentId, twins: false }
     let id: string | null = null
     let twins = false
     for (const path of track.paths) {
@@ -164,16 +196,45 @@ export function resolveTracks(
       id = match.id
       break
     }
-    if (id) found.push(id)
+    return { id, twins }
+  })
+}
+
+// The collection entries for the tracks to add. A track the collection does not have is
+// counted, never created. A track named twice resolves once, unless the gesture asked for
+// `repeats`.
+export function resolveTracks(
+  db: Db,
+  tracks: PlaylistTrackRef[],
+  options: FindOptions = {},
+  separator?: string,
+  repeats = false,
+): ResolvedTracks {
+  return settledTracks(resolveEach(db, tracks, options, separator), tracks, separator, repeats)
+}
+
+export function settledTracks(
+  each: readonly Resolution[],
+  tracks: PlaylistTrackRef[],
+  separator?: string,
+  repeats = false,
+): ResolvedTracks {
+  const found: { id: string; ref: number }[] = []
+  let notInCollection = 0
+  let ambiguous = 0
+  for (const [ref, { id, twins }] of each.entries()) {
+    if (id) found.push({ id, ref })
     else if (twins) ambiguous++
-    else notInCollection++
+    else if (!tracks[ref].separator) notInCollection++
   }
   const seen = new Set<string>()
-  const contentIds = repeats
+  const unique = repeats
     ? found
-    : found.filter((id) => id === separator || (!seen.has(id) && !!seen.add(id)))
+    : found.filter((f) => f.id === separator || (!seen.has(f.id) && !!seen.add(f.id)))
+  const settled = settleSeparators(unique, (f) => f.id === separator)
   return {
-    contentIds: settleSeparators(contentIds, (id) => id === separator),
+    contentIds: settled.map((f) => f.id),
+    refs: settled.map((f) => f.ref),
     notInCollection,
     ambiguous,
   }
@@ -193,6 +254,7 @@ export function addToPlaylist(
   contentIds: string[],
   ctx: EditContext,
   separator?: string,
+  linkIds?: readonly (string | undefined)[],
   repeats = false,
 ): { added: number; already: number } {
   requirePlaylist(db, playlistId)
@@ -202,19 +264,26 @@ export function addToPlaylist(
   let next = lastTrackNo(order)
   let added = 0
   let already = 0
-  for (const id of contentIds) {
+  for (const [k, id] of contentIds.entries()) {
+    const recorded = linkIds?.[k]
+    if (recorded !== undefined && rowAlreadyThere(db, playlistId, recorded)) {
+      if (id !== separator) already++
+      continue
+    }
     if (id === separator) {
       next += 1
-      order.push(insertLink(db, playlistId, id, next, stamp))
+      const link = insertLink(db, playlistId, id, next, stamp, undefined, recorded)
+      order.push(link)
       continue
     }
     if (!repeats && present.has(id)) {
       already++
       continue
     }
-    present.add(id)
     next += 1
-    order.push(insertLink(db, playlistId, id, next, stamp))
+    const link = insertLink(db, playlistId, id, next, stamp, undefined, recorded)
+    present.add(id)
+    order.push(link)
     added++
   }
   writeOrder(db, order, stamp)
@@ -312,16 +381,22 @@ export function reorderChangesOrder(db: Db, playlistId: string, linkIds: string[
 // The DJ's own separator, found by what it is (a blank file of a second or two) and, among
 // several, the one linked most: the measured collection links one 345 times. A blank file no
 // playlist links may be an untagged sample or a broken file, so it is never taken for theirs.
-export function separatorContent(db: Db): string | null {
-  const row = db
-    .prepare(
-      `SELECT c.ID, count(s.ID) AS uses FROM djmdContent c
+const SEPARATOR_USES = `SELECT c.ID, count(s.ID) AS uses FROM djmdContent c
          LEFT JOIN djmdSongPlaylist s ON s.ContentID = c.ID AND coalesce(s.rb_local_deleted, 0) = 0
         WHERE coalesce(c.rb_local_deleted, 0) = 0 AND c.FileType <> ? AND ${IS_SEPARATOR}
-        GROUP BY c.ID HAVING uses > 0 ORDER BY uses DESC, c.ID LIMIT 1`,
-    )
+        GROUP BY c.ID HAVING uses > 0`
+
+export function separatorContent(db: Db): string | null {
+  const row = db
+    .prepare(`${SEPARATOR_USES} ORDER BY uses DESC, c.ID LIMIT 1`)
     .get(STREAMING_FILE_TYPE) as { ID: string } | undefined
   return row ? String(row.ID) : null
+}
+
+// Every separator separatorContent chooses among, with its links.
+export function separatorUses(db: Db): Map<string, number> {
+  const rows = db.prepare(SEPARATOR_USES).all(STREAMING_FILE_TYPE) as { ID: string; uses: number }[]
+  return new Map(rows.map((r) => [String(r.ID), r.uses]))
 }
 
 // Surco's own separator is also found by its file, so a row whose title was filled in later
@@ -331,6 +406,10 @@ export function separatorContent(db: Db): string | null {
 export function separatorFor(db: Db, surcoPath: string | null): string | null {
   const own = separatorContent(db)
   if (own !== null || surcoPath === null) return own
+  return surcoSeparatorAt(db, surcoPath)
+}
+
+export function surcoSeparatorAt(db: Db, surcoPath: string): string | null {
   const row = db
     .prepare(
       `SELECT ID FROM djmdContent
@@ -346,15 +425,17 @@ export function insertSeparator(
   beforeLinkId: string,
   ctx: EditContext,
   separator: string | null = separatorContent(db),
+  linkId?: string,
 ): void {
   requirePlaylist(db, playlistId)
+  if (linkId !== undefined && rowAlreadyThere(db, playlistId, linkId)) return
   if (!separator) throw new EditRefused('no-separator')
   const order = links(db, playlistId)
   requireLinks(order, [beforeLinkId])
   const stamp = rekordboxStamp(ctx.now)
   // One gesture, one change number: the new row and the rows it renumbers share it.
   const usn = takeLocalUsn(db, stamp)
-  const link = insertLink(db, playlistId, separator, lastTrackNo(order) + 1, stamp, usn)
+  const link = insertLink(db, playlistId, separator, lastTrackNo(order) + 1, stamp, usn, linkId)
   order.splice(
     order.findIndex((l) => l.ID === beforeLinkId),
     0,
@@ -413,8 +494,29 @@ export function createNode(
   name: string,
   folder: boolean,
   ctx: EditContext,
+  recordedId?: string,
 ): { id: string; attribute: 0 | 1 } {
   if (parentId !== 'root' && nodeAttribute(db, parentId) !== 1) throw new EditRefused('stale')
+  const attribute = folder ? 1 : 0
+  if (recordedId !== undefined) {
+    const held = db
+      .prepare(
+        'SELECT Name, Attribute, ParentID, rb_local_deleted AS gone FROM djmdPlaylist WHERE ID = ?',
+      )
+      .get(recordedId) as
+      | { Name: string; Attribute: number; ParentID: string; gone: number | null }
+      | undefined
+    // The same node, made by a flush that died before the queue file was saved.
+    if (held) {
+      const same =
+        !held.gone &&
+        held.Name === name.trim() &&
+        held.ParentID === parentId &&
+        Number(held.Attribute) === attribute
+      if (!same) throw new EditRefused('stale')
+      return { id: recordedId, attribute }
+    }
+  }
   const stamp = rekordboxStamp(ctx.now)
   const { last } = db
     .prepare(
@@ -422,8 +524,7 @@ export function createNode(
         WHERE ParentID = ? AND coalesce(rb_local_deleted, 0) = 0`,
     )
     .get(parentId) as { last: number }
-  const id = unusedRowId(db, 'djmdPlaylist', ctx.newPlaylistId ?? randomPlaylistId)
-  const attribute = folder ? 1 : 0
+  const id = recordedId ?? unusedRowId(db, 'djmdPlaylist', ctx.newPlaylistId ?? randomPlaylistId)
   db.prepare(
     `INSERT INTO djmdPlaylist (ID, Seq, Name, ImagePath, Attribute, ParentID, SmartList, UUID,
        rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn,

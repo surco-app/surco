@@ -83,6 +83,16 @@ export async function readContentFacts(
   }
 }
 
+// The title and length a new entry is stored with, which decide whether rekordbox reads it as a
+// separator (IS_SEPARATOR).
+export function storedShape(facts: ContentFacts): { Title: string; Length: number } {
+  const fileName = basename(rekordboxStoredPath(facts.path.normalize('NFC')))
+  return {
+    Title: facts.meta.title.trim() || basename(fileName, extname(fileName)),
+    Length: Math.floor(facts.durationSec),
+  }
+}
+
 export function insertContent(
   db: Db,
   facts: ContentFacts,
@@ -101,9 +111,8 @@ export function insertContent(
     FolderPath: folderPath,
     FileNameL: fileName,
     FileNameS: '',
-    Title: facts.meta.title.trim() || basename(fileName, extname(fileName)),
+    ...storedShape(facts),
     BPM: 0,
-    Length: Math.floor(facts.durationSec),
     TrackNo: 0,
     BitRate: facts.bitRateKbps,
     BitDepth: facts.bitDepth,

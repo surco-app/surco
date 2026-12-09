@@ -6,11 +6,20 @@ import type {
   RekordboxQueueItem,
   RekordboxQueueNotice,
   RekordboxQueueState,
+  RekordboxQueueUnfiled,
   RekordboxQueueWritten,
 } from '../shared/types'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import type { RekordboxRepoint } from './rekordboxBatch'
-import type { BatchResult, CuesOp, OpOutcome, QueueOp } from './rekordboxQueueOps'
+import {
+  type BatchResult,
+  type CuesOp,
+  type EditMade,
+  type OpOutcome,
+  opRank,
+  type QueueOp,
+  type TrackMade,
+} from './rekordboxQueueOps'
 import { stillWaiting } from './rekordboxQueueWatch'
 
 // What waits for one collection. Each collection keeps its own, so pointing Surco at
@@ -21,6 +30,9 @@ interface CollectionQueue<R extends QueuedRepoint = RekordboxRepoint> {
   ops: QueueOp[]
   halted?: true
   collection?: string
+  // The ops are in the order they were queued, which is the order they are written. A queue
+  // saved without the mark was applied by rank, so it is sorted once when loaded.
+  ordered?: true
 }
 
 // Version 1 held a single collection's queue at the top level: it is read as that
@@ -71,6 +83,9 @@ export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
   nodeStamps: (collectionPath: string) => Promise<Record<string, number>>
   onChange: (state: RekordboxQueueState) => void
   addsTracks?: boolean
+  // Keeps every track op in the order queued, instead of one per file; only rekordbox's
+  // writer applies a batch in queue order.
+  ordered?: true
   // How a repoint for a file already waiting joins the one there; the later replaces it
   // otherwise.
   stack?: (earlier: R, later: R) => R
@@ -90,6 +105,7 @@ export type QueueApply =
       written: RekordboxQueueWritten[]
       cues?: string[]
       added?: { path: string; contentId: string }[]
+      unfiled?: RekordboxQueueUnfiled[]
       // Of tracks, those only Surco's own analysis wrote; there whenever the batch held one.
       analysed?: number
       outcomes: OpOutcome[]
@@ -116,6 +132,12 @@ export interface RekordboxQueue<R extends QueuedRepoint = RekordboxRepoint> {
   settled: () => Promise<void>
   apply: (ensureClosed: () => Promise<boolean>, opts?: { manual?: boolean }) => Promise<QueueApply>
   applyNew: (ops: QueueOp[], ensureClosed: () => Promise<boolean>) => Promise<QueueApply>
+  // Even at rest, odd from the moment a flush may write until it settled.
+  flushGeneration: () => number
+  // Moves whenever the ops of the collection in use change.
+  revision: () => number
+  // Records the ids a queued op will make, so what is written is what was shown.
+  assign: (made: ReadonlyMap<string, EditMade | TrackMade>) => void
 }
 
 export const COLLECTION_WIDE: ReadonlySet<string> = new Set([
@@ -142,7 +164,30 @@ const isQueue = (q: CollectionQueue<QueuedRepoint> | undefined): boolean =>
 const isEmptyQueue = (q: CollectionQueue<QueuedRepoint>): boolean =>
   q.repoints.length === 0 && q.ops.length === 0
 
-function load<R extends QueuedRepoint>(store: QueueStore): QueueFile<R> {
+// An earlier build of the queue could save an empty id when the collection gave none: the writer
+// would make the playlist under it. Without ids the op is shown once a read draws real ones.
+const emptyMadeId = (op: QueueOp): boolean =>
+  (op.kind === 'edit' && op.made?.playlistId === '') ||
+  (op.kind === 'track' && (op.made?.playlistIds ?? []).includes(''))
+
+function load<R extends QueuedRepoint>(store: QueueStore, ordered: boolean): QueueFile<R> {
+  const file = read<R>(store)
+  for (const q of file.queues)
+    for (const op of q.ops)
+      if (emptyMadeId(op) && (op.kind === 'edit' || op.kind === 'track')) delete op.made
+  if (ordered)
+    for (const q of file.queues)
+      if (!q.ordered) {
+        q.ops = q.ops
+          .map((op, at) => ({ op, at }))
+          .sort((a, b) => opRank(a.op) - opRank(b.op) || a.at - b.at)
+          .map((x) => x.op)
+        q.ordered = true
+      }
+  return file
+}
+
+function read<R extends QueuedRepoint>(store: QueueStore): QueueFile<R> {
   const empty: QueueFile<R> = { version: 2, queues: [] }
   const text = store.read()
   if (text === null) return empty
@@ -167,6 +212,7 @@ function stateOf(
   q: CollectionQueue<QueuedRepoint> | undefined,
   elsewhere: number,
   addsTracks: boolean,
+  ordered: boolean,
 ): RekordboxQueueState {
   const items = new Map<string, RekordboxQueueItem>()
   const item = (key: string, label: string): RekordboxQueueItem => {
@@ -176,6 +222,7 @@ function stateOf(
     items.set(key, made)
     return made
   }
+  const filed = new Map<string, RekordboxQueueWritten['wanted']>()
   for (const r of q?.repoints ?? [])
     item(`track:${r.to}`, basename(r.to)).parts.push({ kind: 'repoint' })
   for (const op of q?.ops ?? []) {
@@ -196,9 +243,16 @@ function stateOf(
       continue
     }
     it.label = op.label
-    if (op.add || (!op.contentId && addsTracks)) it.parts.push({ kind: 'collection' })
-    if (!op.add || op.wanted.length > 0)
-      it.parts.push({ kind: 'playlists', names: op.wanted.map((t) => t.name) })
+    if ((op.add || (!op.contentId && addsTracks)) && !it.parts.some((p) => p.kind === 'collection'))
+      it.parts.push({ kind: 'collection' })
+    if (!op.add || op.wanted.length > 0) {
+      const names = op.wanted.map((t) => t.name)
+      const same = it.parts.find((p) => p.kind === 'playlists')
+      if (same?.kind === 'playlists')
+        same.names = [...same.names, ...names.filter((n) => !same.names.includes(n))]
+      else it.parts.push({ kind: 'playlists', names })
+    }
+    if (ordered && (!op.add || op.wanted.length > 0)) filed.set(op.path, op.wanted)
   }
   const all = [...items.values()]
   const tracks = all.filter((i) => i.key.startsWith('track:')).length
@@ -206,6 +260,7 @@ function stateOf(
     tracks,
     changes: all.length - tracks,
     items: all,
+    ...(filed.size > 0 && { filed: [...filed].map(([path, wanted]) => ({ path, wanted })) }),
     ...(q?.halted ? { halted: true } : {}),
     ...(elsewhere > 0 ? { elsewhere } : {}),
   }
@@ -227,7 +282,10 @@ export function withoutOp(result: Applied, id: string): Applied {
 export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>(
   deps: QueueDeps<R>,
 ): RekordboxQueue<R> {
-  const file = load<R>(deps.store)
+  const ordered = deps.ordered === true
+  const file = load<R>(deps.store, ordered)
+  let generation = 0
+  let revision = 0
   let chain: Promise<unknown> = Promise.resolve()
   let pending = 0
   // The repoints an apply has read and is writing: a later one for the same file waits on
@@ -252,14 +310,18 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const elsewhere = file.queues
       .filter((q) => q !== own)
       .reduce((sum, q) => {
-        const s = stateOf(q, 0, deps.addsTracks ?? true)
+        const s = stateOf(q, 0, deps.addsTracks ?? true, ordered)
         return sum + s.tracks + s.changes
       }, 0)
     const told = own && { ...own, ops: own.ops.filter((o) => !beingWritten.has(o.id)) }
-    const waiting = stateOf(told, elsewhere, deps.addsTracks ?? true)
+    const waiting = stateOf(told, elsewhere, deps.addsTracks ?? true, ordered)
     const unplugged =
       !deps.collection() && !!deps.configured?.() && waiting.tracks + waiting.changes > 0
     return unplugged ? { ...waiting, unplugged: true } : waiting
+  }
+
+  const opsChanged = (q: CollectionQueue<R> | undefined): void => {
+    if (q && q === queueFor(here())) revision += 1
   }
 
   const save = (): void => {
@@ -272,6 +334,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const dropped = gone.flatMap((q) => q.repoints)
     const droppedOps = gone.flatMap((q) => q.ops)
     for (const q of gone) {
+      if (q.ops.length > 0) opsChanged(q)
       q.repoints = []
       q.ops = []
       delete q.halted
@@ -310,6 +373,26 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   }
 
   const run = async (
+    ensureClosed: () => Promise<boolean>,
+    manual: boolean,
+  ): Promise<QueueApply> => {
+    if (!ordered) return runBatch(ensureClosed, manual)
+    let opened = false
+    try {
+      return await runBatch(async () => {
+        const closed = await ensureClosed()
+        if (closed && !opened) {
+          opened = true
+          generation += 1
+        }
+        return closed
+      }, manual)
+    } finally {
+      if (opened) generation += 1
+    }
+  }
+
+  const runBatch = async (
     ensureClosed: () => Promise<boolean>,
     manual: boolean,
   ): Promise<QueueApply> => {
@@ -413,11 +496,13 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const kept = result.outcomes.filter((o) => queued(o.id))
     const given = new Set(ops.map((o) => o.id))
     q.ops = q.ops.filter((o) => !given.has(o.id))
+    opsChanged(q)
     delete q.halted
     save()
     if (result.wrote && before) {
       try {
         const after = await deps.nodeStamps(collectionPath)
+        let moved = false
         for (const op of q.ops) {
           if (
             op.kind === 'cues' ||
@@ -428,8 +513,13 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
           )
             continue
           for (const [id, stamp] of Object.entries(op.stamps))
-            if (stamp === before[id] && after[id] !== undefined) op.stamps[id] = after[id]
+            if (stamp === before[id] && after[id] !== undefined && after[id] !== stamp) {
+              op.stamps[id] = after[id]
+              moved = true
+            }
         }
+        // The replay reads the stamps, and a view is kept per revision.
+        if (moved) opsChanged(q)
         save()
       } catch (err) {
         log.warn(`rekordbox node stamps unreadable after the batch: ${String(err)}`)
@@ -469,6 +559,24 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const written = appliedOps.flatMap((op) =>
       op?.kind === 'track' ? [{ path: op.path, wanted: op.wanted }] : [],
     )
+    const keptById = new Map(kept.map((o) => [o.id, o]))
+    // Only the last pick of a file is what the DJ wants now: an older one refused before it was
+    // written must not come back over it.
+    const lastOfPath = new Map(
+      ops.flatMap((op) => (op.kind === 'track' ? [[op.path, op.id] as const] : [])),
+    )
+    const unfiled = ordered
+      ? ops.flatMap((op): RekordboxQueueUnfiled[] => {
+          const outcome = keptById.get(op.id)
+          return op.kind === 'track' &&
+            lastOfPath.get(op.path) === op.id &&
+            outcome &&
+            !outcome.applied &&
+            (!op.add || op.wanted.length > 0)
+            ? [{ path: op.path, wanted: op.wanted, base: op.known }]
+            : []
+        })
+      : []
     const cues = appliedOps.flatMap((op) => (op?.kind === 'cues' ? [op.path] : []))
     // From every outcome of the batch, not only the kept ones: an op discarded while the write
     // was in flight may already have had its row inserted.
@@ -486,6 +594,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       written,
       ...(cues.length > 0 && { cues }),
       ...(added.length > 0 && { added }),
+      ...(unfiled.length > 0 && { unfiled }),
       ...(ops.some((op) => op.kind === 'analysis') && { analysed }),
       outcomes,
     }
@@ -493,6 +602,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
 
   return {
     announce() {
+      revision += 1
       deps.onChange(state())
     },
     enqueue(ops, repoints = []) {
@@ -502,7 +612,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         q = { repoints: [], ops: [] }
         file.queues.push(q)
       }
-      if (isEmptyQueue(q)) q.collection = at || undefined
+      if (isEmptyQueue(q)) {
+        q.collection = at || undefined
+        if (ordered) q.ordered = true
+      }
       for (const r of repoints) {
         const at = q.repoints.findIndex((x) => x.from === r.from && !writing.has(x))
         if (at === -1) q.repoints.push(r)
@@ -513,15 +626,46 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         if (!placeOf.has(keyOf(x))) placeOf.set(keyOf(x), at)
       })
       for (const op of ops) {
+        if (ordered && op.kind === 'track') {
+          for (const [i, earlier] of q.ops.entries())
+            if (earlier.kind === 'track' && earlier.path === op.path)
+              q.ops[i] = {
+                ...earlier,
+                facts: op.facts ?? earlier.facts,
+                meta: op.meta ?? earlier.meta,
+                label: op.label,
+                ...(op.contentId !== undefined && { contentId: op.contentId }),
+              }
+          q.ops.push(op)
+          continue
+        }
         const at = placeOf.get(keyOf(op))
         if (at === undefined) {
           placeOf.set(keyOf(op), q.ops.length)
           q.ops.push(op)
         } else q.ops[at] = op
       }
+      if (ops.length > 0) opsChanged(q)
       save()
     },
     state,
+    flushGeneration: () => generation,
+    revision: () => revision,
+    assign(made) {
+      let assigned = false
+      for (const q of file.queues)
+        for (const op of q.ops) {
+          const ids = made.get(op.id)
+          if (!ids) continue
+          const ofTrack = 'playlistIds' in ids
+          if (op.kind === 'edit' && !ofTrack) op.made = ids
+          else if (op.kind === 'track' && ofTrack) op.made = ids
+          else continue
+          assigned = true
+          opsChanged(q)
+        }
+      if (assigned) save()
+    },
     isEmpty: () => file.queues.every(isEmptyQueue),
     discard() {
       const own = shown()
@@ -533,7 +677,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     },
     drop(id) {
       const q = shown()
-      if (q) q.ops = q.ops.filter((o) => o.id !== id)
+      if (q?.ops.some((o) => o.id === id)) {
+        q.ops = q.ops.filter((o) => o.id !== id)
+        opsChanged(q)
+      }
       save()
     },
     cuesOp: (contentId) =>

@@ -1,6 +1,7 @@
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import type { RekordboxQueueState } from '../shared/types'
+import type { ContentFacts } from './rekordboxContentAdd'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
 import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
@@ -386,6 +387,41 @@ describe('rekordbox queue', () => {
       expect.any(Function),
     )
     expect(store.aside).toBe(false)
+  })
+
+  // The ids an op records are optional, so a queue written before them loads and is handed to
+  // the writer exactly as it was saved.
+  it('hands the writer a queue saved before queued ids exactly as it was saved', async () => {
+    const saved: QueueOp[] = [
+      {
+        id: 'e1',
+        kind: 'edit',
+        edit: { kind: 'add', playlistId: '3000', tracks: [{ paths: ['/m/a.wav'] }] },
+        stamps: { '3000': 5 },
+      },
+      {
+        id: 'e2',
+        kind: 'edit',
+        edit: { kind: 'move', playlistId: '3000', linkIds: ['h1'], beforeLinkId: null },
+        stamps: {},
+      },
+    ]
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        queues: [{ repoints: [], ops: saved, collection: '/c/master.db' }],
+      }),
+    )
+    const d = deps({ store })
+    const q = createRekordboxQueue(d)
+    expect(q.queuedOps()).toEqual(saved)
+    await q.apply(closed)
+    expect(d.applyBatch).toHaveBeenCalledWith(
+      '/c/master.db',
+      saved,
+      expect.any(Function),
+      expect.any(Function),
+    )
   })
 
   it('discards only what waits for the collection in use', () => {
@@ -972,6 +1008,28 @@ describe('rekordbox queue', () => {
     expect(saved.ops.map((o) => o.stamps)).toEqual([{ '3000': 200, '3001': 50 }, { '3000': 90 }])
   })
 
+  it('moves the revision when it moves the stamps of what still waits, so a view kept for the old stamps is never answered again', async () => {
+    let during = -1
+    const nodeStamps = vi
+      .fn<NonNullable<QueueDeps['nodeStamps']>>()
+      .mockResolvedValueOnce({ '3000': 100 })
+      .mockImplementationOnce(async () => {
+        during = q.revision()
+        return { '3000': 200 }
+      })
+    const d = deps({ nodeStamps })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav')])
+    d.applyBatch.mockImplementationOnce(async (_c, ops, ensureClosed) => {
+      await ensureClosed()
+      q.enqueue([track('b', '/m/b.wav', { stamps: { '3000': 100 } })])
+      return applied(ops)
+    })
+    await q.apply(closed)
+    expect((q.queuedOps()[0] as TrackOp).stamps).toEqual({ '3000': 200 })
+    expect(q.revision()).toBeGreaterThan(during)
+  })
+
   async function stampsAfterBatch(
     batch: (ops: QueueOp[]) => BatchResult,
     second: () => Promise<Record<string, number>>,
@@ -1479,5 +1537,344 @@ describe('cues in the queue', () => {
     await q.apply(async () => true)
     await q.apply(async () => true)
     expect(q.outcomeOf('e1')).toBeUndefined()
+  })
+})
+
+describe('as a log', () => {
+  const createOp: QueueOp = {
+    id: 'c',
+    kind: 'edit',
+    stamps: {},
+    edit: { kind: 'create', parentId: 'root', name: 'Makina 2', folder: false },
+  }
+  const analysisOp: AnalysisOp = {
+    id: 'an',
+    kind: 'analysis',
+    contentId: '103',
+    path: '/m/a.wav',
+    label: 'a.wav',
+    size: 1000,
+    mtimeMs: 1,
+    bpm: 128,
+    key: null,
+    dir: '/own/abc',
+  }
+
+  it('keeps an analysis of Surco at its place among the playlist edits and hands the writer that order', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    q.enqueue([analysisOp])
+    q.enqueue([createOp])
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['e1', 'an', 'c'])
+    await q.apply(closed)
+    expect(d.applyBatch.mock.calls[0][1].map((o) => o.id)).toEqual(['e1', 'an', 'c'])
+  })
+
+  it('loads analyses saved before the log in the order the old writer applied them', () => {
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        queues: [{ collection: '/c/master.db', repoints: [], ops: [rename, analysisOp, createOp] }],
+      }),
+    )
+    const q = createRekordboxQueue(deps({ store, ordered: true }))
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['c', 'an', 'e1'])
+  })
+
+  // A build of this branch could save an empty id for a playlist to make; the writer and the
+  // replay would make it under that id, so the op loads without ids and the next read draws.
+  it('loads an operation saved with an empty playlist id as one still without ids', () => {
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        queues: [
+          {
+            collection: '/c/master.db',
+            ordered: true,
+            repoints: [],
+            ops: [
+              { ...createOp, made: { playlistId: '', linkIds: [] } },
+              track('t', '/m/a.wav', {
+                wanted: [{ name: 'Bolo' }],
+                made: { playlistIds: [''], linkIds: ['u0'] },
+              }),
+              track('k', '/m/b.wav', { made: { playlistIds: [null], linkIds: ['u1'] } }),
+            ],
+          },
+        ],
+      }),
+    )
+    const ops = createRekordboxQueue(deps({ store, ordered: true })).queuedOps()
+    expect(ops.map((o) => (o as { made?: unknown }).made)).toEqual([
+      undefined,
+      undefined,
+      { playlistIds: [null], linkIds: ['u1'] },
+    ])
+  })
+
+  // A halted queue is still what will be written once the DJ applies it: every operation stays,
+  // so the reads keep replaying the playlist edits next to the analysis.
+  it('keeps every operation queued and shown when a batch with an analysis left the collection unknown', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename, analysisOp])
+    d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(q.state()).toMatchObject({ halted: true, changes: 1 })
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['e1', 'an'])
+  })
+
+  it('keeps an analysis alone queued and halted when its write was left unknown', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([analysisOp])
+    d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
+    await q.apply(closed)
+    expect(q.state().halted).toBe(true)
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['an'])
+  })
+
+  it('appends a second operation for a track already queued, and gives the first the newer file facts', () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav', { wanted: [{ id: '3000', name: 'House' }] })])
+    q.enqueue([rename])
+    q.enqueue([track('b', '/m/a.wav', { wanted: [], known: ['3000'], label: 'A (new)' })])
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['a', 'e1', 'b'])
+    expect((q.queuedOps()[0] as TrackOp).label).toBe('A (new)')
+    expect(q.state().items.filter((i) => i.key === 'track:/m/a.wav')).toHaveLength(1)
+  })
+
+  it('loads a queue saved before the log in the order the old writer applied it', () => {
+    const store = memoryStore(
+      JSON.stringify({
+        version: 2,
+        queues: [
+          {
+            collection: '/c/master.db',
+            repoints: [],
+            ops: [track('t', '/m/a.wav', { wanted: [{ name: 'Makina 2' }] }), createOp],
+          },
+        ],
+      }),
+    )
+    const q = createRekordboxQueue(deps({ store, ordered: true }))
+    expect(q.queuedOps().map((o) => o.id)).toEqual(['c', 't'])
+    expect(q.queuedOps().every((o) => !('made' in o))).toBe(true)
+  })
+
+  it('loads a version 1 file as the log of its collection, in the order the old writer applied it', () => {
+    const store = memoryStore(
+      JSON.stringify({
+        version: 1,
+        repoints: [],
+        ops: [rename, track('t', '/m/a.wav')],
+        collection: '/c/master.db',
+      }),
+    )
+    expect(
+      createRekordboxQueue(deps({ store, ordered: true }))
+        .queuedOps()
+        .map((o) => o.id),
+    ).toEqual(['t', 'e1'])
+  })
+
+  it('keeps what is queued from now on in the order it was queued, across a restart', () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('t', '/m/a.wav')])
+    q.enqueue([createOp])
+    expect(
+      createRekordboxQueue({ ...d, onChange: vi.fn() })
+        .queuedOps()
+        .map((o) => o.id),
+    ).toEqual(['t', 'c'])
+  })
+
+  it('is odd from the moment a flush may write until its operations left the queue', async () => {
+    const seen: number[] = []
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    d.applyBatch.mockImplementation(async (_c, ops, ensureClosed) => {
+      seen.push(q.flushGeneration())
+      await ensureClosed()
+      seen.push(q.flushGeneration())
+      return applied(ops)
+    })
+    q.enqueue([rename])
+    const before = q.flushGeneration()
+    await q.apply(closed)
+    expect(before % 2).toBe(0)
+    expect(seen).toEqual([before, before + 1])
+    expect(q.flushGeneration()).toBe(before + 2)
+    expect(q.queuedOps()).toEqual([])
+  })
+
+  it('does not move when rekordbox stayed open and nothing could be written', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    d.applyBatch.mockImplementation(async (_c, _ops, ensureClosed) => {
+      await ensureClosed()
+      return { ok: false, reason: 'cancelled' }
+    })
+    q.enqueue([rename])
+    const before = q.flushGeneration()
+    await q.apply(async () => false)
+    expect(q.flushGeneration()).toBe(before)
+  })
+
+  it('names the picks a queued track carries, and those a flush could not write', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([
+      track('t', '/m/a.wav', { wanted: [{ id: '3000', name: 'House' }], known: ['2000'] }),
+    ])
+    expect(q.state().filed).toEqual([{ path: '/m/a.wav', wanted: [{ id: '3000', name: 'House' }] }])
+    d.applyBatch.mockResolvedValue({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 't', applied: false, notices: [{ code: 'file-missing', track: 'a.wav' }] }],
+    })
+    const result = await q.apply(closed)
+    expect(result.status === 'applied' && result.unfiled).toEqual([
+      { path: '/m/a.wav', wanted: [{ id: '3000', name: 'House' }], base: ['2000'] },
+    ])
+  })
+
+  // The renderer puts an unfiled pick back on the track: an older pick refused before a later
+  // one was written would undo what the DJ chose last.
+  it('names as unfiled only the last pick of a track, and only when that one was not written', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    const house = { id: '3000', name: 'House' }
+    const techno = { id: '4000', name: 'Techno' }
+    const outcome = (id: string, ok: boolean) => ({ id, applied: ok, notices: [] })
+    q.enqueue([track('t1', '/m/a.wav', { wanted: [house] })])
+    q.enqueue([track('t2', '/m/a.wav', { wanted: [techno] })])
+    d.applyBatch.mockResolvedValueOnce({
+      ok: true,
+      wrote: true,
+      outcomes: [outcome('t1', false), outcome('t2', true)],
+    })
+    const written = await q.apply(closed)
+    expect(written.status === 'applied' && written.unfiled).toBeUndefined()
+
+    q.enqueue([track('t3', '/m/a.wav', { wanted: [house] })])
+    q.enqueue([track('t4', '/m/a.wav', { wanted: [techno] })])
+    d.applyBatch.mockResolvedValueOnce({
+      ok: true,
+      wrote: true,
+      outcomes: [outcome('t3', true), outcome('t4', false)],
+    })
+    const refused = await q.apply(closed)
+    expect(refused.status === 'applied' && refused.unfiled).toEqual([
+      { path: '/m/a.wav', wanted: [techno], base: [] },
+    ])
+  })
+
+  it('keeps the ids assigned to an operation saved without them', () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([createOp])
+    const rev = q.revision()
+    q.assign(new Map([['c', { playlistId: '777' }]]))
+    expect(createRekordboxQueue({ ...d, onChange: vi.fn() }).queuedOps()[0]).toMatchObject({
+      made: { playlistId: '777' },
+    })
+    expect(q.revision()).toBeGreaterThan(rev)
+  })
+
+  it('lists a track once in the pill however many operations it has', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    q.enqueue([track('a', '/m/a.wav', { wanted: [{ name: 'House' }] })])
+    q.enqueue([track('b', '/m/a.wav', { wanted: [{ name: 'Techno' }] })])
+    expect(q.state().items[0].parts).toEqual([
+      { kind: 'collection' },
+      { kind: 'playlists', names: ['House', 'Techno'] },
+    ])
+  })
+
+  it('keeps the facts of the operation that inserts a file when a later one for it has none', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    const facts = { path: '/m/a.wav' } as ContentFacts
+    q.enqueue([track('a', '/m/a.wav', { facts })])
+    q.enqueue([track('b', '/m/a.wav', { facts: null, wanted: [] })])
+    expect((q.queuedOps()[0] as TrackOp).facts).toBe(facts)
+  })
+
+  it('does not report as unfiled a track operation discarded while the write was in flight', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('t', '/m/a.wav')])
+    d.applyBatch.mockImplementation(async () => {
+      q.drop('t')
+      return {
+        ok: true,
+        wrote: false,
+        outcomes: [{ id: 't', applied: false, reason: 'cancelled', notices: [] }],
+      }
+    })
+    const result = await q.apply(closed)
+    expect(result.status === 'applied' && result.unfiled).toBeUndefined()
+  })
+
+  it('moves the revision only when it changes the operations of the collection in use', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    const rev = q.revision()
+    d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
+    await q.apply(closed)
+    expect(q.state().halted).toBe(true)
+    expect(q.revision()).toBe(rev)
+  })
+
+  it('assigns nothing, and moves nothing, for an id no queued operation has', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    q.enqueue([rename])
+    const rev = q.revision()
+    q.assign(new Map([['nobody', { playlistId: '1' }]]))
+    expect(q.revision()).toBe(rev)
+  })
+
+  it('sets the ids made only on an operation of the kind they describe', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    q.enqueue([track('t', '/m/a.wav'), rename])
+    q.assign(
+      new Map([
+        ['t', { playlistId: '1' }],
+        ['e1', { playlistIds: ['2'], linkIds: [] }],
+      ]),
+    )
+    expect(q.queuedOps().some((o) => 'made' in o)).toBe(false)
+  })
+
+  it('is even again after the write threw', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    d.applyBatch.mockImplementation(async (_c, _ops, ensureClosed) => {
+      await ensureClosed()
+      throw new Error('disk gone')
+    })
+    q.enqueue([rename])
+    const before = q.flushGeneration()
+    await expect(q.apply(closed)).rejects.toThrow('disk gone')
+    expect(q.flushGeneration()).toBe(before + 2)
+  })
+
+  it('is odd while a repoint is written and even once it settled', async () => {
+    const d = deps({ ordered: true })
+    const q = createRekordboxQueue(d)
+    const seen: number[] = []
+    d.repoint.mockImplementation(async (_c, list) => {
+      seen.push(q.flushGeneration())
+      return list.map((): LibraryRepointResult => ({ written: true }))
+    })
+    q.enqueue([], [{ from: '/m/a.wav', to: '/m/a.flac' } as RekordboxRepoint])
+    const before = q.flushGeneration()
+    await q.apply(closed)
+    expect(seen).toEqual([before + 1])
+    expect(q.flushGeneration()).toBe(before + 2)
   })
 })

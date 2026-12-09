@@ -87,6 +87,7 @@ export interface SourceProgram {
   // a Serato crate lists a file once: their writers skip a repeat, so no gesture asks for one.
   repeats: boolean
   idJoin: string | null
+  stagesChanges: boolean
 }
 
 export const SOURCE_PROGRAMS: {
@@ -111,6 +112,7 @@ export const SOURCE_PROGRAMS: {
     crates: false,
     repeats: true,
     idJoin: null,
+    stagesChanges: true,
   },
   traktor: {
     separator: () => window.api.dj.hasSeparator('traktor'),
@@ -136,6 +138,7 @@ export const SOURCE_PROGRAMS: {
     crates: false,
     repeats: true,
     idJoin: null,
+    stagesChanges: false,
   },
   engine: {
     separator: null,
@@ -158,6 +161,7 @@ export const SOURCE_PROGRAMS: {
     crates: false,
     repeats: false,
     idJoin: null,
+    stagesChanges: false,
   },
   serato: {
     separator: null,
@@ -178,6 +182,7 @@ export const SOURCE_PROGRAMS: {
     crates: true,
     repeats: false,
     idJoin: '%%',
+    stagesChanges: false,
   },
   virtualdj: {
     separator: null,
@@ -198,6 +203,7 @@ export const SOURCE_PROGRAMS: {
     crates: false,
     repeats: true,
     idJoin: '/',
+    stagesChanges: false,
   },
 }
 

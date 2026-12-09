@@ -47,8 +47,13 @@ export interface SourceBrowser {
   loadTrees: () => Promise<{ source: PlaylistSource; tree: SourceNode[] }[]>
 }
 
-function containsNode(nodes: SourceNode[], id: string): boolean {
-  return nodes.some((n) => n.id === id || (n.children ? containsNode(n.children, id) : false))
+function findNode(nodes: SourceNode[], id: string): SourceNode | undefined {
+  for (const n of nodes) {
+    if (n.id === id) return n
+    const inside = n.children && findNode(n.children, id)
+    if (inside) return inside
+  }
+  return undefined
 }
 
 function readTree(source: PlaylistSource, allTracksName: string): Promise<SourceNode[]> {
@@ -337,6 +342,10 @@ export function useSourceBrowser({
     staleTime: Number.POSITIVE_INFINITY,
   })
 
+  // A playlist that was still waiting in the queue the last time the tree held it, and then
+  // left it, had its queue discarded: rekordbox never had it, so nothing was deleted there.
+  const lastSeenWaiting = useRef<{ source: PlaylistSource; id: string } | null>(null)
+
   // A playlist deleted in rekordbox while it was open: once the re-read tree no longer
   // holds it, the list goes back to the tree instead of showing rows of a playlist that is
   // gone. The tree stays open where it was, which is the "back to the folder" of the spec,
@@ -346,10 +355,17 @@ export function useSourceBrowser({
   // All tracks joins the tree only once its count is read, and can be open before that.
   const allTracksUncounted = program !== null && all.data === undefined
   useEffect(() => {
-    if (!playlist || !source || !shownTree || containsNode(shownTree, playlist.id)) return
+    if (!playlist || !source || !shownTree) return
+    const node = findNode(shownTree, playlist.id)
+    if (node) {
+      lastSeenWaiting.current = node.waiting ? { source, id: playlist.id } : null
+      return
+    }
     if (playlist.id === ALL_TRACKS_ID && allTracksUncounted) return
+    const wasWaiting =
+      lastSeenWaiting.current?.source === source && lastSeenWaiting.current.id === playlist.id
     setPlaylists(({ [source]: _, ...rest }) => rest)
-    if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id))
+    if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id) && !wasWaiting)
       onPlaylistGoneRef.current(playlist.name, source)
   }, [playlist, source, shownTree, allTracksUncounted])
 

@@ -5894,6 +5894,55 @@ describe('App source playlists', () => {
     )
   })
 
+  // A playlist made while rekordbox is open shows at once under the id rekordbox will give it,
+  // marked as waiting. When rekordbox closes and the queue is written only the mark goes, and
+  // the list the DJ is looking at must stay on it rather than say it is no longer in rekordbox.
+  it('keeps a playlist made while rekordbox was open on screen once the queue is written', async () => {
+    let applied: (a: RekordboxQueueApplied) => void = () => {}
+    const read = vi
+      .fn<ProgramReads['tree']>()
+      .mockResolvedValueOnce([
+        { id: '4711', name: 'Bolo', kind: 'playlist', count: 1, waiting: true },
+      ])
+      .mockResolvedValue([{ id: '4711', name: 'Bolo', kind: 'playlist', count: 1 }])
+    const playlist = vi
+      .fn<ProgramReads['playlist']>()
+      .mockResolvedValue([{ path: '/m/a.wav', separator: false, meta: {} }])
+    setApi({
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: read,
+          playlist,
+          onCueQueueApplied: (cb) => {
+            applied = cb
+            return () => {}
+          },
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-4711'))
+    await waitFor(() => expect(playlist).toHaveBeenCalledWith('4711'))
+    const readsBefore = read.mock.calls.length
+    act(() =>
+      applied({
+        tracks: 0,
+        changes: 1,
+        notices: [],
+        written: [],
+        created: [{ opId: 'op1', createdId: '4711' }],
+      }),
+    )
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(readsBefore))
+    await waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(1))
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    expect(screen.queryByTestId('app-notice')?.textContent ?? '').not.toContain(
+      'is no longer in rekordbox',
+    )
+  })
+
   // Each library has its own folders and names: a search typed for Music would filter
   // rekordbox's tree down to nothing the user asked for there.
   it('starts the rekordbox tree fresh after browsing Music', async () => {
@@ -9215,6 +9264,169 @@ describe('App source playlists', () => {
       await screen.findByTestId('track-menu')
       expect(screen.queryByTestId('track-menu-remove-from')).not.toBeInTheDocument()
       expect(screen.queryByTestId('track-menu-insert-separator')).not.toBeInTheDocument()
+    })
+  })
+
+  // A pick staged on a track is handed to the rekordbox queue when its conversion files it.
+  // From then the queue is what the field shows, and the track must hold no pick of its own,
+  // or a later conversion would file it a second time against a stale base.
+  describe('a playlist pick the rekordbox queue files', () => {
+    async function convertWithPick() {
+      const changed = new Set<(state: RekordboxQueueState) => void>()
+      const applied = new Set<(a: RekordboxQueueApplied) => void>()
+      const inRekordbox: Record<string, string[]> = {}
+      let held: Promise<void> | null = null
+      const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
+      const membership = vi.fn<ProgramReads['membership']>(async (paths) => {
+        if (held) await held
+        return Object.fromEntries(paths.map((p) => [p, inRekordbox[p] ?? []]))
+      })
+      await openFactory({
+        getSettings: vi.fn().mockResolvedValue(
+          settings({
+            addToRekordbox: true,
+            visibleFields: ['title', 'artist', 'rekordboxPlaylists'],
+          }),
+        ),
+        processTrack,
+        dj: djReads({
+          rekordbox: {
+            membership,
+            onCueQueueChanged: (cb) => {
+              changed.add(cb)
+              return () => changed.delete(cb)
+            },
+            onCueQueueApplied: (cb) => {
+              applied.add(cb)
+              return () => applied.delete(cb)
+            },
+          },
+        }),
+      })
+      const readsLanded = () =>
+        act(async () => {
+          await Promise.all(membership.mock.results.map((r) => r.value))
+        })
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('playlists-summary'))
+      fireEvent.click(screen.getByTestId('playlists-check-h'))
+      fireEvent.click(screen.getByTestId('playlists-summary'))
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+      await waitFor(() =>
+        expect(membership.mock.calls.some(([paths]) => paths.includes('/out/a.aiff'))).toBe(true),
+      )
+      await readsLanded()
+      // Main sends the state as a fresh object on every push, filed included.
+      const push = () =>
+        act(() => {
+          for (const cb of changed)
+            cb({
+              tracks: 1,
+              changes: 0,
+              items: [],
+              filed: [{ path: '/out/a.aiff', wanted: [{ id: 'h', name: 'House' }] }],
+            })
+        })
+      const hold = () => {
+        let release: () => void = () => {}
+        held = new Promise((resolve) => {
+          release = resolve
+        })
+        return () => {
+          held = null
+          release()
+        }
+      }
+      const reread = async (before: number) => {
+        await waitFor(() => expect(membership.mock.calls.length).toBeGreaterThan(before))
+        await readsLanded()
+      }
+      const file = async () => {
+        inRekordbox['/out/a.aiff'] = ['h']
+        const before = membership.mock.calls.length
+        push()
+        await reread(before)
+      }
+      const quiet = () =>
+        act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        })
+      const convertAgain = async () => {
+        const more = screen.queryByTestId('done-more')
+        if (more) fireEvent.click(more)
+        fireEvent.click(await screen.findByTestId('process-btn'))
+        await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+        return processTrack.mock.calls[1][0].playlists?.rekordbox
+      }
+      return { inRekordbox, membership, applied, push, hold, reread, file, quiet, convertAgain }
+    }
+
+    it('keeps the playlists of a converted track ticked from the queue once its pick is filed', async () => {
+      const { inRekordbox, membership, push, hold, reread, convertAgain } = await convertWithPick()
+      const release = hold()
+      const before = membership.mock.calls.length
+      push()
+      await waitFor(() => expect(membership.mock.calls.length).toBeGreaterThan(before))
+      expect(screen.getByTestId('playlists-where')).toHaveTextContent('House')
+      inRekordbox['/out/a.aiff'] = ['h']
+      release()
+      await reread(before)
+      expect(screen.getByTestId('playlists-where')).toHaveTextContent('House')
+      expect(await convertAgain()).toBeUndefined()
+    })
+
+    // The queue pushes its state on every cue save or edit while the track waits, filed
+    // included. Re-reading the membership each time would cancel the read in flight.
+    it('reads the membership again only for a filing that is new', async () => {
+      const { membership, push, file, quiet } = await convertWithPick()
+      await file()
+      const before = membership.mock.calls.length
+      push()
+      await quiet()
+      expect(membership.mock.calls.length).toBe(before)
+    })
+
+    // Ticking a playlist back after its pick was handed over stages the same targets again;
+    // the filing already acted on must not take that new tick away.
+    it('keeps a pick staged again with the same playlists through the next push', async () => {
+      const { push, file, quiet, convertAgain } = await convertWithPick()
+      await file()
+      fireEvent.click(screen.getByTestId('playlists-summary'))
+      fireEvent.click(screen.getByTestId('playlists-check-h'))
+      fireEvent.click(screen.getByTestId('playlists-check-h'))
+      fireEvent.click(screen.getByTestId('playlists-summary'))
+      push()
+      await quiet()
+      expect(await convertAgain()).toEqual({ targets: [{ id: 'h', name: 'House' }], base: ['h'] })
+    })
+
+    // Staged again, the pick is a change Update has to file, so the row says it needs one.
+    it('stages the pick again when the flush could not file the track', async () => {
+      const { inRekordbox, membership, applied, file, reread, convertAgain } =
+        await convertWithPick()
+      await file()
+      const badge = () =>
+        within(screen.getAllByTestId('track-row')[0]).queryByTestId('track-status-badge')
+      expect(badge()).toBeNull()
+      inRekordbox['/out/a.aiff'] = []
+      const before = membership.mock.calls.length
+      act(() => {
+        for (const cb of applied)
+          cb({
+            tracks: 0,
+            changes: 0,
+            notices: [],
+            written: [],
+            unfiled: [{ path: '/out/a.aiff', wanted: [{ id: 'h', name: 'House' }], base: [] }],
+          })
+      })
+      await reread(before)
+      await waitFor(() => expect(screen.getByTestId('playlists-where')).toHaveTextContent('House'))
+      expect(badge()).toHaveAttribute('data-tone', 'attention')
+      expect(await convertAgain()).toEqual({ targets: [{ id: 'h', name: 'House' }], base: [] })
     })
   })
 
@@ -24739,6 +24951,65 @@ describe('automatic session from the tree', () => {
       }),
     )
     expect(await screen.findByTestId('session-band')).toBeInTheDocument()
+  })
+
+  // The session waits in the queue under the id rekordbox will give it, so the list opens it
+  // under that same id and the tree read after the write still holds it: nothing is renamed
+  // and nothing reads as a playlist gone from rekordbox.
+  it('opens a session queued while rekordbox was open under its id and keeps it open after the write', async () => {
+    let applied: (a: RekordboxQueueApplied) => void = () => {}
+    let written = false
+    const tree = vi.fn<ProgramReads['tree']>(async () => [
+      ...TREE,
+      {
+        id: 'new',
+        name: 'Session',
+        kind: 'playlist',
+        count: 1,
+        ...(!written && { waiting: true }),
+      },
+    ])
+    openRekordboxTree({
+      dj: djReads({
+        rekordbox: {
+          tree,
+          editPlaylist: vi
+            .fn<ProgramReads['editPlaylist']>()
+            .mockResolvedValue({ applied: false, queued: true, opId: 'op1' }),
+          onCueQueueApplied: (cb) => {
+            applied = cb
+            return () => {}
+          },
+        },
+      }),
+    })
+    await toBuild()
+    fireEvent.click(screen.getByTestId('session-wizard-build'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('session-wizard-dialog')).not.toBeInTheDocument(),
+    )
+    const readsBefore = tree.mock.calls.length
+    written = true
+    act(() =>
+      applied({
+        tracks: 0,
+        changes: 1,
+        notices: [],
+        written: [],
+        created: [{ opId: 'op1', createdId: 'new' }],
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('source-node-new')).toHaveAttribute('aria-current', 'true'),
+    )
+    await waitFor(() => expect(tree.mock.calls.length).toBeGreaterThan(readsBefore))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.getByTestId('source-node-new')).toHaveAttribute('aria-current', 'true')
+    expect(screen.queryByTestId('app-notice')?.textContent ?? '').not.toContain(
+      'is no longer in rekordbox',
+    )
   })
 
   it('builds while the DJ program is open, sending the session to wait for it to close', async () => {

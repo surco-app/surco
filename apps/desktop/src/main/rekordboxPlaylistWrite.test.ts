@@ -1311,7 +1311,7 @@ describe('applyRekordboxBatch', () => {
     expect(existsSync(backupOf(xmlPath, 'backup'))).toBe(true)
   })
 
-  it('applies links before deletes whatever order the queue holds them in', async () => {
+  it('refuses an add queued after the delete of its playlist', async () => {
     const path = await collection()
     const result = await applyRekordboxBatch(
       path,
@@ -1325,7 +1325,10 @@ describe('applyRekordboxBatch', () => {
       ],
       deps(),
     )
-    expect(result.ok && result.outcomes.map((o) => o.applied)).toEqual([true, true])
+    expect(result.ok && result.outcomes.map((o) => [o.applied, o.reason])).toEqual([
+      [true, undefined],
+      [false, 'stale'],
+    ])
   })
 
   it('drops an operation on a playlist rekordbox changed since it was queued and asks nothing', async () => {
@@ -1350,6 +1353,39 @@ describe('applyRekordboxBatch', () => {
     })
     expect(d.ensureClosed).not.toHaveBeenCalled()
     expect(playlistRow(path, '3000')).toEqual({ Name: 'House' })
+  })
+
+  it('says rekordbox changed the playlist before anything else wrong with the edit, as an edit decided at its place says', async () => {
+    const path = await collection({
+      content: ORGANISE_FIXTURE.content.filter((c) => c.ID !== '109' && c.ID !== '110'),
+      links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+    })
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        edit('r', { kind: 'remove', playlistId: '2000', linkIds: ['gone'] }, { '2000': 1 }),
+        edit(
+          's',
+          { kind: 'insertSeparator', playlistId: '3000', beforeLinkId: 'h1' },
+          { '3000': 1 },
+        ),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes).toEqual([
+      {
+        id: 'r',
+        applied: false,
+        reason: 'stale',
+        notices: [{ code: 'edit-changed', playlist: 'Factory' }],
+      },
+      {
+        id: 's',
+        applied: false,
+        reason: 'stale',
+        notices: [{ code: 'edit-changed', playlist: 'House' }],
+      },
+    ])
   })
 
   it('applies an operation whose recorded Timestamp still matches', async () => {
@@ -1580,6 +1616,26 @@ describe('separators between Matching blocks in a new playlist', () => {
     const sep = String(rows[0].ID)
     expect(contents(path, first.createdId as string)).toEqual(['101', sep, '102', sep, '103'])
     expect(contents(path, second.createdId as string)).toEqual(['101', sep, '102', sep, '103'])
+  })
+
+  it("inserts a separator that brings none once an earlier op of the batch added Surco's", async () => {
+    const path = await collection(OWN_SEPARATOR_GONE)
+    const surco = await surcoFacts()
+    const insert = (id: string, playlistId: string, beforeLinkId: string): QueueOp => ({
+      id,
+      kind: 'edit',
+      edit: { kind: 'insertSeparator', playlistId, beforeLinkId },
+      stamps: {},
+    })
+    const result = await applyRekordboxBatch(
+      path,
+      [{ ...insert('s1', '3000', 'h1'), separator: surco } as QueueOp, insert('s2', '2000', 'f3')],
+      deps(),
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.id, o.applied])).toEqual([
+      ['s1', true],
+      ['s2', true],
+    ])
   })
 
   // A title typed on Surco's blank second in rekordbox makes it no separator by what it is;

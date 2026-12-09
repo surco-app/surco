@@ -173,21 +173,36 @@ function recentSince(now: Date): string {
   return localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30))
 }
 
-function readContent(
+function contentRows(
   db: RekordboxDb,
   where: string,
   params: (string | number)[],
-): SourcePlaylistEntry[] {
-  const rows = db
+): (EntryRow & { created_at: unknown })[] {
+  return db
     .prepare(
-      `SELECT c.ID AS linkId, c.ID AS contentId, c.FolderPath, c.FileType, c.BPM, c.Rating, c.DJPlayCount, c.StockDate, k.ScaleName, 0 AS sep
+      `SELECT c.ID AS linkId, c.ID AS contentId, c.FolderPath, c.FileType, c.BPM, c.Rating, c.DJPlayCount, c.StockDate, c.created_at, k.ScaleName, 0 AS sep
          FROM djmdContent c
          LEFT JOIN djmdKey k ON k.ID = c.KeyID
         WHERE ${where}
         ORDER BY c.StockDate DESC, c.created_at DESC`,
     )
-    .all(...params) as EntryRow[]
-  return rows.map(entryOf)
+    .all(...params) as (EntryRow & { created_at: unknown })[]
+}
+
+function readContent(
+  db: RekordboxDb,
+  where: string,
+  params: (string | number)[],
+): SourcePlaylistEntry[] {
+  return contentRows(db, where, params).map(entryOf)
+}
+
+// SQLite's order for the values of one column: NULL, then numbers, then text.
+function sqliteDesc(a: unknown, b: unknown): number {
+  const rank = (v: unknown): number => (v == null ? 0 : typeof v === 'number' ? 1 : 2)
+  if (rank(a) !== rank(b)) return rank(b) - rank(a)
+  if (a === b || a == null) return 0
+  return (a as string | number) < (b as string | number) ? 1 : -1
 }
 
 export function readRecentlyAddedCount(db: RekordboxDb, now: Date = new Date()): number {
@@ -319,6 +334,68 @@ export function readRekordboxPlaylistWithPreview(
     ? `SELECT c.ID FROM djmdContent c WHERE ${content.where}`
     : PLAYLIST_CONTENT
   const params = content ? content.params : [id]
+  return withPreviews(db, share, entries, contentIds, params, exists)
+}
+
+// The rows of these collection entries, as a playlist lists them, for the tracks a queued
+// edit will put in a playlist.
+// A whole collection brought into a playlist names more entries than SQLite binds in one
+// statement, so they are read in parts and put back in the order one query gives.
+export function readEntriesOfContent(
+  db: RekordboxDb,
+  share: string,
+  ids: string[],
+  exists: (p: string) => boolean = existsSync,
+): SourcePlaylistEntry[] {
+  const rows: (EntryRow & { created_at: unknown })[] = []
+  const previews = new Map<string, SourcePreview>()
+  for (let at = 0; at < ids.length; at += 500) {
+    const part = ids.slice(at, at + 500)
+    const where = `c.ID IN (${part.map(() => '?').join(',')})`
+    rows.push(...contentRows(db, where, part))
+    for (const [id, preview] of previewsOf(
+      db,
+      share,
+      `SELECT c.ID FROM djmdContent c WHERE ${where}`,
+      part,
+      exists,
+    ))
+      previews.set(id, preview)
+  }
+  rows.sort(
+    (a, b) => sqliteDesc(a.StockDate, b.StockDate) || sqliteDesc(a.created_at, b.created_at),
+  )
+  return withPreview(rows.map(entryOf), previews)
+}
+
+function withPreviews(
+  db: RekordboxDb,
+  share: string,
+  entries: SourcePlaylistEntry[],
+  contentIds: string,
+  params: (string | number)[],
+  exists: (p: string) => boolean,
+): SourcePlaylistEntry[] {
+  return withPreview(entries, previewsOf(db, share, contentIds, params, exists))
+}
+
+function withPreview(
+  entries: SourcePlaylistEntry[],
+  previews: ReadonlyMap<string, SourcePreview>,
+): SourcePlaylistEntry[] {
+  return entries.map((e) => {
+    const preview = e.contentId ? previews.get(e.contentId) : undefined
+    return e.path && !e.separator && preview ? { ...e, preview } : e
+  })
+}
+
+function previewsOf(
+  db: RekordboxDb,
+  share: string,
+  contentIds: string,
+  params: (string | number)[],
+  exists: (p: string) => boolean,
+): Map<string, SourcePreview> {
   const rows = db
     .prepare(
       `SELECT c.ID AS contentId, c.Title, a.Name AS Artist, c.Length, c.ImagePath, c.AnalysisDataPath
@@ -354,8 +431,5 @@ export function readRekordboxPlaylistWithPreview(
       cues: rowCues,
     })
   }
-  return entries.map((e) => {
-    const preview = e.contentId ? previews.get(e.contentId) : undefined
-    return e.path && !e.separator && preview ? { ...e, preview } : e
-  })
+  return previews
 }

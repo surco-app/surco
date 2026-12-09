@@ -41,10 +41,12 @@ import {
   collectionMemo,
   type RekordboxEditHost,
   rekordboxEdit,
+  rekordboxQueueReads,
   rekordboxRead,
   withCollection,
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
+import type { EditOp } from './rekordboxQueueOps'
 import { createRekordboxQueue, type QueueApply, type RekordboxQueue } from './rekordboxQueue'
 import { readRekordbox } from './worker'
 
@@ -987,6 +989,51 @@ describe('rekordboxEdit', () => {
     )
     expect(await read.membership(['/m/a.wav'])).toEqual({})
   })
+
+  it('queues a create with the id its playlist will have and an add with the ids of its rows', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    register(() => path, { isRunning: async () => true, queue })
+    const create = {
+      kind: 'create' as const,
+      parentId: 'root',
+      name: 'Bolo',
+      folder: false,
+      tracks: [{ contentId: '101', paths: [] }],
+    }
+    await save(create, 'Bolo')
+    await save({ ...create, name: 'Otro' }, 'Otro')
+    const [first, second] = queue.queuedOps().map((op) => (op as EditOp).made)
+    const taken = new Set(ORGANISE_FIXTURE.playlists.map((p) => p.ID))
+    expect(Number(first?.playlistId)).toBeGreaterThanOrEqual(100)
+    expect(taken.has(first?.playlistId as string)).toBe(false)
+    expect(first?.linkIds).toHaveLength(1)
+    expect(second?.playlistId).not.toBe(first?.playlistId)
+  })
+
+  it('still queues a create when its id cannot be reserved, and says so in the log', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    register(() => path, { isRunning: async () => true, queue })
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    const failure = new Error('database is locked')
+    const read = vi.mocked(readRekordbox).getMockImplementation()
+    vi.mocked(readRekordbox).mockImplementation(async (...args) => {
+      if (args[2] === 'freePlaylistIds') throw failure
+      return read ? read(...args) : (undefined as never)
+    })
+    try {
+      await save({ kind: 'create', parentId: 'root', name: 'Bolo', folder: false }, 'Bolo')
+      expect(queue.queuedOps()).toHaveLength(1)
+      expect((queue.queuedOps()[0] as EditOp).made).toBeUndefined()
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('without its id'), failure)
+    } finally {
+      vi.mocked(readRekordbox).mockImplementation(read as never)
+      warn.mockRestore()
+    }
+  })
 })
 
 describe('rekordboxEdit with an apply already running', () => {
@@ -998,5 +1045,55 @@ describe('rekordboxEdit with an apply already running', () => {
     }).save({ kind: 'create', parentId: 'root', name: 'Nueva', folder: false }, 'Nueva')
     await race.release()
     expect(await saving).toEqual({ applied: true, createdId: 'Nueva' })
+  })
+})
+
+describe('rekordboxQueueReads', () => {
+  const NIGHT = '/Volumes/Public/Music/Night Train.aiff'
+  const queued: EditOp = {
+    id: 'a1',
+    kind: 'edit',
+    edit: { kind: 'add', playlistId: '3000', tracks: [{ paths: [NIGHT] }] },
+    stamps: {},
+    made: { linkIds: ['u0'] },
+  }
+
+  it('asks the playlists of a converted file by the file the library still lists while its repoint waits', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const converted = '/Volumes/Public/Music/Night Train.wav'
+    const { view } = rekordboxQueueReads(
+      () => path,
+      () => new Map([[NIGHT, converted]]),
+    )
+    const answer = await view({
+      ops: [queued],
+      revision: 1,
+      ask: { kind: 'membership', paths: [converted] },
+    })
+    expect(answer).toEqual({ [converted]: ['2000', '3000'] })
+  })
+
+  it('answers the tree, a playlist and the playlists field with nothing at all without a collection', async () => {
+    const { view } = rekordboxQueueReads(
+      () => '',
+      () => new Map(),
+    )
+    const arg = { ops: [queued], revision: 1 }
+    expect(await view({ ...arg, ask: { kind: 'tree' } })).toEqual([])
+    expect(await view({ ...arg, ask: { kind: 'playlist', id: '3000' } })).toEqual([])
+    expect(await view({ ...arg, ask: { kind: 'membership', paths: [NIGHT] } })).toEqual({})
+  })
+
+  it('draws playlist ids free in the collection and apart from the ones asked to avoid', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const { freeIds } = rekordboxQueueReads(
+      () => path,
+      () => new Map(),
+    )
+    const ids = await freeIds(2, ['555'])
+    expect(ids).toHaveLength(2)
+    expect(ids.some((id) => ['555', '1000', '2000', '3000', '4000'].includes(id))).toBe(false)
   })
 })

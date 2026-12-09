@@ -986,6 +986,64 @@ describe('useSourceBrowser', () => {
     expect(onPlaylistGone).toHaveBeenCalledWith('House', 'rekordbox')
   })
 
+  // A playlist made while rekordbox was open has its real id from the start and waits in the
+  // queue; the queue being written only drops the mark, so the list stays where it was.
+  describe('a playlist made while rekordbox was open', () => {
+    const WAITING = {
+      id: '777',
+      name: 'Bolo',
+      kind: 'playlist' as const,
+      count: 1,
+      waiting: true as const,
+    }
+    const WRITTEN = { id: '777', name: 'Bolo', kind: 'playlist' as const, count: 1 }
+
+    async function open(...later: SourceNode[][]) {
+      const tree = vi.fn().mockResolvedValueOnce([WAITING])
+      for (const next of later) tree.mockResolvedValueOnce(next)
+      const onPlaylistGone = vi.fn()
+      const made = setup({ dj: { rekordbox: { tree } } }, 'darwin', onPlaylistGone)
+      act(() => made.result.current.selectSource('rekordbox'))
+      await waitFor(() => expect(made.result.current.tree).toHaveLength(1))
+      act(() => made.result.current.selectPlaylist(WAITING, []))
+      return { ...made, onPlaylistGone }
+    }
+
+    it('keeps a waiting playlist open when the queue is written, with no rename', async () => {
+      const { result, focus, onPlaylistGone } = await open([WRITTEN])
+      act(() => focus())
+      await waitFor(() => expect(result.current.tree?.[0]?.waiting).toBeUndefined())
+      expect(result.current.playlist?.id).toBe('777')
+      expect(onPlaylistGone).not.toHaveBeenCalled()
+    })
+
+    // Its queue was discarded: rekordbox never had it, so there is nothing deleted there to
+    // tell about, and nothing to wait for either.
+    it('closes a waiting playlist at once and says nothing when it leaves the tree', async () => {
+      const { result, focus, onPlaylistGone } = await open([])
+      vi.useFakeTimers()
+      try {
+        act(() => focus())
+        await act(async () => {
+          await vi.waitFor(() => expect(result.current.tree).toEqual([]))
+        })
+        expect(result.current.playlist).toBeNull()
+        expect(onPlaylistGone).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('still tells when a playlist rekordbox had is deleted there', async () => {
+      const { result, focus, onPlaylistGone } = await open([WRITTEN], [])
+      act(() => focus())
+      await waitFor(() => expect(result.current.tree?.[0]?.waiting).toBeUndefined())
+      act(() => focus())
+      await waitFor(() => expect(result.current.playlist).toBeNull())
+      expect(onPlaylistGone).toHaveBeenCalledWith('Bolo', 'rekordbox')
+    })
+  })
+
   it('closes a playlist Surco itself deleted without saying it went away in rekordbox', async () => {
     const loadRekordboxTree = vi
       .fn()

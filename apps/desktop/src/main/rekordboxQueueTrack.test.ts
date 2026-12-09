@@ -226,9 +226,7 @@ describe('track operations', () => {
       deps(),
     )
     expect(contentsOf(path, '2000')).toContain('102')
-    expect(result.ok && result.outcomes[0].notices).toEqual([
-      { code: 'playlist-changed', track: 'Bam Bam', playlist: 'Factory' },
-    ])
+    expect(result.ok && result.outcomes[0].notices).toEqual([])
   })
 
   it('says a wanted playlist is gone and applies the rest', async () => {
@@ -387,13 +385,39 @@ describe('track operations', () => {
     }
     const result = await applyRekordboxBatch(
       path,
-      [op({ path: file, facts: facts(file), wanted: [{ name: 'Makina 2' }] }), create],
+      [create, op({ path: file, facts: facts(file), wanted: [{ name: 'Makina 2' }] })],
       deps(),
     )
     const rows = named(path, 'Makina 2')
     expect(rows).toHaveLength(1)
     expect(contentsOf(path, rows[0].ID)).toHaveLength(1)
     expect(result.ok && result.outcomes.map((o) => o.applied)).toEqual([true, true])
+  })
+
+  // The DJ saw the playlist the track made in the tree before creating another of that name.
+  it('makes a second playlist when a tree create of the same name is queued after the track that already made it', async () => {
+    const path = await collection()
+    const file = await newFile('Bam Bam.wav')
+    const create: EditOp = {
+      id: 'e',
+      kind: 'edit',
+      edit: { kind: 'create', parentId: 'root', name: 'Makina 2', folder: false },
+      stamps: {},
+    }
+    const result = await applyRekordboxBatch(
+      path,
+      [op({ path: file, facts: facts(file), wanted: [{ name: 'Makina 2' }] }), create],
+      deps(),
+    )
+    const entry = result.ok ? result.outcomes[0].contentId : undefined
+    const made = result.ok ? result.outcomes[1].createdId : undefined
+    const rows = named(path, 'Makina 2')
+    expect(rows).toHaveLength(2)
+    expect(rows.map((r) => contentsOf(path, r.ID).length).sort()).toEqual([0, 1])
+    expect(contentsOf(path, made as string)).toEqual([])
+    expect(
+      read(path, 'SELECT ContentID FROM djmdSongPlaylist WHERE ContentID = ?', entry as string),
+    ).toHaveLength(1)
   })
 
   // rekordbox marks a playlist synced through Cloud Library Sync -128 (the user's
@@ -444,6 +468,53 @@ describe('track operations', () => {
       deps(),
     )
     expect(contentsOf(path, '3000')).toEqual(['102', '110', '103'])
+  })
+
+  // A pick made after the file was queued may come without its facts: the file is the entry
+  // the earlier op of the batch inserts, so the pick is written there instead of refused.
+  it('files a later pick without facts into the entry an earlier op of the batch inserted', async () => {
+    const path = await collection()
+    const file = await newFile('Bam Bam.wav')
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({ id: 't1', path: file, facts: facts(file), wanted: [{ id: '3000', name: 'House' }] }),
+        op({
+          id: 't2',
+          path: file,
+          wanted: [{ id: '2000', name: 'Factory' }],
+          known: ['3000'],
+        }),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.id, o.applied, o.notices])).toEqual([
+      ['t1', true, []],
+      ['t2', true, []],
+    ])
+    const entry = result.ok ? result.outcomes[0].contentId : undefined
+    expect(contentsOf(path, '2000')).toContain(entry)
+    expect(contentsOf(path, '3000')).not.toContain(entry)
+  })
+
+  it('still refuses a pick without facts when the earlier op for its file inserted nothing', async () => {
+    const path = await collection()
+    const file = await newFile('Bam Bam.wav')
+    const before = read(path, 'SELECT ID FROM djmdContent').length
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({ id: 't1', path: file, facts: facts(file), wanted: [{ id: '9999', name: 'Gone' }] }),
+        op({ id: 't2', path: file, wanted: [{ id: '2000', name: 'Factory' }] }),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes[1]).toEqual({
+      id: 't2',
+      applied: false,
+      notices: [{ code: 'not-added', track: 'Bam Bam' }],
+    })
+    expect(read(path, 'SELECT ID FROM djmdContent')).toHaveLength(before)
   })
 
   it('does not add a new track to the collection when every playlist it wanted is gone', async () => {

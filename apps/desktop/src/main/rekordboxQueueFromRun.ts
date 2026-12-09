@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import log from 'electron-log/main'
+import { freePlaylistIds, trackMade } from './queueMade'
 import type { FlushResult } from './libraryRepointFlush'
 import { REPOINT_PLAYLISTS, type RekordboxRepoint } from './rekordboxBatch'
 import { type ContentProbe, readContentFacts } from './rekordboxContentAdd'
 import { type FindOptions, openRekordboxDb } from './rekordboxDb'
-import { nodeTimestamp, playlistXmlPath } from './rekordboxMasterXml'
+import { nodeTimestamp, playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
 import { resolveTracks, trackPlaylists } from './rekordboxPlaylistEdit'
-import type { TrackOp } from './rekordboxQueueOps'
+import type { TrackMade, TrackOp } from './rekordboxQueueOps'
 
 function labelOf(r: RekordboxRepoint): string {
   const artist = r.meta?.artist.trim()
@@ -25,6 +26,7 @@ export async function trackOpsFromRun(
     find: FindOptions
     newId?: () => string
     addNew?: boolean
+    reserved?: () => string[]
   },
 ): Promise<TrackOp[]> {
   const wanted = repoints.filter((r) => r.playlists || (opts.addNew && r.meta))
@@ -38,13 +40,16 @@ export async function trackOpsFromRun(
     contentId?: string
     known: string[]
     stamps: Record<string, number>
+    made: TrackMade
   }[] = []
+  const avoid = opts.reserved?.() ?? []
+  const xmlIds = xml === null ? new Set<string>() : xmlNodeIds(xml)
   try {
     for (const r of wanted) {
       const paths = opts.repointing && r.from !== r.to ? [r.to, r.from] : [r.to]
       const contentId = resolveTracks(db, [{ paths }], { ...opts.find, quiet: true }).contentIds[0]
       if (!r.playlists && contentId) continue
-      const known = !contentId ? [] : (r.playlistsBase ?? trackPlaylists(db, contentId))
+      const known = r.playlistsBase ?? (contentId ? trackPlaylists(db, contentId) : [])
       const stamps: Record<string, number> = {}
       const touched = new Set([
         ...known,
@@ -54,14 +59,18 @@ export async function trackOpsFromRun(
         const stamp = xml === null ? null : nodeTimestamp(xml, pid)
         if (stamp !== null) stamps[pid] = stamp
       }
-      read.push({ r, contentId, known, stamps })
+      const targets = r.playlists ?? []
+      const fresh = freePlaylistIds(db, xmlIds, targets.filter((t) => !t.id).length, avoid)
+      avoid.push(...fresh)
+      const made = trackMade(targets, { playlist: () => fresh.shift() as string, link: randomUUID })
+      read.push({ r, contentId, known, stamps, made })
     }
   } finally {
     db.close()
   }
   const newId = opts.newId ?? randomUUID
   const ops: TrackOp[] = []
-  for (const { r, contentId, known, stamps } of read) {
+  for (const { r, contentId, known, stamps, made } of read) {
     const facts = r.meta ? await readContentFacts(r.to, r.meta, opts.probe).catch(() => null) : null
     ops.push({
       id: newId(),
@@ -74,6 +83,7 @@ export async function trackOpsFromRun(
       known,
       stamps,
       ...(r.playlists ? {} : { add: true as const }),
+      made,
     })
   }
   return ops

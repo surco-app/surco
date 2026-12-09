@@ -242,6 +242,7 @@ import {
 import { runProcessTrack } from './processTrack'
 import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { getProvider } from './providers'
+import { readThroughQueue } from './queueRead'
 import { readFollowingQueue } from './queuedMembership'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
@@ -277,6 +278,7 @@ import {
   keyOf,
   registerPathAliasesIpc,
   rekordboxEdit,
+  rekordboxQueueReads,
   rekordboxRead,
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
@@ -850,6 +852,7 @@ const programQueues = {
         onChange: (state) =>
           broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'rekordbox', value: state }),
         stack: stackRepoint,
+        ordered: true,
         onDiscard: (list) => leaveOutAndTell('rekordbox', discardLeftBehind(list)),
       },
       alwaysWatch: () =>
@@ -1975,9 +1978,16 @@ function registerIpc(): void {
   registerReplacedIpc(replacedStore)
   registerDjIpc({
     rekordbox: {
-      read: readFollowingQueue(
-        rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
-        () => queuedMovesOf('rekordbox'),
+      read: readThroughQueue(
+        readFollowingQueue(
+          rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
+          () => queuedMovesOf('rekordbox'),
+        ),
+        {
+          queue: rekordboxQueue,
+          ...rekordboxQueueReads(rekordboxCollectionPath, () => queuedMovesOf('rekordbox')),
+          allowMedia,
+        },
       ),
       edit: rekordboxEdit(rekordboxCollectionNow, {
         isRunning: DJ_PROCESSES.rekordbox.isRunning,
@@ -2307,6 +2317,7 @@ function registerIpc(): void {
           {
             rekordbox: {
               enqueue: rekordboxQueue.enqueue,
+              queuedOps: rekordboxQueue.queuedOps,
               applyQuietly: () => applyRekordboxQueueQuietly(later),
               witnessed: verifyRegistry.rekordboxWritten,
             },

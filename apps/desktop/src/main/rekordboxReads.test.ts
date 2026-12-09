@@ -49,6 +49,8 @@ describe('runRekordboxRead', () => {
       ['ownSeparator', undefined],
       ['membership', [FILE]],
       ['marked', undefined],
+      ['freePlaylistIds', { count: 2, avoid: ['555'] }],
+      ['queueView', { ops: [], revision: 0, ask: { kind: 'tree' } }],
       ['track', { file: FILE, resolve: false, quiet: true }],
     ]
     for (const [name, arg] of reads) {
@@ -56,6 +58,16 @@ describe('runRekordboxRead', () => {
       expect(structuredClone(answer), name).toEqual(answer)
     }
   }, 30000)
+
+  it('hands out ids free in the collection and the XML, so a queued playlist never lands on a row that is there', async () => {
+    const path = await collection()
+    const free = runRekordboxRead(path, undefined, 'freePlaylistIds', { count: 3, avoid: [] })
+    expect(free).toHaveLength(3)
+    expect(new Set(free).size).toBe(3)
+    expect(free.every((id) => Number(id) >= 100 && !['1000', '2000', '3000'].includes(id))).toBe(
+      true,
+    )
+  })
 
   it('says which playlists hold a file and sees a change written after, so the kept read never hides what the DJ just did', async () => {
     const path = await collection()

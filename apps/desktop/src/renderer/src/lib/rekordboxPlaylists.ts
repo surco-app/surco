@@ -1,6 +1,7 @@
 import type {
   PlaylistLibrary,
   RekordboxPlaylistTarget,
+  RekordboxQueueUnfiled,
   RekordboxQueueWritten,
   SourceNode,
   SourcePlaylistEntry,
@@ -107,9 +108,37 @@ export function effectivePlaylists(
   library: PlaylistLibrary = 'rekordbox',
 ): RekordboxPlaylistTarget[] | undefined {
   if (!membership || !options) return undefined
+  const path = rekordboxPathOf(track)
   const wanted = wantedOf(track, library)
-  if (wanted) return wanted.map((t) => resolveTarget(t, options))
-  return playlistsOfPath(rekordboxPathOf(track), membership, options)
+  if (!wanted) return playlistsOfPath(path, membership, options)
+  const targets = wanted.map((t) => resolveTarget(t, options))
+  if (!SOURCE_PROGRAMS[library].stagesChanges) return targets
+  return stagedOnNow(targets, baseOf(track, library), path, membership, options)
+}
+
+// The pick is a change against the membership it was made on: what the track is in now keeps
+// showing, minus what the pick unticked, plus what it ticked. A pick with no base is the whole
+// wished set, as the writer then judges it against the membership it finds.
+function stagedOnNow(
+  targets: RekordboxPlaylistTarget[],
+  storedBase: string[] | undefined,
+  path: string,
+  membership: Membership,
+  options: readonly PlaylistOption[],
+): RekordboxPlaylistTarget[] {
+  const base = new Set(storedBase ?? membership[path] ?? [])
+  const ticked = new Set(targets.flatMap((t) => (t.id ? [t.id] : [])))
+  const kept = playlistsOfPath(path, membership, options).filter(
+    ({ id = '' }) => ticked.has(id) || !base.has(id),
+  )
+  const shown = new Set(kept.map((t) => t.id))
+  const byId = namesOf(options)
+  const added = targets.flatMap((t): RekordboxPlaylistTarget[] => {
+    if (!t.id) return [t]
+    const name = byId.get(t.id)
+    return base.has(t.id) || shown.has(t.id) || name === undefined ? [] : [{ id: t.id, name }]
+  })
+  return [...kept, ...added]
 }
 
 export function playlistsOfPath(
@@ -181,11 +210,12 @@ export function playlistsEdit(
   next: RekordboxPlaylistTarget[],
   library: PlaylistLibrary = 'rekordbox',
 ): PlaylistsEdit {
+  const now = membership[rekordboxPathOf(track)] ?? []
   return {
     playlists: {
       [library]: {
         targets: next,
-        base: baseOf(track, library) ?? membership[rekordboxPathOf(track)] ?? [],
+        base: SOURCE_PROGRAMS[library].stagesChanges ? now : (baseOf(track, library) ?? now),
       },
     },
   }
@@ -256,5 +286,70 @@ export function clearWrittenPlaylists(
     const wanted = wantedBy.get(rekordboxPathOf(t))
     const staged = wantedOf(t, library)
     return staged && wanted && sameTargets(staged, wanted) ? withoutPlaylistEdit(t, library) : t
+  })
+}
+
+type StagedPick = NonNullable<NonNullable<TrackItem['playlists']>[PlaylistLibrary]>
+
+const wantedKey = (wanted: RekordboxPlaylistTarget[]): string =>
+  wanted.map(targetKey).sort().join('\n')
+
+// The queue sends its filed picks on every push for as long as their track ops wait. Only a
+// filing not acted on yet hands a pick over, so a pick staged again with the same playlists
+// after it stays on the track. A filing leaves the memory once the queue no longer names it.
+export function filedPicks(
+  tracks: readonly TrackItem[],
+  filed: readonly RekordboxQueueWritten[],
+  acted: ReadonlyMap<string, string>,
+  library: PlaylistLibrary = 'rekordbox',
+): { picks: Set<StagedPick>; acted: Map<string, string> } {
+  const picks = new Set<StagedPick>()
+  const next = new Map<string, string>()
+  if (filed.length === 0) return { picks, acted: next }
+  const byPath = new Map(tracks.map((t) => [rekordboxPathOf(t), t]))
+  for (const { path, wanted } of filed) {
+    const key = wantedKey(wanted)
+    if (acted.get(path) === key) {
+      next.set(path, key)
+      continue
+    }
+    const staged = byPath.get(path)?.playlists?.[library]
+    if (!staged?.targets || !sameTargets(staged.targets, wanted)) continue
+    picks.add(staged)
+    next.set(path, key)
+  }
+  return { picks, acted: next }
+}
+
+// By the pick itself rather than its playlists: a pick changed or staged again while the
+// membership was being read is not the one the queue filed.
+export function handOverPicks(
+  tracks: TrackItem[],
+  picks: ReadonlySet<StagedPick>,
+  library: PlaylistLibrary = 'rekordbox',
+): TrackItem[] {
+  let changed = false
+  const next = tracks.map((t) => {
+    const staged = t.playlists?.[library]
+    if (!staged || !picks.has(staged)) return t
+    changed = true
+    return withoutPlaylistEdit(t, library)
+  })
+  return changed ? next : tracks
+}
+
+export function restagePlaylists(
+  tracks: TrackItem[],
+  unfiled: RekordboxQueueUnfiled[],
+  library: PlaylistLibrary = 'rekordbox',
+): TrackItem[] {
+  const byPath = new Map(unfiled.map((u) => [u.path, u]))
+  return tracks.map((t) => {
+    const pick = byPath.get(rekordboxPathOf(t))
+    if (!pick || wantedOf(t, library)) return t
+    return {
+      ...t,
+      playlists: { ...t.playlists, [library]: { targets: pick.wanted, base: pick.base } },
+    }
   })
 }
