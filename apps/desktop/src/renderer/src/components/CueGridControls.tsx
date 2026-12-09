@@ -41,7 +41,7 @@ function GridGroup({
   )
 }
 const ICON =
-  'press flex h-7 w-7 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40'
+  'press flex h-7 w-7 items-center justify-center rounded-md text-fg-dim transition-colors enabled:hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40'
 const MENU_ITEM =
   'flex h-7 items-center rounded-md px-2 text-left text-xs text-fg hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent'
 const STEP_BPM = 0.01
@@ -156,6 +156,26 @@ export function CueGridControls({
       document.removeEventListener('mousedown', onDown)
     }
   }, [menu])
+  const [fineOpen, setFineOpen] = useState(false)
+  const fineButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!fineOpen) return
+    // An armed drag or another open popover takes Escape first. With the Fine button hidden
+    // the window grew past the fold and no panel is on screen, so Escape goes on its way.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (dragArmed || document.querySelector('[aria-haspopup][aria-expanded="true"]')) return
+      if (fineButton.current && getComputedStyle(fineButton.current).display === 'none') {
+        setFineOpen(false)
+        return
+      }
+      e.stopPropagation()
+      setFineOpen(false)
+      onDone?.()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [fineOpen, onDone, dragArmed])
   const off = disabledReason !== null || grid === null
   const bpm = grid ? zoneAt(grid, playheadMs).bpm : 0
   const inZone = (edit: (zone: EditableGrid) => EditableGrid | null): EditableGrid | null =>
@@ -197,11 +217,7 @@ export function CueGridControls({
   }
 
   return (
-    <div
-      data-testid="cues-grid"
-      aria-disabled={off}
-      className="flex shrink-0 items-center gap-x-1.5"
-    >
+    <div data-testid="cues-grid" aria-disabled={off} className="flex shrink-0 items-center gap-x-3">
       {disabledReason && <Tooltip label={disabledReason} />}
       <GridGroup testid="cues-grid-tempo" label={tr('editor.cues.grid.groupTempo')}>
         <div ref={menuRoot} className="relative">
@@ -277,176 +293,216 @@ export function CueGridControls({
           {tr('editor.cues.grid.auto')}
         </button>
       </GridGroup>
-      <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
+      {/* The whole deck line needs up to 1,252 px, in Japanese. Narrower, the fine
+          tools fold behind one button and the same buttons open as a panel over it, so the
+          line never runs off the window at its smallest size. */}
+      <div className="relative flex items-center">
         <button
+          ref={fineButton}
           type="button"
-          data-testid="cues-grid-left"
-          aria-label={tr('editor.cues.grid.left')}
-          disabled={off}
-          {...holding(holdLeft)}
-          className={ICON}
+          data-testid="cues-grid-fine"
+          data-armed={dragArmed ? 'true' : 'false'}
+          aria-label={tr('editor.cues.grid.fine')}
+          aria-expanded={fineOpen}
+          onClick={() => {
+            setFineOpen((open) => !open)
+            onDone?.()
+          }}
+          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] @min-[1260px]:hidden`}
         >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.left')} />}
-          <Bars left="in" />
-        </button>
-        <button
-          type="button"
-          data-testid="cues-grid-right"
-          aria-label={tr('editor.cues.grid.right')}
-          disabled={off}
-          {...holding(holdRight)}
-          className={ICON}
-        >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.right')} />}
-          <Bars right="out" />
-        </button>
-        <button
-          type="button"
-          data-testid="cues-grid-drag"
-          aria-label={tr('editor.cues.grid.drag')}
-          aria-pressed={dragArmed}
-          disabled={off}
-          onClick={() => onDragArmed(!dragArmed)}
-          className={`${ICON} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`}
-        >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.drag')} />}
-          <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
-            <path d="M3 1v12M15 1v12" stroke="currentColor" strokeWidth="1.4" />
+          <Tooltip label={tr('editor.cues.grid.fine')} />
+          <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
             <path
-              d="M5 7h8M7 4.5L4.5 7 7 9.5M11 4.5L13.5 7 11 9.5"
+              d="M1 3h9M13 3h2M1 11h3M7 11h8"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.4"
             />
+            <circle cx="11.5" cy="3" r="1.7" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            <circle cx="5.5" cy="11" r="1.7" fill="none" stroke="currentColor" strokeWidth="1.4" />
           </svg>
         </button>
-        {/* A disabled button gets no pointer events, so its reason sits on the span holding it.
+        <div
+          data-testid="cues-grid-fine-panel"
+          data-open={fineOpen ? 'true' : 'false'}
+          className="absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 items-center gap-x-3 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1.5 shadow-[var(--shadow-float)] data-[open=true]:flex @min-[1260px]:static @min-[1260px]:mb-0 @min-[1260px]:flex @min-[1260px]:translate-x-0 @min-[1260px]:border-0 @min-[1260px]:bg-transparent @min-[1260px]:p-0 @min-[1260px]:shadow-none"
+        >
+          <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
+            <button
+              type="button"
+              data-testid="cues-grid-left"
+              aria-label={tr('editor.cues.grid.left')}
+              disabled={off}
+              {...holding(holdLeft)}
+              className={ICON}
+            >
+              {!disabledReason && <Tooltip label={tr('editor.cues.grid.left')} />}
+              <Bars left="in" />
+            </button>
+            <button
+              type="button"
+              data-testid="cues-grid-right"
+              aria-label={tr('editor.cues.grid.right')}
+              disabled={off}
+              {...holding(holdRight)}
+              className={ICON}
+            >
+              {!disabledReason && <Tooltip label={tr('editor.cues.grid.right')} />}
+              <Bars right="out" />
+            </button>
+            <button
+              type="button"
+              data-testid="cues-grid-drag"
+              aria-label={tr('editor.cues.grid.drag')}
+              aria-pressed={dragArmed}
+              disabled={off}
+              onClick={() => onDragArmed(!dragArmed)}
+              className={`${ICON} aria-pressed:text-[var(--color-accent)]`}
+            >
+              {!disabledReason && <Tooltip label={tr('editor.cues.grid.drag')} />}
+              <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+                <path d="M3 1v12M15 1v12" stroke="currentColor" strokeWidth="1.4" />
+                <path
+                  d="M5 7h8M7 4.5L4.5 7 7 9.5M11 4.5L13.5 7 11 9.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                />
+              </svg>
+            </button>
+            {/* A disabled button gets no pointer events, so its reason sits on the span holding it.
             The magnet needs the measured kicks, so it waits for them with no reason to give. */}
-        <span className="flex">
-          {!disabledReason && magnetReason && <Tooltip label={magnetReason} />}
-          <button
-            type="button"
-            data-testid="cues-grid-magnet"
-            aria-label={tr('editor.cues.grid.magnet')}
-            aria-pressed={magnet}
-            disabled={off || fit === null}
-            onClick={() => onMagnet(!magnet)}
-            className={`${ICON} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`}
-          >
-            {!disabledReason && fit && <Tooltip label={tr('editor.cues.grid.magnet')} />}
-            <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
-              <path
-                d="M3 13V6a6 6 0 0 1 12 0v7M3 10h4M11 10h4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-              />
-            </svg>
-          </button>
-        </span>
-      </GridGroup>
-      <GridGroup testid="cues-grid-width" label={tr('editor.cues.grid.groupWidth')}>
-        <button
-          type="button"
-          data-testid="cues-grid-widen"
-          aria-label={tr('editor.cues.grid.widen')}
-          disabled={off}
-          onClick={() => apply(retempo(bpm - STEP_BPM))}
-          className={ICON}
-        >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.widen')} />}
-          <Bars left="in" right="out" />
-        </button>
-        <button
-          type="button"
-          data-testid="cues-grid-narrow"
-          aria-label={tr('editor.cues.grid.narrow')}
-          disabled={off}
-          onClick={() => apply(retempo(bpm + STEP_BPM))}
-          className={ICON}
-        >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.narrow')} />}
-          <Bars left="out" right="in" />
-        </button>
-        <button
-          type="button"
-          data-testid="cues-grid-x2"
-          aria-label={tr('editor.cues.grid.double')}
-          disabled={off || bpm * 2 > GRID_BPM_MAX}
-          onClick={() => apply(scale(2))}
-          className={ICON}
-        >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.double')} />}
-          <Bars times="×2" />
-        </button>
-        <button
-          type="button"
-          data-testid="cues-grid-x05"
-          aria-label={tr('editor.cues.grid.half')}
-          disabled={off || bpm / 2 < GRID_BPM_MIN}
-          onClick={() => apply(scale(0.5))}
-          className={ICON}
-        >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.half')} />}
-          <Bars times="×½" />
-        </button>
-      </GridGroup>
-      <GridGroup testid="cues-grid-mark" label={tr('editor.cues.grid.groupMark')}>
-        {onPin && (
-          <button
-            type="button"
-            data-testid="cues-grid-pin"
-            aria-label={tr('editor.cues.grid.pin')}
-            disabled={off}
-            onClick={(e) => onPin(e.shiftKey)}
-            className={ICON}
-          >
-            {!disabledReason && <Tooltip label={tr('editor.cues.grid.pinHint')} />}
-            <svg width="12" height="16" viewBox="0 0 14 18" aria-hidden="true">
-              <path d="M4 1h6v6l2 3H2l2-3z" fill="currentColor" />
-              <path d="M7 10v7" stroke="currentColor" strokeWidth="1.6" />
-            </svg>
-          </button>
-        )}
-        <button
-          type="button"
-          data-testid="cues-grid-downbeat"
-          aria-label={tr('editor.cues.grid.downbeat')}
-          disabled={off}
-          onClick={() => apply(inZone((zone) => downbeatAt(zone, playheadMs)))}
-          className={ICON}
-        >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.downbeat')} />}
-          <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
-            <path d="M6.5 0h5L9 3z" fill="currentColor" />
-            <path d="M3 5v9M15 5v9" stroke="currentColor" strokeWidth="1.4" />
-            <path d="M9 5v9" stroke="var(--color-danger)" strokeWidth="1.8" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          data-testid="cues-grid-anchor"
-          aria-label={tr(atAnchor ? 'editor.cues.grid.anchorRemove' : 'editor.cues.grid.anchorAdd')}
-          disabled={off || !zones}
-          onClick={() => grid && onChange(toggleAnchor(grid, playheadMs))}
-          className={ICON}
-        >
-          {!disabledReason && (
-            <Tooltip
-              label={tr(atAnchor ? 'editor.cues.grid.anchorRemove' : 'editor.cues.grid.anchorAdd')}
-            />
-          )}
-          <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
-            <path d="M3 1v12M15 1v12" stroke="currentColor" strokeWidth="1.4" />
-            <path
-              d="M9 13V2l5 2.5L9 7"
-              fill="none"
-              stroke="var(--color-accent)"
-              strokeWidth="1.6"
-            />
-          </svg>
-        </button>
-      </GridGroup>
+            <span className="flex">
+              {!disabledReason && magnetReason && <Tooltip label={magnetReason} />}
+              <button
+                type="button"
+                data-testid="cues-grid-magnet"
+                aria-label={tr('editor.cues.grid.magnet')}
+                aria-pressed={magnet}
+                disabled={off || fit === null}
+                onClick={() => onMagnet(!magnet)}
+                className={`${ICON} aria-pressed:text-[var(--color-accent)]`}
+              >
+                {!disabledReason && fit && <Tooltip label={tr('editor.cues.grid.magnet')} />}
+                <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+                  <path
+                    d="M3 13V6a6 6 0 0 1 12 0v7M3 10h4M11 10h4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                  />
+                </svg>
+              </button>
+            </span>
+          </GridGroup>
+          <GridGroup testid="cues-grid-width" label={tr('editor.cues.grid.groupWidth')}>
+            <button
+              type="button"
+              data-testid="cues-grid-widen"
+              aria-label={tr('editor.cues.grid.widen')}
+              disabled={off}
+              onClick={() => apply(retempo(bpm - STEP_BPM))}
+              className={ICON}
+            >
+              {!disabledReason && <Tooltip label={tr('editor.cues.grid.widen')} />}
+              <Bars left="in" right="out" />
+            </button>
+            <button
+              type="button"
+              data-testid="cues-grid-narrow"
+              aria-label={tr('editor.cues.grid.narrow')}
+              disabled={off}
+              onClick={() => apply(retempo(bpm + STEP_BPM))}
+              className={ICON}
+            >
+              {!disabledReason && <Tooltip label={tr('editor.cues.grid.narrow')} />}
+              <Bars left="out" right="in" />
+            </button>
+            <button
+              type="button"
+              data-testid="cues-grid-x2"
+              aria-label={tr('editor.cues.grid.double')}
+              disabled={off || bpm * 2 > GRID_BPM_MAX}
+              onClick={() => apply(scale(2))}
+              className={ICON}
+            >
+              {!disabledReason && <Tooltip label={tr('editor.cues.grid.double')} />}
+              <Bars times="×2" />
+            </button>
+            <button
+              type="button"
+              data-testid="cues-grid-x05"
+              aria-label={tr('editor.cues.grid.half')}
+              disabled={off || bpm / 2 < GRID_BPM_MIN}
+              onClick={() => apply(scale(0.5))}
+              className={ICON}
+            >
+              {!disabledReason && <Tooltip label={tr('editor.cues.grid.half')} />}
+              <Bars times="×½" />
+            </button>
+          </GridGroup>
+          <GridGroup testid="cues-grid-mark" label={tr('editor.cues.grid.groupMark')}>
+            {onPin && (
+              <button
+                type="button"
+                data-testid="cues-grid-pin"
+                aria-label={tr('editor.cues.grid.pin')}
+                disabled={off}
+                onClick={(e) => onPin(e.shiftKey)}
+                className={ICON}
+              >
+                {!disabledReason && <Tooltip label={tr('editor.cues.grid.pinHint')} />}
+                <svg width="12" height="16" viewBox="0 0 14 18" aria-hidden="true">
+                  <path d="M4 1h6v6l2 3H2l2-3z" fill="currentColor" />
+                  <path d="M7 10v7" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="cues-grid-downbeat"
+              aria-label={tr('editor.cues.grid.downbeat')}
+              disabled={off}
+              onClick={() => apply(inZone((zone) => downbeatAt(zone, playheadMs)))}
+              className={ICON}
+            >
+              {!disabledReason && <Tooltip label={tr('editor.cues.grid.downbeat')} />}
+              <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+                <path d="M6.5 0h5L9 3z" fill="currentColor" />
+                <path d="M3 5v9M15 5v9" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M9 5v9" stroke="var(--color-danger)" strokeWidth="1.8" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              data-testid="cues-grid-anchor"
+              aria-label={tr(
+                atAnchor ? 'editor.cues.grid.anchorRemove' : 'editor.cues.grid.anchorAdd',
+              )}
+              disabled={off || !zones}
+              onClick={() => grid && onChange(toggleAnchor(grid, playheadMs))}
+              className={ICON}
+            >
+              {!disabledReason && (
+                <Tooltip
+                  label={tr(
+                    atAnchor ? 'editor.cues.grid.anchorRemove' : 'editor.cues.grid.anchorAdd',
+                  )}
+                />
+              )}
+              <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+                <path d="M3 1v12M15 1v12" stroke="currentColor" strokeWidth="1.4" />
+                <path
+                  d="M9 13V2l5 2.5L9 7"
+                  fill="none"
+                  stroke="var(--color-accent)"
+                  strokeWidth="1.6"
+                />
+              </svg>
+            </button>
+          </GridGroup>
+        </div>
+      </div>
     </div>
   )
 }

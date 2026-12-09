@@ -2033,9 +2033,9 @@ describe('CuesSection maximized point corrections', () => {
     expect(screen.getByTestId('cue-detail-call-128000').style.cursor).toBe('ew-resize')
   })
 
-  // The clock is what the eye checks while the track plays, so it closes the readings, next
-  // to the divider, and the bars to the CALL say it in the folded editor's short words.
-  it('puts the bars to the CALL, in short, before the time', async () => {
+  // Read as "where am I, how far to the CALL": the clock first, then the bars to the CALL that
+  // count from it, in the folded editor's short words.
+  it('puts the bars to the CALL, in short, after the time', async () => {
     const calls: CueFlow = {
       id: 'calls16',
       name: 'CALLs',
@@ -2060,13 +2060,13 @@ describe('CuesSection maximized point corrections', () => {
     expect(screen.getByTestId('cue-detail-to-call')).toHaveTextContent(/^24 to CALL$/)
     expect(
       screen
-        .getByTestId('cue-to-call-slot')
-        .compareDocumentPosition(screen.getByTestId('cues-position')) &
+        .getByTestId('cues-position')
+        .compareDocumentPosition(screen.getByTestId('cue-to-call-slot')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })
 
-  it('keeps the countdown slot as wide as three digits of bars so the clock beside it never shifts while playing', async () => {
+  it('keeps the countdown slot as wide as three digits of bars so what follows it never shifts while playing', async () => {
     const calls: CueFlow = {
       id: 'calls16',
       name: 'CALLs',
@@ -2091,7 +2091,7 @@ describe('CuesSection maximized point corrections', () => {
     const slot = screen.getByTestId('cue-to-call-slot')
     expect(slot).toContainElement(screen.getByTestId('cue-detail-to-call'))
     expect(screen.getByTestId('cue-to-call-sizer')).toHaveTextContent(/^888 to CALL$/)
-    expect(slot.style.textAlign).toBe('right')
+    expect(slot.style.textAlign).toBe('left')
     expect(slot.style.fontVariantNumeric).toBe('tabular-nums')
     seek(140000)
     expect(screen.queryByTestId('cue-detail-to-call')).not.toBeInTheDocument()
@@ -3777,17 +3777,48 @@ describe('CuesSection maximized grid', () => {
     expect(bars()).toContain(2000)
   })
 
-  it('keeps the grid on the deck line beside the pads and how far it sits from the beats beside the time, so the deck fits one line', async () => {
+  // What says how far the grid sits from the beats goes beside what fixes it: read and Auto
+  // in one glance, without the eye going up to the toolbar and back down.
+  it('keeps the grid on the deck line beside the pads and how far it sits from the beats right before its BPM and Auto', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(454) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toBeInTheDocument())
     const deck = screen.getByTestId('cues-deck')
-    for (const id of ['cues-grid', 'cues-grid-bpm', 'cues-pad-A'])
+    for (const id of [
+      'cues-grid',
+      'cues-grid-bpm',
+      'cues-pad-A',
+      'cues-grid-here',
+      'cues-grid-end',
+    ])
       expect(deck).toContainElement(screen.getByTestId(id))
-    const toolbar = screen.getByTestId('cues-toolbar')
-    for (const id of ['cues-grid-here', 'cues-grid-end'])
-      expect(toolbar).toContainElement(screen.getByTestId(id))
+    expect(screen.getByTestId('cues-toolbar')).not.toContainElement(
+      screen.getByTestId('cues-grid-offsets'),
+    )
+    expect(
+      screen
+        .getByTestId('cues-grid-offsets')
+        .compareDocumentPosition(screen.getByTestId('cues-grid-bpm')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(screen.queryByTestId('cues-grid-strip')).toBeNull()
+  })
+
+  // The readout sits right before BPM and Auto, so it holds its room while the grid is still
+  // measured: its arrival must not push Auto from under the pointer.
+  it('holds the room of the grid readout before the audit lands', async () => {
+    const gridAudit = vi.fn<Api['cues']['gridAudit']>(() => new Promise(() => {}))
+    setup(null, READ, { cues: { gridFit: fitAt(454), gridAudit } })
+    await maximize()
+    await waitFor(() => expect(gridAudit).toHaveBeenCalled())
+    expect(screen.queryByTestId('cues-grid-offsets')).toBeNull()
+    const reserve = screen.getByTestId('cues-grid-offsets-reserve')
+    expect(screen.getByTestId('cues-deck')).toContainElement(reserve)
+    expect(reserve).toHaveAttribute('aria-hidden', 'true')
+    expect(
+      reserve.compareDocumentPosition(screen.getByTestId('cues-grid-bpm')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('has no grid row in the small editor', async () => {

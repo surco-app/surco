@@ -53,6 +53,84 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
 
 describe('CueGridControls', () => {
+  // When the window is too narrow for the whole deck line, the fine tools fold behind one
+  // button and open as a panel over it: one set of buttons, so a tool works the same either way.
+  it('opens and closes the fine tools from one button that keeps a single set of tools', () => {
+    const onChange = setup()
+    const fine = screen.getByTestId('cues-grid-fine')
+    const panel = screen.getByTestId('cues-grid-fine-panel')
+    expect(fine).toHaveAccessibleName('Ajuste fino')
+    expect(fine).toHaveAttribute('aria-expanded', 'false')
+    expect(panel).toHaveAttribute('data-open', 'false')
+    for (const id of ['cues-grid-move', 'cues-grid-width', 'cues-grid-mark'])
+      expect(panel).toContainElement(screen.getByTestId(id))
+    expect(screen.getAllByTestId('cues-grid-left')).toHaveLength(1)
+    fireEvent.click(fine)
+    expect(fine).toHaveAttribute('aria-expanded', 'true')
+    expect(panel).toHaveAttribute('data-open', 'true')
+    fireEvent.click(screen.getByTestId('cues-grid-right'))
+    expect(onChange).toHaveBeenCalled()
+    expect(panel).toHaveAttribute('data-open', 'true')
+    fireEvent.click(fine)
+    expect(panel).toHaveAttribute('data-open', 'false')
+  })
+
+  // Fine work goes back and forth between the wave and the tools: a click on the wave moves the
+  // playhead and the next press pins or nudges there, so the panel stays as the DJ left it.
+  // Escape disarms a drag armed from inside the panel before it closes the panel, or the drag
+  // would stay armed behind a closed panel with nothing on screen saying so.
+  it('leaves Escape to an armed drag while the fine tools are open', () => {
+    setup({ dragArmed: true })
+    const panel = screen.getByTestId('cues-grid-fine-panel')
+    fireEvent.click(screen.getByTestId('cues-grid-fine'))
+    const outer = vi.fn()
+    window.addEventListener('keydown', outer)
+    try {
+      fireEvent.keyDown(document, { key: 'Escape' })
+    } finally {
+      window.removeEventListener('keydown', outer)
+    }
+    expect(panel).toHaveAttribute('data-open', 'true')
+    expect(outer).toHaveBeenCalled()
+  })
+
+  // Widened past the fold, the tools sit on the line and the Fine button is gone: an open panel
+  // left over must not swallow the Escape that leaves the editor.
+  it('lets Escape through once the window is wide enough to hide the Fine button', () => {
+    setup()
+    const fine = screen.getByTestId('cues-grid-fine')
+    fireEvent.click(fine)
+    fine.style.display = 'none'
+    const outer = vi.fn()
+    window.addEventListener('keydown', outer)
+    try {
+      fireEvent.keyDown(document, { key: 'Escape' })
+    } finally {
+      window.removeEventListener('keydown', outer)
+    }
+    expect(outer).toHaveBeenCalled()
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveAttribute('data-open', 'false')
+  })
+
+  // Folded and closed, the drag button is out of sight, so the Fine button says it is armed.
+  it('marks the Fine button while the drag is armed', () => {
+    const onChange = setup()
+    expect(screen.getByTestId('cues-grid-fine')).toHaveAttribute('data-armed', 'false')
+    onChange.rerender({ dragArmed: true })
+    expect(screen.getByTestId('cues-grid-fine')).toHaveAttribute('data-armed', 'true')
+  })
+
+  it('keeps the fine tools open through a click on the wave, and Escape closes them', () => {
+    setup()
+    const fine = screen.getByTestId('cues-grid-fine')
+    const panel = screen.getByTestId('cues-grid-fine-panel')
+    fireEvent.click(fine)
+    fireEvent.mouseDown(document.body)
+    expect(panel).toHaveAttribute('data-open', 'true')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(panel).toHaveAttribute('data-open', 'false')
+  })
+
   it('arms and disarms dragging the grid from a button next to the move buttons, so the drag is findable without knowing ⌥', () => {
     const onChange = setup()
     const button = screen.getByTestId('cues-grid-drag')

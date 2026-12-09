@@ -1496,6 +1496,7 @@
         "groupMove": "移動",
         "groupWidth": "開く・閉じる",
         "groupMark": "マーク",
+        "fine": "微調整",
         "label": "グリッド",
         "here": "この位置のグリッド",
         "end": "トラックの最後のグリッド",
