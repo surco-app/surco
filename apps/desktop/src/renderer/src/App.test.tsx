@@ -17853,6 +17853,60 @@ describe('App player mode', () => {
     expect(read).not.toHaveBeenCalledWith('/m/b.wav')
   })
 
+  // From To review the player moves the list to All tracks as it opens, a pick of its own that
+  // cancels a Matching partner the list was waiting to select: «Probar» loads the decks itself,
+  // so the pair must reach them all the same.
+  it("loads Probar's pair on the decks when To review is the open playlist", async () => {
+    const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      cues: { trackCues: read },
+      replacedTracks: vi.fn().mockResolvedValue(
+        ['/m/a.wav', '/m/b.wav'].map((path, i) => ({
+          newPath: path,
+          oldPath: path.replace('.wav', '.mp3'),
+          replacedAt: i + 1,
+          shift: { moved: 40 },
+          pending: ['traktor'],
+        })),
+      ),
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([entry('/m/a.wav'), entry('/m/b.wav')]),
+          playedTogether: vi
+            .fn<ProgramReads['playedTogether']>()
+            .mockResolvedValue(Array.from({ length: 3 }, () => ['/m/a.wav', '/m/b.wav'])),
+        },
+      }),
+    })
+    await openPlaylist()
+    fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+    await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+    const rowA = screen.getAllByTestId('track-row')[1]
+    expect(rowA.textContent).toMatch(/^a/)
+    fireEvent.click(rowA)
+    fireEvent.click(await screen.findByTestId('matching-mix'))
+    expect(screen.getByTestId('player-switch-player')).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() =>
+      expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      ),
+    )
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+    await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+    expect(read).toHaveBeenCalledWith('traktor:HD/:m/:a.wav')
+    expect(read).toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
+  })
+
   // A pair Traktor lists under no id of its own would reach main as a bare path, which main
   // reads as a rekordbox id: the deck would show another track's cues, or none.
   it('leaves the decks alone when the Traktor pair has no Traktor id', async () => {
