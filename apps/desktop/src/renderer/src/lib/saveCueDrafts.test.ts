@@ -11,11 +11,12 @@ import { installApi } from '../test/api'
 import {
   autoMarkAnswered,
   cueDraftKey,
+  forgetDrafts,
   keepDraft,
   resetCueSession,
   unsavedCueTracks,
 } from './cueSession'
-import { saveAllCueDrafts } from './saveCueDrafts'
+import { quitSaveSettled, saveAllCueDrafts } from './saveCueDrafts'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))
@@ -287,6 +288,50 @@ describe('saving every pending draft on quit, with no editor open', () => {
     } finally {
       release()
     }
+  })
+
+  // The program has the cues now; discarding the draft does not undo that, so suggestions
+  // must not come back over what was written.
+  it('takes a track whose draft was discarded during its save as answered', async () => {
+    const { save, client } = setup()
+    let release = (): void => {}
+    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    keep('103', '/m/a.wav')
+    try {
+      const first = saveAllCueDrafts(client, SETTINGS)
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      forgetDrafts(['103'])
+      release()
+      await first
+      expect(autoMarkAnswered('103')).toBe(true)
+    } finally {
+      release()
+    }
+  })
+
+  // The quit dialog waits on a save it did not start; it can only say that save failed if
+  // it learns the result.
+  it('gives whoever waits for the running save its result', async () => {
+    const { save, client } = setup()
+    let fail = (): void => {}
+    save.mockImplementationOnce(
+      () => new Promise<void>((_, reject) => (fail = () => reject(new Error('locked')))),
+    )
+    keep('103', '/m/a.wav')
+    try {
+      const first = saveAllCueDrafts(client, SETTINGS)
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      const settled = quitSaveSettled()
+      fail()
+      await first
+      await expect(settled).resolves.toEqual({ ok: false, program: 'rekordbox' })
+    } finally {
+      fail()
+    }
+  })
+
+  it('has no result to give when no save is running', async () => {
+    await expect(quitSaveSettled()).resolves.toBeNull()
   })
 
   // The tracks to write are chosen before the twins are looked up; an edit in that wait is

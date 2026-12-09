@@ -24,7 +24,10 @@ interface Question {
   // An earlier Save and quit the DJ cancelled is still writing; what is pending is only
   // known once it lands.
   waiting: boolean
+  failed?: SaveFailure
 }
+
+type SaveFailure = DjProgram | 'unknown'
 
 const SHOWN_TRACKS = 5
 
@@ -53,6 +56,8 @@ export function QuitConfirm({
   const [question, setQuestion] = useState<Question | null>(null)
   const answered = useRef(new Set<number>())
   const asked = useRef(new Set<number>())
+  const currentId = useRef<number | undefined>(undefined)
+  currentId.current = question?.ask.id
 
   const answer = useCallback((id: number, quit: boolean): void => {
     if (answered.current.has(id)) return
@@ -84,11 +89,14 @@ export function QuitConfirm({
       asked.current.add(ask.id)
       setQuestion({ ask, tracks, waiting })
       if (!waiting) return
-      void quitSaveSettled().then(() => {
-        if (answered.current.has(ask.id)) return
+      void quitSaveSettled().then((result) => {
+        if (answered.current.has(ask.id) || currentId.current !== ask.id) return
         const left = pendingTracks()
         if (losesNothing(ask, left)) return answer(ask.id, true)
-        setQuestion((q) => (q?.ask.id === ask.id ? { ask, tracks: left, waiting: false } : q))
+        const failed = result?.ok === false ? (result.program ?? 'unknown') : undefined
+        setQuestion((q) =>
+          q?.ask.id === ask.id ? { ask, tracks: left, waiting: false, failed } : q,
+        )
       })
     })
   }, [trackOf, answer])
@@ -115,8 +123,6 @@ export function QuitConfirm({
     [],
   )
 
-  const currentId = useRef<number | undefined>(undefined)
-  currentId.current = question?.ask.id
   // Listening from mount, as DjCloseConfirm does, before any sheet that adds its own capture
   // listener on window once opened, so one Escape answers only this and never also closes
   // the sheet behind it. A DJ close question a save raised sits on top, and its Escape is its own.
@@ -140,7 +146,7 @@ export function QuitConfirm({
 }
 
 function QuitDialog({
-  question: { ask, tracks, waiting },
+  question: { ask, tracks, waiting, failed: earlierFailed },
   answer,
 }: {
   question: Question
@@ -151,7 +157,10 @@ function QuitDialog({
   const settings = useAppSettings()
   const [savingHere, setSaving] = useState(false)
   const saving = savingHere || waiting
-  const [failed, setFailed] = useState<DjProgram | 'unknown' | null>(null)
+  useEffect(() => {
+    if (earlierFailed) setFailed(earlierFailed)
+  }, [earlierFailed])
+  const [failed, setFailed] = useState<SaveFailure | null>(null)
   const saveRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const busy = ask.running > 0 || ask.exporting
@@ -250,7 +259,7 @@ function QuitDialog({
         <button
           type="button"
           data-testid="quit-discard"
-          disabled={saving}
+          disabled={savingHere}
           onClick={() => answer(ask.id, true)}
           className={SECONDARY}
         >

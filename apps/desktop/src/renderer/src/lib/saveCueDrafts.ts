@@ -61,11 +61,14 @@ export async function saveCueDrafts(
       .map(([contentId, draft]) => ({ contentId, draft })),
   )
   // A track edited again while the save ran, or a twin the DJ started editing meanwhile,
-  // keeps its draft and stays unanswered: only what was written goes.
+  // keeps its draft and stays unanswered: its pending cues are not what was written. One
+  // whose draft was discarded meanwhile has no other cues than the written ones.
   const now = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
-  const written = reqs.map((r) => r.contentId).filter((id) => now.get(id) === sent.get(id))
-  for (const id of written) keepAutoMarkAnswered(id)
-  forgetDrafts(written)
+  const settled = reqs
+    .map((r) => r.contentId)
+    .filter((id) => !now.has(id) || now.get(id) === sent.get(id))
+  for (const id of settled) keepAutoMarkAnswered(id)
+  forgetDrafts(settled)
   return { ok: true, mine, draftOf: (contentId) => sent.get(contentId) }
 }
 
@@ -77,8 +80,10 @@ export function quitSaveRunning(): boolean {
   return running !== null
 }
 
-export async function quitSaveSettled(): Promise<void> {
-  while (running) await running
+export async function quitSaveSettled(): Promise<CueDraftsSaveAll | null> {
+  let result: CueDraftsSaveAll | null = null
+  while (running) result = await running
+  return result
 }
 
 // Every pending draft, from outside any editor, for the quit dialog's Save and quit. Cancel
