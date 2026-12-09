@@ -61,26 +61,47 @@ describe('createQuitConfirm', () => {
     expect(await answer).toBe(false)
   })
 
-  it('shows a hidden window before asking, so the question is not asked in the dark', () => {
+  // The page answers at once, with no dialog, when nothing would be lost; showing the window
+  // then would pop it up and activate the app for nothing.
+  it('leaves a hidden or minimized window alone on asking', () => {
     const { ask, win, rawWin } = setup()
     rawWin.isVisible.mockReturnValue(false)
-    void ask(win, 1, false, 0)
-    expect(rawWin.show).toHaveBeenCalled()
-    expect(rawWin.show.mock.invocationCallOrder[0]).toBeLessThan(
-      rawWin.webContents.send.mock.invocationCallOrder[0],
-    )
-  })
-
-  it('restores a minimized window before asking', () => {
-    const { ask, win, rawWin } = setup()
     rawWin.isMinimized.mockReturnValue(true)
     void ask(win, 1, false, 0)
+    expect(rawWin.show).not.toHaveBeenCalled()
+    expect(rawWin.restore).not.toHaveBeenCalled()
+  })
+
+  it('shows a hidden window once the page says its dialog is up, so it is not asked in the dark', () => {
+    const { ask, win, rawWin, sent, seen } = setup()
+    rawWin.isVisible.mockReturnValue(false)
+    void ask(win, 1, false, 0)
+    seen(sent().id)
+    expect(rawWin.show).toHaveBeenCalled()
+  })
+
+  it('restores a minimized window once the page says its dialog is up', () => {
+    const { ask, win, rawWin, sent, seen } = setup()
+    rawWin.isMinimized.mockReturnValue(true)
+    void ask(win, 1, false, 0)
+    seen(sent().id)
     expect(rawWin.restore).toHaveBeenCalled()
   })
 
-  it('leaves a visible window alone', () => {
-    const { ask, win, rawWin } = setup()
+  it('shows the window before the native box falls back over it', async () => {
+    vi.useFakeTimers()
+    const { ask, native, win, rawWin } = setup()
+    rawWin.isVisible.mockReturnValue(false)
     void ask(win, 1, false, 0)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(rawWin.show).toHaveBeenCalled()
+    expect(rawWin.show.mock.invocationCallOrder[0]).toBeLessThan(native.mock.invocationCallOrder[0])
+  })
+
+  it('leaves a visible window alone', () => {
+    const { ask, win, rawWin, sent, seen } = setup()
+    void ask(win, 1, false, 0)
+    seen(sent().id)
     expect(rawWin.show).not.toHaveBeenCalled()
     expect(rawWin.restore).not.toHaveBeenCalled()
   })

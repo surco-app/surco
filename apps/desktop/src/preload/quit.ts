@@ -26,8 +26,8 @@ export function createQuitApi(ipc: QuitIpc): QuitApi {
         ipc.removeListener(QUIT_WITHDRAWN, listener)
       }
     },
-    // Sent by the dialog once it is mounted, not on arrival, so a page that cannot show it
-    // lets the main process fall back to the native box.
+    // Sent by the dialog once it is mounted, not on arrival: main then shows its window, and a
+    // page that cannot show the dialog leaves main to fall back to the native box.
     seen: (id) => ipc.send(QUIT_SEEN, id),
     answer: (id, quit) => ipc.send(QUIT_ANSWER, id, quit),
   }

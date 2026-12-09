@@ -40,9 +40,12 @@ export function createQuitConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: Nati
   return (win, running, exporting, unsavedCues) => {
     if (!win || win.isDestroyed()) return deps.native(null, running, exporting, unsavedCues)
     // A close from the tray or ⌘Q can come while the window is hidden, and a question
-    // nobody can see would look like the app ignoring the quit.
-    if (win.isMinimized()) win.restore()
-    if (!win.isVisible()) win.show()
+    // nobody can see would look like the app ignoring the quit. Only once a dialog is sure to
+    // show: the page answers at once, with none, when quitting loses nothing.
+    const reveal = (): void => {
+      if (win.isMinimized()) win.restore()
+      if (!win.isVisible()) win.show()
+    }
     const id = nextId++
     // Read now, as Electron throws on any read of the window once it has closed, and that is
     // one of the moments the question must still settle.
@@ -64,6 +67,7 @@ export function createQuitConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: Nati
         // A page torn down while its window is still closing throws on send, and the quit
         // behind the question must get its answer all the same.
         if (!contents.isDestroyed()) contents.send(QUIT_WITHDRAWN, id)
+        reveal()
         settle(deps.native(win, running, exporting, unsavedCues))
       }, SEEN_WITHIN_MS)
       // A window closed with the question up can never answer it, and closing is not a yes.
@@ -73,7 +77,14 @@ export function createQuitConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: Nati
         if (details.isMainFrame && !details.isSameDocument) answer(false)
       }
       const onGone = (): void => answer(false)
-      waiting.set(id, { asked: contents, answer, seen: () => clearTimeout(unseen) })
+      waiting.set(id, {
+        asked: contents,
+        answer,
+        seen: () => {
+          clearTimeout(unseen)
+          if (!win.isDestroyed()) reveal()
+        },
+      })
       win.once('closed', onClosed)
       contents.on('did-start-navigation', onNavigated)
       contents.once('render-process-gone', onGone)
