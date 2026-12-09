@@ -473,6 +473,7 @@ const outputReservations = createOutputReservations()
 const activeConversions = createActiveConversions()
 const seratoWriting = createBusyPaths()
 const quitIntent = createQuitIntent()
+let cueSavesClosed = false
 let unsavedCueTracks: ReadonlySet<string> = new Set()
 // A file-name conflict prompts once per collision, so a batch of similarly-named rips used
 // to interrupt N times. When the user ticks "apply to the rest", that decision is remembered
@@ -1475,6 +1476,8 @@ function createWindow(): BrowserWindow {
   // window and lands right back here.
   // A USB export is asked about the same way; a confirmed quit stops it at the next track
   // (or lets the databases finish) and closes once baken has reported.
+  // Each window starts with cue saves open: a window closed on macOS leaves Surco running.
+  cueSavesClosed = false
   const quitGuard = createQuitGuard({
     count: activeConversions.count,
     batchOpen: rekordboxBatchOpen,
@@ -1495,6 +1498,9 @@ function createWindow(): BrowserWindow {
         virtualdjCueQueue.settled(),
       ]).then(() => undefined),
     unsavedCues: () => unsavedCueTracks.size,
+    onConfirm: () => {
+      cueSavesClosed = true
+    },
     confirm: (running, exporting, unsavedCues) => quitConfirm(win, running, exporting, unsavedCues),
   })
   win.on('close', (event) =>
@@ -2129,6 +2135,7 @@ function registerIpc(): void {
   embeddingsPending = embeddings.pending
   registerCuesIpc({
     collection: rekordboxCollectionPath,
+    closed: () => cueSavesClosed,
     beginMoment: moments.begin,
     flow: () => activeCueFlow(getSettings()),
     provisional: provisionalCues,

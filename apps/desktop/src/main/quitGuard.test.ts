@@ -138,6 +138,40 @@ describe('createQuitGuard', () => {
     expect(finishWriting).toHaveBeenCalledTimes(1)
   })
 
+  // Writes queued after main checked for them would not be waited for, so new ones are
+  // closed off before it looks.
+  it('closes off new cue writes before waiting for the ones queued', async () => {
+    const order: string[] = []
+    const guard = createQuitGuard({
+      count: () => 0,
+      unsavedCues: () => 1,
+      writing: () => {
+        order.push('writing')
+        return true
+      },
+      finishWriting: async () => {
+        order.push('finish')
+      },
+      onConfirm: () => order.push('closed'),
+      confirm: async () => true,
+    })
+    expect(await guard.ask()).toBe(true)
+    expect(order[0]).toBe('closed')
+    expect(order).toContain('finish')
+  })
+
+  it('keeps cue writes open when the user stays', async () => {
+    const onConfirm = vi.fn()
+    const guard = createQuitGuard({
+      count: () => 0,
+      unsavedCues: () => 1,
+      onConfirm,
+      confirm: async () => false,
+    })
+    expect(await guard.ask()).toBe(false)
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
   // Declining must not touch the export.
   it('does not stop the export when the user stays', async () => {
     const settle = vi.fn(async () => {})

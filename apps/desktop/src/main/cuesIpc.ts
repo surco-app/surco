@@ -31,6 +31,8 @@ export function registerCuesIpc(host: {
   provisional: Pick<ProvisionalList, 'add'>
   // The same file in each program the editor writes cues to, for a flow to reach them all.
   twins: (file: string) => Promise<LibraryTracks>
+  // True once the user has agreed to quit: main is waiting for the writes already queued.
+  closed?: () => boolean
   writeCommentToFile: (path: string, count: string, mode: CommentMode) => Promise<boolean>
   sources: Record<CueProgram, CueSource | null>
 }): void {
@@ -127,6 +129,7 @@ export function registerCuesIpc(host: {
     if (queue && op) queue.drop(op.id)
   })
   ipcMain.handle('cues:save', async (_e, reqs: SaveCuesRequest[]) => {
+    if (host.closed?.()) throw new Error('Surco is quitting')
     for (const req of reqs) {
       const program = programOf(req.contentId)
       if (!host.sources[program]) throw new Error(`${program} has no cue source`)
