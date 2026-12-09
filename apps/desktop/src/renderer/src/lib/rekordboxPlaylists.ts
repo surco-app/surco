@@ -338,6 +338,8 @@ export function handOverPicks(
   return changed ? next : tracks
 }
 
+// A pick still staged may be the very one a membership read in flight is about to hand over,
+// so it is put back as a new object that hand-over no longer matches.
 export function restagePlaylists(
   tracks: TrackItem[],
   unfiled: RekordboxQueueUnfiled[],
@@ -346,10 +348,14 @@ export function restagePlaylists(
   const byPath = new Map(unfiled.map((u) => [u.path, u]))
   return tracks.map((t) => {
     const pick = byPath.get(rekordboxPathOf(t))
-    if (!pick || wantedOf(t, library)) return t
+    if (!pick) return t
+    const staged = t.playlists?.[library]
     return {
       ...t,
-      playlists: { ...t.playlists, [library]: { targets: pick.wanted, base: pick.base } },
+      playlists: {
+        ...t.playlists,
+        [library]: staged?.targets ? { ...staged } : { targets: pick.wanted, base: pick.base },
+      },
     }
   })
 }

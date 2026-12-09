@@ -9428,6 +9428,30 @@ describe('App source playlists', () => {
       expect(badge()).toHaveAttribute('data-tone', 'attention')
       expect(await convertAgain()).toEqual({ targets: [{ id: 'h', name: 'House' }], base: [] })
     })
+
+    // The read the filing waits on can outlast the flush. If the refusal comes back first,
+    // the pick it puts back must not be the one that read then hands over.
+    it('stages the pick again when the flush refuses the track while the membership is read', async () => {
+      const { membership, applied, push, hold, reread, convertAgain } = await convertWithPick()
+      const release = hold()
+      const before = membership.mock.calls.length
+      push()
+      await waitFor(() => expect(membership.mock.calls.length).toBeGreaterThan(before))
+      act(() => {
+        for (const cb of applied)
+          cb({
+            tracks: 0,
+            changes: 0,
+            notices: [],
+            written: [],
+            unfiled: [{ path: '/out/a.aiff', wanted: [{ id: 'h', name: 'House' }], base: [] }],
+          })
+      })
+      release()
+      await reread(before)
+      expect(screen.getByTestId('playlists-where')).toHaveTextContent('House')
+      expect(await convertAgain()).toEqual({ targets: [{ id: 'h', name: 'House' }], base: [] })
+    })
   })
 
   describe('rekordbox smart playlists', () => {

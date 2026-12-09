@@ -1995,6 +1995,7 @@ function registerIpc(): void {
         onApplied: announceApplied,
         onWaiting: rekordboxQueueWatch.poke,
         beginLoose: moments.beginLoose,
+        viewCollection: rekordboxCollectionPath,
       }),
       exportCollection: exporters.rekordbox,
       // The rekordbox counterpart. Its collection is always named master.db, so the filter

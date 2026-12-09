@@ -865,6 +865,26 @@ describe('ids recorded by a queued op', () => {
     })
   })
 
+  // A database whose ParentID holds integers reads them back as numbers. The node is still the
+  // one the op made, or a flush after a crash would refuse it as taken.
+  it('returns a node already there under a folder whose id the database keeps as an integer', () => {
+    db.exec(`
+      CREATE TABLE p (ID VARCHAR(255) PRIMARY KEY, Seq INTEGER, Name VARCHAR(255),
+        ImagePath VARCHAR(255), Attribute INTEGER, ParentID INTEGER, SmartList TEXT,
+        UUID VARCHAR(255), rb_data_status INTEGER DEFAULT 0, rb_local_data_status INTEGER DEFAULT 0,
+        rb_local_deleted TINYINT(1) DEFAULT 0, rb_local_synced TINYINT(1) DEFAULT 0, usn BIGINT,
+        rb_local_usn BIGINT, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL);
+      INSERT INTO p SELECT * FROM djmdPlaylist;
+      DROP TABLE djmdPlaylist;
+      ALTER TABLE p RENAME TO djmdPlaylist;
+    `)
+    createNode(db, '1000', 'Bolo', false, ctx, '777')
+    expect(
+      db.prepare('SELECT typeof(ParentID) AS kind FROM djmdPlaylist WHERE ID = ?').get('777'),
+    ).toEqual({ kind: 'integer' })
+    expect(createNode(db, '1000', 'Bolo', false, ctx, '777')).toEqual({ id: '777', attribute: 0 })
+  })
+
   it('refuses an id held by a node of another name, parent or kind, since it is not what the op made', () => {
     createNode(db, 'root', 'Bolo', false, ctx, '777')
     expect(() => createNode(db, 'root', 'Otro', false, ctx, '777')).toThrow(EditRefused)

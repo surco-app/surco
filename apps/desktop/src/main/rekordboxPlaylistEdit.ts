@@ -504,14 +504,14 @@ export function createNode(
         'SELECT Name, Attribute, ParentID, rb_local_deleted AS gone FROM djmdPlaylist WHERE ID = ?',
       )
       .get(recordedId) as
-      | { Name: string; Attribute: number; ParentID: string; gone: number | null }
+      | { Name: string; Attribute: number; ParentID: string | number; gone: number | null }
       | undefined
     // The same node, made by a flush that died before the queue file was saved.
     if (held) {
       const same =
         !held.gone &&
         held.Name === name.trim() &&
-        held.ParentID === parentId &&
+        String(held.ParentID) === parentId &&
         Number(held.Attribute) === attribute
       if (!same) throw new EditRefused('stale')
       return { id: recordedId, attribute }

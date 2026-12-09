@@ -119,6 +119,7 @@ export function rekordboxQueueReads(
 export interface RekordboxEditHost extends PlaylistEditHost {
   queue: PlaylistEditHost['queue'] & Pick<RekordboxQueue, 'queuedOps' | 'busy'>
   separator?: () => Promise<ContentFacts | null>
+  viewCollection?: () => string
 }
 
 // The collection path is resolved on every call, not captured once: the user can change
@@ -192,6 +193,13 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
           host.separator ?? surcoSeparatorFacts,
           'rekordbox',
         )
+        // The id is checked free here, while the tree shows the collection the view reads. Were
+        // they ever two, a reserved id could clash with a playlist the DJ sees.
+        const viewed = edit.kind === 'create' ? host.viewCollection?.() : undefined
+        if (viewed !== undefined && viewed !== path)
+          log.warn(
+            `rekordbox playlist create draws its id from ${path} while the view reads ${viewed}`,
+          )
         // A collection that does not read here cannot take the edit either; the write reports
         // that, so the edit goes on without ids rather than failing for them.
         const [playlistId] =
