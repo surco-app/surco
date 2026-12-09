@@ -161,7 +161,7 @@ describe('useTrackLibrary watched folders', () => {
   })
 })
 
-function setupWithTracks(): ReturnType<typeof setup> {
+function setupWithTracks(strict = false): ReturnType<typeof setup> {
   const { fire, fireBatch } = setApi({
     readMeta: vi
       .fn()
@@ -169,17 +169,19 @@ function setupWithTracks(): ReturnType<typeof setup> {
   })
   const onDuplicatesSkipped = vi.fn()
   const onNoAudioFound = vi.fn()
-  const { result } = renderHook(() =>
-    useTrackLibrary({
-      setSelection: vi.fn(),
-      onForget: vi.fn(),
-      onRemove: vi.fn(),
-      onClear: vi.fn(),
-      onMetaLoaded: vi.fn(),
-      onDuplicatesSkipped,
-      onNoAudioFound: vi.fn(),
-      onMetaReadFailed: vi.fn(),
-    }),
+  const { result } = renderHook(
+    () =>
+      useTrackLibrary({
+        setSelection: vi.fn(),
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped,
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed: vi.fn(),
+      }),
+    { reactStrictMode: strict },
   )
   return { result, fire, fireBatch, onDuplicatesSkipped, onNoAudioFound }
 }
@@ -883,16 +885,34 @@ describe('useTrackLibrary updateTrack with nothing to change', () => {
 
 describe('useTrackLibrary new-tracks prompt lifetime', () => {
   // Taking the offer hands the files to whoever adds them to the list: App brings Tracks
-  // forward and drops a search or filter that would hide them, as for a drop.
+  // forward and drops a search or filter that would hide them, as for a drop. Handed once:
+  // from inside a state updater it ran twice under StrictMode, and during a render.
   it('hands the offered files to the adder it is given and retires the offer', async () => {
-    const { result, fire } = setupWithTracks()
+    const { result, fire } = setupWithTracks(true)
     await act(() => result.current.addPaths(['/m/a.wav']))
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav']))
     const add = vi.fn()
 
     act(() => result.current.loadPending(add))
 
+    expect(add).toHaveBeenCalledTimes(1)
     expect(add).toHaveBeenCalledWith(['/m/b.wav'])
+  })
+
+  // The watcher can report a file in the same moment the offer is taken. Read off the last
+  // drawn offer, that file was neither added nor offered again.
+  it('hands over a file the watcher reported just before the offer was taken', async () => {
+    const { result, fire } = setupWithTracks()
+    await act(() => result.current.addPaths(['/m/a.wav']))
+    act(() => fire('/m', ['/m/a.wav', '/m/b.wav']))
+    const add = vi.fn()
+
+    act(() => {
+      fire('/m', ['/m/a.wav', '/m/b.wav', '/m/c.wav'])
+      result.current.loadPending(add)
+    })
+
+    expect(add).toHaveBeenCalledWith(['/m/b.wav', '/m/c.wav'])
     expect(result.current.pendingNew).toBeNull()
   })
 

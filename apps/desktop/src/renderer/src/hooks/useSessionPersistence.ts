@@ -30,9 +30,12 @@ interface Params {
   selectedPaths: string[]
   // Selects the restored row with that source path, once the reopen has added the rows.
   selectRestored: (path: string | null, selectedPaths: string[]) => void
-  // The search and filter kept for Tracks while another source is on screen, null when the
-  // store's own are those of Tracks.
-  tracksListView: () => Pick<SessionView, 'search' | 'filters'> | null
+  // The search, filter and selection kept for Tracks while another source is on screen, null
+  // when the live ones are those of Tracks.
+  tracksListView: () => Pick<
+    SessionView,
+    'search' | 'filters' | 'selectedPath' | 'selectedPaths'
+  > | null
   // Brings Tracks forward, where the reopened files and their view go.
   showTracks: () => void
   // Where the playing track is, read when the session is written.

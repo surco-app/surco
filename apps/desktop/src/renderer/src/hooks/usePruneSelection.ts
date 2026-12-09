@@ -6,6 +6,9 @@ import type { FilterSelection } from '../lib/triage'
 interface PruneSelectionInputs {
   filterSelection: FilterSelection
   deferredSearch: string
+  // The search typed has reached the rows drawn: false for the one render a search cleared
+  // with the filter still shows the old one applied.
+  searchSettled: boolean
   source: PlaylistSource | null
   playlistIds: readonly string[] | undefined
   // The row keys on screen, in order: what the selection holds.
@@ -35,10 +38,12 @@ interface PruneSelectionInputs {
 // A selected copy of a repeated track that the rows shown no longer hold (a list with the
 // track once, Matching sorted by a column) moves onto the track's first row.
 // A switch of source brings that source's own filter with it: nobody filtered anything, so
-// the selection kept for the source is not moved to the first row.
+// the selection kept for the source is not moved to the first row. A filter cleared with the
+// search draws the rows once under the old search, so the move waits for the search.
 export function usePruneSelection({
   filterSelection,
   deferredSearch,
+  searchSettled,
   source,
   playlistIds,
   visibleKeys,
@@ -51,6 +56,7 @@ export function usePruneSelection({
     deferredSearch,
     source,
     playlistIds,
+    reanchorOwed: false,
   })
   // The selection changes on every ↑/↓, so it is tracked in a ref: a state key would cost
   // App a second render per key even when nothing is pruned.
@@ -64,14 +70,23 @@ export function usePruneSelection({
     prunedFor.filterSelection !== filterSelection ||
     prunedFor.deferredSearch !== deferredSearch ||
     prunedFor.source !== source ||
-    prunedFor.playlistIds !== playlistIds
+    prunedFor.playlistIds !== playlistIds ||
+    (prunedFor.reanchorOwed && searchSettled)
   ) {
-    setPrunedFor({ filterSelection, deferredSearch, source, playlistIds })
+    const owed =
+      prunedFor.source === source &&
+      (prunedFor.reanchorOwed || prunedFor.filterSelection !== filterSelection)
+    const reanchor = owed && searchSettled
+    setPrunedFor({
+      filterSelection,
+      deferredSearch,
+      source,
+      playlistIds,
+      reanchorOwed: owed && !reanchor,
+    })
     const next =
       pruneToVisible(visibleKeys, selection) ??
-      (prunedFor.filterSelection !== filterSelection && prunedFor.source === source
-        ? reanchorToVisible(visibleKeys, selectedId)
-        : null)
+      (reanchor ? reanchorToVisible(visibleKeys, selectedId) : null)
     if (next) setSelectionState(next)
   } else if (selectionMoved) {
     const next = pruneToVisible(visibleKeys, selection)
