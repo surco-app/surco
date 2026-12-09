@@ -4140,5 +4140,22 @@
     "withCues_other": "{{count}} tienen cues puestos con la rejilla de Surco. Se ajustarán solos cuando rekordbox las analice.",
     "show": "Ver pistas",
     "open": "Abrir rekordbox"
+  },
+  "quit": {
+    "cuesTitle": "Hay cues sin guardar",
+    "cuesMessage": "Si sales sin guardar, se pierden los cambios en estas pistas.",
+    "busyTitle": "Hay trabajo sin terminar",
+    "converting_one": "{{count}} conversión en curso se detiene",
+    "converting_other": "{{count}} conversiones en curso se detienen",
+    "usb": "El USB se para al acabar la pista que copia",
+    "cues": "Cues sin guardar en estas pistas",
+    "more": "+{{count}}",
+    "discard": "Salir sin guardar",
+    "save": "Guardar y salir",
+    "saving": "Guardando",
+    "quitAnyway": "Salir igualmente",
+    "keepConverting": "Seguir convirtiendo",
+    "keepExporting": "Seguir exportando",
+    "saveFailed": "No se pudo guardar. Los cues siguen sin guardar"
   }
 }

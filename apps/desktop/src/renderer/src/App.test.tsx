@@ -618,6 +618,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     endConversionBatch: vi.fn(async () => true),
     cancelJob: vi.fn(),
     reportUnsavedCues: vi.fn<Api['reportUnsavedCues']>(),
+    quit: stubApi().quit,
     ...over,
     cues: { ...stubApi().cues, ...(over.cues as object | undefined) },
     dj: djReads(
@@ -10025,7 +10026,8 @@ describe('App source playlists', () => {
           },
         }),
       })
-      const collectionReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
+      const collectionReads = () =>
+        playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
       await renderApp()
       await waitFor(() => expect(replacedTracks).toHaveBeenCalled())
       const beforePlayer = collectionReads()

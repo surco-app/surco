@@ -1,0 +1,331 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import '../i18n'
+import { startDraft } from '../../../shared/cueDraft'
+import { MIX_IN } from '../../../shared/cueFlows'
+import type { QuitApi, QuitAsk } from '../../../shared/quitApi'
+import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
+import type { CueDraftsSaveAll } from '../lib/saveCueDrafts'
+import { installApi } from '../test/api'
+import { QuitConfirm, type QuitTrack } from './QuitConfirm'
+
+const saveAllCueDrafts = vi.hoisted(() => vi.fn<() => Promise<CueDraftsSaveAll>>())
+vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts }))
+
+let ask: (question: QuitAsk) => void = () => {}
+let withdraw: (id: number) => void = () => {}
+const seen = vi.fn<QuitApi['seen']>()
+const answer = vi.fn<QuitApi['answer']>()
+
+beforeEach(() => {
+  seen.mockClear()
+  answer.mockClear()
+  saveAllCueDrafts.mockReset()
+  installApi({
+    quit: {
+      onAsk: (cb) => {
+        ask = cb
+        return () => {
+          ask = () => {}
+        }
+      },
+      onWithdrawn: (cb) => {
+        withdraw = cb
+        return () => {
+          withdraw = () => {}
+        }
+      },
+      seen,
+      answer,
+    },
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  resetCueSession()
+})
+
+const LIBRARY: Record<string, QuitTrack> = {
+  '/m/strings.wav': { title: 'Strings of Life', artist: 'Rhythim Is Rhythim' },
+  '/m/spastik.wav': { title: 'Spastik', artist: 'Plastikman' },
+}
+
+function unsaved(path: string, label = path): void {
+  const contentId = `id:${path}`
+  keepDraft(contentId, cueDraftKey(contentId, 'f0', null), startDraft([], MIX_IN.id), {
+    path,
+    label,
+    fingerprint: 'f0',
+  })
+}
+
+function mount() {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <QuitConfirm trackOf={(path) => LIBRARY[path]} />
+    </QueryClientProvider>,
+  )
+}
+
+function askNow(question: Partial<QuitAsk> = {}, mounted = false): void {
+  if (!mounted) mount()
+  act(() => ask({ id: 4, running: 0, exporting: false, ...question }))
+}
+
+const pending = (): { resolve: (result: CueDraftsSaveAll) => void } => {
+  let resolve: (result: CueDraftsSaveAll) => void = () => {}
+  saveAllCueDrafts.mockImplementation(
+    () =>
+      new Promise((r) => {
+        resolve = r
+      }),
+  )
+  return { resolve: (result) => act(() => resolve(result)) }
+}
+
+describe('QuitConfirm', () => {
+  // Main waits 1500 ms for this and then takes the question back to ask it in the native
+  // box, so a page that shows the dialog but forgets to say so asks twice.
+  it('tells main the question arrived as soon as it shows it', () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    expect(seen).toHaveBeenCalledWith(4)
+    expect(screen.getByTestId('quit-dialog')).toBeInTheDocument()
+  })
+
+  it('names each track with unsaved cues by title and artist, so the DJ knows what would be lost', () => {
+    unsaved('/m/strings.wav')
+    unsaved('/m/spastik.wav')
+    askNow()
+    const rows = screen.getAllByTestId('quit-track')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('Strings of Life')
+    expect(rows[0]).toHaveTextContent('Rhythim Is Rhythim')
+    expect(rows[1]).toHaveTextContent('Spastik')
+  })
+
+  it('falls back to the label the editor kept for a track the list no longer shows', () => {
+    unsaved('/elsewhere/energy.wav', 'Energy Flash')
+    askNow()
+    expect(screen.getByTestId('quit-track')).toHaveTextContent('Energy Flash')
+  })
+
+  // A long session can leave dozens of tracks unsaved; the dialog must still fit the window.
+  it('shows at most five tracks and counts the rest', () => {
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) unsaved(`/m/${n}.wav`)
+    askNow()
+    expect(screen.getAllByTestId('quit-track')).toHaveLength(5)
+    expect(screen.getByTestId('quit-more')).toHaveTextContent('+3')
+  })
+
+  // With only cues at stake, saving is what the DJ almost always wants, so Enter does it.
+  it('puts the default on Save and quit when only cues are unsaved', () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    expect(screen.getByTestId('quit-save')).toHaveFocus()
+    expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit without saving')
+  })
+
+  // A conversion can have run for minutes; a reflex Enter must not be what kills it.
+  it('puts the default on Cancel when conversions are running too', () => {
+    unsaved('/m/strings.wav')
+    askNow({ running: 2, exporting: true })
+    expect(screen.getByTestId('quit-cancel')).toHaveFocus()
+    expect(screen.getByTestId('quit-converting')).toHaveTextContent('2 running conversions stop')
+    expect(screen.getByTestId('quit-usb')).toBeInTheDocument()
+    expect(screen.getByTestId('quit-cues')).toBeInTheDocument()
+    expect(screen.getByTestId('quit-save')).toBeInTheDocument()
+  })
+
+  it('answers no on Cancel, so Surco stays open with the cues still pending', () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    fireEvent.click(screen.getByTestId('quit-cancel'))
+    expect(answer).toHaveBeenCalledWith(4, false)
+  })
+
+  // The quit can come while a sheet is open (Copies, Music review) whose own Escape listens
+  // on window in capture too; one Escape must answer only the question.
+  it('answers no on Escape, without also closing the sheet behind it', async () => {
+    unsaved('/m/strings.wav')
+    mount()
+    const sheet = vi.fn()
+    window.addEventListener('keydown', sheet, true)
+    try {
+      askNow({}, true)
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      expect(answer).toHaveBeenCalledWith(4, false)
+      expect(sheet).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', sheet, true)
+    }
+    await waitFor(() => expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument())
+  })
+
+  it('quits without saving when the DJ chooses to lose the cues', () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    fireEvent.click(screen.getByTestId('quit-discard'))
+    expect(saveAllCueDrafts).not.toHaveBeenCalled()
+    expect(answer).toHaveBeenCalledWith(4, true)
+  })
+
+  it('quits only once every cue is saved', async () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    const save = pending()
+    fireEvent.click(screen.getByTestId('quit-save'))
+    expect(answer).not.toHaveBeenCalled()
+    save.resolve({ ok: true })
+    await waitFor(() => expect(answer).toHaveBeenCalledWith(4, true))
+  })
+
+  // Clicking Cancel or Quit without saving mid-save would answer a question whose save is
+  // still writing; and the button must not change width, or the row jumps under the pointer.
+  it('locks quitting without saving while saving and keeps the button its size', () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    pending()
+    fireEvent.click(screen.getByTestId('quit-save'))
+    expect(screen.getByTestId('quit-discard')).toBeDisabled()
+    expect(screen.getByTestId('quit-cancel')).toBeEnabled()
+    expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('quit-save-label')).toHaveTextContent('Save and quit')
+    expect(screen.getByTestId('quit-save-label')).toHaveStyle({ visibility: 'hidden' })
+    expect(screen.getByTestId('quit-saving')).toBeInTheDocument()
+  })
+
+  // A save that never lands must not trap the DJ in a quit that never ends: Cancel still
+  // answers, and the save carries on behind, so if it lands the cues are simply saved.
+  it('lets the DJ cancel the quit while saving, without quitting once the save lands', async () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    const save = pending()
+    fireEvent.click(screen.getByTestId('quit-save'))
+    fireEvent.click(screen.getByTestId('quit-cancel'))
+    expect(answer).toHaveBeenCalledWith(4, false)
+    await waitFor(() => expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument())
+    save.resolve({ ok: true })
+    await Promise.resolve()
+    expect(answer).toHaveBeenCalledTimes(1)
+  })
+
+  // Quitting after a failed save would throw away exactly what the DJ asked to keep.
+  it('stays open after a failed save and says which program refused it', async () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    const save = pending()
+    fireEvent.click(screen.getByTestId('quit-save'))
+    save.resolve({ ok: false, program: 'traktor' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save to Traktor')
+    expect(answer).not.toHaveBeenCalled()
+    expect(screen.getByTestId('quit-cancel')).toBeEnabled()
+    expect(screen.getByTestId('quit-discard')).toBeEnabled()
+    expect(screen.getByTestId('quit-save-label')).toHaveStyle({ visibility: 'visible' })
+  })
+
+  it('says the save failed even when no single program is to blame', async () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    saveAllCueDrafts.mockResolvedValue({ ok: false })
+    fireEvent.click(screen.getByTestId('quit-save'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save.')
+    expect(answer).not.toHaveBeenCalled()
+  })
+
+  // Without cues there is nothing to save, so the dialog keeps the buttons the native box had.
+  it('asks only to quit or keep converting when no cues are pending', () => {
+    askNow({ running: 1 })
+    expect(screen.queryByTestId('quit-save')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('quit-cues')).not.toBeInTheDocument()
+    expect(screen.getByTestId('quit-cancel')).toHaveTextContent('Keep converting')
+    expect(screen.getByTestId('quit-cancel')).toHaveFocus()
+    fireEvent.click(screen.getByTestId('quit-discard'))
+    expect(answer).toHaveBeenCalledWith(4, true)
+  })
+
+  it('offers to keep exporting when the USB export is what runs', () => {
+    askNow({ exporting: true })
+    expect(screen.getByTestId('quit-cancel')).toHaveTextContent('Keep exporting')
+    expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit anyway')
+  })
+
+  // German's «Ohne Speichern beenden» broke onto three lines; a button label must stay on one
+  // line in every language, and the dialog widens for it instead.
+  it('keeps every button label on one line', () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    for (const id of ['quit-discard', 'quit-cancel', 'quit-save'])
+      expect(screen.getByTestId(id)).toHaveClass('whitespace-nowrap')
+  })
+
+  it('keeps the busy buttons on one line too', () => {
+    askNow({ running: 1 })
+    for (const id of ['quit-discard', 'quit-cancel'])
+      expect(screen.getByTestId(id)).toHaveClass('whitespace-nowrap')
+  })
+
+  // Main's count of unsaved cues is only what this page reported, so with no draft left here
+  // and nothing running, quitting loses nothing; asking would offer a save of nothing and a
+  // dialog whose focus lands on quitting anyway.
+  // No seen: main shows a hidden window on seen, and here there is nothing to show.
+  it('quits at once without a dialog when nothing is pending or running', () => {
+    askNow()
+    expect(seen).not.toHaveBeenCalled()
+    expect(answer).toHaveBeenCalledWith(4, true)
+    expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument()
+  })
+
+  // Escape is Cancel while saving too, and as at any other time it closes nothing behind.
+  it('cancels the quit on Escape while saving, without closing the sheet behind it', () => {
+    unsaved('/m/strings.wav')
+    mount()
+    const sheet = vi.fn()
+    window.addEventListener('keydown', sheet, true)
+    try {
+      askNow({}, true)
+      pending()
+      fireEvent.click(screen.getByTestId('quit-save'))
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(answer).toHaveBeenCalledWith(4, false)
+      expect(sheet).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', sheet, true)
+    }
+  })
+
+  // Main stops waiting for its native fallback once the page says it shows the question, so a
+  // dialog torn down with it (the error screen replacing the app) must still answer, or the
+  // quit hangs until Force Quit.
+  it('answers no to an open question when it is torn down', () => {
+    unsaved('/m/strings.wav')
+    const { unmount } = mount()
+    askNow({}, true)
+    expect(seen).toHaveBeenCalledWith(4)
+    unmount()
+    expect(answer).toHaveBeenCalledWith(4, false)
+  })
+
+  it('answers nothing more on teardown once the question was answered', () => {
+    unsaved('/m/strings.wav')
+    const { unmount } = mount()
+    askNow({}, true)
+    fireEvent.click(screen.getByTestId('quit-discard'))
+    unmount()
+    expect(answer).toHaveBeenCalledTimes(1)
+    expect(answer).toHaveBeenCalledWith(4, true)
+  })
+
+  // Main already answered it in the native box; answering again would be a second reply.
+  it('closes a question main took back, without answering it', async () => {
+    unsaved('/m/strings.wav')
+    askNow()
+    act(() => withdraw(4))
+    await waitFor(() => expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument())
+    expect(answer).not.toHaveBeenCalled()
+  })
+})

@@ -17,11 +17,9 @@ import {
   type ClearedCues,
   clearCueDrafts,
 } from '../lib/cueAutoMark'
-import { forgetStaleDrafts } from '../lib/cueDrafts'
 import { flowName } from '../lib/cueFlowName'
-import { cueProgramOf, programsOfSave } from '../lib/cuePrograms'
+import { cueProgramOf } from '../lib/cuePrograms'
 import {
-  draftsToSave,
   forgetAutoMark,
   forgetDrafts,
   keepAutoMarkAnswered,
@@ -29,14 +27,14 @@ import {
   useAutoMarks,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
-import { recordCueEdits } from '../lib/cueTasteEdits'
-import { planTwins, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
+import { planTwins, twinSettingsOf } from '../lib/cueTwins'
 import {
   handOverSavedCues,
   type PhrasedComment,
   recountedComments,
   type SavedCues,
 } from '../lib/phraseCountBatch'
+import { saveCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
 import { saveAllKey } from './CuesSection'
@@ -328,40 +326,17 @@ export function CuesBatchSection({
   const save = async () => {
     setBusy(true)
     try {
-      await forgetStaleDrafts(queryClient)
       const wanted = new Set(ids)
-      const mine = draftsToSave().filter((r) => wanted.has(r.contentId) && savable(r.contentId))
-      if (mine.length === 0) return
-      const mineIds = new Set(mine.map((r) => r.contentId))
-      const others = await twinPlansOf(
+      const done = await saveCueDrafts(
         queryClient,
-        keptDrafts().filter((d) => mineIds.has(d.contentId)),
         settings,
+        (contentId) => wanted.has(contentId) && savable(contentId),
+        savable,
       )
-      const reqs = [
-        ...mine,
-        ...others.flatMap((p) =>
-          p.status === 'planned' && savable(p.contentId) ? [p.request] : [],
-        ),
-      ]
-      const saved = await askToApply(programsOfSave(reqs))
-        .then(() => window.api.cues.save(reqs))
-        .then(
-          () => true,
-          () => false,
-        )
-      setSaveFailed(!saved)
-      if (!saved) return
-      const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
-      const draftOf = (contentId: string) => kept.get(contentId)
-      void recordCueEdits(
-        queryClient,
-        keptDrafts()
-          .filter((d) => mineIds.has(d.contentId))
-          .map(({ contentId, draft }) => ({ contentId, draft })),
-      )
-      for (const r of reqs) keepAutoMarkAnswered(r.contentId)
-      forgetDrafts(reqs.map((r) => r.contentId))
+      if (!done) return
+      setSaveFailed(!done.ok)
+      if (!done.ok) return
+      const { mine, draftOf } = done
       setCleared(null)
       // The selected tracks only, as the editor's own save does: a twin's comment belongs to
       // no row of the open list. Cues on Surco's own grid wait for rekordbox to analyse. The

@@ -242,8 +242,9 @@ import {
 import { runProcessTrack } from './processTrack'
 import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { getProvider } from './providers'
-import { readThroughQueue } from './queueRead'
 import { readFollowingQueue } from './queuedMembership'
+import { readThroughQueue } from './queueRead'
+import { createQuitConfirm } from './quitConfirm'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
@@ -1315,6 +1316,17 @@ const ensureClosed = createEnsureClosed({
   t: (key) => createMenuT(menuLocale())(key),
 })
 
+const quitConfirm = createQuitConfirm({
+  ipc: ipcMain,
+  native: async (win, running, exporting, unsavedCues) => {
+    const options = quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues)
+    const { response } = await (win
+      ? dialog.showMessageBox(win, options)
+      : dialog.showMessageBox(options))
+    return response === 0
+  },
+})
+
 const askToApply = createAskToApply({ processes: DJ_PROCESSES })
 const quitProgram = createQuitProgram({ processes: DJ_PROCESSES })
 
@@ -1483,14 +1495,7 @@ function createWindow(): BrowserWindow {
         virtualdjCueQueue.settled(),
       ]).then(() => undefined),
     unsavedCues: () => unsavedCueTracks.size,
-    confirm: async (running, exporting, unsavedCues) => {
-      const t = createMenuT(menuLocale())
-      const { response } = await dialog.showMessageBox(
-        win,
-        quitDialog(t, running, exporting, unsavedCues),
-      )
-      return response === 0
-    },
+    confirm: (running, exporting, unsavedCues) => quitConfirm(win, running, exporting, unsavedCues),
   })
   win.on('close', (event) =>
     handleGuardedClose(event, {

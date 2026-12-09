@@ -482,6 +482,81 @@ describe('CuesSection maximized', () => {
     await waitFor(() => expect(gridFit).toHaveBeenCalledWith('103'))
   })
 
+  // The fine wave decodes the whole file off the NAS, up to 16 s on a real collection, and the
+  // grid's offsets were hidden all that time though the folded view had already measured them.
+  it('shows the grid offsets on going full screen while the fine wave is still decoding', async () => {
+    const fine = vi.fn<Api['cues']['waveFine']>(() => new Promise(() => {}))
+    const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (_id, beats) =>
+      auditHeard({ bpm: 120, firstMs: 46 }, beats),
+    )
+    setup(null, READ, { cues: { waveFine: fine, gridAudit } })
+    await waitFor(() => expect(gridAudit).toHaveBeenCalled())
+    await maximize()
+    await waitFor(() => expect(fine).toHaveBeenCalledWith('103'))
+    expect(screen.getAllByTestId(/^cues-grid-window-/).length).toBeGreaterThan(0)
+  })
+
+  it('measures the next track grid in full screen first, then decodes its fine wave, and fits it only after', async () => {
+    let fineDone: () => void = () => {}
+    const fine = vi.fn<Api['cues']['waveFine']>(async (id) => {
+      if (id === '104') await new Promise<void>((resolve) => (fineDone = resolve))
+      return null
+    })
+    const gridFit = vi.fn<Api['cues']['gridFit']>(async () => ({ bpm: 120, firstMs: 46 }))
+    let release: () => void = () => {}
+    const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (id, beats) => {
+      if (id === '104') await new Promise<void>((resolve) => (release = resolve))
+      return auditHeard({ bpm: 120, firstMs: 46 }, beats)
+    })
+    const { rerender } = setup(null, READ, { cues: { waveFine: fine, gridAudit, gridFit } })
+    await maximize()
+    rerender({ cue: { contentId: '104', path: '/m/h.wav', label: 'Next' } })
+    await waitFor(() => expect(gridAudit).toHaveBeenCalledWith('104', expect.any(Array), 'high'))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(fine).not.toHaveBeenCalledWith('104')
+    act(() => release())
+    await waitFor(() =>
+      expect(screen.getAllByTestId(/^cues-grid-window-/).length).toBeGreaterThan(0),
+    )
+    await waitFor(() => expect(fine).toHaveBeenCalledWith('104'))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(gridFit).not.toHaveBeenCalledWith('104')
+    act(() => fineDone())
+    await waitFor(() => expect(gridFit).toHaveBeenCalledWith('104'))
+  })
+
+  // A grid step disables the fine query while it is measured, and the disabled hook reads as
+  // a wave that is in, so the fit used to decode the file beside the fine wave still running.
+  it('keeps the next track fit waiting for its fine wave while a grid step is measured', async () => {
+    const fine = vi.fn<Api['cues']['waveFine']>(async (id) =>
+      id === '104' ? new Promise<null>(() => {}) : null,
+    )
+    const gridFit = vi.fn<Api['cues']['gridFit']>(async () => ({ bpm: 120, firstMs: 46 }))
+    let audits = 0
+    const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (id, beats) => {
+      if (id === '104' && ++audits > 1) await new Promise(() => {})
+      return auditHeard({ bpm: 120, firstMs: 46 }, beats)
+    })
+    const { rerender } = setup(null, READ, { cues: { waveFine: fine, gridAudit, gridFit } })
+    await maximize()
+    rerender({ cue: { contentId: '104', path: '/m/h.wav', label: 'Next' } })
+    await waitFor(() => expect(fine).toHaveBeenCalledWith('104'))
+    fireEvent.click(screen.getByTestId('cues-grid-right'))
+    await waitFor(() => expect(gridAudit.mock.calls.filter(([id]) => id === '104')).toHaveLength(2))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(gridFit).not.toHaveBeenCalledWith('104')
+  })
+
+  it('still decodes the fine wave in full screen when the grid cannot be measured', async () => {
+    const fine = vi.fn<Api['cues']['waveFine']>(async () => null)
+    const gridAudit = vi.fn<Api['cues']['gridAudit']>(async () => {
+      throw new Error('share dropped')
+    })
+    setup(null, READ, { cues: { waveFine: fine, gridAudit } })
+    await maximize()
+    await waitFor(() => expect(fine).toHaveBeenCalledWith('103'))
+  })
+
   it('starts below the macOS window controls, so the cover and title never sit under the traffic lights', async () => {
     setup()
     await maximize()

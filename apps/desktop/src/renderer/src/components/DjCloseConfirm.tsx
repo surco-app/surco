@@ -4,6 +4,12 @@ import type { DjConfirmClose } from '../../../shared/djApi'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
 
+let showing = false
+
+// Saving cues from the quit dialog can raise this question on top of it, and Escape then
+// belongs to the question on top.
+export const djCloseQuestionShowing = (): boolean => showing
+
 // The main process's "close the DJ program?" question, asked in Surco's own dialog. Two
 // programs can ask at once, so questions wait in line and each gets exactly one answer.
 export function DjCloseConfirm(): React.JSX.Element {
@@ -31,6 +37,13 @@ export function DjCloseConfirm(): React.JSX.Element {
 
   const currentId = useRef<number | undefined>(undefined)
   currentId.current = current?.id
+  showing = current !== undefined
+  useEffect(
+    () => () => {
+      showing = false
+    },
+    [],
+  )
   // Listening from mount, before any sheet that adds its own capture listener on window
   // once opened, lets stopImmediatePropagation keep those from running. So one Escape
   // answers only the question and never also closes the sheet the write came from.

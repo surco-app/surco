@@ -106,6 +106,7 @@ import {
 import { Overlays } from './components/Overlays'
 import { LivePlayer } from './components/Player'
 import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
+import { QuitConfirm } from './components/QuitConfirm'
 import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
 import { RekordboxQueuePill } from './components/RekordboxQueuePill'
 import { ResizeHandle } from './components/ResizeHandle'
@@ -352,6 +353,7 @@ import {
   reviewParamsOf,
   reviewTarget,
 } from './lib/reviewTarget'
+import { rowDisplay } from './lib/rowDisplay'
 import { sameTracks } from './lib/sameTracks'
 import {
   type ClickMods,
@@ -1331,6 +1333,10 @@ export default function App(): React.JSX.Element {
       noticeOnPathsAdded(paths)
     },
     filesOpen: browser.source === null,
+  })
+  const quitTrackOf = useStableCallback((path: string) => {
+    const track = tracksRef.current.find((t) => t.inputPath === path)
+    return track && rowDisplay(track)
   })
   useWindowSnapshot(() => ({
     listTracks: tracksRef.current.length,
@@ -7875,6 +7881,7 @@ export default function App(): React.JSX.Element {
                 )}
               </ModalExit>
             </Suspense>
+            <QuitConfirm trackOf={quitTrackOf} />
             {/* After every other dialog, so a close question raised by one of them sits on top. */}
             <DjCloseConfirm />
             {confettiBurst > 0 && <Confetti key={confettiBurst} />}

@@ -4140,5 +4140,22 @@
     "withCues_other": "{{count}} have cues set on Surco's grid. They will adjust on their own once rekordbox analyzes them.",
     "show": "Show tracks",
     "open": "Open rekordbox"
+  },
+  "quit": {
+    "cuesTitle": "Some cues are not saved",
+    "cuesMessage": "If you quit without saving, the changes to these tracks are lost.",
+    "busyTitle": "Some work is not finished",
+    "converting_one": "{{count}} running conversion stops",
+    "converting_other": "{{count}} running conversions stop",
+    "usb": "The USB export stops after the track it is copying",
+    "cues": "Unsaved cues on these tracks",
+    "more": "+{{count}}",
+    "discard": "Quit without saving",
+    "save": "Save and quit",
+    "saving": "Saving",
+    "quitAnyway": "Quit anyway",
+    "keepConverting": "Keep converting",
+    "keepExporting": "Keep exporting",
+    "saveFailed": "Could not save. The cues are still not saved"
   }
 }

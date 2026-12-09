@@ -4140,5 +4140,22 @@
     "withCues_other": "{{count}} トラックに Surco のグリッドでキューが設定されています。rekordbox が分析すると自動で調整されます。",
     "show": "トラックを表示",
     "open": "rekordbox を開く"
+  },
+  "quit": {
+    "cuesTitle": "保存していないキューがあります",
+    "cuesMessage": "保存せずに終了すると、これらのトラックの変更は失われます。",
+    "busyTitle": "終わっていない作業があります",
+    "converting_one": "実行中の {{count}} 件の変換は停止します",
+    "converting_other": "実行中の {{count}} 件の変換は停止します",
+    "usb": "USB はコピー中のトラックが終わると停止します",
+    "cues": "これらのトラックに保存していないキューがあります",
+    "more": "+{{count}}",
+    "discard": "保存せずに終了",
+    "save": "保存して終了",
+    "saving": "保存中",
+    "quitAnyway": "それでも終了",
+    "keepConverting": "変換を続ける",
+    "keepExporting": "エクスポートを続ける",
+    "saveFailed": "保存できませんでした。キューはまだ保存されていません"
   }
 }

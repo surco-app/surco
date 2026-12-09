@@ -4140,5 +4140,22 @@
     "withCues_other": "{{count}} haben Cues auf Surcos Raster. Sie passen sich von selbst an, sobald rekordbox sie analysiert.",
     "show": "Tracks anzeigen",
     "open": "rekordbox öffnen"
+  },
+  "quit": {
+    "cuesTitle": "Es gibt nicht gespeicherte Cues",
+    "cuesMessage": "Wenn du ohne Speichern beendest, gehen die Änderungen an diesen Tracks verloren.",
+    "busyTitle": "Es ist noch Arbeit offen",
+    "converting_one": "{{count}} laufende Konvertierung wird abgebrochen",
+    "converting_other": "{{count}} laufende Konvertierungen werden abgebrochen",
+    "usb": "Der USB-Export stoppt nach dem Track, der gerade kopiert wird",
+    "cues": "Nicht gespeicherte Cues in diesen Tracks",
+    "more": "+{{count}}",
+    "discard": "Ohne Speichern beenden",
+    "save": "Speichern und beenden",
+    "saving": "Wird gespeichert",
+    "quitAnyway": "Trotzdem beenden",
+    "keepConverting": "Weiter konvertieren",
+    "keepExporting": "Weiter exportieren",
+    "saveFailed": "Speichern fehlgeschlagen. Die Cues sind weiterhin nicht gespeichert"
   }
 }
