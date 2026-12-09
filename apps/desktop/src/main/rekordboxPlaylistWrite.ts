@@ -23,7 +23,7 @@ import type {
   TrackCues,
 } from '../shared/types'
 import { backupOf } from './libraryBackups'
-import { idsNamedBy, touchedBy } from './queueMade'
+import { idsNamedBy, madePlaylistIds, touchedBy } from './queueMade'
 import {
   type AnalysisPlan,
   analysisPathOf,
@@ -515,12 +515,6 @@ function playlistRow(db: Db, id: string): boolean {
 function refuseXmlOnlyId(db: Db, draft: XmlDraft, id: string | undefined): void {
   if (id !== undefined && draft.taken.has(hexId(id)) && !playlistRow(db, id))
     throw new EditRefused('stale')
-}
-
-function madePlaylistIds(op: QueueOp): string[] {
-  if (op.kind === 'edit') return op.made?.playlistId ? [op.made.playlistId] : []
-  if (op.kind === 'track') return (op.made?.playlistIds ?? []).flatMap((id) => (id ? [id] : []))
-  return []
 }
 
 const madeIds = (op: QueueOp): string[] => [

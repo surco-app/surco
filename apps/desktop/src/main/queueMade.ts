@@ -32,11 +32,13 @@ export function trackMade(wanted: readonly RekordboxPlaylistTarget[], ids: IdSou
 // A playlist a queued op will make holds its id from the moment it is queued, so a later op
 // drawing at random cannot take it.
 export function reservedPlaylistIds(ops: readonly QueueOp[]): string[] {
-  return ops.flatMap((op) => {
-    if (op.kind === 'edit') return op.made?.playlistId ? [op.made.playlistId] : []
-    if (op.kind === 'track') return (op.made?.playlistIds ?? []).flatMap((id) => (id ? [id] : []))
-    return []
-  })
+  return ops.flatMap(madePlaylistIds)
+}
+
+export function madePlaylistIds(op: QueueOp): string[] {
+  if (op.kind === 'edit') return op.made?.playlistId ? [op.made.playlistId] : []
+  if (op.kind === 'track') return (op.made?.playlistIds ?? []).flatMap((id) => (id ? [id] : []))
+  return []
 }
 
 export function idsNamedBy(edit: RekordboxPlaylistEdit): string[] {

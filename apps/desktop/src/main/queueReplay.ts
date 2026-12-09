@@ -9,7 +9,7 @@ import type {
   RekordboxQueueNotice,
   SourceNode,
 } from '../shared/types'
-import { idsNamedBy } from './queueMade'
+import { idsNamedBy, madePlaylistIds } from './queueMade'
 import type { EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
 
 // The library as it will be once the rekordbox queue is written, as a pure function of the
@@ -526,12 +526,6 @@ function applyTrack(s: State, input: ReplayInput, op: TrackOp): ReplayOutcome {
   }
   for (const id of removes) withoutRows(s, id, (r) => r.entry === entry)
   return applied(notices)
-}
-
-const madePlaylistIds = (op: QueueOp): string[] => {
-  if (op.kind === 'edit') return op.made?.playlistId ? [op.made.playlistId] : []
-  if (op.kind === 'track') return (op.made?.playlistIds ?? []).flatMap((id) => (id ? [id] : []))
-  return []
 }
 
 // Rows, as readRekordboxTree counts them: a track linked twice is two rows.
