@@ -3733,6 +3733,18 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
   })
 
+  // Cues marked by hand before Auto are not a reason to stop asking: Auto carries them onto
+  // the beats it fits, which is where they should fire.
+  it('keeps asking for Auto on a track with no cues after a cue is marked by hand', async () => {
+    setup({ cueLettersByTime: false }, READ, { cues: { gridFit: fitAt(5) } })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^−5$/))
+    key('ArrowRight')
+    key('m')
+    expect(screen.getByTestId('cue-wave-call-32000')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+  })
+
   it('stops asking for Auto once Auto marcar has fitted the grid on accepting', async () => {
     await suggested(null, fitAt(46))
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
