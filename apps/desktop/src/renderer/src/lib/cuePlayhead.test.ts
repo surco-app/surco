@@ -132,7 +132,13 @@ describe('zoom', () => {
       })
       const jumps = spans.slice(1).map((s, i) => Math.abs(s / spans[i] - 1))
       expect(Math.max(...jumps)).toBeLessThan(0.01)
+      expect(spans[400] / (bars * 4 * 432)).toBeCloseTo(1, 2)
     }
+  })
+
+  it('measures a grid shorter than eight bars on the beats it has', () => {
+    const short = Array.from({ length: 10 }, (_, i) => i * 400)
+    expect(detailWindow(short, 2000, 1)).toEqual({ fromMs: 1200, toMs: 2800 })
   })
 })
 
