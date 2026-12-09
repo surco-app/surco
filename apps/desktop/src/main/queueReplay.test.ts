@@ -219,12 +219,14 @@ describe('replayQueue, the rows of a playlist', () => {
     expect(entries(result.rows.get('3000'))).toEqual(['X', 'Y', 'A'])
   })
 
-  it('removes a row of the library and every other row of its track', () => {
+  // Each copy of a repeated track is a row of its own, and the writer takes out only the rows
+  // named: the other copy stays.
+  it('removes only the row named, and the other copy of its track stays', () => {
     const result = replayQueue(
       library({ rows: { '3000': [row('h1', 'X'), row('h2', 'Y'), row('h3', 'X')] } }),
       [edit('r', { kind: 'remove', playlistId: '3000', linkIds: ['h1'] })],
     )
-    expect(linkIds(result.rows.get('3000'))).toEqual(['h2'])
+    expect(linkIds(result.rows.get('3000'))).toEqual(['h2', 'h3'])
   })
 
   it('moves and reorders the way the playlist will be written', () => {

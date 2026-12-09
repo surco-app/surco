@@ -389,11 +389,8 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
     return applied()
   }
   if (edit.kind === 'remove') {
-    const rows = rowsOf(s, edit.playlistId)
-    const named = rows.filter((r) => edit.linkIds.includes(r.linkId))
-    const tracks = new Set(named.filter((r) => !r.separator).map((r) => r.entry))
-    const doomed = new Set(named.map((r) => r.linkId))
-    withoutRows(s, edit.playlistId, (r) => doomed.has(r.linkId) || tracks.has(r.entry))
+    const doomed = new Set(edit.linkIds)
+    withoutRows(s, edit.playlistId, (r) => doomed.has(r.linkId))
     return applied()
   }
   if (edit.kind === 'insertSeparator') {
