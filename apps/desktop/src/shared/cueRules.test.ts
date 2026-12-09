@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MY_FLOW } from './cueFlows'
 import {
   type CueSlots,
+  callsFull,
   classify,
   cueChanges,
   type ExistingCue,
@@ -14,6 +15,7 @@ import {
   planCues,
   strongParts,
 } from './cueRules'
+import { CUE_SLOTS } from './cueSlots'
 
 const BPM = 145.0
 const BAR_MS = 240000 / BPM
@@ -432,5 +434,63 @@ describe('flowOutcome on a deck with fewer buttons', () => {
     const out = plan()
     const calls = out.status === 'too-many' ? [] : out.wanted.filter((c) => c.kind === 0)
     expect(hotOf(out).every((h) => calls.some((c) => Math.abs(h.ms - c.ms) < 1))).toBe(true)
+  })
+})
+
+// rekordbox shows only the first 10 memory cues of a track and keeps the rest hidden in its
+// database, so a flow that adds an 11th CALL leaves the DJ a mark they never see on the deck.
+describe("flowOutcome within rekordbox's ten CALLs", () => {
+  const loops: ExistingCue[] = Array.from({ length: 8 }, (_, i) => ({
+    id: `l${i}`,
+    ms: beat(300 + i * 4),
+    kind: 0,
+    color: null,
+    loop: true,
+  }))
+  const plan = (slots: CueSlots) =>
+    flowOutcome({
+      existing: loops,
+      drops: [beat(64), beat(128)],
+      previousDrops: [],
+      beats: grid(400),
+      strong: [],
+      phrases: [],
+      flow: MY_FLOW,
+      slots,
+    })
+  const wanted = (slots: CueSlots) => {
+    const out = plan(slots)
+    return out.status === 'too-many' ? [] : out.wanted
+  }
+
+  it('stops adding CALLs at ten in rekordbox while every hot cue of the flow is still placed', () => {
+    const rekordbox = wanted(CUE_SLOTS.rekordbox)
+    const engine = wanted(CUE_SLOTS.engine)
+    expect(engine.filter((c) => c.kind === 0).length).toBeGreaterThan(10)
+    expect(rekordbox.filter((c) => c.kind === 0)).toHaveLength(10)
+    expect(rekordbox.filter((c) => c.kind !== 0)).toEqual(engine.filter((c) => c.kind !== 0))
+    expect(callsFull(rekordbox, CUE_SLOTS.rekordbox)).toBe(true)
+  })
+
+  it('keeps every CALL the track already has, even past ten, since rekordbox tracks carry them', () => {
+    const many: ExistingCue[] = Array.from({ length: 12 }, (_, i) => ({
+      id: `c${i}`,
+      ms: beat(200 + i * 4),
+      kind: 0,
+      color: null,
+      loop: true,
+    }))
+    const out = flowOutcome({
+      existing: many,
+      drops: [beat(64)],
+      previousDrops: [],
+      beats: grid(400),
+      strong: [],
+      phrases: [],
+      flow: MY_FLOW,
+      slots: CUE_SLOTS.rekordbox,
+    })
+    const calls = out.status === 'too-many' ? [] : out.wanted.filter((c) => c.kind === 0)
+    expect(calls.map((c) => c.id)).toEqual(many.map((c) => c.id))
   })
 })

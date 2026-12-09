@@ -358,9 +358,30 @@ export const HOT_KINDS = [1, 2, 3, 5, 6, 7, 8, 9]
 export interface CueSlots {
   kinds: number[]
   pairCalls: boolean
+  calls?: number
 }
 
 export const ALL_SLOTS: CueSlots = { kinds: HOT_KINDS, pairCalls: true }
+
+// The twin under each hot cue is a CALL like any other, so it counts towards the limit.
+export const callsFull = (cues: { kind: number }[], slots: CueSlots = ALL_SLOTS): boolean =>
+  slots.calls !== undefined && cues.filter((c) => c.kind === 0).length >= slots.calls
+
+// Only the CALLs about to be added give way: the ones a track already has stay, even past the
+// limit, as rekordbox itself keeps them.
+export function withinCalls<T extends { kind: number }>(
+  cues: T[],
+  added: (c: T) => boolean,
+  slots: CueSlots = ALL_SLOTS,
+): T[] {
+  const kept: T[] = cues.filter((c) => c.kind !== 0 || !added(c))
+  return cues.filter((c) => {
+    if (kept.includes(c)) return true
+    if (callsFull(kept, slots)) return false
+    kept.push(c)
+    return true
+  })
+}
 
 export interface ExistingCue {
   id: string
@@ -542,7 +563,11 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   if (!fits)
     return {
       status: 'manual',
-      wanted: [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...hot.map(keep)],
+      wanted: withinCalls(
+        [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...hot.map(keep)],
+        (c) => c.id === undefined,
+        slots,
+      ),
     }
 
   const start = flow.rules.find((r) => r.from === 'first-beat')
@@ -595,7 +620,11 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   }
   return {
     status: 'plan',
-    wanted: [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...placed],
+    wanted: withinCalls(
+      [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...placed],
+      (c) => c.id === undefined,
+      slots,
+    ),
     hot: drawn,
     trimmed: plan.trimmed.map((c) => c.ms),
   }

@@ -103,6 +103,7 @@ export function CueDeck({
   onMemory,
   onMemoryStep,
   onMemoryRemove,
+  canAddMemory = true,
   canRemoveMemory,
   onClearAll,
   canClearAll = false,
@@ -124,6 +125,7 @@ export function CueDeck({
   onMemory: () => void
   onMemoryStep: (dir: 1 | -1) => void
   onMemoryRemove: () => void
+  canAddMemory?: boolean
   canRemoveMemory: boolean
   onClearAll?: () => void
   canClearAll?: boolean
@@ -255,8 +257,11 @@ export function CueDeck({
           type="button"
           data-testid="cues-memory"
           aria-label={tr('editor.cues.addCall')}
-          onClick={onMemory}
-          className="press flex h-7 items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-panel-2)] px-2 text-xs font-medium text-fg hover:bg-[var(--color-hover)]"
+          aria-disabled={!canAddMemory || undefined}
+          onClick={() => {
+            if (canAddMemory) onMemory()
+          }}
+          className="press flex h-7 items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-panel-2)] px-2 text-xs font-medium text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40"
         >
           <Plus className="h-3 w-3" aria-hidden="true" />
           {tr('editor.cues.selectedCall')}

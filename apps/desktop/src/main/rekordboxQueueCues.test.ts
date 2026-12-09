@@ -28,7 +28,13 @@ const BEATS = Array.from({ length: 800 }, (_, i) => i * 500)
 const bar = (n: number) => BEATS[n * 4]
 
 async function collection(
-  cues: { ID: string; InMsec: number; Kind: number; ColorTableIndex: number | null }[] = [],
+  cues: {
+    ID: string
+    InMsec: number
+    Kind: number
+    ColorTableIndex: number | null
+    OutMsec?: number
+  }[] = [],
   analysed = true,
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'surco-rbqcues-'))
@@ -325,6 +331,23 @@ describe('cues operations', () => {
       [bar(40), 1],
       [bar(64), 0],
     ])
+  })
+
+  // rekordbox shows only the first 10 memory cues of a track and hides the rest, so a queued
+  // drop adds its twins only up to ten, while the hot cues of its countdown all go in.
+  it('lands a queued drops operation with its twins only up to the ten CALLs rekordbox shows', async () => {
+    const loops = Array.from({ length: 8 }, (_, i) => ({
+      ID: `l${i}`,
+      InMsec: bar(100 + i * 4),
+      Kind: 0,
+      ColorTableIndex: null,
+      OutMsec: bar(101 + i * 4),
+    }))
+    const path = await collection(loops)
+    const legacy = op(path, { wanted: undefined, drops: [bar(64)], previousDrops: [] })
+    await applyRekordboxBatch(path, [legacy], deps())
+    expect(cuesOf(path).filter((c) => c.kind !== 0)).toHaveLength(3)
+    expect(cuesOf(path).filter((c) => c.kind === 0)).toHaveLength(10)
   })
 })
 

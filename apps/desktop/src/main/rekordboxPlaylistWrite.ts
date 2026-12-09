@@ -11,6 +11,7 @@ import {
   validWantedSet,
   type WantedCue,
 } from '../shared/cueRules'
+import { CUE_SLOTS } from '../shared/cueSlots'
 import { GRID_BPM_MAX, GRID_BPM_MIN, gridBeats, gridTempos } from '../shared/gridEdit'
 import { phrasedComment } from '../shared/phraseCount'
 import { trackChange } from '../shared/trackChange'
@@ -385,6 +386,7 @@ export function queuedWanted(op: CuesOp, read: TrackCues): WantedCue[] | null {
     strong: read.strong,
     phrases: read.phrases,
     flow: MY_FLOW,
+    slots: CUE_SLOTS.rekordbox,
   })
   return out.status === 'too-many' ? null : out.wanted
 }

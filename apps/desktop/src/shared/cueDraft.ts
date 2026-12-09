@@ -4,6 +4,7 @@ import { nearestBeatMs } from './cueGrid'
 import {
   ALL_SLOTS,
   type CueSlots,
+  callsFull,
   type ExistingCue,
   evaluateFlow,
   findDrops,
@@ -17,6 +18,7 @@ import {
   START_MS,
   type StrongPart,
   type WantedCue,
+  withinCalls,
 } from './cueRules'
 import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid } from './gridEdit'
 import { HOT_CUE_DEFAULT_INDEX } from './rekordboxCueColors'
@@ -690,11 +692,20 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     const drops = draftDrops(state.cues, state.locked)
     if (drops.some((d) => near(d, ms))) return state
     const hand = action.byHand ? [...handPoints(state), ms] : handPoints(state)
-    const next = !flow.markPoint
+    const drawn = !flow.markPoint
       ? placeOnce(state, ctx, ms, flow, true, hand)
       : flow.id !== generator.id
         ? placeOnce(state, ctx, ms, flow, false, hand)
         : regenerate(state, ctx, [...drops, ms], flow, ms, hand)
+    const capped = withinCalls(
+      drawn.cues,
+      (c) => !state.cues.some((o) => o.key === c.key),
+      ctx.slots,
+    )
+    const unchanged =
+      capped.length === state.cues.length && capped.every((c, i) => c === state.cues[i])
+    if (capped.length < drawn.cues.length && unchanged) return state
+    const next = capped.length === drawn.cues.length ? drawn : { ...drawn, cues: capped }
     const point = next.cues.find((c) => !isHot(c) && near(c.ms, ms) && !state.cues.includes(c))
     return action.byHand && point ? { ...next, marked: [...next.marked, point.key] } : next
   }
@@ -704,7 +715,11 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     const wanted = action.type === 'add-hot' ? action.kind : undefined
     const free = freeLetters(state.cues, undefined, kindsOf(ctx))
     const kind = !hot ? 0 : wanted === undefined ? free.at(0) : free.find((k) => k === wanted)
-    if (kind === undefined || state.cues.some((c) => isHot(c) === hot && near(c.ms, ms)))
+    if (
+      kind === undefined ||
+      (!hot && callsFull(state.cues, ctx.slots)) ||
+      state.cues.some((c) => isHot(c) === hot && near(c.ms, ms))
+    )
       return state
     const key = `n${state.nextKey + 1}`
     const cue: DraftCue = { key, ms, kind, color: hot ? HOT_CUE_DEFAULT_INDEX : null }

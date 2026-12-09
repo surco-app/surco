@@ -162,6 +162,28 @@ describe('completableOps', () => {
     expect(op.wanted).toContainEqual({ id: 'l', ms: 200000, kind: 0, color: null })
   })
 
+  // rekordbox shows only the first 10 memory cues of a track and hides the rest, so the twins
+  // the flow puts under its hot cues stop at ten while the hot cues themselves still go in.
+  it('adds the twins of its hot cues only up to the ten CALLs rekordbox shows', async () => {
+    const loops: CueRow[] = Array.from({ length: 8 }, (_, i) => ({
+      ID: `l${i}`,
+      ContentID: '101',
+      InMsec: 200000 + i * 8000,
+      Kind: 0,
+      ColorTableIndex: null,
+      OutMsec: 204000 + i * 8000,
+    }))
+    const [op] = opsOf(
+      await callsCollection([
+        { ID: '11', ContentID: '101', InMsec: 128000, Kind: 0, ColorTableIndex: null },
+        ...loops,
+      ]),
+      MY_FLOW,
+    )
+    expect(op.wanted?.filter((w) => w.kind !== 0).map((w) => w.ms)).toEqual([32000, 64000, 96000])
+    expect(op.wanted?.filter((w) => w.kind === 0)).toHaveLength(10)
+  })
+
   it('has nothing to complete with Solo CALL, since the drops already are the CALLs', async () => {
     const path = await collection()
     const db = openRekordboxDb(path, { readonly: true })

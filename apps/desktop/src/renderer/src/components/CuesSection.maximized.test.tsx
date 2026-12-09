@@ -1819,6 +1819,77 @@ describe('CuesSection maximized over the rest of the editor', () => {
     expect(screen.getByTestId('cues-menu-to-hot')).toHaveAttribute('aria-disabled', 'true')
   })
 
+  // rekordbox shows only the first 10 CALLs of a track and hides the rest. The twin under each
+  // hot cue counts though the editor draws it behind the letter, so the DJ cannot see the count.
+  describe("rekordbox's ten CALLs", () => {
+    const withCalls = (hot: number, loose: number): TrackCues => ({
+      ...READ,
+      cues: [
+        ...[1, 2, 3, 5, 6, 7, 8, 9].slice(0, hot).flatMap((kind, i) => [
+          { id: `h${kind}`, ms: 8000 * (i + 1), kind, color: 1 },
+          { id: `t${kind}`, ms: 8000 * (i + 1), kind: 0, color: null },
+        ]),
+        ...Array.from({ length: loose }, (_, i) => ({
+          id: `c${i}`,
+          ms: 200000 + i * 8000,
+          kind: 0,
+          color: null,
+        })),
+      ],
+    })
+    const callsShown = () => screen.queryAllByTestId(/^cue-wave-call-/).length
+
+    it('greys out + CALL and the menu CALL once the twins and the loose CALLs make ten', async () => {
+      setup(null, withCalls(6, 4))
+      await maximize()
+      seek(120000)
+      expect(screen.getByTestId('cues-memory')).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.contextMenu(screen.getByTestId('cue-wave'), { clientX: 120, clientY: 30 })
+      expect(screen.getByTestId('cues-menu-add-call')).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('adds no 11th CALL from + CALL, the menu or M', async () => {
+      setup(null, withCalls(6, 4))
+      await maximize()
+      const before = callsShown()
+      seek(120000)
+      fireEvent.click(screen.getByTestId('cues-memory'))
+      editor().focus()
+      key('m')
+      fireEvent.contextMenu(screen.getByTestId('cue-wave'), { clientX: 120, clientY: 30 })
+      fireEvent.click(screen.getByTestId('cues-menu-add-call'))
+      expect(callsShown()).toBe(before)
+      expect(screen.queryByTestId('cue-wave-call-120000')).toBeNull()
+    })
+
+    it('cannot turn a hot cue without a twin into a CALL at ten, so the hot cue is never lost', async () => {
+      setup(null, {
+        ...READ,
+        cues: [
+          { id: 'h', ms: 120000, kind: 1, color: 1 },
+          ...Array.from({ length: 10 }, (_, i) => ({
+            id: `c${i}`,
+            ms: 200000 + i * 8000,
+            kind: 0,
+            color: null,
+          })),
+        ],
+      })
+      await maximize()
+      fireEvent.contextMenu(screen.getByTestId('cue-wave-hot-A'), { clientX: 100, clientY: 5 })
+      expect(screen.getByTestId('cues-menu-to-call')).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('still adds the 10th CALL', async () => {
+      setup(null, withCalls(6, 3))
+      await maximize()
+      seek(120000)
+      expect(screen.getByTestId('cues-memory')).not.toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(screen.getByTestId('cues-memory'))
+      expect(screen.getByTestId('cue-wave-call-120000')).toBeInTheDocument()
+    })
+  })
+
   it('cannot convert a hot cue sitting on its CALL, since the two would collapse into one', async () => {
     setup()
     await maximize()

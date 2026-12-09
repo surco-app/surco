@@ -167,6 +167,15 @@ describe('CueDeck', () => {
     expect(h.onMemoryRemove).not.toHaveBeenCalled()
   })
 
+  // rekordbox shows only the first 10 CALLs of a track, so + CALL greys out at ten as the pads
+  // do once the letters are taken, instead of adding a CALL the deck would never show.
+  it('does nothing from + CALL and says so with aria-disabled when no CALL fits', () => {
+    const h = setup({ canAddMemory: false })
+    expect(screen.getByTestId('cues-memory')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('cues-memory'))
+    expect(h.onMemory).not.toHaveBeenCalled()
+  })
+
   it('plays and pauses with its button and says which one it will do', () => {
     const { onPlay } = setup()
     expect(screen.getByTestId('cues-play')).toHaveAccessibleName('Play')

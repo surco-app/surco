@@ -49,7 +49,7 @@ import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../sh
 import { offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
-import { BEATS_PER_BAR, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
+import { BEATS_PER_BAR, callsFull, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
@@ -1470,6 +1470,7 @@ function Editing({
         Math.abs(c.ms - markTarget.ms) <= SAME_POSITION_MS,
     )
   const lettersFull = state.cues.filter((c) => c.kind !== 0).length >= ctx.slots.kinds.length
+  const noCallFits = callsFull(state.cues, ctx.slots)
   const convertOf = (cue: DraftCue): DraftAction => ({
     type: 'batch',
     actions: [
@@ -2321,8 +2322,9 @@ function Editing({
     <button
       type="button"
       data-testid="cues-add-call"
+      aria-disabled={noCallFits || undefined}
       onClick={markHere}
-      className="press h-6 shrink-0 whitespace-nowrap rounded-full bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
+      className="press h-6 shrink-0 whitespace-nowrap rounded-full bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
     >
       {tr('editor.cues.addCallShort')}
     </button>
@@ -2654,6 +2656,7 @@ function Editing({
             type="button"
             role="menuitem"
             data-testid="cues-menu-add-call"
+            aria-disabled={noCallFits || undefined}
             onClick={() => fromMenu({ type: 'add-call', ms: menu.ms })}
             className={MENU_ITEM}
           >
@@ -2727,7 +2730,9 @@ function Editing({
                 type="button"
                 role="menuitem"
                 data-testid={markTarget.kind === 0 ? 'cues-menu-to-hot' : 'cues-menu-to-call'}
-                aria-disabled={paired || (markTarget.kind === 0 && lettersFull) || undefined}
+                aria-disabled={
+                  paired || (markTarget.kind === 0 ? lettersFull : noCallFits) || undefined
+                }
                 onClick={() => fromMarkMenu(convertOf(markTarget))}
                 className={MENU_ITEM}
               >
@@ -2912,6 +2917,7 @@ function Editing({
                 }
                 onDelete={(key) => dispatch(removeOf(key))}
                 onMemory={() => dispatch({ type: 'add-call', ms: head.get() })}
+                canAddMemory={!noCallFits}
                 onMemoryStep={memoryStep}
                 onMemoryRemove={memoryRemove}
                 canRemoveMemory={
