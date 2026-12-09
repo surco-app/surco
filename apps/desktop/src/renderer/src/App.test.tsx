@@ -9929,6 +9929,61 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
     })
 
+    it('opens All tracks of a program left on To review when the player is entered from Files', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      await waitFor(() => expect(screen.queryByTestId('source-tree-content')).toBeNull())
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+          'aria-current',
+          'true',
+        ),
+      )
+      expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+    })
+
+    it('opens All tracks of a program left on To review when the player switches to it', async () => {
+      const traktorReads = djReads(reviewReads(), {
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 't1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(1),
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(ALL_ENTRIES),
+        },
+      })
+      await openFactory({
+        replacedTracks: vi
+          .fn()
+          .mockResolvedValue(REPLACED.map((r) => ({ ...r, pending: ['rekordbox', 'traktor'] }))),
+        dj: traktorReads,
+      })
+      fireEvent.click(screen.getByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+      fireEvent.click(screen.getByTestId('source-rail-rekordbox'))
+      await screen.findByTestId('source-node-f')
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('source-rail-traktor'))
+      await waitFor(() =>
+        expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+          'aria-current',
+          'true',
+        ),
+      )
+      expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+    })
+
     // The whole collection is read only to count the row, and the player draws no row.
     it('leaves the collection unread for the To review count while in the player', async () => {
       const playlist = vi

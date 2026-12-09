@@ -128,6 +128,7 @@ export function useSourceBrowser({
   replacedEntries = NO_REPLACED,
   selectedPaths = NO_PATHS,
   toReviewShown = true,
+  player = false,
 }: {
   onPlaylistGone: (name: string, source: PlaylistSource) => void
   hiddenSources: PlaylistSource[]
@@ -136,6 +137,9 @@ export function useSourceBrowser({
   replacedEntries?: readonly ToReviewEntry[]
   selectedPaths?: ReadonlySet<string>
   toReviewShown?: boolean
+  // The decks are on screen: they draw no To review row, nor read the collection to count it,
+  // and leave a To review left open for the player to move off.
+  player?: boolean
 }): SourceBrowser {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
@@ -195,6 +199,7 @@ export function useSourceBrowser({
   // only while a replaced track is still to review in this program and the row is shown.
   const reviewHere =
     toReviewShown &&
+    !player &&
     program !== null &&
     replacedEntries.some((entry) => entry.pending.includes(program))
   const allForMatching = useQuery({
@@ -363,12 +368,13 @@ export function useSourceBrowser({
       return
     }
     if (playlist.id === ALL_TRACKS_ID && allTracksUncounted) return
+    if (player && playlist.id === TO_REVIEW_ID) return
     const wasWaiting =
       lastSeenWaiting.current?.source === source && lastSeenWaiting.current.id === playlist.id
     setPlaylists(({ [source]: _, ...rest }) => rest)
     if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id) && !wasWaiting)
       onPlaylistGoneRef.current(playlist.name, source)
-  }, [playlist, source, shownTree, allTracksUncounted])
+  }, [playlist, source, shownTree, allTracksUncounted, player])
 
   // All tracks read only to count To review: a focus marks it stale instead of reading a
   // whole collection with previews on every alt-tab; opening the node reads it again.

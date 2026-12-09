@@ -1050,9 +1050,8 @@ export default function App(): React.JSX.Element {
     replacedEntries,
     selectedPaths,
     hiddenSources,
-    // Cues are reviewed in the editor, which lives in Lista: the decks draw no To review row,
-    // nor read the collection to count it.
-    toReviewShown: toReviewShown && !decksShown,
+    toReviewShown,
+    player: decksShown,
     libraryFolders: settings && [
       settings.rekordboxDbPath,
       settings.engineLibraryDir,
@@ -5128,20 +5127,13 @@ export default function App(): React.JSX.Element {
     if (sourceProgram !== null) lastProgram.current = sourceProgram
   }, [sourceProgram])
   const playerLeftFrom = useRef<{ source: PlaylistSource | null } | null>(null)
-  // The player draws no To review row, so its tracks are opened where they all are. Through the
-  // store, not selectPlaylist, which would clear the picked row the player loads on deck A.
-  const openPlayer = (): void => {
-    const allTracks = browser.tree?.find((n) => n.id === ALL_TRACKS_ID)
-    if (browser.playlist?.id === TO_REVIEW_ID && allTracks) browser.selectPlaylist(allTracks, [])
-    setPlayerMode(true)
-  }
   const enterPlayer = useStableCallback(() => {
     if (sourceProgram === null) {
       playerLeftFrom.current = { source: browser.source }
       const last = lastProgram.current
       selectSource(last !== null && djSources.includes(last) ? last : djSources[0])
     }
-    openPlayer()
+    setPlayerMode(true)
   })
   const leavePlayer = useStableCallback(() => {
     setPlayerMode(false)
@@ -5157,6 +5149,18 @@ export default function App(): React.JSX.Element {
     playerLeftFrom.current = null
     setPlayerMode(false)
   }, [sourceProgram])
+  // The decks draw no To review row, so the program they show, however it was reached (the
+  // switch, Files, the rail, a review closing), opens where its tracks all are. All tracks may
+  // not be counted yet, so the node is made here: the playlist is read by id either way.
+  // A layout effect, so the review the hook keeps for this never paints under the decks.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the program shown or the decks coming back move it.
+  useLayoutEffect(() => {
+    if (!inPlayer || browser.playlist?.id !== TO_REVIEW_ID) return
+    browser.selectPlaylist(
+      { id: ALL_TRACKS_ID, name: tr('sources.allTracks'), kind: 'playlist', count: 0 },
+      [],
+    )
+  }, [inPlayer, browser.playlist?.id])
   inPlayerRef.current = inPlayer
   // Lista has no decks: whatever way the DJ leaves the player (the switch, ⌘⇧P, Editar on a deck,
   // Escape with both decks empty, Files or Music reached another way), a deck left loaded would go
@@ -5250,7 +5254,7 @@ export default function App(): React.JSX.Element {
       : programEntryIds.get(partner.path.normalize('NFC'))
     if (!contentId) return
     mix.tryMix(mixSeed, { ...partner, contentId, program: mixSeed.program })
-    openPlayer()
+    setPlayerMode(true)
   })
   const rowDeckTrack = (id: string): DeckTrack | undefined => {
     const row = visibleRows.find((t) => t.id === id)
