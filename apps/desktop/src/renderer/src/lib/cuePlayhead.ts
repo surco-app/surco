@@ -64,13 +64,22 @@ export function zoomStep(bars: number, dir: 'in' | 'out'): number {
   return ZOOM_BARS[next]
 }
 
+const MEASURED_BEATS = 32
+
 export function detailWindow(
   beats: number[],
   ms: number,
   bars: number,
 ): { fromMs: number; toMs: number } {
-  const j = Math.max(1, Math.min(nearestBeat(beats, ms) + 1, beats.length - 1))
-  const beatMs = beats[j] - beats[j - 1] || 500
+  // The beat is measured across the window's own beats, not the one under the playhead: a
+  // rekordbox grid that follows the kicks can swing its beats a few percent apart, and a window
+  // sized on one of them grew and shrank at every beat as the track played. A close zoom still
+  // measures eight bars: over fewer, a swing that changes its step jumped the width past 1 %.
+  const count = Math.max(bars * BEATS_PER_BAR, MEASURED_BEATS)
+  const at = nearestBeat(beats, ms)
+  const from = Math.max(0, Math.min(at - count / 2, beats.length - 1 - count))
+  const to = Math.min(beats.length - 1, from + count)
+  const beatMs = (to > from && (beats[to] - beats[from]) / (to - from)) || 500
   const half = (bars * BEATS_PER_BAR * beatMs) / 2
   return { fromMs: ms - half, toMs: ms + half }
 }

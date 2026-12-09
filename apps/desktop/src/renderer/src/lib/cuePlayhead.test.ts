@@ -120,6 +120,20 @@ describe('zoom', () => {
     expect(detailWindow(beats, bar(32), 16)).toEqual({ fromMs: bar(24), toMs: bar(40) })
     expect(detailWindow(beats, 0, 4)).toEqual({ fromMs: -4000, toMs: 4000 })
   })
+
+  it('keeps one width on a rekordbox grid that swings its beats, so a playing wave does not stretch and shrink at every beat', () => {
+    const steps = [432, 432, 431, 423, 441, 423, 441, 422, 441, 380, 484, 423, 441, 422, 441, 423]
+    const swung = [0]
+    for (let i = 0; i < 800; i++) swung.push(swung[i] + steps[i % steps.length])
+    for (const bars of [1, 4, 16]) {
+      const spans = swung.map((ms) => {
+        const w = detailWindow(swung, ms, bars)
+        return w.toMs - w.fromMs
+      })
+      const jumps = spans.slice(1).map((s, i) => Math.abs(s / spans[i] - 1))
+      expect(Math.max(...jumps)).toBeLessThan(0.01)
+    }
+  })
 })
 
 describe('cueClock', () => {
