@@ -44,8 +44,7 @@ const playheads = new Map<string, number>()
 // full screen, and pressed again there it would fit over a grid they moved by hand. It lives
 // as long as the draft: saved or discarded, the hand-moved grid is written or gone.
 const autoGridPressed = new Map<string, { draftKey: string; pressed: boolean }>()
-// The grid Auto last left on each track. Auto asks to come first on a track with no cues
-// until the grid is this one. It lasts the session only, so after a restart Auto asks again.
+// The grid Auto last left on each track. Auto asks to come first until the grid is this one. It lasts the session only, so after a restart Auto asks again.
 const autoFitted = new Map<string, EditableGrid>()
 let focus: { contentId: string; ms: number } | null = null
 const listeners = new Set<() => void>()

@@ -3657,20 +3657,11 @@ describe('CuesSection maximized grid', () => {
 
   // The numbers on screen follow a moved grid at once, so the Auto highlight must too: a
   // verdict from the grid before the move would say the opposite of the numbers beside it.
-  it('stops asking for Auto the moment a late grid is moved onto the kicks', async () => {
-    setup(null, MARKED, { cues: { gridFit: fitAt(485) } })
-    await maximize()
-    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+15$/))
-    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
-    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId('cues-grid-left'))
-    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/)
-    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
-  })
-
-  it('asks for Auto the moment a grid on the kicks is moved off them', async () => {
+  it('asks for Auto the moment the grid it fitted is moved off the kicks', async () => {
     setup(null, MARKED, { cues: { gridFit: fitAt(0) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/))
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
     expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
     for (let i = 0; i < 6; i++) fireEvent.click(screen.getByTestId('cues-grid-right'))
     expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+30$/)
@@ -3701,18 +3692,16 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-grid-here').textContent).not.toMatch(/[.,]/)
   })
 
-  // A track that comes with cues is the DJ checking it: they wait for the offsets and press
-  // Auto only when they read wrong, so the accent asks only for real work.
-  it('keeps Auto calm on a track with cues when the grid already sits within the tolerance', async () => {
+  // Auto puts the grid on the kicks better than the program did even when the offsets read
+  // fine, and cues and CALLs go on that grid, so it asks to come first on a track that comes
+  // with cues too, until the grid is the one it left.
+  it('asks for Auto first on a track with cues, even on a grid within the tolerance', async () => {
     setup(null, MARKED, { cues: { gridFit: fitAt(5) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^−5$/))
-    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
   })
 
-  // A track with no cues yet is about to be marked, and Auto puts the grid on the kicks better
-  // than the program did even when the offsets read fine: the cues go on that grid, so Auto
-  // asks to come first until the grid is the one it left.
   it('asks for Auto first on a track with no cues, even on a grid within the tolerance', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(5) } })
     await maximize()
