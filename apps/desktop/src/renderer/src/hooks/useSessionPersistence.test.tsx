@@ -342,7 +342,7 @@ describe('useSessionPersistence', () => {
 
   // The session holds the files of Tracks. Saved while a program was on screen, it took that
   // program's search and filter, and the next launch opened Tracks under them.
-  it('saves the search and filter kept for Tracks while another source is on screen', async () => {
+  it('saves the search, filter and selection kept for Tracks while another source is on screen', async () => {
     vi.useFakeTimers()
     const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
     ;(window as unknown as { api: Partial<Api> }).api = {
@@ -355,7 +355,12 @@ describe('useSessionPersistence', () => {
     ]
     const store = createAppStore()
     store.setState({ search: 'typed in rekordbox', qualityFilter: 'suspect' })
-    const kept = { search: 'dub', filters: { ...EMPTY_FILTER, format: 'MP3' } }
+    const kept = {
+      search: 'dub',
+      filters: { ...EMPTY_FILTER, format: 'MP3' },
+      selectedPath: '/music/a.wav',
+      selectedPaths: [],
+    }
     renderHook(() =>
       useSessionPersistence({
         tracks,
