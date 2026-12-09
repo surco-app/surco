@@ -8955,6 +8955,25 @@ describe('App source playlists', () => {
     )
   })
 
+  // The gap rides a layer above its row, and the small player floats over the list's foot
+  // with no layer of its own: unless the list keeps its layers to itself, the gap of the row
+  // under the player draws its dashed line and + over the waveform and takes the hover.
+  it('keeps the gap of a row under the small player beneath the player', async () => {
+    await openFactory()
+    fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
+    const player = await screen.findByTestId('player')
+    const gap = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-testid^="separator-insert-"]')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    const isolatedBelowShared: HTMLElement[] = []
+    for (let el = gap.parentElement; el && !el.contains(player); el = el.parentElement) {
+      if (el.style.isolation === 'isolate') isolatedBelowShared.push(el)
+    }
+    expect(isolatedBelowShared).not.toHaveLength(0)
+  })
+
   it('offers no gap where the collection has no separator to insert', async () => {
     await openFactory({
       dj: djReads({

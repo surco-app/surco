@@ -7169,6 +7169,10 @@ export default function App(): React.JSX.Element {
                         )
                           setHeldRelease((n) => n + 1)
                       }}
+                      // Keeps the rows' own layers (the separator gap rides z-10 over its row)
+                      // inside the list: the small player floats over the list's foot without a
+                      // layer of its own, and a row under it drew its gap over the waveform.
+                      style={{ isolation: 'isolate' }}
                       className={`min-h-0 flex-1 pb-[var(--player-space,0px)] scroll-pb-[var(--player-space,0px)] ${review !== null ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}
                     >
                       {review !== null ? (
