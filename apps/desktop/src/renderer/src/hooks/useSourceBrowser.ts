@@ -274,7 +274,7 @@ export function useSourceBrowser({
                   },
                 ]
               : []),
-            ...(toReviewShown && (reviewRows?.length ?? 0) > 0
+            ...(!player && toReviewShown && (reviewRows?.length ?? 0) > 0
               ? [
                   {
                     id: TO_REVIEW_ID,
@@ -313,6 +313,7 @@ export function useSourceBrowser({
       all.data,
       recent.data,
       toReviewShown,
+      player,
       reviewRows,
       reviewCount,
       matchingCount,

@@ -9872,6 +9872,22 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId(`track-menu-playlist-${TO_REVIEW_ID}`)).not.toBeInTheDocument()
     })
 
+    // Cues are reviewed in the editor, which lives in Lista; the player is for mixing, so the
+    // row would offer there a job the view cannot do.
+    it('leaves To review out of the sidebar in the player and draws it again back in Lista', async () => {
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
+      expect(screen.getByTestId('source-node-f')).toBeInTheDocument()
+      expect(screen.queryByTestId(`source-node-${TO_REVIEW_ID}`)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+    })
+
     // The player has no To review row to show its tracks under, so it lists the whole
     // collection they belong to; the review the DJ left open in Lista is still there on return.
     it('opens All tracks in the player when To review was open, and To review again back in Lista', async () => {
