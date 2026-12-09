@@ -76,13 +76,18 @@ export function usePruneSelection({
     const owed =
       prunedFor.source === source &&
       (prunedFor.reanchorOwed || prunedFor.filterSelection !== filterSelection)
-    const reanchor = owed && searchSettled
+    // Carried over a render, the move is owed to a search cleared with the filter; one the
+    // user typed meanwhile hides the row by their own hand and the selection stays.
+    const reanchor =
+      owed &&
+      searchSettled &&
+      (prunedFor.filterSelection !== filterSelection || deferredSearch === '')
     setPrunedFor({
       filterSelection,
       deferredSearch,
       source,
       playlistIds,
-      reanchorOwed: owed && !reanchor,
+      reanchorOwed: owed && !searchSettled,
     })
     const next =
       pruneToVisible(visibleKeys, selection) ??
