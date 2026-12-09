@@ -603,6 +603,42 @@ describe('the replay of the rekordbox queue agrees with the writer: sequences', 
   ])
 })
 
+const repeatAdd = (id: string, playlistId: string, tracks: PlaylistTrackRef[]): EditOp =>
+  edit(
+    id,
+    { kind: 'add', playlistId, tracks, repeats: true },
+    { linkIds: tracks.map((_, k) => `${id}-${k}`) },
+  )
+
+describe('the replay of the rekordbox queue agrees with the writer: repeats', () => {
+  agree('a repeat add of a track the playlist holds', () => [repeatAdd('a1', '3000', [PLAY])])
+  agree('a track named twice in one repeat add', () => [
+    repeatAdd('a1', '3000', [NIGHT, GOWAN, NIGHT, MISSING]),
+  ])
+  agree('a playlist made with repeats', () => [
+    edit(
+      'c1',
+      {
+        kind: 'create',
+        parentId: 'root',
+        name: 'Bolo',
+        folder: false,
+        tracks: [NIGHT, SEP, NIGHT, GOWAN],
+        repeats: true,
+      },
+      { playlistId: '700', linkIds: ['c1-0', 'c1-1', 'c1-2', 'c1-3'] },
+    ),
+  ])
+  agree('a repeat add, then one copy removed by its row', () => [
+    repeatAdd('a1', '2000', [PLAY, PLAY]),
+    edit('r1', { kind: 'remove', playlistId: '2000', linkIds: ['a1-1', 'f3'] }),
+  ])
+  agree('a repeat add, then a plain add of the track it brought', () => [
+    repeatAdd('a1', '3000', [NIGHT]),
+    add('a2', '3000', [NIGHT]),
+  ])
+})
+
 describe('the replay of the rekordbox queue agrees with the writer: what the tree does not show', () => {
   agree(
     'a recorded id held by a soft-deleted playlist',

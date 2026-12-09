@@ -204,13 +204,14 @@ function addToPlaylist(
   playlistId: string,
   items: readonly { entry: string; linkId: string | undefined }[],
   separator?: string,
+  repeats = false,
 ): void {
   if (!isPlain(s, playlistId)) throw new Refused('stale')
   const rows = [...rowsOf(s, playlistId)]
   const present = new Set(rows.map((r) => r.entry))
   for (const { entry, linkId } of items) {
     if (linkId !== undefined && rowAlreadyThere(s, playlistId, linkId)) continue
-    if (entry !== separator && present.has(entry)) continue
+    if (!repeats && entry !== separator && present.has(entry)) continue
     present.add(entry)
     if (linkId === undefined) continue
     const row = { linkId, entry, separator: blank(s, input, entry), live: true }
@@ -258,13 +259,15 @@ interface Item {
 }
 
 // resolveEach, editTracks and settledTracks: a track the collection lacks is left out unless
-// an earlier track op added its file, a track is in once, and a separator never at an edge.
+// an earlier track op added its file, a track is in once unless the gesture asked for repeats,
+// and a separator never at an edge.
 function editItems(
   s: State,
   input: ReplayInput,
   op: EditOp,
   tracks: readonly PlaylistTrackRef[],
   slot: boolean,
+  repeats = false,
 ): Item[] {
   const refs = input.refs.get(op.id) ?? []
   const found: Item[] = []
@@ -280,9 +283,9 @@ function editItems(
     if (entry !== undefined) found.push({ entry, ref })
   }
   const seen = new Set<string>()
-  const unique = found.filter(
-    (f) => f.entry === null || (!seen.has(f.entry) && !!seen.add(f.entry)),
-  )
+  const unique = repeats
+    ? found
+    : found.filter((f) => f.entry === null || (!seen.has(f.entry) && !!seen.add(f.entry)))
   return settleSeparators(unique, (f) => f.entry === null)
 }
 
@@ -369,11 +372,12 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
   const problem = editProblem(s, edit, op.separator !== undefined)
   if (problem) return refused(problem)
   if (edit.kind === 'add') {
-    const items = editItems(s, input, op, edit.tracks, false)
+    const items = editItems(s, input, op, edit.tracks, false, edit.repeats)
     const present = new Set(rowsOf(s, edit.playlistId).map((r) => r.entry))
-    if (items.every((i) => i.entry !== null && present.has(i.entry)))
+    // A gesture that asks for repeats adds what the playlist already holds.
+    if (items.every((i) => i.entry !== null && !edit.repeats && present.has(i.entry)))
       return refused('nothing-to-add')
-    addToPlaylist(s, input, edit.playlistId, placed(op, items))
+    addToPlaylist(s, input, edit.playlistId, placed(op, items), undefined, edit.repeats)
     return applied()
   }
   if (edit.kind === 'move') {
@@ -423,11 +427,12 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
       op,
       edit.tracks,
       edit.tracks.some((t) => t.separator),
+      edit.repeats,
     )
     const separator = items.some((i) => i.entry === null)
       ? (separatorId(s, input, op) ?? undefined)
       : undefined
-    addToPlaylist(s, input, id, placed(op, items, separator), separator)
+    addToPlaylist(s, input, id, placed(op, items, separator), separator, edit.repeats)
     return applied()
   }
   if (edit.kind === 'rename') {
