@@ -257,6 +257,11 @@
             "d": "Las abres en Surco con sus carpetas y en su orden, con la onda y los cues de rekordbox en cada pista. Y las organizas desde aquí. Creas, renombras y borras playlists y carpetas, las mueves arrastrándolas, añades, quitas y reordenas pistas, y en el editor eliges en qué playlists está cada una. Si rekordbox está abierto, los cambios esperan a que lo cierres. «Añadidas recientemente» va la primera, con lo que metiste en la colección los últimos 30 días, y después «Todas las pistas», con tu colección entera, también lo que no está en ninguna playlist. Si no usas rekordbox o Apple Music, ocultas esa fuente. Y si tienes el tracklist de una sesión, lo pegas sobre una playlist con «Pegar tracklist…» y Surco busca cada línea en tu colección, te enseña lo que ha encontrado y mete las pistas en el orden del set. También en Traktor, Serato y VirtualDJ."
           },
           {
+            "t": "Renumerar",
+            "s": "Guarda en la playlist de tu programa DJ el orden en que tienes la lista.",
+            "d": "En el Reproductor, la columna «#» numera las pistas de una playlist y un clic en ella vuelve a su orden. Ordena la lista como quieras y, con clic derecho en «#», «Renumerar» escribe ese orden en la playlist de rekordbox, Traktor, Serato o VirtualDJ. En Engine DJ no está."
+          },
+          {
             "t": "Sesión automática",
             "s": "Monta una sesión con tus playlists, tus combos, lo que más te gusta y mezcla armónica.",
             "d": "La abres desde la paleta de comandos, desde el menú de una carpeta o sobre una playlist vacía. Eliges cuánto dura y de qué playlists salen las pistas, y dices qué hay en cada una, Bases, Vocales o Mezcladas, también para una carpeta entera. Surco junta las parejas que repites en tus sets y tracklists, las pistas con más estrellas y escuchas, mezcla armónica Camelot si la quieres y un hueco para lo nuevo, y cuenta el tiempo que suena cada pista, no el archivo entero. Se ve como cualquier playlist, con la tonalidad de cada pista. Aprende de tus sets cuánto mueves el tempo y cuánto te importa el tono, deja tus cierres para el final, saca más tus fijas y abre con un vocal. «Rehacer» la vuelve a montar entera, o empiézala desde una pista con su menú. En rekordbox, Traktor, Engine DJ, Serato y VirtualDJ. Si el programa está abierto, espera a que lo cierres."
@@ -1081,7 +1086,7 @@
           "Si el programa está abierto, Surco espera a que lo cierres o se ofrece a cerrarlo, y siempre guarda una copia antes de escribir.",
           "Traktor no relee el archivo, lee su collection.nml. Para que vea tus cues nuevos, señala tu colección en Ajustes.",
           "Los cues de Traktor sobreviven a la conversión entre MP3, AIFF, FLAC y WAV, y solo se pierden en ALAC.",
-          "Con otra copia de una pista que tienes, el botón pasa a «Actualizar». Con «Sustituir», sus cues siguen al audio y espera en «Para revisar»."
+          "Otra versión de una pista entra como nueva con «Convertir». Con «Sustituir», sus cues siguen al audio y espera en «Para revisar»."
         ],
         "shot": "exportar-es.webp",
         "shotCaption": "Enviar la pista a Apple Music o exportar la colección."
@@ -1144,8 +1149,8 @@
           }
         ],
         "points": [
-          "Las líneas sin encontrar salen atenuadas. Su lupa las busca en tu colección.",
-          "Si dos líneas caen en la misma pista, entra una vez.",
+          "Cada línea tiene una lupa para buscar la pista a mano.",
+          "Una pista que suena dos veces en el set entra dos veces.",
           "Con rekordbox abierto, las pistas entran al cerrarlo.",
           "Medido con un set real de 31 pistas: 28 entraron solas y 3 con un clic."
         ],

@@ -257,6 +257,11 @@
             "d": "Les obres a Surco amb les seves carpetes i en el seu ordre, amb l'ona i els cues de rekordbox a cada pista. I les organitzes des d'aquí. Crees, canvies el nom i esborres playlists i carpetes, les mous arrossegant-les, afegeixes, treus i reordenes pistes, i a l'editor tries a quines playlists és cadascuna. Si rekordbox és obert, els canvis esperen que el tanquis. «Afegides recentment» va la primera, amb el que has posat a la col·lecció els últims 30 dies, i després «Totes les pistes», amb tota la col·lecció, també el que no és a cap playlist. Si no fas servir rekordbox o Apple Music, n'amagues la font. I si tens el tracklist d'una sessió, l'enganxes sobre una playlist amb «Enganxar tracklist…» i Surco cerca cada línia a la teva col·lecció, t'ensenya el que ha trobat i hi posa les pistes en l'ordre del set. També a Traktor, Serato i VirtualDJ."
           },
           {
+            "t": "Renumera",
+            "s": "Desa a la playlist del teu programa DJ l’ordre en què tens la llista.",
+            "d": "Al Reproductor, la columna «#» numera les pistes d’una playlist i un clic hi torna al seu ordre. Ordena la llista com vulguis i, amb clic dret a «#», «Renumera» escriu aquest ordre a la playlist de rekordbox, Traktor, Serato o VirtualDJ. A Engine DJ no hi és."
+          },
+          {
             "t": "Sessió automàtica",
             "s": "Munta una sessió amb les teves playlists, les teves combinacions, el que més t'agrada i mescla harmònica.",
             "d": "L'obres des de la paleta d'ordres, des del menú d'una carpeta o sobre una playlist buida. Tries quant dura i de quines playlists surten les pistes, i dius què hi ha a cadascuna, Bases, Vocals o Barrejades, també per a una carpeta sencera. Surco ajunta les parelles que repeteixes als teus sets i tracklists, les pistes amb més estrelles i reproduccions, mescla harmònica Camelot si la vols i un forat per a les novetats, i compta el temps que sona cada pista, no el fitxer sencer. Es veu com qualsevol playlist, amb la tonalitat de cada pista. Aprèn dels teus sets quant mous el tempo i quant t'importa el to, deixa els teus tancaments per al final, treu més sovint les teves fixes i obre amb un vocal. «Refer» la torna a muntar sencera, o comença-la des d'una pista amb el seu menú. A rekordbox, Traktor, Engine DJ, Serato i VirtualDJ. Si el programa és obert, espera que el tanquis."
@@ -1081,7 +1086,7 @@
           "Si el programa és obert, Surco espera que el tanquis o s'ofereix a tancar-lo, i sempre desa una còpia abans d'escriure.",
           "Traktor no torna a llegir el fitxer, llegeix el seu collection.nml. Perquè vegi els cues nous, indica la teva col·lecció a Configuració.",
           "Els cues de Traktor sobreviuen a la conversió entre MP3, AIFF, FLAC i WAV, i només es perden en ALAC.",
-          "Amb una altra còpia d’una pista que tens, el botó passa a «Actualitzar». Amb «Substituir», els cues segueixen l’àudio i espera a «Per revisar»."
+          "Una altra versió d’una pista entra com a nova amb «Convertir». Amb «Substituir», els cues segueixen l’àudio i espera a «Per revisar»."
         ],
         "shot": "exportar-ca.webp",
         "shotCaption": "Enviar la pista a Apple Music o exportar la col·lecció."
@@ -1144,8 +1149,8 @@
           }
         ],
         "points": [
-          "Les línies no trobades surten atenuades. La seva lupa les busca a la teva col·lecció.",
-          "Si dues línies cauen a la mateixa pista, entra un sol cop.",
+          "Cada línia té una lupa per buscar la pista a mà.",
+          "Una pista que sona dues vegades al set entra dues vegades.",
           "Si rekordbox és obert, les pistes esperen i entren quan el tanques.",
           "Mesurat amb un set real de 31 pistes. 28 van entrar soles i 3 amb un clic."
         ],

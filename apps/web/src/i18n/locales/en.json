@@ -257,6 +257,11 @@
             "d": "Open them in Surco with their folders and in their order, with rekordbox's waveform and cues on every track. And organise them from here. Create, rename and delete playlists and folders, drag them to move them, add, remove and reorder tracks, and pick in the editor which playlists each track is in. If rekordbox is open, the changes wait for you to close it. «Recently added» comes first, with what you added to the collection in the last 30 days, then «All tracks», with your whole collection, including what is in no playlist. If you don't use rekordbox or Apple Music, hide that source. And if you have a set's tracklist, paste it onto a playlist with “Paste tracklist…” and Surco looks each line up in your collection, shows you what it found and adds the tracks in the set's order. In Traktor, Serato and VirtualDJ too."
           },
           {
+            "t": "Renumber track order",
+            "s": "Saves the order your list shows into your DJ program's playlist.",
+            "d": "In the Player, the “#” column numbers a playlist's tracks and a click on it goes back to its order. Sort the list however you like, then right-click “#” and “Renumber track order” writes that order into the rekordbox, Traktor, Serato or VirtualDJ playlist. Engine DJ doesn't have it."
+          },
+          {
             "t": "Automatic session",
             "s": "Builds a session from your playlists, your combos, what you like most and harmonic mixing.",
             "d": "Open it from the command palette, from a folder's menu or on an empty playlist. Choose how long it lasts and which playlists the tracks come from, and say what each one holds, Instrumentals, Vocals or Mixed, for a whole folder too. Surco brings together the pairs you repeat in your sets and tracklists, the tracks with the most stars and plays, Camelot harmonic mixing if you want it and room for what's new, and it counts the time each track plays, not the whole file. It looks like any playlist, with the key of each track. It learns from your sets how far you move the tempo and how much the key matters to you, keeps your closing tracks for the end, plays the ones you always play more often and opens with a vocal. “Redo” rebuilds it whole, or start it from a track with its menu. In rekordbox, Traktor, Engine DJ, Serato and VirtualDJ. If the program is open, it waits for you to close it."
@@ -1081,7 +1086,7 @@
           "If the program is open, Surco waits until you close it or offers to close it, and always keeps a backup before writing.",
           "Traktor doesn't re-read the file, it reads its collection.nml. For it to see your new cues, point Surco at your collection in Settings.",
           "Traktor's cues survive conversion across MP3, AIFF, FLAC and WAV, and are only lost on ALAC.",
-          "With another copy of a track you have, the button becomes “Update”. With “Replace”, its cues follow the audio and it waits in “To review”."
+          "Another version of a track goes in as new with “Convert”. With “Replace”, its cues follow the audio and it waits in “To review”."
         ],
         "shot": "exportar-en.webp",
         "shotCaption": "Sending the track to Apple Music or exporting the collection."
@@ -1144,8 +1149,8 @@
           }
         ],
         "points": [
-          "Lines Surco doesn’t find show greyed out. Their magnifier searches your collection for them.",
-          "If two lines land on the same track, it goes in once.",
+          "Every line has a magnifier to search for the track by hand.",
+          "A track played twice in the set goes in twice.",
           "With rekordbox open, the tracks go in when you close it, as with any playlist change.",
           "Measured on a real 31-track set: 28 went in by themselves and 3 with one click."
         ],

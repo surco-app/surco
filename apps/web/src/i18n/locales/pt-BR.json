@@ -257,6 +257,11 @@
             "d": "Abra-as no Surco com suas pastas e na sua ordem, com a onda e os cues do rekordbox em cada faixa. E organize-as daqui. Crie, renomeie e apague playlists e pastas, mova-as arrastando, adicione, remova e reordene faixas, e escolha no editor em quais playlists cada faixa está. Se o rekordbox estiver aberto, as mudanças esperam você fechá-lo. “Adicionadas recentemente” vem primeiro, com o que você adicionou à coleção nos últimos 30 dias, e depois “Todas as faixas”, com a sua coleção inteira, inclusive o que não está em nenhuma playlist. Se você não usa rekordbox ou Apple Music, oculte essa fonte. E se você tem a tracklist de um set, cole-a numa playlist com “Colar tracklist…” e o Surco procura cada linha na sua coleção, mostra o que encontrou e adiciona as faixas na ordem do set. No Traktor, no Serato e no VirtualDJ também."
           },
           {
+            "t": "Renumerar",
+            "s": "Salva na playlist do seu programa de DJ a ordem em que a lista está.",
+            "d": "No Player, a coluna “#” numera as faixas de uma playlist e um clique nela volta à sua ordem. Ordene a lista como quiser e, com clique direito em “#”, “Renumerar” grava essa ordem na playlist do rekordbox, Traktor, Serato ou VirtualDJ. O Engine DJ não tem."
+          },
+          {
             "t": "Sessão automática",
             "s": "Monta uma sessão com suas playlists, seus combos, o que você mais curte e mixagem harmônica.",
             "d": "Você abre pela paleta de comandos, pelo menu de uma pasta ou numa playlist vazia. Escolhe quanto ela dura e de quais playlists saem as faixas, e diz o que há em cada uma, Instrumentais, Com voz ou Misto, também para uma pasta inteira. O Surco junta os pares que você repete nos seus sets e tracklists, as faixas com mais estrelas e reproduções, mixagem harmônica Camelot se você quiser e um espaço para as novidades, e conta o tempo que cada faixa toca, não o arquivo inteiro. Ela fica como qualquer playlist, com o tom de cada faixa. Ela aprende com seus sets quanto você muda o tempo e quanto o tom importa para você, deixa as faixas de encerramento para o final, toca mais as que você sempre toca e abre com uma faixa com voz. “Refazer” monta tudo de novo, ou comece por uma faixa pelo menu dela. No rekordbox, no Traktor, no Engine DJ, no Serato e no VirtualDJ. Se o programa estiver aberto, ela espera você fechá-lo."
@@ -1081,7 +1086,7 @@
           "Se o programa está aberto, o Surco espera você fechar ou se oferece para fechar, e sempre faz backup antes de escrever.",
           "O Traktor não relê o arquivo, ele lê o collection.nml. Para ele ver seus cues novos, indique sua coleção ao Surco em Ajustes.",
           "Os cues do Traktor sobrevivem à conversão entre MP3, AIFF, FLAC e WAV e só se perdem em ALAC.",
-          "Com outra cópia de uma faixa que você tem, o botão vira “Atualizar”. Com “Substituir”, os cues seguem o áudio e ela espera em “Para revisar”."
+          "Outra versão de uma faixa entra como nova com “Converter”. Com “Substituir”, os cues seguem o áudio e ela espera em “Para revisar”."
         ],
         "shot": "exportar-pt-BR.webp",
         "shotCaption": "Mandando a faixa para o Apple Music ou exportando a coleção."
@@ -1144,8 +1149,8 @@
           }
         ],
         "points": [
-          "As linhas não encontradas aparecem esmaecidas. A lupa delas busca na sua coleção.",
-          "Se duas linhas caem na mesma faixa, ela entra uma vez.",
+          "Cada linha tem uma lupa para buscar a faixa à mão.",
+          "Uma faixa tocada duas vezes no set entra duas vezes.",
           "Se o rekordbox estiver aberto, as faixas esperam e entram quando você fecha, como em qualquer mudança de playlist.",
           "Medido num set real de 31 faixas: 28 entraram sozinhas e 3 com um clique."
         ],

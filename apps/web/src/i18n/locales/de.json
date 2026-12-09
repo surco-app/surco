@@ -257,6 +257,11 @@
             "d": "Öffne sie in Surco mit ihren Ordnern und in ihrer Reihenfolge, mit der Wellenform und den Cues von rekordbox bei jedem Track. Und organisiere sie von hier aus. Leg Playlists und Ordner an, benenne sie um und lösche sie, verschiebe sie per Drag-and-drop, füge Tracks hinzu, entferne und sortiere sie, und wähle im Editor, in welchen Playlists jeder Track steckt. Ist rekordbox offen, warten die Änderungen, bis du es schließt. „Zuletzt hinzugefügt“ steht ganz oben, mit dem, was du in den letzten 30 Tagen zur Sammlung hinzugefügt hast, danach „Alle Tracks“, mit deiner ganzen Sammlung, auch dem, was in keiner Playlist ist. Nutzt du rekordbox oder Apple Music nicht, blende diese Quelle aus. Und hast du die Tracklist eines Sets, fügst du sie mit „Tracklist einfügen…“ in eine Playlist ein, und Surco sucht jede Zeile in deiner Sammlung, zeigt dir, was es gefunden hat, und fügt die Tracks in der Reihenfolge des Sets hinzu. Auch in Traktor, Serato und VirtualDJ."
           },
           {
+            "t": "Reihenfolge neu nummerieren",
+            "s": "Speichert die Reihenfolge deiner Liste in der Playlist deines DJ-Programms.",
+            "d": "Im Player nummeriert die Spalte „#“ die Tracks einer Playlist, und ein Klick darauf bringt dich zu ihrer Reihenfolge zurück. Sortier die Liste, wie du willst, dann Rechtsklick auf „#“, und „Reihenfolge neu nummerieren“ schreibt diese Reihenfolge in die Playlist von rekordbox, Traktor, Serato oder VirtualDJ. Engine DJ hat das nicht."
+          },
+          {
             "t": "Automatische Session",
             "s": "Baut eine Session aus deinen Playlists, deinen Combos, deinen Favoriten und harmonischem Mixen.",
             "d": "Du öffnest sie über die Befehlspalette, über das Menü eines Ordners oder auf einer leeren Playlist. Du wählst, wie lange sie dauert und aus welchen Playlists die Tracks kommen, und sagst, was in jeder steckt, Instrumentals, Gesang oder Gemischt, auch für einen ganzen Ordner. Surco bringt die Paare, die du in deinen Sets und Tracklists wiederholst, die Tracks mit den meisten Sternen und Wiedergaben, harmonisches Mixen nach Camelot, wenn du willst, und Platz für Neues zusammen, und zählt die Zeit, die jeder Track läuft, nicht die ganze Datei. Sie sieht aus wie jede Playlist, mit der Tonart jedes Tracks. Sie lernt aus deinen Sets, wie weit du das Tempo veränderst und wie wichtig dir die Tonart ist, hebt deine Abschluss-Tracks fürs Ende auf, spielt deine Pflicht-Tracks öfter und beginnt mit einem Gesangstrack. „Neu würfeln“ baut sie komplett neu auf, oder starte sie über das Menü eines Tracks. In rekordbox, Traktor, Engine DJ, Serato und VirtualDJ. Ist das Programm offen, wartet sie, bis du es schließt."
@@ -1083,7 +1088,7 @@
           "Ist das Programm offen, wartet Surco, bis du es schließt, oder bietet an, es zu schließen, und legt vor dem Schreiben immer ein Backup an.",
           "Traktor liest die Datei nicht neu, sondern seine collection.nml. Damit es deine neuen Cues sieht, zeig Surco in den Einstellungen deine Sammlung.",
           "Die Traktor-Cues überstehen das Konvertieren zwischen MP3, AIFF, FLAC und WAV und gehen nur bei ALAC verloren.",
-          "Bei einer anderen Kopie eines Tracks wird der Button zu „Aktualisieren“. Mit „Ersetzen“ folgen die Cues dem Audio, und der Track wartet in „Zu prüfen“."
+          "Eine andere Version eines Tracks kommt mit „Konvertieren“ neu hinzu. Mit „Ersetzen“ folgen die Cues dem Audio, und der Track wartet in „Zu prüfen“."
         ],
         "shot": "exportar-de.webp",
         "shotCaption": "Den Track an Apple Music schicken oder die Sammlung exportieren."
@@ -1146,8 +1151,8 @@
           }
         ],
         "points": [
-          "Nicht gefundene Zeilen erscheinen ausgegraut. Ihre Lupe sucht sie in deiner Sammlung.",
-          "Treffen zwei Zeilen denselben Track, kommt er einmal rein.",
+          "Jede Zeile hat eine Lupe, um den Track von Hand zu suchen.",
+          "Ein Track, der im Set zweimal läuft, kommt zweimal rein.",
           "Ist rekordbox offen, warten die Tracks und kommen beim Schließen hinein, wie bei jeder Playlist-Änderung.",
           "Gemessen an einem echten Set mit 31 Tracks: 28 kamen von selbst rein und 3 mit einem Klick."
         ],
