@@ -213,4 +213,15 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect(save).not.toHaveBeenCalled()
     expect([...unsavedCueTracks()]).toEqual([TRAKTOR])
   })
+
+  // The dialog only says the save failed; the log is the one place left to learn why.
+  it('logs what threw, so a failed save on quit can be traced', async () => {
+    const { api, canSave, client } = setup()
+    const logError = vi.fn<Api['logError']>()
+    api.logError = logError
+    canSave.mockRejectedValueOnce(new Error('ipc down'))
+    keep(TRAKTOR, '/m/a.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(logError).toHaveBeenCalledWith('Error: ipc down')
+  })
 })

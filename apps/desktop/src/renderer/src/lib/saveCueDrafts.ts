@@ -83,7 +83,8 @@ export async function saveAllCueDrafts(
     )
     if (!saved || saved.ok) return { ok: true }
     return saved
-  } catch {
+  } catch (error) {
+    window.api.logError(String(error))
     return { ok: false }
   }
 }
