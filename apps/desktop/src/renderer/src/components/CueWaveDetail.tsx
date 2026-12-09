@@ -185,6 +185,7 @@ export function CueWaveDetail({
   onMarkDrag,
   proposals,
   onAcceptProposal,
+  canAcceptProposals = true,
   onDropProposal,
   gridDrag,
   fit,
@@ -219,6 +220,7 @@ export function CueWaveDetail({
   onMarkDrag?: (dragging: boolean) => void
   proposals?: DropProposal[]
   onAcceptProposal?: (ms: number) => void
+  canAcceptProposals?: boolean
   onDropProposal?: (ms: number) => void
   gridDrag?: {
     armed: boolean
@@ -1184,8 +1186,9 @@ export function CueWaveDetail({
                       type="button"
                       data-testid={`cue-proposal-accept-${ms}`}
                       aria-label={t('editor.cues.auto.acceptOne')}
+                      aria-disabled={!canAcceptProposals || undefined}
                       onClick={() => onAcceptProposal?.(ms)}
-                      className="press relative flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] after:absolute after:-inset-1 after:content-['']"
+                      className="press relative flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] after:absolute after:-inset-1 after:content-[''] aria-disabled:opacity-40"
                     >
                       <Tooltip label={t('editor.cues.auto.acceptOne')} />
                       <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />

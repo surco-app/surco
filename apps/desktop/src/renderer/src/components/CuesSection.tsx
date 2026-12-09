@@ -1209,6 +1209,7 @@ function Editing({
   // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
   const acceptProposals = () => {
     if (fitThenAccept || gridDragStart.current) return
+    if (reduceDraft(state, acceptAll, ctx).cues === state.cues) return
     keepAutoMarkAnswered(cue.contentId)
     // Any step stops a jump where it is, so one in flight lands on its kick first, as a save
     // does, and the suggestions go onto the grid the DJ asked for.
@@ -1245,9 +1246,15 @@ function Editing({
     if (proposals.every((p) => p.ms === ms)) keepAutoMarkAnswered(cue.contentId)
     dropProposal(ms)
   }
+  // A suggestion the draft refuses (no room for its CALL) stays waiting for an answer.
   const acceptProposal = (ms: number) => {
+    const action: DraftAction = manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms }
+    if (reduceDraft(state, action, ctx).cues === state.cues) {
+      focusEditor()
+      return
+    }
     keepAutoMarkAnswered(cue.contentId)
-    dispatch(manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms })
+    dispatch(action)
     dropProposal(ms)
   }
   const [pointDrag, setPointDrag] = useState(false)
@@ -1472,6 +1479,7 @@ function Editing({
     )
   const lettersFull = state.cues.filter((c) => c.kind !== 0).length >= ctx.slots.kinds.length
   const noCallFits = callsFull(state.cues, ctx.slots)
+  const acceptFits = manual ? !noCallFits : dropFits(state, ctx)
   const cannotConvert =
     paired || (markTarget !== undefined && (markTarget.kind === 0 ? lettersFull : noCallFits))
   const convertOf = (cue: DraftCue): DraftAction => ({
@@ -2059,11 +2067,12 @@ function Editing({
       type="button"
       data-testid="cues-auto-accept"
       aria-label={acceptLabel}
+      aria-disabled={!acceptFits || undefined}
       onClick={() => {
         acceptProposals()
         focusEditor()
       }}
-      className="press flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
+      className="press flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
     >
       <Tooltip label={acceptLabel} hint={formatShortcut(['enter'], isMacOS())} />
       {tr('editor.cues.auto.acceptOne')}
@@ -2292,6 +2301,7 @@ function Editing({
           onHover={placing && menu === null ? setHoverMs : undefined}
           proposals={proposals}
           onAcceptProposal={acceptProposal}
+          canAcceptProposals={acceptFits}
           onDropProposal={removeProposal}
           gridDrag={
             maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined
