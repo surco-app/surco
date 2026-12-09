@@ -3,7 +3,7 @@ import type { DjReadMain } from '../shared/djApi'
 import { mediaUrl } from '../shared/media'
 import type { PlaylistTrackRef, SourceNode, SourcePlaylistEntry } from '../shared/types'
 import { type QueueReadDeps, readThroughQueue } from './queueRead'
-import type { EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
+import type { AnalysisOp, EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
 
 const NIGHT: PlaylistTrackRef = { paths: ['/m/night.wav'] }
 const PLAIN_TREE: SourceNode[] = [{ id: '3000', name: 'House', kind: 'playlist', count: 1 }]
@@ -28,6 +28,7 @@ const create = (id: string, parentId: string, name: string): EditOp => ({
 
 const cuesOp = { id: 'k1', kind: 'cues', contentId: '101', path: '/m/a.wav' } as unknown as QueueOp
 const matchOp: QueueOp = { id: 'm1', kind: 'match', action: 'add', pair: ['1', '2'], label: 'x' }
+const analysisOp = { id: 'an', kind: 'analysis', contentId: '101' } as AnalysisOp
 
 function setup({ ops }: { ops: QueueOp[] }) {
   let release = () => {}
@@ -89,6 +90,14 @@ describe('readThroughQueue', () => {
     await readThroughQueue(read, deps).membership(['/m/a.wav'])
     expect(deps.view).not.toHaveBeenCalled()
     expect(read.membership).toHaveBeenCalledTimes(1)
+  })
+
+  it('is the plain read while only analyses of Surco wait, since they change no playlist', async () => {
+    const { read, deps } = setup({ ops: [analysisOp] })
+    expect(await readThroughQueue(read, deps).tree()).toBe(PLAIN_TREE)
+    await readThroughQueue(read, deps).membership(['/m/a.wav'])
+    expect(deps.view).not.toHaveBeenCalled()
+    expect(deps.freeIds).not.toHaveBeenCalled()
   })
 
   it('answers the three reads from the view of the queue as it stands, and names what is asked', async () => {

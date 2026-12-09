@@ -16,7 +16,7 @@ import {
   waitingEntry,
 } from './queueReplay'
 import type { ContentFacts } from './rekordboxContentAdd'
-import type { EditMade, EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
+import type { AnalysisOp, EditMade, EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
 
 const row = (linkId: string, entry: string, separator = false): ReplayRow => ({
   linkId,
@@ -131,6 +131,45 @@ const entries = (rows: readonly ReplayRow[] | undefined): string[] =>
   (rows ?? []).map((r) => r.entry)
 
 const BASE = [row('h1', 'X'), row('h2', 'Y')]
+
+const analysisOp: AnalysisOp = {
+  id: 'an',
+  kind: 'analysis',
+  contentId: '101',
+  path: '/m/night.wav',
+  label: 'Night',
+  size: 1000,
+  mtimeMs: 1,
+  bpm: 128,
+  key: null,
+  dir: '/own/abc',
+}
+
+// Surco's own analysis writes a track's row in the collection and no playlist: the view shows
+// the library and the playlist edits around it as if it were not queued.
+describe('replayQueue, an analysis of Surco', () => {
+  it('leaves the tree, the rows and the playlists of every track as they were', () => {
+    const input = library({ rows: { '3000': BASE } })
+    const result = replayQueue(input, [analysisOp])
+    expect(result.tree).toBe(input.tree)
+    expect(result.rows).toEqual(input.rows)
+    expect(result.gone.size).toBe(0)
+    expect(result.outcomes.has('an')).toBe(false)
+  })
+
+  it('changes nothing the playlist edits before and after it show', () => {
+    const input = library({ rows: { '3000': BASE }, refs: { a1: found('A') } })
+    const around = [
+      add('a1', '3000', tracks('A'), ['u0']),
+      edit('r1', { kind: 'remove', playlistId: '3000', linkIds: ['h1'] }),
+    ]
+    const without = replayQueue(input, around)
+    const among = replayQueue(input, [around[0], analysisOp, around[1]])
+    expect(among.tree).toEqual(without.tree)
+    expect(among.rows).toEqual(without.rows)
+    expect(membershipAfter('A', [], among)).toEqual(membershipAfter('A', [], without))
+  })
+})
 
 describe('replayQueue, the rows of a playlist', () => {
   it('applies the operations in the order of the queue, the order the writer applies them', () => {
