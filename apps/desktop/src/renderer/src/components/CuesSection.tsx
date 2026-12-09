@@ -927,14 +927,12 @@ function Editing({
       beats: gridBeats(next, read.durationMs).map((b) => b.ms),
     })
   }
-  // On a track with no cues yet the DJ fits the grid before marking: Auto puts it on the kicks
-  // better than the program did even when the offsets read fine. A track that comes with cues
-  // is being checked, and there Auto asks only when the offsets go past the tolerance.
+  // The DJ fits the grid before marking cues or CALLs: Auto puts it on the kicks better than
+  // the program did even when the offsets read fine, so it asks to come first on every track
+  // until the grid is the one it left.
   const asksForAuto =
     needsFix ||
-    (baseline.length === 0 &&
-      gridFit !== null &&
-      !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+    (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
     setGridPressed(false)
     fitGridTo(next)

@@ -30,10 +30,6 @@ const PILE_GAP_PX = 6
 // from one card to the next; the fold waits long enough for it to arrive.
 const PILE_FOLD_DELAY_MS = 250
 const PLAYER_CLEARANCE_PX = 8
-// The room a pile needs in the corner of a maximized section: three capsules spread under the
-// pointer. A fixed figure, so a notice arriving, leaving or unfolding never moves the pile
-// between the corner and the bar.
-const PILE_ROOM_PX = 144
 const ROWS_SHOWN = 3
 
 const ROW_ICONS = { list: ListX, cue: Flag, tag: Tag } satisfies Record<ToastRow['icon'], unknown>
@@ -91,7 +87,11 @@ function restingIn(
 // left margin with the capsule against the edge, and floats in the corner inside the section's
 // own padding. In a tall window the bar at the section's foot ends well above that corner, so
 // the pile climbs above the bar only when the bar reaches into the room the pile needs.
-function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | undefined {
+function usePileAnchor(
+  watching: boolean,
+  capsuleWidth: number,
+  capsuleHeight: number,
+): PileAnchor | undefined {
   const [anchor, setAnchor] = useState<PileAnchor>()
   useLayoutEffect(() => {
     if (!watching) return
@@ -134,7 +134,12 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       const foot = section
         ? Math.round(Number.parseFloat(getComputedStyle(section).paddingBottom)) || PILE_MARGIN_PX
         : PILE_MARGIN_PX
-      const roomTop = window.innerHeight - foot - PILE_ROOM_PX - PLAYER_CLEARANCE_PX
+      // The room a pile needs in the corner: the notice in front with the edges of two tucked
+      // behind it, reserved even with one notice so a second arriving does not throw the pile
+      // from the corner to the bar. Spread under the pointer it may cover the bar for as long
+      // as the pointer stays on it.
+      const room = capsuleHeight + (PILE_SHOWN - 1) * PILE_PEEK_PX
+      const roomTop = window.innerHeight - foot - room - PLAYER_CLEARANCE_PX
       let restsAt = Number.POSITIVE_INFINITY
       for (const lift of lifts) {
         const inSection = section ? restingIn(section, lift) : undefined
@@ -207,7 +212,7 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       resized?.disconnect()
       mounted.disconnect()
     }
-  }, [watching, capsuleWidth])
+  }, [watching, capsuleWidth, capsuleHeight])
   return anchor
 }
 
@@ -314,7 +319,7 @@ export function ToastStack({
   const keyOf = (toast: Toast): string => toast.key ?? toast.id
   const frontHeight = standing[0] ? (heights[keyOf(standing[0].toast)] ?? 0) : 0
   const frontWidth = standing[0] ? (widths[keyOf(standing[0].toast)] ?? 0) : 0
-  const anchor = usePileAnchor(toasts.length > 0, frontWidth)
+  const anchor = usePileAnchor(toasts.length > 0, frontWidth, frontHeight)
   const listHeight = standing.reduce(
     (sum, { toast }, i) => sum + (heights[keyOf(toast)] ?? 0) + (i > 0 ? PILE_GAP_PX : 0),
     0,

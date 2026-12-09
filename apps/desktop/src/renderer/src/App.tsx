@@ -7156,17 +7156,16 @@ export default function App(): React.JSX.Element {
                             player={inPlayer}
                             fit={{
                               on: fitOn,
-                              onToggle: () => {
-                                const turningOn = !fitOnNow.current
-                                fitOnNow.current = turningOn
-                                fitSwitchedOn.current = turningOn && loadedDecks
-                                awaitingFitScores.current = turningOn && loadedDecks
-                                setFitOn((on) => !on)
+                              onSwitch: (on) => {
+                                if (on === fitOnNow.current) return
+                                fitOnNow.current = on
+                                fitSwitchedOn.current = on && loadedDecks
+                                awaitingFitScores.current = on && loadedDecks
+                                setFitOn(on)
                               },
                               mode: fitMode,
                               onMode: setFitMode,
                               following: referenceWhich,
-                              loaded: { a: loadedA, b: loadedB },
                             }}
                             name={
                               browser.playlist?.name ??
