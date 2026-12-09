@@ -338,7 +338,12 @@ export function useSourceBrowser({
   const entriesKey = ['source-playlist', source, playlist?.id]
   const entries = useQuery({
     queryKey: entriesKey,
-    queryFn: readEntriesOf(source as PlaylistSource, playlist?.id as string, queryClient, entriesKey),
+    queryFn: readEntriesOf(
+      source as PlaylistSource,
+      playlist?.id as string,
+      queryClient,
+      entriesKey,
+    ),
     enabled: source !== null && playlist !== null && !otherMatchingOpen && !reviewOpen,
     staleTime: Number.POSITIVE_INFINITY,
   })

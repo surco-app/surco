@@ -1,4 +1,3 @@
-import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Sparkle } from 'lucide-react'
 import type React from 'react'
@@ -11,6 +10,7 @@ import type { CommentMode } from '../../../shared/phraseCount'
 import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from '../lib/appliesLater'
+import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
   type AutoMarkTarget,
   acceptAutoMarks,

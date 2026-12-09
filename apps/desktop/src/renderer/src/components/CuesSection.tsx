@@ -1,4 +1,3 @@
-import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Check,
@@ -97,6 +96,7 @@ import {
   useTrackCues,
 } from '../hooks/useTrackCues'
 import { askToApply } from '../lib/appliesLater'
+import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import type { CueActions } from '../lib/commands'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
