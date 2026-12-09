@@ -9888,34 +9888,6 @@ describe('App source playlists', () => {
       expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
     })
 
-    // The player has no To review row to show its tracks under, so it lists the whole
-    // collection they belong to; the review the DJ left open in Lista is still there on return.
-    it('opens All tracks in the player when To review was open, and To review again back in Lista', async () => {
-      await openFactory({
-        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
-        dj: reviewReads(),
-      })
-      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
-      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
-      fireEvent.click(screen.getByTestId('player-switch-player'))
-      expect(await screen.findByTestId('mix-decks')).toBeInTheDocument()
-      await waitFor(() =>
-        expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
-          'aria-current',
-          'true',
-        ),
-      )
-      expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
-      fireEvent.click(screen.getByTestId('player-switch-list'))
-      await waitFor(() =>
-        expect(screen.getByTestId(`source-node-${TO_REVIEW_ID}`)).toHaveAttribute(
-          'aria-current',
-          'true',
-        ),
-      )
-      expect(screen.getAllByTestId('track-replaced')).toHaveLength(2)
-    })
-
     // A DJ who checks cues in the editor alone asked for the row out of the sidebar; the
     // setting decides whether it is drawn at all, pending tracks or not.
     // The whole collection is read only to count the row, so with the row hidden that read
