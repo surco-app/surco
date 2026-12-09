@@ -153,6 +153,7 @@ export function registerCuesIpc(host: {
   ipcMain.handle(
     'cues:saveComments',
     async (e: IpcMainInvokeEvent, items: SaveCommentRequest[], toFile: boolean) => {
+      if (host.closed?.()) throw new Error('Surco is quitting')
       const target = host.sources.rekordbox
       const mine = items.filter((item) => programOf(item.contentId) === 'rekordbox')
       if (!target) throw new Error('rekordbox has no cue source')

@@ -344,6 +344,28 @@ describe('registerCuesIpc', () => {
     expect(applyQuietly).not.toHaveBeenCalled()
   })
 
+  it('turns away phrase comments too once quitting is confirmed', async () => {
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const applyQuietly = quietly()
+    const writeCommentToFile = vi.fn(async () => true)
+    registerWithSources({
+      collection: () => '/c/master.db',
+      queue: queue({ enqueue }),
+      applyQuietly,
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile,
+      closed: () => true,
+    })
+    const item = { contentId: '103', path: '/m/a.wav', count: '8', mode: 'replace' }
+    await expect(handler('cues:saveComments')({}, [item], true)).rejects.toThrow()
+    expect(enqueue).not.toHaveBeenCalled()
+    expect(writeCommentToFile).not.toHaveBeenCalled()
+  })
+
   it('queues only the phrase count of each rekordbox track as a comment, behind a metadata momento, and applies quietly', async () => {
     const order: string[] = []
     const beginMoment = vi.fn((r: string) => order.push(`begin:${r}`))
