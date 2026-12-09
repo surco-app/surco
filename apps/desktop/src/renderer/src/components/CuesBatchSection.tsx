@@ -70,6 +70,14 @@ const OPTIONS_ITEM =
 // The cues slot with several tracks selected: pick the flow, Auto marcar them all, accept
 // every proposal at once and save, without opening each track. Accepting leaves the cues as
 // unsaved drafts, the same ones the single-track editor shows and can still adjust.
+// Built outside the component: the cache keeps a query's function for the session, and one
+// made inside would keep this render, and App's behind it, in memory.
+const askTraktorCanSave = () => window.api.traktorCanSave()
+const planTwins =
+  (...args: Parameters<typeof twinPlansOf>) =>
+  () =>
+    twinPlansOf(...args)
+
 export function CuesBatchSection({
   targets,
   onMark,
@@ -224,7 +232,7 @@ export function CuesBatchSection({
   const gated = ids.some((id) => cueProgramOf(id).collectionGate !== null)
   const { data: canSave = true } = useQuery({
     queryKey: ['traktor-can-save', settings.traktorNmlPath],
-    queryFn: () => window.api.traktorCanSave(),
+    queryFn: askTraktorCanSave,
     enabled: gated,
   })
   const savable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
@@ -246,7 +254,7 @@ export function CuesBatchSection({
       [...unsavedAll].sort(),
       twinSettings,
     ],
-    queryFn: () => twinPlansOf(queryClient, drafts, twinSettings),
+    queryFn: planTwins(queryClient, drafts, twinSettings),
     enabled: drafts.length > 0,
   })
   const twins = drafts.length > 0 ? plans.filter((p) => savable(p.contentId)) : []

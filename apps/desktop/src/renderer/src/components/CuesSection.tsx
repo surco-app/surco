@@ -195,6 +195,17 @@ export interface CueTrackInfo {
 
 const ignore = () => {}
 
+// Built here and not inline in the component: a query keeps its function for minutes after the
+// editor moves on (the running one is keyed by track), and a function made inside the
+// component would keep that whole render, the editor's and App's behind it, in memory.
+const planTwins =
+  (...args: Parameters<typeof twinPlansOf>) =>
+  () =>
+    twinPlansOf(...args)
+const askTraktorCanSave = () => window.api.traktorCanSave()
+const askCollectionInUse = (nmlPath: string) => () => window.api.traktorCollectionInUse(nmlPath)
+const askRunning = (program: DjProgram) => () => window.api.dj.running(program)
+
 const REKORDBOX_COPY = {
   save: 'editor.cues.save',
   unanalysed: 'editor.cues.unanalysed',
@@ -931,8 +942,7 @@ function Editing({
   // the program did even when the offsets read fine, so it asks to come first on every track
   // until the grid is the one it left.
   const asksForAuto =
-    needsFix ||
-    (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+    needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
     setGridPressed(false)
     fitGridTo(next)
@@ -977,7 +987,7 @@ function Editing({
   const unsavedIds = useMemo(() => [...unsavedSet].sort(), [unsavedSet])
   const { data: canSave = true } = useQuery({
     queryKey: ['traktor-can-save', settings.traktorNmlPath],
-    queryFn: () => window.api.traktorCanSave(),
+    queryFn: askTraktorCanSave,
     enabled:
       collectionGate !== null ||
       [...unsavedSet].some((id) => cueProgramOf(id).collectionGate !== null),
@@ -986,12 +996,12 @@ function Editing({
   const blocked = collectionGate === 'traktor' && !canSave
   const { data: otherCollection = null } = useQuery({
     queryKey: ['traktor-collection-in-use', settings.traktorNmlPath],
-    queryFn: () => window.api.traktorCollectionInUse(settings.traktorNmlPath),
+    queryFn: askCollectionInUse(settings.traktorNmlPath),
     enabled: collectionGate === 'traktor' && settings.traktorNmlPath !== '',
   })
   const { data: programOpen = false } = useQuery({
     queryKey: [`${programOf(cue.contentId)}-running`, cue.contentId],
-    queryFn: () => window.api.dj.running(programOf(cue.contentId)),
+    queryFn: askRunning(programOf(cue.contentId)),
     enabled: runningNote !== null,
     staleTime: 0,
     refetchInterval: 5000,
@@ -1292,7 +1302,7 @@ function Editing({
       [...overwrite],
       twinSettings,
     ],
-    queryFn: () => twinPlansOf(queryClient, [own], twinSettings, overwrite),
+    queryFn: planTwins(queryClient, [own], twinSettings, overwrite),
     enabled: flowMarked,
   })
   const twins = flowMarked ? twinData : []

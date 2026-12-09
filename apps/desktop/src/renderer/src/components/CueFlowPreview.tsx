@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Clock, Loader2, Music, Wand2 } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -61,6 +61,12 @@ interface Choice {
 
 const NO_CHOICES: Choice[] = []
 const NO_PROGRAMS: readonly DjProgram[] = []
+// Built outside the component: the cache keeps a query's function for the session, and one
+// made inside would keep this render, and App's behind it, in memory.
+const readDropInput = (client: QueryClient, cues: TrackCues) => () =>
+  dropInputOf(client, cues.contentId, cues)
+const readAllTracksOf = (program: DjProgram) => () => readPlaylist(program, ALL_TRACKS_ID)
+
 const NO_POINTS: number[] = []
 const MAX_CHOICES = 100
 const OPTION =
@@ -675,7 +681,7 @@ export function CueFlowTrackPreview({
     data?.analysed && data.grid.length > 0 && trackOfCues(data).drops.length === 0 ? data : null
   const input = useQuery({
     queryKey: ['cue-preview-drop-input', unmarked?.contentId],
-    queryFn: () => dropInputOf(client, (unmarked as TrackCues).contentId, unmarked as TrackCues),
+    queryFn: readDropInput(client, unmarked as TrackCues),
     enabled: unmarked !== null,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: HEAVY_PROBE_GC_MS,
@@ -700,7 +706,7 @@ export function CueFlowTrackPreview({
     ) ?? programs.at(0)
   const collection = useQuery({
     queryKey: ['source-playlist', program, ALL_TRACKS_ID],
-    queryFn: () => readPlaylist(program as DjProgram, ALL_TRACKS_ID),
+    queryFn: readAllTracksOf(program as DjProgram),
     enabled: program !== undefined && open,
     staleTime: Number.POSITIVE_INFINITY,
   })
