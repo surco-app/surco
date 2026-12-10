@@ -2058,8 +2058,9 @@ export function useMixDecks(
         masterTo.current('a')
       const b = put('b', partner)
       if (!b) return
+      // Without a seed the try only starts the candidate from its start, decoded first.
       if (!a) {
-        whenWhole(b, () => {
+        whenReady(b, () => {
           if (trial.current !== mine) return
           place(b, 0)
           start(b)
@@ -2124,6 +2125,7 @@ export function useMixDecks(
     [
       put,
       becomeReady,
+      whenReady,
       whenWhole,
       whenMeasured,
       halt,

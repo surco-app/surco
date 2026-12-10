@@ -5118,16 +5118,27 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(a.play).toHaveBeenCalledOnce()
   })
 
-  // The deck can be played two seconds into its decode, long before the try waiting for the
-  // whole track starts it: what the DJ did with it meanwhile is not undone from its start.
-  it('starts no try without a seed once the DJ moved the candidate while it decoded', async () => {
+  // A try without a seed only starts the candidate from its start, which is decoded two seconds
+  // in: waiting for the whole track kept it silent for as long as the decode took.
+  it('starts a try without a seed as soon as the candidate can play', async () => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.tryMix({ ...seed, path: null }, cand))
     await waitFor(() => expect(created).toHaveLength(1))
+
     await act(async () => created[0].write(10))
+
+    expect(created[0].currentTime).toBe(0)
+    await waitFor(() => expect(created[0].play).toHaveBeenCalledOnce())
+  })
+
+  // What the DJ did with the candidate before it could play is not undone from its start.
+  it('starts no try without a seed once the DJ moved the candidate before it could play', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.tryMix({ ...seed, path: null }, cand))
+    await waitFor(() => expect(created).toHaveLength(1))
     act(() => hook.result.current.b.seek(5000, true))
 
-    await act(async () => created[0].arrive())
+    await act(async () => created[0].write(10))
 
     expect(created[0].currentTime).toBe(5)
     expect(created[0].play).not.toHaveBeenCalled()
