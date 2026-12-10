@@ -18582,6 +18582,29 @@ describe('App player mode', () => {
       expect(deckA.paused).toBe(true)
     })
 
+    // The small player started while A waits for its place stops the decks, as any start of it
+    // does: that is no DJ pausing A, so A still takes the track over playing on with it.
+    it('hands the small player over playing when it starts while A waits for its place', async () => {
+      openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
+      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      await waitFor(() => expect(small.paused).toBe(false))
+      fireEvent.click(screen.getByTestId('player-toggle'))
+      await waitFor(() => expect(small.paused).toBe(true))
+      toPlayer()
+      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
+      fireEvent.click(screen.getByTestId('player-toggle'))
+      await waitFor(() => expect(small.paused).toBe(false))
+      await act(async () => {
+        await deckEngine.land()
+      })
+      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
+      await waitFor(() => expect(elements[0].paused).toBe(false))
+    })
+
     // Z is A's play in the player, but a Z typed in the search is a letter of the search: it
     // must never start A.
     it('Z plays A from the list but not while typing in the search', async () => {

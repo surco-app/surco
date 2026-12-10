@@ -36,9 +36,17 @@ const samples = (channel: Float32Array, from: number, to: number): Float32Array 
 export function createStretchWindow(
   ctx: AudioContext,
   stretch: Stretch,
-  track: { left: Float32Array; right: Float32Array; rate: number; length: number },
+  // `length` is what is decoded so far: the decode may still be writing the channels, and what
+  // it has not reached yet is fed on a later refill.
+  track: {
+    left: Float32Array
+    right: Float32Array
+    rate: number
+    length: () => number
+    done: () => boolean
+  },
 ): StretchWindow {
-  const { left, right, rate, length } = track
+  const { left, right, rate } = track
   const ahead = (): number => contextNow(ctx) + startLeadSec(ctx)
 
   // Track sample at the worklet's buffer time 0, and the track samples it holds. Its buffers
@@ -73,6 +81,7 @@ export function createStretchWindow(
 
   return {
     refill(at, loop) {
+      const length = track.length()
       const pos = Math.round(at * rate)
       const need = Math.round((loop ? Math.min(loop.start, at) : at) * rate)
       const from = Math.max(0, need - WINDOW_SEC.behind * rate)
@@ -106,7 +115,11 @@ export function createStretchWindow(
       while (heldTo < to) {
         // The lead-up is a chunk of its own: the chunks after it start on the target, as a jump's
         // window always did, and are trimmed whole.
-        const next = Math.min(length, reset && heldTo < need ? need : heldTo + chunk)
+        const whole = reset && heldTo < need ? need : heldTo + chunk
+        // While the decode writes on, only chunks written whole: the stretcher keeps what it is
+        // fed, and a part of a chunk put every chunk after it off the grid they are trimmed on.
+        if (whole > length && !track.done()) break
+        const next = Math.min(length, whole)
         void stretch.addBuffers([samples(left, heldTo, next), samples(right, heldTo, next)])
         heldTo = next
       }

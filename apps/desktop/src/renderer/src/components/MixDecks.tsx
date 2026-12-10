@@ -50,7 +50,7 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { createDragDepth } from '../lib/dragDepth'
 import { formatTime } from '../lib/duration'
 import { isTypingTarget } from '../lib/keymap'
-import { barBeat, keyHint } from '../lib/mixTest'
+import { barBeat, keyHint, ON_CALL_BEATS } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
 import {
   carriesOnlyFiles,
@@ -268,8 +268,9 @@ function useDeckView(letter: Letter, deck: MixDeckControls, track?: DeckTrack): 
     beats,
     cues,
     seek: (ms, exact) => {
-      if (exact) deck.seek(ms, true)
-      else deck.seek(ms)
+      // A move the deck does not take, past what is decoded, drawn at once jumped there and back.
+      const taken = exact ? deck.seek(ms, true) : deck.seek(ms)
+      if (!taken) return
       head.set(ms)
       wake()
     },
@@ -965,9 +966,14 @@ function deckActions(view: DeckView, master: boolean): DeckActions {
     cueRelease: ready ? moved(deck.cueRelease) : undefined,
     // The master sets the tempo the other follows, so it has nothing to sync to.
     sync: master ? undefined : () => deck.setSync(!deck.sync),
-    // A pad pressed while the track decodes was queued and sounded late, whenever it ended.
+    // A pad pressed while the track decodes was queued and sounded late, whenever it ended. A
+    // deck plays while the rest decodes, and a cue past what is decoded has nothing to sound yet:
+    // nor up to a beat past it, where the deck lands a hot cue on the other deck's beat.
     pads: HOT_KINDS.map((kind, index) =>
-      ready && view.cues.some((c) => c.kind === kind)
+      ready &&
+      view.cues.some(
+        (c) => c.kind === kind && c.ms + (deck.bpm ? 60_000 / deck.bpm : 0) <= deck.decodedMs,
+      )
         ? moved(() => deck.jumpHot(index))
         : undefined,
     ),
@@ -1116,10 +1122,22 @@ function DeckPanel({
     const id = grabbedRow()
     return id !== null && onRow.takes(id) ? id : null
   }
+  // A move ahead lands past what the deck plays, up to a beat past its mark as a pad's does: lit
+  // only with that beat decoded, or it did nothing. Back lands where the deck has played. The
+  // place is read at each render, which every step of the decode brings; the deck refuses what
+  // a render too old let through. CALL ahead goes where the deck's own jump goes, the next CALL
+  // past the one it stands on; a whole track keeps it on wherever the deck stands, as it always
+  // was. A longer loop going round ends further on from where it starts.
+  const beatMs = deck.bpm ? 60_000 / deck.bpm : 0
+  const decoded = (ms: number) => ms + beatMs <= deck.decodedMs
+  const from = deck.placement()
   const loopAt = BEAT_SIZES.indexOf(deck.loopState.beats)
   const halve = loopAt > 0 ? () => deck.setLoopBeats(BEAT_SIZES[loopAt - 1]) : undefined
   const double =
-    loopAt < BEAT_SIZES.length - 1 ? () => deck.setLoopBeats(BEAT_SIZES[loopAt + 1]) : undefined
+    loopAt < BEAT_SIZES.length - 1 &&
+    (!deck.loopState.on || decoded(deck.loopState.startMs + BEAT_SIZES[loopAt + 1] * beatMs))
+      ? () => deck.setLoopBeats(BEAT_SIZES[loopAt + 1])
+      : undefined
   const heading = (
     <div
       data-testid={`mix-head-${id}`}
@@ -1390,16 +1408,27 @@ function DeckPanel({
     </div>
   )
   const marked = loaded && deck.cues.some((c) => c.kind === MEMORY_KIND)
+  const nextCall = deck.cues
+    .filter((c) => c.kind === MEMORY_KIND)
+    .map((c) => c.ms)
+    .sort((x, y) => x - y)
+    .find((c) => c > from + (ON_CALL_BEATS * 60_000) / (deck.bpm || 120))
+  const callAhead =
+    marked &&
+    (deck.decodedMs === Number.POSITIVE_INFINITY || (nextCall !== undefined && decoded(nextCall)))
+  const jumpAhead = analysed && decoded(from + deck.beatJump * beatMs)
+  const loopable = analysed && (deck.loopState.on || decoded(from + deck.loopState.beats * beatMs))
   const callStep = (side: 'prev' | 'next') => {
     const dir = side === 'prev' ? -1 : 1
     const label = tr(side === 'prev' ? 'editor.cues.memoryPrev' : 'editor.cues.memoryNext')
+    const on = side === 'prev' ? marked : callAhead
     return (
       <button
         type="button"
         data-testid={`mix-call-${side}`}
         aria-label={label}
-        aria-disabled={!marked || undefined}
-        onClick={marked ? moved(() => deck.jumpCall(dir)) : undefined}
+        aria-disabled={!on || undefined}
+        onClick={on ? moved(() => deck.jumpCall(dir)) : undefined}
         className={STEP}
       >
         <Tooltip label={label} />
@@ -1451,8 +1480,8 @@ function DeckPanel({
             data-testid="mix-loop"
             aria-pressed={deck.loopState.on}
             aria-label={tr('editor.matchingMixLoop')}
-            aria-disabled={!analysed || undefined}
-            onClick={analysed ? deck.loop : undefined}
+            aria-disabled={!loopable || undefined}
+            onClick={loopable ? deck.loop : undefined}
             className={`${FLAT} ${ON[letter]} h-7 w-7 text-fg tabular-nums`}
           >
             <Tooltip label={tr('editor.matchingMixLoop')} />
@@ -1494,8 +1523,8 @@ function DeckPanel({
             type="button"
             data-testid="mix-jump-ahead"
             aria-label={tr('editor.matchingMixJumpAhead')}
-            aria-disabled={!analysed || undefined}
-            onClick={analysed ? moved(() => deck.jump(deck.beatJump)) : undefined}
+            aria-disabled={!jumpAhead || undefined}
+            onClick={jumpAhead ? moved(() => deck.jump(deck.beatJump)) : undefined}
             className={STEP}
           >
             <Tooltip label={tr('editor.matchingMixJumpAhead')} />
@@ -2076,7 +2105,16 @@ export function MixDecks({
               <BeatMeter a={a} b={b} />
               <MixQuantize mix={mix} />
               <AlignDrops
-                off={!a.loaded || !b.loaded || a.deck.measuring || b.deck.measuring}
+                off={
+                  !a.loaded ||
+                  !b.loaded ||
+                  a.deck.measuring ||
+                  b.deck.measuring ||
+                  !mix.a.ready ||
+                  !mix.b.ready ||
+                  mix.a.decodedMs !== Number.POSITIVE_INFINITY ||
+                  mix.b.decodedMs !== Number.POSITIVE_INFINITY
+                }
                 onAlign={mix.alignDrops}
               />
             </div>

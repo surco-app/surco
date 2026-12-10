@@ -602,7 +602,8 @@ const windowOver = async (
     left: track,
     right: track,
     rate: SR,
-    length: track.length,
+    length: () => track.length,
+    done: () => true,
   })
   return { window, ctx }
 }

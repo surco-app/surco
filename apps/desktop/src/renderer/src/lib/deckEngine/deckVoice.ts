@@ -11,7 +11,7 @@ import {
   LOCK_HOLD_SEC,
   voiceKind,
 } from './deckClock'
-import type { DeckPcm } from './loadDeckPcm'
+import type { DeckPcm, FillingPcm } from './loadDeckPcm'
 import { createStretch, type Stretch } from './stretch'
 import { createStretchWindow } from './stretchWindow'
 
@@ -82,7 +82,10 @@ function level(gain: GainNode): Level {
   }
 }
 
-export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<DeckVoice> {
+export async function createDeckVoice(
+  ctx: AudioContext,
+  pcm: DeckPcm | FillingPcm,
+): Promise<DeckVoice> {
   // The stretcher is a worklet and its WASM, which the plain voice needs neither of: one that
   // cannot be made costs the deck its key lock, not its sound.
   let stretch: Stretch | null = null
@@ -92,11 +95,18 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   } catch (e) {
     noKeyLock = e instanceof Error ? e : new Error(String(e))
   }
-  // Played as decoded, never copied. The buffer may run past the track into room never
-  // written: the deck ends at the frames that came, and the plain source never gets there.
-  const { buffer, frames: length } = pcm
+  // Played as decoded, never copied, and while it is still decoded into. The buffer may run past
+  // the track into room never written: the deck ends at the frames that came, and the plain
+  // source never gets there. Where they end is known once the decode is done: until then the
+  // track lasts the room, and nothing ends it.
+  const { buffer } = pcm
   const rate = buffer.sampleRate
-  const duration = length / rate
+  const filling = 'whole' in pcm ? pcm : null
+  const decoded = (): boolean => !filling || filling.done
+  const duration = (): number => (decoded() ? pcm.frames : buffer.length) / rate
+  let disposed = false
+  // A decode behind the deck playing it is said once: it never happens in practice.
+  let behind = false
 
   // The worklet counts its buffers in samples at the context's rate. A file at another rate
   // is fed as it is: positions and rate are scaled into that count and the pitch it would
@@ -147,14 +157,15 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       left: buffer.getChannelData(0),
       right: buffer.getChannelData(1),
       rate,
-      length,
+      length: () => pcm.frames,
+      done: decoded,
     })
 
   // Wrapped before it is clamped: a loop near the end goes round past the track's length.
   const placeAt = (c: Clock, l: Loop | null, at: number): number => {
     const p = positionAt(c, at, Number.POSITIVE_INFINITY)
     const wrapped = l && p >= l.end ? l.start + ((p - l.start) % (l.end - l.start)) : p
-    return Math.min(duration, wrapped)
+    return Math.min(duration(), wrapped)
   }
   const here = (at = ahead()): number => placeAt(clock, loop, at)
   const kind = (): 'plain' | 'locked' => voiceKind(keyLock && !!stretch, tempo, offOne)
@@ -169,6 +180,13 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   }
   // A window started afresh under a playing stretcher is read from where the deck is now.
   const keepUp = (): void => {
+    const sounding = here()
+    if (!decoded() && !behind && clock.running && sounding * rate > pcm.frames) {
+      behind = true
+      window.api.logError(
+        `mix deck: a decode fell behind its deck, decoded to ${(pcm.frames / rate).toFixed(1)} s with the deck at ${sounding.toFixed(1)} s`,
+      )
+    }
     if (!refill() || !clock.running || kind() !== 'locked') return
     const at = startTime(ctx)
     set(moved(clock, at, { pos: here(at) }))
@@ -256,19 +274,19 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   // silent source stopped at the end in context time ends exactly when the track does.
   const arm = (now: number): void => {
     disarm()
-    if (!clock.running || loop || clock.rate <= 0) return
+    if (!decoded() || !clock.running || loop || clock.rate <= 0) return
     const m = ctx.createConstantSource()
     m.offset.value = 0
     m.connect(out)
     m.onended = () => {
       if (marker !== m) return
       const at = ctx.currentTime
-      set(moved(clock, at, { pos: duration, running: false }))
+      set(moved(clock, at, { pos: duration(), running: false }))
       halt(at)
       voice.onended?.()
     }
     m.start(now)
-    m.stop(now + (duration - clock.pos) / clock.rate)
+    m.stop(now + (duration() - clock.pos) / clock.rate)
     marker = m
   }
 
@@ -332,6 +350,13 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     if (clock.running) arm(when)
   }
 
+  void filling?.whole.then(() => {
+    if (disposed || !clock.running) return
+    const at = startTime(ctx)
+    set(moved(clock, at, { pos: here(at) }))
+    arm(at)
+  })
+
   refill()
 
   const voice: DeckVoice = {
@@ -355,7 +380,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     },
     set currentTime(t: number) {
       const when = startTime(ctx)
-      change(when, { pos: Math.max(0, Math.min(duration, t)) }, () => {
+      change(when, { pos: Math.max(0, Math.min(duration(), t)) }, () => {
         refill()
         if (clock.running) start(when)
       })
@@ -404,7 +429,9 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     get paused() {
       return !clock.running
     },
-    duration,
+    get duration() {
+      return duration()
+    },
     onended: null,
     onerror: null,
     play() {
@@ -412,7 +439,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
       const when = startTime(ctx)
       settleBy(when)
       // Like the media element the hook was written against, a voice that ran out starts over.
-      set(moved(clock, when, { pos: clock.pos >= duration ? 0 : clock.pos, running: true }))
+      set(moved(clock, when, { pos: clock.pos >= duration() ? 0 : clock.pos, running: true }))
       refill()
       start(when)
       arm(when)
@@ -469,6 +496,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     // stood: the voice fades out into a stop a lead ahead, as a pause does, and is cut from the
     // graph once that is heard. A context not running renders nothing to click.
     dispose() {
+      disposed = true
       const running = ctx.state === 'running'
       const when = running ? startTime(ctx) : ctx.currentTime
       const last = plain

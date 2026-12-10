@@ -8,7 +8,14 @@ vi.mock('./stretch', () => ({
   }),
 }))
 
-import { type Change, decoded, fakeContext, fakeStretch, ramp } from '../../test/deckVoiceFakes'
+import {
+  type Change,
+  decoded,
+  fakeContext,
+  fakeStretch,
+  filling,
+  ramp,
+} from '../../test/deckVoiceFakes'
 import { LOCK_BAND, LOCK_HOLD_SEC, startLeadSec } from './deckClock'
 import { CROSSFADE_SEC, createDeckVoice, DECLICK_SEC, type DeckVoice } from './deckVoice'
 
@@ -866,6 +873,126 @@ describe('createDeckVoice: the decoded track', () => {
     await fake.ctx.advance(100 + LEAD + 1 / 1.03)
     expect(ended).toHaveBeenCalledOnce()
     expect(voice.currentTime).toBe(1)
+  })
+})
+
+// PLAY waited for the whole track decoded, 1.8 s for five minutes from a NAS: the voice plays the
+// buffer while the decode still writes it, about 180 times faster than it plays.
+describe('createDeckVoice: a track still decoding', () => {
+  let track: ReturnType<typeof filling>
+  const makeFilling = async (written: number): Promise<DeckVoice> => {
+    fake = fakeContext(1000)
+    stretch = fakeStretch(1000)
+    holder.stretch = stretch
+    track = filling(300, 1000)
+    await track.write(written)
+    voice = await createDeckVoice(fake.ctx as unknown as AudioContext, track.pcm)
+    return voice
+  }
+
+  it('plays the buffer being decoded into from its first seconds, at once', async () => {
+    await makeFilling(2)
+    voice.preservesPitch = false
+    await voice.play()
+
+    expect(voice.paused).toBe(false)
+    expect(fake.sources[0].buffer).toBe(track.pcm.buffer)
+    expect(fake.sources[0].start).toHaveBeenCalledWith(100 + LEAD, 0)
+  })
+
+  // The frames decoded so far are not where the track ends: read as its length, a deck sent past
+  // them stood clamped there, and the end came seconds in.
+  it('lasts the room it was given while decoding, and the frames that came once done', async () => {
+    await makeFilling(2)
+    expect(voice.duration).toBe(301)
+    voice.currentTime = 120
+    expect(voice.currentTime).toBe(120)
+
+    await track.write(300)
+    await track.finish()
+
+    expect(voice.duration).toBe(300)
+  })
+
+  // An end armed at the frames decoded when PLAY came stopped the deck two seconds in. The end is
+  // known once the decode is done, and a deck playing then is armed to stop there.
+  it('ends only once the decode is done, where the track does', async () => {
+    await makeFilling(2)
+    voice.preservesPitch = false
+    const ended = vi.fn()
+    voice.onended = ended
+    await voice.play()
+    await fake.ctx.advance(103)
+    expect(ended).not.toHaveBeenCalled()
+
+    await track.write(300)
+    await track.finish()
+    await fake.ctx.advance(399)
+    expect(ended).not.toHaveBeenCalled()
+    await fake.ctx.advance(100 + LEAD + 300)
+
+    expect(ended).toHaveBeenCalledOnce()
+    expect(voice.currentTime).toBe(300)
+  })
+
+  // The stretcher keeps what it is fed: samples handed over before they are written would be
+  // silence for good, and a part of a chunk fed puts every chunk after it off the grid it is
+  // trimmed on.
+  it('feeds the stretcher whole chunks of what is written, and the rest on a later refill', async () => {
+    await makeFilling(2.5)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.tempo = 1.03
+    await voice.play()
+    expect(stretch.fedSec()).toBe(2)
+
+    await track.write(60)
+    vi.advanceTimersByTime(1000)
+
+    expect(stretch.fedSec()).toBeGreaterThanOrEqual(30)
+    expect(stretch.sampleAt(2.5)).toBe(2500)
+    expect(stretch.sampleAt(29.999)).toBe(29_999)
+  })
+
+  // A track rarely ends on a whole chunk: once the decode is done its last part is fed as it
+  // is, or the stretcher ran dry before the end.
+  it('feeds the stretcher the last part of the track once the decode is done', async () => {
+    fake = fakeContext(1000)
+    stretch = fakeStretch(1000)
+    holder.stretch = stretch
+    track = filling(20.5, 1000)
+    await track.write(20.5)
+    voice = await createDeckVoice(fake.ctx as unknown as AudioContext, track.pcm)
+    voice.preservesPitch = true
+    voice.playbackRate = 1.03
+    voice.tempo = 1.03
+    await voice.play()
+    expect(stretch.furthestHeld()).toBe(19_999)
+
+    await track.finish()
+    vi.advanceTimersByTime(1000)
+
+    expect(stretch.furthestHeld()).toBe(20_499)
+  })
+
+  // A decode behind the deck playing it never happens in practice: the deck plays on what the
+  // buffer holds, past the room too, for where the track ends is not known yet, and the log says
+  // how far the decode got, once.
+  it('logs once that the deck played past what was decoded', async () => {
+    const logError = vi.fn()
+    vi.stubGlobal('window', { api: { logError } })
+    await makeFilling(2)
+    voice.preservesPitch = false
+    await voice.play()
+    await fake.ctx.advance(104)
+    vi.advanceTimersByTime(3000)
+
+    expect(voice.paused).toBe(false)
+    expect(logError).toHaveBeenCalledOnce()
+    expect(logError).toHaveBeenCalledWith(expect.stringMatching(/decoded to 2\.0 s/))
+    await fake.ctx.advance(500)
+    expect(voice.paused).toBe(false)
+    vi.unstubAllGlobals()
   })
 })
 

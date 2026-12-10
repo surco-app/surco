@@ -60,6 +60,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     grid: track ? GRID : [],
     durationMs: track ? 300_000 : 0,
     ready: !!track,
+    decodedMs: Number.POSITIVE_INFINITY,
     bpm: track?.bpm,
     drops: [],
     provisional: false,
@@ -90,12 +91,12 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     beatJump: 16,
     setBeatJump: vi.fn(),
     loop: vi.fn(),
-    loopState: { on: false, beats: 8 },
+    loopState: { on: false, beats: 8, startMs: 0 },
     setLoopBeats: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     toggle: vi.fn(),
-    seek: vi.fn(),
+    seek: vi.fn(() => true),
     cue: vi.fn(),
     cueRelease: vi.fn(),
     jumpCall: vi.fn(),
@@ -310,6 +311,111 @@ describe('the two decks', () => {
     expect(pad).toBeDisabled()
     fireEvent.click(pad)
     expect(mix.a.jumpHot).not.toHaveBeenCalled()
+  })
+
+  // A deck plays while its track still decodes, and nothing waits for the decode: a hot cue past
+  // what is decoded has nothing to sound yet. The deck lands a hot cue on the other deck's beat,
+  // up to a beat past the mark, so a pad is on only with that beat decoded too: one lit that did
+  // nothing read as a broken pad.
+  it('keeps a hot cue off until the beat after it is decoded', () => {
+    const mix = mixOf()
+    const beatMs = 60_000 / 140
+    mix.a = { ...mix.a, decodedMs: 8_000 + beatMs - 1 }
+    renderDecks(mix)
+    expect(deck('a').getByTestId('mix-pad-A')).toBeDisabled()
+
+    cleanup()
+    mix.a = { ...mix.a, decodedMs: 8_000 + beatMs }
+    renderDecks(mix)
+
+    expect(deck('a').getByTestId('mix-pad-A')).toBeEnabled()
+  })
+
+  // CALL ahead, a beat jump ahead and a loop set land past where the deck is: a button lit
+  // where they land is not decoded did nothing, read as broken, as a pad would. Back is behind
+  // the deck, decoded already, and a loop on is let go of anywhere.
+  it('keeps CALL ahead, beat jump ahead and loop off until a beat past where they land is decoded', () => {
+    const at = (decodedMs: number, loopOn = false, position = 0) => {
+      cleanup()
+      const mix = mixOf()
+      mix.a = {
+        ...mix.a,
+        decodedMs,
+        loopState: { on: loopOn, beats: 8, startMs: 0 },
+        placement: () => position,
+      }
+      renderDecks(mix)
+      return (testid: string) => deck('a').getByTestId(testid).getAttribute('aria-disabled')
+    }
+    let off = at(3857)
+    expect(off('mix-loop')).toBe('true')
+    expect(off('mix-call-next')).toBe('true')
+    expect(off('mix-jump-ahead')).toBe('true')
+    expect(off('mix-call-prev')).toBeNull()
+    expect(off('mix-jump-back')).toBeNull()
+    expect(at(3857, true)('mix-loop')).toBeNull()
+
+    off = at(3858)
+    expect(off('mix-loop')).toBeNull()
+    expect(off('mix-call-next')).toBe('true')
+    off = at(4429)
+    expect(off('mix-call-next')).toBeNull()
+    expect(off('mix-jump-ahead')).toBe('true')
+    expect(at(7286)('mix-jump-ahead')).toBeNull()
+
+    off = at(7000, false, 5000)
+    expect(off('mix-call-next')).toBe('true')
+    expect(at(7000, false, 3800)('mix-call-next')).toBe('true')
+    expect(off('mix-loop')).toBe('true')
+  })
+
+  // Doubling a loop going round sends its end further on from where it starts: a length whose
+  // end is not decoded yet has nothing to go round. With no loop on the length only waits for
+  // the next loop, which is judged when it is set.
+  it("keeps a longer loop off until a beat past its end, from the loop's start, is decoded", () => {
+    const at = (decodedMs: number, loopOn: boolean) => {
+      cleanup()
+      const mix = mixOf()
+      mix.a = {
+        ...mix.a,
+        decodedMs,
+        loopState: { on: loopOn, beats: 8, startMs: 1000 },
+        position: () => 5000,
+      }
+      renderDecks(mix)
+      return (testid: string) => deck('a').getByTestId(testid).getAttribute('aria-disabled')
+    }
+    expect(at(8285, true)('mix-loop-double')).toBe('true')
+    expect(at(8285, true)('mix-loop-halve')).toBeNull()
+    expect(at(8286, true)('mix-loop-double')).toBeNull()
+    expect(at(0, false)('mix-loop-double')).toBeNull()
+  })
+
+  // A whole track has every place decoded: CALL ahead is on as it always was, wherever the
+  // deck stands, past its last CALL too.
+  it('keeps CALL ahead on wherever the deck stands once the track is decoded whole', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, placement: () => 200_000 }
+    renderDecks(mix)
+    expect(deck('a').getByTestId('mix-call-next')).not.toHaveAttribute('aria-disabled')
+  })
+
+  // A click on the waveform the deck does not take (past what is decoded) leaves the head where
+  // the deck is: drawn at the click first, it jumped there and back.
+  it('draws the head at a click on the waveform only when the deck takes it', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, seek: vi.fn(() => false) }
+    renderDecks(mix)
+    fireEvent.click(within(deck('a').getByTestId('mix-overview-a')).getByTestId('cue-wave-hot-A'))
+    expect(mix.a.seek).toHaveBeenCalledWith(8_000, true)
+    expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('5:00.0')
+
+    cleanup()
+    mix.a = { ...mix.a, seek: vi.fn(() => true) }
+    renderDecks(mix)
+    fireEvent.click(within(deck('a').getByTestId('mix-overview-a')).getByTestId('cue-wave-hot-A'))
+
+    expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('4:52.0')
   })
 
   // The deck's keys are in its tooltips, so a DJ finds PLAY, CUE, SYNC and the pads' keys by
@@ -571,6 +677,30 @@ describe('the two decks', () => {
     }
   })
 
+  // A drop can lie where a deck's decode has not been yet, and a deck still loading cannot move:
+  // the aligner stays dimmed in its place until both decks are ready and decoded whole.
+  it('dims aligning the drops while a deck is not ready or still decoding', () => {
+    for (const [mix, dimmed] of [
+      [mixOf({ a: { ...deckOf(ALIKE[0]), ready: false } }), true],
+      [mixOf({ b: { ...deckOf(ALIKE[1]), ready: false } }), true],
+      [mixOf({ a: { ...deckOf(ALIKE[0]), decodedMs: 60_000 } }), true],
+      [mixOf({ b: { ...deckOf(ALIKE[1]), decodedMs: 60_000 } }), true],
+      [mixOf(), false],
+    ] as const) {
+      const { unmount } = renderDecks(mix)
+      const align = screen.getByTestId('mix-drops')
+      fireEvent.click(align)
+      if (dimmed) {
+        expect(align).toHaveAttribute('aria-disabled', 'true')
+        expect(mix.alignDrops).not.toHaveBeenCalled()
+      } else {
+        expect(align).not.toHaveAttribute('aria-disabled')
+        expect(mix.alignDrops).toHaveBeenCalledTimes(1)
+      }
+      unmount()
+    }
+  })
+
   // The DJ goes back to Lista to edit what plays, and the music has to go on meanwhile: the
   // toolbar's pill says the decks play and stops them, so leaving the view stops nothing.
   it('keeps both decks playing when the player closes', () => {
@@ -740,7 +870,7 @@ describe('the two decks', () => {
   // while the other track comes in, in the length they pick.
   it('jumps and loops the deck in the lengths picked', () => {
     const mix = mixOf()
-    mix.b = { ...mix.b, loopState: { on: true, beats: 8 } }
+    mix.b = { ...mix.b, loopState: { on: true, beats: 8, startMs: 0 } }
     renderDecks(mix)
     fireEvent.click(deck('a').getByTestId('mix-jump-back'))
     expect(mix.a.jump).toHaveBeenCalledWith(-16)
@@ -1673,6 +1803,7 @@ describe('what draws again while the decks play', () => {
     let placed = 4_000
     const seek = vi.fn((ms: number) => {
       placed = ms
+      return true
     })
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true, position: () => 4_000, placement: () => placed, seek }
@@ -2119,8 +2250,8 @@ describe('the decks laid out as djay', () => {
     expect(mix.a.loop).toHaveBeenCalledOnce()
     cleanup()
     const ends = mixOf()
-    ends.a = { ...ends.a, loopState: { on: false, beats: 1 } }
-    ends.b = { ...ends.b, loopState: { on: false, beats: 32 } }
+    ends.a = { ...ends.a, loopState: { on: false, beats: 1, startMs: 0 } }
+    ends.b = { ...ends.b, loopState: { on: false, beats: 32, startMs: 0 } }
     renderDecks(ends)
     expect(deck('a').getByTestId('mix-loop-halve')).toHaveAttribute('aria-disabled', 'true')
     expect(deck('b').getByTestId('mix-loop-double')).toHaveAttribute('aria-disabled', 'true')
