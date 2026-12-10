@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deckPcmUrl } from '../../../../shared/media'
 import { MAX_VOICE_FRAMES } from './elementVoice'
-import { type DeckPcm, DecodeLetGo, loadDeckPcm, TooLongForMemory } from './loadDeckPcm'
+import {
+  type DeckPcm,
+  DecodeLetGo,
+  type FillingPcm,
+  loadDeckPcm,
+  TooLongForMemory,
+} from './loadDeckPcm'
 
 // Interleaved stereo as main sends it: left frame i is i + 0.25, right is -(i + 0.5), so a
 // frame read one sample off or a channel swapped shows at once.
@@ -280,5 +286,122 @@ describe('loadDeckPcm', () => {
     expect(getReader).toHaveBeenCalledWith({ mode: 'byob' })
     const sizes = new Set(reads.mock.calls.map(([view]) => (view as Uint8Array).buffer.byteLength))
     expect(sizes.size).toBe(1)
+  })
+
+  // A deck plays the track while it is still decoded into: PLAY waited 1.8 s for a whole five
+  // minutes from a NAS before. What it is handed is the buffer the decode writes, never a copy,
+  // and how far the decode got in it.
+  it('hands out the buffer it writes, telling after each read how far it got and when it is done', async () => {
+    const served = serve()
+    const seen: { frames: number; done: boolean }[] = []
+    let view: FillingPcm | undefined
+    const loading = loadDeckPcm('/m/a.flac', 1000, new AbortController().signal, 3, (pcm) => {
+      view = pcm
+      seen.push({ frames: pcm.frames, done: pcm.done })
+    })
+    served.push(interleaved(1000))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    let whole = false
+    void view?.whole.then(() => {
+      whole = true
+    })
+    await Promise.resolve()
+    expect(whole).toBe(false)
+    served.push(interleaved(1000).slice(0, 4000))
+    served.end()
+    const pcm = await loading
+    await Promise.resolve()
+
+    expect(seen).toEqual([
+      { frames: 1000, done: false },
+      { frames: 1500, done: false },
+    ])
+    expect(view?.buffer).toBe(pcm.buffer)
+    expect(view?.frames).toBe(pcm.frames)
+    expect(view?.done).toBe(true)
+    expect(whole).toBe(true)
+  })
+
+  // A collection's length is rounded and an MP3's an estimate: a decode outgrowing the buffer
+  // the deck already plays costs a seam when it is swapped for a whole one, so the room has a
+  // share of the length to spare as well as a second. Pages never written are not resident.
+  it('gives a known length 5 % and a second of room', async () => {
+    const served = serve()
+    const loading = loadDeckPcm('/m/a.flac', 1000, new AbortController().signal, 100, () => {})
+    served.end()
+
+    await loading
+    expect(FakeAudioBuffer.made[0].length).toBe(100_000 + 5000 + 1000)
+  })
+
+  // A track whose length nobody knows may be a set that never fits: a deck playing it as it
+  // decodes would be cut off at the cap. Handed on whole, it streams instead from the start.
+  it.each([
+    ['nobody knows', 0],
+    ['is past what a deck holds', MAX_VOICE_FRAMES / 1000 + 1],
+  ])('hands nothing out for a track whose length %s', async (_how, seconds) => {
+    class Lean extends FakeAudioBuffer {
+      constructor(o: { numberOfChannels: number; length: number; sampleRate: number }) {
+        super({ ...o, length: 0 })
+        Object.defineProperty(this, 'length', { value: o.length })
+        this.channels.splice(0, 2, new Float32Array(8192), new Float32Array(8192))
+      }
+    }
+    vi.stubGlobal('AudioBuffer', Lean)
+    const served = serve()
+    const handOut = vi.fn()
+    const loading = loadDeckPcm('/m/a.flac', 1000, new AbortController().signal, seconds, handOut)
+    served.push(interleaved(1000))
+    served.end()
+
+    expectFrames(await loading, 1000)
+    expect(handOut).not.toHaveBeenCalled()
+  })
+
+  // Past the room the decode goes on in a buffer of its own: the one handed out keeps what it
+  // holds and never reads done, and the deck takes the whole track the decode resolves with.
+  it('stops telling of the buffer handed out once the decode outgrows it, and resolves with every frame', async () => {
+    const served = serve()
+    let view: FillingPcm | undefined
+    const handOut = vi.fn((pcm: FillingPcm) => {
+      view = pcm
+    })
+    const loading = loadDeckPcm('/m/a.flac', 1000, new AbortController().signal, 1, handOut)
+    served.push(interleaved(2000))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    served.push(interleaved(4000).slice(2000 * 8))
+    served.end()
+
+    const pcm = await loading
+
+    expectFrames(pcm, 4000)
+    expect(handOut).toHaveBeenCalledTimes(1)
+    expect(view?.buffer).not.toBe(pcm.buffer)
+    expect(view?.frames).toBe(2000)
+    expect(view?.done).toBe(false)
+  })
+
+  // Said to fit, a set that runs past the frames a deck holds still fails as too long, which
+  // has the deck stream it, whatever it handed out before.
+  it('fails as too long for memory after handing out a track that runs past what a deck holds', async () => {
+    class Lean extends FakeAudioBuffer {
+      constructor(o: { numberOfChannels: number; length: number; sampleRate: number }) {
+        super({ ...o, length: 0 })
+        Object.defineProperty(this, 'length', { value: o.length })
+        this.channels.splice(0, 2, new Float32Array(8), new Float32Array(8))
+      }
+    }
+    vi.stubGlobal('AudioBuffer', Lean)
+    const served = serve()
+    const handOut = vi.fn()
+    const loading = loadDeckPcm('/m/set.flac', 44_100, new AbortController().signal, 10, handOut)
+    const chunkFrames = 1 << 20
+    for (let sent = 0; sent <= MAX_VOICE_FRAMES; sent += chunkFrames)
+      served.push(new Uint8Array(chunkFrames * 8))
+    served.end()
+
+    await expect(loading).rejects.toBeInstanceOf(TooLongForMemory)
+    expect(handOut).toHaveBeenCalled()
+    expect(served.cancelled).toBe(true)
   })
 })

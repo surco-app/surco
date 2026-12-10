@@ -7,12 +7,30 @@ export interface DeckPcm {
   frames: number
 }
 
+// The buffer handed to a deck while the decode still writes it: the deck plays it as it fills.
+export interface FillingPcm {
+  readonly buffer: AudioBuffer
+  // The frames written so far.
+  readonly frames: number
+  readonly done: boolean
+  // Settles once the decode has written its last frame into this buffer; never for one it
+  // outgrew, which keeps what it holds and never reads done.
+  readonly whole: Promise<void>
+}
+
+// What a deck needs decoded past where it sounds from: a start lead and a refill of the stretcher
+// at the fastest tempo. A decode from the NAS writes this in about 10 ms.
+export const AHEAD_SEC = 2
+
 // Main sends interleaved stereo float32, little-endian like every machine Surco runs on.
 const FRAME_BYTES = 8
 // What one read takes from the stream: the buffer it lands in is the only one the reads use.
 const READ_BYTES = 1 << 20
-// A length from a DJ program or the collection is rounded, and an MP3's is an estimate.
+// A length from a DJ program or the collection is rounded, and an MP3's is an estimate. A deck
+// playing the buffer as it fills is not moved to a grown one but given a new voice, a seam
+// heard: a known length gets room in proportion too.
 const SLACK_SEC = 1
+const SLACK_SHARE = 0.05
 
 // A length nobody knew, or one the collection has wrong, past what a deck holds: the deck
 // streams the track instead.
@@ -27,9 +45,26 @@ export class DecodeLetGo extends Error {}
 // half times over once freed. Sized from the length the deck already knows, room past what is
 // decoded is pages never touched, which the system does not hold; a track of unknown length
 // gets room for the longest the deck keeps in memory.
-function storage(sampleRate: number, seconds: number) {
+function storage(sampleRate: number, seconds: number, handOut?: (pcm: FillingPcm) => void) {
   const make = (length: number) => new AudioBuffer({ numberOfChannels: 2, length, sampleRate })
-  let buffer = make(Math.ceil((seconds * sampleRate || MAX_VOICE_FRAMES) + SLACK_SEC * sampleRate))
+  const said = seconds * sampleRate * (1 + SLACK_SHARE)
+  let buffer = make(Math.ceil((said || MAX_VOICE_FRAMES) + SLACK_SEC * sampleRate))
+  const handed = buffer
+  let shown = 0
+  let done = false
+  let finish = (): void => {}
+  const view: FillingPcm = {
+    buffer,
+    get frames() {
+      return shown
+    },
+    get done() {
+      return done
+    },
+    whole: new Promise((resolve) => {
+      finish = resolve
+    }),
+  }
   let left = buffer.getChannelData(0)
   let right = buffer.getChannelData(1)
   let frames = 0
@@ -52,8 +87,17 @@ function storage(sampleRate: number, seconds: number) {
         right[frames + i] = samples[2 * i + 1]
       }
       frames += n
+      if (buffer !== handed) return
+      shown = frames
+      handOut?.(view)
     },
-    done: (): DeckPcm => ({ buffer, frames }),
+    done: (): DeckPcm => {
+      if (buffer === handed) {
+        done = true
+        finish()
+      }
+      return { buffer, frames }
+    },
   }
 }
 
@@ -62,6 +106,9 @@ export async function loadDeckPcm(
   sampleRate: number,
   signal: AbortSignal,
   seconds: number,
+  // Told after each read how far the decode got in the buffer it writes, when the length is
+  // known and fits a deck: one of unknown length may be a set that never fits, handed on whole.
+  handOut?: (pcm: FillingPcm) => void,
 ): Promise<DeckPcm> {
   const res = await fetch(deckPcmUrl(path, sampleRate), { signal })
   if (!res.ok || !res.body) throw new Error(`deck decode of ${path} answered ${res.status}`)
@@ -72,7 +119,8 @@ export async function loadDeckPcm(
   }
   signal.addEventListener('abort', cancel, { once: true })
   try {
-    const into = storage(sampleRate, seconds)
+    const fits = seconds > 0 && seconds * sampleRate <= MAX_VOICE_FRAMES
+    const into = storage(sampleRate, seconds, fits ? handOut : undefined)
     // Each read fills the one buffer from its start, handed back by the stream. A read ends
     // wherever the network cut it, inside a float or between a frame's samples: the unfinished
     // frame is moved to the start and the next read lands after it.
