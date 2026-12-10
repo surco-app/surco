@@ -5372,7 +5372,8 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
   })
 
   // A already holding the track can have let go of its file, for a conversion: nothing is read
-  // until the deck is used, and the hand-over waited for a decode no one started.
+  // until the deck is used, and the hand-over waited for a decode no one started. Read again,
+  // it is not ready until it lands, as any A taking the small player's track.
   it('reads the track again to hand the small player over to an A that let go of it', async () => {
     window.api.cues.auditionLead = vi.fn(async () => 0)
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
@@ -5386,9 +5387,11 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
 
     act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: true }), done))
     await waitFor(() => expect(created).toHaveLength(2))
+    expect(hook.result.current.a.ready).toBe(false)
     await act(async () => created[1].write(33))
 
     expect(done).toHaveBeenCalledOnce()
+    expect(hook.result.current.a.ready).toBe(true)
     expect(created[1].currentTime).toBe(30)
     act(() => hook.result.current.a.pause())
     act(() => hook.result.current.a.play())

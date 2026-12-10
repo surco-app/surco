@@ -2330,6 +2330,7 @@ export function useMixDecks(
       // A that already held the track may have let go of it: nothing reads it until it is used.
       if (deck.released) {
         deck.released = false
+        markReady(deck.which, false)
         fetchVoice(deck)
       }
       void lead.then((leadMs) => {
@@ -2354,7 +2355,7 @@ export function useMixDecks(
         land()
       })
     },
-    [loadOn, fetchVoice, becomeReady, place, setAnchor, start],
+    [loadOn, fetchVoice, markReady, becomeReady, place, setAnchor, start],
   )
 
   const setKeyLock = useCallback(
