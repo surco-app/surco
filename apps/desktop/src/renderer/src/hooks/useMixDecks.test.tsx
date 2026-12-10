@@ -4818,6 +4818,10 @@ describe('useMixDecks: a track too long for memory', () => {
 })
 
 describe('useMixDecks: a deck playing while its track decodes', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   // A deck loaded with the first `sec` of its track decoded, the decode going on.
   async function decoding(sec: number, onMissing = vi.fn()) {
     const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
@@ -4891,6 +4895,50 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(created[0].currentTime).toBe(0)
   })
 
+  // A pad lights once what it jumps to is decoded: from a slow NAS the decode creeps on a few
+  // seconds at a time, and a cue it reached stayed dark until 30 s more of the track came in.
+  it('shows a slow decode moving on within a moment', async () => {
+    const { hook, voice } = await decoding(10)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await act(async () => voice.write(13))
+    await act(async () => vi.advanceTimersByTime(150))
+
+    expect(hook.result.current.a.decodedMs).toBe(11_000)
+  })
+
+  // A decode runs far faster than the track plays: the decks drawn again for every read of it
+  // took the main thread while the DJ mixed.
+  it('draws the decks at most once a moment however many reads a fast decode makes', async () => {
+    let renders = 0
+    const hook = renderHook(
+      () => {
+        renders++
+        return useMixDecks(() => {})
+      },
+      { wrapper },
+    )
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const voice = created[0]
+    await act(async () => voice.write(10))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const before = renders
+    for (let sec = 11; sec <= 120; sec++) await act(async () => voice.write(sec))
+    expect(renders).toBe(before)
+    await act(async () => vi.advanceTimersByTime(150))
+    expect(hook.result.current.a.decodedMs).toBe(118_000)
+    expect(renders).toBe(before + 1)
+
+    for (let sec = 121; sec <= 220; sec++)
+      await act(async () => {
+        await voice.write(sec)
+        vi.advanceTimersByTime(10)
+      })
+    await act(async () => vi.advanceTimersByTime(150))
+    expect(hook.result.current.a.decodedMs).toBe(218_000)
+    expect(renders).toBeLessThanOrEqual(before + 1 + 8)
+  })
+
   // Nothing waits: a place not decoded yet has nothing to sound, so a move there is not taken,
   // and the same press a moment later, once it is decoded, is. With 10 s decoded the deck can
   // be sent up to 8 s, what it sounds from there decoded already.
@@ -4918,7 +4966,7 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(voice.currentTime).toBe(8)
 
     await act(async () => voice.write(60))
-    expect(a().decodedMs).toBe(58_000)
+    await waitFor(() => expect(a().decodedMs).toBe(58_000))
     act(() => a().jumpHot(0))
     expect(voice.currentTime).toBe(45)
     await waitFor(() => expect(voice.play).toHaveBeenCalledOnce())

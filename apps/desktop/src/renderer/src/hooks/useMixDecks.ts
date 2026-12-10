@@ -427,9 +427,10 @@ const reachOf = (deck: Deck): number => {
 }
 const reaches = (deck: Deck, ms: number): boolean => ms <= reachOf(deck)
 
-// How far the decode moves on before the deck shows it: a decode runs about 180 times faster than
-// the track plays, and the decks drawn again for every read of it took the main thread for as long.
-const SHOWN_STEP_SEC = 30
+// How long the deck waits to show how far its decode got: a decode runs about 180 times faster
+// than the track plays, and the decks drawn again for every read of it took the main thread for
+// as long. Waiting on time, not on track, lights a pad within a moment on a slow source too.
+const SHOWN_EVERY_MS = 150
 
 // A deck's decoded track is hundreds of MB: once let go of, nothing may keep it. Says from what
 // context time the voice is silent.
@@ -1162,7 +1163,7 @@ export function useMixDecks(
       // Kept once handed out: later chunks only move what the deck shows as decoded, and the end
       // of this decode decides whether the voice built on the buffer holds the whole track.
       let handed: { pcm: FillingPcm; whole: Promise<DeckPcm> } | null = null
-      let shown = 0
+      let showing: ReturnType<typeof setTimeout> | undefined
       const decode = async (): Promise<DeckVoice> => {
         const ctx = mixer()
         reading = true
@@ -1178,14 +1179,15 @@ export function useMixDecks(
                 deck.lengthSec,
                 (filling) => {
                   if (handed) {
-                    if (filling.frames - shown < SHOWN_STEP_SEC * ctx.sampleRate) return
-                    shown = filling.frames
-                    showReach(deck)
+                    if (showing !== undefined) return
+                    showing = setTimeout(() => {
+                      showing = undefined
+                      showReach(deck)
+                    }, SHOWN_EVERY_MS)
                     return
                   }
                   if (filling.frames < (deck.at + AHEAD_SEC) * ctx.sampleRate) return
                   handed = { pcm: filling, whole }
-                  shown = filling.frames
                   // From now on the deck is sent only where it has audio, its voice built or not.
                   deck.decoding = filling
                   showReach(deck)
