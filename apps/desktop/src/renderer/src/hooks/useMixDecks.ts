@@ -1287,9 +1287,13 @@ export function useMixDecks(
       // on the decoded track's lead and place.
       const replace = (
         voice: DeckVoice,
-        make: () => Promise<{ next: DeckVoice; streamLeadMs?: number }>,
+        make: (reads: () => void) => Promise<{ next: DeckVoice; streamLeadMs?: number }>,
       ): void => {
-        make().then(
+        // As on the first decode, only a read of the file failing is the file missing.
+        let reading = false
+        make(() => {
+          reading = true
+        }).then(
           ({ next, streamLeadMs }) => {
             if (signal.aborted || deck.voice !== voice) {
               next.dispose()
@@ -1311,8 +1315,11 @@ export function useMixDecks(
           (e) => {
             if (signal.aborted || deck.voice !== voice) return
             window.api.logError(
-              `mix deck: no voice could be built for ${deck.path} (${reasonOf(e)})`,
+              reading
+                ? `mix deck: ${deck.path} could not be loaded (${reasonOf(e)})`
+                : `mix deck: no voice could be built for ${deck.path} (${reasonOf(e)})`,
             )
+            if (reading) onMissingRef.current(deck.track)
             letGo(deck)
           },
         )
@@ -1331,9 +1338,10 @@ export function useMixDecks(
           (e) => {
             if (signal.aborted || deck.voice !== voice) return
             if (e instanceof TooLongForMemory) {
-              replace(voice, async () => {
+              replace(voice, async (reads) => {
                 const streamLeadMs = await streamLead(deck)
                 signal.throwIfAborted()
+                reads()
                 const next = await createElementVoice(mixer(), mediaUrl(deck.path), signal)
                 return { next, streamLeadMs }
               })

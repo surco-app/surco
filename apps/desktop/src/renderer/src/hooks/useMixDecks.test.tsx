@@ -6113,6 +6113,37 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     await waitFor(() => expect(created).toHaveLength(2))
   })
 
+  // A track found too long for memory streams from its file, which can be gone by then: that
+  // is the file missing, told to the DJ as on a first read, not a voice the app failed to build.
+  it('tells the DJ the file is missing when the stream it was found too long for cannot read it', async () => {
+    vi.mocked(window.api.cues.auditionLead).mockResolvedValue(0)
+    const { hook, voice, onMissing } = await decoding(10)
+    await playing(hook)
+
+    await act(async () => voice.fail(new TooLongForMemory('over what a deck holds')))
+    const element = created.at(-1) as FakeVoice
+    await act(async () => element.fail(new Error('file gone')))
+
+    expect(onMissing).toHaveBeenCalledOnce()
+    expect(window.api.logError).toHaveBeenCalledWith(
+      expect.stringMatching(/ga\.wav could not be loaded.*file gone/),
+    )
+  })
+
+  // The element's lead comes from the app, not the file: its failing is no file missing.
+  it('blames no file when the lead of the stream a track was found too long for cannot be read', async () => {
+    vi.mocked(window.api.cues.auditionLead).mockRejectedValue(new Error('no lead'))
+    const { hook, voice, onMissing } = await decoding(10)
+    await playing(hook)
+
+    await act(async () => voice.fail(new TooLongForMemory('over what a deck holds')))
+
+    expect(onMissing).not.toHaveBeenCalled()
+    expect(window.api.logError).toHaveBeenCalledWith(
+      expect.stringMatching(/no voice could be built for .*ga\.wav/),
+    )
+  })
+
   // The whole track not becoming a voice is the app's fault, not the file's.
   it('logs a whole voice that cannot be built after the decode outgrew its buffer, and lets go without blaming the file', async () => {
     const { voice, onMissing } = await decoding(10)
