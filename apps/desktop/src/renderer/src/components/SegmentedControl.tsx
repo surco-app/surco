@@ -145,8 +145,9 @@ export function SegmentedControl<T extends string>({
       data-wrap={!grid}
       style={columns}
       // self-start: several callers stack settings in a flex column, whose default
-      // stretch would pull the row to the panel's full width.
-      className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 self-start ${className ?? ''}`}
+      // stretch would pull the row to the panel's full width. A dense row sits in a toolbar
+      // line instead, where the top would leave it higher than the controls beside it.
+      className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 ${dense ? 'self-center' : 'self-start'} ${className ?? ''}`}
     >
       {options.map((id) => {
         const off = disabled?.(id) === true

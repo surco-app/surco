@@ -49,6 +49,32 @@ describe('SegmentedControl track', () => {
     expect(group.className).not.toMatch(/\bborder\b/)
     expect(group.className).not.toContain('bg-[var(--color-field)]')
   })
+
+  // A dense row sits in a 32 px toolbar beside other controls (the cue editor's Bar and
+  // Beat). Pinned to the top there, the raised segment touched the bar's upper edge and
+  // left a gap below, so its labels read higher than the jump picker next to it.
+  it('centres a dense row on the toolbar line instead of pinning it to the top', () => {
+    render(
+      <SegmentedControl
+        options={['a', 'b'] as const}
+        value="a"
+        onChange={vi.fn()}
+        testidPrefix="seg"
+        labelFor={(id) => id}
+        dense
+      />,
+    )
+    const group = screen.getByRole('group')
+    expect(group.className).toMatch(/\bself-center\b/)
+    expect(group.className).not.toMatch(/\bself-start\b/)
+  })
+
+  // Settings stack their rows in a flex column, whose default stretch would pull the
+  // row out to the panel's full width.
+  it('keeps a settings row at its own width in a column', () => {
+    renderControl()
+    expect(screen.getByRole('group').className).toMatch(/\bself-start\b/)
+  })
 })
 
 describe('SegmentedControl alignment', () => {
