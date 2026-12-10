@@ -252,7 +252,8 @@ interface Deck {
   loading: AbortController | null
   // The decode still writing the buffer the voice plays, once the voice is built on it.
   decoding: FillingPcm | null
-  // Run once the track is decoded whole.
+  // A try and a hand-over line the deck up on places the decode may not have reached: they wait
+  // here for the whole track.
   whole: (() => void)[]
   loaded: boolean
   released: boolean

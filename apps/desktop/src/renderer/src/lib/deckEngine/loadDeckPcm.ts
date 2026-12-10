@@ -10,7 +10,7 @@ export interface DeckPcm {
 // The buffer handed to a deck while the decode still writes it: the deck plays it as it fills.
 export interface FillingPcm {
   readonly buffer: AudioBuffer
-  // The frames written so far.
+  // Past these frames the buffer holds silence not decoded yet, not the end of the track.
   readonly frames: number
   readonly done: boolean
   // Settles once the decode has written its last frame into this buffer; never for one it
