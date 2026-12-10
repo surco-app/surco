@@ -346,6 +346,43 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(voice.soundingTime).toBe(11)
   })
 
+  // A set too long for memory plays from the element, whose time moves in steps of its audio
+  // callbacks: drawn as read, the deck's wave shuddered as the editor's did.
+  it('draws a playing element moving evenly from frame to frame while its time steps unevenly', async () => {
+    const { voice, el } = await ready()
+    await voice.play()
+    const now = vi.spyOn(performance, 'now')
+    const frame = 1000 / 60
+    const shown: number[] = []
+    for (let i = 0; i < 120; i++) {
+      const at = 5000 + i * frame
+      now.mockReturnValue(at)
+      el.currentTime = 30 + Math.floor((i * frame) / 23.2) * 0.0232
+      shown.push(voice.soundingTime)
+    }
+    now.mockRestore()
+    const moves = shown.slice(60).map((s, i) => (s - shown[59 + i]) * 1000)
+    for (const m of moves) expect(Math.abs(m - frame)).toBeLessThan(2)
+  })
+
+  it('draws a short loop going round on its own place, not running past its end', async () => {
+    const { voice, el } = await ready()
+    await voice.play()
+    voice.setLoop({ start: 10, end: 10.06 })
+    const now = vi.spyOn(performance, 'now')
+    for (let i = 0; i < 40; i++) {
+      now.mockReturnValue(5000 + i * 16.7)
+      el.currentTime = 10 + ((i * 0.0167) % 0.06)
+      expect(voice.soundingTime).toBeLessThan(10.06)
+      expect(voice.soundingTime).toBeGreaterThanOrEqual(10)
+      for (const [k, f] of [...frames]) {
+        frames.delete(k)
+        f(0)
+      }
+    }
+    now.mockRestore()
+  })
+
   // The deck stops at the track's end, and PLAY then starts it over, as the memory voice does.
   it('tells the deck when the track ran out, and plays it again from the start', async () => {
     const { voice, el } = await ready()
