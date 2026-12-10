@@ -6,9 +6,13 @@ import type { RowCue, RowWaveRequest } from '../../../shared/types'
 import { markStyle, placeCues } from '../lib/cueMarks'
 import { PROGRESS_CREEP_MS, prefersReducedMotion, standardEasing } from '../lib/motion'
 import { rowWaveKey, rowWaveOf, subscribeRowWave } from '../lib/rowWaves'
+import { skeletonPeaks } from '../lib/waveform'
 import { Tooltip } from './Tooltip'
 import { UnanalyzedRing } from './UnanalyzedRing'
 import { WaveBars } from './WaveBars'
+
+// As many bars as main hands a real row wave (ROW_WAVE_BARS), so the stand-in has its density.
+const UNANALYZED_BARS = skeletonPeaks(100)
 
 export function RowWave({
   request,
@@ -50,7 +54,8 @@ export function RowWave({
   // Cues on a track the library has not analysed were set in Surco's editor, which measured
   // the wave to place them: the row draws that wave under them like any other, in faint ink
   // since it is Surco's and not the library's, with a dashed ring for what is missing. The
-  // dashed baseline stays only while there is nothing to draw over it.
+  // disabled stand-in wave stays only while there is nothing to draw over it: a dashed line
+  // there read as a playlist separator under the row.
   const provisional = !!unanalyzed && (hot.length > 0 || calls.length > 0)
   const drawable = (!unanalyzed || provisional) && !!bars && bars.length > 0
   const waveClass = 'absolute inset-x-0 bottom-0 h-[18px] w-full compact:h-[13px]'
@@ -89,9 +94,12 @@ export function RowWave({
     >
       <span className="relative block h-full min-w-0 flex-1">
         {unanalyzed && !provisional && progress === undefined && (
-          <span
-            data-testid="track-unanalyzed"
-            className="absolute inset-x-0 top-1/2 block border-t border-dashed border-[var(--color-line-strong)]"
+          <WaveBars
+            bars={UNANALYZED_BARS}
+            testId="track-unanalyzed"
+            className={waveClass}
+            fill="var(--color-fg-faint)"
+            opacity={0.35}
           />
         )}
         {drawable && (

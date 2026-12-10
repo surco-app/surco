@@ -29,9 +29,10 @@ const cues = [
 
 describe('RowWave', () => {
   // Words in every unanalysed row turned a list fresh from a library into a column of the
-  // same sentence. The slot keeps a quiet dashed line, so it does not read as a broken
-  // wave, and the sentence goes to screen readers, which have no line to see.
-  it('marks a track rekordbox has not analysed with a quiet line, and names it for screen readers', () => {
+  // same sentence, and the dashed line that replaced them looked like a playlist separator
+  // under the row. The slot holds a disabled stand-in wave instead, in faint ink so it never
+  // passes for the track's own, and the sentence goes to screen readers.
+  it('marks a track rekordbox has not analysed with a disabled stand-in wave, and names it for screen readers', () => {
     render(
       <RowWave
         request={{ path: '/m/new.aiff' }}
@@ -42,7 +43,11 @@ describe('RowWave', () => {
         unanalyzed="rekordbox"
       />,
     )
-    expect(screen.getByTestId('track-unanalyzed')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('track-unanalyzed').querySelector('path')).toHaveAttribute(
+      'fill',
+      'var(--color-fg-faint)',
+    )
+    expect(screen.queryByTestId('track-wave-bars')).not.toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Not analyzed in rekordbox' })).toBeInTheDocument()
   })
 
