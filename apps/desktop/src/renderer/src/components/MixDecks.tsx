@@ -116,8 +116,9 @@ const METER_PX = 11
 
 const STEP =
   'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
-const GROUP = 'flex h-7 min-w-0 items-center rounded-lg'
-// Every deck button wears the same fill and no border; only a lit one takes its deck's tint.
+const GROUP = 'flex h-7 min-w-0 items-center'
+// Sync and the tempo-range options keep a panel fill and no border, so they read as buttons at
+// rest; only a lit one takes its deck's tint. Play, Cue and Loop are PLAIN, with no fill.
 const BASE =
   'press relative flex min-w-0 items-center justify-center text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const FLAT = `${BASE} rounded-lg bg-[var(--color-panel-2)]`
@@ -145,8 +146,7 @@ const ON = {
   A: 'aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]',
   B: 'aria-pressed:bg-[var(--color-warn)]/15 aria-pressed:text-[var(--color-warn-label)]',
 } as const
-// A lit button says so by its deck's colour alone: a fill would make a resting button read as
-// a box, which the deck no longer draws.
+// A lit button says so by its deck's colour alone, with no fill.
 const ARMED = {
   A: 'aria-pressed:text-[var(--color-accent)]',
   B: 'aria-pressed:text-[var(--color-warn-label)]',
@@ -775,6 +775,8 @@ function TempoColumn({
   // Without a BPM there is no tempo to read, so a track says so with a dash and an empty deck
   // keeps its slot blank; the fader and its range still work, as the rate is 1 + tempo / 100.
   const noBpm = track !== undefined && deck.liveBpm === undefined
+  // With no track loaded Sync keeps its colour but not the fill, because the fill says a track
+  // plays that way.
   const armed = track ? ON[letter] : ARMED[letter]
   const provisionalNote = track
     ? tr('cueWave.provisionalGrid', { program: LIBRARY_NAME[track.program] })
