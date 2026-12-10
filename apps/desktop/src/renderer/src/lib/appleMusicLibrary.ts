@@ -46,6 +46,11 @@ export const SAME_RECORDING_SEC = 1
 // act's same-titled song sat 0.6 s off ("Fiesta", 06/12).
 const CREDITED_ELSEWHERE_SEC = 0.1
 
+// A version named on one side only is another cut this far from the other length: in a real
+// library every such pair 8 s or more apart was one ("Lookin' Good (Re-Rub)" against the
+// original, 10/12), while a base-only rip of the same cut sat a few seconds off.
+const ONE_SIDED_VERSION_APART_SEC = 8
+
 // rekordbox floors its Length to whole seconds, so a whole-second entry stands for the second
 // it was cut from and the gap is measured to that span.
 function gapToEntrySec(candidateSec: number, entrySec: number): number {
@@ -191,17 +196,21 @@ function baseTitlesMatch(a: string, b: string): boolean {
 }
 
 // The title signal, 0..1. 0 when the bases are different songs. 1 when the bases match and
-// the versions agree — including when either side names no version (a base-only tag vs a
-// versioned library copy is the same cut). 0.6 when the bases match but each names a
-// *different* version: not enough to own on title alone, so the duration separator and the
-// threshold decide (two distinct remixes with far-apart lengths fall through; the same remix
-// with a drifted length is rescued by the duration score).
+// the versions agree, which includes one side naming no version while the lengths stay
+// within ONE_SIDED_VERSION_APART_SEC (a base-only rip of the versioned library copy is the
+// same cut). 0.6 when the bases match but the versions differ: each names a different one,
+// or only one names it and the lengths are far apart. Not enough to own on title alone, so
+// the duration separator and the threshold decide (two distinct remixes with far-apart
+// lengths fall through; the same remix with a drifted length is rescued by the duration
+// score).
 function titleScore(
   candidate: { base: string; suffix: string },
   entry: { base: string; suffix: string },
+  lengthsFarApart: boolean,
 ): number {
   if (!baseTitlesMatch(candidate.base, entry.base)) return 0
   if (candidate.suffix && entry.suffix && candidate.suffix !== entry.suffix) return 0.6
+  if (candidate.suffix !== entry.suffix && lengthsFarApart) return 0.6
   return 1
 }
 
@@ -281,7 +290,11 @@ function libraryMatchScore(
     durationSec?: number
   },
 ): number {
-  const title = titleScore(candidate.parts, entry.parts)
+  const lengthsFarApart =
+    candidate.durationSec !== undefined &&
+    entry.durationSec !== undefined &&
+    gapToEntrySec(candidate.durationSec, entry.durationSec) >= ONE_SIDED_VERSION_APART_SEC
+  const title = titleScore(candidate.parts, entry.parts, lengthsFarApart)
   if (title === 0) return 0
   if (
     title === 1 &&

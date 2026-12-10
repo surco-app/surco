@@ -86,7 +86,7 @@ export function useLibraryVerdict({
       !item.musicPersistentId &&
       !isInLibrary(libraryIndex, ownTags) &&
       !!suggestedMeta &&
-      isInLibrary(libraryIndex, suggestedMeta),
+      isInLibrary(libraryIndex, { ...suggestedMeta, durationSec: item.duration }),
     [
       libraryIndex,
       item.musicPersistentId,

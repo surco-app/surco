@@ -836,6 +836,24 @@ describe('dumpEngineLibrary', () => {
     expect(await dumpEngineLibrary(lib)).toEqual([{ title: 'Dump One', artist: 'A' }])
   })
 
+  // Engine leaves length at 0 until it analyzes a track. A 0 read as a real length put every
+  // unanalyzed track minutes away from its own file, so a versioned copy read as another cut.
+  it('leaves out the length of a track Engine has not analyzed', async () => {
+    const lib = join(root, 'unanalyzed', 'Engine Library')
+    await addToEngineLibrary(lib, await makeFile(root, 'u1.aiff'), meta({ title: 'Analyzed' }))
+    await addToEngineLibrary(lib, await makeFile(root, 'u2.aiff'), meta({ title: 'Pending' }))
+    const dbPath = join(lib, 'Database2', 'm.db')
+    const db = await open(dbPath)
+    db.run("UPDATE Track SET length = CASE title WHEN 'Analyzed' THEN 245 ELSE 0 END")
+    await writeFile(dbPath, db.export())
+    db.close()
+    const { dumpEngineLibrary } = await import('./engineLibrary')
+    expect(await dumpEngineLibrary(lib)).toEqual([
+      { title: 'Analyzed', artist: 'A', durationSec: 245 },
+      { title: 'Pending', artist: 'A' },
+    ])
+  })
+
   // No library yet (the user never converted there) is a normal state, not an error:
   // every row simply stays without a verdict.
   it('reports an empty library when the database is missing', async () => {
