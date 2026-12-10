@@ -25,6 +25,7 @@ import {
   knobDb,
   mixPlan,
   msAtBeat,
+  ON_CALL_BEATS,
   quantizeTo,
   tempoRate,
 } from '../lib/mixTest'
@@ -68,9 +69,6 @@ const BEND = 0.01
 // under A's before they break.
 const RUN_UP_BARS = 16
 const MEMORY = 0
-// A CALL nearer than this is the one the deck is on: stepping from it has to reach the one
-// beyond, not the same one again.
-const ON_CALL_BEATS = 0.6
 // A stopped deck this near its cue point is on it: CUE there only previews instead of moving it.
 const AT_CUE_MS = 20
 // A CDJ's jog bend: enough to walk a flamming kick back onto the beat in a bar or two,

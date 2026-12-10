@@ -50,7 +50,7 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { createDragDepth } from '../lib/dragDepth'
 import { formatTime } from '../lib/duration'
 import { isTypingTarget } from '../lib/keymap'
-import { barBeat, keyHint } from '../lib/mixTest'
+import { barBeat, keyHint, ON_CALL_BEATS } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
 import {
   carriesOnlyFiles,
@@ -1125,9 +1125,9 @@ function DeckPanel({
   // A move ahead lands past what the deck plays, up to a beat past its mark as a pad's does: lit
   // only with that beat decoded, or it did nothing. Back lands where the deck has played. The
   // place is read at each render, which every step of the decode brings; the deck refuses what
-  // a render too old let through. CALL ahead is lit with any CALL decoded, the deck's place left
-  // out: a whole track has them all, and it stays on wherever the deck stands, as it always was. A
-  // longer loop ends further on the same way.
+  // a render too old let through. CALL ahead goes where the deck's own jump goes, the next CALL
+  // past the one it stands on; a whole track keeps it on wherever the deck stands, as it always
+  // was. A longer loop ends further on the same way.
   const beatMs = deck.bpm ? 60_000 / deck.bpm : 0
   const decoded = (ms: number) => ms + beatMs <= deck.decodedMs
   const from = deck.position()
@@ -1407,7 +1407,14 @@ function DeckPanel({
     </div>
   )
   const marked = loaded && deck.cues.some((c) => c.kind === MEMORY_KIND)
-  const callAhead = marked && deck.cues.some((c) => c.kind === MEMORY_KIND && decoded(c.ms))
+  const nextCall = deck.cues
+    .filter((c) => c.kind === MEMORY_KIND)
+    .map((c) => c.ms)
+    .sort((x, y) => x - y)
+    .find((c) => c > from + (ON_CALL_BEATS * 60_000) / (deck.bpm || 120))
+  const callAhead =
+    marked &&
+    (deck.decodedMs === Number.POSITIVE_INFINITY || (nextCall !== undefined && decoded(nextCall)))
   const jumpAhead = analysed && decoded(from + deck.beatJump * beatMs)
   const loopable = analysed && (deck.loopState.on || decoded(from + deck.loopState.beats * beatMs))
   const callStep = (side: 'prev' | 'next') => {

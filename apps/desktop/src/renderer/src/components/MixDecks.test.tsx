@@ -359,7 +359,8 @@ describe('the two decks', () => {
     expect(at(7286)('mix-jump-ahead')).toBeNull()
 
     off = at(7000, false, 5000)
-    expect(off('mix-call-next')).toBeNull()
+    expect(off('mix-call-next')).toBe('true')
+    expect(at(7000, false, 3800)('mix-call-next')).toBe('true')
     expect(off('mix-loop')).toBe('true')
   })
 
