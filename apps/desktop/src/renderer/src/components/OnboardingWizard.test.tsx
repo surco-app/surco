@@ -209,6 +209,11 @@ describe('OnboardingWizard keyboard', () => {
   // The wizard is a form whose default button is Next, so pressing Enter in a field
   // advances the step instead of doing nothing.
 
+  it('dims the app behind without blurring it', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    expect(screen.getByTestId('onboarding-backdrop').className).not.toContain('backdrop-blur')
+  })
+
   it('advances to the next step when the form is submitted with Enter', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     expect(screen.queryByTestId('onboarding-destination-folder')).toBeNull()

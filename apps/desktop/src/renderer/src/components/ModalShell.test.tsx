@@ -9,6 +9,19 @@ import { ToastStack } from './ToastStack'
 
 afterEach(cleanup)
 
+describe('ModalShell scrim', () => {
+  // Blurring everything behind a dialog costs a full-window filter pass on every frame the
+  // app moves, and djay-style flat surfaces do without it: the dim alone separates the dialog.
+  it('dims the app behind without blurring it', () => {
+    render(
+      <ModalShell onClose={() => {}} backdropTestId="shell-backdrop" className="w-80">
+        <p>body</p>
+      </ModalShell>,
+    )
+    expect(screen.getByTestId('shell-backdrop').className).not.toContain('backdrop-blur')
+  })
+})
+
 describe('ModalShell height', () => {
   // At the smallest window the paste and session dialogs ran past the top and bottom, the
   // title and the buttons out of reach. Every dialog stops short of the window edges, and

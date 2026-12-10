@@ -288,7 +288,10 @@ export function OnboardingWizard({
   }
 
   return (
-    <div className="animate-overlay fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 backdrop-blur-sm">
+    <div
+      data-testid="onboarding-backdrop"
+      className="animate-overlay fixed inset-0 z-50 flex items-center justify-center bg-scrim/70"
+    >
       <div
         ref={dialogRef}
         role="dialog"

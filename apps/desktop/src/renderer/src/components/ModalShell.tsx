@@ -93,7 +93,7 @@ export function ModalShell({
     children
   )
   const edge = align === 'top' ? 'calc(92vh - 24px)' : 'calc(100vh - 48px)'
-  const backdropClass = `${leaving ? 'animate-overlay-out ' : bare ? '' : 'animate-overlay '}absolute inset-0 bg-scrim/60 backdrop-blur-sm`
+  const backdropClass = `${leaving ? 'animate-overlay-out ' : bare ? '' : 'animate-overlay '}absolute inset-0 bg-scrim/70`
   // A key closed it, or it is a surface that opens bare: the answer is the next frame.
   if (leaving && (instant || lastInputWasKeyboard())) return null
   return (
