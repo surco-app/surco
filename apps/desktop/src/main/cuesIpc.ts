@@ -35,7 +35,10 @@ export function registerCuesIpc(host: {
   closed?: () => boolean
   writeCommentToFile: (path: string, count: string, mode: CommentMode) => Promise<boolean>
   sources: Record<CueProgram, CueSource | null>
-}): void {
+}): {
+  commentsWriting: () => boolean
+  stopComments: () => Promise<void>
+} {
   const sourceOf = (contentId: string) => host.sources[programOf(contentId)]
   const queueOf = (contentId: string) => sourceOf(contentId)?.queue ?? null
   ipcMain.handle('cues:trackCues', async (_e, contentId: string): Promise<TrackCues | null> => {
@@ -149,7 +152,7 @@ export function registerCuesIpc(host: {
       t.applyQuietly()
     }
   })
-  const savingComments = new Set<{ cancelled: boolean }>()
+  const savingComments = new Set<{ cancelled: boolean; done: Promise<void> }>()
   ipcMain.handle(
     'cues:saveComments',
     async (e: IpcMainInvokeEvent, items: SaveCommentRequest[], toFile: boolean) => {
@@ -164,7 +167,8 @@ export function registerCuesIpc(host: {
       target.queue.enqueue(mine.map((item) => ({ ...item, id: randomUUID(), kind: 'comment' })))
       target.applyQuietly()
       if (!toFile) return { failed, unwritten }
-      const run = { cancelled: false }
+      let finished = (): void => {}
+      const run = { cancelled: false, done: new Promise<void>((r) => (finished = r)) }
       savingComments.add(run)
       const report = (done: number): void => {
         if (!e.sender.isDestroyed())
@@ -183,11 +187,23 @@ export function registerCuesIpc(host: {
         }
       } finally {
         savingComments.delete(run)
+        finished()
       }
       return { failed, unwritten }
     },
   )
-  ipcMain.handle('cues:cancelComments', () => {
+  const cancelComments = (): void => {
     for (const run of savingComments) run.cancelled = true
-  })
+  }
+  ipcMain.handle('cues:cancelComments', cancelComments)
+  return {
+    commentsWriting: () => savingComments.size > 0,
+    // Like Cancel, the files not started are handed back as unwritten; only the one in
+    // progress is waited for, so the quit is not held for a whole crate.
+    stopComments: async () => {
+      const runs = [...savingComments].map((run) => run.done)
+      cancelComments()
+      await Promise.all(runs)
+    },
+  }
 }

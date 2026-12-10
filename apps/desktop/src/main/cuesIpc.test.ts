@@ -56,8 +56,8 @@ function registerWithSources(host: {
   virtualdj?: Omit<Parameters<typeof virtualdjCueSource>[0], 'roots' | 'words' | 'beatGrid'> & {
     dir: string
   }
-}): void {
-  registerCuesIpc({
+}): ReturnType<typeof registerCuesIpc> {
+  return registerCuesIpc({
     collection: host.collection,
     beginMoment: host.beginMoment,
     flow: host.flow,
@@ -405,7 +405,7 @@ describe('registerCuesIpc', () => {
 
   const registerWriting = (writeCommentToFile: (path: string) => Promise<boolean>) => {
     const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
-    registerWithSources({
+    comments = registerWithSources({
       collection: () => '/c/master.db',
       queue: queue({ enqueue }),
       applyQuietly: quietly(),
@@ -418,6 +418,8 @@ describe('registerCuesIpc', () => {
     })
     return enqueue
   }
+
+  let comments: ReturnType<typeof registerCuesIpc>
 
   const commentItems = (...names: string[]) =>
     names.map((name, i) => ({
@@ -461,6 +463,34 @@ describe('registerCuesIpc', () => {
     await handler('cues:cancelComments')()
     release[0](true)
     expect(await done).toEqual({ failed: [], unwritten: [] })
+  })
+
+  // Quitting between the rename and carrying the analysis over would leave that track
+  // analysed again on the next launch, so a confirmed quit waits for the file in progress.
+  it('on quit, finishes the file in progress and starts no other', async () => {
+    const release: Array<(ok: boolean) => void> = []
+    const writeCommentToFile = vi.fn(() => new Promise<boolean>((resolve) => release.push(resolve)))
+    registerWriting(writeCommentToFile)
+    expect(comments.commentsWriting()).toBe(false)
+    const done = handler('cues:saveComments')(fakeEvent().event, commentItems('a', 'b'), true)
+    await vi.waitFor(() => expect(writeCommentToFile).toHaveBeenCalledTimes(1))
+    expect(comments.commentsWriting()).toBe(true)
+    let stopped = false
+    const stop = comments.stopComments().then(() => {
+      stopped = true
+    })
+    await Promise.resolve()
+    expect(stopped).toBe(false)
+    release[0](true)
+    await stop
+    expect(writeCommentToFile).toHaveBeenCalledTimes(1)
+    expect(comments.commentsWriting()).toBe(false)
+    expect(await done).toEqual({ failed: [], unwritten: ['/m/b.wav'] })
+  })
+
+  it('on quit with nothing being written, does not wait', async () => {
+    registerWriting(async () => true)
+    await expect(comments.stopComments()).resolves.toBeUndefined()
   })
 
   it('a cancel from an earlier save does not stop the next one', async () => {
