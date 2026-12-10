@@ -2348,6 +2348,8 @@ export function useMixDecks(
           done()
           becomeReady(deck)
         }
+        // A later hand-over took the deck before this lead came: its look is the deck's.
+        if (handing.current !== handed) return
         deck.decoded = land
         land()
       })

@@ -5349,6 +5349,28 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(done).toHaveBeenCalledOnce()
   })
 
+  // The small player's track handed over again before the first lead came: that lead, arriving
+  // last, took the deck's look at the decode, and the hand-over waiting never landed.
+  it('lands the latest hand-over whatever order the leads come in', async () => {
+    const leads: ((ms: number) => void)[] = []
+    window.api.cues.auditionLead = vi.fn(
+      () => new Promise<number>((resolve) => leads.push(resolve)),
+    )
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    const first = vi.fn()
+    const second = vi.fn()
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: true }), first))
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: true }), second))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => leads[1](0))
+    await act(async () => leads[0](0))
+
+    await act(async () => created[0].write(33))
+
+    expect(second).toHaveBeenCalledOnce()
+    expect(created[0].currentTime).toBe(30)
+  })
+
   // A already holding the track can have let go of its file, for a conversion: nothing is read
   // until the deck is used, and the hand-over waited for a decode no one started.
   it('reads the track again to hand the small player over to an A that let go of it', async () => {
