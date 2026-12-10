@@ -213,13 +213,14 @@ export function LoudnessReadout({
           </span>
         )}
       </div>
-      {/* Flat rows, two label·value pairs per row, a 1px line between rows (the wrapper clips the last one) and no fill or
-          frame. What Properties doesn't carry is the verdict: a status dot on
-          the label and the grade colour on the value keep the good/warn/danger reading that
-          the old stat cards had, inside the tighter table. An odd count (noise floor makes
-          seven) stretches the last cell across both columns so no half-cell is left empty.
-          One column below 30rem, like Properties, so a narrow editor keeps the labels whole
-          instead of cutting "Volumen" down to "V…". */}
+      {/* Flat rows like Properties, so the two sections read as one family: two label·value
+          pairs per row, a 1px line only between rows (the wrapper clips the last one). What
+          Properties doesn't carry is the verdict: a status dot on the label and the grade
+          colour on the value keep the good/warn/danger reading that the old stat cards had,
+          inside the tighter table. An odd count (noise floor makes seven) stretches the last
+          cell across both columns so no half-cell is left empty. One column below 30rem, like
+          Properties, so a narrow editor keeps the labels whole instead of cutting "Volumen"
+          down to "V…". */}
       <div className="overflow-hidden">
         <div
           data-testid="loudness-rows"
@@ -247,10 +248,10 @@ export function LoudnessReadout({
                   <span className="text-sm font-medium tabular-nums text-fg">{c.value}</span>
                   <span className="sr-only">{tr(GRADE_NAME[c.grade])}</span>
                   {/* The pending conversion's figure: an arrow marks only what the
-                    conversion moves, and the figures a constant gain cannot move say
-                    "=" instead of a shifted number the converted file would contradict.
-                    Accent rather than grade-coloured: two colour verdicts in one cell
-                    would compete with the status dot the row already carries. */}
+                      conversion moves, and the figures a constant gain cannot move say
+                      "=" instead of a shifted number the converted file would contradict.
+                      Accent rather than grade-coloured: two colour verdicts in one cell
+                      would compete with the status dot the row already carries. */}
                   {c.estimate && (
                     <span
                       data-testid={`loudness-estimate-${c.id}`}
