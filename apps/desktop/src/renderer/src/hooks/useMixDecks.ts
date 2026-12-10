@@ -2514,7 +2514,12 @@ export function useMixDecks(
       <A extends unknown[], R>(fn: (which: Which, ...args: A) => R) =>
       (...args: A): R => {
         const deck = decks.current[which]
-        if (deck?.loaded) deck.queue.length = 0
+        // A try waiting on the deck is overruled with what is let go of, or it lined the pair up
+        // later over the DJ's newer press.
+        if (deck?.loaded && deck.queue.length > 0) {
+          deck.queue.length = 0
+          trial.current++
+        }
         return fn(which, ...args)
       }
     return {

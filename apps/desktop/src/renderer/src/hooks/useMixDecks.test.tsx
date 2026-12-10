@@ -5100,6 +5100,40 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(a.currentTime).toBe(5)
   })
 
+  // A press that lets go of what is held on a deck is the DJ's newer word over a try waiting on
+  // that deck too: the try ends there, as any move ends it, and does not start the pair later.
+  // A loop is the held press that ends no try itself, and a new loop size the press that lets go.
+  it('ends a try waiting on a deck whose held move a press lets go of', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.arrive())
+    const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
+    let build = () => {}
+    createDeckVoice.mockImplementationOnce(
+      (_ctx, pcm) =>
+        new Promise((resolve) => {
+          build = () => resolve((pcm as unknown as { voice: never }).voice)
+        }),
+    )
+    act(() => hook.result.current.loadB(gb))
+    await waitFor(() => expect(created).toHaveLength(2))
+    const b = created[1]
+    act(() => hook.result.current.b.seek(60_000, true))
+    act(() => hook.result.current.tryMix(ga, gb))
+    act(() => hook.result.current.b.loop())
+    await act(async () => b.write(62))
+    await act(async () => build())
+
+    act(() => hook.result.current.b.setLoopBeats(4))
+    await act(async () => b.arrive())
+    await act(async () => {})
+
+    expect(a.play).not.toHaveBeenCalled()
+    expect(b.play).not.toHaveBeenCalled()
+  })
+
   // Lining the drops up and a try take both decks to places of their own: a move the DJ made
   // before a deck could play, still waiting for its place, jumped that deck away from them later.
   // It is let go of, as on any newer press.
