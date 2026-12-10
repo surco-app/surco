@@ -5772,6 +5772,25 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(voice.currentTime).toBe(5)
   })
 
+  // What waited for the whole track runs once the swapped-in voice is where the deck left off:
+  // a try that stops A as it lands had A started again by the swap, under the candidate.
+  it('leaves A stopped by a try that lands as the whole track is swapped in', async () => {
+    const { hook, voice } = await decoding(10)
+    await playing(hook)
+    act(() => hook.result.current.tryMix(ga, track('bare', 120)))
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => created[1].arrive())
+
+    let whole: FakeVoice | undefined
+    await act(async () => {
+      whole = await voice.outgrow()
+    })
+
+    await waitFor(() => expect(created[1].play).toHaveBeenCalled())
+    expect(whole?.paused).toBe(true)
+    expect(hook.result.current.a.playing).toBe(false)
+  })
+
   // PLAY pressed while the mixer wakes waits for it: the whole track swapped in meanwhile is the
   // one that starts, not the voice let go of with the swap, which would play nothing.
   it('starts the whole track when it was swapped in while PLAY waited for the mixer', async () => {

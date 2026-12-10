@@ -1300,12 +1300,13 @@ export function useMixDecks(
             if (streamLeadMs !== undefined) streamOn(deck, streamLeadMs)
             unwire(deck, drop(deck))
             install(deck, next)
+            if (running) {
+              wire(deck, next)
+              void next.play().catch(() => halt(deck))
+              setAnchor()
+              kick()
+            }
             decodedWhole(deck)
-            if (!running) return
-            wire(deck, next)
-            void next.play().catch(() => halt(deck))
-            setAnchor()
-            kick()
           },
           (e) => {
             if (signal.aborted || deck.voice !== voice) return
