@@ -2110,6 +2110,8 @@ export function MixDecks({
                   !b.loaded ||
                   a.deck.measuring ||
                   b.deck.measuring ||
+                  !mix.a.ready ||
+                  !mix.b.ready ||
                   mix.a.decodedMs !== Number.POSITIVE_INFINITY ||
                   mix.b.decodedMs !== Number.POSITIVE_INFINITY
                 }

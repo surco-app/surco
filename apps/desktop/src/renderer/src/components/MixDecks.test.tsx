@@ -677,10 +677,12 @@ describe('the two decks', () => {
     }
   })
 
-  // A drop can lie where a deck's decode has not been yet, and lining up then would do nothing:
-  // the aligner stays dimmed in its place until both tracks are decoded whole.
-  it('dims aligning the drops while a deck is still decoding', () => {
+  // A drop can lie where a deck's decode has not been yet, and a deck still loading cannot move:
+  // the aligner stays dimmed in its place until both decks are ready and decoded whole.
+  it('dims aligning the drops while a deck is not ready or still decoding', () => {
     for (const [mix, dimmed] of [
+      [mixOf({ a: { ...deckOf(ALIKE[0]), ready: false } }), true],
+      [mixOf({ b: { ...deckOf(ALIKE[1]), ready: false } }), true],
       [mixOf({ a: { ...deckOf(ALIKE[0]), decodedMs: 60_000 } }), true],
       [mixOf({ b: { ...deckOf(ALIKE[1]), decodedMs: 60_000 } }), true],
       [mixOf(), false],

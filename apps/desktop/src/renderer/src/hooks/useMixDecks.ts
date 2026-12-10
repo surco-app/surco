@@ -2186,11 +2186,12 @@ export function useMixDecks(
     const m = decks.current[pair.master]
     const o = decks.current[otherOf(pair.master)]
     if (!m || !o) return
-    whenReady(m, () =>
-      whenReady(o, () => {
-        // A drop can lie where either decode has not been yet. Refused here and not held in the
-        // queue: lining up waits for no audio, it is pressed again once both tracks are whole.
-        if (!m.info || !o.info || m.decoding || o.decoding) return
+    // A drop can lie where either decode has not been yet: lining up waits for both tracks whole,
+    // as a try does, and a move made meanwhile overrules it.
+    const mine = ++trial.current
+    whenWhole(m, () =>
+      whenWhole(o, () => {
+        if (trial.current !== mine || !m.info || !o.info) return
         const at = positionOf(m)
         const dropM = m.info.drops.find((d) => d > at)
         if (dropM === undefined) return
@@ -2213,7 +2214,7 @@ export function useMixDecks(
         setAnchor()
       }),
     )
-  }, [whenReady, bpms, place, setAnchor])
+  }, [whenWhole, bpms, place, setAnchor])
 
   const setQuantize = useCallback((on: boolean) => {
     settings.current.quantize = on

@@ -5267,12 +5267,12 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
   })
 
   // Lining the drops up sends the deck that follows to a drop of its own track, where the decode
-  // may not be yet: while either deck still decodes it does nothing at all, so no refusal is
-  // left half-done or held in a queue to block the next move, and it lines up once both are whole.
+  // may not be yet: pressed while either deck still decodes, it waits for both tracks whole and
+  // lines them up then, as a try does, never half-done on what was decoded.
   it.each([
     ['following', 'gb'],
     ['leading', 'ga'],
-  ])('lines up no drops while the %s deck still decodes', async (_, decoding) => {
+  ])('lines the drops up once the %s deck still decoding is whole', async (_, decoding) => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => {
       hook.result.current.loadA(ga)
@@ -5290,12 +5290,30 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
 
     act(() => hook.result.current.alignDrops())
     expect(b.seeks).toBe(seeks)
-    act(() => hook.result.current.b.seek(3000, true))
-    expect(b.currentTime).toBeCloseTo(3, 1)
 
     await act(async () => audioOf(decoding).arrive())
-    act(() => hook.result.current.alignDrops())
     expect(b.currentTime).toBeCloseTo(16, 0)
+  })
+
+  // A move made while lining up waits for the decode is the DJ's newer word, as for a try: the
+  // drops are not lined up over it.
+  it('lines up no drops a move made meanwhile overruled', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => {
+      hook.result.current.loadA(ga)
+      hook.result.current.loadB(gb)
+    })
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => {
+      await audioOf('ga').arrive()
+      await audioOf('gb').write(60)
+    })
+    act(() => hook.result.current.a.seek(25_000, true))
+    act(() => hook.result.current.alignDrops())
+    act(() => hook.result.current.b.seek(3000, true))
+
+    await act(async () => audioOf('gb').arrive())
+    expect(audioOf('gb').currentTime).toBeCloseTo(3, 1)
   })
 
   // «Probar la mezcla» lines both decks up on their drops, places the decode may not have
