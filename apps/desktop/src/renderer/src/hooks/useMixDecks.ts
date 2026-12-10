@@ -1592,7 +1592,9 @@ export function useMixDecks(
   // Runs `fn` once the deck's voice can be moved and played, decoding again a file a
   // conversion made it let go of. A deck replaced since is never decoded again: a try still
   // waiting on the other deck reached one that went missing, read its file a second time and
-  // marked the deck now in its slot ready.
+  // marked the deck now in its slot ready. On a deck that can play it runs at once, a move past
+  // what is decoded refused, and the latest press wins: what is still held from before the deck
+  // could play is let go of. What a press being run makes runs at once and leaves the rest held.
   const whenReady = useCallback(
     (deck: Deck, fn: (voice: DeckVoice) => unknown) => {
       if (!live(deck)) return
@@ -1601,8 +1603,12 @@ export function useMixDecks(
         deck.released = false
         fetchVoice(deck)
       }
-      if (deck.loaded && (deck.queue.length === 0 || deck.draining)) go()
-      else deck.queue.push(go)
+      if (!deck.loaded) {
+        deck.queue.push(go)
+        return
+      }
+      if (!deck.draining) deck.queue.length = 0
+      go()
     },
     [fetchVoice],
   )
@@ -1824,9 +1830,8 @@ export function useMixDecks(
       // swipe moves on from there instead of asking for the same place again. One whose decode
       // already runs has its voice put where it is decoded: the move waits for its place.
       if (!deck.voice && !deck.decoding) deck.at = Math.max(0, ms - deck.leadMs) / 1000
-      // Said taken while it waits for the deck to play, as a move always was then. On a deck
-      // that plays, one queued behind a move still waiting for its place is not there yet.
-      let taken = !deck.loaded
+      // Said taken while it waits for the deck to play, as a move always was then.
+      let taken = true
       whenReady(deck, () => {
         taken = moveTo(deck, ms, exact)
         return taken

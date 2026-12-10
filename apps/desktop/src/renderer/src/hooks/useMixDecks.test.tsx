@@ -5074,9 +5074,10 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     await waitFor(() => expect(a.play).toHaveBeenCalledOnce())
   })
 
-  // A deck that can play draws its head where a move is said taken: one queued behind a move
-  // still waiting for its place is not there yet, so it is not said taken, and lands in order.
-  it('says a move on a playable deck queued behind a waiting one not taken, landing it in order', async () => {
+  // A hot cue pressed on a stopped deck before it could play starts it from the cue once it can,
+  // and that start is no press of the DJ's: a move pressed after it still runs, not let go of as
+  // overruled.
+  it('runs a move pressed after a hot cue while the deck could not play yet', async () => {
     const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
     let build = () => {}
     createDeckVoice.mockImplementationOnce(
@@ -5089,51 +5090,66 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     const a = created[0]
-    await act(async () => a.write(10))
-    act(() => hook.result.current.a.seek(60_000, true))
+    await act(async () => a.write(50))
+    act(() => hook.result.current.a.jumpHot(0))
+    act(() => hook.result.current.a.seek(5000, true))
+
     await act(async () => build())
 
-    let taken: boolean | undefined
-    act(() => {
-      taken = hook.result.current.a.seek(5000, true)
-    })
-    expect(taken).toBe(false)
-
-    await act(async () => a.write(62))
+    await waitFor(() => expect(a.play).toHaveBeenCalledOnce())
     expect(a.currentTime).toBe(5)
   })
 
-  // Once A plays, what is pressed behind a move still waiting for its place waits behind it too.
-  it('queues a press behind a move still waiting for its place once A can play', async () => {
-    const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
-    let build = () => {}
-    createDeckVoice.mockImplementationOnce(
-      (_ctx, pcm) =>
-        new Promise((resolve) => {
-          build = () => resolve((pcm as unknown as { voice: never }).voice)
-        }),
-    )
-    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
-    act(() => hook.result.current.loadA(ga))
-    await waitFor(() => expect(created).toHaveLength(1))
-    const a = created[0]
-    await act(async () => a.write(10))
-    let taken: boolean | undefined
-    act(() => {
-      taken = hook.result.current.a.seek(60_000, true)
-    })
-    expect(taken).toBe(true)
-    await act(async () => build())
-    await act(async () => a.write(33))
-    expect(hook.result.current.a.ready).toBe(true)
+  // Once the deck can play, the DJ's latest press wins: PLAY or a move made then runs at once,
+  // and a move held from before the deck could play, still waiting for its place, is let go of.
+  // Kept, it jumped the deck later, out of nowhere, under what the DJ did since.
+  it.each([
+    [
+      'PLAY',
+      (a: MixDecks['a']): boolean => {
+        a.play()
+        return true
+      },
+      (v: FakeVoice): void => expect(v.play).toHaveBeenCalledOnce(),
+    ],
+    [
+      'a move',
+      (a: MixDecks['a']): boolean => a.seek(5000, true),
+      (v: FakeVoice): void => expect(v.currentTime).toBe(5),
+    ],
+  ] as const)(
+    'runs %s on a deck that can play at once, letting go of a move held from before',
+    async (_, press, pressed) => {
+      const createDeckVoice = vi.mocked(
+        (await import('../lib/deckEngine/deckVoice')).createDeckVoice,
+      )
+      let build = () => {}
+      createDeckVoice.mockImplementationOnce(
+        (_ctx, pcm) =>
+          new Promise((resolve) => {
+            build = () => resolve((pcm as unknown as { voice: never }).voice)
+          }),
+      )
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      act(() => hook.result.current.loadA(ga))
+      await waitFor(() => expect(created).toHaveLength(1))
+      const a = created[0]
+      await act(async () => a.write(10))
+      act(() => hook.result.current.a.seek(60_000, true))
+      await act(async () => build())
+      expect(hook.result.current.a.ready).toBe(true)
 
-    act(() => hook.result.current.a.play())
-    expect(a.play).not.toHaveBeenCalled()
+      let taken: boolean | undefined
+      act(() => {
+        taken = press(hook.result.current.a)
+      })
+      expect(taken).toBe(true)
+      await waitFor(() => pressed(a))
 
-    await act(async () => a.write(62))
-    expect(a.currentTime).toBe(60)
-    await waitFor(() => expect(a.play).toHaveBeenCalledOnce())
-  })
+      await act(async () => a.write(62))
+      expect(a.currentTime).not.toBe(60)
+    },
+  )
 
   // CUE on a stopped deck moves its cue point to the nearest beat, which can lie past what is
   // decoded when a deck that let go of its file is read again: queued, it waits for that beat
