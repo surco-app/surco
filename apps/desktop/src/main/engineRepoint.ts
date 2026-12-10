@@ -14,7 +14,7 @@ import {
   inflateEngineBlob,
   quickCueSlotBytes,
 } from './engineBlobs'
-import { assertEngineClosed, withEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
 import { engineRowFinder } from './engineRows'
 import { backupOf } from './libraryBackups'
 import { type PathMatchOptions, pathKey } from './libraryPathKey'
@@ -265,7 +265,7 @@ export async function repointEngineTracks(
         : undefined,
     ),
   )
-  return withEngineDatabase(join(libraryDir, 'Database2', 'm.db'), () =>
+  return writeEngineDatabase(join(libraryDir, 'Database2', 'm.db'), () =>
     writeEngineRepoints(libraryDir, repoints, options, bitrates),
   )
 }

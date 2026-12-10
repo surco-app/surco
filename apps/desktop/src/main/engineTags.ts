@@ -4,7 +4,7 @@ import log from 'electron-log/main'
 import type { Database } from 'sql.js'
 import type { LibraryTagUpdate, TagChange } from '../shared/types'
 import { loadSqlJs } from './engine'
-import { assertEngineClosed, withEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
 import { engineRowFinder } from './engineRepoint'
 import { backupOf } from './libraryBackups'
 import { type PathMatchOptions, pathKey } from './libraryPathKey'
@@ -35,7 +35,7 @@ export function updateEngineTags(
   updates: (LibraryTagUpdate & PathMatchOptions)[],
   options: EngineTagsOptions = {},
 ): Promise<LibraryRepointResult[]> {
-  return withEngineDatabase(join(libraryDir, 'Database2', 'm.db'), () =>
+  return writeEngineDatabase(join(libraryDir, 'Database2', 'm.db'), () =>
     writeEngineTags(libraryDir, updates, options),
   )
 }

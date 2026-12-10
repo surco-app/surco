@@ -8,7 +8,7 @@ import {
   type EngineDuplicateOptions,
   writeEngineChange,
 } from './engineDuplicates'
-import { assertEngineClosed, withEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
 import { engineRowFinder } from './engineRows'
 import { pathKey } from './libraryPathKey'
 import type { LibraryRemoveReport } from './libraryRemoveReport'
@@ -32,7 +32,7 @@ export function unlistEngineReports(
 ): Promise<LibraryRemoveReport[]> {
   const key = pathKey(options)
   const paths = [...new Map(requested.map((p) => [key(p), p])).values()]
-  return withEngineDatabase(join(libraryDir, 'Database2', 'm.db'), async () => {
+  return writeEngineDatabase(join(libraryDir, 'Database2', 'm.db'), async () => {
     const reports = await unlistUnique(libraryDir, paths, options)
     const byKey = new Map(paths.map((p, i) => [key(p), reports[i]]))
     return requested.map((p) => byKey.get(key(p)) as LibraryRemoveReport)

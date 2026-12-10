@@ -20,7 +20,7 @@ import {
 } from './engineBlobs'
 import { type EnginePerformance, engineCuesOf } from './engineCues'
 import { applyEngineEdit, type EngineEditDone } from './engineEdits'
-import { assertEngineClosed, withEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
 import { engineDatabasePath } from './enginePlaylists'
 import { planEngineTrackPlaylists } from './engineTrackPlaylists'
 import { backupOf } from './libraryBackups'
@@ -236,7 +236,7 @@ export function applyEngineCuesBatch(
 ): Promise<BatchResult> {
   if (!libraryDir) return Promise.resolve({ ok: false, reason: 'unreadable' })
   const dbPath = engineDatabasePath(libraryDir)
-  return withEngineDatabase(dbPath, () => writeEngineCuesBatch(dbPath, ops, deps))
+  return writeEngineDatabase(dbPath, () => writeEngineCuesBatch(dbPath, ops, deps))
 }
 
 async function openPlanned(

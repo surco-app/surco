@@ -4,7 +4,7 @@ import log from 'electron-log/main'
 import type { Database } from 'sql.js'
 import type { DuplicatePair } from '../shared/types'
 import { loadSqlJs } from './engine'
-import { assertEngineClosed, withEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
 import { engineRowFinder, writeEngineRepoints } from './engineRepoint'
 import { backupOf } from './libraryBackups'
 import { type PathMatchOptions, pathKey } from './libraryPathKey'
@@ -64,7 +64,7 @@ export function replaceEngineDuplicates(
   pairs: DuplicatePair[],
   options: EngineDuplicateOptions = {},
 ): Promise<DuplicateReplaceResult[]> {
-  return withEngineDatabase(join(libraryDir, 'Database2', 'm.db'), () =>
+  return writeEngineDatabase(join(libraryDir, 'Database2', 'm.db'), () =>
     writeEngineDuplicates(libraryDir, pairs, options),
   )
 }

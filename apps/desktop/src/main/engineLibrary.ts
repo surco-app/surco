@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
-import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve as resolvePath } from 'node:path'
 import log from 'electron-log/main'
 import type { Database } from 'sql.js'
@@ -138,13 +138,20 @@ let draining = false
 const writing = new Map<string, Promise<unknown>>()
 
 export function withEngineDatabase<T>(dbPath: string, task: () => Promise<T>): Promise<T> {
-  const settled = () => foldLeftJournal(dbPath).then(task)
-  const run = (writing.get(dbPath) ?? Promise.resolve()).then(settled, settled)
+  const run = (writing.get(dbPath) ?? Promise.resolve()).then(task, task)
   writing.set(
     dbPath,
     run.catch(() => {}),
   )
   return run
+}
+
+// The queue for a task that rewrites the library, which first folds a journal left behind
+// (foldLeftJournal). The other users of the queue (a restore, the recovery at launch) only
+// need it to themselves: folding there would rewrite the DJ's m.db before anything was
+// asked of it, and fold away the frames a restore refuses to overwrite.
+export function writeEngineDatabase<T>(dbPath: string, task: () => Promise<T>): Promise<T> {
+  return withEngineDatabase(dbPath, () => foldLeftJournal(dbPath).then(task))
 }
 
 // How long the writer waits before a rewrite, so the tracks of a run that finish a moment
@@ -196,7 +203,7 @@ async function drain(): Promise<void> {
       }
       for (const [dir, adds] of byDir) {
         try {
-          await withEngineDatabase(join(dir, 'Database2', 'm.db'), () => writeBatch(dir, adds))
+          await writeEngineDatabase(join(dir, 'Database2', 'm.db'), () => writeBatch(dir, adds))
           for (const add of adds) add.resolve()
         } catch (e) {
           for (const add of adds) add.reject(e)
@@ -480,7 +487,25 @@ function refuseEngineOpen(dbPath: string, why: string): never {
 }
 
 async function hasPendingJournal(dbPath: string): Promise<boolean> {
-  return (await fileSize(`${dbPath}-wal`)) > 0 || (await fileSize(`${dbPath}-journal`)) > 0
+  return (await fileSize(`${dbPath}-wal`)) > 0 || (await journalIsLive(`${dbPath}-journal`))
+}
+
+// A rollback journal is live only while its header holds SQLite's magic number: a
+// transaction under way, or one a crash left to undo. PERSIST mode and exclusive
+// locking zero the header at commit and keep the file at its size, so its size alone
+// read as "Engine is open" for good, with nothing left to fold.
+const JOURNAL_MAGIC = Buffer.from([0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7])
+
+async function journalIsLive(path: string): Promise<boolean> {
+  const file = await open(path).catch(() => null)
+  if (!file) return false
+  try {
+    const head = Buffer.alloc(JOURNAL_MAGIC.length)
+    const { bytesRead } = await file.read(head, 0, head.length, 0)
+    return bytesRead === head.length && head.equals(JOURNAL_MAGIC)
+  } finally {
+    await file.close()
+  }
 }
 
 // A crash leaves a -wal with frames or a hot -journal beside m.db, and a -wal can keep
@@ -493,21 +518,29 @@ async function hasPendingJournal(dbPath: string): Promise<boolean> {
 //
 // Left alone, for assertEngineClosed to refuse: Engine running, another connection open
 // (foldEngineWal's `alone`), and an empty m.db, where SQLite deletes the journal as
-// belonging to no database even though it may be the only copy of the library. The
-// files as they were go to the backup folder first, since the fold changes them in place.
+// belonging to no database even though it may be the only copy of the library. The fold
+// changes the files in place, so they are copied first, as they were, into a folder of
+// their own: a fixed name would mix one fold's journal with the next one's database, and
+// a copy made while another program writes is torn, so a fold that does not happen
+// takes its copy with it.
 async function foldLeftJournal(dbPath: string): Promise<void> {
   if (!(await hasPendingJournal(dbPath))) return
   if ((await fileSize(dbPath)) <= 0 || (await isEngineDjRunning())) return
+  const parent = dirname(backupOf(dbPath, 'backup'))
+  let dir: string | undefined
+  let folded = false
   try {
-    const dir = dirname(backupOf(dbPath, 'backup'))
+    await mkdir(parent, { recursive: true })
+    dir = await mkdtemp(join(parent, 'before-fold-'))
     for (const file of [dbPath, `${dbPath}-wal`, `${dbPath}-journal`]) {
-      if ((await fileSize(file)) > 0)
-        await writeBackup(file, join(dir, `${basename(file)}.surco-before-fold`))
+      if ((await fileSize(file)) > 0) await writeBackup(file, join(dir, basename(file)))
     }
-    if (!foldEngineWal(dbPath, { alone: true })) log.info(`Engine DJ ${dbPath}: journal in use`)
+    folded = foldEngineWal(dbPath, { alone: true })
+    if (!folded) log.info(`Engine DJ ${dbPath}: journal in use`)
   } catch (err) {
     log.warn(`Engine DJ ${dbPath}: journal not folded: ${String(err)}`)
   }
+  if (!folded && dir) await rm(dir, { recursive: true, force: true })
 }
 
 async function fileSize(path: string): Promise<number> {
