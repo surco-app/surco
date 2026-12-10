@@ -427,9 +427,29 @@ const writtenPath = (writes) => {
   return { frames: n, offStraightDevicePx: { p50: q(0.5), p95: q(0.95), max: q(1) } }
 }
 
+// The samples taken before `skipMs` from the profile's start dropped: the profiler starting is
+// not the app.
+const trimmed = (profile, skipMs) => {
+  const samples = []
+  const timeDeltas = []
+  let t = 0
+  let kept = 0
+  profile.samples.forEach((id, i) => {
+    t += profile.timeDeltas[i] ?? 0
+    if (t < skipMs * 1000) return
+    samples.push(id)
+    timeDeltas.push(kept === 0 ? 0 : profile.timeDeltas[i])
+    kept++
+  })
+  return { ...profile, samples, timeDeltas }
+}
+
 const scene = async (name, setup, during, sel = null) => {
   if (!wants(name)) return
   console.log('scene', name)
+  let tracing = false
+  const traced = []
+  const onTrace = (e) => traced.push(...e.value)
   try {
     if (setup) await setup()
     await sleep(800)
@@ -438,14 +458,13 @@ const scene = async (name, setup, during, sel = null) => {
     await cdp.send('Profiler.enable')
     await cdp.send('Profiler.setSamplingInterval', { interval: 200 })
     await cdp.send('Performance.enable')
-    const p0 = await cdp.send('Performance.getMetrics')
+    const profiled = Date.now()
     await cdp.send('Profiler.start')
     // --trace also records the renderer's own timeline (style, layout, paint, compositing, GPU),
     // where a long frame with little script in it spends its time.
-    const traced = []
-    const onTrace = (e) => traced.push(...e.value)
     if (flag('--trace')) {
       cdp.on('Tracing.dataCollected', onTrace)
+      tracing = true
       await cdp.send('Tracing.start', {
         transferMode: 'ReportEvents',
         traceConfig: {
@@ -466,7 +485,9 @@ const scene = async (name, setup, during, sel = null) => {
     }
     // Starting the profiler (and the trace) holds the renderer for 100 to 350 ms on a throttled
     // CPU: measured, it was always the scene's second frame. The frames are counted once it has.
+    // The metrics and the profile are taken from the same instant.
     await sleep(500)
+    const p0 = await cdp.send('Performance.getMetrics')
     await ev(() => {
       window.__p.frames = []
       window.__p.longtasks = []
@@ -481,24 +502,27 @@ const scene = async (name, setup, during, sel = null) => {
     if (during) await during()
     const rest = SECS * 1000 - (Date.now() - t0)
     if (rest > 0) await sleep(rest)
-    const { profile } = await cdp.send('Profiler.stop')
-    if (flag('--trace')) {
-      const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r))
-      await cdp.send('Tracing.end')
-      await done
-      cdp.off('Tracing.dataCollected', onTrace)
-      writeFileSync(join(outDir, `${name}.trace.json`), JSON.stringify({ traceEvents: traced }))
-    }
-    if (arg('--throttle')) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    const { profile: whole } = await cdp.send('Profiler.stop')
     const ms = Date.now() - t0
-    const cpu = sumBy(await metrics())
+    const profile = trimmed(whole, t0 - profiled)
     const p1 = await cdp.send('Performance.getMetrics')
-    const pm = (k) => (p1.metrics.find((x) => x.name === k)?.value ?? 0) - (p0.metrics.find((x) => x.name === k)?.value ?? 0)
     const fr = await ev(() => {
       window.__p.on = false
       const ctx = window.__p.ctxs.at(-1)
       return { writes: window.__p.writes, frames: window.__p.frames, longtasks: window.__p.longtasks, moves: window.__p.moves, latency: ctx ? { base: ctx.baseLatency, output: ctx.outputLatency, sampleRate: ctx.sampleRate } : null }
     })
+    // Ended once the scene is read: its dump holds the renderer for seconds, which are not the app.
+    if (tracing) {
+      const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r))
+      await cdp.send('Tracing.end')
+      await done
+      tracing = false
+      cdp.off('Tracing.dataCollected', onTrace)
+      writeFileSync(join(outDir, `${name}.trace.json`), JSON.stringify({ traceEvents: traced }))
+    }
+    if (arg('--throttle')) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    const cpu = sumBy(await metrics())
+    const pm = (k) => (p1.metrics.find((x) => x.name === k)?.value ?? 0) - (p0.metrics.find((x) => x.name === k)?.value ?? 0)
     const f = fr.frames
     const sorted = [...f].sort((a, b) => a - b)
     writeFileSync(join(outDir, `${name}.cpuprofile`), JSON.stringify(profile))
@@ -532,6 +556,13 @@ const scene = async (name, setup, during, sel = null) => {
   } catch (e) {
     R.scenes[name] = { error: String(e).slice(0, 500) }
     console.log(name, 'ERROR', String(e).slice(0, 500))
+    // A scene that failed halfway leaves nothing running for the next one.
+    await cdp.send('Profiler.stop').catch(() => {})
+    if (tracing) {
+      cdp.off('Tracing.dataCollected', onTrace)
+      await cdp.send('Tracing.end').catch(() => {})
+    }
+    if (arg('--throttle')) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {})
   }
   save()
 }
