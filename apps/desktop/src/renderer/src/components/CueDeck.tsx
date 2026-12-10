@@ -60,7 +60,7 @@ export function CuePlayButton({
       aria-busy={loading || undefined}
       aria-disabled={disabled || undefined}
       onClick={disabled ? undefined : onClick}
-      className={`press relative flex shrink-0 items-center justify-center rounded-md text-fg aria-disabled:opacity-40 ${className}`}
+      className={`press relative flex shrink-0 items-center justify-center rounded-md aria-disabled:opacity-40 ${className}`}
     >
       {loading && (
         <Loader2
@@ -166,7 +166,9 @@ export function CueDeck({
         playing={playing}
         loading={loading}
         onClick={onPlay}
-        className="h-7 w-7 transition-colors hover:bg-[var(--color-line-strong)]"
+        // Outlined in the accent, as a mix deck's Play is in its deck's colour: the editor has no
+        // deck. An inset ring so the outline adds no width and keeps the focus ring.
+        className="h-7 w-12 text-[var(--color-accent)] shadow-[inset_0_0_0_1.5px_var(--color-accent)] transition-colors hover:bg-[var(--color-hover)] focus-visible:shadow-[inset_0_0_0_1.5px_var(--color-accent),var(--ring)] active:bg-[var(--color-accent-soft)]"
       />
       <DeckDivider />
       <div className="flex shrink-0 items-center gap-1">

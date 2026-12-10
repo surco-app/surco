@@ -311,6 +311,20 @@ describe('CueDeck', () => {
     expect(screen.getByTestId('cues-moves')).not.toHaveTextContent('Jump')
   })
 
+  // The maximized editor speaks the mix decks' language: Play is the one outlined control, a
+  // ring inside the box so it adds no width and keeps the focus ring. The editor has no deck, so
+  // the ring takes the accent where a deck takes its own colour.
+  it('outlines Play in the accent with no fill, as a deck outlines its own', () => {
+    setup()
+    const play = screen.getByTestId('cues-play')
+    expect(play).toHaveClass(
+      'text-[var(--color-accent)]',
+      'shadow-[inset_0_0_0_1.5px_var(--color-accent)]',
+      'focus-visible:shadow-[inset_0_0_0_1.5px_var(--color-accent),var(--ring)]',
+    )
+    expect(play.className).not.toMatch(/(^|\s)bg-/)
+  })
+
   it('draws Play and Pause with filled icons', () => {
     setup()
     const play = screen.getByTestId('cues-play')

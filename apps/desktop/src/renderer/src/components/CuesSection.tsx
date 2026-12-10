@@ -2376,7 +2376,7 @@ function Editing({
         playing={audition.playing}
         loading={audition.loading}
         onClick={() => audition.toggle(head.get())}
-        className="h-6 w-6 hover:bg-[var(--color-hover)]"
+        className="h-6 w-6 text-fg hover:bg-[var(--color-hover)]"
       />
       <CueZoom
         row
