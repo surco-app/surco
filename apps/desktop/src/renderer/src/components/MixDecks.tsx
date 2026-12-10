@@ -130,8 +130,8 @@ const BARE =
 const CHIP =
   'press relative flex h-[18px] shrink-0 items-center rounded-[5px] bg-[var(--color-panel-2)] px-1.5 text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const TOGGLE_BASE =
-  'press relative flex h-7 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
-const TOGGLE = `${TOGGLE_BASE} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`
+  'press relative flex h-7 shrink-0 items-center justify-center rounded-md text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
+const TOGGLE = `${TOGGLE_BASE} aria-pressed:text-[var(--color-accent)]`
 const BADGE = {
   A: 'bg-[var(--color-accent)]',
   B: 'bg-[var(--color-warn)]',

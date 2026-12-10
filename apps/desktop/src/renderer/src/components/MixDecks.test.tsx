@@ -1164,6 +1164,20 @@ describe('the two decks', () => {
     expect(mix.setFade).toHaveBeenCalledWith(0.25)
   })
 
+  // The bar's toggles sit bare like the key lock beside the tempo fader: a boxed one weighed as
+  // much as the beat meter between them, so on or off is said by the icon's colour alone.
+  it('the bar toggles draw no box and say they are on by colour', () => {
+    renderDecks(mixOf({ quantize: true }), { onSave: vi.fn() })
+    for (const id of ['mix-save-pair', 'mix-quantize', 'mix-drops']) {
+      const classes = screen.getByTestId(id).className
+      expect(classes).not.toMatch(/(^|\s)bg-/)
+      expect(classes).not.toMatch(/aria-pressed:bg-/)
+    }
+    expect(screen.getByTestId('mix-quantize').className).toMatch(
+      /aria-pressed:text-\[var\(--color-accent\)\]/,
+    )
+  })
+
   // The bar is as flat as the decks: Quantize is an icon that says it is on by its tint, named
   // with the same word for a screen reader and the tooltip.
   it('Quantize is a toggle marked with a Q, as rekordbox and the CDJs mark it', () => {
