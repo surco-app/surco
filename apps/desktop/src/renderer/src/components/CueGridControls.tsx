@@ -297,7 +297,7 @@ export function CueGridControls({
             setFineOpen((open) => !open)
             onDone?.()
           }}
-          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] @min-[1260px]:hidden`}
+          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] @min-[1216px]:hidden`}
         >
           <Tooltip label={tr('editor.cues.grid.fine')} />
           <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
@@ -314,7 +314,7 @@ export function CueGridControls({
         <div
           data-testid="cues-grid-fine-panel"
           data-open={fineOpen ? 'true' : 'false'}
-          className="absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 items-center gap-x-3 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1.5 shadow-[var(--shadow-float)] data-[open=true]:flex @min-[1260px]:static @min-[1260px]:mb-0 @min-[1260px]:flex @min-[1260px]:translate-x-0 @min-[1260px]:border-0 @min-[1260px]:bg-transparent @min-[1260px]:p-0 @min-[1260px]:shadow-none"
+          className="absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 items-center gap-x-3 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1.5 shadow-[var(--shadow-float)] data-[open=true]:flex @min-[1216px]:static @min-[1216px]:mb-0 @min-[1216px]:flex @min-[1216px]:translate-x-0 @min-[1216px]:border-0 @min-[1216px]:bg-transparent @min-[1216px]:p-0 @min-[1216px]:shadow-none"
         >
           <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
             <button

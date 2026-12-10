@@ -53,6 +53,14 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
 
 describe('CueGridControls', () => {
+  // Without ×2 and ×½ the whole deck line needs 1,209 px at most (Japanese), so the fine tools
+  // fold only below 1,216 px: at the old 1,260 they hid behind a button in windows that fit them.
+  it('folds the fine tools only when the deck line is narrower than the tools need', () => {
+    setup()
+    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('@min-[1216px]:hidden')
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('@min-[1216px]:flex')
+  })
+
   // When the window is too narrow for the whole deck line, the fine tools fold behind one
   // button and open as a panel over it: one set of buttons, so a tool works the same either way.
   it('opens and closes the fine tools from one button that keeps a single set of tools', () => {
