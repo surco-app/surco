@@ -168,15 +168,11 @@ export function StatsTab({ settings }: Props): React.JSX.Element {
               label sits under it. */}
           <div className="grid grid-cols-3 gap-6">
             {ACTIVITY_CELLS.map(({ key, icon: Icon }) => (
-              <div
-                key={key}
-                data-testid={`stats-${key}`}
-                className="min-w-0"
-              >
+              <div key={key} data-testid={`stats-${key}`} className="min-w-0">
                 <Icon size={15} className="mx-auto text-fg-dim" aria-hidden="true" />
                 <p
                   data-testid={`stats-${key}-figure`}
-                  className="mt-1.5 text-figure font-semibold tracking-[-0.02em] tabular-nums text-fg"
+                  className="mt-1.5 text-xl font-semibold tracking-[-0.02em] tabular-nums text-fg"
                 >
                   {formatCount(stats[key], i18n.language)}
                 </p>
