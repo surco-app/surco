@@ -4,7 +4,8 @@ export interface GridSignals {
   phaseScore: number
   // The drift correction's slope, in ms per minute; a large one means it followed fills, not kicks.
   slopeMsPerMin: number
-  // Audit windows with a kick, and their share of the windows with sound.
+  // Audit windows with a kick, and their share of the audit's windows less those with sound but
+  // no kick; silent windows stay in that total.
   kickWindows: number
   heardShare: number
   // How far each window's kick sits from the median one, in ms: median, 90th percentile, worst.
@@ -19,6 +20,8 @@ export interface GridSignals {
 // a gate on these signals reaches zero wrong beats, but the 1 still fails on a few tracks whose
 // reference may itself be wrong, and a wrong 1 rekordbox accepts is as bad as a wrong beat.
 // Until the 1 holds on every track, nothing is sure and Surco writes no analysis at all.
+// Every signal but kickReturns reads against the track's own typical hit, so a grid laid on hats
+// alone looks perfect: whatever opens the gate must also ask for kicks coming back.
 export function gridIsSure(_signals: GridSignals | null): boolean {
   return false
 }

@@ -446,6 +446,39 @@ describe('ownBeatGrid', () => {
     expect(own.signals?.slopeMsPerMin).toBeLessThan(35)
   })
 
+  it('lays every beat a whole period apart from the start to the end of the file, wherever the bend moves the grid', () => {
+    const pcm = spikeAudio(rate)
+    const fit = fitOf(pcm)
+    for (const moved of [-90, 90]) {
+      const own = ownBeatGrid(
+        pcm,
+        rate,
+        { ...fit, firstMs: fit.firstMs + moved },
+        0,
+        durationMs(pcm),
+      )
+      if (!own) throw new Error('a track with kicks must give a grid')
+      const period = 60000 / own.bpm
+      const gaps = own.beats.slice(1).map((b, i) => b.ms - own.beats[i].ms)
+      expect(Math.max(...gaps.map((g) => Math.abs(g - period)))).toBeLessThan(0.01)
+      expect(own.beats[0].ms).toBeGreaterThanOrEqual(0)
+      expect(own.beats[0].ms).toBeLessThan(period)
+      expect(own.beats.at(-1)?.ms).toBeLessThan(durationMs(pcm))
+      expect(durationMs(pcm) - (own.beats.at(-1)?.ms ?? 0)).toBeLessThan(period)
+    }
+  })
+
+  // Twelve minutes heard 0.02 % fast drift about 145 ms by each end, past the quarter beat the
+  // audit folds its offsets at.
+  it('follows a drift past a quarter beat on a long track, where the audit folds its offsets', () => {
+    const pcm = track(720, 0)
+    const fit = fitOf(pcm)
+    const own = ownBeatGrid(pcm, rate, { ...fit, bpm: SPIKE_BPM * 1.0002 }, 0, durationMs(pcm))
+    if (!own) throw new Error('a track with kicks must give a grid')
+    expect(Math.max(...kickOffsets(pcm, own.beats))).toBeLessThan(3)
+    expect(own.bpm).toBeCloseTo(SPIKE_BPM, 2)
+  })
+
   it('reads a grid on the kick as sure of its phase and its drift, with every kick on its beat', () => {
     const pcm = spikeAudio(rate)
     const own = ownBeatGrid(pcm, rate, fitOf(pcm), 0, durationMs(pcm))
@@ -537,10 +570,23 @@ describe('ownBeatGrid', () => {
     expect(own?.signals).toBeNull()
   })
 
-  it('keeps every number finite on silence handed a grid', () => {
+  it('reads silence handed a grid as no phase and no kick, so a gate on either turns it away', () => {
     const silence = new Float32Array(rate * 60)
     const own = ownBeatGrid(silence, rate, { bpm: SPIKE_BPM, firstMs: 100 }, 0, 60000)
-    for (const value of Object.values(own?.signals ?? {}).flat())
-      expect(Number.isFinite(value)).toBe(true)
+    if (!own?.signals) throw new Error('the audit counts silent windows, so signals come back')
+    expect(own.signals.phaseScore).toBe(0)
+    expect(own.signals.kickReturns).toEqual([0, 0, 0, 0])
+    for (const value of Object.values(own.signals).flat()) expect(Number.isFinite(value)).toBe(true)
+  })
+
+  // Every signal but one reads against the track's own typical hit, so hats alone look like a
+  // perfect grid on a kick; only the kick returns, counted on the lows, stay at zero.
+  it('gives a kickless track the beat signals of a perfect grid and no kick returns', () => {
+    const pcm = hatsOnly()
+    const own = ownBeatGrid(pcm, rate, fitOf(pcm), 0, durationMs(pcm))
+    if (!own?.signals) throw new Error('hats have energy to fold, so signals must come back')
+    expect(own.signals.phaseScore).toBeGreaterThan(1.6)
+    expect(own.signals.spreadMaxMs).toBeLessThan(5)
+    expect(own.signals.kickReturns).toEqual([0, 0, 0, 0])
   })
 })
