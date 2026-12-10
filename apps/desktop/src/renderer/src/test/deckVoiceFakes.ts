@@ -209,3 +209,43 @@ export const ramp = (seconds: number, rate: number) => {
   const left = Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => i)
   return decoded([left, left.slice()], rate)
 }
+
+// The decode as the loader hands it out while it still writes it, each sample its own index:
+// `write` lands the track up to a second and `finish` ends the decode where it got to. What is
+// not written yet reads 0, and the buffer has a second of room past the track.
+export const filling = (seconds: number, rate: number) => {
+  const length = Math.round(seconds * rate)
+  const channels = [new Float32Array(length + rate), new Float32Array(length + rate)]
+  let frames = 0
+  let done = false
+  let finish = (): void => {}
+  const pcm = {
+    buffer: decoded(channels, rate).buffer,
+    get frames() {
+      return frames
+    },
+    get done() {
+      return done
+    },
+    whole: new Promise<void>((resolve) => {
+      finish = resolve
+    }),
+  }
+  const flushed = async (): Promise<void> => {
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+  }
+  return {
+    pcm,
+    async write(toSec: number) {
+      const to = Math.min(length, Math.round(toSec * rate))
+      for (let i = frames; i < to; i++) channels[0][i] = channels[1][i] = i
+      frames = Math.max(frames, to)
+      await flushed()
+    },
+    async finish() {
+      done = true
+      finish()
+      await flushed()
+    },
+  }
+}
