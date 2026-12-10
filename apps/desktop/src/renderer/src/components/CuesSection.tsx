@@ -54,12 +54,12 @@ import { BEATS_PER_BAR, callsFull, nearestBeat, SAME_POSITION_MS } from '../../.
 import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
+  anchorNear,
   autoFitGrid,
   detectedBeatNear,
   type EditableGrid,
   editAt,
   editableGridOf,
-  anchorNear,
   gridAnchors,
   gridBeats,
   pinGrid,
@@ -2066,10 +2066,8 @@ function Editing({
         setGridPressed((on) => !on)
         focusEditor()
       }}
-      className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
-        gridPressed
-          ? 'border-[var(--color-warn)] text-[var(--color-warn)]'
-          : 'border-[var(--color-line-strong)] text-fg-dim'
+      className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-[var(--color-hover)] ${
+        gridPressed ? 'text-[var(--color-warn)]' : 'text-fg-dim hover:text-fg'
       }`}
     >
       <Tooltip label={gridLabel} />
@@ -2135,11 +2133,13 @@ function Editing({
   const reviewInline = proposals.length > 0 && (
     <div
       data-testid="cues-auto-review"
-      className={`flex shrink-0 items-center gap-2 whitespace-nowrap bg-[var(--color-accent-soft)] pr-1 text-xs ${autoHeight}`}
+      // It takes Auto mark's place as Auto mark is drawn there, with no fill and its count in the
+      // accent, so the header stays flat; Accept keeps its fill as the answer it waits for.
+      className={`flex shrink-0 items-center gap-2 whitespace-nowrap pr-1 text-xs ${autoHeight}`}
     >
       <span
         data-testid="cues-auto-count"
-        className="relative flex items-center gap-1.5 font-semibold text-fg"
+        className="relative flex items-center gap-1.5 font-semibold text-[var(--color-accent)]"
       >
         {confidence && <Tooltip label={confidence} />}
         <svg viewBox="0 0 16 16" className="h-3 w-3 text-[var(--color-accent)]" aria-hidden="true">
@@ -2984,7 +2984,9 @@ function Editing({
                             {offsets && (
                               <span
                                 data-testid="cues-grid-offsets"
-                                className="flex h-7 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg bg-[var(--color-line)] px-2.5 text-xs text-fg-dim"
+                                // A loose group set off by space, as the mix decks draw their
+                                // readouts; its padding is the reserve's, so nothing moves.
+                                className="flex h-7 shrink-0 items-center gap-2.5 whitespace-nowrap px-2.5 text-xs text-fg-dim"
                               >
                                 <span data-testid="cues-grid-offsets-label" aria-hidden="true">
                                   {tr('editor.cues.grid.label')}

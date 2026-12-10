@@ -58,32 +58,14 @@ function parseBpm(typed: string): number | null {
 
 type Arrow = 'in' | 'out'
 
-function Bars({
-  left,
-  right,
-  times,
-}: {
-  left?: Arrow
-  right?: Arrow
-  times?: string
-}): React.JSX.Element {
-  const width = times ? 24 : 22
+function Bars({ left, right }: { left?: Arrow; right?: Arrow }): React.JSX.Element {
   return (
-    <svg width={width} height="12" viewBox={`0 0 ${width} 12`} aria-hidden="true">
-      <path
-        d={times ? 'M2 1v10M5 1v10M8 1v10' : 'M8 1v10M11 1v10M14 1v10'}
-        stroke="currentColor"
-        strokeWidth="1.3"
-      />
+    <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
+      <path d="M8 1v10M11 1v10M14 1v10" stroke="currentColor" strokeWidth="1.3" />
       {left === 'in' && <path d="M1 6l4-3.5v7z" fill="currentColor" />}
       {left === 'out' && <path d="M5.5 6L1.5 2.5v7z" fill="currentColor" />}
       {right === 'out' && <path d="M21 6l-4-3.5v7z" fill="currentColor" />}
       {right === 'in' && <path d="M16.5 6l4-3.5v7z" fill="currentColor" />}
-      {times && (
-        <text x="11" y="10" fontSize="9" fontWeight="700" fill="currentColor">
-          {times}
-        </text>
-      )}
     </svg>
   )
 }
@@ -292,13 +274,15 @@ export function CueGridControls({
           onClick={() =>
             grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
           }
-          className="press flex h-7 items-center rounded-md border border-[var(--color-line-strong)] px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)]"
+          // A bare word at rest, as the mix decks draw their controls; the accent fill is a warning
+          // to act on. One weight in both states, so Auto keeps its width when the warning lights.
+          className="press flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
           {!disabledReason && <Tooltip label={tr('editor.cues.grid.autoHint')} />}
           {tr('editor.cues.grid.auto')}
         </button>
       </GridGroup>
-      {/* The whole deck line needs up to 1,252 px, in Japanese. Narrower, the fine
+      {/* The whole deck line needs up to 1,209 px, in Japanese. Narrower, the fine
           tools fold behind one button and the same buttons open as a panel over it, so the
           line never runs off the window at its smallest size. */}
       <div className="relative flex items-center">
@@ -313,7 +297,7 @@ export function CueGridControls({
             setFineOpen((open) => !open)
             onDone?.()
           }}
-          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] @min-[1260px]:hidden`}
+          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] @min-[1216px]:hidden`}
         >
           <Tooltip label={tr('editor.cues.grid.fine')} />
           <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
@@ -330,7 +314,7 @@ export function CueGridControls({
         <div
           data-testid="cues-grid-fine-panel"
           data-open={fineOpen ? 'true' : 'false'}
-          className="absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 items-center gap-x-3 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1.5 shadow-[var(--shadow-float)] data-[open=true]:flex @min-[1260px]:static @min-[1260px]:mb-0 @min-[1260px]:flex @min-[1260px]:translate-x-0 @min-[1260px]:border-0 @min-[1260px]:bg-transparent @min-[1260px]:p-0 @min-[1260px]:shadow-none"
+          className="absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 items-center gap-x-3 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1.5 shadow-[var(--shadow-float)] data-[open=true]:flex @min-[1216px]:static @min-[1216px]:mb-0 @min-[1216px]:flex @min-[1216px]:translate-x-0 @min-[1216px]:border-0 @min-[1216px]:bg-transparent @min-[1216px]:p-0 @min-[1216px]:shadow-none"
         >
           <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
             <button
@@ -422,28 +406,6 @@ export function CueGridControls({
             >
               {!disabledReason && <Tooltip label={tr('editor.cues.grid.narrow')} />}
               <Bars left="out" right="in" />
-            </button>
-            <button
-              type="button"
-              data-testid="cues-grid-x2"
-              aria-label={tr('editor.cues.grid.double')}
-              disabled={off || bpm * 2 > GRID_BPM_MAX}
-              onClick={() => apply(scale(2))}
-              className={ICON}
-            >
-              {!disabledReason && <Tooltip label={tr('editor.cues.grid.double')} />}
-              <Bars times="×2" />
-            </button>
-            <button
-              type="button"
-              data-testid="cues-grid-x05"
-              aria-label={tr('editor.cues.grid.half')}
-              disabled={off || bpm / 2 < GRID_BPM_MIN}
-              onClick={() => apply(scale(0.5))}
-              className={ICON}
-            >
-              {!disabledReason && <Tooltip label={tr('editor.cues.grid.half')} />}
-              <Bars times="×½" />
             </button>
           </GridGroup>
           <GridGroup testid="cues-grid-mark" label={tr('editor.cues.grid.groupMark')}>

@@ -53,6 +53,14 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
 
 describe('CueGridControls', () => {
+  // Without ×2 and ×½ the whole deck line needs 1,209 px at most (Japanese), so the fine tools
+  // fold only below 1,216 px: at the old 1,260 they hid behind a button in windows that fit them.
+  it('folds the fine tools only when the deck line is narrower than the tools need', () => {
+    setup()
+    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('@min-[1216px]:hidden')
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('@min-[1216px]:flex')
+  })
+
   // When the window is too narrow for the whole deck line, the fine tools fold behind one
   // button and open as a panel over it: one set of buttons, so a tool works the same either way.
   it('opens and closes the fine tools from one button that keeps a single set of tools', () => {
@@ -366,6 +374,31 @@ describe('CueGridControls', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  // The deck line speaks the mix decks' flat language: at rest Auto is a word like the icons
+  // beside it, and only the hover says it is a button. The fill comes only when the grid misses
+  // the beats, as a warning to act on, and the weight never changes so Auto never jumps width.
+  it('draws Auto as a bare word at rest and fills it only when the grid misses the beats', () => {
+    const view = setup({ fit: { bpm: 150, firstMs: 10 } })
+    const auto = screen.getByTestId('cues-grid-auto')
+    expect(auto.className).not.toMatch(/(^|\s)(bg-|border)/)
+    expect(auto).toHaveClass(
+      'text-fg-muted',
+      'enabled:hover:bg-[var(--color-hover)]',
+      'font-semibold',
+      'h-7',
+    )
+    view.rerender({ needsFix: true })
+    expect(auto).toHaveAttribute('data-needs-fix', 'true')
+    // The pointer over the warning is the moment before the click: the hover must not swap the
+    // accent fill for the grey one and leave the on-accent word on it.
+    expect(auto).toHaveClass('data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)]')
+    expect(auto).toHaveClass(
+      'data-[needs-fix=true]:bg-[var(--color-accent)]',
+      'data-[needs-fix=true]:text-[var(--color-on-accent)]',
+      'font-semibold',
+    )
+  })
+
   it('stays visible but greyed out with the reason when the grid cannot be edited, never vanishing', () => {
     const onChange = setup({
       disabledReason: 'Rejilla con varios tempos',
@@ -521,12 +554,10 @@ describe('CueGridControls', () => {
       right: 'Mover la rejilla a la derecha 5 ms, con ⇧ 1 ms (⌥→)',
       widen: 'Abrir la rejilla, baja el BPM',
       narrow: 'Cerrar la rejilla, sube el BPM',
-      x2: '×2 Doble',
-      half: '½ Mitad',
       downbeat: 'El 1 del compás en el cabezal',
     }
     for (const [id, name] of Object.entries(names)) {
-      const button = screen.getByTestId(`cues-grid-${id === 'half' ? 'x05' : id}`)
+      const button = screen.getByTestId(`cues-grid-${id}`)
       expect(button).toHaveAccessibleName(name)
       expect(hoverTooltip(button)).toEqual(name)
       expect(button.querySelector('svg')).not.toBeNull()
@@ -535,12 +566,29 @@ describe('CueGridControls', () => {
     }
   })
 
-  it('doubles and halves the BPM with its own buttons, as rekordbox shows them beside the others', () => {
-    const onChange = setup()
-    fireEvent.click(screen.getByTestId('cues-grid-x2'))
-    expect(lastGrid(onChange)?.bpm).toBe(300)
-    fireEvent.click(screen.getByTestId('cues-grid-x05'))
-    expect(lastGrid(onChange)?.bpm).toBe(75)
+  // Everything in sight and nothing twice: doubling and halving live in the BPM menu, where a
+  // DJ fixing a wrong octave already looks, so the bar keeps one icon per thing it can only do
+  // there, nine in three groups, and fits the deck line in every language.
+  it('keeps nine icons in three groups and leaves doubling and halving to the BPM menu, so nothing shows twice', () => {
+    setup({ onPin: vi.fn() })
+    const groups = {
+      'cues-grid-move': ['left', 'right', 'drag', 'magnet'],
+      'cues-grid-width': ['widen', 'narrow'],
+      'cues-grid-mark': ['pin', 'downbeat', 'anchor'],
+    }
+    const panel = screen.getByTestId('cues-grid-fine-panel')
+    for (const [group, ids] of Object.entries(groups))
+      expect(
+        [...screen.getByTestId(group).querySelectorAll('button')].map((b) =>
+          b.getAttribute('data-testid'),
+        ),
+      ).toEqual(ids.map((id) => `cues-grid-${id}`))
+    expect(panel.querySelectorAll('button')).toHaveLength(9)
+    expect(screen.queryByTestId('cues-grid-x2')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('cues-grid-x05')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('cues-grid-bpm'))
+    expect(screen.getByTestId('cues-grid-double')).toBeEnabled()
+    expect(screen.getByTestId('cues-grid-half')).toBeEnabled()
   })
 
   it('moves only the zone under the playhead', () => {

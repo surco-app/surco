@@ -348,6 +348,20 @@ describe('Auto marcar', () => {
     expect(screen.getByTestId('cues-toolbar')).toContainElement(autoButton())
   })
 
+  // Full screen speaks the mix decks' flat language, and Auto mark there is a word in the
+  // accent: its answer takes its place the same way, with no fill behind it, its count in the
+  // accent so the eye still finds it, and at Auto mark's height so the header never moves.
+  it('draws the suggestions in full screen with no fill, the count in the accent, at the height of Auto mark', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await autoMark()
+    const review = screen.getByTestId('cues-auto-review')
+    expect(review.className).not.toMatch(/(^|\s)(bg-|border)/)
+    expect(review).toHaveClass('h-8')
+    expect(screen.getByTestId('cues-auto-count')).toHaveClass('text-[var(--color-accent)]')
+  })
+
   it('tells how many are sure and doubtful on the count in full screen, so the toolbar holds no more words', async () => {
     dropProposals.mockReturnValue([sure(bar(64)), doubt(bar(128))])
     setup()
