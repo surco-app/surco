@@ -389,6 +389,9 @@ describe('CueGridControls', () => {
     )
     view.rerender({ needsFix: true })
     expect(auto).toHaveAttribute('data-needs-fix', 'true')
+    // The pointer over the warning is the moment before the click: the hover must not swap the
+    // accent fill for the grey one and leave the on-accent word on it.
+    expect(auto).toHaveClass('data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)]')
     expect(auto).toHaveClass(
       'data-[needs-fix=true]:bg-[var(--color-accent)]',
       'data-[needs-fix=true]:text-[var(--color-on-accent)]',
