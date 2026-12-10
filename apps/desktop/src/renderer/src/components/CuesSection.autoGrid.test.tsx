@@ -151,6 +151,21 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(screen.getByTestId('cues-auto-review')).toContainElement(toggle())
   })
 
+  // The header is drawn flat: a toggle is a loose icon whose state is its colour, so a border
+  // made it the last box in the row. Pressed it takes the warning colour, off it is faint.
+  it('draws the toggle as a loose icon, its state in its colour alone', async () => {
+    setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    expect(toggle().className).not.toMatch(/(^|\s)(bg-|border)/)
+    expect(toggle()).toHaveClass('text-[var(--color-warn)]')
+    fireEvent.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    expect(toggle()).toHaveClass('text-fg-dim')
+    expect(toggle().className).not.toMatch(/(^|\s)(bg-|border)/)
+  })
+
   it('stays out of the bar when the grid is already on the kicks', async () => {
     setup(ON_BEAT)
     await ready()
