@@ -25,7 +25,7 @@ export const ROW_GAP_PX = 2
 // genre has no floor, so it is the one that gives way first when the room runs short, then the
 // artist, and the title last.
 export const COLUMN_GRID =
-  'grid-cols-[2rem_1.75rem_minmax(8rem,3fr)_minmax(5rem,2fr)_minmax(0,1.25fr)_3.5rem_4.75rem_4rem_1.5rem_7rem_3rem]'
+  'grid-cols-[2rem_1.75rem_minmax(8rem,3fr)_minmax(5rem,2fr)_minmax(0,1.25fr)_3.5rem_4.75rem_4.5rem_1.5rem_7rem_3rem]'
 export const COLUMN_ROW = `grid items-center gap-2 px-2.5 py-0.5 ${COLUMN_GRID}`
 
 // A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:

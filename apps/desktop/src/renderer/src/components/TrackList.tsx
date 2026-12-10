@@ -1400,7 +1400,7 @@ const TrackRow = memo(function TrackRow({
                 {bpm !== null && <span>{Math.round(bpm)}</span>}
                 {shiftMark}
               </span>
-              <span data-testid="row-col-key" className="flex min-w-0 items-center gap-1">
+              <span data-testid="row-col-key" className="flex min-w-0 items-center gap-1 pl-1">
                 {fitSlot}
                 {keyPill}
               </span>
