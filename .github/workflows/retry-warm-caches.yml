@@ -1,0 +1,29 @@
+name: Retry warm caches
+
+# When GitHub finds no macOS runner within 15 minutes it cancels the job before it runs
+# a single step, and Warm caches ends in failure with nothing wrong in the repo. Running
+# the cancelled jobs again once the queue has moved is what gets that cache saved. Only
+# runs with a cancelled job are retried, so a real failure still shows up, and the
+# attempt cap keeps a queue that never clears from looping.
+on:
+  workflow_run:
+    workflows: [Warm caches]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rerun the jobs GitHub cancelled
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          cancelled=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --jq '[.jobs[] | select(.conclusion == "cancelled")] | length')
+          if [ "$cancelled" -gt 0 ]; then
+            gh run rerun "$RUN" --failed -R "$GITHUB_REPOSITORY"
+          fi
