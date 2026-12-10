@@ -2388,8 +2388,10 @@ export function useMixDecks(
               setAnchor()
               if (at.playing) start(deck)
             }
-            done()
           })
+          // Whatever failed above, A has the track now: the small player sounding on beside it
+          // played the track twice.
+          safely(deck, done)
           becomeReady(deck)
         }
         if (deck.voice && !deck.decoding) land()

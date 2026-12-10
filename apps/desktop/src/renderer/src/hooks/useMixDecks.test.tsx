@@ -5610,6 +5610,29 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     await waitFor(() => expect(a.play).toHaveBeenCalledOnce())
   })
 
+  // A ready A with the small player still sounding beside it plays the track twice: the small
+  // player closes as A takes the track, whatever failed while A was put in its place.
+  it('closes the small player when reading where it stands fails as A lands', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    const done = vi.fn()
+    act(() =>
+      hook.result.current.handOver(
+        ga,
+        () => {
+          throw new Error('small player gone')
+        },
+        done,
+      ),
+    )
+    await waitFor(() => expect(created).toHaveLength(1))
+
+    await act(async () => created[0].arrive())
+
+    expect(done).toHaveBeenCalledOnce()
+    expect(hook.result.current.a.ready).toBe(true)
+  })
+
   // The same for an A that holds the whole track already, which lands as the hand-over is made.
   it('readies an A holding the whole track when closing the small player fails', async () => {
     window.api.cues.auditionLead = vi.fn(async () => 0)
