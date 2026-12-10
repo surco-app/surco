@@ -439,6 +439,34 @@ const scene = async (name, setup, during, sel = null) => {
     await cdp.send('Profiler.setSamplingInterval', { interval: 200 })
     await cdp.send('Performance.enable')
     const p0 = await cdp.send('Performance.getMetrics')
+    await cdp.send('Profiler.start')
+    // --trace also records the renderer's own timeline (style, layout, paint, compositing, GPU),
+    // where a long frame with little script in it spends its time.
+    const traced = []
+    const onTrace = (e) => traced.push(...e.value)
+    if (flag('--trace')) {
+      cdp.on('Tracing.dataCollected', onTrace)
+      await cdp.send('Tracing.start', {
+        transferMode: 'ReportEvents',
+        traceConfig: {
+          includedCategories: [
+            'devtools.timeline',
+            'disabled-by-default-devtools.timeline',
+            'disabled-by-default-devtools.timeline.frame',
+            'toplevel',
+            'blink',
+            'cc',
+            'gpu',
+            'viz',
+            'v8',
+            'blink.user_timing',
+          ],
+        },
+      })
+    }
+    // Starting the profiler (and the trace) holds the renderer for 100 to 350 ms on a throttled
+    // CPU: measured, it was always the scene's second frame. The frames are counted once it has.
+    await sleep(500)
     await ev(() => {
       window.__p.frames = []
       window.__p.longtasks = []
@@ -449,12 +477,18 @@ const scene = async (name, setup, during, sel = null) => {
     await ev((s) => {
       window.__p.sel = s
     }, sel)
-    await cdp.send('Profiler.start')
     const t0 = Date.now()
     if (during) await during()
     const rest = SECS * 1000 - (Date.now() - t0)
     if (rest > 0) await sleep(rest)
     const { profile } = await cdp.send('Profiler.stop')
+    if (flag('--trace')) {
+      const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r))
+      await cdp.send('Tracing.end')
+      await done
+      cdp.off('Tracing.dataCollected', onTrace)
+      writeFileSync(join(outDir, `${name}.trace.json`), JSON.stringify({ traceEvents: traced }))
+    }
     if (arg('--throttle')) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     const ms = Date.now() - t0
     const cpu = sumBy(await metrics())
@@ -473,6 +507,9 @@ const scene = async (name, setup, during, sel = null) => {
       frameP50: Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0),
       frameP95: Math.round(sorted[Math.floor(sorted.length * 0.95)] ?? 0),
       frameMax: Math.round(sorted.at(-1) ?? 0),
+      // When in the scene the longest frame began, from the first frame counted: one at the very
+      // start is the profiler or the trace starting, not the app.
+      frameMaxAtMs: Math.round(f.slice(0, f.indexOf(sorted.at(-1))).reduce((a, b) => a + b, 0)),
       framesOver25ms: f.filter((x) => x > 25).length,
       longTasks: fr.longtasks.length,
       longTaskMaxMs: Math.round(Math.max(0, ...fr.longtasks)),

@@ -227,7 +227,8 @@ says, per scene, the main thread's busy and script time per second, the longest 
 profile by source line, and how far the playing wave strays from an even path (`written`, in 2x
 screen pixels, read from each write of the slid layer with the frame it was written in).
 `playerLatency` times a load to the first sound on the deck's meter, PLAY pressed at once and
-after a wait. `--throttle` slows the renderer's CPU as on a modest laptop. `--nas` adds tracks
+after a wait. `--throttle` slows the renderer's CPU as on a modest laptop. `--trace` also saves the renderer's
+timeline (style, layout, paint, GPU) as `<scene>.trace.json`, for frames long with little script. `--nas` adds tracks
 read in place from a mounted volume, never written. Results in `$TMPDIR/surco-profile-player`.
 Measured 10/12/2026: the maximized editor's script went from 65 to 27 ms a second (214 to 71 at
 4x) and its wave's worst stray from 2.8 to 0.7 px once it slid outside React.
