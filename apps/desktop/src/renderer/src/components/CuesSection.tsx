@@ -2135,11 +2135,13 @@ function Editing({
   const reviewInline = proposals.length > 0 && (
     <div
       data-testid="cues-auto-review"
-      className={`flex shrink-0 items-center gap-2 whitespace-nowrap bg-[var(--color-accent-soft)] pr-1 text-xs ${autoHeight}`}
+      // It takes Auto mark's place as Auto mark is drawn there, with no fill and its count in the
+      // accent, so the header stays flat; Accept keeps its fill as the answer it waits for.
+      className={`flex shrink-0 items-center gap-2 whitespace-nowrap pr-1 text-xs ${autoHeight}`}
     >
       <span
         data-testid="cues-auto-count"
-        className="relative flex items-center gap-1.5 font-semibold text-fg"
+        className="relative flex items-center gap-1.5 font-semibold text-[var(--color-accent)]"
       >
         {confidence && <Tooltip label={confidence} />}
         <svg viewBox="0 0 16 16" className="h-3 w-3 text-[var(--color-accent)]" aria-hidden="true">
