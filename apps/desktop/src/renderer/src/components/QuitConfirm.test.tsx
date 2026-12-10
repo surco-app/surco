@@ -13,7 +13,9 @@ import { installApi } from '../test/api'
 import { QuitConfirm, type QuitTrack } from './QuitConfirm'
 
 const saveAllCueDrafts = vi.hoisted(() => vi.fn<() => Promise<CueDraftsSaveAll>>())
-vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts }))
+const quitSaveRunning = vi.hoisted(() => vi.fn(() => false))
+const quitSaveSettled = vi.hoisted(() => vi.fn(async (): Promise<CueDraftsSaveAll | null> => null))
+vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts, quitSaveRunning, quitSaveSettled }))
 
 let ask: (question: QuitAsk) => void = () => {}
 let withdraw: (id: number) => void = () => {}
@@ -24,6 +26,7 @@ beforeEach(() => {
   seen.mockClear()
   answer.mockClear()
   saveAllCueDrafts.mockReset()
+  quitSaveRunning.mockReturnValue(false)
   installApi({
     quit: {
       onAsk: (cb) => {
@@ -212,6 +215,126 @@ describe('QuitConfirm', () => {
     save.resolve({ ok: true })
     await Promise.resolve()
     expect(answer).toHaveBeenCalledTimes(1)
+  })
+
+  // After Cancel the save carries on, so the next quit question finds it still writing. Quit
+  // without saving would then stop the app halfway through a write the DJ asked for.
+  const earlierSave = (): { land: (result?: CueDraftsSaveAll) => Promise<void> } => {
+    let land = (_: CueDraftsSaveAll): void => {}
+    const landed = new Promise<CueDraftsSaveAll>((r) => (land = r))
+    quitSaveRunning.mockReturnValue(true)
+    quitSaveSettled.mockImplementation(() => landed)
+    return {
+      land: async (result = { ok: true }) => {
+        quitSaveRunning.mockReturnValue(false)
+        await act(async () => land(result))
+      },
+    }
+  }
+
+  // Main turns away cue saves once the DJ agrees to quit and waits for those already queued,
+  // so quitting here never stops a write halfway; a save stuck on a prompt must not keep the
+  // app open. Enter would do nothing on Save, so it cancels instead.
+  it('waits for an earlier save still running, leaving quit without saving open', () => {
+    unsaved('/m/strings.wav')
+    earlierSave()
+    askNow({ id: 5 })
+    expect(screen.getByTestId('quit-cancel')).toHaveFocus()
+    expect(screen.getByTestId('quit-cancel')).toBeEnabled()
+    expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(screen.getByTestId('quit-save'))
+    expect(saveAllCueDrafts).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('quit-discard'))
+    expect(answer).toHaveBeenCalledWith(5, true)
+  })
+
+  // That save was the DJ's Save and quit; once it has written everything, quitting loses
+  // nothing, as when nothing was pending.
+  it('quits once the earlier save has written every track', async () => {
+    unsaved('/m/strings.wav')
+    const save = earlierSave()
+    askNow({ id: 5 })
+    resetCueSession()
+    await save.land()
+    expect(answer).toHaveBeenCalledWith(5, true)
+  })
+
+  it('asks again with the tracks still unsaved when the earlier save left some', async () => {
+    unsaved('/m/strings.wav')
+    unsaved('/m/spastik.wav')
+    const save = earlierSave()
+    askNow({ id: 5 })
+    resetCueSession()
+    unsaved('/m/spastik.wav')
+    await save.land()
+    expect(answer).not.toHaveBeenCalled()
+    expect(screen.getAllByTestId('quit-track')).toHaveLength(1)
+    expect(screen.getByTestId('quit-track')).toHaveTextContent('Spastik')
+    expect(screen.getByTestId('quit-discard')).toBeEnabled()
+    expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'false')
+  })
+
+  // The question arrives over IPC, outside React's batching, and the save's reply can come
+  // before React draws it; the dialog must still learn the save is done.
+  it('quits when the earlier save lands before the question is drawn', async () => {
+    unsaved('/m/strings.wav')
+    mount()
+    quitSaveRunning.mockReturnValue(true)
+    quitSaveSettled.mockImplementation(async () => {
+      resetCueSession()
+      return { ok: true }
+    })
+    ask({ id: 5, running: 0, exporting: false })
+    await waitFor(() => expect(answer).toHaveBeenCalledWith(5, true))
+  })
+
+  // With no track left to save, the earlier save has nothing to do with this question.
+  it('quits at once when an earlier save runs but no track is unsaved', () => {
+    earlierSave()
+    askNow({ id: 5 })
+    expect(answer).toHaveBeenCalledWith(5, true)
+    expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument()
+  })
+
+  it('asks only about the conversion when an earlier save runs but no track is unsaved', () => {
+    earlierSave()
+    askNow({ id: 5, running: 1 })
+    expect(screen.getByTestId('quit-discard')).toBeEnabled()
+    expect(screen.queryByTestId('quit-save')).not.toBeInTheDocument()
+  })
+
+  it('says the earlier save failed once it lands, with its tracks still listed', async () => {
+    unsaved('/m/strings.wav')
+    const save = earlierSave()
+    askNow({ id: 5 })
+    await save.land({ ok: false, program: 'traktor' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not save to Traktor')
+    expect(screen.getByTestId('quit-track')).toHaveTextContent('Strings of Life')
+    expect(answer).not.toHaveBeenCalled()
+  })
+
+  // Main withdraws a question it replaces, but if one is ever left behind, the earlier save
+  // landing must not answer it yes as well as the question on screen.
+  it('answers only the question on screen when the earlier save lands', async () => {
+    unsaved('/m/strings.wav')
+    const save = earlierSave()
+    askNow({ id: 5 })
+    act(() => ask({ id: 6, running: 0, exporting: false }))
+    resetCueSession()
+    await save.land()
+    expect(answer).toHaveBeenCalledWith(6, true)
+    expect(answer).not.toHaveBeenCalledWith(5, true)
+  })
+
+  // A conversion still running is the DJ's to stop: the saved cues do not answer for it.
+  it('does not quit over a running conversion when the earlier save lands', async () => {
+    unsaved('/m/strings.wav')
+    const save = earlierSave()
+    askNow({ id: 5, running: 1 })
+    resetCueSession()
+    await save.land()
+    expect(answer).not.toHaveBeenCalled()
+    expect(screen.getByTestId('quit-dialog')).toBeInTheDocument()
   })
 
   // Quitting after a failed save would throw away exactly what the DJ asked to keep.

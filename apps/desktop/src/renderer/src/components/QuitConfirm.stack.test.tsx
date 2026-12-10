@@ -15,7 +15,11 @@ import { DjCloseConfirm } from './DjCloseConfirm'
 import { QuitConfirm } from './QuitConfirm'
 
 const saveAllCueDrafts = vi.hoisted(() => vi.fn<() => Promise<CueDraftsSaveAll>>())
-vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts }))
+vi.mock('../lib/saveCueDrafts', () => ({
+  saveAllCueDrafts,
+  quitSaveRunning: () => false,
+  quitSaveSettled: async () => {},
+}))
 
 let askQuit: (question: QuitAsk) => void = () => {}
 let askDj: (question: DjConfirmClose) => void = () => {}

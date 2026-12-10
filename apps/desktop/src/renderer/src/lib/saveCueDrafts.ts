@@ -32,6 +32,8 @@ export async function saveCueDrafts(
   await forgetStaleDrafts(client)
   const mine = draftsToSave().filter((r) => pick(r.contentId))
   if (mine.length === 0) return null
+  // What `mine` was built from, taken before any wait: a draft edited later was not written.
+  const sent = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
   const locked = mine.find((r) => !savable(r.contentId))
   if (locked) return { ok: false, program: programOf(locked.contentId) }
   const mineIds = new Set(mine.map((r) => r.contentId))
@@ -52,26 +54,58 @@ export async function saveCueDrafts(
       () => false,
     )
   if (!saved) return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
-  const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
   void recordCueEdits(
     client,
-    keptDrafts()
-      .filter((d) => mineIds.has(d.contentId))
-      .map(({ contentId, draft }) => ({ contentId, draft })),
+    [...sent]
+      .filter(([contentId]) => mineIds.has(contentId))
+      .map(([contentId, draft]) => ({ contentId, draft })),
   )
-  for (const r of reqs) keepAutoMarkAnswered(r.contentId)
-  forgetDrafts(reqs.map((r) => r.contentId))
-  return { ok: true, mine, draftOf: (contentId) => kept.get(contentId) }
+  // A track edited again while the save ran, or a twin the DJ started editing meanwhile,
+  // keeps its draft and stays unanswered: its pending cues are not what was written. One
+  // whose draft was discarded meanwhile has no other cues than the written ones.
+  const now = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
+  const settled = reqs
+    .map((r) => r.contentId)
+    .filter((id) => !now.has(id) || now.get(id) === sent.get(id))
+  for (const id of settled) keepAutoMarkAnswered(id)
+  forgetDrafts(settled)
+  return { ok: true, mine, draftOf: (contentId) => sent.get(contentId) }
 }
 
 export type CueDraftsSaveAll = { ok: true } | { ok: false; program?: DjProgram }
 
-// Every pending draft, from outside any editor, for the quit dialog's Save and quit. Traktor
-// is asked only when a pending track is in it, as the editor does.
+let running: Promise<CueDraftsSaveAll> | null = null
+
+export function quitSaveRunning(): boolean {
+  return running !== null
+}
+
+export async function quitSaveSettled(): Promise<CueDraftsSaveAll | null> {
+  let result: CueDraftsSaveAll | null = null
+  while (running) result = await running
+  return result
+}
+
+// Every pending draft, from outside any editor, for the quit dialog's Save and quit. Cancel
+// leaves a save running and the next quit offers Save again, so a call while one runs waits
+// for it and then saves only what is still pending: the same drafts are never written twice,
+// and what the DJ edited after the running save chose its tracks is not left out.
 export async function saveAllCueDrafts(
   client: QueryClient,
   settings: TwinSettings,
 ): Promise<CueDraftsSaveAll> {
+  while (running) await running
+  const mine = saveAll(client, settings)
+  running = mine
+  try {
+    return await mine
+  } finally {
+    if (running === mine) running = null
+  }
+}
+
+// Traktor is asked only when a pending track is in it, as the editor does.
+async function saveAll(client: QueryClient, settings: TwinSettings): Promise<CueDraftsSaveAll> {
   try {
     const gated = [...unsavedCueTracks()].some((id) => cueProgramOf(id).collectionGate !== null)
     const canSave = !gated || (await askTraktorCanSave())

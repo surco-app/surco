@@ -48,6 +48,7 @@ function registerWithSources(host: {
   ownAnalysed?: Parameters<typeof rekordboxCueSource>[0]['ownAnalysed']
   provisional: Parameters<typeof registerCuesIpc>[0]['provisional']
   twins: Parameters<typeof registerCuesIpc>[0]['twins']
+  closed?: () => boolean
   writeCommentToFile?: Parameters<typeof registerCuesIpc>[0]['writeCommentToFile']
   engine?: Parameters<typeof engineCueSource>[0]
   traktor?: Omit<Parameters<typeof traktorCueSource>[0], 'fine'>
@@ -62,6 +63,7 @@ function registerWithSources(host: {
     flow: host.flow,
     provisional: host.provisional,
     twins: host.twins,
+    closed: host.closed,
     writeCommentToFile: host.writeCommentToFile ?? (async () => true),
     sources: {
       rekordbox: rekordboxCueSource({
@@ -312,6 +314,56 @@ describe('registerCuesIpc', () => {
     await handler('cues:save')({}, [req])
     expect(enqueue).toHaveBeenCalledWith([expect.objectContaining({ kind: 'cues', ...req })])
     expect(applyQuietly).toHaveBeenCalled()
+  })
+
+  // Main waits for the cue writes queued when the DJ confirms quitting; a save the page was
+  // still preparing then would start writing as the app exits, so it is turned away.
+  it('turns away a cue save once quitting is confirmed, writing nothing', async () => {
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const applyQuietly = quietly()
+    registerWithSources({
+      collection: () => '/c/master.db',
+      queue: queue({ enqueue }),
+      applyQuietly,
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      closed: () => true,
+    })
+    const req = {
+      contentId: '103',
+      path: '/m/a.wav',
+      label: 'a',
+      wanted: [{ ms: 1000, kind: 0, color: null }],
+      fingerprint: 'f',
+    }
+    await expect(handler('cues:save')({}, [req])).rejects.toThrow()
+    expect(enqueue).not.toHaveBeenCalled()
+    expect(applyQuietly).not.toHaveBeenCalled()
+  })
+
+  it('turns away phrase comments too once quitting is confirmed', async () => {
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const applyQuietly = quietly()
+    const writeCommentToFile = vi.fn(async () => true)
+    registerWithSources({
+      collection: () => '/c/master.db',
+      queue: queue({ enqueue }),
+      applyQuietly,
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile,
+      closed: () => true,
+    })
+    const item = { contentId: '103', path: '/m/a.wav', count: '8', mode: 'replace' }
+    await expect(handler('cues:saveComments')({}, [item], true)).rejects.toThrow()
+    expect(enqueue).not.toHaveBeenCalled()
+    expect(writeCommentToFile).not.toHaveBeenCalled()
   })
 
   it('queues only the phrase count of each rekordbox track as a comment, behind a metadata momento, and applies quietly', async () => {

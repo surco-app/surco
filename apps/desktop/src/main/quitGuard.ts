@@ -15,6 +15,9 @@ interface QuitGuardDeps {
   settleMs?: number
   writing?: () => boolean
   finishWriting?: () => Promise<void>
+  // The page may still be preparing a cue save when the user agrees; a write queued after
+  // `writing` was checked would not be waited for, so new ones are closed off first.
+  onConfirm?: () => void
 }
 
 export interface QuitGuard {
@@ -65,7 +68,10 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
         quiet ? Promise.resolve(true) : deps.confirm(running(), exporting(), unsavedCues())
       )
         .then(async (quit) => {
-          if (quit) await settle()
+          if (quit) {
+            deps.onConfirm?.()
+            await settle()
+          }
           return quit
         })
         .finally(() => {
