@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
-import { mkdir, mkdtemp, open, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, join, relative, resolve as resolvePath } from 'node:path'
+import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { basename, extname, join, relative, resolve as resolvePath } from 'node:path'
 import log from 'electron-log/main'
 import type { Database } from 'sql.js'
 import { errorWithKey } from '../shared/errorKeys'
@@ -487,60 +487,30 @@ function refuseEngineOpen(dbPath: string, why: string): never {
 }
 
 async function hasPendingJournal(dbPath: string): Promise<boolean> {
-  return (await fileSize(`${dbPath}-wal`)) > 0 || (await journalIsLive(`${dbPath}-journal`))
+  return (await fileSize(`${dbPath}-wal`)) > 0 || (await fileSize(`${dbPath}-journal`)) > 0
 }
 
-// A rollback journal is live only while its header holds SQLite's magic number: a
-// transaction under way, or one a crash left to undo. PERSIST mode and exclusive
-// locking zero the header at commit and keep the file at its size, so its size alone
-// read as "Engine is open" for good, with nothing left to fold.
-const JOURNAL_MAGIC = Buffer.from([0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7])
-
-async function journalIsLive(path: string): Promise<boolean> {
-  const file = await open(path).catch(() => null)
-  if (!file) return false
-  try {
-    const head = Buffer.alloc(JOURNAL_MAGIC.length)
-    const { bytesRead } = await file.read(head, 0, head.length, 0)
-    return bytesRead === head.length && head.equals(JOURNAL_MAGIC)
-  } finally {
-    await file.close()
-  }
-}
-
-// A crash leaves a -wal with frames or a hot -journal beside m.db, and a -wal can keep
-// its size after Engine closes. assertEngineClosed reads either as Engine holding the
-// library, so one left behind blocked every write for good, through reinstalls and
-// reboots. Before a write reads the library, then, a journal nobody holds is folded into
-// m.db as Engine itself would on its next launch. Only here, before the read: the check
-// right before the swap stays strict, since frames that appear after the read are a
-// write the swap would throw away.
+// A crash leaves a -wal with frames or a hot -journal beside m.db, a -wal can keep its
+// size after Engine closes, and PERSIST mode keeps a dead -journal at its size.
+// assertEngineClosed reads any of them as Engine holding the library, so one left behind
+// blocked every write for good, through reinstalls and reboots. Before a write reads the
+// library, then, a journal nobody holds is folded into m.db: SQLite's own recovery, the
+// one Engine runs when it next opens the file, so the per-write backup taken right after
+// holds the library as Engine would have found it. Only here, before the read: the check
+// right before the swap stays strict, since frames that appear after the read are a write
+// the swap would throw away.
 //
 // Left alone, for assertEngineClosed to refuse: Engine running, another connection open
 // (foldEngineWal's `alone`), and an empty m.db, where SQLite deletes the journal as
-// belonging to no database even though it may be the only copy of the library. The fold
-// changes the files in place, so they are copied first, as they were, into a folder of
-// their own: a fixed name would mix one fold's journal with the next one's database, and
-// a copy made while another program writes is torn, so a fold that does not happen
-// takes its copy with it.
+// belonging to no database even though it may be the only copy of the library.
 async function foldLeftJournal(dbPath: string): Promise<void> {
   if (!(await hasPendingJournal(dbPath))) return
   if ((await fileSize(dbPath)) <= 0 || (await isEngineDjRunning())) return
-  const parent = dirname(backupOf(dbPath, 'backup'))
-  let dir: string | undefined
-  let folded = false
   try {
-    await mkdir(parent, { recursive: true })
-    dir = await mkdtemp(join(parent, 'before-fold-'))
-    for (const file of [dbPath, `${dbPath}-wal`, `${dbPath}-journal`]) {
-      if ((await fileSize(file)) > 0) await writeBackup(file, join(dir, basename(file)))
-    }
-    folded = foldEngineWal(dbPath, { alone: true })
-    if (!folded) log.info(`Engine DJ ${dbPath}: journal in use`)
+    if (!foldEngineWal(dbPath, { alone: true })) log.info(`Engine DJ ${dbPath}: journal in use`)
   } catch (err) {
     log.warn(`Engine DJ ${dbPath}: journal not folded: ${String(err)}`)
   }
-  if (!folded && dir) await rm(dir, { recursive: true, force: true })
 }
 
 async function fileSize(path: string): Promise<number> {

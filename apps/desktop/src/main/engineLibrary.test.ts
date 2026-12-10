@@ -36,8 +36,8 @@ vi.mock('./renameRetry', async (importOriginal) => {
   }
 })
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
-import { chmod, mkdtemp, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { chmod, mkdtemp, readFile, stat, utimes, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -120,14 +120,6 @@ function leaveBehind(dbPath: string, journal: string, work: (db: SqliteDatabase.
   engine.close()
   copyFileSync(`${dbPath}.crash`, dbPath)
   copyFileSync(`${journal}.crash`, journal)
-}
-
-function beforeFolds(dbPath: string): string[] {
-  const dir = dirname(backupOf(dbPath, 'backup'))
-  if (!existsSync(dir)) return []
-  return readdirSync(dir)
-    .filter((name) => name.startsWith('before-fold-'))
-    .map((name) => join(dir, name))
 }
 
 describe('addToEngineLibrary', () => {
@@ -590,6 +582,26 @@ describe('addToEngineLibrary', () => {
     }
   })
 
+  // A transaction under way writes its journal's header zeroed and fills in the magic
+  // number only before it touches m.db. That journal is not dead: the write is refused.
+  it('refuses to write while another connection has just begun a transaction', async () => {
+    const lib = join(root, 'just-begun', 'Engine Library')
+    const file = await makeFile(root, 'begun.aiff')
+    await addToEngineLibrary(lib, file, meta())
+    const dbPath = join(lib, 'Database2', 'm.db')
+    const engine = new SqliteDatabase(dbPath)
+    try {
+      engine.exec('BEGIN')
+      engine.prepare("UPDATE Track SET title = 'Under way'").run()
+      expect((await stat(`${dbPath}-journal`)).size).toBeGreaterThan(0)
+
+      await expect(addToEngineLibrary(lib, file, meta())).rejects.toThrow('SURCO_ERR:engineDjOpen')
+    } finally {
+      engine.exec('ROLLBACK')
+      engine.close()
+    }
+  })
+
   // Frames that appear after the library was read are a write the swap would throw away:
   // the check right before the swap refuses them rather than folding them.
   it('refuses the swap when Engine writes to the library after it was read', async () => {
@@ -638,60 +650,6 @@ describe('addToEngineLibrary', () => {
       addToEngineLibrary(lib, await makeFile(root, 'empty.aiff'), meta()),
     ).rejects.toThrow('SURCO_ERR:engineDjOpen')
     expect(await readFile(`${dbPath}-wal`, 'utf8')).toBe('frames of the only copy')
-  })
-
-  // The fold changes the DJ's library in place, before the per-write backup is taken, so
-  // the files as they stood are copied aside first.
-  it('keeps a copy of the library and its journal as they were before folding', async () => {
-    const lib = join(root, 'fold-backup', 'Engine Library')
-    await addToEngineLibrary(lib, await makeFile(root, 'kept.aiff'), meta())
-    const dbPath = join(lib, 'Database2', 'm.db')
-    leaveBehind(dbPath, `${dbPath}-wal`, (engine) => {
-      engine.pragma('journal_mode = WAL')
-      engine.pragma('wal_autocheckpoint = 0')
-      engine.prepare("UPDATE Track SET title = 'In the journal'").run()
-    })
-    const wal = await readFile(`${dbPath}-wal`)
-
-    await addToEngineLibrary(lib, await makeFile(root, 'kept-2.aiff'), meta())
-
-    const [first] = beforeFolds(dbPath)
-    expect((await readdir(first)).sort()).toEqual(['m.db', 'm.db-wal'])
-    expect(await readFile(join(first, 'm.db-wal'))).toEqual(wal)
-
-    // A later fold of another kind of journal must not land among the first one's files:
-    // put back together, a stale journal beside a newer m.db would be replayed over it.
-    leaveBehind(dbPath, `${dbPath}-journal`, (engine) => {
-      engine.pragma('journal_mode = DELETE')
-      engine.pragma('cache_size = 1')
-      engine.exec('BEGIN')
-      const half = engine.prepare('UPDATE Track SET comment = ?')
-      for (let i = 0; i < 200; i++) half.run('x'.repeat(4000))
-    })
-    await addToEngineLibrary(lib, await makeFile(root, 'kept-3.aiff'), meta())
-
-    const second = beforeFolds(dbPath).find((dir) => dir !== first) as string
-    expect((await readdir(first)).sort()).toEqual(['m.db', 'm.db-wal'])
-    expect((await readdir(second)).sort()).toEqual(['m.db', 'm.db-journal'])
-  })
-
-  // A copy made while another program writes is torn, and a fold that does not happen
-  // has nothing to undo: its copy goes with it, and nothing piles up per refused write.
-  it('keeps no copy when the fold does not happen', async () => {
-    const lib = join(root, 'refused-fold', 'Engine Library')
-    const file = await makeFile(root, 'refused.aiff')
-    await addToEngineLibrary(lib, file, meta())
-    const dbPath = join(lib, 'Database2', 'm.db')
-    const engine = new SqliteDatabase(dbPath)
-    try {
-      engine.pragma('journal_mode = WAL')
-      engine.pragma('wal_autocheckpoint = 0')
-      engine.prepare("UPDATE Track SET title = 'Held'").run()
-      await expect(addToEngineLibrary(lib, file, meta())).rejects.toThrow('SURCO_ERR:engineDjOpen')
-    } finally {
-      engine.close()
-    }
-    expect(beforeFolds(dbPath)).toEqual([])
   })
 
   // PERSIST journal mode zeroes the journal's header at commit and keeps the file at its

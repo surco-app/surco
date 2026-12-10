@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
@@ -67,10 +76,31 @@ export function foldEngineWal(file: string, { alone = false } = {}): boolean {
       log: number
       checkpointed: number
     }[]
-    return result.busy === 0 && result.log === result.checkpointed
+    const folded = result.busy === 0 && result.log === result.checkpointed
+    if (alone && folded) removeDeadJournal(`${file}-journal`)
+    return folded
   } finally {
     db.close()
   }
+}
+
+// A rollback journal is live only while its header starts with SQLite's magic number;
+// PERSIST mode and exclusive locking zero the header at commit and keep the file at its
+// size, which read as "Engine is open" for good. Taking the lock already rolled back a hot
+// one, and with the lock held no transaction can be under way, so one still there is dead
+// and goes, as SQLite would drop it. A header that cannot be read is not assumed dead.
+const JOURNAL_MAGIC = Buffer.from([0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7])
+
+function removeDeadJournal(path: string): void {
+  if (!existsSync(path)) return
+  const head = Buffer.alloc(JOURNAL_MAGIC.length)
+  const fd = openSync(path, 'r')
+  try {
+    readSync(fd, head, 0, head.length, 0)
+  } finally {
+    closeSync(fd)
+  }
+  if (!head.equals(JOURNAL_MAGIC)) unlinkSync(path)
 }
 
 interface Linked {
