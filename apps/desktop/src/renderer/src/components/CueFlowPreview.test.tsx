@@ -891,6 +891,15 @@ describe('CueFlowPreview', () => {
         expect(radio('traktor')).toHaveAttribute('aria-checked', 'true')
       })
 
+      it('draws the row of programs with no box or padding of its own, like the settings rows, so the first option lines up with the heading while each keeps its click area', () => {
+        render(<Programs />)
+        open()
+        const row = screen.getByRole('radiogroup').className.split(/\s+/)
+        expect(row.filter((c) => /^(border|bg-|p-|px-|py-)/.test(c))).toEqual([])
+        expect(radio('rekordbox').className).toContain('px-2')
+        expect(radio('rekordbox').className).toContain('py-1')
+      })
+
       it('draws no row for a single program, since there is nothing to choose', () => {
         render(<CueFlowPreview flow={MY_FLOW} tracks={LIST} programs={['traktor']} />)
         open()
