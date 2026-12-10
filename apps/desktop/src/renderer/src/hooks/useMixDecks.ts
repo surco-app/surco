@@ -1206,7 +1206,9 @@ export function useMixDecks(
                 deck.lengthSec,
                 (filling) => {
                   if (handed) {
-                    deck.decoded?.()
+                    // Out of the loader's read: a throw in a hand-over's landing ended the decode
+                    // and told the DJ the file was missing.
+                    if (deck.decoded) queueMicrotask(deck.decoded)
                     if (showing !== undefined) return
                     showing = setTimeout(() => {
                       showing = undefined

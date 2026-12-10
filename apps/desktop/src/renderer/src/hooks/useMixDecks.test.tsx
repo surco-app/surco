@@ -5133,6 +5133,25 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(created[0].play).not.toHaveBeenCalled()
   })
 
+  // The landing runs after the loader's read that decoded the place, not inside it: a throw
+  // there ended the decode and told the DJ the file was missing.
+  it("lands the hand-over after the read that decoded the small player's place, not inside it", async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    const done = vi.fn()
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: true }), done))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.write(10))
+
+    a.frames = 33 * a.sampleRate
+    act(() => a.handOut?.(a.view))
+    expect(done).not.toHaveBeenCalled()
+
+    await act(async () => {})
+    expect(done).toHaveBeenCalledOnce()
+  })
+
   // A waiting for the small player's place is a deck still loading: nothing on it can be
   // pressed until it takes the track over, a moment after its place is decoded. A pad or CUE
   // taken meanwhile fought the small player, sounding the track twice or cutting it.
