@@ -636,10 +636,7 @@ export function CuesTab({
               label={tr('settings.cueFlows.autoMarkOnOpen')}
             />
           </div>
-          <div
-            data-search-id="cueFlows.autoMarkNew"
-            className="flex items-center gap-1.5 py-2.5"
-          >
+          <div data-search-id="cueFlows.autoMarkNew" className="flex items-center gap-1.5 py-2.5">
             <CheckboxRow
               testid="settings-cue-auto-mark-new"
               checked={synced.cueAutoMarkNew}
@@ -657,10 +654,7 @@ export function CuesTab({
               <Tooltip label={tr('settings.cueFlows.autoMarkNewHint')} />
             </button>
           </div>
-          <div
-            data-search-id="cueFlows.toReviewShown"
-            className="flex items-center gap-1.5 py-2.5"
-          >
+          <div data-search-id="cueFlows.toReviewShown" className="flex items-center gap-1.5 py-2.5">
             <CheckboxRow
               testid="settings-to-review-shown"
               checked={synced.toReviewShown}

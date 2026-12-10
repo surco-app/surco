@@ -2348,7 +2348,8 @@ describe('CuesTab menus entrance', () => {
 // hairline, with no frame around a group and no box inside another. The framed groups and the
 // filled preview inside the framed rules were the last cards left in the tab.
 describe('CuesTab flat rows', () => {
-  const framed = /(?<![\w:-])(rounded(?:-\w+)?|border(?:-[xytrbl])?|bg-\[var\(--color-field\)\])(?![\w-])/
+  const framed =
+    /(?<![\w:-])(rounded(?:-\w+)?|border(?:-[xytrbl])?|bg-\[var\(--color-field\)\])(?![\w-])/
 
   it('splits the targets, the manual editor and the phrases into rows with hairlines and no frame', () => {
     render(<Harness />)
