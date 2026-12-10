@@ -5133,6 +5133,28 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(created[0].play).not.toHaveBeenCalled()
   })
 
+  // A try waits for both tracks whole. A deck that let go of its file meanwhile is read again
+  // only on its next use, which is the DJ's: the try is over, or it lined the pair up then,
+  // long after, out of nowhere.
+  it('drops a try waiting for a whole track once that deck lets go of its file', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.tryMix(seed, cand))
+    await waitFor(() => expect(created).toHaveLength(2))
+    const [a, b] = created
+    await act(async () => a.write(10))
+    await act(async () => b.arrive())
+    act(() => {
+      stopAuditionsOf(seed.path as string)
+    })
+
+    act(() => hook.result.current.a.loop())
+    await waitFor(() => expect(created).toHaveLength(3))
+    await act(async () => created[2].arrive())
+
+    expect(created[2].play).not.toHaveBeenCalled()
+    expect(b.play).not.toHaveBeenCalled()
+  })
+
   // The landing runs after the loader's read that decoded the place, not inside it: a throw
   // there ended the decode and told the DJ the file was missing.
   it("lands the hand-over after the read that decoded the small player's place, not inside it", async () => {
