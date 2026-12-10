@@ -5748,6 +5748,29 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(a.currentTime).not.toBe(30)
   })
 
+  // A try on the small player's track is the DJ's newest word: what was pressed on A while it
+  // waited for the small player never runs, or PLAY started A under the try as it lined up.
+  it.each([
+    ['playable while it decodes', 10],
+    ['still reading its first seconds', 0],
+  ])(
+    'runs nothing pressed on an A %s during the hand-over when a try takes its track',
+    async (_, written) => {
+      window.api.cues.auditionLead = vi.fn(async () => 0)
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: false }), vi.fn()))
+      await waitFor(() => expect(created).toHaveLength(1))
+      const a = created[0]
+      if (written) await act(async () => a.write(written))
+      act(() => hook.result.current.a.play())
+
+      act(() => hook.result.current.tryMix(ga, gb))
+      await act(async () => a.write(40))
+
+      expect(a.play).not.toHaveBeenCalled()
+    },
+  )
+
   // A try on another seed closes the A the small player was handing over to: what was pressed on
   // that A while it waited goes with it, or PLAY sounded the old track a moment under the try.
   it('sounds nothing from the A a try on another seed takes over', async () => {

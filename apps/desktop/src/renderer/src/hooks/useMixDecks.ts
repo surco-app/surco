@@ -2085,12 +2085,15 @@ export function useMixDecks(
     (seed: DeckTrack, partner: DeckTrack) => {
       const mine = ++trial.current
       // A try takes A for its seed: a small player handing its track over closes, or it played
-      // the track under the pair lined up. An A on another track is closed by the try unready:
-      // what was pressed on it goes with it, never run.
+      // the track under the pair lined up. What was pressed on A while it waited never runs: the
+      // try is the newest press, and an A on another track is closed by the try unready.
       const handed = handing.current
       if (handed) {
         handing.current = null
-        if (handed.deck.voice && holds(handed.deck, seed)) becomeReady(handed.deck)
+        if (holds(handed.deck, seed)) {
+          handed.deck.queue.length = 0
+          if (handed.deck.voice) becomeReady(handed.deck)
+        }
         handed.done()
       }
       const a = put('a', seed)
