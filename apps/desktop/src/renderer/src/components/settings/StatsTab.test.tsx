@@ -418,3 +418,21 @@ describe('StatsTab share image', () => {
     expect(screen.getByTestId('stats-share')).toBeEnabled()
   })
 })
+
+// Settings draws its figures flat, as the activity tallies do: the split is a bar and its
+// legend on the tab itself, not a card with its own frame and fill.
+describe('StatsTab flat split', () => {
+  it('draws the matches by source with no frame or fill around them', () => {
+    render(
+      <StatsTab
+        settings={withStats({
+          conversionCount: 10,
+          stats: { ...zeroStats, discogsMatches: 6, itunesMatches: 4 },
+        })}
+      />,
+    )
+    expect(screen.getByTestId('stats-match-split').className).not.toMatch(
+      /(?<![\w:-])(rounded(?:-\w+)?|border|bg-\[var\(--color-panel-2\)\])(?![\w-])/,
+    )
+  })
+})

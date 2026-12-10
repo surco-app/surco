@@ -62,10 +62,7 @@ function MatchSplit({
   if (ranked.length === 0) return null
   const total = ranked.reduce((sum, s) => sum + s.count, 0)
   return (
-    <div
-      data-testid="stats-match-split"
-      className="rounded-xl border border-[var(--color-line)] bg-[var(--color-panel-2)] px-4 py-3 text-left"
-    >
+    <div data-testid="stats-match-split" className="text-left">
       <p className="text-xs font-medium text-fg-muted">{heading}</p>
       <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-[var(--color-field)]">
         {ranked.map((s) => (
