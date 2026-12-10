@@ -213,55 +213,60 @@ export function LoudnessReadout({
           </span>
         )}
       </div>
-      {/* Flat rows, two label·value pairs per row, a 1px line under each and no fill or
+      {/* Flat rows, two label·value pairs per row, a 1px line between rows (the wrapper clips the last one) and no fill or
           frame. What Properties doesn't carry is the verdict: a status dot on
           the label and the grade colour on the value keep the good/warn/danger reading that
           the old stat cards had, inside the tighter table. An odd count (noise floor makes
           seven) stretches the last cell across both columns so no half-cell is left empty.
           One column below 30rem, like Properties, so a narrow editor keeps the labels whole
           instead of cutting "Volumen" down to "V…". */}
-      <div data-testid="loudness-rows" className="grid grid-cols-1 gap-x-6 @[30rem]:grid-cols-2">
-        {cells.map((c, i) => {
-          const lastOdd = i === cells.length - 1 && cells.length % 2 === 1
-          return (
-            <div
-              key={c.id}
-              data-testid={c.rowTestId}
-              data-grade={c.grade}
-              className={`group relative flex items-center justify-between gap-2 border-b border-[var(--color-line)] py-2 compact:py-1 ${lastOdd ? '@[30rem]:col-span-2' : ''}`}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  data-testid={`loudness-grade-mark-${c.id}`}
-                  data-shape={GRADE_MARK[c.grade].shape}
-                  className={`shrink-0 ${GRADE_MARK[c.grade].className}`}
-                />
-                <span className="truncate text-xs text-fg-dim">{c.label}</span>
-              </span>
-              <span className="flex shrink-0 items-baseline gap-1.5">
-                <span className="text-sm font-medium tabular-nums text-fg">{c.value}</span>
-                <span className="sr-only">{tr(GRADE_NAME[c.grade])}</span>
-                {/* The pending conversion's figure: an arrow marks only what the
+      <div className="overflow-hidden">
+        <div
+          data-testid="loudness-rows"
+          className="-mb-px grid grid-cols-1 gap-x-6 @[30rem]:grid-cols-2"
+        >
+          {cells.map((c, i) => {
+            const lastOdd = i === cells.length - 1 && cells.length % 2 === 1
+            return (
+              <div
+                key={c.id}
+                data-testid={c.rowTestId}
+                data-grade={c.grade}
+                className={`group relative flex items-center justify-between gap-2 border-b border-[var(--color-line)] py-2 compact:py-1 ${lastOdd ? '@[30rem]:col-span-2' : ''}`}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    data-testid={`loudness-grade-mark-${c.id}`}
+                    data-shape={GRADE_MARK[c.grade].shape}
+                    className={`shrink-0 ${GRADE_MARK[c.grade].className}`}
+                  />
+                  <span className="truncate text-xs text-fg-dim">{c.label}</span>
+                </span>
+                <span className="flex shrink-0 items-baseline gap-1.5">
+                  <span className="text-sm font-medium tabular-nums text-fg">{c.value}</span>
+                  <span className="sr-only">{tr(GRADE_NAME[c.grade])}</span>
+                  {/* The pending conversion's figure: an arrow marks only what the
                     conversion moves, and the figures a constant gain cannot move say
                     "=" instead of a shifted number the converted file would contradict.
                     Accent rather than grade-coloured: two colour verdicts in one cell
                     would compete with the status dot the row already carries. */}
-                {c.estimate && (
-                  <span
-                    data-testid={`loudness-estimate-${c.id}`}
-                    className={`text-xs tabular-nums ${
-                      c.estimate === unchanged ? 'text-fg-faint' : 'text-[var(--color-accent)]'
-                    }`}
-                  >
-                    {c.estimate === unchanged ? c.estimate : `→ ${c.estimate}`}
-                  </span>
-                )}
-              </span>
-              <Tooltip label={c.hint} />
-            </div>
-          )
-        })}
+                  {c.estimate && (
+                    <span
+                      data-testid={`loudness-estimate-${c.id}`}
+                      className={`text-xs tabular-nums ${
+                        c.estimate === unchanged ? 'text-fg-faint' : 'text-[var(--color-accent)]'
+                      }`}
+                    >
+                      {c.estimate === unchanged ? c.estimate : `→ ${c.estimate}`}
+                    </span>
+                  )}
+                </span>
+                <Tooltip label={c.hint} />
+              </div>
+            )
+          })}
+        </div>
       </div>
     </div>
   )

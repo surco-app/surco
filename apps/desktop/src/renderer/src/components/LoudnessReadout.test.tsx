@@ -239,4 +239,11 @@ describe('LoudnessReadout flat rows', () => {
     expect(row.className).toContain('border-b')
     expect(row.className).toContain('border-[var(--color-line)]')
   })
+
+  it('draws hairlines only between rows: the last row bottom rule is clipped away', () => {
+    render(<LoudnessReadout loudness={loud} normalize={off} onShowHelp={vi.fn()} />)
+    const rows = screen.getByTestId('loudness-rows')
+    expect(rows.className).toContain('-mb-px')
+    expect(rows.parentElement?.className).toContain('overflow-hidden')
+  })
 })
