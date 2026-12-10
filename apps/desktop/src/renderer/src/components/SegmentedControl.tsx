@@ -26,8 +26,8 @@ interface Props<T extends string> {
 // The option row used for normalization mode, theme, output format and key notation
 // (here and in onboarding). The raised active segment alone marks the row as one
 // setting with N values rather than tabs or loose buttons; the row paints no box or
-// border of its own (flat, like djay) and keeps its padding so the segments' size and
-// click area don't change. The toolbar's focus presets stay without a raised segment
+// border or outer padding of its own (flat, like djay), so the first segment's edge lines
+// up with the heading above it while each segment keeps its size and click area. The toolbar's focus presets stay without a raised segment
 // on purpose, since none of them may be active. One definition so the instances can't drift
 // in styling or in the aria-pressed wiring.
 //
@@ -175,7 +175,7 @@ export function SegmentedControl<T extends string>({
         aria-hidden="true"
         data-wrap={!grid}
         data-settled={settled}
-        // Mirrors the row's exact layout (same padding, gap and type), every copy
+        // Mirrors the row's exact layout (same gap and type, no padding on either layer), every copy
         // painted raised, then clips down to the active option's box. clip-path is
         // composited and a transition retargets from the current clip, so rapid
         // clicks redirect the slide mid-flight instead of restarting it. Both layers wrap
