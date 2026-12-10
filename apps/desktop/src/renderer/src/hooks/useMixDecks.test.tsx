@@ -5074,6 +5074,35 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     await waitFor(() => expect(a.play).toHaveBeenCalledOnce())
   })
 
+  // A deck that can play draws its head where a move is said taken: one queued behind a move
+  // still waiting for its place is not there yet, so it is not said taken, and lands in order.
+  it('says a move on a playable deck queued behind a waiting one not taken, landing it in order', async () => {
+    const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
+    let build = () => {}
+    createDeckVoice.mockImplementationOnce(
+      (_ctx, pcm) =>
+        new Promise((resolve) => {
+          build = () => resolve((pcm as unknown as { voice: never }).voice)
+        }),
+    )
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.write(10))
+    act(() => hook.result.current.a.seek(60_000, true))
+    await act(async () => build())
+
+    let taken: boolean | undefined
+    act(() => {
+      taken = hook.result.current.a.seek(5000, true)
+    })
+    expect(taken).toBe(false)
+
+    await act(async () => a.write(62))
+    expect(a.currentTime).toBe(5)
+  })
+
   // Once A plays, what is pressed behind a move still waiting for its place waits behind it too.
   it('queues a press behind a move still waiting for its place once A can play', async () => {
     const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)

@@ -1809,8 +1809,9 @@ export function useMixDecks(
       // swipe moves on from there instead of asking for the same place again. One whose decode
       // already runs has its voice put where it is decoded: the move waits for its place.
       if (!deck.voice && !deck.decoding) deck.at = Math.max(0, ms - deck.leadMs) / 1000
-      // Said taken while it waits for the deck to play, as a move always was then.
-      let taken = true
+      // Said taken while it waits for the deck to play, as a move always was then. On a deck
+      // that plays, one queued behind a move still waiting for its place is not there yet.
+      let taken = !deck.loaded
       whenReady(deck, () => {
         taken = moveTo(deck, ms, exact)
         return taken
