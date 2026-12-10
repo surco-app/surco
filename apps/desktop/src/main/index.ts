@@ -363,6 +363,7 @@ import { registerTrashIpc } from './trashIpc'
 import { wireUpdateDelivery } from './updateDelivery'
 import { classifyUpdateError, isFeedStillUploading, summarizeUpdateError } from './updateErrors'
 import { updateMode } from './updateMode'
+import { restartIntoUpdate } from './updateQuit'
 import { armUpdateRecheck, onlyWhenAutoUpdates } from './updateRecheck'
 import { createUpdateRetry } from './updateRetry'
 import { registerUsbExportIpc } from './usbExportIpc'
@@ -3245,15 +3246,19 @@ app.whenReady().then(() => {
 // the quit that raised it. An update's quitAndInstall closes the windows before before-quit
 // on macOS, so it announces itself through before-quit-for-update instead.
 app.on('before-quit', () => quitIntent.started(() => app.quit()))
+const restartForUpdate = restartIntoUpdate(process.platform, {
+  quitAndInstall: () => electronUpdater.autoUpdater.quitAndInstall(),
+  quit: () => app.quit(),
+})
 autoUpdater.on('before-quit-for-update', () => {
   updateQuitting = true
-  quitIntent.started(() => electronUpdater.autoUpdater.quitAndInstall())
+  quitIntent.started(restartForUpdate)
 })
 
 // A quit held in will-quit is started again once its write is done. For an update it has to
-// go through quitAndInstall again: a plain quit on macOS installs it without relaunching.
+// go through restartForUpdate: a plain quit on macOS installs it without relaunching.
 const quitAgain = (): void => {
-  if (updateQuitting) electronUpdater.autoUpdater.quitAndInstall()
+  if (updateQuitting) restartForUpdate()
   else app.quit()
 }
 
