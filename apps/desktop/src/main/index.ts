@@ -1505,7 +1505,12 @@ function createWindow(): BrowserWindow {
     onConfirm: () => {
       cueSavesClosed = true
     },
-    confirm: (running, exporting, unsavedCues) => quitConfirm(win, running, exporting, unsavedCues),
+    // Staying turns down an update's quit too: the next plain quit must not install it.
+    confirm: (running, exporting, unsavedCues) =>
+      quitConfirm(win, running, exporting, unsavedCues).then((quit) => {
+        if (!quit) updateQuitting = false
+        return quit
+      }),
   })
   win.on('close', (event) =>
     handleGuardedClose(event, {
