@@ -30,3 +30,10 @@ describe('SpectrumLoading height', () => {
     expect(screen.getByTestId('spectrum-loading')).toHaveAttribute('data-tall', 'false')
   })
 })
+
+describe('SpectrumLoading frame', () => {
+  it('has no outline, so the wait and the finished spectrum are both bare pictures', () => {
+    render(<SpectrumLoading />)
+    expect(screen.getByTestId('spectrum-loading').className).not.toContain('border')
+  })
+})

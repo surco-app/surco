@@ -24,17 +24,17 @@ interface Props<T extends string> {
 }
 
 // The option row used for normalization mode, theme, output format and key notation
-// (here and in onboarding). A recessed track holds the segments so the row reads as
-// one setting with N values rather than tabs or loose buttons — the mistake that
-// prompted it: content below a bare row reads as the active tab's content. Same
-// treatment, larger, as the waveform compare's view switcher; the toolbar's focus
-// presets stay trackless on purpose, since none of them may be active and a track
-// with no raised segment looks broken. One definition so the instances can't drift
-// in styling or in the aria-pressed wiring.
+// (here and in onboarding). The raised active segment alone marks the row as one
+// setting with N values rather than tabs or loose buttons; the row paints no box or
+// border or outer padding of its own (flat, like djay), so the first segment's edge lines
+// up with the heading above it while each segment keeps its size and click area. The
+// toolbar's focus presets stay without a raised segment on purpose, since none of them may
+// be active. One definition so the instances can't drift in styling or in the aria-pressed
+// wiring.
 //
 // The raised segment is not painted on the buttons: it is an aria-hidden copy of the
 // whole row, clipped to the active option, so switching SLIDES the relief along the
-// track instead of teleporting it — the visual claim that this is one value moving
+// row instead of teleporting it — the visual claim that this is one value moving
 // between positions. Clipping (not a measured thumb) keeps the active label's color
 // inside the moving highlight, so text and background can never fall out of sync.
 export function SegmentedControl<T extends string>({
@@ -78,7 +78,7 @@ export function SegmentedControl<T extends string>({
     const room = measure?.closest('[role="group"]')?.parentElement
     if (!measure || !room) return
     const check = (): void =>
-      setGrid(room.clientWidth > 0 && measure.offsetWidth + 2 > room.clientWidth)
+      setGrid(room.clientWidth > 0 && measure.offsetWidth > room.clientWidth)
     check()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(check)
@@ -145,8 +145,8 @@ export function SegmentedControl<T extends string>({
       data-wrap={!grid}
       style={columns}
       // self-start: several callers stack settings in a flex column, whose default
-      // stretch would pull the track to the panel's full width now that it paints a box.
-      className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 self-start rounded-[9px] border border-[var(--color-line)] bg-[var(--color-field)] p-[3px] ${className ?? ''}`}
+      // stretch would pull the row to the panel's full width.
+      className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 self-start ${className ?? ''}`}
     >
       {options.map((id) => {
         const off = disabled?.(id) === true
@@ -176,13 +176,13 @@ export function SegmentedControl<T extends string>({
         aria-hidden="true"
         data-wrap={!grid}
         data-settled={settled}
-        // Mirrors the row's exact layout (same padding, gap and type), every copy
-        // painted raised, then clips down to the active option's box. clip-path is
+        // Mirrors the row's exact layout (same gap and type, no padding on either layer), every
+        // copy painted raised, then clips down to the active option's box. clip-path is
         // composited and a transition retargets from the current clip, so rapid
         // clicks redirect the slide mid-flight instead of restarting it. Both layers wrap
         // alike when the options outgrow a narrow panel, so the clip takes the active
         // segment's row too.
-        className={`absolute inset-0 ${grid ? 'grid' : 'flex flex-wrap'} gap-0.5 p-[3px] motion-reduce:transition-none ${
+        className={`absolute inset-0 ${grid ? 'grid' : 'flex flex-wrap'} gap-0.5 motion-reduce:transition-none ${
           settled ? 'transition-[clip-path] duration-200 ease-standard' : ''
         }`}
         style={
@@ -213,7 +213,7 @@ export function SegmentedControl<T extends string>({
         <div
           ref={measureRef}
           data-testid={`${testidPrefix}-measure`}
-          className="flex w-max gap-0.5 p-[3px]"
+          className="flex w-max gap-0.5"
         >
           {options.map((id) => (
             <span key={id} className={`whitespace-nowrap ${segmentX} ${segmentType}`}>

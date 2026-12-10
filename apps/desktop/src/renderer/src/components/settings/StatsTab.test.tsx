@@ -79,6 +79,25 @@ describe('StatsTab', () => {
     expect(screen.getByTestId('stats-musicbrainzMatches')).toHaveTextContent('9')
   })
 
+  // Three cards in a row boxed numbers that already sit apart; air alone separates them. They
+  // stay below the headline conversion count, which is the one figure that leads the tab.
+  it('shows the activity tallies as bare figures smaller than the headline count', () => {
+    render(
+      <StatsTab
+        settings={withStats({
+          conversionCount: 385,
+          stats: { ...zeroStats, imported: 812, listened: 240, analyzed: 512 },
+        })}
+      />,
+    )
+    for (const key of ['imported', 'listened', 'analyzed']) {
+      const tile = screen.getByTestId(`stats-${key}`)
+      expect(tile.className).not.toMatch(/\bborder\b|\bbg-/)
+      expect(screen.getByTestId(`stats-${key}-figure`)).toHaveClass('text-xl')
+    }
+    expect(screen.getByTestId('stats-count')).toHaveClass('text-figure')
+  })
+
   it('counts Apple Music finds in the grid and in the source split, so its matches are not credited to another catalog', () => {
     render(
       <StatsTab

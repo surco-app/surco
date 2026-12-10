@@ -225,6 +225,13 @@ describe('OnboardingWizard keyboard', () => {
   })
 })
 
+describe('OnboardingWizard scrim', () => {
+  it('dims the app behind without blurring it', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    expect(screen.getByTestId('onboarding-backdrop').className).not.toContain('backdrop-blur')
+  })
+})
+
 describe('OnboardingWizard skip', () => {
   it('keeps the choices already made instead of discarding them when skipping from a later step', () => {
     const onFinish = vi.fn()

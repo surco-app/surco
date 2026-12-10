@@ -223,3 +223,10 @@ describe('Spectrogram duotone filter identity', () => {
     expect(screen.getByTestId('spectrogram').style.filter.startsWith(`url(#${id})`)).toBe(true)
   })
 })
+
+describe('Spectrogram frame', () => {
+  it('has no outline: the picture and its axis marks are all that is drawn', () => {
+    render(<Spectrogram spectrum={base} />)
+    expect(screen.getByTestId('spectrogram-frame').className).not.toContain('border')
+  })
+})

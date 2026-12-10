@@ -116,22 +116,28 @@ const METER_PX = 11
 
 const STEP =
   'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
-const GROUP = 'flex h-7 min-w-0 items-center rounded-lg bg-[var(--color-panel-2)]'
-// Every deck button wears the same fill and no border; only a lit one takes its deck's tint.
-const FLAT =
-  'press relative flex min-w-0 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
+const GROUP = 'flex h-7 min-w-0 items-center'
+// Sync and the tempo-range options keep a panel fill and no border, so they read as buttons at
+// rest; only a lit one takes its deck's tint. Play, Cue and Loop are PLAIN, with no fill.
+const BASE =
+  'press relative flex min-w-0 items-center justify-center text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
+const FLAT = `${BASE} rounded-lg bg-[var(--color-panel-2)]`
+// A transport label with no box at rest: the hover and the press are what say it is a button.
+const PLAIN = `${BASE} rounded-lg`
+const SYNC = `${BASE} rounded bg-[var(--color-panel-2)]`
 const MUTED = 'text-fg-muted hover:text-fg'
 // The wave's column of a deck's grid: the tempo column takes the other one, on the mixer's side.
 const MAIN_COL = { A: 'col-start-1', B: 'col-start-2' } as const
 // A control with no box of its own, as djay draws its chevrons and nudges.
 const BARE =
   'press relative flex shrink-0 items-center justify-center rounded-md text-fg-muted hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
-// MASTER's chip: small, and lit in its deck's colour when on.
+// MASTER is a small label with no box: faint when off, its deck's colour when on. It keeps the
+// chip's size so nothing around it moves.
 const CHIP =
-  'press relative flex h-[18px] shrink-0 items-center rounded-[5px] bg-[var(--color-panel-2)] px-1.5 text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
+  'press relative flex h-[18px] shrink-0 items-center rounded-[5px] px-1.5 text-label font-semibold text-[var(--color-fg-faint)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const TOGGLE_BASE =
-  'press relative flex h-7 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
-const TOGGLE = `${TOGGLE_BASE} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`
+  'press relative flex h-7 shrink-0 items-center justify-center rounded-md text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
+const TOGGLE = `${TOGGLE_BASE} aria-pressed:text-[var(--color-accent)]`
 const BADGE = {
   A: 'bg-[var(--color-accent)]',
   B: 'bg-[var(--color-warn)]',
@@ -140,8 +146,7 @@ const ON = {
   A: 'aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]',
   B: 'aria-pressed:bg-[var(--color-warn)]/15 aria-pressed:text-[var(--color-warn-label)]',
 } as const
-// An empty deck's armed button keeps its deck's colour but not the fill, which says a track
-// is playing that way; the fill comes back with the track.
+// A lit button says so by its deck's colour alone, with no fill.
 const ARMED = {
   A: 'aria-pressed:text-[var(--color-accent)]',
   B: 'aria-pressed:text-[var(--color-warn-label)]',
@@ -151,6 +156,7 @@ const HELD = {
   B: 'active:bg-[var(--color-warn)]/15 active:text-[var(--color-warn-label)]',
 } as const
 const TEXT = { A: 'text-[var(--color-accent)]', B: 'text-[var(--color-warn-label)]' } as const
+const RING = { A: 'var(--color-accent)', B: 'var(--color-warn-label)' } as const
 const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
 
 // A list row dragged onto a deck loads there. `takes` says whether a row can go on a deck at
@@ -331,7 +337,7 @@ function Lane({
   testid?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const { letter, deck, track, head, analysed, loading, loaded } = view
+  const { deck, track, head, analysed, loading, loaded } = view
   const contentId = track?.contentId
   const [shownFor, setShownFor] = useState<string | undefined>()
   useEffect(() => {
@@ -362,7 +368,6 @@ function Lane({
               playing={deck.playing}
               bars={zoom}
               quantize="beat"
-              tone={letter === 'B' ? 'amber' : 'accent'}
               onScrub={view.seek}
               placeFrom={deck.placement}
               onZoom={onZoom}
@@ -769,6 +774,8 @@ function TempoColumn({
   // Without a BPM there is no tempo to read, so a track says so with a dash and an empty deck
   // keeps its slot blank; the fader and its range still work, as the rate is 1 + tempo / 100.
   const noBpm = track !== undefined && deck.liveBpm === undefined
+  // With no track loaded Sync keeps its colour but not the fill, because the fill says a track
+  // plays that way.
   const armed = track ? ON[letter] : ARMED[letter]
   const provisionalNote = track
     ? tr('cueWave.provisionalGrid', { program: LIBRARY_NAME[track.program] })
@@ -788,7 +795,7 @@ function TempoColumn({
         aria-label={tr('editor.matchingMixSync')}
         onClick={actions.sync}
         data-lit={lit(!master && deck.sync)}
-        className={`${FLAT} ${MUTED} ${armed} h-[30px] w-16 shrink-0`}
+        className={`${SYNC} ${MUTED} ${armed} h-[30px] w-16 shrink-0`}
       >
         <Tooltip
           label={tr('editor.matchingMixSync')}
@@ -855,8 +862,8 @@ function TempoColumn({
         aria-pressed={master}
         aria-label={tr('editor.matchingMixMaster')}
         onClick={onMaster}
-        data-lit={lit(master)}
-        className={`${CHIP} ${armed}`}
+        data-lit={master ? 'text' : undefined}
+        className={`${CHIP} ${ARMED[letter]}`}
       >
         <Tooltip label={tr('editor.matchingMixMaster')} />
         Master
@@ -925,9 +932,9 @@ function DeckPlay({
       aria-pressed={playing}
       aria-disabled={!onClick || undefined}
       onClick={onClick}
-      // Outlined in the deck's colour, as djay's, and filled while it plays.
-      style={{ boxShadow: `inset 0 0 0 1px ${TONE[letter]}` }}
-      className={`${FLAT} ${ON[letter]} h-7 w-12 text-fg`}
+      // Outlined in the deck's colour, as djay's; an inset ring so the outline adds no width.
+      style={{ '--play-ring': RING[letter] } as React.CSSProperties}
+      className={`${PLAIN} ${TEXT[letter]} ${HELD[letter]} h-7 w-12 shadow-[inset_0_0_0_1.5px_var(--play-ring)] focus-visible:shadow-[inset_0_0_0_1.5px_var(--play-ring),var(--ring)]`}
     >
       <Tooltip label={tr('editor.cues.play')} hint={hint} />
       {playing ? (
@@ -1022,7 +1029,7 @@ function CueButton({
       onKeyUp={(e) => {
         if (e.key === 'Enter' || e.key === ' ') release()
       }}
-      className={`${FLAT} ${TEXT[letter]} h-7 w-12`}
+      className={`${PLAIN} ${TEXT[letter]} ${HELD[letter]} h-7 w-12`}
     >
       <Tooltip label={tr('editor.matchingMixCueHelp')} hint={hint} />
       Cue
@@ -1337,8 +1344,10 @@ function DeckPanel({
             aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
             disabled={!actions.pads[index]}
             onClick={actions.pads[index]}
-            className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded bg-[var(--color-panel-2)] px-1 text-left text-label leading-none disabled:opacity-40 ${
-              hot ? 'text-fg hover:bg-[var(--color-hover)]' : ''
+            className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded px-1 text-left text-label leading-none disabled:opacity-40 ${
+              hot
+                ? 'bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-hover)]'
+                : 'shadow-[inset_0_0_0_1px_var(--color-line)]'
             }`}
           >
             {/* A cell is too narrow for the cue's name: it is said on hover, with the time. */}
@@ -1482,7 +1491,7 @@ function DeckPanel({
             aria-label={tr('editor.matchingMixLoop')}
             aria-disabled={!loopable || undefined}
             onClick={loopable ? deck.loop : undefined}
-            className={`${FLAT} ${ON[letter]} h-7 w-7 text-fg tabular-nums`}
+            className={`${PLAIN} ${ARMED[letter]} ${HELD[letter]} h-7 w-7 text-fg tabular-nums`}
           >
             <Tooltip label={tr('editor.matchingMixLoop')} />
             {deck.loopState.beats}

@@ -792,6 +792,19 @@ describe('the two decks', () => {
     expect(mix.a.jumpHot).not.toHaveBeenCalled()
   })
 
+  // An empty slot is only a faint outline, as djay's: a fill on all eight made a row of boxes
+  // that said nothing about which slots hold a cue.
+  it('draws an empty pad as an outline with no fill and keeps the fill on a set one', () => {
+    renderDecks(mixOf())
+    const set = deck('a').getByTestId('mix-pad-A')
+    const empty = deck('a').getByTestId('mix-pad-B')
+    expect(empty.className).not.toContain('bg-[var(--color-panel-2)]')
+    expect(empty.className).toContain('shadow-[inset_0_0_0_1px_var(--color-line)]')
+    expect(set.className).toContain('bg-[var(--color-panel-2)]')
+    expect(set.className).not.toContain('shadow-[inset')
+    expect(empty.className).not.toContain('hover:bg')
+  })
+
   // The app runs under StrictMode, which mounts every component twice: a deck whose playhead
   // stopped following its clock there left the waves standing still while the music played.
   it('moves the playhead with the deck while it plays', async () => {
@@ -855,7 +868,7 @@ describe('the two decks', () => {
     fireEvent.click(deck('b').getByTestId('mix-key-lock'))
     expect(mix.b.setKeyLock).toHaveBeenCalledWith(false)
     expect(deck('b').getByTestId('mix-master')).not.toHaveAttribute('data-lit')
-    expect(deck('a').getByTestId('mix-master')).toHaveAttribute('data-lit', 'fill')
+    expect(deck('a').getByTestId('mix-master')).toHaveAttribute('data-lit', 'text')
     // The key lock is a bare note beside the fader, as djay's: it never takes a fill, loaded
     // or not, so the fader stays the one solid thing in its row.
     expect(deck('a').getByTestId('mix-key-lock')).toHaveAttribute('data-lit', 'text')
@@ -1164,6 +1177,31 @@ describe('the two decks', () => {
     expect(mix.setFade).toHaveBeenCalledWith(0.25)
   })
 
+  // The bar's toggles sit bare like the key lock beside the tempo fader: a boxed one weighed as
+  // much as the beat meter between them, so on or off is said by the icon's colour alone.
+  it('the bar toggles draw no box and say they are on by colour', () => {
+    renderDecks(mixOf({ quantize: true }), { onSave: vi.fn() })
+    for (const id of ['mix-save-pair', 'mix-quantize', 'mix-drops']) {
+      const classes = screen.getByTestId(id).className
+      expect(classes).not.toMatch(/(^|\s)bg-/)
+      expect(classes).not.toMatch(/aria-pressed:bg-/)
+    }
+    expect(screen.getByTestId('mix-quantize').className).toMatch(
+      /aria-pressed:text-\[var\(--color-accent\)\]/,
+    )
+  })
+
+  it('Quantize off wears the same colour as the link icon off, so off never reads as on', () => {
+    renderDecks(mixOf({ quantize: false }), { onSave: vi.fn() })
+    const colour = (id: string) =>
+      screen
+        .getByTestId(id)
+        .className.split(/\s+/)
+        .filter((c) => /^text-/.test(c))
+    expect(colour('mix-quantize')).toEqual(colour('mix-save-pair'))
+    expect(colour('mix-quantize')).toEqual(colour('mix-drops'))
+  })
+
   // The bar is as flat as the decks: Quantize is an icon that says it is on by its tint, named
   // with the same word for a screen reader and the tooltip.
   it('Quantize is a toggle marked with a Q, as rekordbox and the CDJs mark it', () => {
@@ -1288,13 +1326,26 @@ describe('the two decks', () => {
     })
   })
 
-  // B's wave in B's amber is what tells the two lanes apart at a glance, like the badge.
-  it("draws B's wave in B's colour", async () => {
+  // rekordbox draws both players in one colour, so the wave is the accent on both decks and
+  // the decks are told apart by their controls.
+  it('draws both decks\' waves in the accent', async () => {
+    const bodies = new Set<string>()
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      setTransform: vi.fn(),
+    } as never)
+    const style = vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      getPropertyValue: (name: string) => {
+        bodies.add(name)
+        return ''
+      },
+    } as never)
     renderDecks(mixOf())
-    await waitFor(() =>
-      expect(lane('b').getByTestId('cue-detail')).toHaveAttribute('data-tone', 'amber'),
-    )
-    expect(lane('a').getByTestId('cue-detail')).toHaveAttribute('data-tone', 'accent')
+    await waitFor(() => expect(bodies.has('--color-accent')).toBe(true))
+    expect(bodies.has('--color-warn')).toBe(false)
+    canvas.mockRestore()
+    style.mockRestore()
   })
 
   // The DJ counts bars by eye to bring the other track in: each bar line of the wave carries
@@ -2233,6 +2284,89 @@ describe('the decks laid out as djay', () => {
         expect(jumpBox[side].className).toBe(loopBox[side].className)
       }
     }
+  })
+
+  // djay draws Cue, Loop and Jump as bare text between arrows: a filled capsule made each group
+  // weigh as much as Play, which is the only transport control with an outline.
+  it('draws Cue, Loop and Jump with no fill at rest on both decks', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const d = deck(letter)
+      for (const id of ['mix-cue', 'mix-loop', 'mix-jump-size']) {
+        const classes = d.getByTestId(id).className.split(/\s+/)
+        expect(classes.filter((c) => /^(aria-pressed:)?bg-/.test(c))).toEqual([])
+      }
+      const group = d.getByTestId('mix-cue').parentElement as HTMLElement
+      expect(group.className).not.toMatch(/(^|\s)bg-/)
+    }
+  })
+
+  // Play is the one outlined control, in its deck's own colour on both decks. The outline is a
+  // ring inside the box so it never changes the button's size.
+  // An inline box-shadow would beat the global focus ring and a keyboard user would lose the
+  // focus on Play, so the outline is a class that keeps the ring when focused.
+  it('keeps the focus ring on Play beside its outline', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      expect(deck(letter).getByTestId('cues-play').className).toContain(
+        'focus-visible:shadow-[inset_0_0_0_1.5px_var(--play-ring),var(--ring)]',
+      )
+      expect(deck(letter).getByTestId('cues-play').style.boxShadow).toBe('')
+    }
+  })
+
+  it('outlines Play at 1.5px in its deck colour with no fill, playing or not', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true }
+    renderDecks(mix)
+    const tone = { a: '--color-accent', b: '--color-warn-label' }
+    for (const letter of ['a', 'b'] as const) {
+      const play = deck(letter).getByTestId('cues-play')
+      expect(play.style.getPropertyValue('--play-ring')).toBe(`var(${tone[letter]})`)
+      expect(play.className).toContain('shadow-[inset_0_0_0_1.5px_var(--play-ring)]')
+      expect(play.className).toContain(`text-[var(${tone[letter]})]`)
+      expect(play.className).not.toMatch(/(^|\s)(aria-pressed:)?bg-/)
+    }
+  })
+
+  // djay's SYNC is a flat rectangle with no border: a quiet fill at rest that lights in the
+  // deck's colour. A shadow or border would also beat the global focus ring.
+  it('draws Sync as a flat rectangle with no border or shadow, lit in its deck colour', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const sync = deck(letter).getByTestId('mix-sync')
+      const classes = sync.className.split(/\s+/)
+      expect(classes).toContain('rounded')
+      expect(classes).not.toContain('rounded-lg')
+      expect(classes).toContain('bg-[var(--color-panel-2)]')
+      expect(classes.filter((c) => /^(border|shadow|ring|outline)/.test(c))).toEqual([])
+      expect(sync.style.boxShadow).toBe('')
+    }
+    expect(deck('a').getByTestId('mix-sync').className).toContain(
+      'aria-pressed:text-[var(--color-accent)]',
+    )
+    expect(deck('b').getByTestId('mix-sync').className).toContain(
+      'aria-pressed:text-[var(--color-warn-label)]',
+    )
+  })
+
+  // Master is text in its deck's colour when on and faint when off, with no box, so the deck
+  // that leads is the one that is coloured and nothing else about the row moves.
+  it('draws Master as bare text with no fill, in its deck colour when on', () => {
+    renderDecks(mixOf({ master: 'a' }))
+    for (const letter of ['a', 'b'] as const) {
+      const classes = deck(letter).getByTestId('mix-master').className.split(/\s+/)
+      expect(classes.filter((c) => /^((aria-pressed|hover|active):)?bg-/.test(c))).toEqual([])
+      expect(classes).toContain('text-[var(--color-fg-faint)]')
+      expect(classes).toContain('h-[18px]')
+      expect(classes).toContain('px-1.5')
+    }
+    expect(deck('a').getByTestId('mix-master').className).toContain(
+      'aria-pressed:text-[var(--color-accent)]',
+    )
+    expect(deck('b').getByTestId('mix-master').className).toContain(
+      'aria-pressed:text-[var(--color-warn-label)]',
+    )
   })
 
   // djay's loop: the length between ‹ ›, halved or doubled a step at a time, and pressing

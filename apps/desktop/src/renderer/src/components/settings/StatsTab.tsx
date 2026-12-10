@@ -166,15 +166,14 @@ export function StatsTab({ settings }: Props): React.JSX.Element {
         <div className="mt-4 flex w-full max-w-xl flex-col gap-3">
           {/* The three "what Surco did" tallies read as equals; the number leads, the
               label sits under it. */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-6">
             {ACTIVITY_CELLS.map(({ key, icon: Icon }) => (
-              <div
-                key={key}
-                data-testid={`stats-${key}`}
-                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-panel-2)] px-3 py-3"
-              >
+              <div key={key} data-testid={`stats-${key}`} className="min-w-0">
                 <Icon size={15} className="mx-auto text-fg-dim" aria-hidden="true" />
-                <p className="mt-1.5 text-xl font-semibold tracking-[-0.02em] tabular-nums text-fg">
+                <p
+                  data-testid={`stats-${key}-figure`}
+                  className="mt-1.5 text-xl font-semibold tracking-[-0.02em] tabular-nums text-fg"
+                >
                   {formatCount(stats[key], i18n.language)}
                 </p>
                 <p className="mt-0.5 text-xs leading-tight text-fg-muted">

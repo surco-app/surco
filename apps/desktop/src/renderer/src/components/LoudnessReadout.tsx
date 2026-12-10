@@ -213,56 +213,61 @@ export function LoudnessReadout({
           </span>
         )}
       </div>
-      {/* Same table as PropertiesReadout — two label·value pairs per row, 1px gaps over the
-          line-coloured backing drawing the rules and the column seam — so the two sections
-          read as one family. What Properties doesn't carry is the verdict: a status dot on
-          the label and the grade colour on the value keep the good/warn/danger reading that
-          the old stat cards had, inside the tighter table. An odd count (noise floor makes
-          seven) stretches the last cell across both columns so no half-cell is left empty.
-          One column below 30rem, like Properties, so a narrow editor keeps the labels whole
-          instead of cutting "Volumen" down to "V…". */}
-      <div className="grid grid-cols-1 gap-px @[30rem]:grid-cols-2 overflow-hidden rounded-lg bg-[var(--color-line)]">
-        {cells.map((c, i) => {
-          const lastOdd = i === cells.length - 1 && cells.length % 2 === 1
-          return (
-            <div
-              key={c.id}
-              data-testid={c.rowTestId}
-              data-grade={c.grade}
-              className={`group relative flex items-center justify-between gap-2 bg-[var(--color-field)] px-3 py-2 compact:py-1 ${lastOdd ? '@[30rem]:col-span-2' : ''}`}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  data-testid={`loudness-grade-mark-${c.id}`}
-                  data-shape={GRADE_MARK[c.grade].shape}
-                  className={`shrink-0 ${GRADE_MARK[c.grade].className}`}
-                />
-                <span className="truncate text-xs text-fg-dim">{c.label}</span>
-              </span>
-              <span className="flex shrink-0 items-baseline gap-1.5">
-                <span className="text-sm font-medium tabular-nums text-fg">{c.value}</span>
-                <span className="sr-only">{tr(GRADE_NAME[c.grade])}</span>
-                {/* The pending conversion's figure: an arrow marks only what the
-                    conversion moves, and the figures a constant gain cannot move say
-                    "=" instead of a shifted number the converted file would contradict.
-                    Accent rather than grade-coloured: two colour verdicts in one cell
-                    would compete with the status dot the row already carries. */}
-                {c.estimate && (
+      {/* Flat rows like Properties, so the two sections read as one family: two label·value
+          pairs per row, a 1px line only between rows (the wrapper clips the last one). What
+          Properties doesn't carry is the verdict: a status dot on the label and the grade
+          colour on the value keep the good/warn/danger reading that the old stat cards had,
+          inside the tighter table. An odd count (noise floor makes seven) stretches the last
+          cell across both columns so no half-cell is left empty. One column below 30rem, like
+          Properties, so a narrow editor keeps the labels whole instead of cutting "Volumen"
+          down to "V…". */}
+      <div className="overflow-hidden">
+        <div
+          data-testid="loudness-rows"
+          className="-mb-px grid grid-cols-1 gap-x-6 @[30rem]:grid-cols-2"
+        >
+          {cells.map((c, i) => {
+            const lastOdd = i === cells.length - 1 && cells.length % 2 === 1
+            return (
+              <div
+                key={c.id}
+                data-testid={c.rowTestId}
+                data-grade={c.grade}
+                className={`group relative flex items-center justify-between gap-2 border-b border-[var(--color-line)] py-2 compact:py-1 ${lastOdd ? '@[30rem]:col-span-2' : ''}`}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
                   <span
-                    data-testid={`loudness-estimate-${c.id}`}
-                    className={`text-xs tabular-nums ${
-                      c.estimate === unchanged ? 'text-fg-faint' : 'text-[var(--color-accent)]'
-                    }`}
-                  >
-                    {c.estimate === unchanged ? c.estimate : `→ ${c.estimate}`}
-                  </span>
-                )}
-              </span>
-              <Tooltip label={c.hint} />
-            </div>
-          )
-        })}
+                    aria-hidden="true"
+                    data-testid={`loudness-grade-mark-${c.id}`}
+                    data-shape={GRADE_MARK[c.grade].shape}
+                    className={`shrink-0 ${GRADE_MARK[c.grade].className}`}
+                  />
+                  <span className="truncate text-xs text-fg-dim">{c.label}</span>
+                </span>
+                <span className="flex shrink-0 items-baseline gap-1.5">
+                  <span className="text-sm font-medium tabular-nums text-fg">{c.value}</span>
+                  <span className="sr-only">{tr(GRADE_NAME[c.grade])}</span>
+                  {/* The pending conversion's figure: an arrow marks only what the
+                      conversion moves, and the figures a constant gain cannot move say
+                      "=" instead of a shifted number the converted file would contradict.
+                      Accent rather than grade-coloured: two colour verdicts in one cell
+                      would compete with the status dot the row already carries. */}
+                  {c.estimate && (
+                    <span
+                      data-testid={`loudness-estimate-${c.id}`}
+                      className={`text-xs tabular-nums ${
+                        c.estimate === unchanged ? 'text-fg-faint' : 'text-[var(--color-accent)]'
+                      }`}
+                    >
+                      {c.estimate === unchanged ? c.estimate : `→ ${c.estimate}`}
+                    </span>
+                  )}
+                </span>
+                <Tooltip label={c.hint} />
+              </div>
+            )
+          })}
+        </div>
       </div>
     </div>
   )

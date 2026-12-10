@@ -183,7 +183,7 @@ function TrackChoices({
           ref={rowRef}
           role="radiogroup"
           aria-label={tr('settings.cueFlows.previewProgram')}
-          className="mb-1 flex gap-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-field)] p-[3px]"
+          className="mb-1 flex gap-0.5"
         >
           {programs.map((p, at) => (
             // biome-ignore lint/a11y/useSemanticElements: a program is a segment of the row; a native radio input cannot draw it and the arrows and roving tab stop are handled here
