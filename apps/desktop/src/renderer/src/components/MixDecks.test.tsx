@@ -1178,6 +1178,17 @@ describe('the two decks', () => {
     )
   })
 
+  it('Quantize off wears the same colour as the link icon off, so off never reads as on', () => {
+    renderDecks(mixOf({ quantize: false }), { onSave: vi.fn() })
+    const colour = (id: string) =>
+      screen
+        .getByTestId(id)
+        .className.split(/\s+/)
+        .filter((c) => /^text-/.test(c))
+    expect(colour('mix-quantize')).toEqual(colour('mix-save-pair'))
+    expect(colour('mix-quantize')).toEqual(colour('mix-drops'))
+  })
+
   // The bar is as flat as the decks: Quantize is an icon that says it is on by its tint, named
   // with the same word for a screen reader and the tooltip.
   it('Quantize is a toggle marked with a Q, as rekordbox and the CDJs mark it', () => {
