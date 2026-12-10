@@ -159,12 +159,14 @@ function renderDecks(
     onSave = vi.fn(),
     strict = false,
     edit = {},
+    covers,
     rows,
     overlayOpen = false,
   }: {
     onSave?: (track: CollectionTrack) => void
     strict?: boolean
     edit?: { a?: () => void; b?: () => void }
+    covers?: { a?: string; b?: string }
     rows?: ComponentProps<typeof PlayerDecks>['rows']
     overlayOpen?: boolean
   } = {},
@@ -179,6 +181,7 @@ function renderDecks(
             mix={decks}
             onSave={onSave}
             edit={edit}
+            covers={covers}
             rows={rows}
             overlayOpen={overlayOpen}
           />
@@ -389,6 +392,15 @@ describe('the two decks', () => {
     expect(deck('a').getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'true')
     expect(deck('b').getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'false')
     expect(window.api.readCover).toHaveBeenCalledWith('/m/seed.wav')
+  })
+
+  // A WAV carries no art, and the list fills its tile with Music's copy: the deck heads with the
+  // cover the row showed, or the track the DJ just picked by its art came up blank on the deck.
+  it('heads a deck with the cover its row showed, the file carrying none', () => {
+    renderDecks(mixOf(), { covers: { a: 'data:image/jpeg;base64,QQ==' } })
+    const art = deck('a').getByTestId('mix-cover-a').querySelector('img')
+    expect(art).toHaveAttribute('src', 'data:image/jpeg;base64,QQ==')
+    expect(window.api.readCover).not.toHaveBeenCalledWith('/m/seed.wav')
   })
 
   // Each deck is a CDJ of its own: its buttons move that deck and never the other.

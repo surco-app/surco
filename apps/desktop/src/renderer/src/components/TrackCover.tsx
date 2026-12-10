@@ -7,20 +7,21 @@ const drawn = new Set<string>()
 
 interface Props {
   path: string | null
+  url?: string
   size: number | string
   radius: number | string
   testid: string
 }
 
-export function TrackCover({ path, size, radius, testid }: Props) {
+export function TrackCover({ path, url, size, radius, testid }: Props) {
   const { data } = useQuery({
     queryKey: ['mix-cover', path],
     queryFn: () => window.api.readCover(path as string),
-    enabled: path !== null,
+    enabled: path !== null && !url,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   })
-  const thumbUrl = data?.thumbUrl
+  const thumbUrl = url ?? data?.thumbUrl
   const [shown, setShown] = useState<string | null>(
     thumbUrl && drawn.has(thumbUrl) ? thumbUrl : null,
   )
