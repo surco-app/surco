@@ -264,7 +264,6 @@ interface Deck {
   // What was pressed before the deck could play, run in that order: false from one is a move
   // whose place is not decoded yet, and it holds the rest until it is.
   queue: (() => boolean)[]
-  draining: boolean
   // Run once Surco's grid has landed, or is known not to come.
   measured: (() => void)[]
   unhold: () => void
@@ -437,14 +436,9 @@ const reaches = (deck: Deck, ms: number): boolean => ms <= reachOf(deck)
 // throws is let go of: kept at the head, it held every press after it for good.
 const drain = (deck: Deck): void => {
   if (!deck.loaded) return
-  deck.draining = true
-  try {
-    while (deck.queue.length > 0) {
-      if (safely(deck, deck.queue[0]) === false) return
-      deck.queue.shift()
-    }
-  } finally {
-    deck.draining = false
+  while (deck.queue.length > 0) {
+    if (safely(deck, deck.queue[0]) === false) return
+    deck.queue.shift()
   }
 }
 
@@ -1451,7 +1445,6 @@ export function useMixDecks(
         at: 0,
         cueMs: 0,
         queue: [],
-        draining: false,
         measured: [],
         unhold: () => {},
         strip: null,
