@@ -206,9 +206,9 @@ export interface MixDecks {
   loadA: (track: DeckTrack) => void
   loadB: (track: DeckTrack) => void
   // The small player's track coming into the player: A takes it where `from` says it stands
-  // once A has that place decoded, at the audio's own second, and plays on if it was playing.
-  // The small player keeps sounding until then, so the track is never cut while A reads it, and
-  // `done` closes it. A is not ready meanwhile, as any deck loading.
+  // once A has the whole track decoded, at the audio's own second, and plays on if it was
+  // playing. The small player keeps sounding until then, so the track is never cut while A reads
+  // it, and `done` closes it. A is not ready meanwhile, as any deck loading.
   handOver: (
     track: DeckTrack,
     from: () => { seconds: number; playing: boolean } | null,
@@ -255,9 +255,6 @@ interface Deck {
   // A try lines the deck up on places the decode may not have reached: it waits here for the
   // whole track.
   whole: (() => void)[]
-  // A hand-over waits for the small player's place, which moves on: told of every read of the
-  // decode, and of its end, to look again.
-  decoded: (() => void) | null
   loaded: boolean
   released: boolean
   // Voice seconds the voice is put back at whenever it (re)loads.
@@ -1180,7 +1177,6 @@ export function useMixDecks(
       if (deck.loop) deck.voice?.setLoop(loopOf(deck))
       showReach(deck)
       for (const run of deck.whole.splice(0)) run()
-      deck.decoded?.()
       drain(deck)
     },
     [showReach],
@@ -1223,9 +1219,6 @@ export function useMixDecks(
                 deck.lengthSec,
                 (filling) => {
                   if (handed) {
-                    // Out of the loader's read: a throw in a hand-over's landing ended the decode
-                    // and told the DJ the file was missing.
-                    if (deck.decoded) queueMicrotask(deck.decoded)
                     queueMicrotask(() => drain(deck))
                     if (showing !== undefined) return
                     showing = setTimeout(() => {
@@ -1336,8 +1329,7 @@ export function useMixDecks(
           if (!handed) deck.loading = null
           install(deck, voice)
           // A taking the small player's track is ready only once it lands on its place.
-          if (handing.current?.deck === deck) deck.decoded?.()
-          else becomeReady(deck)
+          if (handing.current?.deck !== deck) becomeReady(deck)
           if (handed) follow(voice, handed)
           else decodedWhole(deck)
         },
@@ -1417,7 +1409,6 @@ export function useMixDecks(
         loading: null,
         decoding: null,
         whole: [],
-        decoded: null,
         loaded: false,
         released: false,
         at: 0,
@@ -2338,32 +2329,31 @@ export function useMixDecks(
       if (!deck) return
       const handed = { deck, done }
       handing.current = handed
+      // The small player sounds on meanwhile, so A waits for its whole track whatever it could
+      // play already: what is pressed on it is held, and runs only after A has landed.
+      deck.loaded = false
+      markReady(deck.which, false)
       // A that already held the track may have let go of it: nothing reads it until it is used.
       if (deck.released) {
         deck.released = false
-        markReady(deck.which, false)
         fetchVoice(deck)
       }
       void lead.then((leadMs) => {
-        // Looked at again on every read of the decode: the small player plays on meanwhile.
         const land = (): void => {
+          // A later hand-over, a try or another track took A before this one landed.
           if (handing.current !== handed || !deck.voice) return
-          const at = from()
-          const ms = at && at.seconds * 1000 + (leadMs ?? deck.leadMs)
-          if (ms !== null && !reaches(deck, ms)) return
           handing.current = null
-          if (ms !== null) {
-            place(deck, ms)
+          const at = from()
+          if (at) {
+            place(deck, at.seconds * 1000 + (leadMs ?? deck.leadMs))
             setAnchor()
+            if (at.playing) start(deck)
           }
-          if (at?.playing) start(deck)
           done()
           becomeReady(deck)
         }
-        // A later hand-over took the deck before this lead came: its look is the deck's.
-        if (handing.current !== handed) return
-        deck.decoded = land
-        land()
+        if (deck.voice && !deck.decoding) land()
+        else deck.whole.push(land)
       })
     },
     [loadOn, fetchVoice, markReady, becomeReady, place, setAnchor, start],
