@@ -17458,7 +17458,10 @@ describe('App player mode', () => {
   describe('dragging the track on a deck by its title', () => {
     const SUNDAY = { id: 'u2', name: 'Sunday', kind: 'playlist' as const, count: 0 }
     const onDeckA = async () => {
-      openTraktor(undefined, undefined, [
+      const playlist = vi
+        .fn<ProgramReads['playlist']>()
+        .mockResolvedValue([entry('/m/a.wav'), entry('/m/b.wav')])
+      openTraktor(undefined, playlist, [
         { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
         SUNDAY,
       ])
@@ -17466,12 +17469,17 @@ describe('App player mode', () => {
       toPlayer()
       fireEvent.click(rowMenuItem(0, 'load-a'))
       await screen.findByTestId('mix-title-text-a')
+      return playlist
     }
 
     // Vicent asked for it trying pairs: the track on a deck goes to a playlist by grabbing its
-    // title, as a row of the list does.
-    it('adds it to the playlist it is let go on', async () => {
-      await onDeckA()
+    // title, as a row of the list does, though the list shows another playlist by then: by its
+    // entry in the program, as the deck plays it, not by its file alone.
+    it('adds it to the playlist it is let go on, though the list shows another', async () => {
+      const playlist = await onDeckA()
+      playlist.mockResolvedValue([])
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
       fireEvent.dragStart(screen.getByTestId('mix-grab-a'), { dataTransfer: fakeDataTransfer() })
       expect(window.api.startTrackDrag).toHaveBeenCalledWith(['/m/a.wav'])
       const sunday = screen.getByTestId('source-node-u2')
@@ -17484,7 +17492,7 @@ describe('App player mode', () => {
           expect.objectContaining({
             kind: 'add',
             playlistId: 'u2',
-            tracks: [expect.objectContaining({ paths: ['/m/a.wav'] })],
+            tracks: [{ contentId: 'traktor:HD/:m/:a.wav', paths: ['/m/a.wav'] }],
           }),
           'Sunday',
         ),
@@ -17494,6 +17502,19 @@ describe('App player mode', () => {
 
     // The deck's drag carries no row of the list: let go on the list it moves nothing there, and
     // the other deck does not offer to take it.
+    // As a row of the open playlist let go on its name: the playlist already holds it, and a
+    // second copy is what the DJ asked never to get by a stray drop.
+    it('adds no second copy to the open playlist that already holds it', async () => {
+      await onDeckA()
+      fireEvent.dragStart(screen.getByTestId('mix-grab-a'), { dataTransfer: fakeDataTransfer() })
+      const saturday = screen.getByTestId('source-node-u1')
+      fireEvent.dragOver(saturday, { dataTransfer: fakeDataTransfer() })
+      fireEvent.drop(saturday, { dataTransfer: fakeDataTransfer() })
+      await act(async () => {})
+      expect(window.api.dj.editPlaylist).not.toHaveBeenCalled()
+      expect(draggedRows()).toBeNull()
+    })
+
     it('moves no row of the open playlist and lights no deck', async () => {
       await onDeckA()
       fireEvent.dragStart(screen.getByTestId('mix-grab-a'), { dataTransfer: fakeDataTransfer() })

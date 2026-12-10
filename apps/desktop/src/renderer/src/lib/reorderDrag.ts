@@ -1,3 +1,4 @@
+import type { DjProgram } from '../../../shared/types'
 import { trackIdOfKey } from './playlistView'
 
 // The rows a drag out of the list carries, recorded by the list when the drag starts, each
@@ -10,7 +11,7 @@ let dragged: {
   keys: string[]
   grabbed: string | undefined
   aliases: Set<string>
-  deckPath?: string
+  deck?: DraggedDeckTrack
 } | null = null
 
 // The paths are the dragged rows' files. Their other spellings (resolved through the
@@ -37,18 +38,26 @@ export function setDraggedRows(
 // A deck's track dragged by its title. It is no row of the list, which may show another
 // playlist by then: the tree adds it by its file, the list moves nothing for it and no deck
 // takes it, while the window still knows the file coming back down as no import.
+// Its entry in the program the deck plays it from goes with it, so the playlist gets that
+// entry and not whichever the file matches.
 const DECK_TRACK_KEY = 'deck-track'
 
-export function setDraggedDeckTrack(path: string): void {
-  setDraggedRows([DECK_TRACK_KEY], [path])
+export interface DraggedDeckTrack {
+  path: string
+  contentId: string
+  program: DjProgram
+}
+
+export function setDraggedDeckTrack(track: DraggedDeckTrack): void {
+  setDraggedRows([DECK_TRACK_KEY], [track.path])
   if (dragged) {
     dragged.grabbed = undefined
-    dragged.deckPath = path
+    dragged.deck = { ...track, path: track.path.normalize('NFC') }
   }
 }
 
-export function draggedDeckTrack(): string | null {
-  return dragged?.deckPath ?? null
+export function draggedDeckTrack(): DraggedDeckTrack | null {
+  return dragged?.deck ?? null
 }
 
 export function draggedRows(): string[] | null {

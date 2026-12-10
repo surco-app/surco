@@ -1147,7 +1147,11 @@ function DeckPanel({
           if (!track?.path) return
           e.preventDefault()
           window.api.startTrackDrag([track.path])
-          setDraggedDeckTrack(track.path)
+          setDraggedDeckTrack({
+            path: track.path,
+            contentId: track.contentId,
+            program: track.program,
+          })
         }}
         className="col-start-3 row-start-1 flex min-w-0 flex-col justify-center"
       >
