@@ -2337,6 +2337,25 @@ describe('the decks laid out as djay', () => {
     )
   })
 
+  // Master is text in its deck's colour when on and faint when off, with no box, so the deck
+  // that leads is the one that is coloured and nothing else about the row moves.
+  it('draws Master as bare text with no fill, in its deck colour when on', () => {
+    renderDecks(mixOf({ master: 'a' }))
+    for (const letter of ['a', 'b'] as const) {
+      const classes = deck(letter).getByTestId('mix-master').className.split(/\s+/)
+      expect(classes.filter((c) => /^((aria-pressed|hover|active):)?bg-/.test(c))).toEqual([])
+      expect(classes).toContain('text-[var(--color-fg-faint)]')
+      expect(classes).toContain('h-[18px]')
+      expect(classes).toContain('px-1.5')
+    }
+    expect(deck('a').getByTestId('mix-master').className).toContain(
+      'aria-pressed:text-[var(--color-accent)]',
+    )
+    expect(deck('b').getByTestId('mix-master').className).toContain(
+      'aria-pressed:text-[var(--color-warn-label)]',
+    )
+  })
+
   // djay's loop: the length between ‹ ›, halved or doubled a step at a time, and pressing
   // it starts or ends the loop.
   it('halves and doubles the loop from its arrows and toggles it from its length', () => {

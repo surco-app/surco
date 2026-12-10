@@ -128,9 +128,10 @@ const MAIN_COL = { A: 'col-start-1', B: 'col-start-2' } as const
 // A control with no box of its own, as djay draws its chevrons and nudges.
 const BARE =
   'press relative flex shrink-0 items-center justify-center rounded-md text-fg-muted hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
-// MASTER's chip: small, and lit in its deck's colour when on.
+// MASTER is a small label with no box: faint when off, its deck's colour when on. It keeps the
+// chip's size so nothing around it moves.
 const CHIP =
-  'press relative flex h-[18px] shrink-0 items-center rounded-[5px] bg-[var(--color-panel-2)] px-1.5 text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
+  'press relative flex h-[18px] shrink-0 items-center rounded-[5px] px-1.5 text-label font-semibold text-[var(--color-fg-faint)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const TOGGLE_BASE =
   'press relative flex h-7 shrink-0 items-center justify-center rounded-md text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const TOGGLE = `${TOGGLE_BASE} aria-pressed:text-[var(--color-accent)]`
@@ -859,7 +860,7 @@ function TempoColumn({
         aria-label={tr('editor.matchingMixMaster')}
         onClick={onMaster}
         data-lit={lit(master)}
-        className={`${CHIP} ${armed}`}
+        className={`${CHIP} ${ARMED[letter]}`}
       >
         <Tooltip label={tr('editor.matchingMixMaster')} />
         Master
