@@ -2025,6 +2025,19 @@ describe('CueWaveDetail following a playhead', () => {
     expect(onPlace).toHaveBeenCalledWith(bar(36))
   })
 
+  // A jump moves the anchor at once and draws the wave on the next render: a press in between
+  // was read against the new anchor and the old window, and landed away from the bar under it.
+  it('places on the bar under a click made after a jump and before the wave is drawn again', () => {
+    const onPlace = vi.fn<(ms: number) => void>()
+    const { head, tick } = follow({ exactWhenPaused: true, playing: true, onPlace })
+    tick(bar(36))
+    head.set(bar(100))
+    const stage = screen.getByTestId('cue-detail')
+    fireEvent.mouseDown(stage, { button: 0, clientX: 200 })
+    fireEvent.mouseUp(window, { clientX: 200 })
+    expect(onPlace).toHaveBeenCalledWith(bar(36))
+  })
+
   it('steps a playing wave by device pixels, as it does when the parent draws every frame', () => {
     vi.stubGlobal('devicePixelRatio', 2)
     const { tick, shift } = follow({ playing: true })

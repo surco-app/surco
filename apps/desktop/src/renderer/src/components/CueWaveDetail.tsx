@@ -258,6 +258,7 @@ export function CueWaveDetail({
   // had to be, and the layers slide by the distance since, so a frame of playing draws nothing
   // in React.
   const anchor = useRef<number | null>(null)
+  const slidMs = useRef(0)
   const kept = useRef<{ beats: number[]; bars: number; span: number } | null>(null)
   const live = nowMs()
   const sliding = head !== undefined && (playing === true || !exactWhenPaused)
@@ -528,8 +529,9 @@ export function CueWaveDetail({
       : {}
   // Where the window stands now: slid since it was drawn, it starts that much further on, and a
   // press read against the drawn one landed up to half a window from the bar under the pointer.
-  const shownFromMs = (): number =>
-    sliding && anchor.current !== null ? fromMs + nowMs() - anchor.current : fromMs
+  // Read from the slide the layers show, not the playhead: a jump moves the anchor at once and
+  // the wave only on its next render.
+  const shownFromMs = (): number => (sliding ? fromMs + slidMs.current : fromMs)
   const shownLines = (): number[] => {
     const from = shownFromMs()
     return drawn.map((b) => b.ms).filter((ms) => ms >= from && ms <= from + span)
@@ -722,6 +724,7 @@ export function CueWaveDetail({
     const at = anchor.current
     const { span, playing } = latest.current
     if (at === null || !(span > 0)) return
+    slidMs.current = now - at
     const dpr = globalThis.devicePixelRatio || 1
     const px = -((now - at) / span) * (painter.current?.width ?? 0)
     const shift = `translateX(${playing ? Math.round(px * dpr) / dpr : px}px)`
