@@ -535,6 +535,118 @@ describe('addToEngineLibrary', () => {
     }
   })
 
+  // Only a connection inside a read transaction blocks a checkpoint. A program that keeps
+  // the library open but idle would see its frames folded and m.db replaced under it.
+  it('refuses to write while another connection keeps the library open, even idle', async () => {
+    const lib = join(root, 'idle', 'Engine Library')
+    const file = await makeFile(root, 'idle.aiff')
+    await addToEngineLibrary(lib, file, meta())
+    const dbPath = join(lib, 'Database2', 'm.db')
+    const engine = new SqliteDatabase(dbPath)
+    try {
+      engine.pragma('journal_mode = WAL')
+      engine.pragma('wal_autocheckpoint = 0')
+      engine.prepare("UPDATE Track SET title = 'Idle'").run()
+
+      await expect(addToEngineLibrary(lib, file, meta())).rejects.toThrow('SURCO_ERR:engineDjOpen')
+      expect((await stat(`${dbPath}-wal`)).size).toBeGreaterThan(0)
+    } finally {
+      engine.close()
+    }
+  })
+
+  // A rollback-mode program mid-transaction holds its -journal; that journal is not hot,
+  // so SQLite would leave it, and a fold that reported success let the swap go ahead.
+  it('refuses to write while another connection is mid-transaction in rollback mode', async () => {
+    const lib = join(root, 'mid-transaction', 'Engine Library')
+    const file = await makeFile(root, 'mid.aiff')
+    await addToEngineLibrary(lib, file, meta())
+    const dbPath = join(lib, 'Database2', 'm.db')
+    const engine = new SqliteDatabase(dbPath)
+    try {
+      engine.pragma('cache_size = 1')
+      engine.exec('BEGIN')
+      const half = engine.prepare("UPDATE Track SET title = 'Half written', comment = ?")
+      for (let i = 0; i < 200; i++) half.run('x'.repeat(4000))
+      expect((await stat(`${dbPath}-journal`)).size).toBeGreaterThan(0)
+
+      await expect(addToEngineLibrary(lib, file, meta())).rejects.toThrow('SURCO_ERR:engineDjOpen')
+    } finally {
+      engine.exec('ROLLBACK')
+      engine.close()
+    }
+  })
+
+  // Frames that appear after the library was read are a write the swap would throw away:
+  // the check right before the swap refuses them rather than folding them.
+  it('refuses the swap when Engine writes to the library after it was read', async () => {
+    const lib = join(root, 'late-write', 'Engine Library')
+    const file = await makeFile(root, 'late.aiff')
+    await addToEngineLibrary(lib, file, meta())
+    const dbPath = join(lib, 'Database2', 'm.db')
+    let checks = 0
+    vi.mocked(isEngineDjRunning).mockImplementation(async () => {
+      checks += 1
+      if (checks === 2) {
+        leaveBehind(dbPath, `${dbPath}-wal`, (engine) => {
+          engine.pragma('journal_mode = WAL')
+          engine.pragma('wal_autocheckpoint = 0')
+          engine.prepare("UPDATE Track SET title = 'Written meanwhile'").run()
+        })
+      }
+      return false
+    })
+    try {
+      await expect(
+        addToEngineLibrary(lib, await makeFile(root, 'late-2.aiff'), meta()),
+      ).rejects.toThrow('SURCO_ERR:engineDjOpen')
+    } finally {
+      vi.mocked(isEngineDjRunning).mockImplementation(async () => false)
+    }
+
+    const engine = new SqliteDatabase(dbPath, { readonly: true })
+    expect(engine.prepare('SELECT title FROM Track').all()).toEqual([
+      { title: 'Written meanwhile' },
+    ])
+    engine.close()
+  })
+
+  // A zero-byte m.db (an interrupted write, a cloud placeholder) beside a -wal: SQLite
+  // deletes that -wal as belonging to no database, and it may be the only copy of the
+  // library. It is left on disk and the write refused.
+  it('leaves a journal beside an empty m.db where it is', async () => {
+    const lib = join(root, 'empty-beside-wal', 'Engine Library')
+    const dbPath = join(lib, 'Database2', 'm.db')
+    mkdirSync(dirname(dbPath), { recursive: true })
+    await writeFile(dbPath, '')
+    await writeFile(`${dbPath}-wal`, 'frames of the only copy')
+
+    await expect(
+      addToEngineLibrary(lib, await makeFile(root, 'empty.aiff'), meta()),
+    ).rejects.toThrow('SURCO_ERR:engineDjOpen')
+    expect(await readFile(`${dbPath}-wal`, 'utf8')).toBe('frames of the only copy')
+  })
+
+  // The fold changes the DJ's library in place, before the per-write backup is taken, so
+  // the files as they stood are copied aside first.
+  it('keeps a copy of the library and its journal as they were before folding', async () => {
+    const lib = join(root, 'fold-backup', 'Engine Library')
+    await addToEngineLibrary(lib, await makeFile(root, 'kept.aiff'), meta())
+    const dbPath = join(lib, 'Database2', 'm.db')
+    leaveBehind(dbPath, `${dbPath}-wal`, (engine) => {
+      engine.pragma('journal_mode = WAL')
+      engine.pragma('wal_autocheckpoint = 0')
+      engine.prepare("UPDATE Track SET title = 'In the journal'").run()
+    })
+    const wal = await readFile(`${dbPath}-wal`)
+
+    await addToEngineLibrary(lib, await makeFile(root, 'kept-2.aiff'), meta())
+
+    const dir = dirname(backupOf(dbPath, 'backup'))
+    expect(await readFile(join(dir, 'm.db-wal.surco-before-fold'))).toEqual(wal)
+    expect(existsSync(join(dir, 'm.db.surco-before-fold'))).toBe(true)
+  })
+
   // The renderer is the only side with an i18next catalogue, and the IPC hop keeps
   // nothing but the message, so this guard has to stamp a key rather than phrase the
   // failure itself. Asserting on /Engine DJ/ alone passed in all five languages while

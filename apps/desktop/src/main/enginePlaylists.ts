@@ -47,10 +47,21 @@ export function openEngineDb(libraryDir: string): EngineDb | null {
 // checkpointed than the log holds), never by throwing. Synchronous in the main process,
 // so a reader that blocks it answers quickly instead of freezing the window for the
 // default 5 s busy wait.
-export function foldEngineWal(file: string): boolean {
+//
+// `alone` first takes the database for itself: an open read transaction is all that
+// blocks a checkpoint, so without the lock a program that keeps the library open but
+// idle would see its -wal folded and m.db replaced under it. Every WAL connection holds
+// a shared lock on the file for as long as it is open, so the exclusive one is refused
+// (SQLITE_BUSY) while any other is.
+export function foldEngineWal(file: string, { alone = false } = {}): boolean {
   const db = new Database(file, { fileMustExist: true })
   try {
     db.pragma('busy_timeout = 250')
+    if (alone) {
+      db.pragma('locking_mode = EXCLUSIVE')
+      db.exec('BEGIN EXCLUSIVE')
+      db.exec('COMMIT')
+    }
     const [result] = db.pragma('wal_checkpoint(TRUNCATE)') as {
       busy: number
       log: number
