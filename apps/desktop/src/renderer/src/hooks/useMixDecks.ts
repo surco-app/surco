@@ -250,7 +250,7 @@ interface Deck {
   voice: DeckVoice | null
   // The decode on its way, abandoned when the deck closes or lets go of its file.
   loading: AbortController | null
-  // The decode still writing the buffer the voice plays, once the voice is built on it.
+  // The decode still writing the buffer the voice plays, from when it hands the buffer out.
   decoding: FillingPcm | null
   // A try and a hand-over line the deck up on places the decode may not have reached: they wait
   // here for the whole track.
@@ -1172,6 +1172,9 @@ export function useMixDecks(
                   if (filling.frames < (deck.at + AHEAD_SEC) * ctx.sampleRate) return
                   handed = { pcm: filling, whole }
                   shown = filling.frames
+                  // From now on the deck is sent only where it has audio, its voice built or not.
+                  deck.decoding = filling
+                  showReach(deck)
                   resolve(filling)
                 },
               )
@@ -1262,11 +1265,9 @@ export function useMixDecks(
           }
           // A decode still writing under the voice is let go of with it.
           if (!handed) deck.loading = null
-          deck.decoding = handed?.pcm ?? null
           markReady(deck.which, true)
           install(deck, voice)
           deck.loaded = true
-          showReach(deck)
           for (const run of deck.queue.splice(0)) run()
           if (handed) follow(voice, handed)
           else decodedWhole(deck)
@@ -1725,7 +1726,10 @@ export function useMixDecks(
       if (!deck) return
       // A deck still opening its file is read where it was asked to go, so the next step of a
       // swipe moves on from there instead of asking for the same place again.
-      if (!deck.voice) deck.at = Math.max(0, ms - deck.leadMs) / 1000
+      if (!deck.voice) {
+        if (!reaches(deck, ms)) return
+        deck.at = Math.max(0, ms - deck.leadMs) / 1000
+      }
       whenReady(deck, () => {
         const stopped = !!deck.voice?.paused
         const to = exact ? (heard(deck) ? phasing(deck, ms).ms : ms) : quantized(deck, ms)

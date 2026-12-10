@@ -4863,6 +4863,30 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(created[0].currentTime).toBe(60)
   })
 
+  // The voice takes a moment to build on the buffer handed out: a deck sent meanwhile past what
+  // is decoded sat there once built, sounding silence until the decode caught up.
+  it('takes no move past what is decoded while the voice is built on the buffer handed out', async () => {
+    const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
+    let build = () => {}
+    createDeckVoice.mockImplementationOnce(
+      (_ctx, pcm) =>
+        new Promise((resolve) => {
+          build = () => resolve((pcm as unknown as { voice: never }).voice)
+        }),
+    )
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].write(10))
+    expect(hook.result.current.a.decodedMs).toBe(8000)
+
+    act(() => hook.result.current.a.seek(60_000, true))
+    await act(async () => build())
+
+    expect(hook.result.current.a.ready).toBe(true)
+    expect(created[0].currentTime).toBe(0)
+  })
+
   // Nothing waits: a place not decoded yet has nothing to sound, so a move there is not taken,
   // and the same press a moment later, once it is decoded, is. With 10 s decoded the deck can
   // be sent up to 8 s, what it sounds from there decoded already.
