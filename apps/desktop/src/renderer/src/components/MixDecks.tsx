@@ -1122,10 +1122,21 @@ function DeckPanel({
     const id = grabbedRow()
     return id !== null && onRow.takes(id) ? id : null
   }
+  // A move ahead lands past what the deck plays, up to a beat past its mark as a pad's does: lit
+  // only with that beat decoded, or it did nothing. Back lands where the deck has played. The
+  // place is read at each render, which every step of the decode brings; the deck refuses what
+  // a render too old let through. CALL ahead is lit with any CALL decoded, the deck's place left
+  // out: a whole track has them all, and it stays on wherever the deck stands, as it always was. A
+  // longer loop ends further on the same way.
+  const beatMs = deck.bpm ? 60_000 / deck.bpm : 0
+  const decoded = (ms: number) => ms + beatMs <= deck.decodedMs
+  const from = deck.position()
   const loopAt = BEAT_SIZES.indexOf(deck.loopState.beats)
   const halve = loopAt > 0 ? () => deck.setLoopBeats(BEAT_SIZES[loopAt - 1]) : undefined
   const double =
-    loopAt < BEAT_SIZES.length - 1 ? () => deck.setLoopBeats(BEAT_SIZES[loopAt + 1]) : undefined
+    loopAt < BEAT_SIZES.length - 1 && decoded(from + BEAT_SIZES[loopAt + 1] * beatMs)
+      ? () => deck.setLoopBeats(BEAT_SIZES[loopAt + 1])
+      : undefined
   const heading = (
     <div
       data-testid={`mix-head-${id}`}
@@ -1396,14 +1407,6 @@ function DeckPanel({
     </div>
   )
   const marked = loaded && deck.cues.some((c) => c.kind === MEMORY_KIND)
-  // A move ahead lands past what the deck plays, up to a beat past its mark as a pad's does: lit
-  // only with that beat decoded, or it did nothing. Back lands where the deck has played. The
-  // place is read at each render, which every step of the decode brings; the deck refuses what
-  // a render too old let through. CALL ahead is lit with any CALL decoded, the deck's place left
-  // out: a whole track has them all, and it stays on wherever the deck stands, as it always was.
-  const beatMs = deck.bpm ? 60_000 / deck.bpm : 0
-  const decoded = (ms: number) => ms + beatMs <= deck.decodedMs
-  const from = deck.position()
   const callAhead = marked && deck.cues.some((c) => c.kind === MEMORY_KIND && decoded(c.ms))
   const jumpAhead = analysed && decoded(from + deck.beatJump * beatMs)
   const loopable = analysed && (deck.loopState.on || decoded(from + deck.loopState.beats * beatMs))
