@@ -240,6 +240,7 @@ describe('QuitConfirm', () => {
     earlierSave()
     askNow({ id: 5 })
     expect(screen.getByTestId('quit-cancel')).toHaveFocus()
+    expect(screen.getByTestId('quit-cancel')).toBeEnabled()
     expect(screen.getByTestId('quit-save')).toHaveAttribute('aria-busy', 'true')
     fireEvent.click(screen.getByTestId('quit-save'))
     expect(saveAllCueDrafts).not.toHaveBeenCalled()
