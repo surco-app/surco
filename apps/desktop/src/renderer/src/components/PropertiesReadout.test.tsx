@@ -154,3 +154,20 @@ describe('PropertiesReadout dates', () => {
     expect(screen.getByTestId('property-created')).toHaveTextContent(spanish.format(ms))
   })
 })
+
+describe('PropertiesReadout flat rows', () => {
+  it('draws hairlines only between rows, with no filled backing or frame', () => {
+    render(
+      <PropertiesReadout properties={props} fileName="a" inputPath="/m/a.flac" duration={100} />,
+    )
+    const rows = screen.getByTestId('properties-rows-file')
+    expect(rows.className).not.toContain('bg-[var(--color-line)]')
+    expect(rows.className).not.toContain('rounded')
+    expect(rows.className).toContain('-mb-px')
+    expect(rows.parentElement?.className).toContain('overflow-hidden')
+    const row = screen.getByTestId('property-size')
+    expect(row.className).not.toContain('bg-[var(--color-field)]')
+    expect(row.className).toContain('border-b')
+    expect(row.className).toContain('border-[var(--color-line)]')
+  })
+})

@@ -124,44 +124,49 @@ export function PropertiesReadout({
             <SectionSubhead className="mb-2 block">{group.label}</SectionSubhead>
             {/* Two-up grid: the short fixed facts pack two per row so the panel is half as
               tall, while a wide row (file name, folder, tag list) keeps the full width.
-              The 1px gaps over the line-coloured backing draw the separators — both the
-              row rules and the seam between the two columns — without per-cell borders.
+              A 1px line under each cell draws the row rules, and the wrapper clips the
+              last one so the hairlines fall only between rows.
               Below 30rem of section width it drops to one column: two-up there left each
               value a few letters ("1…", "Jan 25, 202…") beside its label. */}
-            <dl className="grid grid-cols-1 gap-px @[30rem]:grid-cols-2 overflow-hidden rounded-lg bg-[var(--color-line)]">
-              {group.rows.map((r) => (
-                <div
-                  key={r.id}
-                  data-testid={`property-${r.id}`}
-                  data-full-width={r.wide || r.id === lastShortId}
-                  className={`flex items-center justify-between gap-3 bg-[var(--color-field)] px-3 py-2 ${
-                    r.wide || r.id === lastShortId ? '@[30rem]:col-span-2' : ''
-                  }`}
-                >
-                  <dt className="shrink-0 text-xs text-fg-dim">{r.label}</dt>
-                  <dd className="min-w-0 truncate text-right text-sm font-medium tabular-nums">
-                    {r.id === 'path' ? (
-                      <button
-                        type="button"
-                        data-testid="property-reveal"
-                        onClick={() => window.api.reveal(inputPath)}
-                        aria-label={`${tr(revealCommandKey())}: ${r.value}`}
-                        className="press inline-flex max-w-full items-center gap-1.5 align-middle text-[var(--color-accent)] hover:underline"
-                      >
-                        <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{r.value}</span>
-                        {r.full && <Tooltip label={r.full} />}
-                      </button>
-                    ) : (
-                      <span className="relative">
-                        {r.value}
-                        {r.full && <Tooltip label={r.full} />}
-                      </span>
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <div className="overflow-hidden">
+              <dl
+                data-testid={`properties-rows-${group.id}`}
+                className="-mb-px grid grid-cols-1 gap-x-6 @[30rem]:grid-cols-2"
+              >
+                {group.rows.map((r) => (
+                  <div
+                    key={r.id}
+                    data-testid={`property-${r.id}`}
+                    data-full-width={r.wide || r.id === lastShortId}
+                    className={`flex items-center justify-between gap-3 border-b border-[var(--color-line)] py-2 ${
+                      r.wide || r.id === lastShortId ? '@[30rem]:col-span-2' : ''
+                    }`}
+                  >
+                    <dt className="shrink-0 text-xs text-fg-dim">{r.label}</dt>
+                    <dd className="min-w-0 truncate text-right text-sm font-medium tabular-nums">
+                      {r.id === 'path' ? (
+                        <button
+                          type="button"
+                          data-testid="property-reveal"
+                          onClick={() => window.api.reveal(inputPath)}
+                          aria-label={`${tr(revealCommandKey())}: ${r.value}`}
+                          className="press inline-flex max-w-full items-center gap-1.5 align-middle text-[var(--color-accent)] hover:underline"
+                        >
+                          <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{r.value}</span>
+                          {r.full && <Tooltip label={r.full} />}
+                        </button>
+                      ) : (
+                        <span className="relative">
+                          {r.value}
+                          {r.full && <Tooltip label={r.full} />}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           </div>
         )
       })}
