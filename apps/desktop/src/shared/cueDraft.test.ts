@@ -8,6 +8,7 @@ import {
   draftGridChanged,
   draftGridEdited,
   draftPoints,
+  dropFits,
   freeLetters,
   ghostOf,
   gridRequestOf,
@@ -15,8 +16,9 @@ import {
   startDraft,
   wantedOfDraft,
 } from './cueDraft'
-import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from './cueFlows'
-import { type ExistingCue, HOT_KINDS, validWantedSet } from './cueRules'
+import { CALLS_ONLY, type CueFlow, MIX_IN_3X64, MY_FLOW, ONE_AT_32 } from './cueFlows'
+import { callsFull, type ExistingCue, HOT_KINDS, validWantedSet } from './cueRules'
+import { CUE_SLOTS } from './cueSlots'
 import { TRAKTOR_SLOTS } from './traktorContent'
 
 const beats = Array.from({ length: 800 }, (_, i) => i * 500)
@@ -1647,5 +1649,184 @@ describe('fitting the grid to the beats', () => {
     const s = run(start, { type: 'fit-grid', grid: fitted, beats: fittedBeats }, { type: 'undo' })
     expect(s.grid).toEqual(start.grid)
     expect(s.cues).toEqual(start.cues)
+  })
+})
+
+// rekordbox shows only the first 10 memory cues of a track; the rest stay in its database but
+// never reach the deck. The CALL twin under each hot cue counts too, though the editor draws it
+// behind the letter, so a DJ at 6 twins and 6 loose CALLs would lose the two newest unseen.
+describe("reduceDraft within rekordbox's ten CALLs", () => {
+  const rb = { ...ctx, slots: CUE_SLOTS.rekordbox }
+  const calls = (s: CueDraft) => s.cues.filter((c) => c.kind === 0)
+  const twinsAndLoose = (hot: number, loose: number): CueDraft =>
+    startDraft(
+      [
+        ...HOT_KINDS.slice(0, hot).flatMap((kind, i) => [
+          { id: `h${i}`, ms: bar(8 + i * 8), kind, color: 1 },
+          { id: `t${i}`, ms: bar(8 + i * 8), kind: 0, color: null },
+        ]),
+        ...Array.from({ length: loose }, (_, i) => ({
+          id: `c${i}`,
+          ms: bar(200 + i * 8),
+          kind: 0,
+          color: null,
+        })),
+      ],
+      'mine',
+    )
+
+  it('counts the twins under the hot cues towards the ten', () => {
+    expect(callsFull(twinsAndLoose(5, 5).cues, CUE_SLOTS.rekordbox)).toBe(true)
+    expect(callsFull(twinsAndLoose(5, 4).cues, CUE_SLOTS.rekordbox)).toBe(false)
+    expect(callsFull(twinsAndLoose(5, 5).cues, CUE_SLOTS.engine)).toBe(false)
+  })
+
+  it('adds no 11th CALL in rekordbox, where it would be hidden, but does elsewhere', () => {
+    const full = twinsAndLoose(6, 4)
+    expect(reduceDraft(full, { type: 'add-call', ms: bar(300) }, rb)).toBe(full)
+    expect(calls(reduceDraft(full, { type: 'add-call', ms: bar(300) }, ctx))).toHaveLength(11)
+  })
+
+  it('still places the hot cues of a marked drop, adding its CALLs only up to ten', () => {
+    const loops = Array.from({ length: 8 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(300 + i * 8),
+      kind: 0,
+      color: null,
+    }))
+    const start = startDraft(
+      loops,
+      'mine',
+      loops.map((l) => l.id),
+    )
+    const s = reduceDraft(start, { type: 'mark-drop', ms: bar(64) }, rb)
+    expect(hotOf(s)).toEqual(hotOf(run(start, { type: 'mark-drop', ms: bar(64) })))
+    expect(hotOf(s).length).toBeGreaterThan(0)
+    expect(calls(s)).toHaveLength(10)
+  })
+
+  it('leaves the draft and its undo alone when a marked point would only add a hidden CALL', () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(300 + i * 8),
+      kind: 0,
+      color: null,
+    }))
+    const start = run(
+      startDraft(
+        loops,
+        'mine',
+        loops.map((l) => l.id),
+      ),
+      { type: 'use-flow', flowId: CALLS_ONLY.id },
+    )
+    expect(reduceDraft(start, { type: 'mark-drop', ms: bar(64) }, rb)).toBe(start)
+  })
+
+  // Converting is a remove and an add in one step: at ten, the add of the CALL is refused, and
+  // applying the remove alone would lose the hot cue the DJ only meant to turn into a CALL.
+  it('keeps the hot cue when turning it into a CALL is refused at ten', () => {
+    const full = twinsAndLoose(0, 10)
+    const hot = run(full, { type: 'add-hot', ms: bar(100) })
+    const start = startDraft(wantedOfDraft(hot.cues), 'mine')
+    const target = start.cues.find((c) => c.kind !== 0) as DraftCue
+    const convert: DraftAction = {
+      type: 'batch',
+      whole: true,
+      actions: [
+        { type: 'remove', key: target.key },
+        { type: 'add-call', ms: target.ms },
+      ],
+    }
+    expect(reduceDraft(start, convert, rb)).toBe(start)
+  })
+
+  it('keeps the CALL when turning it into a hot cue is refused with the 8 letters taken', () => {
+    const start = twinsAndLoose(8, 1)
+    const call = start.cues.find((c) => c.id === 'c0') as DraftCue
+    const convert: DraftAction = {
+      type: 'batch',
+      whole: true,
+      actions: [
+        { type: 'remove', key: call.key },
+        { type: 'add-hot', ms: call.ms },
+      ],
+    }
+    expect(reduceDraft(start, convert, ctx)).toBe(start)
+  })
+
+  // The drop's own CALL is what keeps the drop: a countdown without it would lose the break.
+  it('places nothing of a drop whose own CALL has no room, with either way of placing it', () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(300 + i * 8),
+      kind: 0,
+      color: null,
+    }))
+    const start = startDraft(
+      loops,
+      'mine',
+      loops.map((l) => l.id),
+    )
+    expect(dropFits(start, rb)).toBe(false)
+    expect(dropFits(start, ctx)).toBe(true)
+    expect(reduceDraft(start, { type: 'mark-drop', ms: bar(64) }, rb)).toBe(start)
+    const flows = [...KEPT, MIX_IN_3X64]
+    const other = run(start, { type: 'use-flow', flowId: MIX_IN_3X64.id })
+    expect(reduceDraft(other, { type: 'mark-drop', ms: bar(64) }, { ...rb, flows })).toBe(other)
+  })
+
+  it('still marks a drop at ten with a flow that leaves the point without a CALL', () => {
+    const start = run(twinsAndLoose(0, 10), { type: 'use-flow', flowId: 'unmarked' })
+    const flows = [...KEPT, { ...MIX_IN_3X64, id: 'unmarked', markPoint: false }]
+    expect(dropFits(start, { ...rb, flows })).toBe(true)
+  })
+
+  // rekordbox tracks already carry 11 or 12 CALLs: dragging a point there moves a CALL and adds
+  // none, so the limit must not stop it.
+  it('moves a point on a track already past ten CALLs', () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(300 + i * 8),
+      kind: 0,
+      color: null,
+    }))
+    const marked = run(
+      startDraft(
+        loops,
+        'mine',
+        loops.map((l) => l.id),
+      ),
+      { type: 'mark-drop', ms: bar(64) },
+    )
+    const point = at(marked, bar(64), false) as DraftCue
+    expect(calls(marked).length).toBeGreaterThan(10)
+    const moved = reduceDraft(marked, { type: 'move-point', key: point.key, ms: bar(80) }, rb)
+    expect(draftDrops(moved.cues, moved.locked)).toEqual([bar(80)])
+    expect(calls(moved)).toHaveLength(calls(marked).length)
+  })
+
+  it('caps the CALLs of a drop placed by a flow other than the one that drew the draft', () => {
+    const loops = Array.from({ length: 9 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(300 + i * 8),
+      kind: 0,
+      color: null,
+    }))
+    const flows = [...KEPT, MIX_IN_3X64]
+    const start = run(
+      startDraft(
+        loops,
+        'mine',
+        loops.map((l) => l.id),
+      ),
+      { type: 'use-flow', flowId: MIX_IN_3X64.id },
+    )
+    const s = reduceDraft(start, { type: 'mark-drop', ms: bar(64) }, { ...rb, flows })
+    const anywhere = reduceDraft(start, { type: 'mark-drop', ms: bar(64) }, { ...ctx, flows })
+    expect(calls(anywhere).length).toBeGreaterThan(10)
+    expect(hotOf(s)).toEqual(hotOf(anywhere))
+    expect(hotOf(s).length).toBeGreaterThan(0)
+    expect(calls(s)).toHaveLength(10)
   })
 })

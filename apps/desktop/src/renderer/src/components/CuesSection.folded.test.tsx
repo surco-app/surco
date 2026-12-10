@@ -115,11 +115,11 @@ beforeEach(() => {
 
 const rekordboxCueWaveDetail = vi.fn<Api['cues']['waveDetail']>(async () => null)
 
-function setup(settings: Partial<Settings> = {}) {
+function setup(settings: Partial<Settings> = {}, read: TrackCues = READ) {
   rekordboxCueWaveDetail.mockClear()
   installApi({
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
       queued: vi.fn<Api['cues']['queued']>(async () => null),
       waveDetail: rekordboxCueWaveDetail,
     },
@@ -385,6 +385,24 @@ describe('CuesSection folded', () => {
     fireEvent.click(add)
     expect(screen.getByTestId('cue-wave-call-128000')).toBeInTheDocument()
     expect(screen.queryAllByTestId(/^cue-wave-hot-/)).toHaveLength(0)
+  })
+
+  // rekordbox shows only the first 10 CALLs of a track, so + CALL greys out at ten instead of
+  // adding one the DJ would never see there.
+  it('greys out + CALL in Manual once the track has the ten CALLs rekordbox shows', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({
+      id: `c${i}`,
+      ms: 200000 + i * 8000,
+      kind: 0,
+      color: null,
+    }))
+    setup({ activeCueFlow: 'manual' }, { ...READ, cues: ten })
+    await ready()
+    seekStrip(128)
+    const add = screen.getByTestId('cues-add-call')
+    expect(add).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(add)
+    expect(screen.queryByTestId('cue-wave-call-128000')).toBeNull()
   })
 
   it('puts + CALL beside the bars to the CALL and out of the Save actions, so Save keeps its room at the narrowest window', async () => {

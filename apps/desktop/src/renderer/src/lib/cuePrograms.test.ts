@@ -4,9 +4,9 @@ import { TRAKTOR_CUE_COLOR, TRAKTOR_SLOTS } from '../../../shared/traktorContent
 import { CUE_PROGRAMS, cueProgramOf } from './cuePrograms'
 
 describe('CUE_PROGRAMS keeps what the cue editor does for each DJ program', () => {
-  it('gives rekordbox every slot, reads its stored waveform, fills a missing grid with Surco’s, lets the DJ colour cues and keeps its CALLs', () => {
+  it('gives rekordbox every slot and the ten CALLs it shows, reads its stored waveform, fills a missing grid with Surco’s, lets the DJ colour cues and keeps its CALLs', () => {
     expect(CUE_PROGRAMS.rekordbox).toEqual({
-      slots: ALL_SLOTS,
+      slots: { ...ALL_SLOTS, calls: 10 },
       readsAudio: false,
       surcoGrid: true,
       provisionalHelp: 'editor.cues.provisional.help',

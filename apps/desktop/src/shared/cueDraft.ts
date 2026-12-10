@@ -4,6 +4,7 @@ import { nearestBeatMs } from './cueGrid'
 import {
   ALL_SLOTS,
   type CueSlots,
+  callsFull,
   type ExistingCue,
   evaluateFlow,
   findDrops,
@@ -17,6 +18,7 @@ import {
   START_MS,
   type StrongPart,
   type WantedCue,
+  withinCalls,
 } from './cueRules'
 import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid } from './gridEdit'
 import { HOT_CUE_DEFAULT_INDEX } from './rekordboxCueColors'
@@ -86,7 +88,7 @@ export type DraftAction =
   | { type: 'add-call'; ms: number }
   | { type: 'use-flow'; flowId: string }
   | { type: 'clear' }
-  | { type: 'batch'; actions: DraftAction[] }
+  | { type: 'batch'; actions: DraftAction[]; whole?: boolean }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cancel-grid-gesture'; depth: number }
@@ -171,6 +173,10 @@ export function draftPoints(
     byHand: handPoints(state),
   })
 }
+
+// A flow that marks its point keeps the drop as a CALL, so marking one needs room for it.
+export const dropFits = (state: CueDraft, ctx: DraftContext): boolean =>
+  !flowById(ctx, state.flowId).markPoint || !callsFull(state.cues, ctx.slots)
 
 export function freeLetters(
   cues: WantedCue[],
@@ -618,7 +624,14 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     return commit(state, moved, { grid: action.grid, edited, gridGesture: gesture })
   }
   if (action.type === 'batch') {
-    const next = action.actions.reduce((s, a) => reduceDraft(s, a, ctx), state)
+    // A whole batch is one edit to the DJ (a conversion is a remove and an add): a step refused
+    // halfway would leave the remove alone and lose the cue.
+    let next = state
+    for (const a of action.actions) {
+      const stepped = reduceDraft(next, a, ctx)
+      if (action.whole && stepped.cues === next.cues) return state
+      next = stepped
+    }
     if (next.cues === state.cues) return { ...next, past: state.past, future: state.future }
     return { ...next, past: [...state.past, snapshot(state)], future: [] }
   }
@@ -676,11 +689,23 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     if (action.type === 'remove-point') return commit(state, cues, { selected: null })
     const target = state.cues.find((c) => c.key === action.key) as DraftCue
     if (near(snap(ctx, action.ms), target.ms)) return state
+    // Moving a point adds no CALL, so a track already past the limit keeps its count.
+    const slots = ctx.slots
+    const room =
+      slots?.calls === undefined
+        ? ctx
+        : {
+            ...ctx,
+            slots: {
+              ...slots,
+              calls: Math.max(slots.calls, state.cues.filter((c) => !isHot(c)).length),
+            },
+          }
     // The point is placed again by the flow that placed it, whatever flow is chosen now.
     const moved = reduceDraft(
       { ...state, cues, selected: null, flowId: state.origin[target.key] },
       { type: 'mark-drop', ms: action.ms, byHand: state.marked.includes(target.key) },
-      ctx,
+      room,
     )
     if (moved.cues === cues) return { ...state, notice: moved.notice }
     return { ...moved, flowId: state.flowId, past: [...state.past, snapshot(state)] }
@@ -688,13 +713,22 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
   if (action.type === 'mark-drop') {
     const ms = snap(ctx, action.ms)
     const drops = draftDrops(state.cues, state.locked)
-    if (drops.some((d) => near(d, ms))) return state
+    if (drops.some((d) => near(d, ms)) || !dropFits(state, ctx)) return state
     const hand = action.byHand ? [...handPoints(state), ms] : handPoints(state)
-    const next = !flow.markPoint
+    const drawn = !flow.markPoint
       ? placeOnce(state, ctx, ms, flow, true, hand)
       : flow.id !== generator.id
         ? placeOnce(state, ctx, ms, flow, false, hand)
         : regenerate(state, ctx, [...drops, ms], flow, ms, hand)
+    const capped = withinCalls(
+      drawn.cues,
+      (c) => !state.cues.some((o) => o.key === c.key),
+      ctx.slots,
+    )
+    const unchanged =
+      capped.length === state.cues.length && capped.every((c, i) => c === state.cues[i])
+    if (capped.length < drawn.cues.length && unchanged) return state
+    const next = capped.length === drawn.cues.length ? drawn : { ...drawn, cues: capped }
     const point = next.cues.find((c) => !isHot(c) && near(c.ms, ms) && !state.cues.includes(c))
     return action.byHand && point ? { ...next, marked: [...next.marked, point.key] } : next
   }
@@ -704,7 +738,11 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     const wanted = action.type === 'add-hot' ? action.kind : undefined
     const free = freeLetters(state.cues, undefined, kindsOf(ctx))
     const kind = !hot ? 0 : wanted === undefined ? free.at(0) : free.find((k) => k === wanted)
-    if (kind === undefined || state.cues.some((c) => isHot(c) === hot && near(c.ms, ms)))
+    if (
+      kind === undefined ||
+      (!hot && callsFull(state.cues, ctx.slots)) ||
+      state.cues.some((c) => isHot(c) === hot && near(c.ms, ms))
+    )
       return state
     const key = `n${state.nextKey + 1}`
     const cue: DraftCue = { key, ms, kind, color: hot ? HOT_CUE_DEFAULT_INDEX : null }

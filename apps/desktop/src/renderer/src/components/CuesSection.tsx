@@ -39,6 +39,7 @@ import {
   draftGridChanged,
   draftGridEdited,
   draftPoints,
+  dropFits,
   ghostOf,
   gridRequestOf,
   reduceDraft,
@@ -49,7 +50,7 @@ import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../sh
 import { offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
-import { BEATS_PER_BAR, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
+import { BEATS_PER_BAR, callsFull, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
@@ -382,7 +383,7 @@ function useCueSaveEcho(cue: { contentId: string; path: string }): {
 }
 
 const MENU_ITEM =
-  'block w-full whitespace-nowrap px-3 py-1 text-left hover:bg-[var(--color-hover)] aria-disabled:opacity-40'
+  'block w-full whitespace-nowrap px-3 py-1 text-left hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent'
 
 function CueKeys({
   jumpBars,
@@ -1219,6 +1220,7 @@ function Editing({
   // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
   const acceptProposals = () => {
     if (fitThenAccept || gridDragStart.current) return
+    if (reduceDraft(state, acceptAll, ctx).cues === state.cues) return
     keepAutoMarkAnswered(cue.contentId)
     // Any step stops a jump where it is, so one in flight lands on its kick first, as a save
     // does, and the suggestions go onto the grid the DJ asked for.
@@ -1255,9 +1257,15 @@ function Editing({
     if (proposals.every((p) => p.ms === ms)) keepAutoMarkAnswered(cue.contentId)
     dropProposal(ms)
   }
+  // A suggestion the draft refuses (no room for its CALL) stays waiting for an answer.
   const acceptProposal = (ms: number) => {
+    const action: DraftAction = manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms }
+    if (reduceDraft(state, action, ctx).cues === state.cues) {
+      focusEditor()
+      return
+    }
     keepAutoMarkAnswered(cue.contentId)
-    dispatch(manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms })
+    dispatch(action)
     dropProposal(ms)
   }
   const [pointDrag, setPointDrag] = useState(false)
@@ -1481,8 +1489,13 @@ function Editing({
         Math.abs(c.ms - markTarget.ms) <= SAME_POSITION_MS,
     )
   const lettersFull = state.cues.filter((c) => c.kind !== 0).length >= ctx.slots.kinds.length
+  const noCallFits = callsFull(state.cues, ctx.slots)
+  const acceptFits = manual ? !noCallFits : dropFits(state, ctx)
+  const cannotConvert =
+    paired || (markTarget !== undefined && (markTarget.kind === 0 ? lettersFull : noCallFits))
   const convertOf = (cue: DraftCue): DraftAction => ({
     type: 'batch',
+    whole: true,
     actions: [
       { type: 'remove', key: cue.key },
       { type: cue.kind === 0 ? 'add-hot' : 'add-call', ms: cue.ms },
@@ -2065,11 +2078,12 @@ function Editing({
       type="button"
       data-testid="cues-auto-accept"
       aria-label={acceptLabel}
+      aria-disabled={!acceptFits || undefined}
       onClick={() => {
         acceptProposals()
         focusEditor()
       }}
-      className="press flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
+      className="press flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
     >
       <Tooltip label={acceptLabel} hint={formatShortcut(['enter'], isMacOS())} />
       {tr('editor.cues.auto.acceptOne')}
@@ -2298,6 +2312,7 @@ function Editing({
           onHover={placing && menu === null ? setHoverMs : undefined}
           proposals={proposals}
           onAcceptProposal={acceptProposal}
+          canAcceptProposals={acceptFits}
           onDropProposal={removeProposal}
           gridDrag={
             maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined
@@ -2332,8 +2347,9 @@ function Editing({
     <button
       type="button"
       data-testid="cues-add-call"
+      aria-disabled={noCallFits || undefined}
       onClick={markHere}
-      className="press h-6 shrink-0 whitespace-nowrap rounded-full bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
+      className="press h-6 shrink-0 whitespace-nowrap rounded-full bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
     >
       {tr('editor.cues.addCallShort')}
     </button>
@@ -2665,6 +2681,7 @@ function Editing({
             type="button"
             role="menuitem"
             data-testid="cues-menu-add-call"
+            aria-disabled={noCallFits || undefined}
             onClick={() => fromMenu({ type: 'add-call', ms: menu.ms })}
             className={MENU_ITEM}
           >
@@ -2675,6 +2692,7 @@ function Editing({
               type="button"
               role="menuitem"
               data-testid="cues-menu-mark-drop"
+              aria-disabled={!dropFits(state, ctx) || undefined}
               onClick={() => fromMenu({ type: 'mark-drop', ms: menu.ms, byHand: true })}
               className={MENU_ITEM}
             >
@@ -2738,8 +2756,10 @@ function Editing({
                 type="button"
                 role="menuitem"
                 data-testid={markTarget.kind === 0 ? 'cues-menu-to-hot' : 'cues-menu-to-call'}
-                aria-disabled={paired || (markTarget.kind === 0 && lettersFull) || undefined}
-                onClick={() => fromMarkMenu(convertOf(markTarget))}
+                aria-disabled={cannotConvert || undefined}
+                onClick={() => {
+                  if (!cannotConvert) fromMarkMenu(convertOf(markTarget))
+                }}
                 className={MENU_ITEM}
               >
                 {tr(markTarget.kind === 0 ? 'editor.cues.menuToHot' : 'editor.cues.menuToCall')}
@@ -2923,6 +2943,7 @@ function Editing({
                 }
                 onDelete={(key) => dispatch(removeOf(key))}
                 onMemory={() => dispatch({ type: 'add-call', ms: head.get() })}
+                canAddMemory={!noCallFits}
                 onMemoryStep={memoryStep}
                 onMemoryRemove={memoryRemove}
                 canRemoveMemory={

@@ -900,6 +900,32 @@ describe('accepting Auto marcar', () => {
     expect(screen.getByTestId('cues-editor')).toHaveFocus()
   })
 
+  // rekordbox shows only the first 10 CALLs of a track, and an accepted drop needs its own:
+  // with no room the suggestions stay waiting for an answer rather than vanishing unplaced.
+  it('greys out accepting at ten CALLs and keeps the suggestions when it is tried', async () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(150 + i * 4),
+      kind: 0,
+      color: null,
+      loop: true,
+    }))
+    setup({ read: { ...READ, cues: loops } })
+    await ready()
+    await autoMark()
+    expect(screen.getByTestId('cues-auto-accept')).toHaveAttribute('aria-disabled', 'true')
+    seekStrip(bar(128))
+    expect(screen.getByTestId(`cue-proposal-accept-${bar(128)}`)).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    press(`cue-proposal-accept-${bar(128)}`)
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`])
+    expect(hots()).toHaveLength(0)
+  })
+
   it('keeps Return working after ✕ in full screen', async () => {
     setup()
     await ready()

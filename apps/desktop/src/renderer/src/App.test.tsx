@@ -8955,6 +8955,25 @@ describe('App source playlists', () => {
     )
   })
 
+  // The gap rides a layer above its row, and the small player floats over the list's foot
+  // with no layer of its own: unless the list keeps its layers to itself, the gap of the row
+  // under the player draws its dashed line and + over the waveform and takes the hover.
+  it('keeps the gap of a row under the small player beneath the player', async () => {
+    await openFactory()
+    fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
+    const player = await screen.findByTestId('player')
+    const gap = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-testid^="separator-insert-"]')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    const isolatedBelowShared: HTMLElement[] = []
+    for (let el = gap.parentElement; el && !el.contains(player); el = el.parentElement) {
+      if (el.style.isolation === 'isolate') isolatedBelowShared.push(el)
+    }
+    expect(isolatedBelowShared).not.toHaveLength(0)
+  })
+
   it('offers no gap where the collection has no separator to insert', async () => {
     await openFactory({
       dj: djReads({
@@ -18311,7 +18330,8 @@ describe('App player mode', () => {
       fingerprint: 'f0',
       gridFingerprint: '',
     })
-    // b.wav on A, playing; with `heard`, b.wav was first started in the small player.
+    // A playing b.wav, or with `heard` the row `heardRow` played in the small player on the way
+    // in, which A took over, playing, with the small player closed.
     async function playA({ heard = false, heardRow = 1 } = {}) {
       openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
@@ -18328,13 +18348,76 @@ describe('App player mode', () => {
       })
       const play = within(screen.getByTestId('mix-deck-a')).getByTestId('cues-play')
       await waitFor(() => expect(play).not.toHaveAttribute('aria-disabled'))
-      fireEvent.click(play)
+      if (!heard) fireEvent.click(play)
       await act(async () => {})
       await waitFor(() => expect(play).toHaveAttribute('aria-pressed', 'true'))
       const deckA = elements.find((el) => !el.paused)
       if (!deckA) throw new Error('deck A is not playing')
       return deckA
     }
+
+    // A track heard in Lista goes on with the DJ into the player: A takes it where it was, on
+    // the same play state, and the small player closes, or its card covered the list under the
+    // decks and two things on screen played the same track.
+    // The small player's decoder starts the track 50 ms into the program and the deck's 20 ms:
+    // the same moment of the track is 30 ms further on in the deck's own seconds.
+    async function handOver(playing: boolean) {
+      openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
+      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
+      Object.assign(window.api.cues, { auditionLead: async () => 50, deckLead: async () => 20 })
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      await waitFor(() => expect(small.paused).toBe(false))
+      Object.defineProperty(small, 'currentTime', { configurable: true, writable: true, value: 42 })
+      if (!playing) fireEvent.click(screen.getByTestId('player-toggle'))
+      await waitFor(() => expect(small.paused).toBe(!playing))
+      toPlayer()
+      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
+      await act(async () => {
+        await deckEngine.land()
+      })
+      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
+      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav')
+      expect(small.paused).toBe(true)
+      return elements[0]
+    }
+
+    // A reads the heard track for a moment: the small player plays it meanwhile, and picking
+    // rows then must not move it to another track, nor a later load on A leave it sounding.
+    it('keeps the small player on its track while A reads it, and closes it when A takes another', async () => {
+      openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
+      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      await waitFor(() => expect(small.paused).toBe(false))
+      toPlayer()
+      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true'),
+      )
+      expect(small.src).toContain('b.wav')
+      expect(small.paused).toBe(false)
+      fireEvent.click(rowMenuItem(0, 'load-a'))
+      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
+      expect(small.paused).toBe(true)
+    })
+
+    it('hands the track the small player plays to A, playing on from where it was', async () => {
+      const deckA = await handOver(true)
+      expect(deckA.paused).toBe(false)
+      expect(deckA.currentTime).toBeGreaterThanOrEqual(42.03)
+    })
+
+    it("puts the paused small player's track on A where it stopped, still paused", async () => {
+      const deckA = await handOver(false)
+      expect(deckA.currentTime).toBeCloseTo(42.03, 6)
+      expect(deckA.paused).toBe(true)
+    })
 
     // Z is A's play in the player, but a Z typed in the search is a letter of the search: it
     // must never start A.
@@ -18354,7 +18437,7 @@ describe('App player mode', () => {
     it('picking rows in the player never starts the small player, so A keeps playing', async () => {
       const deckA = await playA({ heard: true })
       const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
-      expect(small.src).toContain('b.wav')
+      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
       expect(small.paused).toBe(true)
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       await waitFor(() =>
@@ -18389,11 +18472,11 @@ describe('App player mode', () => {
     })
 
     // Editar on a deck picks the deck's track on the commit that leaves the player: the small
-    // player, open on another track, must not follow that pick and start under the editor.
-    it("edits B's track with the small player open on another track without it following", async () => {
+    // player, heard on another track on the way in, must not follow that pick and start under
+    // the editor.
+    it("edits B's track with the small player heard on another track without it following", async () => {
       await playA({ heard: true, heardRow: 0 })
       const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
-      expect(small.src).toContain('a.wav')
       fireEvent.click(rowMenuItem(1, 'load-b'))
       const deckB = screen.getByTestId('mix-deck-b')
       await waitFor(() => expect(deckB).toHaveTextContent('b.wav'))
@@ -18402,7 +18485,7 @@ describe('App player mode', () => {
       fireEvent.click(within(deckB).getByTestId('mix-edit-b'))
       expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
       expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
-      expect(small.src).toContain('a.wav')
+      expect(small.src).not.toContain('b.wav')
       expect(small.paused).toBe(true)
     })
 

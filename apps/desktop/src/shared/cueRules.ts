@@ -358,9 +358,30 @@ export const HOT_KINDS = [1, 2, 3, 5, 6, 7, 8, 9]
 export interface CueSlots {
   kinds: number[]
   pairCalls: boolean
+  calls?: number
 }
 
 export const ALL_SLOTS: CueSlots = { kinds: HOT_KINDS, pairCalls: true }
+
+// The twin under each hot cue is a CALL like any other, so it counts towards the limit.
+export const callsFull = (cues: { kind: number }[], slots: CueSlots = ALL_SLOTS): boolean =>
+  slots.calls !== undefined && cues.filter((c) => c.kind === 0).length >= slots.calls
+
+// Only the CALLs about to be added give way: the ones a track already has stay, even past the
+// limit, as rekordbox itself keeps them.
+export function withinCalls<T extends { kind: number }>(
+  cues: T[],
+  added: (c: T) => boolean,
+  slots: CueSlots = ALL_SLOTS,
+): T[] {
+  const kept: T[] = cues.filter((c) => c.kind !== 0 || !added(c))
+  return cues.filter((c) => {
+    if (kept.includes(c)) return true
+    if (callsFull(kept, slots)) return false
+    kept.push(c)
+    return true
+  })
+}
 
 export interface ExistingCue {
   id: string
@@ -499,13 +520,22 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const memory = existing.filter((c) => c.kind === 0)
   const slots = input.slots ?? ALL_SLOTS
   const letters = slots.kinds
-  const wantedDrops = flowDrops(flow, { beats, drops: input.drops, strong, phrases, byHand })
+  const markedDrops = flowDrops(flow, { beats, drops: input.drops, strong, phrases, byHand })
   const currentDrops = memory.filter((m) => !m.loop && hot.every((h) => !near(m.ms, h.ms)))
   const removed = new Set(
-    currentDrops.filter((m) => !wantedDrops.some((d) => near(d, m.ms))).map((m) => m.id),
+    currentDrops.filter((m) => !markedDrops.some((d) => near(d, m.ms))).map((m) => m.id),
   )
   const unmarked = (ms: number): boolean =>
     !flow.markPoint && input.point !== undefined && near(ms, input.point)
+  // A drop is kept by its own CALL: a new one with no room for it is left out whole, as a
+  // countdown placed without it would point at a break the track no longer remembers.
+  const calls: { kind: number }[] = memory.filter((m) => !removed.has(m.id))
+  const wantedDrops = markedDrops.filter((ms) => {
+    if (memory.some((m) => near(m.ms, ms)) || unmarked(ms)) return true
+    if (callsFull(calls, slots)) return false
+    calls.push({ kind: 0 })
+    return true
+  })
   const added: WantedCue[] = wantedDrops
     .filter((ms) => !memory.some((m) => near(m.ms, ms)) && !unmarked(ms))
     .map((ms) => ({ ms, kind: 0, color: null }))
@@ -542,7 +572,11 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   if (!fits)
     return {
       status: 'manual',
-      wanted: [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...hot.map(keep)],
+      wanted: withinCalls(
+        [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...hot.map(keep)],
+        (c) => c.id === undefined,
+        slots,
+      ),
     }
 
   const start = flow.rules.find((r) => r.from === 'first-beat')
@@ -595,7 +629,11 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   }
   return {
     status: 'plan',
-    wanted: [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...placed],
+    wanted: withinCalls(
+      [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...placed],
+      (c) => c.id === undefined,
+      slots,
+    ),
     hot: drawn,
     trimmed: plan.trimmed.map((c) => c.ms),
   }

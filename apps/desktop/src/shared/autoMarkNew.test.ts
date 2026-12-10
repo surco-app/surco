@@ -3,6 +3,7 @@ import type { DropInput, DropProposal, DropTaste } from './autoCue'
 import { autoMarkNew, type NewTrackMarking } from './autoMarkNew'
 import { MIX_IN, normalizeCueFlows } from './cueFlows'
 import { ALL_SLOTS } from './cueRules'
+import { CUE_SLOTS } from './cueSlots'
 
 const dropProposals = vi.hoisted(() =>
   vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
@@ -42,5 +43,22 @@ describe('autoMarkNew', () => {
     const loop = { id: 'l', ms: 4000, kind: 1, color: null, loop: true }
     const result = autoMarkNew(marking({ read: { ...marking().read, cues: [loop] } }))
     expect(result).toContainEqual({ id: 'l', ms: 4000, kind: 1, color: null })
+  })
+})
+
+// rekordbox shows only the first 10 CALLs of a track, and the drop's own CALL is what keeps the
+// drop: a countdown placed without it would point at a break the track no longer remembers.
+describe('autoMarkNew within rekordbox’s ten CALLs', () => {
+  it('leaves a new track with ten CALLs as it came, since its drop would have no CALL', () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(200 + i * 8),
+      kind: 0,
+      color: null,
+      loop: true,
+    }))
+    const read = { ...marking().read, cues: loops }
+    expect(autoMarkNew(marking({ read, slots: CUE_SLOTS.engine }))).not.toBeNull()
+    expect(autoMarkNew(marking({ read, slots: CUE_SLOTS.rekordbox }))).toBeNull()
   })
 })
