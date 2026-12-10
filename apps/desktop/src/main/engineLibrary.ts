@@ -480,7 +480,7 @@ export async function assertEngineClosed(dbPath: string): Promise<void> {
 
 function refuseEngineOpen(dbPath: string, why: string): never {
   // Said in the log because the DJ only sees "Engine DJ is open", whichever it was.
-  log.info(`Engine DJ library ${dbPath} left alone: ${why}`)
+  log.warn(`Engine DJ library ${dbPath} left alone: ${why}`)
   // Stamped, not phrased: this throw crosses the IPC hop, which keeps only the
   // message, and the renderer is the side holding the catalogue (shared/errorKeys).
   throw errorWithKey('engineDjOpen')
