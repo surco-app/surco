@@ -1996,6 +1996,16 @@ describe('CueWaveDetail following a playhead', () => {
     )
   })
 
+  // Paused, the editor's wave stands still as before it followed a playhead: a ghost at its edge
+  // is pinned inside it, not cut in half by the stage, as the cues themselves are.
+  it("in the editor, pins a paused wave's ghosts inside its edges", () => {
+    follow({
+      exactWhenPaused: true,
+      ghost: { added: [{ key: 'g', ms: bar(32) - SPAN / 2, kind: 1, color: 42 }], gone: [] },
+    })
+    expect(screen.getByTestId('cue-detail-ghost-hot-A').style.left).toContain('clamp(')
+  })
+
   it('in the editor, slides a playing wave without drawing it in React', () => {
     const { renders, tick, shift } = follow({ exactWhenPaused: true, playing: true })
     for (let i = 1; i <= 60; i++) tick(bar(32) + i * 16)

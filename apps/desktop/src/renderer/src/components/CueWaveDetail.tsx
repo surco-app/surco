@@ -801,8 +801,9 @@ export function CueWaveDetail({
     })
   }
   const ghost = visibleGhost(rawGhost, cues)
-  // A layer that slides carries its marks off the edge with it, where a still window pins them to it.
-  const markAt = (at: number) => (head ? { ...markStyle(at), left: `${at}%` } : markStyle(at))
+  // A layer that slides carries its marks off the edge with it, where a still window pins them to
+  // it: the editor's paused wave stands still though it follows a playhead.
+  const markAt = (at: number) => (sliding ? { ...markStyle(at), left: `${at}%` } : markStyle(at))
   const pct = (ms: number): string => `${((ms - fromMs) / span) * 100}%`
   const gone = new Set(ghost?.gone ?? [])
   const ghostMarks = ghost
@@ -1160,7 +1161,7 @@ export function CueWaveDetail({
                   aria-hidden="true"
                   style={{
                     ...droppedStyle(((r.ms - fromMs) / span) * 100, r),
-                    ...(head ? { left: pct(r.ms) } : {}),
+                    ...(sliding ? { left: pct(r.ms) } : {}),
                   }}
                   className="pointer-events-none absolute z-10 h-3.5 w-3.5 rounded-[3px] border"
                 />
