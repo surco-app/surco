@@ -24,12 +24,11 @@ interface Props<T extends string> {
 }
 
 // The option row used for normalization mode, theme, output format and key notation
-// (here and in onboarding). A recessed track holds the segments so the row reads as
-// one setting with N values rather than tabs or loose buttons — the mistake that
-// prompted it: content below a bare row reads as the active tab's content. Same
-// treatment, larger, as the waveform compare's view switcher; the toolbar's focus
-// presets stay trackless on purpose, since none of them may be active and a track
-// with no raised segment looks broken. One definition so the instances can't drift
+// (here and in onboarding). The raised active segment alone marks the row as one
+// setting with N values rather than tabs or loose buttons; the row paints no box or
+// border of its own (flat, like djay) and keeps its padding so the segments' size and
+// click area don't change. The toolbar's focus presets stay without a raised segment
+// on purpose, since none of them may be active. One definition so the instances can't drift
 // in styling or in the aria-pressed wiring.
 //
 // The raised segment is not painted on the buttons: it is an aria-hidden copy of the
@@ -78,7 +77,7 @@ export function SegmentedControl<T extends string>({
     const room = measure?.closest('[role="group"]')?.parentElement
     if (!measure || !room) return
     const check = (): void =>
-      setGrid(room.clientWidth > 0 && measure.offsetWidth + 2 > room.clientWidth)
+      setGrid(room.clientWidth > 0 && measure.offsetWidth > room.clientWidth)
     check()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(check)
@@ -145,8 +144,8 @@ export function SegmentedControl<T extends string>({
       data-wrap={!grid}
       style={columns}
       // self-start: several callers stack settings in a flex column, whose default
-      // stretch would pull the track to the panel's full width now that it paints a box.
-      className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 self-start rounded-[9px] border border-[var(--color-line)] bg-[var(--color-field)] p-[3px] ${className ?? ''}`}
+      // stretch would pull the row to the panel's full width.
+      className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 self-start p-[3px] ${className ?? ''}`}
     >
       {options.map((id) => {
         const off = disabled?.(id) === true

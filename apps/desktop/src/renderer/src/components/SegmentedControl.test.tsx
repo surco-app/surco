@@ -40,6 +40,17 @@ describe('SegmentedControl grouping', () => {
   })
 })
 
+describe('SegmentedControl track', () => {
+  // Flat like djay: the row is told apart by its raised active segment alone, so the
+  // track paints no box of its own (no filled field, no border) that would add nothing.
+  it('paints no box around the row', () => {
+    renderControl()
+    const group = screen.getByRole('group')
+    expect(group.className).not.toMatch(/\bborder\b/)
+    expect(group.className).not.toContain('bg-[var(--color-field)]')
+  })
+})
+
 describe('SegmentedControl sliding highlight', () => {
   // The raised segment is a separate overlay clipped to the active option, so it can
   // TRAVEL between segments instead of teleporting — the visual claim that the row is
@@ -295,6 +306,14 @@ describe('SegmentedControl in a narrow panel', () => {
 
   it('keeps one row while it fits', () => {
     const restore = withWidths(300, 353)
+    four()
+    expect(screen.getByRole('group', { name: 'Preset' })).toHaveAttribute('data-layout', 'row')
+    restore()
+  })
+  // With no border the row is exactly as wide as its natural width; a spare 2 px
+  // margin (the old border) would tip a row sized to its content into two rows.
+  it('keeps one row when the panel is exactly as wide as the row', () => {
+    const restore = withWidths(300, 300)
     four()
     expect(screen.getByRole('group', { name: 'Preset' })).toHaveAttribute('data-layout', 'row')
     restore()
