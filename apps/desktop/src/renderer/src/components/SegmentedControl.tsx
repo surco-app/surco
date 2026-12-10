@@ -27,13 +27,14 @@ interface Props<T extends string> {
 // (here and in onboarding). The raised active segment alone marks the row as one
 // setting with N values rather than tabs or loose buttons; the row paints no box or
 // border or outer padding of its own (flat, like djay), so the first segment's edge lines
-// up with the heading above it while each segment keeps its size and click area. The toolbar's focus presets stay without a raised segment
-// on purpose, since none of them may be active. One definition so the instances can't drift
-// in styling or in the aria-pressed wiring.
+// up with the heading above it while each segment keeps its size and click area. The
+// toolbar's focus presets stay without a raised segment on purpose, since none of them may
+// be active. One definition so the instances can't drift in styling or in the aria-pressed
+// wiring.
 //
 // The raised segment is not painted on the buttons: it is an aria-hidden copy of the
 // whole row, clipped to the active option, so switching SLIDES the relief along the
-// track instead of teleporting it — the visual claim that this is one value moving
+// row instead of teleporting it — the visual claim that this is one value moving
 // between positions. Clipping (not a measured thumb) keeps the active label's color
 // inside the moving highlight, so text and background can never fall out of sync.
 export function SegmentedControl<T extends string>({
@@ -175,8 +176,8 @@ export function SegmentedControl<T extends string>({
         aria-hidden="true"
         data-wrap={!grid}
         data-settled={settled}
-        // Mirrors the row's exact layout (same gap and type, no padding on either layer), every copy
-        // painted raised, then clips down to the active option's box. clip-path is
+        // Mirrors the row's exact layout (same gap and type, no padding on either layer), every
+        // copy painted raised, then clips down to the active option's box. clip-path is
         // composited and a transition retargets from the current clip, so rapid
         // clicks redirect the slide mid-flight instead of restarting it. Both layers wrap
         // alike when the options outgrow a narrow panel, so the clip takes the active
