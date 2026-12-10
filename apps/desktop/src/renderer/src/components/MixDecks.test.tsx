@@ -2275,6 +2275,22 @@ describe('the decks laid out as djay', () => {
     }
   })
 
+  // Play is the one outlined control, in its deck's own colour on both decks. The outline is a
+  // ring inside the box so it never changes the button's size.
+  it('outlines Play at 1.5px in its deck colour with no fill, playing or not', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true }
+    renderDecks(mix)
+    const tone = { a: '--color-accent', b: '--color-warn' }
+    for (const letter of ['a', 'b'] as const) {
+      const play = deck(letter).getByTestId('cues-play')
+      expect(play.style.boxShadow).toContain('1.5px')
+      expect(play.style.boxShadow).toContain(`var(${tone[letter]})`)
+      expect(play.style.boxShadow).toMatch(/inset/)
+      expect(play.className).not.toMatch(/(^|\s)(aria-pressed:)?bg-/)
+    }
+  })
+
   // djay's loop: the length between ‹ ›, halved or doubled a step at a time, and pressing
   // it starts or ends the loop.
   it('halves and doubles the loop from its arrows and toggles it from its length', () => {

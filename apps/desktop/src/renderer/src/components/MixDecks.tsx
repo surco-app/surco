@@ -928,9 +928,9 @@ function DeckPlay({
       aria-pressed={playing}
       aria-disabled={!onClick || undefined}
       onClick={onClick}
-      // Outlined in the deck's colour, as djay's, and filled while it plays.
-      style={{ boxShadow: `inset 0 0 0 1px ${TONE[letter]}` }}
-      className={`${FLAT} ${ON[letter]} h-7 w-12 text-fg`}
+      // Outlined in the deck's colour, as djay's; an inset ring so the outline adds no width.
+      style={{ boxShadow: `inset 0 0 0 1.5px ${TONE[letter]}` }}
+      className={`${PLAIN} ${TEXT[letter]} ${HELD[letter]} h-7 w-12`}
     >
       <Tooltip label={tr('editor.cues.play')} hint={hint} />
       {playing ? (
