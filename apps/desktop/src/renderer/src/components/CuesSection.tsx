@@ -1884,11 +1884,15 @@ function Editing({
         onClick={() => void saveWith(saveThen)}
         // Full screen draws it as a bare word, as the mix decks draw Cue: faint with nothing to
         // save, the accent once there is. The folded row keeps its fill to stand out in the text.
+        // With no box, a faint Save beside its live arrow read as one enabled word, so full
+        // screen dims it as any disabled control.
         className={`press grid shrink-0 whitespace-nowrap text-xs font-semibold ${
           maximized ? 'h-8 rounded-l-lg px-3' : 'h-6 rounded-l-md px-2.5'
         } ${
           unchanged
-            ? 'text-fg-dim'
+            ? maximized
+              ? 'text-fg-dim opacity-40'
+              : 'text-fg-dim'
             : maximized
               ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40'
               : 'border-transparent bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25 disabled:opacity-40 disabled:hover:bg-[var(--color-accent-soft)]'

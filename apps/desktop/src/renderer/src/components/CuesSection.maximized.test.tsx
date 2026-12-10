@@ -2185,7 +2185,10 @@ describe('CuesSection maximized undo', () => {
     const more = screen.getByTestId('cues-save-more')
     for (const el of [save, more, screen.getByTestId('cues-auto-mark')])
       expect(el.className).not.toMatch(boxed)
-    expect(save).toHaveClass('text-fg-dim')
+    // With no box left, a faint Save beside its live arrow read as one enabled word: it dims
+    // as every disabled control does, so the arrow alone reads as the part that answers.
+    expect(save).toBeDisabled()
+    expect(save).toHaveClass('text-fg-dim', 'opacity-40')
     expect(screen.getByTestId('cues-auto-mark')).toHaveClass('text-[var(--color-accent)]')
     seek(128000)
     editor().focus()
