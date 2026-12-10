@@ -65,7 +65,17 @@ const TABLE = [
 
 export const HOT_CUE_DEFAULT_COLOR = '#28e214'
 export const MEMORY_CUE_COLOR = '#e62828'
-export const PAD_LETTER_COLOR = '#ffffff'
+
+// White letters read at 1.8:1 on the default green, so a pad's letter takes whichever ink,
+// black or white, has the higher WCAG contrast on its colour.
+export function padLetterColor(background: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(background.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? '#000000' : '#ffffff'
+}
 
 export function hotCueColor(index: number | null): string {
   return (index !== null && index >= 1 ? TABLE[index - 1] : undefined) ?? HOT_CUE_DEFAULT_COLOR

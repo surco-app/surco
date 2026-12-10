@@ -77,11 +77,48 @@ describe('CueDeck', () => {
     for (const letter of 'ABCDEFGH')
       expect(screen.getByTestId(`cues-pad-${letter}`)).toBeInTheDocument()
     expect(screen.getByTestId('cues-pad-A')).toHaveAttribute('data-set', 'true')
-    expect(screen.getByTestId('cues-pad-A')).toHaveStyle({ backgroundColor: '#e62828' })
+    expect(screen.getByTestId('cues-pad-A-chip')).toHaveStyle({ backgroundColor: '#e62828' })
     expect(screen.getByTestId('cues-pad-A').textContent).toBe('A')
     expect(screen.getByTestId('cues-pad-H').textContent).toBe('H')
     expect(screen.getByTestId('cues-pad-B')).toHaveAttribute('data-set', 'false')
     expect(screen.getByTestId('cues-pad-B').style.backgroundColor).toBe('')
+  })
+
+  // The ✕ sits on the dark scrim, not on the cue's colour, so it takes the scrim's own ink
+  // in both themes instead of the dark letter a light pad gets.
+  it('draws the delete ✕ in the ink of the scrim it sits on', () => {
+    setup({ onDelete: vi.fn() })
+    fireEvent.mouseEnter(screen.getByTestId('cues-pad-A'))
+    const badge = screen.getByTestId('cues-pad-A-delete')
+    expect(badge).toHaveClass('bg-scrim', 'text-on-scrim')
+    expect(badge.querySelector('svg')).toHaveAttribute('stroke', 'currentColor')
+  })
+
+  // The maximized editor speaks the mix decks' language. Eight pads painted edge to edge in
+  // their colours were the loudest thing on screen; as on a deck, a set pad is a quiet tile with
+  // its letter on a chip of the cue's colour, in the ink that reads on it, and an empty one is
+  // only a faint outline, so which slots hold a cue still reads at a glance.
+  it('draws a set pad as a quiet tile with its letter on a chip of its colour, and an empty one as an outline', () => {
+    setup({ cues: [{ key: 'g', kind: 1, color: 22 }] })
+    const set = screen.getByTestId('cues-pad-A')
+    expect(set).toHaveClass('bg-[var(--color-panel-2)]')
+    expect(set.style.backgroundColor).toBe('')
+    const chip = screen.getByTestId('cues-pad-A-chip')
+    expect(chip).toHaveTextContent('A')
+    expect(chip).toHaveStyle({ backgroundColor: '#28e214', color: '#000000' })
+    const empty = screen.getByTestId('cues-pad-B')
+    expect(empty).toHaveClass('shadow-[inset_0_0_0_1px_var(--color-line)]')
+    expect(empty.className).not.toMatch(/border/)
+    expect(screen.queryByTestId('cues-pad-B-chip')).toBeNull()
+  })
+
+  // In the dark theme --color-hover and --color-panel-2 are the same #292e42, so a set pad that
+  // hovered to the hover token did not change at all and gave no sign it was a button.
+  it('lights a set pad on hover with a tone other than its tile', () => {
+    setup({ cues: [{ key: 'g', kind: 1, color: 22 }] })
+    const set = screen.getByTestId('cues-pad-A')
+    expect(set).toHaveClass('hover:bg-[var(--color-line-strong)]')
+    expect(set.className).not.toContain('hover:bg-[var(--color-hover)]')
   })
 
   it('marks the pad of the selected hot cue', () => {
@@ -284,11 +321,35 @@ describe('CueDeck', () => {
     expect(moves).not.toHaveTextContent('Quantize')
   })
 
+  // The maximized editor is drawn flat, as the mix decks are: a tray behind the jump and the
+  // quantize made one more box among the header's controls. They stand apart by space alone,
+  // at the same height, so nothing around them moves.
+  it('lays the jump and the quantize out with no tray behind them, at the height they had', () => {
+    setupMoves()
+    const moves = screen.getByTestId('cues-moves')
+    expect(moves.className).not.toMatch(/\bbg-|\brounded/)
+    expect(moves).toHaveClass('h-8')
+  })
+
   // The word Jump took room on a crowded bar; the arrows icon names the ← → keys it sets.
   it('names the jump for screen readers without the word on screen', () => {
     setupMoves()
     expect(screen.getByTestId('cues-jump')).toHaveAccessibleName(/Jump/)
     expect(screen.getByTestId('cues-moves')).not.toHaveTextContent('Jump')
+  })
+
+  // The maximized editor speaks the mix decks' language: Play is the one outlined control, a
+  // ring inside the box so it adds no width and keeps the focus ring. The editor has no deck, so
+  // the ring takes the accent where a deck takes its own colour.
+  it('outlines Play in the accent with no fill, as a deck outlines its own', () => {
+    setup()
+    const play = screen.getByTestId('cues-play')
+    expect(play).toHaveClass(
+      'text-[var(--color-accent)]',
+      'shadow-[inset_0_0_0_1.5px_var(--color-accent)]',
+      'focus-visible:shadow-[inset_0_0_0_1.5px_var(--color-accent),var(--ring)]',
+    )
+    expect(play.className).not.toMatch(/(^|\s)bg-/)
   })
 
   it('draws Play and Pause with filled icons', () => {

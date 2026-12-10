@@ -26,7 +26,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { keyIn } from '../../../shared/camelot'
 import { HOT_KINDS } from '../../../shared/cueRules'
-import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
+import { hotCueColor, padLetterColor } from '../../../shared/rekordboxCueColors'
 import type { CollectionTrack, CueWaveColumn } from '../../../shared/types'
 import { THUMB_PX, useGrabbedRange } from '../hooks/useGrabbedRange'
 import type {
@@ -1346,7 +1346,7 @@ function DeckPanel({
             onClick={actions.pads[index]}
             className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded px-1 text-left text-label leading-none disabled:opacity-40 ${
               hot
-                ? 'bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-hover)]'
+                ? 'bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-line-strong)]'
                 : 'shadow-[inset_0_0_0_1px_var(--color-line)]'
             }`}
           >
@@ -1360,7 +1360,10 @@ function DeckPanel({
             <span
               style={
                 hot
-                  ? { backgroundColor: hotCueColor(hot.color), color: PAD_LETTER_COLOR }
+                  ? {
+                      backgroundColor: hotCueColor(hot.color),
+                      color: padLetterColor(hotCueColor(hot.color)),
+                    }
                   : undefined
               }
               className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-label font-semibold ${
