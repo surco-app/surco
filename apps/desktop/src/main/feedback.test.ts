@@ -161,6 +161,28 @@ describe('sendFeedback', () => {
     })
   })
 
+  // The web function refuses a body over 64 KB with a 413, and the whole report is lost:
+  // the message, the email and the log. The oldest log lines go first until it fits, since
+  // the newest are the ones about what the person is writing about.
+  it('drops the oldest log lines until the report fits what the web function accepts', async () => {
+    const post = ok()
+    const lines = Array.from({ length: 2000 }, (_, i) => `[warn] line ${i} ${'x'.repeat(60)}`)
+    const outcome = await sendFeedback(
+      form,
+      { version: '1.49.2', platform: 'win32' },
+      post,
+      async () => lines,
+    )
+    expect(outcome).toBe('sent')
+    const calls = post.mock.calls as unknown as [string, RequestInit][]
+    expect(new TextEncoder().encode(calls[0][1].body as string).length).toBeLessThanOrEqual(
+      64 * 1024,
+    )
+    const sent = sentBody(post).logLines as string[]
+    expect(sent.at(-1)).toBe(lines.at(-1))
+    expect(sent.length).toBeLessThan(lines.length)
+  })
+
   it('sends only the message and the email when the user unticks the report', async () => {
     const post = ok()
     const readErrors = vi.fn(async () => ['[error] boom'])

@@ -54,6 +54,7 @@ export function stripPaths(line: string): string {
 
 // electron-log writes one line per entry, prefixed "[timestamp] [level]".
 const ERROR_LINE = /^\[[^\]]+\]\s+\[error\]/
+const WARN_LINE = /^\[[^\]]+\]\s+\[warn\]/
 const ENTRY_START = /^\[[^\]]+\]\s+\[\w+\]/
 const STACK_FRAME = /^\s+at /
 
@@ -61,10 +62,14 @@ interface ContextOptions {
   errors: number
   before: number
   frames: number
+  // The latest warnings, each alone: what failed without throwing (a write refused, a
+  // check that went unanswered) is a warning, and far from any error it was cut out.
+  warnings: number
 }
 
 interface LogEntry {
   isError: boolean
+  isWarning: boolean
   header: string
   detail: string[]
   frames: string[]
@@ -75,9 +80,15 @@ function parseEntries(log: string, maxFrames: number): LogEntry[] {
   let current: LogEntry | null = null
   for (const line of log.split('\n')) {
     if (ENTRY_START.test(line)) {
-      current = { isError: ERROR_LINE.test(line), header: line, detail: [], frames: [] }
+      current = {
+        isError: ERROR_LINE.test(line),
+        isWarning: WARN_LINE.test(line),
+        header: line,
+        detail: [],
+        frames: [],
+      }
       entries.push(current)
-    } else if (current?.isError && line.trim()) {
+    } else if ((current?.isError || current?.isWarning) && line.trim()) {
       if (!STACK_FRAME.test(line)) current.detail.push(line)
       else if (current.frames.length < maxFrames) current.frames.push(line)
     }
@@ -94,6 +105,10 @@ export function recentContextLines(log: string, opts: ContextOptions): string[] 
   const selected = new Set<number>()
   for (const index of errorIndexes.slice(-opts.errors)) {
     for (let i = Math.max(0, index - opts.before); i <= index; i++) selected.add(i)
+  }
+  const warningIndexes = entries.flatMap((entry, index) => (entry.isWarning ? [index] : []))
+  for (const index of opts.warnings > 0 ? warningIndexes.slice(-opts.warnings) : []) {
+    selected.add(index)
   }
   const lines: string[] = []
   let previous = -1

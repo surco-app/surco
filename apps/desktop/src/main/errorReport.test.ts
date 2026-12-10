@@ -117,7 +117,7 @@ describe('stripPaths', () => {
 describe('recentContextLines', () => {
   const stamp = (n: number, level: string, text: string) =>
     `[2026-11-12 10:00:${String(n).padStart(2, '0')}.000] [${level}] ${text}`
-  const options = { errors: 40, before: 40, frames: 8 }
+  const options = { errors: 40, before: 40, frames: 8, warnings: 0 }
 
   it('carries what happened before an error, not only the error', () => {
     const log = [
@@ -147,10 +147,32 @@ describe('recentContextLines', () => {
       stamp(4, 'info', 'c'),
       stamp(5, 'error', 'second'),
     ].join('\n')
-    expect(recentContextLines(log, { errors: 40, before: 0, frames: 8 })).toEqual([
+    expect(recentContextLines(log, { ...options, before: 0 })).toEqual([
       stamp(1, 'error', 'first'),
       '…',
       stamp(5, 'error', 'second'),
+    ])
+  })
+
+  // What failed without throwing (a write refused, a check that went unanswered) is logged
+  // as a warning. Far from any error it was cut out, and a report about Engine DJ said
+  // "Engine is open" with the two days that held the reason replaced by an ellipsis.
+  it('carries the latest warnings even far from any error', () => {
+    const log = [
+      stamp(1, 'warn', 'old warning'),
+      stamp(2, 'warn', 'Engine DJ tags: write failed'),
+      stamp(3, 'info', 'a'),
+      stamp(4, 'info', 'b'),
+      stamp(5, 'warn', 'Engine DJ process check unanswered'),
+      stamp(6, 'info', 'c'),
+      stamp(7, 'error', 'audio:spectrogram failed'),
+    ].join('\n')
+    expect(recentContextLines(log, { ...options, before: 0, warnings: 2 })).toEqual([
+      stamp(2, 'warn', 'Engine DJ tags: write failed'),
+      '…',
+      stamp(5, 'warn', 'Engine DJ process check unanswered'),
+      '…',
+      stamp(7, 'error', 'audio:spectrogram failed'),
     ])
   })
 

@@ -18,6 +18,7 @@ export const MAX_URL_LENGTH = 7500
 const REPORT_LOG_ERRORS = 40
 const REPORT_LOG_BEFORE = 40
 const REPORT_LOG_FRAMES = 8
+const REPORT_LOG_WARNINGS = 40
 
 const OS_LABEL: Record<string, string> = {
   darwin: 'macOS',
@@ -81,6 +82,7 @@ async function readRecentErrors(): Promise<string[]> {
     errors: REPORT_LOG_ERRORS,
     before: REPORT_LOG_BEFORE,
     frames: REPORT_LOG_FRAMES,
+    warnings: REPORT_LOG_WARNINGS,
   })
 }
 
@@ -132,6 +134,26 @@ async function readErrorsOrNone(readErrors: () => Promise<string[]>): Promise<st
   }
 }
 
+// The web function refuses a body over 64 KB (MAX_BODY_BYTES in apps/web) with a 413, and
+// the whole report is lost with it. The oldest log lines go first until it fits: the newest
+// are about what the person is writing about.
+const MAX_FEEDBACK_BYTES = 64 * 1024
+
+function fittedBody(report: { logLines?: string[] } & Record<string, unknown>): string {
+  const bytes = (body: string) => new TextEncoder().encode(body).length
+  const body = JSON.stringify(report)
+  if (!report.logLines || bytes(body) <= MAX_FEEDBACK_BYTES) return body
+  let lo = 0
+  let hi = report.logLines.length
+  while (lo < hi) {
+    const keep = Math.ceil((lo + hi) / 2)
+    const tried = JSON.stringify({ ...report, logLines: report.logLines.slice(-keep) })
+    if (bytes(tried) <= MAX_FEEDBACK_BYTES) lo = keep
+    else hi = keep - 1
+  }
+  return JSON.stringify({ ...report, logLines: report.logLines.slice(report.logLines.length - lo) })
+}
+
 export async function sendFeedback(
   { email, message, attachReport, error, stack }: FeedbackForm,
   { version, platform }: { version: string; platform: string },
@@ -145,7 +167,7 @@ export async function sendFeedback(
     const res = await post(FEEDBACK_ENDPOINT, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, message, ...report }),
+      body: fittedBody({ email, message, ...report }),
     })
     return res.ok ? 'sent' : 'failed'
   } catch (err) {
