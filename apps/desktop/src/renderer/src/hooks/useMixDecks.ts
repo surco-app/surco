@@ -1083,9 +1083,9 @@ export function useMixDecks(
         handing.current = null
         markReady(deck.which, true)
       }
-      // A try waiting for this track whole is over: read again only on the DJ's next use, it
-      // lined the pair up then, out of nowhere.
-      deck.whole.length = 0
+      // A try waiting for this deck is over: read again only on the DJ's next use, it lined the
+      // pair up then, out of nowhere.
+      trial.current++
       if (deck.released || (!deck.voice && !deck.loading)) {
         unwire(deck)
         return
