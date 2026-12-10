@@ -199,22 +199,31 @@ export function CueDeck({
                   e.preventDefault()
                   if (cue && onRecolour && !locked.includes(cue.key)) setColouring(cue.key)
                 }}
-                style={
-                  cue
-                    ? {
-                        backgroundColor: hotCueColor(cue.color),
-                        color: padLetterColor(hotCueColor(cue.color)),
-                      }
-                    : undefined
-                }
+                // As a mix deck's pads: a quiet tile with the letter on a chip of the cue's colour,
+                // and an empty slot only a faint outline.
                 className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold ${
-                  cue ? '' : 'border border-dashed border-[var(--color-line-strong)] text-fg-faint'
+                  cue
+                    ? 'bg-[var(--color-panel-2)] hover:bg-[var(--color-hover)]'
+                    : 'text-fg-faint shadow-[inset_0_0_0_1px_var(--color-line)]'
                 } ${isSelected ? 'outline outline-2 outline-offset-2 outline-[var(--color-fg)]' : ''}`}
               >
                 {lands !== null && (
                   <Tooltip label={tr('editor.cues.padLands', { letter: cueLetter(lands) })} />
                 )}
-                {letter}
+                {cue ? (
+                  <span
+                    data-testid={`cues-pad-${letter}-chip`}
+                    style={{
+                      backgroundColor: hotCueColor(cue.color),
+                      color: padLetterColor(hotCueColor(cue.color)),
+                    }}
+                    className="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] text-label font-semibold"
+                  >
+                    {letter}
+                  </span>
+                ) : (
+                  letter
+                )}
               </button>
               {cue && onDelete && hovered === cue.key && !locked.includes(cue.key) && (
                 <CueDeleteBadge
@@ -344,10 +353,7 @@ export function CueMoves({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
-    <div
-      data-testid="cues-moves"
-      className="ml-4 flex h-8 shrink-0 items-center gap-2"
-    >
+    <div data-testid="cues-moves" className="ml-4 flex h-8 shrink-0 items-center gap-2">
       <div className="flex items-center gap-0.5 text-xs">
         <span aria-hidden="true" className="relative flex text-fg-dim">
           <Tooltip label={tr('editor.cues.jump')} />

@@ -77,7 +77,7 @@ describe('CueDeck', () => {
     for (const letter of 'ABCDEFGH')
       expect(screen.getByTestId(`cues-pad-${letter}`)).toBeInTheDocument()
     expect(screen.getByTestId('cues-pad-A')).toHaveAttribute('data-set', 'true')
-    expect(screen.getByTestId('cues-pad-A')).toHaveStyle({ backgroundColor: '#e62828' })
+    expect(screen.getByTestId('cues-pad-A-chip')).toHaveStyle({ backgroundColor: '#e62828' })
     expect(screen.getByTestId('cues-pad-A').textContent).toBe('A')
     expect(screen.getByTestId('cues-pad-H').textContent).toBe('H')
     expect(screen.getByTestId('cues-pad-B')).toHaveAttribute('data-set', 'false')
@@ -92,6 +92,24 @@ describe('CueDeck', () => {
     const badge = screen.getByTestId('cues-pad-A-delete')
     expect(badge).toHaveClass('bg-scrim', 'text-on-scrim')
     expect(badge.querySelector('svg')).toHaveAttribute('stroke', 'currentColor')
+  })
+
+  // The maximized editor speaks the mix decks' language. Eight pads painted edge to edge in
+  // their colours were the loudest thing on screen; as on a deck, a set pad is a quiet tile with
+  // its letter on a chip of the cue's colour, in the ink that reads on it, and an empty one is
+  // only a faint outline, so which slots hold a cue still reads at a glance.
+  it('draws a set pad as a quiet tile with its letter on a chip of its colour, and an empty one as an outline', () => {
+    setup({ cues: [{ key: 'g', kind: 1, color: 22 }] })
+    const set = screen.getByTestId('cues-pad-A')
+    expect(set).toHaveClass('bg-[var(--color-panel-2)]', 'hover:bg-[var(--color-hover)]')
+    expect(set.style.backgroundColor).toBe('')
+    const chip = screen.getByTestId('cues-pad-A-chip')
+    expect(chip).toHaveTextContent('A')
+    expect(chip).toHaveStyle({ backgroundColor: '#28e214', color: '#000000' })
+    const empty = screen.getByTestId('cues-pad-B')
+    expect(empty).toHaveClass('shadow-[inset_0_0_0_1px_var(--color-line)]')
+    expect(empty.className).not.toMatch(/border/)
+    expect(screen.queryByTestId('cues-pad-B-chip')).toBeNull()
   })
 
   it('marks the pad of the selected hot cue', () => {
