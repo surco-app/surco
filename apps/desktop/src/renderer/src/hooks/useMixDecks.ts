@@ -432,6 +432,8 @@ const reachOf = (deck: Deck): number => {
   return (pcm.frames / pcm.buffer.sampleRate - AHEAD_SEC) * 1000 + deck.leadMs
 }
 const reaches = (deck: Deck, ms: number): boolean => ms <= reachOf(deck)
+// How far on the grid may put a move sent before the deck could play.
+const beatMsOf = (deck: Deck): number => (deck.info?.bpm ? 60_000 / deck.info.bpm : 0)
 
 // How long the deck waits to show how far its decode got: a decode runs about 180 times faster
 // than the track plays, and the decks drawn again for every read of it took the main thread for
@@ -1219,7 +1221,9 @@ export function useMixDecks(
                     }, SHOWN_EVERY_MS)
                     return
                   }
-                  if (filling.frames < (deck.at + AHEAD_SEC) * ctx.sampleRate) return
+                  // The beat on is where the grid may put a move sent meanwhile, said taken.
+                  const need = deck.at + AHEAD_SEC + beatMsOf(deck) / 1000
+                  if (filling.frames < need * ctx.sampleRate) return
                   handed = { pcm: filling, whole }
                   // From now on the deck is sent only where it has audio, its voice built or not.
                   deck.decoding = filling
@@ -1767,12 +1771,12 @@ export function useMixDecks(
       trial.current++
       const deck = deckOf(which)
       if (!deck) return false
+      // A move sent before the deck can play is taken or not now, as far as the grid may put it:
+      // the deck is ready only with that decoded, or a move said taken came to nothing.
+      if (!deck.loaded && !reaches(deck, ms + beatMsOf(deck))) return false
       // A deck still opening its file is read where it was asked to go, so the next step of a
       // swipe moves on from there instead of asking for the same place again.
-      if (!deck.voice) {
-        if (!reaches(deck, ms)) return false
-        deck.at = Math.max(0, ms - deck.leadMs) / 1000
-      }
+      if (!deck.voice) deck.at = Math.max(0, ms - deck.leadMs) / 1000
       let taken = true
       whenReady(deck, () => {
         const stopped = !!deck.voice?.paused
