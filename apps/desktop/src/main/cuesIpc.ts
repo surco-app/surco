@@ -199,11 +199,14 @@ export function registerCuesIpc(host: {
   return {
     commentsWriting: () => savingComments.size > 0,
     // Like Cancel, the files not started are skipped; only the one in progress is waited
-    // for, so the quit is not held for a whole crate.
+    // for, so the quit is not held for a whole crate. A batch started meanwhile, from a window
+    // opened from the Dock, is stopped and waited for the same way.
     stopComments: async () => {
-      const runs = [...savingComments].map((run) => run.done)
-      cancelComments()
-      await Promise.all(runs)
+      while (savingComments.size > 0) {
+        const runs = [...savingComments].map((run) => run.done)
+        cancelComments()
+        await Promise.all(runs)
+      }
     },
   }
 }

@@ -488,6 +488,28 @@ describe('registerCuesIpc', () => {
     expect(await done).toEqual({ failed: [], unwritten: ['/m/b.wav'] })
   })
 
+  // A window opened from the Dock during the quit can start another batch; the quit must not
+  // cut its file in progress either.
+  it('on quit, also waits for a batch started while it waits', async () => {
+    const release: Array<(ok: boolean) => void> = []
+    const writeCommentToFile = vi.fn(() => new Promise<boolean>((resolve) => release.push(resolve)))
+    registerWriting(writeCommentToFile)
+    void handler('cues:saveComments')(fakeEvent().event, commentItems('a'), true)
+    await vi.waitFor(() => expect(writeCommentToFile).toHaveBeenCalledTimes(1))
+    let stopped = false
+    const stop = comments.stopComments().then(() => {
+      stopped = true
+    })
+    void handler('cues:saveComments')(fakeEvent().event, commentItems('b', 'c'), true)
+    await vi.waitFor(() => expect(writeCommentToFile).toHaveBeenCalledTimes(2))
+    release[0](true)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(stopped).toBe(false)
+    release[1](true)
+    await stop
+    expect(writeCommentToFile).toHaveBeenCalledTimes(2)
+  })
+
   it('on quit with nothing being written, does not wait', async () => {
     registerWriting(async () => true)
     await expect(comments.stopComments()).resolves.toBeUndefined()
