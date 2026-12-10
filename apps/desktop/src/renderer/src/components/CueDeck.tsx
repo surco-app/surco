@@ -344,7 +344,7 @@ export function CueMoves({
   return (
     <div
       data-testid="cues-moves"
-      className="ml-2 flex h-8 shrink-0 items-center gap-2 rounded-lg bg-[var(--color-line)] pr-0.5 pl-2.5"
+      className="ml-4 flex h-8 shrink-0 items-center gap-2"
     >
       <div className="flex items-center gap-0.5 text-xs">
         <span aria-hidden="true" className="relative flex text-fg-dim">

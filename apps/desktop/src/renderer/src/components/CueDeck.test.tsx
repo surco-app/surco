@@ -294,6 +294,16 @@ describe('CueDeck', () => {
     expect(moves).not.toHaveTextContent('Quantize')
   })
 
+  // The maximized editor is drawn flat, as the mix decks are: a tray behind the jump and the
+  // quantize made one more box among the header's controls. They stand apart by space alone,
+  // at the same height, so nothing around them moves.
+  it('lays the jump and the quantize out with no tray behind them, at the height they had', () => {
+    setupMoves()
+    const moves = screen.getByTestId('cues-moves')
+    expect(moves.className).not.toMatch(/\bbg-|\brounded/)
+    expect(moves).toHaveClass('h-8')
+  })
+
   // The word Jump took room on a crowded bar; the arrows icon names the ← → keys it sets.
   it('names the jump for screen readers without the word on screen', () => {
     setupMoves()
