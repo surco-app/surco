@@ -549,6 +549,10 @@ const sessions = {
 const moments = createMoments(sessions)
 let flushEmbeddings: () => Promise<void> = async () => {}
 let embeddingsPending: () => boolean = () => false
+// Comment writes to the audio files run from the cues IPC, registered after the window
+// guard is wired; the guard reads them through these.
+let commentsWriting: () => boolean = () => false
+let stopComments: () => Promise<void> = async () => {}
 const broadcast = (channel: string, payload: unknown): void => {
   for (const win of BrowserWindow.getAllWindows())
     if (!win.webContents.isDestroyed()) win.webContents.send(channel, payload)
@@ -1488,9 +1492,11 @@ function createWindow(): BrowserWindow {
       engineCueQueue.busy() ||
       traktorCueQueue.busy() ||
       seratoCueQueue.busy() ||
-      virtualdjCueQueue.busy(),
+      virtualdjCueQueue.busy() ||
+      commentsWriting(),
     finishWriting: () =>
       Promise.all([
+        stopComments(),
         rekordboxQueue.settled(),
         engineCueQueue.settled(),
         traktorCueQueue.settled(),
@@ -2133,7 +2139,7 @@ function registerIpc(): void {
   const embeddings = registerEmbeddingIpc({ broadcast, dates: fileSignatures })
   flushEmbeddings = embeddings.flush
   embeddingsPending = embeddings.pending
-  registerCuesIpc({
+  const comments = registerCuesIpc({
     collection: rekordboxCollectionPath,
     closed: () => cueSavesClosed,
     beginMoment: moments.begin,
@@ -2156,6 +2162,8 @@ function registerIpc(): void {
       libraryTracksOf(file, libraryLocations(), { realPath: (p: string) => realpathSync(p) }),
     sources: cueSources,
   })
+  commentsWriting = comments.commentsWriting
+  stopComments = comments.stopComments
   registerCueTasteIpc({
     taste: cueTaste,
     marked: markedRekordboxTracks,
