@@ -72,7 +72,8 @@ export function Spectrogram({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only crosshair that reads the frequency under the cursor on a decorative spectrogram — there is no keyboard analogue and it carries no semantics, the value is informational for the eye following the mouse
     <div
-      className={`relative w-full overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-field)] ${heightClass}`}
+      data-testid="spectrogram-frame"
+      className={`relative w-full overflow-hidden rounded-lg bg-[var(--color-field)] ${heightClass}`}
       onMouseMove={onMove}
       onMouseLeave={() => setHover(null)}
     >
@@ -113,7 +114,7 @@ export function Spectrogram({
             <span
               key={f}
               style={{ top: `${(1 - f / topHz) * 100}%` }}
-              className={`pointer-events-none absolute left-1 ${f === 0 ? '-mt-0.5 -translate-y-full' : '-translate-y-1/2'} rounded border border-[var(--color-line)] bg-[var(--color-panel)]/80 px-1 text-label tabular-nums text-[var(--color-fg)]`}
+              className={`pointer-events-none absolute left-1 ${f === 0 ? '-mt-0.5 -translate-y-full' : '-translate-y-1/2'} rounded bg-[var(--color-panel)]/80 px-1 text-label tabular-nums text-[var(--color-fg)]`}
             >
               {f / 1000}k
             </span>
