@@ -5531,6 +5531,30 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(a.play).toHaveBeenCalledOnce()
   })
 
+  // A track whose length nothing read has its loop cut only by the track's end, unknown while it
+  // decodes: a loop past what is decoded went round through silence. It goes round what is
+  // decoded until the whole track is, then round all of it.
+  it('keeps a loop on a track of unknown length within what is decoded until the decode ends', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(track('nolen', 120)))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].arrive())
+    act(() => hook.result.current.a.seek(60_000, true))
+    act(() => hook.result.current.a.loop())
+    expect(created[0].loop).toEqual({ start: 60, end: 64 })
+    act(() => {
+      stopAuditionsOf('/m/nolen.wav')
+    })
+
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => created[1].write(62))
+    expect(created[1].loop).toEqual({ start: 60, end: 62 })
+
+    await act(async () => created[1].arrive())
+    expect(created[1].loop).toEqual({ start: 60, end: 64 })
+  })
+
   // A collection's length can be short of the track: the decode outgrows the buffer the deck
   // plays and ends in one of its own. The deck takes the whole track where it is, playing on,
   // and nothing keeps the first buffer or the voice on it.

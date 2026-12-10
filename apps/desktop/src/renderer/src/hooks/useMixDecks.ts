@@ -526,11 +526,15 @@ const loopEndOf = (deck: Deck, grid: readonly number[], startMs: number, beats: 
 // The loop in the voice's seconds, kept to the track the voice holds: the deck's lead can put a
 // loop's first beat before its first sample, where the jump back the voice took over from never
 // went either, or its out past its last, where the voice's clock would go round after its sound.
-// Cut that way a loop can hold nothing, and the voice going round nothing reads no place.
+// Cut that way a loop can hold nothing, and the voice going round nothing reads no place. While
+// the decode writes the voice's buffer the track goes on only as far as it is decoded: past that
+// a track of unknown length went round through silence.
 const loopOf = (deck: Deck): { start: number; end: number } | null => {
   if (!deck.loop || !deck.voice) return null
   const start = Math.max(0, (deck.loop.startMs - deck.leadMs) / 1000)
-  const end = Math.min(deck.voice.duration, (deck.loop.endMs - deck.leadMs) / 1000)
+  const pcm = deck.decoding
+  const held = pcm ? pcm.frames / pcm.buffer.sampleRate : deck.voice.duration
+  const end = Math.min(held, (deck.loop.endMs - deck.leadMs) / 1000)
   return end > start ? { start, end } : null
 }
 
@@ -1173,6 +1177,7 @@ export function useMixDecks(
   const decodedWhole = useCallback(
     (deck: Deck) => {
       deck.decoding = null
+      if (deck.loop) deck.voice?.setLoop(loopOf(deck))
       showReach(deck)
       for (const run of deck.whole.splice(0)) run()
       deck.decoded?.()
