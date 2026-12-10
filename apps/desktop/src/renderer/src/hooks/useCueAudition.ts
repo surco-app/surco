@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { mediaReloadUrl, mediaUrl } from '../../../shared/media'
 import { holdForAudition } from '../lib/auditionHolds'
 import { EPISODE_MOVED_ON_SECONDS, reloadBudget } from '../lib/errorReloads'
+import { playheadSmoother } from '../lib/playheadSmoother'
 
 export interface CueAudition {
   playing: boolean
@@ -33,6 +34,7 @@ export function useCueAudition(
   const ready = useRef(false)
   const wanted = useRef(false)
   const frame = useRef<number | null>(null)
+  const smoother = useRef(playheadSmoother())
   const soundingPath = useRef(path)
   const wantedMs = useRef(0)
   const latest = useRef(onPosition)
@@ -113,9 +115,12 @@ export function useCueAudition(
   }, [unfollow, endWait])
 
   const follow = useCallback((audio: HTMLAudioElement): void => {
-    const tick = () => {
+    smoother.current.reset()
+    const tick = (at: number) => {
       if (audioRef.current !== audio || !wanted.current) return
-      latest.current(audio.currentTime * 1000 + lead.current)
+      latest.current(
+        smoother.current.at(audio.currentTime * 1000 + lead.current, at, audio.playbackRate || 1),
+      )
       frame.current = requestAnimationFrame(tick)
     }
     frame.current = requestAnimationFrame(tick)
@@ -239,6 +244,7 @@ export function useCueAudition(
   )
 
   const seek = useCallback((ms: number): void => {
+    smoother.current.reset()
     wantedMs.current = ms
     if (audioRef.current) audioRef.current.currentTime = elementSec(ms, lead.current)
   }, [])
