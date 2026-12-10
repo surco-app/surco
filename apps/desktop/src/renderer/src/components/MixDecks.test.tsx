@@ -96,7 +96,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     play: vi.fn(),
     pause: vi.fn(),
     toggle: vi.fn(),
-    seek: vi.fn(),
+    seek: vi.fn(() => true),
     cue: vi.fn(),
     cueRelease: vi.fn(),
     jumpCall: vi.fn(),
@@ -313,24 +313,40 @@ describe('the two decks', () => {
     expect(mix.a.jumpHot).not.toHaveBeenCalled()
   })
 
-  // A deck plays while its track still decodes, and nothing waits for the decode: a hot cue or
-  // a mark on the waveform past what is decoded has nothing to sound yet. Its pad is off, dimmed in
-  // its place, and a click on the mark goes nowhere, until the decode gets there a moment later.
-  it('keeps a hot cue past what is decoded off, and a click on its mark nowhere, until it is', () => {
+  // A deck plays while its track still decodes, and nothing waits for the decode: a hot cue past
+  // what is decoded has nothing to sound yet. The deck lands a hot cue on the other deck's beat,
+  // up to a beat past the mark, so a pad is on only with that beat decoded too: one lit that did
+  // nothing read as a broken pad.
+  it('keeps a hot cue off until the beat after it is decoded', () => {
     const mix = mixOf()
-    mix.a = { ...mix.a, decodedMs: 7_999 }
+    const beatMs = 60_000 / 140
+    mix.a = { ...mix.a, decodedMs: 8_000 + beatMs - 1 }
     renderDecks(mix)
     expect(deck('a').getByTestId('mix-pad-A')).toBeDisabled()
-    fireEvent.click(within(deck('a').getByTestId('mix-overview-a')).getByTestId('cue-wave-hot-A'))
-    expect(mix.a.seek).not.toHaveBeenCalled()
 
     cleanup()
-    mix.a = { ...mix.a, decodedMs: 8_000 }
+    mix.a = { ...mix.a, decodedMs: 8_000 + beatMs }
     renderDecks(mix)
 
     expect(deck('a').getByTestId('mix-pad-A')).toBeEnabled()
+  })
+
+  // A click on the waveform the deck does not take (past what is decoded) leaves the head where
+  // the deck is: drawn at the click first, it jumped there and back.
+  it('draws the head at a click on the waveform only when the deck takes it', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, seek: vi.fn(() => false) }
+    renderDecks(mix)
     fireEvent.click(within(deck('a').getByTestId('mix-overview-a')).getByTestId('cue-wave-hot-A'))
     expect(mix.a.seek).toHaveBeenCalledWith(8_000, true)
+    expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('5:00.0')
+
+    cleanup()
+    mix.a = { ...mix.a, seek: vi.fn(() => true) }
+    renderDecks(mix)
+    fireEvent.click(within(deck('a').getByTestId('mix-overview-a')).getByTestId('cue-wave-hot-A'))
+
+    expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('4:52.0')
   })
 
   // The deck's keys are in its tooltips, so a DJ finds PLAY, CUE, SYNC and the pads' keys by
@@ -1694,6 +1710,7 @@ describe('what draws again while the decks play', () => {
     let placed = 4_000
     const seek = vi.fn((ms: number) => {
       placed = ms
+      return true
     })
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true, position: () => 4_000, placement: () => placed, seek }

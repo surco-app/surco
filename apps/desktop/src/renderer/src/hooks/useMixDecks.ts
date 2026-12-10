@@ -179,8 +179,9 @@ export interface MixDeckControls {
   play: () => void
   pause: () => void
   toggle: () => void
-  // Track ms on the program clock, as the cues are.
-  seek: (ms: number, exact?: boolean) => void
+  // Track ms on the program clock, as the cues are. Whether the deck takes the move: none past
+  // what is decoded.
+  seek: (ms: number, exact?: boolean) => boolean
   // CUE is held, as on a CDJ: pressed it goes back to the cue point while the deck plays, moves
   // the cue point to where a stopped deck is, or, already on it, plays from it until released.
   cue: () => void
@@ -1738,26 +1739,31 @@ export function useMixDecks(
   // snapping it to the grid left the playhead up to half a beat off the mark it jumped to.
   // With no other deck to keep time with it still lands on the mark.
   const seek = useCallback(
-    (which: Which, ms: number, exact = false) => {
+    (which: Which, ms: number, exact = false): boolean => {
       takeOver(which)
       const deck = deckOf(which)
-      if (!deck) return
+      if (!deck) return false
       // A deck still opening its file is read where it was asked to go, so the next step of a
       // swipe moves on from there instead of asking for the same place again.
       if (!deck.voice) {
-        if (!reaches(deck, ms)) return
+        if (!reaches(deck, ms)) return false
         deck.at = Math.max(0, ms - deck.leadMs) / 1000
       }
+      let taken = true
       whenReady(deck, () => {
         const stopped = !!deck.voice?.paused
         const to = exact ? (heard(deck) ? phasing(deck, ms).ms : ms) : quantized(deck, ms)
-        if (!reaches(deck, to)) return
+        if (!reaches(deck, to)) {
+          taken = false
+          return
+        }
         place(deck, to)
         // A deck still starting is moved to its place in the beat, and its cue point stays on
         // the mark.
         if (exact && stopped) deck.cueMs = ms
         setAnchor()
       })
+      return taken
     },
     [deckOf, whenReady, place, quantized, phasing, setAnchor, takeOver],
   )

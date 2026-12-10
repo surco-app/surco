@@ -4880,7 +4880,11 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     await act(async () => created[0].write(10))
     expect(hook.result.current.a.decodedMs).toBe(8000)
 
-    act(() => hook.result.current.a.seek(60_000, true))
+    let taken: boolean | undefined
+    act(() => {
+      taken = hook.result.current.a.seek(60_000, true)
+    })
+    expect(taken).toBe(false)
     await act(async () => build())
 
     expect(hook.result.current.a.ready).toBe(true)
@@ -4896,14 +4900,21 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(a().decodedMs).toBe(8000)
     const seeks = voice.seeks
 
-    act(() => a().seek(9000, true))
+    let taken: boolean | undefined
+    act(() => {
+      taken = a().seek(9000, true)
+    })
+    expect(taken).toBe(false)
     act(() => a().jumpHot(0))
     act(() => a().jumpCall(1))
     act(() => a().jump(32))
 
     expect(voice.seeks).toBe(seeks)
     expect(voice.play).not.toHaveBeenCalled()
-    act(() => a().seek(8000, true))
+    act(() => {
+      taken = a().seek(8000, true)
+    })
+    expect(taken).toBe(true)
     expect(voice.currentTime).toBe(8)
 
     await act(async () => voice.write(60))
@@ -5178,7 +5189,7 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
 
   // The stream's lead and its lack of key lock are the deck's only once the stream plays: one
   // that never came leaves the deck on the decoded track's lead and place, not the two mixed.
-  it('keeps the decoded track\'s lead and key lock when the stream that was to replace it fails', async () => {
+  it("keeps the decoded track's lead and key lock when the stream that was to replace it fails", async () => {
     const { hook, voice } = await decoding(10)
     await playing(hook)
     voice.run(5)
