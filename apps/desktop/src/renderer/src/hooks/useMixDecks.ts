@@ -2107,6 +2107,10 @@ export function useMixDecks(
         masterTo.current('a')
       const b = put('b', partner)
       if (!b) return
+      // The try places both decks itself: a move the DJ made before either could play, still
+      // waiting for its place, jumped it away from the try later.
+      if (a) a.queue.length = 0
+      b.queue.length = 0
       // Without a seed the try only starts the candidate from its start, decoded first.
       if (!a) {
         whenReady(b, () => {
@@ -2196,6 +2200,10 @@ export function useMixDecks(
     const m = decks.current[pair.master]
     const o = decks.current[otherOf(pair.master)]
     if (!m || !o) return
+    // A move the DJ made before either deck could play, still waiting for its place, jumped it
+    // off the drops later.
+    m.queue.length = 0
+    o.queue.length = 0
     // A drop can lie where either decode has not been yet: lining up waits for both tracks whole,
     // as a try does, and a move made meanwhile overrules it.
     const mine = ++trial.current
