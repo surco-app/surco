@@ -2,6 +2,7 @@ import {
   type Clock,
   contextNow,
   DECLICK_SEC,
+  heardNow,
   moved,
   positionAt,
   startLeadSec,
@@ -341,7 +342,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     // so it shows the newest place at once, held there until a start set on it is heard. Not past
     // that start: a pause right after it is heard later, and shown first the deck stepped back.
     get soundingTime() {
-      const now = contextNow(ctx)
+      const now = heardNow(ctx)
       const i = Math.max(
         0,
         heard.findLastIndex((e) => e.clock.at <= now),

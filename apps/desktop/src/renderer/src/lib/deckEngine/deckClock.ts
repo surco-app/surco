@@ -68,6 +68,20 @@ export function contextNow(ctx: BaseAudioContext): number {
   return t
 }
 
+// What the speakers play at `now`, in context time. The context's own time moves by whole render
+// callbacks (11.6 to 23.2 ms between two frames 16.7 ms apart, measured) and runs ahead of the
+// speakers by the output's latency: a playhead drawn from it shuddered and passed a kick before
+// it was heard. The output timestamp pairs a context time with the performance.now() it is heard
+// at; carried on to `now` it moves evenly. Never past what was rendered. A resting context's
+// timestamp grows old while its time stands still, so there, and before the output has played
+// a first callback, it is the context's own time.
+export function heardNow(ctx: BaseAudioContext, now = performance.now()): number {
+  const rendered = contextNow(ctx)
+  const stamp = (ctx as AudioContext).getOutputTimestamp?.()
+  if (ctx.state !== 'running' || !stamp?.performanceTime) return rendered
+  return Math.min(rendered, (stamp.contextTime ?? 0) + (now - stamp.performanceTime) / 1000)
+}
+
 // A task slower than the lead (a garbage collection, a long commit) would schedule into audio
 // already rendered. Such a start is moved to a fresh reading, and the rest of the task reads
 // there, so the clock and the sound still agree; it is logged, as it costs a placement made

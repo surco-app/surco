@@ -1375,6 +1375,29 @@ describe('createDeckVoice: what is drawn', () => {
     expect(voice.soundingTime).toBeCloseTo(before, 9)
   })
 
+  // Drawn from the context's time the wave stepped by whole render callbacks and ran ahead of the
+  // speakers; the output's timestamp says what is heard and moves evenly frame to frame.
+  it('draws a playing deck where its output is heard, moving evenly between render callbacks', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 10
+    await voice.play()
+    await fake.ctx.advance(102)
+    const stamp = { contextTime: 101.96, performanceTime: 7000 }
+    Object.assign(fake.ctx, { getOutputTimestamp: () => stamp })
+    const now = vi.spyOn(performance, 'now')
+
+    now.mockReturnValue(7010)
+    const first = voice.soundingTime
+    await Promise.resolve()
+    now.mockReturnValue(7026.7)
+    const second = voice.soundingTime
+    now.mockRestore()
+
+    expect(first).toBeCloseTo(10 + 1.97 - LEAD, 9)
+    expect(second - first).toBeCloseTo(0.0167, 9)
+  })
+
   it('draws a loop going round where it is heard', async () => {
     await make()
     voice.preservesPitch = false
