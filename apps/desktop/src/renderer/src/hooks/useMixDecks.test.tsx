@@ -5674,28 +5674,59 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(a.play).toHaveBeenCalledOnce()
   })
 
-  // A track whose length nothing read has its loop cut only by the track's end, unknown while it
-  // decodes: a loop past what is decoded went round through silence. It goes round what is
-  // decoded until the whole track is, then round all of it.
-  it('keeps a loop on a track of unknown length within what is decoded until the decode ends', async () => {
+  // A loop kept through a re-read of the track is put on the new voice only once its end is
+  // decoded: cut to what was decoded it went round a part of the loop the DJ never set, and with
+  // no length known it went round silence. Until then the deck plays straight on towards it.
+  it.each([
+    ['of a known length', ga],
+    ['whose length nothing read', track('nolen', 120)],
+  ])('puts a loop on a track read again %s only once its end is decoded', async (_, read) => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
-    act(() => hook.result.current.loadA(track('nolen', 120)))
+    act(() => hook.result.current.loadA(read))
     await waitFor(() => expect(created).toHaveLength(1))
     await act(async () => created[0].arrive())
     act(() => hook.result.current.a.seek(60_000, true))
     act(() => hook.result.current.a.loop())
     expect(created[0].loop).toEqual({ start: 60, end: 64 })
     act(() => {
-      stopAuditionsOf('/m/nolen.wav')
+      stopAuditionsOf(read.path as string)
     })
 
     act(() => hook.result.current.a.play())
     await waitFor(() => expect(created).toHaveLength(2))
-    await act(async () => created[1].write(62))
-    expect(created[1].loop).toEqual({ start: 60, end: 62 })
+    const again = created[1]
+    await act(async () => again.write(62))
+    expect(again.loop).toBeNull()
+    expect(hook.result.current.a.loopState.on).toBe(true)
+    await act(async () => again.write(65.9))
+    expect(again.loop).toBeNull()
 
-    await act(async () => created[1].arrive())
-    expect(created[1].loop).toEqual({ start: 60, end: 64 })
+    await act(async () => again.write(66))
+    expect(again.loop).toEqual({ start: 60, end: 64 })
+    const set = again.setLoop.mock.calls.length
+    await act(async () => again.write(70))
+    expect(again.setLoop).toHaveBeenCalledTimes(set)
+  })
+
+  // A loop whose end lies in the track's last seconds is decoded only as the decode ends.
+  it('puts a loop kept through a re-read on the voice as the decode ends', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].arrive())
+    act(() => hook.result.current.a.seek(60_000, true))
+    act(() => hook.result.current.a.loop())
+    act(() => {
+      stopAuditionsOf(ga.path as string)
+    })
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created).toHaveLength(2))
+    const again = created[1]
+    await act(async () => again.write(65))
+    expect(again.loop).toBeNull()
+
+    await act(async () => again.arrive())
+    expect(again.loop).toEqual({ start: 60, end: 64 })
   })
 
   // A collection's length can be short of the track: the decode outgrows the buffer the deck

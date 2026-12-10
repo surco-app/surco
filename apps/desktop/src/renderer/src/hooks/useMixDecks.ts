@@ -271,6 +271,9 @@ interface Deck {
   strip: Strip | null
   // Program ms of the loop going round.
   loop: { startMs: number; endMs: number } | null
+  // A loop kept through a re-read whose end the decode has not reached: the voice plays straight
+  // on towards it until it has.
+  loopDue: boolean
   // Counts the DJ's starts and stops, so a start left waiting for the context to wake knows a
   // later press overruled it.
   ticket: number
@@ -445,6 +448,12 @@ const drain = (deck: Deck): void => {
   }
 }
 
+const loopOnceDecoded = (deck: Deck): void => {
+  if (!deck.loopDue || (deck.loop && !reaches(deck, deck.loop.endMs))) return
+  deck.loopDue = false
+  if (deck.loop) deck.voice?.setLoop(loopOf(deck))
+}
+
 const ranOrFailed = (deck: Deck, press: () => boolean): boolean => {
   try {
     return press()
@@ -539,15 +548,12 @@ const loopEndOf = (deck: Deck, grid: readonly number[], startMs: number, beats: 
 // The loop in the voice's seconds, kept to the track the voice holds: the deck's lead can put a
 // loop's first beat before its first sample, where the jump back the voice took over from never
 // went either, or its out past its last, where the voice's clock would go round after its sound.
-// Cut that way a loop can hold nothing, and the voice going round nothing reads no place. While
-// the decode writes the voice's buffer the track goes on only as far as it is decoded: past that
-// a track of unknown length went round through silence.
+// Cut that way a loop can hold nothing, and the voice going round nothing reads no place. None
+// until its end is decoded: the voice goes round only audio it holds.
 const loopOf = (deck: Deck): { start: number; end: number } | null => {
-  if (!deck.loop || !deck.voice) return null
+  if (!deck.loop || !deck.voice || !reaches(deck, deck.loop.endMs)) return null
   const start = Math.max(0, (deck.loop.startMs - deck.leadMs) / 1000)
-  const pcm = deck.decoding
-  const held = pcm ? pcm.frames / pcm.buffer.sampleRate : deck.voice.duration
-  const end = Math.min(held, (deck.loop.endMs - deck.leadMs) / 1000)
+  const end = Math.min(deck.voice.duration, (deck.loop.endMs - deck.leadMs) / 1000)
   return end > start ? { start, end } : null
 }
 
@@ -1181,7 +1187,10 @@ export function useMixDecks(
         letGo(deck)
       }
       voice.currentTime = deck.at
-      if (deck.loop) voice.setLoop(loopOf(deck))
+      if (deck.loop) {
+        deck.loopDue = !reaches(deck, deck.loop.endMs)
+        voice.setLoop(loopOf(deck))
+      }
       applyRates()
     },
     [stop, letGo, applyRates],
@@ -1190,7 +1199,7 @@ export function useMixDecks(
   const decodedWhole = useCallback(
     (deck: Deck) => {
       deck.decoding = null
-      if (deck.loop) deck.voice?.setLoop(loopOf(deck))
+      loopOnceDecoded(deck)
       showReach(deck)
       for (const run of deck.whole.splice(0)) run()
       drain(deck)
@@ -1235,7 +1244,10 @@ export function useMixDecks(
                 deck.lengthSec,
                 (filling) => {
                   if (handed) {
-                    queueMicrotask(() => drain(deck))
+                    queueMicrotask(() => {
+                      loopOnceDecoded(deck)
+                      drain(deck)
+                    })
                     if (showing !== undefined) return
                     showing = setTimeout(() => {
                       showing = undefined
@@ -1435,6 +1447,7 @@ export function useMixDecks(
         unhold: () => {},
         strip: null,
         loop: null,
+        loopDue: false,
         ticket: 0,
         starting: false,
         cueHeld: false,
