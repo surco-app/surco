@@ -434,13 +434,13 @@ const reaches = (deck: Deck, ms: number): boolean => ms <= reachOf(deck)
 
 // Runs what waited for the deck, in order, up to a move whose place is not decoded yet. What
 // those run start themselves goes at once, as it did before the deck could play. A press that
-// throws is logged and let go of: kept at the head, it held every press after it for good.
+// throws is let go of: kept at the head, it held every press after it for good.
 const drain = (deck: Deck): void => {
   if (!deck.loaded) return
   deck.draining = true
   try {
     while (deck.queue.length > 0) {
-      if (!ranOrFailed(deck, deck.queue[0])) return
+      if (safely(deck, deck.queue[0]) === false) return
       deck.queue.shift()
     }
   } finally {
@@ -454,12 +454,13 @@ const loopOnceDecoded = (deck: Deck): void => {
   if (deck.loop) deck.voice?.setLoop(loopOf(deck))
 }
 
-const ranOrFailed = (deck: Deck, press: () => boolean): boolean => {
+// What waited for the deck runs here: one that throws is logged, and what comes after it, the
+// deck becoming ready among it, still runs.
+const safely = (deck: Deck, run: () => unknown): unknown => {
   try {
-    return press()
+    return run()
   } catch (e) {
-    window.api.logError(`mix deck: ${deck.path} a press failed (${reasonOf(e)})`)
-    return true
+    window.api.logError(`mix deck: ${deck.path} what waited for it failed (${reasonOf(e)})`)
   }
 }
 
@@ -1201,7 +1202,7 @@ export function useMixDecks(
       deck.decoding = null
       loopOnceDecoded(deck)
       showReach(deck)
-      for (const run of deck.whole.splice(0)) run()
+      for (const run of deck.whole.splice(0)) safely(deck, run)
       drain(deck)
     },
     [showReach],
@@ -2375,13 +2376,15 @@ export function useMixDecks(
           // A later hand-over, a try or another track took A before this one landed.
           if (handing.current !== handed || !deck.voice) return
           handing.current = null
-          const at = from()
-          if (at) {
-            place(deck, at.seconds * 1000 + (leadMs ?? deck.leadMs))
-            setAnchor()
-            if (at.playing) start(deck)
-          }
-          done()
+          safely(deck, () => {
+            const at = from()
+            if (at) {
+              place(deck, at.seconds * 1000 + (leadMs ?? deck.leadMs))
+              setAnchor()
+              if (at.playing) start(deck)
+            }
+            done()
+          })
           becomeReady(deck)
         }
         if (deck.voice && !deck.decoding) land()

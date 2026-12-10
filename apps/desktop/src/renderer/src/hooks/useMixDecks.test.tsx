@@ -5561,6 +5561,62 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(hook.result.current.a.ready).toBe(true)
   })
 
+  // Closing the small player or reading where it stands can fail as A lands: logged, A is still
+  // a deck that can play, and what was pressed on it meanwhile runs, or A stayed dead for good.
+  it.each([
+    [
+      'closing the small player',
+      () => ({ seconds: 30, playing: false }),
+      () => {
+        throw new Error('small player gone')
+      },
+    ],
+    [
+      'reading where the small player stands',
+      () => {
+        throw new Error('small player gone')
+      },
+      () => {},
+    ],
+  ])('readies A when %s fails as A lands', async (_, from, done) => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.handOver(ga, from, done))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.write(10))
+    act(() => hook.result.current.a.play())
+
+    await act(async () => a.arrive())
+
+    expect(window.api.logError).toHaveBeenCalledWith(expect.stringContaining('small player gone'))
+    expect(hook.result.current.a.ready).toBe(true)
+    await waitFor(() => expect(a.play).toHaveBeenCalledOnce())
+  })
+
+  // The same for an A that holds the whole track already, which lands as the hand-over is made.
+  it('readies an A holding the whole track when closing the small player fails', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].arrive())
+
+    await act(async () =>
+      hook.result.current.handOver(
+        ga,
+        () => ({ seconds: 30, playing: false }),
+        () => {
+          throw new Error('small player gone')
+        },
+      ),
+    )
+
+    expect(window.api.logError).toHaveBeenCalledWith(expect.stringContaining('small player gone'))
+    expect(hook.result.current.a.ready).toBe(true)
+    expect(created[0].currentTime).toBe(30)
+  })
+
   // A waiting for the small player is a deck still loading: nothing on it can be pressed until it
   // takes the track over, once its whole track is decoded. A pad or CUE taken meanwhile fought
   // the small player, sounding the track twice or cutting it.
@@ -5789,6 +5845,28 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     await waitFor(() => expect(created[1].play).toHaveBeenCalled())
     expect(whole?.paused).toBe(true)
     expect(hook.result.current.a.playing).toBe(false)
+  })
+
+  // What waited for the whole track can fail as it runs: logged, and what waited after it still
+  // runs, or a failing try left the deck's other waits hanging.
+  it('logs a try that fails as the seed lands whole', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(seed))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => audioOf('seed').write(10))
+    act(() => hook.result.current.tryMix(seed, cand))
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => audioOf('cand').arrive())
+    Object.defineProperty(audioOf('cand'), 'currentTime', {
+      get: () => 0,
+      set: () => {
+        throw new Error('voice gone')
+      },
+    })
+
+    await act(async () => audioOf('seed').arrive())
+
+    expect(window.api.logError).toHaveBeenCalledWith(expect.stringContaining('voice gone'))
   })
 
   // PLAY pressed while the mixer wakes waits for it: the whole track swapped in meanwhile is the
