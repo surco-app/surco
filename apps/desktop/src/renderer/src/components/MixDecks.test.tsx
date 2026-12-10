@@ -360,8 +360,17 @@ describe('the two decks', () => {
     expect(at(7286)('mix-jump-ahead')).toBeNull()
 
     off = at(7000, false, 5000)
-    expect(off('mix-call-next')).toBe('true')
+    expect(off('mix-call-next')).toBeNull()
     expect(off('mix-loop')).toBe('true')
+  })
+
+  // A whole track has every place decoded: CALL ahead is on as it always was, wherever the
+  // deck stands, past its last CALL too.
+  it('keeps CALL ahead on wherever the deck stands once the track is decoded whole', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, position: () => 200_000 }
+    renderDecks(mix)
+    expect(deck('a').getByTestId('mix-call-next')).not.toHaveAttribute('aria-disabled')
   })
 
   // A click on the waveform the deck does not take (past what is decoded) leaves the head where

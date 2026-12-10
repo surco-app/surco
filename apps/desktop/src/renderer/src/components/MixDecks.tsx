@@ -1399,12 +1399,12 @@ function DeckPanel({
   // A move ahead lands past what the deck plays, up to a beat past its mark as a pad's does: lit
   // only with that beat decoded, or it did nothing. Back lands where the deck has played. The
   // place is read at each render, which every step of the decode brings; the deck refuses what
-  // a render too old let through.
+  // a render too old let through. CALL ahead is lit with any CALL decoded, the deck's place left
+  // out: a whole track has them all, and it stays on wherever the deck stands, as it always was.
   const beatMs = deck.bpm ? 60_000 / deck.bpm : 0
   const decoded = (ms: number) => ms + beatMs <= deck.decodedMs
   const from = deck.position()
-  const callAhead =
-    marked && deck.cues.some((c) => c.kind === MEMORY_KIND && c.ms > from && decoded(c.ms))
+  const callAhead = marked && deck.cues.some((c) => c.kind === MEMORY_KIND && decoded(c.ms))
   const jumpAhead = analysed && decoded(from + deck.beatJump * beatMs)
   const loopable = analysed && (deck.loopState.on || decoded(from + deck.loopState.beats * beatMs))
   const callStep = (side: 'prev' | 'next') => {
