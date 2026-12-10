@@ -423,12 +423,13 @@ const live = (deck: Deck): boolean => !deck.closed
 // there is not taken.
 const reachOf = (deck: Deck): number => {
   const pcm = deck.decoding
-  if (!pcm) return Number.POSITIVE_INFINITY
-  return (pcm.frames / pcm.buffer.sampleRate - AHEAD_SEC) * 1000 + deck.leadMs
+  if (pcm) return (pcm.frames / pcm.buffer.sampleRate - AHEAD_SEC) * 1000 + deck.leadMs
+  // A voice with no decode under it holds the whole track, or streams it.
+  if (deck.voice) return Number.POSITIVE_INFINITY
+  // Nothing decoded yet, or let go of: the deck is read again from where it stands.
+  return deck.at * 1000 + deck.leadMs
 }
 const reaches = (deck: Deck, ms: number): boolean => ms <= reachOf(deck)
-// How far on the grid may put a move sent before the deck could play.
-const beatMsOf = (deck: Deck): number => (deck.info?.bpm ? 60_000 / deck.info.bpm : 0)
 
 // How long the deck waits to show how far its decode got: a decode runs about 180 times faster
 // than the track plays, and the decks drawn again for every read of it took the main thread for
@@ -1216,9 +1217,7 @@ export function useMixDecks(
                     }, SHOWN_EVERY_MS)
                     return
                   }
-                  // The beat on is where the grid may put a move sent meanwhile, said taken.
-                  const need = deck.at + AHEAD_SEC + beatMsOf(deck) / 1000
-                  if (filling.frames < need * ctx.sampleRate) return
+                  if (filling.frames < (deck.at + AHEAD_SEC) * ctx.sampleRate) return
                   handed = { pcm: filling, whole }
                   // From now on the deck is sent only where it has audio, its voice built or not.
                   deck.decoding = filling
@@ -1451,6 +1450,7 @@ export function useMixDecks(
           deck.leadMs = leadMs
           deck.streamed = streamed
           deck.lengthSec = lengthSec
+          showReach(deck)
           fetchVoice(deck)
           deck.unhold = holdForAudition(path, () => letGo(deck), DECK_HOLDS)
           applyRates()
@@ -1542,7 +1542,7 @@ export function useMixDecks(
         })
       return deck
     },
-    [applyRates, fetchVoice, letGo, setAnchor, kick, queryClient, mixer],
+    [applyRates, fetchVoice, letGo, setAnchor, kick, queryClient, mixer, showReach],
   )
 
   const whenMeasured = useCallback((deck: Deck, fn: () => void) => {
@@ -1766,16 +1766,26 @@ export function useMixDecks(
       trial.current++
       const deck = deckOf(which)
       if (!deck) return false
-      // A move sent before the deck can play is taken or not now, as far as the grid may put it:
-      // the deck is ready only with that decoded, or a move said taken came to nothing.
-      if (!deck.loaded && !reaches(deck, ms + beatMsOf(deck))) return false
-      // A deck still opening its file is read where it was asked to go, so the next step of a
-      // swipe moves on from there instead of asking for the same place again.
-      if (!deck.voice) deck.at = Math.max(0, ms - deck.leadMs) / 1000
+      const aim = (): number =>
+        exact ? (heard(deck) ? phasing(deck, ms).ms : ms) : quantized(deck, ms)
+      // A move sent before the deck can play is taken or not now, where it will land, or one said
+      // taken came to nothing once the deck could play. With no grid read yet that place is not
+      // known: it is taken only with a whole AHEAD decoded past it, room for any beat.
+      let early: number | null = null
+      if (!deck.loaded) {
+        early = deck.info ? aim() : null
+        if (!reaches(deck, early ?? ms + AHEAD_SEC * 1000)) return false
+        // A deck still opening its file is read where it was asked to go, so the next step of a
+        // swipe moves on from there instead of asking for the same place again.
+        if (!deck.voice) {
+          deck.at = Math.max(0, (early ?? ms) - deck.leadMs) / 1000
+          showReach(deck)
+        }
+      }
       let taken = true
       whenReady(deck, () => {
         const stopped = !!deck.voice?.paused
-        const to = exact ? (heard(deck) ? phasing(deck, ms).ms : ms) : quantized(deck, ms)
+        const to = early ?? aim()
         if (!reaches(deck, to)) {
           taken = false
           return
@@ -1788,7 +1798,7 @@ export function useMixDecks(
       })
       return taken
     },
-    [deckOf, whenReady, place, quantized, phasing, setAnchor],
+    [deckOf, whenReady, place, quantized, phasing, setAnchor, showReach],
   )
 
   const play = useCallback(
