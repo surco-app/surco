@@ -1396,16 +1396,28 @@ function DeckPanel({
     </div>
   )
   const marked = loaded && deck.cues.some((c) => c.kind === MEMORY_KIND)
+  // A move ahead lands past what the deck plays, up to a beat past its mark as a pad's does: lit
+  // only with that beat decoded, or it did nothing. Back lands where the deck has played. The
+  // place is read at each render, which every step of the decode brings; the deck refuses what
+  // a render too old let through.
+  const beatMs = deck.bpm ? 60_000 / deck.bpm : 0
+  const decoded = (ms: number) => ms + beatMs <= deck.decodedMs
+  const from = deck.position()
+  const callAhead =
+    marked && deck.cues.some((c) => c.kind === MEMORY_KIND && c.ms > from && decoded(c.ms))
+  const jumpAhead = analysed && decoded(from + deck.beatJump * beatMs)
+  const loopable = analysed && (deck.loopState.on || decoded(from + deck.loopState.beats * beatMs))
   const callStep = (side: 'prev' | 'next') => {
     const dir = side === 'prev' ? -1 : 1
     const label = tr(side === 'prev' ? 'editor.cues.memoryPrev' : 'editor.cues.memoryNext')
+    const on = side === 'prev' ? marked : callAhead
     return (
       <button
         type="button"
         data-testid={`mix-call-${side}`}
         aria-label={label}
-        aria-disabled={!marked || undefined}
-        onClick={marked ? moved(() => deck.jumpCall(dir)) : undefined}
+        aria-disabled={!on || undefined}
+        onClick={on ? moved(() => deck.jumpCall(dir)) : undefined}
         className={STEP}
       >
         <Tooltip label={label} />
@@ -1457,8 +1469,8 @@ function DeckPanel({
             data-testid="mix-loop"
             aria-pressed={deck.loopState.on}
             aria-label={tr('editor.matchingMixLoop')}
-            aria-disabled={!analysed || undefined}
-            onClick={analysed ? deck.loop : undefined}
+            aria-disabled={!loopable || undefined}
+            onClick={loopable ? deck.loop : undefined}
             className={`${FLAT} ${ON[letter]} h-7 w-7 text-fg tabular-nums`}
           >
             <Tooltip label={tr('editor.matchingMixLoop')} />
@@ -1500,8 +1512,8 @@ function DeckPanel({
             type="button"
             data-testid="mix-jump-ahead"
             aria-label={tr('editor.matchingMixJumpAhead')}
-            aria-disabled={!analysed || undefined}
-            onClick={analysed ? moved(() => deck.jump(deck.beatJump)) : undefined}
+            aria-disabled={!jumpAhead || undefined}
+            onClick={jumpAhead ? moved(() => deck.jump(deck.beatJump)) : undefined}
             className={STEP}
           >
             <Tooltip label={tr('editor.matchingMixJumpAhead')} />

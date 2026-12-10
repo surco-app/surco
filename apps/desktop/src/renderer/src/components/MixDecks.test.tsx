@@ -332,6 +332,38 @@ describe('the two decks', () => {
     expect(deck('a').getByTestId('mix-pad-A')).toBeEnabled()
   })
 
+  // CALL ahead, a beat jump ahead and a loop set land past where the deck is: a button lit
+  // where they land is not decoded did nothing, read as broken, as a pad would. Back is behind
+  // the deck, decoded already, and a loop on is let go of anywhere.
+  it('keeps CALL ahead, beat jump ahead and loop off until a beat past where they land is decoded', () => {
+    const at = (decodedMs: number, loopOn = false, position = 0) => {
+      cleanup()
+      const mix = mixOf()
+      mix.a = { ...mix.a, decodedMs, loopState: { on: loopOn, beats: 8 }, position: () => position }
+      renderDecks(mix)
+      return (testid: string) => deck('a').getByTestId(testid).getAttribute('aria-disabled')
+    }
+    let off = at(3857)
+    expect(off('mix-loop')).toBe('true')
+    expect(off('mix-call-next')).toBe('true')
+    expect(off('mix-jump-ahead')).toBe('true')
+    expect(off('mix-call-prev')).toBeNull()
+    expect(off('mix-jump-back')).toBeNull()
+    expect(at(3857, true)('mix-loop')).toBeNull()
+
+    off = at(3858)
+    expect(off('mix-loop')).toBeNull()
+    expect(off('mix-call-next')).toBe('true')
+    off = at(4429)
+    expect(off('mix-call-next')).toBeNull()
+    expect(off('mix-jump-ahead')).toBe('true')
+    expect(at(7286)('mix-jump-ahead')).toBeNull()
+
+    off = at(7000, false, 5000)
+    expect(off('mix-call-next')).toBe('true')
+    expect(off('mix-loop')).toBe('true')
+  })
+
   // A click on the waveform the deck does not take (past what is decoded) leaves the head where
   // the deck is: drawn at the click first, it jumped there and back.
   it('draws the head at a click on the waveform only when the deck takes it', () => {
