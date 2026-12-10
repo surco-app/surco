@@ -10,7 +10,7 @@ import { startLeadSec } from '../lib/deckEngine/deckClock'
 import { beatAt } from '../lib/mixTest'
 import { createElementVoice } from '../lib/deckEngine/elementVoice'
 import { DecodeLetGo, loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
-import { type DeckTrack, type MixDeckControls, type MixDecks, useMixDecks } from './useMixDecks'
+import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 import { surcoGridQuery } from './useTrackCues'
 
 vi.mock('../lib/deckEngine/loadDeckPcm', async (original) => ({
@@ -5133,97 +5133,95 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(created[0].play).not.toHaveBeenCalled()
   })
 
-  // A small player's track waiting for its place on A: PLAY or pause on A says only whether A
-  // takes over playing, a toggle from what was last said. Started from 0 meanwhile, the track
-  // sounded twice; the small player closed, it fell silent until A had the place.
-  it.each([
-    ['PLAY', false, ['play'], true],
-    ['pause', true, ['pause'], false],
-    ['PLAY/pause', true, ['toggle'], false],
-    ['PLAY/pause after PLAY', false, ['play', 'toggle'], false],
-  ] as const)(
-    'takes %s on A while it waits only as whether A takes the small player over playing',
-    async (_, smallPlaying, presses, lands) => {
-      window.api.cues.auditionLead = vi.fn(async () => 0)
-      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
-      const done = vi.fn()
-      act(() =>
-        hook.result.current.handOver(ga, () => ({ seconds: 30, playing: smallPlaying }), done),
-      )
-      await waitFor(() => expect(created).toHaveLength(1))
-      const a = created[0]
-      await act(async () => a.write(10))
-
-      for (const press of presses) act(() => hook.result.current.a[press]())
-      expect(done).not.toHaveBeenCalled()
-      expect(a.play).not.toHaveBeenCalled()
-      expect(a.currentTime).toBe(0)
-
-      await act(async () => a.write(33))
-      expect(done).toHaveBeenCalledOnce()
-      expect(a.currentTime).toBe(30)
-      expect(a.play).toHaveBeenCalledTimes(lands ? 1 : 0)
-    },
-  )
-
-  // A DJ who sends A somewhere while it waits for the small player's place has taken the deck
-  // over: the small player stops, or the track sounded twice, and A is never sent to its place
-  // afterwards. A move A does not take leaves the hand-over going, or the small player fell
-  // silent on a press that did nothing; B is another deck and takes nothing over.
-  const moves: [string, (a: MixDeckControls) => void][] = [
-    ['a seek', (a) => a.seek(5000, true)],
-    ['a hot cue', (a) => a.jumpHot(0)],
-    ['a CALL', (a) => a.jumpCall(1)],
-    ['a beat jump', (a) => a.jump(32)],
-    ['CUE', (a) => a.cue()],
-    ['a loop', (a) => a.loop()],
-  ]
-  it.each(moves)('closes the small player once A takes %s while it waits', async (_, move) => {
+  // A waiting for the small player's place is a deck still loading: nothing on it can be
+  // pressed until it takes the track over, a moment after its place is decoded. A pad or CUE
+  // taken meanwhile fought the small player, sounding the track twice or cutting it.
+  it('keeps A not ready until it takes the small player over', async () => {
     window.api.cues.auditionLead = vi.fn(async () => 0)
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     const done = vi.fn()
-    act(() => hook.result.current.handOver(ga, () => ({ seconds: 200, playing: true }), done))
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: true }), done))
     await waitFor(() => expect(created).toHaveLength(1))
     const a = created[0]
-    await act(async () => a.write(60))
-    expect(done).not.toHaveBeenCalled()
+    await act(async () => a.write(10))
+    expect(hook.result.current.a.ready).toBe(false)
 
-    act(() => move(hook.result.current.a))
-    expect(done).toHaveBeenCalledOnce()
-    const at = a.currentTime
-    await act(async () => a.arrive())
+    await act(async () => a.write(33))
 
     expect(done).toHaveBeenCalledOnce()
-    expect(a.currentTime).toBe(at)
+    expect(hook.result.current.a.ready).toBe(true)
   })
 
-  it('closes the small player once A takes a seek before its voice is built', async () => {
+  // The small player is what the DJ hears until A takes over: A lands as it is then, paused if
+  // the DJ paused it meanwhile.
+  it('takes the small player over paused when it is paused as A lands', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     const done = vi.fn()
-    act(() => hook.result.current.handOver(ga, () => ({ seconds: 200, playing: true }), done))
-    act(() => hook.result.current.a.seek(5000, true))
+    let playing = true
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing }), done))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.write(10))
+    playing = false
+
+    await act(async () => a.write(33))
+
     expect(done).toHaveBeenCalledOnce()
+    expect(a.currentTime).toBe(30)
+    expect(a.play).not.toHaveBeenCalled()
   })
 
-  it.each(moves.slice(0, 4))(
-    'leaves the hand-over going on %s A refuses, past what is decoded',
-    async (_, move) => {
-      window.api.cues.auditionLead = vi.fn(async () => 0)
-      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
-      const done = vi.fn()
-      act(() => hook.result.current.handOver(ga, () => ({ seconds: 200, playing: true }), done))
-      await waitFor(() => expect(created).toHaveLength(1))
-      const a = created[0]
-      await act(async () => a.write(2.5))
+  // A that lost its track while it waited has nothing to take over with: the small player
+  // sounds on, and A is a deck that let go, read again on the next use and never sent to the
+  // small player's place, which went on without it.
+  it.each([
+    ['its decode fails', (a: FakeVoice) => a.fail()],
+    [
+      'it lets go of its file',
+      async () => {
+        stopAuditionsOf(ga.path as string)
+      },
+    ],
+  ] as const)('drops the hand-over, the small player sounding on, when %s', async (_, lose) => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}, vi.fn()), { wrapper })
+    const done = vi.fn()
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: true }), done))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].write(10))
+    await act(async () => lose(created[0]))
+    expect(hook.result.current.a.ready).toBe(true)
 
-      act(() => move(hook.result.current.a))
-      expect(done).not.toHaveBeenCalled()
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => created[1].arrive())
 
-      await act(async () => a.arrive())
-      expect(done).toHaveBeenCalledOnce()
-      expect(a.currentTime).toBe(200)
-    },
-  )
+    expect(done).not.toHaveBeenCalled()
+    expect(created[1].currentTime).not.toBe(30)
+    await waitFor(() => expect(created[1].play).toHaveBeenCalled())
+  })
+
+  // A try with the small player's track as its seed takes A for the try: the small player
+  // closes, or it played the track under the pair lined up.
+  it('ends the hand-over and closes the small player when a try takes its track on A', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    const done = vi.fn()
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: true }), done))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.write(10))
+
+    act(() => hook.result.current.tryMix(ga, gb))
+    expect(done).toHaveBeenCalledOnce()
+    expect(hook.result.current.a.ready).toBe(true)
+    await act(async () => a.write(33))
+    act(() => hook.result.current.loadA(gb))
+
+    expect(done).toHaveBeenCalledOnce()
+    expect(a.currentTime).not.toBe(30)
+  })
 
   it('leaves the hand-over going on a move on B', async () => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
