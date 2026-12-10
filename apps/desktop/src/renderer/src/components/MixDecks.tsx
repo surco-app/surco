@@ -116,10 +116,13 @@ const METER_PX = 11
 
 const STEP =
   'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
-const GROUP = 'flex h-7 min-w-0 items-center rounded-lg bg-[var(--color-panel-2)]'
+const GROUP = 'flex h-7 min-w-0 items-center rounded-lg'
 // Every deck button wears the same fill and no border; only a lit one takes its deck's tint.
 const FLAT =
   'press relative flex min-w-0 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
+// A transport label with no box at rest: the hover and the press are what say it is a button.
+const PLAIN =
+  'press relative flex min-w-0 items-center justify-center rounded-lg text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const MUTED = 'text-fg-muted hover:text-fg'
 // The wave's column of a deck's grid: the tempo column takes the other one, on the mixer's side.
 const MAIN_COL = { A: 'col-start-1', B: 'col-start-2' } as const
@@ -1022,7 +1025,7 @@ function CueButton({
       onKeyUp={(e) => {
         if (e.key === 'Enter' || e.key === ' ') release()
       }}
-      className={`${FLAT} ${TEXT[letter]} h-7 w-12`}
+      className={`${PLAIN} ${TEXT[letter]} ${HELD[letter]} h-7 w-12`}
     >
       <Tooltip label={tr('editor.matchingMixCueHelp')} hint={hint} />
       Cue
@@ -1482,7 +1485,7 @@ function DeckPanel({
             aria-label={tr('editor.matchingMixLoop')}
             aria-disabled={!loopable || undefined}
             onClick={loopable ? deck.loop : undefined}
-            className={`${FLAT} ${ON[letter]} h-7 w-7 text-fg tabular-nums`}
+            className={`${PLAIN} ${ARMED[letter]} ${HELD[letter]} h-7 w-7 text-fg tabular-nums`}
           >
             <Tooltip label={tr('editor.matchingMixLoop')} />
             {deck.loopState.beats}

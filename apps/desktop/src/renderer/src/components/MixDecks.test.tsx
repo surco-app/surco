@@ -2260,6 +2260,21 @@ describe('the decks laid out as djay', () => {
     }
   })
 
+  // djay draws Cue, Loop and Jump as bare text between arrows: a filled capsule made each group
+  // weigh as much as Play, which is the only transport control with an outline.
+  it('draws Cue, Loop and Jump with no fill at rest on both decks', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const d = deck(letter)
+      for (const id of ['mix-cue', 'mix-loop', 'mix-jump-size']) {
+        const classes = d.getByTestId(id).className.split(/\s+/)
+        expect(classes.filter((c) => /^(aria-pressed:)?bg-/.test(c))).toEqual([])
+      }
+      const group = d.getByTestId('mix-cue').parentElement as HTMLElement
+      expect(group.className).not.toMatch(/(^|\s)bg-/)
+    }
+  })
+
   // djay's loop: the length between ‹ ›, halved or doubled a step at a time, and pressing
   // it starts or ends the loop.
   it('halves and doubles the loop from its arrows and toggles it from its length', () => {

@@ -340,7 +340,7 @@ export function Select({
         style={tall ? { height: SEGMENTED_HEIGHT } : undefined}
         className={
           plain
-            ? `press flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium text-fg tabular-nums outline-none hover:bg-[var(--color-hover)] data-[by-pointer=true]:focus-visible:shadow-none ${labelClass}`
+            ? `press flex h-7 w-7 items-center justify-center rounded-lg text-xs font-medium text-fg tabular-nums outline-none hover:bg-[var(--color-hover)] data-[by-pointer=true]:focus-visible:shadow-none ${labelClass}`
             : `flex min-w-0 max-w-full items-center gap-1.5 pr-1.5 pl-2 text-xs outline-none ${look} ${compact ? 'h-6' : 'h-8'} ${fullWidth ? 'w-full' : ''}`
         }
       >
