@@ -6,7 +6,7 @@ import { forcedInputArgs } from '../shared/inputFormat'
 import type { KeyResult } from '../shared/types'
 import { colourWaves, monoWaves } from './anlzWaves'
 import { buildAnlzFiles } from './anlzWrite'
-import { fitBeatGrid, gridSignals, numberedGrid } from './beatGrid'
+import { fitBeatGrid, ownBeatGrid } from './beatGrid'
 import { f32Chunks, spawnBackgroundDecode } from './ffmpegStream'
 import { detectKey } from './musicalKey'
 import {
@@ -230,16 +230,16 @@ async function gridOf(job: OwnAnalysisJob) {
   const tempo = decoded.pcm.subarray(0, decoded.end)
   const fit = fitBeatGrid(tempo, TEMPO_SAMPLE_RATE)
   if (!fit) return null
-  // Spaced on the fitted tempo, not on the hundredths written beside them: rekordbox's own grids
-  // do the same (docs/anlz-secciones.md, PQTZ).
-  const beats = numberedGrid(tempo, TEMPO_SAMPLE_RATE, fit, job.shiftMs, job.durationMs)
-  if (beats.length === 0) return null
+  // Spaced on the tempo followed along the kick, not on the hundredths written beside them:
+  // rekordbox's own grids do the same (docs/anlz-secciones.md, PQTZ).
+  const grid = ownBeatGrid(tempo, TEMPO_SAMPLE_RATE, fit, job.shiftMs, job.durationMs)
+  if (grid === null) return null
   return {
-    beats,
+    beats: grid.beats,
     // rekordbox keeps the tempo as hundredths (BPM × 100 in every beat).
-    bpm: Math.round(fit.bpm * 100) / 100,
+    bpm: Math.round(grid.bpm * 100) / 100,
     key: detectKey(tempo.subarray(0, KEY_SECONDS * TEMPO_SAMPLE_RATE), TEMPO_SAMPLE_RATE),
-    signals: gridSignals(tempo, TEMPO_SAMPLE_RATE, beats, fit, job.shiftMs),
+    signals: grid.signals,
   }
 }
 

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   auditGrid,
   fitBeatGrid,
-  gridSignals,
   numberedGrid,
+  ownBeatGrid,
   provisionalGrid,
   REKORDBOX_BEAT_AFTER_RISE_MS,
 } from './beatGrid'
@@ -369,115 +369,178 @@ describe('numberedGrid', () => {
   })
 })
 
-describe('gridSignals', () => {
-  const signalsOf = (pcm: Float32Array, shiftMs: number, bpm?: number, leadMs = 0) => {
-    const fit = fitBeatGrid(pcm, rate)
-    if (!fit) return null
-    const period = 60000 / (bpm ?? fit.bpm)
-    const first = fit.firstMs + REKORDBOX_BEAT_AFTER_RISE_MS
-    const durationMs = (pcm.length / rate) * 1000
-    const grid: { ms: number }[] = []
-    for (let ms = first; ms < durationMs; ms += period) grid.push({ ms: ms + shiftMs })
-    return gridSignals(pcm, rate, grid, fit, leadMs)
-  }
+describe('ownBeatGrid', () => {
+  const durationMs = (pcm: Float32Array) => (pcm.length / rate) * 1000
+  // The audit gives where the kick is from each beat; a grid on the kick reads zero.
+  const kickOffsets = (pcm: Float32Array, beats: { ms: number }[]) =>
+    auditGrid(
+      pcm,
+      rate,
+      beats.map((b) => b.ms),
+      0,
+    ).windows.map((w) => Math.abs(w.offsetMs))
 
-  it('sees the kick on the beat of a grid laid on it', () => {
-    const s = signalsOf(spikeAudio(rate), 0)
-    if (!s) throw new Error('a track with kicks must give signals')
-    expect(s.onBeatShare).toBeGreaterThan(0.9)
-    expect(s.onBeatMargin).toBeGreaterThan(2)
-    expect(s.spreadP90Ms).toBeLessThan(5)
-  })
-
-  it('sees the kick off the beat of a grid laid half a beat late, the failure the audit folds away', () => {
-    const s = signalsOf(spikeAudio(rate), 60000 / SPIKE_BPM / 2)
-    if (!s) throw new Error('a track with kicks must give signals')
-    expect(s.onBeatShare).toBeLessThan(0.1)
-  })
-
-  it('does not call a grid a quarter beat late a grid on the beat', () => {
-    const s = signalsOf(spikeAudio(rate), 60000 / SPIKE_BPM / 4)
-    if (!s) throw new Error('a track with kicks must give signals')
-    expect(s.onBeatShare).toBeLessThan(0.3)
-  })
-
-  it('measures the drift of a grid at the wrong tempo', () => {
-    const s = signalsOf(spikeAudio(rate), 0, 128.2)
-    if (!s) throw new Error('a track with kicks must give signals')
-    expect(Math.abs(s.driftMs)).toBeGreaterThan(20)
-  })
-
-  it('reads the grid on the audio clock through the lead, so a file timeline ahead of the decode changes nothing', () => {
-    const still = signalsOf(spikeAudio(rate), 0)
-    const moved = signalsOf(spikeAudio(rate), 300, undefined, 300)
-    if (!still || !moved) throw new Error('a track with kicks must give signals')
-    expect(moved.onBeatShare).toBeCloseTo(still.onBeatShare, 1)
-    expect(moved.onBeatMargin).toBeCloseTo(still.onBeatMargin, 0)
-    expect(Math.abs(moved.spreadP90Ms - still.spreadP90Ms)).toBeLessThan(2)
-    expect(Math.abs(moved.driftMs - still.driftMs)).toBeLessThan(2)
-  })
-
-  it('reads silence handed a grid as never on the beat, so a track with no sound is not taken for a good grid', () => {
-    const silence = new Float32Array(rate * 60)
-    const grid = Array.from({ length: 100 }, (_, i) => ({ ms: 100 + i * 468.75 }))
-    expect(gridSignals(silence, rate, grid, { bpm: SPIKE_BPM, firstMs: 100 }, 0)).toEqual({
-      heardShare: 1,
-      spreadP90Ms: 0,
-      fineP90Ms: 234.375,
-      driftMs: 0,
-      onBeatShare: 0,
-      onBeatMargin: 0,
-    })
-  })
-
-  it('says nothing when the grid is too short to hold six windows, however well it sits', () => {
+  it('turns a grid laid on the off-beat bass back onto the kick, the half-beat error the audit folds away', () => {
     const pcm = spikeAudio(rate)
     const fit = fitOf(pcm)
-    const grid = Array.from({ length: 40 }, (_, i) => ({
-      ms: fit.firstMs + REKORDBOX_BEAT_AFTER_RISE_MS + (i * 60000) / fit.bpm,
-    }))
-    expect(gridSignals(pcm, rate, grid, fit, 0)).toBeNull()
+    const offBeat = { ...fit, firstMs: fit.firstMs + 60000 / fit.bpm / 2 }
+    const own = ownBeatGrid(pcm, rate, offBeat, 0, durationMs(pcm))
+    if (!own) throw new Error('a track with kicks must give a grid')
+    const onKick = numberedGrid(pcm, rate, fit, 0, durationMs(pcm))
+    const nearest = (ms: number) => Math.min(...onKick.map((b) => Math.abs(b.ms - ms)))
+    expect(Math.max(...own.beats.map((b) => nearest(b.ms)))).toBeLessThan(10)
+    expect(Math.max(...kickOffsets(pcm, own.beats))).toBeLessThan(3)
+    expect(own.signals?.phaseScore).toBeGreaterThan(1.6)
   })
 
-  // None of the six signals separates a grid laid on hats from one laid on a kick: the gate's
-  // thresholds will need a separate measure of whether the track has a kick at all.
-  it('gives a kickless track the same signals as a good grid, so a separate kick-or-not measure is needed', () => {
-    const hats = signalsOf(hatsOnly(), 0)
-    const kick = signalsOf(spikeAudio(rate), 0)
-    if (!hats || !kick)
-      throw new Error('both tracks have energy to fold, so signals must come back')
-    expect(hats.onBeatShare).toBe(1)
-    expect(hats.onBeatMargin).toBeGreaterThan(kick.onBeatMargin)
-  })
+  // A kick on the beat and, half a beat later, either a held bass with more lows than the kick
+  // or a clap that hits harder than it: each fools one of the two measures, never both.
+  function offBeatTrack(off: 'bass' | 'clap'): Float32Array {
+    const out = new Float32Array(Math.ceil(60 * rate))
+    const rnd = hatNoise()
+    for (let i = 0; i < out.length; i++) out[i] = 0.1 * Math.sin((2 * Math.PI * 1000 * i) / rate)
+    for (let b = 0; SPIKE_FIRST_S + b * beat < 59; b++) {
+      const at = Math.round((SPIKE_FIRST_S + b * beat) * rate)
+      const half = at + Math.round((beat / 2) * rate)
+      addKick(out, at, rate)
+      if (off === 'bass')
+        for (let i = 0; i < 0.2 * rate; i++)
+          out[half + i] +=
+            Math.sin((2 * Math.PI * 50 * i) / rate) *
+            Math.min(1, i / (0.05 * rate)) *
+            Math.exp((-10 * i) / rate)
+      else
+        for (let i = 0; i < 0.1 * rate; i++)
+          out[half + i] += 6 * rnd() * Math.exp(-i / (0.015 * rate))
+    }
+    return out
+  }
 
-  it('measures the fine spread around the period, so phases just below it and just above zero are neighbours', () => {
+  for (const off of ['bass', 'clap'] as const)
+    it(`puts the beat on the kick, not on a louder off-beat ${off}, whichever half the fit started on`, () => {
+      const pcm = offBeatTrack(off)
+      const fit = fitOf(pcm)
+      const period = 60000 / SPIKE_BPM
+      const fromKick = (ms: number) => {
+        const d = (((ms - SPIKE_FIRST_S * 1000) % period) + period) % period
+        return Math.min(d, period - d)
+      }
+      for (const firstMs of [fit.firstMs, fit.firstMs + period / 2]) {
+        const own = ownBeatGrid(pcm, rate, { ...fit, firstMs }, 0, durationMs(pcm))
+        if (!own) throw new Error('a track with kicks must give a grid')
+        expect(Math.max(...own.beats.slice(1).map((b) => fromKick(b.ms)))).toBeLessThan(15)
+      }
+    })
+
+  it('follows the kick to the end of a track whose tempo it first heard a little off, and writes the tempo it followed', () => {
     const pcm = spikeAudio(rate)
-    const base = fitOf(pcm)
-    const phases = [466, 2, 468, 4, 0, 465, 3, 467, 1, 30]
-    const fit = { ...base, bpm: SPIKE_BPM, fine: phases.map((firstMs, i) => ({ ms: i, firstMs })) }
-    const grid = Array.from({ length: 220 }, (_, i) => ({
-      ms: base.firstMs + REKORDBOX_BEAT_AFTER_RISE_MS + (i * 60000) / SPIKE_BPM,
-    }))
-    const s = gridSignals(pcm, rate, grid, fit, 0)
-    if (!s) throw new Error('a track with kicks must give signals')
-    expect(s.fineP90Ms).toBeCloseTo(29, 5)
+    const fit = { ...fitOf(pcm), bpm: SPIKE_BPM * 1.0004 }
+    const plain = numberedGrid(pcm, rate, fit, 0, durationMs(pcm))
+    expect(Math.max(...kickOffsets(pcm, plain))).toBeGreaterThan(8)
+    const own = ownBeatGrid(pcm, rate, fit, 0, durationMs(pcm))
+    if (!own) throw new Error('a track with kicks must give a grid')
+    expect(Math.max(...kickOffsets(pcm, own.beats))).toBeLessThan(3)
+    expect(own.bpm).toBeCloseTo(SPIKE_BPM, 2)
+    // 0.04 % fast is about 24 ms more each minute, what the signals must report.
+    expect(own.signals?.slopeMsPerMin).toBeGreaterThan(15)
+    expect(own.signals?.slopeMsPerMin).toBeLessThan(35)
   })
 
-  it('keeps every number finite when no window has a kick off the beat to divide by', () => {
-    const s = signalsOf(hatsOnly(), 0)
-    if (!s) throw new Error('hats have energy to fold, so signals must come back')
-    expect(Object.keys(s)).toHaveLength(6)
-    for (const value of Object.values(s)) expect(Number.isFinite(value)).toBe(true)
-  })
-
-  it('keeps every number finite on a track with a fine phase missing', () => {
+  it('reads a grid on the kick as sure of its phase and its drift, with every kick on its beat', () => {
     const pcm = spikeAudio(rate)
-    const fit = { ...fitOf(pcm), fine: undefined }
-    const grid = Array.from({ length: 220 }, (_, i) => ({
-      ms: fit.firstMs + REKORDBOX_BEAT_AFTER_RISE_MS + (i * 60000) / fit.bpm,
-    }))
-    const s = gridSignals(pcm, rate, grid, fit, 0)
+    const own = ownBeatGrid(pcm, rate, fitOf(pcm), 0, durationMs(pcm))
+    const s = own?.signals
     if (!s) throw new Error('a track with kicks must give signals')
-    expect(s.fineP90Ms).toBeCloseTo(60000 / fit.bpm / 2, 5)
+    expect(s.phaseScore).toBeGreaterThan(1.6)
+    expect(Math.abs(s.slopeMsPerMin)).toBeLessThan(1)
+    expect(s.spreadP50Ms).toBeLessThanOrEqual(1)
+    expect(s.spreadMaxMs).toBeLessThan(5)
+  })
+
+  it("counts where the kick comes back after a gap by place in the bar from Surco's 1, the signal that tells a sure 1", () => {
+    const pcm = introThenKick(6)
+    const own = ownBeatGrid(pcm, rate, fitOf(pcm), 0, durationMs(pcm))
+    const s = own?.signals
+    if (!s) throw new Error('a track with kicks must give signals')
+    expect(own.beats[6].beat).toBe(1)
+    expect(s.kickReturns).toEqual([1, 0, 0, 0])
+  })
+
+  // Kicks from beat 6 with one dropped at beat 20, which is a fill, not a return; then a break
+  // from beat 30 to 35, the first five under a held sub bass, loud in the lows but with no hit. Before the kick,
+  // loud noise bursts on the beat: a hit with no lows. Neither may pass for a kick.
+  function breaksTrack(): Float32Array {
+    const out = new Float32Array(Math.ceil(70 * rate))
+    const rnd = hatNoise()
+    for (let b = 0; SPIKE_FIRST_S + b * beat < 69; b++) {
+      const at = Math.round((SPIKE_FIRST_S + b * beat) * rate)
+      const off = at + Math.round((beat / 2) * rate)
+      if (b < 6)
+        for (let i = 0; i < 0.03 * rate; i++)
+          out[at + i] += 3 * rnd() * Math.exp(-i / (0.02 * rate))
+      if (b >= 30 && b <= 34)
+        for (let i = 0; i < beat * rate; i++)
+          out[at + i] += 0.5 * Math.sin((2 * Math.PI * 45 * (at + i)) / rate)
+      if (b >= 6 && b !== 20 && (b < 30 || b > 35)) {
+        addKick(out, at, rate)
+        addBass(out, off, rate)
+      }
+      addHat(out, off, rate, rnd)
+    }
+    return out
+  }
+
+  it('counts only kicks back after four beats or more, each at its own place in the bar, and never hats for kicks', () => {
+    const pcm = breaksTrack()
+    const own = ownBeatGrid(pcm, rate, fitOf(pcm), 0, durationMs(pcm))
+    if (!own?.signals) throw new Error('a track with kicks must give signals')
+    expect(own.beats[6].beat).toBe(1)
+    expect(own.signals.kickReturns).toEqual([1, 0, 1, 0])
+  })
+
+  // The last fifth of the track plays its kick 30 ms late, a sample cut loose, where it would
+  // tilt a least-squares line the most.
+  it('does not bend the whole grid toward a closing section whose kick is late', () => {
+    const out = new Float32Array(Math.ceil(70 * rate))
+    const rnd = hatNoise()
+    for (let b = 0; SPIKE_FIRST_S + b * beat < 69; b++) {
+      const at = Math.round((SPIKE_FIRST_S + b * beat) * rate)
+      const off = at + Math.round((beat / 2) * rate)
+      addKick(out, b >= 116 ? at + Math.round(0.03 * rate) : at, rate)
+      addBass(out, off, rate)
+      addHat(out, off, rate, rnd)
+    }
+    const own = ownBeatGrid(out, rate, fitOf(out), 0, durationMs(out))
+    if (!own) throw new Error('a track with kicks must give a grid')
+    const before = auditGrid(
+      out,
+      rate,
+      own.beats.map((b) => b.ms),
+      0,
+    ).windows.filter((w) => w.ms < (SPIKE_FIRST_S + 108 * beat) * 1000)
+    expect(Math.max(...before.map((w) => Math.abs(w.offsetMs)))).toBeLessThan(3)
+    expect(own.bpm).toBeCloseTo(SPIKE_BPM, 2)
+  })
+
+  it('keeps the count on the audio when the file timeline is shifted', () => {
+    const pcm = introThenKick(6)
+    const own = ownBeatGrid(pcm, rate, fitOf(pcm), 300, durationMs(pcm) + 300)
+    if (!own?.signals) throw new Error('a track with kicks must give signals')
+    expect(own.beats[6].beat).toBe(1)
+    expect(own.signals.kickReturns).toEqual([1, 0, 0, 0])
+    expect(own.signals.spreadMaxMs).toBeLessThan(5)
+  })
+
+  it('gives no signals when the grid is too short to hold six windows, however well it sits', () => {
+    const pcm = spikeAudio(rate).subarray(0, rate * 15)
+    const own = ownBeatGrid(pcm, rate, fitOf(spikeAudio(rate)), 0, 15000)
+    expect(own?.signals).toBeNull()
+  })
+
+  it('keeps every number finite on silence handed a grid', () => {
+    const silence = new Float32Array(rate * 60)
+    const own = ownBeatGrid(silence, rate, { bpm: SPIKE_BPM, firstMs: 100 }, 0, 60000)
+    for (const value of Object.values(own?.signals ?? {}).flat())
+      expect(Number.isFinite(value)).toBe(true)
   })
 })

@@ -1,24 +1,24 @@
+// Measured on the grid Surco writes (ownBeatGrid), not on a grid rekordbox would lay.
 export interface GridSignals {
-  // Windows with a kick over the audit's total windows, from 0 to 1.
+  // How clearly the kick sits on the written beat rather than half a beat away; 0 is a coin toss.
+  phaseScore: number
+  // The drift correction's slope, in ms per minute; a large one means it followed fills, not kicks.
+  slopeMsPerMin: number
+  // Audit windows with a kick, and their share of the windows with sound.
+  kickWindows: number
   heardShare: number
-  // 90th percentile of how far each window's offset sits from the median offset, in ms.
+  // How far each window's kick sits from the median one, in ms: median, 90th percentile, worst.
+  spreadP50Ms: number
   spreadP90Ms: number
-  // The same over fit.fine's phases, wrapped around the beat period; half a period when there are none.
-  fineP90Ms: number
-  // Median offset of the last third of the windows minus that of the first third, in ms; signed.
-  driftMs: number
-  // Share of kick windows where the lows rise more at the beat than half a period away, from 0 to 1.
-  onBeatShare: number
-  // Median of that rise at the beat over the rise half a period away, signed and unbounded; the
-  // denominator is floored at 0.1 so a window with no kick off the beat stays finite.
-  onBeatMargin: number
+  spreadMaxMs: number
+  // Kicks coming back after a gap of four beats or more, by place in the bar from Surco's 1.
+  kickReturns: number[]
 }
 
-// The thresholds that decide "sure" come from measuring these signals over the collection, and
-// that measurement is not done. Until it is, nothing is sure and Surco writes no analysis at all:
-// a wrong analysis rekordbox accepts is far worse than one Surco did not write. The thresholds
-// will also need a separate measure of whether the track has a kick at all: none of these
-// signals gives it, and a grid laid on hats alone reads as on the beat.
+// Measured 09/12 on the locked grids of a real collection, checked on the half not used to choose:
+// a gate on these signals reaches zero wrong beats, but the 1 still fails on a few tracks whose
+// reference may itself be wrong, and a wrong 1 rekordbox accepts is as bad as a wrong beat.
+// Until the 1 holds on every track, nothing is sure and Surco writes no analysis at all.
 export function gridIsSure(_signals: GridSignals | null): boolean {
   return false
 }

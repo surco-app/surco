@@ -378,63 +378,192 @@ export function numberedGrid(
 }
 
 const MIN_SIGNAL_WINDOWS = 6
-const HALF_RISE_FLOOR = 0.1
-const SPREAD_PERCENTILE = 0.9
 
 const percentile = (xs: number[], share: number): number => {
   const sorted = [...xs].sort((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))]
 }
 
-const middle = (xs: number[]): number => percentile(xs, 0.5)
+// Scales of the two half-beat measures over the locked grids of a real collection, so each
+// weighs the same in the sum; measured 09/12 on 971 tracks (docs in the own-analysis ledger).
+const LOW_LEVEL_SCALE = 0.5258
+const ATTACK_SCALE = 0.4837
 
-// Offsets are folded to half a beat by the audit, so a grid between two kicks reads as well
-// placed as one on them. The lows' rise at the beat against the rise half a period away is
-// what tells them apart. A half-period rise at or below the floor would divide by nothing:
-// the margin then reads against the floor, so a window with no kick off the beat still counts
-// as a large, finite margin.
-export function gridSignals(
+// Lows in the first quarter beat after each candidate: where the kick sounds.
+function lowsAfter(lows: Float32Array, periodFrames: number, phase: number): number {
+  const width = Math.max(1, Math.round(periodFrames / 4))
+  let sum = 0
+  let n = 0
+  for (let start = phase * periodFrames; start + width < lows.length; start += periodFrames) {
+    const from = Math.floor(start)
+    for (let f = from; f < from + width; f++) sum += lows[f]
+    n += width
+  }
+  return n ? sum / n : 0
+}
+
+// How much louder the eighth of a beat after each candidate is than the eighth before it: a kick
+// jumps there, a bass held across the off-beat barely changes.
+function attackAt(levels: Float32Array, periodFrames: number, phase: number): number {
+  const width = Math.max(1, Math.round(periodFrames / 8))
+  const log = (f: number) => Math.log(levels[f] + LEVEL_FLOOR)
+  let sum = 0
+  let n = 0
+  for (let start = phase * periodFrames; start + width < levels.length; start += periodFrames) {
+    const at = Math.round(start)
+    if (at - width < 0) continue
+    let after = 0
+    let before = 0
+    for (let f = 0; f < width; f++) {
+      after += log(at + f)
+      before += log(at - 1 - f)
+    }
+    sum += (after - before) / width
+    n++
+  }
+  return n ? sum / n : 0
+}
+
+// The steepest rise of the whole band lands on an off-beat bass louder than the kick in about one
+// track in ten, and the audit folds that error away. The kick is both lower and sharper than that
+// bass, so the beat goes where the two measures together say the kick is; positive keeps the
+// fitted phase, and the further from zero, the surer.
+function phaseScoreOf(pcm: Float32Array, sampleRate: number, fit: BeatGridFit): number {
+  const periodFrames = (60 * sampleRate) / HOP / fit.bpm
+  const lows = energy(lowBand(pcm, sampleRate))
+  const levels = energy(pcm)
+  const kept = ((((fit.firstMs * fit.bpm) / 60000) % 1) + 1) % 1
+  const turned = (kept + 0.5) % 1
+  const low = Math.log(
+    (lowsAfter(lows, periodFrames, kept) + LEVEL_FLOOR) /
+      (lowsAfter(lows, periodFrames, turned) + LEVEL_FLOOR),
+  )
+  const attack = attackAt(levels, periodFrames, kept) - attackAt(levels, periodFrames, turned)
+  return low / LOW_LEVEL_SCALE + attack / ATTACK_SCALE
+}
+
+// Least squares over the audit's offsets against time, done twice: the second time without the
+// windows more than three median deviations off the first line, which are a fill or a break read
+// as a kick, not the tempo drifting.
+function driftLine(windows: { ms: number; offsetMs: number }[]): { a: number; b: number } | null {
+  if (windows.length < MIN_SIGNAL_WINDOWS) return null
+  const fitted = (pts: { ms: number; offsetMs: number }[]) => {
+    const mx = pts.reduce((s, p) => s + p.ms, 0) / pts.length
+    const my = pts.reduce((s, p) => s + p.offsetMs, 0) / pts.length
+    let sxy = 0
+    let sxx = 0
+    for (const p of pts) {
+      sxy += (p.ms - mx) * (p.offsetMs - my)
+      sxx += (p.ms - mx) ** 2
+    }
+    const b = sxx ? sxy / sxx : 0
+    return { a: my - b * mx, b }
+  }
+  const first = fitted(windows)
+  const off = windows.map((w) => Math.abs(w.offsetMs - (first.a + first.b * w.ms)))
+  const mad = percentile(off, 0.5) || 1
+  const kept = windows.filter((_, i) => off[i] <= 3 * mad)
+  return kept.length >= MIN_SIGNAL_WINDOWS ? fitted(kept) : first
+}
+
+const RETURN_GAP_BEATS = 4
+const KICK_LEVEL_SHARE = 0.5
+const KICK_ATTACK = 0.1
+
+// Where the kick comes back after at least four beats without it, counted by place in the bar
+// from Surco's 1: a drop or the end of a break falls on the 1, so on a track whose 1 is right the
+// first count is the largest.
+function kickReturnsOf(
   pcm: Float32Array,
   sampleRate: number,
-  grid: { ms: number }[],
-  fit: BeatGridFit,
+  beats: { ms: number; beat: number }[],
+  bpm: number,
   leadMs: number,
-): GridSignals | null {
-  const { kicked, total } = kickedWindows(
+): number[] {
+  const lows = energy(lowBand(pcm, sampleRate))
+  const msPerFrame = (HOP / sampleRate) * 1000
+  const width = Math.max(1, Math.round((60 * sampleRate) / HOP / bpm / 8))
+  const log = (f: number) => Math.log(lows[f] + LEVEL_FLOOR)
+  const frameOf = (ms: number) => Math.round((ms - leadMs) / msPerFrame)
+  const level = beats.map(({ ms }) => {
+    const at = frameOf(ms)
+    let sum = 0
+    let n = 0
+    for (let f = Math.max(0, at); f < Math.min(lows.length, at + width); f++) {
+      sum += lows[f]
+      n++
+    }
+    return n ? sum / n : 0
+  })
+  const attack = beats.map(({ ms }) => {
+    const at = frameOf(ms)
+    if (at - width < 0 || at + width >= lows.length) return 0
+    let after = 0
+    let before = 0
+    for (let f = 0; f < width; f++) {
+      after += log(at + f)
+      before += log(at - 1 - f)
+    }
+    return (after - before) / width
+  })
+  const typical = percentile(level, 0.5) ?? 0
+  const kick = level.map((l, i) => l > KICK_LEVEL_SHARE * typical && attack[i] > KICK_ATTACK)
+  const returns = [0, 0, 0, 0]
+  for (let i = RETURN_GAP_BEATS; i < kick.length; i++)
+    if (kick[i] && kick.slice(i - RETURN_GAP_BEATS, i).every((k) => !k))
+      returns[beats[i].beat - 1]++
+  return returns
+}
+
+// The grid Surco writes into rekordbox: the fitted grid turned onto the kick when it sits on the
+// off-beat, then bent along the kick so a tempo heard a hair off does not drift by the end. The
+// signals are measured on the grid that is written, for gridIsSure.
+export function ownBeatGrid(
+  pcm: Float32Array,
+  sampleRate: number,
+  fit: BeatGridFit,
+  shiftMs: number,
+  durationMs: number,
+): { beats: { ms: number; beat: number }[]; bpm: number; signals: GridSignals | null } | null {
+  const phaseScore = phaseScoreOf(pcm, sampleRate, fit)
+  const period = 60000 / fit.bpm
+  const onKick = phaseScore >= 0 ? fit : { ...fit, firstMs: fit.firstMs + period / 2 }
+  const laid = numberedGrid(pcm, sampleRate, onKick, shiftMs, durationMs)
+  if (laid.length === 0) return null
+  const line = driftLine(
+    auditGrid(
+      pcm,
+      sampleRate,
+      laid.map((b) => b.ms),
+      shiftMs,
+    ).windows,
+  )
+  const beats = line
+    ? laid.map((b) => ({ ms: Math.max(0, b.ms + line.a + line.b * b.ms), beat: b.beat }))
+    : laid
+  const bpm = line ? fit.bpm / (1 + line.b) : fit.bpm
+  const audit = auditGrid(
     pcm,
     sampleRate,
-    grid.map(({ ms }) => ms),
-    leadMs,
+    beats.map((b) => b.ms),
+    shiftMs,
   )
-  if (kicked.length < MIN_SIGNAL_WINDOWS) return null
-  const median = middle(kicked.map((w) => w.offsetMs))
-  const third = Math.floor(kicked.length / 3)
-  const thirdMedian = (windows: KickedWindow[]) => middle(windows.map((w) => w.offsetMs))
-  const onBeat = (w: KickedWindow) => w.lowRises[FINE_BINS / 2]
-  const offBeat = (w: KickedWindow) => w.lowRises[0]
-  const period = 60000 / fit.bpm
-  const fine = fit.fine ?? []
-  const fineFirst = fine[0]?.firstMs ?? 0
-  const wrapped = fine.map(({ firstMs }) => {
-    const d = (((firstMs - fineFirst + period / 2) % period) + period) % period
-    return d - period / 2
-  })
-  const fineMiddle = fine.length === 0 ? 0 : middle(wrapped)
+  if (audit.windows.length < MIN_SIGNAL_WINDOWS) return { beats, bpm, signals: null }
+  const offsets = audit.windows.map((w) => w.offsetMs)
+  const median = percentile(offsets, 0.5)
+  const spread = offsets.map((o) => Math.abs(o - median))
   return {
-    heardShare: kicked.length / total,
-    spreadP90Ms: percentile(
-      kicked.map((w) => Math.abs(w.offsetMs - median)),
-      SPREAD_PERCENTILE,
-    ),
-    fineP90Ms:
-      fine.length === 0
-        ? period / 2
-        : percentile(
-            wrapped.map((d) => Math.abs(d - fineMiddle)),
-            SPREAD_PERCENTILE,
-          ),
-    driftMs: thirdMedian(kicked.slice(-third)) - thirdMedian(kicked.slice(0, third)),
-    onBeatShare: kicked.filter((w) => onBeat(w) > offBeat(w)).length / kicked.length,
-    onBeatMargin: middle(kicked.map((w) => onBeat(w) / Math.max(offBeat(w), HALF_RISE_FLOOR))),
+    beats,
+    bpm,
+    signals: {
+      phaseScore: Math.abs(phaseScore),
+      slopeMsPerMin: line ? line.b * 60000 : 0,
+      kickWindows: audit.windows.length,
+      heardShare: audit.windows.length / audit.total,
+      spreadP50Ms: percentile(spread, 0.5),
+      spreadP90Ms: percentile(spread, 0.9),
+      spreadMaxMs: percentile(spread, 1),
+      kickReturns: kickReturnsOf(pcm, sampleRate, beats, bpm, shiftMs),
+    },
   }
 }

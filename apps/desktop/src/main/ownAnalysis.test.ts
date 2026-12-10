@@ -350,7 +350,7 @@ describe('runOwnAnalysis', () => {
     }
     expect(sure).toHaveBeenCalledTimes(1)
     const signals = sure.mock.calls[0][0]
-    expect(signals).toEqual(expect.objectContaining({ onBeatShare: expect.any(Number) }))
+    expect(signals).toEqual(expect.objectContaining({ phaseScore: expect.any(Number) }))
     expect(decoder.mock.calls.map(([, args]) => args[args.indexOf('-ar') + 1])).toEqual(['11025'])
     expect(lines).toEqual([
       `own analysis of spike-unsure.wav left to rekordbox, grid not sure: ${JSON.stringify(signals)}`,
