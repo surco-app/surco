@@ -1128,7 +1128,13 @@ function DeckPanel({
         {letter}
       </span>
       <span className="relative col-start-2 row-start-1 shrink-0">
-        <TrackCover path={track?.path ?? null} size={40} radius={8} testid={`mix-cover-${id}`} />
+        <TrackCover
+          path={track?.path ?? null}
+          url={track?.cover}
+          size={40}
+          radius={8}
+          testid={`mix-cover-${id}`}
+        />
       </span>
       {/* The pencil edits the title, so it stands right after it, and the artist under it. */}
       <div className="col-start-3 row-start-1 flex min-w-0 flex-col justify-center">

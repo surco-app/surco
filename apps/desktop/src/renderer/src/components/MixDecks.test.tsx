@@ -391,6 +391,20 @@ describe('the two decks', () => {
     expect(window.api.readCover).toHaveBeenCalledWith('/m/seed.wav')
   })
 
+  // A WAV carries no art, and the list fills its tile with Music's copy: the deck heads with the
+  // cover the row showed, or the track the DJ just picked by its art came up blank on the deck.
+  it('heads a deck with the cover its row showed, the file carrying none', () => {
+    const mix = mixOf()
+    mix.a = {
+      ...mix.a,
+      track: { ...(mix.a.track as DeckTrack), cover: 'data:image/jpeg;base64,QQ==' },
+    }
+    renderDecks(mix)
+    const art = deck('a').getByTestId('mix-cover-a').querySelector('img')
+    expect(art).toHaveAttribute('src', 'data:image/jpeg;base64,QQ==')
+    expect(window.api.readCover).not.toHaveBeenCalledWith('/m/seed.wav')
+  })
+
   // Each deck is a CDJ of its own: its buttons move that deck and never the other.
   it('plays, cues and jumps the deck whose buttons are pressed', () => {
     const mix = mixOf()

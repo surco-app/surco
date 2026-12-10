@@ -440,13 +440,14 @@ const deckTrackReader =
   (row: TrackItem): DeckTrack | undefined => {
     if (!program) return undefined
     const entryId = scope?.contentOf.get(row.id)
+    const cover = rowDisplay(row).cover
     if (program === 'rekordbox') {
       const known = collectionById.get(entryId ?? '')
-      return known?.path ? { ...known, program } : undefined
+      return known?.path ? { ...known, program, cover } : undefined
     }
     const path = scope?.rowPathOf.get(row.id) ?? row.inputPath
     const known = programById.get(path.normalize('NFC'))
-    return known && entryId ? { ...known, contentId: entryId, program } : undefined
+    return known && entryId ? { ...known, contentId: entryId, program, cover } : undefined
   }
 
 const filterFactsOf = (i: {
