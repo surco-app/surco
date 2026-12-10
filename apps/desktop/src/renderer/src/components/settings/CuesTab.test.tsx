@@ -2343,3 +2343,30 @@ describe('CuesTab menus entrance', () => {
     },
   )
 })
+
+// Settings speaks the decks' flat language, as Properties and Loudness do: rows split by a
+// hairline, with no frame around a group and no box inside another. The framed groups and the
+// filled preview inside the framed rules were the last cards left in the tab.
+describe('CuesTab flat rows', () => {
+  const framed = /(?<![\w:-])(rounded(?:-\w+)?|border(?:-[xytrbl])?|bg-\[var\(--color-field\)\])(?![\w-])/
+
+  it('splits the targets, the manual editor and the phrases into rows with hairlines and no frame', () => {
+    render(<Harness />)
+    for (const id of ['cue-flow-targets', 'cue-manual', 'cue-phrases']) {
+      const group = screen.getByTestId(id)
+      expect(group.className).not.toMatch(framed)
+      expect(group).toHaveClass('divide-y', 'divide-[var(--color-line)]')
+    }
+  })
+
+  it('draws the preview and the rules under it as one run of rows, with no frame or fill around either', () => {
+    render(<Harness />)
+    const preview = screen.getByTestId('cue-flow-bench-preview')
+    expect(preview.className).not.toMatch(framed)
+    expect(screen.getByRole('region', { name: 'Rules' }).className).not.toMatch(framed)
+    expect(screen.getByTestId('cue-flow-bench-pin')).toHaveClass(
+      'border-b',
+      'border-[var(--color-line)]',
+    )
+  })
+})
