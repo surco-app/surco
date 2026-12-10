@@ -5012,6 +5012,36 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(voice.currentTime).toBe(5)
   })
 
+  // PLAY pressed while the mixer wakes waits for it: the whole track swapped in meanwhile is the
+  // one that starts, not the voice let go of with the swap, which would play nothing.
+  it('starts the whole track when it was swapped in while PLAY waited for the mixer', async () => {
+    const { hook, voice } = await decoding(10)
+    const ctx = contexts[0]
+    ctx.state = 'suspended'
+    let resumed = () => {}
+    ctx.resume = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resumed = () => {
+            ctx.state = 'running'
+            resolve()
+          }
+        }),
+    )
+    act(() => hook.result.current.a.play())
+    let whole: FakeVoice | undefined
+    await act(async () => {
+      whole = await voice.outgrow()
+    })
+
+    await act(async () => resumed())
+
+    expect(voice.play).not.toHaveBeenCalled()
+    expect(whole?.play).toHaveBeenCalledOnce()
+    expect(chainOf(whole as FakeVoice)).not.toHaveLength(0)
+    expect(hook.result.current.a.playing).toBe(true)
+  })
+
   it('swaps in the whole track stopped where the deck stood when it was not playing', async () => {
     const { hook, voice } = await decoding(10)
     act(() => hook.result.current.a.seek(6000, true))

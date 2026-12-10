@@ -1603,11 +1603,16 @@ export function useMixDecks(
         const mine = (): boolean => live(deck) && deck.ticket === ticket
         const go = (): void => {
           if (!mine()) return
+          // The whole track may have been swapped in while the mixer woke: it is the one to
+          // start, not the voice let go of with the swap.
+          const current = deck.voice
+          if (!current) return
+          if (current !== voice) wire(deck, current)
           deck.starting = false
-          void voice
+          void current
             .play()
             .then(() => {
-              if (!live(deck) || voice.paused) return
+              if (!live(deck) || current.paused) return
               mark(deck.which, true)
               kick()
             })
