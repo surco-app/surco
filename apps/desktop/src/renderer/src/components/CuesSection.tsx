@@ -54,12 +54,12 @@ import { BEATS_PER_BAR, callsFull, nearestBeat, SAME_POSITION_MS } from '../../.
 import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
+  anchorNear,
   autoFitGrid,
   detectedBeatNear,
   type EditableGrid,
   editAt,
   editableGridOf,
-  anchorNear,
   gridAnchors,
   gridBeats,
   pinGrid,
