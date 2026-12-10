@@ -4987,6 +4987,45 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(created[0].play).toHaveBeenCalled()
   })
 
+  // The deck can be played two seconds into its decode, long before the try waiting for the
+  // whole track starts it: what the DJ did with it meanwhile is not undone from its start.
+  it('starts no try without a seed once the DJ moved the candidate while it decoded', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.tryMix({ ...seed, path: null }, cand))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].write(10))
+    act(() => hook.result.current.b.seek(5000, true))
+
+    await act(async () => created[0].arrive())
+
+    expect(created[0].currentTime).toBe(5)
+    expect(created[0].play).not.toHaveBeenCalled()
+  })
+
+  // A DJ who plays or moves A while the small player's track decodes onto it has taken the deck
+  // over: the small player stops at once, or the track sounded twice, and A is never sent to
+  // the small player's place afterwards. B is another deck: moving it takes nothing over.
+  it('closes the small player and drops the hand-over once the DJ takes A over while it decodes', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    const done = vi.fn()
+    act(() => hook.result.current.loadB(gb))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].arrive())
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 200, playing: true }), done))
+    await waitFor(() => expect(created).toHaveLength(2))
+    const a = created[1]
+    await act(async () => a.write(10))
+    act(() => hook.result.current.b.seek(5000, true))
+    expect(done).not.toHaveBeenCalled()
+
+    act(() => hook.result.current.a.play())
+    expect(done).toHaveBeenCalledOnce()
+    await act(async () => a.arrive())
+
+    expect(done).toHaveBeenCalledOnce()
+    expect(a.currentTime).toBe(0)
+  })
+
   // A collection's length can be short of the track: the decode outgrows the buffer the deck
   // plays and ends in one of its own. The deck takes the whole track where it is, playing on,
   // and nothing keeps the first buffer or the voice on it.
