@@ -4961,6 +4961,35 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(renders).toBeLessThanOrEqual(before + 1 + 8)
   })
 
+  // A press that fails as it runs is logged and let go of: it held every press after it, and
+  // the deck took none again until it was loaded anew.
+  it('runs on past a queued press that fails, logging it', async () => {
+    const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
+    let build = () => {}
+    createDeckVoice.mockImplementationOnce(
+      (_ctx, pcm) =>
+        new Promise((resolve) => {
+          build = () => resolve((pcm as unknown as { voice: never }).voice)
+        }),
+    )
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.write(10))
+    a.setLoop.mockImplementationOnce(() => {
+      throw new Error('stretcher gone')
+    })
+    act(() => hook.result.current.a.loop())
+    act(() => hook.result.current.a.seek(5000, true))
+
+    await act(async () => build())
+    expect(window.api.logError).toHaveBeenCalledWith(expect.stringContaining('stretcher gone'))
+    expect(a.currentTime).toBe(5)
+    act(() => hook.result.current.a.seek(2000, true))
+    expect(a.currentTime).toBe(2)
+  })
+
   // Where the grid puts a move is worked out when the move runs, not when it was sent: a move
   // queued while the voice is built waits for the beat it lands on, past where it was sent.
   it('holds a queued move until the beat the grid puts it on is decoded', async () => {

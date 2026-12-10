@@ -430,12 +430,28 @@ const reachOf = (deck: Deck): number => {
 const reaches = (deck: Deck, ms: number): boolean => ms <= reachOf(deck)
 
 // Runs what waited for the deck, in order, up to a move whose place is not decoded yet. What
-// those run start themselves goes at once, as it did before the deck could play.
+// those run start themselves goes at once, as it did before the deck could play. A press that
+// throws is logged and let go of: kept at the head, it held every press after it for good.
 const drain = (deck: Deck): void => {
   if (!deck.loaded) return
   deck.draining = true
-  while (deck.queue.length > 0 && deck.queue[0]()) deck.queue.shift()
-  deck.draining = false
+  try {
+    while (deck.queue.length > 0) {
+      if (!ranOrFailed(deck, deck.queue[0])) return
+      deck.queue.shift()
+    }
+  } finally {
+    deck.draining = false
+  }
+}
+
+const ranOrFailed = (deck: Deck, press: () => boolean): boolean => {
+  try {
+    return press()
+  } catch (e) {
+    window.api.logError(`mix deck: ${deck.path} a press failed (${reasonOf(e)})`)
+    return true
+  }
 }
 
 // How long the deck waits to show how far its decode got: a decode runs about 180 times faster
