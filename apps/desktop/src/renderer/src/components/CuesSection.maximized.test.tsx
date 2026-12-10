@@ -12,7 +12,7 @@ import {
   within,
 } from '@testing-library/react'
 import type React from 'react'
-import { useState } from 'react'
+import { Profiler, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
@@ -49,8 +49,9 @@ import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 import { MAXIMIZED_TITLE_ID } from './SectionHeader'
 
-const { gridRenders, stripHeads } = vi.hoisted(() => ({
+const { gridRenders, stripHeads, sectionCommits } = vi.hoisted(() => ({
   gridRenders: vi.fn(),
+  sectionCommits: vi.fn(),
   stripHeads: vi.fn<(ms: number) => void>(),
 }))
 vi.mock('./CueGridStrip', async (importOriginal) => {
@@ -177,16 +178,18 @@ function setup(
   const tree = (shown: Partial<React.ComponentProps<typeof CuesSection>>) => (
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...settings }}>
-        <CuesSection
-          cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
-          open
-          onToggle={vi.fn()}
-          track={TRACK}
-          onJumpBars={onJumpBars}
-          onQuantize={onQuantize}
-          actionsRef={actionsRef}
-          {...shown}
-        />
+        <Profiler id="section" onRender={sectionCommits}>
+          <CuesSection
+            cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+            open
+            onToggle={vi.fn()}
+            track={TRACK}
+            onJumpBars={onJumpBars}
+            onQuantize={onQuantize}
+            actionsRef={actionsRef}
+            {...shown}
+          />
+        </Profiler>
       </SettingsProvider>
     </QueryClientProvider>
   )
@@ -2681,6 +2684,29 @@ describe('CuesSection maximized grid', () => {
       expect(firstCheck()).toContain('−46 ms')
       expect(label('cues-grid-here')).toContain('−46')
     })
+  })
+
+  // The clock shows tenths of a second and the bars to the next CALL whole bars: drawn on every
+  // frame they changed six times out of seven for nothing.
+  it('draws nothing of the editor on a frame of playing that changes nothing it shows', async () => {
+    stubSound()
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    setup(null, READ, { cues: { gridFit: fitAt(46) } })
+    await maximize()
+    await screen.findByTestId('cues-grid-windows')
+    fireEvent.click(screen.getByTestId('cues-play'))
+    await act(async () => audios[0].onloadedmetadata?.())
+    const playTo = async (sec: number, at: number) => {
+      audios[0].currentTime = sec
+      await act(async () => frames.shift()?.(at))
+    }
+    await playTo(64, 0)
+    await act(async () => new Promise((r) => setTimeout(r, 400)))
+    sectionCommits.mockClear()
+    for (let i = 1; i <= 30; i++) await playTo(64 + i / 60, i * (1000 / 60))
+    expect(sectionCommits.mock.calls.length).toBeLessThanOrEqual(7)
+    expect(screen.getAllByTestId('cues-position')[0]).toHaveTextContent(/1:04\.[45]/)
   })
 
   // The strip is no longer drawn on each frame of playing, so a window it marked as the one under

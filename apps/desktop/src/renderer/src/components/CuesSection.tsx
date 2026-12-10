@@ -625,8 +625,6 @@ function TwinChip({
   )
 }
 
-const atMs = (ms: number): number => ms
-
 export function AtHead<T>({
   head,
   of,
@@ -2330,6 +2328,12 @@ function Editing({
     />
   )
   const toCallAt = (ms: number) => barsToNextCall(ctx.beats, pointMs, ms)
+  // Keyed on the text they show, tenths and whole bars: drawn on every frame of playing, the
+  // clocks changed six times out of seven for nothing.
+  const clockAt = (ms: number) => {
+    const toCall = toCallAt(ms)
+    return `${cueClock(ms)}|${toCall === null ? '' : wholeBars(toCall)}`
+  }
   // In the folded header the flow, Fit grid and Auto mark wrap onto a second line when the
   // panel is narrower than the three side by side, as German at the window's minimum width.
   const flowControl = (
@@ -2380,20 +2384,20 @@ function Editing({
         onZoom={(dir) => setZoom((z) => zoomStep(z, dir))}
         onReset={() => setZoom(DEFAULT_ZOOM_BARS)}
       />
-      <AtHead head={head} of={atMs}>
-        {(playheadMs) => {
-          const toCall = toCallAt(playheadMs)
+      <AtHead head={head} of={clockAt}>
+        {(shown) => {
+          const [clock, toCall] = shown.split('|')
           return (
             <>
               <span
                 data-testid="cues-position"
                 className="shrink-0 font-semibold tabular-nums text-fg"
               >
-                {cueClock(playheadMs)}
+                {clock}
               </span>
-              {toCall !== null && (
+              {toCall !== '' && (
                 <span data-testid="cue-detail-to-call" className="min-w-0 truncate text-fg-dim">
-                  {tr('editor.cues.toCallShort', { count: wholeBars(toCall) })}
+                  {tr('editor.cues.toCallShort', { count: Number(toCall) })}
                 </span>
               )}
             </>
@@ -2500,9 +2504,9 @@ function Editing({
       />
       {reviewInline || autoControl}
       <span className="flex-1" />
-      <AtHead head={head} of={atMs}>
-        {(playheadMs) => {
-          const toCall = toCallAt(playheadMs)
+      <AtHead head={head} of={clockAt}>
+        {(shown) => {
+          const [clock, toCall] = shown.split('|')
           return (
             <>
               <span
@@ -2510,7 +2514,7 @@ function Editing({
                 style={{ display: 'inline-block', minWidth: '6ch', textAlign: 'right' }}
                 className="shrink-0 text-base font-semibold tabular-nums text-fg"
               >
-                {cueClock(playheadMs)}
+                {clock}
               </span>
               {pointMs.length > 0 && (
                 <span
@@ -2525,9 +2529,9 @@ function Editing({
                   >
                     {tr('editor.cues.toCallShort', { count: 888 })}
                   </span>
-                  {toCall !== null && (
+                  {toCall !== '' && (
                     <span data-testid="cue-detail-to-call" className="col-start-1 row-start-1">
-                      {tr('editor.cues.toCallShort', { count: wholeBars(toCall) })}
+                      {tr('editor.cues.toCallShort', { count: Number(toCall) })}
                     </span>
                   )}
                 </span>
