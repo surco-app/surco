@@ -791,7 +791,7 @@ function TempoColumn({
         aria-label={tr('editor.matchingMixSync')}
         onClick={actions.sync}
         data-lit={lit(!master && deck.sync)}
-        className={`${FLAT} ${MUTED} ${armed} h-[30px] w-16 shrink-0`}
+        className={`${FLAT.replace('rounded-lg', 'rounded')} ${MUTED} ${armed} h-[30px] w-16 shrink-0`}
       >
         <Tooltip
           label={tr('editor.matchingMixSync')}

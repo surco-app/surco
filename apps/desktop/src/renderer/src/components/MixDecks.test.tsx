@@ -2316,6 +2316,27 @@ describe('the decks laid out as djay', () => {
     }
   })
 
+  // djay's SYNC is a flat rectangle with no border: a quiet fill at rest that lights in the
+  // deck's colour. A shadow or border would also beat the global focus ring.
+  it('draws Sync as a flat rectangle with no border or shadow, lit in its deck colour', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const sync = deck(letter).getByTestId('mix-sync')
+      const classes = sync.className.split(/\s+/)
+      expect(classes).toContain('rounded')
+      expect(classes).not.toContain('rounded-lg')
+      expect(classes).toContain('bg-[var(--color-panel-2)]')
+      expect(classes.filter((c) => /^(border|shadow|ring|outline)/.test(c))).toEqual([])
+      expect(sync.style.boxShadow).toBe('')
+    }
+    expect(deck('a').getByTestId('mix-sync').className).toContain(
+      'aria-pressed:text-[var(--color-accent)]',
+    )
+    expect(deck('b').getByTestId('mix-sync').className).toContain(
+      'aria-pressed:text-[var(--color-warn-label)]',
+    )
+  })
+
   // djay's loop: the length between ‹ ›, halved or doubled a step at a time, and pressing
   // it starts or ends the loop.
   it('halves and doubles the loop from its arrows and toggles it from its length', () => {
