@@ -3,6 +3,7 @@ import {
   type Clock,
   contextNow,
   DECLICK_SEC,
+  heardNow,
   moved,
   positionAt,
   startLeadSec,
@@ -91,6 +92,50 @@ describe('contextNow', () => {
     await Promise.resolve()
 
     expect(contextNow(ctx)).toBe(10.0058)
+  })
+})
+
+describe('heardNow', () => {
+  const output = (currentTime: number, stamp: { contextTime: number; performanceTime: number }) =>
+    ({
+      currentTime,
+      state: 'running',
+      getOutputTimestamp: () => stamp,
+    }) as unknown as BaseAudioContext
+
+  // The context's time moves by whole render callbacks: between two frames 16.7 ms apart it
+  // stepped 11.6, 14.5, 17.4 or 23.2 ms (measured), and a playhead drawn from it shuddered.
+  it('carries the output`s last timestamp on to this instant, so two frames apart it moves by the time between them', async () => {
+    const ctx = output(10.05, { contextTime: 10, performanceTime: 5000 })
+    expect(heardNow(ctx, 5016.7)).toBeCloseTo(10.0167, 9)
+    await Promise.resolve()
+    expect(heardNow(ctx, 5033.4)).toBeCloseTo(10.0334, 9)
+  })
+
+  // The context renders ahead of the speakers by its output's latency: drawn from its time, the
+  // wave passed a kick before the kick was heard.
+  it('is behind the context`s own time by what the output has yet to play', () => {
+    const ctx = output(10.04, { contextTime: 10, performanceTime: 5000 })
+    expect(heardNow(ctx, 5000)).toBe(10)
+  })
+
+  it('never runs past what the context has rendered', () => {
+    const ctx = output(10.01, { contextTime: 10, performanceTime: 5000 })
+    expect(heardNow(ctx, 5500)).toBe(10.01)
+  })
+
+  // A resting context's time stands still and its last timestamp grows old: carried on, the
+  // playhead of a deck moved while the mixer rests would have run on its own.
+  it('is the context`s own time while the context rests or has no timestamp yet', async () => {
+    const resting = {
+      ...output(10.04, { contextTime: 10, performanceTime: 5000 }),
+      state: 'suspended',
+    }
+    expect(heardNow(resting as unknown as BaseAudioContext, 9000)).toBe(10.04)
+    await Promise.resolve()
+    expect(heardNow(output(0.02, { contextTime: 0, performanceTime: 0 }), 9000)).toBe(0.02)
+    await Promise.resolve()
+    expect(heardNow({ currentTime: 3, state: 'running' } as BaseAudioContext, 9000)).toBe(3)
   })
 })
 

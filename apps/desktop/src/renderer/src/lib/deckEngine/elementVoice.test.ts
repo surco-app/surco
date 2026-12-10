@@ -85,6 +85,7 @@ function fakeContext() {
   const ctx = {
     sampleRate: 44_100,
     baseLatency: 256 / 44_100,
+    currentTime: 0,
     createMediaElementSource: vi.fn((el: unknown) => {
       const source = { el, connect: vi.fn(), disconnect: vi.fn() }
       sources.push(source)
@@ -344,6 +345,84 @@ describe('createElementVoice: a track too long to hold in memory', () => {
     expect(voice.soundingTime).toBeCloseTo(10.03, 9)
     el.currentTime = 11
     expect(voice.soundingTime).toBe(11)
+  })
+
+  // A set too long for memory plays from the element, whose time moves in steps of its audio
+  // callbacks: drawn as read, the deck's wave shuddered as the editor's did.
+  it('draws a playing element moving evenly from frame to frame while its time steps unevenly', async () => {
+    const { voice, el } = await ready()
+    await voice.play()
+    const now = vi.spyOn(performance, 'now')
+    const frame = 1000 / 60
+    const shown: number[] = []
+    for (let i = 0; i < 120; i++) {
+      const at = 5000 + i * frame
+      now.mockReturnValue(at)
+      el.currentTime = 30 + Math.floor((i * frame) / 23.2) * 0.0232
+      shown.push(voice.soundingTime)
+    }
+    now.mockRestore()
+    const moves = shown.slice(60).map((s, i) => (s - shown[59 + i]) * 1000)
+    for (const m of moves) expect(Math.abs(m - frame)).toBeLessThan(2)
+  })
+
+  // The memory voice draws what the speakers play, one output latency behind what goes into the
+  // graph; the element's time is what goes in. Drawn as read, a pair of the two kinds lined up by
+  // ear looked that far apart, and their beat counters turned at different moments.
+  it('draws a playing element where its output is heard, as the memory voice does', async () => {
+    const { ctx } = fakeContext()
+    const made = createElementVoice(ctx, URL)
+    elements[0].meta()
+    const voice = await made
+    await voice.play()
+    Object.assign(ctx, {
+      state: 'running',
+      currentTime: 100,
+      getOutputTimestamp: () => ({ contextTime: 99.96, performanceTime: 5000 }),
+    })
+    const now = vi.spyOn(performance, 'now').mockReturnValue(5000)
+    elements[0].playbackRate = 1.05
+    elements[0].currentTime = 30
+    const shown = voice.soundingTime
+    now.mockRestore()
+    expect(shown).toBeCloseTo(30 - 0.04 * 1.05, 9)
+  })
+
+  it('draws a loop just gone round where it is heard, still near its end', async () => {
+    const { ctx } = fakeContext()
+    const made = createElementVoice(ctx, URL)
+    elements[0].meta()
+    const voice = await made
+    await voice.play()
+    voice.setLoop({ start: 10, end: 12 })
+    Object.assign(ctx, {
+      state: 'running',
+      currentTime: 100,
+      getOutputTimestamp: () => ({ contextTime: 99.96, performanceTime: 5000 }),
+    })
+    const now = vi.spyOn(performance, 'now').mockReturnValue(5000)
+    elements[0].currentTime = 10.01
+    const shown = voice.soundingTime
+    now.mockRestore()
+    expect(shown).toBeCloseTo(11.97, 9)
+  })
+
+  it('draws a short loop going round on its own place, not running past its end', async () => {
+    const { voice, el } = await ready()
+    await voice.play()
+    voice.setLoop({ start: 10, end: 10.06 })
+    const now = vi.spyOn(performance, 'now')
+    for (let i = 0; i < 40; i++) {
+      now.mockReturnValue(5000 + i * 16.7)
+      el.currentTime = 10 + ((i * 0.0167) % 0.06)
+      expect(voice.soundingTime).toBeLessThan(10.06)
+      expect(voice.soundingTime).toBeGreaterThanOrEqual(10)
+      for (const [k, f] of [...frames]) {
+        frames.delete(k)
+        f(0)
+      }
+    }
+    now.mockRestore()
   })
 
   // The deck stops at the track's end, and PLAY then starts it over, as the memory voice does.

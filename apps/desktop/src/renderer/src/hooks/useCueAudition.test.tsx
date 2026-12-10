@@ -124,6 +124,50 @@ describe('useCueAudition', () => {
     expect(onPosition).toHaveBeenLastCalledWith(64750)
   })
 
+  // The element's time moves in steps of its audio callbacks: drawn as read, the wave moved 11
+  // to 23 ms in a 16.7 ms frame (measured) and shuddered.
+  it('moves the playhead evenly from frame to frame while the element`s time steps unevenly', async () => {
+    const { onPosition } = await started()
+    const frame = 1000 / 60
+    for (let i = 1; i <= 120; i++) {
+      const at = i * frame
+      audios[0].currentTime = 64 + (Math.floor(at / 23.2) * 23.2) / 1000
+      act(() => {
+        for (const f of frames.splice(0)) f(at)
+      })
+    }
+    const shown = onPosition.mock.calls.slice(-60).map(([ms]) => ms)
+    for (let i = 1; i < shown.length; i++)
+      expect(Math.abs(shown[i] - shown[i - 1] - frame)).toBeLessThan(2)
+  })
+
+  it('lands on a jump made while it plays at once, not gliding there', async () => {
+    const { hook, onPosition } = await started()
+    act(() => {
+      for (const f of frames.splice(0)) f(0)
+    })
+    act(() => hook.result.current.seek(64080))
+    act(() => {
+      for (const f of frames.splice(0)) f(1000 / 60)
+    })
+    expect(onPosition).toHaveBeenLastCalledWith(64080)
+  })
+
+  // Paused, the playhead is where PLAY starts again and where a cue is placed: it has to be
+  // where the sound stopped, not where the drawing had carried it.
+  it('leaves the playhead where the sound stopped when it pauses', async () => {
+    const { hook, onPosition } = await started()
+    const frame = 1000 / 60
+    for (let i = 1; i <= 30; i++) {
+      audios[0].currentTime = 64.4
+      act(() => {
+        for (const f of frames.splice(0)) f(i * frame)
+      })
+    }
+    act(() => hook.result.current.pause())
+    expect(onPosition.mock.lastCall?.[0]).toBeCloseTo(64400, 6)
+  })
+
   it('keeps sounding from the new point when the playhead jumps while it plays', async () => {
     const { hook } = await started()
     act(() => hook.result.current.seek(96000))

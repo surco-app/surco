@@ -2,6 +2,7 @@ import {
   type Clock,
   contextNow,
   DECLICK_SEC,
+  heardNow,
   moved,
   positionAt,
   startLeadSec,
@@ -127,9 +128,9 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
   let heard: { clock: Clock; loop: Loop | null }[] = [{ clock, loop }]
   const set = (next: Clock): void => {
     clock = next
-    // The task's instant, which the drawing reads: the context moved on since may already be
-    // past a change still to come at that instant.
-    const now = contextNow(ctx)
+    // What the drawing reads: the instant now heard. Pruned at the context's own time, a start
+    // rendered but not heard yet was dropped and the deck drawn before it.
+    const now = heardNow(ctx)
     // A suspended context's time stands still, so none of the places a scrub sets while the
     // mixer rests is ever heard: only the newest is drawn, and each move would be kept.
     const from =
@@ -341,7 +342,7 @@ export async function createDeckVoice(ctx: AudioContext, pcm: DeckPcm): Promise<
     // so it shows the newest place at once, held there until a start set on it is heard. Not past
     // that start: a pause right after it is heard later, and shown first the deck stepped back.
     get soundingTime() {
-      const now = contextNow(ctx)
+      const now = heardNow(ctx)
       const i = Math.max(
         0,
         heard.findLastIndex((e) => e.clock.at <= now),

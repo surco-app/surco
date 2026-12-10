@@ -294,7 +294,8 @@ describe('createDeckVoice: a key-locked deck at 0 % taken off 1', () => {
     let on = false
     for (const [c] of stretch.schedule.mock.calls) {
       // No jump here: the stretcher's count is the track's own, read as such after the window moved on.
-      if (c.active && !on) expect(Math.abs((c.input ?? -1) - placeAt(c.output ?? -1))).toBeLessThan(0.0005)
+      if (c.active && !on)
+        expect(Math.abs((c.input ?? -1) - placeAt(c.output ?? -1))).toBeLessThan(0.0005)
       on = !!c.active
     }
   }
@@ -329,8 +330,14 @@ describe('createDeckVoice: a key-locked deck at 0 % taken off 1', () => {
     vi.advanceTimersByTime(200)
 
     expect(swaps()).toBe(2)
-    expect(lastChange()).toMatchObject({ active: false, output: 103 + LEAD + LOCK_HOLD_SEC + CROSSFADE_SEC })
-    expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(103 + LEAD + LOCK_HOLD_SEC, 1 + 2 * 1.04 + LOCK_HOLD_SEC)
+    expect(lastChange()).toMatchObject({
+      active: false,
+      output: 103 + LEAD + LOCK_HOLD_SEC + CROSSFADE_SEC,
+    })
+    expect(fake.sources.at(-1)?.start).toHaveBeenCalledWith(
+      103 + LEAD + LOCK_HOLD_SEC,
+      1 + 2 * 1.04 + LOCK_HOLD_SEC,
+    )
     placedRight()
   })
 
@@ -380,7 +387,9 @@ describe('createDeckVoice: a key-locked deck at 0 % taken off 1', () => {
 
   it("swaps in once and out once for a rate that crosses the band's edge every frame", async () => {
     await atZero()
-    await frames(100.1, 104, (t) => (Math.round(t * 60) % 2 ? 1 + LOCK_BAND * 1.1 : 1 + LOCK_BAND * 0.9))
+    await frames(100.1, 104, (t) =>
+      Math.round(t * 60) % 2 ? 1 + LOCK_BAND * 1.1 : 1 + LOCK_BAND * 0.9,
+    )
     await frames(104, 107, () => 1)
 
     expect(swaps()).toBe(2)
@@ -1373,6 +1382,46 @@ describe('createDeckVoice: what is drawn', () => {
 
     expect(before).toBeCloseTo(2 - 0.01, 9)
     expect(voice.soundingTime).toBeCloseTo(before, 9)
+  })
+
+  // Drawn from the context's time the wave stepped by whole render callbacks and ran ahead of the
+  // speakers; the output's timestamp says what is heard and moves evenly frame to frame.
+  it('draws a playing deck where its output is heard, moving evenly between render callbacks', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 10
+    await voice.play()
+    await fake.ctx.advance(102)
+    const stamp = { contextTime: 101.96, performanceTime: 7000 }
+    Object.assign(fake.ctx, { getOutputTimestamp: () => stamp })
+    const now = vi.spyOn(performance, 'now')
+
+    now.mockReturnValue(7010)
+    const first = voice.soundingTime
+    await Promise.resolve()
+    now.mockReturnValue(7026.7)
+    const second = voice.soundingTime
+    now.mockRestore()
+
+    expect(first).toBeCloseTo(10 + 1.97 - LEAD, 9)
+    expect(second - first).toBeCloseTo(0.0167, 9)
+  })
+
+  // A change made while the start is rendered but not yet heard must not drop the start from
+  // what is drawn: the deck was then drawn before the place it started from, stepping back.
+  it('never draws a deck before its start when a change follows it inside the output latency', async () => {
+    await make()
+    voice.preservesPitch = false
+    voice.currentTime = 10
+    await voice.play()
+    await fake.ctx.advance(100 + LEAD + 0.005)
+    const stamp = { contextTime: fake.ctx.currentTime - 0.04, performanceTime: 7000 }
+    Object.assign(fake.ctx, { getOutputTimestamp: () => stamp })
+    const now = vi.spyOn(performance, 'now').mockReturnValue(7000)
+    voice.playbackRate = 1.03
+    const shown = voice.soundingTime
+    now.mockRestore()
+    expect(shown).toBeGreaterThanOrEqual(10)
   })
 
   it('draws a loop going round where it is heard', async () => {

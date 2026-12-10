@@ -499,6 +499,14 @@ describe('CueGridControls', () => {
     expect(gridAnchors(lastGrid(onChange) as EditableGrid)).toEqual([40046])
   })
 
+  // Playing, the controls are drawn again only when what they show changes: a press reads where
+  // the playhead is now, not where it was at the last draw, seconds of playing ago.
+  it('acts at the playhead as it is when pressed, though the controls were drawn earlier', () => {
+    const onChange = setup({ playheadMs: 4046, livePlayheadMs: () => 40010 })
+    fireEvent.click(screen.getByTestId('cues-grid-anchor'))
+    expect(gridAnchors(lastGrid(onChange) as EditableGrid)).toEqual([40046])
+  })
+
   it('names the anchor button for what it will do at the playhead', () => {
     setup({ grid: toggleAnchor({ bpm: 150, anchorMs: 46 }, 40046), playheadMs: 40046 })
     expect(screen.getByTestId('cues-grid-anchor')).toHaveAccessibleName(

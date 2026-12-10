@@ -221,6 +221,17 @@ the mid and the end snapshot: a number that grows with the tracks walked is a le
 chain says who holds it. A closure made in a render holds everything that render could see,
 which is how a query function written inside a hook kept every past editor alive (19/11/2026).
 
+`worst-case/profile-player.mjs [--only scenes] [--throttle 4] [--nas 'path|path'] [--nas-titles 'a|b']`
+plays two 6 to 7 min MP3s on the player's decks and in the cue editor (folded and maximized) and
+says, per scene, the main thread's busy and script time per second, the longest frame, the CPU
+profile by source line, and how far the playing wave strays from an even path (`written`, in 2x
+screen pixels, read from each write of the slid layer with the frame it was written in).
+`playerLatency` times a load to the first sound on the deck's meter, PLAY pressed at once and
+after a wait. `--throttle` slows the renderer's CPU as on a modest laptop. `--nas` adds tracks
+read in place from a mounted volume, never written. Results in `$TMPDIR/surco-profile-player`.
+Measured 10/12/2026: the maximized editor's script went from 65 to 27 ms a second (214 to 71 at
+4x) and its wave's worst stray from 2.8 to 0.7 px once it slid outside React.
+
 ## Gates run in the background
 
 On macOS every script here that launches the app (`driver.mjs`, the three gates, the guide,

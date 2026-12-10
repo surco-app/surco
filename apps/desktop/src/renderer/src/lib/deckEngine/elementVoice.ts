@@ -1,5 +1,6 @@
-import { startLeadSec } from './deckClock'
+import { contextNow, heardNow, startLeadSec } from './deckClock'
 import type { DeckVoice } from './deckVoice'
+import { playheadSmoother } from '../playheadSmoother'
 
 // 11 min at 44.1 kHz: 233 MB of stereo float. Counted in frames, as the decode is at the
 // context's rate, which is the device's: a deck holds the same at every rate, up to about 606 s
@@ -29,6 +30,10 @@ export function createElementVoice(
   const ahead = (): number => (el.paused ? 0 : startLeadSec(ctx) * el.playbackRate)
   let loop: Loop | null = null
   let frame: number | null = null
+  // The element's time moves in steps of its audio callbacks; what is drawn moves evenly between
+  // them. Every move the voice makes itself starts it again from the reading, a loop's turn too,
+  // whose step back may be shorter than what reads as a jump.
+  const shown = playheadSmoother()
   let released = false
 
   // Wrapped before the frame sends the element back: the place never reads past the loop's end.
@@ -47,7 +52,10 @@ export function createElementVoice(
     frame = requestAnimationFrame(() => {
       frame = null
       if (!loop || el.paused) return
-      if (el.currentTime >= loop.end) el.currentTime = wrapped(el.currentTime)
+      if (el.currentTime >= loop.end) {
+        el.currentTime = wrapped(el.currentTime)
+        shown.reset()
+      }
       watch()
     })
   }
@@ -76,9 +84,17 @@ export function createElementVoice(
     },
     set currentTime(t: number) {
       el.currentTime = Math.max(0, t - ahead())
+      shown.reset()
     },
+    // The element's time is what goes into the graph; the speakers play it one output latency
+    // later, and the memory voice draws what they play: a pair of the two kinds draws one instant.
     get soundingTime() {
-      return wrapped(el.currentTime)
+      if (el.paused) return wrapped(el.currentTime)
+      const behind = (contextNow(ctx) - heardNow(ctx)) * el.playbackRate
+      const at = shown.at(el.currentTime * 1000, performance.now(), el.playbackRate) / 1000
+      const heard = at - behind
+      if (loop && at >= loop.start && heard < loop.start) return heard + (loop.end - loop.start)
+      return wrapped(Math.max(0, heard))
     },
     get playbackRate() {
       return el.playbackRate
@@ -103,6 +119,7 @@ export function createElementVoice(
     onended: null,
     onerror: null,
     async play() {
+      shown.reset()
       await el.play()
       watch()
     },

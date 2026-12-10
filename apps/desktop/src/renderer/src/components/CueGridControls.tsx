@@ -95,6 +95,7 @@ export function CueGridControls({
   fit,
   needsFix,
   playheadMs,
+  livePlayheadMs,
   onChange,
   onFit,
   onDone,
@@ -115,6 +116,9 @@ export function CueGridControls({
   fit: GridFit | null
   needsFix: boolean
   playheadMs: number
+  // Where the playhead is at a press. Playing, the controls are drawn again only when what they
+  // show changes, so `playheadMs` can be seconds of playing old by then.
+  livePlayheadMs?: () => number
   onChange: (grid: EditableGrid, gesture?: number) => void
   onFit: (grid: EditableGrid) => void
   onDone?: () => void
@@ -178,10 +182,11 @@ export function CueGridControls({
   }, [fineOpen, onDone, dragArmed])
   const off = disabledReason !== null || grid === null
   const bpm = grid ? zoneAt(grid, playheadMs).bpm : 0
+  const pressedAt = (): number => livePlayheadMs?.() ?? playheadMs
   const inZone = (edit: (zone: EditableGrid) => EditableGrid | null): EditableGrid | null =>
-    grid ? editAt(grid, playheadMs, edit) : null
+    grid ? editAt(grid, pressedAt(), edit) : null
   const retempo = (next: number): EditableGrid | null =>
-    inZone((zone) => retempoGrid(zone, next, playheadMs))
+    inZone((zone) => retempoGrid(zone, next, pressedAt()))
   const scale = (factor: 2 | 0.5): EditableGrid | null => inZone((zone) => scaleGrid(zone, factor))
   const atAnchor = grid !== null && anchorNear(grid, playheadMs)
   const apply = (next: EditableGrid | null) => {
@@ -285,7 +290,7 @@ export function CueGridControls({
           data-needs-fix={needsFix && !off ? 'true' : undefined}
           disabled={off || fit === null}
           onClick={() =>
-            grid && fit && onFit(autoFitGrid(grid, fit, playheadMs, kicks, zones, bars))
+            grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
           }
           className="press flex h-7 items-center rounded-md border border-[var(--color-line-strong)] px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
@@ -463,7 +468,7 @@ export function CueGridControls({
               data-testid="cues-grid-downbeat"
               aria-label={tr('editor.cues.grid.downbeat')}
               disabled={off}
-              onClick={() => apply(inZone((zone) => downbeatAt(zone, playheadMs)))}
+              onClick={() => apply(inZone((zone) => downbeatAt(zone, pressedAt())))}
               className={ICON}
             >
               {!disabledReason && <Tooltip label={tr('editor.cues.grid.downbeat')} />}
@@ -480,7 +485,7 @@ export function CueGridControls({
                 atAnchor ? 'editor.cues.grid.anchorRemove' : 'editor.cues.grid.anchorAdd',
               )}
               disabled={off || !zones}
-              onClick={() => grid && onChange(toggleAnchor(grid, playheadMs))}
+              onClick={() => grid && onChange(toggleAnchor(grid, pressedAt()))}
               className={ICON}
             >
               {!disabledReason && (

@@ -59,11 +59,13 @@ import {
   type EditableGrid,
   editAt,
   editableGridOf,
+  anchorNear,
   gridAnchors,
   gridBeats,
   pinGrid,
   sameGrid,
   shiftGrid,
+  zoneAt,
 } from '../../../shared/gridEdit'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
@@ -828,6 +830,16 @@ function Editing({
     return here && end ? { hereMs: here.gridMs + shiftMs, endMs: end.gridMs + shiftMs } : null
   }
   const tolerance = settings.cueGridTolerance
+  // Playing, the strip marks no window as the one under the playhead, which only a seek lands on
+  // exactly, and the grid controls show the window, the tempo zone and the anchor under it: each
+  // is drawn again when those change, not on every frame.
+  const stripAt = (ms: number) => (audition.playing ? -1 : ms)
+  const gridControlsAt = (ms: number) => {
+    if (!audition.playing || !state.grid) return ms
+    const offsets = offsetsAt(ms)
+    const zone = zoneAt(state.grid, ms)
+    return `${offsets?.hereMs}|${offsets?.endMs}|${zone.bpm}|${zone.anchorMs}|${anchorNear(state.grid, ms)}`
+  }
   const needsFix = gridCheck !== null && needsGridFix(gridCheck, tolerance)
   // Pressed, Accept fits the grid before placing the suggestions. A grid the DJ moved by hand is
   // their call, so any hand move unpresses it and Accept no longer fits over their work.
@@ -950,8 +962,7 @@ function Editing({
   // the program did even when the offsets read fine, so it asks to come first on every track
   // until the grid is the one it left.
   const asksForAuto =
-    needsFix ||
-    (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+    needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
     setGridPressed(false)
     fitGridTo(next)
@@ -2279,47 +2290,44 @@ function Editing({
       }}
     </AtHead>
   )
+  // Slid by the playhead outside React, as the decks' waves are: drawn again on every frame of
+  // playing, the maximized editor spent five times the decks' script time.
   const detail = (
-    <AtHead head={head} of={atMs}>
-      {(playheadMs) => (
-        <CueWaveDetail
-          offGrid={offGridKeys}
-          anchors={state.grid && draftGridChanged(state) ? gridAnchors(state.grid) : programAnchors}
-          source={source}
-          grid={grid}
-          cues={waveCues}
-          selected={state.selected}
-          playheadMs={playheadMs}
-          playing={audition.playing}
-          bars={zoom}
-          quantize={quantize}
-          onScrub={seekTo}
-          onZoom={(dir) => setZoom((z) => zoomStep(z, dir))}
-          ghost={ghost}
-          onMarkMenu={openMarkMenu}
-          onMenu={maximized ? openMenuAt : undefined}
-          cursorMs={manualMenuMs}
-          movable={[
-            ...points,
-            ...state.cues
-              .filter((c) => c.kind !== 0 && !state.locked.includes(c.key))
-              .map((c) => c.key),
-          ]}
-          onMoveMark={(key, ms) => dispatch(moveOf(key, ms))}
-          onMarkDrag={setPointDrag}
-          compact={!maximized}
-          onPlace={placing ? place : undefined}
-          onHover={placing && menu === null ? setHoverMs : undefined}
-          proposals={proposals}
-          onAcceptProposal={acceptProposal}
-          canAcceptProposals={acceptFits}
-          onDropProposal={removeProposal}
-          gridDrag={
-            maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined
-          }
-        />
-      )}
-    </AtHead>
+    <CueWaveDetail
+      offGrid={offGridKeys}
+      anchors={state.grid && draftGridChanged(state) ? gridAnchors(state.grid) : programAnchors}
+      source={source}
+      grid={grid}
+      cues={waveCues}
+      selected={state.selected}
+      head={head}
+      exactWhenPaused
+      playing={audition.playing}
+      bars={zoom}
+      quantize={quantize}
+      onScrub={seekTo}
+      onZoom={(dir) => setZoom((z) => zoomStep(z, dir))}
+      ghost={ghost}
+      onMarkMenu={openMarkMenu}
+      onMenu={maximized ? openMenuAt : undefined}
+      cursorMs={manualMenuMs}
+      movable={[
+        ...points,
+        ...state.cues
+          .filter((c) => c.kind !== 0 && !state.locked.includes(c.key))
+          .map((c) => c.key),
+      ]}
+      onMoveMark={(key, ms) => dispatch(moveOf(key, ms))}
+      onMarkDrag={setPointDrag}
+      compact={!maximized}
+      onPlace={placing ? place : undefined}
+      onHover={placing && menu === null ? setHoverMs : undefined}
+      proposals={proposals}
+      onAcceptProposal={acceptProposal}
+      canAcceptProposals={acceptFits}
+      onDropProposal={removeProposal}
+      gridDrag={maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined}
+    />
   )
   const toCallAt = (ms: number) => barsToNextCall(ctx.beats, pointMs, ms)
   // In the folded header the flow, Fit grid and Auto mark wrap onto a second line when the
@@ -2608,14 +2616,14 @@ function Editing({
               className="shrink-0"
             >
               {audit && state.grid && gridOff === null && (
-                <AtHead head={head} of={atMs}>
-                  {(playheadMs) => (
+                <AtHead head={head} of={stripAt}>
+                  {(stripMs) => (
                     <CueGridStrip
                       audit={audit}
                       kicks={programBeats}
                       durationMs={read.durationMs}
                       tolerance={tolerance}
-                      playheadMs={playheadMs}
+                      playheadMs={stripMs}
                       pins={pins}
                       shiftMs={shiftMs}
                       onSeek={seekTo}
@@ -2955,8 +2963,9 @@ function Editing({
                 onDone={focusEditor}
                 gridControls={
                   <>
-                    <AtHead head={head} of={atMs}>
-                      {(playheadMs) => {
+                    <AtHead head={head} of={gridControlsAt}>
+                      {() => {
+                        const playheadMs = head.get()
                         const offsets = offsetsAt(playheadMs)
                         return (
                           <>
@@ -3015,6 +3024,7 @@ function Editing({
                               fit={gridFit}
                               needsFix={asksForAuto}
                               playheadMs={playheadMs}
+                              livePlayheadMs={head.get}
                               onChange={setGrid}
                               onFit={fitGridByHand}
                               onDone={focusEditor}
