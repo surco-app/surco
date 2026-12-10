@@ -207,8 +207,8 @@ export interface MixDecks {
   loadA: (track: DeckTrack) => void
   loadB: (track: DeckTrack) => void
   // The small player's track coming into the player: A takes it where `from` says it stands
-  // once the deck can play, at the audio's own second, and plays on if it was playing. The
-  // small player keeps sounding until then, so the track is never cut while A reads it, and
+  // once A has that place decoded, at the audio's own second, and plays on if it was playing.
+  // The small player keeps sounding until then, so the track is never cut while A reads it, and
   // `done` closes it.
   handOver: (
     track: DeckTrack,
@@ -253,9 +253,12 @@ interface Deck {
   loading: AbortController | null
   // The decode still writing the buffer the voice plays, from when it hands the buffer out.
   decoding: FillingPcm | null
-  // A try and a hand-over line the deck up on places the decode may not have reached: they wait
-  // here for the whole track.
+  // A try lines the deck up on places the decode may not have reached: it waits here for the
+  // whole track.
   whole: (() => void)[]
+  // A hand-over waits for the small player's place, which moves on: told of every read of the
+  // decode, and of its end, to look again.
+  decoded: (() => void) | null
   loaded: boolean
   released: boolean
   // Voice seconds the voice is put back at whenever it (re)loads.
@@ -1148,6 +1151,7 @@ export function useMixDecks(
       deck.decoding = null
       showReach(deck)
       for (const run of deck.whole.splice(0)) run()
+      deck.decoded?.()
     },
     [showReach],
   )
@@ -1179,6 +1183,7 @@ export function useMixDecks(
                 deck.lengthSec,
                 (filling) => {
                   if (handed) {
+                    deck.decoded?.()
                     if (showing !== undefined) return
                     showing = setTimeout(() => {
                       showing = undefined
@@ -1368,6 +1373,7 @@ export function useMixDecks(
         loading: null,
         decoding: null,
         whole: [],
+        decoded: null,
         loaded: false,
         released: false,
         at: 0,
@@ -1726,17 +1732,31 @@ export function useMixDecks(
 
   // A handed-over track A has not taken yet. Another track put on A first ends the handover
   // there: the small player closes all the same, or it went on sounding under the decks.
-  const handing = useRef<{ deck: Deck; done: () => void } | null>(null)
+  // `playing` is the DJ's PLAY or pause on A meanwhile, over the small player's own.
+  const handing = useRef<{
+    deck: Deck
+    from: () => { seconds: number; playing: boolean } | null
+    done: () => void
+    playing: boolean | null
+  } | null>(null)
 
-  // The DJ's own move on a deck. On A while the small player's track decodes onto it, it is the
-  // DJ taking the deck over: the small player stops, or the track sounded twice, and A is never
-  // sent to the small player's place afterwards.
+  // A move the DJ's deck took. On A while it waits for the small player's place, it is the DJ
+  // taking the deck over: the small player stops, or the track sounded twice, and A is never
+  // sent to the small player's place afterwards. A move not taken leaves it all going.
   const takeOver = useCallback((which: Which) => {
-    trial.current++
     const handed = handing.current
     if (handed?.deck.which !== which) return
     handing.current = null
     handed.done()
+  }, [])
+
+  // PLAY or pause on A while it waits for the small player's place sets only whether A takes
+  // over playing: started from 0 meanwhile, the track sounded twice.
+  const landPlaying = useCallback((which: Which, playing: (now: boolean) => boolean): boolean => {
+    const handed = handing.current
+    if (handed?.deck.which !== which) return false
+    handed.playing = playing(handed.playing ?? handed.from()?.playing ?? false)
+    return true
   }, [])
 
   // `exact` is for a jump aimed at a mark (a cue): the DJ put it between beats by ear, and
@@ -1744,13 +1764,14 @@ export function useMixDecks(
   // With no other deck to keep time with it still lands on the mark.
   const seek = useCallback(
     (which: Which, ms: number, exact = false): boolean => {
-      takeOver(which)
+      trial.current++
       const deck = deckOf(which)
       if (!deck) return false
       // A deck still opening its file is read where it was asked to go, so the next step of a
       // swipe moves on from there instead of asking for the same place again.
       if (!deck.voice) {
         if (!reaches(deck, ms)) return false
+        takeOver(which)
         deck.at = Math.max(0, ms - deck.leadMs) / 1000
       }
       let taken = true
@@ -1761,6 +1782,7 @@ export function useMixDecks(
           taken = false
           return
         }
+        takeOver(which)
         place(deck, to)
         // A deck still starting is moved to its place in the beat, and its cue point stays on
         // the mark.
@@ -1774,40 +1796,43 @@ export function useMixDecks(
 
   const play = useCallback(
     (which: Which) => {
-      takeOver(which)
+      trial.current++
+      if (landPlaying(which, () => true)) return
       takeTempos()
       const deck = deckOf(which)
       if (deck) start(deck, true)
     },
-    [deckOf, start, takeTempos, takeOver],
+    [deckOf, start, takeTempos, landPlaying],
   )
 
   const pause = useCallback(
     (which: Which) => {
-      takeOver(which)
+      trial.current++
+      if (landPlaying(which, () => false)) return
       const deck = decks.current[which]
       if (deck) stop(deck)
     },
-    [stop, takeOver],
+    [stop, landPlaying],
   )
 
   const toggle = useCallback(
     (which: Which) => {
-      takeOver(which)
+      trial.current++
+      if (landPlaying(which, (now) => !now)) return
       const deck = decks.current[which]
       // PLAY pressed under a held CUE keeps the deck going once CUE is let go, as on a CDJ.
       if (deck?.previewing) deck.previewing = false
       else if (deck && heard(deck)) stop(deck)
       else play(which)
     },
-    [stop, play, takeOver],
+    [stop, play, landPlaying],
   )
 
   // A CDJ's CUE: playing, back to the cue point and stopped there; stopped elsewhere, the cue
   // point moves here (on the beat with Quantize); stopped on it, it plays while held.
   const cue = useCallback(
     (which: Which) => {
-      takeOver(which)
+      trial.current++
       const deck = decks.current[which]
       if (!deck) return
       deck.cueHeld = true
@@ -1828,6 +1853,7 @@ export function useMixDecks(
           if (!reaches(deck, to)) return
           place(deck, to)
         }
+        takeOver(which)
         start(deck)
         deck.previewing = true
       })
@@ -1849,7 +1875,7 @@ export function useMixDecks(
 
   const jumpCall = useCallback(
     (which: Which, step: 1 | -1) => {
-      takeOver(which)
+      trial.current++
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
@@ -1864,12 +1890,12 @@ export function useMixDecks(
         if (to !== undefined) seek(which, to, true)
       })
     },
-    [deckOf, whenReady, seek, takeOver],
+    [deckOf, whenReady, seek],
   )
 
   const jumpHot = useCallback(
     (which: Which, letter: number) => {
-      takeOver(which)
+      trial.current++
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
@@ -1883,6 +1909,7 @@ export function useMixDecks(
         // the other deck's beat, and its cue point stays on the mark.
         const to = phasing(deck, hot.ms)
         if (!reaches(deck, to.ms)) return
+        takeOver(which)
         leaveLoop(deck, hot.ms)
         deck.cueMs = hot.ms
         deck.voice.currentTime = to.phased
@@ -1896,7 +1923,7 @@ export function useMixDecks(
 
   const jump = useCallback(
     (which: Which, beats: number) => {
-      takeOver(which)
+      trial.current++
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
@@ -1908,7 +1935,7 @@ export function useMixDecks(
         seek(which, to)
       })
     },
-    [deckOf, whenReady, seek, takeOver],
+    [deckOf, whenReady, seek],
   )
 
   const loop = useCallback(
@@ -1930,6 +1957,7 @@ export function useMixDecks(
         const endMs = loopEndOf(deck, grid, startMs, beats)
         // The track's last stretch holds no loop at all.
         if (endMs <= startMs || !reaches(deck, endMs)) return
+        takeOver(which)
         deck.loop = { startMs, endMs }
         const bounds = loopOf(deck)
         if (!bounds) {
@@ -1940,7 +1968,7 @@ export function useMixDecks(
         markLoop(which, true)
       })
     },
-    [deckOf, whenReady, endLoop, markLoop],
+    [deckOf, whenReady, endLoop, markLoop, takeOver],
   )
 
   const setLoopBeats = useCallback(
@@ -2273,22 +2301,30 @@ export function useMixDecks(
       const lead = window.api.cues.auditionLead(track.contentId).catch(() => null)
       const deck = loadOn('a', track)
       if (!deck) return
-      handing.current = { deck, done }
-      whenWhole(deck, () => {
+      const handed: NonNullable<typeof handing.current> = { deck, from, done, playing: null }
+      handing.current = handed
+      whenReady(deck, () => {
         void lead.then((leadMs) => {
-          if (handing.current?.deck !== deck) return
-          handing.current = null
-          const at = from()
-          if (at) {
-            place(deck, at.seconds * 1000 + (leadMs ?? deck.leadMs))
-            setAnchor()
-            if (at.playing) start(deck)
+          // Read again on every look: the small player plays on while A decodes.
+          const land = (): boolean => {
+            if (handing.current !== handed) return true
+            const at = from()
+            const ms = at && at.seconds * 1000 + (leadMs ?? deck.leadMs)
+            if (ms !== null && !reaches(deck, ms)) return false
+            handing.current = null
+            if (ms !== null) {
+              place(deck, ms)
+              setAnchor()
+            }
+            if (handed.playing ?? at?.playing) start(deck)
+            done()
+            return true
           }
-          done()
+          if (!land()) deck.decoded = land
         })
       })
     },
-    [loadOn, whenWhole, place, setAnchor, start],
+    [loadOn, whenReady, place, setAnchor, start],
   )
 
   const setKeyLock = useCallback(
