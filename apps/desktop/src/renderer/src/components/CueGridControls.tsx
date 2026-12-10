@@ -274,7 +274,9 @@ export function CueGridControls({
           onClick={() =>
             grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
           }
-          className="press flex h-7 items-center rounded-md border border-[var(--color-line-strong)] px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)]"
+          // A bare word at rest, as the mix decks draw their controls; the accent fill is a warning
+          // to act on. One weight in both states, so Auto keeps its width when the warning lights.
+          className="press flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
           {!disabledReason && <Tooltip label={tr('editor.cues.grid.autoHint')} />}
           {tr('editor.cues.grid.auto')}

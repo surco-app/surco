@@ -366,6 +366,28 @@ describe('CueGridControls', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  // The deck line speaks the mix decks' flat language: at rest Auto is a word like the icons
+  // beside it, and only the hover says it is a button. The fill comes only when the grid misses
+  // the beats, as a warning to act on, and the weight never changes so Auto never jumps width.
+  it('draws Auto as a bare word at rest and fills it only when the grid misses the beats', () => {
+    const view = setup({ fit: { bpm: 150, firstMs: 10 } })
+    const auto = screen.getByTestId('cues-grid-auto')
+    expect(auto.className).not.toMatch(/(^|\s)(bg-|border)/)
+    expect(auto).toHaveClass(
+      'text-fg-muted',
+      'hover:bg-[var(--color-hover)]',
+      'font-semibold',
+      'h-7',
+    )
+    view.rerender({ needsFix: true })
+    expect(auto).toHaveAttribute('data-needs-fix', 'true')
+    expect(auto).toHaveClass(
+      'data-[needs-fix=true]:bg-[var(--color-accent)]',
+      'data-[needs-fix=true]:text-[var(--color-on-accent)]',
+      'font-semibold',
+    )
+  })
+
   it('stays visible but greyed out with the reason when the grid cannot be edited, never vanishing', () => {
     const onChange = setup({
       disabledReason: 'Rejilla con varios tempos',
