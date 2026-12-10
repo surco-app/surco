@@ -5363,9 +5363,9 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(done).not.toHaveBeenCalled()
   })
 
-  // The small player starting pauses the decks so the two never sound together: it is no DJ
-  // taking A, and the hand-over it is part of went silent with it.
-  it('keeps a hand-over waiting when the small player starts and the decks are hushed', async () => {
+  // The small player starting pauses the decks so the two never sound together: A waiting for
+  // its place is not playing yet, so the hand-over goes on and lands as the small player plays.
+  it('keeps a hand-over waiting when the small player starts and pauses the decks', async () => {
     window.api.cues.auditionLead = vi.fn(async () => 0)
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     const done = vi.fn()
@@ -5374,7 +5374,10 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     const a = created[0]
     await act(async () => a.write(10))
 
-    act(() => hook.result.current.hush())
+    act(() => {
+      hook.result.current.a.pause()
+      hook.result.current.b.pause()
+    })
     expect(done).not.toHaveBeenCalled()
 
     await act(async () => a.write(33))

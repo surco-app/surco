@@ -3115,7 +3115,10 @@ export default function App(): React.JSX.Element {
   const mix = useMixDecks(pausePlayer, (track) =>
     toastReporter.reportError(tr('player.fileMissing', { title: track.title })),
   )
-  const stopDecks = useStableCallback(() => mix.hush())
+  const stopDecks = useStableCallback(() => {
+    mix.a.pause()
+    mix.b.pause()
+  })
   stopDecksRef.current = stopDecks
   const loadedA = mix.a.track !== null
   const loadedB = mix.b.track !== null
