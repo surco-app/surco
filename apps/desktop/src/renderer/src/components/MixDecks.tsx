@@ -52,7 +52,13 @@ import { formatTime } from '../lib/duration'
 import { isTypingTarget } from '../lib/keymap'
 import { barBeat, keyHint } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
-import { carriesOnlyFiles, clearDraggedRows, grabbedRow, ownRowsDropped } from '../lib/reorderDrag'
+import {
+  carriesOnlyFiles,
+  clearDraggedRows,
+  grabbedRow,
+  ownRowsDropped,
+  setDraggedDeckTrack,
+} from '../lib/reorderDrag'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { useAppSettings } from '../lib/settingsContext'
@@ -1052,6 +1058,7 @@ function DeckPanel({
   master,
   onMaster,
   onEdit,
+  cover,
   onRow,
   loadKey,
   keys,
@@ -1068,6 +1075,8 @@ function DeckPanel({
   // Takes the deck's track to Lista with the editor open; missing while its track has no
   // row in the open list to pick.
   onEdit?: () => void
+  // The art its row shows, Music's included, for a file that carries none of its own.
+  cover?: string
   onRow?: { takes: (id: string) => boolean; load: (id: string) => void }
   // The key that loads the picked row here, empty when the DJ unbound it.
   loadKey?: string
@@ -1128,10 +1137,33 @@ function DeckPanel({
         {letter}
       </span>
       <span className="relative col-start-2 row-start-1 shrink-0">
-        <TrackCover path={track?.path ?? null} size={40} radius={8} testid={`mix-cover-${id}`} />
+        <TrackCover
+          path={track?.path ?? null}
+          url={cover}
+          size={40}
+          radius={8}
+          testid={`mix-cover-${id}`}
+        />
       </span>
-      {/* The pencil edits the title, so it stands right after it, and the artist under it. */}
-      <div className="col-start-3 row-start-1 flex min-w-0 flex-col justify-center">
+      {/* The pencil edits the title, so it stands right after it, and the artist under it.
+          Grabbed, the title and artist drag the track's file as a row of the list does: onto
+          a playlist in the tree, or out to another app. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer drag of the track's file; the keyboard reaches the same playlist edits from the list */}
+      <div
+        data-testid={`mix-grab-${id}`}
+        draggable={track?.path ? true : undefined}
+        onDragStart={(e) => {
+          if (!track?.path) return
+          e.preventDefault()
+          window.api.startTrackDrag([track.path])
+          setDraggedDeckTrack({
+            path: track.path,
+            contentId: track.contentId,
+            program: track.program,
+          })
+        }}
+        className="col-start-3 row-start-1 flex min-w-0 flex-col justify-center"
+      >
         <div data-testid={`mix-title-${id}`} className="flex h-5 min-w-0 items-center gap-1.5">
           {track && (
             <span
@@ -1922,6 +1954,7 @@ export function MixDecks({
   mix,
   onSave,
   edit = {},
+  covers = {},
   rows,
   loadKeys,
   deckKeys,
@@ -1933,6 +1966,7 @@ export function MixDecks({
   mix: Decks
   onSave?: (track: CollectionTrack) => void
   edit?: { a?: () => void; b?: () => void }
+  covers?: { a?: string; b?: string }
   rows?: RowDrop
   loadKeys?: { a: string; b: string }
   deckKeys?: Record<string, string>
@@ -2003,6 +2037,7 @@ export function MixDecks({
           master={mix.master === 'a'}
           onMaster={() => mix.setMaster('a')}
           onEdit={edit.a}
+          cover={covers.a}
           onRow={rows && { takes: rows.takes, load: rows.a }}
           loadKey={loadKeys?.a}
           keys={deckKeys}
@@ -2070,6 +2105,7 @@ export function MixDecks({
           master={mix.master === 'b'}
           onMaster={() => mix.setMaster('b')}
           onEdit={edit.b}
+          cover={covers.b}
           onRow={rows && { takes: rows.takes, load: rows.b }}
           loadKey={loadKeys?.b}
           keys={deckKeys}
@@ -2086,6 +2122,7 @@ export const PlayerDecks = memo(function PlayerDecks({
   mix,
   onSave,
   edit,
+  covers,
   rows,
   loadKeys,
   deckKeys,
@@ -2094,6 +2131,7 @@ export const PlayerDecks = memo(function PlayerDecks({
   mix: Decks
   onSave: (track: CollectionTrack) => void
   edit: { a?: () => void; b?: () => void }
+  covers?: { a?: string; b?: string }
   rows?: RowDrop
   loadKeys?: { a: string; b: string }
   deckKeys?: Record<string, string>
@@ -2111,6 +2149,7 @@ export const PlayerDecks = memo(function PlayerDecks({
         tiny={tiny}
         onSave={onSave}
         edit={edit}
+        covers={covers}
         rows={rows}
         loadKeys={loadKeys}
         deckKeys={deckKeys}

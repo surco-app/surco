@@ -56,6 +56,7 @@ import { orderKeysOf, rowKeys, trackIdOfKey } from '../lib/playlistView'
 import { STAGE_PROGRESS } from '../lib/progress'
 import {
   clearDraggedRows,
+  draggedDeckTrack,
   draggedRows,
   isReorderDrag,
   ownRowsDropped,
@@ -1850,7 +1851,8 @@ export const TrackList = memo(function TrackList({
   // A row's drag is the OS drag-out, so over the list it is known by the recorded rows (a
   // dragover cannot read its files yet); a separator's carries REORDER_TYPE.
   const onReorderOver = (e: React.DragEvent): void => {
-    if (!reorder || (!isReorderDrag(e) && draggedRows() === null)) return
+    if (!reorder || (!isReorderDrag(e) && draggedRows() === null) || draggedDeckTrack() !== null)
+      return
     e.preventDefault()
     followEdge(e.clientY)
     const el = (e.target as Element).closest<HTMLElement>('[data-reorder-key]')
@@ -1862,6 +1864,7 @@ export const TrackList = memo(function TrackList({
     )
   }
   const onReorderDrop = (e: React.DragEvent): void => {
+    if (draggedDeckTrack() !== null) return
     if (!reorder) {
       if (onReorderBlocked && ownRowsDropped(e, (id) => tracks.find((t) => t.id === id)?.inputPath))
         onReorderBlocked()

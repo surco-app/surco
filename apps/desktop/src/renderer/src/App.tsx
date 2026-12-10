@@ -335,6 +335,7 @@ import type { ReleaseMetaPatch } from './lib/release'
 import { followReleaseDate } from './lib/releaseDateSetting'
 import {
   clearDraggedRows,
+  draggedDeckTrack,
   draggedRows,
   isDraggedPath,
   isReorderDrag,
@@ -834,8 +835,14 @@ export default function App(): React.JSX.Element {
     const played = store.getState().playedPaths
     if (!played.has(path)) store.setState({ playedPaths: new Set(played).add(path) })
   })
+  // A search the DJ empties was there to find a row, and the row picked in it now sits
+  // somewhere in the full list: it is scrolled to once the list is drawn without the search.
+  // Any other change of the search before that (typing again, a tab switch, an add) gives it
+  // up, so it never moves the list later, under other work.
+  const revealOnSearchEmptied = useRef(false)
   const setSearch = useCallback(
     (v: string) => {
+      revealOnSearchEmptied.current = false
       flushPendingEdits()
       if (focusSeedId.current && pendingRestoredReveal.current === focusSeedId.current)
         pendingRestoredReveal.current = null
@@ -844,6 +851,11 @@ export default function App(): React.JSX.Element {
     },
     [store],
   )
+  const setSearchFromField = useStableCallback((v: string) => {
+    const emptied = v === '' && store.getState().search !== ''
+    setSearch(v)
+    revealOnSearchEmptied.current = emptied
+  })
   // The text box stays driven by `search` (instant keystrokes); the expensive filter/sort
   // pass below keys off the deferred value so typing in a large crate never blocks paint.
   const deferredSearch = useDeferredValue(search)
@@ -3704,6 +3716,11 @@ export default function App(): React.JSX.Element {
     qualityFilterRef,
     revealRowRef,
   })
+  useEffect(() => {
+    if (deferredSearch !== '' || !revealOnSearchEmptied.current) return
+    revealOnSearchEmptied.current = false
+    revealSelectedNow()
+  }, [deferredSearch, revealSelectedNow])
   useMediaSession({
     audioRef,
     track: playerVisible ? playerTrack : null,
@@ -5459,6 +5476,15 @@ export default function App(): React.JSX.Element {
     }),
     [onDeckA, onDeckB, editTrack],
   )
+  // The art each deck's row shows, read again on every change of the row: Music's copy fills a
+  // WAV's tile after the read, and an export can change it while the track stays on the deck.
+  const deckCovers = useMemo(() => {
+    const coverOf = (id: string | undefined): string | undefined => {
+      const row = id === undefined ? undefined : tracks.find((t) => t.id === id)
+      return row && rowDisplay(row).cover
+    }
+    return { a: coverOf(onDeckA), b: coverOf(onDeckB) }
+  }, [tracks, onDeckA, onDeckB])
   const deckRows = useMemo(
     () => ({ takes: rowTakesDeck, a: loadRowA, b: loadRowB }),
     [rowTakesDeck, loadRowA, loadRowB],
@@ -5730,17 +5756,36 @@ export default function App(): React.JSX.Element {
     })
     const heldPaths = new Set(held.map((t) => t.inputPath.normalize('NFC')))
     const fromList = held.length > 0 && paths.every((p) => heldPaths.has(p) || isDraggedPath(p))
+    // A deck's title brings its file whether or not the list shows the track.
+    const deck = draggedDeckTrack()
+    const fromDeck = deck !== null && paths.every(isDraggedPath)
     clearDraggedRows()
     // The open playlist's own rows let go on its name (a drag to reorder that strayed over
     // the tree) are already in it: the DJ asked for no second copy, and rekordbox adds none.
     if (fromList && similarTo === null && node.id === browser.playlist?.id) return
     const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
-    const tracks = fromList
-      ? held.map(trackRef)
-      : paths.map((p) => {
-          const t = byPath.get(p)
-          return t ? trackRef(t) : { paths: [p] }
-        })
+    // The same for the deck's track let go on the open playlist that holds it.
+    if (
+      fromDeck &&
+      similarTo === null &&
+      node.id === browser.playlist?.id &&
+      listEntries?.some((e) => !e.separator && e.path?.normalize('NFC') === deck.path)
+    )
+      return
+    const deckTrack = fromDeck ? byPath.get(deck.path) : undefined
+    const tracks = fromDeck
+      ? [
+          {
+            ...(deckTrack ? trackRef(deckTrack) : { paths: [deck.path] }),
+            ...(deck.program === editProgram && { contentId: deck.contentId }),
+          },
+        ]
+      : fromList
+        ? held.map(trackRef)
+        : paths.map((p) => {
+            const t = byPath.get(p)
+            return t ? trackRef(t) : { paths: [p] }
+          })
     if (tracks.length > 0)
       void editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...askRepeats }, node.name)
   })
@@ -7060,6 +7105,7 @@ export default function App(): React.JSX.Element {
                     mix={mix}
                     onSave={savePlayerPair}
                     edit={deckEdit}
+                    covers={deckCovers}
                     rows={deckRows}
                     loadKeys={deckLoadKeys}
                     deckKeys={deckKeys}
@@ -7276,7 +7322,7 @@ export default function App(): React.JSX.Element {
                             tr={tr}
                             hintFor={hintFor}
                             search={search}
-                            setSearch={setSearch}
+                            setSearch={setSearchFromField}
                             trackSearchRef={trackSearchRef}
                             qualityFilterRef={qualityFilterRef}
                             scrollRootRef={listScrollRef}
