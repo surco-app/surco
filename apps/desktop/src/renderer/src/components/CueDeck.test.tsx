@@ -84,6 +84,16 @@ describe('CueDeck', () => {
     expect(screen.getByTestId('cues-pad-B').style.backgroundColor).toBe('')
   })
 
+  // The ✕ sits on the dark scrim, not on the cue's colour, so it takes the scrim's own ink
+  // in both themes instead of the dark letter a light pad gets.
+  it('draws the delete ✕ in the ink of the scrim it sits on', () => {
+    setup({ onDelete: vi.fn() })
+    fireEvent.mouseEnter(screen.getByTestId('cues-pad-A'))
+    const badge = screen.getByTestId('cues-pad-A-delete')
+    expect(badge).toHaveClass('bg-scrim', 'text-on-scrim')
+    expect(badge.querySelector('svg')).toHaveAttribute('stroke', 'currentColor')
+  })
+
   it('marks the pad of the selected hot cue', () => {
     setup()
     expect(screen.getByTestId('cues-pad-A')).toHaveAttribute('aria-pressed', 'true')

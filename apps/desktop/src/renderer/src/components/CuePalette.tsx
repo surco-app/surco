@@ -5,7 +5,7 @@ import {
   HOT_CUE_DEFAULT_INDEX,
   HOT_CUE_PICKER,
   hotCueColor,
-  PAD_LETTER_COLOR,
+  padLetterColor,
 } from '../../../shared/rekordboxCueColors'
 
 export function CuePalette({
@@ -42,7 +42,11 @@ export function CuePalette({
           }`}
         >
           {value === index && (
-            <Check className="h-4 w-4" style={{ color: PAD_LETTER_COLOR }} aria-hidden="true" />
+            <Check
+              className="h-4 w-4"
+              style={{ color: padLetterColor(hotCueColor(index)) }}
+              aria-hidden="true"
+            />
           )}
         </button>
       ))}

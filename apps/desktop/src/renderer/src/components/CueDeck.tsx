@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { CUE_JUMP_BARS, type CueJumpBars } from '../../../shared/cueJump'
 import { CUE_QUANTIZE, type CueQuantize } from '../../../shared/cueQuantize'
 import { HOT_KINDS } from '../../../shared/cueRules'
-import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
+import { hotCueColor, padLetterColor } from '../../../shared/rekordboxCueColors'
 import { cueLetter } from '../lib/rowCues'
 import { CueDeleteBadge } from './CueDeleteBadge'
 import { CuePalette } from './CuePalette'
@@ -199,7 +199,10 @@ export function CueDeck({
                 }}
                 style={
                   cue
-                    ? { backgroundColor: hotCueColor(cue.color), color: PAD_LETTER_COLOR }
+                    ? {
+                        backgroundColor: hotCueColor(cue.color),
+                        color: padLetterColor(hotCueColor(cue.color)),
+                      }
                     : undefined
                 }
                 className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold ${

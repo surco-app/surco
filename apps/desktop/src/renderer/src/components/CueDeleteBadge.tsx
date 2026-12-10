@@ -1,6 +1,5 @@
 import { X } from 'lucide-react'
 import type React from 'react'
-import { PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
 
 export function CueDeleteBadge({
   testId,
@@ -32,9 +31,9 @@ export function CueDeleteBadge({
         onDelete()
       }}
       style={style}
-      className={`press absolute z-20 flex h-3.5 w-3.5 items-center justify-center rounded-[4px] bg-scrim ${className}`}
+      className={`press absolute z-20 flex h-3.5 w-3.5 items-center justify-center rounded-[4px] bg-scrim text-on-scrim ${className}`}
     >
-      <X className="h-2.5 w-2.5" strokeWidth={3} color={PAD_LETTER_COLOR} aria-hidden="true" />
+      <X className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />
     </button>
   )
 }
