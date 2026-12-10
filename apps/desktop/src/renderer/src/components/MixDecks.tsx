@@ -268,6 +268,8 @@ function useDeckView(letter: Letter, deck: MixDeckControls, track?: DeckTrack): 
     beats,
     cues,
     seek: (ms, exact) => {
+      // The deck takes no place past what is decoded: the head drawn there would jump back.
+      if (ms > deck.decodedMs) return
       if (exact) deck.seek(ms, true)
       else deck.seek(ms)
       head.set(ms)
@@ -965,9 +967,10 @@ function deckActions(view: DeckView, master: boolean): DeckActions {
     cueRelease: ready ? moved(deck.cueRelease) : undefined,
     // The master sets the tempo the other follows, so it has nothing to sync to.
     sync: master ? undefined : () => deck.setSync(!deck.sync),
-    // A pad pressed while the track decodes was queued and sounded late, whenever it ended.
+    // A pad pressed while the track decodes was queued and sounded late, whenever it ended. A
+    // deck plays while the rest decodes, and a cue past what is decoded has nothing to sound yet.
     pads: HOT_KINDS.map((kind, index) =>
-      ready && view.cues.some((c) => c.kind === kind)
+      ready && view.cues.some((c) => c.kind === kind && c.ms <= deck.decodedMs)
         ? moved(() => deck.jumpHot(index))
         : undefined,
     ),

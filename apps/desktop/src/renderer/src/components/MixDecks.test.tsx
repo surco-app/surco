@@ -60,6 +60,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     grid: track ? GRID : [],
     durationMs: track ? 300_000 : 0,
     ready: !!track,
+    decodedMs: Number.POSITIVE_INFINITY,
     bpm: track?.bpm,
     drops: [],
     provisional: false,
@@ -310,6 +311,26 @@ describe('the two decks', () => {
     expect(pad).toBeDisabled()
     fireEvent.click(pad)
     expect(mix.a.jumpHot).not.toHaveBeenCalled()
+  })
+
+  // A deck plays while its track still decodes, and nothing waits for the decode: a hot cue or
+  // a mark on the waveform past what is decoded has nothing to sound yet. Its pad is off, dimmed in
+  // its place, and a click on the mark goes nowhere, until the decode gets there a moment later.
+  it('keeps a hot cue past what is decoded off, and a click on its mark nowhere, until it is', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, decodedMs: 7_999 }
+    renderDecks(mix)
+    expect(deck('a').getByTestId('mix-pad-A')).toBeDisabled()
+    fireEvent.click(within(deck('a').getByTestId('mix-overview-a')).getByTestId('cue-wave-hot-A'))
+    expect(mix.a.seek).not.toHaveBeenCalled()
+
+    cleanup()
+    mix.a = { ...mix.a, decodedMs: 8_000 }
+    renderDecks(mix)
+
+    expect(deck('a').getByTestId('mix-pad-A')).toBeEnabled()
+    fireEvent.click(within(deck('a').getByTestId('mix-overview-a')).getByTestId('cue-wave-hot-A'))
+    expect(mix.a.seek).toHaveBeenCalledWith(8_000, true)
   })
 
   // The deck's keys are in its tooltips, so a DJ finds PLAY, CUE, SYNC and the pads' keys by
