@@ -154,6 +154,7 @@ const HELD = {
   B: 'active:bg-[var(--color-warn)]/15 active:text-[var(--color-warn-label)]',
 } as const
 const TEXT = { A: 'text-[var(--color-accent)]', B: 'text-[var(--color-warn-label)]' } as const
+const RING = { A: 'var(--color-accent)', B: 'var(--color-warn-label)' } as const
 const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
 
 // A list row dragged onto a deck loads there. `takes` says whether a row can go on a deck at
@@ -929,7 +930,7 @@ function DeckPlay({
       aria-disabled={!onClick || undefined}
       onClick={onClick}
       // Outlined in the deck's colour, as djay's; an inset ring so the outline adds no width.
-      style={{ boxShadow: `inset 0 0 0 1.5px ${TONE[letter]}` }}
+      style={{ boxShadow: `inset 0 0 0 1.5px ${RING[letter]}` }}
       className={`${PLAIN} ${TEXT[letter]} ${HELD[letter]} h-7 w-12`}
     >
       <Tooltip label={tr('editor.cues.play')} hint={hint} />

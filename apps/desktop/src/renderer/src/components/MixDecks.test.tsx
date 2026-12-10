@@ -2281,12 +2281,13 @@ describe('the decks laid out as djay', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true }
     renderDecks(mix)
-    const tone = { a: '--color-accent', b: '--color-warn' }
+    const tone = { a: '--color-accent', b: '--color-warn-label' }
     for (const letter of ['a', 'b'] as const) {
       const play = deck(letter).getByTestId('cues-play')
       expect(play.style.boxShadow).toContain('1.5px')
       expect(play.style.boxShadow).toContain(`var(${tone[letter]})`)
       expect(play.style.boxShadow).toMatch(/inset/)
+      expect(play.className).toContain(`text-[var(${tone[letter]})]`)
       expect(play.className).not.toMatch(/(^|\s)(aria-pressed:)?bg-/)
     }
   })
