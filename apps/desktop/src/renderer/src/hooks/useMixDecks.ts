@@ -1108,7 +1108,8 @@ export function useMixDecks(
     [streamLead, streamOn],
   )
 
-  // A voice built for the deck: put where the deck is, with its loop, rates and handlers.
+  // One path for the first voice and any replacing it: a replacement set up apart would land
+  // with the first voice's key lock or handlers.
   const install = useCallback(
     (deck: Deck, voice: DeckVoice) => {
       deck.voice = voice
@@ -1158,7 +1159,8 @@ export function useMixDecks(
       // Only the decode reads the file: a voice that cannot be built is the app's fault, and
       // telling the DJ the file is missing would blame every track for it.
       let reading = false
-      // The buffer the voice is built on while the decode still writes it, and the decode.
+      // Kept once handed out: later chunks only move what the deck shows as decoded, and the end
+      // of this decode decides whether the voice built on the buffer holds the whole track.
       let handed: { pcm: FillingPcm; whole: Promise<DeckPcm> } | null = null
       let shown = 0
       const decode = async (): Promise<DeckVoice> => {
