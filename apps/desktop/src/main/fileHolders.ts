@@ -1,5 +1,4 @@
 import { execFile } from 'node:child_process'
-import { win32 } from 'node:path'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -62,17 +61,13 @@ public static class SurcoHolders {
 '@
 `
 
-// Each path goes in single-quoted with its quotes doubled, and the whole script as
-// -EncodedCommand, so no character of a folder name can break out of it. Several paths
-// share one PowerShell, because compiling the C# is most of the seconds an ask costs.
-const quoted = (text: string): string => `'${text.replaceAll("'", "''")}'`
+// The paths travel in an environment variable, never inside the script, so no character
+// of a folder name can end a string or run as code (PowerShell also closes a quote at the
+// typographic ’). "|" separates them, a character no Windows path can hold. Several
+// paths share one PowerShell, because compiling the C# is most of the seconds an ask costs.
+const PATHS_VARIABLE = 'SURCO_HOLDERS_PATHS'
 
-export function holdersScript(paths: string[]): string {
-  const asks = paths.map(
-    (path) => `(${quoted(`${win32.basename(path)}: `)} + [SurcoHolders]::Of(${quoted(path)}))`,
-  )
-  return `& {\n${RESTART_MANAGER}\n@(${asks.join(', ')}) -join '; '\n}`
-}
+export const HOLDERS_SCRIPT = `& {\n${RESTART_MANAGER}\n@($env:${PATHS_VARIABLE}.Split('|') | ForEach-Object { [System.IO.Path]::GetFileName($_) + ': ' + [SurcoHolders]::Of($_) }) -join '; '\n}`
 
 export async function whoHolds(...paths: string[]): Promise<string | null> {
   if (process.platform !== 'win32') return null
@@ -85,9 +80,13 @@ export async function whoHolds(...paths: string[]): Promise<string | null> {
         '-ExecutionPolicy',
         'Bypass',
         '-EncodedCommand',
-        Buffer.from(holdersScript(paths), 'utf16le').toString('base64'),
+        Buffer.from(HOLDERS_SCRIPT, 'utf16le').toString('base64'),
       ],
-      { windowsHide: true, timeout: 15_000 },
+      {
+        windowsHide: true,
+        timeout: 15_000,
+        env: { ...process.env, [PATHS_VARIABLE]: paths.join('|') },
+      },
     )
     return stdout.trim()
   } catch (err) {

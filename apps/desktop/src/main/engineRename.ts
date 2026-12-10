@@ -11,7 +11,8 @@ import { isFileInUseError, renameWithRetry } from './renameRetry'
 // answer, because every caller deletes the temp as soon as it gets the error, and a temp
 // already gone is held by «nobody». Every other Engine write waits behind it in the
 // library's queue, so it waits five seconds at most, enough for PowerShell to compile;
-// an answer that comes later is still logged, though by then the temp may be gone.
+// an answer that comes later is still logged, marked as late, since by then the temp is
+// gone and its «nobody» says nothing.
 const ASK_AGAIN_AFTER_MS = 10 * 60_000
 const ANSWER_WITHIN_MS = 5_000
 const askedAt = new Map<string, number>()
@@ -23,14 +24,20 @@ export async function renameEngineDatabase(tmp: string, dbPath: string): Promise
     const asked = askedAt.get(dbPath) ?? Number.NEGATIVE_INFINITY
     if (isFileInUseError(err) && Date.now() - asked >= ASK_AGAIN_AFTER_MS) {
       askedAt.set(dbPath, Date.now())
+      let late = false
       const asking = whoHolds(dbPath, tmp).then((holders) => {
-        if (holders !== null) log.warn(`Engine DJ library ${dbPath} held, ${holders}`)
+        if (holders === null) return
+        const after = late ? ' (answered late: the temp was already deleted)' : ''
+        log.warn(`Engine DJ library ${dbPath} held, ${holders}${after}`)
       })
       let timer: ReturnType<typeof setTimeout> | undefined
-      const late = new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ANSWER_WITHIN_MS)
+      const deadline = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          late = true
+          resolve()
+        }, ANSWER_WITHIN_MS)
       })
-      await Promise.race([asking, late])
+      await Promise.race([asking, deadline])
       clearTimeout(timer)
     }
     throw err
