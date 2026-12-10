@@ -342,7 +342,7 @@ describe('the two decks', () => {
         ...mix.a,
         decodedMs,
         loopState: { on: loopOn, beats: 8, startMs: 0 },
-        position: () => position,
+        placement: () => position,
       }
       renderDecks(mix)
       return (testid: string) => deck('a').getByTestId(testid).getAttribute('aria-disabled')
@@ -395,7 +395,7 @@ describe('the two decks', () => {
   // deck stands, past its last CALL too.
   it('keeps CALL ahead on wherever the deck stands once the track is decoded whole', () => {
     const mix = mixOf()
-    mix.a = { ...mix.a, position: () => 200_000 }
+    mix.a = { ...mix.a, placement: () => 200_000 }
     renderDecks(mix)
     expect(deck('a').getByTestId('mix-call-next')).not.toHaveAttribute('aria-disabled')
   })

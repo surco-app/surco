@@ -1130,7 +1130,7 @@ function DeckPanel({
   // was. A longer loop going round ends further on from where it starts.
   const beatMs = deck.bpm ? 60_000 / deck.bpm : 0
   const decoded = (ms: number) => ms + beatMs <= deck.decodedMs
-  const from = deck.position()
+  const from = deck.placement()
   const loopAt = BEAT_SIZES.indexOf(deck.loopState.beats)
   const halve = loopAt > 0 ? () => deck.setLoopBeats(BEAT_SIZES[loopAt - 1]) : undefined
   const double =
