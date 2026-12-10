@@ -1592,8 +1592,7 @@ export function useMixDecks(
   // conversion made it let go of. A deck replaced since is never decoded again: a try still
   // waiting on the other deck reached one that went missing, read its file a second time and
   // marked the deck now in its slot ready. On a deck that can play it runs at once, a move past
-  // what is decoded refused, and the latest press wins: what is still held from before the deck
-  // could play is let go of. What a press being run makes runs at once and leaves the rest held.
+  // what is decoded refused.
   const whenReady = useCallback(
     (deck: Deck, fn: (voice: DeckVoice) => unknown) => {
       if (!live(deck)) return
@@ -1606,7 +1605,6 @@ export function useMixDecks(
         deck.queue.push(go)
         return
       }
-      if (!deck.draining) deck.queue.length = 0
       go()
     },
     [fetchVoice],
@@ -2119,7 +2117,8 @@ export function useMixDecks(
       }
       // The pair is lined up at the tempos the grids give, so it waits for a grid Surco is
       // still measuring, for a while.
-      whenWhole(a, () =>
+      whenWhole(a, () => {
+        if (trial.current !== mine) return
         whenWhole(b, () => {
           if (!a.info || !b.info || !a.voice || !b.voice) return
           if (trial.current !== mine || decks.current.a !== a || decks.current.b !== b) return
@@ -2169,8 +2168,8 @@ export function useMixDecks(
           // A playing under a candidate keeps its own tempo whatever grid lands on it.
           if (aRolling && !a.voice.paused) whenMeasured(b, go)
           else whenMeasured(a, () => whenMeasured(b, go))
-        }),
-      )
+        })
+      })
     },
     [
       put,
@@ -2199,7 +2198,8 @@ export function useMixDecks(
     // A drop can lie where either decode has not been yet: lining up waits for both tracks whole,
     // as a try does, and a move made meanwhile overrules it.
     const mine = ++trial.current
-    whenWhole(m, () =>
+    whenWhole(m, () => {
+      if (trial.current !== mine) return
       whenWhole(o, () => {
         if (trial.current !== mine || !m.info || !o.info) return
         const at = positionOf(m)
@@ -2222,8 +2222,8 @@ export function useMixDecks(
         if (Math.abs(positionOf(o) - landed) < ALIGNED_MS) return
         place(o, landed)
         setAnchor()
-      }),
-    )
+      })
+    })
   }, [whenWhole, bpms, place, setAnchor])
 
   const setQuantize = useCallback((on: boolean) => {
@@ -2498,6 +2498,16 @@ export function useMixDecks(
     const deckInfo = info[which]
     const own = pair.deck[which]
     const rate = rateOf(which, pair, { a: tempoOf(info.a), b: tempoOf(info.b) })
+    // The DJ's own press on a deck that can play wins over what is still held from before it
+    // could: a move held there landed later, out of nowhere, under what the DJ did since. What
+    // the hook runs on its own (a try, lining up, sync) overrules nothing.
+    const press =
+      <A extends unknown[], R>(fn: (which: Which, ...args: A) => R) =>
+      (...args: A): R => {
+        const deck = decks.current[which]
+        if (deck?.loaded) deck.queue.length = 0
+        return fn(which, ...args)
+      }
     return {
       ...NO_DECK,
       ...deckInfo,
@@ -2526,24 +2536,24 @@ export function useMixDecks(
       setLow: (value) => setKnob(which, 'low', value),
       setFader: (value) => setKnob(which, 'fader', value),
       nudge: (dir, on) => nudge(which, dir, on),
-      jump: (beats) => jump(which, beats),
+      jump: press(jump),
       beatJump: own.beatJump,
       setBeatJump: (beats) => setBeatJump(which, beats),
-      loop: () => loop(which),
+      loop: press(loop),
       loopState: {
         on: loops[which],
         beats: own.loopBeats,
         startMs: decks.current[which]?.loop?.startMs ?? 0,
       },
-      setLoopBeats: (beats) => setLoopBeats(which, beats),
-      play: () => play(which),
-      pause: () => pause(which),
-      toggle: () => toggle(which),
-      seek: (ms, exact) => seek(which, ms, exact),
-      cue: () => cue(which),
-      cueRelease: () => cueRelease(which),
-      jumpCall: (step) => jumpCall(which, step),
-      jumpHot: (letter) => jumpHot(which, letter),
+      setLoopBeats: press(setLoopBeats),
+      play: press(play),
+      pause: press(pause),
+      toggle: press(toggle),
+      seek: press(seek),
+      cue: press(cue),
+      cueRelease: press(cueRelease),
+      jumpCall: press(jumpCall),
+      jumpHot: press(jumpHot),
       position: () => {
         const deck = decks.current[which]
         return deck ? soundingOf(deck) : 0

@@ -5100,6 +5100,34 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(a.currentTime).toBe(5)
   })
 
+  // Only the DJ's own press overrules what is held from before the deck could play: lining the
+  // drops up waits on that deck too, and let go of the DJ's move as if the DJ had pressed again.
+  it('keeps a move held from before the deck could play through lining the drops up', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].arrive())
+    const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
+    let build = () => {}
+    createDeckVoice.mockImplementationOnce(
+      (_ctx, pcm) =>
+        new Promise((resolve) => {
+          build = () => resolve((pcm as unknown as { voice: never }).voice)
+        }),
+    )
+    act(() => hook.result.current.loadB(gb))
+    await waitFor(() => expect(created).toHaveLength(2))
+    const b = created[1]
+    await act(async () => b.write(10))
+    act(() => hook.result.current.b.seek(60_000, true))
+    await act(async () => build())
+
+    act(() => hook.result.current.alignDrops())
+    await act(async () => b.write(62))
+
+    expect(b.currentTime).toBe(60)
+  })
+
   // Once the deck can play, the DJ's latest press wins: PLAY or a move made then runs at once,
   // and a move held from before the deck could play, still waiting for its place, is let go of.
   // Kept, it jumped the deck later, out of nowhere, under what the DJ did since.
@@ -5330,6 +5358,35 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
 
     await act(async () => audioOf('gb').arrive())
     expect(audioOf('gb').currentTime).toBeCloseTo(3, 1)
+  })
+
+  // A try or a lining up overruled while it waits for one deck's whole track ends there: it
+  // read the other deck's file again, let go of meanwhile, for nothing.
+  it.each([
+    [
+      'a try',
+      (hook: { result: { current: MixDecks } }) => hook.result.current.tryMix(seed, cand),
+    ],
+    [
+      'lining the drops up',
+      (hook: { result: { current: MixDecks } }) => hook.result.current.alignDrops(),
+    ],
+  ])('reads no deck again for %s overruled while it waited', async (_, ask) => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(seed))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => audioOf('seed').write(10))
+    act(() => hook.result.current.loadB(cand))
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => audioOf('cand').arrive())
+    act(() => ask(hook))
+    act(() => {
+      stopAuditionsOf(cand.path as string)
+    })
+
+    await act(async () => audioOf('seed').arrive())
+
+    expect(created).toHaveLength(2)
   })
 
   // «Probar la mezcla» lines both decks up on their drops, places the decode may not have
