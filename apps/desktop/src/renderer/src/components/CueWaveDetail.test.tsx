@@ -1968,16 +1968,41 @@ describe('CueWaveDetail following a playhead', () => {
   // The new draw lands a frame or more after the tick that asks for it. The wave stood still on
   // that tick and leapt when the draw landed, once a beat on a zoomed wave, and a tick in between
   // slid the old drawing by the new anchor, half a window back.
+  const beforeTheDraw = (set: () => void) => {
+    const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const was = scope.IS_REACT_ACT_ENVIRONMENT
+    scope.IS_REACT_ACT_ENVIRONMENT = false
+    try {
+      set()
+    } finally {
+      scope.IS_REACT_ACT_ENVIRONMENT = was
+    }
+  }
+  const drawLands = () => act(() => new Promise((done) => setTimeout(done, 20)))
+
   it('keeps sliding the drawing on screen until the new one lands, so the wave never stalls or jumps back', async () => {
     const { head, tick, shift } = follow()
     tick(bar(32) + SPAN * 0.46)
     const step = -(0.04 * SPAN * WIDTH) / SPAN
-    for (let n = 1; n <= 11; n++) {
+    for (let n = 1; n <= 12; n++) {
       const before = shift()
-      head.set(bar(32) + SPAN * (0.46 + n * 0.04))
+      beforeTheDraw(() => head.set(bar(32) + SPAN * (0.46 + n * 0.04)))
       expect(shift() - before).toBeCloseTo(step, 6)
     }
-    await act(async () => {})
+    await drawLands()
+    expect(Math.abs(shift())).toBeLessThan(WIDTH * 0.1)
+  })
+
+  it('never slides the drawing on screen back while a late draw is on its way, even past the drawn edge', async () => {
+    const { head, tick, shift } = follow()
+    tick(bar(32) + SPAN * 0.1)
+    const shifts: number[] = []
+    for (const travelled of [0.4, 0.6, 0.62, 0.64]) {
+      beforeTheDraw(() => head.set(bar(32) + SPAN * travelled))
+      shifts.push(shift())
+    }
+    for (let i = 1; i < shifts.length; i++) expect(shifts[i]).toBeLessThanOrEqual(shifts[i - 1])
+    await drawLands()
     expect(Math.abs(shift())).toBeLessThan(WIDTH * 0.1)
   })
 

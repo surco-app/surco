@@ -147,8 +147,10 @@ const SAME_TEMPO = 0.01
 const FOLLOW_REACH = 0.5
 // The share of that reach at which a playing wave asks for its next draw. The draw lands a frame
 // or more later, and the wave keeps sliding the drawing on screen meanwhile: asked at the edge of
-// what was drawn, it had nothing left to slide into and stood still until the draw came.
-const REDRAW_AHEAD = 0.7
+// what was drawn, it had nothing left to slide into and stood still until the draw came. Only the
+// draw moves the anchor: moved before it landed, the ticks in between slid the old drawing by
+// the new anchor and the wave jumped back.
+const REDRAW_AHEAD = 0.9
 
 function spanAt(beats: number[], ms: number, bars: number): number {
   const window = detailWindow(beats, ms, bars)
@@ -770,8 +772,7 @@ export function CueWaveDetail({
         Math.abs(now - anchor.current) > FOLLOW_REACH * span ||
         (was && (now - span / 2 < was.fromMs || now + span / 2 > was.toMs))
       ) {
-        anchor.current = now
-        anchorAsked.current = false
+        anchorAsked.current = true
         redraw()
         return
       }
