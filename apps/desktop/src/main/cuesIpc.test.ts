@@ -479,7 +479,7 @@ describe('registerCuesIpc', () => {
     const stop = comments.stopComments().then(() => {
       stopped = true
     })
-    await Promise.resolve()
+    await new Promise((r) => setTimeout(r, 20))
     expect(stopped).toBe(false)
     release[0](true)
     await stop

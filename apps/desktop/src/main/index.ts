@@ -549,8 +549,7 @@ const sessions = {
 const moments = createMoments(sessions)
 let flushEmbeddings: () => Promise<void> = async () => {}
 let embeddingsPending: () => boolean = () => false
-// Comment writes to the audio files run from the cues IPC, registered after the window
-// guard is wired; the guard reads them through these.
+// Comment writes to the audio files run from the cues IPC, registered inside whenReady.
 let commentsWriting: () => boolean = () => false
 let stopComments: () => Promise<void> = async () => {}
 const broadcast = (channel: string, payload: unknown): void => {
@@ -1492,11 +1491,9 @@ function createWindow(): BrowserWindow {
       engineCueQueue.busy() ||
       traktorCueQueue.busy() ||
       seratoCueQueue.busy() ||
-      virtualdjCueQueue.busy() ||
-      commentsWriting(),
+      virtualdjCueQueue.busy(),
     finishWriting: () =>
       Promise.all([
-        stopComments(),
         rekordboxQueue.settled(),
         engineCueQueue.settled(),
         traktorCueQueue.settled(),
@@ -3257,6 +3254,20 @@ app.on(
     flush: () => flushEmbeddings(),
     quit: () => app.quit(),
     limitMs: 2000,
+  }),
+)
+
+// Quitting between a comment's rename and carrying the track's analysis over would analyse
+// it again on the next launch. Only a real quit stops the batch: on macOS closing the window
+// leaves Surco running, and the writes carry on. The files not started are left as they
+// were, as with Cancel; the limit matches the quit guard's, for a write on a slow share.
+app.on(
+  'will-quit',
+  holdQuitUntilFlushed({
+    pending: () => commentsWriting(),
+    flush: () => stopComments(),
+    quit: () => app.quit(),
+    limitMs: 60_000,
   }),
 )
 

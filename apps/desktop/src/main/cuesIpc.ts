@@ -198,8 +198,8 @@ export function registerCuesIpc(host: {
   ipcMain.handle('cues:cancelComments', cancelComments)
   return {
     commentsWriting: () => savingComments.size > 0,
-    // Like Cancel, the files not started are handed back as unwritten; only the one in
-    // progress is waited for, so the quit is not held for a whole crate.
+    // Like Cancel, the files not started are skipped; only the one in progress is waited
+    // for, so the quit is not held for a whole crate.
     stopComments: async () => {
       const runs = [...savingComments].map((run) => run.done)
       cancelComments()
