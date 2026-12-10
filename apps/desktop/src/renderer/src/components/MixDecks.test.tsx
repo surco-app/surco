@@ -1326,13 +1326,26 @@ describe('the two decks', () => {
     })
   })
 
-  // B's wave in B's amber is what tells the two lanes apart at a glance, like the badge.
-  it("draws B's wave in B's colour", async () => {
+  // rekordbox draws both players in one colour, so the wave is the accent on both decks and
+  // the decks are told apart by their controls.
+  it('draws both decks\' waves in the accent', async () => {
+    const bodies = new Set<string>()
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      setTransform: vi.fn(),
+    } as never)
+    const style = vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      getPropertyValue: (name: string) => {
+        bodies.add(name)
+        return ''
+      },
+    } as never)
     renderDecks(mixOf())
-    await waitFor(() =>
-      expect(lane('b').getByTestId('cue-detail')).toHaveAttribute('data-tone', 'amber'),
-    )
-    expect(lane('a').getByTestId('cue-detail')).toHaveAttribute('data-tone', 'accent')
+    await waitFor(() => expect(bodies.has('--color-accent')).toBe(true))
+    expect(bodies.has('--color-warn')).toBe(false)
+    canvas.mockRestore()
+    style.mockRestore()
   })
 
   // The DJ counts bars by eye to bring the other track in: each bar line of the wave carries

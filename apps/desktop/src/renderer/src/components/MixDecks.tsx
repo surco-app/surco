@@ -337,7 +337,7 @@ function Lane({
   testid?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const { letter, deck, track, head, analysed, loading, loaded } = view
+  const { deck, track, head, analysed, loading, loaded } = view
   const contentId = track?.contentId
   const [shownFor, setShownFor] = useState<string | undefined>()
   useEffect(() => {
@@ -368,7 +368,6 @@ function Lane({
               playing={deck.playing}
               bars={zoom}
               quantize="beat"
-              tone={letter === 'B' ? 'amber' : 'accent'}
               onScrub={view.seek}
               placeFrom={deck.placement}
               onZoom={onZoom}

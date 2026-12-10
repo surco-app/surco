@@ -173,7 +173,6 @@ export function CueWaveDetail({
   playing,
   bars,
   quantize,
-  tone = 'accent',
   onScrub,
   placeFrom,
   onZoom,
@@ -207,7 +206,6 @@ export function CueWaveDetail({
   playing?: boolean
   bars: number
   quantize: CueQuantize
-  tone?: 'accent' | 'amber'
   onScrub: (ms: number) => void
   // Where the playhead is for moving it, when that runs ahead of where it is drawn: a deck
   // draws where it sounds and is sent from where a change made now lands.
@@ -626,8 +624,7 @@ export function CueWaveDetail({
     return () => stage.removeEventListener('wheel', onWheel)
   }, [])
   // The strip reads its colours as it paints, so a theme switch has to repaint it.
-  const bodyToken = tone === 'amber' ? '--color-warn' : '--color-accent'
-  const theme = `${useThemeRgb(bodyToken)} ${useThemeRgb('--color-fg-faint')}`
+  const theme = `${useThemeRgb('--color-accent')} ${useThemeRgb('--color-fg-faint')}`
   const strip = useRef<{
     data: unknown
     theme: string
@@ -698,7 +695,7 @@ export function CueWaveDetail({
           canvas.height,
           {
             peak: style.getPropertyValue('--color-fg-faint').trim(),
-            body: style.getPropertyValue(bodyToken).trim(),
+            body: style.getPropertyValue('--color-accent').trim(),
           },
           WAVE_SPAN,
         )
@@ -907,7 +904,6 @@ export function CueWaveDetail({
         <div
           ref={stageRef}
           data-testid="cue-detail"
-          data-tone={tone}
           role="img"
           aria-label={t('editor.cues.detail')}
           onMouseDown={(e) => {
