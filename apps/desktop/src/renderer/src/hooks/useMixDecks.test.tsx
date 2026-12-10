@@ -4886,7 +4886,6 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(taken).toBe(true)
   })
 
-
   // The voice takes a moment to build on the buffer handed out: a deck sent meanwhile past what
   // is decoded sat there once built, sounding silence until the decode caught up. The move waits
   // instead, said taken as on any deck that cannot play yet, and lands once it is decoded.
@@ -4961,7 +4960,6 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(hook.result.current.a.decodedMs).toBe(218_000)
     expect(renders).toBeLessThanOrEqual(before + 1 + 8)
   })
-
 
   // Where the grid puts a move is worked out when the move runs, not when it was sent: a move
   // queued while the voice is built waits for the beat it lands on, past where it was sent.
@@ -5265,6 +5263,41 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(a.currentTime).toBe(31)
     expect(a.play).toHaveBeenCalledOnce()
   })
+
+  // A queued CALL or beat jump looks again on every read of the decode while its place is not
+  // decoded: each look counted as the DJ pressing again, and a try asked for meanwhile was
+  // dropped.
+  it.each([
+    ['CALL', cand, (b: MixDecks['b']) => b.jumpCall(1)],
+    ['beat jump', track('gc', 150), (b: MixDecks['b']) => b.jump(32)],
+  ] as const)(
+    'starts a try asked for while a queued %s waits for its place',
+    async (_, candidate, move) => {
+      const createDeckVoice = vi.mocked(
+        (await import('../lib/deckEngine/deckVoice')).createDeckVoice,
+      )
+      let build = () => {}
+      createDeckVoice.mockImplementationOnce(
+        (_ctx, pcm) =>
+          new Promise((resolve) => {
+            build = () => resolve((pcm as unknown as { voice: never }).voice)
+          }),
+      )
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      act(() => hook.result.current.loadB(candidate))
+      await waitFor(() => expect(created).toHaveLength(1))
+      const b = created[0]
+      await act(async () => b.write(9.9))
+      act(() => move(hook.result.current.b))
+      await act(async () => build())
+
+      act(() => hook.result.current.tryMix({ ...seed, path: null }, candidate))
+      await act(async () => b.write(50))
+      await act(async () => b.write(92))
+
+      await waitFor(() => expect(b.play).toHaveBeenCalledOnce())
+    },
+  )
 
   // A try without a seed only starts the candidate from its start, which is decoded two seconds
   // in: waiting for the whole track kept it silent for as long as the decode took.

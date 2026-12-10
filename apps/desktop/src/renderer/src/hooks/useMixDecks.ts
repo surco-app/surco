@@ -1776,6 +1776,23 @@ export function useMixDecks(
   // `exact` is for a jump aimed at a mark (a cue): the DJ put it between beats by ear, and
   // snapping it to the grid left the playhead up to half a beat off the mark it jumped to.
   // With no other deck to keep time with it still lands on the mark.
+  // The move itself, taken only where the deck has audio. A queued jump looks again with it on
+  // every read of the decode: no look is the DJ pressing again, so none ends a try.
+  const moveTo = useCallback(
+    (deck: Deck, ms: number, exact: boolean): boolean => {
+      const stopped = !!deck.voice?.paused
+      const to = exact ? (heard(deck) ? phasing(deck, ms).ms : ms) : quantized(deck, ms)
+      if (!reaches(deck, to)) return false
+      place(deck, to)
+      // A deck still starting is moved to its place in the beat, and its cue point stays on
+      // the mark.
+      if (exact && stopped) deck.cueMs = ms
+      setAnchor()
+      return true
+    },
+    [place, quantized, phasing, setAnchor],
+  )
+
   const seek = useCallback(
     (which: Which, ms: number, exact = false): boolean => {
       trial.current++
@@ -1788,21 +1805,12 @@ export function useMixDecks(
       // Said taken while it waits for the deck to play, as a move always was then.
       let taken = true
       whenReady(deck, () => {
-        const stopped = !!deck.voice?.paused
-        const to = exact ? (heard(deck) ? phasing(deck, ms).ms : ms) : quantized(deck, ms)
-        if (!reaches(deck, to)) {
-          taken = false
-          return false
-        }
-        place(deck, to)
-        // A deck still starting is moved to its place in the beat, and its cue point stays on
-        // the mark.
-        if (exact && stopped) deck.cueMs = ms
-        setAnchor()
+        taken = moveTo(deck, ms, exact)
+        return taken
       })
       return taken
     },
-    [deckOf, whenReady, place, quantized, phasing, setAnchor],
+    [deckOf, whenReady, moveTo],
   )
 
   const play = useCallback(
@@ -1894,10 +1902,10 @@ export function useMixDecks(
         const at = positionOf(deck)
         const to =
           step > 0 ? calls.find((c) => c > at + near) : calls.filter((c) => c < at - near).at(-1)
-        if (to !== undefined) return seek(which, to, true)
+        if (to !== undefined) return moveTo(deck, to, true)
       })
     },
-    [deckOf, whenReady, seek],
+    [deckOf, whenReady, moveTo],
   )
 
   const jumpHot = useCallback(
@@ -1908,7 +1916,7 @@ export function useMixDecks(
       whenReady(deck, () => {
         const hot = deck.info?.cues.find((c) => c.kind === HOT_KINDS[letter])
         if (!hot) return
-        if (heard(deck) || !deck.voice) return seek(which, hot.ms, true)
+        if (heard(deck) || !deck.voice) return moveTo(deck, hot.ms, true)
         // A CDJ's hot cue plays from its point: a stopped deck starts there, at its place in
         // the other deck's beat, and its cue point stays on the mark.
         const to = phasing(deck, hot.ms)
@@ -1921,7 +1929,7 @@ export function useMixDecks(
         start(deck)
       })
     },
-    [deckOf, whenReady, seek, start, phasing, phasedSec, leaveLoop],
+    [deckOf, whenReady, moveTo, start, phasing, phasedSec, leaveLoop],
   )
 
   const jump = useCallback(
@@ -1935,10 +1943,10 @@ export function useMixDecks(
         const to = msAtBeat(grid, beatAt(grid, positionOf(deck)) + beats)
         // Past the last beat the element would end and stop the deck, so the jump is not taken.
         if (to > (deck.info?.durationMs || Infinity)) return
-        return seek(which, to)
+        return moveTo(deck, to, false)
       })
     },
-    [deckOf, whenReady, seek],
+    [deckOf, whenReady, moveTo],
   )
 
   const loop = useCallback(
