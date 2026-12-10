@@ -1081,11 +1081,15 @@ export function useMixDecks(
 
   // A track no length said was too long for memory, found so by its decode: it streams from
   // then on, with the element's offset to the program and no key lock, as a set known long does.
-  const streamInstead = useCallback(async (deck: Deck) => {
-    const leadMs = await window.api.cues.auditionLead(deck.contentId).catch((e: unknown) => {
-      throw new Error(`the element's lead could not be read: ${reasonOf(e)}`)
-    })
-    if (!live(deck) || !deck.info) return
+  const streamLead = useCallback(
+    (deck: Deck): Promise<number> =>
+      window.api.cues.auditionLead(deck.contentId).catch((e: unknown) => {
+        throw new Error(`the element's lead could not be read: ${reasonOf(e)}`)
+      }),
+    [],
+  )
+  const streamOn = useCallback((deck: Deck, leadMs: number) => {
+    if (!deck.info) return
     const info = { ...deck.info, keyLockAvailable: false }
     deck.streamed = true
     // Where the DJ sent the deck while it decoded is a place in the track: kept in seconds of the
@@ -1095,6 +1099,13 @@ export function useMixDecks(
     deck.info = info
     setInfo((i) => ({ ...i, [deck.which]: info }))
   }, [])
+  const streamInstead = useCallback(
+    async (deck: Deck) => {
+      const leadMs = await streamLead(deck)
+      if (live(deck)) streamOn(deck, leadMs)
+    },
+    [streamLead, streamOn],
+  )
 
   // A voice built for the deck: put where the deck is, with its loop, rates and handlers.
   const install = useCallback(
@@ -1198,17 +1209,21 @@ export function useMixDecks(
       // A length the collection had short: the decode outgrew the buffer the voice plays, or
       // what a deck holds. The deck takes the track as a decode that waited for it whole would
       // have built it, where it is and playing if it was; the first buffer goes with its voice.
-      const replace = (voice: DeckVoice, make: () => Promise<DeckVoice>): void => {
-        const lead = deck.leadMs
+      // A stream's lead is the deck's only once its voice is: one that never came leaves the deck
+      // on the decoded track's lead and place.
+      const replace = (
+        voice: DeckVoice,
+        make: () => Promise<{ next: DeckVoice; streamLeadMs?: number }>,
+      ): void => {
         make().then(
-          (next) => {
+          ({ next, streamLeadMs }) => {
             if (signal.aborted || deck.voice !== voice) {
               next.dispose()
               return
             }
             const running = rolling(deck)
-            // Counted on the new voice's own lead: a track streamed instead has the element's.
-            deck.at = Math.max(0, voice.currentTime * 1000 + lead - deck.leadMs) / 1000
+            deck.at = voice.currentTime
+            if (streamLeadMs !== undefined) streamOn(deck, streamLeadMs)
             unwire(deck, drop(deck))
             install(deck, next)
             decodedWhole(deck)
@@ -1232,7 +1247,7 @@ export function useMixDecks(
           (full) => {
             if (deck.voice !== voice) return
             if (!pcm.done) {
-              replace(voice, () => createDeckVoice(mixer(), full))
+              replace(voice, async () => ({ next: await createDeckVoice(mixer(), full) }))
               return
             }
             deck.loading = null
@@ -1242,9 +1257,10 @@ export function useMixDecks(
             if (signal.aborted || deck.voice !== voice) return
             if (e instanceof TooLongForMemory) {
               replace(voice, async () => {
-                await streamInstead(deck)
+                const streamLeadMs = await streamLead(deck)
                 signal.throwIfAborted()
-                return createElementVoice(mixer(), mediaUrl(deck.path), signal)
+                const next = await createElementVoice(mixer(), mediaUrl(deck.path), signal)
+                return { next, streamLeadMs }
               })
               return
             }
@@ -1304,6 +1320,8 @@ export function useMixDecks(
       wire,
       setAnchor,
       kick,
+      streamOn,
+      streamLead,
     ],
   )
 

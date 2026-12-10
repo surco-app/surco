@@ -5176,6 +5176,21 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(hook.result.current.a.keyLockAvailable).toBe(false)
   })
 
+  // The stream's lead and its lack of key lock are the deck's only once the stream plays: one
+  // that never came leaves the deck on the decoded track's lead and place, not the two mixed.
+  it('keeps the decoded track\'s lead and key lock when the stream that was to replace it fails', async () => {
+    const { hook, voice } = await decoding(10)
+    await playing(hook)
+    voice.run(5)
+
+    await act(async () => voice.fail(new TooLongForMemory('over what a deck holds')))
+    expect(hook.result.current.a.keyLockAvailable).toBe(true)
+    await act(async () => (created.at(-1) as FakeVoice).fail(new Error('NAS gone')))
+
+    expect(hook.result.current.a.position()).toBe(5000)
+    expect(hook.result.current.a.keyLockAvailable).toBe(true)
+  })
+
   // The NAS dropping out under a deck already playing what was decoded: the file is gone, as for
   // a streamed deck, said out loud and tried again on the next use.
   it('stops and reports a deck whose decode fails once it plays', async () => {
