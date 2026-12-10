@@ -11,6 +11,16 @@ if (typeof HTMLCanvasElement !== 'undefined') {
   ) as typeof HTMLCanvasElement.prototype.getContext
 }
 
+// jsdom does not implement HTMLMediaElement's pause and load: each call prints a
+// "Not implemented" error and returns undefined, and the cue editor calls both whenever
+// it unmounts, so a suite run printed them some 1,800 times. Doing nothing and returning
+// undefined is exactly what jsdom already did, minus the noise. Tests that count the
+// calls still put their own spies over these.
+if (typeof HTMLMediaElement !== 'undefined') {
+  HTMLMediaElement.prototype.pause = () => {}
+  HTMLMediaElement.prototype.load = () => {}
+}
+
 // jsdom has no Media Session API, which Chromium gives the app to report the playing
 // track to the system. An inert stand-in lets the app mount the player in tests.
 if (typeof navigator !== 'undefined' && !('mediaSession' in navigator)) {
