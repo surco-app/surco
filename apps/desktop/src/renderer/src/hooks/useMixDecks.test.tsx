@@ -5257,6 +5257,30 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(done).toHaveBeenCalledOnce()
   })
 
+  // A already holding the track can have let go of its file, for a conversion: nothing is read
+  // until the deck is used, and the hand-over waited for a decode no one started.
+  it('reads the track again to hand the small player over to an A that let go of it', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].arrive())
+    act(() => {
+      stopAuditionsOf(ga.path as string)
+    })
+    const done = vi.fn()
+
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: true }), done))
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => created[1].write(33))
+
+    expect(done).toHaveBeenCalledOnce()
+    expect(created[1].currentTime).toBe(30)
+    act(() => hook.result.current.a.pause())
+    act(() => hook.result.current.a.play())
+    expect(created).toHaveLength(2)
+  })
+
   // A waiting for the small player's place is a deck still loading: nothing on it can be
   // pressed until it takes the track over, a moment after its place is decoded. A pad or CUE
   // taken meanwhile fought the small player, sounding the track twice or cutting it.

@@ -2318,6 +2318,11 @@ export function useMixDecks(
       if (!deck) return
       const handed = { deck, done }
       handing.current = handed
+      // A that already held the track may have let go of it: nothing reads it until it is used.
+      if (deck.released) {
+        deck.released = false
+        fetchVoice(deck)
+      }
       void lead.then((leadMs) => {
         // Looked at again on every read of the decode: the small player plays on meanwhile.
         const land = (): void => {
@@ -2338,7 +2343,7 @@ export function useMixDecks(
         land()
       })
     },
-    [loadOn, becomeReady, place, setAnchor, start],
+    [loadOn, fetchVoice, becomeReady, place, setAnchor, start],
   )
 
   const setKeyLock = useCallback(
