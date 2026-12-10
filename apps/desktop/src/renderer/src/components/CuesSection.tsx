@@ -2984,7 +2984,9 @@ function Editing({
                             {offsets && (
                               <span
                                 data-testid="cues-grid-offsets"
-                                className="flex h-7 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg bg-[var(--color-line)] px-2.5 text-xs text-fg-dim"
+                                // A loose group set off by space, as the mix decks draw their
+                                // readouts; its padding is the reserve's, so nothing moves.
+                                className="flex h-7 shrink-0 items-center gap-2.5 whitespace-nowrap px-2.5 text-xs text-fg-dim"
                               >
                                 <span data-testid="cues-grid-offsets-label" aria-hidden="true">
                                   {tr('editor.cues.grid.label')}

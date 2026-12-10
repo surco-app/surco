@@ -3933,6 +3933,31 @@ describe('CuesSection maximized grid', () => {
     expect(hoverTooltip(screen.getByTestId('cues-grid-end'))).toBe('Grid at the end')
   })
 
+  // The deck is drawn flat, as the mix decks are: the readout is a loose group set off by space,
+  // not a tray, and it keeps the reserve's padding, so its arrival never moves BPM and Auto.
+  it('draws the grid offsets with no tray, padded as the room held for them', async () => {
+    const gridFit = fitAt(454)
+    const held: (() => void)[] = []
+    const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (id, beats) => {
+      await new Promise<void>((go) => held.push(go))
+      const fit = await gridFit(id)
+      return fit ? auditHeard(fit, beats) : null
+    })
+    setup(null, READ, { cues: { gridFit, gridAudit } })
+    await maximize()
+    await waitFor(() => expect(gridAudit).toHaveBeenCalled())
+    const padding = (el: HTMLElement) => el.className.match(/(^|\s)px-\S+/)?.[0].trim()
+    const room = padding(screen.getByTestId('cues-grid-offsets-reserve'))
+    await act(async () => {
+      for (const go of held) go()
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toBeInTheDocument())
+    const chip = screen.getByTestId('cues-grid-offsets')
+    expect(chip.className).not.toMatch(/(^|\s)(bg-|border|rounded)/)
+    expect(room).toBeDefined()
+    expect(padding(chip)).toBe(room)
+  })
+
   it('shows how far the grid is from the beats here and at the end, and Auto fits it', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(454) } })
     await maximize()
