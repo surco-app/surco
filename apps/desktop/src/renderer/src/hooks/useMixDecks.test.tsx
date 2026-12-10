@@ -5241,6 +5241,26 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(done).not.toHaveBeenCalled()
   })
 
+  // The small player starting pauses the decks so the two never sound together: it is no DJ
+  // taking A, and the hand-over it is part of went silent with it.
+  it('keeps a hand-over waiting when the small player starts and the decks are hushed', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    const done = vi.fn()
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: true }), done))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.write(10))
+
+    act(() => hook.result.current.hush())
+    expect(done).not.toHaveBeenCalled()
+
+    await act(async () => a.write(33))
+    expect(done).toHaveBeenCalledOnce()
+    expect(a.currentTime).toBe(30)
+    expect(a.play).toHaveBeenCalledOnce()
+  })
+
   // A collection's length can be short of the track: the decode outgrows the buffer the deck
   // plays and ends in one of its own. The deck takes the whole track where it is, playing on,
   // and nothing keeps the first buffer or the voice on it.

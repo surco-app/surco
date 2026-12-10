@@ -215,6 +215,9 @@ export interface MixDecks {
     from: () => { seconds: number; playing: boolean } | null,
     done: () => void,
   ) => void
+  // Stops both decks for the small player starting, so the two never sound together. The small
+  // player is no DJ taking A: a hand-over waiting goes on and lands as the small player plays.
+  hush: () => void
   // Matching's «Probar la mezcla», the one load that plays both decks: the pair on A and B lined up on
   // their drops and both started; while A already plays the pair's track, B comes in on its
   // beat and A goes on.
@@ -2327,6 +2330,11 @@ export function useMixDecks(
     [loadOn, whenReady, place, setAnchor, start],
   )
 
+  const hush = useCallback(() => {
+    trial.current++
+    for (const deck of [decks.current.a, decks.current.b]) if (deck) stop(deck)
+  }, [stop])
+
   const setKeyLock = useCallback(
     (which: Which, on: boolean) => {
       settings.current.pair.deck[which].keyLock = on
@@ -2494,6 +2502,7 @@ export function useMixDecks(
       loadA,
       loadB,
       handOver,
+      hush,
       tryMix,
       alignDrops,
       master: pair.master,
@@ -2510,6 +2519,7 @@ export function useMixDecks(
       loadA,
       loadB,
       handOver,
+      hush,
       tryMix,
       alignDrops,
       pair.master,
