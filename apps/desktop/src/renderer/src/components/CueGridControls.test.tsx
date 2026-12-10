@@ -521,12 +521,10 @@ describe('CueGridControls', () => {
       right: 'Mover la rejilla a la derecha 5 ms, con ⇧ 1 ms (⌥→)',
       widen: 'Abrir la rejilla, baja el BPM',
       narrow: 'Cerrar la rejilla, sube el BPM',
-      x2: '×2 Doble',
-      half: '½ Mitad',
       downbeat: 'El 1 del compás en el cabezal',
     }
     for (const [id, name] of Object.entries(names)) {
-      const button = screen.getByTestId(`cues-grid-${id === 'half' ? 'x05' : id}`)
+      const button = screen.getByTestId(`cues-grid-${id}`)
       expect(button).toHaveAccessibleName(name)
       expect(hoverTooltip(button)).toEqual(name)
       expect(button.querySelector('svg')).not.toBeNull()
@@ -535,12 +533,29 @@ describe('CueGridControls', () => {
     }
   })
 
-  it('doubles and halves the BPM with its own buttons, as rekordbox shows them beside the others', () => {
-    const onChange = setup()
-    fireEvent.click(screen.getByTestId('cues-grid-x2'))
-    expect(lastGrid(onChange)?.bpm).toBe(300)
-    fireEvent.click(screen.getByTestId('cues-grid-x05'))
-    expect(lastGrid(onChange)?.bpm).toBe(75)
+  // Everything in sight and nothing twice: doubling and halving live in the BPM menu, where a
+  // DJ fixing a wrong octave already looks, so the bar keeps one icon per thing it can only do
+  // there, nine in three groups, and fits the deck line in every language.
+  it('keeps nine icons in three groups and leaves doubling and halving to the BPM menu, so nothing shows twice', () => {
+    setup({ onPin: vi.fn() })
+    const groups = {
+      'cues-grid-move': ['left', 'right', 'drag', 'magnet'],
+      'cues-grid-width': ['widen', 'narrow'],
+      'cues-grid-mark': ['pin', 'downbeat', 'anchor'],
+    }
+    const panel = screen.getByTestId('cues-grid-fine-panel')
+    for (const [group, ids] of Object.entries(groups))
+      expect(
+        [...screen.getByTestId(group).querySelectorAll('button')].map((b) =>
+          b.getAttribute('data-testid'),
+        ),
+      ).toEqual(ids.map((id) => `cues-grid-${id}`))
+    expect(panel.querySelectorAll('button')).toHaveLength(9)
+    expect(screen.queryByTestId('cues-grid-x2')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('cues-grid-x05')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('cues-grid-bpm'))
+    expect(screen.getByTestId('cues-grid-double')).toBeEnabled()
+    expect(screen.getByTestId('cues-grid-half')).toBeEnabled()
   })
 
   it('moves only the zone under the playhead', () => {

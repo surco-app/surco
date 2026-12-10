@@ -58,32 +58,14 @@ function parseBpm(typed: string): number | null {
 
 type Arrow = 'in' | 'out'
 
-function Bars({
-  left,
-  right,
-  times,
-}: {
-  left?: Arrow
-  right?: Arrow
-  times?: string
-}): React.JSX.Element {
-  const width = times ? 24 : 22
+function Bars({ left, right }: { left?: Arrow; right?: Arrow }): React.JSX.Element {
   return (
-    <svg width={width} height="12" viewBox={`0 0 ${width} 12`} aria-hidden="true">
-      <path
-        d={times ? 'M2 1v10M5 1v10M8 1v10' : 'M8 1v10M11 1v10M14 1v10'}
-        stroke="currentColor"
-        strokeWidth="1.3"
-      />
+    <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
+      <path d="M8 1v10M11 1v10M14 1v10" stroke="currentColor" strokeWidth="1.3" />
       {left === 'in' && <path d="M1 6l4-3.5v7z" fill="currentColor" />}
       {left === 'out' && <path d="M5.5 6L1.5 2.5v7z" fill="currentColor" />}
       {right === 'out' && <path d="M21 6l-4-3.5v7z" fill="currentColor" />}
       {right === 'in' && <path d="M16.5 6l4-3.5v7z" fill="currentColor" />}
-      {times && (
-        <text x="11" y="10" fontSize="9" fontWeight="700" fill="currentColor">
-          {times}
-        </text>
-      )}
     </svg>
   )
 }
@@ -298,7 +280,7 @@ export function CueGridControls({
           {tr('editor.cues.grid.auto')}
         </button>
       </GridGroup>
-      {/* The whole deck line needs up to 1,252 px, in Japanese. Narrower, the fine
+      {/* The whole deck line needs up to 1,209 px, in Japanese. Narrower, the fine
           tools fold behind one button and the same buttons open as a panel over it, so the
           line never runs off the window at its smallest size. */}
       <div className="relative flex items-center">
@@ -422,28 +404,6 @@ export function CueGridControls({
             >
               {!disabledReason && <Tooltip label={tr('editor.cues.grid.narrow')} />}
               <Bars left="out" right="in" />
-            </button>
-            <button
-              type="button"
-              data-testid="cues-grid-x2"
-              aria-label={tr('editor.cues.grid.double')}
-              disabled={off || bpm * 2 > GRID_BPM_MAX}
-              onClick={() => apply(scale(2))}
-              className={ICON}
-            >
-              {!disabledReason && <Tooltip label={tr('editor.cues.grid.double')} />}
-              <Bars times="×2" />
-            </button>
-            <button
-              type="button"
-              data-testid="cues-grid-x05"
-              aria-label={tr('editor.cues.grid.half')}
-              disabled={off || bpm / 2 < GRID_BPM_MIN}
-              onClick={() => apply(scale(0.5))}
-              className={ICON}
-            >
-              {!disabledReason && <Tooltip label={tr('editor.cues.grid.half')} />}
-              <Bars times="×½" />
             </button>
           </GridGroup>
           <GridGroup testid="cues-grid-mark" label={tr('editor.cues.grid.groupMark')}>
