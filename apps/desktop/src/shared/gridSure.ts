@@ -5,7 +5,7 @@ export interface GridSignals {
   // The drift correction's slope, in ms per minute; a large one means it followed fills, not kicks.
   slopeMsPerMin: number
   // Audit windows with a kick, and their share of the audit's windows less those with sound but
-  // no kick; silent windows stay in that total.
+  // no kick; silent windows and those whose rise was too ambiguous to read stay in that total.
   kickWindows: number
   heardShare: number
   // How far each window's kick sits from the median one, in ms: median, 90th percentile, worst.

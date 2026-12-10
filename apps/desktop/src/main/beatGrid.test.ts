@@ -468,6 +468,38 @@ describe('ownBeatGrid', () => {
     }
   })
 
+  // Four minutes heard 0.06 % fast, anchored mid-track as a real fit is: over the whole file the
+  // kick drifts across the phase the first choice compares, and the louder off-beat bass wins it.
+  it('turns the bent grid onto the kick when the drift had made it choose the off-beat bass', () => {
+    const seconds = 240
+    const period = 60000 / SPIKE_BPM
+    const out = new Float32Array(seconds * rate)
+    const rnd = hatNoise()
+    for (let b = 0; SPIKE_FIRST_S + b * beat < seconds - 1; b++) {
+      const at = Math.round((SPIKE_FIRST_S + b * beat) * rate)
+      const half = at + Math.round((beat / 2) * rate)
+      addKick(out, at, rate)
+      addHat(out, half, rate, rnd)
+      for (let i = 0; i < 0.2 * rate; i++)
+        out[half + i] +=
+          Math.sin((2 * Math.PI * 50 * i) / rate) *
+          Math.min(1, i / (0.05 * rate)) *
+          Math.exp((-10 * i) / rate)
+    }
+    const bpm = SPIKE_BPM * 1.0006
+    const midKick =
+      SPIKE_FIRST_S * 1000 + Math.round((seconds * 500 - SPIKE_FIRST_S * 1000) / period) * period
+    const firstMs = midKick - Math.floor(midKick / (60000 / bpm)) * (60000 / bpm)
+    const own = ownBeatGrid(out, rate, { ...fitOf(out), bpm, firstMs }, 0, seconds * 1000)
+    if (!own?.signals) throw new Error('a track with kicks must give signals')
+    const fromKick = (ms: number) => {
+      const d = (((ms - SPIKE_FIRST_S * 1000) % period) + period) % period
+      return Math.min(d, period - d)
+    }
+    expect(Math.max(...own.beats.map((b) => fromKick(b.ms)))).toBeLessThan(15)
+    expect(own.signals.phaseScore).toBeGreaterThan(1.6)
+  })
+
   // Twelve minutes heard 0.02 % fast drift about 145 ms by each end, past the quarter beat the
   // audit folds its offsets at: the line cannot follow it there, which the collection never
   // showed, so what matters is that the signals give it away to the gate.

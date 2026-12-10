@@ -382,7 +382,7 @@ const percentile = (xs: number[], share: number): number => {
 }
 
 // Scales of the two half-beat measures over the locked grids of a real collection, so each
-// weighs the same in the sum; measured 09/12 on 971 tracks (docs in the own-analysis ledger).
+// weighs the same in the sum; measured 09/12 on 971 tracks (docs/rejilla-propia-medicion.md).
 const LOW_LEVEL_SCALE = 0.5258
 const ATTACK_SCALE = 0.4837
 
@@ -401,21 +401,25 @@ function lowsAfter(lows: Float32Array, periodFrames: number, phase: number): num
 
 // How much louder the eighth of a beat after each candidate is than the eighth before it: a kick
 // jumps there, a bass held across the off-beat barely changes.
+function attackOver(levels: Float32Array, at: number, width: number): number {
+  if (at - width < 0 || at + width >= levels.length) return 0
+  let after = 0
+  let before = 0
+  for (let f = 0; f < width; f++) {
+    after += Math.log(levels[at + f] + LEVEL_FLOOR)
+    before += Math.log(levels[at - 1 - f] + LEVEL_FLOOR)
+  }
+  return (after - before) / width
+}
+
 function attackAt(levels: Float32Array, periodFrames: number, phase: number): number {
   const width = Math.max(1, Math.round(periodFrames / 8))
-  const log = (f: number) => Math.log(levels[f] + LEVEL_FLOOR)
   let sum = 0
   let n = 0
   for (let start = phase * periodFrames; start + width < levels.length; start += periodFrames) {
     const at = Math.round(start)
     if (at - width < 0) continue
-    let after = 0
-    let before = 0
-    for (let f = 0; f < width; f++) {
-      after += log(at + f)
-      before += log(at - 1 - f)
-    }
-    sum += (after - before) / width
+    sum += attackOver(levels, at, width)
     n++
   }
   return n ? sum / n : 0
@@ -482,7 +486,6 @@ function kickReturnsOf(
 ): number[] {
   const msPerFrame = (HOP / sampleRate) * 1000
   const width = Math.max(1, Math.round((60 * sampleRate) / HOP / bpm / 8))
-  const log = (f: number) => Math.log(lows[f] + LEVEL_FLOOR)
   const frameOf = (ms: number) => Math.round((ms - leadMs) / msPerFrame)
   const level = beats.map(({ ms }) => {
     const at = frameOf(ms)
@@ -494,18 +497,8 @@ function kickReturnsOf(
     }
     return n ? sum / n : 0
   })
-  const attack = beats.map(({ ms }) => {
-    const at = frameOf(ms)
-    if (at - width < 0 || at + width >= lows.length) return 0
-    let after = 0
-    let before = 0
-    for (let f = 0; f < width; f++) {
-      after += log(at + f)
-      before += log(at - 1 - f)
-    }
-    return (after - before) / width
-  })
-  const typical = percentile(level, 0.5) ?? 0
+  const attack = beats.map(({ ms }) => attackOver(lows, frameOf(ms), width))
+  const typical = percentile(level, 0.5)
   const kick = level.map((l, i) => l > KICK_LEVEL_SHARE * typical && attack[i] > KICK_ATTACK)
   const returns = [0, 0, 0, 0]
   for (let i = RETURN_GAP_BEATS; i < kick.length; i++)
@@ -514,10 +507,10 @@ function kickReturnsOf(
   return returns
 }
 
-// The grid Surco writes into rekordbox: the fitted grid turned onto the kick when it sits on the
-// off-beat, then bent along the kick so a tempo heard a hair off does not drift by the end. The
-// bent grid is laid again from its new anchor and period, so it still runs from the start of the
-// file to its end. The signals are measured on the grid that is written, for gridIsSure.
+// The grid Surco writes into rekordbox: the fitted grid bent along the kick so a tempo heard a
+// hair off does not drift by the end, then turned onto the kick when it sits on the off-beat. It
+// is laid again from its new anchor and period, so it still runs from the start of the file to
+// its end. The signals are measured on the grid that is written, for gridIsSure.
 export function ownBeatGrid(
   pcm: Float32Array,
   sampleRate: number,
@@ -527,13 +520,10 @@ export function ownBeatGrid(
 ): { beats: { ms: number; beat: number }[]; bpm: number; signals: GridSignals | null } | null {
   const lows = energy(lowBand(pcm, sampleRate))
   const levels = energy(pcm)
-  const period = 60000 / fit.bpm
-  const onKick =
-    phaseScoreOf(lows, levels, sampleRate, fit) >= 0
-      ? fit
-      : { ...fit, firstMs: fit.firstMs + period / 2 }
-  const laid = numberedGrid(pcm, sampleRate, onKick, shiftMs, durationMs)
+  const laid = numberedGrid(pcm, sampleRate, fit, shiftMs, durationMs)
   if (laid.length === 0) return null
+  // The audit folds each kick to the nearer of the beat and the off-beat, so the line bends the
+  // grid onto the kick or exactly half a beat from it, whichever half the fit took.
   const line = driftLine(
     auditGrid(
       pcm,
@@ -544,38 +534,43 @@ export function ownBeatGrid(
   )
   // A beat at ms moves to ms + a + b·ms, so the anchor fittedBeats lays the grid from moves the
   // same way and the period stretches by 1 + b.
-  const anchor = onKick.firstMs + shiftMs + REKORDBOX_BEAT_AFTER_RISE_MS
+  const anchor = fit.firstMs + shiftMs + REKORDBOX_BEAT_AFTER_RISE_MS
   const bent = line
     ? {
-        ...onKick,
-        bpm: onKick.bpm / (1 + line.b),
+        ...fit,
+        bpm: fit.bpm / (1 + line.b),
         firstMs: anchor + line.a + line.b * anchor - shiftMs - REKORDBOX_BEAT_AFTER_RISE_MS,
       }
-    : onKick
-  const beats = line ? numberedGrid(pcm, sampleRate, bent, shiftMs, durationMs) : laid
-  if (beats.length === 0) return null
+    : fit
+  // The half is chosen on the bent grid: before it, a tempo heard a hair off slides the kick
+  // across the two halves compared over a long track, and the louder off-beat bass can win.
+  const onKick =
+    phaseScoreOf(lows, levels, sampleRate, bent) >= 0
+      ? bent
+      : { ...bent, firstMs: bent.firstMs + 30000 / bent.bpm }
+  const beats = numberedGrid(pcm, sampleRate, onKick, shiftMs, durationMs)
   const audit = auditGrid(
     pcm,
     sampleRate,
     beats.map((b) => b.ms),
     shiftMs,
   )
-  if (audit.windows.length < MIN_SIGNAL_WINDOWS) return { beats, bpm: bent.bpm, signals: null }
+  if (audit.windows.length < MIN_SIGNAL_WINDOWS) return { beats, bpm: onKick.bpm, signals: null }
   const offsets = audit.windows.map((w) => w.offsetMs)
   const median = percentile(offsets, 0.5)
   const spread = offsets.map((o) => Math.abs(o - median))
   return {
     beats,
-    bpm: bent.bpm,
+    bpm: onKick.bpm,
     signals: {
-      phaseScore: phaseScoreOf(lows, levels, sampleRate, bent),
+      phaseScore: phaseScoreOf(lows, levels, sampleRate, onKick),
       slopeMsPerMin: line ? line.b * 60000 : 0,
       kickWindows: audit.windows.length,
       heardShare: audit.windows.length / audit.total,
       spreadP50Ms: percentile(spread, 0.5),
       spreadP90Ms: percentile(spread, 0.9),
       spreadMaxMs: percentile(spread, 1),
-      kickReturns: kickReturnsOf(lows, sampleRate, beats, bent.bpm, shiftMs),
+      kickReturns: kickReturnsOf(lows, sampleRate, beats, onKick.bpm, shiftMs),
     },
   }
 }

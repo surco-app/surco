@@ -230,8 +230,8 @@ async function gridOf(job: OwnAnalysisJob) {
   const tempo = decoded.pcm.subarray(0, decoded.end)
   const fit = fitBeatGrid(tempo, TEMPO_SAMPLE_RATE)
   if (!fit) return null
-  // Spaced on the tempo followed along the kick, not on the hundredths written beside them:
-  // rekordbox's own grids do the same (docs/anlz-secciones.md, PQTZ).
+  // Spaced on the unrounded tempo, not on the hundredths written beside them: rekordbox's own
+  // grids do the same (docs/anlz-secciones.md, PQTZ).
   const grid = ownBeatGrid(tempo, TEMPO_SAMPLE_RATE, fit, job.shiftMs, job.durationMs)
   if (grid === null) return null
   return {
