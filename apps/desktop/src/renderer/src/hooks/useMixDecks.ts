@@ -1208,7 +1208,6 @@ export function useMixDecks(
     [showReach],
   )
 
-  // The deck can be moved and played: what waited for it runs.
   const becomeReady = useCallback(
     (deck: Deck) => {
       markReady(deck.which, true)
