@@ -12,7 +12,7 @@ describe('restartIntoUpdate', () => {
   })
 
   // electron-updater spawned the installer on the first call and ignores a second one, which
-  // left Surco open after the user agreed to quit; the installer only waits for the exit.
+  // left Surco open after the user agreed to quit.
   it.each(['win32', 'linux'] as const)(
     'on %s quits, as the installer is already running',
     (platform) => {
