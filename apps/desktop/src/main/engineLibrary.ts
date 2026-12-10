@@ -74,7 +74,7 @@ export async function dumpEngineLibrary(libraryDir: string): Promise<AppleMusicL
         {
           title: String(title),
           artist: String(artist),
-          ...(typeof length === 'number' && { durationSec: length }),
+          ...(typeof length === 'number' && length > 0 && { durationSec: length }),
         },
       ]
     })

@@ -345,6 +345,15 @@ describe('isInLibrary — version-aware scoring with duration', () => {
     ).toBe(false)
   })
 
+  // rekordbox floors Length to whole seconds: an entry of 300 was cut anywhere up to 300.99,
+  // so a 308.5 s file sits 7.5 s from it, still the same cut.
+  it('measures a one-sided version against the second a whole-second entry stands for', () => {
+    const idx = buildLibraryIndex([
+      { title: 'Song (Original Mix)', artist: 'Someone', durationSec: 300 },
+    ])
+    expect(isInLibrary(idx, { title: 'Song', artist: 'Someone', durationSec: 308.5 })).toBe(true)
+  })
+
   it('does not match a base-title tag against a versioned entry of a far length', () => {
     const idx = buildLibraryIndex([
       { title: 'In My Eyes (DJ Philip Remix)', artist: 'Milk Inc.', durationSec: 420 },

@@ -288,7 +288,11 @@ export function useAutoMatch({
           artist: live.meta.artist,
           durationSec: live.duration,
         }) &&
-        isInLibrary(index, { title: patch.meta.title, artist: patch.meta.artist })
+        isInLibrary(index, {
+          title: patch.meta.title,
+          artist: patch.meta.artist,
+          durationSec: live.duration,
+        })
       recordUndo([t.id], { cover: true, group: `auto-match-${sweepRun.current}`, keepRedo: true })
       updateTrack(t.id, {
         meta: patch.meta,

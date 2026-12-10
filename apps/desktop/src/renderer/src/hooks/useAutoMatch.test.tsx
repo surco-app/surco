@@ -883,6 +883,26 @@ describe('useAutoMatch', () => {
     )
   })
 
+  // The canonical title carries no length of its own, so the check borrows the file's: a
+  // radio edit a minute shorter is another cut and must not be pinned as owned (10/12,
+  // "Lookin' Good (Re-Rub)" against the original).
+  it('does not pin inLibraryResolved when the library copy is another cut of a far length', async () => {
+    setApi()
+    const t = track('a')
+    t.meta = { title: 'My Song', artist: 'Unknown DJ' } as TrackMetadata
+    const index = buildLibraryIndex([
+      { title: 'My Song (Radio Edit)', artist: 'Artist', durationSec: 120 },
+    ])
+    const { result, updateTrack } = setup([t], index)
+
+    act(() => result.current.enqueueAutoMatch([t]))
+
+    await waitFor(() => expect(updateTrack).toHaveBeenCalled())
+    const patch = updateTrack.mock.calls[0][1]
+    expect(patch.autoMatched).toBe(true)
+    expect(patch.inLibraryResolved).toBeUndefined()
+  })
+
   // The list already recomputes the not-owned verdict from the raw tags, so the sweep must
   // not pin a verdict when the canonical match isn't in the library — pinning false would be
   // redundant and would fight a snapshot that lands later.

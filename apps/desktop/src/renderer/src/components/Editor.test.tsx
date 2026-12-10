@@ -5459,6 +5459,24 @@ describe('Editor Discogs apply', () => {
     expect(getRelease).toHaveBeenCalled()
   })
 
+  // The release's title carries no length, so the editor borrows the file's: a radio edit a
+  // minute shorter is another cut, never proof the track is owned.
+  it('does not persist an owned verdict when the library copy is another cut of a far length', async () => {
+    withDiscogs()
+    ;(window as unknown as { api: { platform: string } }).api.platform = 'darwin'
+    const libraryIndex = buildLibraryIndex([
+      { title: 'Track One (Radio Edit)', artist: 'The Artist', durationSec: 120 },
+    ])
+    const { onChange } = renderEditor(
+      { id: 'a', duration: 201, meta: { title: 'Track One', artist: 'Bootleg Rip' } },
+      'wav',
+      { libraryIndex },
+    )
+    await search()
+    await screen.findAllByTestId('discogs-track')
+    expect(onChange).not.toHaveBeenCalledWith({ inLibraryResolved: true })
+  })
+
   // The mirror: when the confident match isn't in the library either, the editor must not
   // pin anything — the list already recomputes that not-owned verdict from the raw tags.
   it('does not persist an owned verdict when the match is not in the library', async () => {
