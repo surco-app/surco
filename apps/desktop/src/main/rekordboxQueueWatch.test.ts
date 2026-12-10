@@ -95,6 +95,39 @@ describe('watchRekordboxQueue', () => {
     watch.stop()
   })
 
+  // A lasting failure (a disk that stays full) must not toast again every retry, nor take
+  // a dated copy of the collection every ten minutes: told once, retried ever further apart.
+  it('tells a failure that lasts once and retries it ever further apart', async () => {
+    const failed: QueueApply = { status: 'refused', reason: 'write-failed' }
+    const { deps } = setup([], [failed, failed, failed, APPLIED])
+    const watch = watchRekordboxQueue(deps)
+    watch.poke()
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + 5000)
+    expect(deps.queue.apply).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + 5000)
+    expect(deps.queue.apply).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(deps.queue.apply).toHaveBeenCalledTimes(3)
+    expect(deps.onApplied).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(40 * 60_000 + 5000)
+    expect(deps.queue.apply).toHaveBeenCalledTimes(4)
+    expect(deps.onApplied).toHaveBeenLastCalledWith(APPLIED)
+    watch.stop()
+  })
+
+  // A halted queue refuses every automatic apply until the DJ chooses Apply now or
+  // Discard, so retrying it would only show the same notice again.
+  it('never retries a halted queue on its own', async () => {
+    const { deps } = setup([], [{ status: 'refused', reason: 'write-unknown' }, APPLIED])
+    const watch = watchRekordboxQueue(deps)
+    watch.poke()
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+    expect(deps.queue.apply).toHaveBeenCalledTimes(1)
+    watch.stop()
+  })
+
   it('keeps polling silently when rekordbox reopened between the check and the write', async () => {
     const { deps } = setup(
       [false, false, false, false],

@@ -42,6 +42,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import SqliteDatabase from 'better-sqlite3-multiple-ciphers'
+import log from 'electron-log/main'
 import initSqlJs, { type Database } from 'sql.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorKeyOf } from '../shared/errorKeys'
@@ -61,6 +62,7 @@ import { createSessionBackup } from './rekordboxSessionBackup'
 // The real probe shells out to pgrep/tasklist; tests pin it so they never depend on
 // what happens to be running on the machine (Engine DJ itself, for instance).
 vi.mock('./engineProcess', () => ({ isEngineDjRunning: vi.fn(async () => false) }))
+vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 
 // The writer waits a moment before each rewrite to gather the tracks still finishing; the
 // suite writes immediately unless a test is about that wait.
@@ -669,6 +671,28 @@ describe('addToEngineLibrary', () => {
     await withEngineDatabase(dbPath, async () => {})
 
     expect(await readFile(`${dbPath}-wal`)).toEqual(wal)
+  })
+
+  // The DJ only sees "Engine DJ is open", so the log says which check refused. Once while
+  // it stays the same: a queue retries every 5 s, and a report carries only the latest
+  // warnings, which one repeated refusal would fill.
+  it('logs why it refused once while the reason stays the same', async () => {
+    const lib = join(root, 'refusal-log', 'Engine Library')
+    const file = await makeFile(root, 'refusal.aiff')
+    await addToEngineLibrary(lib, file, meta())
+    vi.mocked(log.warn).mockClear()
+    vi.mocked(isEngineDjRunning).mockResolvedValue(true)
+    try {
+      await addToEngineLibrary(lib, file, meta()).catch(() => {})
+      await addToEngineLibrary(lib, file, meta()).catch(() => {})
+    } finally {
+      vi.mocked(isEngineDjRunning).mockResolvedValue(false)
+    }
+    const refusals = vi
+      .mocked(log.warn)
+      .mock.calls.filter(([said]) => String(said).includes('left alone'))
+    expect(refusals).toHaveLength(1)
+    expect(String(refusals[0][0])).toContain('process running')
   })
 
   // The renderer is the only side with an i18next catalogue, and the IPC hop keeps

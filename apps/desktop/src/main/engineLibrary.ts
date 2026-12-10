@@ -476,11 +476,18 @@ export function insertEngineTrack(
 export async function assertEngineClosed(dbPath: string): Promise<void> {
   if (await isEngineDjRunning()) refuseEngineOpen(dbPath, 'process running')
   if (await hasPendingJournal(dbPath)) refuseEngineOpen(dbPath, 'journal beside m.db')
+  lastRefusal = ''
 }
 
+// Said in the log because the DJ only sees "Engine DJ is open", whichever it was. Once
+// while the reason stays the same: a queue retries every 5 s, and a report carries only
+// the latest warnings, which one repeated refusal would fill.
+let lastRefusal = ''
+
 function refuseEngineOpen(dbPath: string, why: string): never {
-  // Said in the log because the DJ only sees "Engine DJ is open", whichever it was.
-  log.warn(`Engine DJ library ${dbPath} left alone: ${why}`)
+  const said = `Engine DJ library ${dbPath} left alone: ${why}`
+  if (said !== lastRefusal) log.warn(said)
+  lastRefusal = said
   // Stamped, not phrased: this throw crosses the IPC hop, which keeps only the
   // message, and the renderer is the side holding the catalogue (shared/errorKeys).
   throw errorWithKey('engineDjOpen')

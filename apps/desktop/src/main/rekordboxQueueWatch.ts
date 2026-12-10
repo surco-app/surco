@@ -24,16 +24,37 @@ export function stillWaiting(result: QueueApply): boolean {
 // A write that failed for a reason other than the program being open (a full disk, a
 // file another program held) is not retried every 5 s, but it is retried: waiting only
 // for the program to open again left it queued for good when the program never did,
-// under a pill that said the changes wait for it to close.
+// under a pill that said the changes wait for it to close. The wait doubles after each
+// retry that fails again, which is told only when its reason changed, so a lasting
+// failure costs neither a toast nor a dated copy of the collection every few minutes. A
+// halted queue ('write-unknown') refuses every automatic apply until the DJ chooses, so
+// it is not retried at all.
 const RETRY_AFTER_MS = 10 * 60_000
 
 export function watchRekordboxQueue(deps: WatchDeps): { poke: () => void; stop: () => void } {
   let timer: ReturnType<typeof setInterval> | null = null
   let armed = true
   let disarmedAt = 0
-  const disarm = (): void => {
+  let retryWait = 0
+  let told: string | null = null
+  const rearm = (): void => {
+    armed = true
+    retryWait = 0
+    told = null
+  }
+  const disarm = (reason: string): boolean => {
     armed = false
     disarmedAt = Date.now()
+    const retrying = retryWait > 0
+    retryWait =
+      reason === 'write-unknown'
+        ? Number.POSITIVE_INFINITY
+        : retrying
+          ? retryWait * 2
+          : (deps.retryAfterMs ?? RETRY_AFTER_MS)
+    const tell = told !== reason
+    told = reason
+    return tell
   }
   let busy = false
   let seenRunning = false
@@ -62,7 +83,7 @@ export function watchRekordboxQueue(deps: WatchDeps): { poke: () => void; stop: 
         return
       }
       if (running) {
-        armed = true
+        rearm()
         seenRunning = true
         return
       }
@@ -80,20 +101,23 @@ export function watchRekordboxQueue(deps: WatchDeps): { poke: () => void; stop: 
           log.warn('rekordbox still closed handler threw', error)
         }
       }
-      if (!armed && Date.now() - disarmedAt >= (deps.retryAfterMs ?? RETRY_AFTER_MS)) armed = true
+      if (!armed && Date.now() - disarmedAt >= retryWait) armed = true
       if (deps.queue.isEmpty() || !armed) return
       let result: QueueApply
       try {
         result = await deps.queue.apply(async () => !(await deps.isRunning()))
       } catch (error) {
         log.warn('rekordbox queue apply threw', error)
-        disarm()
-        deps.onApplied({ status: 'refused', reason: 'write-failed' })
+        if (disarm('write-failed')) deps.onApplied({ status: 'refused', reason: 'write-failed' })
         return
       }
       if (stillWaiting(result)) return
-      if (result.status === 'refused') disarm()
-      if (result.status !== 'empty') deps.onApplied(result)
+      if (result.status === 'refused') {
+        if (disarm(result.reason)) deps.onApplied(result)
+      } else {
+        rearm()
+        if (result.status !== 'empty') deps.onApplied(result)
+      }
       if (!shouldWatch()) stop()
     } finally {
       busy = false
