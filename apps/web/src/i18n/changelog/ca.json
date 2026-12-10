@@ -31,6 +31,14 @@
       {
         "text": "A rekordbox, Surco deixa d’afegir CALLs en arribar als deu que mostra rekordbox, així cap no queda amagat.",
         "in": "1.50.0"
+      },
+      {
+        "text": "El Reproductor, les dades de qualitat i la Configuració es veuen més nets, sense caixes ni marcs. Les ones dels dos decks van en el color d'accent.",
+        "in": "1.50.1"
+      },
+      {
+        "text": "Una pista amb el mateix títol però d'una durada molt diferent ja no es pren per la que tens a la teva biblioteca. Surco la tracta com una altra versió.",
+        "in": "1.50.1"
       }
     ]
   },

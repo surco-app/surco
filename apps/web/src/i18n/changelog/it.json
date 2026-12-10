@@ -31,6 +31,14 @@
       {
         "text": "In rekordbox, Surco smette di aggiungere CALL arrivato ai dieci che rekordbox mostra, così nessuno resta nascosto.",
         "in": "1.50.0"
+      },
+      {
+        "text": "Il Player, i dettagli sulla qualità e le Impostazioni sono più puliti, senza riquadri né cornici. Le forme d'onda dei due deck usano il colore di accento.",
+        "in": "1.50.1"
+      },
+      {
+        "text": "Un brano con lo stesso titolo ma una durata molto diversa non viene più scambiato per quello della tua libreria. Surco lo tratta come un'altra versione.",
+        "in": "1.50.1"
       }
     ]
   },

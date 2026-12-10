@@ -31,6 +31,14 @@
       {
         "text": "In rekordbox, Surco stops adding CALLs at the ten rekordbox shows, so none ends up hidden.",
         "in": "1.50.0"
+      },
+      {
+        "text": "The Player, the quality details and Settings look cleaner, without boxes or frames. Both decks' waveforms use the accent colour.",
+        "in": "1.50.1"
+      },
+      {
+        "text": "A track with the same title but a very different length is no longer taken for the one in your library. Surco treats it as another version.",
+        "in": "1.50.1"
       }
     ]
   },

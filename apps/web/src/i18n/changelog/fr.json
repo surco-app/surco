@@ -31,6 +31,14 @@
       {
         "text": "Dans rekordbox, Surco n'ajoute plus de CALL au-delà des dix que rekordbox affiche, pour qu'aucun ne reste caché.",
         "in": "1.50.0"
+      },
+      {
+        "text": "Le Lecteur, les détails de qualité et les Réglages sont plus épurés, sans cadres ni bordures. Les formes d'onde des deux decks prennent la couleur d'accent.",
+        "in": "1.50.1"
+      },
+      {
+        "text": "Un morceau au même titre mais d'une durée très différente n'est plus pris pour celui de ta bibliothèque. Surco le traite comme une autre version.",
+        "in": "1.50.1"
       }
     ]
   },

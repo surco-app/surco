@@ -31,6 +31,14 @@
       {
         "text": "In rekordbox fügt Surco keine CALLs mehr hinzu, sobald die zehn erreicht sind, die rekordbox anzeigt. So bleibt keiner versteckt.",
         "in": "1.50.0"
+      },
+      {
+        "text": "Der Player, die Qualitätsdetails und die Einstellungen wirken aufgeräumter, ohne Kästen und Rahmen. Die Wellenformen beider Decks erscheinen in der Akzentfarbe.",
+        "in": "1.50.1"
+      },
+      {
+        "text": "Ein Track mit gleichem Titel, aber deutlich anderer Länge gilt nicht mehr als der aus deiner Bibliothek. Surco behandelt ihn als andere Version.",
+        "in": "1.50.1"
       }
     ]
   },
