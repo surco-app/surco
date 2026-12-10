@@ -41,6 +41,27 @@ export function openEngineDb(libraryDir: string): EngineDb | null {
   return new Database(bytes, { readonly: true })
 }
 
+// Folds what SQLite still keeps beside m.db into it: the frames of its -wal, and the
+// rollback of a journal a crash left hot. A connection still reading an older snapshot
+// blocks the fold, and SQLite says so only in the result (busy, or fewer frames
+// checkpointed than the log holds), never by throwing. Synchronous in the main process,
+// so a reader that blocks it answers quickly instead of freezing the window for the
+// default 5 s busy wait.
+export function foldEngineWal(file: string): boolean {
+  const db = new Database(file, { fileMustExist: true })
+  try {
+    db.pragma('busy_timeout = 250')
+    const [result] = db.pragma('wal_checkpoint(TRUNCATE)') as {
+      busy: number
+      log: number
+      checkpointed: number
+    }[]
+    return result.busy === 0 && result.log === result.checkpointed
+  } finally {
+    db.close()
+  }
+}
+
 interface Linked {
   id: number
   next: number

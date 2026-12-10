@@ -23,7 +23,13 @@ import type {
   UsbVolume,
   UsbWarning,
 } from '../shared/types'
-import { artworkFileName, type EngineDb, engineDatabasePath, openEngineDb } from './enginePlaylists'
+import {
+  artworkFileName,
+  type EngineDb,
+  engineDatabasePath,
+  foldEngineWal,
+  openEngineDb,
+} from './enginePlaylists'
 import {
   createEngineUsbDb,
   engineUsbTracksByOrigin,
@@ -227,19 +233,8 @@ async function libraryOnDrive(
 async function foldDriveWal(lib: string): Promise<void> {
   const file = engineDatabasePath(lib)
   if (!(await exists(`${file}-wal`))) return
-  const db = new Database(file, { fileMustExist: true })
-  try {
-    db.pragma('busy_timeout = 250')
-    const [result] = db.pragma('wal_checkpoint(TRUNCATE)') as {
-      busy: number
-      log: number
-      checkpointed: number
-    }[]
-    if (result.busy !== 0 || result.log !== result.checkpointed)
-      throw new Error('the Engine Library on the drive could not fold its WAL')
-  } finally {
-    db.close()
-  }
+  if (!foldEngineWal(file))
+    throw new Error('the Engine Library on the drive could not fold its WAL')
 }
 
 function loadLibrary(lib: string): Database.Database {
