@@ -18,6 +18,7 @@ export interface CopiesProgram {
   ensureClosed: (win: BrowserWindow | null) => Promise<boolean>
   isRunning: () => Promise<boolean>
   pendingLog: (collectionPath: string) => boolean
+  foldLog?: (collectionPath: string) => Promise<void>
   exclusive: <T>(collectionPath: string, task: () => Promise<T>) => Promise<T>
   // The waiting queue a restore discarded, for the tracks held pending on it.
   onDiscarded?: () => void
@@ -111,6 +112,7 @@ export function registerCopiesIpc(
               ensureClosed: () => deps.ensureClosed(win),
               isRunning: deps.isRunning,
               pendingLog: deps.pendingLog,
+              foldLog: deps.foldLog,
               discardQueue,
               busy: converting,
               exclusive: (task) => deps.exclusive(collectionPath, task),

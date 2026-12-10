@@ -20,6 +20,9 @@ export interface RestoreDeps {
   ensureClosed: () => Promise<boolean>
   isRunning: () => Promise<boolean>
   pendingLog: (collectionPath: string) => boolean
+  // Folds a log the program left behind into the collection, where it can (Engine's
+  // foldLeftJournal); what it cannot fold, pendingLog still refuses.
+  foldLog?: (collectionPath: string) => Promise<void>
   discardQueue: () => void
   busy: () => boolean
   exclusive: <T>(task: () => Promise<T>) => Promise<T>
@@ -110,6 +113,9 @@ async function replaceFiles(
 ): Promise<RestoreResult> {
   if (deps.busy()) return { ok: false, reason: 'busy' }
   try {
+    // Before the undo copy is staged, so that copy holds what the log kept too: put back,
+    // it is the collection as the program would have opened it, not m.db without its log.
+    await deps.foldLog?.(collectionPath)
     if (deps.pendingLog(collectionPath)) return { ok: false, reason: 'pending-log' }
   } catch {
     return { ok: false, reason: 'failed' }

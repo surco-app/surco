@@ -13,10 +13,23 @@ vi.mock('./renameRetry', async (importOriginal) => {
   }
 })
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+vi.mock('./engineProcess', () => ({ isEngineDjRunning: vi.fn(async () => false) }))
+
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import Database from 'better-sqlite3-multiple-ciphers'
 import type { LibraryCopy } from '../shared/types'
+import { foldLeftJournal } from './engineLibrary'
 import { setLibraryBackupRoot } from './libraryBackups'
 import { copyFolder, listCopies, restoreSlot, stageRestoreCopy, takeCopy } from './libraryHistory'
 import { enginePendingLog, rekordboxPendingLog, restoreCopy } from './libraryRestore'
@@ -257,6 +270,43 @@ describe('restoreCopy', () => {
     })
     expect(readFileSync(path, 'utf8')).toBe('before')
     expect(leftovers(path)).toEqual([])
+  })
+
+  // Engine can leave its -wal with frames after it closes, and a crash always does. Read
+  // as "still saving", that -wal refused every restore for good. Folded first, the restore
+  // goes ahead, and its undo copy holds what Engine saved in the -wal too.
+  it('restores over a journal Engine left behind, keeping it in the undo copy', async () => {
+    const db = join(dir, 'Engine Library', 'Database2', 'm.db')
+    mkdirSync(dirname(db), { recursive: true })
+    const before = new Database(db)
+    before.exec("CREATE TABLE Track (title TEXT); INSERT INTO Track VALUES ('Before')")
+    before.close()
+    const copy = await takeCopy(db, [], 'cues', 1)
+    const engine = new Database(db)
+    engine.pragma('journal_mode = WAL')
+    engine.pragma('wal_autocheckpoint = 0')
+    engine.exec("UPDATE Track SET title = 'Saved by Engine'")
+    copyFileSync(db, `${db}.crash`)
+    copyFileSync(`${db}-wal`, `${db}-wal.crash`)
+    engine.close()
+    copyFileSync(`${db}.crash`, db)
+    copyFileSync(`${db}-wal.crash`, `${db}-wal`)
+
+    expect(
+      await restoreCopy(
+        { collectionPath: db, copyId: copy.id },
+        deps({ pendingLog: enginePendingLog, foldLog: foldLeftJournal }),
+      ),
+    ).toEqual({ ok: true })
+
+    expect(existsSync(`${db}-wal`)).toBe(false)
+    const restored = new Database(db, { readonly: true })
+    expect(restored.prepare('SELECT title FROM Track').all()).toEqual([{ title: 'Before' }])
+    restored.close()
+    const undo = (await restoreSlot(db)) as LibraryCopy
+    const kept = new Database(join(copyFolder(undo), 'm.db'), { readonly: true })
+    expect(kept.prepare('SELECT title FROM Track').all()).toEqual([{ title: 'Saved by Engine' }])
+    kept.close()
   })
 
   it('refuses when rekordbox still has an unfolded log', async () => {

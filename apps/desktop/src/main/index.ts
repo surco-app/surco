@@ -156,7 +156,12 @@ import { type ReplacePair, replaceDuplicates } from './duplicateReplace'
 import { registerEmbeddingIpc } from './embeddingIpc'
 import { engineCueSource } from './engineCueSource'
 import { applyEngineCuesBatch } from './engineCuesWrite'
-import { addToEngineLibrary, dumpEngineLibrary, withEngineDatabase } from './engineLibrary'
+import {
+  addToEngineLibrary,
+  dumpEngineLibrary,
+  foldLeftJournal,
+  withEngineDatabase,
+} from './engineLibrary'
 import { engineEdit } from './enginePlaylistEditIpc'
 import { engineDatabasePath } from './enginePlaylists'
 import { engineRead } from './enginePlaylistsIpc'
@@ -2996,6 +3001,7 @@ function registerIpc(): void {
         ensureClosed: (win) => ensureClosed('engine', win, 'restore'),
         isRunning: DJ_PROCESSES.engine.isRunning,
         pendingLog: enginePendingLog,
+        foldLog: foldLeftJournal,
         exclusive: withEngineDatabase,
         onDiscarded: () => queueDiscarded('engine'),
       },

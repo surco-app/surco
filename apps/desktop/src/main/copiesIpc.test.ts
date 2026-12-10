@@ -18,7 +18,7 @@ vi.mock('./libraryHistory', async (importOriginal) => {
   }
 })
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
@@ -371,6 +371,30 @@ describe('copies:restore', () => {
     const result = await handlerFor('copies:restore')({ sender: {} }, 'traktor', copy.id)
     expect(result).toEqual({ ok: true })
     expect(discard).toHaveBeenCalled()
+  })
+
+  // A log the program left behind is folded before the restore looks for one, so Engine's
+  // leftover -wal no longer refuses every restore as "still saving".
+  it('folds the log the program left behind before the restore checks for one', async () => {
+    const path = collection('collection.nml')
+    const copy = await takeCopy(path, [], 'run', 1000)
+    writeFileSync(`${path}-wal`, 'frames')
+    const foldLog = vi.fn(async (collectionPath: string) => rmSync(`${collectionPath}-wal`))
+    registerCopiesIpc(
+      programs({
+        traktor: {
+          collectionPath: () => path,
+          pendingLog: (collectionPath) => existsSync(`${collectionPath}-wal`),
+          foldLog,
+        },
+      }),
+      broadcast,
+      () => false,
+    )
+    expect(await handlerFor('copies:restore')({ sender: {} }, 'traktor', copy.id)).toEqual({
+      ok: true,
+    })
+    expect(foldLog).toHaveBeenCalledWith(path)
   })
 
   // The tracks a conversion left pending on that queue will never see it apply: they are
