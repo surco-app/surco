@@ -5,12 +5,12 @@ import type { Database } from 'sql.js'
 import type { DuplicatePair } from '../shared/types'
 import { loadSqlJs } from './engine'
 import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
+import { renameEngineDatabase } from './engineRename'
 import { engineRowFinder, writeEngineRepoints } from './engineRepoint'
 import { backupOf } from './libraryBackups'
 import { type PathMatchOptions, pathKey } from './libraryPathKey'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
 import { writeBackup } from './rekordboxSessionBackup'
-import { renameWithRetry } from './renameRetry'
 
 // The Engine DJ side of removing a duplicate copy, with engineTags.ts's lifecycle: Engine
 // closed, a backup first, write-then-rename. With only the removed copy in the library its
@@ -177,7 +177,7 @@ export async function writeEngineChange(
   const tmp = `${dbPath}.surco-tmp`
   try {
     await writeFile(tmp, db.export())
-    await renameWithRetry(tmp, dbPath)
+    await renameEngineDatabase(tmp, dbPath)
   } catch (e) {
     log.warn(`Engine DJ library: write failed: ${(e as Error).message}`)
     await unlink(tmp).catch(() => {})

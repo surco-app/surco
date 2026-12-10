@@ -18,11 +18,11 @@ import {
 } from './engine'
 import { foldEngineWal } from './enginePlaylists'
 import { isEngineDjRunning } from './engineProcess'
+import { renameEngineDatabase } from './engineRename'
 import { backupOf } from './libraryBackups'
 import { pathKey } from './libraryPathKey'
 import { recordedRekordboxRepoint } from './rekordboxBatch'
 import { writeBackup } from './rekordboxSessionBackup'
-import { renameWithRetry } from './renameRetry'
 
 // Registers converted files in the user's own Engine DJ library (the "Engine DJ"
 // conversion destination), unlike engine.ts's export which always builds a fresh
@@ -315,7 +315,7 @@ async function writeBatch(libraryDir: string, adds: PendingAdd[]): Promise<void>
     const tmp = `${dbPath}.surco-tmp`
     await writeFile(tmp, db.export())
     try {
-      await renameWithRetry(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath)
     } catch (e) {
       // A swap that never lands (Engine relaunched into the window, the volume gone
       // read-only) must not park a half-written database blob next to the user's real

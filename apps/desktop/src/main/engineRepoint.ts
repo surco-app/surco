@@ -15,11 +15,11 @@ import {
   quickCueSlotBytes,
 } from './engineBlobs'
 import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
+import { renameEngineDatabase } from './engineRename'
 import { engineRowFinder } from './engineRows'
 import { backupOf } from './libraryBackups'
 import { type PathMatchOptions, pathKey } from './libraryPathKey'
 import { writeBackup } from './rekordboxSessionBackup'
-import { renameWithRetry } from './renameRetry'
 
 // Moves an existing Engine DJ library row onto the file a conversion just produced, so the
 // track keeps its id and therefore its playlists, cues, loops and beatgrid. The Engine
@@ -480,7 +480,7 @@ export async function writeEngineRepoints(
     const tmp = `${dbPath}.surco-tmp`
     try {
       await writeFile(tmp, db.export())
-      await renameWithRetry(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath)
     } catch (e) {
       log.warn(`Engine DJ repoint: write failed: ${(e as Error).message}`)
       await unlink(tmp).catch(() => {})

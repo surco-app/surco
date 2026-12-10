@@ -5,12 +5,12 @@ import type { Database } from 'sql.js'
 import type { LibraryTagUpdate, TagChange } from '../shared/types'
 import { loadSqlJs } from './engine'
 import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
+import { renameEngineDatabase } from './engineRename'
 import { engineRowFinder } from './engineRepoint'
 import { backupOf } from './libraryBackups'
 import { type PathMatchOptions, pathKey } from './libraryPathKey'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { writeBackup } from './rekordboxSessionBackup'
-import { renameWithRetry } from './renameRetry'
 
 // Rewrites the text names Engine DJ keeps on a Track row when a review fixed the file.
 // The twin of engineRepoint.ts: Engine closed, a backup first, write-then-rename, and a
@@ -130,7 +130,7 @@ async function writeEngineTags(
     const tmp = `${dbPath}.surco-tmp`
     try {
       await writeFile(tmp, db.export())
-      await renameWithRetry(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath)
     } catch (e) {
       log.warn(`Engine DJ tags: write failed: ${(e as Error).message}`)
       await unlink(tmp).catch(() => {})

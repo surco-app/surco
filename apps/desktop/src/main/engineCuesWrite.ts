@@ -22,12 +22,12 @@ import { type EnginePerformance, engineCuesOf } from './engineCues'
 import { applyEngineEdit, type EngineEditDone } from './engineEdits'
 import { assertEngineClosed, foldLeftJournal, writeEngineDatabase } from './engineLibrary'
 import { engineDatabasePath } from './enginePlaylists'
+import { renameEngineDatabase } from './engineRename'
 import { planEngineTrackPlaylists } from './engineTrackPlaylists'
 import { backupOf } from './libraryBackups'
 import { pathKey } from './libraryPathKey'
 import type { BatchResult, CuesOp, OpOutcome, QueueOp } from './rekordboxQueueOps'
 import { writeBackup } from './rekordboxSessionBackup'
-import { renameWithRetry } from './renameRetry'
 
 const NO_MAIN_CUE = Buffer.from('bff000000000000000bff0000000000000', 'hex')
 
@@ -306,7 +306,7 @@ async function writeEngineCuesBatch(
     const tmp = `${dbPath}.surco-tmp`
     try {
       await writeFile(tmp, db.export())
-      await renameWithRetry(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath)
     } catch (e) {
       log.warn(`Engine DJ cues: write failed: ${(e as Error).message}`)
       await unlink(tmp).catch(() => {})
