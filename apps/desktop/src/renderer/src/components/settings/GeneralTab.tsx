@@ -11,6 +11,7 @@ import { SegmentedControl } from '../SegmentedControl'
 import { Select } from '../Select'
 import { CheckboxRow } from './CheckboxRow'
 import {
+  SETTINGS_ACTION,
   SettingsCheckboxField,
   SettingsField,
   SettingsHint,
@@ -159,7 +160,7 @@ export function GeneralTab({
             data-testid="settings-check-updates"
             onClick={() => void window.api.checkForUpdates()}
             disabled={isStoreBuild()}
-            className="press ml-7 self-start rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)] disabled:cursor-not-allowed disabled:opacity-40"
+            className={`${SETTINGS_ACTION} ml-5 self-start`}
           >
             {tr('settings.checkUpdates')}
           </button>

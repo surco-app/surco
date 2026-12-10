@@ -19,6 +19,7 @@ import { formatCount, formatMatchCount, nextMilestone, timeSavedText } from '../
 import { renderStatsImage, statsImageCells } from '../../lib/statsImage'
 import { useToast } from '../../lib/toastContext'
 import { Tooltip } from '../Tooltip'
+import { SETTINGS_ACTION } from './SettingsPrimitives'
 
 interface Props {
   settings: Settings
@@ -260,7 +261,7 @@ export function StatsTab({ settings }: Props): React.JSX.Element {
             data-testid="stats-share"
             onClick={() => void shareImage()}
             disabled={sharing}
-            className="press inline-flex items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)] disabled:opacity-40"
+            className={`${SETTINGS_ACTION} inline-flex items-center gap-2 font-medium`}
           >
             <Share size={14} aria-hidden="true" />
             {tr('settings.stats.share')}

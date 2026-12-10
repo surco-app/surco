@@ -33,6 +33,7 @@ import { SPLIT_ITEM, useSplitMenu } from '../SplitButton'
 import { Tooltip } from '../Tooltip'
 import { CheckboxRow } from './CheckboxRow'
 import { CueProfileCard, sameRules, useCueProfileRead } from './CueProfileCard'
+import { SETTINGS_ICON_ACTION } from './SettingsPrimitives'
 
 interface Props {
   synced: SyncedDraft
@@ -53,8 +54,6 @@ const NEW_RULE: CueRule = {
 }
 
 const HEADING = 'text-section font-semibold text-fg-muted'
-const ICON_BUTTON =
-  'press flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-line-strong)] aria-expanded:bg-[var(--color-accent-soft)] aria-expanded:text-[var(--color-accent)]'
 const DROP_MENU =
   'animate-pop-flat absolute top-full z-50 mt-1 origin-top-right overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] py-1 shadow-[var(--shadow-float)]'
 const UNAVAILABLE: Record<DjProgram, string> = {
@@ -300,7 +299,7 @@ export function CuesTab({
               aria-haspopup={offered || fromTrack ? 'menu' : undefined}
               aria-expanded={offered || fromTrack ? add.open : undefined}
               onClick={() => (offered || fromTrack ? add.setOpen((v) => !v) : create())}
-              className={ICON_BUTTON}
+              className={`${SETTINGS_ICON_ACTION} aria-expanded:text-[var(--color-accent)]`}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {!add.open && <Tooltip label={tr('settings.cueFlows.newFlow')} />}
@@ -371,7 +370,7 @@ export function CuesTab({
               aria-haspopup="menu"
               aria-expanded={more.open}
               onClick={() => more.setOpen((v) => !v)}
-              className={ICON_BUTTON}
+              className={`${SETTINGS_ICON_ACTION} aria-expanded:text-[var(--color-accent)]`}
             >
               <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

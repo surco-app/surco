@@ -11,7 +11,7 @@ import type { PatchSynced } from '../../lib/settingsTabs'
 import { formatCount } from '../../lib/stats'
 import { Tooltip } from '../Tooltip'
 import { CheckboxRow } from './CheckboxRow'
-import { SettingsHint } from './SettingsPrimitives'
+import { SETTINGS_ICON_ACTION, SettingsHint } from './SettingsPrimitives'
 
 interface Props {
   read: CueProfileRead
@@ -45,9 +45,6 @@ export function useCueProfileRead(): [CueProfileRead | null, (profile: CueProfil
   }, [])
   return [read, learned]
 }
-
-const ICON_BUTTON =
-  'press flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-line-strong)] disabled:cursor-not-allowed disabled:opacity-40'
 
 const tenths = (share: number): number => Math.round(share * 10)
 
@@ -144,7 +141,7 @@ export function CueProfileCard({ read, onLearned, synced, patch }: Props): React
       disabled={learning || nothing}
       onClick={learn}
       aria-label={learning ? tr('settings.cueProfile.learning') : tr('settings.cueProfile.relearn')}
-      className={ICON_BUTTON}
+      className={SETTINGS_ICON_ACTION}
     >
       {learning ? (
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

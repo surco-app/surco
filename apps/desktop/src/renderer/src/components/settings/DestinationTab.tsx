@@ -20,6 +20,7 @@ import { SegmentedControl } from '../SegmentedControl'
 import { Tooltip } from '../Tooltip'
 import { CheckboxRow } from './CheckboxRow'
 import {
+  SETTINGS_ACTION,
   SettingsCheckboxField,
   SettingsField,
   SettingsHint,
@@ -268,7 +269,7 @@ function OutputSettings({
                     type="button"
                     data-testid="settings-traktor-nml-use-detected"
                     onClick={onAcceptDetectedNmlPath}
-                    className="press shrink-0 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)]"
+                    className={`${SETTINGS_ACTION} shrink-0`}
                   >
                     {tr('settings.traktorNmlPathUseDetected')}
                   </button>
@@ -295,7 +296,7 @@ function OutputSettings({
                       type="button"
                       data-testid="settings-traktor-nml-use-traktor"
                       onClick={onAcceptDetectedNmlPath}
-                      className="press shrink-0 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)]"
+                      className={`${SETTINGS_ACTION} shrink-0`}
                     >
                       {tr('settings.traktorNmlPathUseTraktor')}
                     </button>
@@ -399,7 +400,7 @@ function OutputSettings({
                     aria-label={tr('settings.traktorCueAmountDown')}
                     disabled={direction === 'none' || magnitude <= 1}
                     onClick={() => patch('traktorCueOffsetMs', String(stored - Math.sign(stored)))}
-                    className="press rounded-md border border-[var(--color-line-strong)] px-2.5 py-1 text-sm text-fg-muted enabled:hover:bg-[var(--color-hover)]/40 disabled:cursor-not-allowed disabled:opacity-40"
+                    className={SETTINGS_ACTION}
                   >
                     −
                   </button>
@@ -415,7 +416,7 @@ function OutputSettings({
                     aria-label={tr('settings.traktorCueAmountUp')}
                     disabled={direction === 'none' || magnitude >= CUE_MAX_MS}
                     onClick={() => patch('traktorCueOffsetMs', String(stored + Math.sign(stored)))}
-                    className="press rounded-md border border-[var(--color-line-strong)] px-2.5 py-1 text-sm text-fg-muted enabled:hover:bg-[var(--color-hover)]/40 disabled:cursor-not-allowed disabled:opacity-40"
+                    className={SETTINGS_ACTION}
                   >
                     +
                   </button>
@@ -493,7 +494,7 @@ function OutputSettings({
                   <p className="text-fg">
                     {tr('settings.completeCuesCount', { count: completeCount })}
                   </p>
-                  <div className="mt-2 flex justify-end gap-2">
+                  <div className="mt-2 flex justify-end gap-4">
                     <button
                       type="button"
                       data-testid="settings-complete-cues-no"
@@ -509,7 +510,7 @@ function OutputSettings({
                         patch('completeCuesOnClose', true)
                         setCompleteCount(null)
                       }}
-                      className="press rounded bg-[var(--color-accent-soft)] px-2 py-1 text-fg hover:bg-[var(--color-hover)]"
+                      className={SETTINGS_ACTION}
                     >
                       {tr('settings.completeCuesYes')}
                     </button>

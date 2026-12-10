@@ -6,7 +6,13 @@ import { formatFileSize } from '../../lib/properties'
 import type { LocalDraft } from '../../lib/settingsDraft'
 import type { PatchLocal } from '../../lib/settingsTabs'
 import { PathField } from '../PathField'
-import { SettingsField, SettingsHint, SettingsLabel, SettingsSection } from './SettingsPrimitives'
+import {
+  SETTINGS_ACTION,
+  SettingsField,
+  SettingsHint,
+  SettingsLabel,
+  SettingsSection,
+} from './SettingsPrimitives'
 
 interface Props {
   configDir: string | null
@@ -55,7 +61,7 @@ export function AdvancedTab({
           hint={tr('settings.configDirHint')}
           searchId="configDir"
         >
-          <div className="flex gap-2">
+          <div className="flex gap-4">
             <div className="min-w-0 flex-1">
               <PathField
                 value={configDir ?? defaultDir ?? tr('settings.configDirDefault')}
@@ -68,7 +74,7 @@ export function AdvancedTab({
                 type="button"
                 data-testid="settings-config-dir-reset"
                 onClick={onResetConfigDir}
-                className="press rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)]"
+                className={SETTINGS_ACTION}
               >
                 {tr('settings.configDirReset')}
               </button>
@@ -81,12 +87,12 @@ export function AdvancedTab({
           hint={tr('settings.backupHint')}
           searchId="backup"
         >
-          <div className="flex gap-2">
+          <div className="flex gap-4">
             <button
               type="button"
               data-testid="settings-export"
               onClick={onExportSettings}
-              className="press rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)]"
+              className={SETTINGS_ACTION}
             >
               {tr('settings.exportConfig')}
             </button>
@@ -96,7 +102,7 @@ export function AdvancedTab({
               onClick={() => {
                 if (window.confirm(tr('settings.importConfirm'))) onImportSettings()
               }}
-              className="press rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)]"
+              className={SETTINGS_ACTION}
             >
               {tr('settings.importConfig')}
             </button>
@@ -117,7 +123,7 @@ export function AdvancedTab({
             type="button"
             data-testid="settings-backups-reveal"
             onClick={() => void window.api.revealBackups()}
-            className="press self-start rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)]"
+            className={`${SETTINGS_ACTION} self-start`}
           >
             {tr('settings.backupsReveal')}
           </button>
@@ -143,7 +149,7 @@ export function AdvancedTab({
             data-testid="settings-cache-clear"
             onClick={clearCache}
             disabled={clearing || cacheStats?.files === 0}
-            className="press self-start rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)] disabled:cursor-not-allowed disabled:opacity-40"
+            className={`${SETTINGS_ACTION} self-start`}
           >
             {tr('settings.cacheClear')}
           </button>
@@ -191,7 +197,7 @@ export function AdvancedTab({
               patchLocal('silenceLossyWarning', false)
             }}
             disabled={!local.silenceInPlaceWarning && !local.silenceLossyWarning}
-            className="press self-start rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)] disabled:cursor-not-allowed disabled:opacity-40"
+            className={`${SETTINGS_ACTION} self-start`}
           >
             {tr('settings.warningsReset')}
           </button>
@@ -202,7 +208,7 @@ export function AdvancedTab({
             type="button"
             data-testid="settings-log-reveal"
             onClick={() => window.api.revealLog()}
-            className="press self-start rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)]"
+            className={`${SETTINGS_ACTION} self-start`}
           >
             {tr('settings.logReveal')}
           </button>
