@@ -121,8 +121,7 @@ const GROUP = 'flex h-7 min-w-0 items-center rounded-lg'
 const FLAT =
   'press relative flex min-w-0 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
 // A transport label with no box at rest: the hover and the press are what say it is a button.
-const PLAIN =
-  'press relative flex min-w-0 items-center justify-center rounded-lg text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
+const PLAIN = FLAT.replace(' bg-[var(--color-panel-2)]', '')
 const MUTED = 'text-fg-muted hover:text-fg'
 // The wave's column of a deck's grid: the tempo column takes the other one, on the mixer's side.
 const MAIN_COL = { A: 'col-start-1', B: 'col-start-2' } as const
@@ -143,8 +142,8 @@ const ON = {
   A: 'aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]',
   B: 'aria-pressed:bg-[var(--color-warn)]/15 aria-pressed:text-[var(--color-warn-label)]',
 } as const
-// An empty deck's armed button keeps its deck's colour but not the fill, which says a track
-// is playing that way; the fill comes back with the track.
+// A lit button says so by its deck's colour alone: a fill would make a resting button read as
+// a box, which the deck no longer draws.
 const ARMED = {
   A: 'aria-pressed:text-[var(--color-accent)]',
   B: 'aria-pressed:text-[var(--color-warn-label)]',
@@ -930,8 +929,8 @@ function DeckPlay({
       aria-disabled={!onClick || undefined}
       onClick={onClick}
       // Outlined in the deck's colour, as djay's; an inset ring so the outline adds no width.
-      style={{ boxShadow: `inset 0 0 0 1.5px ${RING[letter]}` }}
-      className={`${PLAIN} ${TEXT[letter]} ${HELD[letter]} h-7 w-12`}
+      style={{ '--play-ring': RING[letter] } as React.CSSProperties}
+      className={`${PLAIN} ${TEXT[letter]} ${HELD[letter]} h-7 w-12 shadow-[inset_0_0_0_1.5px_var(--play-ring)] focus-visible:shadow-[inset_0_0_0_1.5px_var(--play-ring),var(--ring)]`}
     >
       <Tooltip label={tr('editor.cues.play')} hint={hint} />
       {playing ? (

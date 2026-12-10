@@ -2277,6 +2277,18 @@ describe('the decks laid out as djay', () => {
 
   // Play is the one outlined control, in its deck's own colour on both decks. The outline is a
   // ring inside the box so it never changes the button's size.
+  // An inline box-shadow would beat the global focus ring and a keyboard user would lose the
+  // focus on Play, so the outline is a class that keeps the ring when focused.
+  it('keeps the focus ring on Play beside its outline', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      expect(deck(letter).getByTestId('cues-play').className).toContain(
+        'focus-visible:shadow-[inset_0_0_0_1.5px_var(--play-ring),var(--ring)]',
+      )
+      expect(deck(letter).getByTestId('cues-play').style.boxShadow).toBe('')
+    }
+  })
+
   it('outlines Play at 1.5px in its deck colour with no fill, playing or not', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true }
@@ -2284,9 +2296,8 @@ describe('the decks laid out as djay', () => {
     const tone = { a: '--color-accent', b: '--color-warn-label' }
     for (const letter of ['a', 'b'] as const) {
       const play = deck(letter).getByTestId('cues-play')
-      expect(play.style.boxShadow).toContain('1.5px')
-      expect(play.style.boxShadow).toContain(`var(${tone[letter]})`)
-      expect(play.style.boxShadow).toMatch(/inset/)
+      expect(play.style.getPropertyValue('--play-ring')).toBe(`var(${tone[letter]})`)
+      expect(play.className).toContain('shadow-[inset_0_0_0_1.5px_var(--play-ring)]')
       expect(play.className).toContain(`text-[var(${tone[letter]})]`)
       expect(play.className).not.toMatch(/(^|\s)(aria-pressed:)?bg-/)
     }
