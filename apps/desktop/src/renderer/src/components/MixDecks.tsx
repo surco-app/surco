@@ -2105,7 +2105,14 @@ export function MixDecks({
               <BeatMeter a={a} b={b} />
               <MixQuantize mix={mix} />
               <AlignDrops
-                off={!a.loaded || !b.loaded || a.deck.measuring || b.deck.measuring}
+                off={
+                  !a.loaded ||
+                  !b.loaded ||
+                  a.deck.measuring ||
+                  b.deck.measuring ||
+                  mix.a.decodedMs !== Number.POSITIVE_INFINITY ||
+                  mix.b.decodedMs !== Number.POSITIVE_INFINITY
+                }
                 onAlign={mix.alignDrops}
               />
             </div>

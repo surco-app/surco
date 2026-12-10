@@ -677,6 +677,28 @@ describe('the two decks', () => {
     }
   })
 
+  // A drop can lie where a deck's decode has not been yet, and lining up then would do nothing:
+  // the aligner stays dimmed in its place until both tracks are decoded whole.
+  it('dims aligning the drops while a deck is still decoding', () => {
+    for (const [mix, dimmed] of [
+      [mixOf({ a: { ...deckOf(ALIKE[0]), decodedMs: 60_000 } }), true],
+      [mixOf({ b: { ...deckOf(ALIKE[1]), decodedMs: 60_000 } }), true],
+      [mixOf(), false],
+    ] as const) {
+      const { unmount } = renderDecks(mix)
+      const align = screen.getByTestId('mix-drops')
+      fireEvent.click(align)
+      if (dimmed) {
+        expect(align).toHaveAttribute('aria-disabled', 'true')
+        expect(mix.alignDrops).not.toHaveBeenCalled()
+      } else {
+        expect(align).not.toHaveAttribute('aria-disabled')
+        expect(mix.alignDrops).toHaveBeenCalledTimes(1)
+      }
+      unmount()
+    }
+  })
+
   // The DJ goes back to Lista to edit what plays, and the music has to go on meanwhile: the
   // toolbar's pill says the decks play and stops them, so leaving the view stops nothing.
   it('keeps both decks playing when the player closes', () => {

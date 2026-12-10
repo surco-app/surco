@@ -5192,18 +5192,23 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(hook.result.current.a.loopState.on).toBe(false)
   })
 
-  // Lining the drops up sends the deck that follows to a place of its own track: past what is
-  // decoded it stays where it is.
-  it('lines up no drop that lies past what the following deck has decoded', async () => {
+  // Lining the drops up sends the deck that follows to a drop of its own track, where the decode
+  // may not be yet: while either deck still decodes it does nothing at all, so no refusal is
+  // left half-done or held in a queue to block the next move, and it lines up once both are whole.
+  it.each([
+    ['following', 'gb'],
+    ['leading', 'ga'],
+  ])('lines up no drops while the %s deck still decodes', async (_, decoding) => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => {
       hook.result.current.loadA(ga)
       hook.result.current.loadB(gb)
     })
     await waitFor(() => expect(created).toHaveLength(2))
+    const whole = decoding === 'ga' ? 'gb' : 'ga'
     await act(async () => {
-      await audioOf('ga').arrive()
-      await audioOf('gb').write(10)
+      await audioOf(whole).arrive()
+      await audioOf(decoding).write(60)
     })
     act(() => hook.result.current.a.seek(25_000, true))
     const b = audioOf('gb')
@@ -5211,8 +5216,10 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
 
     act(() => hook.result.current.alignDrops())
     expect(b.seeks).toBe(seeks)
+    act(() => hook.result.current.b.seek(3000, true))
+    expect(b.currentTime).toBeCloseTo(3, 1)
 
-    await act(async () => b.write(20))
+    await act(async () => audioOf(decoding).arrive())
     act(() => hook.result.current.alignDrops())
     expect(b.currentTime).toBeCloseTo(16, 0)
   })

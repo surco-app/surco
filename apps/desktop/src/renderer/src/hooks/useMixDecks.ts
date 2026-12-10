@@ -2167,7 +2167,9 @@ export function useMixDecks(
     if (!m || !o) return
     whenReady(m, () =>
       whenReady(o, () => {
-        if (!m.info || !o.info) return
+        // A drop can lie where either decode has not been yet. Refused here and not held in the
+        // queue: lining up waits for no audio, it is pressed again once both tracks are whole.
+        if (!m.info || !o.info || m.decoding || o.decoding) return
         const at = positionOf(m)
         const dropM = m.info.drops.find((d) => d > at)
         if (dropM === undefined) return
@@ -2186,7 +2188,6 @@ export function useMixDecks(
           landed = quantizeTo(beatsO, to, beat - Math.floor(beat))
         }
         if (Math.abs(positionOf(o) - landed) < ALIGNED_MS) return
-        if (!reaches(o, landed)) return false
         place(o, landed)
         setAnchor()
       }),
