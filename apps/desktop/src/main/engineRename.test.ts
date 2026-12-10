@@ -48,9 +48,11 @@ describe('renameEngineDatabase', () => {
     await expect(renameEngineDatabase('t', 'm.db')).rejects.toThrow()
     await renameEngineDatabase('t', 'm.db').catch(() => {})
     expect(whoHolds).toHaveBeenCalledTimes(1)
+    await renameEngineDatabase('t', 'E:\\other\\m.db').catch(() => {})
+    expect(whoHolds).toHaveBeenCalledTimes(2)
     vi.setSystemTime(Date.now() + 10 * 60_000)
     await renameEngineDatabase('t', 'm.db').catch(() => {})
-    expect(whoHolds).toHaveBeenCalledTimes(2)
+    expect(whoHolds).toHaveBeenCalledTimes(3)
     vi.mocked(renameWithRetry).mockReset()
   })
 
