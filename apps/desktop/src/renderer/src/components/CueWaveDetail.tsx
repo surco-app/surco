@@ -190,6 +190,7 @@ export function CueWaveDetail({
   gridDrag,
   fit,
   barNumbers,
+  exactWhenPaused,
 }: {
   source: DetailSource | null
   grid: { ms: number; beat: number }[]
@@ -233,6 +234,9 @@ export function CueWaveDetail({
   }
   fit?: boolean
   barNumbers?: boolean
+  // The cue editor's: the wave follows `head` by sliding only while it plays, and paused it is
+  // drawn exactly around the playhead on every move, where marks are placed and dragged.
+  exactWhenPaused?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const stageRef = useRef<HTMLDivElement>(null)
@@ -256,9 +260,11 @@ export function CueWaveDetail({
   const anchor = useRef<number | null>(null)
   const kept = useRef<{ beats: number[]; bars: number; span: number } | null>(null)
   const live = nowMs()
+  const sliding = head !== undefined && (playing === true || !exactWhenPaused)
   if (
     head &&
-    (anchor.current === null ||
+    (!sliding ||
+      anchor.current === null ||
       kept.current?.bars !== bars ||
       kept.current?.beats !== beats ||
       Math.abs(live - anchor.current) >
@@ -280,7 +286,7 @@ export function CueWaveDetail({
     playing && !head ? onDevicePixel(drawnAt, span, painter.current?.width ?? 0) : drawnAt
   const fromMs = viewMs - span / 2
   const toMs = viewMs + span / 2
-  const reach = head ? span * FOLLOW_REACH : 0
+  const reach = sliding ? span * FOLLOW_REACH : 0
   const lo = fromMs - reach
   const hi = toMs + reach
   const snapMs = useMemo(() => quantizePoints(grid, quantize), [grid, quantize])
@@ -289,13 +295,25 @@ export function CueWaveDetail({
     beats,
     placedMs,
     playing,
+    sliding,
     onScrub,
     onZoom,
     onPlace,
     onHover,
     gridDrag,
   })
-  latest.current = { span, beats, placedMs, playing, onScrub, onZoom, onPlace, onHover, gridDrag }
+  latest.current = {
+    span,
+    beats,
+    placedMs,
+    playing,
+    sliding,
+    onScrub,
+    onZoom,
+    onPlace,
+    onHover,
+    gridDrag,
+  }
   const [drag, setDrag] = useState<{
     x0: number
     ms0: number
@@ -501,19 +519,25 @@ export function CueWaveDetail({
               x0: e.clientX,
               left: rect.left,
               width: rect.width,
-              fromMs,
+              fromMs: shownFromMs(),
               span,
               snapMs,
             })
           },
         }
       : {}
-  const shownLines = (): number[] =>
-    drawn.map((b) => b.ms).filter((ms) => ms >= fromMs && ms <= toMs)
+  // Where the window stands now: slid since it was drawn, it starts that much further on, and a
+  // press read against the drawn one landed up to half a window from the bar under the pointer.
+  const shownFromMs = (): number =>
+    sliding && anchor.current !== null ? fromMs + nowMs() - anchor.current : fromMs
+  const shownLines = (): number[] => {
+    const from = shownFromMs()
+    return drawn.map((b) => b.ms).filter((ms) => ms >= from && ms <= from + span)
+  }
   const lineAt = (clientX: number, rect: DOMRect, reach: number): number | null =>
     lineWithin(
       shownLines(),
-      fromMs + ((clientX - rect.left) / rect.width) * span,
+      shownFromMs() + ((clientX - rect.left) / rect.width) * span,
       (reach / rect.width) * span,
     )
   const grabbedMs =
@@ -533,7 +557,7 @@ export function CueWaveDetail({
   const loupeTone = gridGrab?.bar ? 'bar' : snapped ? 'snapped' : 'beat'
   const gridCursor = gridDrag !== undefined && (gridDrag.armed || gridGrab !== null || altHeld)
   const snapAt = (clientX: number, rect: DOMRect): number =>
-    snapMs[nearestBeat(snapMs, fromMs + ((clientX - rect.left) / rect.width) * span)]
+    snapMs[nearestBeat(snapMs, shownFromMs() + ((clientX - rect.left) / rect.width) * span)]
   // A line, a mark or the wave in hand turns the mouse into milliseconds with the window it was
   // grabbed in, so a zoom or a swipe then would leave it behind the pointer.
   const grabbing = useRef(false)
@@ -727,9 +751,10 @@ export function CueWaveDetail({
     if (!head) return
     return head.subscribe(() => {
       const now = head.get()
-      const { span } = latest.current
+      const { span, sliding } = latest.current
       const was = strip.current
       if (
+        !sliding ||
         anchor.current === null ||
         Math.abs(now - anchor.current) > FOLLOW_REACH * span ||
         (was && (now - span / 2 < was.fromMs || now + span / 2 > was.toMs))
@@ -876,7 +901,7 @@ export function CueWaveDetail({
             if (gridDrag && !onMark && (e.altKey || gridDrag.armed)) {
               const line =
                 lineAt(e.clientX, rect, Number.POSITIVE_INFINITY) ??
-                fromMs + ((e.clientX - rect.left) / rect.width) * span
+                shownFromMs() + ((e.clientX - rect.left) / rect.width) * span
               setGridGrab({
                 x0: e.clientX,
                 lineMs: line,
@@ -901,7 +926,9 @@ export function CueWaveDetail({
             if (!gridDrag?.onJump || !gridDrag.kickAt || !rect || rect.width <= 0) return
             if (onPlace && !e.altKey && !gridDrag.armed) return
             if ((e.target as HTMLElement).closest('[data-mark]') !== null) return
-            const kick = gridDrag.kickAt(fromMs + ((e.clientX - rect.left) / rect.width) * span)
+            const kick = gridDrag.kickAt(
+              shownFromMs() + ((e.clientX - rect.left) / rect.width) * span,
+            )
             // Any beat, drawn or not: with only the bars drawn the nearest bar line could be up to
             // two beats away, and moving it there would change which beat starts the bar.
             const line =

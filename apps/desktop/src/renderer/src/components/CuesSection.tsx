@@ -950,8 +950,7 @@ function Editing({
   // the program did even when the offsets read fine, so it asks to come first on every track
   // until the grid is the one it left.
   const asksForAuto =
-    needsFix ||
-    (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+    needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
     setGridPressed(false)
     fitGridTo(next)
@@ -2279,47 +2278,44 @@ function Editing({
       }}
     </AtHead>
   )
+  // Slid by the playhead outside React, as the decks' waves are: drawn again on every frame of
+  // playing, the maximized editor spent five times the decks' script time.
   const detail = (
-    <AtHead head={head} of={atMs}>
-      {(playheadMs) => (
-        <CueWaveDetail
-          offGrid={offGridKeys}
-          anchors={state.grid && draftGridChanged(state) ? gridAnchors(state.grid) : programAnchors}
-          source={source}
-          grid={grid}
-          cues={waveCues}
-          selected={state.selected}
-          playheadMs={playheadMs}
-          playing={audition.playing}
-          bars={zoom}
-          quantize={quantize}
-          onScrub={seekTo}
-          onZoom={(dir) => setZoom((z) => zoomStep(z, dir))}
-          ghost={ghost}
-          onMarkMenu={openMarkMenu}
-          onMenu={maximized ? openMenuAt : undefined}
-          cursorMs={manualMenuMs}
-          movable={[
-            ...points,
-            ...state.cues
-              .filter((c) => c.kind !== 0 && !state.locked.includes(c.key))
-              .map((c) => c.key),
-          ]}
-          onMoveMark={(key, ms) => dispatch(moveOf(key, ms))}
-          onMarkDrag={setPointDrag}
-          compact={!maximized}
-          onPlace={placing ? place : undefined}
-          onHover={placing && menu === null ? setHoverMs : undefined}
-          proposals={proposals}
-          onAcceptProposal={acceptProposal}
-          canAcceptProposals={acceptFits}
-          onDropProposal={removeProposal}
-          gridDrag={
-            maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined
-          }
-        />
-      )}
-    </AtHead>
+    <CueWaveDetail
+      offGrid={offGridKeys}
+      anchors={state.grid && draftGridChanged(state) ? gridAnchors(state.grid) : programAnchors}
+      source={source}
+      grid={grid}
+      cues={waveCues}
+      selected={state.selected}
+      head={head}
+      exactWhenPaused
+      playing={audition.playing}
+      bars={zoom}
+      quantize={quantize}
+      onScrub={seekTo}
+      onZoom={(dir) => setZoom((z) => zoomStep(z, dir))}
+      ghost={ghost}
+      onMarkMenu={openMarkMenu}
+      onMenu={maximized ? openMenuAt : undefined}
+      cursorMs={manualMenuMs}
+      movable={[
+        ...points,
+        ...state.cues
+          .filter((c) => c.kind !== 0 && !state.locked.includes(c.key))
+          .map((c) => c.key),
+      ]}
+      onMoveMark={(key, ms) => dispatch(moveOf(key, ms))}
+      onMarkDrag={setPointDrag}
+      compact={!maximized}
+      onPlace={placing ? place : undefined}
+      onHover={placing && menu === null ? setHoverMs : undefined}
+      proposals={proposals}
+      onAcceptProposal={acceptProposal}
+      canAcceptProposals={acceptFits}
+      onDropProposal={removeProposal}
+      gridDrag={maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined}
+    />
   )
   const toCallAt = (ms: number) => barsToNextCall(ctx.beats, pointMs, ms)
   // In the folded header the flow, Fit grid and Auto mark wrap onto a second line when the
