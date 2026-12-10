@@ -181,6 +181,16 @@ describe('CueDeck', () => {
     expect(h.onMemoryStep.mock.calls).toEqual([[-1], [1]])
   })
 
+  // The deck is drawn flat, as the mix decks are: + CALL is a word between its arrows, like
+  // Auto in the grid tools, and only the hover says it is a button. A box made it the one tray
+  // left in the row. It keeps the height of the arrows beside it, so the row never moves.
+  it('draws + CALL as a word with no box, lit only on hover, at the height of its arrows', () => {
+    setup()
+    const call = screen.getByTestId('cues-memory')
+    expect(call.className).not.toMatch(/(^|\s)(bg-|border)/)
+    expect(call).toHaveClass('text-fg-muted', 'hover:bg-[var(--color-hover)]', 'h-7')
+  })
+
   it('names the ✕ in its tooltip as deleting this CALL, so it never reads as the trash that clears every cue', () => {
     setup()
     expect(hoverTooltip(screen.getByTestId('cues-memory-remove'))).toBe('Delete this CALL')

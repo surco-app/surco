@@ -276,7 +276,9 @@ export function CueDeck({
           onClick={() => {
             if (canAddMemory) onMemory()
           }}
-          className="press flex h-7 items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-panel-2)] px-2 text-xs font-medium text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40"
+          // A bare word between its arrows, as the mix decks draw their controls; the deck sits
+          // on the panel, where the hover fill shows in both themes.
+          className="press flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:opacity-40"
         >
           <Plus className="h-3 w-3" aria-hidden="true" />
           {tr('editor.cues.selectedCall')}
