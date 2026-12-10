@@ -49,6 +49,33 @@ import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 import { MAXIMIZED_TITLE_ID } from './SectionHeader'
 
+const { gridRenders } = vi.hoisted(() => ({ gridRenders: vi.fn() }))
+vi.mock('./CueGridStrip', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./CueGridStrip')>()
+  const { createElement, Profiler } = await import('react')
+  return {
+    ...real,
+    CueGridStrip: (props: Parameters<typeof real.CueGridStrip>[0]) =>
+      createElement(
+        Profiler,
+        { id: 'grid-strip', onRender: gridRenders },
+        createElement(real.CueGridStrip, props),
+      ),
+  }
+})
+vi.mock('./CueGridControls', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./CueGridControls')>()
+  const { createElement, Profiler } = await import('react')
+  return {
+    ...real,
+    CueGridControls: (props: Parameters<typeof real.CueGridControls>[0]) =>
+      createElement(
+        Profiler,
+        { id: 'grid-controls', onRender: gridRenders },
+        createElement(real.CueGridControls, props),
+      ),
+  }
+})
 vi.mock('../../../shared/cueDraft', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../shared/cueDraft')>()
   return { ...real, reduceDraft: vi.fn(real.reduceDraft) }
@@ -2649,6 +2676,30 @@ describe('CuesSection maximized grid', () => {
       expect(firstCheck()).toContain('−46 ms')
       expect(label('cues-grid-here')).toContain('−46')
     })
+  })
+
+  // The maximized editor drew its grid strip and grid controls again on every frame of playing:
+  // with the zoomed wave they made it five times the decks' script time, half the main thread
+  // on a slow machine. They change with the window, the tempo zone and the anchor under the
+  // playhead, not with every millisecond.
+  it('draws the grid strip and controls again only when what they show changes, not on every frame of playing', async () => {
+    stubSound()
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    setup(null, READ, { cues: { gridFit: fitAt(46) } })
+    await maximize()
+    await screen.findByTestId('cues-grid-windows')
+    fireEvent.click(screen.getByTestId('cues-play'))
+    await act(async () => audios[0].onloadedmetadata?.())
+    const playTo = async (sec: number) => {
+      audios[0].currentTime = sec
+      await act(async () => frames.shift()?.(0))
+    }
+    await playTo(64)
+    await act(async () => new Promise((r) => setTimeout(r, 400)))
+    gridRenders.mockClear()
+    for (let i = 1; i <= 30; i++) await playTo(64 + i * 0.016)
+    expect(gridRenders.mock.calls.length).toBeLessThanOrEqual(4)
   })
 
   it('puts a moved grid back with ⌘Z', async () => {

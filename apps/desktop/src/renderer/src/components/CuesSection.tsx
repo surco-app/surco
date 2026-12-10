@@ -59,11 +59,13 @@ import {
   type EditableGrid,
   editAt,
   editableGridOf,
+  anchorNear,
   gridAnchors,
   gridBeats,
   pinGrid,
   sameGrid,
   shiftGrid,
+  zoneAt,
 } from '../../../shared/gridEdit'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
@@ -828,6 +830,16 @@ function Editing({
     return here && end ? { hereMs: here.gridMs + shiftMs, endMs: end.gridMs + shiftMs } : null
   }
   const tolerance = settings.cueGridTolerance
+  // Playing, the strip marks no window as the one under the playhead, which only a seek lands on
+  // exactly, and the grid controls show the window, the tempo zone and the anchor under it: each
+  // is drawn again when those change, not on every frame.
+  const stripAt = (ms: number) => (audition.playing ? -1 : ms)
+  const gridControlsAt = (ms: number) => {
+    if (!audition.playing || !state.grid) return ms
+    const offsets = offsetsAt(ms)
+    const zone = zoneAt(state.grid, ms)
+    return `${offsets?.hereMs}|${offsets?.endMs}|${zone.bpm}|${zone.anchorMs}|${anchorNear(state.grid, ms)}`
+  }
   const needsFix = gridCheck !== null && needsGridFix(gridCheck, tolerance)
   // Pressed, Accept fits the grid before placing the suggestions. A grid the DJ moved by hand is
   // their call, so any hand move unpresses it and Accept no longer fits over their work.
@@ -2604,14 +2616,14 @@ function Editing({
               className="shrink-0"
             >
               {audit && state.grid && gridOff === null && (
-                <AtHead head={head} of={atMs}>
-                  {(playheadMs) => (
+                <AtHead head={head} of={stripAt}>
+                  {() => (
                     <CueGridStrip
                       audit={audit}
                       kicks={programBeats}
                       durationMs={read.durationMs}
                       tolerance={tolerance}
-                      playheadMs={playheadMs}
+                      playheadMs={head.get()}
                       pins={pins}
                       shiftMs={shiftMs}
                       onSeek={seekTo}
@@ -2951,8 +2963,9 @@ function Editing({
                 onDone={focusEditor}
                 gridControls={
                   <>
-                    <AtHead head={head} of={atMs}>
-                      {(playheadMs) => {
+                    <AtHead head={head} of={gridControlsAt}>
+                      {() => {
+                        const playheadMs = head.get()
                         const offsets = offsetsAt(playheadMs)
                         return (
                           <>
@@ -3011,6 +3024,7 @@ function Editing({
                               fit={gridFit}
                               needsFix={asksForAuto}
                               playheadMs={playheadMs}
+                              livePlayheadMs={head.get}
                               onChange={setGrid}
                               onFit={fitGridByHand}
                               onDone={focusEditor}
