@@ -1882,14 +1882,16 @@ function Editing({
         data-filled={!unchanged}
         aria-label={saveLabel}
         onClick={() => void saveWith(saveThen)}
+        // Full screen draws it as a bare word, as the mix decks draw Cue: faint with nothing to
+        // save, the accent once there is. The folded row keeps its fill to stand out in the text.
         className={`press grid shrink-0 whitespace-nowrap text-xs font-semibold ${
-          maximized ? 'h-8 rounded-l-lg border px-3' : 'h-6 rounded-l-md px-2.5'
+          maximized ? 'h-8 rounded-l-lg px-3' : 'h-6 rounded-l-md px-2.5'
         } ${
           unchanged
-            ? maximized
-              ? 'border-[var(--color-line-strong)] bg-[var(--color-panel-2)] text-fg opacity-40'
-              : 'text-fg-dim'
-            : 'border-transparent bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25 disabled:opacity-40 disabled:hover:bg-[var(--color-accent-soft)]'
+            ? 'text-fg-dim'
+            : maximized
+              ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40'
+              : 'border-transparent bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25 disabled:opacity-40 disabled:hover:bg-[var(--color-accent-soft)]'
         }`}
       >
         {/* The full-screen body already says where it saves, so its tooltip says only how. */}
@@ -1918,17 +1920,13 @@ function Editing({
         onClick={() => saveMenu.setOpen((v) => !v)}
         className={`press flex shrink-0 items-center text-xs font-semibold tabular-nums disabled:opacity-40 ${
           maximized
-            ? 'h-8 gap-0.5 rounded-r-lg border pr-2 pl-1.5'
-            : 'h-6 w-[18px] justify-center rounded-r-md border-l'
-        } ${
-          unchanged
-            ? `border-[var(--color-line-strong)] text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${
-                maximized ? 'border-l-0 bg-[var(--color-panel-2)]' : ''
+            ? `h-8 gap-0.5 rounded-r-lg pr-2 pl-1.5 hover:bg-[var(--color-hover)] ${
+                unchanged ? 'text-fg-dim hover:text-fg' : 'text-[var(--color-accent)]'
               }`
-            : `bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25 ${
-                maximized
-                  ? 'border-transparent border-l-[var(--color-accent)]/25'
-                  : 'border-[var(--color-accent)]/25'
+            : `h-6 w-[18px] justify-center rounded-r-md border-l ${
+                unchanged
+                  ? 'border-[var(--color-line-strong)] text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg'
+                  : 'border-[var(--color-accent)]/25 bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25'
               }`
         }`}
       >
@@ -2171,7 +2169,13 @@ function Editing({
       aria-busy={readingAudio || undefined}
       disabled={!autoMarkEnabled}
       onClick={() => autoMark()}
-      className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap bg-[var(--color-accent-soft)] text-xs font-semibold text-fg hover:bg-[var(--color-row-selected)] hover:text-[var(--color-on-row-selected)] disabled:opacity-40 ${autoHeight}`}
+      // Full screen draws it as a word in the accent with its icon, no fill, as the mix decks
+      // draw their controls; the folded row keeps the fill.
+      className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold disabled:opacity-40 ${
+        maximized
+          ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
+          : 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-row-selected)] hover:text-[var(--color-on-row-selected)]'
+      } ${autoHeight}`}
     >
       {readingAudio ? (
         <Tooltip label={tr('editor.cues.engine.autoReading')} />

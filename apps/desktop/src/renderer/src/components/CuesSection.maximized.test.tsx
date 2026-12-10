@@ -2172,6 +2172,29 @@ describe('CuesSection maximized undo', () => {
     expect(save).toBeEnabled()
     expect(save).toHaveAttribute('data-filled', 'true')
   })
+
+  // Full screen speaks the mix decks' flat language: a control is a word, and the hover and the
+  // press say it is a button. A box around Save and a fill behind Auto mark were the last boxes
+  // in a header of bare controls. Save still says whether there is anything to save, by its
+  // colour: faint with nothing, the accent once there is, as a deck's Cue is.
+  it('draws Save and Auto mark as words with no box or fill, Save in the accent once there is something to save', async () => {
+    setup()
+    await maximize()
+    const boxed = /(^|\s)(bg-|border)/
+    const save = screen.getByTestId('cues-save')
+    const more = screen.getByTestId('cues-save-more')
+    for (const el of [save, more, screen.getByTestId('cues-auto-mark')])
+      expect(el.className).not.toMatch(boxed)
+    expect(save).toHaveClass('text-fg-dim')
+    expect(screen.getByTestId('cues-auto-mark')).toHaveClass('text-[var(--color-accent)]')
+    seek(128000)
+    editor().focus()
+    key('Enter')
+    for (const el of [save, more]) {
+      expect(el.className).not.toMatch(boxed)
+      expect(el).toHaveClass('text-[var(--color-accent)]', 'hover:bg-[var(--color-hover)]')
+    }
+  })
 })
 
 describe('CuesSection maximized point corrections', () => {

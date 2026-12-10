@@ -262,6 +262,18 @@ describe('CuesSection folded', () => {
     expect(save).toHaveAttribute('data-filled', 'true')
   })
 
+  // Full screen draws Save and Auto mark as bare words; the folded row is small and busy, and
+  // its fills are what pick them out among the text around them.
+  it('keeps the fills of Save and Auto mark in the folded row', async () => {
+    setup()
+    await ready()
+    expect(screen.getByTestId('cues-auto-mark')).toHaveClass('bg-[var(--color-accent-soft)]')
+    seekStrip(128)
+    placeAtPlayhead()
+    expect(screen.getByTestId('cues-save')).toHaveClass('bg-[var(--color-accent-soft)]')
+    expect(screen.getByTestId('cues-save-more')).toHaveClass('bg-[var(--color-accent-soft)]')
+  })
+
   it('never places with a click or a drag on the strip, nor with a drag on the zoomed wave, which only move the playhead', async () => {
     setup()
     await ready()
