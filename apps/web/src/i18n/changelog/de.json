@@ -1,5 +1,40 @@
 [
   {
+    "version": "1.50",
+    "date": "December 10, 2026",
+    "title": "Sofort spielbereite Decks",
+    "items": [
+      {
+        "text": "Ein Track spielt auf dem Deck, sobald du ihn lädst, ohne zu warten, bis er ganz gelesen ist. Play und CUE reagieren sofort. Ein Hot Cue oder ein Klick auf einen noch nicht gelesenen Teil tut nichts, bis er da ist.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Wenn du in den Player wechselst, geht der Track des Mini-Players auf Deck A und spielt weiter, wo er war.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Zieh den Titel eines Decks auf eine Playlist im Baum, um ihr diesen Track hinzuzufügen.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Wenn du mit nicht gespeicherten Cues beendest, zeigt Surco dir, welche Tracks sie haben, und du kannst „Speichern und beenden“.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Wenn du die Suche leerst, springt die Liste zurück zum ausgewählten Track.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Die Decks zeigen das Cover des Tracks, auch das aus Apple Music. Die Wellenformen der Decks und des Cue-Editors laufen ohne Sprünge, und der Abspielkopf zeigt genau, was du hörst.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "In rekordbox fügt Surco keine CALLs mehr hinzu, sobald die zehn erreicht sind, die rekordbox anzeigt. So bleibt keiner versteckt.",
+        "in": "1.50.0"
+      }
+    ]
+  },
+  {
     "version": "1.49",
     "date": "December 9, 2026",
     "title": "Player",

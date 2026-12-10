@@ -1,5 +1,40 @@
 [
   {
+    "version": "1.50",
+    "date": "10 de diciembre de 2026",
+    "title": "Decks al instante",
+    "items": [
+      {
+        "text": "Una pista suena en el deck en cuanto la cargas, sin esperar a que se lea entera. Play y CUE van al momento. Un hot cue o un clic en una parte que aún no se ha leído no hace nada hasta que llega.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Al entrar en el Reproductor, la pista del minirreproductor pasa al deck A y sigue sonando donde iba.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Arrastra el título de un deck a una playlist del árbol para añadirle esa pista.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Si sales con cues sin guardar, Surco te dice en qué pistas están y puedes «Guardar y salir».",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Al borrar la búsqueda, la lista vuelve a la pista que tenías seleccionada.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Los decks muestran la carátula de la pista, también la que viene de Apple Music. Las ondas de los decks y del editor de cues se mueven sin saltos, y el cabezal marca justo lo que oyes.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "En rekordbox, Surco deja de añadir CALLs al llegar a los diez que muestra rekordbox, así ninguno se queda escondido.",
+        "in": "1.50.0"
+      }
+    ]
+  },
+  {
     "version": "1.49",
     "date": "December 9, 2026",
     "title": "Reproductor",

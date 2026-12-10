@@ -1,5 +1,40 @@
 [
   {
+    "version": "1.50",
+    "date": "December 10, 2026",
+    "title": "Deck all’istante",
+    "items": [
+      {
+        "text": "Un brano suona sul deck appena lo carichi, senza aspettare che venga letto tutto. Play e CUE rispondono subito. Un hot cue o un clic su una parte non ancora letta non fa nulla finché non arriva.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Quando entri nel Player, il brano del mini player passa al deck A e continua a suonare da dove era.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Trascina il titolo di un deck su una playlist dell’albero per aggiungerle quel brano.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Se esci con cue non salvati, Surco ti dice in quali brani sono e puoi scegliere «Salva ed esci».",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Quando svuoti la ricerca, la lista torna al brano che avevi selezionato.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "I deck mostrano la copertina del brano, anche quella di Apple Music. Le forme d’onda dei deck e dell’editor dei cue scorrono senza scatti, e la testina segna esattamente quello che senti.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "In rekordbox, Surco smette di aggiungere CALL arrivato ai dieci che rekordbox mostra, così nessuno resta nascosto.",
+        "in": "1.50.0"
+      }
+    ]
+  },
+  {
     "version": "1.49",
     "date": "December 9, 2026",
     "title": "Player",

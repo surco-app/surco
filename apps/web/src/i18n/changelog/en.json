@@ -1,5 +1,40 @@
 [
   {
+    "version": "1.50",
+    "date": "December 10, 2026",
+    "title": "Instant decks",
+    "items": [
+      {
+        "text": "A track plays on the deck as soon as you load it, without waiting for it to be read in full. Play and CUE answer right away. A hot cue or a click on a part not read yet does nothing until it arrives.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "When you enter the Player, the mini-player's track moves to deck A and keeps playing where it was.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Drag a deck's title onto a playlist in the tree to add that track to it.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "If you quit with unsaved cues, Surco tells you which tracks have them and you can “Save and quit”.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "When you clear the search, the list goes back to the track you had selected.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "The decks show the track's cover, including the one from Apple Music. The waveforms on the decks and in the cue editor move without jumps, and the playhead marks exactly what you hear.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "In rekordbox, Surco stops adding CALLs at the ten rekordbox shows, so none ends up hidden.",
+        "in": "1.50.0"
+      }
+    ]
+  },
+  {
     "version": "1.49",
     "date": "December 9, 2026",
     "title": "Player",

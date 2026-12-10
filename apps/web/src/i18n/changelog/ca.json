@@ -1,5 +1,40 @@
 [
   {
+    "version": "1.50",
+    "date": "December 10, 2026",
+    "title": "Decks a l’instant",
+    "items": [
+      {
+        "text": "Una pista sona al deck tan bon punt la carregues, sense esperar que es llegeixi sencera. Play i CUE responen al moment. Un hot cue o un clic en una part que encara no s’ha llegit no fa res fins que arriba.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "En entrar al Reproductor, la pista del minireproductor passa al deck A i continua sonant on anava.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Arrossega el títol d’un deck a una playlist de l’arbre per afegir-hi aquesta pista.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Si surts amb cues sense desar, Surco et diu en quines pistes són i pots «Desar i sortir».",
+        "in": "1.50.0"
+      },
+      {
+        "text": "En esborrar la cerca, la llista torna a la pista que tenies seleccionada.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Els decks mostren la caràtula de la pista, també la que ve d’Apple Music. Les ones dels decks i de l’editor de cues es mouen sense salts, i el capçal marca justament el que sents.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "A rekordbox, Surco deixa d’afegir CALLs en arribar als deu que mostra rekordbox, així cap no queda amagat.",
+        "in": "1.50.0"
+      }
+    ]
+  },
+  {
     "version": "1.49",
     "date": "December 9, 2026",
     "title": "Reproductor",

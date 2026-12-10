@@ -1,5 +1,40 @@
 [
   {
+    "version": "1.50",
+    "date": "December 10, 2026",
+    "title": "Platines instantanées",
+    "items": [
+      {
+        "text": "Un morceau joue sur la platine dès que tu le charges, sans attendre qu'il soit lu en entier. Play et CUE répondent tout de suite. Un hot cue ou un clic sur une partie pas encore lue ne fait rien tant qu'elle n'est pas arrivée.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Quand tu entres dans le Lecteur, le morceau du mini-lecteur passe sur la platine A et continue là où il en était.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Fais glisser le titre d'une platine sur une playlist de l'arbre pour y ajouter ce morceau.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Si tu quittes avec des cues non enregistrés, Surco te dit quels morceaux les ont et tu peux choisir « Enregistrer et quitter ».",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Quand tu effaces la recherche, la liste revient au morceau que tu avais sélectionné.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Les platines montrent la pochette du morceau, y compris celle d'Apple Music. Les formes d'onde des platines et de l'éditeur de cues avancent sans à-coups, et la tête de lecture marque exactement ce que tu entends.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Dans rekordbox, Surco n'ajoute plus de CALL au-delà des dix que rekordbox affiche, pour qu'aucun ne reste caché.",
+        "in": "1.50.0"
+      }
+    ]
+  },
+  {
     "version": "1.49",
     "date": "December 9, 2026",
     "title": "Lecteur",

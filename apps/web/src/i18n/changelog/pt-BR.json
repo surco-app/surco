@@ -1,5 +1,40 @@
 [
   {
+    "version": "1.50",
+    "date": "December 10, 2026",
+    "title": "Decks na hora",
+    "items": [
+      {
+        "text": "Uma faixa toca no deck assim que você a carrega, sem esperar ela ser lida inteira. Play e CUE respondem na hora. Um hot cue ou um clique numa parte ainda não lida não faz nada até ela chegar.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Ao entrar no Player, a faixa do mini-player passa para o deck A e continua tocando de onde estava.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Arraste o título de um deck para uma playlist da árvore para adicionar essa faixa a ela.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Se você sair com cues não salvos, o Surco diz em quais faixas estão e você pode usar “Salvar e sair”.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Ao limpar a busca, a lista volta para a faixa que você tinha selecionado.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "Os decks mostram a capa da faixa, inclusive a do Apple Music. As ondas dos decks e do editor de cues andam sem saltos, e o cursor marca exatamente o que você ouve.",
+        "in": "1.50.0"
+      },
+      {
+        "text": "No rekordbox, o Surco para de adicionar CALLs ao chegar nos dez que o rekordbox mostra, assim nenhum fica escondido.",
+        "in": "1.50.0"
+      }
+    ]
+  },
+  {
     "version": "1.49",
     "date": "December 9, 2026",
     "title": "Player",
