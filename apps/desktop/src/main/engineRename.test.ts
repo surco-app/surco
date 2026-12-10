@@ -23,6 +23,8 @@ const sleep = async (ms: number) => {
   waited.push(ms)
   vi.setSystemTime(Date.now() + ms)
 }
+const engineRunning = vi.fn(async () => false)
+const deps = { sleep, engineRunning, platform: 'win32' as const }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -31,6 +33,9 @@ beforeEach(() => {
   vi.mocked(whoHolds).mockClear()
   vi.mocked(renameWithRetry).mockReset()
   waited.length = 0
+  engineRunning.mockReset()
+  engineRunning.mockResolvedValue(false)
+  vi.setSystemTime(Date.now() + 60 * 60_000)
   if (platform) Object.defineProperty(process, 'platform', platform)
 })
 
@@ -43,7 +48,7 @@ describe('renameEngineDatabase', () => {
     vi.mocked(renameWithRetry).mockRejectedValueOnce(err)
     vi.mocked(renameWithRetry).mockRejectedValue(err)
     await expect(
-      renameEngineDatabase('M:\\Database2\\m.db.surco-tmp', 'M:\\Database2\\m.db', sleep),
+      renameEngineDatabase('M:\\Database2\\m.db.surco-tmp', 'M:\\Database2\\m.db', deps),
     ).rejects.toBe(err)
     await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
     expect(whoHolds).toHaveBeenCalledWith('M:\\Database2\\m.db')
@@ -59,7 +64,7 @@ describe('renameEngineDatabase', () => {
       path.endsWith('surco-tmp') ? 'MsMpEng (pid 7)' : 'nobody',
     )
     vi.mocked(renameWithRetry).mockRejectedValue(held())
-    await renameEngineDatabase('X:\\a\\m.db.surco-tmp', 'X:\\a\\m.db', sleep).catch(() => {})
+    await renameEngineDatabase('X:\\a\\m.db.surco-tmp', 'X:\\a\\m.db', deps).catch(() => {})
     await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
     expect(whoHolds).toHaveBeenCalledWith('X:\\a\\m.db.surco-tmp')
     expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('MsMpEng (pid 7)')
@@ -76,17 +81,53 @@ describe('renameEngineDatabase', () => {
       .mockRejectedValueOnce(held())
       .mockRejectedValueOnce(held())
       .mockResolvedValueOnce()
-    await renameEngineDatabase('t', 'Y:\\m.db', sleep)
+    await renameEngineDatabase('t', 'Y:\\m.db', deps)
     expect(renameWithRetry).toHaveBeenCalledTimes(3)
     expect(vi.mocked(renameWithRetry).mock.calls.every(([from]) => from === 't')).toBe(true)
 
     vi.mocked(renameWithRetry).mockReset()
     vi.mocked(renameWithRetry).mockRejectedValue(held())
     waited.length = 0
-    await expect(renameEngineDatabase('t', 'Y:\\m.db', sleep)).rejects.toThrow()
+    await expect(renameEngineDatabase('t', 'Y:\\m.db', deps)).rejects.toThrow()
     const total = waited.reduce((a, b) => a + b, 0)
     expect(total).toBeGreaterThanOrEqual(30_000)
     expect(total).toBeLessThan(35_000)
+  })
+
+  // Callers check Engine DJ right before the swap. Opened during the wait, Engine loads the
+  // old library and writes it back over Surco's when it quits, so the wait stops there.
+  it('stops waiting as soon as Engine DJ opens', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    vi.mocked(renameWithRetry).mockRejectedValueOnce(held()).mockResolvedValue()
+    engineRunning.mockResolvedValue(true)
+    await expect(renameEngineDatabase('t', 'Z:\\m.db', deps)).rejects.toThrow()
+    expect(renameWithRetry).toHaveBeenCalledTimes(1)
+  })
+
+  // A handle that never closes would make every queued write hang half a minute. After one
+  // whole wait in vain the library gets renameWithRetry's three seconds alone for a while.
+  it('does not wait again on a library that stayed held the whole wait', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    vi.mocked(renameWithRetry).mockRejectedValue(held())
+    await renameEngineDatabase('t', 'W:\\m.db', deps).catch(() => {})
+    vi.mocked(renameWithRetry).mockClear()
+    await renameEngineDatabase('t', 'W:\\m.db', deps).catch(() => {})
+    expect(renameWithRetry).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    vi.mocked(renameWithRetry).mockClear()
+    await renameEngineDatabase('t', 'W:\\m.db', deps).catch(() => {})
+    expect(renameWithRetry).not.toHaveBeenCalledTimes(1)
+  })
+
+  // Only Windows refuses a rename over a held file; elsewhere EBUSY on a NAS keeps the
+  // three seconds it had.
+  it('waits only on Windows', async () => {
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+    vi.mocked(renameWithRetry).mockRejectedValue(
+      Object.assign(new Error('SURCO_FILE_IN_USE: EBUSY'), { code: 'EBUSY' }),
+    )
+    await renameEngineDatabase('t', 'V:\\m.db', { ...deps, platform: 'darwin' }).catch(() => {})
+    expect(renameWithRetry).toHaveBeenCalledTimes(1)
   })
 
   // Asking starts PowerShell and compiles C#, seconds of work: a queue retrying a blocked
@@ -95,13 +136,13 @@ describe('renameEngineDatabase', () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     vi.mocked(whoHolds).mockReturnValueOnce(new Promise(() => {}))
     vi.mocked(renameWithRetry).mockRejectedValue(held())
-    await expect(renameEngineDatabase('t', 'm.db', sleep)).rejects.toThrow()
-    await renameEngineDatabase('t', 'm.db', sleep).catch(() => {})
+    await expect(renameEngineDatabase('t', 'm.db', deps)).rejects.toThrow()
+    await renameEngineDatabase('t', 'm.db', deps).catch(() => {})
     expect(whoHolds).toHaveBeenCalledTimes(2)
-    await renameEngineDatabase('t', 'E:\\other\\m.db', sleep).catch(() => {})
+    await renameEngineDatabase('t', 'E:\\other\\m.db', deps).catch(() => {})
     expect(whoHolds).toHaveBeenCalledTimes(4)
     vi.setSystemTime(Date.now() + 10 * 60_000)
-    await renameEngineDatabase('t', 'm.db', sleep).catch(() => {})
+    await renameEngineDatabase('t', 'm.db', deps).catch(() => {})
     expect(whoHolds).toHaveBeenCalledTimes(6)
   })
 
@@ -109,11 +150,11 @@ describe('renameEngineDatabase', () => {
     vi.setSystemTime(Date.now() + 60 * 60_000)
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     vi.mocked(renameWithRetry).mockResolvedValueOnce()
-    await renameEngineDatabase('t', 'm.db', sleep)
+    await renameEngineDatabase('t', 'm.db', deps)
     vi.mocked(renameWithRetry).mockRejectedValueOnce(
       Object.assign(new Error('no space'), { code: 'ENOSPC' }),
     )
-    await renameEngineDatabase('t', 'm.db', sleep).catch(() => {})
+    await renameEngineDatabase('t', 'm.db', deps).catch(() => {})
     expect(whoHolds).not.toHaveBeenCalled()
     expect(renameWithRetry).toHaveBeenCalledTimes(2)
   })
