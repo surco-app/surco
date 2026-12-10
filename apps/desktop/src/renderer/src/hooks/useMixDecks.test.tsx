@@ -4918,6 +4918,44 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(voice.currentTime).toBe(290)
   })
 
+  // CUE sends a playing deck back to its cue point: one left past what a decode started again
+  // has reached (the file let go of for a save) is no place to send it, and the deck plays on.
+  it('plays on when CUE would send it back to a cue point past what is decoded', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].arrive())
+    act(() => hook.result.current.a.seek(200_000, true))
+    await playing(hook)
+    act(() => hook.result.current.a.seek(10_000, true))
+    act(() => {
+      stopAuditionsOf(ga.path ?? '')
+    })
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => created[1].write(12))
+    await waitFor(() => expect(created[1].play).toHaveBeenCalledOnce())
+
+    act(() => hook.result.current.a.cue())
+
+    expect(created[1].paused).toBe(false)
+    expect(created[1].currentTime).toBe(10)
+  })
+
+  // CUE on a stopped deck moves its cue point to the beat nearest where it stands, which can lie
+  // past what is decoded: the press is not taken, rather than preview from silence.
+  it('takes no CUE on a stopped deck whose nearest beat lies past what is decoded', async () => {
+    const { hook, voice } = await decoding(9.9)
+    await playing(hook)
+    voice.run(7.9)
+    act(() => hook.result.current.a.pause())
+
+    act(() => hook.result.current.a.cue())
+
+    expect(voice.currentTime).toBe(7.9)
+    expect(voice.play).toHaveBeenCalledOnce()
+  })
+
   // A playing deck's hot cue and a click on the waveform go through the same move: past what is
   // decoded the deck plays on where it is.
   it('plays on where it is when a hot cue lies past what is decoded', async () => {

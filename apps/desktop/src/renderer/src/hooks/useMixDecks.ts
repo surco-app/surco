@@ -1787,6 +1787,7 @@ export function useMixDecks(
         // Let go before the file answered: the press is over.
         if (!deck.cueHeld) return
         if (heard(deck)) {
+          if (!reaches(deck, deck.cueMs)) return
           stop(deck)
           place(deck, deck.cueMs)
           return
@@ -1795,7 +1796,9 @@ export function useMixDecks(
         if (Math.abs(at - deck.cueMs) > AT_CUE_MS) {
           // The cue point is a beat of this track's own grid, not of wherever the other deck is.
           const grid = deck.info?.grid.map((b) => b.ms) ?? []
-          place(deck, settings.current.quantize ? quantizeTo(grid, at, 0) : at)
+          const to = settings.current.quantize ? quantizeTo(grid, at, 0) : at
+          if (!reaches(deck, to)) return
+          place(deck, to)
         }
         start(deck)
         deck.previewing = true
