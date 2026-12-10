@@ -819,7 +819,7 @@ describe('useMixDecks: two decks', () => {
 
   // A swipe steps on from where the last step sent the deck. On a deck that let go of its file
   // and is opening it again, every step read where it had been let go of and asked for the same
-  // place: the swipe stood still until the file came back. Back is where it has been read.
+  // place: the swipe stood still until the file came back.
   it('moves a deck opening its file again on from each step of a swipe', async () => {
     const hook = await loaded()
     act(() => hook.result.current.setQuantize(false))
@@ -827,11 +827,11 @@ describe('useMixDecks: two decks', () => {
     act(() => {
       stopAuditionsOf(ga.path as string)
     })
-    act(() => hook.result.current.a.seek(hook.result.current.a.placement() - 1000))
-    act(() => hook.result.current.a.seek(hook.result.current.a.placement() - 1000))
-    expect(hook.result.current.a.placement()).toBeCloseTo(8000, 6)
+    act(() => hook.result.current.a.seek(hook.result.current.a.placement() + 1000))
+    act(() => hook.result.current.a.seek(hook.result.current.a.placement() + 1000))
+    expect(hook.result.current.a.placement()).toBeCloseTo(12_000, 6)
     await act(async () => audioOf('ga').arrive())
-    expect(audioOf('ga').currentTime).toBeCloseTo(8, 6)
+    expect(audioOf('ga').currentTime).toBeCloseTo(12, 6)
   })
 
   // Quantize keeps a jump on the groove: with A playing, B lands as far into its beat as A
@@ -4687,22 +4687,16 @@ describe('useMixDecks: a track too long for memory', () => {
     act(() => hook.result.current.loadA(track('nolen', 120)))
     await waitFor(() => expect(created).toHaveLength(1))
     act(() => hook.result.current.setQuantize(false))
-    await act(async () => created[0].arrive())
     act(() => hook.result.current.a.seek(30_000))
-    act(() => {
-      stopAuditionsOf('/m/nolen.wav')
-    })
-    act(() => hook.result.current.a.play())
-    await waitFor(() => expect(created).toHaveLength(2))
     expect(hook.result.current.a.placement()).toBeCloseTo(30_000, 6)
 
-    await act(async () => created[1].fail(new TooLongForMemory('over')))
+    await act(async () => created[0].fail(new TooLongForMemory('over')))
     await waitFor(() => expect(streamedFor('nolen')).toHaveLength(1))
 
     expect(hook.result.current.a.placement()).toBeCloseTo(30_000, 6)
-    act(() => hook.result.current.a.seek(hook.result.current.a.placement() - 1000))
+    act(() => hook.result.current.a.seek(hook.result.current.a.placement() + 1000))
     await act(async () => audioOf('nolen').arrive())
-    expect(audioOf('nolen').currentTime).toBeCloseTo(28.963, 6)
+    expect(audioOf('nolen').currentTime).toBeCloseTo(30.963, 6)
   })
 
   // The decode read the file whole; the element's lead that fails to come after it is no file
@@ -4857,54 +4851,46 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(voice.done).toBe(false)
   })
 
-  // Before its decode hands anything out the deck has audio only where it stands: a move ahead,
-  // a pad or a loop there sat on silence, so the deck shows nothing past its place as decoded.
-  it('shows nothing past where it stands as decoded before its decode hands anything out', async () => {
-    leads.ga = 20
+  // A deck sent before its file answered sounds from there: ready once that place is decoded,
+  // not from the track's first seconds.
+  it('is ready once the place the DJ sent it to before its file answered is decoded', async () => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
-    await waitFor(() => expect(hook.result.current.a.durationMs).toBeGreaterThan(0))
-    expect(hook.result.current.a.decodedMs).toBe(20)
+    act(() => hook.result.current.a.seek(60_000, true))
 
-    let taken: boolean | undefined
-    act(() => {
-      taken = hook.result.current.a.seek(60_000, true)
-    })
-    expect(taken).toBe(false)
-    await act(async () => created[0].write(2))
+    await act(async () => created[0].write(10))
+    expect(hook.result.current.a.ready).toBe(false)
+    await act(async () => created[0].write(62))
+
     expect(hook.result.current.a.ready).toBe(true)
-    expect(created[0].currentTime).toBe(0)
+    expect(created[0].currentTime).toBe(60)
   })
 
-  // A deck that let go of its file has nothing decoded past where it stood, and is read again
-  // from there: what it shows as decoded grows from its place, never from the track's start.
-  it('shows a deck that let go of its file decoded up to where it stands, and grows from there', async () => {
+  // A deck with no voice yet takes every move as main always did, queued: it shows all of its
+  // track as there, its buttons lit, and nothing it was sent to is undone.
+  it('shows a deck that let go of its file as all there, its moves queued', async () => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     await act(async () => created[0].arrive())
-    act(() => hook.result.current.a.seek(60_000, true))
     act(() => {
       stopAuditionsOf(ga.path as string)
     })
-    expect(hook.result.current.a.decodedMs).toBe(60_000)
+    expect(hook.result.current.a.decodedMs).toBe(Number.POSITIVE_INFINITY)
 
     let taken: boolean | undefined
     act(() => {
       taken = hook.result.current.a.seek(90_000, true)
     })
-    expect(taken).toBe(false)
-    act(() => hook.result.current.a.play())
-    await waitFor(() => expect(created).toHaveLength(2))
-    await act(async () => created[1].write(62))
-    await waitFor(() => expect(hook.result.current.a.decodedMs).toBe(60_000))
-    expect(created[1].currentTime).toBe(60)
+    expect(taken).toBe(true)
   })
 
+
   // The voice takes a moment to build on the buffer handed out: a deck sent meanwhile past what
-  // is decoded sat there once built, sounding silence until the decode caught up.
-  it('takes no move past what is decoded while the voice is built on the buffer handed out', async () => {
+  // is decoded sat there once built, sounding silence until the decode caught up. The move waits
+  // instead, said taken as on any deck that cannot play yet, and lands once it is decoded.
+  it('holds a move past what is decoded while the voice is built until it is decoded', async () => {
     const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
     let build = () => {}
     createDeckVoice.mockImplementationOnce(
@@ -4923,11 +4909,13 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     act(() => {
       taken = hook.result.current.a.seek(60_000, true)
     })
-    expect(taken).toBe(false)
+    expect(taken).toBe(true)
     await act(async () => build())
 
     expect(hook.result.current.a.ready).toBe(true)
     expect(created[0].currentTime).toBe(0)
+    await act(async () => created[0].write(62))
+    expect(created[0].currentTime).toBe(60)
   })
 
   // A pad lights once what it jumps to is decoded: from a slow NAS the decode creeps on a few
@@ -4974,69 +4962,10 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(renders).toBeLessThanOrEqual(before + 1 + 8)
   })
 
-  // A move sent before the deck can play is said taken or not at once, where it will land: the
-  // grid puts it on a beat, and a move said taken came to nothing once the deck could play when
-  // that beat lay past what was decoded.
-  it('takes a move before it can play where the grid will put it, and lands it there', async () => {
-    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
-    act(() => hook.result.current.loadA(ga))
-    await waitFor(() => expect(created).toHaveLength(1))
-    await act(async () => created[0].arrive())
-    act(() => hook.result.current.a.seek(60_000, true))
-    act(() => {
-      stopAuditionsOf(ga.path as string)
-    })
 
-    let taken: boolean | undefined
-    act(() => {
-      taken = hook.result.current.a.seek(59_300)
-    })
-    expect(taken).toBe(true)
-    expect(hook.result.current.a.decodedMs).toBe(59_500)
-    act(() => hook.result.current.a.play())
-    await waitFor(() => expect(created).toHaveLength(2))
-    await act(async () => created[1].write(61.5))
-
-    expect(hook.result.current.a.ready).toBe(true)
-    await waitFor(() => expect(created[1].currentTime).toBe(59.5))
-  })
-
-  // The other deck plays on while a move sent before the deck could play waits: landed where the
-  // beat had moved to by then, it went somewhere it was never said to be taken.
-  it('lands a move sent before the deck could play where it was taken, the other deck playing on', async () => {
-    const hook = await loaded()
-    act(() => hook.result.current.a.seek(60_000, true))
-    act(() => hook.result.current.b.play())
-    const b = audioOf('gb')
-    b.currentTime = 10.1
-    act(() => {
-      stopAuditionsOf(ga.path as string)
-    })
-    act(() => hook.result.current.a.seek(59_300))
-    b.currentTime = 10.3
-
-    act(() => hook.result.current.a.loop())
-    await waitFor(() => expect(created).toHaveLength(3))
-    await act(async () => created[2].write(62))
-
-    expect(created[2].currentTime).toBeCloseTo(59.125, 6)
-  })
-
-  // With no grid read yet the deck cannot know where the grid will put a move: it takes one only
-  // with a whole two seconds decoded past it, room for any beat.
-  it('takes no move before its grid is read unless two seconds past it are decoded', async () => {
-    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
-    act(() => hook.result.current.loadA(ga))
-    let taken: boolean | undefined
-    act(() => {
-      taken = hook.result.current.a.seek(0, true)
-    })
-    expect(taken).toBe(false)
-  })
-
-  // The grid may put a move up to a beat past where it was sent: taken while the voice is built,
-  // with that beat not decoded, it came to nothing once the deck could play.
-  it('takes no move whose beat lies past what is decoded while the voice is built', async () => {
+  // Where the grid puts a move is worked out when the move runs, not when it was sent: a move
+  // queued while the voice is built waits for the beat it lands on, past where it was sent.
+  it('holds a queued move until the beat the grid puts it on is decoded', async () => {
     const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
     let build = () => {}
     createDeckVoice.mockImplementationOnce(
@@ -5055,14 +4984,22 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     act(() => {
       taken = hook.result.current.a.seek(7800)
     })
-    expect(taken).toBe(false)
+    expect(taken).toBe(true)
     await act(async () => build())
     expect(created[0].currentTime).toBe(0)
+
+    await act(async () => created[0].write(10.1))
+    await waitFor(() => expect(created[0].currentTime).toBe(8))
   })
 
-  // A waiting for the small player's place has its voice but is not ready: a move sent then is
-  // said taken only if it lands where A has audio once it is.
-  it('takes no move past what is decoded while A waits for the small player', async () => {
+  // A move queued before the deck could play and still past what is decoded once it can waits
+  // there instead of being dropped: it was said taken.
+  it.each([
+    ['a hot cue', (a: MixDecks['a']) => a.jumpHot(0), (v: FakeVoice) => v.currentTime === 45],
+    ['a CALL', (a: MixDecks['a']) => a.jumpCall(1), (v: FakeVoice) => v.currentTime === 60],
+    ['a beat jump', (a: MixDecks['a']) => a.jump(32), (v: FakeVoice) => v.currentTime === 46],
+    ['a loop', (a: MixDecks['a']) => a.loop(), (v: FakeVoice) => v.loop !== null],
+  ] as const)('holds %s queued past what is decoded until it is', async (_, move, moved) => {
     window.api.cues.auditionLead = vi.fn(async () => 0)
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: false }), vi.fn()))
@@ -5070,18 +5007,84 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     const a = created[0]
     await act(async () => a.write(10))
 
+    act(() => move(hook.result.current.a))
+    await act(async () => a.write(33))
+    expect(moved(a)).toBe(false)
+
+    await act(async () => a.arrive())
+    expect(moved(a)).toBe(true)
+  })
+
+  // What was pressed on A while it waited for the small player's place runs in the order it was
+  // pressed, once A has taken over: a move past what is decoded holds what came after it, or
+  // PLAY sounded from where A landed and only then jumped. Nothing runs before A lands.
+  it('runs what was pressed while A waited in order, a move not decoded yet holding the rest', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: false }), vi.fn()))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.write(10))
+
+    act(() => hook.result.current.a.jumpCall(1))
+    act(() => hook.result.current.a.play())
+    await act(async () => a.write(20))
+    expect(a.play).not.toHaveBeenCalled()
+    await act(async () => a.write(33))
+    expect(a.currentTime).toBe(30)
+    expect(a.play).not.toHaveBeenCalled()
+
+    await act(async () => a.write(62))
+    expect(a.currentTime).toBe(60)
+    await waitFor(() => expect(a.play).toHaveBeenCalledOnce())
+  })
+
+  // Once A plays, what is pressed behind a move still waiting for its place waits behind it too.
+  it('queues a press behind a move still waiting for its place once A can play', async () => {
+    window.api.cues.auditionLead = vi.fn(async () => 0)
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.handOver(ga, () => ({ seconds: 30, playing: false }), vi.fn()))
+    await waitFor(() => expect(created).toHaveLength(1))
+    const a = created[0]
+    await act(async () => a.write(10))
     let taken: boolean | undefined
     act(() => {
       taken = hook.result.current.a.seek(60_000, true)
     })
-    expect(taken).toBe(false)
-    act(() => {
-      taken = hook.result.current.a.seek(5000, true)
-    })
     expect(taken).toBe(true)
-
     await act(async () => a.write(33))
-    expect(a.currentTime).toBe(5)
+    expect(hook.result.current.a.ready).toBe(true)
+
+    act(() => hook.result.current.a.play())
+    expect(a.play).not.toHaveBeenCalled()
+
+    await act(async () => a.write(62))
+    expect(a.currentTime).toBe(60)
+    await waitFor(() => expect(a.play).toHaveBeenCalledOnce())
+  })
+
+  // CUE on a stopped deck moves its cue point to the nearest beat, which can lie past what is
+  // decoded when a deck that let go of its file is read again: queued, it waits for that beat
+  // instead of being dropped.
+  it('holds a CUE queued on a deck read again until the beat it cues is decoded', async () => {
+    const { hook, voice } = await decoding(9.9)
+    await playing(hook)
+    voice.run(7.9)
+    act(() => hook.result.current.a.pause())
+    act(() => {
+      stopAuditionsOf(ga.path as string)
+    })
+
+    act(() => hook.result.current.a.cue())
+    await waitFor(() => expect(created).toHaveLength(2))
+    const again = created[1]
+    await act(async () => again.write(9.9))
+    expect(again.currentTime).toBeCloseTo(7.9, 6)
+    expect(again.play).not.toHaveBeenCalled()
+
+    await act(async () => again.write(10.1))
+    expect(again.currentTime).toBe(8)
+    await waitFor(() => expect(again.play).toHaveBeenCalledOnce())
   })
 
   // Nothing waits: a place not decoded yet has nothing to sound, so a move there is not taken,
@@ -5276,15 +5279,16 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     await waitFor(() => expect(created[0].play).toHaveBeenCalledOnce())
   })
 
-  // What the DJ did with the candidate before it could play is not undone by the try.
-  it('starts no try without a seed once the DJ paused the candidate before it could play', async () => {
+  // What the DJ did with the candidate before it could play is not undone from its start.
+  it('starts no try without a seed once the DJ moved the candidate before it could play', async () => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.tryMix({ ...seed, path: null }, cand))
     await waitFor(() => expect(created).toHaveLength(1))
-    act(() => hook.result.current.b.pause())
+    act(() => hook.result.current.b.seek(5000, true))
 
     await act(async () => created[0].write(10))
 
+    expect(created[0].currentTime).toBe(5)
     expect(created[0].play).not.toHaveBeenCalled()
   })
 

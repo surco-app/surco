@@ -264,7 +264,10 @@ interface Deck {
   at: number
   // Program ms CUE takes the deck back to.
   cueMs: number
-  queue: (() => void)[]
+  // What was pressed before the deck could play, run in that order: false from one is a move
+  // whose place is not decoded yet, and it holds the rest until it is.
+  queue: (() => boolean)[]
+  draining: boolean
   // Run once Surco's grid has landed, or is known not to come.
   measured: (() => void)[]
   unhold: () => void
@@ -424,13 +427,19 @@ const live = (deck: Deck): boolean => !deck.closed
 // there is not taken.
 const reachOf = (deck: Deck): number => {
   const pcm = deck.decoding
-  if (pcm) return (pcm.frames / pcm.buffer.sampleRate - AHEAD_SEC) * 1000 + deck.leadMs
-  // A voice with no decode under it holds the whole track, or streams it.
-  if (deck.voice) return Number.POSITIVE_INFINITY
-  // Nothing decoded yet, or let go of: the deck is read again from where it stands.
-  return deck.at * 1000 + deck.leadMs
+  if (!pcm) return Number.POSITIVE_INFINITY
+  return (pcm.frames / pcm.buffer.sampleRate - AHEAD_SEC) * 1000 + deck.leadMs
 }
 const reaches = (deck: Deck, ms: number): boolean => ms <= reachOf(deck)
+
+// Runs what waited for the deck, in order, up to a move whose place is not decoded yet. What
+// those run start themselves goes at once, as it did before the deck could play.
+const drain = (deck: Deck): void => {
+  if (!deck.loaded) return
+  deck.draining = true
+  while (deck.queue.length > 0 && deck.queue[0]()) deck.queue.shift()
+  deck.draining = false
+}
 
 // How long the deck waits to show how far its decode got: a decode runs about 180 times faster
 // than the track plays, and the decks drawn again for every read of it took the main thread for
@@ -1167,6 +1176,7 @@ export function useMixDecks(
       showReach(deck)
       for (const run of deck.whole.splice(0)) run()
       deck.decoded?.()
+      drain(deck)
     },
     [showReach],
   )
@@ -1176,7 +1186,7 @@ export function useMixDecks(
     (deck: Deck) => {
       markReady(deck.which, true)
       deck.loaded = true
-      for (const run of deck.queue.splice(0)) run()
+      drain(deck)
     },
     [markReady],
   )
@@ -1211,6 +1221,7 @@ export function useMixDecks(
                     // Out of the loader's read: a throw in a hand-over's landing ended the decode
                     // and told the DJ the file was missing.
                     if (deck.decoded) queueMicrotask(deck.decoded)
+                    queueMicrotask(() => drain(deck))
                     if (showing !== undefined) return
                     showing = setTimeout(() => {
                       showing = undefined
@@ -1407,6 +1418,7 @@ export function useMixDecks(
         at: 0,
         cueMs: 0,
         queue: [],
+        draining: false,
         measured: [],
         unhold: () => {},
         strip: null,
@@ -1451,7 +1463,6 @@ export function useMixDecks(
           deck.leadMs = leadMs
           deck.streamed = streamed
           deck.lengthSec = lengthSec
-          showReach(deck)
           fetchVoice(deck)
           deck.unhold = holdForAudition(path, () => letGo(deck), DECK_HOLDS)
           applyRates()
@@ -1543,7 +1554,7 @@ export function useMixDecks(
         })
       return deck
     },
-    [applyRates, fetchVoice, letGo, setAnchor, kick, queryClient, mixer, showReach],
+    [applyRates, fetchVoice, letGo, setAnchor, kick, queryClient, mixer],
   )
 
   const whenMeasured = useCallback((deck: Deck, fn: () => void) => {
@@ -1556,16 +1567,14 @@ export function useMixDecks(
   // waiting on the other deck reached one that went missing, read its file a second time and
   // marked the deck now in its slot ready.
   const whenReady = useCallback(
-    (deck: Deck, fn: (voice: DeckVoice) => void) => {
+    (deck: Deck, fn: (voice: DeckVoice) => unknown) => {
       if (!live(deck)) return
-      const go = (): void => {
-        if (live(deck) && deck.voice) fn(deck.voice)
-      }
+      const go = (): boolean => !live(deck) || !deck.voice || fn(deck.voice) !== false
       if (deck.released) {
         deck.released = false
         fetchVoice(deck)
       }
-      if (deck.loaded) go()
+      if (deck.loaded && (deck.queue.length === 0 || deck.draining)) go()
       else deck.queue.push(go)
     },
     [fetchVoice],
@@ -1767,29 +1776,18 @@ export function useMixDecks(
       trial.current++
       const deck = deckOf(which)
       if (!deck) return false
-      const aim = (): number =>
-        exact ? (heard(deck) ? phasing(deck, ms).ms : ms) : quantized(deck, ms)
-      // A move sent before the deck can play is taken or not now, where it will land, or one said
-      // taken came to nothing once the deck could play. With no grid read yet that place is not
-      // known: it is taken only with a whole AHEAD decoded past it, room for any beat.
-      let early: number | null = null
-      if (!deck.loaded) {
-        early = deck.info ? aim() : null
-        if (!reaches(deck, early ?? ms + AHEAD_SEC * 1000)) return false
-        // A deck still opening its file is read where it was asked to go, so the next step of a
-        // swipe moves on from there instead of asking for the same place again.
-        if (!deck.voice) {
-          deck.at = Math.max(0, (early ?? ms) - deck.leadMs) / 1000
-          showReach(deck)
-        }
-      }
+      // A deck still opening its file is read where it was asked to go, so the next step of a
+      // swipe moves on from there instead of asking for the same place again. One whose decode
+      // already runs has its voice put where it is decoded: the move waits for its place.
+      if (!deck.voice && !deck.decoding) deck.at = Math.max(0, ms - deck.leadMs) / 1000
+      // Said taken while it waits for the deck to play, as a move always was then.
       let taken = true
       whenReady(deck, () => {
         const stopped = !!deck.voice?.paused
-        const to = early ?? aim()
+        const to = exact ? (heard(deck) ? phasing(deck, ms).ms : ms) : quantized(deck, ms)
         if (!reaches(deck, to)) {
           taken = false
-          return
+          return false
         }
         place(deck, to)
         // A deck still starting is moved to its place in the beat, and its cue point stays on
@@ -1799,7 +1797,7 @@ export function useMixDecks(
       })
       return taken
     },
-    [deckOf, whenReady, place, quantized, phasing, setAnchor, showReach],
+    [deckOf, whenReady, place, quantized, phasing, setAnchor],
   )
 
   const play = useCallback(
@@ -1845,7 +1843,7 @@ export function useMixDecks(
         // Let go before the file answered: the press is over.
         if (!deck.cueHeld) return
         if (heard(deck)) {
-          if (!reaches(deck, deck.cueMs)) return
+          if (!reaches(deck, deck.cueMs)) return false
           stop(deck)
           place(deck, deck.cueMs)
           return
@@ -1855,7 +1853,7 @@ export function useMixDecks(
           // The cue point is a beat of this track's own grid, not of wherever the other deck is.
           const grid = deck.info?.grid.map((b) => b.ms) ?? []
           const to = settings.current.quantize ? quantizeTo(grid, at, 0) : at
-          if (!reaches(deck, to)) return
+          if (!reaches(deck, to)) return false
           place(deck, to)
         }
         start(deck)
@@ -1891,7 +1889,7 @@ export function useMixDecks(
         const at = positionOf(deck)
         const to =
           step > 0 ? calls.find((c) => c > at + near) : calls.filter((c) => c < at - near).at(-1)
-        if (to !== undefined) seek(which, to, true)
+        if (to !== undefined) return seek(which, to, true)
       })
     },
     [deckOf, whenReady, seek],
@@ -1905,14 +1903,11 @@ export function useMixDecks(
       whenReady(deck, () => {
         const hot = deck.info?.cues.find((c) => c.kind === HOT_KINDS[letter])
         if (!hot) return
-        if (heard(deck) || !deck.voice) {
-          seek(which, hot.ms, true)
-          return
-        }
+        if (heard(deck) || !deck.voice) return seek(which, hot.ms, true)
         // A CDJ's hot cue plays from its point: a stopped deck starts there, at its place in
         // the other deck's beat, and its cue point stays on the mark.
         const to = phasing(deck, hot.ms)
-        if (!reaches(deck, to.ms)) return
+        if (!reaches(deck, to.ms)) return false
         leaveLoop(deck, hot.ms)
         deck.cueMs = hot.ms
         deck.voice.currentTime = to.phased
@@ -1935,7 +1930,7 @@ export function useMixDecks(
         const to = msAtBeat(grid, beatAt(grid, positionOf(deck)) + beats)
         // Past the last beat the element would end and stop the deck, so the jump is not taken.
         if (to > (deck.info?.durationMs || Infinity)) return
-        seek(which, to)
+        return seek(which, to)
       })
     },
     [deckOf, whenReady, seek],
@@ -1959,7 +1954,8 @@ export function useMixDecks(
         const beats = settings.current.pair.deck[which].loopBeats
         const endMs = loopEndOf(deck, grid, startMs, beats)
         // The track's last stretch holds no loop at all.
-        if (endMs <= startMs || !reaches(deck, endMs)) return
+        if (endMs <= startMs) return
+        if (!reaches(deck, endMs)) return false
         deck.loop = { startMs, endMs }
         const bounds = loopOf(deck)
         if (!bounds) {
@@ -2176,7 +2172,8 @@ export function useMixDecks(
           const beat = beatAt(beatsM, at)
           landed = quantizeTo(beatsO, to, beat - Math.floor(beat))
         }
-        if (Math.abs(positionOf(o) - landed) < ALIGNED_MS || !reaches(o, landed)) return
+        if (Math.abs(positionOf(o) - landed) < ALIGNED_MS) return
+        if (!reaches(o, landed)) return false
         place(o, landed)
         setAnchor()
       }),
