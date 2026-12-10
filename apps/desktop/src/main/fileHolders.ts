@@ -61,13 +61,15 @@ public static class SurcoHolders {
 '@
 `
 
-// The path goes in single-quoted with its quotes doubled, and the whole script as
-// -EncodedCommand, so no character of a folder name can break out of it.
-export function holdersScript(path: string): string {
-  return `& {\n${RESTART_MANAGER}\n[SurcoHolders]::Of('${path.replaceAll("'", "''")}')\n}`
-}
+// The paths travel in an environment variable, never inside the script, so no character
+// of a folder name can end a string or run as code (PowerShell also closes a quote at the
+// typographic ’). "|" separates them, a character no Windows path can hold. Several
+// paths share one PowerShell, because compiling the C# is most of the seconds an ask costs.
+const PATHS_VARIABLE = 'SURCO_HOLDERS_PATHS'
 
-export async function whoHolds(path: string): Promise<string | null> {
+export const HOLDERS_SCRIPT = `& {\n${RESTART_MANAGER}\n@($env:${PATHS_VARIABLE}.Split('|') | ForEach-Object { [System.IO.Path]::GetFileName($_) + ': ' + [SurcoHolders]::Of($_) }) -join '; '\n}`
+
+export async function whoHolds(...paths: string[]): Promise<string | null> {
   if (process.platform !== 'win32') return null
   try {
     const { stdout } = await run(
@@ -78,9 +80,13 @@ export async function whoHolds(path: string): Promise<string | null> {
         '-ExecutionPolicy',
         'Bypass',
         '-EncodedCommand',
-        Buffer.from(holdersScript(path), 'utf16le').toString('base64'),
+        Buffer.from(HOLDERS_SCRIPT, 'utf16le').toString('base64'),
       ],
-      { windowsHide: true, timeout: 15_000 },
+      {
+        windowsHide: true,
+        timeout: 15_000,
+        env: { ...process.env, [PATHS_VARIABLE]: paths.join('|') },
+      },
     )
     return stdout.trim()
   } catch (err) {

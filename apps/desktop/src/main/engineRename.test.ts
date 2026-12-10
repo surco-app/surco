@@ -35,15 +35,37 @@ describe('renameEngineDatabase', () => {
     vi.mocked(renameWithRetry).mockRejectedValueOnce(err)
     await expect(renameEngineDatabase('m.db.surco-tmp', 'M:\\Database2\\m.db')).rejects.toBe(err)
     await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
-    expect(whoHolds).toHaveBeenCalledWith('M:\\Database2\\m.db')
+    expect(whoHolds).toHaveBeenCalledWith('M:\\Database2\\m.db', 'm.db.surco-tmp')
     expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('Surco (pid 4242)')
   })
 
-  // Asking starts PowerShell and compiles C#, seconds of work: a queue retrying a blocked
-  // m.db must neither pay it on every attempt nor make the write wait for it.
-  it('asks at most once every ten minutes, without making the failed write wait', async () => {
+  // Asking only about m.db would log «nobody» when an antivirus holds the temp Surco has
+  // just written. The answer is in before the error leaves, since every caller deletes
+  // the temp on it and a deleted temp is held by «nobody» too.
+  it('also names who holds the temp', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    vi.mocked(whoHolds).mockReturnValueOnce(new Promise(() => {}))
+    vi.setSystemTime(Date.now() + 60 * 60_000)
+    let tempOnDisk = true
+    vi.mocked(whoHolds).mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 5))
+      return `m.db: nobody; m.db.surco-tmp: ${tempOnDisk ? 'MsMpEng (pid 7)' : 'nobody'}`
+    })
+    vi.mocked(renameWithRetry).mockRejectedValueOnce(held())
+    await renameEngineDatabase('X:\\a\\m.db.surco-tmp', 'X:\\a\\m.db').catch(() => {
+      tempOnDisk = false
+    })
+    await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
+    expect(whoHolds).toHaveBeenCalledWith('X:\\a\\m.db', 'X:\\a\\m.db.surco-tmp')
+    expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('MsMpEng (pid 7)')
+    expect(String(vi.mocked(log.warn).mock.calls[0][0])).not.toContain('late')
+    vi.mocked(whoHolds).mockReset()
+    vi.mocked(whoHolds).mockResolvedValue('Surco (pid 4242)')
+  })
+
+  // Asking starts PowerShell and compiles C#, seconds of work: a queue retrying a blocked
+  // m.db must not pay it on every attempt.
+  it('asks at most once every ten minutes', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     vi.mocked(renameWithRetry).mockRejectedValue(held())
     await expect(renameEngineDatabase('t', 'm.db')).rejects.toThrow()
     await renameEngineDatabase('t', 'm.db').catch(() => {})
@@ -54,6 +76,34 @@ describe('renameEngineDatabase', () => {
     await renameEngineDatabase('t', 'm.db').catch(() => {})
     expect(whoHolds).toHaveBeenCalledTimes(3)
     vi.mocked(renameWithRetry).mockReset()
+  })
+
+  // The library's other writes queue behind the failed one while it asks, so it waits five
+  // seconds at most; a slow PowerShell's answer still reaches the log when it comes.
+  it('gives the answer five seconds at most, and logs a late one', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    vi.setSystemTime(Date.now() + 60 * 60_000)
+    let answer: (holders: string) => void = () => {}
+    vi.mocked(whoHolds).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    vi.mocked(renameWithRetry).mockRejectedValueOnce(held())
+    let settled = false
+    const write = renameEngineDatabase('t', 'Q:\\m.db').catch(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(4_900)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    await write
+    expect(settled).toBe(true)
+    expect(log.warn).not.toHaveBeenCalled()
+    answer('m.db: Surco (pid 4242); m.db.surco-tmp: nobody')
+    await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
+    expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('Surco (pid 4242)')
+    expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('late')
+    vi.mocked(whoHolds).mockReset()
+    vi.mocked(whoHolds).mockResolvedValue('Surco (pid 4242)')
+    vi.useFakeTimers({ toFake: ['Date'] })
   })
 
   it('asks nobody when the swap works or fails for another reason', async () => {
