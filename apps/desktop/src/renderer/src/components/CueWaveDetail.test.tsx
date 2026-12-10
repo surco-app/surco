@@ -1965,6 +1965,22 @@ describe('CueWaveDetail following a playhead', () => {
     expect(shown.some((ms) => ms >= from + SPAN - bar(1))).toBe(true)
   })
 
+  // The new draw lands a frame or more after the tick that asks for it. The wave stood still on
+  // that tick and leapt when the draw landed, once a beat on a zoomed wave, and a tick in between
+  // slid the old drawing by the new anchor, half a window back.
+  it('keeps sliding the drawing on screen until the new one lands, so the wave never stalls or jumps back', async () => {
+    const { head, tick, shift } = follow()
+    tick(bar(32) + SPAN * 0.46)
+    const step = -(0.04 * SPAN * WIDTH) / SPAN
+    for (let n = 1; n <= 11; n++) {
+      const before = shift()
+      head.set(bar(32) + SPAN * (0.46 + n * 0.04))
+      expect(shift() - before).toBeCloseTo(step, 6)
+    }
+    await act(async () => {})
+    expect(Math.abs(shift())).toBeLessThan(WIDTH * 0.1)
+  })
+
   it('keeps the bars of the half window ahead drawn, so what slides into view is already there', () => {
     const { tick } = follow()
     tick(bar(32) + SPAN * 0.45)

@@ -145,6 +145,10 @@ export function CueZoom({
 const SAME_TEMPO = 0.01
 // How far, in windows, a followed playhead may move before the window is drawn around it again.
 const FOLLOW_REACH = 0.5
+// The share of that reach at which a playing wave asks for its next draw. The draw lands a frame
+// or more later, and the wave keeps sliding the drawing on screen meanwhile: asked at the edge of
+// what was drawn, it had nothing left to slide into and stood still until the draw came.
+const REDRAW_AHEAD = 0.7
 
 function spanAt(beats: number[], ms: number, bars: number): number {
   const window = detailWindow(beats, ms, bars)
@@ -258,6 +262,7 @@ export function CueWaveDetail({
   // had to be, and the layers slide by the distance since, so a frame of playing draws nothing
   // in React.
   const anchor = useRef<number | null>(null)
+  const anchorAsked = useRef(false)
   const slidMs = useRef(0)
   const kept = useRef<{ beats: number[]; bars: number; span: number } | null>(null)
   const live = nowMs()
@@ -266,12 +271,15 @@ export function CueWaveDetail({
     head &&
     (!sliding ||
       anchor.current === null ||
+      anchorAsked.current ||
       kept.current?.bars !== bars ||
       kept.current?.beats !== beats ||
       Math.abs(live - anchor.current) >
         FOLLOW_REACH * (kept.current?.span ?? spanAt(beats, live, bars)))
-  )
+  ) {
     anchor.current = live
+    anchorAsked.current = false
+  }
   const drawnAt = head ? (anchor.current as number) : (playheadMs ?? 0)
   const local = detailWindow(beats, drawnAt, bars)
   const localSpan = local.toMs - local.fromMs
@@ -763,10 +771,18 @@ export function CueWaveDetail({
         (was && (now - span / 2 < was.fromMs || now + span / 2 > was.toMs))
       ) {
         anchor.current = now
+        anchorAsked.current = false
         redraw()
         return
       }
       slideLatest.current(now)
+      if (
+        !anchorAsked.current &&
+        Math.abs(now - anchor.current) > REDRAW_AHEAD * FOLLOW_REACH * span
+      ) {
+        anchorAsked.current = true
+        redraw()
+      }
     })
   }, [head])
   useEffect(() => {
