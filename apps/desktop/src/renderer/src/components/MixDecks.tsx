@@ -950,10 +950,11 @@ interface DeckActions {
 // button does.
 function deckActions(view: DeckView, master: boolean): DeckActions {
   const { deck, loaded, moved } = view
-  // Read is not ready: the track's voice may still be decoding, with nothing to sound.
+  // Read is not ready: the track's voice may still be decoding, with nothing to sound. PLAY is
+  // taken meanwhile and starts the deck once it can sound, as a CDJ's does.
   const ready = loaded && deck.ready
   return {
-    play: ready ? moved(deck.toggle) : undefined,
+    play: loaded ? moved(deck.toggle) : undefined,
     cue: ready ? moved(deck.cue) : undefined,
     cueRelease: ready ? moved(deck.cueRelease) : undefined,
     // The master sets the tempo the other follows, so it has nothing to sync to.

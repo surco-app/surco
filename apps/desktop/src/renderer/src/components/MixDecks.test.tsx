@@ -275,18 +275,19 @@ describe('the two decks', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
-  // A deck whose track is still decoding has nothing to sound: PLAY and CUE stay off as they are
-  // while its file opens, in their place, while the waveform, the cues and the time show as soon
-  // as they are read.
-  it('keeps PLAY and CUE off while the deck decodes, showing everything else it has read', () => {
+  // A DJ loads a track and presses PLAY at once, as on a CDJ: off while the track decoded (0.6 s
+  // for a 6 min MP3 on disk, measured, longer on a NAS) the press was lost with nothing to show
+  // it, and the deck had to be pressed again. PLAY is taken and the deck starts once it can sound.
+  // CUE stays off: it places the cue where a deck stands, which a decoding deck cannot yet say.
+  it('takes PLAY while the deck decodes, keeping CUE off and showing everything else it has read', () => {
     const mix = mixOf()
     mix.b = { ...mix.b, ready: false }
     renderDecks(mix)
     const play = deck('b').getByTestId('cues-play')
-    expect(play).toHaveAttribute('aria-disabled', 'true')
+    expect(play).not.toHaveAttribute('aria-disabled')
     expect(deck('b').getByTestId('mix-cue')).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(play)
-    expect(mix.b.toggle).not.toHaveBeenCalled()
+    expect(mix.b.toggle).toHaveBeenCalledOnce()
     expect(deck('b').getByTestId('mix-duration')).toBeInTheDocument()
     expect(deck('b').getByTestId('cue-wave-call-6000')).toBeInTheDocument()
     expect(lane('b').queryByTestId('mix-skeleton-detail')).toBeNull()
