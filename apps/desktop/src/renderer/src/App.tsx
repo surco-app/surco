@@ -335,6 +335,7 @@ import type { ReleaseMetaPatch } from './lib/release'
 import { followReleaseDate } from './lib/releaseDateSetting'
 import {
   clearDraggedRows,
+  draggedDeckTrack,
   draggedRows,
   isDraggedPath,
   isReorderDrag,
@@ -5755,17 +5756,36 @@ export default function App(): React.JSX.Element {
     })
     const heldPaths = new Set(held.map((t) => t.inputPath.normalize('NFC')))
     const fromList = held.length > 0 && paths.every((p) => heldPaths.has(p) || isDraggedPath(p))
+    // A deck's title brings its file whether or not the list shows the track.
+    const deck = draggedDeckTrack()
+    const fromDeck = deck !== null && paths.every(isDraggedPath)
     clearDraggedRows()
     // The open playlist's own rows let go on its name (a drag to reorder that strayed over
     // the tree) are already in it: the DJ asked for no second copy, and rekordbox adds none.
     if (fromList && similarTo === null && node.id === browser.playlist?.id) return
     const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
-    const tracks = fromList
-      ? held.map(trackRef)
-      : paths.map((p) => {
-          const t = byPath.get(p)
-          return t ? trackRef(t) : { paths: [p] }
-        })
+    // The same for the deck's track let go on the open playlist that holds it.
+    if (
+      fromDeck &&
+      similarTo === null &&
+      node.id === browser.playlist?.id &&
+      listEntries?.some((e) => !e.separator && e.path?.normalize('NFC') === deck.path)
+    )
+      return
+    const deckTrack = fromDeck ? byPath.get(deck.path) : undefined
+    const tracks = fromDeck
+      ? [
+          {
+            ...(deckTrack ? trackRef(deckTrack) : { paths: [deck.path] }),
+            ...(deck.program === editProgram && { contentId: deck.contentId }),
+          },
+        ]
+      : fromList
+        ? held.map(trackRef)
+        : paths.map((p) => {
+            const t = byPath.get(p)
+            return t ? trackRef(t) : { paths: [p] }
+          })
     if (tracks.length > 0)
       void editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...askRepeats }, node.name)
   })
