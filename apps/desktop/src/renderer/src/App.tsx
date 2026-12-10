@@ -440,14 +440,13 @@ const deckTrackReader =
   (row: TrackItem): DeckTrack | undefined => {
     if (!program) return undefined
     const entryId = scope?.contentOf.get(row.id)
-    const cover = rowDisplay(row).cover
     if (program === 'rekordbox') {
       const known = collectionById.get(entryId ?? '')
-      return known?.path ? { ...known, program, cover } : undefined
+      return known?.path ? { ...known, program } : undefined
     }
     const path = scope?.rowPathOf.get(row.id) ?? row.inputPath
     const known = programById.get(path.normalize('NFC'))
-    return known && entryId ? { ...known, contentId: entryId, program, cover } : undefined
+    return known && entryId ? { ...known, contentId: entryId, program } : undefined
   }
 
 const filterFactsOf = (i: {
@@ -5460,6 +5459,15 @@ export default function App(): React.JSX.Element {
     }),
     [onDeckA, onDeckB, editTrack],
   )
+  // The art each deck's row shows, read again on every change of the row: Music's copy fills a
+  // WAV's tile after the read, and an export can change it while the track stays on the deck.
+  const deckCovers = useMemo(() => {
+    const coverOf = (id: string | undefined): string | undefined => {
+      const row = id === undefined ? undefined : tracks.find((t) => t.id === id)
+      return row && rowDisplay(row).cover
+    }
+    return { a: coverOf(onDeckA), b: coverOf(onDeckB) }
+  }, [tracks, onDeckA, onDeckB])
   const deckRows = useMemo(
     () => ({ takes: rowTakesDeck, a: loadRowA, b: loadRowB }),
     [rowTakesDeck, loadRowA, loadRowB],
@@ -7061,6 +7069,7 @@ export default function App(): React.JSX.Element {
                     mix={mix}
                     onSave={savePlayerPair}
                     edit={deckEdit}
+                    covers={deckCovers}
                     rows={deckRows}
                     loadKeys={deckLoadKeys}
                     deckKeys={deckKeys}

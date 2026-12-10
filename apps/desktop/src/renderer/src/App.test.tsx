@@ -17460,6 +17460,39 @@ describe('App player mode', () => {
     )
   })
 
+  // Music's art reaches a row after its file is read, and a DJ loads the row before that: the deck
+  // kept the empty square it was loaded with while the row's tile filled in.
+  it('fills the deck cover when the row gets its art after the track was loaded', async () => {
+    openTraktor()
+    let artReady: () => void = () => {}
+    const art = new Promise<void>((resolve) => {
+      artReady = resolve
+    })
+    Object.assign(window.api, {
+      readMeta: vi.fn(async (path: string) => {
+        if (path === '/m/a.wav') await art
+        return {
+          tags: { ...emptyMetadata(), title: 'Alpha', artist: 'DJ' },
+          duration: 180,
+          cover: path === '/m/a.wav' ? { thumbUrl: 'thumb://a', width: 600, height: 600 } : null,
+          foreignTags: [],
+        }
+      }),
+    })
+    await openPlaylist()
+    toPlayer()
+    fireEvent.click(rowMenuItem(0, 'load-a'))
+    await waitFor(() => expect(screen.getByTestId('mix-title-a')).not.toBeEmptyDOMElement())
+    expect(screen.getByTestId('mix-cover-a').querySelector('img')).toBeNull()
+    await act(async () => artReady())
+    await waitFor(() =>
+      expect(screen.getByTestId('mix-cover-a').querySelector('img')).toHaveAttribute(
+        'src',
+        'thumb://a',
+      ),
+    )
+  })
+
   // A track landing on A must not push the list's toolbar along: the reference control is in the
   // bar from the start, set to Off while no deck holds a track.
   it('keeps the reference control in the bar before a deck holds a track', async () => {

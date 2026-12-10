@@ -28,8 +28,7 @@ export type Which = 'a' | 'b'
 const DECK_HOLDS = Symbol('deck holds')
 // A track's ID only means something inside its program (rekordbox's own ID, a path in the
 // others), so a deck keeps the program its track came from.
-// cover is the art the track's row shows: Music's copy for a file that carries none of its own.
-export type DeckTrack = CollectionTrack & { program: DjProgram; cover?: string }
+export type DeckTrack = CollectionTrack & { program: DjProgram }
 export type TempoRange = 6 | 10 | 16
 const TEMPO_RANGES: readonly TempoRange[] = [6, 10, 16]
 export type Beats = 1 | 2 | 4 | 8 | 16 | 32
