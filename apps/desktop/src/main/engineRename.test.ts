@@ -77,6 +77,28 @@ describe('renameEngineDatabase', () => {
     vi.mocked(renameWithRetry).mockReset()
   })
 
+  // The library's other writes queue behind the failed one while it asks.
+  it('gives the answer five seconds at most', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    vi.setSystemTime(Date.now() + 60 * 60_000)
+    vi.mocked(whoHolds).mockReturnValue(new Promise(() => {}))
+    vi.mocked(renameWithRetry).mockRejectedValueOnce(held())
+    let settled = false
+    const write = renameEngineDatabase('t', 'Q:\\m.db').catch(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(4_900)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    await write
+    expect(settled).toBe(true)
+    expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('unknown')
+    vi.mocked(whoHolds).mockReset()
+    vi.mocked(whoHolds).mockResolvedValue('Surco (pid 4242)')
+    vi.useFakeTimers({ toFake: ['Date'] })
+  })
+
   it('asks nobody when the swap works or fails for another reason', async () => {
     vi.setSystemTime(Date.now() + 60 * 60_000)
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
