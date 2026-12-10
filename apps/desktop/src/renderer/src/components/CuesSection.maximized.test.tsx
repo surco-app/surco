@@ -49,18 +49,23 @@ import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 import { MAXIMIZED_TITLE_ID } from './SectionHeader'
 
-const { gridRenders } = vi.hoisted(() => ({ gridRenders: vi.fn() }))
+const { gridRenders, stripHeads } = vi.hoisted(() => ({
+  gridRenders: vi.fn(),
+  stripHeads: vi.fn<(ms: number) => void>(),
+}))
 vi.mock('./CueGridStrip', async (importOriginal) => {
   const real = await importOriginal<typeof import('./CueGridStrip')>()
   const { createElement, Profiler } = await import('react')
   return {
     ...real,
-    CueGridStrip: (props: Parameters<typeof real.CueGridStrip>[0]) =>
+    CueGridStrip: (props: Parameters<typeof real.CueGridStrip>[0]) => (
+      stripHeads(props.playheadMs),
       createElement(
         Profiler,
         { id: 'grid-strip', onRender: gridRenders },
         createElement(real.CueGridStrip, props),
-      ),
+      )
+    ),
   }
 })
 vi.mock('./CueGridControls', async (importOriginal) => {
@@ -2676,6 +2681,22 @@ describe('CuesSection maximized grid', () => {
       expect(firstCheck()).toContain('−46 ms')
       expect(label('cues-grid-here')).toContain('−46')
     })
+  })
+
+  // The strip is no longer drawn on each frame of playing, so a window it marked as the one under
+  // the playhead as Play was pressed would stay marked while the track moved on from it.
+  it('marks no window of the grid strip while it plays, even one the playhead stood on at Play', async () => {
+    stubSound()
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    setup(null, READ, { cues: { gridFit: fitAt(46) } })
+    await maximize()
+    const windows = await screen.findByTestId('cues-grid-windows')
+    fireEvent.click(windows.querySelector('button') as HTMLButtonElement)
+    stripHeads.mockClear()
+    fireEvent.click(screen.getByTestId('cues-play'))
+    await act(async () => audios[0].onloadedmetadata?.())
+    expect(stripHeads).toHaveBeenCalled()
+    for (const [ms] of stripHeads.mock.calls) expect(ms).toBe(-1)
   })
 
   // The maximized editor drew its grid strip and grid controls again on every frame of playing:

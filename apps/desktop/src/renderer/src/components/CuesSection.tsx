@@ -2617,13 +2617,13 @@ function Editing({
             >
               {audit && state.grid && gridOff === null && (
                 <AtHead head={head} of={stripAt}>
-                  {() => (
+                  {(stripMs) => (
                     <CueGridStrip
                       audit={audit}
                       kicks={programBeats}
                       durationMs={read.durationMs}
                       tolerance={tolerance}
-                      playheadMs={head.get()}
+                      playheadMs={stripMs}
                       pins={pins}
                       shiftMs={shiftMs}
                       onSeek={seekTo}
