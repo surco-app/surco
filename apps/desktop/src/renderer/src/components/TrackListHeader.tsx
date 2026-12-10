@@ -309,6 +309,14 @@ function ColumnName({
   // as the ascending one, as it does for stars.
   const down = sort === 'import' ? false : sort === 'fit' ? sortDir === 'asc' : sortDir === 'desc'
   const Arrow = down ? ArrowDown : ArrowUp
+  const arrow = (
+    <Arrow
+      data-testid={`list-column-${id}-arrow`}
+      data-active={active && !fixed}
+      aria-hidden="true"
+      className={`h-3 w-3 shrink-0 ${sort === 'import' ? 'absolute left-full' : ''} ${active && !fixed ? '' : 'opacity-0'}`}
+    />
+  )
   return (
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the name is the button that sorts, so it is the one that says which way
     <button
@@ -346,15 +354,12 @@ function ColumnName({
           : 'press hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:text-fg-faint'
       } ${align === 'right' ? 'justify-end' : ''} ${id === 'key' ? 'pl-3.5' : ''} ${active ? 'text-fg' : ''}`}
     >
-      <span className="truncate">{label}</span>
       {/* Always laid out, so a click on a name never moves the names beside it. The playlist's
-          own order never shows one, so its arrow takes no room and the # ends on the digits' edge. */}
-      <Arrow
-        data-testid={`list-column-${id}-arrow`}
-        data-active={active && !fixed}
-        aria-hidden="true"
-        className={`h-3 w-3 shrink-0 ${sort === 'import' ? 'absolute left-full' : ''} ${active && !fixed ? '' : 'opacity-0'}`}
-      />
+          own order never shows one, so its arrow takes no room and the # ends on the digits' edge.
+          The other number columns keep theirs before the name, so their names end there too. */}
+      {align === 'right' && sort !== 'import' && arrow}
+      <span className="truncate">{label}</span>
+      {(align === 'left' || sort === 'import') && arrow}
     </button>
   )
 }

@@ -1031,6 +1031,17 @@ describe('TrackListHeader in the player', () => {
       )
   })
 
+  // A number column's name ends on its digits' edge, as the # does: an arrow after it would leave
+  // the name hanging 14 px short of the numbers it heads, and closer to the next column's name.
+  it('puts the arrow before the name in a right-aligned column and after it in a left-aligned one', () => {
+    renderHeader({ player: true })
+    const arrowFirst = (id: string) =>
+      screen.getByTestId(`list-column-${id}`).firstElementChild ===
+      screen.getByTestId(`list-column-${id}-arrow`)
+    for (const id of ['time', 'bpm', 'fit']) expect(arrowFirst(id)).toBe(true)
+    for (const id of ['title', 'artist', 'genre', 'key']) expect(arrowFirst(id)).toBe(false)
+  })
+
   describe('reference control', () => {
     const fitProps = (
       over: Partial<NonNullable<Parameters<typeof TrackListHeader>[0]['fit']>> = {},
