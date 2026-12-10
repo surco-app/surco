@@ -3209,9 +3209,6 @@ app.whenReady().then(() => {
     // sign it did anything.
     updater.on('error', (err) => {
       log.error('autoUpdater error', err)
-      // A restart into an update the DJ agreed to can fail here with the window still open;
-      // its cue saves were closed for that quit and must work again.
-      cueSavesClosed = false
       if (checkInFlight) return
       reportFailure(err)
     })
