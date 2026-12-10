@@ -1346,7 +1346,7 @@ function DeckPanel({
             onClick={actions.pads[index]}
             className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded px-1 text-left text-label leading-none disabled:opacity-40 ${
               hot
-                ? 'bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-hover)]'
+                ? 'bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-line-strong)]'
                 : 'shadow-[inset_0_0_0_1px_var(--color-line)]'
             }`}
           >

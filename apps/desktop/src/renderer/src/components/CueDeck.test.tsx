@@ -101,7 +101,7 @@ describe('CueDeck', () => {
   it('draws a set pad as a quiet tile with its letter on a chip of its colour, and an empty one as an outline', () => {
     setup({ cues: [{ key: 'g', kind: 1, color: 22 }] })
     const set = screen.getByTestId('cues-pad-A')
-    expect(set).toHaveClass('bg-[var(--color-panel-2)]', 'hover:bg-[var(--color-hover)]')
+    expect(set).toHaveClass('bg-[var(--color-panel-2)]')
     expect(set.style.backgroundColor).toBe('')
     const chip = screen.getByTestId('cues-pad-A-chip')
     expect(chip).toHaveTextContent('A')
@@ -110,6 +110,15 @@ describe('CueDeck', () => {
     expect(empty).toHaveClass('shadow-[inset_0_0_0_1px_var(--color-line)]')
     expect(empty.className).not.toMatch(/border/)
     expect(screen.queryByTestId('cues-pad-B-chip')).toBeNull()
+  })
+
+  // In the dark theme --color-hover and --color-panel-2 are the same #292e42, so a set pad that
+  // hovered to the hover token did not change at all and gave no sign it was a button.
+  it('lights a set pad on hover with a tone other than its tile', () => {
+    setup({ cues: [{ key: 'g', kind: 1, color: 22 }] })
+    const set = screen.getByTestId('cues-pad-A')
+    expect(set).toHaveClass('hover:bg-[var(--color-line-strong)]')
+    expect(set.className).not.toContain('hover:bg-[var(--color-hover)]')
   })
 
   it('marks the pad of the selected hot cue', () => {

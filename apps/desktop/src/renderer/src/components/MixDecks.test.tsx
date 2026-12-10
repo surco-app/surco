@@ -300,6 +300,16 @@ describe('the two decks', () => {
     expect(deck('a').getByTestId('mix-cue')).not.toHaveAttribute('aria-disabled')
   })
 
+  // In the dark theme --color-hover and --color-panel-2 are the same #292e42, so a set pad that
+  // hovered to the hover token did not change at all and gave no sign it was a button.
+  it('lights a set pad on hover with a tone other than its tile', () => {
+    renderDecks(mixOf())
+    const pad = deck('a').getByTestId('mix-pad-A')
+    expect(pad).toHaveAttribute('data-set', 'true')
+    expect(pad).toHaveClass('bg-[var(--color-panel-2)]', 'hover:bg-[var(--color-line-strong)]')
+    expect(pad.className).not.toContain('hover:bg-[var(--color-hover)]')
+  })
+
   // A hot cue pressed while the track decodes was queued and sounded late, whenever the decode
   // ended: the pads are off with PLAY and CUE, dimmed in their place.
   it('keeps the hot-cue pads off while the deck decodes', () => {

@@ -200,10 +200,11 @@ export function CueDeck({
                   if (cue && onRecolour && !locked.includes(cue.key)) setColouring(cue.key)
                 }}
                 // As a mix deck's pads: a quiet tile with the letter on a chip of the cue's colour,
-                // and an empty slot only a faint outline.
+                // and an empty slot only a faint outline. The hover takes line-strong: in the dark
+                // theme --color-hover is the tile's own colour and would change nothing.
                 className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold ${
                   cue
-                    ? 'bg-[var(--color-panel-2)] hover:bg-[var(--color-hover)]'
+                    ? 'bg-[var(--color-panel-2)] hover:bg-[var(--color-line-strong)]'
                     : 'text-fg-faint shadow-[inset_0_0_0_1px_var(--color-line)]'
                 } ${isSelected ? 'outline outline-2 outline-offset-2 outline-[var(--color-fg)]' : ''}`}
               >
