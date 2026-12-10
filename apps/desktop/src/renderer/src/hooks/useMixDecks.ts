@@ -2081,11 +2081,12 @@ export function useMixDecks(
     (seed: DeckTrack, partner: DeckTrack) => {
       const mine = ++trial.current
       // A try takes A for its seed: a small player handing its track over closes, or it played
-      // the track under the pair lined up.
+      // the track under the pair lined up. An A on another track is closed by the try unready:
+      // what was pressed on it goes with it, never run.
       const handed = handing.current
       if (handed) {
         handing.current = null
-        if (handed.deck.voice) becomeReady(handed.deck)
+        if (handed.deck.voice && holds(handed.deck, seed)) becomeReady(handed.deck)
         handed.done()
       }
       const a = put('a', seed)
