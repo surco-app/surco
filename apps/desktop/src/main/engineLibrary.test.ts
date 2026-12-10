@@ -36,11 +36,12 @@ vi.mock('./renameRetry', async (importOriginal) => {
   }
 })
 
-import { existsSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { chmod, mkdtemp, readFile, stat, utimes, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import SqliteDatabase from 'better-sqlite3-multiple-ciphers'
 import initSqlJs, { type Database } from 'sql.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorKeyOf } from '../shared/errorKeys'
@@ -100,6 +101,20 @@ async function makeFile(dir: string, name: string): Promise<string> {
   const p = join(dir, name)
   await writeFile(p, 'audio-bytes')
   return p
+}
+
+// What a crash leaves on disk: the database and its journal as they stood while a
+// connection was still mid-work, put back after that connection is gone (closing it
+// cleanly would have folded or removed the journal).
+function leaveBehind(dbPath: string, journal: string, work: (db: SqliteDatabase.Database) => void) {
+  const engine = new SqliteDatabase(dbPath)
+  work(engine)
+  copyFileSync(dbPath, `${dbPath}.crash`)
+  copyFileSync(journal, `${journal}.crash`)
+  if (engine.inTransaction) engine.exec('ROLLBACK')
+  engine.close()
+  copyFileSync(`${dbPath}.crash`, dbPath)
+  copyFileSync(`${journal}.crash`, journal)
 }
 
 describe('addToEngineLibrary', () => {
@@ -442,14 +457,82 @@ describe('addToEngineLibrary', () => {
     db.close()
   })
 
-  // A non-empty WAL means Engine DJ has the database open with unflushed writes;
-  // rewriting m.db underneath it would corrupt the DJ's library.
-  it('refuses to write while Engine DJ holds the library open', async () => {
+  // Engine DJ, like any SQLite program, can leave m.db-wal behind with frames in it: a
+  // crash does, and the file can keep its size after Engine closes. Read as "Engine is
+  // open", that file blocked every write for good, through uninstalls and reboots, until
+  // the DJ found and deleted it by hand. With Engine closed, the frames are folded into
+  // m.db and the write goes ahead without losing what Engine saved in them.
+  it('writes over a journal Engine left behind, keeping what Engine saved in it', async () => {
+    const lib = join(root, 'leftover-wal', 'Engine Library')
+    const file = await makeFile(root, 'leftover.aiff')
+    await addToEngineLibrary(lib, file, meta())
+    const dbPath = join(lib, 'Database2', 'm.db')
+    leaveBehind(dbPath, `${dbPath}-wal`, (engine) => {
+      engine.pragma('journal_mode = WAL')
+      engine.pragma('wal_autocheckpoint = 0')
+      engine.prepare("UPDATE Track SET title = 'Saved by Engine'").run()
+    })
+    expect((await stat(`${dbPath}-wal`)).size).toBeGreaterThan(0)
+
+    await addToEngineLibrary(lib, await makeFile(root, 'after.aiff'), meta({ title: 'After' }))
+
+    const db = await open(dbPath)
+    expect(rows(db, 'SELECT title FROM Track ORDER BY id').map((r) => r.title)).toEqual([
+      'Saved by Engine',
+      'After',
+    ])
+    db.close()
+  })
+
+  // A crash in the middle of a transaction leaves a hot rollback journal: SQLite undoes
+  // the half-written transaction the next time anyone opens the file. That undo is what
+  // Engine itself would do, so it no longer reads as Engine holding the library.
+  it('rolls back a journal a crash left hot and then writes', async () => {
+    const lib = join(root, 'leftover-journal', 'Engine Library')
+    const file = await makeFile(root, 'crashed.aiff')
+    await addToEngineLibrary(lib, file, meta())
+    const dbPath = join(lib, 'Database2', 'm.db')
+    leaveBehind(dbPath, `${dbPath}-journal`, (engine) => {
+      engine.pragma('cache_size = 1')
+      engine.exec('BEGIN')
+      const half = engine.prepare("UPDATE Track SET title = 'Half written', comment = ?")
+      for (let i = 0; i < 200; i++) half.run('x'.repeat(4000))
+    })
+    expect((await stat(`${dbPath}-journal`)).size).toBeGreaterThan(0)
+
+    await addToEngineLibrary(lib, await makeFile(root, 'later.aiff'), meta({ title: 'Later' }))
+
+    const db = await open(dbPath)
+    expect(rows(db, 'SELECT title FROM Track ORDER BY id').map((r) => r.title)).toEqual([
+      'One',
+      'Later',
+    ])
+    db.close()
+  })
+
+  // A program still reading the library (Engine under a name the process check misses,
+  // a sync tool) keeps its snapshot in the -wal, and folding past it is impossible: then
+  // the library is in use, and rewriting m.db underneath would corrupt it.
+  it('refuses to write while another connection still reads the journal', async () => {
     const lib = join(root, 'locked', 'Engine Library')
     const file = await makeFile(root, 'four.aiff')
     await addToEngineLibrary(lib, file, meta())
-    await writeFile(join(lib, 'Database2', 'm.db-wal'), 'pending frames')
-    await expect(addToEngineLibrary(lib, file, meta())).rejects.toThrow('SURCO_ERR:engineDjOpen')
+    const dbPath = join(lib, 'Database2', 'm.db')
+    const engine = new SqliteDatabase(dbPath)
+    const reader = new SqliteDatabase(dbPath)
+    try {
+      engine.pragma('journal_mode = WAL')
+      engine.pragma('wal_autocheckpoint = 0')
+      engine.prepare("UPDATE Track SET title = 'First'").run()
+      reader.exec('BEGIN')
+      reader.prepare('SELECT count(*) FROM Track').get()
+      engine.prepare("UPDATE Track SET title = 'Second'").run()
+
+      await expect(addToEngineLibrary(lib, file, meta())).rejects.toThrow('SURCO_ERR:engineDjOpen')
+    } finally {
+      reader.close()
+      engine.close()
+    }
   })
 
   // The renderer is the only side with an i18next catalogue, and the IPC hop keeps
@@ -460,21 +543,11 @@ describe('addToEngineLibrary', () => {
     const lib = join(root, 'keyed', 'Engine Library')
     const file = await makeFile(root, 'keyed.aiff')
     await addToEngineLibrary(lib, file, meta())
-    await writeFile(join(lib, 'Database2', 'm.db-wal'), 'pending frames')
+    vi.mocked(isEngineDjRunning).mockResolvedValueOnce(true)
 
     const error = await addToEngineLibrary(lib, file, meta()).catch((e: Error) => e)
 
     expect(errorKeyOf((error as Error).message)).toBe('engineDjOpen')
-  })
-
-  // Engine DJ 4.x runs its database in rollback-journal mode (m.db-journal, not -wal),
-  // so a hot journal is the same "library in use / mid-transaction" signal.
-  it('refuses to write over a hot rollback journal', async () => {
-    const lib = join(root, 'journal', 'Engine Library')
-    const file = await makeFile(root, 'five.aiff')
-    await addToEngineLibrary(lib, file, meta())
-    await writeFile(join(lib, 'Database2', 'm.db-journal'), 'hot journal pages')
-    await expect(addToEngineLibrary(lib, file, meta())).rejects.toThrow('SURCO_ERR:engineDjOpen')
   })
 
   // Journal files are only non-empty mid-transaction, so the reliable "Engine DJ is
