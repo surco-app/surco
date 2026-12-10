@@ -338,11 +338,13 @@ function ColumnName({
       aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
       aria-disabled={disabled || fixed || undefined}
       onClick={disabled || fixed ? undefined : onPress}
+      // Key's name starts over the pills, past the cell's 4 px inset and the fit dot with its
+      // gap, so the right-aligned BPM before it and the left-aligned Key keep a gutter between.
       className={`relative flex min-w-0 items-center gap-0.5 rounded outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
         fixed
           ? 'cursor-default'
           : 'press hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:text-fg-faint'
-      } ${align === 'right' ? 'justify-end' : ''} ${active ? 'text-fg' : ''}`}
+      } ${align === 'right' ? 'justify-end' : ''} ${id === 'key' ? 'pl-3.5' : ''} ${active ? 'text-fg' : ''}`}
     >
       <span className="truncate">{label}</span>
       {/* Always laid out, so a click on a name never moves the names beside it. The playlist's
