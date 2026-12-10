@@ -1,4 +1,4 @@
-import { startLeadSec } from './deckClock'
+import { contextNow, heardNow, startLeadSec } from './deckClock'
 import type { DeckVoice } from './deckVoice'
 import { playheadSmoother } from '../playheadSmoother'
 
@@ -86,9 +86,15 @@ export function createElementVoice(
       el.currentTime = Math.max(0, t - ahead())
       shown.reset()
     },
+    // The element's time is what goes into the graph; the speakers play it one output latency
+    // later, and the memory voice draws what they play: a pair of the two kinds draws one instant.
     get soundingTime() {
       if (el.paused) return wrapped(el.currentTime)
-      return wrapped(shown.at(el.currentTime * 1000, performance.now(), el.playbackRate) / 1000)
+      const behind = (contextNow(ctx) - heardNow(ctx)) * el.playbackRate
+      const at = shown.at(el.currentTime * 1000, performance.now(), el.playbackRate) / 1000
+      const heard = at - behind
+      if (loop && at >= loop.start && heard < loop.start) return heard + (loop.end - loop.start)
+      return wrapped(Math.max(0, heard))
     },
     get playbackRate() {
       return el.playbackRate
