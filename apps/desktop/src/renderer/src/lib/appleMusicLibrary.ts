@@ -196,12 +196,17 @@ function baseTitlesMatch(a: string, b: string): boolean {
 // *different* version: not enough to own on title alone, so the duration separator and the
 // threshold decide (two distinct remixes with far-apart lengths fall through; the same remix
 // with a drifted length is rescued by the duration score).
+// A version named on one side only is another version when the lengths are far apart: in a
+// real library every such pair 8 s or more apart was another cut ("Lookin' Good (Re-Rub)"
+// against the original, 10/12), while a base-only rip of the same cut sits a few seconds off.
 function titleScore(
   candidate: { base: string; suffix: string },
   entry: { base: string; suffix: string },
+  lengthsFarApart: boolean,
 ): number {
   if (!baseTitlesMatch(candidate.base, entry.base)) return 0
   if (candidate.suffix && entry.suffix && candidate.suffix !== entry.suffix) return 0.6
+  if (candidate.suffix !== entry.suffix && lengthsFarApart) return 0.6
   return 1
 }
 
@@ -281,7 +286,11 @@ function libraryMatchScore(
     durationSec?: number
   },
 ): number {
-  const title = titleScore(candidate.parts, entry.parts)
+  const lengthsFarApart =
+    candidate.durationSec !== undefined &&
+    entry.durationSec !== undefined &&
+    durationProximitySec(candidate.durationSec, entry.durationSec) === 0
+  const title = titleScore(candidate.parts, entry.parts, lengthsFarApart)
   if (title === 0) return 0
   if (
     title === 1 &&

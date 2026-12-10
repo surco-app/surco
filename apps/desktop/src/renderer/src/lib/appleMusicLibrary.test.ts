@@ -326,6 +326,44 @@ describe('isInLibrary — version-aware scoring with duration', () => {
       isInLibrary(idx, { title: 'Strobe (Club Mix)', artist: 'deadmau5', durationSec: 300 }),
     ).toBe(true)
   })
+
+  // Reported 10/12: "Lookin' Good (Re-Rub) (2026)" (6:04) read as owned because the library
+  // holds the original "Lookin' Good" (6:48). Only one side names a version, so the title
+  // counted as identical and the 44 s gap carried too little weight to say otherwise. Every
+  // such pair in a real library more than 8 s apart was another cut (acapella, remix,
+  // extended), so a far length makes a one-sided version a different version.
+  it('does not match a versioned tag against a base-title entry of a far length', () => {
+    const idx = buildLibraryIndex([
+      { title: "Lookin' Good", artist: 'Lisa Lashes', durationSec: 407.986 },
+    ])
+    expect(
+      isInLibrary(idx, {
+        title: "Lookin' Good (Re-Rub) (2026)",
+        artist: 'Lisa Lashes',
+        durationSec: 364.138,
+      }),
+    ).toBe(false)
+  })
+
+  it('does not match a base-title tag against a versioned entry of a far length', () => {
+    const idx = buildLibraryIndex([
+      { title: 'In My Eyes (DJ Philip Remix)', artist: 'Milk Inc.', durationSec: 420 },
+    ])
+    expect(isInLibrary(idx, { title: 'In My Eyes', artist: 'Milk Inc.', durationSec: 374.7 })).toBe(
+      false,
+    )
+  })
+
+  // A vinyl rip tagged with just the base title runs a few seconds off the release's
+  // versioned copy (lead-in, run-out), and it is still the same cut.
+  it('keeps a base-title rip owned when its length is a few seconds off the versioned copy', () => {
+    const idx = buildLibraryIndex([
+      { title: 'It’s Not Over (Happy House)', artist: '3 Styles', durationSec: 400 },
+    ])
+    expect(isInLibrary(idx, { title: 'It’s Not Over', artist: '3 Styles', durationSec: 395 })).toBe(
+      true,
+    )
+  })
 })
 
 // Measured 14/10 sweeping a real NAS against its library: 18 of 357 files whose very audio
@@ -609,13 +647,32 @@ describe('topLibraryEntries', () => {
       {
         title: 'Possession (Radio Edit)',
         artist: 'Transfer',
-        durationSec: 210,
+        durationSec: 367,
         persistentId: 'PID2',
       },
     ])
     const candidate = { title: 'Possession', artist: 'Transfer', durationSec: 372 }
     expect(replaceCandidate(idx, candidate)).toEqual({ ambiguous: ['PID1', 'PID2'] })
     expect(topLibraryEntries(idx, candidate).map((entry) => entry.persistentId)).toEqual(['PID1'])
+  })
+
+  // A radio edit minutes shorter is another cut, so it no longer makes the replacement
+  // ambiguous: the full-length copy is the one offered.
+  it('offers the full-length copy alone when the other variant is a far-shorter edit', () => {
+    const idx = indexOf([
+      { title: 'Possession', artist: 'Transfer', durationSec: 372, persistentId: 'PID1' },
+      {
+        title: 'Possession (Radio Edit)',
+        artist: 'Transfer',
+        durationSec: 210,
+        persistentId: 'PID2',
+      },
+    ])
+    const candidate = { title: 'Possession', artist: 'Transfer', durationSec: 372 }
+    expect(replaceCandidate(idx, candidate)).toEqual({
+      persistentId: 'PID1',
+      label: 'Transfer - Possession',
+    })
   })
 })
 

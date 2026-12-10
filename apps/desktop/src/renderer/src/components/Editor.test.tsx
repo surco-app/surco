@@ -7210,7 +7210,7 @@ describe('Editor Apple Music library section', () => {
         {
           title: 'Strobe (Radio Edit)',
           artist: 'deadmau5',
-          durationSec: 210,
+          durationSec: 367,
           persistentId: 'BBBB000000000002',
         },
       ]),
