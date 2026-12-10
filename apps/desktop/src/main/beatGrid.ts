@@ -444,20 +444,9 @@ function phaseScoreOf(
 
 // Least squares over the audit's offsets against time, done twice: the second time without the
 // windows more than three median deviations off the first line, which are a fill or a break read
-// as a kick, not the tempo drifting. The audit folds each offset into a quarter beat either side,
-// so a drift past that wraps by half a beat; each offset is first put back on the half-beat step
-// nearest the window just before it, read in time order.
-function driftLine(
-  folded: { ms: number; offsetMs: number }[],
-  periodMs: number,
-): { a: number; b: number } | null {
-  if (folded.length < MIN_SIGNAL_WINDOWS) return null
-  const step = periodMs / 2
-  const windows: { ms: number; offsetMs: number }[] = []
-  for (const w of folded) {
-    const near = windows.at(-1)?.offsetMs ?? w.offsetMs
-    windows.push({ ms: w.ms, offsetMs: w.offsetMs + Math.round((near - w.offsetMs) / step) * step })
-  }
+// as a kick, not the tempo drifting.
+function driftLine(windows: { ms: number; offsetMs: number }[]): { a: number; b: number } | null {
+  if (windows.length < MIN_SIGNAL_WINDOWS) return null
   const fitted = (pts: { ms: number; offsetMs: number }[]) => {
     const mx = pts.reduce((s, p) => s + p.ms, 0) / pts.length
     const my = pts.reduce((s, p) => s + p.offsetMs, 0) / pts.length
@@ -552,7 +541,6 @@ export function ownBeatGrid(
       laid.map((b) => b.ms),
       shiftMs,
     ).windows,
-    period,
   )
   // A beat at ms moves to ms + a + b·ms, so the anchor fittedBeats lays the grid from moves the
   // same way and the period stretches by 1 + b.
