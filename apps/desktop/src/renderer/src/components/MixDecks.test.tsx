@@ -91,7 +91,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     beatJump: 16,
     setBeatJump: vi.fn(),
     loop: vi.fn(),
-    loopState: { on: false, beats: 8 },
+    loopState: { on: false, beats: 8, startMs: 0 },
     setLoopBeats: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
@@ -338,7 +338,12 @@ describe('the two decks', () => {
     const at = (decodedMs: number, loopOn = false, position = 0) => {
       cleanup()
       const mix = mixOf()
-      mix.a = { ...mix.a, decodedMs, loopState: { on: loopOn, beats: 8 }, position: () => position }
+      mix.a = {
+        ...mix.a,
+        decodedMs,
+        loopState: { on: loopOn, beats: 8, startMs: 0 },
+        position: () => position,
+      }
       renderDecks(mix)
       return (testid: string) => deck('a').getByTestId(testid).getAttribute('aria-disabled')
     }
@@ -364,21 +369,26 @@ describe('the two decks', () => {
     expect(off('mix-loop')).toBe('true')
   })
 
-  // Doubling the loop sends its end further on: a length whose end is not decoded yet has
-  // nothing to go round, as a loop set there would not. Halving keeps it where it was decoded.
-  it('keeps a longer loop off until a beat past its end is decoded', () => {
+  // Doubling a loop going round sends its end further on from where it starts: a length whose
+  // end is not decoded yet has nothing to go round. With no loop on the length only waits for
+  // the next loop, which is judged when it is set.
+  it("keeps a longer loop off until a beat past its end, from the loop's start, is decoded", () => {
     const at = (decodedMs: number, loopOn: boolean) => {
       cleanup()
       const mix = mixOf()
-      mix.a = { ...mix.a, decodedMs, loopState: { on: loopOn, beats: 8 } }
+      mix.a = {
+        ...mix.a,
+        decodedMs,
+        loopState: { on: loopOn, beats: 8, startMs: 1000 },
+        position: () => 5000,
+      }
       renderDecks(mix)
       return (testid: string) => deck('a').getByTestId(testid).getAttribute('aria-disabled')
     }
-    for (const on of [false, true]) {
-      expect(at(7285, on)('mix-loop-double')).toBe('true')
-      expect(at(7285, on)('mix-loop-halve')).toBeNull()
-      expect(at(7286, on)('mix-loop-double')).toBeNull()
-    }
+    expect(at(8285, true)('mix-loop-double')).toBe('true')
+    expect(at(8285, true)('mix-loop-halve')).toBeNull()
+    expect(at(8286, true)('mix-loop-double')).toBeNull()
+    expect(at(0, false)('mix-loop-double')).toBeNull()
   })
 
   // A whole track has every place decoded: CALL ahead is on as it always was, wherever the
@@ -836,7 +846,7 @@ describe('the two decks', () => {
   // while the other track comes in, in the length they pick.
   it('jumps and loops the deck in the lengths picked', () => {
     const mix = mixOf()
-    mix.b = { ...mix.b, loopState: { on: true, beats: 8 } }
+    mix.b = { ...mix.b, loopState: { on: true, beats: 8, startMs: 0 } }
     renderDecks(mix)
     fireEvent.click(deck('a').getByTestId('mix-jump-back'))
     expect(mix.a.jump).toHaveBeenCalledWith(-16)
@@ -2216,8 +2226,8 @@ describe('the decks laid out as djay', () => {
     expect(mix.a.loop).toHaveBeenCalledOnce()
     cleanup()
     const ends = mixOf()
-    ends.a = { ...ends.a, loopState: { on: false, beats: 1 } }
-    ends.b = { ...ends.b, loopState: { on: false, beats: 32 } }
+    ends.a = { ...ends.a, loopState: { on: false, beats: 1, startMs: 0 } }
+    ends.b = { ...ends.b, loopState: { on: false, beats: 32, startMs: 0 } }
     renderDecks(ends)
     expect(deck('a').getByTestId('mix-loop-halve')).toHaveAttribute('aria-disabled', 'true')
     expect(deck('b').getByTestId('mix-loop-double')).toHaveAttribute('aria-disabled', 'true')

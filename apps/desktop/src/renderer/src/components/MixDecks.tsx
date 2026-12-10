@@ -1127,14 +1127,15 @@ function DeckPanel({
   // place is read at each render, which every step of the decode brings; the deck refuses what
   // a render too old let through. CALL ahead goes where the deck's own jump goes, the next CALL
   // past the one it stands on; a whole track keeps it on wherever the deck stands, as it always
-  // was. A longer loop ends further on the same way.
+  // was. A longer loop going round ends further on from where it starts.
   const beatMs = deck.bpm ? 60_000 / deck.bpm : 0
   const decoded = (ms: number) => ms + beatMs <= deck.decodedMs
   const from = deck.position()
   const loopAt = BEAT_SIZES.indexOf(deck.loopState.beats)
   const halve = loopAt > 0 ? () => deck.setLoopBeats(BEAT_SIZES[loopAt - 1]) : undefined
   const double =
-    loopAt < BEAT_SIZES.length - 1 && decoded(from + BEAT_SIZES[loopAt + 1] * beatMs)
+    loopAt < BEAT_SIZES.length - 1 &&
+    (!deck.loopState.on || decoded(deck.loopState.startMs + BEAT_SIZES[loopAt + 1] * beatMs))
       ? () => deck.setLoopBeats(BEAT_SIZES[loopAt + 1])
       : undefined
   const heading = (
