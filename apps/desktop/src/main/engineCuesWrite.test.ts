@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -30,6 +30,20 @@ vi.mock('./tags', async (importOriginal) => ({
 }))
 beforeEach(() => vi.mocked(isEngineDjRunning).mockResolvedValue(false))
 beforeEach(() => vi.mocked(readEmbeddedCover).mockReturnValue(null))
+
+// What Engine leaves as it quits or crashes: m.db and a -wal with frames still in it, as
+// they stood before its connection closed (closing cleanly would have folded the -wal).
+function quitLeavingWal(dbPath: string, sql: string) {
+  const engine = new Database(dbPath)
+  engine.pragma('journal_mode = WAL')
+  engine.pragma('wal_autocheckpoint = 0')
+  engine.exec(sql)
+  copyFileSync(dbPath, `${dbPath}.crash`)
+  copyFileSync(`${dbPath}-wal`, `${dbPath}-wal.crash`)
+  engine.close()
+  copyFileSync(`${dbPath}.crash`, dbPath)
+  copyFileSync(`${dbPath}-wal.crash`, `${dbPath}-wal`)
+}
 
 const SLOTS = [
   { label: 'Cue 1', sample: 44100 * 8, argb: 0xfff4d338 },
@@ -282,6 +296,30 @@ describe('applyEngineCuesBatch', () => {
       sample: 44100 * 24,
       argb: hotCueArgb(42),
     })
+  })
+
+  // Engine writes its -wal as it quits and can leave it there. Read as "Engine is open",
+  // that -wal failed the save right after the DJ closed Engine at Surco's request.
+  it('saves after Engine quits at the request, keeping what Engine left in its journal', async () => {
+    const dir = await library()
+    vi.mocked(isEngineDjRunning).mockResolvedValue(true)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op(dir, [UNTOUCHED, { ms: 24000, kind: 2, color: 42 }])],
+      deps({
+        ensureClosed: vi.fn(async () => {
+          vi.mocked(isEngineDjRunning).mockResolvedValue(false)
+          quitLeavingWal(dbFile(dir), "UPDATE Track SET title = 'Saved on quit' WHERE id = 1")
+          return true
+        }),
+      }),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    const db = new Database(dbFile(dir), { readonly: true })
+    expect(db.prepare('SELECT title FROM Track WHERE id = 1').get()).toEqual({
+      title: 'Saved on quit',
+    })
+    db.close()
   })
 
   it('refuses a save on pads Engine DJ changed as it quit', async () => {

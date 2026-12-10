@@ -652,29 +652,6 @@ describe('addToEngineLibrary', () => {
     expect(await readFile(`${dbPath}-wal`, 'utf8')).toBe('frames of the only copy')
   })
 
-  // PERSIST journal mode zeroes the journal's header at commit and keeps the file at its
-  // size. Nothing in it is live, and SQLite has nothing to fold, so reading its size as
-  // "Engine is open" blocked every write for good.
-  it('writes beside a journal whose header a clean commit zeroed', async () => {
-    const lib = join(root, 'persist', 'Engine Library')
-    await addToEngineLibrary(lib, await makeFile(root, 'persist.aiff'), meta())
-    const dbPath = join(lib, 'Database2', 'm.db')
-    const engine = new SqliteDatabase(dbPath)
-    engine.pragma('journal_mode = PERSIST')
-    engine.prepare("UPDATE Track SET title = 'Committed'").run()
-    engine.close()
-    expect((await stat(`${dbPath}-journal`)).size).toBeGreaterThan(0)
-
-    await addToEngineLibrary(lib, await makeFile(root, 'persist-2.aiff'), meta({ title: 'Two' }))
-
-    const db = await open(dbPath)
-    expect(rows(db, 'SELECT title FROM Track ORDER BY id').map((r) => r.title)).toEqual([
-      'Committed',
-      'Two',
-    ])
-    db.close()
-  })
-
   // A restore and the recovery at launch take the queue only to have the library to
   // themselves. Folding there rewrote the DJ's m.db before anything was asked of it, and
   // folded away the frames a restore refuses to overwrite.

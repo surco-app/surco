@@ -8,7 +8,7 @@ import {
   type EngineDuplicateOptions,
   writeEngineChange,
 } from './engineDuplicates'
-import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, foldLeftJournal, writeEngineDatabase } from './engineLibrary'
 import { engineRowFinder } from './engineRows'
 import { pathKey } from './libraryPathKey'
 import type { LibraryRemoveReport } from './libraryRemoveReport'
@@ -45,8 +45,11 @@ async function unlistUnique(
   options: EngineUnlistOptions,
 ): Promise<LibraryRemoveReport[]> {
   const dbPath = join(libraryDir, 'Database2', 'm.db')
-  if (options.ensureClosed && !(await options.ensureClosed()))
-    return paths.map(() => ({ outcome: 'skipped', reason: 'engine-running' }))
+  if (options.ensureClosed) {
+    if (!(await options.ensureClosed()))
+      return paths.map(() => ({ outcome: 'skipped', reason: 'engine-running' }))
+    await foldLeftJournal(dbPath)
+  }
 
   let db: Database | undefined
   let uuid: string

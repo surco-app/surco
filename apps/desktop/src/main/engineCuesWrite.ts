@@ -20,7 +20,7 @@ import {
 } from './engineBlobs'
 import { type EnginePerformance, engineCuesOf } from './engineCues'
 import { applyEngineEdit, type EngineEditDone } from './engineEdits'
-import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, foldLeftJournal, writeEngineDatabase } from './engineLibrary'
 import { engineDatabasePath } from './enginePlaylists'
 import { planEngineTrackPlaylists } from './engineTrackPlaylists'
 import { backupOf } from './libraryBackups'
@@ -276,6 +276,7 @@ async function writeEngineCuesBatch(
     return { ok: true, wrote: false, outcomes: inOrder(first.outcomes) }
 
   if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
+  await foldLeftJournal(dbPath)
   try {
     await assertEngineClosed(dbPath)
   } catch {

@@ -1,14 +1,5 @@
 import { createHash } from 'node:crypto'
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
@@ -61,7 +52,8 @@ export function openEngineDb(libraryDir: string): EngineDb | null {
 // blocks a checkpoint, so without the lock a program that keeps the library open but
 // idle would see its -wal folded and m.db replaced under it. Every WAL connection holds
 // a shared lock on the file for as long as it is open, so the exclusive one is refused
-// (SQLITE_BUSY) while any other is.
+// (SQLITE_BUSY) while any other is. In rollback mode only a transaction under way holds
+// a lock, which is the only time such a program has a -journal to fold.
 export function foldEngineWal(file: string, { alone = false } = {}): boolean {
   const db = new Database(file, { fileMustExist: true })
   try {
@@ -76,31 +68,10 @@ export function foldEngineWal(file: string, { alone = false } = {}): boolean {
       log: number
       checkpointed: number
     }[]
-    const folded = result.busy === 0 && result.log === result.checkpointed
-    if (alone && folded) removeDeadJournal(`${file}-journal`)
-    return folded
+    return result.busy === 0 && result.log === result.checkpointed
   } finally {
     db.close()
   }
-}
-
-// A rollback journal is live only while its header starts with SQLite's magic number;
-// PERSIST mode and exclusive locking zero the header at commit and keep the file at its
-// size, which read as "Engine is open" for good. Taking the lock already rolled back a hot
-// one, and with the lock held no transaction can be under way, so one still there is dead
-// and goes, as SQLite would drop it. A header that cannot be read is not assumed dead.
-const JOURNAL_MAGIC = Buffer.from([0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7])
-
-function removeDeadJournal(path: string): void {
-  if (!existsSync(path)) return
-  const head = Buffer.alloc(JOURNAL_MAGIC.length)
-  const fd = openSync(path, 'r')
-  try {
-    readSync(fd, head, 0, head.length, 0)
-  } finally {
-    closeSync(fd)
-  }
-  if (!head.equals(JOURNAL_MAGIC)) unlinkSync(path)
 }
 
 interface Linked {

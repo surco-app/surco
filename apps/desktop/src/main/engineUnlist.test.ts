@@ -1,7 +1,9 @@
+import { copyFileSync } from 'node:fs'
 import { access, chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import Database from 'better-sqlite3-multiple-ciphers'
 import initSqlJs, { type SqlJsStatic } from 'sql.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
@@ -105,6 +107,20 @@ async function walk(dbPath: string, list: number): Promise<number[]> {
   }
   expect(tracks).toHaveLength(entities.length)
   return tracks
+}
+
+// What Engine leaves as it quits or crashes: m.db and a -wal with frames still in it, as
+// they stood before its connection closed (closing cleanly would have folded the -wal).
+function quitLeavingWal(dbPath: string, sql: string) {
+  const engine = new Database(dbPath)
+  engine.pragma('journal_mode = WAL')
+  engine.pragma('wal_autocheckpoint = 0')
+  engine.exec(sql)
+  copyFileSync(dbPath, `${dbPath}.crash`)
+  copyFileSync(`${dbPath}-wal`, `${dbPath}-wal.crash`)
+  engine.close()
+  copyFileSync(`${dbPath}.crash`, dbPath)
+  copyFileSync(`${dbPath}-wal.crash`, `${dbPath}-wal`)
 }
 
 beforeEach(() => vi.mocked(isEngineDjRunning).mockResolvedValue(false))
@@ -320,6 +336,23 @@ describe('unlistEngineReports with a way to ask for Engine DJ to close', () => {
     )
     expect(ensureClosed).toHaveBeenCalledTimes(1)
     expect(await walk(lib.dbPath, 1)).toEqual([1])
+  })
+
+  // Engine writes its -wal as it quits and can leave it there. Read as "Engine is open",
+  // that -wal failed the write right after the DJ closed Engine at Surco's request.
+  it('writes after Engine quits at the request, keeping what Engine left in its journal', async () => {
+    const lib = await library([[1, 2, 3]])
+    vi.mocked(isEngineDjRunning).mockResolvedValue(true)
+    const ensureClosed = vi.fn(async () => {
+      vi.mocked(isEngineDjRunning).mockResolvedValue(false)
+      quitLeavingWal(lib.dbPath, "UPDATE Track SET title = 'Saved on quit' WHERE id = 1")
+      return true
+    })
+    expect(await unlistOutcomes(lib.dir, [lib.file('b')], { ensureClosed })).toEqual(['unlisted'])
+    expect(await walk(lib.dbPath, 1)).toEqual([1, 3])
+    expect(await rows(lib.dbPath, 'SELECT title FROM Track WHERE id = 1')).toEqual([
+      ['Saved on quit'],
+    ])
   })
 
   it('skips and writes nothing when the user declines', async () => {

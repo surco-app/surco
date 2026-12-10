@@ -490,20 +490,20 @@ async function hasPendingJournal(dbPath: string): Promise<boolean> {
   return (await fileSize(`${dbPath}-wal`)) > 0 || (await fileSize(`${dbPath}-journal`)) > 0
 }
 
-// A crash leaves a -wal with frames or a hot -journal beside m.db, a -wal can keep its
-// size after Engine closes, and PERSIST mode keeps a dead -journal at its size.
-// assertEngineClosed reads any of them as Engine holding the library, so one left behind
-// blocked every write for good, through reinstalls and reboots. Before a write reads the
-// library, then, a journal nobody holds is folded into m.db: SQLite's own recovery, the
-// one Engine runs when it next opens the file, so the per-write backup taken right after
-// holds the library as Engine would have found it. Only here, before the read: the check
-// right before the swap stays strict, since frames that appear after the read are a write
-// the swap would throw away.
+// A crash leaves a -wal with frames or a hot -journal beside m.db, and a -wal can keep its
+// size after Engine closes. assertEngineClosed reads either as Engine holding the
+// library, so one left behind blocked every write for good, through reinstalls and
+// reboots. Before a write reads the library, then, a journal nobody holds is folded into
+// m.db: SQLite's own recovery, the one Engine runs when it next opens the file, so the
+// per-write backup taken right after holds the library as Engine would have found it.
+// Only before the read: the check right before the swap stays strict, since frames that
+// appear after the read are a write the swap would throw away. A writer that asks the DJ
+// to quit Engine folds again once Engine is gone, since Engine leaves its -wal as it quits.
 //
 // Left alone, for assertEngineClosed to refuse: Engine running, another connection open
 // (foldEngineWal's `alone`), and an empty m.db, where SQLite deletes the journal as
 // belonging to no database even though it may be the only copy of the library.
-async function foldLeftJournal(dbPath: string): Promise<void> {
+export async function foldLeftJournal(dbPath: string): Promise<void> {
   if (!(await hasPendingJournal(dbPath))) return
   if ((await fileSize(dbPath)) <= 0 || (await isEngineDjRunning())) return
   try {
