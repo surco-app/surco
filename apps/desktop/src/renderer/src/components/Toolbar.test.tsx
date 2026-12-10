@@ -352,6 +352,17 @@ describe('Toolbar', () => {
     expect(palette).toHaveTextContent('⌘K')
   })
 
+  // The button already sits on the bar; a frame around it and around its chord boxed in what
+  // the hover already marks, so at rest it is only text.
+  it('draws no frame around the palette button or its chord', () => {
+    renderBar({ hintFor: (id) => (id === 'palette' ? '⌘K' : '') })
+    const palette = screen.getByTestId('open-palette')
+    expect(palette.className).not.toMatch(/\bborder\b/)
+    const chord = palette.querySelector('kbd')
+    expect(chord?.className).not.toMatch(/\bborder\b/)
+    expect(chord).toHaveClass('text-fg-faint')
+  })
+
   // The chord already shows ⌘; a ⌘ glyph before the word said it twice in one button.
   it('says ⌘ once on the palette button, in its chord', () => {
     renderBar({ hintFor: (id) => (id === 'palette' ? '⌘K' : '') })

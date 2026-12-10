@@ -337,12 +337,12 @@ export const Toolbar = memo(function Toolbar({
           type="button"
           data-testid="open-palette"
           onClick={onPalette}
-          className="press group relative flex h-8 items-center gap-1.5 rounded-lg border border-[var(--color-line-strong)] pr-1.5 pl-2.5 text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+          className="press group relative flex h-8 items-center gap-1.5 rounded-lg pr-2 pl-3 text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
           aria-label={tr('header.palette')}
         >
           <span>{tr('header.paletteLabel')}</span>
           {hintFor('palette') && (
-            <kbd className="rounded border border-[var(--color-line-strong)] px-1 font-sans text-label text-fg-faint">
+            <kbd className="rounded px-1.5 font-sans text-label text-fg-faint">
               {hintFor('palette')}
             </kbd>
           )}
