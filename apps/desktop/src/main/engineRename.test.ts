@@ -40,15 +40,20 @@ describe('renameEngineDatabase', () => {
   })
 
   // Asking only about m.db would log «nobody» when an antivirus holds the temp Surco has
-  // just written, and point the search the wrong way.
+  // just written. The answer is in before the error leaves, since every caller deletes
+  // the temp on it and a deleted temp is held by «nobody» too.
   it('also names who holds the temp', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     vi.setSystemTime(Date.now() + 60 * 60_000)
-    vi.mocked(whoHolds).mockImplementation(async (path) =>
-      path.endsWith('surco-tmp') ? 'MsMpEng (pid 7)' : 'nobody',
-    )
+    let tempOnDisk = true
+    vi.mocked(whoHolds).mockImplementation(async (path) => {
+      await new Promise((r) => setTimeout(r, 5))
+      return path.endsWith('surco-tmp') && tempOnDisk ? 'MsMpEng (pid 7)' : 'nobody'
+    })
     vi.mocked(renameWithRetry).mockRejectedValueOnce(held())
-    await renameEngineDatabase('X:\\a\\m.db.surco-tmp', 'X:\\a\\m.db').catch(() => {})
+    await renameEngineDatabase('X:\\a\\m.db.surco-tmp', 'X:\\a\\m.db').catch(() => {
+      tempOnDisk = false
+    })
     await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
     expect(whoHolds).toHaveBeenCalledWith('X:\\a\\m.db.surco-tmp')
     expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('MsMpEng (pid 7)')
@@ -57,10 +62,9 @@ describe('renameEngineDatabase', () => {
   })
 
   // Asking starts PowerShell and compiles C#, seconds of work: a queue retrying a blocked
-  // m.db must neither pay it on every attempt nor make the write wait for it.
-  it('asks at most once every ten minutes, without making the failed write wait', async () => {
+  // m.db must not pay it on every attempt.
+  it('asks at most once every ten minutes', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    vi.mocked(whoHolds).mockReturnValueOnce(new Promise(() => {}))
     vi.mocked(renameWithRetry).mockRejectedValue(held())
     await expect(renameEngineDatabase('t', 'm.db')).rejects.toThrow()
     await renameEngineDatabase('t', 'm.db').catch(() => {})
