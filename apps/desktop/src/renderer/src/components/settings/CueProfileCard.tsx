@@ -74,7 +74,7 @@ function Fact({
   return (
     <div
       data-testid={testid}
-      className="flex min-w-0 flex-col gap-1 bg-[var(--color-panel)] px-3 py-2.5"
+      className="flex min-w-0 flex-col gap-1 border-b border-[var(--color-line)] py-2.5"
     >
       <span className="text-label text-fg-faint">{label}</span>
       <span className="text-sm text-fg">{children}</span>
@@ -171,11 +171,7 @@ export function CueProfileCard({ read, onLearned, synced, patch }: Props): React
   return (
     <section
       data-testid="cue-profile"
-      className={`flex flex-col gap-2.5 ${
-        profile
-          ? 'border-t border-[var(--color-line)] pt-4'
-          : 'rounded-xl border border-dashed border-[var(--color-line-strong)] p-4'
-      }`}
+      className="flex flex-col gap-2.5 border-t border-[var(--color-line)] pt-4"
     >
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
@@ -223,80 +219,86 @@ export function CueProfileCard({ read, onLearned, synced, patch }: Props): React
         </button>
       )}
       {profile && details && (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-px overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-line)]">
-          {autoCue.canLearn && (
-            <Fact
-              testid="cue-profile-auto"
-              label={tr('editor.cues.auto.button')}
-              sub={
-                !check
-                  ? tr('settings.cueProfile.autoFewHint', { count: autoCue.minTasteTracks })
-                  : profile.taste
-                    ? tr('settings.cueProfile.autoTuned', { before: tenths(check.before.found) })
-                    : tr('settings.cueProfile.autoGeneral')
-              }
-            >
-              {check
-                ? tr('settings.cueProfile.autoFound', { found: tenths(check.after.found) })
-                : tr('settings.cueProfile.autoFew')}
-            </Fact>
-          )}
-          {read.edits.corrected > 0 && (
-            <Fact
-              testid="cue-profile-corrections"
-              label={tr('settings.cueProfile.corrections')}
-              sub={tr('settings.cueProfile.correctionsSub')}
-            >
-              {tr('settings.cueProfile.correctionsValue', {
-                corrected: count(read.edits.corrected),
-                total: count(read.edits.count),
-              })}
-            </Fact>
-          )}
-          {countdown && (
-            <Fact
-              testid="cue-profile-countdown"
-              label={tr('settings.cueProfile.countdown')}
-              sub={
-                profile.paired === null
-                  ? undefined
-                  : tr('settings.cueProfile.paired', {
-                      share: new Intl.NumberFormat(i18n.language, {
-                        maximumFractionDigits: 1,
-                      }).format(profile.paired * 100),
-                    })
-              }
-            >
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {distances.map((d) => (
-                  <span
-                    key={d.bars}
-                    aria-hidden="true"
-                    style={{ backgroundColor: hotCueColor(d.color) }}
-                    className="inline-block h-2.5 w-2.5 rounded-[2px]"
-                  />
-                ))}
-                {tr('settings.cueProfile.distances', {
-                  count: countdown.bars,
-                  bars: distances.map((d) => d.bars).join(' · '),
+        // The wrapper clips the last row's rule, so the hairlines fall only between rows.
+        <div className="overflow-hidden">
+          <div
+            data-testid="cue-profile-facts"
+            className="-mb-px grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-x-6"
+          >
+            {autoCue.canLearn && (
+              <Fact
+                testid="cue-profile-auto"
+                label={tr('editor.cues.auto.button')}
+                sub={
+                  !check
+                    ? tr('settings.cueProfile.autoFewHint', { count: autoCue.minTasteTracks })
+                    : profile.taste
+                      ? tr('settings.cueProfile.autoTuned', { before: tenths(check.before.found) })
+                      : tr('settings.cueProfile.autoGeneral')
+                }
+              >
+                {check
+                  ? tr('settings.cueProfile.autoFound', { found: tenths(check.after.found) })
+                  : tr('settings.cueProfile.autoFew')}
+              </Fact>
+            )}
+            {read.edits.corrected > 0 && (
+              <Fact
+                testid="cue-profile-corrections"
+                label={tr('settings.cueProfile.corrections')}
+                sub={tr('settings.cueProfile.correctionsSub')}
+              >
+                {tr('settings.cueProfile.correctionsValue', {
+                  corrected: count(read.edits.corrected),
+                  total: count(read.edits.count),
                 })}
-              </span>
-            </Fact>
-          )}
-          {profile.start && profile.start.open > 0 && (
-            <Fact
-              testid="cue-profile-start"
-              label={tr('settings.cueProfile.start')}
-              sub={tr('settings.cueProfile.startShare', {
-                with: count(profile.start.withStart),
-                open: count(profile.start.open),
-              })}
-            >
-              {startOf(learnedFlow)
-                ? tr('settings.cueProfile.startYes')
-                : tr('settings.cueProfile.startNo')}
-            </Fact>
-          )}
+              </Fact>
+            )}
+            {countdown && (
+              <Fact
+                testid="cue-profile-countdown"
+                label={tr('settings.cueProfile.countdown')}
+                sub={
+                  profile.paired === null
+                    ? undefined
+                    : tr('settings.cueProfile.paired', {
+                        share: new Intl.NumberFormat(i18n.language, {
+                          maximumFractionDigits: 1,
+                        }).format(profile.paired * 100),
+                      })
+                }
+              >
+                <span className="inline-flex flex-wrap items-center gap-1.5">
+                  {distances.map((d) => (
+                    <span
+                      key={d.bars}
+                      aria-hidden="true"
+                      style={{ backgroundColor: hotCueColor(d.color) }}
+                      className="inline-block h-2.5 w-2.5 rounded-[2px]"
+                    />
+                  ))}
+                  {tr('settings.cueProfile.distances', {
+                    count: countdown.bars,
+                    bars: distances.map((d) => d.bars).join(' · '),
+                  })}
+                </span>
+              </Fact>
+            )}
+            {profile.start && profile.start.open > 0 && (
+              <Fact
+                testid="cue-profile-start"
+                label={tr('settings.cueProfile.start')}
+                sub={tr('settings.cueProfile.startShare', {
+                  with: count(profile.start.withStart),
+                  open: count(profile.start.open),
+                })}
+              >
+                {startOf(learnedFlow)
+                  ? tr('settings.cueProfile.startYes')
+                  : tr('settings.cueProfile.startNo')}
+              </Fact>
+            )}
+          </div>
         </div>
       )}
       <div>

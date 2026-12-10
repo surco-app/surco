@@ -280,3 +280,28 @@ describe('CueProfileCard', () => {
     expect(screen.getByTestId('cue-profile-learn')).toBeEnabled()
   })
 })
+
+// Settings draws its facts as Properties does: rows split by a hairline, never a dashed card
+// for the invitation nor a grid of boxed cells inside the section for what was learned.
+describe('CueProfileCard flat rows', () => {
+  const framed =
+    /(?<![\w:-])(rounded(?:-\w+)?|border-dashed|bg-\[var\(--color-(?:line|panel)\)\])(?![\w-])/
+
+  it('opens the invitation under a hairline like the learned section, with no dashed card', async () => {
+    setup(read())
+    const section = await screen.findByTestId('cue-profile')
+    expect(section.className).not.toMatch(framed)
+    expect(section).toHaveClass('border-t', 'border-[var(--color-line)]')
+  })
+
+  it('lists what it learned as rows split by hairlines, with no boxed cells', async () => {
+    setup(read({ profile: PROFILE, edits: { count: 41, sinceLearn: 0, corrected: 12 } }))
+    const fact = await openDetails('cue-profile-countdown')
+    const rows = screen.getByTestId('cue-profile-facts')
+    expect(rows.className).not.toMatch(framed)
+    expect(rows).toHaveClass('-mb-px')
+    expect(rows.parentElement).toHaveClass('overflow-hidden')
+    expect(fact.className).not.toMatch(framed)
+    expect(fact).toHaveClass('border-b', 'border-[var(--color-line)]')
+  })
+})
