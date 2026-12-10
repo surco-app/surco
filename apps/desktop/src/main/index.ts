@@ -552,6 +552,7 @@ let embeddingsPending: () => boolean = () => false
 // Comment writes to the audio files run from the cues IPC, registered inside whenReady.
 let commentsWriting: () => boolean = () => false
 let stopComments: () => Promise<void> = async () => {}
+let updateQuitting = false
 const broadcast = (channel: string, payload: unknown): void => {
   for (const win of BrowserWindow.getAllWindows())
     if (!win.webContents.isDestroyed()) win.webContents.send(channel, payload)
@@ -3214,6 +3215,8 @@ app.whenReady().then(() => {
     // sign it did anything.
     updater.on('error', (err) => {
       log.error('autoUpdater error', err)
+      // A failed install must not turn the next quit into another try at it.
+      updateQuitting = false
       if (checkInFlight) return
       reportFailure(err)
     })
@@ -3237,9 +3240,17 @@ app.whenReady().then(() => {
 // the quit that raised it. An update's quitAndInstall closes the windows before before-quit
 // on macOS, so it announces itself through before-quit-for-update instead.
 app.on('before-quit', () => quitIntent.started(() => app.quit()))
-autoUpdater.on('before-quit-for-update', () =>
-  quitIntent.started(() => electronUpdater.autoUpdater.quitAndInstall()),
-)
+autoUpdater.on('before-quit-for-update', () => {
+  updateQuitting = true
+  quitIntent.started(() => electronUpdater.autoUpdater.quitAndInstall())
+})
+
+// A quit held in will-quit is started again once its write is done. For an update it has to
+// go through quitAndInstall again: a plain quit on macOS installs it without relaunching.
+const quitAgain = (): void => {
+  if (updateQuitting) electronUpdater.autoUpdater.quitAndInstall()
+  else app.quit()
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
@@ -3252,7 +3263,7 @@ app.on(
   holdQuitUntilFlushed({
     pending: () => embeddingsPending(),
     flush: () => flushEmbeddings(),
-    quit: () => app.quit(),
+    quit: quitAgain,
     limitMs: 2000,
   }),
 )
@@ -3266,7 +3277,7 @@ app.on(
   holdQuitUntilFlushed({
     pending: () => commentsWriting(),
     flush: () => stopComments(),
-    quit: () => app.quit(),
+    quit: quitAgain,
     limitMs: 60_000,
   }),
 )
