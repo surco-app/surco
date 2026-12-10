@@ -868,7 +868,7 @@ describe('the two decks', () => {
     fireEvent.click(deck('b').getByTestId('mix-key-lock'))
     expect(mix.b.setKeyLock).toHaveBeenCalledWith(false)
     expect(deck('b').getByTestId('mix-master')).not.toHaveAttribute('data-lit')
-    expect(deck('a').getByTestId('mix-master')).toHaveAttribute('data-lit', 'fill')
+    expect(deck('a').getByTestId('mix-master')).toHaveAttribute('data-lit', 'text')
     // The key lock is a bare note beside the fader, as djay's: it never takes a fill, loaded
     // or not, so the fader stays the one solid thing in its row.
     expect(deck('a').getByTestId('mix-key-lock')).toHaveAttribute('data-lit', 'text')

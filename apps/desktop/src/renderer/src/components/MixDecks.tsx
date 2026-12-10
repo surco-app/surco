@@ -859,7 +859,7 @@ function TempoColumn({
         aria-pressed={master}
         aria-label={tr('editor.matchingMixMaster')}
         onClick={onMaster}
-        data-lit={lit(master)}
+        data-lit={master ? 'text' : undefined}
         className={`${CHIP} ${ARMED[letter]}`}
       >
         <Tooltip label={tr('editor.matchingMixMaster')} />
