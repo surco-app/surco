@@ -58,11 +58,11 @@ export function msAtBeat(beats: readonly number[], beat: number): number {
   return beats[i] + (beat - i) * (beats[i + 1] - beats[i])
 }
 
-// The place nearest `ms` that is `phase` of the way into a beat: 0 is on the beat.
 // A CALL nearer than this is the one the deck is on: stepping from it has to reach the one
 // beyond, not the same one again.
 export const ON_CALL_BEATS = 0.6
 
+// The place nearest `ms` that is `phase` of the way into a beat: 0 is on the beat.
 export function quantizeTo(beats: readonly number[], ms: number, phase: number): number {
   if (beats.length < 2) return ms
   return msAtBeat(beats, Math.round(beatAt(beats, ms) - phase) + phase)
