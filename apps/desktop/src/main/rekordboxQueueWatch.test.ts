@@ -78,6 +78,23 @@ describe('watchRekordboxQueue', () => {
     watch.stop()
   })
 
+  // Waiting for the program to open again left a failed write queued for good when it
+  // never did: with Engine DJ uninstalled, the pill said the changes wait for it to close
+  // and nothing ever tried them again. A failure is retried after a while instead.
+  it('tries a failed write again after a while, even if the program is never seen open', async () => {
+    const { deps } = setup([], [{ status: 'refused', reason: 'write-failed' }, APPLIED])
+    const watch = watchRekordboxQueue(deps)
+    watch.poke()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(deps.queue.apply).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(deps.queue.apply).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 5000)
+    expect(deps.queue.apply).toHaveBeenCalledTimes(2)
+    expect(deps.onApplied).toHaveBeenLastCalledWith(APPLIED)
+    watch.stop()
+  })
+
   it('keeps polling silently when rekordbox reopened between the check and the write', async () => {
     const { deps } = setup(
       [false, false, false, false],
