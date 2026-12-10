@@ -213,15 +213,14 @@ export function LoudnessReadout({
           </span>
         )}
       </div>
-      {/* Same table as PropertiesReadout — two label·value pairs per row, 1px gaps over the
-          line-coloured backing drawing the rules and the column seam — so the two sections
-          read as one family. What Properties doesn't carry is the verdict: a status dot on
+      {/* Flat rows, two label·value pairs per row, a 1px line under each and no fill or
+          frame. What Properties doesn't carry is the verdict: a status dot on
           the label and the grade colour on the value keep the good/warn/danger reading that
           the old stat cards had, inside the tighter table. An odd count (noise floor makes
           seven) stretches the last cell across both columns so no half-cell is left empty.
           One column below 30rem, like Properties, so a narrow editor keeps the labels whole
           instead of cutting "Volumen" down to "V…". */}
-      <div className="grid grid-cols-1 gap-px @[30rem]:grid-cols-2 overflow-hidden rounded-lg bg-[var(--color-line)]">
+      <div data-testid="loudness-rows" className="grid grid-cols-1 gap-x-6 @[30rem]:grid-cols-2">
         {cells.map((c, i) => {
           const lastOdd = i === cells.length - 1 && cells.length % 2 === 1
           return (
@@ -229,7 +228,7 @@ export function LoudnessReadout({
               key={c.id}
               data-testid={c.rowTestId}
               data-grade={c.grade}
-              className={`group relative flex items-center justify-between gap-2 bg-[var(--color-field)] px-3 py-2 compact:py-1 ${lastOdd ? '@[30rem]:col-span-2' : ''}`}
+              className={`group relative flex items-center justify-between gap-2 border-b border-[var(--color-line)] py-2 compact:py-1 ${lastOdd ? '@[30rem]:col-span-2' : ''}`}
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <span

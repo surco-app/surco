@@ -227,3 +227,16 @@ describe('LoudnessReadout integrated row', () => {
     ).toBeInTheDocument()
   })
 })
+
+describe('LoudnessReadout flat rows', () => {
+  it('separates the figures with hairlines instead of boxing each one on a filled backing', () => {
+    render(<LoudnessReadout loudness={loud} normalize={off} onShowHelp={vi.fn()} />)
+    const rows = screen.getByTestId('loudness-rows')
+    expect(rows.className).not.toContain('bg-[var(--color-line)]')
+    expect(rows.className).not.toContain('rounded')
+    const row = screen.getByTestId('loudness-pill-lufs')
+    expect(row.className).not.toContain('bg-[var(--color-field)]')
+    expect(row.className).toContain('border-b')
+    expect(row.className).toContain('border-[var(--color-line)]')
+  })
+})
