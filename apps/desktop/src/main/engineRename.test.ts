@@ -19,6 +19,8 @@ const held = () =>
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.now() + 60 * 60_000)
   vi.mocked(log.warn).mockClear()
   vi.mocked(whoHolds).mockClear()
   if (platform) Object.defineProperty(process, 'platform', platform)
@@ -32,22 +34,28 @@ describe('renameEngineDatabase', () => {
     const err = held()
     vi.mocked(renameWithRetry).mockRejectedValueOnce(err)
     await expect(renameEngineDatabase('m.db.surco-tmp', 'M:\\Database2\\m.db')).rejects.toBe(err)
+    await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
     expect(whoHolds).toHaveBeenCalledWith('M:\\Database2\\m.db')
     expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('Surco (pid 4242)')
   })
 
-  // A queue retries the write while it waits, and a report carries only the latest
-  // warnings: the same holder is told once.
-  it('tells the same holder once', async () => {
+  // Asking starts PowerShell and compiles C#, seconds of work: a queue retrying a blocked
+  // m.db must neither pay it on every attempt nor make the write wait for it.
+  it('asks at most once every ten minutes, without making the failed write wait', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    vi.mocked(whoHolds).mockResolvedValue('Antivirus (pid 77)')
-    vi.mocked(renameWithRetry).mockRejectedValueOnce(held()).mockRejectedValueOnce(held())
+    vi.mocked(whoHolds).mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(renameWithRetry).mockRejectedValue(held())
+    await expect(renameEngineDatabase('t', 'm.db')).rejects.toThrow()
     await renameEngineDatabase('t', 'm.db').catch(() => {})
+    expect(whoHolds).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(Date.now() + 10 * 60_000)
     await renameEngineDatabase('t', 'm.db').catch(() => {})
-    expect(log.warn).toHaveBeenCalledTimes(1)
+    expect(whoHolds).toHaveBeenCalledTimes(2)
+    vi.mocked(renameWithRetry).mockReset()
   })
 
   it('asks nobody when the swap works or fails for another reason', async () => {
+    vi.setSystemTime(Date.now() + 60 * 60_000)
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     vi.mocked(renameWithRetry).mockResolvedValueOnce()
     await renameEngineDatabase('t', 'm.db')
