@@ -17455,6 +17455,65 @@ describe('App player mode', () => {
     )
   })
 
+  describe('dragging the track on a deck by its title', () => {
+    const SUNDAY = { id: 'u2', name: 'Sunday', kind: 'playlist' as const, count: 0 }
+    const onDeckA = async () => {
+      openTraktor(undefined, undefined, [
+        { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+        SUNDAY,
+      ])
+      await openPlaylist()
+      toPlayer()
+      fireEvent.click(rowMenuItem(0, 'load-a'))
+      await screen.findByTestId('mix-title-text-a')
+    }
+
+    // Vicent asked for it trying pairs: the track on a deck goes to a playlist by grabbing its
+    // title, as a row of the list does.
+    it('adds it to the playlist it is let go on', async () => {
+      await onDeckA()
+      fireEvent.dragStart(screen.getByTestId('mix-grab-a'), { dataTransfer: fakeDataTransfer() })
+      expect(window.api.startTrackDrag).toHaveBeenCalledWith(['/m/a.wav'])
+      const sunday = screen.getByTestId('source-node-u2')
+      fireEvent.dragOver(sunday, { dataTransfer: fakeDataTransfer() })
+      expect(sunday).toHaveTextContent('+1')
+      fireEvent.drop(sunday, { dataTransfer: fakeDataTransfer() })
+      await waitFor(() =>
+        expect(window.api.dj.editPlaylist).toHaveBeenCalledWith(
+          'traktor',
+          expect.objectContaining({
+            kind: 'add',
+            playlistId: 'u2',
+            tracks: [expect.objectContaining({ paths: ['/m/a.wav'] })],
+          }),
+          'Sunday',
+        ),
+      )
+      expect(draggedRows()).toBeNull()
+    })
+
+    // The deck's drag carries no row of the list: let go on the list it moves nothing there, and
+    // the other deck does not offer to take it.
+    it('moves no row of the open playlist and lights no deck', async () => {
+      await onDeckA()
+      fireEvent.dragStart(screen.getByTestId('mix-grab-a'), { dataTransfer: fakeDataTransfer() })
+      const deckB = screen.getByTestId('mix-deck-b')
+      fireEvent.dragOver(deckB, { dataTransfer: fakeDataTransfer() })
+      expect(deckB).not.toHaveAttribute('data-drop-target')
+      const row = screen.getAllByTestId(/^track-drag-/)[1]
+      fireEvent.dragOver(row, { dataTransfer: fakeDataTransfer(), clientY: -1 })
+      expect(screen.queryByTestId('reorder-line')).not.toBeInTheDocument()
+      fireEvent.drop(row, { dataTransfer: fakeDataTransfer() })
+      await act(async () => {})
+      expect(window.api.dj.editPlaylist).not.toHaveBeenCalled()
+      fireEvent.dragStart(screen.getAllByTestId(/^track-drag-/)[0], {
+        dataTransfer: fakeDataTransfer(),
+      })
+      fireEvent.dragOver(row, { dataTransfer: fakeDataTransfer(), clientY: -1 })
+      expect(screen.getByTestId('reorder-line')).toBeInTheDocument()
+    })
+  })
+
   describe('dragging a row onto a deck', () => {
     const dragRow = (index: number) =>
       fireEvent.dragStart(screen.getAllByTestId(/^track-drag-/)[index], {

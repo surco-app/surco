@@ -6,7 +6,12 @@ import { trackIdOfKey } from './playlistView'
 // also delivers them as files to Surco's own window is not something to build on: the tree
 // reads the rows from here instead. Module state, because the list and the tree share no
 // component, and a drag is one at a time.
-let dragged: { keys: string[]; grabbed: string | undefined; aliases: Set<string> } | null = null
+let dragged: {
+  keys: string[]
+  grabbed: string | undefined
+  aliases: Set<string>
+  deckPath?: string
+} | null = null
 
 // The paths are the dragged rows' files. Their other spellings (resolved through the
 // symlinked music folder) arrive from main a moment later, long before any drop can.
@@ -27,6 +32,23 @@ export function setDraggedRows(
     })
     // Main not answering leaves the plain paths, which the record already holds.
     .catch(() => {})
+}
+
+// A deck's track dragged by its title. It is no row of the list, which may show another
+// playlist by then: the tree adds it by its file, the list moves nothing for it and no deck
+// takes it, while the window still knows the file coming back down as no import.
+const DECK_TRACK_KEY = 'deck-track'
+
+export function setDraggedDeckTrack(path: string): void {
+  setDraggedRows([DECK_TRACK_KEY], [path])
+  if (dragged) {
+    dragged.grabbed = undefined
+    dragged.deckPath = path
+  }
+}
+
+export function draggedDeckTrack(): string | null {
+  return dragged?.deckPath ?? null
 }
 
 export function draggedRows(): string[] | null {

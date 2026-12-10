@@ -335,6 +335,7 @@ import type { ReleaseMetaPatch } from './lib/release'
 import { followReleaseDate } from './lib/releaseDateSetting'
 import {
   clearDraggedRows,
+  draggedDeckTrack,
   draggedRows,
   isDraggedPath,
   isReorderDrag,
@@ -5730,6 +5731,9 @@ export default function App(): React.JSX.Element {
     })
     const heldPaths = new Set(held.map((t) => t.inputPath.normalize('NFC')))
     const fromList = held.length > 0 && paths.every((p) => heldPaths.has(p) || isDraggedPath(p))
+    // A deck's title brings its file whether or not the list shows the track.
+    const deckPath = draggedDeckTrack()
+    const fromDeck = deckPath !== null && paths.every(isDraggedPath)
     clearDraggedRows()
     // The open playlist's own rows let go on its name (a drag to reorder that strayed over
     // the tree) are already in it: the DJ asked for no second copy, and rekordbox adds none.
@@ -5737,7 +5741,7 @@ export default function App(): React.JSX.Element {
     const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
     const tracks = fromList
       ? held.map(trackRef)
-      : paths.map((p) => {
+      : (fromDeck ? [deckPath] : paths).map((p) => {
           const t = byPath.get(p)
           return t ? trackRef(t) : { paths: [p] }
         })
