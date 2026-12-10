@@ -253,7 +253,7 @@ function OutputSettings({
               {!local.traktorNmlPath && detectedNmlPath && (
                 <div
                   data-testid="settings-traktor-nml-detected"
-                  className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] px-3 py-2"
+                  className="mt-3 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0 flex-1">
                     <p
@@ -280,7 +280,7 @@ function OutputSettings({
                 detectedNmlPath !== local.traktorNmlPath && (
                   <div
                     data-testid="settings-traktor-nml-mismatch"
-                    className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] px-3 py-2"
+                    className="mt-3 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5 text-sm text-warn">
@@ -487,10 +487,7 @@ function OutputSettings({
                 </p>
               )}
               {completeCount !== null && (
-                <div
-                  data-testid="settings-complete-cues-confirm"
-                  className="mt-2 rounded-lg border border-[var(--color-line-strong)] p-3 text-xs"
-                >
+                <div data-testid="settings-complete-cues-confirm" className="mt-2 text-xs">
                   <p className="text-fg">
                     {tr('settings.completeCuesCount', { count: completeCount })}
                   </p>

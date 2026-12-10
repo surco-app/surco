@@ -850,6 +850,35 @@ describe('DestinationTab Traktor collection', () => {
   })
 })
 
+describe('DestinationTab flat proposals', () => {
+  const boxed = /(?<![\w:-])(rounded(?:-\w+)?|border|bg-\[var\(--color-panel-2\)\])(?![\w-])/
+
+  // A box behind a proposal made it read as a field or a pasted card in a tab of flat rows;
+  // the path and the word to accept it carry the proposal on their own.
+  it('proposes the collection Traktor uses on a flat row, with no box behind it', () => {
+    const tab = (traktorNmlPath: string) => (
+      <ProgramsTab
+        synced={synced}
+        local={{ ...local, traktorNmlPath }}
+        patch={vi.fn()}
+        onOutputDirChange={vi.fn()}
+        onChangeEngineDir={vi.fn()}
+        onChangeTraktorNmlPath={vi.fn()}
+        detectedNmlPath="/Users/dj/Documents/Native Instruments/Traktor 4.5.0/collection.nml"
+        onAcceptDetectedNmlPath={vi.fn()}
+        rekordboxCollection=""
+        onChangeRekordboxDbPath={vi.fn()}
+        onChangeVirtualdjDir={vi.fn()}
+      />
+    )
+    render(tab(''))
+    expect(screen.getByTestId('settings-traktor-nml-detected').className).not.toMatch(boxed)
+    cleanup()
+    render(tab('/Users/dj/Documents/Native Instruments/Traktor 4.4.0/collection.nml'))
+    expect(screen.getByTestId('settings-traktor-nml-mismatch').className).not.toMatch(boxed)
+  })
+})
+
 describe('DestinationTab originals', () => {
   // The setting used to hang off the overwrite radio, so it was invisible — and
   // inapplicable — under every other destination. But Originals also fills from a format
@@ -1042,6 +1071,13 @@ describe('complete on close', () => {
     expect(logError).toHaveBeenCalledWith(expect.stringContaining('locked'))
     expect(patch).not.toHaveBeenCalled()
     expect(screen.queryByTestId('settings-complete-cues-confirm')).not.toBeInTheDocument()
+  })
+
+  it('asks before turning on in a flat line under the checkbox, not in a box of its own', async () => {
+    renderRekordbox(false)
+    fireEvent.click(screen.getByTestId('settings-complete-cues'))
+    const confirm = await screen.findByTestId('settings-complete-cues-confirm')
+    expect(confirm.className).not.toMatch(/(?<![\w:-])(rounded(?:-\w+)?|border)(?![\w-])/)
   })
 
   it('can still be turned off when the collection is gone, since it would write there at the next close', () => {
