@@ -51,6 +51,21 @@ describe('playheadSmoother', () => {
     }
   })
 
+  // A stalled stream (a NAS that waits for data) holds its time while it still plays: carried on
+  // the frames, the wave ran ahead and fell back again and again for as long as it waited.
+  it('holds close to a reading that stops moving, never running away and falling back', () => {
+    const smooth = playheadSmoother()
+    for (let i = 0; i < 60; i++) smooth.at(64000 + stepped(i * FRAME, 23.2), i * FRAME, 1)
+    const stalledAt = 64000 + stepped(59 * FRAME, 23.2)
+    let last = smooth.at(stalledAt, 60 * FRAME, 1)
+    for (let i = 61; i < 180; i++) {
+      const now = smooth.at(stalledAt, i * FRAME, 1)
+      expect(now).toBeGreaterThanOrEqual(last)
+      expect(now - stalledAt).toBeLessThanOrEqual(30)
+      last = now
+    }
+  })
+
   it('starts again from the reading after a reset', () => {
     const smooth = playheadSmoother()
     smooth.at(64000, 0, 1)

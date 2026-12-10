@@ -153,6 +153,21 @@ describe('useCueAudition', () => {
     expect(onPosition).toHaveBeenLastCalledWith(64080)
   })
 
+  // Paused, the playhead is where PLAY starts again and where a cue is placed: it has to be
+  // where the sound stopped, not where the drawing had carried it.
+  it('leaves the playhead where the sound stopped when it pauses', async () => {
+    const { hook, onPosition } = await started()
+    const frame = 1000 / 60
+    for (let i = 1; i <= 30; i++) {
+      audios[0].currentTime = 64.4
+      act(() => {
+        for (const f of frames.splice(0)) f(i * frame)
+      })
+    }
+    act(() => hook.result.current.pause())
+    expect(onPosition.mock.lastCall?.[0]).toBeCloseTo(64400, 6)
+  })
+
   it('keeps sounding from the new point when the playhead jumps while it plays', async () => {
     const { hook } = await started()
     act(() => hook.result.current.seek(96000))

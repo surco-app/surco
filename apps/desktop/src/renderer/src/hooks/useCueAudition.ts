@@ -106,11 +106,14 @@ export function useCueAudition(
   }, [unfollow, endWait])
 
   const pause = useCallback((): void => {
+    const following = wanted.current
     unfollow()
     endWait()
     sounding.current = false
     wanted.current = false
-    audioRef.current?.pause()
+    const audio = audioRef.current
+    audio?.pause()
+    if (following && audio) latest.current(audio.currentTime * 1000 + lead.current)
     setPlaying(false)
   }, [unfollow, endWait])
 
