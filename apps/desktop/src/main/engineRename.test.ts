@@ -35,7 +35,7 @@ describe('renameEngineDatabase', () => {
     vi.mocked(renameWithRetry).mockRejectedValueOnce(err)
     await expect(renameEngineDatabase('m.db.surco-tmp', 'M:\\Database2\\m.db')).rejects.toBe(err)
     await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
-    expect(whoHolds).toHaveBeenCalledWith('M:\\Database2\\m.db')
+    expect(whoHolds).toHaveBeenCalledWith('M:\\Database2\\m.db', 'm.db.surco-tmp')
     expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('Surco (pid 4242)')
   })
 
@@ -46,16 +46,16 @@ describe('renameEngineDatabase', () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     vi.setSystemTime(Date.now() + 60 * 60_000)
     let tempOnDisk = true
-    vi.mocked(whoHolds).mockImplementation(async (path) => {
+    vi.mocked(whoHolds).mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 5))
-      return path.endsWith('surco-tmp') && tempOnDisk ? 'MsMpEng (pid 7)' : 'nobody'
+      return `m.db: nobody; m.db.surco-tmp: ${tempOnDisk ? 'MsMpEng (pid 7)' : 'nobody'}`
     })
     vi.mocked(renameWithRetry).mockRejectedValueOnce(held())
     await renameEngineDatabase('X:\\a\\m.db.surco-tmp', 'X:\\a\\m.db').catch(() => {
       tempOnDisk = false
     })
     await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
-    expect(whoHolds).toHaveBeenCalledWith('X:\\a\\m.db.surco-tmp')
+    expect(whoHolds).toHaveBeenCalledWith('X:\\a\\m.db', 'X:\\a\\m.db.surco-tmp')
     expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('MsMpEng (pid 7)')
     vi.mocked(whoHolds).mockReset()
     vi.mocked(whoHolds).mockResolvedValue('Surco (pid 4242)')
@@ -68,21 +68,23 @@ describe('renameEngineDatabase', () => {
     vi.mocked(renameWithRetry).mockRejectedValue(held())
     await expect(renameEngineDatabase('t', 'm.db')).rejects.toThrow()
     await renameEngineDatabase('t', 'm.db').catch(() => {})
-    expect(whoHolds).toHaveBeenCalledTimes(2)
+    expect(whoHolds).toHaveBeenCalledTimes(1)
     await renameEngineDatabase('t', 'E:\\other\\m.db').catch(() => {})
-    expect(whoHolds).toHaveBeenCalledTimes(4)
+    expect(whoHolds).toHaveBeenCalledTimes(2)
     vi.setSystemTime(Date.now() + 10 * 60_000)
     await renameEngineDatabase('t', 'm.db').catch(() => {})
-    expect(whoHolds).toHaveBeenCalledTimes(6)
+    expect(whoHolds).toHaveBeenCalledTimes(3)
     vi.mocked(renameWithRetry).mockReset()
   })
 
-  // The library's other writes queue behind the failed one while it asks.
-  it('gives the answer five seconds at most', async () => {
+  // The library's other writes queue behind the failed one while it asks, so it waits five
+  // seconds at most; a slow PowerShell's answer still reaches the log when it comes.
+  it('gives the answer five seconds at most, and logs a late one', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     vi.setSystemTime(Date.now() + 60 * 60_000)
-    vi.mocked(whoHolds).mockReturnValue(new Promise(() => {}))
+    let answer: (holders: string) => void = () => {}
+    vi.mocked(whoHolds).mockReturnValue(new Promise((resolve) => (answer = resolve)))
     vi.mocked(renameWithRetry).mockRejectedValueOnce(held())
     let settled = false
     const write = renameEngineDatabase('t', 'Q:\\m.db').catch(() => {
@@ -93,7 +95,10 @@ describe('renameEngineDatabase', () => {
     await vi.advanceTimersByTimeAsync(200)
     await write
     expect(settled).toBe(true)
-    expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('unknown')
+    expect(log.warn).not.toHaveBeenCalled()
+    answer('m.db: Surco (pid 4242); m.db.surco-tmp: nobody')
+    await vi.waitFor(() => expect(log.warn).toHaveBeenCalled())
+    expect(String(vi.mocked(log.warn).mock.calls[0][0])).toContain('Surco (pid 4242)')
     vi.mocked(whoHolds).mockReset()
     vi.mocked(whoHolds).mockResolvedValue('Surco (pid 4242)')
     vi.useFakeTimers({ toFake: ['Date'] })

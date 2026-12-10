@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { win32 } from 'node:path'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -61,13 +62,19 @@ public static class SurcoHolders {
 '@
 `
 
-// The path goes in single-quoted with its quotes doubled, and the whole script as
-// -EncodedCommand, so no character of a folder name can break out of it.
-export function holdersScript(path: string): string {
-  return `& {\n${RESTART_MANAGER}\n[SurcoHolders]::Of('${path.replaceAll("'", "''")}')\n}`
+// Each path goes in single-quoted with its quotes doubled, and the whole script as
+// -EncodedCommand, so no character of a folder name can break out of it. Several paths
+// share one PowerShell, because compiling the C# is most of the seconds an ask costs.
+const quoted = (text: string): string => `'${text.replaceAll("'", "''")}'`
+
+export function holdersScript(paths: string[]): string {
+  const asks = paths.map(
+    (path) => `(${quoted(`${win32.basename(path)}: `)} + [SurcoHolders]::Of(${quoted(path)}))`,
+  )
+  return `& {\n${RESTART_MANAGER}\n@(${asks.join(', ')}) -join '; '\n}`
 }
 
-export async function whoHolds(path: string): Promise<string | null> {
+export async function whoHolds(...paths: string[]): Promise<string | null> {
   if (process.platform !== 'win32') return null
   try {
     const { stdout } = await run(
@@ -78,7 +85,7 @@ export async function whoHolds(path: string): Promise<string | null> {
         '-ExecutionPolicy',
         'Bypass',
         '-EncodedCommand',
-        Buffer.from(holdersScript(path), 'utf16le').toString('base64'),
+        Buffer.from(holdersScript(paths), 'utf16le').toString('base64'),
       ],
       { windowsHide: true, timeout: 15_000 },
     )

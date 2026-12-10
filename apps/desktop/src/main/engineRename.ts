@@ -10,7 +10,8 @@ import { isFileInUseError, renameWithRetry } from './renameRetry'
 // an antivirus scans the file Surco has just written, not m.db. The failure waits for the
 // answer, because every caller deletes the temp as soon as it gets the error, and a temp
 // already gone is held by «nobody». Every other Engine write waits behind it in the
-// library's queue, so it waits five seconds at most, enough for PowerShell to compile.
+// library's queue, so it waits five seconds at most, enough for PowerShell to compile;
+// an answer that comes later is still logged, though by then the temp may be gone.
 const ASK_AGAIN_AFTER_MS = 10 * 60_000
 const ANSWER_WITHIN_MS = 5_000
 const askedAt = new Map<string, number>()
@@ -22,16 +23,15 @@ export async function renameEngineDatabase(tmp: string, dbPath: string): Promise
     const asked = askedAt.get(dbPath) ?? Number.NEGATIVE_INFINITY
     if (isFileInUseError(err) && Date.now() - asked >= ASK_AGAIN_AFTER_MS) {
       askedAt.set(dbPath, Date.now())
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const late = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), ANSWER_WITHIN_MS)
+      const asking = whoHolds(dbPath, tmp).then((holders) => {
+        if (holders !== null) log.warn(`Engine DJ library ${dbPath} held, ${holders}`)
       })
-      const answer = await Promise.race([Promise.all([whoHolds(dbPath), whoHolds(tmp)]), late])
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ANSWER_WITHIN_MS)
+      })
+      await Promise.race([asking, late])
       clearTimeout(timer)
-      if (answer === null)
-        log.warn(`Engine DJ library ${dbPath} held by: unknown, no answer in time`)
-      else if (answer[0] !== null)
-        log.warn(`Engine DJ library ${dbPath} held by: ${answer[0]}; its temp by: ${answer[1]}`)
     }
     throw err
   }
