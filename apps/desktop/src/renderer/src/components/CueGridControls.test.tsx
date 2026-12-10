@@ -383,7 +383,7 @@ describe('CueGridControls', () => {
     expect(auto.className).not.toMatch(/(^|\s)(bg-|border)/)
     expect(auto).toHaveClass(
       'text-fg-muted',
-      'hover:bg-[var(--color-hover)]',
+      'enabled:hover:bg-[var(--color-hover)]',
       'font-semibold',
       'h-7',
     )

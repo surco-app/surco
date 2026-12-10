@@ -191,6 +191,16 @@ describe('CueDeck', () => {
     expect(call).toHaveClass('text-fg-muted', 'hover:bg-[var(--color-hover)]', 'h-7')
   })
 
+  // With no box, the hover is the only sign + CALL is a button, so it must not light while
+  // + CALL is off: a lit word that does nothing reads as broken.
+  it('keeps + CALL unlit under the pointer while it is off', () => {
+    setup()
+    expect(screen.getByTestId('cues-memory')).toHaveClass(
+      'aria-disabled:hover:bg-transparent',
+      'aria-disabled:hover:text-fg-muted',
+    )
+  })
+
   it('names the ✕ in its tooltip as deleting this CALL, so it never reads as the trash that clears every cue', () => {
     setup()
     expect(hoverTooltip(screen.getByTestId('cues-memory-remove'))).toBe('Delete this CALL')
