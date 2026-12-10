@@ -834,8 +834,14 @@ export default function App(): React.JSX.Element {
     const played = store.getState().playedPaths
     if (!played.has(path)) store.setState({ playedPaths: new Set(played).add(path) })
   })
+  // A search the DJ empties was there to find a row, and the row picked in it now sits
+  // somewhere in the full list: it is scrolled to once the list is drawn without the search.
+  // Any other change of the search before that (typing again, a tab switch, an add) gives it
+  // up, so it never moves the list later, under other work.
+  const revealOnSearchEmptied = useRef(false)
   const setSearch = useCallback(
     (v: string) => {
+      revealOnSearchEmptied.current = false
       flushPendingEdits()
       if (focusSeedId.current && pendingRestoredReveal.current === focusSeedId.current)
         pendingRestoredReveal.current = null
@@ -844,6 +850,11 @@ export default function App(): React.JSX.Element {
     },
     [store],
   )
+  const setSearchFromField = useStableCallback((v: string) => {
+    const emptied = v === '' && store.getState().search !== ''
+    setSearch(v)
+    revealOnSearchEmptied.current = emptied
+  })
   // The text box stays driven by `search` (instant keystrokes); the expensive filter/sort
   // pass below keys off the deferred value so typing in a large crate never blocks paint.
   const deferredSearch = useDeferredValue(search)
@@ -3704,6 +3715,11 @@ export default function App(): React.JSX.Element {
     qualityFilterRef,
     revealRowRef,
   })
+  useEffect(() => {
+    if (deferredSearch !== '' || !revealOnSearchEmptied.current) return
+    revealOnSearchEmptied.current = false
+    revealSelectedNow()
+  }, [deferredSearch, revealSelectedNow])
   useMediaSession({
     audioRef,
     track: playerVisible ? playerTrack : null,
@@ -7286,7 +7302,7 @@ export default function App(): React.JSX.Element {
                             tr={tr}
                             hintFor={hintFor}
                             search={search}
-                            setSearch={setSearch}
+                            setSearch={setSearchFromField}
                             trackSearchRef={trackSearchRef}
                             qualityFilterRef={qualityFilterRef}
                             scrollRootRef={listScrollRef}

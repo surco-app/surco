@@ -15653,6 +15653,33 @@ describe('App multi-select convert', () => {
     }
   })
 
+  // The DJ searched to find a track and picked it: with the search gone, the full list must
+  // show that track where it now sits, not leave them at the top hunting for it again.
+  it('scrolls to the picked row when the search is cleared', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi.fn().mockResolvedValue(['/music/alpha.wav', '/music/zulu.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: '', artist: '' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zulu' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await act(async () => {})
+    const { scrolledTo, restore } = spyScroll()
+    try {
+      fireEvent.click(screen.getByTestId('track-search-clear'))
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(selectedRowIndexes()).toEqual([1])
+      await waitFor(() => expect(scrolledTo).toHaveBeenCalled())
+    } finally {
+      restore()
+    }
+  })
+
   // A filter on the format knows a file from its name: the row shows while it is read and
   // the user can move on from it. Its read landing does not pull the list back to it.
   it('does not scroll to an added row the filter showed while it was read', async () => {
