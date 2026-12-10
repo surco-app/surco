@@ -1340,8 +1340,10 @@ function DeckPanel({
             aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
             disabled={!actions.pads[index]}
             onClick={actions.pads[index]}
-            className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded bg-[var(--color-panel-2)] px-1 text-left text-label leading-none disabled:opacity-40 ${
-              hot ? 'text-fg hover:bg-[var(--color-hover)]' : ''
+            className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded px-1 text-left text-label leading-none disabled:opacity-40 ${
+              hot
+                ? 'bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-hover)]'
+                : 'shadow-[inset_0_0_0_1px_var(--color-line)]'
             }`}
           >
             {/* A cell is too narrow for the cue's name: it is said on hover, with the time. */}

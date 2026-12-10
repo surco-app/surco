@@ -792,6 +792,19 @@ describe('the two decks', () => {
     expect(mix.a.jumpHot).not.toHaveBeenCalled()
   })
 
+  // An empty slot is only a faint outline, as djay's: a fill on all eight made a row of boxes
+  // that said nothing about which slots hold a cue.
+  it('draws an empty pad as an outline with no fill and keeps the fill on a set one', () => {
+    renderDecks(mixOf())
+    const set = deck('a').getByTestId('mix-pad-A')
+    const empty = deck('a').getByTestId('mix-pad-B')
+    expect(empty.className).not.toContain('bg-[var(--color-panel-2)]')
+    expect(empty.className).toContain('shadow-[inset_0_0_0_1px_var(--color-line)]')
+    expect(set.className).toContain('bg-[var(--color-panel-2)]')
+    expect(set.className).not.toContain('shadow-[inset')
+    expect(empty.className).not.toContain('hover:bg')
+  })
+
   // The app runs under StrictMode, which mounts every component twice: a deck whose playhead
   // stopped following its clock there left the waves standing still while the music played.
   it('moves the playhead with the deck while it plays', async () => {
