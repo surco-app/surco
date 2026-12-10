@@ -58,4 +58,4 @@ En un patch, salta este paso. En un minor o major es obligatorio, y va ANTES del
 ## 5. Report
 
 - Confirm CI started with `gh run list --workflow=release.yml --limit 1`. Poll its status briefly if asked — never block on `gh run watch`.
-- Report: the new version, the changelog items you added (or that none were warranted), and the Actions URL. A complete release publishes 12 assets to `surco-app/surco-releases`.
+- Report: the new version, the changelog items you added (or that none were warranted), and the Actions URL. A complete release publishes 14 assets to `surco-app/surco-releases`: the arm64 and x64 dmg and zip, the Windows Setup.exe, the AppImage, their blockmaps and the three latest*.yml feeds. The `store` job is skipped unless the `STORE_PUBLISH` variable is 1.
