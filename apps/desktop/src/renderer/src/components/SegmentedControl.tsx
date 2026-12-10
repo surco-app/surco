@@ -145,7 +145,7 @@ export function SegmentedControl<T extends string>({
       style={columns}
       // self-start: several callers stack settings in a flex column, whose default
       // stretch would pull the row to the panel's full width.
-      className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 self-start p-[3px] ${className ?? ''}`}
+      className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 self-start ${className ?? ''}`}
     >
       {options.map((id) => {
         const off = disabled?.(id) === true
@@ -181,7 +181,7 @@ export function SegmentedControl<T extends string>({
         // clicks redirect the slide mid-flight instead of restarting it. Both layers wrap
         // alike when the options outgrow a narrow panel, so the clip takes the active
         // segment's row too.
-        className={`absolute inset-0 ${grid ? 'grid' : 'flex flex-wrap'} gap-0.5 p-[3px] motion-reduce:transition-none ${
+        className={`absolute inset-0 ${grid ? 'grid' : 'flex flex-wrap'} gap-0.5 motion-reduce:transition-none ${
           settled ? 'transition-[clip-path] duration-200 ease-standard' : ''
         }`}
         style={
@@ -212,7 +212,7 @@ export function SegmentedControl<T extends string>({
         <div
           ref={measureRef}
           data-testid={`${testidPrefix}-measure`}
-          className="flex w-max gap-0.5 p-[3px]"
+          className="flex w-max gap-0.5"
         >
           {options.map((id) => (
             <span key={id} className={`whitespace-nowrap ${segmentX} ${segmentType}`}>

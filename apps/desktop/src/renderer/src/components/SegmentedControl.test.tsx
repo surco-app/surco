@@ -51,6 +51,22 @@ describe('SegmentedControl track', () => {
   })
 })
 
+describe('SegmentedControl alignment', () => {
+  // With no box there is nothing to pad: the first segment's edge lines up with the
+  // heading above it. The raised copy and the width sizer mirror the row, so all three
+  // must drop the padding together or the highlight would drift off its segment.
+  it('adds no outer padding to the row, its highlight copy or its sizer', () => {
+    renderControl()
+    for (const el of [
+      screen.getByRole('group'),
+      screen.getByTestId('seg-highlight'),
+      screen.getByTestId('seg-measure'),
+    ]) {
+      expect(el.className).not.toMatch(/(^|\s)p-\[3px\]/)
+    }
+  })
+})
+
 describe('SegmentedControl sliding highlight', () => {
   // The raised segment is a separate overlay clipped to the active option, so it can
   // TRAVEL between segments instead of teleporting — the visual claim that the row is
