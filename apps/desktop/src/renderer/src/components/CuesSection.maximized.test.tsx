@@ -58,14 +58,14 @@ vi.mock('./CueGridStrip', async (importOriginal) => {
   const { createElement, Profiler } = await import('react')
   return {
     ...real,
-    CueGridStrip: (props: Parameters<typeof real.CueGridStrip>[0]) => (
-      stripHeads(props.playheadMs),
-      createElement(
+    CueGridStrip: (props: Parameters<typeof real.CueGridStrip>[0]) => {
+      stripHeads(props.playheadMs)
+      return createElement(
         Profiler,
         { id: 'grid-strip', onRender: gridRenders },
         createElement(real.CueGridStrip, props),
       )
-    ),
+    },
   }
 })
 vi.mock('./CueGridControls', async (importOriginal) => {
