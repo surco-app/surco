@@ -402,7 +402,7 @@ function lowsAfter(lows: Float32Array, periodFrames: number, phase: number): num
 // How much louder the eighth of a beat after each candidate is than the eighth before it: a kick
 // jumps there, a bass held across the off-beat barely changes.
 function attackOver(levels: Float32Array, at: number, width: number): number {
-  if (at - width < 0 || at + width >= levels.length) return 0
+  if (at - width < 0 || at + width > levels.length) return 0
   let after = 0
   let before = 0
   for (let f = 0; f < width; f++) {
@@ -498,7 +498,7 @@ function kickReturnsOf(
     return n ? sum / n : 0
   })
   const attack = beats.map(({ ms }) => attackOver(lows, frameOf(ms), width))
-  const typical = percentile(level, 0.5)
+  const typical = percentile(level, 0.5) ?? 0
   const kick = level.map((l, i) => l > KICK_LEVEL_SHARE * typical && attack[i] > KICK_ATTACK)
   const returns = [0, 0, 0, 0]
   for (let i = RETURN_GAP_BEATS; i < kick.length; i++)
@@ -520,18 +520,11 @@ export function ownBeatGrid(
 ): { beats: { ms: number; beat: number }[]; bpm: number; signals: GridSignals | null } | null {
   const lows = energy(lowBand(pcm, sampleRate))
   const levels = energy(pcm)
-  const laid = numberedGrid(pcm, sampleRate, fit, shiftMs, durationMs)
+  const laid = fittedBeats(fit, shiftMs, durationMs)
   if (laid.length === 0) return null
   // The audit folds each kick to the nearer of the beat and the off-beat, so the line bends the
   // grid onto the kick or exactly half a beat from it, whichever half the fit took.
-  const line = driftLine(
-    auditGrid(
-      pcm,
-      sampleRate,
-      laid.map((b) => b.ms),
-      shiftMs,
-    ).windows,
-  )
+  const line = driftLine(auditGrid(pcm, sampleRate, laid, shiftMs).windows)
   // A beat at ms moves to ms + a + b·ms, so the anchor fittedBeats lays the grid from moves the
   // same way and the period stretches by 1 + b.
   const anchor = fit.firstMs + shiftMs + REKORDBOX_BEAT_AFTER_RISE_MS
@@ -549,6 +542,7 @@ export function ownBeatGrid(
       ? bent
       : { ...bent, firstMs: bent.firstMs + 30000 / bent.bpm }
   const beats = numberedGrid(pcm, sampleRate, onKick, shiftMs, durationMs)
+  if (beats.length === 0) return null
   const audit = auditGrid(
     pcm,
     sampleRate,

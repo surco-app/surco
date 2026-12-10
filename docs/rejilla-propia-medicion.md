@@ -17,6 +17,8 @@ En el 9 % de las pistas, la subida más fuerte de toda la banda es un bajo a con
 
 Cada medida se divide por su desviación típica entre la fase del ajuste y la opuesta en las 971 pistas con la fase clara (graves 0,5258, ataque 0,4837) y se suman.
 
+La tabla y las escalas se midieron comparando la fase del ajuste con la opuesta, antes de corregir la deriva. En el código, la mitad se elige después de corregirla, porque en una pista larga con el tempo un pelo desviado el bombo se desliza entre las dos mitades comparadas. Con ese orden, sobre las mismas 981 pistas, la rejilla acierta el 93,7 % (antes del cambio, 93,4 %) y el 1 el 88,5 %.
+
 | Señal | Acierta la fase |
 |---|---|
 | Subida más fuerte de toda la banda (antes) | 91,1 % |
