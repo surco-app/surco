@@ -24,6 +24,7 @@ export function ViewMenu({
   items,
   onClose,
   stayOpen = false,
+  keyboard = true,
   actions = [],
 }: {
   x: number
@@ -33,6 +34,9 @@ export function ViewMenu({
   onClose: () => void
   // For a menu of marks changed several at a time: a click toggles and the menu stays.
   stayOpen?: boolean
+  // A menu opened with the pointer gives the focus back without the ring, which would read as a stray
+  // selection; the keyboard's keeps it because that user needs to see where the focus went.
+  keyboard?: boolean
   // Commands after the marks, apart from them: a pick runs the command and closes the menu.
   actions?: { id: string; label: string; onPick: () => void }[]
 }): React.JSX.Element {
@@ -54,8 +58,11 @@ export function ViewMenu({
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
     firstRef.current?.focus()
-    return () => opener?.focus?.()
-  }, [])
+    return () => {
+      if (keyboard) opener?.focus?.()
+      else opener?.focus?.({ focusVisible: false })
+    }
+  }, [keyboard])
 
   return createPortal(
     <div className="fixed inset-0 z-50">

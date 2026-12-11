@@ -1298,6 +1298,24 @@ describe('TrackListHeader renumber menu', () => {
     expect(screen.getByTestId('list-column-order-menu')).toBeInTheDocument()
   })
 
+  // A ring drawn after a mouse click on a name reads as a stray selection; the keyboard keeps it
+  // because that user needs to see where the focus went.
+  it.each([
+    ['a right click', false],
+    ['the menu key', true],
+  ])('returns the focus to the name %s with the ring only for the keyboard', (_n, keyboard) => {
+    renderHeader({ player: true, sortBy: 'name' })
+    const title = screen.getByTestId('list-column-title')
+    title.focus()
+    if (keyboard) fireEvent.keyDown(title, { key: 'ContextMenu' })
+    else fireEvent.contextMenu(title)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    fireEvent.keyDown(screen.getByTestId('view-menu'), { key: 'Escape' })
+    const back = focus.mock.contexts.indexOf(title)
+    expect(focus.mock.calls[back]).toEqual(keyboard ? [] : [{ focusVisible: false }])
+    focus.mockRestore()
+  })
+
   it('closes on Escape and gives the focus back to the #', () => {
     renderHeader({ player: true, renumber: ready })
     order().focus()

@@ -349,7 +349,7 @@ function ColumnName({
   onPress: () => void
   onFit?: (name: HTMLElement) => void
   // Opens the column's menu at a point, from a right click or from the menu keys.
-  onMenu?: (at: { x: number; y: number }) => void
+  onMenu?: (at: { x: number; y: number; keyboard?: boolean }) => void
   buttonRef?: React.Ref<HTMLButtonElement>
 }): React.JSX.Element {
   const active = sortBy === sort
@@ -391,7 +391,7 @@ function ColumnName({
           if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
           e.preventDefault()
           const r = e.currentTarget.getBoundingClientRect()
-          onMenu({ x: r.left, y: r.bottom })
+          onMenu({ x: r.left, y: r.bottom, keyboard: true })
         })
       }
       aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
@@ -501,7 +501,11 @@ export function TrackListHeader({
   const [scrolled, setScrolled] = useState(false)
   const [viewMenu, setViewMenu] = useState<{ x: number; y: number } | null>(null)
   const [renumberMenu, setRenumberMenu] = useState<{ x: number; y: number } | null>(null)
-  const [columnsMenu, setColumnsMenu] = useState<{ x: number; y: number } | null>(null)
+  const [columnsMenu, setColumnsMenu] = useState<{
+    x: number
+    y: number
+    keyboard?: boolean
+  } | null>(null)
   const orderRef = useRef<HTMLButtonElement>(null)
   const renumberOffered = player && renumber !== undefined
   useEffect(() => {
@@ -1011,6 +1015,7 @@ export function TrackListHeader({
           x={columnsMenu.x}
           y={columnsMenu.y}
           label={tr('trackList.columns.menu')}
+          keyboard={columnsMenu.keyboard === true}
           stayOpen
           items={MENU_GROUPS.flatMap((group, g) =>
             group.map((id, i) => ({
