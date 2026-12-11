@@ -7,9 +7,9 @@ import { mediaUrl } from '../../../shared/media'
 import type { SurcoGrid, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { startLeadSec } from '../lib/deckEngine/deckClock'
-import { beatAt } from '../lib/mixTest'
 import { createElementVoice } from '../lib/deckEngine/elementVoice'
 import { DecodeLetGo, loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
+import { beatAt } from '../lib/mixTest'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 import { surcoGridQuery } from './useTrackCues'
 
@@ -324,6 +324,11 @@ const READS: Record<string, Read> = {
   },
   gb: { cues: [cue(20_000, 0)], grid: beats(400, 150), durationMs: 300_000 },
   gh: { cues: [cue(20_000, 0)], grid: beats(800, 75), durationMs: 300_000 },
+  gm: {
+    cues: [cue(20_000, 0), cue(40_000, 0), cue(60_000, 0), cue(80_000, 0)],
+    grid: beats(400, 150),
+    durationMs: 300_000,
+  },
   // Grids with no tempo in them, as Serato's: with no BPM in the collection either, sync has no
   // tempo to match.
   na: { cues: [], grid: beats(500, 0), durationMs: 300_000 },
@@ -552,6 +557,7 @@ const cand = track('cand', 137)
 const ga = track('ga', 120)
 const gb = track('gb', 150)
 const gh = track('gh', 75)
+const gm = track('gm', 150)
 const gv = track('gv', 150)
 const na = track('na', 0)
 const nb = track('nb', 0)
@@ -1586,7 +1592,10 @@ describe('useMixDecks: two decks', () => {
       b.currentTime = at(-25)
       frame()
       expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      })
       try {
         act(() => {
           document.dispatchEvent(new Event('visibilitychange'))
@@ -3400,15 +3409,37 @@ describe('useMixDecks: lining up the drops', () => {
     expect(b.currentTime).toBeCloseTo(0.1, 6)
   })
 
-  // With no drop ahead on the master, or one the other deck cannot reach from its start,
-  // there is nothing to line up: both decks stay where the DJ put them.
+  // The DJ has the other deck near the part they want to bring in: of its drops, the one
+  // taken is the nearest to where it sits, so the press is a nudge and not a trip back to
+  // the intro.
+  it("takes the other deck's drop nearest to where it sits", async () => {
+    const hook = await loaded(ga, gm)
+    const [a, b] = [audioOf('ga'), audioOf('gm')]
+    a.currentTime = 50
+    b.currentTime = 50
+    act(() => hook.result.current.alignDrops())
+    expect(a.currentTime).toBe(50)
+    expect(b.currentTime).toBeCloseTo(52, 6)
+  })
+
+  // The drop the master sits on right now is the one the DJ means, even a beat past it: the
+  // other deck goes where its own drop would be heard as long ago.
+  it("lines up on the master's drop nearest to its playhead, behind it too", async () => {
+    const hook = await loaded(ga, gm)
+    const [a, b] = [audioOf('ga'), audioOf('gm')]
+    a.currentTime = 31
+    b.currentTime = 50
+    act(() => hook.result.current.alignDrops())
+    expect(a.currentTime).toBe(31)
+    expect(b.currentTime).toBeCloseTo(40.8, 6)
+  })
+
+  // With the master's drop one the other deck cannot reach from its start, there is nothing
+  // to line up: both decks stay where the DJ put them.
   it('leaves both decks alone when the drops cannot meet', async () => {
     const hook = await loaded()
     const [a, b] = [audioOf('ga'), audioOf('gb')]
-    a.currentTime = 95
     b.currentTime = 3
-    act(() => hook.result.current.alignDrops())
-    expect(b.currentTime).toBe(3)
     a.currentTime = 0
     act(() => hook.result.current.alignDrops())
     expect(a.currentTime).toBe(0)
