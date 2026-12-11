@@ -29,7 +29,7 @@ Todas las columnas comparten el ancho, como ahora. Las de cifras mantienen su an
 - **Ya están en la fila** (`TrackItem.meta`): year, album, publisher (Label), remixArtist, mixName, rating y comment.
 - **Date Added**: `meta.addedAt` / `meta.dateAdded` solo existen en las playlists de un programa DJ. Fuera de ellas la celda queda vacía y la casilla sigue disponible.
 - **Preview**: la mini onda que ya pinta la lista con «Show Waveforms», metida en una celda de ancho fijo.
-- **File Type, Bitrate, Sample Rate**: hoy solo los lee `useTrackProperties` (ffprobe) al abrir el panel de Propiedades. Como columna se leen solo con la columna encendida y solo para las filas visibles, en segundo plano. Nada bloquea la lista ([[surco-instantaneo]]) y no se fuerza ningún reanálisis.
+- **File Type, Bitrate, Sample Rate**: hoy solo los lee `useTrackProperties` (ffprobe) al abrir el panel de Propiedades. Como columna se leen solo con la columna encendida y solo para las filas visibles, en segundo plano. Nada bloquea la lista y no se fuerza ningún reanálisis.
 
 ## No objetivos
 
