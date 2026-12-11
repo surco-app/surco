@@ -396,8 +396,9 @@ function ColumnName({
       }
       aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
       aria-disabled={disabled || fixed || undefined}
-      // The second click of a double-click is the fit's, not another turn of the order.
-      onClick={disabled || fixed ? undefined : (e) => e.detail < 2 && onPress()}
+      // On a name that fits, the second click of a double-click is the fit's, not another turn
+      // of the order; elsewhere every quick click turns it.
+      onClick={disabled || fixed ? undefined : (e) => (onFit && e.detail >= 2) || onPress()}
       onDoubleClick={onFit && ((e) => onFit(e.currentTarget))}
       // Key's name starts over the pills, past the cell's 4 px inset and the fit dot with its
       // gap, so the right-aligned BPM before it and the left-aligned Key keep a gutter between.

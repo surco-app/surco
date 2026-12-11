@@ -1746,14 +1746,19 @@ describe('TrackListHeader fits a column on a double-click', () => {
     expect(toggleSortDir).not.toHaveBeenCalled()
   })
 
-  // Figures have fixed widths that line them up down the list; a double-click there is only the
-  // click that sorts.
-  it('only sorts once on a double-click of BPM and fits nothing', () => {
+  // Figures have fixed widths that line them up down the list, so a double-click there fits
+  // nothing and each of its clicks is a turn of the order, as it always was: a DJ flipping BPM
+  // twice quickly must land back on the first direction.
+  it('sorts on both quick clicks of BPM and fits nothing', () => {
     stubCanvas()
-    const { onColumnsChange, setSortBy, state } = renderWithSort({ sortBy: 'name', sortDir: 'asc' })
+    const { onColumnsChange, setSortBy, toggleSortDir, state } = renderWithSort({
+      sortBy: 'name',
+      sortDir: 'asc',
+    })
     doubleClick(screen.getByTestId('list-column-bpm'))
     expect(setSortBy).toHaveBeenCalledTimes(1)
-    expect(state).toEqual({ sortBy: 'bpm', sortDir: 'desc' })
+    expect(toggleSortDir).toHaveBeenCalledTimes(1)
+    expect(state).toEqual({ sortBy: 'bpm', sortDir: 'asc' })
     expect(onColumnsChange).not.toHaveBeenCalled()
   })
 })
