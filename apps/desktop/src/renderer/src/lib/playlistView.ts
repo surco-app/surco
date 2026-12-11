@@ -258,7 +258,7 @@ export function playlistView(
     if (e.linkId) rowLinkOf.set(key, e.linkId)
     if (times === 0 && e.contentId) contentOf.set(t.id, e.contentId)
     if (times === 0 && e.path) rowPathOf.set(t.id, e.path)
-    const added = e.meta.addedAt ?? Date.parse(e.meta.dateAdded ?? '')
+    const added = e.meta.addedAt ?? parseAdded(e.meta.dateAdded ?? '')
     if (times === 0 && Number.isFinite(added)) addedOf.set(t.id, added)
     if (pending.length) separatorBefore.set(key, pending)
     pending = []
@@ -281,6 +281,13 @@ export function playlistView(
         }
   laidOutFrom.set(view, from)
   return view
+}
+
+// rekordbox stores the day it added a track with no time, which Date.parse reads as UTC
+// midnight: the column shows local days, so west of UTC it would say the day before.
+function parseAdded(text: string): number {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  return day ? new Date(+day[1], +day[2] - 1, +day[3]).getTime() : Date.parse(text)
 }
 
 // Whether a track belongs to the open playlist, by the same path rules as playlistView, for

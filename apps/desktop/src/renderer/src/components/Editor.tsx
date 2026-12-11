@@ -2282,7 +2282,7 @@ export const Editor = memo(function Editor({
     libraryCopyAction,
     pick: libraryCopyPicks[pickKey],
   })
-  // No action is the menu's Convert, offered over another version alone. The pick is
+  // No action is the menu's Convert. The pick is
   // remembered for every other copy only once this one is known to follow the remembered
   // action: still compared, it may yet prove another version or the worse of the two, whose
   // pick is this track's alone.
@@ -2292,7 +2292,11 @@ export const Editor = memo(function Editor({
     const remembered = !!action && remembersPick(libraryTarget, libraryCopy?.updatable !== false)
     // A remembered pick leaves none of this track's own, which would outrank the remembered
     // action here after a later pick on another track changed it.
-    onLibraryCopyPick?.(pickKey, action && !remembered ? { action, otherVersion } : undefined)
+    onLibraryCopyPick?.(pickKey, remembered ? undefined : { action, otherVersion })
+    // A Replace that never finished left this copy stamped: the convert would still write over
+    // the copy the DJ now keeps.
+    if (!action && item.replacesPath && pathKey(item.replacesPath) === pathKey(libraryTarget.path))
+      onChange({ replacesPath: undefined, replacesLabel: undefined, replaceDone: undefined })
     if (action && remembered) onLibraryCopyAction?.(action)
   }
   const runLibraryAction = (action: LibraryCopyAction, onStarted?: () => void) => {

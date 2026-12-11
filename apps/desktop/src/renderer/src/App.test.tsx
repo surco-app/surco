@@ -306,6 +306,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     theme: 'system',
     density: 'normal',
     showListWaves: true,
+    playerColumnWidths: {},
     showListPositions: true,
     matchingSuggestionsOpen: true,
     showRailNames: true,
@@ -6353,13 +6354,38 @@ describe('App source playlists', () => {
       expect(edit).not.toHaveBeenCalled()
     })
 
-    it('shows no number but keeps the column in a list that is not a playlist', async () => {
+    // A list that is no playlist (recent, all tracks, a smart list) still gets its rows counted
+    // in the order shown, so the DJ can say «the third one» and see how far down a track sits.
+    it('numbers the rows in the order shown in a list that is not a playlist', async () => {
       await openFactory()
       await toPlayer()
       fireEvent.click(await screen.findByTestId(`source-node-${ALL_TRACKS_ID}`))
       await waitFor(() => expect(screen.getAllByTestId('list-position').length).toBeGreaterThan(0))
-      for (const cell of screen.getAllByTestId('list-position')) expect(cell).toBeEmptyDOMElement()
-      expect(screen.getByTestId('list-column-order')).toBeInTheDocument()
+      const shown = screen.getAllByTestId('list-position').map((c) => c.textContent)
+      expect(shown).toEqual(shown.map((_, i) => String(i + 1)))
+    })
+
+    // As in a playlist, a row's number is its place in the list's own order, so sorting by
+    // another column carries each number with its row and «#» brings the count back in line.
+    it("keeps each row's number with it when a list that is not a playlist is sorted", async () => {
+      await openFactory()
+      await toPlayer()
+      fireEvent.click(await screen.findByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('list-position').length).toBeGreaterThan(1))
+      const numberOf = () =>
+        new Map(
+          screen
+            .getAllByTestId('track-row')
+            .map((r) => [
+              r.querySelector('[data-testid="row-col-title"]')?.textContent ?? '',
+              r.querySelector('[data-testid="list-position"]')?.textContent ?? '',
+            ]),
+        )
+      const before = numberOf()
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      await waitFor(() => expect([...numberOf().keys()]).not.toEqual([...before.keys()]))
+      expect(numberOf()).toEqual(before)
     })
 
     describe('with a track the playlist holds twice', () => {
@@ -18214,7 +18240,7 @@ describe('App player mode', () => {
   // Finding a B is reading the list against A: each row says how it sits with A, and the list
   // puts the ones that fit first by itself, nothing hidden.
   describe('best with A', () => {
-    const loadedOnA = async (over: Record<string, unknown> = {}, turnOn = true) => {
+    const loadedOnA = async (over: Record<string, unknown> = {}, turnOn = true, load = true) => {
       setApi({
         ...over,
         pickFiles: vi.fn().mockResolvedValue(['/m/b.wav', '/m/c.wav', '/m/a.wav']),
@@ -18242,7 +18268,7 @@ describe('App player mode', () => {
         }),
       })
       await openPlaylist(3)
-      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      if (load) fireEvent.click(screen.getAllByTestId('track-row')[2])
       toPlayer()
       if (turnOn) fireEvent.click(screen.getByTestId('fit-reference-auto'))
     }
@@ -18293,6 +18319,63 @@ describe('App player mode', () => {
       expect(titles()).toEqual(['b', 'c', 'a'])
       fireEvent.pointerLeave(list)
       await waitFor(() => expect(titles()).not.toEqual(['b', 'c', 'a']))
+    })
+
+    // Turning Encaje on is the DJ's own pick, so its first scores sort at once under the pointer;
+    // a double-click on a name before they land must not turn that pick into a re-sort held back
+    // until the pointer leaves.
+    it('still sorts by the first scores after a double-click on a name right after Encaje is on', async () => {
+      await loadedOnA({}, false)
+      await act(async () => {})
+      expect(titles()).toEqual(['b', 'c', 'a'])
+      vi.stubGlobal(
+        'OffscreenCanvas',
+        class {
+          getContext() {
+            return { measureText: (s: string) => ({ width: s.length * 7 }) }
+          }
+        },
+      )
+      try {
+        fireEvent.pointerEnter(screen.getByTestId('track-list-scroll'))
+        fireEvent.click(screen.getByTestId('fit-reference-auto'))
+        const name = screen.getByTestId('list-column-title')
+        fireEvent.click(name, { detail: 1 })
+        fireEvent.click(name, { detail: 2 })
+        fireEvent.dblClick(name, { detail: 2 })
+        await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    // A double-click on a name is for its width: the order the decks set comes back as it was,
+    // drawn at once with the pointer still over the list.
+    it('puts back the order the decks set after a double-click on a name', async () => {
+      await loadedOnA({}, false, false)
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
+      fireEvent.click(rowMenuItem(2, 'load-a'))
+      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+      vi.stubGlobal(
+        'OffscreenCanvas',
+        class {
+          getContext() {
+            return { measureText: (s: string) => ({ width: s.length * 7 }) }
+          }
+        },
+      )
+      try {
+        fireEvent.pointerEnter(screen.getByTestId('track-list-scroll'))
+        const name = screen.getByTestId('list-column-title')
+        fireEvent.click(name, { detail: 1 })
+        fireEvent.click(name, { detail: 2 })
+        fireEvent.dblClick(name, { detail: 2 })
+        await act(async () => {})
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending')
+        expect(titles()).toEqual(['c', 'b', 'a'])
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     // Leaving on the fit order: Lista has no Encaje, so the commit that shows it must already read
@@ -26757,15 +26840,21 @@ describe('App Similar to list', () => {
   })
 
   // The view's rows are a ranking of the whole collection, so the playlist's link ids are not
-  // theirs: no number, and Renumerar says the list cannot be reordered and sends nothing.
-  it('numbers nothing and cannot renumber in the player while the view is open', async () => {
+  // theirs: the numbers only count the ranking, and Renumerar says the list cannot be reordered
+  // and sends nothing.
+  it('counts the ranking and cannot renumber in the player while the view is open', async () => {
     similarApi()
     await openSaturday()
     await findSimilarOfAlpha()
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
     fireEvent.click(screen.getByTestId('player-switch-player'))
     await screen.findByTestId('list-columns')
-    for (const cell of screen.getAllByTestId('list-position')) expect(cell).toBeEmptyDOMElement()
+    expect(screen.getAllByTestId('list-position').map((c) => c.textContent)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+    ])
     fireEvent.contextMenu(screen.getByTestId('list-column-order'))
     expect(screen.getByTestId('renumber')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByTestId('renumber-detail')).toHaveTextContent(

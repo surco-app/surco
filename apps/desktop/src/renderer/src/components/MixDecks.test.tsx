@@ -2339,16 +2339,18 @@ describe('the decks laid out as djay', () => {
     }
   })
 
-  // djay's SYNC is a flat rectangle with no border: a quiet fill at rest that lights in the
-  // deck's colour. A shadow or border would also beat the global focus ring.
-  it('draws Sync as a flat rectangle with no border or shadow, lit in its deck colour', () => {
+  // Sync speaks the transport's language: a tile at rest made it the one boxed control among
+  // Play, Cue and Loop, so it is bare text with their corners, and the hover and its deck's tint
+  // when lit are what say it is a button. A shadow or border would also beat the focus ring.
+  it('draws Sync bare at rest like the rest of the transport, lit in its deck colour', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b'] as const) {
       const sync = deck(letter).getByTestId('mix-sync')
       const classes = sync.className.split(/\s+/)
-      expect(classes).toContain('rounded')
-      expect(classes).not.toContain('rounded-lg')
-      expect(classes).toContain('bg-[var(--color-panel-2)]')
+      expect(classes).toContain('rounded-lg')
+      expect(classes.filter((c) => /^bg-/.test(c))).toEqual([])
+      expect(classes).toContain('hover:bg-[var(--color-hover)]')
+      expect(classes).toEqual(expect.arrayContaining(['h-[30px]', 'w-16']))
       expect(classes.filter((c) => /^(border|shadow|ring|outline)/.test(c))).toEqual([])
       expect(sync.style.boxShadow).toBe('')
     }

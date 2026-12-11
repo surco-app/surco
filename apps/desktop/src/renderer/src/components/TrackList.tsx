@@ -10,6 +10,7 @@ import {
   Library,
   Play,
   Plus,
+  Star,
   TriangleAlert,
   Undo2,
   X,
@@ -39,6 +40,7 @@ import { useFoldedMarks } from '../hooks/useFoldedMarks'
 import { useMiddleTruncatedTitle } from '../hooks/useMiddleTruncatedTitle'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useStableCallback } from '../hooks/useStableCallback'
+import { useTrackProperties } from '../hooks/useTrackProperties'
 import { activeCleanups } from '../lib/autoClean'
 import type { AutoMark } from '../lib/cueSession'
 import { isStale } from '../lib/dirty'
@@ -50,10 +52,18 @@ import type { GridNote } from '../lib/gridNote'
 import { bpmShift, keyHint } from '../lib/mixTest'
 import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum'
 import { prefersReducedMotion } from '../lib/motion'
+import { formatUpTo } from '../lib/numberFormat'
 import { isMacOS } from '../lib/platform'
+import {
+  DEFAULT_PLAYER_COLUMNS,
+  gridTemplate,
+  type PlayerColumnId,
+  type PlayerColumns,
+} from '../lib/playerColumns'
 import { moveBefore } from '../lib/playlistEdits'
 import { orderKeysOf, rowKeys, trackIdOfKey } from '../lib/playlistView'
 import { STAGE_PROGRESS } from '../lib/progress'
+import { fileExtension } from '../lib/properties'
 import {
   clearDraggedRows,
   draggedDeckTrack,
@@ -104,6 +114,12 @@ interface Props {
   // The player lays its rows as djay's, one line in columns, packed tight under the decks
   // whatever density the DJ keeps for Lista.
   columns?: boolean
+  // Which columns those rows draw and how wide the DJ fitted them, read only with columns.
+  // Identity-stable (memoized in App), since every row is memoized on it.
+  playerColumns?: PlayerColumns
+  // When each track went into the open playlist, by track id (lib/playlistView), for the
+  // Date Added column.
+  addedOf?: ReadonlyMap<string, number>
   // The effective key bindings (defaults + the user's overrides), read by the row to
   // resolve Shift+F10 (or whatever it's been rebound to) to the track-menu command.
   bindings: Map<string, Chord>
@@ -398,6 +414,8 @@ interface RowProps {
   density: Density
   // The player's one-line row in columns (see COLUMN_ROW) instead of the two-line row.
   columns: boolean
+  layout: PlayerColumns
+  addedAt?: number
   position?: number
   onSelect: (id: string, mods: ClickMods) => void
   onActivate: (track: TrackItem) => void
@@ -488,6 +506,51 @@ function forwardToRow(e: React.MouseEvent<HTMLElement>): void {
   option?.dispatchEvent(new MouseEvent(e.nativeEvent.type, e.nativeEvent))
 }
 
+export const TEXT_OF: Record<
+  'album' | 'genre' | 'label' | 'remixer' | 'mixName' | 'comment',
+  (t: TrackItem) => string | undefined
+> = {
+  album: (t) => t.meta.album,
+  genre: (t) => t.meta.genre,
+  label: (t) => t.meta.publisher,
+  remixer: (t) => t.meta.remixArtist,
+  mixName: (t) => t.meta.mixName,
+  comment: (t) => t.meta.comment,
+}
+
+// These columns give way when the list is narrow, so their text cuts inside the cell.
+const OPTIONAL_FIGURE = `${ROW_TRAILING} min-w-0 truncate`
+
+// A cell of its own, so a row only probes its file when one of these columns is shown; the
+// two share the one query of the path. A list too short to virtualize mounts every row, so a
+// row waits until it has been on screen, or turning kbps on would probe the whole playlist.
+function FileFactCell({
+  path,
+  fact,
+  seen,
+}: {
+  path: string
+  fact: 'bitrate' | 'sampleRate'
+  seen: boolean
+}): React.JSX.Element {
+  const { i18n } = useTranslation()
+  const { data } = useTrackProperties(path, seen)
+  const text = !data
+    ? ''
+    : fact === 'bitrate'
+      ? data.bitrateKbps === null
+        ? ''
+        : String(Math.round(data.bitrateKbps))
+      : data.sampleRateHz
+        ? formatUpTo(data.sampleRateHz / 1000, 1, i18n.language)
+        : ''
+  return (
+    <span data-testid={`row-col-${fact}`} className={OPTIONAL_FIGURE}>
+      {text}
+    </span>
+  )
+}
+
 // Memoized so a progress event — which replaces only the updated track's object
 // while every other row keeps its identity — re-renders that one row instead of
 // the whole list. Relies on App passing stable onSelect/onSwipeRemove.
@@ -503,6 +566,8 @@ const TrackRow = memo(function TrackRow({
   showWaves,
   density,
   columns,
+  layout,
+  addedAt,
   position,
   onSelect,
   onActivate,
@@ -1140,9 +1205,10 @@ const TrackRow = memo(function TrackRow({
       aria-label={tr('commands.acceptReview')}
       tabIndex={-1}
       onClick={() => onAcceptReview(t.id)}
+      style={columns ? { gridColumnStart: layout.shown.indexOf('title') + 1 } : undefined}
       className={`group/dot press flex h-6 w-6 items-center justify-center text-warn ${
         columns
-          ? 'pointer-events-auto col-start-3 -mr-1.5 justify-self-end'
+          ? 'pointer-events-auto -mr-1.5 justify-self-end'
           : `absolute right-[58px] top-[23px] ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'}`
       }`}
     >
@@ -1154,6 +1220,164 @@ const TrackRow = memo(function TrackRow({
       />
     </button>
   )
+  const template = columns ? gridTemplate(layout.shown, layout.widths) : ''
+  const stars = Number(t.meta.rating) || 0
+  // The number and the cover are drawn before the cells, outside the text the primary row's
+  // colours and the cut-name tooltip look into, so they have no cell here.
+  const cellOf = (id: PlayerColumnId): React.ReactNode => {
+    switch (id) {
+      case 'order':
+      case 'cover':
+        return null
+      case 'preview':
+        return (
+          <span
+            key={id}
+            data-testid="row-col-preview"
+            className="relative block h-7 min-w-0 overflow-hidden"
+          >
+            <RowWave
+              request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}
+              cues={t.sourcePreview?.cues ?? []}
+              durationSec={shown.duration}
+              pending={cuesPending}
+              active={seen}
+              unanalyzed={unanalyzed}
+              proposals={
+                autoMark?.kind === 'proposed' ? autoMark.proposals.map((p) => p.ms) : undefined
+              }
+            />
+          </span>
+        )
+      case 'title':
+        return (
+          <span key={id} data-testid="row-col-title" className="flex min-w-0 items-center gap-2">
+            {/* Sized by the cell, not by the title: the middle cut measures this box, and one
+                that hugged its cut shrank and cut again for good. */}
+            <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
+            {lineMarks}
+            {/* The marks end the title's cell, and the review spark's room ends them, so
+                the spark laid over the row lands on the cell's end (see below). They take
+                at most half the cell and fold what does not fit into +N, so the title keeps
+                its room. */}
+            <span className="flex min-w-0 max-w-[50%] items-center gap-2">
+              {noteMark}
+              {marks}
+              {reviewPending && <span className="w-3 shrink-0" />}
+            </span>
+          </span>
+        )
+      case 'artist':
+        return (
+          <span key={id} data-testid="row-col-artist" className={ROW_DETAIL}>
+            {artistText}
+          </span>
+        )
+      case 'album':
+      case 'genre':
+      case 'label':
+      case 'remixer':
+      case 'mixName':
+      case 'comment':
+        return (
+          <span key={id} data-testid={`row-col-${id}`} dir="auto" className={ROW_DETAIL}>
+            {TEXT_OF[id](t)}
+          </span>
+        )
+      case 'year':
+        return (
+          <span key={id} data-testid="row-col-year" className={OPTIONAL_FIGURE}>
+            {t.meta.year}
+          </span>
+        )
+      case 'time':
+        return (
+          <span key={id} data-testid="row-col-time" className={ROW_TRAILING}>
+            {duration}
+          </span>
+        )
+      case 'bpm':
+        return (
+          <span
+            key={id}
+            data-testid="row-col-bpm"
+            className={`flex items-baseline justify-end gap-1 ${ROW_TRAILING}`}
+          >
+            {bpm !== null && <span>{Math.round(bpm)}</span>}
+            {shiftMark}
+          </span>
+        )
+      case 'key':
+        return (
+          <span key={id} data-testid="row-col-key" className="flex min-w-0 items-center gap-1 pl-1">
+            {fitSlot}
+            {keyPill}
+          </span>
+        )
+      case 'type':
+        return (
+          <span key={id} data-testid="row-col-type" className="flex justify-center">
+            <TypeMark fit={fit} />
+          </span>
+        )
+      case 'rating':
+        return (
+          <span
+            key={id}
+            data-testid="row-col-rating"
+            className="flex min-w-0 items-center overflow-hidden"
+          >
+            {stars > 0 && (
+              <span
+                role="img"
+                aria-label={tr('editor.ratingStars', { count: stars })}
+                className="flex text-warn"
+              >
+                {Array.from({ length: stars }, (_, i) => (
+                  <Star
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the stars are identical and never reorder
+                    key={i}
+                    className="h-3 w-3"
+                    fill="currentColor"
+                    strokeWidth={1.6}
+                    aria-hidden="true"
+                  />
+                ))}
+              </span>
+            )}
+          </span>
+        )
+      case 'fileType':
+        // The path's extension, not ffprobe's container, which calls an .m4a «mov».
+        return (
+          <span key={id} data-testid="row-col-fileType" className={ROW_DETAIL}>
+            {fileExtension(t.inputPath)}
+          </span>
+        )
+      case 'bitrate':
+      case 'sampleRate':
+        return <FileFactCell key={id} path={t.inputPath} fact={id} seen={seen} />
+      case 'dateAdded':
+        return (
+          <span key={id} data-testid="row-col-dateAdded" className={OPTIONAL_FIGURE}>
+            {addedAt !== undefined &&
+              new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(addedAt)}
+          </span>
+        )
+      case 'fit':
+        return (
+          <span key={id} data-testid="row-col-fit" className="flex justify-end">
+            <FitMark fit={fit} />
+          </span>
+        )
+      case 'deck':
+        return (
+          <span key={id} data-testid="row-col-deck" className="min-w-0 truncate text-right">
+            {onB}
+          </span>
+        )
+    }
+  }
   // Every selected row gets the soft fill; only the primary (the one in the editor)
   // wears the accent bar, so a multi-selection still shows which track is being edited.
   return (
@@ -1233,14 +1457,15 @@ const TrackRow = memo(function TrackRow({
           data-outside-filter={outsideFilter || undefined}
           data-file-missing={t.metaFileMissing || undefined}
           data-on-deck={onDeck}
-          style={
-            swipe > 0
+          style={{
+            ...(columns ? { gridTemplateColumns: template } : {}),
+            ...(swipe > 0
               ? {
                   transform: `translateX(-${swipe}px)`,
                   ...(tracking ? { transition: 'none' } : {}),
                 }
-              : undefined
-          }
+              : {}),
+          }}
           // El ámbito vive en la fila y no en un contenedor de la lista porque solo aquí se
           // maneja esta tecla: capturarla sobre el resto de controles la dejaría muerta en
           // vez de caer a su comando global.
@@ -1370,50 +1595,7 @@ const TrackRow = memo(function TrackRow({
             // One data-fit box with no box of its own, so the cells stay items of the row's
             // grid while the primary row's colours and the cut-name tooltip still find the text.
             <span ref={textRef} data-fit className="contents">
-              <span data-testid="row-col-title" className="flex min-w-0 items-center gap-2">
-                {/* Sized by the cell, not by the title: the middle cut measures this box, and one
-                    that hugged its cut shrank and cut again for good. */}
-                <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
-                {lineMarks}
-                {/* The marks end the title's cell, and the review spark's room ends them, so
-                    the spark laid over the row lands on the cell's end (see below). They take
-                    at most half the cell and fold what does not fit into +N, so the title keeps
-                    its room. */}
-                <span className="flex min-w-0 max-w-[50%] items-center gap-2">
-                  {noteMark}
-                  {marks}
-                  {reviewPending && <span className="w-3 shrink-0" />}
-                </span>
-              </span>
-              <span data-testid="row-col-artist" className={ROW_DETAIL}>
-                {artistText}
-              </span>
-              <span data-testid="row-col-genre" dir="auto" className={ROW_DETAIL}>
-                {t.meta.genre}
-              </span>
-              <span data-testid="row-col-time" className={ROW_TRAILING}>
-                {duration}
-              </span>
-              <span
-                data-testid="row-col-bpm"
-                className={`flex items-baseline justify-end gap-1 ${ROW_TRAILING}`}
-              >
-                {bpm !== null && <span>{Math.round(bpm)}</span>}
-                {shiftMark}
-              </span>
-              <span data-testid="row-col-key" className="flex min-w-0 items-center gap-1 pl-1">
-                {fitSlot}
-                {keyPill}
-              </span>
-              <span data-testid="row-col-type" className="flex justify-center">
-                <TypeMark fit={fit} />
-              </span>
-              <span data-testid="row-col-fit" className="flex justify-end">
-                <FitMark fit={fit} />
-              </span>
-              <span data-testid="row-col-deck" className="min-w-0 truncate text-right">
-                {onB}
-              </span>
+              {layout.shown.map(cellOf)}
               {stageSpoken}
             </span>
           ) : (
@@ -1571,7 +1753,10 @@ const TrackRow = memo(function TrackRow({
           (columns ? (
             // Laid over the row in the row's own grid, on the end of the title's cell where
             // the marks keep its room, however wide the window makes that cell.
-            <div className={`pointer-events-none absolute inset-0 ${COLUMN_ROW}`}>
+            <div
+              className={`pointer-events-none absolute inset-0 ${COLUMN_ROW}`}
+              style={{ gridTemplateColumns: template }}
+            >
               {reviewSpark}
             </div>
           ) : (
@@ -1692,6 +1877,8 @@ export const TrackList = memo(function TrackList({
   outputFormat,
   showWaves: wavesWanted = true,
   columns = false,
+  playerColumns = DEFAULT_PLAYER_COLUMNS,
+  addedOf,
   bindings,
   onSelect,
   onActivate,
@@ -2104,6 +2291,8 @@ export const TrackList = memo(function TrackList({
         showWaves={showWaves}
         density={density}
         columns={columns}
+        layout={playerColumns}
+        addedAt={columns ? addedOf?.get(t.id) : undefined}
         position={positions?.[i]}
         onSelect={select}
         onActivate={onActivate}

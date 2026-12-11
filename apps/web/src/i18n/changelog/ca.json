@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.51",
+    "date": "December 11, 2026",
+    "title": "Columnes al teu gust",
+    "items": [
+      {
+        "text": "Al Reproductor, fes clic dret sobre els noms de les columnes per triar quines veure: àlbum, segell, any, estrelles, kbps, kHz, tipus, la data en què la vas afegir i més. Doble clic al nom d’una columna i s’ajusta al que conté. La llista mostra d’entrada l’ona de cada pista.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "«Alinea els drops» aparella els drops més propers a on tens cada deck. El deck que segueix ja no torna a la intro.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "Quan la pista ja és a la teva biblioteca, el menú del botó també ofereix «Convertir», a més d’«Actualitzar» i «Substituir». Així deses aquest fitxer en un altre format com a pista nova i la còpia de la biblioteca es queda com està.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "L’editor de cues, la Configuració de cues i els menús es veuen més nets, sense caixes ni marcs, com la resta del Reproductor.",
+        "in": "1.51.0"
+      }
+    ]
+  },
+  {
     "version": "1.50",
     "date": "December 10, 2026",
     "title": "Decks a l’instant",

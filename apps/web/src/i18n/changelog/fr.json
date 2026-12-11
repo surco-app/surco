@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.51",
+    "date": "December 11, 2026",
+    "title": "Tes colonnes",
+    "items": [
+      {
+        "text": "Dans le Lecteur, fais un clic droit sur les noms des colonnes pour choisir celles à afficher : album, label, année, étoiles, kbps, kHz, type, la date où tu l’as ajouté et plus encore. Double-clique sur le nom d’une colonne et elle s’ajuste à son contenu. La liste affiche d’emblée la forme d’onde de chaque morceau.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "« Aligner les drops » associe les drops les plus proches de là où tu as chaque platine. La platine qui suit ne revient plus à l’intro.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "Quand le morceau est déjà dans ta bibliothèque, le menu du bouton propose aussi « Convertir », en plus de « Mettre à jour » et « Remplacer ». Tu enregistres ainsi ce fichier dans un autre format comme nouveau morceau, et la copie de ta bibliothèque reste telle quelle.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "L’éditeur de cues, les Réglages des cues et les menus sont plus épurés, sans cadres ni boîtes, comme le reste du Lecteur.",
+        "in": "1.51.0"
+      }
+    ]
+  },
+  {
     "version": "1.50",
     "date": "December 10, 2026",
     "title": "Platines instantanées",

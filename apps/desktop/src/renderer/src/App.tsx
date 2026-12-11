@@ -119,7 +119,7 @@ import { ToastStack } from './components/ToastStack'
 import { Toolbar } from './components/Toolbar'
 import { TopProgressBar } from './components/TopProgressBar'
 import { TrackContextMenu, type TrackPlaylistMenu } from './components/TrackContextMenu'
-import { TrackList, type MenuState as TrackMenuState } from './components/TrackList'
+import { TEXT_OF, TrackList, type MenuState as TrackMenuState } from './components/TrackList'
 import { TrackListHeader } from './components/TrackListHeader'
 import { TrackListSkeleton } from './components/TrackListSkeleton'
 import { UsbExportPill } from './components/UsbExportPill'
@@ -165,6 +165,7 @@ import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
 import { usePlayer } from './hooks/usePlayer'
+import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
@@ -298,6 +299,7 @@ import {
   type SavedCues,
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
+import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
 import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
@@ -383,6 +385,7 @@ import {
   sourceCollectionOptions,
 } from './lib/sourcePrograms'
 import { matchStatKey } from './lib/stats'
+import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
 import { replacedEntryOf, shiftShownIn } from './lib/toReview'
@@ -793,6 +796,11 @@ export default function App(): React.JSX.Element {
     onLoadError: () => setAppError({ kind: 'settingsLoad' }),
     onSaveError: () => setAppError({ kind: 'settingsSave' }),
   })
+  const playerColumns = usePlayerColumns(
+    settings?.playerColumns,
+    settings?.playerColumnWidths,
+    settings?.showListWaves ?? true,
+  )
   const programsAvailable = useProgramsAvailable()
   const playlistLibrariesFound = Object.fromEntries(
     LIBRARY_PROGRAMS.map((l) => [l, (programsAvailable[l] ?? false) && PROGRAM_CAN[l].reach]),
@@ -3200,6 +3208,33 @@ export default function App(): React.JSX.Element {
   // The first scores to land after that switch are the order the DJ asked for, not a re-sort
   // under the pointer; a deck loaded later brings scores that are held as usual.
   const awaitingFitScores = useRef(false)
+  // The order as a name's first click found it, every part of it, so the double-click that
+  // click turns out to be leaves the order, and what the decks and the switch hold of it, as it
+  // was. The decks' mark goes back only once the order is drawn: under the pointer it would hold
+  // the list in the first click's order while the names say the decks' one.
+  const sortBeforeNameClick = useRef<{
+    sortBy: TrackSort
+    sortDir: 'asc' | 'desc'
+    setByDecks: string
+    awaitingScores: boolean
+  } | null>(null)
+  const holdSort = useCallback(() => {
+    const { sortBy: held, sortDir: heldDir } = store.getState()
+    sortBeforeNameClick.current = {
+      sortBy: held,
+      sortDir: heldDir,
+      setByDecks: sortSetByDecks.current,
+      awaitingScores: awaitingFitScores.current,
+    }
+  }, [store])
+  const restoreHeldSort = useCallback(() => {
+    const held = sortBeforeNameClick.current
+    sortBeforeNameClick.current = null
+    if (!held) return
+    awaitingFitScores.current = held.awaitingScores
+    flushSync(() => store.setState({ sortBy: held.sortBy, sortDir: held.sortDir }))
+    sortSetByDecks.current = held.setByDecks
+  }, [store])
   // The switch as the last click left it, ahead of the render: two clicks in one batch are an on and
   // an off, and only the on has a marker to set.
   const fitOnNow = useRef(false)
@@ -4616,13 +4651,18 @@ export default function App(): React.JSX.Element {
     search,
     filterActive,
   })
-  // Only a playlist of the program has a place to number: a ranking, a smart list or the whole
-  // collection keeps the column's room and leaves it empty.
+  // A playlist of the program numbers its rows by their place in it, under any sort; while it
+  // loads the column waits empty rather than count rows that are about to take other numbers.
+  // Any other list in the player (recent, all tracks, a smart list, a ranking) numbers its rows
+  // by their place in its own order the same way: there is nothing to renumber, but the DJ
+  // still reads how far down a track sits.
   const listPositions = useMemo(() => {
-    if (inPlayer)
-      return playlistOpen && ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
+    if (inPlayer) {
+      if (!playlistOpen) return ownPositions(scopeRows, visibleRows)
+      return ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
+    }
     return numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined
-  }, [inPlayer, playlistOpen, ownOrderTracks, numberedTracks, visibleRows])
+  }, [inPlayer, playlistOpen, ownOrderTracks, scopeRows, numberedTracks, visibleRows])
   const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
   const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
   const afterQueue = useMemo(
@@ -6471,6 +6511,34 @@ export default function App(): React.JSX.Element {
   const toggleListPositions = useStableCallback(() =>
     saveSettings({ showListPositions: !showListPositions }),
   )
+  const changePlayerColumns = useStableCallback((next: PlayerColumns) =>
+    saveSettings({ playerColumns: next.shown, playerColumnWidths: next.widths }),
+  )
+  // What each row draws in a column (TrackList's cells), so a fitted column holds its words.
+  const playerColumnTexts = useCallback(
+    (id: PlayerColumnId): string[] =>
+      scopeTracks.map((t) => {
+        if (id === 'artist') return rowDisplay(t).artist || tr('trackList.noArtist')
+        return id in TEXT_OF ? (TEXT_OF[id as keyof typeof TEXT_OF](t) ?? '') : ''
+      }),
+    [scopeTracks, tr],
+  )
+  // The facts each row draws its title marks from, read as the TrackList below hands them over.
+  const playerTitleRows = useStableCallback(() =>
+    scopeTracks.map((t) => ({
+      text: rowDisplay(t).title,
+      marks: titleMarksOf(t, {
+        played: playedPaths?.has(t.inputPath) ?? false,
+        backupAt: backupAtByPath?.get(t.inputPath),
+        duplicate: duplicateRankById?.get(t.id),
+        matched: matchingIds?.has(t.id) ?? false,
+        replaced: replacedShifts?.get(t.id),
+        cuesUnsaved: unsavedCueIds?.has(t.id) ?? false,
+        autoMark: autoMarkById?.get(t.id),
+        note: gridNoteOf?.(t),
+      }),
+    })),
+  )
   const toggleRailNames = useStableCallback(() => saveSettings({ showRailNames: !showRailNames }))
   const toggleSidebar = useStableCallback(() => saveSettings({ showSidebar: !showSidebar }))
   const hideToReview = useStableCallback(() => {
@@ -7236,6 +7304,7 @@ export default function App(): React.JSX.Element {
                           showWaves={listWaves}
                           showLocation={!showSidebar}
                           columns={inPlayer}
+                          playerColumns={playerColumns}
                         />
                       ) : browser.entriesFailed && browser.source ? (
                         // A failed read is not an empty playlist either. The tree's own failure
@@ -7330,6 +7399,10 @@ export default function App(): React.JSX.Element {
                             setFilterSelection={setFilterSelection}
                             deckALoaded={loadedDecks}
                             player={inPlayer}
+                            playerColumns={playerColumns}
+                            onColumnsChange={changePlayerColumns}
+                            columnTexts={playerColumnTexts}
+                            titleRows={playerTitleRows}
                             fit={{
                               on: fitOn,
                               onSwitch: (on) => {
@@ -7381,6 +7454,8 @@ export default function App(): React.JSX.Element {
                             hasAddedDates={hasAddedDates}
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
+                            holdSort={holdSort}
+                            restoreHeldSort={restoreHeldSort}
                             // The head counts rows, as the program counts a playlist that
                             // holds a track twice; Matching repeats a track per block and
                             // goes on counting its tracks.
@@ -7495,6 +7570,8 @@ export default function App(): React.JSX.Element {
                             <TrackList
                               showWaves={listWaves}
                               columns={inPlayer}
+                              playerColumns={playerColumns}
+                              addedOf={playlistScope?.addedOf}
                               tracks={visibleRows}
                               selectedId={selectedKey}
                               selectedIds={selectedKeySet}

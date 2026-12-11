@@ -1916,6 +1916,31 @@ describe('the analysis cache size', () => {
   })
 })
 
+describe('the player columns', () => {
+  const wipe = (): void => {
+    rmSync(join(app.getPath('userData'), 'settings.json'), { force: true })
+    rmSync(join(app.getPath('userData'), 'config-dir.json'), { force: true })
+  }
+  beforeEach(wipe)
+  afterEach(wipe)
+
+  // The DJ picks which columns the player shows and drags widths to fit once; losing
+  // either on restart would make them redo it every session.
+  it('keeps the chosen columns and the fitted widths across reads', () => {
+    saveSettings({ playerColumns: ['title', 'year'], playerColumnWidths: { comment: 200 } })
+    const again = getSettings()
+    expect(again.playerColumns).toEqual(['title', 'year'])
+    expect(again.playerColumnWidths).toEqual({ comment: 200 })
+  })
+
+  // No stored choice must read as "use the default columns", not as an empty selection.
+  it('leaves the columns unset and the widths empty when the file has neither', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    expect(getSettings().playerColumns).toBeUndefined()
+    expect(getSettings().playerColumnWidths).toEqual({})
+  })
+})
+
 describe('settingsPatchEffects', () => {
   // The menu carries the shortcuts, the language and the View toggles, so a change to any
   // of them must rebuild it or the menu keeps showing the old state.

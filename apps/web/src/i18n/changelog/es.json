@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.51",
+    "date": "December 11, 2026",
+    "title": "Columnas a tu gusto",
+    "items": [
+      {
+        "text": "En el Reproductor, haz clic derecho sobre los nombres de las columnas para elegir cuáles ver: álbum, sello, año, estrellas, kbps, kHz, tipo, fecha en que la añadiste y más. Doble clic en el nombre de una columna y se ajusta a lo que contiene. La lista muestra de entrada la onda de cada pista.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "«Alinear los drops» empareja los drops más cercanos a donde tienes cada deck. El deck que sigue ya no vuelve a la intro.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "Cuando la pista ya está en tu biblioteca, el menú del botón ofrece también «Convertir», además de «Actualizar» y «Sustituir». Así guardas este archivo en otro formato como pista nueva y la copia de tu biblioteca se queda como está.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "El editor de cues, los Ajustes de cues y los menús se ven más limpios, sin cajas ni marcos, como el resto del Reproductor.",
+        "in": "1.51.0"
+      }
+    ]
+  },
+  {
     "version": "1.50",
     "date": "10 de diciembre de 2026",
     "title": "Decks al instante",
