@@ -7,9 +7,9 @@ import { mediaUrl } from '../../../shared/media'
 import type { SurcoGrid, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { startLeadSec } from '../lib/deckEngine/deckClock'
-import { beatAt } from '../lib/mixTest'
 import { createElementVoice } from '../lib/deckEngine/elementVoice'
 import { DecodeLetGo, loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
+import { beatAt } from '../lib/mixTest'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 import { surcoGridQuery } from './useTrackCues'
 
@@ -1592,7 +1592,10 @@ describe('useMixDecks: two decks', () => {
       b.currentTime = at(-25)
       frame()
       expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      })
       try {
         act(() => {
           document.dispatchEvent(new Event('visibilitychange'))
