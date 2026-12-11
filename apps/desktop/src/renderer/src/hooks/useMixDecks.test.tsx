@@ -691,6 +691,30 @@ describe('useMixDecks: two decks', () => {
     expect(hook.result.current.b.track).toBeNull()
   })
 
+  // The waves draw the loop going round from where it starts to where it ends: a long loop
+  // otherwise played on for 15 s as if the press did nothing.
+  it('tells where a loop going round ends, and where it ends once resized', async () => {
+    const bare = READS.seed
+    READS.seed = { ...bare, grid: beats(500, 120) }
+    onTestFinished(() => {
+      READS.seed = bare
+    })
+    const hook = await startMix()
+    await act(async () => hook.result.current.a.seek(10_000))
+    await act(async () => hook.result.current.a.loop())
+    expect(hook.result.current.a.loopState).toMatchObject({
+      on: true,
+      startMs: 10_000,
+      endMs: 14_000,
+    })
+    act(() => hook.result.current.a.setLoopBeats(4))
+    expect(hook.result.current.a.loopState).toMatchObject({
+      on: true,
+      startMs: 10_000,
+      endMs: 12_000,
+    })
+  })
+
   // The DJ leaves while a track is still being read: the read landing afterwards must not put
   // it back on a deck of a player that is no longer there.
   it('puts nothing on a deck when the reads of a load in flight land after eject', async () => {
@@ -3118,7 +3142,7 @@ describe('useMixDecks: beat jump and loop', () => {
     act(() => hook.result.current.a.play())
     a.currentTime = 10.1
     act(() => hook.result.current.a.loop())
-    expect(hook.result.current.a.loopState).toEqual({ on: true, beats: 8, startMs: 10_000 })
+    expect(hook.result.current.a.loopState).toEqual({ on: true, beats: 8, startMs: 10_000, endMs: 14_000 })
     a.currentTime = 13.9
     frame()
     expect(a.currentTime).toBeCloseTo(13.9, 6)

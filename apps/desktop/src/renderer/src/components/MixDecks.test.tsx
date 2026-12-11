@@ -91,7 +91,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     beatJump: 16,
     setBeatJump: vi.fn(),
     loop: vi.fn(),
-    loopState: { on: false, beats: 8, startMs: 0 },
+    loopState: { on: false, beats: 8, startMs: 0, endMs: 0 },
     setLoopBeats: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
@@ -351,7 +351,7 @@ describe('the two decks', () => {
       mix.a = {
         ...mix.a,
         decodedMs,
-        loopState: { on: loopOn, beats: 8, startMs: 0 },
+        loopState: { on: loopOn, beats: 8, startMs: 0, endMs: 0 },
         placement: () => position,
       }
       renderDecks(mix)
@@ -389,7 +389,7 @@ describe('the two decks', () => {
       mix.a = {
         ...mix.a,
         decodedMs,
-        loopState: { on: loopOn, beats: 8, startMs: 1000 },
+        loopState: { on: loopOn, beats: 8, startMs: 1000, endMs: 5000 },
         position: () => 5000,
       }
       renderDecks(mix)
@@ -399,6 +399,35 @@ describe('the two decks', () => {
     expect(at(8285, true)('mix-loop-halve')).toBeNull()
     expect(at(8286, true)('mix-loop-double')).toBeNull()
     expect(at(0, false)('mix-loop-double')).toBeNull()
+  })
+
+  // A loop going round is drawn where it goes round, in its deck's colour, on the overview, the
+  // deck's own wave and its lane in the pair: a 32-beat loop played on for 15 s before it first
+  // went back, and with nothing drawn the press read as doing nothing.
+  it("tints the loop going round in its deck's colour on every wave of that deck", () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, loopState: { on: true, beats: 8, startMs: 30_000, endMs: 60_000 } }
+    mix.b = { ...mix.b, loopState: { on: true, beats: 8, startMs: 0, endMs: 3_000 } }
+    renderDecks(mix)
+    const zone = within(deck('a').getByTestId('mix-overview-a')).getByTestId('mix-overview-loop')
+    expect(zone.style.left).toBe('10%')
+    expect(zone.style.width).toBe('10%')
+    expect(zone.style.getPropertyValue('--loop')).toBe('var(--color-accent)')
+    for (const wave of [deck('a').getByTestId('mix-deck-wave-a'), screen.getByTestId('mix-lane-a')])
+      expect(within(wave).getByTestId('cue-detail-loop').style.getPropertyValue('--loop')).toBe(
+        'var(--color-accent)',
+      )
+    expect(
+      within(screen.getByTestId('mix-lane-b'))
+        .getByTestId('cue-detail-loop')
+        .style.getPropertyValue('--loop'),
+    ).toBe('var(--color-warn-label)')
+  })
+
+  it('draws no loop on a deck whose loop is off', () => {
+    renderDecks(mixOf())
+    expect(screen.queryByTestId('mix-overview-loop')).toBeNull()
+    expect(screen.queryByTestId('cue-detail-loop')).toBeNull()
   })
 
   // A whole track has every place decoded: CALL ahead is on as it always was, wherever the
@@ -893,7 +922,7 @@ describe('the two decks', () => {
   // while the other track comes in, in the length they pick.
   it('jumps and loops the deck in the lengths picked', () => {
     const mix = mixOf()
-    mix.b = { ...mix.b, loopState: { on: true, beats: 8, startMs: 0 } }
+    mix.b = { ...mix.b, loopState: { on: true, beats: 8, startMs: 0, endMs: 0 } }
     renderDecks(mix)
     fireEvent.click(deck('a').getByTestId('mix-jump-back'))
     expect(mix.a.jump).toHaveBeenCalledWith(-16)
@@ -1338,7 +1367,7 @@ describe('the two decks', () => {
 
   // rekordbox draws both players in one colour, so the wave is the accent on both decks and
   // the decks are told apart by their controls.
-  it('draws both decks\' waves in the accent', async () => {
+  it("draws both decks' waves in the accent", async () => {
     const bodies = new Set<string>()
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       clearRect: vi.fn(),
@@ -2396,8 +2425,8 @@ describe('the decks laid out as djay', () => {
     expect(mix.a.loop).toHaveBeenCalledOnce()
     cleanup()
     const ends = mixOf()
-    ends.a = { ...ends.a, loopState: { on: false, beats: 1, startMs: 0 } }
-    ends.b = { ...ends.b, loopState: { on: false, beats: 32, startMs: 0 } }
+    ends.a = { ...ends.a, loopState: { on: false, beats: 1, startMs: 0, endMs: 0 } }
+    ends.b = { ...ends.b, loopState: { on: false, beats: 32, startMs: 0, endMs: 0 } }
     renderDecks(ends)
     expect(deck('a').getByTestId('mix-loop-halve')).toHaveAttribute('aria-disabled', 'true')
     expect(deck('b').getByTestId('mix-loop-double')).toHaveAttribute('aria-disabled', 'true')

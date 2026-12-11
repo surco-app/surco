@@ -219,6 +219,23 @@ describe('CueWaveDetail', () => {
     expect(bars).not.toContain(0)
   })
 
+  // A loop going round shows where it starts and ends: a 32-beat loop plays on for 15 s before
+  // it first goes back, and with nothing drawn the press read as doing nothing.
+  it("tints the loop going round in its deck's colour, over the wave and under the playhead", () => {
+    const view = setup({ loop: { startMs: bar(32), endMs: bar(33), color: 'var(--color-accent)' } })
+    const zone = screen.getByTestId('cue-detail-loop')
+    expect(zone.style.left).toBe('50%')
+    expect(zone.style.width).toBe('6.25%')
+    expect(zone.style.getPropertyValue('--loop')).toBe('var(--color-accent)')
+    const canvas = view.container.querySelector('canvas') as HTMLElement
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows(canvas, zone)).toBe(true)
+    expect(follows(zone, screen.getByTestId('cue-detail-playhead'))).toBe(true)
+    view.rerender({ loop: undefined })
+    expect(screen.queryByTestId('cue-detail-loop')).toBeNull()
+  })
+
   it('shows fewer bars once zoomed in', () => {
     setup({ bars: 8 })
     expect(screen.getAllByTestId('cue-detail-bar')).toHaveLength(9)

@@ -196,6 +196,7 @@ export function CueWaveDetail({
   fit,
   barNumbers,
   exactWhenPaused,
+  loop,
 }: {
   source: DetailSource | null
   grid: { ms: number; beat: number }[]
@@ -241,6 +242,8 @@ export function CueWaveDetail({
   // The cue editor's: the wave follows `head` by sliding only while it plays, and paused it is
   // drawn exactly around the playhead on every move, where marks are placed and dragged.
   exactWhenPaused?: boolean
+  // A loop going round, tinted in its deck's colour.
+  loop?: { startMs: number; endMs: number; color: string }
 }): React.JSX.Element {
   const { t } = useTranslation()
   const stageRef = useRef<HTMLDivElement>(null)
@@ -1001,6 +1004,21 @@ export function CueWaveDetail({
               }}
               className="absolute"
             />
+            {loop && (
+              <span
+                data-testid="cue-detail-loop"
+                aria-hidden="true"
+                style={
+                  {
+                    '--loop': loop.color,
+                    left: pct(loop.startMs),
+                    width: `${((loop.endMs - loop.startMs) / span) * 100}%`,
+                    top: `${WAVE_MARK_LANE_PX}px`,
+                  } as React.CSSProperties
+                }
+                className="pointer-events-none absolute bottom-0 border-x border-[var(--loop)] bg-[color-mix(in_srgb,var(--loop)_16%,transparent)]"
+              />
+            )}
             {beatsShown &&
               drawn
                 .filter((b) => b.beat !== 1 && b.ms >= lo && b.ms <= hi)

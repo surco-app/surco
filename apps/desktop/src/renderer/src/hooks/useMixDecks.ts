@@ -172,8 +172,8 @@ export interface MixDeckControls {
   beatJump: Beats
   setBeatJump: (beats: Beats) => void
   loop: () => void
-  // `startMs` is where a loop going round starts.
-  loopState: { on: boolean; beats: Beats; startMs: number }
+  // `startMs` and `endMs` are where a loop going round starts and ends.
+  loopState: { on: boolean; beats: Beats; startMs: number; endMs: number }
   setLoopBeats: (beats: Beats) => void
   play: () => void
   pause: () => void
@@ -2565,6 +2565,7 @@ export function useMixDecks(
         on: loops[which],
         beats: own.loopBeats,
         startMs: decks.current[which]?.loop?.startMs ?? 0,
+        endMs: decks.current[which]?.loop?.endMs ?? 0,
       },
       setLoopBeats: press(setLoopBeats),
       play: press(play),

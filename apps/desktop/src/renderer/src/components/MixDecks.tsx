@@ -152,6 +152,12 @@ const HELD = {
   A: 'active:bg-[var(--color-accent-soft)] active:text-[var(--color-accent)]',
   B: 'active:bg-[var(--color-warn)]/15 active:text-[var(--color-warn-label)]',
 } as const
+// A loop going round is tinted on the waves in its deck's colour, the one its lit Loop takes.
+const LOOP_TINT = { A: 'var(--color-accent)', B: 'var(--color-warn-label)' } as const
+const loopOn = ({ letter, deck }: DeckView) =>
+  deck.loopState.on
+    ? { startMs: deck.loopState.startMs, endMs: deck.loopState.endMs, color: LOOP_TINT[letter] }
+    : undefined
 const TEXT = { A: 'text-[var(--color-accent)]', B: 'text-[var(--color-warn-label)]' } as const
 const RING = { A: 'var(--color-accent)', B: 'var(--color-warn-label)' } as const
 const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
@@ -370,6 +376,7 @@ function Lane({
               onZoom={onZoom}
               fit
               barNumbers
+              loop={loopOn(view)}
             />
           </div>
         ) : loading ? (
@@ -1317,6 +1324,20 @@ function DeckPanel({
             }}
           />
           <Played head={head} durationMs={deck.durationMs} />
+          {deck.loopState.on && (
+            <span
+              data-testid="mix-overview-loop"
+              aria-hidden="true"
+              style={
+                {
+                  '--loop': LOOP_TINT[letter],
+                  left: `${(deck.loopState.startMs / deck.durationMs) * 100}%`,
+                  width: `${((deck.loopState.endMs - deck.loopState.startMs) / deck.durationMs) * 100}%`,
+                } as React.CSSProperties
+              }
+              className="pointer-events-none absolute inset-y-0 border-x border-[var(--loop)] bg-[color-mix(in_srgb,var(--loop)_24%,transparent)]"
+            />
+          )}
         </>
       ) : (
         loading && <WaveformSkeleton testid="mix-skeleton-overview" />
