@@ -328,12 +328,13 @@ export function OnboardingWizard({
                   {tr('onboarding.macTitle')}
                 </h2>
                 <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.macBody')}</p>
-                <div role="radiogroup" className="flex flex-col gap-2">
+                <div
+                  role="radiogroup"
+                  data-testid="onboarding-mac-choices"
+                  className="flex flex-col divide-y divide-[var(--color-line)]"
+                >
                   {(['first', 'other'] as const).map((choice) => (
-                    <label
-                      key={choice}
-                      className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-field)] px-3 py-2.5 has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
-                    >
+                    <label key={choice} className="flex cursor-pointer items-start gap-3 py-2.5">
                       <input
                         data-testid={`onboarding-mac-${choice}`}
                         type="radio"
@@ -697,12 +698,12 @@ export function OnboardingWizard({
                   {tr('onboarding.djLibrariesTitle')}
                 </h2>
                 <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.djLibrariesBody')}</p>
-                <div className="flex flex-col gap-2">
+                <div
+                  data-testid="onboarding-dj-libraries"
+                  className="flex flex-col divide-y divide-[var(--color-line)]"
+                >
                   {djLibraries.map((library) => (
-                    <div
-                      key={library.id}
-                      className="rounded-lg border border-[var(--color-line)] bg-[var(--color-field)] px-3 py-2.5"
-                    >
+                    <div key={library.id} className="py-2.5">
                       <label className="flex cursor-pointer items-start gap-3">
                         <input
                           data-testid={`onboarding-sync-${library.id}`}
@@ -740,7 +741,7 @@ export function OnboardingWizard({
                       )}
                     </div>
                   ))}
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-field)] px-3 py-2.5">
+                  <label className="flex cursor-pointer items-start gap-3 py-2.5">
                     <input
                       data-testid="onboarding-sync-none"
                       type="checkbox"
