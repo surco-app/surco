@@ -92,4 +92,34 @@ describe('ViewMenu', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     opener.remove()
   })
+
+  // A long menu of columns reads as groups, the way rekordbox's does, and its one command sits
+  // apart from the marks so it is never taken for one of them.
+  it('draws a hairline before a grouped item and before its commands', () => {
+    const onPick = vi.fn()
+    const onClose = vi.fn()
+    render(
+      <ViewMenu
+        x={10}
+        y={10}
+        label="Columns"
+        stayOpen
+        items={[
+          { id: 'a', label: 'A', checked: true, onToggle: () => {} },
+          { id: 'b', label: 'B', checked: false, separatorBefore: true, onToggle: () => {} },
+        ]}
+        actions={[{ id: 'restore', label: 'Restore', onPick }]}
+        onClose={onClose}
+      />,
+    )
+    const menu = screen.getByTestId('view-menu')
+    const kids = Array.from(menu.children)
+    const roles = kids.map((k) => k.getAttribute('role') ?? k.tagName.toLowerCase())
+    expect(roles).toEqual(['menuitemcheckbox', 'hr', 'menuitemcheckbox', 'hr', 'menuitem'])
+    fireEvent.keyDown(menu, { key: 'End' })
+    expect(screen.getByTestId('view-menu-restore')).toHaveFocus()
+    fireEvent.click(screen.getByTestId('view-menu-restore'))
+    expect(onPick).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 })

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
+import { QueryClientProvider } from '@tanstack/react-query'
 import {
   act,
   cleanup,
@@ -22,6 +23,7 @@ const api = {
   pathAliases: vi.fn(async (paths: string[]) => paths),
   getPathForFile: vi.fn((f: File) => `/music/${f.name}`),
   rowWaves: vi.fn<Api['rowWaves']>(async () => ({})),
+  properties: vi.fn<Api['properties']>(async () => null),
 }
 vi.hoisted(() => {
   ;(globalThis.window as unknown as { api: unknown }).api = {}
@@ -39,9 +41,24 @@ import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
+import type { GridNote } from '../lib/gridNote'
+import { gridTemplate, type PlayerColumnId, shownColumns } from '../lib/playerColumns'
+import { createQueryClient } from '../lib/queryClient'
 import { clearDraggedRows, draggedRows, grabbedRow } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
+import {
+  CHIP_FRAME_PX,
+  MARK_DOT_PX,
+  MARK_GAP_PX,
+  MARK_ICON_PX,
+  SPARK_ROOM_PX,
+  type TitleMark,
+  type TitleMarkFacts,
+  titleCellWidth,
+  titleMarksIn,
+  titleMarksOf,
+} from '../lib/titleMarks'
 import * as triage from '../lib/triage'
 import { fakeDataTransfer, installDragEvent } from '../test/drag'
 import { hoverTooltip } from '../test/tooltip'
@@ -188,6 +205,11 @@ function renderList(
     reference,
     fitOf,
     removesRows,
+    playerColumns,
+    addedOf,
+    backupAtByPath,
+    matchingIds,
+    noteOf,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -220,6 +242,14 @@ function renderList(
     reference?: { bpm?: number; key?: string }
     fitOf?: ReadonlyMap<string, RowFit>
     removesRows?: boolean
+    playerColumns?: {
+      shown: PlayerColumnId[]
+      widths: Partial<Record<PlayerColumnId, number>>
+    }
+    addedOf?: ReadonlyMap<string, number>
+    backupAtByPath?: ReadonlyMap<string, number>
+    matchingIds?: ReadonlySet<string>
+    noteOf?: (t: TrackItem) => GridNote | undefined
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -275,6 +305,11 @@ function renderList(
       offDeck={offDeck}
       reference={reference}
       fitOf={fitOf}
+      playerColumns={playerColumns}
+      addedOf={addedOf}
+      backupAtByPath={backupAtByPath}
+      matchingIds={matchingIds}
+      noteOf={noteOf}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -301,14 +336,18 @@ function renderList(
       )}
     />
   )
-  const view = render(
-    element,
-    (keyNotation || density) && {
-      wrapper: ({ children }) => (
-        <SettingsProvider settings={{ keyNotation, density }}>{children}</SettingsProvider>
-      ),
-    },
-  )
+  const client = createQueryClient()
+  const view = render(element, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>
+        {keyNotation || density ? (
+          <SettingsProvider settings={{ keyNotation, density }}>{children}</SettingsProvider>
+        ) : (
+          children
+        )}
+      </QueryClientProvider>
+    ),
+  })
   return {
     rerender: (next: Partial<React.ComponentProps<typeof TrackList>>) =>
       view.rerender(cloneElement(element, next)),
@@ -1823,6 +1862,24 @@ describe('TrackList in columns', () => {
   const cell = (row: HTMLElement, column: string): HTMLElement =>
     within(row).getByTestId(`row-col-${column}`)
 
+  // The optional figure columns give way in a narrow list, so their text must cut inside the cell
+  // instead of spilling over the next column.
+  it('lets the optional cells shrink and cut their text', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      player: true,
+      columns: true,
+      playerColumns: {
+        shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'preview']),
+        widths: {},
+      },
+    })
+    const row = screen.getByTestId('track-row')
+    for (const column of ['year', 'fileType', 'dateAdded'])
+      expect(cell(row, column)).toHaveClass('min-w-0', 'truncate')
+    expect(cell(row, 'rating')).toHaveClass('min-w-0', 'overflow-hidden')
+    expect(cell(row, 'preview')).toHaveClass('min-w-0', 'overflow-hidden')
+  })
+
   it('draws each row as one line with a cell per column', () => {
     renderList(
       [
@@ -2113,6 +2170,225 @@ describe('TrackList in columns', () => {
     )
     expect(more).toHaveTextContent('+1')
     vi.restoreAllMocks()
+  })
+
+  describe('picked columns', () => {
+    const columnIds = (row: HTMLElement): (string | null)[] =>
+      [...row.querySelectorAll('[data-testid^="row-col-"]')].map((n) =>
+        n.getAttribute('data-testid'),
+      )
+    const picked = (ids: string[], widths: Partial<Record<PlayerColumnId, number>> = {}) => ({
+      shown: shownColumns(ids),
+      widths,
+    })
+    // The list's one row observer, faked so a test says which rows have come on screen.
+    function onScreen(): (rows: Element[]) => void {
+      let report: IntersectionObserverCallback = () => {}
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(cb: IntersectionObserverCallback) {
+            report = cb
+          }
+          observe(): void {}
+          unobserve(): void {}
+          disconnect(): void {}
+        },
+      )
+      return (rows) =>
+        act(() =>
+          report(
+            rows.map((target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry),
+            {} as IntersectionObserver,
+          ),
+        )
+    }
+    afterEach(() => vi.unstubAllGlobals())
+
+    // Most DJs never open the column menu: their rows must stay exactly as they were.
+    it('draws the cells of today, in their order, with the default columns', () => {
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: { shown: shownColumns(undefined), widths: {} },
+      })
+      const row = screen.getByTestId('track-row')
+      expect(columnIds(row)).toEqual([
+        'row-col-title',
+        'row-col-artist',
+        'row-col-genre',
+        'row-col-time',
+        'row-col-bpm',
+        'row-col-key',
+        'row-col-type',
+        'row-col-fit',
+        'row-col-deck',
+      ])
+      const grid = [...row.children].map((n) => n.getAttribute('data-testid'))
+      expect(grid.indexOf('list-position')).toBeLessThan(grid.indexOf('track-status'))
+    })
+
+    // Every cell sits under its name only if the row lays them out in the columns' own order.
+    it('draws every picked column, in the order the columns are shown', () => {
+      const shown = shownColumns([
+        'preview',
+        'cover',
+        'title',
+        'artist',
+        'album',
+        'genre',
+        'label',
+        'remixer',
+        'mixName',
+        'year',
+        'time',
+        'bpm',
+        'key',
+        'rating',
+        'comment',
+        'fileType',
+        'bitrate',
+        'sampleRate',
+        'dateAdded',
+        'fit',
+      ])
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: { shown, widths: {} },
+      })
+      expect(columnIds(screen.getByTestId('track-row'))).toEqual(
+        shown.filter((id) => id !== 'order' && id !== 'cover').map((id) => `row-col-${id}`),
+      )
+    })
+
+    // The DJ turned these on to read them down the list, and the stars as the editor draws them.
+    it('shows the year, label, comment and stars of the track', () => {
+      renderList(
+        [
+          track({
+            id: 'a',
+            meta: { year: '1996', publisher: 'Max Music', comment: 'Cierre', rating: '3' },
+          }),
+        ],
+        null,
+        [],
+        {
+          player: true,
+          columns: true,
+          playerColumns: picked(['title', 'cover', 'year', 'label', 'comment', 'rating']),
+        },
+      )
+      const row = screen.getByTestId('track-row')
+      expect(cell(row, 'year')).toHaveTextContent('1996')
+      expect(cell(row, 'label')).toHaveTextContent('Max Music')
+      expect(cell(row, 'comment')).toHaveTextContent('Cierre')
+      expect(within(cell(row, 'rating')).getByRole('img')).toHaveAccessibleName(
+        i18n.t('editor.ratingStars', { count: 3 }),
+      )
+    })
+
+    // The date the track went into the playlist, written the way the DJ's language writes dates.
+    it('shows the date added in the app language, and nothing without one', async () => {
+      await i18n.changeLanguage('es')
+      try {
+        renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+          player: true,
+          columns: true,
+          playerColumns: picked(['title', 'cover', 'dateAdded']),
+          addedOf: new Map([['a', new Date(2024, 2, 5, 12).getTime()]]),
+        })
+        const [a, b] = screen.getAllByTestId('track-row')
+        expect(cell(a, 'dateAdded')).toHaveTextContent('5/3/24')
+        expect(cell(b, 'dateAdded')).toBeEmptyDOMElement()
+      } finally {
+        await i18n.changeLanguage('en')
+      }
+    })
+
+    // Probing a file costs an ffprobe: the list only asks when a file column is on.
+    it('reads the file properties only when a file column is shown', async () => {
+      api.properties.mockResolvedValue({
+        codec: 'mp3',
+        container: 'mp3',
+        sampleRateHz: 44100,
+        bitDepth: null,
+        channels: 2,
+        bitrateKbps: 320,
+        sizeBytes: 1,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      })
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'artist', 'genre', 'year']),
+      })
+      expect(api.properties).not.toHaveBeenCalled()
+      cleanup()
+      const show = onScreen()
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'bitrate', 'sampleRate', 'fileType']),
+      })
+      const row = screen.getByTestId('track-row')
+      show([screen.getByTestId('track-drag-a')])
+      expect(await within(cell(row, 'bitrate')).findByText('320')).toBeInTheDocument()
+      expect(cell(row, 'sampleRate')).toHaveTextContent('44.1')
+      expect(cell(row, 'fileType')).toHaveTextContent('WAV')
+      expect(api.properties).toHaveBeenCalledWith('/music/a.wav')
+    })
+
+    // A list under the virtualizing size mounts every row, so turning kbps on would start an
+    // ffprobe per track of the playlist at once; a row probes once it has come on screen.
+    it('probes a row for its file columns only once the row has been on screen', async () => {
+      api.properties.mockResolvedValue(null)
+      const show = onScreen()
+      renderList([track({ id: 'a', inputPath: '/music/seen.wav' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'bitrate', 'sampleRate']),
+      })
+      await act(async () => {})
+      expect(api.properties).not.toHaveBeenCalledWith('/music/seen.wav')
+      show([screen.getByTestId('track-drag-a')])
+      await vi.waitFor(() => expect(api.properties).toHaveBeenCalledWith('/music/seen.wav'))
+    })
+
+    // ffprobe names an .m4a's container «mov», a word no DJ knows the file by: the type is the
+    // file's own extension, and reading it off the path needs no probe of the file.
+    it('shows the file type from the extension, without probing the file', () => {
+      api.properties.mockResolvedValue({
+        codec: 'aac',
+        container: 'mov',
+        sampleRateHz: 44100,
+        bitDepth: null,
+        channels: 2,
+        bitrateKbps: 256,
+        sizeBytes: 1,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      })
+      renderList([track({ id: 'a', inputPath: '/music/a.m4a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'fileType']),
+      })
+      expect(cell(screen.getByTestId('track-row'), 'fileType')).toHaveTextContent(/^M4A$/)
+      expect(api.properties).not.toHaveBeenCalled()
+    })
+
+    // The names over the list take the same template, so the row must lay out from it too.
+    it('lays the row out on the grid of the columns', () => {
+      const playerColumns = picked(['title', 'cover', 'artist', 'preview', 'year'], { title: 300 })
+      renderList([track({ id: 'a' })], null, [], { player: true, columns: true, playerColumns })
+      expect(screen.getByTestId('track-row').style.gridTemplateColumns).toBe(
+        gridTemplate(playerColumns.shown, playerColumns.widths),
+      )
+    })
   })
 
   // Lista keeps its two lines: the columns are the player's alone.
@@ -4618,5 +4894,179 @@ describe('a row with more marks than its line holds', () => {
       playedPaths: new Set(['/music/a.wav']),
     })
     expect(screen.queryByTestId('track-marks-more')).not.toBeInTheDocument()
+  })
+})
+
+// A fitted Title must hold each row's title and the marks drawn after it, and rows off screen
+// are not in the DOM, so the marks' room is worked out from the same facts the row draws from.
+describe('title marks room', () => {
+  const proposed: AutoMark = {
+    kind: 'proposed',
+    proposals: [50000, 100000].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+  }
+  const marked = track({
+    id: 'a',
+    analyzeFailed: true,
+    autoMatched: true,
+    keptInPlace: 'listed',
+    verification: { status: 'mismatch', checks: [] } as unknown as Verification,
+  })
+  const facts = {
+    played: true,
+    backupAt: undefined,
+    duplicate: { rank: 'best', count: 2, identical: false, reason: 'peakCount' } as DuplicateRank,
+    matched: false,
+    replaced: { moved: 120 } as ReplaceShift,
+    cuesUnsaved: true,
+    autoMark: proposed,
+  }
+
+  it('adds up the icons, dots, chip frame and gaps a marked title draws', () => {
+    expect(titleMarksOf(marked, { ...facts, note: { text: '+12 ms', title: 'off' } })).toEqual({
+      line: MARK_DOT_PX + MARK_GAP_PX + CHIP_FRAME_PX + MARK_GAP_PX,
+      tail: 6 * MARK_ICON_PX + MARK_DOT_PX + 6 * MARK_GAP_PX + MARK_GAP_PX,
+      note: '+12 ms',
+      proposals: 2,
+    })
+  })
+
+  // The spark is laid over the row on the end of the title's cell, on room the marks box keeps
+  // for it; a fit without that room puts the spark over the title's last letters.
+  it('keeps the room the review spark lands on', () => {
+    expect(
+      titleMarksOf(track({ id: 'r', matchReview: true }), {
+        played: false,
+        matched: false,
+        cuesUnsaved: false,
+      }),
+    ).toEqual({ line: 0, tail: MARK_GAP_PX + SPARK_ROOM_PX, note: undefined, proposals: undefined })
+  })
+
+  // If the row gains or loses a mark the estimate does not know of, the fitted Title cuts it.
+  it('matches the marks a row in columns really draws', () => {
+    renderList([marked], null, [], {
+      player: true,
+      columns: true,
+      playedPaths: new Set([marked.inputPath]),
+      duplicateRankById: new Map([['a', facts.duplicate]]),
+      replacedShifts: new Map([['a', facts.replaced]]),
+      unsavedCueIds: new Set(['a']),
+      autoMarkById: new Map([['a', proposed]]),
+    })
+    const px = (el: Element): number =>
+      el.querySelector('svg') ? 12 : /\bh-1\.5\b/.test(el.innerHTML + el.className) ? 6 : NaN
+    const inner = [...screen.getByTestId('track-marks').children]
+    const innerPx = inner.reduce((sum, el) => sum + px(el), 0) + (inner.length - 1) * 8
+    const linePx =
+      (screen.queryByTestId('track-cues-unsaved') ? 6 + 8 : 0) +
+      (screen.queryByTestId('track-auto-mark') ? 14 + 8 : 0)
+    expect(titleMarksOf(marked, facts)).toEqual({
+      line: linePx,
+      tail: innerPx,
+      note: undefined,
+      proposals: 2,
+    })
+  })
+
+  const MARK_TESTIDS: Record<TitleMark, string[]> = {
+    cuesUnsaved: ['track-cues-unsaved'],
+    proposals: ['track-auto-mark'],
+    note: ['track-note'],
+    readFailed: ['track-audio-failed', 'track-meta-failed'],
+    verifyMismatch: ['verify-dot'],
+    unsaved: ['track-unsaved'],
+    played: ['track-played'],
+    backup: ['track-backup'],
+    autoMatched: ['track-automatched'],
+    cleaned: ['track-cleaned'],
+    duplicate: ['track-duplicate'],
+    matched: ['track-matching'],
+    keptInPlace: ['track-kept-in-place'],
+    replaced: ['track-replaced'],
+    reviewSpark: ['track-match-review'],
+  }
+  const note: GridNote = { text: '−92 ms', title: 'Rejilla 92 ms adelantada' }
+  const cleanedTitle = { title: { raw: 'Alpha  Mix', before: 'Alpha  Mix', to: 'Alpha Mix' } }
+  const unsavedOver = (t: TrackItem): TrackItem => ({
+    ...t,
+    diskSignature: trackSignature({ ...t, meta: { ...t.meta, title: 'On disk' } }),
+  })
+  const bare: TitleMarkFacts = { played: false, matched: false, cuesUnsaved: false }
+  type MarkCase = { track: TrackItem; facts: TitleMarkFacts }
+  const cases: [string, MarkCase][] = [
+    ['backup', { track: track({ id: 'a' }), facts: { ...bare, backupAt: 1_700_000_000_000 } }],
+    [
+      'cleaned',
+      {
+        track: track({ id: 'a', meta: { title: 'Alpha Mix' }, cleaned: cleanedTitle }),
+        facts: bare,
+      },
+    ],
+    ['matched', { track: track({ id: 'a' }), facts: { ...bare, matched: true } }],
+    ['unsaved', { track: unsavedOver(track({ id: 'a', meta: { title: 'Edited' } })), facts: bare }],
+    ['note', { track: track({ id: 'a' }), facts: { ...bare, note } }],
+    ['reviewSpark', { track: track({ id: 'a', matchReview: true }), facts: bare }],
+    ['proposals', { track: track({ id: 'a' }), facts: { ...bare, autoMark: proposed } }],
+    ['autoMatched', { track: track({ id: 'a', autoMatched: true }), facts: bare }],
+    [
+      'a review the auto-match settled',
+      { track: track({ id: 'a', autoMatched: true, matchReview: true }), facts: bare },
+    ],
+    [
+      'a review already matched',
+      {
+        track: track({ id: 'a', matched: true, matchReview: true }),
+        facts: { ...bare, played: true },
+      },
+    ],
+    [
+      'all of them',
+      {
+        track: unsavedOver(
+          track({
+            id: 'a',
+            meta: { title: 'Alpha Mix' },
+            cleaned: cleanedTitle,
+            analyzeFailed: true,
+            keptInPlace: 'listed',
+            matchReview: true,
+            verification: { status: 'mismatch', checks: [] } as unknown as Verification,
+          }),
+        ),
+        facts: { ...facts, autoMark: proposed, backupAt: 1_700_000_000_000, matched: true, note },
+      },
+    ],
+  ]
+
+  // The estimate repeats the row's conditions for the rows off screen; a condition changed on
+  // one side only would fit the Title to marks the row does not draw, or cut the ones it does.
+  it.each(cases)('counts the marks a real row in columns draws with %s', (_name, c) => {
+    const { track: t, facts: f } = c
+    renderList([t], null, [], {
+      player: true,
+      columns: true,
+      playedPaths: f.played ? new Set([t.inputPath]) : undefined,
+      backupAtByPath: f.backupAt === undefined ? undefined : new Map([[t.inputPath, f.backupAt]]),
+      duplicateRankById: f.duplicate ? new Map([[t.id, f.duplicate]]) : undefined,
+      matchingIds: f.matched ? new Set([t.id]) : undefined,
+      replacedShifts: f.replaced ? new Map([[t.id, f.replaced]]) : undefined,
+      unsavedCueIds: f.cuesUnsaved ? new Set([t.id]) : undefined,
+      autoMarkById: f.autoMark ? new Map([[t.id, f.autoMark]]) : undefined,
+      noteOf: f.note ? () => f.note : undefined,
+    })
+    const drawn = (Object.keys(MARK_TESTIDS) as TitleMark[]).filter((mark) =>
+      MARK_TESTIDS[mark].some((id) => screen.queryByTestId(id) !== null),
+    )
+    expect(drawn.length).toBeGreaterThan(0)
+    expect(titleMarksIn(t, f).sort()).toEqual(drawn.sort())
+  })
+
+  // The marks take at most half the cell, so a short title with many marks still needs twice
+  // their room or they fold behind +N.
+  it('is the title plus its marks, or twice the marks when they would pass half the cell', () => {
+    const m = { line: 36, tail: 134, note: 'x', proposals: 2 }
+    expect(titleCellWidth(100, m, 30, 50)).toBe(100 + 36 + 50 + 8 + 164)
+    expect(titleCellWidth(10, { ...m, line: 0 }, 30, 0)).toBe(2 * 164)
+    expect(titleCellWidth(120, { line: 0, tail: 0 }, 0, 0)).toBe(128)
   })
 })

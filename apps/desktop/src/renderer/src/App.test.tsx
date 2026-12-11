@@ -306,6 +306,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     theme: 'system',
     density: 'normal',
     showListWaves: true,
+    playerColumnWidths: {},
     showListPositions: true,
     matchingSuggestionsOpen: true,
     showRailNames: true,
@@ -18214,7 +18215,7 @@ describe('App player mode', () => {
   // Finding a B is reading the list against A: each row says how it sits with A, and the list
   // puts the ones that fit first by itself, nothing hidden.
   describe('best with A', () => {
-    const loadedOnA = async (over: Record<string, unknown> = {}, turnOn = true) => {
+    const loadedOnA = async (over: Record<string, unknown> = {}, turnOn = true, load = true) => {
       setApi({
         ...over,
         pickFiles: vi.fn().mockResolvedValue(['/m/b.wav', '/m/c.wav', '/m/a.wav']),
@@ -18242,7 +18243,7 @@ describe('App player mode', () => {
         }),
       })
       await openPlaylist(3)
-      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      if (load) fireEvent.click(screen.getAllByTestId('track-row')[2])
       toPlayer()
       if (turnOn) fireEvent.click(screen.getByTestId('fit-reference-auto'))
     }
@@ -18293,6 +18294,63 @@ describe('App player mode', () => {
       expect(titles()).toEqual(['b', 'c', 'a'])
       fireEvent.pointerLeave(list)
       await waitFor(() => expect(titles()).not.toEqual(['b', 'c', 'a']))
+    })
+
+    // Turning Encaje on is the DJ's own pick, so its first scores sort at once under the pointer;
+    // a double-click on a name before they land must not turn that pick into a re-sort held back
+    // until the pointer leaves.
+    it('still sorts by the first scores after a double-click on a name right after Encaje is on', async () => {
+      await loadedOnA({}, false)
+      await act(async () => {})
+      expect(titles()).toEqual(['b', 'c', 'a'])
+      vi.stubGlobal(
+        'OffscreenCanvas',
+        class {
+          getContext() {
+            return { measureText: (s: string) => ({ width: s.length * 7 }) }
+          }
+        },
+      )
+      try {
+        fireEvent.pointerEnter(screen.getByTestId('track-list-scroll'))
+        fireEvent.click(screen.getByTestId('fit-reference-auto'))
+        const name = screen.getByTestId('list-column-title')
+        fireEvent.click(name, { detail: 1 })
+        fireEvent.click(name, { detail: 2 })
+        fireEvent.dblClick(name, { detail: 2 })
+        await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    // A double-click on a name is for its width: the order the decks set comes back as it was,
+    // drawn at once with the pointer still over the list.
+    it('puts back the order the decks set after a double-click on a name', async () => {
+      await loadedOnA({}, false, false)
+      fireEvent.click(screen.getByTestId('fit-reference-auto'))
+      fireEvent.click(rowMenuItem(2, 'load-a'))
+      await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
+      vi.stubGlobal(
+        'OffscreenCanvas',
+        class {
+          getContext() {
+            return { measureText: (s: string) => ({ width: s.length * 7 }) }
+          }
+        },
+      )
+      try {
+        fireEvent.pointerEnter(screen.getByTestId('track-list-scroll'))
+        const name = screen.getByTestId('list-column-title')
+        fireEvent.click(name, { detail: 1 })
+        fireEvent.click(name, { detail: 2 })
+        fireEvent.dblClick(name, { detail: 2 })
+        await act(async () => {})
+        expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending')
+        expect(titles()).toEqual(['c', 'b', 'a'])
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     // Leaving on the fit order: Lista has no Encaje, so the commit that shows it must already read

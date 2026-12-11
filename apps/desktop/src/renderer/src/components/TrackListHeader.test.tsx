@@ -4,7 +4,16 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
-import { EMPTY_FILTER } from '../lib/triage'
+import {
+  DEFAULT_COLUMNS,
+  fitWidth,
+  gridTemplate,
+  MENU_GROUPS,
+  type PlayerColumnId,
+  toggleColumn,
+} from '../lib/playerColumns'
+import type { TitleRow } from '../lib/titleMarks'
+import { EMPTY_FILTER, initialSortDir, type TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { TrackListHeader } from './TrackListHeader'
 
@@ -31,6 +40,9 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
     onToggleSidebar: vi.fn(),
     onOpenLocation: vi.fn(),
     onFocusList: vi.fn(),
+    onColumnsChange: vi.fn(),
+    holdSort: vi.fn(),
+    restoreHeldSort: vi.fn(),
   }
   const element = (extra: Partial<Parameters<typeof TrackListHeader>[0]>) => (
     <TrackListHeader
@@ -69,6 +81,8 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
         onMode: () => {},
         following: 'a',
       }}
+      columnTexts={() => []}
+      titleRows={() => []}
       {...handlers}
       {...over}
       {...extra}
@@ -1286,6 +1300,24 @@ describe('TrackListHeader renumber menu', () => {
     expect(screen.getByTestId('list-column-order-menu')).toBeInTheDocument()
   })
 
+  // A ring drawn after a mouse click on a name reads as a stray selection; the keyboard keeps it
+  // because that user needs to see where the focus went.
+  it.each([
+    ['a right click', false],
+    ['the menu key', true],
+  ])('returns the focus to the name %s with the ring only for the keyboard', (_n, keyboard) => {
+    renderHeader({ player: true, sortBy: 'name' })
+    const title = screen.getByTestId('list-column-title')
+    title.focus()
+    if (keyboard) fireEvent.keyDown(title, { key: 'ContextMenu' })
+    else fireEvent.contextMenu(title)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    fireEvent.keyDown(screen.getByTestId('view-menu'), { key: 'Escape' })
+    const back = focus.mock.contexts.indexOf(title)
+    expect(focus.mock.calls[back]).toEqual(keyboard ? [] : [{ focusVisible: false }])
+    focus.mockRestore()
+  })
+
   it('closes on Escape and gives the focus back to the #', () => {
     renderHeader({ player: true, renumber: ready })
     order().focus()
@@ -1357,5 +1389,429 @@ describe('TrackListHeader # alignment', () => {
     renderHeader({ player: true })
     expect(screen.getByTestId('list-column-order')).toHaveAttribute('data-align', 'right')
     expect(screen.getByTestId('list-column-title')).toHaveAttribute('data-align', 'left')
+  })
+})
+
+// A DJ picks what the player's list shows the way rekordbox lets them, from a right click on the
+// column names, so the menu lives where the columns are and nowhere else.
+describe('TrackListHeader columns menu', () => {
+  const columnsMenu = () => screen.getByRole('menu', { name: i18n.t('trackList.columns.menu') })
+
+  it('opens on a right click of a name with every column in rekordbox-like groups', () => {
+    renderHeader({ player: true })
+    fireEvent.contextMenu(screen.getByTestId('list-column-title'))
+    const menu = columnsMenu()
+    const items = within(menu).getAllByRole('menuitemcheckbox')
+    expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(
+      MENU_GROUPS.flat().map((id) => `view-menu-${id}`),
+    )
+    for (const group of MENU_GROUPS.slice(1))
+      expect(screen.getByTestId(`view-menu-${group[0]}`).previousElementSibling?.tagName).toBe('HR')
+    for (const item of items) {
+      const id = item.getAttribute('data-testid')?.replace('view-menu-', '') as PlayerColumnId
+      expect(item).toHaveAttribute('aria-checked', String(DEFAULT_COLUMNS.includes(id)))
+    }
+    expect(screen.getByTestId('view-menu-year')).toHaveTextContent('Year')
+    expect(screen.getByTestId('view-menu-fileType')).toHaveTextContent('File Type')
+  })
+
+  // Without the title or the cover a row is no longer a track the DJ can recognise.
+  it('keeps the title and the artwork on, dimmed and inert', () => {
+    const { onColumnsChange } = renderHeader({ player: true })
+    fireEvent.contextMenu(screen.getByTestId('list-column-title'))
+    for (const id of ['title', 'cover']) {
+      const item = screen.getByTestId(`view-menu-${id}`)
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(item)
+    }
+    expect(onColumnsChange).not.toHaveBeenCalled()
+  })
+
+  // DJs turn on several columns at once, so a pick leaves the menu open for the next one.
+  it('adds a column and stays open for the next pick', () => {
+    const { onColumnsChange } = renderHeader({
+      player: true,
+      playerColumns: { shown: DEFAULT_COLUMNS, widths: { artist: 140 } },
+    })
+    fireEvent.contextMenu(screen.getByTestId('list-column-artist'))
+    fireEvent.click(screen.getByTestId('view-menu-year'))
+    expect(onColumnsChange).toHaveBeenCalledWith({
+      shown: toggleColumn(DEFAULT_COLUMNS, 'year'),
+      widths: { artist: 140 },
+    })
+    expect(columnsMenu()).toBeInTheDocument()
+  })
+
+  // A way back from any set of columns and fitted widths to the list the player first had.
+  it('restores the default columns and forgets the fitted widths', () => {
+    const { onColumnsChange } = renderHeader({
+      player: true,
+      playerColumns: { shown: toggleColumn(DEFAULT_COLUMNS, 'year'), widths: { artist: 140 } },
+    })
+    fireEvent.contextMenu(screen.getByTestId('list-column-title'))
+    const restore = screen.getByRole('menuitem', { name: i18n.t('trackList.columns.restore') })
+    expect(restore).toHaveTextContent('Restore Default Columns')
+    fireEvent.click(restore)
+    expect(onColumnsChange).toHaveBeenCalledWith({ shown: DEFAULT_COLUMNS, widths: {} })
+  })
+
+  it.each([
+    ['Shift+F10', { key: 'F10', shiftKey: true }],
+    ['the menu key', { key: 'ContextMenu' }],
+  ])('opens from the keyboard on a name with %s', (_name, key) => {
+    renderHeader({ player: true })
+    fireEvent.keyDown(screen.getByTestId('list-column-bpm'), key)
+    expect(columnsMenu()).toBeInTheDocument()
+  })
+
+  // The row of names is the columns' place: a right click between two names means them too,
+  // not the View menu the rest of the header opens.
+  it('opens on a right click of the empty space between the names', () => {
+    renderHeader({ player: true })
+    fireEvent.contextMenu(screen.getByTestId('list-columns'))
+    expect(columnsMenu()).toBeInTheDocument()
+    expect(screen.queryByRole('menu', { name: i18n.t('view.menu') })).toBeNull()
+  })
+
+  // The # keeps its own menu, Renumerar, where rekordbox puts it.
+  it('leaves the # with the renumber menu', () => {
+    renderHeader({ player: true, sortBy: 'name', renumber: { reason: null, onRun: vi.fn() } })
+    fireEvent.contextMenu(screen.getByTestId('list-column-order'))
+    expect(screen.getByTestId('list-column-order-menu')).toBeInTheDocument()
+    expect(screen.queryByRole('menu', { name: i18n.t('trackList.columns.menu') })).toBeNull()
+  })
+
+  // A name that is not over its cells points at the wrong figures: the names take the rows'
+  // own grid and come in the rows' order, one per cell.
+  it('names every shown column over its cell, in the rows grid and order', () => {
+    let shown = DEFAULT_COLUMNS
+    for (const id of ['preview', 'album', 'label', 'remixer', 'mixName', 'year', 'rating'] as const)
+      shown = toggleColumn(shown, id)
+    for (const id of ['comment', 'fileType', 'bitrate', 'sampleRate', 'dateAdded'] as const)
+      shown = toggleColumn(shown, id)
+    const widths = { album: 160 }
+    renderHeader({ player: true, playerColumns: { shown, widths } })
+    const columns = screen.getByTestId('list-columns')
+    expect(columns.style.gridTemplateColumns).toBe(gridTemplate(shown, widths))
+    expect(columns.children).toHaveLength(shown.length)
+    shown.forEach((id, i) => {
+      const cell = columns.children[i]
+      if (id === 'cover' || id === 'type' || id === 'deck')
+        expect(cell).toHaveAttribute('aria-hidden', 'true')
+      else expect(cell).toHaveAttribute('data-testid', `list-column-${id}`)
+    })
+  })
+
+  // A name that cannot sort must not look like it can: it is plain text, never a button.
+  it('draws the names of the columns that cannot sort as plain text', () => {
+    let shown = DEFAULT_COLUMNS
+    for (const id of [
+      'label',
+      'remixer',
+      'mixName',
+      'comment',
+      'bitrate',
+      'sampleRate',
+      'preview',
+    ] as const)
+      shown = toggleColumn(shown, id)
+    renderHeader({ player: true, playerColumns: { shown, widths: {} } })
+    for (const id of [
+      'label',
+      'remixer',
+      'mixName',
+      'comment',
+      'bitrate',
+      'sampleRate',
+      'preview',
+    ]) {
+      const name = screen.getByTestId(`list-column-${id}`)
+      expect(name.tagName).toBe('SPAN')
+      expect(name).toHaveTextContent(i18n.t(`trackList.columns.${id}`))
+    }
+    for (const id of ['album', 'year', 'rating', 'fileType', 'dateAdded'] as const) {
+      cleanup()
+      renderHeader({
+        player: true,
+        playerColumns: { shown: toggleColumn(DEFAULT_COLUMNS, id), widths: {} },
+      })
+      expect(screen.getByTestId(`list-column-${id}`).tagName).toBe('BUTTON')
+    }
+  })
+
+  // A right click on a plain-text name opens the menu too: every column name is the way in.
+  it('opens on a right click of a name that cannot sort', () => {
+    renderHeader({
+      player: true,
+      playerColumns: { shown: toggleColumn(DEFAULT_COLUMNS, 'label'), widths: {} },
+    })
+    fireEvent.contextMenu(screen.getByTestId('list-column-label'))
+    expect(columnsMenu()).toBeInTheDocument()
+  })
+})
+
+describe('TrackListHeader fits a column on a double-click', () => {
+  const texts: Partial<Record<PlayerColumnId, string[]>> = {
+    artist: ['Daft Punk', 'Kerri Chandler & Jerome Sydenham'],
+    label: ['Defected Records', 'Nervous'],
+    bpm: ['124'],
+  }
+  const columnTexts = (id: PlayerColumnId) => texts[id] ?? []
+  const withLabel = { shown: toggleColumn(DEFAULT_COLUMNS, 'label'), widths: { title: 300 } }
+  const fontOf = (font: string): number =>
+    font.includes('20px') ? 10 : font.includes('13px') ? 7.3 : 7
+  const longTitle = 'Around the World (Extended Mix)'
+  let titleRows: TitleRow[] = []
+
+  let measuredFonts: string[] = []
+  let fontSets = 0
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    measuredFonts = []
+    fontSets = 0
+    titleRows = []
+    for (const cell of document.querySelectorAll('[data-testid^="row-col-"]')) cell.remove()
+  })
+
+  function stubCanvas(): void {
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext() {
+          let font = ''
+          const ctx = {
+            get font() {
+              return font
+            },
+            set font(next: string) {
+              fontSets++
+              font = next
+            },
+            letterSpacing: '',
+            measureText: (s: string) => {
+              measuredFonts.push(ctx.font)
+              return { width: s.length * fontOf(ctx.font) }
+            },
+          }
+          return ctx
+        }
+      },
+    )
+  }
+
+  function mountRowCell(id: PlayerColumnId): void {
+    const cell = document.createElement('span')
+    cell.dataset.testid = `row-col-${id}`
+    cell.style.fontSize = '20px'
+    document.body.append(cell)
+  }
+
+  // A fake of App's sort: picking a column resets its direction, as App does, and App holds the
+  // order a name's first click found and puts it back when asked.
+  function renderWithSort(start: { sortBy: TrackSort; sortDir: 'asc' | 'desc' }) {
+    const state = { ...start }
+    let held = { ...start }
+    const holdSort = vi.fn(() => {
+      held = { ...state }
+    })
+    const restoreHeldSort = vi.fn(() => {
+      Object.assign(state, held)
+      changeHeader({ ...state })
+    })
+    const setSortBy = vi.fn((v: TrackSort) => {
+      state.sortBy = v
+      state.sortDir = initialSortDir(v)
+      changeHeader({ ...state })
+    })
+    const toggleSortDir = vi.fn(() => {
+      state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc'
+      changeHeader({ ...state })
+    })
+    const handlers = renderHeader({
+      player: true,
+      playerColumns: withLabel,
+      columnTexts,
+      titleRows: () => titleRows,
+      setSortBy,
+      toggleSortDir,
+      holdSort,
+      restoreHeldSort,
+      ...start,
+    })
+    return { ...handlers, setSortBy, toggleSortDir, restoreHeldSort, state }
+  }
+
+  function doubleClick(el: HTMLElement): void {
+    fireEvent.click(el, { detail: 1 })
+    fireEvent.click(el, { detail: 2 })
+    fireEvent.dblClick(el, { detail: 2 })
+  }
+
+  // The DJ widens a column to read its longest name, measured in the font the rows draw it in,
+  // as Finder and rekordbox do on the divider; the other fitted widths stay as they were.
+  it('fits the artist to its longest name in the rows font', () => {
+    stubCanvas()
+    mountRowCell('artist')
+    const { onColumnsChange } = renderWithSort({ sortBy: 'name', sortDir: 'asc' })
+    doubleClick(screen.getByTestId('list-column-artist'))
+    const rowMeasure = (s: string) => s.length * 10
+    const labelWidth = 'Artist'.length * 7 + 14
+    expect(onColumnsChange).toHaveBeenCalledTimes(1)
+    expect(onColumnsChange).toHaveBeenCalledWith({
+      shown: withLabel.shown,
+      widths: { title: 300, artist: fitWidth(texts.artist ?? [], rowMeasure, labelWidth) },
+    })
+    expect(measuredFonts.some((f) => f.includes('20px'))).toBe(true)
+  })
+
+  function mountTitleCell(fontSize: string): void {
+    const cell = document.createElement('span')
+    cell.dataset.testid = 'row-col-title'
+    const title = document.createElement('span')
+    title.dataset.testid = 'track-title'
+    title.style.fontSize = fontSize
+    cell.append(title)
+    document.body.append(cell)
+  }
+
+  function fittedTitle(onColumnsChange: ReturnType<typeof vi.fn>): number {
+    return onColumnsChange.mock.calls[0][0].widths.title
+  }
+
+  // The title draws larger than the cell around it, so it is measured in the title's own font,
+  // and the cell's 8 px gap before its marks comes on top of the breathing room.
+  it('fits the title in the font of the title text, past the gap before its marks', () => {
+    stubCanvas()
+    mountTitleCell('20px')
+    titleRows = [{ text: longTitle, marks: { line: 0, tail: 0 } }]
+    const { onColumnsChange } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
+    doubleClick(screen.getByTestId('list-column-title'))
+    expect(onColumnsChange).toHaveBeenCalledWith({
+      shown: withLabel.shown,
+      widths: { title: longTitle.length * 10 + 8 + 8 },
+    })
+  })
+
+  // Saving a width rounded down would cut the very title the DJ just fitted by a fraction.
+  it('rounds a fractional fitted width up, never down', () => {
+    stubCanvas()
+    mountTitleCell('13px')
+    titleRows = [{ text: longTitle, marks: { line: 0, tail: 0 } }]
+    const { onColumnsChange } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
+    doubleClick(screen.getByTestId('list-column-title'))
+    const exact = longTitle.length * 7.3 + 8 + 8
+    expect(fittedTitle(onColumnsChange)).toBe(Math.ceil(exact))
+    expect(fittedTitle(onColumnsChange)).toBeGreaterThanOrEqual(exact)
+  })
+
+  // A short title with a note, an Auto marcar chip and a row of marks can need more room than
+  // the longest bare title; the widest row, marks included, sets the column.
+  it('counts each row title marks and lets the widest row win', () => {
+    stubCanvas()
+    mountTitleCell('20px')
+    titleRows = [
+      { text: longTitle, marks: { line: 0, tail: 0 } },
+      { text: 'Short', marks: { line: 36, tail: 134, note: '+12 ms', proposals: 2 } },
+    ]
+    const { onColumnsChange } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
+    doubleClick(screen.getByTestId('list-column-title'))
+    const pill = i18n.t('trackList.autoMark.proposed', { count: 2 }).length * 10
+    const wrapper = 134 + '+12 ms'.length * 10
+    expect(fittedTitle(onColumnsChange)).toBe(5 * 10 + 36 + pill + 8 + wrapper + 8)
+  })
+
+  // The marks take at most half the cell, so a short title with many marks fits twice them.
+  it('gives the marks twice their room when they would pass half the cell', () => {
+    stubCanvas()
+    mountTitleCell('20px')
+    titleRows = [{ text: 'A', marks: { line: 0, tail: 200 } }]
+    const { onColumnsChange } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
+    doubleClick(screen.getByTestId('list-column-title'))
+    expect(fittedTitle(onColumnsChange)).toBe(2 * 200 + 8)
+  })
+
+  // The Order menu says a scope with no added dates cannot sort by them; the column's name must
+  // say the same, or a click would sort by a field every row lacks.
+  it('disables the Date Added name where the rows have no added dates', () => {
+    const shown = toggleColumn(DEFAULT_COLUMNS, 'dateAdded')
+    const { setSortBy } = renderWithSort({ sortBy: 'name', sortDir: 'asc' })
+    changeHeader({ playerColumns: { shown, widths: {} }, hasAddedDates: false })
+    const name = screen.getByTestId('list-column-dateAdded')
+    expect(name).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(name, { detail: 1 })
+    expect(setSortBy).not.toHaveBeenCalled()
+    changeHeader({ playerColumns: { shown, widths: {} }, hasAddedDates: true })
+    expect(screen.getByTestId('list-column-dateAdded')).not.toHaveAttribute('aria-disabled')
+  })
+
+  // Setting a canvas font parses it: once per row made a fit over a long playlist pay that for
+  // every title, when the column's rows share the one font.
+  it('sets the measuring font once per font, not once per row', () => {
+    stubCanvas()
+    mountRowCell('artist')
+    texts.artist = Array.from({ length: 50 }, (_, i) => `Artist ${i}`)
+    try {
+      renderWithSort({ sortBy: 'name', sortDir: 'asc' })
+      doubleClick(screen.getByTestId('list-column-artist'))
+      expect(fontSets).toBeLessThanOrEqual(2)
+    } finally {
+      texts.artist = ['Daft Punk', 'Kerri Chandler & Jerome Sydenham']
+    }
+  })
+
+  // The two clicks of a double-click must not leave the list in another order: the DJ asked for
+  // a wider column, not for the list to move under them.
+  it('leaves the list in the order and direction it had before the double-click', () => {
+    stubCanvas()
+    const { setSortBy, restoreHeldSort, state } = renderWithSort({
+      sortBy: 'name',
+      sortDir: 'desc',
+    })
+    doubleClick(screen.getByTestId('list-column-artist'))
+    expect(state).toEqual({ sortBy: 'name', sortDir: 'desc' })
+    expect(setSortBy.mock.calls.filter(([v]) => v === 'artist').length).toBeLessThanOrEqual(1)
+    expect(restoreHeldSort).toHaveBeenCalledTimes(1)
+  })
+
+  it('turns the direction back when the double-click lands on the column in use', () => {
+    stubCanvas()
+    const { state } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
+    doubleClick(screen.getByTestId('list-column-artist'))
+    expect(state).toEqual({ sortBy: 'artist', sortDir: 'asc' })
+  })
+
+  // Label cannot sort, so its name is no button, yet the DJ fits it the same way.
+  it('fits a column that cannot sort without touching the order', () => {
+    stubCanvas()
+    const { onColumnsChange, setSortBy, toggleSortDir } = renderWithSort({
+      sortBy: 'name',
+      sortDir: 'asc',
+    })
+    doubleClick(screen.getByTestId('list-column-label'))
+    expect(onColumnsChange).toHaveBeenCalledWith({
+      shown: withLabel.shown,
+      widths: {
+        title: 300,
+        label: fitWidth(texts.label ?? [], (s) => s.length * 7, 'Label'.length * 7),
+      },
+    })
+    expect(setSortBy).not.toHaveBeenCalled()
+    expect(toggleSortDir).not.toHaveBeenCalled()
+  })
+
+  // Figures have fixed widths that line them up down the list, so a double-click there fits
+  // nothing and each of its clicks is a turn of the order, as it always was: a DJ flipping BPM
+  // twice quickly must land back on the first direction.
+  it('sorts on both quick clicks of BPM and fits nothing', () => {
+    stubCanvas()
+    const { onColumnsChange, setSortBy, toggleSortDir, state } = renderWithSort({
+      sortBy: 'name',
+      sortDir: 'asc',
+    })
+    doubleClick(screen.getByTestId('list-column-bpm'))
+    expect(setSortBy).toHaveBeenCalledTimes(1)
+    expect(toggleSortDir).toHaveBeenCalledTimes(1)
+    expect(state).toEqual({ sortBy: 'bpm', sortDir: 'asc' })
+    expect(onColumnsChange).not.toHaveBeenCalled()
   })
 })

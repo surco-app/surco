@@ -19,14 +19,11 @@ export function rowTextHeight(waves: boolean): string {
 // both read it from here and cannot drift apart.
 export const ROW_GAP_PX = 2
 
-// The player's list, laid out as djay's: one line per track, its number, the cover then the title, artist
-// and genre sharing what is left, and the figures in fixed columns so they line up down the
-// list. The column names over the rows take the same grid, so each sits over its cells. The
-// genre has no floor, so it is the one that gives way first when the room runs short, then the
-// artist, and the title last.
-export const COLUMN_GRID =
-  'grid-cols-[2rem_1.75rem_minmax(8rem,3fr)_minmax(5rem,2fr)_minmax(0,1.25fr)_3.5rem_4.75rem_4.5rem_1.5rem_7rem_3rem]'
-export const COLUMN_ROW = `grid items-center gap-2 px-2.5 py-0.5 ${COLUMN_GRID}`
+// The player's list, laid out as djay's: one line per track, its number, the cover then the
+// columns the DJ picked (lib/playerColumns), the figures in fixed columns so they line up down
+// the list. The template comes from gridTemplate as an inline style, shared by the column names
+// over the rows, so each sits over its cells.
+export const COLUMN_ROW = 'grid items-center gap-2 px-2.5 py-0.5'
 
 // A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:
 // rowTextHeight plus rowBox's padding (a row with waves is never tight), or a row in columns'

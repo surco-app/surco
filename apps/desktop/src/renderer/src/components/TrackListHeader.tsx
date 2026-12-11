@@ -43,11 +43,23 @@ import type { Command } from '../lib/commands'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import type { LibrarySource } from '../lib/librarySource'
 import { ignoreDisabledClick } from '../lib/menuStep'
+import {
+  DEFAULT_COLUMNS,
+  DEFAULT_PLAYER_COLUMNS,
+  fitWidth,
+  gridTemplate,
+  LOCKED,
+  MENU_GROUPS,
+  type PlayerColumnId,
+  type PlayerColumns,
+  SORT_OF,
+  toggleColumn,
+} from '../lib/playerColumns'
 import { formatCount } from '../lib/stats'
+import { type TitleRow, titleCellWidth } from '../lib/titleMarks'
 import type { FilterSelection, FilterTab, TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { FitReference, type FitReferenceProps } from './FitReference'
-import { COLUMN_GRID } from './ListRow'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
 import { ActiveFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
 import { SearchInput } from './SearchInput'
@@ -76,6 +88,14 @@ interface Props {
   // shifts when a track lands on A. The header is djay's there: one row, the column names
   // under it.
   player?: boolean
+  // The player's columns, so the names over the rows take the rows' own grid.
+  playerColumns?: PlayerColumns
+  onColumnsChange: (next: PlayerColumns) => void
+  // What every row of the playlist reads in a column, not only the rows on screen, so a
+  // double-click on its name fits the column to its longest text.
+  columnTexts: (id: PlayerColumnId) => string[]
+  // Each row's title with the room its marks take after it, for fitting the Title column.
+  titleRows: () => TitleRow[]
   // The deck the player's Encaje column and shifts are measured against.
   fit?: FitReferenceProps
   // The open playlist, which heads the player's one row with its count.
@@ -94,6 +114,10 @@ interface Props {
   hasAddedDates?: boolean
   sortDir: 'asc' | 'desc'
   toggleSortDir: () => void
+  // The whole order a name's first click is about to change, held by App, which owns it, and
+  // put back when that click turns out to be a double-click's.
+  holdSort: () => void
+  restoreHeldSort: () => void
   tracks: TrackItem[]
   // The rows on screen: a track a playlist holds twice is two of them, as the pill counts.
   visibleRows: TrackItem[]
@@ -258,22 +282,58 @@ function RenumberMenu({
   )
 }
 
-// The player's columns, left to right. Over the covers a «#» gives back the playlist's own
-// order, as the first column of rekordbox does: it is the DJ's set, and once a column had sorted
-// the list nothing went back to it. It sits over the row numbers, not over the covers. The cover
-// and type columns have no name and no sort: the type's icon says what it is.
-const COLUMNS: { id: string; sort: TrackSort | null; align: 'left' | 'right' }[] = [
-  { id: 'order', sort: 'import', align: 'right' },
-  { id: 'cover', sort: null, align: 'left' },
-  { id: 'title', sort: 'name', align: 'left' },
-  { id: 'artist', sort: 'artist', align: 'left' },
-  { id: 'genre', sort: 'genre', align: 'left' },
-  { id: 'time', sort: 'duration', align: 'right' },
-  { id: 'bpm', sort: 'bpm', align: 'right' },
-  { id: 'key', sort: 'key', align: 'left' },
-  { id: 'type', sort: null, align: 'left' },
-  { id: 'fit', sort: 'fit', align: 'right' },
-]
+// Over the covers a «#» gives back the playlist's own order, as the first column of rekordbox
+// does: it is the DJ's set, and once a column had sorted the list nothing went back to it. It sits
+// over the row numbers, not over the covers. The cover, type and deck columns have no name: the
+// type's icon says what it is. The figures are right-aligned in the rows, so their names are too.
+const UNNAMED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>(['cover', 'type', 'deck'])
+const RIGHT_ALIGNED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
+  'order',
+  'year',
+  'time',
+  'bpm',
+  'bitrate',
+  'sampleRate',
+  'dateAdded',
+  'fit',
+])
+
+// Only the columns of words fit; the figures keep the fixed widths that line them up.
+const FITTED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
+  'title',
+  'artist',
+  'album',
+  'genre',
+  'label',
+  'remixer',
+  'mixName',
+  'comment',
+])
+// A sortable name always lays out its 12 px arrow and the 2 px gap before it.
+const ARROW_PX = 14
+
+let measureContext: OffscreenCanvasRenderingContext2D | null | undefined
+// What the context was last set to: setting a font parses it, so a fit over a long playlist sets
+// it again only when the Title's marks switch to another font, not once per row.
+let measureFont = ''
+
+function measureIn(el: Element): (text: string) => number {
+  measureContext ??= new OffscreenCanvas(1, 1).getContext('2d')
+  const ctx = measureContext
+  if (!ctx) return () => 0
+  const style = getComputedStyle(el)
+  const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  const spacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing
+  const key = `${font}|${spacing}`
+  return (text) => {
+    if (measureFont !== key) {
+      ctx.font = font
+      ctx.letterSpacing = spacing
+      measureFont = key
+    }
+    return ctx.measureText(text).width
+  }
+}
 
 function ColumnName({
   id,
@@ -285,6 +345,7 @@ function ColumnName({
   sortDir,
   disabled,
   onPress,
+  onFit,
   onMenu,
   buttonRef,
 }: {
@@ -298,8 +359,9 @@ function ColumnName({
   sortDir: 'asc' | 'desc'
   disabled: boolean
   onPress: () => void
+  onFit?: (name: HTMLElement) => void
   // Opens the column's menu at a point, from a right click or from the menu keys.
-  onMenu?: (at: { x: number; y: number }) => void
+  onMenu?: (at: { x: number; y: number; keyboard?: boolean }) => void
   buttonRef?: React.Ref<HTMLButtonElement>
 }): React.JSX.Element {
   const active = sortBy === sort
@@ -341,12 +403,15 @@ function ColumnName({
           if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
           e.preventDefault()
           const r = e.currentTarget.getBoundingClientRect()
-          onMenu({ x: r.left, y: r.bottom })
+          onMenu({ x: r.left, y: r.bottom, keyboard: true })
         })
       }
       aria-sort={active ? (down ? 'descending' : 'ascending') : 'none'}
       aria-disabled={disabled || fixed || undefined}
-      onClick={disabled || fixed ? undefined : onPress}
+      // On a name that fits, the second click of a double-click is the fit's, not another turn
+      // of the order; elsewhere every quick click turns it.
+      onClick={disabled || fixed ? undefined : (e) => (onFit && e.detail >= 2) || onPress()}
+      onDoubleClick={onFit && ((e) => onFit(e.currentTarget))}
       // Key's name starts over the pills, past the cell's 4 px inset and the fit dot with its
       // gap, so the right-aligned BPM before it and the left-aligned Key keep a gutter between.
       className={`relative flex min-w-0 items-center gap-0.5 rounded outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
@@ -386,6 +451,10 @@ export function TrackListHeader({
   setFilterSelection,
   deckALoaded = false,
   player = false,
+  playerColumns = DEFAULT_PLAYER_COLUMNS,
+  onColumnsChange,
+  columnTexts,
+  titleRows,
   fit,
   name,
   librarySource,
@@ -401,6 +470,8 @@ export function TrackListHeader({
   hasAddedDates = false,
   sortDir,
   toggleSortDir,
+  holdSort,
+  restoreHeldSort,
   tracks,
   visibleRows,
   selectedId,
@@ -445,11 +516,65 @@ export function TrackListHeader({
   const [scrolled, setScrolled] = useState(false)
   const [viewMenu, setViewMenu] = useState<{ x: number; y: number } | null>(null)
   const [renumberMenu, setRenumberMenu] = useState<{ x: number; y: number } | null>(null)
+  const [columnsMenu, setColumnsMenu] = useState<{
+    x: number
+    y: number
+    keyboard?: boolean
+  } | null>(null)
   const orderRef = useRef<HTMLButtonElement>(null)
   const renumberOffered = player && renumber !== undefined
   useEffect(() => {
     if (!renumberOffered) setRenumberMenu(null)
   }, [renumberOffered])
+  useEffect(() => {
+    if (!player) setColumnsMenu(null)
+  }, [player])
+  // The name whose first click App holds the order for, so only a double-click on that same
+  // name puts it back.
+  const clickedName = useRef<PlayerColumnId | null>(null)
+
+  function restoreSort(id: PlayerColumnId): void {
+    const held = clickedName.current === id
+    clickedName.current = null
+    if (held) restoreHeldSort()
+  }
+
+  // Measured in the font the rows draw the column in, read off a row on screen, so the fit
+  // matches the cells; the name's own font stands in while no row is drawn.
+  function fitColumn(id: PlayerColumnId, name: HTMLElement): void {
+    const cell = document.querySelector(`[data-testid="row-col-${id}"]`)
+    const text =
+      (id === 'title' ? cell?.querySelector('[data-testid="track-title"]') : cell) ?? name
+    const measure = measureIn(text)
+    const label = measureIn(name)(name.textContent ?? '') + (SORT_OF[id] ? ARROW_PX : 0)
+    onColumnsChange({
+      shown: playerColumns.shown,
+      widths: {
+        ...playerColumns.widths,
+        [id]: Math.ceil(
+          id === 'title'
+            ? fitWidth(titleRows(), titleWidth(measure, text), label)
+            : fitWidth(columnTexts(id), measure, label),
+        ),
+      },
+    })
+  }
+
+  // The note and the Auto marcar chip in their own fonts when a row on screen draws one; the
+  // title's font stands in otherwise, a little larger than either, so the fit errs wide.
+  function titleWidth(measure: (s: string) => number, title: Element): (row: TitleRow) => number {
+    const note = measureIn(document.querySelector('[data-testid="track-note"]') ?? title)
+    const chip = measureIn(document.querySelector('[data-testid="track-auto-mark"]') ?? title)
+    return ({ text, marks }) =>
+      titleCellWidth(
+        measure(text),
+        marks,
+        marks.note ? note(marks.note) : 0,
+        marks.proposals === undefined
+          ? 0
+          : chip(tr('trackList.autoMark.proposed', { count: marks.proposals })),
+      )
+  }
 
   useEffect(() => {
     const root = scrollRootRef?.current
@@ -828,14 +953,41 @@ export function TrackListHeader({
       )}
       {/* Under the filters in use, so the column names sit right over their cells. */}
       {player && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut to the columns menu, which every sortable name also opens from the keyboard
         <div
           data-testid="list-columns"
-          className={`mx-2 h-6 px-2.5 ${COLUMN_GRID} grid items-center gap-2 text-label font-medium text-fg-faint`}
+          onContextMenu={(e) => {
+            // The # keeps the header's own menu when it offers no Renumerar.
+            if (
+              e.target instanceof Element &&
+              e.target.closest('[data-testid="list-column-order"]')
+            )
+              return
+            e.preventDefault()
+            e.stopPropagation()
+            setColumnsMenu({ x: e.clientX, y: e.clientY })
+          }}
+          className="mx-2 grid h-6 items-center gap-2 px-2.5 text-label font-medium text-fg-faint"
+          style={{ gridTemplateColumns: gridTemplate(playerColumns.shown, playerColumns.widths) }}
         >
-          {COLUMNS.map(({ id, sort, align }) =>
-            sort === null ? (
-              <span key={id} aria-hidden="true" />
-            ) : (
+          {playerColumns.shown.map((id) => {
+            if (UNNAMED.has(id)) return <span key={id} aria-hidden="true" />
+            const align = RIGHT_ALIGNED.has(id) ? 'right' : 'left'
+            const sort = SORT_OF[id]
+            if (sort === undefined)
+              return (
+                // biome-ignore lint/a11y/noStaticElementInteractions: fitting a column is a pointer shortcut, the columns stay readable as they are without it
+                <span
+                  key={id}
+                  data-align={align}
+                  data-testid={`list-column-${id}`}
+                  onDoubleClick={FITTED.has(id) ? (e) => fitColumn(id, e.currentTarget) : undefined}
+                  className={`flex min-w-0 items-center ${align === 'right' ? 'justify-end' : ''}`}
+                >
+                  <span className="truncate">{tr(`trackList.columns.${id}`)}</span>
+                </span>
+              )
+            return (
               <ColumnName
                 key={id}
                 id={id}
@@ -845,14 +997,61 @@ export function TrackListHeader({
                 align={align}
                 sortBy={sortBy}
                 sortDir={sortDir}
-                disabled={sort === 'fit' && !(fit?.on && deckALoaded)}
-                onPress={() => (sortBy === sort ? toggleSortDir() : setSortBy(sort))}
-                onMenu={sort === 'import' && renumber ? setRenumberMenu : undefined}
+                disabled={
+                  (sort === 'fit' && !(fit?.on && deckALoaded)) ||
+                  (sort === 'dateAdded' && !hasAddedDates)
+                }
+                onPress={() => {
+                  clickedName.current = id
+                  holdSort()
+                  if (sortBy === sort) toggleSortDir()
+                  else setSortBy(sort)
+                }}
+                onFit={
+                  FITTED.has(id)
+                    ? (name) => {
+                        restoreSort(id)
+                        fitColumn(id, name)
+                      }
+                    : undefined
+                }
+                onMenu={sort !== 'import' ? setColumnsMenu : renumber ? setRenumberMenu : undefined}
                 buttonRef={sort === 'import' ? orderRef : undefined}
               />
-            ),
-          )}
+            )
+          })}
         </div>
+      )}
+      {columnsMenu && player && (
+        <ViewMenu
+          x={columnsMenu.x}
+          y={columnsMenu.y}
+          label={tr('trackList.columns.menu')}
+          keyboard={columnsMenu.keyboard === true}
+          stayOpen
+          items={MENU_GROUPS.flatMap((group, g) =>
+            group.map((id, i) => ({
+              id,
+              label: tr(`trackList.columnMenu.${id}`),
+              checked: playerColumns.shown.includes(id),
+              disabled: LOCKED.has(id),
+              separatorBefore: g > 0 && i === 0,
+              onToggle: () =>
+                onColumnsChange({
+                  shown: toggleColumn(playerColumns.shown, id),
+                  widths: playerColumns.widths,
+                }),
+            })),
+          )}
+          actions={[
+            {
+              id: 'restore-columns',
+              label: tr('trackList.columns.restore'),
+              onPick: () => onColumnsChange({ shown: DEFAULT_COLUMNS, widths: {} }),
+            },
+          ]}
+          onClose={() => setColumnsMenu(null)}
+        />
       )}
       {renumberMenu && renumber && player && (
         <RenumberMenu
