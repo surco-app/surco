@@ -3,7 +3,7 @@ import type { PhraseKind, PhraseSection } from '../../../shared/cueFlows'
 
 export const TONE: Record<PhraseKind, string> = {
   chorus:
-    'bg-[color-mix(in_oklab,var(--color-accent)_var(--phrase-chorus),transparent)] text-[var(--color-on-accent)]',
+    'bg-[color-mix(in_oklab,var(--color-accent)_var(--phrase-chorus),transparent)] text-[var(--color-on-phrase-chorus)]',
   up: 'bg-[var(--color-accent)]/30 text-fg',
   down: 'bg-[color-mix(in_oklab,var(--color-fg-muted)_var(--phrase-bridge),transparent)] text-fg',
   intro: 'bg-[var(--color-fg-faint)]/15 text-fg-dim',

@@ -2181,7 +2181,7 @@ function Editing({
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold disabled:opacity-40 ${
         maximized
           ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
-          : 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-row-selected)] hover:text-[var(--color-on-row-selected)]'
+          : 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)] hover:text-[var(--color-on-row-selected)]'
       } ${autoHeight}`}
     >
       {readingAudio ? (
