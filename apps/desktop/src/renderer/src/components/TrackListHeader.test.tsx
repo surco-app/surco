@@ -1730,6 +1730,20 @@ describe('TrackListHeader fits a column on a double-click', () => {
     expect(fittedTitle(onColumnsChange)).toBe(2 * 200 + 8)
   })
 
+  // The Order menu says a scope with no added dates cannot sort by them; the column's name must
+  // say the same, or a click would sort by a field every row lacks.
+  it('disables the Date Added name where the rows have no added dates', () => {
+    const shown = toggleColumn(DEFAULT_COLUMNS, 'dateAdded')
+    const { setSortBy } = renderWithSort({ sortBy: 'name', sortDir: 'asc' })
+    changeHeader({ playerColumns: { shown, widths: {} }, hasAddedDates: false })
+    const name = screen.getByTestId('list-column-dateAdded')
+    expect(name).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(name, { detail: 1 })
+    expect(setSortBy).not.toHaveBeenCalled()
+    changeHeader({ playerColumns: { shown, widths: {} }, hasAddedDates: true })
+    expect(screen.getByTestId('list-column-dateAdded')).not.toHaveAttribute('aria-disabled')
+  })
+
   // Setting a canvas font parses it: once per row made a fit over a long playlist pay that for
   // every title, when the column's rows share the one font.
   it('sets the measuring font once per font, not once per row', () => {

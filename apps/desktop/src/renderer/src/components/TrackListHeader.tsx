@@ -996,7 +996,10 @@ export function TrackListHeader({
                 align={align}
                 sortBy={sortBy}
                 sortDir={sortDir}
-                disabled={sort === 'fit' && !(fit?.on && deckALoaded)}
+                disabled={
+                  (sort === 'fit' && !(fit?.on && deckALoaded)) ||
+                  (sort === 'dateAdded' && !hasAddedDates)
+                }
                 onPress={() => {
                   clickedName.current = id
                   holdSort()
