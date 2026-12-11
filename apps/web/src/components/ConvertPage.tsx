@@ -70,7 +70,7 @@ function Formats({
   )
 }
 
-function Spectrum({
+export function Spectrum({
   src,
   alt,
   badge,

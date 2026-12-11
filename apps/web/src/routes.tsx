@@ -14,13 +14,15 @@ import GoogleAnalytics from './components/GoogleAnalytics'
 import Guide from './components/Guide'
 import NotFound from './components/NotFound'
 import Privacy from './components/Privacy'
+import ProductPageView from './components/ProductPage'
 import Stats from './components/Stats'
 import UseCasePage, { type UseCase } from './components/UseCase'
 import UseCases from './components/UseCases'
 import { LANGUAGES, type Language, loadI18n } from './i18n'
 import { CONVERT_PAGES, type ConvertPage } from './lib/convertPages'
 import { HOME, PAGES } from './lib/nav'
-import { alternates, GITHUB_REPO, siteJsonLd } from './lib/seo'
+import { PRODUCT_PAGES, type ProductPageId } from './lib/productPages'
+import { alternates, GITHUB_REPO, productJsonLd, siteJsonLd } from './lib/seo'
 import { SITE } from './lib/sitemap'
 import { type RecipePage, recipePages } from './lib/useCases'
 
@@ -283,6 +285,39 @@ function LocalizedConvert({ lng, page }: { lng: Language; page: ConvertPage }) {
   )
 }
 
+// English-only pages name themselves as the only version and as the default, so search
+// engines never pair them with a home in another language.
+function ProductHead({ id }: { id: ProductPageId }) {
+  const page = PRODUCT_PAGES[id]
+  const url = SITE + page.path
+  return (
+    <Head>
+      <html lang="en" />
+      <title>{page.metaTitle}</title>
+      <meta name="description" content={page.metaDescription} />
+      <link rel="canonical" href={url} />
+      <link rel="alternate" hrefLang="en" href={url} />
+      <link rel="alternate" hrefLang="x-default" href={url} />
+      <meta property="og:locale" content="en_US" />
+      <meta property="og:url" content={url} />
+      <meta property="og:title" content={page.metaTitle} />
+      <meta property="og:description" content={page.metaDescription} />
+      <meta name="twitter:title" content={page.metaTitle} />
+      <meta name="twitter:description" content={page.metaDescription} />
+      <script type="application/ld+json">{JSON.stringify(productJsonLd(page))}</script>
+    </Head>
+  )
+}
+
+function LocalizedProduct({ id }: { id: ProductPageId }) {
+  return (
+    <>
+      <ProductHead id={id} />
+      <ProductPageView id={id} />
+    </>
+  )
+}
+
 function PrivacyHead({ lng }: { lng: Language }) {
   const { t } = useTranslation()
   const url = SITE + PRIVACY_PATHS[lng]
@@ -407,6 +442,10 @@ export const routes: RouteRecord[] = [
       ...recipePages().map((page) => ({
         path: page.path.slice(1),
         ...localized(page.lang, <LocalizedRecipe page={page} />),
+      })),
+      ...(Object.keys(PRODUCT_PAGES) as ProductPageId[]).map((id) => ({
+        path: PRODUCT_PAGES[id].path.slice(1),
+        ...localized('en', <LocalizedProduct id={id} />),
       })),
       // Transactional pages PayPal redirects to after the donate flow: their copy is
       // self-contained and language-detected on the client, so they don't need the

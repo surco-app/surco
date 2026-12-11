@@ -7,9 +7,11 @@ export const SITE = 'https://getsurco.app'
 // test holding the two in step, so a new page can't be served-but-unlisted the way
 // /funciones was.
 import { HOME, PAGES } from './nav'
+import { PRODUCT_PAGES } from './productPages'
 import { recipePages } from './useCases'
 
 export const INDEXABLE_PATHS: readonly string[] = [
   ...[HOME, ...Object.values(PAGES)].flatMap((paths) => Object.values(paths)),
   ...recipePages().map((page) => page.path),
+  ...Object.values(PRODUCT_PAGES).map((page) => page.path),
 ]

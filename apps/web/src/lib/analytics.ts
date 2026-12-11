@@ -13,6 +13,8 @@ export type DownloadLocation =
   | 'install'
   | 'convert-hero'
   | 'convert-closing'
+  | 'product-hero'
+  | 'product-closing'
 
 // Which donate link left for PayPal. 'donate-retry' is the odd one out and the reason
 // this is not just a boolean: it sits on the page PayPal returns a cancelled payment to,

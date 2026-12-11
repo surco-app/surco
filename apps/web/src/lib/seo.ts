@@ -1,4 +1,5 @@
 import { LANGUAGES, type Language } from '../i18n'
+import type { ProductPage } from './productPages'
 import { SITE } from './sitemap'
 
 export const GITHUB_REPO = 'https://github.com/surco-app/surco'
@@ -29,4 +30,26 @@ export function siteJsonLd() {
       url: SITE,
     },
   ]
+}
+
+export function productJsonLd(page: ProductPage) {
+  const faq = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: 'en',
+    mainEntity: page.faq.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  }
+  const breadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Surco', item: `${SITE}/en` },
+      { '@type': 'ListItem', position: 2, name: page.crumb, item: `${SITE}${page.path}` },
+    ],
+  }
+  return [faq, breadcrumb] as const
 }
