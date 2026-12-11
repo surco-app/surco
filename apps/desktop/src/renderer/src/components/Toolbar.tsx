@@ -453,7 +453,7 @@ export function PrimaryAction({
         running
           ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
           : ready
-            ? 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-row-selected)] hover:text-[var(--color-on-row-selected)]'
+            ? 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)] hover:text-[var(--color-on-row-selected)]'
             : 'text-fg-muted'
       }`}
     >
