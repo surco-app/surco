@@ -118,13 +118,10 @@ const METER_PX = 11
 const STEP =
   'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const GROUP = 'flex h-7 min-w-0 items-center'
-// Sync and the tempo-range options keep a panel fill and no border, so they read as buttons at
-// rest; only a lit one takes its deck's tint. Play, Cue and Loop are PLAIN, with no fill.
-const BASE =
-  'press relative flex min-w-0 items-center justify-center text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
-// A transport label with no box at rest: the hover and the press are what say it is a button.
-const PLAIN = `${BASE} rounded-lg`
-const SYNC = `${BASE} rounded bg-[var(--color-panel-2)]`
+// A transport label with no box at rest, Sync included: the hover and the press are what say it
+// is a button, and a lit one takes its deck's tint.
+const PLAIN =
+  'press relative flex min-w-0 items-center justify-center rounded-lg text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const MUTED = 'text-fg-muted hover:text-fg'
 // The wave's column of a deck's grid: the tempo column takes the other one, on the mixer's side.
 const MAIN_COL = { A: 'col-start-1', B: 'col-start-2' } as const
@@ -795,7 +792,7 @@ function TempoColumn({
         aria-label={tr('editor.matchingMixSync')}
         onClick={actions.sync}
         data-lit={lit(!master && deck.sync)}
-        className={`${SYNC} ${MUTED} ${armed} h-[30px] w-16 shrink-0`}
+        className={`${PLAIN} ${MUTED} ${armed} h-[30px] w-16 shrink-0`}
       >
         <Tooltip
           label={tr('editor.matchingMixSync')}

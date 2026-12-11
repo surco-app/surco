@@ -30,6 +30,7 @@ import { type ActivityRow, activityFeedText, rowDetailText } from '../lib/activi
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { LAYER } from '../lib/layers'
 import { prefersReducedMotion } from '../lib/motion'
+import { formatFixed } from '../lib/numberFormat'
 import { MIN_HEIGHT, MIN_WIDTH, type PanelGeometry } from '../lib/panelGeometry'
 import { SectionBody } from './SectionBody'
 
@@ -177,6 +178,19 @@ function DetailText({ text }: { text: string }): React.JSX.Element {
   )
 }
 
+// How long a step took, in seconds: the copied feed keeps the ms for a bug report, but on the
+// card a DJ reads «2,1 s», and the fixed decimal keeps the column of times one width. A step
+// that rounds to «0,0 s» says nothing, so it shows no time.
+function Elapsed({ ms }: { ms: number }): React.JSX.Element | null {
+  const { t: tr, i18n } = useTranslation()
+  if (ms < 50) return null
+  return (
+    <span className="shrink-0 text-right font-mono text-label text-fg-muted tabular-nums">
+      {tr('activity.elapsedSeconds', { seconds: formatFixed(ms / 1000, 1, i18n.language) })}
+    </span>
+  )
+}
+
 // A leaf step inside an expanded group: its own status, label, timing and (when it
 // failed or carries one) its technical detail line.
 function ChildRow({ row }: { row: ActivityRow }): React.JSX.Element {
@@ -198,11 +212,7 @@ function ChildRow({ row }: { row: ActivityRow }): React.JSX.Element {
         <span className="min-w-0 flex-1 truncate text-label text-fg-muted">
           {rowLabel(tr, row)}
         </span>
-        {row.ms !== undefined && (
-          <span className="shrink-0 text-right font-mono text-label text-fg-muted tabular-nums">
-            {tr('activity.elapsedMs', { ms: row.ms })}
-          </span>
-        )}
+        {row.ms !== undefined && <Elapsed ms={row.ms} />}
         {/* Mirrors the parent rows' trailing slots (chevron + open-in-browser)
             so child timers land in the same right-aligned column. */}
         <span className="h-3 w-3 shrink-0">
@@ -255,11 +265,7 @@ function Row({ row }: { row: ActivityRow }): React.JSX.Element {
               {row.children?.filter((c) => c.status !== 'running').length}/{row.children?.length}
             </span>
           )}
-          {row.ms !== undefined && (
-            <span className="shrink-0 text-right font-mono text-label text-fg-muted tabular-nums">
-              {tr('activity.elapsedMs', { ms: row.ms })}
-            </span>
-          )}
+          {row.ms !== undefined && <Elapsed ms={row.ms} />}
           {/* Always rendered so the timers form one right-aligned column: a row
               with nothing to expand keeps the chevron's slot instead of letting
               its timer drift into it. */}
@@ -360,7 +366,14 @@ export function ActivityPanel({
     start: { x: number; y: number }
     raw: { x: number; y: number }
   } | null>(null)
-  const resize = useRef<{ x: number; y: number; width: number; height: number } | null>(null)
+  const resize = useRef<{
+    x: number
+    y: number
+    width: number
+    height: number
+    stored: number
+  } | null>(null)
+  const [resizing, setResizing] = useState(false)
   const springFrame = useRef(0)
   useEffect(() => () => cancelAnimationFrame(springFrame.current), [])
 
@@ -424,7 +437,16 @@ export function ActivityPanel({
   const onResizeDown = useCallback(
     (e: React.PointerEvent) => {
       e.stopPropagation()
-      resize.current = { x: e.clientX, y: e.clientY, width: size.width, height: size.height }
+      // The card is only as tall as its rows, up to the stored height, so a vertical drag
+      // starts from the height on screen; one that only widens keeps the stored height.
+      const height = panelRef.current?.getBoundingClientRect().height || size.height
+      resize.current = {
+        x: e.clientX,
+        y: e.clientY,
+        width: size.width,
+        height,
+        stored: size.height,
+      }
       e.currentTarget.setPointerCapture(e.pointerId)
     },
     [size],
@@ -438,10 +460,12 @@ export function ActivityPanel({
         MIN_WIDTH,
         Math.min(maxW, resize.current.width + e.clientX - resize.current.x),
       )
-      const height = Math.max(
-        MIN_HEIGHT,
-        Math.min(maxH, resize.current.height + e.clientY - resize.current.y),
-      )
+      const dy = e.clientY - resize.current.y
+      const height =
+        dy === 0
+          ? resize.current.stored
+          : Math.max(MIN_HEIGHT, Math.min(maxH, resize.current.height + dy))
+      setResizing(dy !== 0)
       setSize({ width, height })
     },
     [pos],
@@ -450,6 +474,7 @@ export function ActivityPanel({
     (e: React.PointerEvent) => {
       if (!resize.current) return
       resize.current = null
+      setResizing(false)
       e.currentTarget.releasePointerCapture(e.pointerId)
       persistGeometry()
     },
@@ -470,7 +495,9 @@ export function ActivityPanel({
         left: pos.x,
         top: pos.y,
         width: size.width,
-        height: size.height,
+        // While the grip drags it, the card takes the height for real so it follows the
+        // pointer; at rest the height is only the most it grows to.
+        ...(resizing ? { height: size.height } : { maxHeight: size.height }),
         zIndex: LAYER.activityPanel,
       }}
     >
@@ -517,7 +544,8 @@ export function ActivityPanel({
       {rows.length === 0 ? (
         <p className="flex-1 px-3 py-6 text-center text-xs text-fg-muted">{tr('activity.empty')}</p>
       ) : (
-        <ul className="min-h-0 flex-1 overflow-auto">
+        // pb-4: the corner grip's height, so it never lies over the last row's link button.
+        <ul data-testid="activity-list" className="min-h-0 flex-1 overflow-auto pb-4">
           {rows.map((row) => (
             <Row key={row.id} row={row} />
           ))}

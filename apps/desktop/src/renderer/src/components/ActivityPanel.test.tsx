@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type React from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
+import { formatFixed } from '../lib/numberFormat'
 import type { PanelGeometry } from '../lib/panelGeometry'
 import { ActivityPanel } from './ActivityPanel'
 import { ModalShell } from './ModalShell'
@@ -34,10 +35,68 @@ function renderPanel(geometry: PanelGeometry, onGeometryChange = vi.fn()) {
 describe('ActivityPanel geometry persistence', () => {
   // The card used to reset to its default corner every open; reopening must restore
   // where the user parked and sized it last time.
-  it('opens at the given position and size', () => {
+  // The stored height is the most the card grows to: a feed of two steps reserved the whole
+  // parked height as an empty block under them, a box with nothing in it.
+  it('opens at the given position and width, its height up to the stored one', () => {
     renderPanel({ pos: { x: 111, y: 222 }, size: { width: 333, height: 444 } })
     const panel = screen.getByTestId('activity-panel')
-    expect(panel).toHaveStyle({ left: '111px', top: '222px', width: '333px', height: '444px' })
+    expect(panel).toHaveStyle({ left: '111px', top: '222px', width: '333px', maxHeight: '444px' })
+    expect(panel.style.height).toBe('')
+  })
+
+  // A card shorter than its stored height starts the resize from what the eye sees, so the
+  // grip answers at once instead of first walking through height nobody can see.
+  it('resizes from the height on screen when the content is shorter than the stored one', () => {
+    const onGeometryChange = renderPanel({
+      pos: { x: 0, y: 0 },
+      size: { width: 320, height: 600 },
+    })
+    const panel = screen.getByTestId('activity-panel')
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ height: 200 } as DOMRect)
+    const grip = screen.getByTestId('activity-resize')
+    grip.setPointerCapture = vi.fn()
+    grip.releasePointerCapture = vi.fn()
+    fireEvent.pointerDown(grip, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(grip, { clientX: 0, clientY: 20, pointerId: 1 })
+    fireEvent.pointerUp(grip, { pointerId: 1 })
+    expect(onGeometryChange).toHaveBeenCalledExactlyOnceWith({
+      pos: { x: 0, y: 0 },
+      size: { width: 320, height: 220 },
+    })
+  })
+
+  // Widening a short card used to save the height on screen as the new maximum, so a long
+  // batch later stopped at that short card instead of the height the user had parked.
+  it('keeps the stored height when the grip only widens the card', () => {
+    const onGeometryChange = renderPanel({ pos: { x: 0, y: 0 }, size: { width: 320, height: 600 } })
+    const panel = screen.getByTestId('activity-panel')
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ height: 200 } as DOMRect)
+    const grip = screen.getByTestId('activity-resize')
+    grip.setPointerCapture = vi.fn()
+    grip.releasePointerCapture = vi.fn()
+    fireEvent.pointerDown(grip, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(grip, { clientX: 40, clientY: 0, pointerId: 1 })
+    fireEvent.pointerUp(grip, { pointerId: 1 })
+    expect(onGeometryChange).toHaveBeenCalledExactlyOnceWith({
+      pos: { x: 0, y: 0 },
+      size: { width: 360, height: 600 },
+    })
+  })
+
+  // A card that fits its rows stays short under a maximum, so a drag down moved the stored
+  // value and nothing on screen: while the grip is held the card takes that height for real.
+  it('follows the grip on screen while it drags a short card taller', () => {
+    renderPanel({ pos: { x: 0, y: 0 }, size: { width: 320, height: 600 } })
+    const panel = screen.getByTestId('activity-panel')
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ height: 200 } as DOMRect)
+    const grip = screen.getByTestId('activity-resize')
+    grip.setPointerCapture = vi.fn()
+    grip.releasePointerCapture = vi.fn()
+    fireEvent.pointerDown(grip, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(grip, { clientX: 0, clientY: 50, pointerId: 1 })
+    expect(panel.style.height).toBe('250px')
+    fireEvent.pointerUp(grip, { pointerId: 1 })
+    expect(panel.style.height).toBe('')
   })
 
   // The geometry is reported when a drag ends — reporting per pointer-move tick would
@@ -223,6 +282,74 @@ describe('ActivityPanel timer alignment', () => {
     )
     expect(screen.getAllByTestId('activity-chevron-slot')).toHaveLength(3)
     expect(screen.getAllByTestId('activity-url-slot')).toHaveLength(3)
+  })
+})
+
+// A step's time is for the DJ, who reads seconds: «2138 ms» was a figure from the log.
+describe('ActivityPanel step times', () => {
+  it('shows how long each step took in seconds with one decimal, never in ms', () => {
+    render(
+      <ActivityPanel
+        rows={[
+          {
+            id: 'g',
+            kind: 'analyze',
+            status: 'done',
+            label: 'Analysing',
+            ms: 2138,
+            children: [{ id: 'c', kind: 'analyze', status: 'done', label: 'Loudness', ms: 420 }],
+          },
+        ]}
+        onClear={vi.fn()}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+        geometry={{ pos: { x: 0, y: 0 }, size: { width: 320, height: 360 } }}
+        onGeometryChange={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('activity-row'))
+    const panel = screen.getByTestId('activity-panel')
+    const seconds = (n: number) =>
+      i18n.t('activity.elapsedSeconds', { seconds: formatFixed(n, 1, i18n.language) })
+    expect(screen.getByTestId('activity-row')).toHaveTextContent(seconds(2.1))
+    expect(screen.getByTestId('activity-child')).toHaveTextContent(seconds(0.4))
+    expect(panel.textContent).not.toMatch(/\bms\b/)
+  })
+})
+
+describe('ActivityPanel resize grip', () => {
+  // The card ends at its last row, so the corner grip sat over that row's open-link button
+  // and a click on it started a resize instead of opening the page.
+  it('keeps the last row clear of the corner grip', () => {
+    render(
+      <ActivityPanel
+        rows={[{ id: 'r', kind: 'discogs', status: 'done', label: 'Discogs', ms: 300 }]}
+        onClear={vi.fn()}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+        geometry={{ pos: { x: 0, y: 0 }, size: { width: 320, height: 360 } }}
+        onGeometryChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('activity-list')).toHaveClass('pb-4')
+  })
+})
+
+describe('ActivityPanel instant steps', () => {
+  // A step that took a few ms read «0,0 s», a figure that says nothing: it shows no time.
+  it('shows no time for a step that rounds to 0.0 s', () => {
+    render(
+      <ActivityPanel
+        rows={[{ id: 'i', kind: 'import', status: 'done', label: 'Importing', ms: 30 }]}
+        onClear={vi.fn()}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+        geometry={{ pos: { x: 0, y: 0 }, size: { width: 320, height: 360 } }}
+        onGeometryChange={vi.fn()}
+      />,
+    )
+    const zero = i18n.t('activity.elapsedSeconds', { seconds: formatFixed(0, 1, i18n.language) })
+    expect(screen.getByTestId('activity-row')).not.toHaveTextContent(zero)
   })
 })
 

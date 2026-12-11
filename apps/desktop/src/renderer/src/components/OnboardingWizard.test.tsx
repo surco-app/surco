@@ -232,6 +232,24 @@ describe('OnboardingWizard scrim', () => {
   })
 })
 
+// The choices are rows split by a hairline, as in Settings: a bordered, filled card per choice
+// inside the dialog's own card stacked boxes in boxes, the only place left in the app that did.
+const boxed = (el: Element) =>
+  el.className.split(/\s+/).filter((c) => /^(has-\[:checked\]:)?(border|bg-|rounded)/.test(c))
+
+describe('OnboardingWizard choice rows', () => {
+  it('lists the question about this Mac as plain rows split by a line, with no card per choice', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    next()
+    const group = screen.getByTestId('onboarding-mac-choices')
+    expect(group).toHaveClass('divide-y', 'divide-[var(--color-line)]')
+    for (const choice of ['first', 'other'])
+      expect(
+        boxed(screen.getByTestId(`onboarding-mac-${choice}`).closest('label') as Element),
+      ).toEqual([])
+  })
+})
+
 describe('OnboardingWizard skip', () => {
   it('keeps the choices already made instead of discarding them when skipping from a later step', () => {
     const onFinish = vi.fn()
@@ -1090,6 +1108,24 @@ describe('OnboardingWizard DJ software', () => {
     detected.engine = async () => false
     detected.serato = async () => false
     detected.virtualdj = async () => false
+  })
+
+  it('lists the DJ programs as plain rows split by a line, with no card per program', async () => {
+    api.api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
+    detected.engine = async () => true
+    render(<OnboardingWizard settings={settings} onFinish={vi.fn()} />)
+    expect(
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
+    ).toBeInTheDocument()
+    goTo('programs')
+    const group = screen.getByTestId('onboarding-dj-libraries')
+    expect(group).toHaveClass('divide-y', 'divide-[var(--color-line)]')
+    expect(group.children).toHaveLength(3)
+    for (const row of Array.from(group.children)) {
+      expect(boxed(row)).toEqual([])
+      for (const inner of Array.from(row.querySelectorAll('label')))
+        expect(boxed(inner)).toEqual([])
+    }
   })
 
   // Writing into Engine DJ or Serato is opted into, since the DJ cannot rebuild those
