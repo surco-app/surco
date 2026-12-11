@@ -635,7 +635,7 @@ const BLENDS: Record<Theme, Record<string, Blend>> = {
   light: {
     'color-accent-hover': ['link', 85, 'label'],
     'color-accent-soft': ['link', 15, 'white'],
-    'color-row-selected': ['link', 20, 'white'],
+    'color-row-selected': ['link', 26, 'white'],
     'color-accent-soft-hover': ['link', 30, 'white'],
     'color-fg-dim': ['secondary_label', 55, 'label'],
     'color-fg-faint': ['secondary_label', 75, 'label'],
@@ -654,6 +654,41 @@ function rgbTokens(block: string): Record<string, string> {
   return out
 }
 
+describe('the light selection tint', () => {
+  // With several rows selected, the editor and Convert act on the primary one. In the pale
+  // tint it sat at 1.12:1 against the other selected rows, and the DJ could not tell which
+  // track the editor was showing.
+  it('tells the row open in the editor from the rest of a multi-selection', () => {
+    for (const t of [dark, light]) {
+      const others = blend(t['color-accent-soft'], t['color-panel'], 0.85)
+      expect(contrast(t['color-row-selected'], others)).toBeGreaterThanOrEqual(1.2)
+    }
+  })
+
+  // Cover placeholders and skeleton bars paint panel-2: without a value of its own in the
+  // selection they came out as grey tiles on the blue tint.
+  it('tints the panel-2 tiles inside a selected row', () => {
+    const scope = css.slice(
+      css.indexOf(':root[data-theme="light"] :is(.is-primary, .is-applied, .is-selected) {'),
+    )
+    expect(scope.slice(0, scope.indexOf('}'))).toMatch(
+      /--color-panel-2:\s*color-mix\(in srgb, var\(--color-panel\) \d+%, var\(--color-row-selected\)\)/,
+    )
+  })
+
+  // The ring and the right-hand glyphs turned to the label ink only because the accent
+  // vanished on the old solid-blue row. On the tint the deeper accent reads, so the open row
+  // shows progress and match marks in the same blue as every other row.
+  it('keeps the progress ring and the glyphs blue on the light selection', () => {
+    for (const rule of [
+      '.is-primary .progress-ring {',
+      '.is-primary [data-testid="track-automatched"],',
+    ]) {
+      expect(css).toContain(`:root:not([data-theme="light"]) ${rule}`)
+    }
+  })
+})
+
 describe('soft accent buttons', () => {
   // The toolbar's main action and the folded Auto mark rest on the soft accent and lit up in
   // the selection colour under the pointer. Once the light selection became a pale tint, the
@@ -670,7 +705,7 @@ describe('soft accent buttons', () => {
     for (const file of ['./components/Toolbar.tsx', './components/CuesSection.tsx']) {
       const code = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
       expect(code).toContain(
-        "bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)]",
+        'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)]',
       )
     }
   })

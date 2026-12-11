@@ -163,8 +163,9 @@
   --color-on-phrase-chorus: #1d1d1f;
   /* A tint of the accent with the label ink, as Finder marks a selection, instead of the solid
      blue: in solid blue the selected row, the Chorus chip and the primary button were three
-     equal fills and none of them led. */
-  --color-row-selected: #cce0f5;
+     equal fills and none of them led. 26% keeps the open row apart from the other rows of a
+     multi-selection (accent-soft) and the deeper accent at 4.5:1 on it. */
+  --color-row-selected: #bdd7f2;
   --color-on-row-selected: #1d1d1f;
   /* Finder marks the sidebar's choice in grey and keeps the blue fill for the list in focus. */
   --color-source-selected: rgba(29, 29, 31, 0.1);
@@ -196,6 +197,8 @@
   /* The tint lets the row's wave and marks stay blue; the deeper accent-hover is the blue that
      clears 4.5:1 on it, where the accent itself reads 4.1:1. */
   --color-accent: var(--color-accent-hover);
+  /* Cover placeholders and skeleton bars: a lighter step of the tint, not the page's grey. */
+  --color-panel-2: color-mix(in srgb, var(--color-panel) 45%, var(--color-row-selected));
 }
 
 html,
@@ -1219,14 +1222,15 @@ button:hover > .process-fill {
   }
 }
 /* The right-hand glyphs (match sparkles, backup mark) carry their own accent/semantic
-   colour, which on the blue fill either vanishes (accent-on-blue) or clashes (amber-on-blue).
-   On the selected row they flip to the on-selection colour so the shape still reads; the
-   colour cue they'd normally give is redundant here — the row is already the one in focus. */
-.is-primary [data-testid="track-quality-loading"],
-.is-primary [data-testid="track-automatched"],
-.is-primary [data-testid="track-match-review"],
-.is-primary [data-testid="track-backup"],
-.is-primary [data-testid="row-on-b"] {
+   colour, which on the dark theme's navy fill either vanishes (accent-on-blue) or clashes
+   (amber-on-blue). On the selected row they flip to the on-selection colour so the shape still
+   reads; the colour cue they'd normally give is redundant here — the row is already the one in
+   focus. The light selection is a pale tint where the deeper accent reads, so they keep it. */
+:root:not([data-theme="light"]) .is-primary [data-testid="track-quality-loading"],
+:root:not([data-theme="light"]) .is-primary [data-testid="track-automatched"],
+:root:not([data-theme="light"]) .is-primary [data-testid="track-match-review"],
+:root:not([data-theme="light"]) .is-primary [data-testid="track-backup"],
+:root:not([data-theme="light"]) .is-primary [data-testid="row-on-b"] {
   color: var(--color-on-row-selected);
 }
 /* The quality verdict is the exception: it keeps its colour on the row the DJ has open
@@ -1249,12 +1253,12 @@ button:hover > .process-fill {
   background: color-mix(in srgb, var(--color-danger) 20%, var(--color-panel));
 }
 /* Conversion progress is the same story and the one that costs most: the stage label and its
-   sweep bar are accent-coloured, and accent on the selection fill measured 1.00 in light while
-   the selection was the accent itself, and 2.12 in dark. The row the DJ is watching — the track open
-   in the editor — was the only one showing no progress at all, reading as a stall. The bar
-   flips to the on-selection colour; the track it sweeps over keeps its own
-   translucent white so the bar still reads as a track rather than a solid block. */
-.is-primary .progress-ring {
+   sweep bar are accent-coloured, and accent on the dark selection fill measures 2.12. The row
+   the DJ is watching — the track open in the editor — was the only one showing no progress at
+   all, reading as a stall. The bar flips to the on-selection colour; the track it sweeps over
+   keeps its own translucent white so the bar still reads as a track rather than a solid block.
+   The light selection is a pale tint where the deeper accent reads, so its ring stays blue. */
+:root:not([data-theme="light"]) .is-primary .progress-ring {
   --ring-color: var(--color-on-row-selected);
 }
 
