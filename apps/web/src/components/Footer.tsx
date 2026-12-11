@@ -4,6 +4,7 @@ import type { Language } from '../i18n'
 import { trackDonate } from '../lib/analytics'
 import { CONVERT_PAGES } from '../lib/convertPages'
 import { PAGES } from '../lib/nav'
+import { PRODUCT_PAGES } from '../lib/productPages'
 
 export default function Footer() {
   const { t, i18n } = useTranslation()
@@ -77,6 +78,18 @@ export default function Footer() {
                   {t('nav.casos')}
                 </a>
               </li>
+              {lang === 'en' &&
+                Object.entries(PRODUCT_PAGES).map(([id, page]) => (
+                  <li key={id}>
+                    <a
+                      href={page.path}
+                      data-testid={`footer-${id}`}
+                      className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
+                    >
+                      {page.crumb}
+                    </a>
+                  </li>
+                ))}
               <li>
                 <a
                   href={changelogHref}
