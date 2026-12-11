@@ -14,11 +14,13 @@ const footer = async (lng: Language) =>
 // is on every page, so it is what tells them the English product pages matter.
 describe('footer links to the English product pages', () => {
   it('on every English page', async () => {
-    expect(await footer('en')).toContain('href="/en/fake-flac-detector"')
+    const html = await footer('en')
+    for (const path of ['/en/fake-flac-detector', '/en/discogs-tagger', '/en/compare', '/en/facts'])
+      expect(html).toContain(`href="${path}"`)
   })
 
   // Those pages have no translation yet; a Spanish visitor would land on English copy.
   it('nowhere else', async () => {
-    expect(await footer('es')).not.toContain('fake-flac-detector')
+    expect(await footer('es')).not.toMatch(/href="\/en\//)
   })
 })

@@ -4,7 +4,7 @@ import type { Language } from '../i18n'
 import { trackDonate } from '../lib/analytics'
 import { CONVERT_PAGES } from '../lib/convertPages'
 import { PAGES } from '../lib/nav'
-import { PRODUCT_PAGES } from '../lib/productPages'
+import { FOOTER_PRODUCT_PAGES, PRODUCT_PAGES } from '../lib/productPages'
 
 export default function Footer() {
   const { t, i18n } = useTranslation()
@@ -79,14 +79,14 @@ export default function Footer() {
                 </a>
               </li>
               {lang === 'en' &&
-                Object.entries(PRODUCT_PAGES).map(([id, page]) => (
+                FOOTER_PRODUCT_PAGES.map((id) => (
                   <li key={id}>
                     <a
-                      href={page.path}
+                      href={PRODUCT_PAGES[id].path}
                       data-testid={`footer-${id}`}
                       className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
                     >
-                      {page.crumb}
+                      {PRODUCT_PAGES[id].crumb}
                     </a>
                   </li>
                 ))}
