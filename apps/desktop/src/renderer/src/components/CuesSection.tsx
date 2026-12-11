@@ -148,6 +148,7 @@ import {
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { planTwins, type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { formatTime, signedWhole } from '../lib/duration'
+import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
@@ -385,7 +386,7 @@ function useCueSaveEcho(cue: { contentId: string; path: string }): {
 }
 
 const MENU_ITEM =
-  'block w-full whitespace-nowrap px-3 py-1 text-left hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent'
+  'block w-full whitespace-nowrap rounded px-3 py-1 text-left hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent'
 
 function CueKeys({
   jumpBars,
@@ -455,7 +456,7 @@ function CueKeys({
         <ul
           data-testid="cues-legend"
           aria-label={tr('editor.cues.keys.label')}
-          className="absolute top-full right-0 z-20 mt-1 grid w-max grid-cols-2 gap-x-5 gap-y-1.5 rounded-md border border-[var(--color-line)] bg-[var(--color-panel)] p-3 text-xs text-fg-dim shadow-[var(--shadow-float)]"
+          className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-20 mt-1 grid w-max origin-top-right grid-cols-2 gap-x-5 gap-y-1.5 p-3 text-xs text-fg-dim`}
         >
           {keys.map(([chord, what]) => (
             <li key={chord} className="flex items-center gap-1.5">
@@ -617,7 +618,9 @@ function TwinChip({
         <ChevronDown className="h-3 w-3" aria-hidden="true" />
       </button>
       {open && (
-        <div className="animate-pop-flat absolute top-full right-0 z-30 mt-1 w-80 origin-top-right rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] shadow-[var(--shadow-float)]">
+        <div
+          className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-30 mt-1 w-80 origin-top-right`}
+        >
           <TwinRows plans={plans} onOverwrite={onOverwrite} bare />
         </div>
       )}
@@ -2683,7 +2686,7 @@ function Editing({
           onKeyDown={onMenuKeyDown}
           onClickCapture={ignoreDisabledClick}
           style={{ left: menu.x, top: menu.y }}
-          className="absolute z-20 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel)] py-1 text-xs shadow-[var(--shadow-float)]"
+          className={`${MENU_SURFACE} absolute z-20 text-xs`}
         >
           <button
             type="button"
@@ -2729,10 +2732,10 @@ function Editing({
           onKeyDown={onMenuKeyDown}
           onClickCapture={ignoreDisabledClick}
           style={{ left: markMenu.x, top: markMenu.y }}
-          className="absolute z-20 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel)] py-1 text-xs shadow-[var(--shadow-float)]"
+          className={`${MENU_SURFACE} absolute z-20 text-xs`}
         >
           {markMenu.palette ? (
-            <div className="p-2">
+            <div className="p-1">
               <CuePalette
                 value={markTarget.color}
                 onPick={(color) => fromMarkMenu({ type: 'recolour', key: markTarget.key, color })}
@@ -2860,7 +2863,7 @@ function Editing({
               {colourOpen && (
                 <div
                   data-testid="cues-colour-popover"
-                  className="absolute z-20 mt-1 rounded-md border border-[var(--color-line)] bg-[var(--color-panel)] p-2 shadow-[var(--shadow-float)]"
+                  className={`${FLOAT_SURFACE} animate-pop-flat absolute z-20 mt-1 origin-top-left p-2`}
                 >
                   <CuePalette
                     value={selected.color}

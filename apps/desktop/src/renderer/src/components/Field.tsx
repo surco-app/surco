@@ -9,6 +9,7 @@ import type { TagList } from '../lib/bulkEdit'
 import { csvHas, toggleCsv } from '../lib/csv'
 import type { FieldFormatAction, FieldRestore } from '../lib/fieldSpecs'
 import type { FieldWidth } from '../lib/fields'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { caretAtEdge } from '../lib/keymap'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { holdPendingEdit } from '../lib/pendingEdits'
@@ -500,7 +501,7 @@ export const Field = memo(function Field({
                 ref={valuesListRef}
                 onKeyDown={onValuesKeyDown}
                 data-bare={valuesKeyed}
-                className="animate-pop-flat absolute top-full right-0 left-0 z-20 mt-1 max-h-64 origin-top-right overflow-y-auto rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+                className={`${MENU_SURFACE} animate-pop-flat absolute top-full right-0 left-0 z-20 mt-1 max-h-64 origin-top-right overflow-y-auto`}
               >
                 {mixedValues?.map(({ value: v, count }, i) => (
                   <button
@@ -513,7 +514,7 @@ export const Field = memo(function Field({
                       setValuesOpen(false)
                       pick(v)
                     }}
-                    className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                    className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
                   >
                     <span className="min-w-0 flex-1 truncate">{v}</span>
                     <span className="shrink-0 text-xs tabular-nums text-fg-faint">{count}</span>
@@ -532,7 +533,7 @@ export const Field = memo(function Field({
                     setValuesOpen(false)
                     pick('')
                   }}
-                  className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-fg-muted hover:bg-[var(--color-hover)]"
+                  className="flex w-full items-center rounded px-2 py-1.5 text-left text-sm text-fg-muted hover:bg-[var(--color-hover)]"
                 >
                   {tr('editor.clearInAll')}
                 </button>

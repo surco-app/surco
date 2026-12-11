@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { isWindows } from '../lib/platform'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
@@ -220,7 +221,7 @@ function FolderPanel({
       data-playlist-list
       onPointerEnter={onPointerEnter}
       style={{ top: place.top, left: place.left, maxHeight: window.innerHeight - 2 * EDGE }}
-      className="fixed max-w-[320px] min-w-[220px] overflow-y-auto overscroll-contain rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+      className={`${MENU_SURFACE} fixed max-w-[320px] min-w-[220px] overflow-y-auto overscroll-contain`}
     >
       {children(place.side)}
     </div>
@@ -531,7 +532,7 @@ export function TrackContextMenu({
         onKeyDown={onMenuKeyDown}
         onClickCapture={ignoreDisabledClick}
         style={{ top: pos.y, left: pos.x }}
-        className="absolute min-w-[210px] max-w-[320px] rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+        className={`${MENU_SURFACE} absolute min-w-[210px] max-w-[320px]`}
       >
         {decks && (
           <>
@@ -629,7 +630,7 @@ export function TrackContextMenu({
                   onPointerEnter={keepSub}
                   data-side={sub.side}
                   style={{ top: sub.top, maxHeight: window.innerHeight - 2 * EDGE }}
-                  className={`absolute max-w-[320px] min-w-[220px] overflow-y-auto rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)] ${
+                  className={`${MENU_SURFACE} absolute max-w-[320px] min-w-[220px] overflow-y-auto ${
                     sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
                   }`}
                 >

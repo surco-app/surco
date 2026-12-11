@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'r
 import { useTranslation } from 'react-i18next'
 import type { PlaylistLibrary, RekordboxPlaylistTarget, SourceNode } from '../../../shared/types'
 import type { PlaylistsDisabled } from '../lib/fieldSpecs'
+import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import { type PopoverPlacement, popoverPlacement } from '../lib/popoverPlacement'
@@ -93,7 +94,7 @@ function TreePopover({
       role="dialog"
       aria-label={tr('editor.playlists.options', { app })}
       style={{ maxHeight: place?.maxHeight }}
-      className={`animate-pop-flat absolute right-0 left-0 z-20 flex flex-col overflow-hidden rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] shadow-[var(--shadow-float)] ${
+      className={`${FLOAT_SURFACE} animate-pop-flat absolute right-0 left-0 z-20 flex flex-col overflow-hidden ${
         place?.side === 'up' ? 'bottom-full mb-1 origin-bottom' : 'top-full mt-1 origin-top'
       }`}
     >

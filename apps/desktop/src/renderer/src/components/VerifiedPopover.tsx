@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { type CheckDetail, PLACE_ORDER, type PlaceCheck } from '../../../shared/verification'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { formatUpTo } from '../lib/numberFormat'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
 import { useSplitMenu } from './SplitButton'
@@ -117,7 +118,7 @@ export function VerifiedPopover({ checks }: { checks: PlaceCheck[] }): React.JSX
             tabIndex={-1}
             onKeyDown={onMenuKeyDown}
             style={{ top: pos.top, bottom: pos.bottom, left: pos.left, maxHeight: pos.maxHeight }}
-            className={`animate-pop-flat fixed z-50 w-72 max-w-[calc(100vw-16px)] overflow-y-auto ${pos.bottom !== undefined ? 'origin-bottom-left' : 'origin-top-left'} rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] py-1 shadow-[var(--shadow-float)] outline-none`}
+            className={`${MENU_SURFACE} animate-pop-flat fixed z-50 w-72 max-w-[calc(100vw-16px)] overflow-y-auto ${pos.bottom !== undefined ? 'origin-bottom-left' : 'origin-top-left'} outline-none`}
           >
             <p className="px-3 pt-1.5 pb-1 text-label font-medium text-fg-dim">
               {tr('verify.title')}

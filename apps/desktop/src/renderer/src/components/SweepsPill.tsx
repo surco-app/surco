@@ -4,6 +4,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
 import { downloadMegabytes, type SweepTask } from '../lib/progress'
 import { formatCount } from '../lib/stats'
@@ -127,7 +128,7 @@ export function SweepsPill({
           data-testid="sweeps-menu"
           data-bare={keyed}
           style={{ zIndex: LAYER.overlay }}
-          className="animate-pop-flat absolute top-full right-0 mt-1.5 grid w-80 origin-top-right gap-3.5 rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-3.5 text-xs shadow-[var(--shadow-float)]"
+          className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 mt-1.5 grid w-80 origin-top-right gap-3.5 p-3.5 text-xs`}
         >
           {tasks.map((task) => {
             const { label, count } = sweepText(tr, i18n.language, task, slowed)

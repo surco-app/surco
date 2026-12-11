@@ -28,6 +28,7 @@ import {
   useUnsavedCueTracks,
 } from '../lib/cueSession'
 import { planTwins, twinSettingsOf } from '../lib/cueTwins'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import {
   handOverSavedCues,
   type PhrasedComment,
@@ -61,10 +62,9 @@ const PRIMARY_BODY_RUNNING =
   'press group relative -mr-px inline-flex items-center gap-2 overflow-hidden rounded-l-lg bg-[var(--color-accent)]/40 px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)]'
 const PRIMARY_TOGGLE =
   'press relative inline-flex items-center rounded-r-lg bg-[var(--color-accent)] px-1.5 text-[var(--color-on-accent)] before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-[var(--color-on-accent)]/20 hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
-const OPTIONS_MENU =
-  'animate-pop-flat absolute bottom-full left-0 z-50 mb-2 min-w-48 origin-bottom-left overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] py-1 shadow-[var(--shadow-float)]'
+const OPTIONS_MENU = `${MENU_SURFACE} animate-pop-flat absolute bottom-full left-0 z-50 mb-2 min-w-48 origin-bottom-left overflow-hidden`
 const OPTIONS_ITEM =
-  'flex w-full items-center gap-2 whitespace-nowrap px-3 py-1.5 text-left text-xs hover:bg-[var(--color-panel)] focus-visible:bg-[var(--color-panel)] focus-visible:shadow-none'
+  'flex w-full items-center gap-2 whitespace-nowrap rounded px-3 py-1.5 text-left text-xs hover:bg-[var(--color-hover)] aria-disabled:hover:bg-transparent focus-visible:bg-[var(--color-hover)] focus-visible:shadow-none'
 
 // The cues slot with several tracks selected: pick the flow, Auto marcar them all, accept
 // every proposal at once and save, without opening each track. Accepting leaves the cues as

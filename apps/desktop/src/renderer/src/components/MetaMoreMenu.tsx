@@ -2,6 +2,7 @@ import { Ellipsis, type LucideIcon } from 'lucide-react'
 import type React from 'react'
 import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { ignoreDisabledClick } from '../lib/menuStep'
 import { SPLIT_ITEM, useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
@@ -16,8 +17,7 @@ export interface MetaMenuItem {
   separatorBefore?: boolean
 }
 
-const MENU =
-  'animate-pop-flat absolute right-0 top-full z-50 mt-1 w-64 origin-top-right overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] py-1 shadow-[var(--shadow-float)]'
+const MENU = `${MENU_SURFACE} animate-pop-flat absolute right-0 top-full z-50 mt-1 w-64 origin-top-right overflow-hidden`
 
 export function MetaMoreMenu({ items }: { items: MetaMenuItem[] }): React.JSX.Element | null {
   const { t: tr } = useTranslation()

@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { menuItems, menuStep } from '../lib/menuStep'
 
 // The editor footer's split button, shared: a full-width accent body for the main action
@@ -28,13 +29,11 @@ export const SPLIT_TOGGLE_DIMMED =
   'bg-[color-mix(in_srgb,var(--color-accent)_40%,var(--color-ink))] text-[var(--color-on-accent)] before:bg-[var(--color-on-accent)]/20 hover:bg-[color-mix(in_srgb,var(--color-accent)_55%,var(--color-ink))]'
 export const SPLIT_TOGGLE_READY =
   'bg-[var(--color-accent)] text-[var(--color-on-accent)] before:bg-[var(--color-on-accent)]/20 disabled:opacity-40'
-export const SPLIT_MENU =
-  'animate-pop-flat absolute right-0 bottom-full z-50 mb-2 w-56 origin-bottom-right overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] py-1 shadow-[var(--shadow-float)]'
+export const SPLIT_MENU = `${MENU_SURFACE} animate-pop-flat absolute right-0 bottom-full z-50 mb-2 w-56 origin-bottom-right overflow-hidden`
 // The same menu hung under its chevron, for a split button that sits in a top bar.
-export const SPLIT_MENU_DOWN =
-  'animate-pop-flat absolute right-0 top-full z-50 mt-2 w-56 origin-top-right overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] py-1 shadow-[var(--shadow-float)]'
+export const SPLIT_MENU_DOWN = `${MENU_SURFACE} animate-pop-flat absolute right-0 top-full z-50 mt-2 w-56 origin-top-right overflow-hidden`
 export const SPLIT_ITEM =
-  'flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-[var(--color-panel)] focus-visible:bg-[var(--color-panel)] focus-visible:shadow-none'
+  'flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm hover:bg-[var(--color-hover)] aria-disabled:hover:bg-transparent focus-visible:bg-[var(--color-hover)] focus-visible:shadow-none'
 
 export function useSplitMenu() {
   const [open, setOpen] = useState(false)

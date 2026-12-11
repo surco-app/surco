@@ -4,6 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { type MenuPlacement, placeMenu, useCloseOnMove } from './menuPlacement'
@@ -211,7 +212,7 @@ export function Select({
       // Portaled: fixed and in the body, sized to content (min the trigger width) and
       // capped to the room on the side it opens toward so a long tracklist scrolls.
       // Otherwise: absolute, right-aligned and at least the trigger width.
-      className={`animate-pop-flat z-50 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)] ${
+      className={`${MENU_SURFACE} animate-pop-flat z-50 ${
         portaled
           ? `fixed max-w-[calc(100vw-1rem)] overflow-auto ${pos?.bottom !== undefined ? 'origin-bottom-left' : 'origin-top-left'}`
           : 'absolute right-0 mt-1 min-w-full origin-top-right'
