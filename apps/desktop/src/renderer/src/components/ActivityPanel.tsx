@@ -179,9 +179,11 @@ function DetailText({ text }: { text: string }): React.JSX.Element {
 }
 
 // How long a step took, in seconds: the copied feed keeps the ms for a bug report, but on the
-// card a DJ reads «2,1 s», and the fixed decimal keeps the column of times one width.
-function Elapsed({ ms }: { ms: number }): React.JSX.Element {
+// card a DJ reads «2,1 s», and the fixed decimal keeps the column of times one width. A step
+// that rounds to «0,0 s» says nothing, so it shows no time.
+function Elapsed({ ms }: { ms: number }): React.JSX.Element | null {
   const { t: tr, i18n } = useTranslation()
+  if (ms < 50) return null
   return (
     <span className="shrink-0 text-right font-mono text-label text-fg-muted tabular-nums">
       {tr('activity.elapsedSeconds', { seconds: formatFixed(ms / 1000, 1, i18n.language) })}

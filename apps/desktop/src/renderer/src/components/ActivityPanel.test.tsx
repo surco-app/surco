@@ -283,6 +283,24 @@ describe('ActivityPanel step times', () => {
   })
 })
 
+describe('ActivityPanel instant steps', () => {
+  // A step that took a few ms read «0,0 s», a figure that says nothing: it shows no time.
+  it('shows no time for a step that rounds to 0.0 s', () => {
+    render(
+      <ActivityPanel
+        rows={[{ id: 'i', kind: 'import', status: 'done', label: 'Importing', ms: 30 }]}
+        onClear={vi.fn()}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+        geometry={{ pos: { x: 0, y: 0 }, size: { width: 320, height: 360 } }}
+        onGeometryChange={vi.fn()}
+      />,
+    )
+    const zero = i18n.t('activity.elapsedSeconds', { seconds: formatFixed(0, 1, i18n.language) })
+    expect(screen.getByTestId('activity-row')).not.toHaveTextContent(zero)
+  })
+})
+
 describe('ActivityPanel accessibility', () => {
   function renderRows(rows: React.ComponentProps<typeof ActivityPanel>['rows']): void {
     render(
