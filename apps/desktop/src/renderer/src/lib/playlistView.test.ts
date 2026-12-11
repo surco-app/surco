@@ -336,27 +336,41 @@ describe('blockGroupsOf', () => {
   const ids = (groups: { id: string }[][]) => groups.map((g) => g.map((r) => r.id))
 
   it('keeps every block a chosen track belongs to, whole and apart', () => {
-    expect(ids(blockGroupsOf(rows, breaks, new Set(['b'])))).toEqual([['a', 'b']])
-    expect(ids(blockGroupsOf(rows, breaks, new Set(['b', 'd'])))).toEqual([
+    expect(ids(blockGroupsOf(rows, breaks, new Set(['b']), true))).toEqual([['a', 'b']])
+    expect(ids(blockGroupsOf(rows, breaks, new Set(['b', 'd']), true))).toEqual([
       ['a', 'b'],
       ['c', 'd'],
     ])
   })
 
   it('keeps every block while none is chosen in the list, so the playlist is never empty', () => {
-    expect(ids(blockGroupsOf(rows, breaks, new Set(['elsewhere'])))).toEqual([
+    expect(ids(blockGroupsOf(rows, breaks, new Set(['elsewhere']), true))).toEqual([
       ['a', 'b'],
       ['c', 'd'],
     ])
   })
 
-  it('keeps a track in every block that holds it, so each of its pairs stays whole', () => {
+  describe('with a track in two blocks', () => {
     const repeated = ['a', 'c', 'c', 'd'].map((id) => ({ id }))
     const repeatedBreaks = new Map([['c~1', ['s1']]])
-    expect(ids(blockGroupsOf(repeated, repeatedBreaks, new Set(['c'])))).toEqual([
-      ['a', 'c'],
-      ['c', 'd'],
-    ])
+
+    it('keeps it in every block that holds it where the program takes repeats, so each of its pairs stays whole', () => {
+      expect(ids(blockGroupsOf(repeated, repeatedBreaks, new Set(['c']), true))).toEqual([
+        ['a', 'c'],
+        ['c', 'd'],
+      ])
+    })
+
+    it('joins the blocks it links where the program holds a track once, so no pair is left with a lone track', () => {
+      expect(ids(blockGroupsOf(repeated, repeatedBreaks, new Set(['c']), false))).toEqual([
+        ['a', 'c', 'd'],
+      ])
+    })
+  })
+
+  it('puts a track once in its block, since two rows of one pair are one track to mix', () => {
+    const doubled = ['a', 'a', 'b'].map((id) => ({ id }))
+    expect(ids(blockGroupsOf(doubled, new Map(), new Set(), true))).toEqual([['a', 'b']])
   })
 })
 

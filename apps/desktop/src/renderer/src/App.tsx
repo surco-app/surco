@@ -7350,6 +7350,7 @@ export default function App(): React.JSX.Element {
                                         scopeRows,
                                         playlistScope?.separatorBefore,
                                         selectedIdSet,
+                                        SOURCE_PROGRAMS[editProgram].repeats,
                                       ).map((group) => group.map(trackRef)),
                                     )
                                     const create = (name: string): void =>

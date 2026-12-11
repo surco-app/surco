@@ -336,6 +336,7 @@ export function blockGroupsOf<T extends { id: string }>(
   tracks: readonly T[],
   separatorBefore: ReadonlyMap<string, readonly string[]> | undefined,
   chosen: ReadonlySet<string>,
+  repeats: boolean,
 ): T[][] {
   const found = blocksWith(tracks, separatorBefore, (t) => chosen.has(t.id))
   const [rows, breaks] =
@@ -346,7 +347,25 @@ export function blockGroupsOf<T extends { id: string }>(
     if (groups.length === 0 || breaks?.has(keys[i])) groups.push([])
     groups[groups.length - 1].push(t)
   })
-  return groups
+  const distinct = groups.map((group) =>
+    group.filter((t, i) => group.findIndex((o) => o.id === t.id) === i),
+  )
+  if (repeats) return distinct
+  // Engine DJ and Serato hold a track once, so the writer would drop its second copy and
+  // leave the rest of that block alone after a separator; it joins the block it links instead.
+  const joined: T[][] = []
+  const home = new Map<string, T[]>()
+  for (const group of distinct) {
+    const target = group.map((t) => home.get(t.id)).find((found) => found !== undefined)
+    const block = target ?? []
+    if (!target) joined.push(block)
+    for (const t of group) {
+      if (home.has(t.id)) continue
+      block.push(t)
+      home.set(t.id, block)
+    }
+  }
+  return joined
 }
 
 export interface ListScopeContext {
