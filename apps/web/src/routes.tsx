@@ -19,7 +19,7 @@ import UseCases from './components/UseCases'
 import { LANGUAGES, type Language, loadI18n } from './i18n'
 import { CONVERT_PAGES, type ConvertPage } from './lib/convertPages'
 import { HOME, PAGES } from './lib/nav'
-import { alternates } from './lib/seo'
+import { alternates, GITHUB_REPO, siteJsonLd } from './lib/seo'
 import { SITE } from './lib/sitemap'
 import { type RecipePage, recipePages } from './lib/useCases'
 
@@ -60,6 +60,9 @@ function DocumentHead({ lng }: { lng: Language }) {
     screenshot: `${SITE}/hero-app-${lng}.webp`,
     inLanguage: t('meta.inLanguage'),
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    license: 'https://www.gnu.org/licenses/gpl-3.0.html',
+    downloadUrl: 'https://github.com/surco-app/surco-releases/releases/latest',
+    sameAs: GITHUB_REPO,
     description: t('meta.jsonLdDescription'),
   }
   return (
@@ -75,7 +78,7 @@ function DocumentHead({ lng }: { lng: Language }) {
       <meta property="og:description" content={t('meta.ogDescription')} />
       <meta name="twitter:title" content={t('meta.ogTitle')} />
       <meta name="twitter:description" content={t('meta.ogDescription')} />
-      <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
+      <script type="application/ld+json">{JSON.stringify([jsonLd, ...siteJsonLd()])}</script>
     </Head>
   )
 }
