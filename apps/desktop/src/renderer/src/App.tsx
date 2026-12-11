@@ -4647,11 +4647,14 @@ export default function App(): React.JSX.Element {
     search,
     filterActive,
   })
-  // Only a playlist of the program has a place to number: a ranking, a smart list or the whole
-  // collection keeps the column's room and leaves it empty.
+  // A playlist of the program numbers its rows by their place in it, under any sort. Any other
+  // list in the player (recent, all tracks, a smart list, a ranking) counts its rows in the order
+  // shown: there is no place to renumber, but the DJ still reads how far down a track sits.
   const listPositions = useMemo(() => {
     if (inPlayer)
-      return playlistOpen && ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
+      return playlistOpen && ownOrderTracks
+        ? ownPositions(ownOrderTracks, visibleRows)
+        : visibleRows.map((_, i) => i + 1)
     return numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined
   }, [inPlayer, playlistOpen, ownOrderTracks, numberedTracks, visibleRows])
   const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
