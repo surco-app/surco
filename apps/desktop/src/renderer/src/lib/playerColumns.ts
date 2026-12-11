@@ -128,6 +128,9 @@ const FLEX_WIDTH: Partial<Record<PlayerColumnId, string>> = {
   comment: 'minmax(0,1.5fr)',
 }
 
+// A fitted title or artist keeps its floor: fitting must not let the title give way before the rest.
+const FLOOR: Partial<Record<PlayerColumnId, string>> = { title: '8rem', artist: '5rem' }
+
 export function gridTemplate(
   shown: readonly PlayerColumnId[],
   widths: Partial<Record<PlayerColumnId, number>>,
@@ -137,8 +140,8 @@ export function gridTemplate(
       const fixed = FIXED_WIDTH[id]
       if (fixed) return fixed
       const fitted = widths[id]
-      // The 0 floor keeps a fitted column free to give way when the room runs short.
-      return fitted === undefined ? FLEX_WIDTH[id] : `minmax(0,${fitted}px)`
+      if (fitted === undefined) return FLEX_WIDTH[id]
+      return `minmax(${FLOOR[id] ?? '0'},${fitted}px)`
     })
     .join(' ')
 }

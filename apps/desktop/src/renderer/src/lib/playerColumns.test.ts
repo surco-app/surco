@@ -68,6 +68,21 @@ describe('player columns', () => {
     ).toContain('minmax(0,210px)')
   })
 
+  // Fitting the title must not let it shrink below its floor, or it would give way before the other columns.
+  it('keeps the floor of a fitted title and artist', () => {
+    const grid = gridTemplate(['order', 'cover', 'title', 'artist', 'deck'], {
+      title: 300,
+      artist: 200,
+    })
+    expect(grid).toContain('minmax(8rem,300px)')
+    expect(grid).toContain('minmax(5rem,200px)')
+  })
+
+  // Hiding the key hides the type icon that rides with it.
+  it('removes the type icon when the key is toggled off', () => {
+    expect(toggleColumn(DEFAULT_COLUMNS, 'key')).not.toContain('type')
+  })
+
   // One very long comment must not take the whole list.
   it('caps a fitted column so one long comment cannot take the list', () => {
     expect(fitWidth(['x'.repeat(400)], (s) => s.length * 7, 40)).toBe(FIT_MAX_PX)
