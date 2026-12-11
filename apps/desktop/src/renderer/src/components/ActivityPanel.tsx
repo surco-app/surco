@@ -366,7 +366,14 @@ export function ActivityPanel({
     start: { x: number; y: number }
     raw: { x: number; y: number }
   } | null>(null)
-  const resize = useRef<{ x: number; y: number; width: number; height: number } | null>(null)
+  const resize = useRef<{
+    x: number
+    y: number
+    width: number
+    height: number
+    stored: number
+  } | null>(null)
+  const [resizing, setResizing] = useState(false)
   const springFrame = useRef(0)
   useEffect(() => () => cancelAnimationFrame(springFrame.current), [])
 
@@ -430,10 +437,16 @@ export function ActivityPanel({
   const onResizeDown = useCallback(
     (e: React.PointerEvent) => {
       e.stopPropagation()
-      // The card is only as tall as its rows, up to the stored height, so the resize starts
-      // from the height on screen.
+      // The card is only as tall as its rows, up to the stored height, so a vertical drag
+      // starts from the height on screen; one that only widens keeps the stored height.
       const height = panelRef.current?.getBoundingClientRect().height || size.height
-      resize.current = { x: e.clientX, y: e.clientY, width: size.width, height }
+      resize.current = {
+        x: e.clientX,
+        y: e.clientY,
+        width: size.width,
+        height,
+        stored: size.height,
+      }
       e.currentTarget.setPointerCapture(e.pointerId)
     },
     [size],
@@ -447,10 +460,12 @@ export function ActivityPanel({
         MIN_WIDTH,
         Math.min(maxW, resize.current.width + e.clientX - resize.current.x),
       )
-      const height = Math.max(
-        MIN_HEIGHT,
-        Math.min(maxH, resize.current.height + e.clientY - resize.current.y),
-      )
+      const dy = e.clientY - resize.current.y
+      const height =
+        dy === 0
+          ? resize.current.stored
+          : Math.max(MIN_HEIGHT, Math.min(maxH, resize.current.height + dy))
+      setResizing(dy !== 0)
       setSize({ width, height })
     },
     [pos],
@@ -459,6 +474,7 @@ export function ActivityPanel({
     (e: React.PointerEvent) => {
       if (!resize.current) return
       resize.current = null
+      setResizing(false)
       e.currentTarget.releasePointerCapture(e.pointerId)
       persistGeometry()
     },
@@ -479,7 +495,9 @@ export function ActivityPanel({
         left: pos.x,
         top: pos.y,
         width: size.width,
-        maxHeight: size.height,
+        // While the grip drags it, the card takes the height for real so it follows the
+        // pointer; at rest the height is only the most it grows to.
+        ...(resizing ? { height: size.height } : { maxHeight: size.height }),
         zIndex: LAYER.activityPanel,
       }}
     >
@@ -526,7 +544,8 @@ export function ActivityPanel({
       {rows.length === 0 ? (
         <p className="flex-1 px-3 py-6 text-center text-xs text-fg-muted">{tr('activity.empty')}</p>
       ) : (
-        <ul className="min-h-0 flex-1 overflow-auto">
+        // pb-4: the corner grip's height, so it never lies over the last row's link button.
+        <ul data-testid="activity-list" className="min-h-0 flex-1 overflow-auto pb-4">
           {rows.map((row) => (
             <Row key={row.id} row={row} />
           ))}

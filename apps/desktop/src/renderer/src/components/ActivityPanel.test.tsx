@@ -65,6 +65,40 @@ describe('ActivityPanel geometry persistence', () => {
     })
   })
 
+  // Widening a short card used to save the height on screen as the new maximum, so a long
+  // batch later stopped at that short card instead of the height the user had parked.
+  it('keeps the stored height when the grip only widens the card', () => {
+    const onGeometryChange = renderPanel({ pos: { x: 0, y: 0 }, size: { width: 320, height: 600 } })
+    const panel = screen.getByTestId('activity-panel')
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ height: 200 } as DOMRect)
+    const grip = screen.getByTestId('activity-resize')
+    grip.setPointerCapture = vi.fn()
+    grip.releasePointerCapture = vi.fn()
+    fireEvent.pointerDown(grip, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(grip, { clientX: 40, clientY: 0, pointerId: 1 })
+    fireEvent.pointerUp(grip, { pointerId: 1 })
+    expect(onGeometryChange).toHaveBeenCalledExactlyOnceWith({
+      pos: { x: 0, y: 0 },
+      size: { width: 360, height: 600 },
+    })
+  })
+
+  // A card that fits its rows stays short under a maximum, so a drag down moved the stored
+  // value and nothing on screen: while the grip is held the card takes that height for real.
+  it('follows the grip on screen while it drags a short card taller', () => {
+    renderPanel({ pos: { x: 0, y: 0 }, size: { width: 320, height: 600 } })
+    const panel = screen.getByTestId('activity-panel')
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ height: 200 } as DOMRect)
+    const grip = screen.getByTestId('activity-resize')
+    grip.setPointerCapture = vi.fn()
+    grip.releasePointerCapture = vi.fn()
+    fireEvent.pointerDown(grip, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(grip, { clientX: 0, clientY: 50, pointerId: 1 })
+    expect(panel.style.height).toBe('250px')
+    fireEvent.pointerUp(grip, { pointerId: 1 })
+    expect(panel.style.height).toBe('')
+  })
+
   // The geometry is reported when a drag ends — reporting per pointer-move tick would
   // write the settings file for every pixel, and a mid-drag value is never what the
   // user chose.
@@ -280,6 +314,24 @@ describe('ActivityPanel step times', () => {
     expect(screen.getByTestId('activity-row')).toHaveTextContent(seconds(2.1))
     expect(screen.getByTestId('activity-child')).toHaveTextContent(seconds(0.4))
     expect(panel.textContent).not.toMatch(/\bms\b/)
+  })
+})
+
+describe('ActivityPanel resize grip', () => {
+  // The card ends at its last row, so the corner grip sat over that row's open-link button
+  // and a click on it started a resize instead of opening the page.
+  it('keeps the last row clear of the corner grip', () => {
+    render(
+      <ActivityPanel
+        rows={[{ id: 'r', kind: 'discogs', status: 'done', label: 'Discogs', ms: 300 }]}
+        onClear={vi.fn()}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+        geometry={{ pos: { x: 0, y: 0 }, size: { width: 320, height: 360 } }}
+        onGeometryChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('activity-list')).toHaveClass('pb-4')
   })
 })
 
