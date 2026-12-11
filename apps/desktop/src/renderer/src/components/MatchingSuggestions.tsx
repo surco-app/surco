@@ -96,6 +96,46 @@ export function nameable(
   return suggestions.filter((s) => tracks.has(s.pair[0]) && tracks.has(s.pair[1]))
 }
 
+function PairLines({
+  first,
+  second,
+  onTry,
+}: {
+  first: CollectionTrack
+  second: CollectionTrack
+  onTry?: () => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const lines = (
+    <>
+      <span
+        aria-hidden="true"
+        className="flex flex-col items-center self-stretch pt-[6.5px] pb-[22.5px] compact:pb-[6.5px]"
+      >
+        <span className={DOT} />
+        <span className="my-0.5 w-[1.5px] flex-1 bg-[var(--color-accent)]/45" />
+        <span className={DOT} />
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <TrackLine track={first} />
+        <TrackLine track={second} />
+      </span>
+    </>
+  )
+  if (!onTry) return lines
+  return (
+    <button
+      type="button"
+      data-testid="matching-suggestion-try"
+      aria-label={`${tr('sources.matchingLoadDecks')} · ${first.title} · ${second.title}`}
+      onClick={onTry}
+      className="press col-span-2 grid grid-cols-subgrid items-center rounded-md text-left"
+    >
+      {lines}
+    </button>
+  )
+}
+
 export function MatchingSuggestionsToggle({
   open,
   disabled = false,
@@ -129,6 +169,7 @@ export function MatchingSuggestions({
   onMatch,
   onDismiss,
   onFocusList,
+  onTry,
 }: {
   suggestions: readonly PairSuggestion[]
   tracks: ReadonlyMap<string, CollectionTrack>
@@ -136,6 +177,8 @@ export function MatchingSuggestions({
   onMatch: (suggestion: PairSuggestion) => void
   onDismiss: (suggestion: PairSuggestion) => void
   onFocusList: () => void
+  // Only in the player, where there are decks to hear the pair on.
+  onTry?: (suggestion: PairSuggestion) => void
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [shown, setShown] = useState(STEP)
@@ -182,18 +225,11 @@ export function MatchingSuggestions({
               data-testid="matching-suggestion"
               className="group/row grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-lg py-1.5 pr-1.5 pl-2.5 hover:bg-[var(--color-hover)]/85"
             >
-              <span
-                aria-hidden="true"
-                className="flex flex-col items-center self-stretch pt-[6.5px] pb-[22.5px] compact:pb-[6.5px]"
-              >
-                <span className={DOT} />
-                <span className="my-0.5 w-[1.5px] flex-1 bg-[var(--color-accent)]/45" />
-                <span className={DOT} />
-              </span>
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <TrackLine track={tracks.get(s.pair[0]) as CollectionTrack} />
-                <TrackLine track={tracks.get(s.pair[1]) as CollectionTrack} />
-              </span>
+              <PairLines
+                first={tracks.get(s.pair[0]) as CollectionTrack}
+                second={tracks.get(s.pair[1]) as CollectionTrack}
+                onTry={onTry && (() => onTry(s))}
+              />
               <SuggestionActions
                 times={s.times}
                 names={`${(tracks.get(s.pair[0]) as CollectionTrack).title} · ${(tracks.get(s.pair[1]) as CollectionTrack).title}`}

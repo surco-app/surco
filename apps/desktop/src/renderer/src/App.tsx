@@ -5424,6 +5424,23 @@ export default function App(): React.JSX.Element {
     mix.tryMix(mixSeed, { ...partner, contentId, program: mixSeed.program })
     setPlayerMode(true)
   })
+  // A suggested pair in the player goes on the decks as the DJ reads it: its first track on A,
+  // its second on B, each under the program's own id as «Probar» takes them. Only loaded: the
+  // DJ starts them, nothing sounds by surprise.
+  const tryPairSuggestion = useStableCallback((s: PairSuggestion) => {
+    if (sourceProgram === null) return
+    const [a, b] = s.pair.map((id): DeckTrack | undefined => {
+      const track = suggestionTracks.get(id)
+      if (!track?.path) return undefined
+      const contentId = inRekordbox
+        ? track.contentId
+        : programEntryIds.get(track.path.normalize('NFC'))
+      return contentId ? { ...track, contentId, program: sourceProgram } : undefined
+    })
+    if (!a || !b) return
+    mix.loadA(a)
+    mix.loadB(b)
+  })
   const rowDeckTrack = (id: string): DeckTrack | undefined => {
     const row = visibleRows.find((t) => t.id === id)
     return row && deckTrackOf(row)
@@ -7514,6 +7531,7 @@ export default function App(): React.JSX.Element {
                               onMatch={matchSuggestion}
                               onDismiss={dismissSuggestion}
                               onFocusList={focusList}
+                              onTry={inPlayer ? tryPairSuggestion : undefined}
                             />
                           )}
                           <p data-testid="list-result-count" aria-live="polite" className="sr-only">

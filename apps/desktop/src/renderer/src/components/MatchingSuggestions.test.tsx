@@ -74,6 +74,35 @@ describe('MatchingSuggestions', () => {
     expect(onMatch).toHaveBeenCalledWith({ pair: ['1', '2'], times: 27 })
   })
 
+  // In the player the pair is heard where it was suggested: one track on each deck, from a
+  // click on the two names, without first finding each one in the list.
+  it('puts the pair on the decks from a click on its two tracks in the player', () => {
+    const onTry = vi.fn()
+    render(
+      <MatchingSuggestions
+        suggestions={[{ pair: ['1', '2'], times: 27 }]}
+        tracks={TRACKS}
+        open
+        onMatch={vi.fn()}
+        onDismiss={vi.fn()}
+        onFocusList={vi.fn()}
+        onTry={onTry}
+      />,
+    )
+    const pair = screen.getByTestId('matching-suggestion-try')
+    expect(pair).toHaveAccessibleName(
+      `${i18n.t('sources.matchingLoadDecks')} · In The Evening · Get Down`,
+    )
+    fireEvent.click(pair)
+    expect(onTry).toHaveBeenCalledWith({ pair: ['1', '2'], times: 27 })
+  })
+
+  // Lista has no decks: a click there would load nothing the DJ could hear.
+  it('leaves the two tracks as plain text outside the player', () => {
+    setup()
+    expect(screen.queryByTestId('matching-suggestion-try')).not.toBeInTheDocument()
+  })
+
   describe('focus after acting on a row', () => {
     const press = (el: HTMLElement) => {
       el.focus()

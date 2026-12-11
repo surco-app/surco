@@ -3019,6 +3019,7 @@
     "matchingTimes_other": "続けて{{count}}回",
     "matchingDismiss": "無視",
     "matchingMore": "もっと見る",
+    "matchingLoadDecks": "AとBに読み込む",
     "recentlyAdded": "最近追加した項目",
     "toReview": "要確認",
     "search": "プレイリストを検索",

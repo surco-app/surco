@@ -7232,6 +7232,20 @@ describe('App source playlists', () => {
       expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav')
     })
 
+    // In the player a suggested pair is heard where Matching shows it: a click on its two
+    // names loads the first on A and the second on B, without finding each one in the list.
+    it('puts a suggested pair on the two decks from Matching in the player', async () => {
+      const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
+      await openFactory({ cues: { trackCues: read }, dj: playedReads() })
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      fireEvent.click(await screen.findByTestId('matching-suggestion-try'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Bravo'))
+      expect(read).toHaveBeenCalledWith('c-l1')
+      expect(read).toHaveBeenCalledWith('c-l2')
+    })
+
     // The suggestions sit above the rows: arriving after them, they pushed every row down
     // under the pointer of a DJ already reaching for one.
     it('keeps the Matching rows in their skeleton until the suggestions answer, then shows both at once', async () => {
