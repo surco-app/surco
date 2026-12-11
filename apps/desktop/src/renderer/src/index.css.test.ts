@@ -636,6 +636,7 @@ const BLENDS: Record<Theme, Record<string, Blend>> = {
     'color-accent-hover': ['link', 85, 'label'],
     'color-accent-soft': ['link', 15, 'white'],
     'color-row-selected': ['link', 20, 'white'],
+    'color-accent-soft-hover': ['link', 30, 'white'],
     'color-fg-dim': ['secondary_label', 55, 'label'],
     'color-fg-faint': ['secondary_label', 75, 'label'],
     'color-good': ['green', 85, 'label'],
@@ -652,6 +653,28 @@ function rgbTokens(block: string): Record<string, string> {
   }
   return out
 }
+
+describe('soft accent buttons', () => {
+  // The toolbar's main action and the folded Auto mark rest on the soft accent and lit up in
+  // the selection colour under the pointer. Once the light selection became a pale tint, the
+  // two sat at 1.08:1 and the hover no longer showed.
+  it('darken visibly under the pointer in both themes', () => {
+    for (const t of [dark, light]) {
+      expect(contrast(t['color-accent-soft-hover'], t['color-accent-soft'])).toBeGreaterThanOrEqual(
+        1.2,
+      )
+      expect(
+        contrast(t['color-on-row-selected'], t['color-accent-soft-hover']),
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const file of ['./components/Toolbar.tsx', './components/CuesSection.tsx']) {
+      const code = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
+      expect(code).toContain(
+        "bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)]",
+      )
+    }
+  })
+})
 
 describe('theme palettes', () => {
   const themes = { dark: css.slice(0, split), light: css.slice(split) }

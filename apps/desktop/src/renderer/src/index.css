@@ -51,6 +51,7 @@
   --color-accent: #7aa2f7;
   --color-accent-hover: #96b2f6;
   --color-accent-soft: #283457;
+  --color-accent-soft-hover: #394b70;
   --color-fg: #c0caf5;
   --color-fg-muted: #a9b1d6;
   --color-fg-dim: #9aa5ce;
@@ -137,6 +138,7 @@
   --color-accent: #0066cc;
   --color-accent-hover: #045bb2;
   --color-accent-soft: #d9e8f7;
+  --color-accent-soft-hover: #b3d1f0;
   --color-fg: #1d1d1f;
   --color-fg-muted: #424245;
   --color-fg-dim: #4a4a4d;
