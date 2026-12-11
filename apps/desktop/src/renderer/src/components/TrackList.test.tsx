@@ -41,12 +41,24 @@ import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
+import type { GridNote } from '../lib/gridNote'
 import { gridTemplate, type PlayerColumnId, shownColumns } from '../lib/playerColumns'
 import { createQueryClient } from '../lib/queryClient'
 import { clearDraggedRows, draggedRows, grabbedRow } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
-import { titleCellWidth, titleMarksOf } from '../lib/titleMarks'
+import {
+  CHIP_FRAME_PX,
+  MARK_DOT_PX,
+  MARK_GAP_PX,
+  MARK_ICON_PX,
+  SPARK_ROOM_PX,
+  type TitleMark,
+  type TitleMarkFacts,
+  titleCellWidth,
+  titleMarksIn,
+  titleMarksOf,
+} from '../lib/titleMarks'
 import * as triage from '../lib/triage'
 import { fakeDataTransfer, installDragEvent } from '../test/drag'
 import { hoverTooltip } from '../test/tooltip'
@@ -195,6 +207,9 @@ function renderList(
     removesRows,
     playerColumns,
     addedOf,
+    backupAtByPath,
+    matchingIds,
+    noteOf,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -232,6 +247,9 @@ function renderList(
       widths: Partial<Record<PlayerColumnId, number>>
     }
     addedOf?: ReadonlyMap<string, number>
+    backupAtByPath?: ReadonlyMap<string, number>
+    matchingIds?: ReadonlySet<string>
+    noteOf?: (t: TrackItem) => GridNote | undefined
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -289,6 +307,9 @@ function renderList(
       fitOf={fitOf}
       playerColumns={playerColumns}
       addedOf={addedOf}
+      backupAtByPath={backupAtByPath}
+      matchingIds={matchingIds}
+      noteOf={noteOf}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -4843,13 +4864,15 @@ describe('title marks room', () => {
 
   it('adds up the icons, dots, chip frame and gaps a marked title draws', () => {
     expect(titleMarksOf(marked, { ...facts, note: { text: '+12 ms', title: 'off' } })).toEqual({
-      line: 6 + 8 + 14 + 8,
-      tail: 6 * 12 + 6 + 6 * 8 + 8,
+      line: MARK_DOT_PX + MARK_GAP_PX + CHIP_FRAME_PX + MARK_GAP_PX,
+      tail: 6 * MARK_ICON_PX + MARK_DOT_PX + 6 * MARK_GAP_PX + MARK_GAP_PX,
       note: '+12 ms',
       proposals: 2,
     })
   })
 
+  // The spark is laid over the row on the end of the title's cell, on room the marks box keeps
+  // for it; a fit without that room puts the spark over the title's last letters.
   it('keeps the room the review spark lands on', () => {
     expect(
       titleMarksOf(track({ id: 'r', matchReview: true }), {
@@ -4857,7 +4880,7 @@ describe('title marks room', () => {
         matched: false,
         cuesUnsaved: false,
       }),
-    ).toEqual({ line: 0, tail: 8 + 12, note: undefined, proposals: undefined })
+    ).toEqual({ line: 0, tail: MARK_GAP_PX + SPARK_ROOM_PX, note: undefined, proposals: undefined })
   })
 
   // If the row gains or loses a mark the estimate does not know of, the fitted Title cuts it.
@@ -4884,6 +4907,99 @@ describe('title marks room', () => {
       note: undefined,
       proposals: 2,
     })
+  })
+
+  const MARK_TESTIDS: Record<TitleMark, string[]> = {
+    cuesUnsaved: ['track-cues-unsaved'],
+    proposals: ['track-auto-mark'],
+    note: ['track-note'],
+    readFailed: ['track-audio-failed', 'track-meta-failed'],
+    verifyMismatch: ['verify-dot'],
+    unsaved: ['track-unsaved'],
+    played: ['track-played'],
+    backup: ['track-backup'],
+    autoMatched: ['track-automatched'],
+    cleaned: ['track-cleaned'],
+    duplicate: ['track-duplicate'],
+    matched: ['track-matching'],
+    keptInPlace: ['track-kept-in-place'],
+    replaced: ['track-replaced'],
+    reviewSpark: ['track-match-review'],
+  }
+  const note: GridNote = { text: '−92 ms', title: 'Rejilla 92 ms adelantada' }
+  const cleanedTitle = { title: { raw: 'Alpha  Mix', before: 'Alpha  Mix', to: 'Alpha Mix' } }
+  const unsavedOver = (t: TrackItem): TrackItem => ({
+    ...t,
+    diskSignature: trackSignature({ ...t, meta: { ...t.meta, title: 'On disk' } }),
+  })
+  const bare: TitleMarkFacts = { played: false, matched: false, cuesUnsaved: false }
+  type MarkCase = { track: TrackItem; facts: TitleMarkFacts }
+  const cases: [string, MarkCase][] = [
+    ['backup', { track: track({ id: 'a' }), facts: { ...bare, backupAt: 1_700_000_000_000 } }],
+    [
+      'cleaned',
+      {
+        track: track({ id: 'a', meta: { title: 'Alpha Mix' }, cleaned: cleanedTitle }),
+        facts: bare,
+      },
+    ],
+    ['matched', { track: track({ id: 'a' }), facts: { ...bare, matched: true } }],
+    ['unsaved', { track: unsavedOver(track({ id: 'a', meta: { title: 'Edited' } })), facts: bare }],
+    ['note', { track: track({ id: 'a' }), facts: { ...bare, note } }],
+    ['reviewSpark', { track: track({ id: 'a', matchReview: true }), facts: bare }],
+    ['proposals', { track: track({ id: 'a' }), facts: { ...bare, autoMark: proposed } }],
+    ['autoMatched', { track: track({ id: 'a', autoMatched: true }), facts: bare }],
+    [
+      'a review the auto-match settled',
+      { track: track({ id: 'a', autoMatched: true, matchReview: true }), facts: bare },
+    ],
+    [
+      'a review already matched',
+      {
+        track: track({ id: 'a', matched: true, matchReview: true }),
+        facts: { ...bare, played: true },
+      },
+    ],
+    [
+      'all of them',
+      {
+        track: unsavedOver(
+          track({
+            id: 'a',
+            meta: { title: 'Alpha Mix' },
+            cleaned: cleanedTitle,
+            analyzeFailed: true,
+            keptInPlace: 'listed',
+            matchReview: true,
+            verification: { status: 'mismatch', checks: [] } as unknown as Verification,
+          }),
+        ),
+        facts: { ...facts, autoMark: proposed, backupAt: 1_700_000_000_000, matched: true, note },
+      },
+    ],
+  ]
+
+  // The estimate repeats the row's conditions for the rows off screen; a condition changed on
+  // one side only would fit the Title to marks the row does not draw, or cut the ones it does.
+  it.each(cases)('counts the marks a real row in columns draws with %s', (_name, c) => {
+    const { track: t, facts: f } = c
+    renderList([t], null, [], {
+      player: true,
+      columns: true,
+      playedPaths: f.played ? new Set([t.inputPath]) : undefined,
+      backupAtByPath: f.backupAt === undefined ? undefined : new Map([[t.inputPath, f.backupAt]]),
+      duplicateRankById: f.duplicate ? new Map([[t.id, f.duplicate]]) : undefined,
+      matchingIds: f.matched ? new Set([t.id]) : undefined,
+      replacedShifts: f.replaced ? new Map([[t.id, f.replaced]]) : undefined,
+      unsavedCueIds: f.cuesUnsaved ? new Set([t.id]) : undefined,
+      autoMarkById: f.autoMark ? new Map([[t.id, f.autoMark]]) : undefined,
+      noteOf: f.note ? () => f.note : undefined,
+    })
+    const drawn = (Object.keys(MARK_TESTIDS) as TitleMark[]).filter((mark) =>
+      MARK_TESTIDS[mark].some((id) => screen.queryByTestId(id) !== null),
+    )
+    expect(drawn.length).toBeGreaterThan(0)
+    expect(titleMarksIn(t, f).sort()).toEqual(drawn.sort())
   })
 
   // The marks take at most half the cell, so a short title with many marks still needs twice

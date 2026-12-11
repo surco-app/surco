@@ -1625,7 +1625,6 @@ describe('TrackListHeader fits a column on a double-click', () => {
     expect(measuredFonts.some((f) => f.includes('20px'))).toBe(true)
   })
 
-  // The title draws larger than the cell around it, so it is measured in the title's own font.
   function mountTitleCell(fontSize: string): void {
     const cell = document.createElement('span')
     cell.dataset.testid = 'row-col-title'

@@ -307,8 +307,11 @@ const FITTED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
 // A sortable name always lays out its 12 px arrow and the 2 px gap before it.
 const ARROW_PX = 14
 
+let measureContext: OffscreenCanvasRenderingContext2D | null | undefined
+
 function measureIn(el: Element): (text: string) => number {
-  const ctx = new OffscreenCanvas(1, 1).getContext('2d')
+  measureContext ??= new OffscreenCanvas(1, 1).getContext('2d')
+  const ctx = measureContext
   if (!ctx) return () => 0
   const style = getComputedStyle(el)
   const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
