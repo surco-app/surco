@@ -170,6 +170,7 @@ export function MatchingSuggestions({
   onDismiss,
   onFocusList,
   onTry,
+  canTry = () => true,
 }: {
   suggestions: readonly PairSuggestion[]
   tracks: ReadonlyMap<string, CollectionTrack>
@@ -179,6 +180,7 @@ export function MatchingSuggestions({
   onFocusList: () => void
   // Only in the player, where there are decks to hear the pair on.
   onTry?: (suggestion: PairSuggestion) => void
+  canTry?: (suggestion: PairSuggestion) => boolean
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [shown, setShown] = useState(STEP)
@@ -228,7 +230,7 @@ export function MatchingSuggestions({
               <PairLines
                 first={tracks.get(s.pair[0]) as CollectionTrack}
                 second={tracks.get(s.pair[1]) as CollectionTrack}
-                onTry={onTry && (() => onTry(s))}
+                onTry={onTry && canTry(s) ? () => onTry(s) : undefined}
               />
               <SuggestionActions
                 times={s.times}

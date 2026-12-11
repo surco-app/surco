@@ -5425,10 +5425,10 @@ export default function App(): React.JSX.Element {
     setPlayerMode(true)
   })
   // A suggested pair in the player goes on the decks as the DJ reads it: its first track on A,
-  // its second on B, each under the program's own id as «Probar» takes them. Only loaded: the
-  // DJ starts them, nothing sounds by surprise.
-  const tryPairSuggestion = useStableCallback((s: PairSuggestion) => {
-    if (sourceProgram === null) return
+  // its second on B, each under the program's own id as «Probar» takes them. A pair with a
+  // track the decks cannot take is not offered.
+  const pairDecksOf = useStableCallback((s: PairSuggestion): [DeckTrack, DeckTrack] | null => {
+    if (sourceProgram === null) return null
     const [a, b] = s.pair.map((id): DeckTrack | undefined => {
       const track = suggestionTracks.get(id)
       if (!track?.path) return undefined
@@ -5437,9 +5437,17 @@ export default function App(): React.JSX.Element {
         : programEntryIds.get(track.path.normalize('NFC'))
       return contentId ? { ...track, contentId, program: sourceProgram } : undefined
     })
-    if (!a || !b) return
-    mix.loadA(a)
-    mix.loadB(b)
+    return a && b ? [a, b] : null
+  })
+  const pairTakesDecks = useStableCallback((s: PairSuggestion) => pairDecksOf(s) !== null)
+  // Only loaded: the DJ starts them, nothing sounds by surprise. B goes first: a load hands the
+  // master to the other deck when that one is heard, and loading A first gave it to the B
+  // about to be swapped, leaving the new B leading A.
+  const loadPairSuggestion = useStableCallback((s: PairSuggestion) => {
+    const decks = pairDecksOf(s)
+    if (!decks) return
+    mix.loadB(decks[1])
+    mix.loadA(decks[0])
   })
   const rowDeckTrack = (id: string): DeckTrack | undefined => {
     const row = visibleRows.find((t) => t.id === id)
@@ -7531,7 +7539,8 @@ export default function App(): React.JSX.Element {
                               onMatch={matchSuggestion}
                               onDismiss={dismissSuggestion}
                               onFocusList={focusList}
-                              onTry={inPlayer ? tryPairSuggestion : undefined}
+                              onTry={inPlayer ? loadPairSuggestion : undefined}
+                              canTry={pairTakesDecks}
                             />
                           )}
                           <p data-testid="list-result-count" aria-live="polite" className="sr-only">

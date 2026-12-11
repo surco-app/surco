@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack } from '../../../shared/types'
 import i18n from '../i18n'
@@ -95,6 +95,25 @@ describe('MatchingSuggestions', () => {
     )
     fireEvent.click(pair)
     expect(onTry).toHaveBeenCalledWith({ pair: ['1', '2'], times: 27 })
+  })
+
+  // A pair with a track the decks cannot take would look pressable and load nothing.
+  it('leaves as plain text a pair the decks cannot take', () => {
+    render(
+      <MatchingSuggestions
+        suggestions={many.slice(0, 2)}
+        tracks={TRACKS}
+        open
+        onMatch={vi.fn()}
+        onDismiss={vi.fn()}
+        onFocusList={vi.fn()}
+        onTry={vi.fn()}
+        canTry={(s) => s.pair[0] !== 't0'}
+      />,
+    )
+    const [first, second] = screen.getAllByTestId('matching-suggestion')
+    expect(within(first).queryByTestId('matching-suggestion-try')).not.toBeInTheDocument()
+    expect(within(second).getByTestId('matching-suggestion-try')).toBeInTheDocument()
   })
 
   // Lista has no decks: a click there would load nothing the DJ could hear.
