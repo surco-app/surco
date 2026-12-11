@@ -1868,7 +1868,10 @@ describe('TrackList in columns', () => {
     renderList([track({ id: 'a' })], null, [], {
       player: true,
       columns: true,
-      playerColumns: { shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'preview']), widths: {} },
+      playerColumns: {
+        shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'preview']),
+        widths: {},
+      },
     })
     const row = screen.getByTestId('track-row')
     for (const column of ['year', 'fileType', 'dateAdded'])
