@@ -29,9 +29,9 @@ export const SPLIT_TOGGLE_DIMMED =
   'bg-[color-mix(in_srgb,var(--color-accent)_40%,var(--color-ink))] text-[var(--color-on-accent)] before:bg-[var(--color-on-accent)]/20 hover:bg-[color-mix(in_srgb,var(--color-accent)_55%,var(--color-ink))]'
 export const SPLIT_TOGGLE_READY =
   'bg-[var(--color-accent)] text-[var(--color-on-accent)] before:bg-[var(--color-on-accent)]/20 disabled:opacity-40'
-export const SPLIT_MENU = `${MENU_SURFACE} animate-pop-flat absolute right-0 bottom-full z-50 mb-2 w-56 origin-bottom-right overflow-hidden`
+export const SPLIT_MENU = `${MENU_SURFACE} animate-pop-flat absolute right-0 bottom-full z-50 mb-2 origin-bottom-right overflow-hidden`
 // The same menu hung under its chevron, for a split button that sits in a top bar.
-export const SPLIT_MENU_DOWN = `${MENU_SURFACE} animate-pop-flat absolute right-0 top-full z-50 mt-2 w-56 origin-top-right overflow-hidden`
+export const SPLIT_MENU_DOWN = `${MENU_SURFACE} animate-pop-flat absolute right-0 top-full z-50 mt-2 origin-top-right overflow-hidden`
 export const SPLIT_ITEM =
   'flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm hover:bg-[var(--color-hover)] aria-disabled:hover:bg-transparent focus-visible:bg-[var(--color-hover)] focus-visible:shadow-none'
 
