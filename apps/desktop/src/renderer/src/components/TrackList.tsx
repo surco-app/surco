@@ -522,16 +522,19 @@ export const TEXT_OF: Record<
 const OPTIONAL_FIGURE = `${ROW_TRAILING} min-w-0 truncate`
 
 // A cell of its own, so a row only probes its file when one of these columns is shown; the
-// two share the one query of the path.
+// two share the one query of the path. A list too short to virtualize mounts every row, so a
+// row waits until it has been on screen, or turning kbps on would probe the whole playlist.
 function FileFactCell({
   path,
   fact,
+  seen,
 }: {
   path: string
   fact: 'bitrate' | 'sampleRate'
+  seen: boolean
 }): React.JSX.Element {
   const { i18n } = useTranslation()
-  const { data } = useTrackProperties(path, true)
+  const { data } = useTrackProperties(path, seen)
   const text = !data
     ? ''
     : fact === 'bitrate'
@@ -1353,7 +1356,7 @@ const TrackRow = memo(function TrackRow({
         )
       case 'bitrate':
       case 'sampleRate':
-        return <FileFactCell key={id} path={t.inputPath} fact={id} />
+        return <FileFactCell key={id} path={t.inputPath} fact={id} seen={seen} />
       case 'dateAdded':
         return (
           <span key={id} data-testid="row-col-dateAdded" className={OPTIONAL_FIGURE}>

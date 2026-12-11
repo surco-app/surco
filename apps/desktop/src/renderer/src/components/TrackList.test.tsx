@@ -2178,6 +2178,29 @@ describe('TrackList in columns', () => {
       shown: shownColumns(ids),
       widths,
     })
+    // The list's one row observer, faked so a test says which rows have come on screen.
+    function onScreen(): (rows: Element[]) => void {
+      let report: IntersectionObserverCallback = () => {}
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(cb: IntersectionObserverCallback) {
+            report = cb
+          }
+          observe(): void {}
+          unobserve(): void {}
+          disconnect(): void {}
+        },
+      )
+      return (rows) =>
+        act(() =>
+          report(
+            rows.map((target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry),
+            {} as IntersectionObserver,
+          ),
+        )
+    }
+    afterEach(() => vi.unstubAllGlobals())
 
     // Most DJs never open the column menu: their rows must stay exactly as they were.
     it('draws the cells of today, in their order, with the default columns', () => {
@@ -2301,16 +2324,34 @@ describe('TrackList in columns', () => {
       })
       expect(api.properties).not.toHaveBeenCalled()
       cleanup()
+      const show = onScreen()
       renderList([track({ id: 'a' })], null, [], {
         player: true,
         columns: true,
         playerColumns: picked(['title', 'cover', 'bitrate', 'sampleRate', 'fileType']),
       })
       const row = screen.getByTestId('track-row')
+      show([screen.getByTestId('track-drag-a')])
       expect(await within(cell(row, 'bitrate')).findByText('320')).toBeInTheDocument()
       expect(cell(row, 'sampleRate')).toHaveTextContent('44.1')
       expect(cell(row, 'fileType')).toHaveTextContent('WAV')
       expect(api.properties).toHaveBeenCalledWith('/music/a.wav')
+    })
+
+    // A list under the virtualizing size mounts every row, so turning kbps on would start an
+    // ffprobe per track of the playlist at once; a row probes once it has come on screen.
+    it('probes a row for its file columns only once the row has been on screen', async () => {
+      api.properties.mockResolvedValue(null)
+      const show = onScreen()
+      renderList([track({ id: 'a', inputPath: '/music/seen.wav' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'bitrate', 'sampleRate']),
+      })
+      await act(async () => {})
+      expect(api.properties).not.toHaveBeenCalledWith('/music/seen.wav')
+      show([screen.getByTestId('track-drag-a')])
+      await vi.waitFor(() => expect(api.properties).toHaveBeenCalledWith('/music/seen.wav'))
     })
 
     // ffprobe names an .m4a's container «mov», a word no DJ knows the file by: the type is the
