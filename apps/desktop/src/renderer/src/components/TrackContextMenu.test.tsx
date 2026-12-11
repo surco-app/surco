@@ -50,6 +50,9 @@ function renderMenu(over: Record<string, unknown> = {}) {
   return props
 }
 
+const openedFromKeyboard = () => fireEvent.keyDown(window, { key: 'F10', shiftKey: true })
+const openedFromPointer = () => fireEvent.pointerDown(window)
+
 const shownIds = () =>
   screen
     .getAllByRole('menuitem')
@@ -181,20 +184,25 @@ describe('TrackContextMenu info', () => {
 describe('TrackContextMenu keyboard', () => {
   // The menu can be opened from the keyboard (Shift+F10 / the context-menu key), so
   // focus must move into it or a keyboard user is stranded with no way to pick an item.
-  it('focuses the first item on open', () => {
+  it('focuses the first item when opened from the keyboard', () => {
+    openedFromKeyboard()
     renderMenu()
     expect(screen.getByTestId('track-menu-play')).toHaveFocus()
   })
 
   // Opened with a right click, the first item came up painted in the accent as if picked,
-  // which a macOS menu never does. It keeps the focus for the keyboard, without the mark
-  // until the first arrow key.
-  it('lands on the first item without painting it as picked', () => {
-    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
-    renderMenu()
-    const play = screen.getByTestId('track-menu-play')
-    expect(focus.mock.calls[focus.mock.contexts.indexOf(play)]).toEqual([{ focusVisible: false }])
-    focus.mockRestore()
+  // which a macOS menu never does, and with it focused but unpainted Enter would still play
+  // a track nobody chose. The menu holds the focus itself, so the keys still reach it and
+  // the first arrow lands on the first item.
+  it('holds the focus itself when opened with the pointer, with no item picked', () => {
+    openedFromPointer()
+    const props = renderMenu()
+    const menu = screen.getByTestId('track-menu')
+    expect(menu).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'Enter' })
+    expect(props.onPlay).not.toHaveBeenCalled()
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(screen.getByTestId('track-menu-play')).toHaveFocus()
   })
 
   // The open menu owns its keys. Any that leak to the window-level shortcut handler
@@ -214,6 +222,7 @@ describe('TrackContextMenu keyboard', () => {
   })
 
   it('moves focus between items with the arrow keys, wrapping at the ends', () => {
+    openedFromKeyboard()
     renderMenu()
     const menu = screen.getByTestId('track-menu')
     fireEvent.keyDown(menu, { key: 'ArrowDown' })

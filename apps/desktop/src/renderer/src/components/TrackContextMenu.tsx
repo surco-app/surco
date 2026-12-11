@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
 import { MENU_SURFACE } from '../lib/floatSurface'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { isWindows } from '../lib/platform'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
@@ -448,11 +449,16 @@ export function TrackContextMenu({
   // focus to the first item on open and hand it back to the opener once it closes. Only
   // when the focus went down with the menu: a right click on another row has already
   // focused that row, and pulling it back to the old one would leave the new menu's
-  // Escape landing on the wrong row. Without the ring, as a macOS menu opens with nothing
-  // picked; the first arrow key brings it back.
+  // Escape landing on the wrong row. Opened with the pointer, the menu holds the focus itself
+  // with nothing picked, as a macOS menu does: a focused first item was painted as chosen,
+  // and Enter would have run it. The first arrow key lands on the first item.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ focusVisible: false })
+    if (lastInputWasKeyboard()) {
+      menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    } else {
+      menuRef.current?.focus({ focusVisible: false })
+    }
     return () => {
       const now = document.activeElement
       if (!now || now === document.body) opener?.focus?.()
@@ -533,6 +539,7 @@ export function TrackContextMenu({
         role="menu"
         aria-label={tr('common.trackActions')}
         data-testid="track-menu"
+        tabIndex={-1}
         onKeyDown={onMenuKeyDown}
         onClickCapture={ignoreDisabledClick}
         style={{ top: pos.y, left: pos.x }}
