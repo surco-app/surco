@@ -12,6 +12,7 @@ import DonateCompleted from './components/DonateCompleted'
 import Features from './components/Features'
 import GoogleAnalytics from './components/GoogleAnalytics'
 import Guide from './components/Guide'
+import NotFound from './components/NotFound'
 import Privacy from './components/Privacy'
 import Stats from './components/Stats'
 import UseCasePage, { type UseCase } from './components/UseCase'
@@ -340,6 +341,18 @@ function LocalizedStats({ lng }: { lng: Language }) {
   )
 }
 
+function NotFoundPage() {
+  return (
+    <>
+      <Head>
+        <html lang="en" />
+        <title>Page not found · Surco</title>
+      </Head>
+      <NotFound />
+    </>
+  )
+}
+
 function NoIndex({ children }: { children: ReactNode }) {
   return (
     <>
@@ -403,6 +416,24 @@ export const routes: RouteRecord[] = [
         element: (
           <NoIndex>
             <DonateCancel />
+          </NoIndex>
+        ),
+        entry: 'src/routes.tsx',
+      },
+      {
+        path: '404',
+        element: (
+          <NoIndex>
+            <NotFoundPage />
+          </NoIndex>
+        ),
+        entry: 'src/routes.tsx',
+      },
+      {
+        path: '*',
+        element: (
+          <NoIndex>
+            <NotFoundPage />
           </NoIndex>
         ),
         entry: 'src/routes.tsx',

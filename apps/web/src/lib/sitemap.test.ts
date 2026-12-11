@@ -21,8 +21,10 @@ function locs(xml: string): string[] {
 // CTA — was missing from it while being linked from every page on the site.
 // The PayPal return pages are real routes that must never be indexed: they are
 // transactional dead ends, and a search result landing on "thanks for donating"
-// would be nonsense.
-const EXCLUDED = ['/donate/cancel', '/donate/completed']
+// would be nonsense. The 404 page is what a broken link lands on, never an answer to a search;
+// '*' is the same page once the client router hydrates on a path the site does not have,
+// which otherwise replaced it with React Router's bare "Unexpected Application Error".
+const EXCLUDED = ['/donate/cancel', '/donate/completed', '/404', '/*']
 
 describe('sitemap', () => {
   it('lists every indexable route', () => {
