@@ -1136,6 +1136,23 @@ describe('sidebar selection', () => {
     expect(css).toContain(':root[data-theme="light"] .is-source-selected svg {')
     expect(contrast(light['color-accent'], fill)).toBeGreaterThanOrEqual(3)
   })
+
+  // The track count beside the selected playlist is faint text, and faint on the dark selection
+  // fill read 3.0:1: the number that says how big the open playlist is was the hardest to read.
+  it('lifts the faint text of the selected playlist, its track count, to 4.5:1 in both themes', () => {
+    const at = css.indexOf(':root:not([data-theme="light"]) .is-source-selected {')
+    const block = at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+    const pct = block.match(
+      /--color-fg-faint:\s*color-mix\(in srgb, var\(--color-on-source-selected\) (\d+)%, transparent\);/,
+    )?.[1]
+    expect(pct).toBeDefined()
+    const a = Number(pct) / 100
+    const darkOn = dark['color-on-row-selected']
+    expect(
+      contrast(blend(darkOn, dark['color-row-selected'], a), dark['color-row-selected']),
+    ).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(light['color-fg-faint'], fill)).toBeGreaterThanOrEqual(4.5)
+  })
 })
 
 // The light spectrum ran white into a full blue, and as the largest surface on screen it

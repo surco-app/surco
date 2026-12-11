@@ -1176,6 +1176,12 @@ button:hover > .process-fill {
   --color-fg-faint: color-mix(in srgb, var(--color-on-row-selected) 85%, transparent);
   --color-accent: var(--color-on-row-selected);
 }
+/* The faint grey of the sidebar read 3.0:1 on the dark selection fill, so the selected playlist's
+   track count was the hardest number to read. A step under its name keeps it second in the row.
+   The light theme's grey fill already carries its faint grey at 4.8:1. */
+:root:not([data-theme="light"]) .is-source-selected {
+  --color-fg-faint: color-mix(in srgb, var(--color-on-source-selected) 90%, transparent);
+}
 .is-applied .text-fg {
   color: var(--color-on-row-selected);
 }
