@@ -107,10 +107,29 @@ describe('playlistView', () => {
     )
     expect(view.addedOf).toEqual(
       new Map([
-        ['a', Date.parse('2026-05-02')],
+        ['a', new Date(2026, 4, 2).getTime()],
         ['b', 1_700_000_000_000],
       ]),
     )
+  })
+
+  // rekordbox stores the day it added a track with no time. Read as UTC midnight, the column,
+  // which shows local days, would say the day before anywhere west of UTC, and the sort by date
+  // would disagree with what the cells say.
+  it('reads a date with no time as that day where the DJ is', () => {
+    const view = playlistView([A], [{ ...entry('/m/A.wav'), meta: { dateAdded: '2024-03-05' } }])
+    const added = new Date(view.addedOf.get('a') ?? Number.NaN)
+    expect([added.getFullYear(), added.getMonth(), added.getDate(), added.getHours()]).toEqual([
+      2024, 2, 5, 0,
+    ])
+  })
+
+  it('still reads a date with its time as the moment it names', () => {
+    const view = playlistView(
+      [A],
+      [{ ...entry('/m/A.wav'), meta: { dateAdded: '2024-03-05T10:20:30Z' } }],
+    )
+    expect(view.addedOf.get('a')).toBe(Date.parse('2024-03-05T10:20:30Z'))
   })
 
   it('gives each shown track the collection entry of its first row', () => {
