@@ -34,11 +34,11 @@ Pending approval (public, outside the repo):
 |---|---|---|---|
 | Sketch of a reusable `ProductPage` (hero, problem, real screenshots, features, visible FAQ + `FAQPage`, breadcrumbs + `BreadcrumbList`, internal links, CTA), built from the existing `ConvertPage`. Review with apple-design before building. | H | M | H |
 | **Done (branch `seo-geo`)**: `/en/fake-flac-detector`, the quality hub, built on the reusable `ProductPage` (content in `src/lib/productPages.ts`, linked from the English footer) | H | M | H |
-| `/en/fakin-the-funk-alternative` | H | M | H |
-| `/en/spek-alternative` | M | M | H |
-| `/en/discogs-tagger` | M | M | M |
-| `/en/compare`: fair table against Fakin' The Funk, Spek, Spectro, Lexicon, OneTagger and Mp3tag, with what each does better and the date checked | H | M | M |
-| `/en/facts`: twin of llms.txt with `SoftwareApplication` JSON-LD | M (GEO) | L | M |
+| **Done (branch `seo-geo`)**: `/en/fakin-the-funk-alternative` | H | M | H |
+| **Done (branch `seo-geo`)**: `/en/spek-alternative` | M | M | H |
+| **Done (branch `seo-geo`)**: `/en/discogs-tagger` | M | M | M |
+| **Done (branch `seo-geo`)**: `/en/compare`: fair table against Fakin' The Funk, Spek, Spectro, Lexicon, OneTagger and Mp3tag, with what each does better and the date checked | H | M | M |
+| **Done (branch `seo-geo`)**: `/en/facts`: twin of llms.txt with `SoftwareApplication` JSON-LD | M (GEO) | L | M |
 | Content group on `page_view`, `github_click`, new download locations (ANALYTICS-PLAN.md) | M | L | H |
 | Add Surco on AlternativeTo's Spek, OneTagger, Lexicon and Mp3tag pages (honest, one suggestion each) | M | L | M |
 
