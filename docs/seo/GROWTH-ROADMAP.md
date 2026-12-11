@@ -64,7 +64,7 @@ Pending approval (public, outside the repo):
 | Own 2-minute demo video per P1 page (the `marketing-video` skill exists) | M | M | M |
 | Directory listings: Softpedia, MacUpdate, linuxlinks, Flathub (AppImage audience) | L | L | M |
 | Inclusion requests to listicles that already list free DJ tools (MusicTech, MagneticMag) | M | L | L |
-| Translate remaining SEO pages to the other 6 languages | M | H | M |
+| **Done (2026-12-11)**: the six product pages in all eight languages (Spanish at `/detector-flac-falsos`, `/alternativa-fakin-the-funk`, `/alternativa-spek`, `/etiquetador-discogs`, `/comparativa`, `/datos`; the rest under each prefix with the English slugs), copy in the locales under `productPages` | M | H | M |
 | Homebrew cask core: only once the repo passes 75 stars (third-party submission) | L | L | H |
 | Review: Search Console impressions per page, GA4 downloads by content group, monthly assistant check (GEO-STRATEGY.md). Cut pages with no impressions after 90 days; double down on what works. | H | L | H |
 
