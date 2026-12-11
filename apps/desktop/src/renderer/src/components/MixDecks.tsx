@@ -49,6 +49,7 @@ import {
 import { cueProgramOf } from '../lib/cuePrograms'
 import { createDragDepth } from '../lib/dragDepth'
 import { formatTime } from '../lib/duration'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { isTypingTarget } from '../lib/keymap'
 import { barBeat, keyHint, ON_CALL_BEATS } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
@@ -121,7 +122,6 @@ const GROUP = 'flex h-7 min-w-0 items-center'
 // rest; only a lit one takes its deck's tint. Play, Cue and Loop are PLAIN, with no fill.
 const BASE =
   'press relative flex min-w-0 items-center justify-center text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
-const FLAT = `${BASE} rounded-lg bg-[var(--color-panel-2)]`
 // A transport label with no box at rest: the hover and the press are what say it is a button.
 const PLAIN = `${BASE} rounded-lg`
 const SYNC = `${BASE} rounded bg-[var(--color-panel-2)]`
@@ -724,7 +724,7 @@ function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }):
             onKeyDown={menu.onMenuKeyDown}
             // Its right edge on the ▾'s: it opens towards the left, where both columns, which
             // stand on the mixer's side of their decks, have room.
-            className="animate-pop-flat absolute top-full right-0 z-50 mt-1.5 origin-top-right rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] p-1.5 shadow-[var(--shadow-float)]"
+            className={`${MENU_SURFACE} animate-pop-flat absolute top-full right-0 z-50 mt-1.5 origin-top-right`}
           >
             <fieldset
               data-testid="mix-range"
@@ -738,7 +738,7 @@ function RangeMenu({ letter, deck }: { letter: Letter; deck: MixDeckControls }):
                   data-testid={`mix-range-option-${range}`}
                   aria-pressed={deck.range === Number(range)}
                   onClick={() => deck.setRange(Number(range) as TempoRange)}
-                  className={`${FLAT} ${MUTED} ${ON[letter]} h-6 px-1.5 tabular-nums`}
+                  className={`${PLAIN} ${MUTED} ${ON[letter]} h-6 px-1.5 tabular-nums`}
                 >
                   ±{range}
                 </button>

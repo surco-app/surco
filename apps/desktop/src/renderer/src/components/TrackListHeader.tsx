@@ -40,6 +40,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Command } from '../lib/commands'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import type { LibrarySource } from '../lib/librarySource'
 import { ignoreDisabledClick } from '../lib/menuStep'
 import { formatCount } from '../lib/stats'
@@ -238,7 +239,7 @@ function RenumberMenu({
           onClose()
         }}
         style={{ top: at.y, left: at.x }}
-        className="absolute w-max max-w-[calc(100vw-1rem)] rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+        className={`${MENU_SURFACE} absolute w-max max-w-[calc(100vw-1rem)]`}
       >
         <MenuAction
           testid="renumber"
@@ -662,7 +663,7 @@ export function TrackListHeader({
                   right: menuPos.right,
                   maxHeight: menuPos.maxHeight,
                 }}
-                className={`animate-pop-flat fixed z-50 w-max max-w-[calc(100vw-1rem)] overflow-y-auto ${menuPos.bottom !== undefined ? 'origin-bottom-right' : 'origin-top-right'} rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]`}
+                className={`${MENU_SURFACE} animate-pop-flat fixed z-50 w-max max-w-[calc(100vw-1rem)] overflow-y-auto ${menuPos.bottom !== undefined ? 'origin-bottom-right' : 'origin-top-right'}`}
               >
                 <MenuAction
                   testid="select-all"

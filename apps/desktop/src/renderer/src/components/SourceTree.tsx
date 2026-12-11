@@ -20,6 +20,7 @@ import { TO_REVIEW_ID } from '../../../shared/toReview'
 import type { PlaylistSource, SourceNode } from '../../../shared/types'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import type { NewPlaylist, NewPlaylistPrefill } from '../lib/commands'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
 import { trackIdOfKey } from '../lib/playlistView'
@@ -930,7 +931,7 @@ export const SourceTree = memo(function SourceTree({
             data-testid="source-tree-menu"
             onKeyDown={onMenuKeyDown}
             style={{ top: menuAt.y, left: menuAt.x }}
-            className="absolute min-w-[190px] rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+            className={`${MENU_SURFACE} absolute min-w-[190px]`}
           >
             {menu.hideOnly ? (
               <button

@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxQueueState } from '../../../shared/types'
+import { FLOAT_SURFACE } from '../lib/floatSurface'
 import {
   partText,
   pillText,
@@ -72,7 +73,7 @@ export function RekordboxQueuePill({
       {open && (
         <div
           data-testid={`${testid}-menu`}
-          className="absolute top-full right-0 z-30 mt-1.5 w-80 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-2 shadow-[var(--shadow-float)]"
+          className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-30 mt-1.5 w-80 origin-top-right p-2`}
         >
           {state.halted && (
             <p data-testid={`${testid}-halted`} className="mb-2 px-1.5 text-xs text-danger">

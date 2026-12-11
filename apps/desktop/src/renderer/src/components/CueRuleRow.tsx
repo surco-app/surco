@@ -23,6 +23,7 @@ import {
 } from '../../../shared/cueFlows'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { CuePalette } from './CuePalette'
 import { Select } from './Select'
@@ -47,10 +48,9 @@ const BLOCK_LABEL: Record<Block, string> = {
 
 const TOKEN_CLASS =
   'press rounded-[3px] leading-6 text-[var(--color-accent)] underline decoration-[var(--color-accent)]/50 decoration-dotted underline-offset-4 hover:decoration-solid aria-expanded:decoration-solid'
-const MENU_CLASS =
-  'absolute z-20 overflow-y-auto rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel)] py-1 text-xs leading-normal shadow-[var(--shadow-float)]'
+const MENU_CLASS = `${MENU_SURFACE} absolute z-20 overflow-y-auto text-xs leading-normal`
 const ITEM_CLASS =
-  'block w-full whitespace-nowrap px-3 py-1 text-left hover:bg-[var(--color-hover)] aria-checked:font-semibold aria-checked:text-fg'
+  'block w-full whitespace-nowrap rounded px-3 py-1 text-left hover:bg-[var(--color-hover)] aria-checked:font-semibold aria-checked:text-fg'
 const BOX_CLASS =
   'press flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap rounded-[3px] px-1 py-1 text-left text-xs leading-normal hover:bg-[var(--color-hover)] aria-checked:text-fg'
 const SECTION_CLASS =
@@ -592,7 +592,7 @@ export function CueRuleRow({
                       data-align={paletteRight ? 'right' : 'left'}
                       data-side={menuUp ? 'top' : 'bottom'}
                       style={insideLeft}
-                      className={`animate-pop-flat absolute ${menuUp ? (paletteRight ? 'origin-bottom-right' : 'origin-bottom-left') : paletteRight ? 'origin-top-right' : 'origin-top-left'} ${paletteRight ? 'right-0' : 'left-0'} ${menuUp ? 'bottom-full mb-1' : 'top-full mt-1'} z-20 w-76 rounded-md border border-[var(--color-line)] bg-[var(--color-panel)] p-2 shadow-[var(--shadow-float)]`}
+                      className={`animate-pop-flat absolute ${menuUp ? (paletteRight ? 'origin-bottom-right' : 'origin-bottom-left') : paletteRight ? 'origin-top-right' : 'origin-top-left'} ${paletteRight ? 'right-0' : 'left-0'} ${menuUp ? 'bottom-full mb-1' : 'top-full mt-1'} z-20 w-76 ${FLOAT_SURFACE} p-2`}
                     >
                       <CuePalette
                         value={colorAt(rule.color, slot)}

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import type { FieldRestore, InsertSource } from '../lib/fieldSpecs'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { stripTitleNumberingLoose } from '../lib/hygiene'
 import { LAYER } from '../lib/layers'
 import { menuItems, menuStep } from '../lib/menuStep'
@@ -247,7 +248,7 @@ export function FieldInsertMenu({
                 right: pos.right,
                 maxHeight: pos.maxHeight,
               }}
-              className={`animate-pop-flat fixed z-50 min-w-[220px] overflow-y-auto ${pos.bottom !== undefined ? 'origin-bottom-right' : 'origin-top-right'} rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]`}
+              className={`${MENU_SURFACE} animate-pop-flat fixed z-50 min-w-[220px] overflow-y-auto ${pos.bottom !== undefined ? 'origin-bottom-right' : 'origin-top-right'}`}
             >
               {restore && (
                 <button

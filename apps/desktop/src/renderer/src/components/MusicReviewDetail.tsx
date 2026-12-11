@@ -169,7 +169,7 @@ export function GroupFooter({
             data-bare={keyed}
             aria-label={t('musicReview.moreActions')}
             onKeyDown={onMenuKeyDown}
-            className={SPLIT_MENU}
+            className={`${SPLIT_MENU} w-56`}
           >
             <button
               type="button"

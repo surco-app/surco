@@ -21,7 +21,10 @@ export function FormatDestinationMenu({
   onPickDestination,
   clearAfter = false,
   onToggleClearAfter,
-  className = SPLIT_MENU,
+  // As wide as its widest row that must not wrap, «Export to DJ app…», and no narrower than
+  // before: the other rows still wrap inside it. A fixed 224 px broke that row in two in six
+  // of the eight languages, and a width fitted to this Mac's font could break it on another.
+  className = `${SPLIT_MENU} w-min min-w-56`,
   bare,
   libraryCopy,
   libraryActions,
@@ -156,7 +159,7 @@ export function FormatDestinationMenu({
               libraryActions.onDone()
               libraryActions.onExportCollection()
             }}
-            className={`${SPLIT_ITEM} justify-start gap-2`}
+            className={`${SPLIT_ITEM} justify-start gap-2 whitespace-nowrap`}
           >
             <Disc3 className="h-3.5 w-3.5 shrink-0 text-fg-dim" aria-hidden="true" />
             {tr('editor.exportCollection')}

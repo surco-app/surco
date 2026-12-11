@@ -17,6 +17,7 @@ import {
   zoneAt,
 } from '../../../shared/gridEdit'
 import { useHoldRepeat } from '../hooks/useHoldRepeat'
+import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import { nextGridGesture } from '../lib/gridDrag'
 import { formatFixed } from '../lib/numberFormat'
 import { Tooltip } from './Tooltip'
@@ -43,7 +44,7 @@ function GridGroup({
 const ICON =
   'press flex h-7 w-7 items-center justify-center rounded-md text-fg-dim transition-colors enabled:hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40'
 const MENU_ITEM =
-  'flex h-7 items-center rounded-md px-2 text-left text-xs text-fg hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent'
+  'flex h-7 items-center rounded px-2 text-left text-xs text-fg hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent'
 const STEP_BPM = 0.01
 const STEP_MS = 5
 const FINE_STEP_MS = 1
@@ -225,7 +226,7 @@ export function CueGridControls({
           {menu && (
             <div
               data-testid="cues-grid-bpm-menu"
-              className="absolute bottom-9 left-0 z-20 flex w-40 flex-col gap-0.5 rounded-lg bg-[var(--color-panel-2)] p-1.5 shadow-[var(--shadow-float)]"
+              className={`${MENU_SURFACE} animate-pop-flat absolute bottom-9 left-0 z-20 flex w-40 origin-bottom-left flex-col gap-0.5`}
             >
               <label className="flex flex-col gap-1 px-1 pb-1 text-xs text-fg-dim">
                 {tr('editor.cues.grid.bpmHint')}
@@ -314,7 +315,7 @@ export function CueGridControls({
         <div
           data-testid="cues-grid-fine-panel"
           data-open={fineOpen ? 'true' : 'false'}
-          className="absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 items-center gap-x-3 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1.5 shadow-[var(--shadow-float)] data-[open=true]:flex @min-[1216px]:static @min-[1216px]:mb-0 @min-[1216px]:flex @min-[1216px]:translate-x-0 @min-[1216px]:border-0 @min-[1216px]:bg-transparent @min-[1216px]:p-0 @min-[1216px]:shadow-none"
+          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex @min-[1216px]:static @min-[1216px]:mb-0 @min-[1216px]:flex @min-[1216px]:translate-x-0 @min-[1216px]:bg-transparent @min-[1216px]:p-0 @min-[1216px]:shadow-none`}
         >
           <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
             <button

@@ -50,11 +50,51 @@ function renderMenu(over: Record<string, unknown> = {}) {
   return props
 }
 
+const openedFromKeyboard = () => fireEvent.keyDown(window, { key: 'F10', shiftKey: true })
+const openedFromPointer = () => fireEvent.pointerDown(window)
+
 const shownIds = () =>
   screen
     .getAllByRole('menuitem')
     .map((el) => el.getAttribute('data-testid'))
     .filter((id) => id !== 'track-menu-backdrop')
+
+describe('TrackContextMenu layer', () => {
+  // Rendered inside the list, the menu stayed in the list's stacking context, so the panel
+  // divider beside the list (z-10 one level up) drew a line across it and ate clicks in its
+  // 9 px grip. On the body the menu is above every panel, as a native menu is.
+  it('opens on the body, out of the list it was opened from', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    render(
+      <TrackContextMenu
+        track={track}
+        x={0}
+        y={0}
+        onClose={vi.fn()}
+        onSearch={vi.fn()}
+        onSearchWeb={vi.fn()}
+        onStartOver={vi.fn()}
+        onCopyMeta={vi.fn()}
+        onCopyPath={vi.fn()}
+        onPasteMeta={vi.fn()}
+        canPasteMeta={false}
+        onRemove={vi.fn()}
+        onTrash={vi.fn()}
+        onInfo={vi.fn()}
+        onPlay={vi.fn()}
+        convertLabel="Convert"
+        canConvert
+        onConvert={vi.fn()}
+      />,
+      { container: host },
+    )
+    const menu = screen.getByTestId('track-menu')
+    expect(host).not.toContainElement(menu)
+    expect(menu.parentElement?.parentElement).toBe(document.body)
+    host.remove()
+  })
+})
 
 describe('TrackContextMenu order', () => {
   // What a DJ does most with a row, play it and convert it, comes first; then the tag work,
@@ -144,8 +184,24 @@ describe('TrackContextMenu info', () => {
 describe('TrackContextMenu keyboard', () => {
   // The menu can be opened from the keyboard (Shift+F10 / the context-menu key), so
   // focus must move into it or a keyboard user is stranded with no way to pick an item.
-  it('focuses the first item on open', () => {
+  it('focuses the first item when opened from the keyboard', () => {
+    openedFromKeyboard()
     renderMenu()
+    expect(screen.getByTestId('track-menu-play')).toHaveFocus()
+  })
+
+  // Opened with a right click, the first item came up painted in the accent as if picked,
+  // which a macOS menu never does, and with it focused but unpainted Enter would still play
+  // a track nobody chose. The menu holds the focus itself, so the keys still reach it and
+  // the first arrow lands on the first item.
+  it('holds the focus itself when opened with the pointer, with no item picked', () => {
+    openedFromPointer()
+    const props = renderMenu()
+    const menu = screen.getByTestId('track-menu')
+    expect(menu).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'Enter' })
+    expect(props.onPlay).not.toHaveBeenCalled()
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
     expect(screen.getByTestId('track-menu-play')).toHaveFocus()
   })
 
@@ -166,6 +222,7 @@ describe('TrackContextMenu keyboard', () => {
   })
 
   it('moves focus between items with the arrow keys, wrapping at the ends', () => {
+    openedFromKeyboard()
     renderMenu()
     const menu = screen.getByTestId('track-menu')
     fireEvent.keyDown(menu, { key: 'ArrowDown' })

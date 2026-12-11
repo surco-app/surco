@@ -16,6 +16,7 @@ import { CUE_JUMP_BARS, type CueJumpBars } from '../../../shared/cueJump'
 import { CUE_QUANTIZE, type CueQuantize } from '../../../shared/cueQuantize'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { hotCueColor, padLetterColor } from '../../../shared/rekordboxCueColors'
+import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { cueLetter } from '../lib/rowCues'
 import { CueDeleteBadge } from './CueDeleteBadge'
 import { CuePalette } from './CuePalette'
@@ -240,7 +241,7 @@ export function CueDeck({
                 <div
                   ref={popoverRef}
                   data-testid="cues-pad-colours"
-                  className="absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-2.5 shadow-[var(--shadow-float)]"
+                  className={`${FLOAT_SURFACE} absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 p-2.5`}
                 >
                   <CuePalette
                     value={cue.color}
