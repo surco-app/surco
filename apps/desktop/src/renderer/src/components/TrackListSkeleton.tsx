@@ -1,4 +1,5 @@
 import type React from 'react'
+import { DEFAULT_PLAYER_COLUMNS, gridTemplate, type PlayerColumns } from '../lib/playerColumns'
 import { FILTER_BAR_BOX } from './FilterBar'
 import { COLUMN_ROW, COVER_SIZE, ROW_WAVE_HEIGHT, rowBox, rowTextHeight } from './ListRow'
 import { LOCATION_BOX, SEARCH_ROW } from './TrackListHeader'
@@ -13,6 +14,7 @@ export function TrackListSkeleton({
   showWaves,
   showLocation,
   columns = false,
+  playerColumns = DEFAULT_PLAYER_COLUMNS,
 }: {
   testid: string
   label: string
@@ -20,6 +22,7 @@ export function TrackListSkeleton({
   showLocation: boolean
   // The player's one header row, its column names and one-line rows, as the list it waits for.
   columns?: boolean
+  playerColumns?: PlayerColumns
 }): React.JSX.Element {
   return (
     <div data-testid={testid} role="status" className="relative overflow-hidden">
@@ -68,12 +71,22 @@ export function TrackListSkeleton({
               data-columns="true"
               aria-hidden="true"
               className={COLUMN_ROW}
-              style={{ opacity: 1 - i * 0.09 }}
+              style={{
+                opacity: 1 - i * 0.09,
+                gridTemplateColumns: gridTemplate(playerColumns.shown, playerColumns.widths),
+              }}
             >
-              <span />
-              <span className={`${COVER_SIZE.row} rounded-md ${BAR}`} />
-              <span className={`h-2.5 ${BAR}`} style={{ width: title }} />
-              <span className={`h-2 ${BAR}`} style={{ width: ARTIST_WIDTHS[i] }} />
+              {playerColumns.shown.map((id) =>
+                id === 'cover' ? (
+                  <span key={id} className={`${COVER_SIZE.row} rounded-md ${BAR}`} />
+                ) : id === 'title' ? (
+                  <span key={id} className={`h-2.5 ${BAR}`} style={{ width: title }} />
+                ) : id === 'artist' ? (
+                  <span key={id} className={`h-2 ${BAR}`} style={{ width: ARTIST_WIDTHS[i] }} />
+                ) : (
+                  <span key={id} />
+                ),
+              )}
             </div>
           ) : (
             <div

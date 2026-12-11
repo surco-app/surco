@@ -42,11 +42,11 @@ import { useTranslation } from 'react-i18next'
 import type { Command } from '../lib/commands'
 import type { LibrarySource } from '../lib/librarySource'
 import { ignoreDisabledClick } from '../lib/menuStep'
+import { DEFAULT_PLAYER_COLUMNS, gridTemplate, type PlayerColumns } from '../lib/playerColumns'
 import { formatCount } from '../lib/stats'
 import type { FilterSelection, FilterTab, TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { FitReference, type FitReferenceProps } from './FitReference'
-import { COLUMN_GRID } from './ListRow'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
 import { ActiveFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
 import { SearchInput } from './SearchInput'
@@ -75,6 +75,8 @@ interface Props {
   // shifts when a track lands on A. The header is djay's there: one row, the column names
   // under it.
   player?: boolean
+  // The player's columns, so the names over the rows take the rows' own grid.
+  playerColumns?: PlayerColumns
   // The deck the player's Encaje column and shifts are measured against.
   fit?: FitReferenceProps
   // The open playlist, which heads the player's one row with its count.
@@ -385,6 +387,7 @@ export function TrackListHeader({
   setFilterSelection,
   deckALoaded = false,
   player = false,
+  playerColumns = DEFAULT_PLAYER_COLUMNS,
   fit,
   name,
   librarySource,
@@ -829,7 +832,8 @@ export function TrackListHeader({
       {player && (
         <div
           data-testid="list-columns"
-          className={`mx-2 h-6 px-2.5 ${COLUMN_GRID} grid items-center gap-2 text-label font-medium text-fg-faint`}
+          className="mx-2 grid h-6 items-center gap-2 px-2.5 text-label font-medium text-fg-faint"
+          style={{ gridTemplateColumns: gridTemplate(playerColumns.shown, playerColumns.widths) }}
         >
           {COLUMNS.map(({ id, sort, align }) =>
             sort === null ? (

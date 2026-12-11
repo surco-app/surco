@@ -77,6 +77,13 @@ export const DEFAULT_COLUMNS: PlayerColumnId[] = [
   'deck',
 ]
 
+export interface PlayerColumns {
+  shown: PlayerColumnId[]
+  widths: Partial<Record<PlayerColumnId, number>>
+}
+
+export const DEFAULT_PLAYER_COLUMNS: PlayerColumns = { shown: DEFAULT_COLUMNS, widths: {} }
+
 const MENU_IDS = new Set<string>(MENU_GROUPS.flat())
 
 export function shownColumns(saved: readonly string[] | undefined): PlayerColumnId[] {

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
+import { QueryClientProvider } from '@tanstack/react-query'
 import {
   act,
   cleanup,
@@ -22,6 +23,7 @@ const api = {
   pathAliases: vi.fn(async (paths: string[]) => paths),
   getPathForFile: vi.fn((f: File) => `/music/${f.name}`),
   rowWaves: vi.fn<Api['rowWaves']>(async () => ({})),
+  properties: vi.fn<Api['properties']>(async () => null),
 }
 vi.hoisted(() => {
   ;(globalThis.window as unknown as { api: unknown }).api = {}
@@ -39,6 +41,8 @@ import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
+import { gridTemplate, type PlayerColumnId, shownColumns } from '../lib/playerColumns'
+import { createQueryClient } from '../lib/queryClient'
 import { clearDraggedRows, draggedRows, grabbedRow } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -188,6 +192,8 @@ function renderList(
     reference,
     fitOf,
     removesRows,
+    playerColumns,
+    addedOf,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -220,6 +226,11 @@ function renderList(
     reference?: { bpm?: number; key?: string }
     fitOf?: ReadonlyMap<string, RowFit>
     removesRows?: boolean
+    playerColumns?: {
+      shown: PlayerColumnId[]
+      widths: Partial<Record<PlayerColumnId, number>>
+    }
+    addedOf?: ReadonlyMap<string, number>
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -275,6 +286,8 @@ function renderList(
       offDeck={offDeck}
       reference={reference}
       fitOf={fitOf}
+      playerColumns={playerColumns}
+      addedOf={addedOf}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -301,14 +314,18 @@ function renderList(
       )}
     />
   )
-  const view = render(
-    element,
-    (keyNotation || density) && {
-      wrapper: ({ children }) => (
-        <SettingsProvider settings={{ keyNotation, density }}>{children}</SettingsProvider>
-      ),
-    },
-  )
+  const client = createQueryClient()
+  const view = render(element, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>
+        {keyNotation || density ? (
+          <SettingsProvider settings={{ keyNotation, density }}>{children}</SettingsProvider>
+        ) : (
+          children
+        )}
+      </QueryClientProvider>
+    ),
+  })
   return {
     rerender: (next: Partial<React.ComponentProps<typeof TrackList>>) =>
       view.rerender(cloneElement(element, next)),
@@ -2113,6 +2130,160 @@ describe('TrackList in columns', () => {
     )
     expect(more).toHaveTextContent('+1')
     vi.restoreAllMocks()
+  })
+
+  describe('picked columns', () => {
+    const columnIds = (row: HTMLElement): (string | null)[] =>
+      [...row.querySelectorAll('[data-testid^="row-col-"]')].map((n) =>
+        n.getAttribute('data-testid'),
+      )
+    const picked = (ids: string[], widths: Partial<Record<PlayerColumnId, number>> = {}) => ({
+      shown: shownColumns(ids),
+      widths,
+    })
+
+    // Most DJs never open the column menu: their rows must stay exactly as they were.
+    it('draws the cells of today, in their order, with the default columns', () => {
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: { shown: shownColumns(undefined), widths: {} },
+      })
+      const row = screen.getByTestId('track-row')
+      expect(columnIds(row)).toEqual([
+        'row-col-title',
+        'row-col-artist',
+        'row-col-genre',
+        'row-col-time',
+        'row-col-bpm',
+        'row-col-key',
+        'row-col-type',
+        'row-col-fit',
+        'row-col-deck',
+      ])
+      const grid = [...row.children].map((n) => n.getAttribute('data-testid'))
+      expect(grid.indexOf('list-position')).toBeLessThan(grid.indexOf('track-status'))
+    })
+
+    // Every cell sits under its name only if the row lays them out in the columns' own order.
+    it('draws every picked column, in the order the columns are shown', () => {
+      const shown = shownColumns([
+        'preview',
+        'cover',
+        'title',
+        'artist',
+        'album',
+        'genre',
+        'label',
+        'remixer',
+        'mixName',
+        'year',
+        'time',
+        'bpm',
+        'key',
+        'rating',
+        'comment',
+        'fileType',
+        'bitrate',
+        'sampleRate',
+        'dateAdded',
+        'fit',
+      ])
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: { shown, widths: {} },
+      })
+      expect(columnIds(screen.getByTestId('track-row'))).toEqual(
+        shown.filter((id) => id !== 'order' && id !== 'cover').map((id) => `row-col-${id}`),
+      )
+    })
+
+    // The DJ turned these on to read them down the list, and the stars as the editor draws them.
+    it('shows the year, label, comment and stars of the track', () => {
+      renderList(
+        [
+          track({
+            id: 'a',
+            meta: { year: '1996', publisher: 'Max Music', comment: 'Cierre', rating: '3' },
+          }),
+        ],
+        null,
+        [],
+        {
+          player: true,
+          columns: true,
+          playerColumns: picked(['title', 'cover', 'year', 'label', 'comment', 'rating']),
+        },
+      )
+      const row = screen.getByTestId('track-row')
+      expect(cell(row, 'year')).toHaveTextContent('1996')
+      expect(cell(row, 'label')).toHaveTextContent('Max Music')
+      expect(cell(row, 'comment')).toHaveTextContent('Cierre')
+      expect(within(cell(row, 'rating')).getByRole('img')).toHaveAccessibleName(
+        i18n.t('editor.ratingStars', { count: 3 }),
+      )
+    })
+
+    // The date the track went into the playlist, written the way the DJ's language writes dates.
+    it('shows the date added in the app language, and nothing without one', async () => {
+      await i18n.changeLanguage('es')
+      try {
+        renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+          player: true,
+          columns: true,
+          playerColumns: picked(['title', 'cover', 'dateAdded']),
+          addedOf: new Map([['a', new Date(2024, 2, 5, 12).getTime()]]),
+        })
+        const [a, b] = screen.getAllByTestId('track-row')
+        expect(cell(a, 'dateAdded')).toHaveTextContent('5/3/24')
+        expect(cell(b, 'dateAdded')).toBeEmptyDOMElement()
+      } finally {
+        await i18n.changeLanguage('en')
+      }
+    })
+
+    // Probing a file costs an ffprobe: the list only asks when a file column is on.
+    it('reads the file properties only when a file column is shown', async () => {
+      api.properties.mockResolvedValue({
+        codec: 'mp3',
+        container: 'mp3',
+        sampleRateHz: 44100,
+        bitDepth: null,
+        channels: 2,
+        bitrateKbps: 320,
+        sizeBytes: 1,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      })
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'artist', 'genre', 'year']),
+      })
+      expect(api.properties).not.toHaveBeenCalled()
+      cleanup()
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'bitrate', 'sampleRate', 'fileType']),
+      })
+      const row = screen.getByTestId('track-row')
+      expect(await within(cell(row, 'bitrate')).findByText('320')).toBeInTheDocument()
+      expect(cell(row, 'sampleRate')).toHaveTextContent('44.1')
+      expect(cell(row, 'fileType')).toHaveTextContent('MP3')
+      expect(api.properties).toHaveBeenCalledWith('/music/a.wav')
+    })
+
+    // The names over the list take the same template, so the row must lay out from it too.
+    it('lays the row out on the grid of the columns', () => {
+      const playerColumns = picked(['title', 'cover', 'artist', 'preview', 'year'], { title: 300 })
+      renderList([track({ id: 'a' })], null, [], { player: true, columns: true, playerColumns })
+      expect(screen.getByTestId('track-row').style.gridTemplateColumns).toBe(
+        gridTemplate(playerColumns.shown, playerColumns.widths),
+      )
+    })
   })
 
   // Lista keeps its two lines: the columns are the player's alone.

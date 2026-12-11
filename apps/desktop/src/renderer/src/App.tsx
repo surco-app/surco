@@ -298,6 +298,7 @@ import {
   type SavedCues,
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
+import { type PlayerColumns, shownColumns } from './lib/playerColumns'
 import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
@@ -793,6 +794,14 @@ export default function App(): React.JSX.Element {
     onLoadError: () => setAppError({ kind: 'settingsLoad' }),
     onSaveError: () => setAppError({ kind: 'settingsSave' }),
   })
+  // One object for as long as the two settings hold, since every row of the list is memoized on it.
+  const playerColumns = useMemo<PlayerColumns>(
+    () => ({
+      shown: shownColumns(settings?.playerColumns),
+      widths: settings?.playerColumnWidths ?? {},
+    }),
+    [settings?.playerColumns, settings?.playerColumnWidths],
+  )
   const programsAvailable = useProgramsAvailable()
   const playlistLibrariesFound = Object.fromEntries(
     LIBRARY_PROGRAMS.map((l) => [l, (programsAvailable[l] ?? false) && PROGRAM_CAN[l].reach]),
@@ -7236,6 +7245,7 @@ export default function App(): React.JSX.Element {
                           showWaves={listWaves}
                           showLocation={!showSidebar}
                           columns={inPlayer}
+                          playerColumns={playerColumns}
                         />
                       ) : browser.entriesFailed && browser.source ? (
                         // A failed read is not an empty playlist either. The tree's own failure
@@ -7330,6 +7340,7 @@ export default function App(): React.JSX.Element {
                             setFilterSelection={setFilterSelection}
                             deckALoaded={loadedDecks}
                             player={inPlayer}
+                            playerColumns={playerColumns}
                             fit={{
                               on: fitOn,
                               onSwitch: (on) => {
@@ -7495,6 +7506,8 @@ export default function App(): React.JSX.Element {
                             <TrackList
                               showWaves={listWaves}
                               columns={inPlayer}
+                              playerColumns={playerColumns}
+                              addedOf={playlistScope?.addedOf}
                               tracks={visibleRows}
                               selectedId={selectedKey}
                               selectedIds={selectedKeySet}
