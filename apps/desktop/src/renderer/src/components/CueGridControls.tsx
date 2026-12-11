@@ -315,7 +315,7 @@ export function CueGridControls({
         <div
           data-testid="cues-grid-fine-panel"
           data-open={fineOpen ? 'true' : 'false'}
-          className={`${FLOAT_SURFACE} animate-pop-flat absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex @min-[1216px]:static @min-[1216px]:mb-0 @min-[1216px]:flex @min-[1216px]:animate-none @min-[1216px]:translate-x-0 @min-[1216px]:bg-transparent @min-[1216px]:p-0 @min-[1216px]:shadow-none`}
+          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex @min-[1216px]:static @min-[1216px]:mb-0 @min-[1216px]:flex @min-[1216px]:translate-x-0 @min-[1216px]:bg-transparent @min-[1216px]:p-0 @min-[1216px]:shadow-none`}
         >
           <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
             <button
