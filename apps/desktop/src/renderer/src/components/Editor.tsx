@@ -2293,6 +2293,10 @@ export const Editor = memo(function Editor({
     // A remembered pick leaves none of this track's own, which would outrank the remembered
     // action here after a later pick on another track changed it.
     onLibraryCopyPick?.(pickKey, remembered ? undefined : { action, otherVersion })
+    // A Replace that never finished left this copy stamped: the convert would still write over
+    // the copy the DJ now keeps.
+    if (!action && item.replacesPath && pathKey(item.replacesPath) === pathKey(libraryTarget.path))
+      onChange({ replacesPath: undefined, replacesLabel: undefined, replaceDone: undefined })
     if (action && remembered) onLibraryCopyAction?.(action)
   }
   const runLibraryAction = (action: LibraryCopyAction, onStarted?: () => void) => {
