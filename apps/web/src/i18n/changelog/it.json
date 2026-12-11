@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.51",
+    "date": "December 11, 2026",
+    "title": "Le tue colonne",
+    "items": [
+      {
+        "text": "Nel Player, fai clic destro sui nomi delle colonne per scegliere quali vedere: album, etichetta, anno, stelle, kbps, kHz, tipo, la data in cui l’hai aggiunto e altro. Doppio clic sul nome di una colonna e si adatta al suo contenuto. La lista mostra subito la forma d’onda di ogni brano.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "«Allinea i drop» accoppia i drop più vicini a dove hai ogni deck. Il deck che segue non torna più all’intro.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "Quando il brano è già nella tua libreria, il menu del pulsante offre anche «Converti», oltre a «Aggiorna» e «Sostituisci». Così salvi questo file in un altro formato come nuovo brano e la copia nella libreria resta com’è.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "L’editor dei cue, le Impostazioni dei cue e i menu sono più puliti, senza riquadri né cornici, come il resto del Player.",
+        "in": "1.51.0"
+      }
+    ]
+  },
+  {
     "version": "1.50",
     "date": "December 10, 2026",
     "title": "Deck all’istante",

@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.51",
+    "date": "December 11, 2026",
+    "title": "Deine Spalten",
+    "items": [
+      {
+        "text": "Klicke im Player mit rechts auf die Spaltennamen und wähle, welche du siehst: Album, Label, Jahr, Sterne, kbps, kHz, Typ, das Datum, an dem du den Track hinzugefügt hast, und mehr. Doppelklicke auf einen Spaltennamen und die Spalte passt sich ihrem Inhalt an. Die Liste zeigt von Anfang an die Wellenform jedes Tracks.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "„Drops ausrichten“ bringt die Drops zusammen, die am nächsten an der Position jedes Decks liegen. Das folgende Deck springt nicht mehr zum Intro zurück.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "Ist der Track schon in deiner Bibliothek, bietet das Menü des Buttons jetzt auch „Konvertieren“, neben „Aktualisieren“ und „Ersetzen“. So speicherst du diese Datei als neuen Track in einem anderen Format, und die Kopie in deiner Bibliothek bleibt, wie sie ist.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "Der Cue-Editor, die Cue-Einstellungen und die Menüs wirken aufgeräumter, ohne Kästen und Rahmen, wie der Rest des Players.",
+        "in": "1.51.0"
+      }
+    ]
+  },
+  {
     "version": "1.50",
     "date": "December 10, 2026",
     "title": "Sofort spielbereite Decks",

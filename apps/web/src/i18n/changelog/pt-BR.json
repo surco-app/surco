@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.51",
+    "date": "December 11, 2026",
+    "title": "Suas colunas",
+    "items": [
+      {
+        "text": "No Player, clique com o botão direito nos nomes das colunas para escolher quais ver: álbum, selo, ano, estrelas, kbps, kHz, tipo, a data em que você adicionou e mais. Clique duas vezes no nome de uma coluna e ela se ajusta ao que contém. A lista mostra de cara a onda de cada faixa.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "“Alinhar os drops” junta os drops mais próximos de onde está cada deck. O deck que segue não volta mais para a intro.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "Quando a faixa já está na sua biblioteca, o menu do botão também oferece “Converter”, além de “Atualizar” e “Substituir”. Assim você salva este arquivo em outro formato como faixa nova e a cópia da biblioteca fica como está.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "O editor de cues, os Ajustes de cues e os menus ficaram mais limpos, sem caixas nem molduras, como o resto do Player.",
+        "in": "1.51.0"
+      }
+    ]
+  },
+  {
     "version": "1.50",
     "date": "December 10, 2026",
     "title": "Decks na hora",

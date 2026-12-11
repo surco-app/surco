@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.51",
+    "date": "December 11, 2026",
+    "title": "Your columns",
+    "items": [
+      {
+        "text": "In the Player, right-click the column names to choose which to show: album, label, year, stars, kbps, kHz, type, the date you added it and more. Double-click a column name and it fits what it holds. The list shows each track's waveform from the start.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "“Line up the drops” pairs the drops nearest where you have each deck. The deck that follows no longer jumps back to the intro.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "When the track is already in your library, the button's menu now offers “Convert” as well as “Update” and “Replace”. That way you save this file in another format as a new track and the copy in your library stays as it is.",
+        "in": "1.51.0"
+      },
+      {
+        "text": "The cue editor, the cue Settings and the menus look cleaner, without boxes or frames, like the rest of the Player.",
+        "in": "1.51.0"
+      }
+    ]
+  },
+  {
     "version": "1.50",
     "date": "December 10, 2026",
     "title": "Instant decks",
