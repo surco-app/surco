@@ -19,6 +19,14 @@
       {
         "text": "Der Cue-Editor, die Cue-Einstellungen und die Menüs wirken aufgeräumter, ohne Kästen und Rahmen, wie der Rest des Players.",
         "in": "1.51.0"
+      },
+      {
+        "text": "Der Loop jedes Decks erscheint auf der Wellenform, in der Farbe des Decks. So siehst du, wo er beginnt und wo er zurückspringt, auch bei einem langen Loop.",
+        "in": "1.51.1"
+      },
+      {
+        "text": "Mit „MP3- und M4A-Dateien behalten“ wird ein M4A in ALAC in das gewählte Format konvertiert. Nur MP3s und M4As in AAC bleiben, wie sie sind.",
+        "in": "1.51.1"
       }
     ]
   },

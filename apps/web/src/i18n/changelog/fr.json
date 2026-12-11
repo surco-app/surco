@@ -19,6 +19,14 @@
       {
         "text": "L’éditeur de cues, les Réglages des cues et les menus sont plus épurés, sans cadres ni boîtes, comme le reste du Lecteur.",
         "in": "1.51.0"
+      },
+      {
+        "text": "La boucle de chaque deck s'affiche sur la forme d'onde, teintée de la couleur du deck. Tu vois où elle commence et où elle revient, même pour une longue boucle.",
+        "in": "1.51.1"
+      },
+      {
+        "text": "Avec « Conserver les MP3 et M4A tels quels », un M4A en ALAC est converti au format choisi. Seuls les MP3 et les M4A en AAC restent tels quels.",
+        "in": "1.51.1"
       }
     ]
   },

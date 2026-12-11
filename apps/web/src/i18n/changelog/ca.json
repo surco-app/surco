@@ -19,6 +19,14 @@
       {
         "text": "L’editor de cues, la Configuració de cues i els menús es veuen més nets, sense caixes ni marcs, com la resta del Reproductor.",
         "in": "1.51.0"
+      },
+      {
+        "text": "El loop de cada deck es veu sobre l'ona, tenyit del color del deck. Així saps on comença i on torna, també en un loop llarg que triga a fer la volta.",
+        "in": "1.51.1"
+      },
+      {
+        "text": "Amb «Mantenir els MP3 i M4A tal com són», un M4A en ALAC es converteix al format que triïs. Només es queden tal com són els MP3 i els M4A en AAC.",
+        "in": "1.51.1"
       }
     ]
   },
