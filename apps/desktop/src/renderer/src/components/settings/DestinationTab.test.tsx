@@ -768,6 +768,14 @@ describe('DestinationTab Traktor collection', () => {
 
   // Stepping while nothing is being corrected has no direction to preserve, so the
   // amount is inert until a direction is chosen rather than silently picking one.
+  // − and + are glyphs beside a value, so they keep a square of their own: drawn as words
+  // they pulled 8 px back and their hover touched the ms value between them.
+  it('draws the amount steppers as icons with room of their own', () => {
+    renderWithCollection(vi.fn<PatchSynced>(), '0')
+    for (const id of ['settings-cue-amount-down', 'settings-cue-amount-up'])
+      expect(screen.getByTestId(id)).toHaveClass('h-8', 'w-8')
+  })
+
   it('does not step the amount while no correction is chosen', () => {
     const patch = vi.fn<PatchSynced>()
     renderWithCollection(patch, '0')
@@ -847,6 +855,35 @@ describe('DestinationTab Traktor collection', () => {
     expect(hint.textContent).toMatch(/automatically|already corrects|no adjustment/i)
     expect(hint.textContent).toMatch(/listen|hear/i)
     expect(hint.textContent).toMatch(/loops/i)
+  })
+})
+
+describe('DestinationTab flat proposals', () => {
+  const boxed = /(?<![\w:-])(rounded(?:-\w+)?|border|bg-\[var\(--color-panel-2\)\])(?![\w-])/
+
+  // A box behind a proposal made it read as a field or a pasted card in a tab of flat rows;
+  // the path and the word to accept it carry the proposal on their own.
+  it('proposes the collection Traktor uses on a flat row, with no box behind it', () => {
+    const tab = (traktorNmlPath: string) => (
+      <ProgramsTab
+        synced={synced}
+        local={{ ...local, traktorNmlPath }}
+        patch={vi.fn()}
+        onOutputDirChange={vi.fn()}
+        onChangeEngineDir={vi.fn()}
+        onChangeTraktorNmlPath={vi.fn()}
+        detectedNmlPath="/Users/dj/Documents/Native Instruments/Traktor 4.5.0/collection.nml"
+        onAcceptDetectedNmlPath={vi.fn()}
+        rekordboxCollection=""
+        onChangeRekordboxDbPath={vi.fn()}
+        onChangeVirtualdjDir={vi.fn()}
+      />
+    )
+    render(tab(''))
+    expect(screen.getByTestId('settings-traktor-nml-detected').className).not.toMatch(boxed)
+    cleanup()
+    render(tab('/Users/dj/Documents/Native Instruments/Traktor 4.4.0/collection.nml'))
+    expect(screen.getByTestId('settings-traktor-nml-mismatch').className).not.toMatch(boxed)
   })
 })
 
@@ -1042,6 +1079,13 @@ describe('complete on close', () => {
     expect(logError).toHaveBeenCalledWith(expect.stringContaining('locked'))
     expect(patch).not.toHaveBeenCalled()
     expect(screen.queryByTestId('settings-complete-cues-confirm')).not.toBeInTheDocument()
+  })
+
+  it('asks before turning on in a flat line under the checkbox, not in a box of its own', async () => {
+    renderRekordbox(false)
+    fireEvent.click(screen.getByTestId('settings-complete-cues'))
+    const confirm = await screen.findByTestId('settings-complete-cues-confirm')
+    expect(confirm.className).not.toMatch(/(?<![\w:-])(rounded(?:-\w+)?|border)(?![\w-])/)
   })
 
   it('can still be turned off when the collection is gone, since it would write there at the next close', () => {

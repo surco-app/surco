@@ -3,6 +3,8 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  SETTINGS_ACTION,
+  SETTINGS_ICON_ACTION,
   SettingsCheckboxField,
   SettingsField,
   SettingsHint,
@@ -207,5 +209,23 @@ describe('inline explanations', () => {
     fields()
     expect(screen.getByText('What grouping fills')).toBeInTheDocument()
     expect(screen.getByTestId('loose')).toBeInTheDocument()
+  })
+})
+
+describe('the shared Settings actions', () => {
+  // With no box, the hover is the only sign a word is a button: a disabled one that still
+  // lit under the pointer (an empty cache, a Store build's update check) looked clickable.
+  it('light under the pointer only while enabled', () => {
+    for (const style of [SETTINGS_ACTION, SETTINGS_ICON_ACTION]) {
+      expect(style).toContain('enabled:hover:bg-[var(--color-hover)]')
+      expect(style).not.toMatch(/(^|\s)hover:/)
+    }
+  })
+
+  // The word lines up with its label by pulling only its leading padding back: pulled on both
+  // sides it stuck 8 px out of rows that push it to the right edge and touched its neighbour.
+  it('pull back only the leading side of a word', () => {
+    expect(SETTINGS_ACTION).toContain('-ml-2')
+    expect(SETTINGS_ACTION).not.toMatch(/(^|\s)-m[xr]-/)
   })
 })

@@ -435,7 +435,7 @@ export function CueRuleRow({
       }}
       onDragEnd={() => reorder?.onArm(null)}
       onMouseUp={() => reorder?.onArm(null)}
-      className={`relative m-0 min-w-0 py-2 pr-10 pl-3.5 text-sm leading-8 text-fg-dim ${dropHere ? 'bg-[var(--color-accent-soft)]' : ''} ${dragged === index ? 'opacity-40' : ''}`}
+      className={`relative m-0 min-w-0 py-2 pr-10 text-sm leading-8 text-fg-dim ${dropHere ? 'bg-[var(--color-accent-soft)]' : ''} ${dragged === index ? 'opacity-40' : ''}`}
     >
       {reorder ? (
         <button
@@ -648,7 +648,7 @@ export function CueRuleRow({
         data-testid={`${id}-remove`}
         aria-label={tr('settings.cueFlows.removeRule')}
         onClick={onRemove}
-        className="press absolute top-2.5 right-2 rounded-full p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
+        className="press absolute top-2.5 right-0 rounded-full p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
       >
         <Minus size={14} />
       </button>

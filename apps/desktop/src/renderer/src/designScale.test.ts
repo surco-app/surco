@@ -316,3 +316,44 @@ describe('a button gives way the instant it is pressed, so the app answers on po
     expect(unpressed).toEqual([])
   })
 })
+
+const FIELDS_IN_SETTINGS = new Set([
+  'components/settings/CuesTab.tsx: data-testid="cue-flow-picker"',
+  'components/settings/ShortcutsTab.tsx: data-testid={`shortcut-record-*`}',
+])
+const AT_REST_BOX =
+  /(?<![\w:/[-])(?:border(?:-[trblxy])?|bg-\[var\(--color-(?:panel|panel-2|field|line|line-strong|accent-soft)\)\])(?![\w-])/g
+
+function classesOf(text: string, local: Map<string, string>, seen = new Set<string>()): string {
+  return [
+    text,
+    ...[...text.matchAll(/\b[A-Za-z_]\w*\b/g)].flatMap(([name]) => {
+      if (seen.has(name)) return []
+      seen.add(name)
+      const value = local.get(name) ?? exportedClasses.get(name)
+      return value === undefined ? [] : [classesOf(value, local, seen)]
+    }),
+  ].join(' ')
+}
+
+// Settings speaks the decks' flat language: an action is a word, and its hover and its press
+// say it is a button. A border or a fill at rest made Export, Show folder or Clear cache read
+// as fields or as the screen's one primary action, and every tab drew its own box for the same
+// kind of button. Only the controls that are fields (a select, the shortcut recorder) keep the
+// border that a field needs to be seen (WCAG 1.4.11).
+describe('a secondary action in Settings is a bare word, so a box never says «field» or «primary» about it', () => {
+  it('draws no settings button with a border or a fill at rest, outside the controls that are fields', () => {
+    const boxed = sources
+      .filter((file) => file.startsWith('components/settings/'))
+      .flatMap((file) => {
+        const code = readFileSync(join(root, file), 'utf8')
+        const local = new Map([...code.matchAll(CLASS_STRING)].map((m) => [m[1], m[3]]))
+        return openingTags(code, '<button')
+          .filter((tag) => /^<button\s/.test(tag) && !NOT_A_BUTTON_ROLE.test(tag))
+          .filter((tag) => [...classesOf(tag, local).matchAll(AT_REST_BOX)].length > 0)
+          .map((tag) => `${file}: ${buttonName(tag)}`)
+          .filter((key) => !FIELDS_IN_SETTINGS.has(key))
+      })
+    expect(boxed).toEqual([])
+  })
+})

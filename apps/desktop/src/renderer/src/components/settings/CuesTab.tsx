@@ -33,6 +33,7 @@ import { SPLIT_ITEM, useSplitMenu } from '../SplitButton'
 import { Tooltip } from '../Tooltip'
 import { CheckboxRow } from './CheckboxRow'
 import { CueProfileCard, sameRules, useCueProfileRead } from './CueProfileCard'
+import { SETTINGS_ICON_ACTION } from './SettingsPrimitives'
 
 interface Props {
   synced: SyncedDraft
@@ -53,8 +54,6 @@ const NEW_RULE: CueRule = {
 }
 
 const HEADING = 'text-section font-semibold text-fg-muted'
-const ICON_BUTTON =
-  'press flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-line-strong)] aria-expanded:bg-[var(--color-accent-soft)] aria-expanded:text-[var(--color-accent)]'
 const DROP_MENU =
   'animate-pop-flat absolute top-full z-50 mt-1 origin-top-right overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] py-1 shadow-[var(--shadow-float)]'
 const UNAVAILABLE: Record<DjProgram, string> = {
@@ -73,7 +72,7 @@ const QUANTIZE_LABEL: Record<CueQuantize, string> = {
   bar: 'editor.cues.quantizeBar',
   beat: 'editor.cues.quantizeBeat',
 }
-const GROUP = 'divide-y divide-[var(--color-line)] rounded-lg border border-[var(--color-line)]'
+const GROUP = 'divide-y divide-[var(--color-line)]'
 
 export function CuesTab({
   synced,
@@ -300,7 +299,7 @@ export function CuesTab({
               aria-haspopup={offered || fromTrack ? 'menu' : undefined}
               aria-expanded={offered || fromTrack ? add.open : undefined}
               onClick={() => (offered || fromTrack ? add.setOpen((v) => !v) : create())}
-              className={ICON_BUTTON}
+              className={`${SETTINGS_ICON_ACTION} aria-expanded:text-[var(--color-accent)]`}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {!add.open && <Tooltip label={tr('settings.cueFlows.newFlow')} />}
@@ -371,7 +370,7 @@ export function CuesTab({
               aria-haspopup="menu"
               aria-expanded={more.open}
               onClick={() => more.setOpen((v) => !v)}
-              className={ICON_BUTTON}
+              className={`${SETTINGS_ICON_ACTION} aria-expanded:text-[var(--color-accent)]`}
             >
               <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -444,11 +443,14 @@ export function CuesTab({
       </div>
 
       <div data-testid="cue-flow-bench">
-        <div data-testid="cue-flow-bench-pin" className="sticky top-0 z-10 bg-[var(--color-panel)]">
+        <div
+          data-testid="cue-flow-bench-pin"
+          className="sticky top-0 z-10 border-b border-[var(--color-line)] bg-[var(--color-panel)]"
+        >
           <section
             data-testid="cue-flow-bench-preview"
             aria-label={tr('settings.cueFlows.preview')}
-            className="rounded-t-lg border border-[var(--color-line)] border-b-[var(--color-line-strong)] bg-[var(--color-field)] px-3.5 pt-3 pb-1"
+            className="pb-1"
           >
             <CueFlowTrackPreview
               flow={flow}
@@ -463,7 +465,7 @@ export function CuesTab({
         <section
           ref={rulesRef}
           aria-label={tr('settings.cueFlows.rules')}
-          className="divide-y divide-[var(--color-line)] rounded-b-lg border-x border-b border-[var(--color-line)]"
+          className="divide-y divide-[var(--color-line)]"
         >
           {rows.map(({ rule, position }) => (
             <CueRuleRow
@@ -481,11 +483,11 @@ export function CuesTab({
             />
           ))}
           {flow.rules.length === 0 && (
-            <p data-testid="cue-flow-no-rules" className="px-3.5 py-3 text-xs text-fg-dim">
+            <p data-testid="cue-flow-no-rules" className="py-3 text-xs text-fg-dim">
               {tr('settings.cueFlows.noRules')}
             </p>
           )}
-          <div className="px-3.5 py-2.5 text-sm">
+          <div className="py-2.5 text-sm">
             <CheckboxRow
               testid="cue-flow-mark-point"
               checked={flow.markPoint}
@@ -493,7 +495,7 @@ export function CuesTab({
               label={tr('settings.cueFlows.markPoint')}
             />
           </div>
-          <div className="px-3.5 py-2.5">
+          <div className="py-2.5">
             <button
               type="button"
               data-testid="cue-rule-add"
@@ -530,7 +532,7 @@ export function CuesTab({
               <div
                 key={library}
                 data-testid={`cue-flow-target-${library}`}
-                className="flex items-center gap-3 px-3.5 py-2.5"
+                className="flex items-center gap-3 py-2.5"
               >
                 <div className="flex shrink-0 items-center gap-1.5">
                   <CheckboxRow
@@ -570,7 +572,7 @@ export function CuesTab({
         <div data-testid="cue-manual" className={`${GROUP} text-sm`}>
           <div
             data-search-id="cueFlows.manual.jump"
-            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5"
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5"
           >
             <div className="min-w-0">
               <p className="text-fg">{tr('settings.cueFlows.manual.jump')}</p>
@@ -593,7 +595,7 @@ export function CuesTab({
           </div>
           <div
             data-search-id="cueFlows.manual.quantize"
-            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5"
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5"
           >
             <p className="min-w-0 text-fg">{tr('settings.cueFlows.manual.quantize')}</p>
             <SegmentedControl
@@ -608,7 +610,7 @@ export function CuesTab({
           </div>
           <div
             data-search-id="cueFlows.manual.gridTolerance"
-            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5"
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5"
           >
             <div className="min-w-0">
               <p className="text-fg">{tr('settings.cueFlows.manual.gridTolerance')}</p>
@@ -626,7 +628,7 @@ export function CuesTab({
               label={tr('settings.cueFlows.manual.gridTolerance')}
             />
           </div>
-          <div data-search-id="cueFlows.autoMarkOnOpen" className="flex items-center px-3.5 py-2.5">
+          <div data-search-id="cueFlows.autoMarkOnOpen" className="flex items-center py-2.5">
             <CheckboxRow
               testid="settings-cue-auto-mark-on-open"
               checked={synced.cueAutoMarkOnOpen}
@@ -634,10 +636,7 @@ export function CuesTab({
               label={tr('settings.cueFlows.autoMarkOnOpen')}
             />
           </div>
-          <div
-            data-search-id="cueFlows.autoMarkNew"
-            className="flex items-center gap-1.5 px-3.5 py-2.5"
-          >
+          <div data-search-id="cueFlows.autoMarkNew" className="flex items-center gap-1.5 py-2.5">
             <CheckboxRow
               testid="settings-cue-auto-mark-new"
               checked={synced.cueAutoMarkNew}
@@ -655,10 +654,7 @@ export function CuesTab({
               <Tooltip label={tr('settings.cueFlows.autoMarkNewHint')} />
             </button>
           </div>
-          <div
-            data-search-id="cueFlows.toReviewShown"
-            className="flex items-center gap-1.5 px-3.5 py-2.5"
-          >
+          <div data-search-id="cueFlows.toReviewShown" className="flex items-center gap-1.5 py-2.5">
             <CheckboxRow
               testid="settings-to-review-shown"
               checked={synced.toReviewShown}
@@ -678,7 +674,7 @@ export function CuesTab({
           <div
             data-testid="cue-letters"
             data-search-id="cueFlows.lettersByTime"
-            className="flex items-center gap-1.5 px-3.5 py-2.5"
+            className="flex items-center gap-1.5 py-2.5"
           >
             <CheckboxRow
               testid="settings-cue-letters-by-time"
@@ -701,7 +697,7 @@ export function CuesTab({
       <div className="flex flex-col gap-2">
         <h3 className={HEADING}>{tr('settings.cueFlows.phrases.title')}</h3>
         <div data-testid="cue-phrases" className={`${GROUP} text-sm`}>
-          <div data-search-id="cueFlows.phrases.show" className="flex items-center px-3.5 py-2.5">
+          <div data-search-id="cueFlows.phrases.show" className="flex items-center py-2.5">
             <CheckboxRow
               testid="settings-cue-phrases-shown"
               checked={synced.cuePhrasesShown}
@@ -712,7 +708,7 @@ export function CuesTab({
           <div
             data-testid="cue-phrases-auto"
             data-search-id="cueFlows.phrases.auto"
-            className="flex items-center gap-1.5 px-3.5 py-2.5"
+            className="flex items-center gap-1.5 py-2.5"
           >
             <CheckboxRow
               testid="settings-cue-phrases-auto"
