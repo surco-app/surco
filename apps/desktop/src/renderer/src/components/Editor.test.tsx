@@ -3870,42 +3870,9 @@ describe('Editor convert line for a rekordbox track whose Music entry is this ve
 })
 
 describe('Editor format for an m4a under the keep setting', () => {
-  // The analysis that tells ALAC from AAC lands after the editor opened. Still saying ALAC
-  // once it found ALAC, the button promised an m4a while the run wrote the FLAC asked for.
-  it('follows the setting once the analysis finds the m4a holds ALAC', async () => {
-    const { client } = renderEditor({ id: 'a', inputPath: '/music/a.m4a' }, 'flac', {
-      keepMp3Sources: true,
-    })
-    expect(screen.getByTestId('process-format-current')).toHaveTextContent('ALAC')
-    act(() => {
-      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
-    })
-    await waitFor(() =>
-      expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC'),
-    )
-  })
-
-  // Apple Music takes no FLAC: the destination seeded for the ALAC the editor first named had
-  // the FLAC the run writes offered to Music.
-  it('sends the FLAC an ALAC m4a turns into to the folder instead of Apple Music', async () => {
-    Object.assign(window.api, { platform: 'darwin' })
-    const { client, onDestinationChange } = renderEditor(
-      { id: 'a', inputPath: '/music/a.m4a' },
-      'flac',
-      { keepMp3Sources: true, addToAppleMusic: true },
-    )
-    expect(onDestinationChange).toHaveBeenLastCalledWith('appleMusic')
-    act(() => {
-      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
-    })
-    await waitFor(() => expect(onDestinationChange).toHaveBeenLastCalledWith('folder'))
-  })
-
-  // The analysis can land while the m4a is one of several selected; narrowed back to it, the
-  // editor still named ALAC and converted it so, though the setting says FLAC.
-  it('follows an ALAC found while several tracks were selected once the m4a is alone again', async () => {
-    const m4a = item({ id: 'a', inputPath: '/music/a.m4a' })
-    const other = item({ id: 'b', inputPath: '/music/b.flac' })
+  const m4a = item({ id: 'a', inputPath: '/music/a.m4a' })
+  const other = item({ id: 'b', inputPath: '/music/b.flac' })
+  function renderSelection(tracks: TrackItem[]) {
     const ui = (selected: TrackItem[]) => (
       <Editor
         item={m4a}
@@ -3943,7 +3910,7 @@ describe('Editor format for an m4a under the keep setting', () => {
         copiedMetaTitle={null}
       />
     )
-    const { rerenderUi, client } = renderWithQuery(ui([m4a, other]), {
+    const { rerenderUi, client } = renderWithQuery(ui(tracks), {
       outputFormat: 'flac',
       keepMp3Sources: true,
       outputDir: '/music',
@@ -3951,11 +3918,81 @@ describe('Editor format for an m4a under the keep setting', () => {
       requiredFields: [],
       normalize: { mode: 'none', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
     })
+    return { client, select: (next: TrackItem[]) => rerenderUi(ui(next)) }
+  }
+
+  // A batch names what its run writes: the selection's m4a analysed as ALAC after the editor
+  // opened converts to FLAC with the rest, which the button has to say once the answer lands.
+  it('stops naming ALAC for a selected m4a once its analysis finds ALAC', async () => {
+    const { client } = renderSelection([m4a, other])
+    expect(hoverTooltip(screen.getByTestId('process-btn'))).toContain('ALAC')
+    await act(async () => {
+      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(hoverTooltip(screen.getByTestId('process-btn')) ?? '').not.toContain('ALAC')
+  })
+
+  // The analysis that tells ALAC from AAC lands after the editor opened. Still saying ALAC
+  // once it found ALAC, the button promised an m4a while the run wrote the FLAC asked for.
+  it('follows the setting once the analysis finds the m4a holds ALAC', async () => {
+    const { client } = renderEditor({ id: 'a', inputPath: '/music/a.m4a' }, 'flac', {
+      keepMp3Sources: true,
+    })
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('ALAC')
     act(() => {
       client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
     })
-    rerenderUi(ui([m4a, other]))
-    rerenderUi(ui([m4a]))
+    await waitFor(() =>
+      expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC'),
+    )
+  })
+
+  // A conversion re-reads the file and drops its analysis for a moment: going back to unknown
+  // must not snap the button back to the ALAC the keep setting held it in.
+  it('keeps the format the analysis gave when that analysis is dropped to be read again', async () => {
+    const { client, rerenderItem } = renderEditor({ id: 'a', inputPath: '/music/a.m4a' }, 'flac', {
+      keepMp3Sources: true,
+    })
+    act(() => {
+      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC'),
+    )
+    act(() => {
+      client.removeQueries({ queryKey: spectrumVerdictKey('/music/a.m4a') })
+    })
+    rerenderItem({ id: 'a', inputPath: '/music/a.m4a', query: 'again' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC')
+  })
+
+  // Apple Music takes no FLAC: the destination seeded for the ALAC the editor first named had
+  // the FLAC the run writes offered to Music.
+  it('sends the FLAC an ALAC m4a turns into to the folder instead of Apple Music', async () => {
+    Object.assign(window.api, { platform: 'darwin' })
+    const { client, onDestinationChange } = renderEditor(
+      { id: 'a', inputPath: '/music/a.m4a' },
+      'flac',
+      { keepMp3Sources: true, addToAppleMusic: true },
+    )
+    expect(onDestinationChange).toHaveBeenLastCalledWith('appleMusic')
+    act(() => {
+      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
+    })
+    await waitFor(() => expect(onDestinationChange).toHaveBeenLastCalledWith('folder'))
+  })
+
+  // The analysis can land while the m4a is one of several selected; narrowed back to it, the
+  // editor still named ALAC and converted it so, though the setting says FLAC.
+  it('follows an ALAC found while several tracks were selected once the m4a is alone again', async () => {
+    const { select, client } = renderSelection([m4a, other])
+    act(() => {
+      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
+    })
+    select([m4a, other])
+    select([m4a])
     await waitFor(() =>
       expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC'),
     )

@@ -1,4 +1,4 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQueries, useQueryClient } from '@tanstack/react-query'
 import {
   Braces,
   ClipboardCopy,
@@ -74,7 +74,7 @@ import { useSameFile } from '../hooks/useSameFile'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { useSectionNavigation } from '../hooks/useSectionNavigation'
 import { useSeratoLosesStars } from '../hooks/useSeratoLosesStars'
-import { cachedSpectrumOf, useCachedSpectrum } from '../hooks/useSpectrogram'
+import { cachedSpectrumOf, spectrumVerdictKey, useCachedSpectrum } from '../hooks/useSpectrogram'
 import { useStableCallback } from '../hooks/useStableCallback'
 import { useTrackProperties } from '../hooks/useTrackProperties'
 import { useVersionCopyPlaylists } from '../hooks/useVersionCopyPlaylists'
@@ -440,6 +440,10 @@ const SPECTRUM_REASONS: ReadonlySet<CopyReason> = new Set([
 // made inside would keep this render, and App's behind it, in memory.
 const askEntryLocation = (persistentId: string) => () =>
   window.api.appleMusicEntryLocation(persistentId)
+
+// One string for the selection's codecs, so the batch plan is read again only when one lands.
+const joinedCodecs = (results: { data?: unknown }[]): string =>
+  results.map((r) => (r.data as { codec?: string } | undefined)?.codec ?? '').join('|')
 
 // Memoized: App keeps every prop identity-stable (useStableCallback handlers, kept
 // selectedTracks identity), so search keystrokes and progress ticks on other tracks
@@ -846,9 +850,11 @@ export const Editor = memo(function Editor({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reacts only to the answers changing — the Settings values are read at that moment.
   useEffect(() => {
     if (isMulti) return
-    if (seededFrom.current.libraryTrack === libraryTrack && seededFrom.current.codec === codec)
+    // An analysis dropped to be read again (a conversion re-reads the file) changes nothing.
+    const known = codec ?? seededFrom.current.codec
+    if (seededFrom.current.libraryTrack === libraryTrack && seededFrom.current.codec === known)
       return
-    seededFrom.current = { libraryTrack, codec }
+    seededFrom.current = { libraryTrack, codec: known }
     if (formatByHand.current) return
     const seeded = resolveJobFormat(
       outputFormat,
@@ -857,7 +863,7 @@ export const Editor = memo(function Editor({
       keepMp3Sources,
       libraryTrack,
       false,
-      codec,
+      known,
     )
     setFormat(seeded)
     setFormatPick(seeded)
@@ -1563,8 +1569,21 @@ export const Editor = memo(function Editor({
   const looseInSelection = isMulti && holdsLooseTrack(multiTracks)
   const libraryButton = isMulti ? multiTracks.length > 0 && !looseInSelection : isLibraryRow(item)
   const noMusicOffer = neverToMusic(isMulti ? multiTracks : [item])
+  // The selection's m4a analyses, watched so the batch is read again as each one lands: an
+  // m4a's codec decides whether the keep setting holds it, and no other file's does.
+  const selectionCodecs = joinedCodecs(
+    useQueries({
+      queries: (isMulti ? multiTracks : [])
+        .filter((t) => formatMatchesInput('alac', t.inputPath))
+        .map((t) => ({
+          queryKey: spectrumVerdictKey(t.inputPath),
+          queryFn: skipToken,
+        })),
+    }),
+  )
   // What a batch over the selection will really do, resolved per track the way the run
   // resolves it, so the destination shown, the count and the verb all describe the run.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: selectionCodecs is what codecOf reads, as it lands.
   const batchPick = useMemo<BatchPick>(
     () => ({
       format: formatPick,
@@ -1595,6 +1614,7 @@ export const Editor = memo(function Editor({
       addToAppleMusic,
       outputDir,
       queryClient,
+      selectionCodecs,
     ],
   )
   const batchReady = useMemo(
