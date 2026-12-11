@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { DONATE_URL } from '../config'
 import type { Language } from '../i18n'
-import { trackDonate } from '../lib/analytics'
+import { trackDonate, trackGithubClick } from '../lib/analytics'
 import { CONVERT_PAGES } from '../lib/convertPages'
 import { PAGES } from '../lib/nav'
 import { FOOTER_PRODUCT_PAGES, PRODUCT_PAGES } from '../lib/productPages'
+import { GITHUB_REPO } from '../lib/seo'
 
 export default function Footer() {
   const { t, i18n } = useTranslation()
@@ -161,6 +162,18 @@ export default function Footer() {
                 className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
               >
                 vicent.io
+              </a>
+            </li>
+            <li>
+              <a
+                href={GITHUB_REPO}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="footer-github"
+                onClick={() => trackGithubClick('footer')}
+                className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
+              >
+                GitHub
               </a>
             </li>
           </ul>

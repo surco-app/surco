@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ISSUES_URL } from '../config'
 import type { Language } from '../i18n'
-import { trackUseCaseSearch } from '../lib/analytics'
+import { trackGithubClick, trackUseCaseSearch } from '../lib/analytics'
 import { pressFeedback } from '../lib/ui'
 import {
   filtersFromSearch,
@@ -139,6 +139,7 @@ export default function UseCases() {
                       target="_blank"
                       rel="noopener noreferrer"
                       data-testid="use-case-request"
+                      onClick={() => trackGithubClick('use-case-request')}
                       className="text-sm font-medium text-fg underline-offset-4 hover:underline"
                     >
                       {t('useCases.requestCase')}

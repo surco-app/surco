@@ -38,6 +38,10 @@ export type SectionLocation =
   | 'home-speed'
   | 'home-review'
 
+// Where a link to GitHub was clicked: the repository in the footer, or the two "ask for
+// a use case" links that open a new issue.
+export type GithubLocation = 'footer' | 'use-case-request' | 'use-case-outro'
+
 // Sent with every page_view so GA4 can compare downloads by kind of landing page.
 type ContentGroup =
   | 'home'
@@ -149,6 +153,10 @@ export function trackBrewCopy(location: SectionLocation): void {
 // The donate links leave for PayPal, so this click is the last thing the site observes.
 export function trackDonate(location: DonateLocation): void {
   sendEvent('donate_click', { surco_location: location })
+}
+
+export function trackGithubClick(location: GithubLocation): void {
+  sendEvent('github_click', { surco_location: location })
 }
 
 // Fired once when a section scrolls into view, to measure how far down the page the

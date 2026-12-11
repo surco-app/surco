@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ISSUES_URL } from '../config'
 import type { Language } from '../i18n'
+import { trackGithubClick } from '../lib/analytics'
 import { PAGES } from '../lib/nav'
 import {
   DJ_PROGRAM_NAMES,
@@ -68,6 +69,7 @@ export function UseCaseOutro() {
         target="_blank"
         rel="noopener noreferrer"
         data-testid="use-case-outro-request"
+        onClick={() => trackGithubClick('use-case-outro')}
         className="mt-3 inline-block text-sm font-medium text-fg underline-offset-4 hover:underline"
       >
         {t('useCases.requestCase')}

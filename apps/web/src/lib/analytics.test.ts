@@ -6,6 +6,7 @@ import {
   trackBrewCopy,
   trackDonate,
   trackDownload,
+  trackGithubClick,
   trackSectionView,
   trackUseCaseSearch,
 } from './analytics'
@@ -240,5 +241,27 @@ describe('contentGroup', () => {
   it('leaves only privacy and stats among the indexed pages in other', () => {
     const other = INDEXABLE_PATHS.filter((path) => contentGroup(path) === 'other')
     expect(other.every((path) => /privac|estad|stats/.test(path))).toBe(true)
+  })
+})
+
+describe('trackGithubClick', () => {
+  afterEach(() => {
+    delete (globalThis as { gtag?: unknown }).gtag
+  })
+
+  // An open-source project is judged on its repository. The click leaves for github.com,
+  // so it is the last thing the site sees of a visitor who went to read the code or ask
+  // for a use case.
+  it('reports the outbound click with where it came from', () => {
+    const gtag = vi.fn()
+    ;(globalThis as { gtag?: unknown }).gtag = gtag
+
+    trackGithubClick('footer')
+
+    expect(gtag).toHaveBeenCalledWith('event', 'github_click', { surco_location: 'footer' })
+  })
+
+  it('does nothing when gtag was never loaded', () => {
+    expect(() => trackGithubClick('footer')).not.toThrow()
   })
 })

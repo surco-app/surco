@@ -7,6 +7,7 @@ import Header from '../components/Header'
 import { DONATE_URL } from '../config'
 import { loadI18n } from '../i18n'
 import { HOME, PAGES } from './nav'
+import { GITHUB_REPO } from './seo'
 
 const es = await loadI18n('es')
 
@@ -57,6 +58,13 @@ describe('header navigation', () => {
     )?.[0]
     expect(toggle).toContain('>ES<')
     expect(toggle).toMatch(/sr-only[^>]*>[^<]*Español/)
+  })
+
+  // Surco is open source, and the structured data already names the repository as the
+  // product's sameAs; a visitor who wants to read the code should find it from any page.
+  it('links the source code repository from the footer', () => {
+    const link = render(Footer).match(/<a[^>]*data-testid="footer-github"[^>]*>/)?.[0]
+    expect(link).toContain(`href="${GITHUB_REPO}"`)
   })
 
   it('keeps the donation link reachable from the footer', () => {
