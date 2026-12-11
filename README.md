@@ -5,7 +5,7 @@
 <h1 align="center">Surco</h1>
 
 <p align="center">
-  Open-source track organizer for DJs, for macOS and Windows.
+  Open-source track organizer for DJs, for macOS, Windows and Linux.
 </p>
 
 <p align="center">
@@ -33,11 +33,11 @@ Drop your tracks in. Surco finds the right metadata, checks that your files real
 - **BPM and key.** Detected on your machine, shown in Camelot or classic notation.
 - **Built for batches.** Duplicate detection, metadata review for Apple Music, watched folders, multi-track editing, undo, backups of everything it replaces and keyboard-first navigation.
 
-Everything runs on your machine. No account, no subscription, no telemetry. The app speaks English, Spanish, German, French, Portuguese and Japanese.
+Everything runs on your machine. No account, no subscription, no telemetry. The app speaks English, Spanish, German, French, Portuguese, Japanese, Catalan and Italian.
 
 ## Install
 
-**[Download from getsurco.app](https://getsurco.app/en)**. Notarized macOS builds for Apple Silicon and Intel and a Windows installer, with automatic updates.
+**[Download from getsurco.app](https://getsurco.app/en)**. Notarized macOS builds for Apple Silicon and Intel, a Windows installer and a Linux AppImage, with automatic updates.
 
 macOS via Homebrew:
 
