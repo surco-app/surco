@@ -966,11 +966,39 @@ describe('ExportButton library copy', () => {
     expect(screen.queryByTestId('library-copy-update')).toBeNull()
   })
 
-  // A copy of the same recording is the track: converting beside it adds a duplicate.
-  it('offers no Convert row over a copy of the same recording', () => {
-    render(<ExportButton {...baseProps} incomplete={false} libraryCopy={offer} />)
+  // A copy of the same recording is the track, so the body acts on it, but the DJ may keep it
+  // and want this file in another format beside it as well (11/12): Convert stays a pick.
+  it('offers Convert, unmarked, over a copy of the same recording', () => {
+    const onLibraryActionChange = vi.fn()
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={offer}
+        onLibraryActionChange={onLibraryActionChange}
+      />,
+    )
     fireEvent.click(screen.getByTestId('process-format-toggle'))
-    expect(screen.queryByTestId('library-copy-convert')).toBeNull()
+    const convert = screen.getByTestId('library-copy-convert')
+    expect(convert).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(convert)
+    expect(onLibraryActionChange).toHaveBeenCalledWith(undefined)
+  })
+
+  // Picked over a copy of the same recording, Convert must leave the rows on the menu: without
+  // them nothing led back to Update.
+  it('keeps the actions on the menu once Convert is picked over a copy of the same recording', () => {
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: undefined, picked: true }}
+      />,
+    )
+    expect(screen.getByTestId('process-btn')).toHaveTextContent('Convert')
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.getByTestId('library-copy-convert')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'false')
   })
 
   // A pick only sets what the body does (26/11): writing to a library from a menu row came as a

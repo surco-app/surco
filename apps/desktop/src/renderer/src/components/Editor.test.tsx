@@ -9179,6 +9179,32 @@ describe('Editor Apple Music library section', () => {
       expect(rendered.onProcess).not.toHaveBeenCalled()
     })
 
+    // The DJ keeps the AIFF in rekordbox and wants an MP3 of the same track beside the original
+    // too (11/12): with only Update and Replace on the menu, no pick of format or destination
+    // could write that file.
+    it('converts beside a copy of the same recording once Convert is picked, and goes back', async () => {
+      renderWithPrograms({ rekordbox: sameRekordboxCopy, hereDuration: 95, identicalPair: true })
+      await readyBody()
+      const body = screen.getByTestId('process-btn')
+      expect(body).toHaveTextContent(/^Update$/)
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.getByTestId('library-copy-convert')).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(screen.getByTestId('library-copy-convert'))
+      expect(body).toHaveTextContent(/^Convert$/)
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.getByTestId('library-copy-convert')).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(body)
+      expect(rendered.onProcess).toHaveBeenCalled()
+      expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
+      expect(rendered.onChange).not.toHaveBeenCalledWith({ replacesPath: '/r/Strobe.wav' })
+      expect(rendered.onLibraryCopyAction).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('library-copy-update'))
+      expect(body).toHaveTextContent(/^Update$/)
+    })
+
     // Update and Replace act on a file the user does not have open, so the menu names it.
     it('names the copy and its format above the two actions', async () => {
       renderWithPrograms({ rekordbox: sameRekordboxCopy, hereDuration: 95, identicalPair: true })
