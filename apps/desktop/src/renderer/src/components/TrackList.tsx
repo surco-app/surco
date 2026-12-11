@@ -63,6 +63,7 @@ import {
 import { moveBefore } from '../lib/playlistEdits'
 import { orderKeysOf, rowKeys, trackIdOfKey } from '../lib/playlistView'
 import { STAGE_PROGRESS } from '../lib/progress'
+import { fileExtension } from '../lib/properties'
 import {
   clearDraggedRows,
   draggedDeckTrack,
@@ -518,32 +519,27 @@ const TEXT_OF: Record<
 }
 
 // A cell of its own, so a row only probes its file when one of these columns is shown; the
-// three share the one query of the path.
+// two share the one query of the path.
 function FileFactCell({
   path,
   fact,
 }: {
   path: string
-  fact: 'fileType' | 'bitrate' | 'sampleRate'
+  fact: 'bitrate' | 'sampleRate'
 }): React.JSX.Element {
   const { i18n } = useTranslation()
   const { data } = useTrackProperties(path, true)
   const text = !data
     ? ''
-    : fact === 'fileType'
-      ? data.container.toUpperCase()
-      : fact === 'bitrate'
-        ? data.bitrateKbps === null
-          ? ''
-          : String(Math.round(data.bitrateKbps))
-        : data.sampleRateHz
-          ? formatUpTo(data.sampleRateHz / 1000, 1, i18n.language)
-          : ''
+    : fact === 'bitrate'
+      ? data.bitrateKbps === null
+        ? ''
+        : String(Math.round(data.bitrateKbps))
+      : data.sampleRateHz
+        ? formatUpTo(data.sampleRateHz / 1000, 1, i18n.language)
+        : ''
   return (
-    <span
-      data-testid={`row-col-${fact}`}
-      className={fact === 'fileType' ? ROW_DETAIL : ROW_TRAILING}
-    >
+    <span data-testid={`row-col-${fact}`} className={ROW_TRAILING}>
       {text}
     </span>
   )
@@ -1338,6 +1334,12 @@ const TrackRow = memo(function TrackRow({
           </span>
         )
       case 'fileType':
+        // The path's extension, not ffprobe's container, which calls an .m4a «mov».
+        return (
+          <span key={id} data-testid="row-col-fileType" className={ROW_DETAIL}>
+            {fileExtension(t.inputPath)}
+          </span>
+        )
       case 'bitrate':
       case 'sampleRate':
         return <FileFactCell key={id} path={t.inputPath} fact={id} />

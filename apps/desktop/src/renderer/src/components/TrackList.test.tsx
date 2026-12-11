@@ -2272,8 +2272,32 @@ describe('TrackList in columns', () => {
       const row = screen.getByTestId('track-row')
       expect(await within(cell(row, 'bitrate')).findByText('320')).toBeInTheDocument()
       expect(cell(row, 'sampleRate')).toHaveTextContent('44.1')
-      expect(cell(row, 'fileType')).toHaveTextContent('MP3')
+      expect(cell(row, 'fileType')).toHaveTextContent('WAV')
       expect(api.properties).toHaveBeenCalledWith('/music/a.wav')
+    })
+
+    // ffprobe names an .m4a's container «mov», a word no DJ knows the file by: the type is the
+    // file's own extension, and reading it off the path needs no probe of the file.
+    it('shows the file type from the extension, without probing the file', () => {
+      api.properties.mockResolvedValue({
+        codec: 'aac',
+        container: 'mov',
+        sampleRateHz: 44100,
+        bitDepth: null,
+        channels: 2,
+        bitrateKbps: 256,
+        sizeBytes: 1,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      })
+      renderList([track({ id: 'a', inputPath: '/music/a.m4a' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'fileType']),
+      })
+      expect(cell(screen.getByTestId('track-row'), 'fileType')).toHaveTextContent(/^M4A$/)
+      expect(api.properties).not.toHaveBeenCalled()
     })
 
     // The names over the list take the same template, so the row must lay out from it too.
