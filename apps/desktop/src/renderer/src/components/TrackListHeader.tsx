@@ -312,6 +312,9 @@ const FITTED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
 const ARROW_PX = 14
 
 let measureContext: OffscreenCanvasRenderingContext2D | null | undefined
+// What the context was last set to: setting a font parses it, so a fit over a long playlist sets
+// it again only when the Title's marks switch to another font, not once per row.
+let measureFont = ''
 
 function measureIn(el: Element): (text: string) => number {
   measureContext ??= new OffscreenCanvas(1, 1).getContext('2d')
@@ -320,9 +323,13 @@ function measureIn(el: Element): (text: string) => number {
   const style = getComputedStyle(el)
   const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
   const spacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing
+  const key = `${font}|${spacing}`
   return (text) => {
-    ctx.font = font
-    ctx.letterSpacing = spacing
+    if (measureFont !== key) {
+      ctx.font = font
+      ctx.letterSpacing = spacing
+      measureFont = key
+    }
     return ctx.measureText(text).width
   }
 }

@@ -102,6 +102,13 @@ describe('player columns', () => {
     expect(fitWidth(['x'.repeat(400)], (s) => s.length * 7, 40)).toBe(FIT_MAX_PX)
   })
 
+  // A library playlist can hold hundreds of thousands of rows; spreading them into Math.max
+  // overflows the call stack, and the double-click would fit nothing.
+  it('fits a column of a playlist far longer than the call stack takes as arguments', () => {
+    const texts = Array.from({ length: 200_000 }, (_, i) => (i === 199_999 ? 'abcd' : 'a'))
+    expect(fitWidth(texts, (s) => s.length * 10, 20)).toBe(48)
+  })
+
   it('keeps the header label readable and adds breathing room to the longest text', () => {
     expect(fitWidth(['ab'], (s) => s.length * 10, 60)).toBe(60)
     expect(fitWidth(['ab', 'abcd'], (s) => s.length * 10, 20)).toBe(48)

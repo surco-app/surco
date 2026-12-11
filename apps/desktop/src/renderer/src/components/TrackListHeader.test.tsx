@@ -1564,9 +1564,11 @@ describe('TrackListHeader fits a column on a double-click', () => {
   let titleRows: TitleRow[] = []
 
   let measuredFonts: string[] = []
+  let fontSets = 0
   afterEach(() => {
     vi.unstubAllGlobals()
     measuredFonts = []
+    fontSets = 0
     titleRows = []
     for (const cell of document.querySelectorAll('[data-testid^="row-col-"]')) cell.remove()
   })
@@ -1576,8 +1578,15 @@ describe('TrackListHeader fits a column on a double-click', () => {
       'OffscreenCanvas',
       class {
         getContext() {
+          let font = ''
           const ctx = {
-            font: '',
+            get font() {
+              return font
+            },
+            set font(next: string) {
+              fontSets++
+              font = next
+            },
             letterSpacing: '',
             measureText: (s: string) => {
               measuredFonts.push(ctx.font)
@@ -1719,6 +1728,21 @@ describe('TrackListHeader fits a column on a double-click', () => {
     const { onColumnsChange } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
     doubleClick(screen.getByTestId('list-column-title'))
     expect(fittedTitle(onColumnsChange)).toBe(2 * 200 + 8)
+  })
+
+  // Setting a canvas font parses it: once per row made a fit over a long playlist pay that for
+  // every title, when the column's rows share the one font.
+  it('sets the measuring font once per font, not once per row', () => {
+    stubCanvas()
+    mountRowCell('artist')
+    texts.artist = Array.from({ length: 50 }, (_, i) => `Artist ${i}`)
+    try {
+      renderWithSort({ sortBy: 'name', sortDir: 'asc' })
+      doubleClick(screen.getByTestId('list-column-artist'))
+      expect(fontSets).toBeLessThanOrEqual(2)
+    } finally {
+      texts.artist = ['Daft Punk', 'Kerri Chandler & Jerome Sydenham']
+    }
   })
 
   // The two clicks of a double-click must not leave the list in another order: the DJ asked for
