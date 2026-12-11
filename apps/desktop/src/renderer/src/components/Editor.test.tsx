@@ -3933,6 +3933,21 @@ describe('Editor format for an m4a under the keep setting', () => {
     expect(hoverTooltip(screen.getByTestId('process-btn')) ?? '').not.toContain('ALAC')
   })
 
+  // The same file can sit in the selection twice (a rekordbox row and a Music row): it is
+  // watched once, and its answer still reaches the batch.
+  it('reads the batch again when an m4a selected twice is analysed', async () => {
+    const warn = vi.spyOn(console, 'warn')
+    const twin = item({ id: 'c', inputPath: '/music/a.m4a' })
+    const { client } = renderSelection([m4a, twin, other])
+    await act(async () => {
+      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(hoverTooltip(screen.getByTestId('process-btn')) ?? '').not.toContain('ALAC')
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('Duplicate Queries'))
+    warn.mockRestore()
+  })
+
   // The analysis that tells ALAC from AAC lands after the editor opened. Still saying ALAC
   // once it found ALAC, the button promised an m4a while the run wrote the FLAC asked for.
   it('follows the setting once the analysis finds the m4a holds ALAC', async () => {
@@ -3946,26 +3961,6 @@ describe('Editor format for an m4a under the keep setting', () => {
     await waitFor(() =>
       expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC'),
     )
-  })
-
-  // A conversion re-reads the file and drops its analysis for a moment: going back to unknown
-  // must not snap the button back to the ALAC the keep setting held it in.
-  it('keeps the format the analysis gave when that analysis is dropped to be read again', async () => {
-    const { client, rerenderItem } = renderEditor({ id: 'a', inputPath: '/music/a.m4a' }, 'flac', {
-      keepMp3Sources: true,
-    })
-    act(() => {
-      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
-    })
-    await waitFor(() =>
-      expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC'),
-    )
-    act(() => {
-      client.removeQueries({ queryKey: spectrumVerdictKey('/music/a.m4a') })
-    })
-    rerenderItem({ id: 'a', inputPath: '/music/a.m4a', query: 'again' })
-    await new Promise((r) => setTimeout(r, 50))
-    expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC')
   })
 
   // Apple Music takes no FLAC: the destination seeded for the ALAC the editor first named had

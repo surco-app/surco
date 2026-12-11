@@ -850,11 +850,9 @@ export const Editor = memo(function Editor({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reacts only to the answers changing — the Settings values are read at that moment.
   useEffect(() => {
     if (isMulti) return
-    // An analysis dropped to be read again (a conversion re-reads the file) changes nothing.
-    const known = codec ?? seededFrom.current.codec
-    if (seededFrom.current.libraryTrack === libraryTrack && seededFrom.current.codec === known)
+    if (seededFrom.current.libraryTrack === libraryTrack && seededFrom.current.codec === codec)
       return
-    seededFrom.current = { libraryTrack, codec: known }
+    seededFrom.current = { libraryTrack, codec }
     if (formatByHand.current) return
     const seeded = resolveJobFormat(
       outputFormat,
@@ -863,7 +861,7 @@ export const Editor = memo(function Editor({
       keepMp3Sources,
       libraryTrack,
       false,
-      known,
+      codec,
     )
     setFormat(seeded)
     setFormatPick(seeded)
@@ -1573,12 +1571,13 @@ export const Editor = memo(function Editor({
   // m4a's codec decides whether the keep setting holds it, and no other file's does.
   const selectionCodecs = joinedCodecs(
     useQueries({
-      queries: (isMulti ? multiTracks : [])
-        .filter((t) => formatMatchesInput('alac', t.inputPath))
-        .map((t) => ({
-          queryKey: spectrumVerdictKey(t.inputPath),
-          queryFn: skipToken,
-        })),
+      queries: [
+        ...new Set(
+          (isMulti ? multiTracks : [])
+            .map((t) => t.inputPath)
+            .filter((path) => formatMatchesInput('alac', path)),
+        ),
+      ].map((path) => ({ queryKey: spectrumVerdictKey(path), queryFn: skipToken })),
     }),
   )
   // What a batch over the selection will really do, resolved per track the way the run
