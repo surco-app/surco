@@ -7,6 +7,7 @@ import {
   trackDonate,
   trackDownload,
   trackGithubClick,
+  trackPageView,
   trackSectionView,
   trackUseCaseSearch,
 } from './analytics'
@@ -263,5 +264,30 @@ describe('trackGithubClick', () => {
 
   it('does nothing when gtag was never loaded', () => {
     expect(() => trackGithubClick('footer')).not.toThrow()
+  })
+})
+
+describe('trackPageView', () => {
+  afterEach(() => {
+    delete (globalThis as { gtag?: unknown }).gtag
+  })
+
+  // GA4 scopes the content group to the event that carries it. Set only on page_view,
+  // the downloads that follow on the same page would read "(not set)", and comparing
+  // downloads by landing page, the reason the group exists, would show nothing.
+  it('sets the page type before the page view, so the clicks that follow carry it', () => {
+    const gtag = vi.fn()
+    ;(globalThis as { gtag?: unknown }).gtag = gtag
+
+    trackPageView('/en/spek-alternative', '?ref=x')
+
+    expect(gtag.mock.calls).toEqual([
+      ['set', { content_group: 'alternative' }],
+      ['event', 'page_view', { page_path: '/en/spek-alternative?ref=x' }],
+    ])
+  })
+
+  it('does nothing when gtag was never loaded', () => {
+    expect(() => trackPageView('/', '')).not.toThrow()
   })
 })

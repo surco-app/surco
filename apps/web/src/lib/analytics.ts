@@ -134,10 +134,21 @@ export function downloadEvent({ href, os, location, version }: DownloadClick): D
 // and behind an ad blocker it is absent, and every one of these events rides on a click
 // that must still do its job — download, copy, navigate — rather than throw on a
 // missing global. Measuring is never allowed to break the thing being measured.
-function sendEvent(name: string, params: Record<string, unknown>): void {
+function gtagCall(...args: unknown[]): void {
   const gtag = (globalThis as { gtag?: (...args: unknown[]) => void }).gtag
   if (typeof gtag !== 'function') return
-  gtag('event', name, params)
+  gtag(...args)
+}
+
+function sendEvent(name: string, params: Record<string, unknown>): void {
+  gtagCall('event', name, params)
+}
+
+// GA4 scopes content_group to each event, so it is set on the page rather than passed
+// with page_view alone: the download and GitHub clicks that follow inherit it.
+export function trackPageView(pathname: string, search: string): void {
+  gtagCall('set', { content_group: contentGroup(pathname) })
+  sendEvent('page_view', { page_path: pathname + search })
 }
 
 export function trackDownload(click: DownloadClick): void {
