@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { HOME } from '../lib/nav'
-import { PRODUCT_PAGES, type ProductPageId } from '../lib/productPages'
+import { type Block, PRODUCT_PAGES, type ProductPageId } from '../lib/productPages'
 import { Spectrum } from './ConvertPage'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
@@ -10,6 +10,133 @@ import ScrollProgress from './ScrollProgress'
 import SpectrumDuotone from './SpectrumDuotone'
 
 const TONE = { danger: 'bg-red', warn: 'bg-amber', neutral: 'bg-faint' } as const
+
+function BlockBody({ block }: { block: Block }) {
+  const { t } = useTranslation()
+  switch (block.kind) {
+    case 'spectra':
+      return (
+        <>
+          <SpectrumDuotone />
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            <Spectrum
+              src="/spectrum/lossless-real.jpg"
+              alt={t('home.quality.goodAlt')}
+              badge={t('home.quality.goodBadge')}
+              good
+            />
+            <Spectrum
+              src="/spectrum/lossless-fake.jpg"
+              alt={t('home.quality.fakeAlt')}
+              badge={t('home.quality.fakeBadge')}
+            />
+          </div>
+        </>
+      )
+    case 'steps':
+      return (
+        <>
+          <ol className="mt-8 grid gap-8 md:grid-cols-3 md:gap-10">
+            {block.items.map((step, i) => (
+              <li key={step.title}>
+                <p className="font-mono text-sm text-blue">{i + 1}</p>
+                <h3 className="mt-2 font-semibold">{step.title}</h3>
+                <p className="mt-1.5 leading-relaxed text-muted">{step.text}</p>
+              </li>
+            ))}
+          </ol>
+          {block.footnote && <p className="mt-8 text-sm text-faint">{block.footnote}</p>}
+        </>
+      )
+    case 'rows':
+      return (
+        <dl className="mt-8 border-b border-line">
+          {block.items.map((item) => (
+            <div
+              key={item.title}
+              className="grid gap-1 border-t border-line py-4 sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-6"
+            >
+              <dt className="font-semibold">{item.title}</dt>
+              <dd className="leading-relaxed text-muted">{item.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )
+    case 'list':
+      return (
+        <ul className="mt-8 border-b border-line">
+          {block.items.map((item) => (
+            <li
+              key={item.title}
+              className="flex items-baseline gap-3.5 border-t border-line py-3.5"
+            >
+              <span
+                aria-hidden="true"
+                className={`size-2 flex-none -translate-y-px rounded-full ${TONE[item.tone]}`}
+              />
+              <span>
+                <b className="font-semibold">{item.title}</b>{' '}
+                <span className="text-muted">{item.text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )
+    case 'compare':
+      return (
+        <>
+          <div className="mt-8 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm sm:text-base">
+              <thead>
+                <tr className="text-sm text-faint">
+                  <th className="py-2.5 pr-4 font-medium">
+                    <span className="sr-only">Feature</span>
+                  </th>
+                  {block.products.map((product, i) => (
+                    <th
+                      key={product}
+                      className={`px-4 py-2.5 ${i === 0 ? 'font-semibold text-fg' : 'font-medium'}`}
+                    >
+                      {product}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {block.rows.map((row) => (
+                  <tr key={row.label} className="border-t border-line align-top last:border-b">
+                    <th scope="row" className="py-3 pr-4 font-normal text-muted">
+                      {row.label}
+                    </th>
+                    {row.cells.map((cell, i) => (
+                      <td key={block.products[i]} className="min-w-36 px-4 py-3">
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {block.footnote && <p className="mt-4 text-sm text-faint">{block.footnote}</p>}
+        </>
+      )
+    case 'shot':
+      return (
+        <figure className="mt-8">
+          <img
+            src={block.shot.src}
+            alt={block.shot.alt}
+            width={block.shot.width}
+            height={block.shot.height}
+            loading="lazy"
+            className="w-full rounded-xl"
+          />
+          <figcaption className="mt-4 text-sm text-faint">{block.shot.caption}</figcaption>
+        </figure>
+      )
+  }
+}
 
 export default function ProductPage({ id }: { id: ProductPageId }) {
   const { t } = useTranslation()
@@ -45,8 +172,8 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
               <img
                 src={page.shot.src}
                 alt={page.shot.alt}
-                width={1440}
-                height={867}
+                width={page.shot.width}
+                height={page.shot.height}
                 className="w-full rounded-xl"
               />
               <figcaption className="mt-4 text-sm text-faint">{page.shot.caption}</figcaption>
@@ -54,123 +181,15 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
           </Reveal>
         </section>
 
-        {page.proof && (
-          <section className="border-t border-line py-16 sm:py-20">
-            <h2 className="text-2xl font-semibold tracking-tight text-balance">
-              {page.proof.title}
-            </h2>
-            <p className="mt-4 max-w-2xl leading-relaxed text-muted">{page.proof.lede}</p>
-            <SpectrumDuotone />
-            <div className="mt-8 grid gap-4 md:grid-cols-2">
-              <Spectrum
-                src="/spectrum/lossless-real.jpg"
-                alt={t('home.quality.goodAlt')}
-                badge={t('home.quality.goodBadge')}
-                good
-              />
-              <Spectrum
-                src="/spectrum/lossless-fake.jpg"
-                alt={t('home.quality.fakeAlt')}
-                badge={t('home.quality.fakeBadge')}
-              />
-            </div>
+        {page.blocks.map((block) => (
+          <section key={block.title} className="border-t border-line py-16 sm:py-20">
+            <h2 className="text-2xl font-semibold tracking-tight text-balance">{block.title}</h2>
+            {'lede' in block && block.lede && (
+              <p className="mt-4 max-w-2xl leading-relaxed text-muted">{block.lede}</p>
+            )}
+            <BlockBody block={block} />
           </section>
-        )}
-
-        <section className="border-t border-line py-16 sm:py-20">
-          <h2 className="text-2xl font-semibold tracking-tight text-balance">{page.steps.title}</h2>
-          <ol className="mt-8 grid gap-8 md:grid-cols-3 md:gap-10">
-            {page.steps.items.map((step, i) => (
-              <li key={step.title}>
-                <p className="font-mono text-sm text-blue">{i + 1}</p>
-                <h3 className="mt-2 font-semibold">{step.title}</h3>
-                <p className="mt-1.5 leading-relaxed text-muted">{step.text}</p>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-8 text-sm text-faint">{page.steps.footnote}</p>
-        </section>
-
-        <section className="border-t border-line py-16 sm:py-20">
-          <h2 className="text-2xl font-semibold tracking-tight text-balance">{page.fix.title}</h2>
-          <p className="mt-4 max-w-2xl leading-relaxed text-muted">{page.fix.lede}</p>
-          <dl className="mt-8 border-b border-line">
-            {page.fix.items.map((item) => (
-              <div
-                key={item.title}
-                className="grid gap-1 border-t border-line py-4 sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-6"
-              >
-                <dt className="font-semibold">{item.title}</dt>
-                <dd className="leading-relaxed text-muted">{item.text}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        <section className="border-t border-line py-16 sm:py-20">
-          <h2 className="text-2xl font-semibold tracking-tight text-balance">
-            {page.catches.title}
-          </h2>
-          <ul className="mt-8 border-b border-line">
-            {page.catches.items.map((item) => (
-              <li
-                key={item.title}
-                className="flex items-baseline gap-3.5 border-t border-line py-3.5"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`size-2 flex-none -translate-y-px rounded-full ${TONE[item.tone]}`}
-                />
-                <span>
-                  <b className="font-semibold">{item.title}</b>{' '}
-                  <span className="text-muted">{item.text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {page.compare && (
-          <section className="border-t border-line py-16 sm:py-20">
-            <h2 className="text-2xl font-semibold tracking-tight text-balance">
-              {page.compare.title}
-            </h2>
-            <div className="mt-8 overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm sm:text-base">
-                <thead>
-                  <tr className="text-sm text-faint">
-                    <th className="py-2.5 pr-4 font-medium">
-                      <span className="sr-only">Feature</span>
-                    </th>
-                    {page.compare.products.map((product, i) => (
-                      <th
-                        key={product}
-                        className={`px-4 py-2.5 ${i === 0 ? 'font-semibold text-fg' : 'font-medium'}`}
-                      >
-                        {product}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {page.compare.rows.map((row) => (
-                    <tr key={row.label} className="border-t border-line align-top last:border-b">
-                      <th scope="row" className="py-3 pr-4 font-normal text-muted">
-                        {row.label}
-                      </th>
-                      {row.cells.map((cell, i) => (
-                        <td key={page.compare?.products[i]} className="px-4 py-3">
-                          {cell}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="mt-4 text-sm text-faint">{page.compare.footnote}</p>
-          </section>
-        )}
+        ))}
 
         <section className="border-t border-line py-16 sm:py-20">
           <h2 className="text-2xl font-semibold tracking-tight text-balance">{t('faq.kicker')}</h2>

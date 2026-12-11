@@ -22,7 +22,7 @@ import { LANGUAGES, type Language, loadI18n } from './i18n'
 import { CONVERT_PAGES, type ConvertPage } from './lib/convertPages'
 import { HOME, PAGES } from './lib/nav'
 import { PRODUCT_PAGES, type ProductPageId } from './lib/productPages'
-import { alternates, GITHUB_REPO, productJsonLd, siteJsonLd } from './lib/seo'
+import { alternates, productJsonLd, SOFTWARE_BASE, siteJsonLd } from './lib/seo'
 import { SITE } from './lib/sitemap'
 import { type RecipePage, recipePages } from './lib/useCases'
 
@@ -53,19 +53,10 @@ function DocumentHead({ lng }: { lng: Language }) {
   const { t } = useTranslation()
   const url = SITE + PATHS[lng]
   const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'Surco',
-    applicationCategory: 'MultimediaApplication',
-    operatingSystem: 'macOS, Windows, Linux',
+    ...SOFTWARE_BASE,
     url,
-    image: `${SITE}/og.png`,
     screenshot: `${SITE}/hero-app-${lng}.webp`,
     inLanguage: t('meta.inLanguage'),
-    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    license: 'https://www.gnu.org/licenses/gpl-3.0.html',
-    downloadUrl: 'https://github.com/surco-app/surco-releases/releases/latest',
-    sameAs: GITHUB_REPO,
     description: t('meta.jsonLdDescription'),
   }
   return (

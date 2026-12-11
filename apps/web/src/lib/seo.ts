@@ -13,6 +13,21 @@ export function alternates(paths: Record<Language, string>) {
   ]
 }
 
+// The fields every SoftwareApplication record on the site shares, so the home and the
+// facts page can never describe a different product.
+export const SOFTWARE_BASE = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Surco',
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'macOS, Windows, Linux',
+  image: `${SITE}/og.png`,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  license: 'https://www.gnu.org/licenses/gpl-3.0.html',
+  downloadUrl: 'https://github.com/surco-app/surco-releases/releases/latest',
+  sameAs: GITHUB_REPO,
+}
+
 export function siteJsonLd() {
   return [
     {
@@ -51,5 +66,11 @@ export function productJsonLd(page: ProductPage) {
       { '@type': 'ListItem', position: 2, name: page.crumb, item: `${SITE}${page.path}` },
     ],
   }
-  return [faq, breadcrumb] as const
+  const software = {
+    ...SOFTWARE_BASE,
+    url: `${SITE}${page.path}`,
+    inLanguage: 'en',
+    description: page.lede,
+  }
+  return page.software ? [faq, breadcrumb, software] : [faq, breadcrumb]
 }
