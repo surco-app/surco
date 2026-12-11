@@ -85,17 +85,24 @@ describe('light selected fill reads at a glance, like Finder', () => {
 
   function painted(token: string): string {
     const value = scoped.match(new RegExp(`--${token}:\\s*([^;]+);`))?.[1] ?? ''
-    if (value === 'var(--color-on-row-selected)') return on
+    const named = value.match(/^var\(--(color-[\w-]+)\)$/)?.[1]
+    if (named) return named === 'color-on-row-selected' ? on : light[named]
     const pct = value.match(
       /color-mix\(in srgb, var\(--color-on-row-selected\) (\d+)%, transparent\)/,
     )
     return pct ? blend(on, fill, Number(pct[1]) / 100) : (light[token] ?? fill)
   }
 
-  it('fills the selected row with the theme blue and white text instead of a lavender tint', () => {
-    expect(fill).toBe(PALETTES.light.link)
-    expect(on).toBe(PALETTES.light.white)
-    expect(contrast(fill, light['color-ink'])).toBeGreaterThanOrEqual(4.5)
+  // The solid link blue also fills the primary button and the Chorus chip, so a selected row
+  // in that blue left three equal fills on screen and none of them led. The selection takes a
+  // soft tint of the blue, as Finder marks a selection without the solid fill, and keeps the
+  // label ink; the primary button stays the one solid blue.
+  it('tints the selected row with the theme blue instead of filling it, so the primary button stays the only solid blue', () => {
+    expect(fill).not.toBe(light['color-accent'])
+    expect(contrast(fill, light['color-panel'])).toBeLessThan(1.5)
+    expect(contrast(fill, light['color-panel'])).toBeGreaterThan(1.2)
+    expect(on).toBe(PALETTES.light.label)
+    expect(contrast(on, fill)).toBeGreaterThanOrEqual(4.5)
   })
 
   for (const token of [
@@ -105,10 +112,18 @@ describe('light selected fill reads at a glance, like Finder', () => {
     'color-fg-faint',
     'color-accent',
   ]) {
-    it(`turns ${token} light inside the fill, since the dark ink of the theme vanishes on the blue`, () => {
+    it(`keeps ${token} at 4.5:1 inside the fill, where every text tone takes the on-selection ink`, () => {
       expect(contrast(painted(token), fill)).toBeGreaterThanOrEqual(4.5)
     })
   }
+
+  // On the solid blue fill the accent had to turn white. On the tint it can stay a blue, so
+  // the selected row's wave and marks keep the colour every other row draws them in instead
+  // of going the grey of a disabled row.
+  it('keeps the accent a blue inside the tint rather than the label ink', () => {
+    expect(painted('color-accent')).not.toBe(on)
+    expect(painted('color-accent')).toBe(light['color-accent-hover'])
+  })
 
   // The amber label of En B (warn on the picked fill) is 4.35:1 in the dark theme and nearly
   // vanishes in the light one, so on the picked row it takes the on-selection colour.
@@ -565,8 +580,8 @@ describe('scrollbars', () => {
 // Every theme colour comes from its palette: a colour of the palette as it ships, or a blend
 // of two of them (Vicent 25/09). The dark theme follows Tokyo Night Night, the VS Code theme.
 // The light one is macOS (Vicent 29/11): Tokyo Night Light's slate text and muted tones never
-// felt right in light, so it takes Apple's system greys, its label and its link blue, which
-// also fills the selection. The high-contrast green, orange and red lean a little toward the
+// felt right in light, so it takes Apple's system greys, its label and its link blue, whose
+// tint marks the selection. The high-contrast green, orange and red lean a little toward the
 // label so a white label and a tinted pill still read on them. A blend stays a hex, not a
 // color-mix(), because the canvases read these tokens as rgb.
 const PALETTES = {
@@ -620,6 +635,7 @@ const BLENDS: Record<Theme, Record<string, Blend>> = {
   light: {
     'color-accent-hover': ['link', 85, 'label'],
     'color-accent-soft': ['link', 15, 'white'],
+    'color-row-selected': ['link', 20, 'white'],
     'color-fg-dim': ['secondary_label', 55, 'label'],
     'color-fg-faint': ['secondary_label', 75, 'label'],
     'color-good': ['green', 85, 'label'],
@@ -1257,6 +1273,22 @@ describe('cue section chips (WCAG 1.4.3 AA)', () => {
       })
     }
   }
+
+  // A solid accent Chorus chip in light was the same blue as the primary button, so the cue
+  // editor showed two equal calls to action. Chorus keeps the strongest tint of the strip so it
+  // still leads the sections, but a tint, a clear step away from the button's solid blue.
+  it('tints the light Chorus chip a step away from the solid accent the primary button wears', () => {
+    expect(contrast(fillOf('light', 'chorus'), light['color-accent'])).toBeGreaterThan(2)
+  })
+
+  it('keeps Chorus the loudest section of the strip in both themes', () => {
+    for (const theme of ['dark', 'light'] as const) {
+      const panel = palettes[theme]['color-panel']
+      const loudness = (kind: keyof typeof TONE): number => contrast(fillOf(theme, kind), panel)
+      for (const kind of ['up', 'down', 'intro'] as const)
+        expect(loudness('chorus')).toBeGreaterThan(loudness(kind))
+    }
+  })
 })
 
 describe('empty state rings', () => {
