@@ -19,6 +19,7 @@ import UseCases from './components/UseCases'
 import { LANGUAGES, type Language, loadI18n } from './i18n'
 import { CONVERT_PAGES, type ConvertPage } from './lib/convertPages'
 import { HOME, PAGES } from './lib/nav'
+import { alternates } from './lib/seo'
 import { SITE } from './lib/sitemap'
 import { type RecipePage, recipePages } from './lib/useCases'
 
@@ -39,15 +40,10 @@ function localized(lng: Language, page: ReactNode, releases = false) {
   }
 }
 
-// Every page names its counterpart in each language, and Spanish as the default for
-// languages the site does not have.
 function alternateLinks(paths: Record<Language, string>) {
-  return [
-    ...LANGUAGES.map((lng) => (
-      <link key={lng} rel="alternate" hrefLang={lng} href={`${SITE}${paths[lng]}`} />
-    )),
-    <link key="x-default" rel="alternate" hrefLang="x-default" href={`${SITE}${paths.es}`} />,
-  ]
+  return alternates(paths).map(({ hrefLang, href }) => (
+    <link key={hrefLang} rel="alternate" hrefLang={hrefLang} href={href} />
+  ))
 }
 
 function DocumentHead({ lng }: { lng: Language }) {
