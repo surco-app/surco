@@ -186,6 +186,17 @@ describe('TrackContextMenu keyboard', () => {
     expect(screen.getByTestId('track-menu-play')).toHaveFocus()
   })
 
+  // Opened with a right click, the first item came up painted in the accent as if picked,
+  // which a macOS menu never does. It keeps the focus for the keyboard, without the mark
+  // until the first arrow key.
+  it('lands on the first item without painting it as picked', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    renderMenu()
+    const play = screen.getByTestId('track-menu-play')
+    expect(focus.mock.calls[focus.mock.contexts.indexOf(play)]).toEqual([{ focusVisible: false }])
+    focus.mockRestore()
+  })
+
   // The open menu owns its keys. Any that leak to the window-level shortcut handler
   // move the track selection behind the menu (remounting the editor) or toggle the
   // player when Space was meant to activate the focused item.

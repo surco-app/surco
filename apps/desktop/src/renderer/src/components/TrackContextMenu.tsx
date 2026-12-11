@@ -448,10 +448,11 @@ export function TrackContextMenu({
   // focus to the first item on open and hand it back to the opener once it closes. Only
   // when the focus went down with the menu: a right click on another row has already
   // focused that row, and pulling it back to the old one would leave the new menu's
-  // Escape landing on the wrong row.
+  // Escape landing on the wrong row. Without the ring, as a macOS menu opens with nothing
+  // picked; the first arrow key brings it back.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ focusVisible: false })
     return () => {
       const now = document.activeElement
       if (!now || now === document.body) opener?.focus?.()
