@@ -883,6 +883,27 @@ describe('buildCommands platform-gated entries', () => {
     expect(commandById(deps, 'add-apple-music').enabled).toBe(true)
   })
 
+  // An m4a analysed as ALAC converts to the FLAC the setting asks for, which Music cannot take:
+  // the command judged it by the ALAC the keep setting used to hold it in.
+  it('disables "add to Apple Music" for an m4a measured as ALAC that converts to FLAC', () => {
+    const m4a = track({ inputPath: '/in/a.m4a', fileName: 'a.m4a' })
+    const settings = {
+      outputFormat: 'flac',
+      keepMp3Sources: true,
+      searchProviders: ['discogs'],
+      discogsToken: '',
+    } as Settings
+    const held = makeDeps({ platform: 'darwin', selected: m4a, settings })
+    expect(commandById(held, 'add-apple-music').enabled).toBe(true)
+    const measured = makeDeps({
+      platform: 'darwin',
+      selected: m4a,
+      settings,
+      codecOf: () => 'alac',
+    })
+    expect(commandById(measured, 'add-apple-music').enabled).toBe(false)
+  })
+
   it('leaves "add to Apple Music" out off macOS even for the same track', () => {
     const deps = makeDeps({ platform: 'win32', selected: track() })
     expect(buildCommands(deps).find((c) => c.id === 'add-apple-music')).toBeUndefined()

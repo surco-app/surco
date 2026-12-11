@@ -5,6 +5,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
+import type { Settings } from '../../../shared/types'
+import { spectrumVerdictKey } from '../hooks/useSpectrogram'
 import type { Command } from '../lib/commands'
 import { createQueryClient } from '../lib/queryClient'
 import type { TrackItem } from '../types'
@@ -78,5 +80,35 @@ describe('Overlays command palette', () => {
     await screen.findByText('Add files')
 
     expect(getCommands.mock.calls.length).toBeGreaterThan(builds)
+  })
+})
+
+describe('Overlays rename', () => {
+  // The preview names the file the run writes: an m4a analysed as ALAC becomes the FLAC the
+  // setting asks for, not an .m4a held by the keep setting.
+  it('previews the .flac an m4a measured as ALAC is converted to', async () => {
+    const selected = {
+      id: 'a',
+      inputPath: '/music/a.m4a',
+      fileName: 'a.m4a',
+      listLabel: 'a',
+      query: '',
+      status: 'idle',
+      meta: { title: 'T', artist: 'A' },
+    } as TrackItem
+    client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
+    render(
+      overlays({
+        activeModal: { type: 'rename' },
+        selected,
+        settings: {
+          outputFormat: 'flac',
+          keepMp3Sources: true,
+          filenameFormat: '{artist} - {title}',
+          customFields: [],
+        } as unknown as Settings,
+      }),
+    )
+    expect(await screen.findByTestId('rename-preview')).toHaveTextContent('.flac')
   })
 })

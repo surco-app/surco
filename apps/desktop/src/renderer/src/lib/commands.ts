@@ -214,6 +214,8 @@ export interface CommandDeps {
   // The host OS, supplied so the registry stays free of IPC: the Apple Music gate is
   // macOS-only and reads it through this instead of reaching for window.api.
   platform: string
+  // The stream an m4a's analysis found, read where the conversion reads it.
+  codecOf?: (inputPath: string) => string | undefined
   tracks: TrackItem[]
   // The filtered/sorted rows the prev/next navigation steps through and the sweeps now run over.
   visibleTracks: TrackItem[]
@@ -434,6 +436,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     tr,
     hintFor,
     platform,
+    codecOf,
     tracks,
     visibleTracks,
     selected,
@@ -1195,7 +1198,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
                   settings?.keepMp3Sources ?? false,
                   isLibraryTrack(selected),
                   false,
-                  selected.spectrum?.codec,
+                  codecOf?.(selected.inputPath),
                 ),
               ),
             run: () => selected && addTrackToAppleMusic(selected.id),

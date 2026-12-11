@@ -3885,6 +3885,82 @@ describe('Editor format for an m4a under the keep setting', () => {
     )
   })
 
+  // Apple Music takes no FLAC: the destination seeded for the ALAC the editor first named had
+  // the FLAC the run writes offered to Music.
+  it('sends the FLAC an ALAC m4a turns into to the folder instead of Apple Music', async () => {
+    Object.assign(window.api, { platform: 'darwin' })
+    const { client, onDestinationChange } = renderEditor(
+      { id: 'a', inputPath: '/music/a.m4a' },
+      'flac',
+      { keepMp3Sources: true, addToAppleMusic: true },
+    )
+    expect(onDestinationChange).toHaveBeenLastCalledWith('appleMusic')
+    act(() => {
+      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
+    })
+    await waitFor(() => expect(onDestinationChange).toHaveBeenLastCalledWith('folder'))
+  })
+
+  // The analysis can land while the m4a is one of several selected; narrowed back to it, the
+  // editor still named ALAC and converted it so, though the setting says FLAC.
+  it('follows an ALAC found while several tracks were selected once the m4a is alone again', async () => {
+    const m4a = item({ id: 'a', inputPath: '/music/a.m4a' })
+    const other = item({ id: 'b', inputPath: '/music/b.flac' })
+    const ui = (selected: TrackItem[]) => (
+      <Editor
+        item={m4a}
+        selectedTracks={selected}
+        libraryIndex={null}
+        searchInputRef={createRef<HTMLInputElement>()}
+        onExportCollection={vi.fn()}
+        readFullTrack={async () => undefined}
+        filesOpen
+        resultsFolded={false}
+        onFoldResults={vi.fn()}
+        onSearchProviders={vi.fn()}
+        onDiscogsFormats={vi.fn()}
+        onResultsResizeStart={vi.fn()}
+        onResultsFit={vi.fn()}
+        onApplyMatches={vi.fn()}
+        onProcessAll={vi.fn()}
+        onAddAllToAppleMusic={vi.fn()}
+        onChangeAllMeta={vi.fn()}
+        onApplyCoverAll={vi.fn()}
+        onDeriveTags={vi.fn()}
+        onChange={vi.fn()}
+        onProcess={vi.fn()}
+        onAddToAppleMusic={vi.fn()}
+        onShowLoudnessHelp={vi.fn()}
+        onHideEditorHints={vi.fn()}
+        onOpenRename={vi.fn()}
+        onRegenerateName={vi.fn()}
+        onTrimDetectedAll={vi.fn()}
+        onCopyFilename={vi.fn()}
+        onCopyPath={vi.fn()}
+        onSearchWeb={vi.fn()}
+        onCopyMeta={vi.fn()}
+        onPasteMeta={vi.fn()}
+        copiedMetaTitle={null}
+      />
+    )
+    const { rerenderUi, client } = renderWithQuery(ui([m4a, other]), {
+      outputFormat: 'flac',
+      keepMp3Sources: true,
+      outputDir: '/music',
+      visibleFields: [],
+      requiredFields: [],
+      normalize: { mode: 'none', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+    })
+    act(() => {
+      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
+    })
+    rerenderUi(ui([m4a, other]))
+    rerenderUi(ui([m4a]))
+    await waitFor(() =>
+      expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC'),
+    )
+  })
+
   // An AAC m4a the setting keeps is written as the AAC it is. Called ALAC, with a warning that
   // converting to ALAC restores nothing, the button described a conversion that never runs.
   it('names a kept AAC m4a as M4A and warns of no lossless conversion', async () => {

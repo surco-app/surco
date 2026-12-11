@@ -525,21 +525,12 @@ describe('batchFormats', () => {
   // converts with the rest, an AAC one stays as it is.
   it('lists an m4a measured as ALAC under the format the rest take and an AAC one as kept', () => {
     const keeps = { ...base, keepMp3Sources: true }
-    const alac = {
-      ...track('l', 'idle'),
-      inputPath: '/l.m4a',
-      spectrum: { cutoffHz: 22050, sampleRateHz: 44100, processed: false, codec: 'alac' },
-    }
-    const aac = {
-      ...track('c', 'idle'),
-      inputPath: '/c.m4a',
-      spectrum: { cutoffHz: 16000, sampleRateHz: 44100, processed: false, codec: 'aac' },
-    }
-    expect(batchFormats([alac, flacA], pick({ settings: keeps }), quiet)).toEqual(['aiff'])
-    expect(batchFormats([aac, flacA], pick({ settings: keeps }), quiet).sort()).toEqual([
-      'aiff',
-      'alac',
-    ])
+    const codecs: Record<string, string> = { '/l.m4a': 'alac', '/c.m4a': 'aac' }
+    const measured = pick({ settings: keeps, codecOf: (path) => codecs[path] })
+    const alac = { ...track('l', 'idle'), inputPath: '/l.m4a' }
+    const aac = { ...track('c', 'idle'), inputPath: '/c.m4a' }
+    expect(batchFormats([alac, flacA], measured, quiet)).toEqual(['aiff'])
+    expect(batchFormats([aac, flacA], measured, quiet).sort()).toEqual(['aiff', 'alac'])
   })
 
   it('lists each format a mixed selection keeps under Same as source', () => {

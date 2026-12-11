@@ -188,7 +188,7 @@ import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readAllTracksOf, useSourceBrowser } from './hooks/useSourceBrowser'
-import { spectrogramOptions } from './hooks/useSpectrogram'
+import { cachedSpectrumOf, spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
 import { useTrackLibrary } from './hooks/useTrackLibrary'
 import { useTrackProcessing } from './hooks/useTrackProcessing'
@@ -6664,6 +6664,7 @@ export default function App(): React.JSX.Element {
       tr,
       hintFor,
       platform: window.api.platform,
+      codecOf: (path: string) => cachedSpectrumOf(queryClient, path)?.codec,
       tracks: scopeTracks,
       visibleTracks,
       selected,

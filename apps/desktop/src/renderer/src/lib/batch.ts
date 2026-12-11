@@ -214,6 +214,9 @@ export interface BatchPick {
     outputDir: string
   }
   macOS: boolean
+  // The stream an m4a's analysis found, read where the conversion reads it: the tracks a batch
+  // is handed carry no analysis of their own.
+  codecOf?: (inputPath: string) => string | undefined
 }
 
 // Whether a library track of the run ignores the format picked: beside a loose track the
@@ -260,7 +263,7 @@ function planOf(track: TrackItem, pick: BatchPick, audio: AudioProcessing): Trac
     keep,
     isLibraryTrack(track),
     formatChosenFor(track, pick.formatByHand, !!pick.looseInSelection),
-    track.spectrum?.codec,
+    pick.codecOf?.(track.inputPath),
   )
   const facets = pick.destination ? fromDestination(pick.destination) : settings
   const write = plannedWrite({ track, format, picked: facets, settings, macOS: pick.macOS })

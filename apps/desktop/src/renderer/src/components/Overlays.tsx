@@ -15,6 +15,7 @@ import type {
   TrackMetadata,
 } from '../../../shared/types'
 import type { ActiveModal } from '../hooks/useOverlays'
+import { cachedSpectrumOf } from '../hooks/useSpectrogram'
 import type { Command, PaletteTree } from '../lib/commands'
 import { lazyChunk } from '../lib/lazyChunk'
 import { withCachedQualityTag } from '../lib/qualityTag'
@@ -236,7 +237,7 @@ export function Overlays({
                 editorFormatRef.current === null && (settings?.keepMp3Sources ?? false),
                 isLibraryTrack(selected),
                 editorFormatRef.current !== null,
-                selected.spectrum?.codec,
+                cachedSpectrumOf(queryClient, selected.inputPath)?.codec,
               ),
             )}
             onApply={(outputName) => updateTrack(selected.id, { outputName })}

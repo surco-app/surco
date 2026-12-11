@@ -817,24 +817,6 @@ export const Editor = memo(function Editor({
   // setting does not hold, from an AAC one.
   const libraryTrack = isLibraryTrack(item)
   const seededFrom = useRef({ libraryTrack, codec })
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reacts only to the answers changing — the Settings format is read at that moment.
-  useEffect(() => {
-    if (seededFrom.current.libraryTrack === libraryTrack && seededFrom.current.codec === codec)
-      return
-    seededFrom.current = { libraryTrack, codec }
-    if (formatByHand.current || isMulti) return
-    const seeded = resolveJobFormat(
-      outputFormat,
-      item.inputPath,
-      'aiff',
-      keepMp3Sources,
-      libraryTrack,
-      false,
-      codec,
-    )
-    setFormat(seeded)
-    setFormatPick(seeded)
-  }, [libraryTrack, codec])
   // The chosen destination, same per-track contract as the format: seeded from this
   // track's earlier pick or the Settings booleans, updated only by the split-button menu,
   // never written back to Settings.
@@ -858,6 +840,37 @@ export const Editor = memo(function Editor({
   // Whether the destination was picked by hand. A batch only carries a hand pick: without
   // one each track goes where Settings say, which is not always where the open track does.
   const [destinationPicked, setDestinationPicked] = useState(rememberedDestination !== undefined)
+  // Waits for the track to be alone again: an answer landing while several are selected would
+  // otherwise be taken as seen and never seed. The destination follows the format it was
+  // seeded for (Apple Music takes no FLAC) unless the DJ picked one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reacts only to the answers changing — the Settings values are read at that moment.
+  useEffect(() => {
+    if (isMulti) return
+    if (seededFrom.current.libraryTrack === libraryTrack && seededFrom.current.codec === codec)
+      return
+    seededFrom.current = { libraryTrack, codec }
+    if (formatByHand.current) return
+    const seeded = resolveJobFormat(
+      outputFormat,
+      item.inputPath,
+      'aiff',
+      keepMp3Sources,
+      libraryTrack,
+      false,
+      codec,
+    )
+    setFormat(seeded)
+    setFormatPick(seeded)
+    if (destinationPicked) return
+    const seededDestination = toDestination(
+      addToAppleMusic && isMacOS(),
+      seeded === 'flac',
+      overwriteOriginal,
+      convertBesideOriginal,
+    )
+    setDestination(seededDestination)
+    onDestinationChange?.(seededDestination)
+  }, [libraryTrack, codec, isMulti])
   // Changing the Default format (or the destination) in Settings while this same
   // track's editor is still open must reach it — otherwise `format` stays whatever
   // the track mounted with, and it's not just a stale label: it's what the convert
@@ -1567,6 +1580,7 @@ export const Editor = memo(function Editor({
         outputDir,
       },
       macOS: isMacOS(),
+      codecOf: (path: string) => cachedSpectrumOf(queryClient, path)?.codec,
     }),
     [
       formatPick,
@@ -1580,6 +1594,7 @@ export const Editor = memo(function Editor({
       convertBesideOriginal,
       addToAppleMusic,
       outputDir,
+      queryClient,
     ],
   )
   const batchReady = useMemo(
