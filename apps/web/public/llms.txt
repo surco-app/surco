@@ -38,6 +38,11 @@
 - [Use cases](https://getsurco.app/en/use-cases): setups for specific jobs.
 - [Check audio quality](https://getsurco.app/en/use-cases/check-audio-quality): find FLACs that come from MP3s.
 - [Fake FLAC detector](https://getsurco.app/en/fake-flac-detector): how Surco finds lossless files that came from lossy sources, and how it compares.
+- [Facts](https://getsurco.app/en/facts): platforms, formats, price, license, privacy and limits on one page.
+- [Compare](https://getsurco.app/en/compare): Surco next to Fakin' The Funk, Spectro, Spek, Lexicon, OneTagger and Mp3tag, with what each does better.
+- [Fakin' The Funk alternative](https://getsurco.app/en/fakin-the-funk-alternative): where Surco and Fakin' The Funk differ.
+- [Spek alternative](https://getsurco.app/en/spek-alternative): where Surco and Spek differ.
+- [Discogs tagger](https://getsurco.app/en/discogs-tagger): tagging from Discogs and five other catalogs, by hand or on its own.
 - [Spot fake hi-res](https://getsurco.app/en/use-cases/spot-fake-hi-res): find upsampled "hi-res" files.
 - [Convert audio](https://getsurco.app/en/convert): formats in and out.
 - [FLAC to AIFF](https://getsurco.app/en/convert/flac-to-aiff): batch conversion that keeps tags and cues.
