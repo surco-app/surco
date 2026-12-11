@@ -362,9 +362,14 @@ export function ConvertFooter({
   // The one format a selection really writes, which the pill and the menus mark in place of
   // the picked one (sources kept as MP3 write MP3 whatever the setting says).
   const writtenFormat = isMulti && batchFormats.length === 1 ? batchFormats[0] : format
+  // ALAC never decodes an AAC m4a: it keeps the AAC in its container (see planConversion).
+  const aacSource = !isMulti && gradedExt(item.inputPath, spectrum?.codec) === 'aac'
+  const formatName = (f: OutputFormat | null): string =>
+    f === 'alac' && aacSource ? 'M4A' : (f ?? '').toUpperCase()
   const lossyToLossless =
     !isMulti &&
     isLosslessContainer(format) &&
+    !(format === 'alac' && aacSource) &&
     (isLossyContainer(gradedExt(item.inputPath, spectrum?.codec)) ||
       trackQuality({ ...item, spectrum }) === 'transcoded')
   const musicLabel = musicAdding
@@ -636,7 +641,7 @@ export function ConvertFooter({
                             ? 'verify.pendingLine.tagsUpdated'
                             : 'verify.pendingLine.exportedAs',
                           {
-                            format: (exportedFormat ?? '').toUpperCase(),
+                            format: formatName(exportedFormat),
                             programs: pendingPrograms,
                             count: pendingPlaces.length,
                           },
@@ -645,7 +650,7 @@ export function ConvertFooter({
                         tr(unverified ? 'verify.plainLine.tagsUpdated' : 'editor.tagsUpdated')
                       ) : (
                         tr(unverified ? 'verify.plainLine.exportedAs' : 'editor.exportedAs', {
-                          format: (exportedFormat ?? '').toUpperCase(),
+                          format: formatName(exportedFormat),
                         })
                       )}
                     </p>
@@ -816,6 +821,7 @@ export function ConvertFooter({
               inPlace={!isMulti && willEditInPlace}
               tagsOnly={tagsOnly}
               sameFormat={sameFormat}
+              aacSource={aacSource}
               addsToMusic={!isMulti && addsToMusic}
               upToDate={upToDate}
               narrow={narrow}

@@ -3884,6 +3884,26 @@ describe('Editor format for an m4a under the keep setting', () => {
       expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC'),
     )
   })
+
+  // An AAC m4a the setting keeps is written as the AAC it is. Called ALAC, with a warning that
+  // converting to ALAC restores nothing, the button described a conversion that never runs.
+  it('names a kept AAC m4a as M4A and warns of no lossless conversion', async () => {
+    const { client } = renderEditor({ id: 'a', inputPath: '/music/a.m4a' }, 'flac', {
+      keepMp3Sources: true,
+    })
+    act(() => {
+      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), {
+        cutoffHz: 16000,
+        sampleRateHz: 44100,
+        processed: false,
+        codec: 'aac',
+      })
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('process-format-current')).toHaveTextContent('M4A'),
+    )
+    expect(screen.queryByTestId('convert-lossy-note')).toBeNull()
+  })
 })
 
 describe('Editor convert button for a same-format file going to Apple Music', () => {

@@ -67,6 +67,8 @@ interface ExportButtonProps {
   // tags" instead of a conversion.
   tagsOnly?: boolean
   sameFormat?: boolean
+  // The source is an AAC m4a: ALAC keeps it the AAC it is, in its m4a, so it is named M4A.
+  aacSource?: boolean
   addsToMusic?: boolean
   upToDate?: boolean
   narrow?: boolean
@@ -137,6 +139,7 @@ export function ExportButton({
   inPlace,
   tagsOnly = false,
   sameFormat = false,
+  aacSource = false,
   addsToMusic = false,
   upToDate = false,
   narrow = false,
@@ -213,7 +216,11 @@ export function ExportButton({
   // and only the chosen one is visible, so the half is as wide as the longest name in the
   // app's language and switching formats never moves either half.
   const shortName = (f: FormatSetting): string =>
-    f === 'source' ? tr('editor.formatSourceShort') : f.toUpperCase()
+    f === 'source'
+      ? tr('editor.formatSourceShort')
+      : f === 'alac' && aacSource
+        ? 'M4A'
+        : f.toUpperCase()
   const toggleName = (format: FormatSetting): string =>
     tr(library ? 'editor.formatToggle' : 'editor.formatDestinationToggle', {
       format: shortName(format),

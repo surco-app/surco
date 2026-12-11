@@ -469,6 +469,20 @@ describe('ConvertFooter done layout', () => {
     expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
   })
 
+  // An AAC m4a written as ALAC kept its AAC: "Converted to ALAC" named a conversion that never ran.
+  it('names the m4a an AAC source was written as', () => {
+    const el = footer(true)
+    render(
+      cloneElement(el, {
+        item: { ...el.props.item, inputPath: '/a.m4a' },
+        spectrum: { cutoffHz: 16000, sampleRateHz: 44100, processed: false, codec: 'aac' },
+        format: 'alac',
+        exportedFormat: 'alac',
+      }),
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Converted to M4A')
+  })
+
   it('still shows the file when the destination is a folder', () => {
     render(sentToMusic('folder'))
     expect(screen.getByRole('status')).toHaveTextContent('Converted to AIFF')
