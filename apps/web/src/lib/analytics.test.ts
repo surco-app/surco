@@ -231,6 +231,9 @@ describe('contentGroup', () => {
     expect(contentGroup('/en/spek-alternative')).toBe('alternative')
     expect(contentGroup('/en/compare')).toBe('compare')
     expect(contentGroup('/en/facts')).toBe('facts')
+    expect(contentGroup('/detector-flac-falsos')).toBe('product')
+    expect(contentGroup('/de/spek-alternative')).toBe('alternative')
+    expect(contentGroup('/datos')).toBe('facts')
   })
 
   it('ignores a trailing slash', () => {

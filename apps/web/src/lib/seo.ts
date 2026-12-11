@@ -1,5 +1,6 @@
 import { LANGUAGES, type Language } from '../i18n'
-import type { ProductPage } from './productPages'
+import { HOME } from './nav'
+import { PRODUCT_PAGES, type ProductCopy, type ProductPageId, productPath } from './productPages'
 import { SITE } from './sitemap'
 
 export const GITHUB_REPO = 'https://github.com/surco-app/surco'
@@ -47,12 +48,13 @@ export function siteJsonLd() {
   ]
 }
 
-export function productJsonLd(page: ProductPage) {
+export function productJsonLd(id: ProductPageId, lang: Language, copy: ProductCopy) {
+  const url = `${SITE}${productPath(id, lang)}`
   const faq = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    inLanguage: 'en',
-    mainEntity: page.faq.map((item) => ({
+    inLanguage: lang,
+    mainEntity: copy.faq.map((item) => ({
       '@type': 'Question',
       name: item.q,
       acceptedAnswer: { '@type': 'Answer', text: item.a },
@@ -62,15 +64,10 @@ export function productJsonLd(page: ProductPage) {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Surco', item: `${SITE}/en` },
-      { '@type': 'ListItem', position: 2, name: page.crumb, item: `${SITE}${page.path}` },
+      { '@type': 'ListItem', position: 1, name: 'Surco', item: `${SITE}${HOME[lang]}` },
+      { '@type': 'ListItem', position: 2, name: copy.crumb, item: url },
     ],
   }
-  const software = {
-    ...SOFTWARE_BASE,
-    url: `${SITE}${page.path}`,
-    inLanguage: 'en',
-    description: page.lede,
-  }
-  return page.software ? [faq, breadcrumb, software] : [faq, breadcrumb]
+  const software = { ...SOFTWARE_BASE, url, inLanguage: lang, description: copy.lede }
+  return PRODUCT_PAGES[id].software ? [faq, breadcrumb, software] : [faq, breadcrumb]
 }

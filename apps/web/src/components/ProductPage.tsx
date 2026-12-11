@@ -1,6 +1,15 @@
 import { useTranslation } from 'react-i18next'
 import { HOME } from '../lib/nav'
-import { type Block, PRODUCT_PAGES, type ProductPageId } from '../lib/productPages'
+import type { Language } from '../i18n'
+import {
+  type Block,
+  imageOf,
+  PRODUCT_PAGES,
+  type ProductPageId,
+  productAlternates,
+  productCopy,
+  relatedLinks,
+} from '../lib/productPages'
 import { Spectrum } from './ConvertPage'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
@@ -12,7 +21,7 @@ import SpectrumDuotone from './SpectrumDuotone'
 const TONE = { danger: 'bg-red', warn: 'bg-amber', neutral: 'bg-faint' } as const
 
 function BlockBody({ block }: { block: Block }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   switch (block.kind) {
     case 'spectra':
       return (
@@ -90,7 +99,7 @@ function BlockBody({ block }: { block: Block }) {
               <thead>
                 <tr className="text-sm text-faint">
                   <th className="py-2.5 pr-4 font-medium">
-                    <span className="sr-only">Feature</span>
+                    <span className="sr-only">{t('productPages.common.feature')}</span>
                   </th>
                   {block.products.map((product, i) => (
                     <th
@@ -121,38 +130,40 @@ function BlockBody({ block }: { block: Block }) {
           {block.footnote && <p className="mt-4 text-sm text-faint">{block.footnote}</p>}
         </>
       )
-    case 'shot':
+    case 'shot': {
+      const image = imageOf(block.image, i18n.language as Language)
       return (
         <figure className="mt-8">
           <img
-            src={block.shot.src}
-            alt={block.shot.alt}
-            width={block.shot.width}
-            height={block.shot.height}
+            src={image.src}
+            alt={block.alt}
+            width={image.width}
+            height={image.height}
             loading="lazy"
             className="w-full rounded-xl"
           />
-          <figcaption className="mt-4 text-sm text-faint">{block.shot.caption}</figcaption>
+          <figcaption className="mt-4 text-sm text-faint">{block.caption}</figcaption>
         </figure>
       )
+    }
   }
 }
 
 export default function ProductPage({ id }: { id: ProductPageId }) {
-  const { t } = useTranslation()
-  const page = PRODUCT_PAGES[id]
+  const { t, i18n } = useTranslation()
+  const lang = i18n.language as Language
+  const page = productCopy(t, id)
+  const shot = imageOf(PRODUCT_PAGES[id].image, lang)
 
   return (
     <div className="min-h-screen bg-bg text-fg antialiased">
       <ScrollProgress />
-      {/* English only for now, so the language menu offers each language's home instead
-          of a translation that is not there. */}
-      <Header alternates={{ ...HOME, en: page.path }} />
+      <Header alternates={productAlternates(id)} />
 
       <main id="main" className="relative mx-auto max-w-6xl px-6 sm:px-10">
         <nav aria-label="Breadcrumb" className="pt-6 text-sm text-faint">
-          <a href={HOME.en} className="transition-colors hover:text-blue">
-            Home
+          <a href={HOME[lang]} className="transition-colors hover:text-blue">
+            {t('productPages.common.home')}
           </a>{' '}
           <span aria-hidden="true">›</span> <span className="text-subtle">{page.crumb}</span>
         </nav>
@@ -164,19 +175,19 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
             </h1>
             <p className="mx-auto mt-6 max-w-xl text-lg text-pretty text-muted">{page.lede}</p>
             <div id="hero-download">
-              <DownloadButton location="product-hero" note={page.note} center />
+              <DownloadButton location="product-hero" note={t('productPages.common.note')} center />
             </div>
           </Reveal>
           <Reveal eager delay={120}>
             <figure className="mx-auto mt-12 max-w-5xl">
               <img
-                src={page.shot.src}
-                alt={page.shot.alt}
-                width={page.shot.width}
-                height={page.shot.height}
+                src={shot.src}
+                alt={page.shotAlt}
+                width={shot.width}
+                height={shot.height}
                 className="w-full rounded-xl"
               />
-              <figcaption className="mt-4 text-sm text-faint">{page.shot.caption}</figcaption>
+              <figcaption className="mt-4 text-sm text-faint">{page.shotCaption}</figcaption>
             </figure>
           </Reveal>
         </section>
@@ -219,7 +230,7 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
             <DownloadButton location="product-closing" center />
           </div>
           <ul className="mt-10 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
-            {page.related.map((link) => (
+            {relatedLinks(id, lang, page.related).map((link) => (
               <li key={link.href}>
                 <a
                   href={link.href}

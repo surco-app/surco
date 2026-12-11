@@ -1,6 +1,6 @@
 import { HOME, PAGES, type Page } from './nav'
 import type { OS } from './os'
-import { PRODUCT_PAGES, type ProductPageId } from './productPages'
+import { PRODUCT_PAGE_IDS, type ProductPageId, productAlternates } from './productPages'
 import type { UseCaseFilters } from './useCases'
 
 // Where on the site the download button was clicked. The same component renders in eight
@@ -80,8 +80,8 @@ const PRODUCT_GROUP: Record<ProductPageId, ContentGroup> = {
 export function contentGroup(pathname: string): ContentGroup {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
   if (Object.values(HOME).includes(path)) return 'home'
-  for (const [id, page] of Object.entries(PRODUCT_PAGES))
-    if (page.path === path) return PRODUCT_GROUP[id as ProductPageId]
+  for (const id of PRODUCT_PAGE_IDS)
+    if (Object.values(productAlternates(id)).includes(path)) return PRODUCT_GROUP[id]
   for (const [page, group] of Object.entries(PAGE_GROUP)) {
     const paths = Object.values(PAGES[page as Page])
     // Individual use cases live under the list's path, one level down.

@@ -3874,5 +3874,716 @@
     "measuredSince": "GitHub només guarda el total d'avui. El que és anterior al {{date}} està reconstruït amb la data de cada versió, i des de llavors es guarda una foto cada dia.",
     "loading": "Carregant les xifres…",
     "error": "No s'han pogut carregar les xifres. Prova de tornar a carregar la pàgina."
+  },
+  "productPages": {
+    "common": {
+      "home": "Inici",
+      "feature": "Funció",
+      "note": "Gratis. També per a Windows i Linux. Sense compte."
+    },
+    "fakeFlacDetector": {
+      "metaTitle": "Detector de FLAC falsos gratis per a Mac, Windows i Linux",
+      "metaDescription": "Troba els fitxers lossless que venen d'un MP3. Surco revisa carpetes senceres, explica cada veredicte amb números mesurats i t'ajuda a substituir els falsos.",
+      "crumb": "Detector de FLAC falsos",
+      "h1": "Troba els FLAC que en realitat són MP3.",
+      "lede": "Surco llegeix l'espectre de cada pista i et diu quins fitxers lossless venen d'una font amb pèrdua, amb els números que ha mesurat.",
+      "shotAlt": "L'editor de Surco amb l'espectre d'una pista i el seu veredicte de qualitat",
+      "shotCaption": "El veredicte, l'espectre i les xifres que el sostenen, a cada pista que hi arrossegues.",
+      "blocks": [
+        {
+          "kind": "spectra",
+          "title": "Així es veu un fals",
+          "lede": "Un MP3 llença les freqüències més altes per ocupar menys. Si el tornes a passar a FLAC o WAV, el fitxer creix, però el que es va tallar continua tallat. A l'espectre es veu com un sostre pla."
+        },
+        {
+          "kind": "steps",
+          "title": "Revisa una carpeta sencera en tres passos",
+          "items": [
+            {
+              "title": "Arrossega la carpeta",
+              "text": "També hi entren les subcarpetes. L'anàlisi comença sola."
+            },
+            {
+              "title": "Filtra per Dubtoses",
+              "text": "A la llista només hi queden les pistes on Surco ha trobat alguna cosa."
+            },
+            {
+              "title": "Obre'n una per veure per què",
+              "text": "L'editor mostra l'espectre i explica el veredicte amb números mesurats."
+            }
+          ],
+          "footnote": "Comprovar no canvia res. Surco només mira i et diu què ha trobat."
+        },
+        {
+          "kind": "rows",
+          "title": "I després arregla-ho, a la mateixa app",
+          "lede": "Altres comprovadors s'aturen al veredicte. Surco continua.",
+          "items": [
+            {
+              "title": "Substitueix el fals",
+              "text": "Arrossega-hi una còpia bona i ocupa el lloc del fals a rekordbox, Traktor i Engine DJ, amb les seves playlists i els seus cues."
+            },
+            {
+              "title": "Etiqueta'l",
+              "text": "Títol, artista, segell i caràtula des de Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music."
+            },
+            {
+              "title": "Converteix-lo",
+              "text": "A AIFF per al CDJ o a MP3 per a l'USB, amb les etiquetes, la caràtula i els cues de Traktor."
+            }
+          ]
+        },
+        {
+          "kind": "list",
+          "title": "Què detecta",
+          "items": [
+            {
+              "title": "Font amb pèrdua.",
+              "text": "Un FLAC, WAV o AIFF fet a partir d'un MP3 o un AAC.",
+              "tone": "danger"
+            },
+            {
+              "title": "Mala qualitat.",
+              "text": "Aguts tallats tan avall que l'àudio va sortir d'un fitxer de bitrate baix.",
+              "tone": "danger"
+            },
+            {
+              "title": "Possible reprocessat.",
+              "text": "Una sospita, no una prova, per això surt en ambre.",
+              "tone": "warn"
+            },
+            {
+              "title": "Fals hi-res.",
+              "text": "Un fitxer «hi-res» estirat des de 44,1 kHz, tallat on es tallaria un de 44,1.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Bits farcits.",
+              "text": "Àudio de 16 bits desat com a 24. Sona igual, i Surco el pot desar com a 16 bits reals.",
+              "tone": "neutral"
+            }
+          ]
+        },
+        {
+          "kind": "compare",
+          "title": "Com es compara",
+          "products": ["Surco", "Fakin’ The Funk?", "Spectro", "Spek"],
+          "rows": [
+            {
+              "label": "Preu",
+              "cells": [
+                "Gratis",
+                "Gratis fins a 100 falsos, després de pagament",
+                "24,99 $",
+                "Gratis"
+              ]
+            },
+            {
+              "label": "Funciona a",
+              "cells": ["macOS, Windows, Linux", "Windows, macOS", "macOS", "macOS, Windows, Linux"]
+            },
+            {
+              "label": "Carpetes senceres",
+              "cells": ["Sí", "Sí", "Sí", "Un fitxer cada vegada"]
+            },
+            {
+              "label": "Arregla el que troba",
+              "cells": ["Substituir, etiquetar, convertir", "No", "No", "No"]
+            }
+          ],
+          "footnote": "Comprovat al web de cada producte el desembre de 2026. Spectro afegeix etiquetes de Finder i importació de l'XML de rekordbox, i Spek és el visor d'espectrogrames de tota la vida."
+        }
+      ],
+      "faq": [
+        {
+          "q": "De debò és gratis?",
+          "a": "Sí. Sense compte, sense subscripció i sense límits. Surco és de codi obert amb llicència GPL, i els donatius en financen el desenvolupament."
+        },
+        {
+          "q": "Es pot equivocar?",
+          "a": "Només Font amb pèrdua i Mala qualitat surten en vermell. Quan els senyals són més febles, Surco diu Possible reprocessat, en ambre, i t'ensenya els números perquè en jutgis tu."
+        },
+        {
+          "q": "Puja la meva música a algun lloc?",
+          "a": "No. L'anàlisi es fa al teu ordinador."
+        },
+        {
+          "q": "Quins formats pot comprovar?",
+          "a": "WAV, FLAC, AIFF, ALAC i MP3, i a més M4A, AAC, OGG i OPUS."
+        }
+      ],
+      "closing": "Descobreix què hi ha de debò a la teva biblioteca.",
+      "related": [
+        "Alternativa a Fakin’ The Funk",
+        "Alternativa a Spek",
+        "Detecta els falsos hi-res",
+        "Convertir FLAC a AIFF"
+      ]
+    },
+    "fakinTheFunkAlternative": {
+      "metaTitle": "Alternativa gratis a Fakin’ The Funk sense límit de fitxers",
+      "metaDescription": "Surco cerca falsos lossless a carpetes senceres sense el límit de 100 falsos, a macOS, Windows i Linux, i substitueix, etiqueta i converteix el que troba.",
+      "crumb": "Alternativa a Fakin’ The Funk",
+      "h1": "Una alternativa gratis a Fakin’ The Funk.",
+      "lede": "Surco revisa tota la teva biblioteca a la recerca de fitxers lossless que venen d'un MP3, sense límit de falsos trobats, i després t'ajuda a arreglar-los.",
+      "shotAlt": "L'editor de Surco amb l'espectre d'una pista i el seu veredicte de qualitat",
+      "shotCaption": "El veredicte, l'espectre i les xifres que el sostenen, a cada pista que hi arrossegues.",
+      "blocks": [
+        {
+          "kind": "compare",
+          "title": "En què es diferencien",
+          "products": ["Surco", "Fakin’ The Funk?"],
+          "rows": [
+            {
+              "label": "Preu",
+              "cells": ["Gratis, sense límit", "Gratis fins a 100 falsos, després de pagament"]
+            },
+            {
+              "label": "Funciona a",
+              "cells": ["macOS, Windows, Linux", "Windows, macOS, Linux amb PlayOnLinux"]
+            },
+            {
+              "label": "Carpetes senceres",
+              "cells": ["Sí", "Sí"]
+            },
+            {
+              "label": "Després del veredicte",
+              "cells": [
+                "Substituir, etiquetar i convertir la pista",
+                "Un informe del que ha trobat"
+              ]
+            }
+          ],
+          "footnote": "Comprovat a fakinthefunk.net el desembre de 2026."
+        },
+        {
+          "kind": "rows",
+          "title": "Què hi afegeix Surco",
+          "items": [
+            {
+              "title": "Substitueix el fals",
+              "text": "Arrossega-hi una còpia bona i ocupa el lloc del fals a rekordbox, Traktor i Engine DJ, amb les seves playlists i els seus cues."
+            },
+            {
+              "title": "Números darrere de cada veredicte",
+              "text": "L'editor mostra l'espectre i les xifres mesurades, perquè vegis per què s'ha marcat una pista."
+            },
+            {
+              "title": "Les sospites, a part",
+              "text": "Només Font amb pèrdua i Mala qualitat surten en vermell. Possible reprocessat surt en ambre, perquè és una sospita."
+            },
+            {
+              "title": "Etiquetes i conversió",
+              "text": "Etiquetes de Discogs, Bandcamp, Beatport i més, i conversió a AIFF, WAV, FLAC, ALAC o MP3."
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "title": "Quan et convé més Fakin’ The Funk",
+          "items": [
+            {
+              "title": "Només vols un informe",
+              "text": "És un comprovador dedicat, sense res més per aprendre, i fa anys que fa aquesta única feina."
+            },
+            {
+              "title": "Ja el tens",
+              "text": "La versió completa es paga un sol cop i té actualitzacions de per vida."
+            }
+          ]
+        },
+        {
+          "kind": "spectra",
+          "title": "Així es veu un fals",
+          "lede": "Un MP3 llença les freqüències més altes per ocupar menys. Si el tornes a passar a FLAC o WAV, el fitxer creix, però el que es va tallar continua tallat. A l'espectre es veu com un sostre pla."
+        },
+        {
+          "kind": "steps",
+          "title": "Prova'l amb la carpeta que ja vas revisar",
+          "items": [
+            {
+              "title": "Baixa Surco",
+              "text": "Per a macOS, Windows o Linux. Sense crear cap compte."
+            },
+            {
+              "title": "Arrossega la carpeta",
+              "text": "També hi entren les subcarpetes, i l'anàlisi comença sola."
+            },
+            {
+              "title": "Filtra per Dubtoses",
+              "text": "A la llista només hi queden les pistes on Surco ha trobat alguna cosa."
+            }
+          ],
+          "footnote": "Comprovar no canvia res. Surco només mira i et diu què ha trobat."
+        }
+      ],
+      "faq": [
+        {
+          "q": "De debò és gratis?",
+          "a": "Sí. Sense compte, sense subscripció i sense límits. Surco és de codi obert amb llicència GPL, i els donatius en financen el desenvolupament."
+        },
+        {
+          "q": "Puc continuar fent servir Fakin’ The Funk?",
+          "a": "Sí. Comprovar només llegeix els teus fitxers, així que Surco no interfereix amb altres eines."
+        },
+        {
+          "q": "Surco funciona a Linux?",
+          "a": "Sí, com a AppImage, a més de macOS (Apple Silicon i Intel) i Windows."
+        },
+        {
+          "q": "Quins formats pot comprovar?",
+          "a": "WAV, FLAC, AIFF, ALAC i MP3, i a més M4A, AAC, OGG i OPUS."
+        }
+      ],
+      "closing": "Revisa tota la teva biblioteca, gratis.",
+      "related": ["Detector de FLAC falsos", "Alternativa a Spek", "Totes les comparatives"]
+    },
+    "spekAlternative": {
+      "metaTitle": "Alternativa gratis a Spek que revisa carpetes senceres",
+      "metaDescription": "Spek mostra un espectrograma cada cop. Surco revisa carpetes senceres i dona un veredicte a cada pista amb els números que el sostenen, a Mac, Windows i Linux.",
+      "crumb": "Alternativa a Spek",
+      "h1": "Spek mostra l'espectre. Surco te'l llegeix.",
+      "lede": "De codi obert com Spek, però Surco revisa una carpeta sencera de cop i et diu quines pistes venen d'una font amb pèrdua, perquè no hagis de llegir espectrogrames un per un.",
+      "shotAlt": "L'editor de Surco amb l'espectre d'una pista i el seu veredicte de qualitat",
+      "shotCaption": "El veredicte, l'espectre i les xifres que el sostenen, a cada pista que hi arrossegues.",
+      "blocks": [
+        {
+          "kind": "compare",
+          "title": "En què es diferencien",
+          "products": ["Surco", "Spek"],
+          "rows": [
+            {
+              "label": "Preu",
+              "cells": ["Gratis", "Gratis"]
+            },
+            {
+              "label": "Llicència",
+              "cells": ["GPL-3.0", "GPL-3.0"]
+            },
+            {
+              "label": "Funciona a",
+              "cells": ["macOS, Windows, Linux", "macOS, Windows, Linux"]
+            },
+            {
+              "label": "Fitxers alhora",
+              "cells": ["Carpetes senceres", "Un"]
+            },
+            {
+              "label": "Veredicte",
+              "cells": ["Sí, amb els números mesurats", "No, l'espectrograma el llegeixes tu"]
+            },
+            {
+              "label": "Última versió",
+              "cells": ["Cada pocs dies", "v0.8.5, gener de 2023"]
+            }
+          ],
+          "footnote": "Comprovat a spek.cc i al seu repositori de GitHub el desembre de 2026."
+        },
+        {
+          "kind": "spectra",
+          "title": "Així es veu un fals",
+          "lede": "Un MP3 llença les freqüències més altes per ocupar menys. Si el tornes a passar a FLAC o WAV, el fitxer creix, però el que es va tallar continua tallat. A l'espectre es veu com un sostre pla."
+        },
+        {
+          "kind": "rows",
+          "title": "Quan et convé més Spek",
+          "items": [
+            {
+              "title": "Vols un visor petit",
+              "text": "Spek obre un fitxer i en mostra l'espectrograma, i res més."
+            },
+            {
+              "title": "Prefereixes jutjar a ull",
+              "text": "Spek et deixa la lectura a tu. Surco també mostra l'espectre, al costat del seu veredicte."
+            }
+          ]
+        },
+        {
+          "kind": "steps",
+          "title": "Prova'l amb la carpeta que ja vas revisar",
+          "items": [
+            {
+              "title": "Baixa Surco",
+              "text": "Per a macOS, Windows o Linux. Sense crear cap compte."
+            },
+            {
+              "title": "Arrossega la carpeta",
+              "text": "També hi entren les subcarpetes, i l'anàlisi comença sola."
+            },
+            {
+              "title": "Filtra per Dubtoses",
+              "text": "A la llista només hi queden les pistes on Surco ha trobat alguna cosa."
+            }
+          ],
+          "footnote": "Comprovar no canvia res. Surco només mira i et diu què ha trobat."
+        }
+      ],
+      "faq": [
+        {
+          "q": "De debò és gratis?",
+          "a": "Sí. Sense compte, sense subscripció i sense límits. Surco és de codi obert amb llicència GPL, i els donatius en financen el desenvolupament."
+        },
+        {
+          "q": "Surco també és de codi obert?",
+          "a": "Sí, amb llicència GPL-3.0 com Spek. El codi és a GitHub, a surco-app/surco."
+        },
+        {
+          "q": "Puc continuar veient l'espectrograma?",
+          "a": "Sí. L'espectre de cada pista és a l'editor, al costat del veredicte i de les xifres que el sostenen."
+        },
+        {
+          "q": "Quins formats pot comprovar?",
+          "a": "WAV, FLAC, AIFF, ALAC i MP3, i a més M4A, AAC, OGG i OPUS."
+        }
+      ],
+      "closing": "Deixa que Surco llegeixi els espectrogrames.",
+      "related": [
+        "Detector de FLAC falsos",
+        "Alternativa a Fakin’ The Funk",
+        "Totes les comparatives"
+      ]
+    },
+    "discogsTagger": {
+      "metaTitle": "Etiquetador de Discogs gratis per a DJ, amb aparellament",
+      "metaDescription": "Etiqueta pistes des de Discogs, Bandcamp, Beatport i més. Surco aparella importacions senceres tot sol i només escriu si coincideixen títol, durada i artista.",
+      "crumb": "Etiquetador de Discogs",
+      "h1": "Les etiquetes de Discogs, sense teclejar-les.",
+      "lede": "Surco cerca cada pista a Discogs i a cinc catàlegs més, i omple artista, àlbum, segell, número de catàleg i caràtula en un clic, o tot sol.",
+      "shotAlt": "Cerca d'un llançament de Discogs dins de Surco i tria de la pista",
+      "shotCaption": "Cerca un llançament, tria l'edició i aplica.",
+      "blocks": [
+        {
+          "kind": "steps",
+          "title": "Etiqueta una pista en tres clics",
+          "items": [
+            {
+              "title": "Cerca",
+              "text": "Escriu el nom del llançament o enganxa l'id d'un llançament de Discogs, i prem Retorn."
+            },
+            {
+              "title": "Tria l'edició",
+              "text": "Cada resultat mostra la portada, l'any, el segell, el número de catàleg i el format. El més proper surt marcat com a Suggerida."
+            },
+            {
+              "title": "Aplica",
+              "text": "Surco omple artista, àlbum, any, gènere, segell, número de catàleg i caràtula d'una sola vegada."
+            }
+          ]
+        },
+        {
+          "kind": "shot",
+          "title": "O deixa que etiqueti tot sol",
+          "lede": "Activa Aparellar automàticament en importar i cada pista que hi deixes anar es cerca en segon pla. Surco compara títol, durada, número de pista i artista, i amb un títol idèntic no n'hi ha prou.",
+          "image": "automatch",
+          "alt": "El tauler Activitat amb cerques de pistes en segon pla",
+          "caption": "El tauler Activitat explica cada veredicte."
+        },
+        {
+          "kind": "rows",
+          "title": "Sis catàlegs, cadascun per al que sap millor",
+          "items": [
+            {
+              "title": "Discogs",
+              "text": "Edicions, segells i números de catàleg. El teu propi token a la Configuració n'augmenta el límit de peticions."
+            },
+            {
+              "title": "Bandcamp",
+              "text": "Autoedicions i material exclusiu."
+            },
+            {
+              "title": "Beatport",
+              "text": "BPM, tonalitat, mix i ISRC. Connecta el teu compte, n'hi ha prou amb un de gratuït."
+            },
+            {
+              "title": "Deezer i Apple Music",
+              "text": "La música comercial que Discogs no té."
+            },
+            {
+              "title": "MusicBrainz",
+              "text": "Dades obertes. Permet una cerca per segon, així que els seus resultats poden arribar una mica més tard."
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "title": "Respecta la teva feina",
+          "items": [
+            {
+              "title": "Mai sobreescriu",
+              "text": "L'aparellament automàtic se salta les pistes ja aparellades i conserva la teva caràtula."
+            },
+            {
+              "title": "Pregunta quan dubta",
+              "text": "Les pistes que res no confirma esperen a Per confirmar, i les acceptes des de ⌘K."
+            },
+            {
+              "title": "Llançaments sencers de cop",
+              "text": "Selecciona les pistes d'un àlbum, cerca el llançament un sol cop i Surco assigna cada fitxer per la seva durada."
+            }
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "De debò és gratis?",
+          "a": "Sí. Sense compte, sense subscripció i sense límits. Surco és de codi obert amb llicència GPL, i els donatius en financen el desenvolupament."
+        },
+        {
+          "q": "Necessito un compte de Discogs?",
+          "a": "No. Discogs, Bandcamp, Deezer, MusicBrainz i Apple Music funcionen sense compte. Un token personal de Discogs només augmenta el límit de peticions."
+        },
+        {
+          "q": "Sobreescriu les etiquetes que he corregit a mà?",
+          "a": "L'aparellament automàtic se salta les pistes que ja estan aparellades i conserva la teva caràtula. Les etiquetes només canvien quan apliques un aparellament o quan n'hi ha un de prou fiable."
+        }
+      ],
+      "closing": "Deixa de teclejar etiquetes.",
+      "related": [
+        "Que el que baixes arribi ja etiquetat",
+        "Porta el BPM i la tonalitat de Beatport",
+        "Detector de FLAC falsos"
+      ]
+    },
+    "compare": {
+      "metaTitle": "Surco vs Fakin’ The Funk, Spek, Lexicon i altres eines de DJ",
+      "metaDescription": "Una comparativa justa de Surco amb Fakin’ The Funk, Spectro, Spek, Lexicon, OneTagger i Mp3tag. Preu, plataformes i què fa millor cadascun.",
+      "crumb": "Comparativa",
+      "h1": "Com es compara Surco.",
+      "lede": "Preus i plataformes comprovats al web de cada producte el desembre de 2026, i què fa cada eina millor que Surco.",
+      "shotAlt": "Surco amb la llista de pistes, l'editor i l'editor de cues",
+      "shotCaption": "Una finestra per etiquetar, comprovar, convertir i enviar pistes al teu programa de DJ.",
+      "blocks": [
+        {
+          "kind": "compare",
+          "title": "Comprovar la qualitat de l'àudio",
+          "products": ["Surco", "Fakin’ The Funk?", "Spectro", "Spek"],
+          "rows": [
+            {
+              "label": "Preu",
+              "cells": [
+                "Gratis",
+                "Gratis fins a 100 falsos, després de pagament",
+                "24,99 $, les primeres 100 pistes gratis",
+                "Gratis"
+              ]
+            },
+            {
+              "label": "Funciona a",
+              "cells": [
+                "macOS, Windows, Linux",
+                "Windows, macOS, Linux amb PlayOnLinux",
+                "macOS 13 o posterior",
+                "macOS, Windows, Linux"
+              ]
+            },
+            {
+              "label": "Carpetes senceres",
+              "cells": ["Sí", "Sí", "Sí", "Un fitxer cada vegada"]
+            },
+            {
+              "label": "Arregla el que troba",
+              "cells": ["Substituir, etiquetar, convertir", "No", "No", "No"]
+            }
+          ]
+        },
+        {
+          "kind": "compare",
+          "title": "Etiquetes i gestió de biblioteca",
+          "products": ["Surco", "Lexicon", "OneTagger", "Mp3tag"],
+          "rows": [
+            {
+              "label": "Preu",
+              "cells": [
+                "Gratis",
+                "Conversió de biblioteca gratis, plans de pagament des de 10,49 $ al mes",
+                "Gratis",
+                "24,99 $ a Mac"
+              ]
+            },
+            {
+              "label": "Funciona a",
+              "cells": [
+                "macOS, Windows, Linux",
+                "macOS, Windows, Linux, i mòbil amb els plans de pagament",
+                "macOS, Windows, Linux",
+                "Windows, macOS"
+              ]
+            },
+            {
+              "label": "Pensat per a",
+              "cells": [
+                "Preparar pistes per al programa de DJ",
+                "Gestionar biblioteques de DJ",
+                "Etiquetar per a DJ",
+                "Editar etiquetes de qualsevol tipus"
+              ]
+            },
+            {
+              "label": "Última versió",
+              "cells": ["Cada pocs dies", "Actiu", "1.7.0, agost de 2023", "Actiu"]
+            }
+          ],
+          "footnote": "Comprovat al web de cada producte, i a GitHub per als de codi obert, el desembre de 2026. Els preus canvien, així que comprova'ls abans de comprar."
+        },
+        {
+          "kind": "rows",
+          "title": "Què fa cadascun millor que Surco",
+          "items": [
+            {
+              "title": "Fakin’ The Funk?",
+              "text": "Un comprovador dedicat amb anys d'ús al darrere, que es paga un sol cop i té actualitzacions de per vida."
+            },
+            {
+              "title": "Spectro",
+              "text": "Etiquetes de Finder per als veredictes, importació de l'XML de rekordbox i un sol propòsit, senzill."
+            },
+            {
+              "title": "Spek",
+              "text": "Un visor petit que obre un fitxer i en mostra l'espectrograma a l'instant."
+            },
+            {
+              "title": "Lexicon",
+              "text": "Converteix biblioteques senceres entre més programes de DJ, djay Pro inclòs, i té apps per al mòbil."
+            },
+            {
+              "title": "OneTagger",
+              "text": "Etiquetar i res més, així que hi ha menys coses per aprendre."
+            },
+            {
+              "title": "Mp3tag",
+              "text": "Edita a fons tots els formats d'etiquetes, entre ells ID3v2, MP4, OGG i FLAC."
+            }
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "De debò és gratis?",
+          "a": "Sí. Sense compte, sense subscripció i sense límits. Surco és de codi obert amb llicència GPL, i els donatius en financen el desenvolupament."
+        },
+        {
+          "q": "Com s'ha comprovat?",
+          "a": "Al web de cada producte, i a GitHub per als de codi obert, el desembre de 2026. Els preus i les funcions canvien, així que comprova-ho abans de comprar."
+        },
+        {
+          "q": "Aquí hi ha alguna cosa que no és correcta.",
+          "a": "Escriu a hello@vicent.io i es corregirà."
+        }
+      ],
+      "closing": "Comprova-ho tu mateix amb la teva biblioteca.",
+      "related": [
+        "Alternativa a Fakin’ The Funk",
+        "Alternativa a Spek",
+        "Etiquetador de Discogs",
+        "Surco en xifres"
+      ]
+    },
+    "facts": {
+      "metaTitle": "Surco en xifres. Plataformes, formats, preu i privadesa",
+      "metaDescription": "Què és Surco, per a qui és, els sistemes i formats que admet, el preu i la llicència, com tracta les teves dades i què no fa.",
+      "crumb": "Dades",
+      "h1": "Surco en xifres.",
+      "lede": "Una app d'escriptori gratis i de codi obert per a DJ i col·leccionistes de música que etiqueta, comprova, converteix i organitza pistes per al seu programa de DJ.",
+      "shotAlt": "Surco amb la llista de pistes, l'editor i l'editor de cues",
+      "shotCaption": "Una finestra per etiquetar, comprovar, convertir i enviar pistes al teu programa de DJ.",
+      "blocks": [
+        {
+          "kind": "rows",
+          "title": "Dades",
+          "items": [
+            {
+              "title": "Què fa",
+              "text": "Etiqueta pistes des de catàlegs en línia, detecta fitxers lossless falsos, converteix entre formats, edita cues de rekordbox i manté sincronitzades les biblioteques de DJ."
+            },
+            {
+              "title": "Per a qui és",
+              "text": "DJ i col·leccionistes de música."
+            },
+            {
+              "title": "Preu",
+              "text": "Gratis. Sense compte, sense subscripció, sense límits. Els donatius opcionals en financen el desenvolupament."
+            },
+            {
+              "title": "Llicència",
+              "text": "GPL-3.0-or-later. Codi font a github.com/surco-app/surco."
+            },
+            {
+              "title": "Funciona a",
+              "text": "macOS (Apple Silicon i Intel, notaritzat), Windows (instal·lador) i Linux (AppImage). S'actualitza sol."
+            },
+            {
+              "title": "Idiomes",
+              "text": "Anglès, castellà, alemany, francès, portuguès del Brasil, japonès, català i italià."
+            },
+            {
+              "title": "Llegeix",
+              "text": "WAV, FLAC, AIFF, ALAC, MP3, M4A, AAC, OGG i OPUS."
+            },
+            {
+              "title": "Escriu",
+              "text": "AIFF, WAV, FLAC, ALAC i MP3 (320 kbps o V0)."
+            },
+            {
+              "title": "Programes de DJ",
+              "text": "rekordbox, Traktor, Engine DJ, Serato i VirtualDJ. Apple Music a macOS."
+            },
+            {
+              "title": "Catàlegs",
+              "text": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music."
+            },
+            {
+              "title": "Privadesa",
+              "text": "Sense telemetria, sense compte. L'anàlisi, la detecció de BPM i tonalitat i la conversió es fan al teu ordinador. Les cerques de metadades només contacten amb els catàlegs que activis."
+            },
+            {
+              "title": "Instal·lació",
+              "text": "Des de getsurco.app, o amb Homebrew a macOS. Cada versió es publica a github.com/surco-app/surco-releases."
+            }
+          ]
+        },
+        {
+          "kind": "list",
+          "title": "Límits",
+          "items": [
+            {
+              "title": "Només a macOS.",
+              "text": "La integració amb Apple Music i la instal·lació amb Homebrew.",
+              "tone": "neutral"
+            },
+            {
+              "title": "ALAC.",
+              "text": "No pot desar els cue points de Traktor. Els altres formats sí que els conserven.",
+              "tone": "neutral"
+            },
+            {
+              "title": "USB de rekordbox.",
+              "text": "Per escriure'n un cal que rekordbox estigui tancat.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Cues automàtics.",
+              "text": "Les versions oficials inclouen un motor de cues privat. El codi obert n'inclou un de més senzill darrere de la mateixa interfície.",
+              "tone": "neutral"
+            }
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "De debò és gratis?",
+          "a": "Sí. Sense compte, sense subscripció i sense límits. Surco és de codi obert amb llicència GPL, i els donatius en financen el desenvolupament."
+        },
+        {
+          "q": "Surco envia la meva música o la meva biblioteca a algun lloc?",
+          "a": "No. No té telemetria ni compte. Només les cerques de metadades arriben als catàlegs que activis."
+        },
+        {
+          "q": "On el puc baixar?",
+          "a": "Des de getsurco.app, o a macOS amb brew install --cask surco-app/surco/surco. Cada versió també és a GitHub."
+        }
+      ],
+      "closing": "Prova'l amb la teva pròpia biblioteca.",
+      "related": ["Totes les funcions", "Guia", "Comparativa", "Privadesa"]
+    }
   }
 }

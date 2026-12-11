@@ -4,7 +4,7 @@ import type { Language } from '../i18n'
 import { trackDonate, trackGithubClick } from '../lib/analytics'
 import { CONVERT_PAGES } from '../lib/convertPages'
 import { PAGES } from '../lib/nav'
-import { FOOTER_PRODUCT_PAGES, PRODUCT_PAGES } from '../lib/productPages'
+import { FOOTER_PRODUCT_PAGES, productPath } from '../lib/productPages'
 import { GITHUB_REPO } from '../lib/seo'
 
 export default function Footer() {
@@ -79,18 +79,17 @@ export default function Footer() {
                   {t('nav.casos')}
                 </a>
               </li>
-              {lang === 'en' &&
-                FOOTER_PRODUCT_PAGES.map((id) => (
-                  <li key={id}>
-                    <a
-                      href={PRODUCT_PAGES[id].path}
-                      data-testid={`footer-${id}`}
-                      className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
-                    >
-                      {PRODUCT_PAGES[id].crumb}
-                    </a>
-                  </li>
-                ))}
+              {FOOTER_PRODUCT_PAGES.map((id) => (
+                <li key={id}>
+                  <a
+                    href={productPath(id, lang)}
+                    data-testid={`footer-${id}`}
+                    className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
+                  >
+                    {t(`productPages.${id}.crumb`)}
+                  </a>
+                </li>
+              ))}
               <li>
                 <a
                   href={changelogHref}

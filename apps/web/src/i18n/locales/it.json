@@ -3872,5 +3872,707 @@
     "measuredSince": "GitHub conserva solo il totale di oggi. Ciò che viene prima del {{date}} è ricostruito con la data di ogni versione, e da allora si salva un'istantanea ogni giorno.",
     "loading": "Caricamento dei numeri…",
     "error": "Non è stato possibile caricare i numeri. Prova a ricaricare la pagina."
+  },
+  "productPages": {
+    "common": {
+      "home": "Home",
+      "feature": "Funzione",
+      "note": "Gratis. Anche per Windows e Linux. Senza account."
+    },
+    "fakeFlacDetector": {
+      "metaTitle": "Rilevatore di FLAC falsi gratis per Mac, Windows e Linux",
+      "metaDescription": "Trova i file lossless che erano MP3. Surco controlla cartelle intere, spiega ogni verdetto con i numeri che ha misurato e poi ti aiuta a sostituire i falsi.",
+      "crumb": "Rilevatore di FLAC falsi",
+      "h1": "Trova i FLAC che in realtà sono MP3.",
+      "lede": "Surco legge lo spettro di ogni brano e ti dice quali file lossless vengono da una sorgente lossy, con i numeri che ha misurato.",
+      "shotAlt": "L'editor di Surco con lo spettro di un brano e il suo verdetto di qualità",
+      "shotCaption": "Il verdetto, lo spettro e i numeri che lo sostengono, per ogni brano che trascini.",
+      "blocks": [
+        {
+          "kind": "spectra",
+          "title": "Com'è fatto un falso",
+          "lede": "Un MP3 butta via le frequenze più alte per occupare meno spazio. Se lo riporti in FLAC o WAV il file cresce, ma quello che è stato tagliato resta tagliato. Nello spettro si vede come un soffitto piatto."
+        },
+        {
+          "kind": "steps",
+          "title": "Controlla una cartella intera in tre passaggi",
+          "items": [
+            {
+              "title": "Trascina la cartella",
+              "text": "Entrano anche le sottocartelle. L'analisi parte da sola."
+            },
+            {
+              "title": "Filtra per «Dubbi»",
+              "text": "Nell'elenco restano solo i brani in cui Surco ha trovato qualcosa."
+            },
+            {
+              "title": "Aprine uno per vedere perché",
+              "text": "L'editor mostra lo spettro e spiega il verdetto con numeri misurati."
+            }
+          ],
+          "footnote": "Controllare non cambia niente. Surco guarda e basta, e ti dice cosa ha trovato."
+        },
+        {
+          "kind": "rows",
+          "title": "Poi sistemalo, nella stessa app",
+          "lede": "Gli altri strumenti si fermano al verdetto. Surco va avanti.",
+          "items": [
+            {
+              "title": "Sostituisci il falso",
+              "text": "Trascina una copia autentica e prende il posto del falso in rekordbox, Traktor ed Engine DJ, con le sue playlist e i suoi cue."
+            },
+            {
+              "title": "Taggalo",
+              "text": "Titolo, artista, etichetta e copertina da Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music."
+            },
+            {
+              "title": "Convertilo",
+              "text": "In AIFF per il CDJ o in MP3 per la chiavetta USB, con tag, copertina e cue di Traktor al seguito."
+            }
+          ]
+        },
+        {
+          "kind": "list",
+          "title": "Cosa scova",
+          "items": [
+            {
+              "title": "Sorgente lossy.",
+              "text": "Un FLAC, WAV o AIFF ricavato da un MP3 o da un AAC.",
+              "tone": "danger"
+            },
+            {
+              "title": "Qualità scarsa.",
+              "text": "Acuti tagliati così in basso che l'audio veniva da un file a bitrate basso.",
+              "tone": "danger"
+            },
+            {
+              "title": "Forse rielaborato.",
+              "text": "Un sospetto, non una prova, per questo esce in ambra.",
+              "tone": "warn"
+            },
+            {
+              "title": "Falso hi-res.",
+              "text": "Un file «hi-res» stirato da 44,1 kHz, tagliato dove lo sarebbe un 44,1.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Profondità di bit riempita.",
+              "text": "Audio a 16 bit salvato a 24. Suona uguale, e Surco può salvarlo a 16 bit reali.",
+              "tone": "neutral"
+            }
+          ]
+        },
+        {
+          "kind": "compare",
+          "title": "A confronto",
+          "products": ["Surco", "Fakin’ The Funk?", "Spectro", "Spek"],
+          "rows": [
+            {
+              "label": "Prezzo",
+              "cells": ["Gratis", "Gratis fino a 100 falsi, poi a pagamento", "24,99 $", "Gratis"]
+            },
+            {
+              "label": "Funziona su",
+              "cells": ["macOS, Windows, Linux", "Windows, macOS", "macOS", "macOS, Windows, Linux"]
+            },
+            {
+              "label": "Cartelle intere",
+              "cells": ["Sì", "Sì", "Sì", "Un file alla volta"]
+            },
+            {
+              "label": "Sistema quello che trova",
+              "cells": ["Sostituisce, tagga, converte", "No", "No", "No"]
+            }
+          ],
+          "footnote": "Verificato sul sito di ogni prodotto a dicembre 2026. Spectro aggiunge i tag del Finder e l'importazione XML di rekordbox, e Spek è il classico visualizzatore di spettrogrammi."
+        }
+      ],
+      "faq": [
+        {
+          "q": "È davvero gratis?",
+          "a": "Sì. Niente account, niente abbonamento e nessun limite. Surco è open source con licenza GPL, e le donazioni ne finanziano lo sviluppo."
+        },
+        {
+          "q": "Può sbagliare?",
+          "a": "In rosso escono solo «Sorgente lossy» e «Qualità scarsa». Quando i segnali sono più deboli Surco dice «Forse rielaborato», in ambra, e mostra i numeri perché sia tu a giudicare."
+        },
+        {
+          "q": "Carica la mia musica online?",
+          "a": "No. L'analisi gira sul tuo computer."
+        },
+        {
+          "q": "Quali formati può controllare?",
+          "a": "WAV, FLAC, AIFF, ALAC e MP3, più M4A, AAC, OGG e OPUS."
+        }
+      ],
+      "closing": "Scopri cosa c'è davvero nella tua libreria.",
+      "related": [
+        "Alternativa a Fakin’ The Funk",
+        "Alternativa a Spek",
+        "Scova i falsi hi-res",
+        "Converti FLAC in AIFF"
+      ]
+    },
+    "fakinTheFunkAlternative": {
+      "metaTitle": "Alternativa gratis a Fakin’ The Funk senza limite di file",
+      "metaDescription": "Surco cerca falsi lossless in cartelle intere senza il tetto dei 100 falsi, su macOS, Windows e Linux, poi sostituisce, tagga e converte quello che trova.",
+      "crumb": "Alternativa a Fakin’ The Funk",
+      "h1": "Un'alternativa gratis a Fakin’ The Funk.",
+      "lede": "Surco controlla tutta la tua libreria in cerca di file lossless che erano MP3, senza limite al numero di falsi che trova, e poi ti aiuta a sistemarli.",
+      "shotAlt": "L'editor di Surco con lo spettro di un brano e il suo verdetto di qualità",
+      "shotCaption": "Il verdetto, lo spettro e i numeri che lo sostengono, per ogni brano che trascini.",
+      "blocks": [
+        {
+          "kind": "compare",
+          "title": "Dove cambiano",
+          "products": ["Surco", "Fakin’ The Funk?"],
+          "rows": [
+            {
+              "label": "Prezzo",
+              "cells": ["Gratis, senza limiti", "Gratis fino a 100 falsi, poi a pagamento"]
+            },
+            {
+              "label": "Funziona su",
+              "cells": ["macOS, Windows, Linux", "Windows, macOS, Linux tramite PlayOnLinux"]
+            },
+            {
+              "label": "Cartelle intere",
+              "cells": ["Sì", "Sì"]
+            },
+            {
+              "label": "Dopo il verdetto",
+              "cells": [
+                "Sostituisce, tagga e converte il brano",
+                "Un rapporto di quello che ha trovato"
+              ]
+            }
+          ],
+          "footnote": "Verificato su fakinthefunk.net a dicembre 2026."
+        },
+        {
+          "kind": "rows",
+          "title": "Cosa aggiunge Surco",
+          "items": [
+            {
+              "title": "Sostituisci il falso",
+              "text": "Trascina una copia autentica e prende il posto del falso in rekordbox, Traktor ed Engine DJ, con le sue playlist e i suoi cue."
+            },
+            {
+              "title": "I numeri dietro ogni verdetto",
+              "text": "L'editor mostra lo spettro e i valori misurati, così vedi perché un brano è stato segnalato."
+            },
+            {
+              "title": "I sospetti a parte",
+              "text": "In rosso escono solo «Sorgente lossy» e «Qualità scarsa». «Forse rielaborato» esce in ambra, perché è un sospetto."
+            },
+            {
+              "title": "Tag e conversione",
+              "text": "Tag da Discogs, Bandcamp, Beatport e altri, e conversione in AIFF, WAV, FLAC, ALAC o MP3."
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "title": "Quando conviene Fakin’ The Funk",
+          "items": [
+            {
+              "title": "Vuoi solo un rapporto",
+              "text": "È uno strumento dedicato, senza nient'altro da imparare, e fa solo quel lavoro da anni."
+            },
+            {
+              "title": "Ce l'hai già",
+              "text": "La versione completa si paga una volta sola, con aggiornamenti a vita."
+            }
+          ]
+        },
+        {
+          "kind": "spectra",
+          "title": "Com'è fatto un falso",
+          "lede": "Un MP3 butta via le frequenze più alte per occupare meno spazio. Se lo riporti in FLAC o WAV il file cresce, ma quello che è stato tagliato resta tagliato. Nello spettro si vede come un soffitto piatto."
+        },
+        {
+          "kind": "steps",
+          "title": "Provalo sulla cartella che hai già controllato",
+          "items": [
+            {
+              "title": "Scarica Surco",
+              "text": "Per macOS, Windows o Linux. Nessun account da creare."
+            },
+            {
+              "title": "Trascina la cartella",
+              "text": "Entrano anche le sottocartelle, e l'analisi parte da sola."
+            },
+            {
+              "title": "Filtra per «Dubbi»",
+              "text": "Nell'elenco restano solo i brani in cui Surco ha trovato qualcosa."
+            }
+          ],
+          "footnote": "Controllare non cambia niente. Surco guarda e basta, e ti dice cosa ha trovato."
+        }
+      ],
+      "faq": [
+        {
+          "q": "È davvero gratis?",
+          "a": "Sì. Niente account, niente abbonamento e nessun limite. Surco è open source con licenza GPL, e le donazioni ne finanziano lo sviluppo."
+        },
+        {
+          "q": "Posso continuare a usare anche Fakin’ The Funk?",
+          "a": "Sì. Il controllo legge soltanto i tuoi file, quindi Surco non intralcia gli altri strumenti."
+        },
+        {
+          "q": "Surco funziona su Linux?",
+          "a": "Sì, come AppImage, oltre che su macOS (Apple Silicon e Intel) e Windows."
+        },
+        {
+          "q": "Quali formati può controllare?",
+          "a": "WAV, FLAC, AIFF, ALAC e MP3, più M4A, AAC, OGG e OPUS."
+        }
+      ],
+      "closing": "Controlla tutta la tua libreria, gratis.",
+      "related": ["Rilevatore di FLAC falsi", "Alternativa a Spek", "Tutti i confronti"]
+    },
+    "spekAlternative": {
+      "metaTitle": "Alternativa gratis a Spek che controlla cartelle intere",
+      "metaDescription": "Spek mostra uno spettrogramma alla volta. Surco controlla cartelle intere e dà a ogni brano un verdetto con i numeri che lo sostengono, su Mac, Windows e Linux.",
+      "crumb": "Alternativa a Spek",
+      "h1": "Spek mostra lo spettro. Surco lo legge per te.",
+      "lede": "Open source come Spek, ma Surco controlla una cartella intera in una volta e ti dice quali brani vengono da una sorgente lossy, così non leggi più gli spettrogrammi uno per uno.",
+      "shotAlt": "L'editor di Surco con lo spettro di un brano e il suo verdetto di qualità",
+      "shotCaption": "Il verdetto, lo spettro e i numeri che lo sostengono, per ogni brano che trascini.",
+      "blocks": [
+        {
+          "kind": "compare",
+          "title": "Dove cambiano",
+          "products": ["Surco", "Spek"],
+          "rows": [
+            {
+              "label": "Prezzo",
+              "cells": ["Gratis", "Gratis"]
+            },
+            {
+              "label": "Licenza",
+              "cells": ["GPL-3.0", "GPL-3.0"]
+            },
+            {
+              "label": "Funziona su",
+              "cells": ["macOS, Windows, Linux", "macOS, Windows, Linux"]
+            },
+            {
+              "label": "File alla volta",
+              "cells": ["Cartelle intere", "Uno"]
+            },
+            {
+              "label": "Verdetto",
+              "cells": ["Sì, con i numeri misurati", "No, lo spettrogramma lo leggi tu"]
+            },
+            {
+              "label": "Ultima versione",
+              "cells": ["Ogni pochi giorni", "v0.8.5, gennaio 2023"]
+            }
+          ],
+          "footnote": "Verificato su spek.cc e nel suo repository GitHub a dicembre 2026."
+        },
+        {
+          "kind": "spectra",
+          "title": "Com'è fatto un falso",
+          "lede": "Un MP3 butta via le frequenze più alte per occupare meno spazio. Se lo riporti in FLAC o WAV il file cresce, ma quello che è stato tagliato resta tagliato. Nello spettro si vede come un soffitto piatto."
+        },
+        {
+          "kind": "rows",
+          "title": "Quando conviene Spek",
+          "items": [
+            {
+              "title": "Vuoi un visualizzatore minuscolo",
+              "text": "Spek apre un file e ne mostra lo spettrogramma, e nient'altro."
+            },
+            {
+              "title": "Preferisci giudicare a occhio",
+              "text": "Spek lascia a te la lettura. Anche Surco mostra lo spettro, accanto al suo verdetto."
+            }
+          ]
+        },
+        {
+          "kind": "steps",
+          "title": "Provalo sulla cartella che hai già controllato",
+          "items": [
+            {
+              "title": "Scarica Surco",
+              "text": "Per macOS, Windows o Linux. Nessun account da creare."
+            },
+            {
+              "title": "Trascina la cartella",
+              "text": "Entrano anche le sottocartelle, e l'analisi parte da sola."
+            },
+            {
+              "title": "Filtra per «Dubbi»",
+              "text": "Nell'elenco restano solo i brani in cui Surco ha trovato qualcosa."
+            }
+          ],
+          "footnote": "Controllare non cambia niente. Surco guarda e basta, e ti dice cosa ha trovato."
+        }
+      ],
+      "faq": [
+        {
+          "q": "È davvero gratis?",
+          "a": "Sì. Niente account, niente abbonamento e nessun limite. Surco è open source con licenza GPL, e le donazioni ne finanziano lo sviluppo."
+        },
+        {
+          "q": "Anche Surco è open source?",
+          "a": "Sì, con licenza GPL-3.0 come Spek. Il codice è su GitHub in surco-app/surco."
+        },
+        {
+          "q": "Posso ancora vedere lo spettrogramma?",
+          "a": "Sì. Lo spettro di ogni brano è nell'editor, accanto al verdetto e ai numeri che lo sostengono."
+        },
+        {
+          "q": "Quali formati può controllare?",
+          "a": "WAV, FLAC, AIFF, ALAC e MP3, più M4A, AAC, OGG e OPUS."
+        }
+      ],
+      "closing": "Lascia che sia Surco a leggere gli spettrogrammi.",
+      "related": ["Rilevatore di FLAC falsi", "Alternativa a Fakin’ The Funk", "Tutti i confronti"]
+    },
+    "discogsTagger": {
+      "metaTitle": "Tagger Discogs gratis per DJ, con abbinamento automatico",
+      "metaDescription": "Tagga i brani da Discogs, Bandcamp, Beatport e altri. Surco abbina da solo importazioni intere e scrive solo quando titolo, durata e artista coincidono.",
+      "crumb": "Tagger Discogs",
+      "h1": "I tag da Discogs, senza scriverli a mano.",
+      "lede": "Surco cerca ogni brano su Discogs e su altri cinque cataloghi, e compila artista, album, etichetta, numero di catalogo e copertina in un clic, o da solo.",
+      "shotAlt": "La ricerca di una release di Discogs dentro Surco e la scelta del brano",
+      "shotCaption": "Cerca una release, scegli la stampa, applica.",
+      "blocks": [
+        {
+          "kind": "steps",
+          "title": "Tagga un brano in tre clic",
+          "items": [
+            {
+              "title": "Cerca",
+              "text": "Scrivi il nome della release o incolla l'id di una release di Discogs, e premi Invio."
+            },
+            {
+              "title": "Scegli la stampa",
+              "text": "Ogni risultato mostra copertina, anno, etichetta, numero di catalogo e formato. Il più vicino è segnato come «Suggerito»."
+            },
+            {
+              "title": "Applica",
+              "text": "Surco compila artista, album, anno, genere, etichetta, numero di catalogo e copertina in una volta sola."
+            }
+          ]
+        },
+        {
+          "kind": "shot",
+          "title": "Oppure lascia che tagghi da solo",
+          "lede": "Attiva «Abbina automaticamente all'importazione» e ogni brano che trascini viene cercato in background. Surco confronta titolo, durata, numero di traccia e artista, e un titolo identico non basta.",
+          "image": "automatch",
+          "alt": "Il pannello Attività con le ricerche dei brani in corso in background",
+          "caption": "Il pannello Attività spiega ogni verdetto."
+        },
+        {
+          "kind": "rows",
+          "title": "Sei cataloghi, ognuno per quello che conosce meglio",
+          "items": [
+            {
+              "title": "Discogs",
+              "text": "Stampe, etichette e numeri di catalogo. Il tuo token nelle Impostazioni alza il suo limite di richieste."
+            },
+            {
+              "title": "Bandcamp",
+              "text": "Autoproduzioni ed esclusive."
+            },
+            {
+              "title": "Beatport",
+              "text": "BPM, tonalità, mix e ISRC. Collega il tuo account, ne basta uno gratuito."
+            },
+            {
+              "title": "Deezer e Apple Music",
+              "text": "La musica commerciale che Discogs non ha."
+            },
+            {
+              "title": "MusicBrainz",
+              "text": "Dati aperti. Permette una ricerca al secondo, quindi i suoi risultati possono arrivare un po' dopo."
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "title": "Rispetta il tuo lavoro",
+          "items": [
+            {
+              "title": "Non sovrascrive mai",
+              "text": "L'abbinamento automatico salta i brani già abbinati e conserva la tua copertina."
+            },
+            {
+              "title": "Chiede quando non è sicuro",
+              "text": "I brani che niente conferma aspettano in «Da confermare», e li accetti da ⌘K."
+            },
+            {
+              "title": "Release intere in una volta",
+              "text": "Seleziona i brani di un album, cerca la release una volta sola e Surco assegna ogni file in base alla durata."
+            }
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "È davvero gratis?",
+          "a": "Sì. Niente account, niente abbonamento e nessun limite. Surco è open source con licenza GPL, e le donazioni ne finanziano lo sviluppo."
+        },
+        {
+          "q": "Mi serve un account Discogs?",
+          "a": "No. Discogs, Bandcamp, Deezer, MusicBrainz e Apple Music funzionano senza account. Un token personale di Discogs alza solo il limite di richieste."
+        },
+        {
+          "q": "Sovrascrive i tag che ho corretto a mano?",
+          "a": "L'abbinamento automatico salta i brani già abbinati e conserva la tua copertina. I tag cambiano solo quando applichi un abbinamento o quando uno è abbastanza affidabile."
+        }
+      ],
+      "closing": "Smetti di scrivere i tag a mano.",
+      "related": [
+        "Download già taggati",
+        "Prendi BPM e tonalità da Beatport",
+        "Rilevatore di FLAC falsi"
+      ]
+    },
+    "compare": {
+      "metaTitle": "Surco contro Fakin’ The Funk, Spek, Lexicon e altre app DJ",
+      "metaDescription": "Un confronto onesto tra Surco e Fakin’ The Funk, Spectro, Spek, Lexicon, OneTagger e Mp3tag. Prezzo, piattaforme e cosa fa meglio ciascuno.",
+      "crumb": "Confronto",
+      "h1": "Surco a confronto.",
+      "lede": "Prezzi e piattaforme verificati sul sito di ogni prodotto a dicembre 2026, e cosa fa ogni strumento meglio di Surco.",
+      "shotAlt": "Surco con l'elenco dei brani, l'editor e l'editor dei cue",
+      "shotCaption": "Una sola finestra per taggare, controllare, convertire e mandare i brani al tuo programma DJ.",
+      "blocks": [
+        {
+          "kind": "compare",
+          "title": "Controllo della qualità audio",
+          "products": ["Surco", "Fakin’ The Funk?", "Spectro", "Spek"],
+          "rows": [
+            {
+              "label": "Prezzo",
+              "cells": [
+                "Gratis",
+                "Gratis fino a 100 falsi, poi a pagamento",
+                "24,99 $, i primi 100 brani gratis",
+                "Gratis"
+              ]
+            },
+            {
+              "label": "Funziona su",
+              "cells": [
+                "macOS, Windows, Linux",
+                "Windows, macOS, Linux tramite PlayOnLinux",
+                "macOS 13 o successivo",
+                "macOS, Windows, Linux"
+              ]
+            },
+            {
+              "label": "Cartelle intere",
+              "cells": ["Sì", "Sì", "Sì", "Un file alla volta"]
+            },
+            {
+              "label": "Sistema quello che trova",
+              "cells": ["Sostituisce, tagga, converte", "No", "No", "No"]
+            }
+          ]
+        },
+        {
+          "kind": "compare",
+          "title": "Tag e gestione della libreria",
+          "products": ["Surco", "Lexicon", "OneTagger", "Mp3tag"],
+          "rows": [
+            {
+              "label": "Prezzo",
+              "cells": [
+                "Gratis",
+                "Conversione della libreria gratis, piani a pagamento da 10,49 $ al mese",
+                "Gratis",
+                "24,99 $ su Mac"
+              ]
+            },
+            {
+              "label": "Funziona su",
+              "cells": [
+                "macOS, Windows, Linux",
+                "macOS, Windows, Linux, più mobile con i piani a pagamento",
+                "macOS, Windows, Linux",
+                "Windows, macOS"
+              ]
+            },
+            {
+              "label": "Pensato per",
+              "cells": [
+                "Preparare i brani per il programma DJ",
+                "Gestire la libreria DJ",
+                "Taggare per DJ",
+                "Modificare tag di ogni tipo"
+              ]
+            },
+            {
+              "label": "Ultima versione",
+              "cells": ["Ogni pochi giorni", "Attivo", "1.7.0, agosto 2023", "Attivo"]
+            }
+          ],
+          "footnote": "Verificato sul sito di ogni prodotto, e su GitHub per quelli open source, a dicembre 2026. I prezzi cambiano, quindi controlla prima di comprare."
+        },
+        {
+          "kind": "rows",
+          "title": "Cosa fa ognuno meglio di Surco",
+          "items": [
+            {
+              "title": "Fakin’ The Funk?",
+              "text": "Uno strumento dedicato con anni di uso alle spalle, che si paga una volta sola con aggiornamenti a vita."
+            },
+            {
+              "title": "Spectro",
+              "text": "Tag del Finder per i verdetti, importazione XML di rekordbox e un unico scopo semplice."
+            },
+            {
+              "title": "Spek",
+              "text": "Un visualizzatore minuscolo che apre un file e ne mostra subito lo spettrogramma."
+            },
+            {
+              "title": "Lexicon",
+              "text": "Converte librerie intere tra più programmi DJ, djay Pro compreso, e ha app per mobile."
+            },
+            {
+              "title": "OneTagger",
+              "text": "Tag e nient'altro, quindi c'è meno da imparare."
+            },
+            {
+              "title": "Mp3tag",
+              "text": "Modifica a fondo ogni formato di tag, tra cui ID3v2, MP4, OGG e FLAC."
+            }
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "È davvero gratis?",
+          "a": "Sì. Niente account, niente abbonamento e nessun limite. Surco è open source con licenza GPL, e le donazioni ne finanziano lo sviluppo."
+        },
+        {
+          "q": "Come è stato verificato?",
+          "a": "Sul sito di ogni prodotto, e su GitHub per quelli open source, a dicembre 2026. Prezzi e funzioni cambiano, quindi controlla prima di comprare."
+        },
+        {
+          "q": "Qui c'è qualcosa di sbagliato.",
+          "a": "Scrivi a hello@vicent.io e verrà corretto."
+        }
+      ],
+      "closing": "Giudica tu, sulla tua libreria.",
+      "related": [
+        "Alternativa a Fakin’ The Funk",
+        "Alternativa a Spek",
+        "Tagger Discogs",
+        "Surco in breve"
+      ]
+    },
+    "facts": {
+      "metaTitle": "Surco in breve · Piattaforme, formati, prezzo e privacy",
+      "metaDescription": "Cos'è Surco, per chi è, i sistemi e i formati che supporta, il prezzo e la licenza, come tratta i tuoi dati e cosa non fa.",
+      "crumb": "Scheda",
+      "h1": "Surco in breve.",
+      "lede": "Un'app desktop gratis e open source per DJ e collezionisti di musica che tagga, controlla, converte e organizza i brani per il loro programma DJ.",
+      "shotAlt": "Surco con l'elenco dei brani, l'editor e l'editor dei cue",
+      "shotCaption": "Una sola finestra per taggare, controllare, convertire e mandare i brani al tuo programma DJ.",
+      "blocks": [
+        {
+          "kind": "rows",
+          "title": "Scheda",
+          "items": [
+            {
+              "title": "Cosa fa",
+              "text": "Tagga i brani dai cataloghi online, rileva i falsi lossless, converte tra formati, modifica i cue di rekordbox e tiene sincronizzate le librerie DJ."
+            },
+            {
+              "title": "Per chi è",
+              "text": "DJ e collezionisti di musica."
+            },
+            {
+              "title": "Prezzo",
+              "text": "Gratis. Niente account, niente abbonamento, nessun limite. Le donazioni facoltative finanziano lo sviluppo."
+            },
+            {
+              "title": "Licenza",
+              "text": "GPL-3.0-or-later. Codice sorgente su github.com/surco-app/surco."
+            },
+            {
+              "title": "Funziona su",
+              "text": "macOS (Apple Silicon e Intel, notarizzato), Windows (installer) e Linux (AppImage). Si aggiorna da solo."
+            },
+            {
+              "title": "Lingue",
+              "text": "Inglese, spagnolo, tedesco, francese, portoghese brasiliano, giapponese, catalano e italiano."
+            },
+            {
+              "title": "Legge",
+              "text": "WAV, FLAC, AIFF, ALAC, MP3, M4A, AAC, OGG e OPUS."
+            },
+            {
+              "title": "Scrive",
+              "text": "AIFF, WAV, FLAC, ALAC e MP3 (320 kbps o V0)."
+            },
+            {
+              "title": "Programmi DJ",
+              "text": "rekordbox, Traktor, Engine DJ, Serato e VirtualDJ. Apple Music su macOS."
+            },
+            {
+              "title": "Cataloghi",
+              "text": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music."
+            },
+            {
+              "title": "Privacy",
+              "text": "Niente telemetria, niente account. Analisi, rilevamento di BPM e tonalità e conversione girano sul tuo computer. Le ricerche di metadati contattano solo i cataloghi che attivi."
+            },
+            {
+              "title": "Installazione",
+              "text": "Da getsurco.app, o con Homebrew su macOS. Ogni build è pubblicata su github.com/surco-app/surco-releases."
+            }
+          ]
+        },
+        {
+          "kind": "list",
+          "title": "Limiti",
+          "items": [
+            {
+              "title": "Solo su macOS.",
+              "text": "L'integrazione con Apple Music e l'installazione con Homebrew.",
+              "tone": "neutral"
+            },
+            {
+              "title": "ALAC.",
+              "text": "Non può salvare i cue point di Traktor. Gli altri formati li conservano.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Chiavette USB di rekordbox.",
+              "text": "Per scriverne una, rekordbox deve essere chiuso.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Cue automatici.",
+              "text": "Le build ufficiali includono un motore di cue privato. Il codice open source ne include uno più semplice dietro la stessa interfaccia.",
+              "tone": "neutral"
+            }
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "È davvero gratis?",
+          "a": "Sì. Niente account, niente abbonamento e nessun limite. Surco è open source con licenza GPL, e le donazioni ne finanziano lo sviluppo."
+        },
+        {
+          "q": "Surco invia la mia musica o la mia libreria da qualche parte?",
+          "a": "No. Non ha telemetria né account. Solo le ricerche di metadati raggiungono i cataloghi che attivi."
+        },
+        {
+          "q": "Dove lo scarico?",
+          "a": "Da getsurco.app, o su macOS con brew install --cask surco-app/surco/surco. Ogni build è anche su GitHub."
+        }
+      ],
+      "closing": "Provalo sulla tua libreria.",
+      "related": ["Tutte le funzioni", "Guida", "Confronto", "Privacy"]
+    }
   }
 }
