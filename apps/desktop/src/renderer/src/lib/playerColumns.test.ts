@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_COLUMNS,
+  FIT_MAX_PX,
+  fitWidth,
+  gridTemplate,
+  SORT_OF,
+  shownColumns,
+  toggleColumn,
+} from './playerColumns'
+
+describe('player columns', () => {
+  // Someone who never touched the menu must keep seeing the list as it was.
+  it("draws today's player list for a user who never picked columns", () => {
+    expect(gridTemplate(shownColumns(undefined), {})).toBe(
+      '2rem 1.75rem minmax(8rem,3fr) minmax(5rem,2fr) minmax(0,1.25fr) 3.5rem 4.75rem 4.5rem 1.5rem 7rem 3rem',
+    )
+  })
+
+  // A hand-edited settings file must not leave the row without its title or break on a stale id.
+  it('drops ids it does not know and keeps title and cover a hand-edited file left out', () => {
+    expect(shownColumns(['artist', 'tempoWobble', 'year'])).toEqual([
+      'order',
+      'cover',
+      'title',
+      'artist',
+      'year',
+      'deck',
+    ])
+  })
+
+  // The cells are drawn in row order, so the saved order cannot decide where a column lands.
+  it('returns ids in row order whatever order they were saved in', () => {
+    expect(shownColumns(['dateAdded', 'key', 'artist', 'preview'])).toEqual([
+      'order',
+      'cover',
+      'preview',
+      'title',
+      'artist',
+      'key',
+      'type',
+      'dateAdded',
+      'deck',
+    ])
+  })
+
+  // The type icon sits beside the key today, so it follows it.
+  it('shows the type icon only with the key', () => {
+    expect(shownColumns(['type'])).not.toContain('type')
+    expect(shownColumns(['key'])).toContain('type')
+  })
+
+  // Without a title or a cover the row stops being a track.
+  it('never hides title or cover', () => {
+    expect(toggleColumn(DEFAULT_COLUMNS, 'title')).toEqual(DEFAULT_COLUMNS)
+    expect(toggleColumn(DEFAULT_COLUMNS, 'cover')).toEqual(DEFAULT_COLUMNS)
+  })
+
+  it('adds a hidden column and removes a shown one', () => {
+    expect(toggleColumn(DEFAULT_COLUMNS, 'year')).toContain('year')
+    expect(toggleColumn(DEFAULT_COLUMNS, 'genre')).not.toContain('genre')
+  })
+
+  // A fitted width must not stop the column from giving way when the room runs short.
+  it('gives a fitted text column its width, still free to give way', () => {
+    expect(
+      gridTemplate(['order', 'cover', 'title', 'comment', 'deck'], { comment: 210 }),
+    ).toContain('minmax(0,210px)')
+  })
+
+  // One very long comment must not take the whole list.
+  it('caps a fitted column so one long comment cannot take the list', () => {
+    expect(fitWidth(['x'.repeat(400)], (s) => s.length * 7, 40)).toBe(FIT_MAX_PX)
+  })
+
+  it('keeps the header label readable and adds breathing room to the longest text', () => {
+    expect(fitWidth(['ab'], (s) => s.length * 10, 60)).toBe(60)
+    expect(fitWidth(['ab', 'abcd'], (s) => s.length * 10, 20)).toBe(48)
+  })
+
+  it('sorts by the columns the list can already rank and not by the rest', () => {
+    expect(SORT_OF.time).toBe('duration')
+    expect(SORT_OF.order).toBe('import')
+    expect(SORT_OF.comment).toBeUndefined()
+  })
+})
