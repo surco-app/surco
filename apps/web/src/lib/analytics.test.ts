@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  contentGroup,
   downloadEvent,
   searchEvent,
   trackBrewCopy,
@@ -8,6 +9,7 @@ import {
   trackSectionView,
   trackUseCaseSearch,
 } from './analytics'
+import { INDEXABLE_PATHS } from './sitemap'
 
 const RELEASE = 'https://github.com/surco-app/surco-releases/releases/latest'
 const DMG =
@@ -199,5 +201,44 @@ describe('trackUseCaseSearch', () => {
 
   it('does nothing when gtag was never loaded', () => {
     expect(() => trackUseCaseSearch({ query: 'nas', source: null }, 1)).not.toThrow()
+  })
+})
+
+// GA4 can only compare downloads by kind of landing page when every page_view says which
+// kind it is. The comparison that matters is whether the product pages written for
+// search bring visitors who install, against the home and the use cases.
+describe('contentGroup', () => {
+  it('groups the same page the same way in every language', () => {
+    expect(contentGroup('/')).toBe('home')
+    expect(contentGroup('/en')).toBe('home')
+    expect(contentGroup('/guia')).toBe('guide')
+    expect(contentGroup('/ja/guide')).toBe('guide')
+    expect(contentGroup('/convertir/flac-a-aiff')).toBe('convert')
+    expect(contentGroup('/pt/convert')).toBe('convert')
+  })
+
+  it('puts the use-case list and every use case in one group', () => {
+    expect(contentGroup('/casos-de-uso')).toBe('use-case')
+    expect(contentGroup('/en/use-cases/check-audio-quality')).toBe('use-case')
+  })
+
+  it('tells the product pages apart by the intent they answer', () => {
+    expect(contentGroup('/en/fake-flac-detector')).toBe('product')
+    expect(contentGroup('/en/discogs-tagger')).toBe('product')
+    expect(contentGroup('/en/fakin-the-funk-alternative')).toBe('alternative')
+    expect(contentGroup('/en/spek-alternative')).toBe('alternative')
+    expect(contentGroup('/en/compare')).toBe('compare')
+    expect(contentGroup('/en/facts')).toBe('facts')
+  })
+
+  it('ignores a trailing slash', () => {
+    expect(contentGroup('/en/facts/')).toBe('facts')
+  })
+
+  // A page left in "other" drops out of every comparison by page type, so a new section
+  // of the site has to be given its group when it is added.
+  it('leaves only privacy and stats among the indexed pages in other', () => {
+    const other = INDEXABLE_PATHS.filter((path) => contentGroup(path) === 'other')
+    expect(other.every((path) => /privac|estad|stats/.test(path))).toBe(true)
   })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { GA_MEASUREMENT_ID } from '../config'
+import { contentGroup } from '../lib/analytics'
 import { toGtagArguments } from '../lib/gtag'
 
 // gtag pushes its arguments onto a global dataLayer queue; the loaded script
@@ -39,7 +40,10 @@ export default function GoogleAnalytics() {
 
   useEffect(() => {
     if (!import.meta.env.PROD || typeof window.gtag !== 'function') return
-    window.gtag('event', 'page_view', { page_path: pathname + search })
+    window.gtag('event', 'page_view', {
+      page_path: pathname + search,
+      content_group: contentGroup(pathname),
+    })
   }, [pathname, search])
 
   return null

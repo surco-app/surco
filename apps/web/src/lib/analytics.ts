@@ -1,4 +1,6 @@
+import { HOME, PAGES, type Page } from './nav'
 import type { OS } from './os'
+import { PRODUCT_PAGES, type ProductPageId } from './productPages'
 import type { UseCaseFilters } from './useCases'
 
 // Where on the site the download button was clicked. The same component renders in eight
@@ -35,6 +37,54 @@ export type SectionLocation =
   | 'home-player'
   | 'home-speed'
   | 'home-review'
+
+// Sent with every page_view so GA4 can compare downloads by kind of landing page.
+type ContentGroup =
+  | 'home'
+  | 'features'
+  | 'guide'
+  | 'use-case'
+  | 'convert'
+  | 'changelog'
+  | 'product'
+  | 'alternative'
+  | 'compare'
+  | 'facts'
+  | 'other'
+
+const PAGE_GROUP: Partial<Record<Page, ContentGroup>> = {
+  features: 'features',
+  guide: 'guide',
+  useCases: 'use-case',
+  changelog: 'changelog',
+  convert: 'convert',
+  flacToAiff: 'convert',
+  wavToAiff: 'convert',
+  flacToMp3: 'convert',
+  wavToMp3: 'convert',
+}
+
+const PRODUCT_GROUP: Record<ProductPageId, ContentGroup> = {
+  fakeFlacDetector: 'product',
+  discogsTagger: 'product',
+  fakinTheFunkAlternative: 'alternative',
+  spekAlternative: 'alternative',
+  compare: 'compare',
+  facts: 'facts',
+}
+
+export function contentGroup(pathname: string): ContentGroup {
+  const path = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
+  if (Object.values(HOME).includes(path)) return 'home'
+  for (const [id, page] of Object.entries(PRODUCT_PAGES))
+    if (page.path === path) return PRODUCT_GROUP[id as ProductPageId]
+  for (const [page, group] of Object.entries(PAGE_GROUP)) {
+    const paths = Object.values(PAGES[page as Page])
+    // Individual use cases live under the list's path, one level down.
+    if (paths.some((p) => path === p || path.startsWith(`${p}/`))) return group
+  }
+  return 'other'
+}
 
 // An installer is a file the visitor can run; the releases page is the fallback link
 // shown on a platform with no Surco build. Both are worth counting and they must not be
