@@ -6,8 +6,8 @@
     "htmlLang": "en",
     "ogLocale": "en_US",
     "inLanguage": "en",
-    "title": "Surco: Get your DJ tracks ready in seconds",
-    "description": "Surco gets your DJ tracks ready in seconds. Convert between AIFF, WAV, FLAC, ALAC and MP3 in any direction, edit tags and metadata from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz and Apple Music, and send your tracks to Apple Music, rekordbox, Engine DJ, Traktor, Serato or VirtualDJ. And catch re-encoded MP3s disguised as lossless.",
+    "title": "Surco · Free DJ tagger, converter and fake FLAC checker",
+    "description": "Free, open-source app for DJs. Tag tracks from Discogs and Beatport, catch fake lossless files, convert to AIFF or MP3 and sync rekordbox, Traktor and Serato.",
     "ogTitle": "Surco: Get your DJ tracks ready in seconds",
     "ogDescription": "Less prepping, more playing. Convert between AIFF, WAV, FLAC, ALAC and MP3 in any direction, tag from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz and Apple Music, and organize in seconds. And catch MP3s disguised as lossless.",
     "jsonLdDescription": "Audio track organizer for DJs. Convert between AIFF, WAV, FLAC, ALAC and MP3 in any direction, tag from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz and Apple Music, send tracks to Apple Music, rekordbox, Engine DJ, Traktor, Serato or VirtualDJ and analyze the spectrum to detect re-encoded MP3s."
