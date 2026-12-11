@@ -767,10 +767,20 @@ export const Editor = memo(function Editor({
   // earlier pick, or from the default, rather than inheriting the last track's pick. 'source' is resolved
   // against this track right away — everything downstream (onProcess, in-place
   // checks) works with a real OutputFormat, never the setting itself.
+  const spectrumInHand = useCachedSpectrum(item.inputPath)
+  const codec = spectrumInHand?.codec
   const [format, setFormat] = useState(
     () =>
       rememberedPick?.format ??
-      resolveJobFormat(outputFormat, item.inputPath, 'aiff', keepMp3Sources, isLibraryTrack(item)),
+      resolveJobFormat(
+        outputFormat,
+        item.inputPath,
+        'aiff',
+        keepMp3Sources,
+        isLibraryTrack(item),
+        false,
+        codec,
+      ),
   )
   // The menu's raw pick, offered unresolved only in multi-select: 'source' means
   // nothing against the anchor track alone, so it must reach processAll as the
@@ -803,13 +813,15 @@ export const Editor = memo(function Editor({
   }, [isMulti])
   // Main's answer on whether a library uses the file can land after the editor opened. A
   // library track defaults to its own format, so the seed follows the answer unless the DJ
-  // already picked a format by hand.
+  // already picked a format by hand. So does the analysis telling an ALAC m4a, which the keep
+  // setting does not hold, from an AAC one.
   const libraryTrack = isLibraryTrack(item)
-  const seededLibrary = useRef(libraryTrack)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reacts only to the answer changing — the Settings format is read at that moment.
+  const seededFrom = useRef({ libraryTrack, codec })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reacts only to the answers changing — the Settings format is read at that moment.
   useEffect(() => {
-    if (seededLibrary.current === libraryTrack) return
-    seededLibrary.current = libraryTrack
+    if (seededFrom.current.libraryTrack === libraryTrack && seededFrom.current.codec === codec)
+      return
+    seededFrom.current = { libraryTrack, codec }
     if (formatByHand.current || isMulti) return
     const seeded = resolveJobFormat(
       outputFormat,
@@ -817,10 +829,12 @@ export const Editor = memo(function Editor({
       'aiff',
       keepMp3Sources,
       libraryTrack,
+      false,
+      codec,
     )
     setFormat(seeded)
     setFormatPick(seeded)
-  }, [libraryTrack])
+  }, [libraryTrack, codec])
   // The chosen destination, same per-track contract as the format: seeded from this
   // track's earlier pick or the Settings booleans, updated only by the split-button menu,
   // never written back to Settings.
@@ -878,7 +892,15 @@ export const Editor = memo(function Editor({
       keepMp3Sources,
     }
     const seededFormat = formatSettingChanged
-      ? resolveJobFormat(outputFormat, item.inputPath, 'aiff', keepMp3Sources, isLibraryTrack(item))
+      ? resolveJobFormat(
+          outputFormat,
+          item.inputPath,
+          'aiff',
+          keepMp3Sources,
+          isLibraryTrack(item),
+          false,
+          codec,
+        )
       : format
     if (formatSettingChanged) {
       formatByHand.current = false
@@ -1036,7 +1058,6 @@ export const Editor = memo(function Editor({
   const replacedCopyFormat = replacedCopyProps
     ? libraryCopyFormat(replacedCopyProps, libraryCopyPath, i18n.language)
     : ''
-  const spectrumInHand = useCachedSpectrum(item.inputPath)
   const replacedCopySpectrum = useCachedSpectrum(libraryCopyPath)
   // The measured comparison of the two copies, 'a' this file and 'b' the library's. Until
   // every fact is in, the format-and-cutoff check below still answers; a copy that could not

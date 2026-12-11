@@ -1194,6 +1194,8 @@ export function buildCommands(deps: CommandDeps): Command[] {
                   'aiff',
                   settings?.keepMp3Sources ?? false,
                   isLibraryTrack(selected),
+                  false,
+                  selected.spectrum?.codec,
                 ),
               ),
             run: () => selected && addTrackToAppleMusic(selected.id),

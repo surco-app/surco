@@ -11,6 +11,7 @@ import i18n from '../i18n'
 import { onMusicMayBeBack } from '../lib/musicMayBeBack'
 import { replacePatch } from '../lib/replaceBeforeConvert'
 import type { TrackItem } from '../types'
+import { spectrumVerdictKey } from './useSpectrogram'
 import { useTrackProcessing } from './useTrackProcessing'
 import { useVerificationUpdates } from './useVerificationUpdates'
 
@@ -3007,6 +3008,35 @@ describe('useTrackProcessing', () => {
       })
       const formats = processTrack.mock.calls.map(([job]) => job.format)
       expect(formats).toEqual(['aiff', 'mp3'])
+    })
+
+    // The rule spares lossy audio a pointless upconversion. An m4a whose analysis found ALAC
+    // is lossless already: held as ALAC, a DJ asking for FLAC saw nothing happen (djotas,
+    // 11/12). One whose stream is still unknown is held, as an m4a is AAC far more often.
+    it('converts an m4a measured as ALAC to the setting and holds one measured as AAC', async () => {
+      const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/x' })
+      setApi({ processTrack })
+      const settings = {
+        outputFormat: 'flac',
+        keepMp3Sources: true,
+        overwriteOriginal: false,
+      } as Settings
+      const tracks = [
+        track({ id: 'a', inputPath: '/music/alac.m4a' }),
+        track({ id: 'b', inputPath: '/music/aac.m4a' }),
+        track({ id: 'c', inputPath: '/music/unknown.m4a' }),
+      ]
+      const client = new QueryClient()
+      client.setQueryData(spectrumVerdictKey('/music/alac.m4a'), { codec: 'alac' })
+      client.setQueryData(spectrumVerdictKey('/music/aac.m4a'), { codec: 'aac' })
+      const { result } = renderHook(
+        () => useTrackProcessing({ tracks, settings, updateTrack: vi.fn() }),
+        { wrapper: withClient(client) },
+      )
+      await act(async () => {
+        await result.current.processAll(tracks)
+      })
+      expect(processTrack.mock.calls.map(([job]) => job.format)).toEqual(['flac', 'alac', 'alac'])
     })
 
     // A menu pick different from the setting is an explicit order for the whole

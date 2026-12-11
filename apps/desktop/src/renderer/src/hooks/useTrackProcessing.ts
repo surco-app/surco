@@ -53,6 +53,7 @@ import { withMusicCover } from './useAppleMusicArtwork'
 import type { RememberedPick } from './useEditorPicks'
 import { formerCopyIn } from './useProgramCopies'
 import { REPLACED_QUERY } from './useReplacedTracks'
+import { cachedSpectrumOf } from './useSpectrogram'
 import { useStableCallback } from './useStableCallback'
 import { rereadTrackFileQueries } from './useTrackCues'
 
@@ -476,6 +477,7 @@ export function useTrackProcessing({
         keep,
         isLibraryTrack(track),
         formatChosenFor(track, formatChosen ?? formatOverride !== undefined, !!keepLibraryFormat),
+        cachedSpectrumOf(queryClient, track.inputPath)?.codec,
       )
       // A destination override expands to the full facet set: main falls back to
       // Settings per facet, so sending only the changed flag would mix the pick with

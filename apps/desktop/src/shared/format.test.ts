@@ -141,6 +141,17 @@ describe('resolveJobFormat', () => {
     expect(resolveJobFormat('aiff', '/music/song.m4a', 'aiff', false)).toBe('aiff')
   })
 
+  // Un .m4a con ALAC ya es sin pérdida: el ajuste existe para no inflar lo que tiene pérdida,
+  // y retenerlo dejaba sin hacer nada a quien pedía FLAC (djotas, 11/12).
+  it('converts an m4a holding ALAC to the setting when keepMp3 is on', () => {
+    expect(resolveJobFormat('flac', '/music/song.m4a', 'aiff', true, false, false, 'alac')).toBe(
+      'flac',
+    )
+    expect(resolveJobFormat('flac', '/music/song.m4a', 'aiff', true, false, false, 'aac')).toBe(
+      'alac',
+    )
+  })
+
   it('leaves the lossless sources untouched when keepMp3 is on', () => {
     expect(resolveJobFormat('aiff', '/music/song.flac', 'aiff', true)).toBe('aiff')
     expect(resolveJobFormat('aiff', '/music/song.wav', 'aiff', true)).toBe('aiff')

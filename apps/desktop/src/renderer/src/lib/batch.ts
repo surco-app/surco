@@ -260,6 +260,7 @@ function planOf(track: TrackItem, pick: BatchPick, audio: AudioProcessing): Trac
     keep,
     isLibraryTrack(track),
     formatChosenFor(track, pick.formatByHand, !!pick.looseInSelection),
+    track.spectrum?.codec,
   )
   const facets = pick.destination ? fromDestination(pick.destination) : settings
   const write = plannedWrite({ track, format, picked: facets, settings, macOS: pick.macOS })

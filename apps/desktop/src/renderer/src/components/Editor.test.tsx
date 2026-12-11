@@ -33,6 +33,7 @@ import {
   seedEditorSections,
   useMaximizedSection,
 } from '../hooks/useEditorSections'
+import { spectrumVerdictKey } from '../hooks/useSpectrogram'
 import i18n from '../i18n'
 import { type AppleMusicIndex, buildLibraryIndex } from '../lib/appleMusicLibrary'
 import { convertGate } from '../lib/batch'
@@ -113,6 +114,7 @@ function renderWithQuery(
 ): ReturnType<typeof render> & {
   changeSettings: (next: Partial<Settings>) => void
   rerenderUi: (next: React.ReactElement) => void
+  client: ReturnType<typeof createQueryClient>
 } {
   const client = createQueryClient()
   // The editor reads its Settings-derived values from the shared context now, so the
@@ -128,6 +130,7 @@ function renderWithQuery(
   return Object.assign(result, {
     changeSettings: (next: Partial<Settings>) => result.rerender(tree({ ...settings, ...next })),
     rerenderUi: (next: React.ReactElement) => result.rerender(tree(settings, next)),
+    client,
   })
 }
 
@@ -272,6 +275,7 @@ function renderEditor(
     selectedTracks?: TrackItem[]
   } = {},
 ): {
+  client: ReturnType<typeof createQueryClient>
   onProcess: ReturnType<typeof vi.fn>
   onUpdateLibraryCopy: ReturnType<typeof vi.fn>
   onLibraryCopyAction: ReturnType<typeof vi.fn>
@@ -391,48 +395,52 @@ function renderEditor(
       />
     </OpenSettingsProvider>
   )
-  const { changeSettings, rerenderUi, unmount } = renderWithQuery(ui(props.filesOpen ?? true), {
-    outputFormat,
-    // The membership badge follows the conversion destination now; Apple Music (the
-    // pre-destination-aware behaviour every badge test was written against) unless a
-    // test opts into another destination.
-    addToAppleMusic: props.addToAppleMusic ?? true,
-    addToEngineDj: props.addToEngineDj ?? false,
-    addToTraktor: props.addToTraktor ?? false,
-    addToRekordbox: props.addToRekordbox ?? false,
-    ...(props.syncRekordbox ? { syncRekordbox: true } : {}),
-    ...(props.syncTraktor ? { syncTraktor: true } : {}),
-    ...(props.syncSerato ? { syncSerato: true } : {}),
-    traktorNmlPath: props.traktorNmlPath ?? '',
-    keepMp3Sources: props.keepMp3Sources ?? false,
-    overwriteOriginal: props.overwriteOriginal ?? false,
-    ...(props.backupPolicy ? { backupPolicy: props.backupPolicy } : {}),
-    replaceLowResCover: props.replaceLowResCover ?? false,
-    autoApplyFilename: props.autoApplyFilename ?? false,
-    filenameFormat: props.filenameFormat ?? '{artist} - {title}',
-    titleFormat: props.titleFormat ?? '',
-    genrePresets: props.genrePresets ?? [],
-    ...(props.genreSeparator ? { genreSeparator: props.genreSeparator } : {}),
-    groupingPresets: [],
-    visibleFields: props.visibleFields ?? [],
-    customFields: props.customFields ?? [],
-    requiredFields: props.requiredFields ?? [],
-    discogsFormats: props.discogsFormats ?? [],
-    discogsMaxResults: 25,
-    showLoudness: props.showLoudness ?? false,
-    ...(props.showSpectrum ? { showSpectrum: true } : {}),
-    keyNotation: props.keyNotation ?? 'camelot',
-    normalize: props.normalize ?? { mode: 'none', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
-    ...(props.declick ? { declick: props.declick } : {}),
-    ...(props.showEditorHints !== undefined ? { showEditorHints: props.showEditorHints } : {}),
-    ...(props.editorSections ? { editorSections: props.editorSections } : {}),
-    ...(props.discogsToken !== undefined ? { discogsToken: props.discogsToken } : {}),
-    ...(props.searchProviders ? { searchProviders: props.searchProviders } : {}),
-    ...(props.outputDir ? { outputDir: props.outputDir } : {}),
-    ...(props.convertBesideOriginal ? { convertBesideOriginal: true } : {}),
-    ...(props.autoMatch ? { autoMatch: true } : {}),
-  })
+  const { changeSettings, rerenderUi, unmount, client } = renderWithQuery(
+    ui(props.filesOpen ?? true),
+    {
+      outputFormat,
+      // The membership badge follows the conversion destination now; Apple Music (the
+      // pre-destination-aware behaviour every badge test was written against) unless a
+      // test opts into another destination.
+      addToAppleMusic: props.addToAppleMusic ?? true,
+      addToEngineDj: props.addToEngineDj ?? false,
+      addToTraktor: props.addToTraktor ?? false,
+      addToRekordbox: props.addToRekordbox ?? false,
+      ...(props.syncRekordbox ? { syncRekordbox: true } : {}),
+      ...(props.syncTraktor ? { syncTraktor: true } : {}),
+      ...(props.syncSerato ? { syncSerato: true } : {}),
+      traktorNmlPath: props.traktorNmlPath ?? '',
+      keepMp3Sources: props.keepMp3Sources ?? false,
+      overwriteOriginal: props.overwriteOriginal ?? false,
+      ...(props.backupPolicy ? { backupPolicy: props.backupPolicy } : {}),
+      replaceLowResCover: props.replaceLowResCover ?? false,
+      autoApplyFilename: props.autoApplyFilename ?? false,
+      filenameFormat: props.filenameFormat ?? '{artist} - {title}',
+      titleFormat: props.titleFormat ?? '',
+      genrePresets: props.genrePresets ?? [],
+      ...(props.genreSeparator ? { genreSeparator: props.genreSeparator } : {}),
+      groupingPresets: [],
+      visibleFields: props.visibleFields ?? [],
+      customFields: props.customFields ?? [],
+      requiredFields: props.requiredFields ?? [],
+      discogsFormats: props.discogsFormats ?? [],
+      discogsMaxResults: 25,
+      showLoudness: props.showLoudness ?? false,
+      ...(props.showSpectrum ? { showSpectrum: true } : {}),
+      keyNotation: props.keyNotation ?? 'camelot',
+      normalize: props.normalize ?? { mode: 'none', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+      ...(props.declick ? { declick: props.declick } : {}),
+      ...(props.showEditorHints !== undefined ? { showEditorHints: props.showEditorHints } : {}),
+      ...(props.editorSections ? { editorSections: props.editorSections } : {}),
+      ...(props.discogsToken !== undefined ? { discogsToken: props.discogsToken } : {}),
+      ...(props.searchProviders ? { searchProviders: props.searchProviders } : {}),
+      ...(props.outputDir ? { outputDir: props.outputDir } : {}),
+      ...(props.convertBesideOriginal ? { convertBesideOriginal: true } : {}),
+      ...(props.autoMatch ? { autoMatch: true } : {}),
+    },
+  )
   return {
+    client,
     onProcess,
     onUpdateLibraryCopy,
     onLibraryCopyAction,
@@ -3858,6 +3866,23 @@ describe('Editor convert line for a rekordbox track whose Music entry is this ve
     fireEvent.click(screen.getByTestId('process-format-mp3'))
     await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveAccessibleName('Convert'))
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('MP3')
+  })
+})
+
+describe('Editor format for an m4a under the keep setting', () => {
+  // The analysis that tells ALAC from AAC lands after the editor opened. Still saying ALAC
+  // once it found ALAC, the button promised an m4a while the run wrote the FLAC asked for.
+  it('follows the setting once the analysis finds the m4a holds ALAC', async () => {
+    const { client } = renderEditor({ id: 'a', inputPath: '/music/a.m4a' }, 'flac', {
+      keepMp3Sources: true,
+    })
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('ALAC')
+    act(() => {
+      client.setQueryData(spectrumVerdictKey('/music/a.m4a'), { codec: 'alac' })
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC'),
+    )
   })
 })
 

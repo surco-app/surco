@@ -86,6 +86,7 @@ function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
     pick.keepMp3,
     isLibraryTrack(track),
     formatChosen,
+    track.spectrum?.codec,
   )
   const stored = {
     addToAppleMusic: settings?.addToAppleMusic ?? false,

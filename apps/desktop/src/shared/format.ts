@@ -97,9 +97,13 @@ export function resolveJobFormat(
   // True once the user picked a format by hand for this job. Their choice wins over the
   // respect for the original: asking for AIFF means AIFF, imported or not.
   formatChosen = false,
+  // The stream an .m4a holds, once known. ALAC is already lossless, so the Keep rule, which
+  // spares lossy audio a pointless upconversion, does not hold it back. Unknown is held: an
+  // .m4a is AAC far more often.
+  codec?: string,
 ): OutputFormat {
   if (keepMp3 && formatMatchesInput('mp3', inputPath)) return 'mp3'
-  if (keepMp3 && formatMatchesInput('alac', inputPath)) return 'alac'
+  if (keepMp3 && formatMatchesInput('alac', inputPath) && codec !== 'alac') return 'alac'
   if (fromLibrary && !formatChosen) {
     const own = (Object.keys(INPUT_EXT) as OutputFormat[]).find((f) =>
       formatMatchesInput(f, inputPath),

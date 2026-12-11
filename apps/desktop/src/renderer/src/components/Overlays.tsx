@@ -236,6 +236,7 @@ export function Overlays({
                 editorFormatRef.current === null && (settings?.keepMp3Sources ?? false),
                 isLibraryTrack(selected),
                 editorFormatRef.current !== null,
+                selected.spectrum?.codec,
               ),
             )}
             onApply={(outputName) => updateTrack(selected.id, { outputName })}
