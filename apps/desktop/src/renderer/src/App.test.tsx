@@ -6354,13 +6354,38 @@ describe('App source playlists', () => {
       expect(edit).not.toHaveBeenCalled()
     })
 
-    it('shows no number but keeps the column in a list that is not a playlist', async () => {
+    // A list that is no playlist (recent, all tracks, a smart list) still gets its rows counted
+    // in the order shown, so the DJ can say «the third one» and see how far down a track sits.
+    it('numbers the rows in the order shown in a list that is not a playlist', async () => {
       await openFactory()
       await toPlayer()
       fireEvent.click(await screen.findByTestId(`source-node-${ALL_TRACKS_ID}`))
       await waitFor(() => expect(screen.getAllByTestId('list-position').length).toBeGreaterThan(0))
-      for (const cell of screen.getAllByTestId('list-position')) expect(cell).toBeEmptyDOMElement()
-      expect(screen.getByTestId('list-column-order')).toBeInTheDocument()
+      const shown = screen.getAllByTestId('list-position').map((c) => c.textContent)
+      expect(shown).toEqual(shown.map((_, i) => String(i + 1)))
+    })
+
+    // As in a playlist, a row's number is its place in the list's own order, so sorting by
+    // another column carries each number with its row and «#» brings the count back in line.
+    it("keeps each row's number with it when a list that is not a playlist is sorted", async () => {
+      await openFactory()
+      await toPlayer()
+      fireEvent.click(await screen.findByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('list-position').length).toBeGreaterThan(1))
+      const numberOf = () =>
+        new Map(
+          screen
+            .getAllByTestId('track-row')
+            .map((r) => [
+              r.querySelector('[data-testid="row-col-title"]')?.textContent ?? '',
+              r.querySelector('[data-testid="list-position"]')?.textContent ?? '',
+            ]),
+        )
+      const before = numberOf()
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      await waitFor(() => expect([...numberOf().keys()]).not.toEqual([...before.keys()]))
+      expect(numberOf()).toEqual(before)
     })
 
     describe('with a track the playlist holds twice', () => {
@@ -26815,15 +26840,21 @@ describe('App Similar to list', () => {
   })
 
   // The view's rows are a ranking of the whole collection, so the playlist's link ids are not
-  // theirs: no number, and Renumerar says the list cannot be reordered and sends nothing.
-  it('numbers nothing and cannot renumber in the player while the view is open', async () => {
+  // theirs: the numbers only count the ranking, and Renumerar says the list cannot be reordered
+  // and sends nothing.
+  it('counts the ranking and cannot renumber in the player while the view is open', async () => {
     similarApi()
     await openSaturday()
     await findSimilarOfAlpha()
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
     fireEvent.click(screen.getByTestId('player-switch-player'))
     await screen.findByTestId('list-columns')
-    for (const cell of screen.getAllByTestId('list-position')) expect(cell).toBeEmptyDOMElement()
+    expect(screen.getAllByTestId('list-position').map((c) => c.textContent)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+    ])
     fireEvent.contextMenu(screen.getByTestId('list-column-order'))
     expect(screen.getByTestId('renumber')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByTestId('renumber-detail')).toHaveTextContent(

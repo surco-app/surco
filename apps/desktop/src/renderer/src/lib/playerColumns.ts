@@ -66,6 +66,7 @@ const ROW_ORDER: PlayerColumnId[] = [
 export const DEFAULT_COLUMNS: PlayerColumnId[] = [
   'order',
   'cover',
+  'preview',
   'title',
   'artist',
   'genre',

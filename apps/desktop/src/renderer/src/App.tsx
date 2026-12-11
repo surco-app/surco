@@ -796,7 +796,11 @@ export default function App(): React.JSX.Element {
     onLoadError: () => setAppError({ kind: 'settingsLoad' }),
     onSaveError: () => setAppError({ kind: 'settingsSave' }),
   })
-  const playerColumns = usePlayerColumns(settings?.playerColumns, settings?.playerColumnWidths)
+  const playerColumns = usePlayerColumns(
+    settings?.playerColumns,
+    settings?.playerColumnWidths,
+    settings?.showListWaves ?? true,
+  )
   const programsAvailable = useProgramsAvailable()
   const playlistLibrariesFound = Object.fromEntries(
     LIBRARY_PROGRAMS.map((l) => [l, (programsAvailable[l] ?? false) && PROGRAM_CAN[l].reach]),
@@ -4647,13 +4651,18 @@ export default function App(): React.JSX.Element {
     search,
     filterActive,
   })
-  // Only a playlist of the program has a place to number: a ranking, a smart list or the whole
-  // collection keeps the column's room and leaves it empty.
+  // A playlist of the program numbers its rows by their place in it, under any sort; while it
+  // loads the column waits empty rather than count rows that are about to take other numbers.
+  // Any other list in the player (recent, all tracks, a smart list, a ranking) numbers its rows
+  // by their place in its own order the same way: there is nothing to renumber, but the DJ
+  // still reads how far down a track sits.
   const listPositions = useMemo(() => {
-    if (inPlayer)
-      return playlistOpen && ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
+    if (inPlayer) {
+      if (!playlistOpen) return ownPositions(scopeRows, visibleRows)
+      return ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
+    }
     return numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined
-  }, [inPlayer, playlistOpen, ownOrderTracks, numberedTracks, visibleRows])
+  }, [inPlayer, playlistOpen, ownOrderTracks, scopeRows, numberedTracks, visibleRows])
   const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
   const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
   const afterQueue = useMemo(
