@@ -3142,7 +3142,12 @@ describe('useMixDecks: beat jump and loop', () => {
     act(() => hook.result.current.a.play())
     a.currentTime = 10.1
     act(() => hook.result.current.a.loop())
-    expect(hook.result.current.a.loopState).toEqual({ on: true, beats: 8, startMs: 10_000, endMs: 14_000 })
+    expect(hook.result.current.a.loopState).toEqual({
+      on: true,
+      beats: 8,
+      startMs: 10_000,
+      endMs: 14_000,
+    })
     a.currentTime = 13.9
     frame()
     expect(a.currentTime).toBeCloseTo(13.9, 6)
