@@ -4651,16 +4651,18 @@ export default function App(): React.JSX.Element {
     search,
     filterActive,
   })
-  // A playlist of the program numbers its rows by their place in it, under any sort. Any other
-  // list in the player (recent, all tracks, a smart list, a ranking) counts its rows in the order
-  // shown: there is no place to renumber, but the DJ still reads how far down a track sits.
+  // A playlist of the program numbers its rows by their place in it, under any sort; while it
+  // loads the column waits empty rather than count rows that are about to take other numbers.
+  // Any other list in the player (recent, all tracks, a smart list, a ranking) numbers its rows
+  // by their place in its own order the same way: there is nothing to renumber, but the DJ
+  // still reads how far down a track sits.
   const listPositions = useMemo(() => {
-    if (inPlayer)
-      return playlistOpen && ownOrderTracks
-        ? ownPositions(ownOrderTracks, visibleRows)
-        : visibleRows.map((_, i) => i + 1)
+    if (inPlayer) {
+      if (!playlistOpen) return ownPositions(scopeRows, visibleRows)
+      return ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
+    }
     return numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined
-  }, [inPlayer, playlistOpen, ownOrderTracks, numberedTracks, visibleRows])
+  }, [inPlayer, playlistOpen, ownOrderTracks, scopeRows, numberedTracks, visibleRows])
   const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
   const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
   const afterQueue = useMemo(

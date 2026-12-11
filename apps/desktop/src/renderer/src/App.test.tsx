@@ -6365,6 +6365,29 @@ describe('App source playlists', () => {
       expect(shown).toEqual(shown.map((_, i) => String(i + 1)))
     })
 
+    // As in a playlist, a row's number is its place in the list's own order, so sorting by
+    // another column carries each number with its row and «#» brings the count back in line.
+    it("keeps each row's number with it when a list that is not a playlist is sorted", async () => {
+      await openFactory()
+      await toPlayer()
+      fireEvent.click(await screen.findByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('list-position').length).toBeGreaterThan(1))
+      const numberOf = () =>
+        new Map(
+          screen
+            .getAllByTestId('track-row')
+            .map((r) => [
+              r.querySelector('[data-testid="row-col-title"]')?.textContent ?? '',
+              r.querySelector('[data-testid="list-position"]')?.textContent ?? '',
+            ]),
+        )
+      const before = numberOf()
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      await waitFor(() => expect([...numberOf().keys()]).not.toEqual([...before.keys()]))
+      expect(numberOf()).toEqual(before)
+    })
+
     describe('with a track the playlist holds twice', () => {
       const openTwice = async () => {
         const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
