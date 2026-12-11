@@ -2781,6 +2781,7 @@
     "copy": "コピー",
     "openInBrowser": "ブラウザで開く",
     "elapsedMs": "{{ms}} ms",
+    "elapsedSeconds": "{{seconds}} 秒",
     "searchDiscogs": "Discogsを検索中：{{query}}",
     "loadDiscogsRelease": "Discogsリリース #{{id}} を読み込み中",
     "searchBandcamp": "Bandcampを検索中：{{query}}",

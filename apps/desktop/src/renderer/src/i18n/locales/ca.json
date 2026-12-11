@@ -2781,6 +2781,7 @@
     "copy": "Copiar",
     "openInBrowser": "Obrir al navegador",
     "elapsedMs": "{{ms}} ms",
+    "elapsedSeconds": "{{seconds}} s",
     "searchDiscogs": "Cercant a Discogs: {{query}}",
     "loadDiscogsRelease": "Carregant el disc de Discogs #{{id}}",
     "searchBandcamp": "Cercant a Bandcamp: {{query}}",
