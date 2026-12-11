@@ -385,6 +385,7 @@ import {
   sourceCollectionOptions,
 } from './lib/sourcePrograms'
 import { matchStatKey } from './lib/stats'
+import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
 import { replacedEntryOf, shiftShownIn } from './lib/toReview'
@@ -6481,11 +6482,26 @@ export default function App(): React.JSX.Element {
   const playerColumnTexts = useCallback(
     (id: PlayerColumnId): string[] =>
       scopeTracks.map((t) => {
-        if (id === 'title') return rowDisplay(t).title
         if (id === 'artist') return rowDisplay(t).artist || tr('trackList.noArtist')
         return id in TEXT_OF ? (TEXT_OF[id as keyof typeof TEXT_OF](t) ?? '') : ''
       }),
     [scopeTracks, tr],
+  )
+  // The facts each row draws its title marks from, read as the TrackList below hands them over.
+  const playerTitleRows = useStableCallback(() =>
+    scopeTracks.map((t) => ({
+      text: rowDisplay(t).title,
+      marks: titleMarksOf(t, {
+        played: playedPaths?.has(t.inputPath) ?? false,
+        backupAt: backupAtByPath?.get(t.inputPath),
+        duplicate: duplicateRankById?.get(t.id),
+        matched: matchingIds?.has(t.id) ?? false,
+        replaced: replacedShifts?.get(t.id),
+        cuesUnsaved: unsavedCueIds?.has(t.id) ?? false,
+        autoMark: autoMarkById?.get(t.id),
+        note: gridNoteOf?.(t),
+      }),
+    })),
   )
   const toggleRailNames = useStableCallback(() => saveSettings({ showRailNames: !showRailNames }))
   const toggleSidebar = useStableCallback(() => saveSettings({ showSidebar: !showSidebar }))
@@ -7350,6 +7366,7 @@ export default function App(): React.JSX.Element {
                             playerColumns={playerColumns}
                             onColumnsChange={changePlayerColumns}
                             columnTexts={playerColumnTexts}
+                            titleRows={playerTitleRows}
                             fit={{
                               on: fitOn,
                               onSwitch: (on) => {

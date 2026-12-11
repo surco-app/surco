@@ -174,11 +174,7 @@ export const FIT_MAX_PX = 480
 
 const FIT_BREATHING_PX = 8
 
-export function fitWidth(
-  texts: readonly string[],
-  measure: (s: string) => number,
-  label: number,
-): number {
+export function fitWidth<T>(texts: readonly T[], measure: (s: T) => number, label: number): number {
   const widest = Math.max(label, ...texts.map(measure).map((w) => w + FIT_BREATHING_PX))
   return Math.min(widest, FIT_MAX_PX)
 }

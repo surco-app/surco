@@ -55,6 +55,7 @@ import {
   toggleColumn,
 } from '../lib/playerColumns'
 import { formatCount } from '../lib/stats'
+import { type TitleRow, titleCellWidth } from '../lib/titleMarks'
 import { type FilterSelection, type FilterTab, initialSortDir, type TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { FitReference, type FitReferenceProps } from './FitReference'
@@ -92,6 +93,8 @@ interface Props {
   // What every row of the playlist reads in a column, not only the rows on screen, so a
   // double-click on its name fits the column to its longest text.
   columnTexts: (id: PlayerColumnId) => string[]
+  // Each row's title with the room its marks take after it, for fitting the Title column.
+  titleRows: () => TitleRow[]
   // The deck the player's Encaje column and shifts are measured against.
   fit?: FitReferenceProps
   // The open playlist, which heads the player's one row with its count.
@@ -304,11 +307,8 @@ const FITTED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
 // A sortable name always lays out its 12 px arrow and the 2 px gap before it.
 const ARROW_PX = 14
 
-let measureContext: OffscreenCanvasRenderingContext2D | null | undefined
-
 function measureIn(el: Element): (text: string) => number {
-  measureContext ??= new OffscreenCanvas(1, 1).getContext('2d')
-  const ctx = measureContext
+  const ctx = new OffscreenCanvas(1, 1).getContext('2d')
   if (!ctx) return () => 0
   const style = getComputedStyle(el)
   const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
@@ -438,6 +438,7 @@ export function TrackListHeader({
   playerColumns = DEFAULT_PLAYER_COLUMNS,
   onColumnsChange,
   columnTexts,
+  titleRows,
   fit,
   name,
   librarySource,
@@ -527,15 +528,37 @@ export function TrackListHeader({
   // matches the cells; the name's own font stands in while no row is drawn.
   function fitColumn(id: PlayerColumnId, name: HTMLElement): void {
     const cell = document.querySelector(`[data-testid="row-col-${id}"]`)
-    const text = id === 'title' ? cell?.querySelector('[data-testid="track-title"]') : cell
+    const text =
+      (id === 'title' ? cell?.querySelector('[data-testid="track-title"]') : cell) ?? name
+    const measure = measureIn(text)
     const label = measureIn(name)(name.textContent ?? '') + (SORT_OF[id] ? ARROW_PX : 0)
     onColumnsChange({
       shown: playerColumns.shown,
       widths: {
         ...playerColumns.widths,
-        [id]: Math.round(fitWidth(columnTexts(id), measureIn(text ?? name), label)),
+        [id]: Math.ceil(
+          id === 'title'
+            ? fitWidth(titleRows(), titleWidth(measure, text), label)
+            : fitWidth(columnTexts(id), measure, label),
+        ),
       },
     })
+  }
+
+  // The note and the Auto marcar chip in their own fonts when a row on screen draws one; the
+  // title's font stands in otherwise, a little larger than either, so the fit errs wide.
+  function titleWidth(measure: (s: string) => number, title: Element): (row: TitleRow) => number {
+    const note = measureIn(document.querySelector('[data-testid="track-note"]') ?? title)
+    const chip = measureIn(document.querySelector('[data-testid="track-auto-mark"]') ?? title)
+    return ({ text, marks }) =>
+      titleCellWidth(
+        measure(text),
+        marks,
+        marks.note ? note(marks.note) : 0,
+        marks.proposals === undefined
+          ? 0
+          : chip(tr('trackList.autoMark.proposed', { count: marks.proposals })),
+      )
   }
 
   useEffect(() => {

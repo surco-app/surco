@@ -46,6 +46,7 @@ import { createQueryClient } from '../lib/queryClient'
 import { clearDraggedRows, draggedRows, grabbedRow } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
+import { titleCellWidth, titleMarksOf } from '../lib/titleMarks'
 import * as triage from '../lib/triage'
 import { fakeDataTransfer, installDragEvent } from '../test/drag'
 import { hoverTooltip } from '../test/tooltip'
@@ -4813,5 +4814,84 @@ describe('a row with more marks than its line holds', () => {
       playedPaths: new Set(['/music/a.wav']),
     })
     expect(screen.queryByTestId('track-marks-more')).not.toBeInTheDocument()
+  })
+})
+
+// A fitted Title must hold each row's title and the marks drawn after it, and rows off screen
+// are not in the DOM, so the marks' room is worked out from the same facts the row draws from.
+describe('title marks room', () => {
+  const proposed: AutoMark = {
+    kind: 'proposed',
+    proposals: [50000, 100000].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+  }
+  const marked = track({
+    id: 'a',
+    analyzeFailed: true,
+    autoMatched: true,
+    keptInPlace: 'listed',
+    verification: { status: 'mismatch', checks: [] } as unknown as Verification,
+  })
+  const facts = {
+    played: true,
+    backupAt: undefined,
+    duplicate: { rank: 'best', count: 2, identical: false, reason: 'peakCount' } as DuplicateRank,
+    matched: false,
+    replaced: { moved: 120 } as ReplaceShift,
+    cuesUnsaved: true,
+    autoMark: proposed,
+  }
+
+  it('adds up the icons, dots, chip frame and gaps a marked title draws', () => {
+    expect(titleMarksOf(marked, { ...facts, note: { text: '+12 ms', title: 'off' } })).toEqual({
+      line: 6 + 8 + 14 + 8,
+      tail: 6 * 12 + 6 + 6 * 8 + 8,
+      note: '+12 ms',
+      proposals: 2,
+    })
+  })
+
+  it('keeps the room the review spark lands on', () => {
+    expect(
+      titleMarksOf(track({ id: 'r', matchReview: true }), {
+        played: false,
+        matched: false,
+        cuesUnsaved: false,
+      }),
+    ).toEqual({ line: 0, tail: 8 + 12, note: undefined, proposals: undefined })
+  })
+
+  // If the row gains or loses a mark the estimate does not know of, the fitted Title cuts it.
+  it('matches the marks a row in columns really draws', () => {
+    renderList([marked], null, [], {
+      player: true,
+      columns: true,
+      playedPaths: new Set([marked.inputPath]),
+      duplicateRankById: new Map([['a', facts.duplicate]]),
+      replacedShifts: new Map([['a', facts.replaced]]),
+      unsavedCueIds: new Set(['a']),
+      autoMarkById: new Map([['a', proposed]]),
+    })
+    const px = (el: Element): number =>
+      el.querySelector('svg') ? 12 : /\bh-1\.5\b/.test(el.innerHTML + el.className) ? 6 : NaN
+    const inner = [...screen.getByTestId('track-marks').children]
+    const innerPx = inner.reduce((sum, el) => sum + px(el), 0) + (inner.length - 1) * 8
+    const linePx =
+      (screen.queryByTestId('track-cues-unsaved') ? 6 + 8 : 0) +
+      (screen.queryByTestId('track-auto-mark') ? 14 + 8 : 0)
+    expect(titleMarksOf(marked, facts)).toEqual({
+      line: linePx,
+      tail: innerPx,
+      note: undefined,
+      proposals: 2,
+    })
+  })
+
+  // The marks take at most half the cell, so a short title with many marks still needs twice
+  // their room or they fold behind +N.
+  it('is the title plus its marks, or twice the marks when they would pass half the cell', () => {
+    const m = { line: 36, tail: 134, note: 'x', proposals: 2 }
+    expect(titleCellWidth(100, m, 30, 50)).toBe(100 + 36 + 50 + 8 + 164)
+    expect(titleCellWidth(10, { ...m, line: 0 }, 30, 0)).toBe(2 * 164)
+    expect(titleCellWidth(120, { line: 0, tail: 0 }, 0, 0)).toBe(128)
   })
 })

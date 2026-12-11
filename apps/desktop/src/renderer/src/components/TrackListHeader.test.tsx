@@ -12,6 +12,7 @@ import {
   type PlayerColumnId,
   toggleColumn,
 } from '../lib/playerColumns'
+import type { TitleRow } from '../lib/titleMarks'
 import { EMPTY_FILTER, initialSortDir, type TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { TrackListHeader } from './TrackListHeader'
@@ -79,6 +80,7 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
         following: 'a',
       }}
       columnTexts={() => []}
+      titleRows={() => []}
       {...handlers}
       {...over}
       {...extra}
@@ -1530,19 +1532,22 @@ describe('TrackListHeader columns menu', () => {
 
 describe('TrackListHeader fits a column on a double-click', () => {
   const texts: Partial<Record<PlayerColumnId, string[]>> = {
-    title: ['Around the World (Extended Mix)'],
     artist: ['Daft Punk', 'Kerri Chandler & Jerome Sydenham'],
     label: ['Defected Records', 'Nervous'],
     bpm: ['124'],
   }
   const columnTexts = (id: PlayerColumnId) => texts[id] ?? []
   const withLabel = { shown: toggleColumn(DEFAULT_COLUMNS, 'label'), widths: { title: 300 } }
-  const fontOf = (font: string): number => (font.includes('20px') ? 10 : 7)
+  const fontOf = (font: string): number =>
+    font.includes('20px') ? 10 : font.includes('13px') ? 7.3 : 7
+  const longTitle = 'Around the World (Extended Mix)'
+  let titleRows: TitleRow[] = []
 
   let measuredFonts: string[] = []
   afterEach(() => {
     vi.unstubAllGlobals()
     measuredFonts = []
+    titleRows = []
     for (const cell of document.querySelectorAll('[data-testid^="row-col-"]')) cell.remove()
   })
 
@@ -1589,6 +1594,7 @@ describe('TrackListHeader fits a column on a double-click', () => {
       player: true,
       playerColumns: withLabel,
       columnTexts,
+      titleRows: () => titleRows,
       setSortBy,
       toggleSortDir,
       ...start,
@@ -1620,21 +1626,70 @@ describe('TrackListHeader fits a column on a double-click', () => {
   })
 
   // The title draws larger than the cell around it, so it is measured in the title's own font.
-  it('fits the title in the font of the title text, not of its cell', () => {
-    stubCanvas()
+  function mountTitleCell(fontSize: string): void {
     const cell = document.createElement('span')
     cell.dataset.testid = 'row-col-title'
     const title = document.createElement('span')
     title.dataset.testid = 'track-title'
-    title.style.fontSize = '20px'
+    title.style.fontSize = fontSize
     cell.append(title)
     document.body.append(cell)
+  }
+
+  function fittedTitle(onColumnsChange: ReturnType<typeof vi.fn>): number {
+    return onColumnsChange.mock.calls[0][0].widths.title
+  }
+
+  // The title draws larger than the cell around it, so it is measured in the title's own font,
+  // and the cell's 8 px gap before its marks comes on top of the breathing room.
+  it('fits the title in the font of the title text, past the gap before its marks', () => {
+    stubCanvas()
+    mountTitleCell('20px')
+    titleRows = [{ text: longTitle, marks: { line: 0, tail: 0 } }]
     const { onColumnsChange } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
     doubleClick(screen.getByTestId('list-column-title'))
     expect(onColumnsChange).toHaveBeenCalledWith({
       shown: withLabel.shown,
-      widths: { title: fitWidth(texts.title ?? [], (s) => s.length * 10, 0) },
+      widths: { title: longTitle.length * 10 + 8 + 8 },
     })
+  })
+
+  // Saving a width rounded down would cut the very title the DJ just fitted by a fraction.
+  it('rounds a fractional fitted width up, never down', () => {
+    stubCanvas()
+    mountTitleCell('13px')
+    titleRows = [{ text: longTitle, marks: { line: 0, tail: 0 } }]
+    const { onColumnsChange } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
+    doubleClick(screen.getByTestId('list-column-title'))
+    const exact = longTitle.length * 7.3 + 8 + 8
+    expect(fittedTitle(onColumnsChange)).toBe(Math.ceil(exact))
+    expect(fittedTitle(onColumnsChange)).toBeGreaterThanOrEqual(exact)
+  })
+
+  // A short title with a note, an Auto marcar chip and a row of marks can need more room than
+  // the longest bare title; the widest row, marks included, sets the column.
+  it('counts each row title marks and lets the widest row win', () => {
+    stubCanvas()
+    mountTitleCell('20px')
+    titleRows = [
+      { text: longTitle, marks: { line: 0, tail: 0 } },
+      { text: 'Short', marks: { line: 36, tail: 134, note: '+12 ms', proposals: 2 } },
+    ]
+    const { onColumnsChange } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
+    doubleClick(screen.getByTestId('list-column-title'))
+    const pill = i18n.t('trackList.autoMark.proposed', { count: 2 }).length * 10
+    const wrapper = 134 + '+12 ms'.length * 10
+    expect(fittedTitle(onColumnsChange)).toBe(5 * 10 + 36 + pill + 8 + wrapper + 8)
+  })
+
+  // The marks take at most half the cell, so a short title with many marks fits twice them.
+  it('gives the marks twice their room when they would pass half the cell', () => {
+    stubCanvas()
+    mountTitleCell('20px')
+    titleRows = [{ text: 'A', marks: { line: 0, tail: 200 } }]
+    const { onColumnsChange } = renderWithSort({ sortBy: 'artist', sortDir: 'asc' })
+    doubleClick(screen.getByTestId('list-column-title'))
+    expect(fittedTitle(onColumnsChange)).toBe(2 * 200 + 8)
   })
 
   // The two clicks of a double-click must not leave the list in another order: the DJ asked for
