@@ -222,4 +222,10 @@ describe('the shared Settings actions', () => {
     }
   })
 
+  // The word lines up with its label by pulling only its leading padding back: pulled on both
+  // sides it stuck 8 px out of rows that push it to the right edge and touched its neighbour.
+  it('pull back only the leading side of a word', () => {
+    expect(SETTINGS_ACTION).toContain('-ml-2')
+    expect(SETTINGS_ACTION).not.toMatch(/(^|\s)-m[xr]-/)
+  })
 })

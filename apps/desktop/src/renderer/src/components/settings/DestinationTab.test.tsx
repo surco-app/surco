@@ -768,6 +768,14 @@ describe('DestinationTab Traktor collection', () => {
 
   // Stepping while nothing is being corrected has no direction to preserve, so the
   // amount is inert until a direction is chosen rather than silently picking one.
+  // − and + are glyphs beside a value, so they keep a square of their own: drawn as words
+  // they pulled 8 px back and their hover touched the ms value between them.
+  it('draws the amount steppers as icons with room of their own', () => {
+    renderWithCollection(vi.fn<PatchSynced>(), '0')
+    for (const id of ['settings-cue-amount-down', 'settings-cue-amount-up'])
+      expect(screen.getByTestId(id)).toHaveClass('h-8', 'w-8')
+  })
+
   it('does not step the amount while no correction is chosen', () => {
     const patch = vi.fn<PatchSynced>()
     renderWithCollection(patch, '0')

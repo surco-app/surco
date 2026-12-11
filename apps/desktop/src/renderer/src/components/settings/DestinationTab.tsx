@@ -21,6 +21,7 @@ import { Tooltip } from '../Tooltip'
 import { CheckboxRow } from './CheckboxRow'
 import {
   SETTINGS_ACTION,
+  SETTINGS_ICON_ACTION,
   SettingsCheckboxField,
   SettingsField,
   SettingsHint,
@@ -400,7 +401,7 @@ function OutputSettings({
                     aria-label={tr('settings.traktorCueAmountDown')}
                     disabled={direction === 'none' || magnitude <= 1}
                     onClick={() => patch('traktorCueOffsetMs', String(stored - Math.sign(stored)))}
-                    className={SETTINGS_ACTION}
+                    className={SETTINGS_ICON_ACTION}
                   >
                     −
                   </button>
@@ -416,7 +417,7 @@ function OutputSettings({
                     aria-label={tr('settings.traktorCueAmountUp')}
                     disabled={direction === 'none' || magnitude >= CUE_MAX_MS}
                     onClick={() => patch('traktorCueOffsetMs', String(stored + Math.sign(stored)))}
-                    className={SETTINGS_ACTION}
+                    className={SETTINGS_ICON_ACTION}
                   >
                     +
                   </button>
