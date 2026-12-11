@@ -119,7 +119,7 @@ import { ToastStack } from './components/ToastStack'
 import { Toolbar } from './components/Toolbar'
 import { TopProgressBar } from './components/TopProgressBar'
 import { TrackContextMenu, type TrackPlaylistMenu } from './components/TrackContextMenu'
-import { TrackList, type MenuState as TrackMenuState } from './components/TrackList'
+import { TEXT_OF, TrackList, type MenuState as TrackMenuState } from './components/TrackList'
 import { TrackListHeader } from './components/TrackListHeader'
 import { TrackListSkeleton } from './components/TrackListSkeleton'
 import { UsbExportPill } from './components/UsbExportPill'
@@ -299,7 +299,7 @@ import {
   type SavedCues,
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
-import type { PlayerColumns } from './lib/playerColumns'
+import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
 import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
@@ -6477,6 +6477,16 @@ export default function App(): React.JSX.Element {
   const changePlayerColumns = useStableCallback((next: PlayerColumns) =>
     saveSettings({ playerColumns: next.shown, playerColumnWidths: next.widths }),
   )
+  // What each row draws in a column (TrackList's cells), so a fitted column holds its words.
+  const playerColumnTexts = useCallback(
+    (id: PlayerColumnId): string[] =>
+      scopeTracks.map((t) => {
+        if (id === 'title') return rowDisplay(t).title
+        if (id === 'artist') return rowDisplay(t).artist || tr('trackList.noArtist')
+        return id in TEXT_OF ? (TEXT_OF[id as keyof typeof TEXT_OF](t) ?? '') : ''
+      }),
+    [scopeTracks, tr],
+  )
   const toggleRailNames = useStableCallback(() => saveSettings({ showRailNames: !showRailNames }))
   const toggleSidebar = useStableCallback(() => saveSettings({ showSidebar: !showSidebar }))
   const hideToReview = useStableCallback(() => {
@@ -7339,6 +7349,7 @@ export default function App(): React.JSX.Element {
                             player={inPlayer}
                             playerColumns={playerColumns}
                             onColumnsChange={changePlayerColumns}
+                            columnTexts={playerColumnTexts}
                             fit={{
                               on: fitOn,
                               onSwitch: (on) => {

@@ -506,7 +506,7 @@ function forwardToRow(e: React.MouseEvent<HTMLElement>): void {
   option?.dispatchEvent(new MouseEvent(e.nativeEvent.type, e.nativeEvent))
 }
 
-const TEXT_OF: Record<
+export const TEXT_OF: Record<
   'album' | 'genre' | 'label' | 'remixer' | 'mixName' | 'comment',
   (t: TrackItem) => string | undefined
 > = {
