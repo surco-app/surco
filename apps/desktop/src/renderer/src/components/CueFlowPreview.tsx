@@ -27,6 +27,7 @@ import {
   trackOfCues,
   trackPlan,
 } from '../lib/cueExample'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { clipBox, MENU_GAP } from './CueRuleRow'
@@ -176,7 +177,7 @@ function TrackChoices({
       ref={menuRef}
       data-testid="cue-preview-track-menu"
       data-bare={keyed}
-      className="animate-pop-flat absolute inset-x-0 top-full z-20 mt-1 origin-top rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+      className={`${MENU_SURFACE} animate-pop-flat absolute inset-x-0 top-full z-20 mt-1 origin-top`}
     >
       {programs.length > 1 && (
         <div

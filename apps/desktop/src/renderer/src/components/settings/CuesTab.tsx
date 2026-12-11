@@ -21,6 +21,7 @@ import { flowFromTrack } from '../../lib/cueExample'
 import { flowName } from '../../lib/cueFlowName'
 import { CUE_PROGRAMS } from '../../lib/cuePrograms'
 import { FLOW_TO } from '../../lib/cueTwins'
+import { MENU_SURFACE } from '../../lib/floatSurface'
 import { ignoreDisabledClick } from '../../lib/menuStep'
 import { offeredHere } from '../../lib/platform'
 import { LIBRARY_NAME } from '../../lib/reviewLibraries'
@@ -54,8 +55,7 @@ const NEW_RULE: CueRule = {
 }
 
 const HEADING = 'text-section font-semibold text-fg-muted'
-const DROP_MENU =
-  'animate-pop-flat absolute top-full z-50 mt-1 origin-top-right overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] py-1 shadow-[var(--shadow-float)]'
+const DROP_MENU = `${MENU_SURFACE} animate-pop-flat absolute top-full z-50 mt-1 origin-top-right overflow-hidden`
 const UNAVAILABLE: Record<DjProgram, string> = {
   rekordbox: 'settings.sourceRekordboxUnavailable',
   traktor: 'settings.sourceTraktorUnavailable',

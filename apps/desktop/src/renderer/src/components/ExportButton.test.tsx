@@ -1286,6 +1286,17 @@ describe('ExportButton library copy', () => {
       expect(onExportCollection).toHaveBeenCalledOnce()
     })
 
+    // «Exportar a programa de DJ…» broke onto two lines in the 224 px menu in six of the eight
+    // languages (230 px of text in Portuguese), and an action split in two reads as two. The
+    // row never wraps and the menu is as wide as its longest unbreakable row, so it fits in
+    // every language and with any system font, while the other rows still wrap inside it.
+    it('keeps Export to DJ app on one line, with the menu as wide as that line needs', () => {
+      render(<ExportButton {...library} />)
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.getByTestId('export-collection')).toHaveClass('whitespace-nowrap')
+      expect(screen.getByRole('menu')).toHaveClass('w-min', 'min-w-56')
+    })
+
     it('keeps the up-to-date row free of destinations as well', () => {
       render(<ExportButton {...library} inPlace tagsOnly sameFormat upToDate />)
       expect(screen.getByTestId('process-library')).toContainElement(

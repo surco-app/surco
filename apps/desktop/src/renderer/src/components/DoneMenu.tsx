@@ -97,7 +97,7 @@ export function DoneMenu({
           aria-label={tr('editor.moreActions')}
           onKeyDown={onMenuKeyDown}
           onClickCapture={ignoreDisabledClick}
-          className={`${SPLIT_MENU} w-64`}
+          className={`${SPLIT_MENU} w-min min-w-64`}
         >
           <button
             type="button"
@@ -172,7 +172,7 @@ export function DoneMenu({
               data-testid="export-collection"
               role="menuitem"
               onClick={() => run(onExportCollection)}
-              className={`${SPLIT_ITEM} justify-start gap-2`}
+              className={`${SPLIT_ITEM} justify-start gap-2 whitespace-nowrap`}
             >
               <Disc3 className={ITEM_ICON} aria-hidden="true" />
               {tr('editor.exportCollection')}

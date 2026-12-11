@@ -3,6 +3,7 @@ import type React from 'react'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlaylistSource } from '../../../../shared/types'
+import { MENU_SURFACE } from '../../lib/floatSurface'
 import { menuItems, menuStep } from '../../lib/menuStep'
 import {
   AppleMusicIcon,
@@ -138,7 +139,7 @@ export function Rail({
                 items[next].focus()
               }}
               style={{ top: pos.y, left: pos.x }}
-              className="absolute min-w-[180px] rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+              className={`${MENU_SURFACE} absolute min-w-[180px]`}
             >
               {menu.source && (
                 <>

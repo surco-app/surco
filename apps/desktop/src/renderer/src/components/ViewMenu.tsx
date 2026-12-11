@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { MENU_SURFACE } from '../lib/floatSurface'
 import { menuItems, menuStep } from '../lib/menuStep'
 
 export interface ViewMenuItem {
@@ -88,7 +89,7 @@ export function ViewMenu({
           items[next].focus()
         }}
         style={{ top: pos.y, left: pos.x }}
-        className="absolute min-w-[200px] rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+        className={`${MENU_SURFACE} absolute min-w-[200px]`}
       >
         {items.map((item, i) => (
           <button

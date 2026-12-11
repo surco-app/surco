@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { foldText } from '../lib/normalizeText'
 import { formatCount } from '../lib/stats'
@@ -629,7 +630,7 @@ export function FilterBar({
                   minWidth: pos.minWidth,
                   maxHeight: pos.maxHeight,
                 }}
-                className={`animate-pop-flat fixed z-50 overflow-y-auto rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] ${focusTestId ? 'p-1' : ''} shadow-[var(--shadow-float)] ${pos.bottom !== undefined ? 'origin-bottom-left' : 'origin-top-left'}`}
+                className={`${FLOAT_SURFACE} animate-pop-flat fixed z-50 overflow-y-auto ${focusTestId ? 'p-1' : ''} ${pos.bottom !== undefined ? 'origin-bottom-left' : 'origin-top-left'}`}
               >
                 {options(close)}
               </div>

@@ -357,3 +357,107 @@ describe('a secondary action in Settings is a bare word, so a box never says «f
     expect(boxed).toEqual([])
   })
 })
+
+const FLOAT = 'shadow-[var(--shadow-float)]'
+const SURFACE_MODULE = 'lib/floatSurface.ts'
+const NOT_A_MENU = new Set([
+  'components/ActivityPanel.tsx: activity-panel',
+  'components/CoverPicker.tsx: <img>',
+  'components/CueGridLoupe.tsx: cue-grid-loupe',
+  'components/MixDecks.tsx: <span>',
+  'components/Player.tsx: player',
+  'components/Tooltip.tsx: tooltip',
+])
+const OPENS_AT_ONCE = new Set([
+  'components/CueDeck.tsx: cues-pad-colours',
+  'components/CuesSection.tsx: cues-menu',
+  'components/SourceTree.tsx: source-tree-menu',
+  'components/TrackContextMenu.tsx: track-menu',
+  'components/TrackContextMenu.tsx: track-menu-playlists',
+  'components/TrackContextMenu.tsx: testid',
+  'components/TrackListHeader.tsx: list-column-order-menu',
+  'components/ViewMenu.tsx: view-menu',
+  'components/rail/Rail.tsx: source-rail-menu',
+])
+const DRAWN_BOX = /(?<![\w:/[-])(?:border(?:-[trblxy])?|ring(?:-\d)?|outline)(?![\w-])/g
+
+function floatName(tag: string): string {
+  const testid = /\bdata-testid=([^\n]*)/.exec(tag)
+  if (testid) return testid[1].replace(/\$\{[^}]*\}/g, '*').replace(/[{}`"]/g, '')
+  return /\brole="([^"]*)"/.exec(tag)?.[1] ?? `<${/^<(\w+)/.exec(tag)?.[1]}>`
+}
+
+function floatingElements(): { key: string; classes: string }[] {
+  return sources.flatMap((file) => {
+    const code = readFileSync(join(root, file), 'utf8')
+    const local = new Map([...code.matchAll(CLASS_STRING)].map((m) => [m[1], m[3]]))
+    return openingTags(code, 'className=')
+      .map((tag) => ({ key: `${file}: ${floatName(tag)}`, classes: classesOf(tag, local) }))
+      .filter(({ classes }) => classes.includes(FLOAT))
+  })
+}
+
+// Menus had drifted into three looks: some on panel with a strong border, some on panel-2 with
+// a faint one, and the cue editor's own with 6 px corners that broke the 8 px menu around
+// 4 px rows. Every one of them also drew a border on top of the floating shadow, which already
+// rings the surface with a 1 px hairline, so they all showed a doubled edge. One surface now
+// draws whatever floats over the content and goes away: the panel tone, 8 px corners, the
+// shadow and its ring, nothing else.
+describe('every menu and popover floats on one surface, so they all read as the same kind of thing', () => {
+  it('rings the floating shadow with its own hairline in both themes', () => {
+    const css = readFileSync(join(root, 'index.css'), 'utf8')
+    const definitions = [...css.matchAll(/--shadow-float:([^;]*);/g)].map((m) => m[1])
+    expect(definitions).toHaveLength(1)
+    expect(definitions[0]).toMatch(/0 0 0 1px var\(--color-line\)/)
+  })
+
+  it('defines the surface once, with the panel tone, 8 px corners and the floating shadow, and no box of its own', () => {
+    const surface = exportedClasses.get('FLOAT_SURFACE') ?? ''
+    expect(readFileSync(join(root, SURFACE_MODULE), 'utf8')).toContain('FLOAT_SURFACE')
+    expect(surface.split(/\s+/)).toEqual(
+      expect.arrayContaining(['rounded-lg', 'bg-[var(--color-panel)]', FLOAT]),
+    )
+    expect(surface.match(DRAWN_BOX) ?? []).toEqual([])
+    expect(classesOf('MENU_SURFACE', new Map()).split(/\s+/)).toContain('p-1')
+  })
+
+  it('draws every menu and popover with the shared surface, outside the floating things that are no menu', () => {
+    const own = floatingElements()
+      .filter(({ classes }) => !/\b(?:FLOAT|MENU)_SURFACE\b/.test(classes))
+      .map(({ key }) => key)
+      .filter((key) => !NOT_A_MENU.has(key))
+    expect(own).toEqual([])
+    const literal = sources
+      .filter((file) => readFileSync(join(root, file), 'utf8').includes(FLOAT))
+      .sort()
+    expect(literal).toEqual([...new Set([...NOT_A_MENU].map((key) => key.split(':')[0]))].sort())
+  })
+
+  it('adds no border, ring, other corners or other fill to the surface where it is used', () => {
+    const boxed = floatingElements()
+      .filter(({ key }) => !NOT_A_MENU.has(key))
+      .flatMap(({ key, classes }) =>
+        [
+          ...(classes.match(DRAWN_BOX) ?? []),
+          ...(classes.match(/(?<![\w:/[-])rounded(?:-[a-z0-9]+)?(?![\w-])/g) ?? []).filter(
+            (r) => r !== 'rounded-lg',
+          ),
+          ...(classes.match(/(?<![\w:/[-])bg-\[var\(--color-[\w-]+\)\]/g) ?? []).filter(
+            (bg) => bg !== 'bg-[var(--color-panel)]',
+          ),
+        ].map((m) => `${key}: ${m}`),
+      )
+    expect(boxed).toEqual([])
+  })
+
+  it('grows a menu opened from a control out of that control, and opens a right-click menu at once', () => {
+    const still = floatingElements()
+      .filter(({ key }) => !NOT_A_MENU.has(key) && !OPENS_AT_ONCE.has(key))
+      .filter(({ classes }) => !/\banimate-pop-flat\b/.test(classes) || !/\borigin-/.test(classes))
+      .map(({ key }) => key)
+    const popping = floatingElements()
+      .filter(({ key, classes }) => OPENS_AT_ONCE.has(key) && /\banimate-/.test(classes))
+      .map(({ key }) => key)
+    expect([...still, ...popping]).toEqual([])
+  })
+})

@@ -44,3 +44,14 @@ describe('DoneMenu entrance', () => {
     expect(screen.getByRole('menu')).toHaveAttribute('data-bare', 'false')
   })
 })
+
+// The same «Exportar a programa de DJ…» as the format menu: 231 px of Portuguese did not fit
+// the 256 px menu once its padding and icon were taken, and broke onto two lines.
+describe('DoneMenu width', () => {
+  it('keeps Export to DJ app on one line, with the menu as wide as that line needs', () => {
+    renderMenu()
+    fireEvent.click(screen.getByTestId('done-more'))
+    expect(screen.getByTestId('export-collection')).toHaveClass('whitespace-nowrap')
+    expect(screen.getByRole('menu')).toHaveClass('w-min', 'min-w-64')
+  })
+})

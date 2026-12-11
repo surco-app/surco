@@ -61,6 +61,16 @@ describe('CueGridControls', () => {
     expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('@min-[1216px]:flex')
   })
 
+  // The popover's entrance is a plain rule that beats the wide line's animate-none, so the
+  // tools sitting inline in a wide window faded and grew in each time the editor opened.
+  it('plays the entrance only while the fine tools open as a panel', () => {
+    setup()
+    const panel = screen.getByTestId('cues-grid-fine-panel')
+    expect(panel).not.toHaveClass('animate-pop-flat')
+    fireEvent.click(screen.getByTestId('cues-grid-fine'))
+    expect(panel).toHaveClass('animate-pop-flat')
+  })
+
   // When the window is too narrow for the whole deck line, the fine tools fold behind one
   // button and open as a panel over it: one set of buttons, so a tool works the same either way.
   it('opens and closes the fine tools from one button that keeps a single set of tools', () => {
