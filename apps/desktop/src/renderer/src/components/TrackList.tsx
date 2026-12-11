@@ -518,6 +518,9 @@ export const TEXT_OF: Record<
   comment: (t) => t.meta.comment,
 }
 
+// These columns give way when the list is narrow, so their text cuts inside the cell.
+const OPTIONAL_FIGURE = `${ROW_TRAILING} min-w-0 truncate`
+
 // A cell of its own, so a row only probes its file when one of these columns is shown; the
 // two share the one query of the path.
 function FileFactCell({
@@ -539,7 +542,7 @@ function FileFactCell({
         ? formatUpTo(data.sampleRateHz / 1000, 1, i18n.language)
         : ''
   return (
-    <span data-testid={`row-col-${fact}`} className={ROW_TRAILING}>
+    <span data-testid={`row-col-${fact}`} className={OPTIONAL_FIGURE}>
       {text}
     </span>
   )
@@ -1225,7 +1228,11 @@ const TrackRow = memo(function TrackRow({
         return null
       case 'preview':
         return (
-          <span key={id} data-testid="row-col-preview" className="relative block h-7 min-w-0">
+          <span
+            key={id}
+            data-testid="row-col-preview"
+            className="relative block h-7 min-w-0 overflow-hidden"
+          >
             <RowWave
               request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}
               cues={t.sourcePreview?.cues ?? []}
@@ -1276,7 +1283,7 @@ const TrackRow = memo(function TrackRow({
         )
       case 'year':
         return (
-          <span key={id} data-testid="row-col-year" className={ROW_TRAILING}>
+          <span key={id} data-testid="row-col-year" className={OPTIONAL_FIGURE}>
             {t.meta.year}
           </span>
         )
@@ -1312,7 +1319,11 @@ const TrackRow = memo(function TrackRow({
         )
       case 'rating':
         return (
-          <span key={id} data-testid="row-col-rating" className="flex items-center">
+          <span
+            key={id}
+            data-testid="row-col-rating"
+            className="flex min-w-0 items-center overflow-hidden"
+          >
             {stars > 0 && (
               <span
                 role="img"
@@ -1345,7 +1356,7 @@ const TrackRow = memo(function TrackRow({
         return <FileFactCell key={id} path={t.inputPath} fact={id} />
       case 'dateAdded':
         return (
-          <span key={id} data-testid="row-col-dateAdded" className={ROW_TRAILING}>
+          <span key={id} data-testid="row-col-dateAdded" className={OPTIONAL_FIGURE}>
             {addedAt !== undefined &&
               new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(addedAt)}
           </span>

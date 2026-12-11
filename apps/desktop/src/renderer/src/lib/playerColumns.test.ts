@@ -4,6 +4,7 @@ import {
   FIT_MAX_PX,
   fitWidth,
   gridTemplate,
+  MENU_GROUPS,
   SORT_OF,
   shownColumns,
   toggleColumn,
@@ -59,6 +60,19 @@ describe('player columns', () => {
   it('adds a hidden column and removes a shown one', () => {
     expect(toggleColumn(DEFAULT_COLUMNS, 'year')).toContain('year')
     expect(toggleColumn(DEFAULT_COLUMNS, 'genre')).not.toContain('genre')
+  })
+
+  // At 1280 px with every column on, the fixed widths alone overflowed the list and cut off the
+  // right-hand columns. The optional ones give way after the text columns; the core ones never do.
+  it('lets the optional figure columns give way and keeps the core ones fixed', () => {
+    const all = shownColumns(MENU_GROUPS.flat())
+    const tracks = gridTemplate(all, {}).split(' ')
+    const at = (id: string): string => tracks[all.indexOf(id as never)]
+    expect(at('preview')).toBe('minmax(0,8rem)')
+    for (const id of ['year', 'rating', 'fileType', 'bitrate', 'sampleRate', 'dateAdded'])
+      expect(at(id)).toMatch(/^minmax\(0,[\d.]+rem\)$/)
+    expect(at('time')).toBe('3.5rem')
+    expect(at('fit')).toBe('7rem')
   })
 
   // A fitted width must not stop the column from giving way when the room runs short.

@@ -107,20 +107,26 @@ export function toggleColumn(
 const FIXED_WIDTH: Partial<Record<PlayerColumnId, string>> = {
   order: '2rem',
   cover: '1.75rem',
-  preview: '8rem',
-  // Room for «Année» and the sort arrow that always takes its place beside a name.
-  year: '3.5rem',
   time: '3.5rem',
   bpm: '4.75rem',
   key: '4.5rem',
   type: '1.5rem',
+  fit: '7rem',
+  deck: '3rem',
+}
+
+// The optional figure columns are only as wide as this when there is room. With every column on
+// at 1280 px the fixed widths alone overflowed the list and cut the right-hand ones off, so these
+// give way after the text columns do, while the core columns above never shrink.
+const OPTIONAL_WIDTH: Partial<Record<PlayerColumnId, string>> = {
+  preview: '8rem',
+  // Room for «Année» and the sort arrow that always takes its place beside a name.
+  year: '3.5rem',
   rating: '4.5rem',
   fileType: '3rem',
   bitrate: '3.5rem',
   sampleRate: '3rem',
   dateAdded: '5.5rem',
-  fit: '7rem',
-  deck: '3rem',
 }
 
 // Every text column but the title and the artist has a floor of 0, so when the room runs short
@@ -147,6 +153,8 @@ export function gridTemplate(
     .map((id) => {
       const fixed = FIXED_WIDTH[id]
       if (fixed) return fixed
+      const optional = OPTIONAL_WIDTH[id]
+      if (optional) return `minmax(0,${optional})`
       const fitted = widths[id]
       if (fitted === undefined) return FLEX_WIDTH[id]
       return `minmax(${FLOOR[id] ?? '0'},${fitted}px)`

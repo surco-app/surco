@@ -1862,6 +1862,21 @@ describe('TrackList in columns', () => {
   const cell = (row: HTMLElement, column: string): HTMLElement =>
     within(row).getByTestId(`row-col-${column}`)
 
+  // The optional figure columns give way in a narrow list, so their text must cut inside the cell
+  // instead of spilling over the next column.
+  it('lets the optional cells shrink and cut their text', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      player: true,
+      columns: true,
+      playerColumns: { shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'preview']), widths: {} },
+    })
+    const row = screen.getByTestId('track-row')
+    for (const column of ['year', 'fileType', 'dateAdded'])
+      expect(cell(row, column)).toHaveClass('min-w-0', 'truncate')
+    expect(cell(row, 'rating')).toHaveClass('min-w-0', 'overflow-hidden')
+    expect(cell(row, 'preview')).toHaveClass('min-w-0', 'overflow-hidden')
+  })
+
   it('draws each row as one line with a cell per column', () => {
     renderList(
       [
