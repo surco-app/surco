@@ -1505,15 +1505,7 @@ describe('TrackListHeader columns menu', () => {
   // A name that cannot sort must not look like it can: it is plain text, never a button.
   it('draws the names of the columns that cannot sort as plain text', () => {
     let shown = DEFAULT_COLUMNS
-    for (const id of [
-      'label',
-      'remixer',
-      'mixName',
-      'comment',
-      'bitrate',
-      'sampleRate',
-      'preview',
-    ] as const)
+    for (const id of ['label', 'remixer', 'mixName', 'comment', 'bitrate', 'sampleRate'] as const)
       shown = toggleColumn(shown, id)
     renderHeader({ player: true, playerColumns: { shown, widths: {} } })
     for (const id of [

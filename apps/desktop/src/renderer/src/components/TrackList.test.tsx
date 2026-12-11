@@ -2205,8 +2205,9 @@ describe('TrackList in columns', () => {
     }
     afterEach(() => vi.unstubAllGlobals())
 
-    // Most DJs never open the column menu: their rows must stay exactly as they were.
-    it('draws the cells of today, in their order, with the default columns', () => {
+    // Most DJs never open the column menu: their rows carry the preview wave and the usual
+    // columns, in their order.
+    it('draws the preview and the usual cells, in their order, with the default columns', () => {
       renderList([track({ id: 'a' })], null, [], {
         player: true,
         columns: true,
@@ -2214,6 +2215,7 @@ describe('TrackList in columns', () => {
       })
       const row = screen.getByTestId('track-row')
       expect(columnIds(row)).toEqual([
+        'row-col-preview',
         'row-col-title',
         'row-col-artist',
         'row-col-genre',

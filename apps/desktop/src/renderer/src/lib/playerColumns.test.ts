@@ -11,10 +11,11 @@ import {
 } from './playerColumns'
 
 describe('player columns', () => {
-  // Someone who never touched the menu must keep seeing the list as it was.
-  it("draws today's player list for a user who never picked columns", () => {
+  // The wave beside each title is how a DJ spots a track's shape at a glance, so the player
+  // shows it to anyone who never touched the menu, next to the columns the list always had.
+  it('draws the preview and the usual columns for a user who never picked columns', () => {
     expect(gridTemplate(shownColumns(undefined), {})).toBe(
-      '2rem 1.75rem minmax(8rem,3fr) minmax(5rem,2fr) minmax(0,1.25fr) 3.5rem 4.75rem 4.5rem 1.5rem 7rem 3rem',
+      '2rem 1.75rem minmax(0,8rem) minmax(8rem,3fr) minmax(5rem,2fr) minmax(0,1.25fr) 3.5rem 4.75rem 4.5rem 1.5rem 7rem 3rem',
     )
   })
 
