@@ -336,15 +336,15 @@ describe('blockGroupsOf', () => {
   const ids = (groups: { id: string }[][]) => groups.map((g) => g.map((r) => r.id))
 
   it('keeps every block a chosen track belongs to, whole and apart', () => {
-    expect(ids(blockGroupsOf(rows, breaks, new Set(['b'])))).toEqual([['a', 'b']])
-    expect(ids(blockGroupsOf(rows, breaks, new Set(['b', 'd'])))).toEqual([
+    expect(ids(blockGroupsOf(rows, breaks, new Set(['b']), true))).toEqual([['a', 'b']])
+    expect(ids(blockGroupsOf(rows, breaks, new Set(['b', 'd']), true))).toEqual([
       ['a', 'b'],
       ['c', 'd'],
     ])
   })
 
   it('keeps every block while none is chosen in the list, so the playlist is never empty', () => {
-    expect(ids(blockGroupsOf(rows, breaks, new Set(['elsewhere'])))).toEqual([
+    expect(ids(blockGroupsOf(rows, breaks, new Set(['elsewhere']), true))).toEqual([
       ['a', 'b'],
       ['c', 'd'],
     ])
@@ -354,18 +354,23 @@ describe('blockGroupsOf', () => {
     const repeated = ['a', 'c', 'c', 'd'].map((id) => ({ id }))
     const repeatedBreaks = new Map([['c~1', ['s1']]])
 
-    it('leaves a chosen track in its first block only, though two blocks hold it', () => {
-      expect(ids(blockGroupsOf(repeated, repeatedBreaks, new Set(['c'])))).toEqual([
+    it('keeps it in every block that holds it where the program takes repeats, so each of its pairs stays whole', () => {
+      expect(ids(blockGroupsOf(repeated, repeatedBreaks, new Set(['c']), true))).toEqual([
         ['a', 'c'],
-        ['d'],
+        ['c', 'd'],
       ])
     })
 
-    it('drops a block the first one leaves empty, so no separator stands for nothing', () => {
-      const twins = ['a', 'b', 'a', 'b'].map((id) => ({ id }))
-      const twinBreaks = new Map([['a~1', ['s1']]])
-      expect(ids(blockGroupsOf(twins, twinBreaks, new Set()))).toEqual([['a', 'b']])
+    it('joins the blocks it links where the program holds a track once, so no pair is left with a lone track', () => {
+      expect(ids(blockGroupsOf(repeated, repeatedBreaks, new Set(['c']), false))).toEqual([
+        ['a', 'c', 'd'],
+      ])
     })
+  })
+
+  it('puts a track once in its block, since two rows of one pair are one track to mix', () => {
+    const doubled = ['a', 'a', 'b'].map((id) => ({ id }))
+    expect(ids(blockGroupsOf(doubled, new Map(), new Set(), true))).toEqual([['a', 'b']])
   })
 })
 

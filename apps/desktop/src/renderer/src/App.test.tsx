@@ -10590,7 +10590,7 @@ describe('App source playlists', () => {
         })
       })
 
-      it('puts it in the new playlist once, since the playlist holds tracks, not rows', async () => {
+      it('puts it in the new playlist in each of its blocks, so no pair is left with a lone track', async () => {
         const editPlaylist = vi
           .fn<ProgramReads['editPlaylist']>()
           .mockResolvedValue({ applied: true, createdId: 'new' })
@@ -10604,8 +10604,10 @@ describe('App source playlists', () => {
             { contentId: 'r2' },
             { contentId: 'r3' },
             { separator: true },
+            { contentId: 'r3' },
             { contentId: 'r4' },
           ],
+          repeats: true,
         })
       })
 
