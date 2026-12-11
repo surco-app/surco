@@ -42,7 +42,17 @@ import { useTranslation } from 'react-i18next'
 import type { Command } from '../lib/commands'
 import type { LibrarySource } from '../lib/librarySource'
 import { ignoreDisabledClick } from '../lib/menuStep'
-import { DEFAULT_PLAYER_COLUMNS, gridTemplate, type PlayerColumns } from '../lib/playerColumns'
+import {
+  DEFAULT_COLUMNS,
+  DEFAULT_PLAYER_COLUMNS,
+  gridTemplate,
+  LOCKED,
+  MENU_GROUPS,
+  type PlayerColumnId,
+  type PlayerColumns,
+  SORT_OF,
+  toggleColumn,
+} from '../lib/playerColumns'
 import { formatCount } from '../lib/stats'
 import type { FilterSelection, FilterTab, TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
@@ -77,6 +87,7 @@ interface Props {
   player?: boolean
   // The player's columns, so the names over the rows take the rows' own grid.
   playerColumns?: PlayerColumns
+  onColumnsChange: (next: PlayerColumns) => void
   // The deck the player's Encaje column and shifts are measured against.
   fit?: FitReferenceProps
   // The open playlist, which heads the player's one row with its count.
@@ -259,22 +270,21 @@ function RenumberMenu({
   )
 }
 
-// The player's columns, left to right. Over the covers a «#» gives back the playlist's own
-// order, as the first column of rekordbox does: it is the DJ's set, and once a column had sorted
-// the list nothing went back to it. It sits over the row numbers, not over the covers. The cover
-// and type columns have no name and no sort: the type's icon says what it is.
-const COLUMNS: { id: string; sort: TrackSort | null; align: 'left' | 'right' }[] = [
-  { id: 'order', sort: 'import', align: 'right' },
-  { id: 'cover', sort: null, align: 'left' },
-  { id: 'title', sort: 'name', align: 'left' },
-  { id: 'artist', sort: 'artist', align: 'left' },
-  { id: 'genre', sort: 'genre', align: 'left' },
-  { id: 'time', sort: 'duration', align: 'right' },
-  { id: 'bpm', sort: 'bpm', align: 'right' },
-  { id: 'key', sort: 'key', align: 'left' },
-  { id: 'type', sort: null, align: 'left' },
-  { id: 'fit', sort: 'fit', align: 'right' },
-]
+// Over the covers a «#» gives back the playlist's own order, as the first column of rekordbox
+// does: it is the DJ's set, and once a column had sorted the list nothing went back to it. It sits
+// over the row numbers, not over the covers. The cover, type and deck columns have no name: the
+// type's icon says what it is. The figures are right-aligned in the rows, so their names are too.
+const UNNAMED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>(['cover', 'type', 'deck'])
+const RIGHT_ALIGNED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
+  'order',
+  'year',
+  'time',
+  'bpm',
+  'bitrate',
+  'sampleRate',
+  'dateAdded',
+  'fit',
+])
 
 function ColumnName({
   id,
@@ -388,6 +398,7 @@ export function TrackListHeader({
   deckALoaded = false,
   player = false,
   playerColumns = DEFAULT_PLAYER_COLUMNS,
+  onColumnsChange,
   fit,
   name,
   librarySource,
@@ -447,11 +458,15 @@ export function TrackListHeader({
   const [scrolled, setScrolled] = useState(false)
   const [viewMenu, setViewMenu] = useState<{ x: number; y: number } | null>(null)
   const [renumberMenu, setRenumberMenu] = useState<{ x: number; y: number } | null>(null)
+  const [columnsMenu, setColumnsMenu] = useState<{ x: number; y: number } | null>(null)
   const orderRef = useRef<HTMLButtonElement>(null)
   const renumberOffered = player && renumber !== undefined
   useEffect(() => {
     if (!renumberOffered) setRenumberMenu(null)
   }, [renumberOffered])
+  useEffect(() => {
+    if (!player) setColumnsMenu(null)
+  }, [player])
 
   useEffect(() => {
     const root = scrollRootRef?.current
@@ -830,15 +845,39 @@ export function TrackListHeader({
       )}
       {/* Under the filters in use, so the column names sit right over their cells. */}
       {player && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut to the columns menu, which every sortable name also opens from the keyboard
         <div
           data-testid="list-columns"
+          onContextMenu={(e) => {
+            // The # keeps the header's own menu when it offers no Renumerar.
+            if (
+              e.target instanceof Element &&
+              e.target.closest('[data-testid="list-column-order"]')
+            )
+              return
+            e.preventDefault()
+            e.stopPropagation()
+            setColumnsMenu({ x: e.clientX, y: e.clientY })
+          }}
           className="mx-2 grid h-6 items-center gap-2 px-2.5 text-label font-medium text-fg-faint"
           style={{ gridTemplateColumns: gridTemplate(playerColumns.shown, playerColumns.widths) }}
         >
-          {COLUMNS.map(({ id, sort, align }) =>
-            sort === null ? (
-              <span key={id} aria-hidden="true" />
-            ) : (
+          {playerColumns.shown.map((id) => {
+            if (UNNAMED.has(id)) return <span key={id} aria-hidden="true" />
+            const align = RIGHT_ALIGNED.has(id) ? 'right' : 'left'
+            const sort = SORT_OF[id]
+            if (sort === undefined)
+              return (
+                <span
+                  key={id}
+                  data-align={align}
+                  data-testid={`list-column-${id}`}
+                  className={`flex min-w-0 items-center ${align === 'right' ? 'justify-end' : ''}`}
+                >
+                  <span className="truncate">{tr(`trackList.columns.${id}`)}</span>
+                </span>
+              )
+            return (
               <ColumnName
                 key={id}
                 id={id}
@@ -850,12 +889,42 @@ export function TrackListHeader({
                 sortDir={sortDir}
                 disabled={sort === 'fit' && !(fit?.on && deckALoaded)}
                 onPress={() => (sortBy === sort ? toggleSortDir() : setSortBy(sort))}
-                onMenu={sort === 'import' && renumber ? setRenumberMenu : undefined}
+                onMenu={sort !== 'import' ? setColumnsMenu : renumber ? setRenumberMenu : undefined}
                 buttonRef={sort === 'import' ? orderRef : undefined}
               />
-            ),
-          )}
+            )
+          })}
         </div>
+      )}
+      {columnsMenu && player && (
+        <ViewMenu
+          x={columnsMenu.x}
+          y={columnsMenu.y}
+          label={tr('trackList.columns.menu')}
+          stayOpen
+          items={MENU_GROUPS.flatMap((group, g) =>
+            group.map((id, i) => ({
+              id,
+              label: tr(`trackList.columnMenu.${id}`),
+              checked: playerColumns.shown.includes(id),
+              disabled: LOCKED.has(id),
+              separatorBefore: g > 0 && i === 0,
+              onToggle: () =>
+                onColumnsChange({
+                  shown: toggleColumn(playerColumns.shown, id),
+                  widths: playerColumns.widths,
+                }),
+            })),
+          )}
+          actions={[
+            {
+              id: 'restore-columns',
+              label: tr('trackList.columns.restore'),
+              onPick: () => onColumnsChange({ shown: DEFAULT_COLUMNS, widths: {} }),
+            },
+          ]}
+          onClose={() => setColumnsMenu(null)}
+        />
       )}
       {renumberMenu && renumber && player && (
         <RenumberMenu

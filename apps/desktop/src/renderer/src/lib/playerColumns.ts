@@ -108,7 +108,8 @@ const FIXED_WIDTH: Partial<Record<PlayerColumnId, string>> = {
   order: '2rem',
   cover: '1.75rem',
   preview: '8rem',
-  year: '3rem',
+  // Room for «Année» and the sort arrow that always takes its place beside a name.
+  year: '3.5rem',
   time: '3.5rem',
   bpm: '4.75rem',
   key: '4.5rem',

@@ -4,6 +4,13 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
+import {
+  DEFAULT_COLUMNS,
+  gridTemplate,
+  MENU_GROUPS,
+  type PlayerColumnId,
+  toggleColumn,
+} from '../lib/playerColumns'
 import { EMPTY_FILTER } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { TrackListHeader } from './TrackListHeader'
@@ -31,6 +38,7 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
     onToggleSidebar: vi.fn(),
     onOpenLocation: vi.fn(),
     onFocusList: vi.fn(),
+    onColumnsChange: vi.fn(),
   }
   const element = (extra: Partial<Parameters<typeof TrackListHeader>[0]>) => (
     <TrackListHeader
@@ -1357,5 +1365,163 @@ describe('TrackListHeader # alignment', () => {
     renderHeader({ player: true })
     expect(screen.getByTestId('list-column-order')).toHaveAttribute('data-align', 'right')
     expect(screen.getByTestId('list-column-title')).toHaveAttribute('data-align', 'left')
+  })
+})
+
+// A DJ picks what the player's list shows the way rekordbox lets them, from a right click on the
+// column names, so the menu lives where the columns are and nowhere else.
+describe('TrackListHeader columns menu', () => {
+  const columnsMenu = () => screen.getByRole('menu', { name: i18n.t('trackList.columns.menu') })
+
+  it('opens on a right click of a name with every column in rekordbox-like groups', () => {
+    renderHeader({ player: true })
+    fireEvent.contextMenu(screen.getByTestId('list-column-title'))
+    const menu = columnsMenu()
+    const items = within(menu).getAllByRole('menuitemcheckbox')
+    expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(
+      MENU_GROUPS.flat().map((id) => `view-menu-${id}`),
+    )
+    for (const group of MENU_GROUPS.slice(1))
+      expect(screen.getByTestId(`view-menu-${group[0]}`).previousElementSibling?.tagName).toBe('HR')
+    for (const item of items) {
+      const id = item.getAttribute('data-testid')?.replace('view-menu-', '') as PlayerColumnId
+      expect(item).toHaveAttribute('aria-checked', String(DEFAULT_COLUMNS.includes(id)))
+    }
+    expect(screen.getByTestId('view-menu-year')).toHaveTextContent('Year')
+    expect(screen.getByTestId('view-menu-fileType')).toHaveTextContent('File Type')
+  })
+
+  // Without the title or the cover a row is no longer a track the DJ can recognise.
+  it('keeps the title and the artwork on, dimmed and inert', () => {
+    const { onColumnsChange } = renderHeader({ player: true })
+    fireEvent.contextMenu(screen.getByTestId('list-column-title'))
+    for (const id of ['title', 'cover']) {
+      const item = screen.getByTestId(`view-menu-${id}`)
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(item)
+    }
+    expect(onColumnsChange).not.toHaveBeenCalled()
+  })
+
+  // DJs turn on several columns at once, so a pick leaves the menu open for the next one.
+  it('adds a column and stays open for the next pick', () => {
+    const { onColumnsChange } = renderHeader({
+      player: true,
+      playerColumns: { shown: DEFAULT_COLUMNS, widths: { artist: 140 } },
+    })
+    fireEvent.contextMenu(screen.getByTestId('list-column-artist'))
+    fireEvent.click(screen.getByTestId('view-menu-year'))
+    expect(onColumnsChange).toHaveBeenCalledWith({
+      shown: toggleColumn(DEFAULT_COLUMNS, 'year'),
+      widths: { artist: 140 },
+    })
+    expect(columnsMenu()).toBeInTheDocument()
+  })
+
+  // A way back from any set of columns and fitted widths to the list the player first had.
+  it('restores the default columns and forgets the fitted widths', () => {
+    const { onColumnsChange } = renderHeader({
+      player: true,
+      playerColumns: { shown: toggleColumn(DEFAULT_COLUMNS, 'year'), widths: { artist: 140 } },
+    })
+    fireEvent.contextMenu(screen.getByTestId('list-column-title'))
+    const restore = screen.getByRole('menuitem', { name: i18n.t('trackList.columns.restore') })
+    expect(restore).toHaveTextContent('Restore Default Columns')
+    fireEvent.click(restore)
+    expect(onColumnsChange).toHaveBeenCalledWith({ shown: DEFAULT_COLUMNS, widths: {} })
+  })
+
+  it.each([
+    ['Shift+F10', { key: 'F10', shiftKey: true }],
+    ['the menu key', { key: 'ContextMenu' }],
+  ])('opens from the keyboard on a name with %s', (_name, key) => {
+    renderHeader({ player: true })
+    fireEvent.keyDown(screen.getByTestId('list-column-bpm'), key)
+    expect(columnsMenu()).toBeInTheDocument()
+  })
+
+  // The row of names is the columns' place: a right click between two names means them too,
+  // not the View menu the rest of the header opens.
+  it('opens on a right click of the empty space between the names', () => {
+    renderHeader({ player: true })
+    fireEvent.contextMenu(screen.getByTestId('list-columns'))
+    expect(columnsMenu()).toBeInTheDocument()
+    expect(screen.queryByRole('menu', { name: i18n.t('view.menu') })).toBeNull()
+  })
+
+  // The # keeps its own menu, Renumerar, where rekordbox puts it.
+  it('leaves the # with the renumber menu', () => {
+    renderHeader({ player: true, sortBy: 'name', renumber: { reason: null, onRun: vi.fn() } })
+    fireEvent.contextMenu(screen.getByTestId('list-column-order'))
+    expect(screen.getByTestId('list-column-order-menu')).toBeInTheDocument()
+    expect(screen.queryByRole('menu', { name: i18n.t('trackList.columns.menu') })).toBeNull()
+  })
+
+  // A name that is not over its cells points at the wrong figures: the names take the rows'
+  // own grid and come in the rows' order, one per cell.
+  it('names every shown column over its cell, in the rows grid and order', () => {
+    let shown = DEFAULT_COLUMNS
+    for (const id of ['preview', 'album', 'label', 'remixer', 'mixName', 'year', 'rating'] as const)
+      shown = toggleColumn(shown, id)
+    for (const id of ['comment', 'fileType', 'bitrate', 'sampleRate', 'dateAdded'] as const)
+      shown = toggleColumn(shown, id)
+    const widths = { album: 160 }
+    renderHeader({ player: true, playerColumns: { shown, widths } })
+    const columns = screen.getByTestId('list-columns')
+    expect(columns.style.gridTemplateColumns).toBe(gridTemplate(shown, widths))
+    expect(columns.children).toHaveLength(shown.length)
+    shown.forEach((id, i) => {
+      const cell = columns.children[i]
+      if (id === 'cover' || id === 'type' || id === 'deck')
+        expect(cell).toHaveAttribute('aria-hidden', 'true')
+      else expect(cell).toHaveAttribute('data-testid', `list-column-${id}`)
+    })
+  })
+
+  // A name that cannot sort must not look like it can: it is plain text, never a button.
+  it('draws the names of the columns that cannot sort as plain text', () => {
+    let shown = DEFAULT_COLUMNS
+    for (const id of [
+      'label',
+      'remixer',
+      'mixName',
+      'comment',
+      'bitrate',
+      'sampleRate',
+      'preview',
+    ] as const)
+      shown = toggleColumn(shown, id)
+    renderHeader({ player: true, playerColumns: { shown, widths: {} } })
+    for (const id of [
+      'label',
+      'remixer',
+      'mixName',
+      'comment',
+      'bitrate',
+      'sampleRate',
+      'preview',
+    ]) {
+      const name = screen.getByTestId(`list-column-${id}`)
+      expect(name.tagName).toBe('SPAN')
+      expect(name).toHaveTextContent(i18n.t(`trackList.columns.${id}`))
+    }
+    for (const id of ['album', 'year', 'rating', 'fileType', 'dateAdded'] as const) {
+      cleanup()
+      renderHeader({
+        player: true,
+        playerColumns: { shown: toggleColumn(DEFAULT_COLUMNS, id), widths: {} },
+      })
+      expect(screen.getByTestId(`list-column-${id}`).tagName).toBe('BUTTON')
+    }
+  })
+
+  // A right click on a plain-text name opens the menu too: every column name is the way in.
+  it('opens on a right click of a name that cannot sort', () => {
+    renderHeader({
+      player: true,
+      playerColumns: { shown: toggleColumn(DEFAULT_COLUMNS, 'label'), widths: {} },
+    })
+    fireEvent.contextMenu(screen.getByTestId('list-column-label'))
+    expect(columnsMenu()).toBeInTheDocument()
   })
 })

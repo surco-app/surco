@@ -299,6 +299,7 @@ import {
   type SavedCues,
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
+import type { PlayerColumns } from './lib/playerColumns'
 import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
@@ -6473,6 +6474,9 @@ export default function App(): React.JSX.Element {
   const toggleListPositions = useStableCallback(() =>
     saveSettings({ showListPositions: !showListPositions }),
   )
+  const changePlayerColumns = useStableCallback((next: PlayerColumns) =>
+    saveSettings({ playerColumns: next.shown, playerColumnWidths: next.widths }),
+  )
   const toggleRailNames = useStableCallback(() => saveSettings({ showRailNames: !showRailNames }))
   const toggleSidebar = useStableCallback(() => saveSettings({ showSidebar: !showSidebar }))
   const hideToReview = useStableCallback(() => {
@@ -7334,6 +7338,7 @@ export default function App(): React.JSX.Element {
                             deckALoaded={loadedDecks}
                             player={inPlayer}
                             playerColumns={playerColumns}
+                            onColumnsChange={changePlayerColumns}
                             fit={{
                               on: fitOn,
                               onSwitch: (on) => {
