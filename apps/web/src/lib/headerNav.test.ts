@@ -6,7 +6,7 @@ import Footer from '../components/Footer'
 import Header from '../components/Header'
 import { DONATE_URL } from '../config'
 import { loadI18n } from '../i18n'
-import { PAGES } from './nav'
+import { HOME, PAGES } from './nav'
 
 const es = await loadI18n('es')
 
@@ -62,5 +62,25 @@ describe('header navigation', () => {
   it('keeps the donation link reachable from the footer', () => {
     const link = render(Footer).match(/<a[^>]*data-testid="footer-donate"[^>]*>/)?.[0]
     expect(link).toContain(`href="${DONATE_URL}"`)
+  })
+})
+
+// A page that only passes its own language links, like the English product pages, has
+// none of the landing's anchors. Its logo and Download buttons must go back to the home,
+// or a visitor arriving from search clicks Download and nothing happens.
+describe('header on a page that only passes its language links', () => {
+  it('sends the logo and every Download button to the home, not to missing anchors', async () => {
+    const en = await loadI18n('en')
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n: en },
+        createElement(Header, { alternates: { ...HOME, en: '/en/fake-flac-detector' } }),
+      ),
+    )
+    const links = hrefs(html)
+    expect(links).not.toContain('#top')
+    expect(links).not.toContain('#instalar')
+    expect(links).toContain(`${HOME.en}#instalar`)
   })
 })

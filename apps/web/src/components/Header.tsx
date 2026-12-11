@@ -14,7 +14,9 @@ const GLYPH_POP =
 const FLOATING_SHADOW = 'shadow-[0_16px_40px_color-mix(in_srgb,var(--color-scrim)_60%,transparent)]'
 
 // `page` marks which standalone page renders the header; section links then
-// point back to the landing instead of to anchors that don't exist here.
+// point back to the landing instead of to anchors that don't exist here. Pages
+// outside PAGES, like the English product pages, pass only `alternates`, and are
+// just as far from the landing's anchors.
 export default function Header({
   page,
   alternates,
@@ -35,6 +37,7 @@ export default function Header({
   )
   const lang = i18n.language as Language
   const home = HOME[lang]
+  const onLanding = !page && !alternates
   const languageHref = (code: Language) =>
     alternates?.[code] ?? (page ? PAGES[page][code] : HOME[code])
   // A manual choice persists, and landing-page section ids survive the switch.
@@ -152,7 +155,7 @@ export default function Header({
           scale either: shrinking it about its centre pulled the logo off the page's
           left edge. Only the background changes on scroll. */}
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6 sm:px-10">
-        <a href={page ? home : '#top'} className="flex items-center gap-3">
+        <a href={onLanding ? '#top' : home} className="flex items-center gap-3">
           {/* The disc cropped to its rim, not the app icon: the icon keeps the margin macOS
               asks of a Dock tile, which held the disc to 36 of these 48px, and its dark rim
               melted into the page so only the blue label read. Here the rim is lifted. */}
@@ -346,7 +349,7 @@ export default function Header({
             </ul>
           </div>
           <a
-            href={page ? `${home}#instalar` : '#instalar'}
+            href={onLanding ? '#instalar' : `${home}#instalar`}
             data-testid="header-download"
             className={`hidden ${btnPrimary} transition-[opacity,translate,visibility,scale]! motion-reduce:transition-[opacity,visibility]! duration-200! ease-(--ease-strong)! px-4 py-1.5 text-sm sm:inline-flex ${
               heroCtaPassed ? '' : 'pointer-events-none invisible translate-y-1 opacity-0'
@@ -443,7 +446,7 @@ export default function Header({
             {t('nav.cambios')}
           </a>
           <a
-            href={page ? `${home}#instalar` : '#instalar'}
+            href={onLanding ? '#instalar' : `${home}#instalar`}
             data-testid="header-mobile-download"
             onClick={() => setOpen(false)}
             className={`${btnPrimary} mt-2 mb-3 flex px-4 py-2.5 text-sm`}
