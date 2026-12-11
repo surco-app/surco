@@ -391,6 +391,9 @@ export interface Settings {
   // full-file decode entirely. Persisted so the choice sticks across tracks and restarts.
   showWaveform: boolean
   showListWaves: boolean
+  // undefined means the player's default columns; widths are the ones the DJ fitted by hand.
+  playerColumns?: string[]
+  playerColumnWidths: Record<string, number>
   showListPositions: boolean
   matchingSuggestionsOpen: boolean
   showRailNames: boolean

@@ -123,6 +123,7 @@ export const testSettings: Settings = {
   autoAnalyze: false,
   showWaveform: true,
   showListWaves: true,
+  playerColumnWidths: {},
   showListPositions: true,
   matchingSuggestionsOpen: true,
   showRailNames: true,

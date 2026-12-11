@@ -306,6 +306,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     theme: 'system',
     density: 'normal',
     showListWaves: true,
+    playerColumnWidths: {},
     showListPositions: true,
     matchingSuggestionsOpen: true,
     showRailNames: true,

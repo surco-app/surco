@@ -180,6 +180,7 @@ export const defaults: Settings = {
   resultsWidth: null,
   showWaveform: true,
   showListWaves: true,
+  playerColumnWidths: {},
   showListPositions: true,
   matchingSuggestionsOpen: true,
   showRailNames: true,
