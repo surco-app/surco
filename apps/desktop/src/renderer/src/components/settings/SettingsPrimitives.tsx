@@ -22,10 +22,10 @@ const NESTED_LABEL = 'text-xs font-medium text-fg-dim'
 // no box, its hover and its press saying it is a button. The negative inline margin cancels
 // the hover's padding so the word lines up with the label above it.
 export const SETTINGS_ACTION =
-  'press -mx-2 rounded-md px-2 py-1 text-sm text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:cursor-not-allowed disabled:opacity-40'
+  'press -mx-2 rounded-md px-2 py-1 text-sm text-[var(--color-accent)] enabled:hover:bg-[var(--color-hover)] disabled:cursor-not-allowed disabled:opacity-40'
 // The same action when it is an icon on its own, beside a field.
 export const SETTINGS_ICON_ACTION =
-  'press flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
+  'press flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-fg-muted enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
 const InNamedSection = createContext(false)
 const HintsVisible = createContext(true)
 export const SettingsHintsVisible = HintsVisible.Provider
