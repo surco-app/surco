@@ -56,7 +56,7 @@ import {
 } from '../lib/playerColumns'
 import { formatCount } from '../lib/stats'
 import { type TitleRow, titleCellWidth } from '../lib/titleMarks'
-import { type FilterSelection, type FilterTab, initialSortDir, type TrackSort } from '../lib/triage'
+import type { FilterSelection, FilterTab, TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { FitReference, type FitReferenceProps } from './FitReference'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
@@ -113,6 +113,10 @@ interface Props {
   hasAddedDates?: boolean
   sortDir: 'asc' | 'desc'
   toggleSortDir: () => void
+  // The whole order a name's first click is about to change, held by App, which owns it, and
+  // put back when that click turns out to be a double-click's.
+  holdSort: () => void
+  restoreHeldSort: () => void
   tracks: TrackItem[]
   // The rows on screen: a track a playlist holds twice is two of them, as the pill counts.
   visibleRows: TrackItem[]
@@ -458,6 +462,8 @@ export function TrackListHeader({
   hasAddedDates = false,
   sortDir,
   toggleSortDir,
+  holdSort,
+  restoreHeldSort,
   tracks,
   visibleRows,
   selectedId,
@@ -515,21 +521,14 @@ export function TrackListHeader({
   useEffect(() => {
     if (!player) setColumnsMenu(null)
   }, [player])
-  // The order a name's first click left, so the double-click it turns out to be puts it back.
-  const sortBeforeClick = useRef<{
-    id: PlayerColumnId
-    sortBy: TrackSort
-    sortDir: 'asc' | 'desc'
-  } | null>(null)
+  // The name whose first click App holds the order for, so only a double-click on that same
+  // name puts it back.
+  const clickedName = useRef<PlayerColumnId | null>(null)
 
   function restoreSort(id: PlayerColumnId): void {
-    const held = sortBeforeClick.current
-    sortBeforeClick.current = null
-    if (!held || held.id !== id) return
-    if (held.sortBy !== sortBy) {
-      setSortBy(held.sortBy)
-      if (initialSortDir(held.sortBy) !== held.sortDir) toggleSortDir()
-    } else if (held.sortDir !== sortDir) toggleSortDir()
+    const held = clickedName.current === id
+    clickedName.current = null
+    if (held) restoreHeldSort()
   }
 
   // Measured in the font the rows draw the column in, read off a row on screen, so the fit
@@ -992,7 +991,8 @@ export function TrackListHeader({
                 sortDir={sortDir}
                 disabled={sort === 'fit' && !(fit?.on && deckALoaded)}
                 onPress={() => {
-                  sortBeforeClick.current = { id, sortBy, sortDir }
+                  clickedName.current = id
+                  holdSort()
                   if (sortBy === sort) toggleSortDir()
                   else setSortBy(sort)
                 }}

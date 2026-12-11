@@ -3204,6 +3204,33 @@ export default function App(): React.JSX.Element {
   // The first scores to land after that switch are the order the DJ asked for, not a re-sort
   // under the pointer; a deck loaded later brings scores that are held as usual.
   const awaitingFitScores = useRef(false)
+  // The order as a name's first click found it, every part of it, so the double-click that
+  // click turns out to be leaves the order, and what the decks and the switch hold of it, as it
+  // was. The decks' mark goes back only once the order is drawn: under the pointer it would hold
+  // the list in the first click's order while the names say the decks' one.
+  const sortBeforeNameClick = useRef<{
+    sortBy: TrackSort
+    sortDir: 'asc' | 'desc'
+    setByDecks: string
+    awaitingScores: boolean
+  } | null>(null)
+  const holdSort = useCallback(() => {
+    const { sortBy: held, sortDir: heldDir } = store.getState()
+    sortBeforeNameClick.current = {
+      sortBy: held,
+      sortDir: heldDir,
+      setByDecks: sortSetByDecks.current,
+      awaitingScores: awaitingFitScores.current,
+    }
+  }, [store])
+  const restoreHeldSort = useCallback(() => {
+    const held = sortBeforeNameClick.current
+    sortBeforeNameClick.current = null
+    if (!held) return
+    awaitingFitScores.current = held.awaitingScores
+    flushSync(() => store.setState({ sortBy: held.sortBy, sortDir: held.sortDir }))
+    sortSetByDecks.current = held.setByDecks
+  }, [store])
   // The switch as the last click left it, ahead of the render: two clicks in one batch are an on and
   // an off, and only the on has a marker to set.
   const fitOnNow = useRef(false)
@@ -7418,6 +7445,8 @@ export default function App(): React.JSX.Element {
                             hasAddedDates={hasAddedDates}
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
+                            holdSort={holdSort}
+                            restoreHeldSort={restoreHeldSort}
                             // The head counts rows, as the program counts a playlist that
                             // holds a track twice; Matching repeats a track per block and
                             // goes on counting its tracks.

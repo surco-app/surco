@@ -41,6 +41,8 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
     onOpenLocation: vi.fn(),
     onFocusList: vi.fn(),
     onColumnsChange: vi.fn(),
+    holdSort: vi.fn(),
+    restoreHeldSort: vi.fn(),
   }
   const element = (extra: Partial<Parameters<typeof TrackListHeader>[0]>) => (
     <TrackListHeader
@@ -1595,10 +1597,18 @@ describe('TrackListHeader fits a column on a double-click', () => {
     document.body.append(cell)
   }
 
-  // A fake of App's sort: picking a column resets its direction, as App does, so a restore that
-  // forgets the direction shows up here.
+  // A fake of App's sort: picking a column resets its direction, as App does, and App holds the
+  // order a name's first click found and puts it back when asked.
   function renderWithSort(start: { sortBy: TrackSort; sortDir: 'asc' | 'desc' }) {
     const state = { ...start }
+    let held = { ...start }
+    const holdSort = vi.fn(() => {
+      held = { ...state }
+    })
+    const restoreHeldSort = vi.fn(() => {
+      Object.assign(state, held)
+      changeHeader({ ...state })
+    })
     const setSortBy = vi.fn((v: TrackSort) => {
       state.sortBy = v
       state.sortDir = initialSortDir(v)
@@ -1615,9 +1625,11 @@ describe('TrackListHeader fits a column on a double-click', () => {
       titleRows: () => titleRows,
       setSortBy,
       toggleSortDir,
+      holdSort,
+      restoreHeldSort,
       ...start,
     })
-    return { ...handlers, setSortBy, toggleSortDir, state }
+    return { ...handlers, setSortBy, toggleSortDir, restoreHeldSort, state }
   }
 
   function doubleClick(el: HTMLElement): void {
@@ -1713,11 +1725,14 @@ describe('TrackListHeader fits a column on a double-click', () => {
   // a wider column, not for the list to move under them.
   it('leaves the list in the order and direction it had before the double-click', () => {
     stubCanvas()
-    const { setSortBy, state } = renderWithSort({ sortBy: 'name', sortDir: 'desc' })
+    const { setSortBy, restoreHeldSort, state } = renderWithSort({
+      sortBy: 'name',
+      sortDir: 'desc',
+    })
     doubleClick(screen.getByTestId('list-column-artist'))
     expect(state).toEqual({ sortBy: 'name', sortDir: 'desc' })
     expect(setSortBy.mock.calls.filter(([v]) => v === 'artist').length).toBeLessThanOrEqual(1)
-    expect(setSortBy).toHaveBeenLastCalledWith('name')
+    expect(restoreHeldSort).toHaveBeenCalledTimes(1)
   })
 
   it('turns the direction back when the double-click lands on the column in use', () => {
