@@ -165,6 +165,7 @@ import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
 import { usePlayer } from './hooks/usePlayer'
+import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
@@ -298,7 +299,6 @@ import {
   type SavedCues,
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
-import { type PlayerColumns, shownColumns } from './lib/playerColumns'
 import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
@@ -794,14 +794,7 @@ export default function App(): React.JSX.Element {
     onLoadError: () => setAppError({ kind: 'settingsLoad' }),
     onSaveError: () => setAppError({ kind: 'settingsSave' }),
   })
-  // One object for as long as the two settings hold, since every row of the list is memoized on it.
-  const playerColumns = useMemo<PlayerColumns>(
-    () => ({
-      shown: shownColumns(settings?.playerColumns),
-      widths: settings?.playerColumnWidths ?? {},
-    }),
-    [settings?.playerColumns, settings?.playerColumnWidths],
-  )
+  const playerColumns = usePlayerColumns(settings?.playerColumns, settings?.playerColumnWidths)
   const programsAvailable = useProgramsAvailable()
   const playlistLibrariesFound = Object.fromEntries(
     LIBRARY_PROGRAMS.map((l) => [l, (programsAvailable[l] ?? false) && PROGRAM_CAN[l].reach]),
