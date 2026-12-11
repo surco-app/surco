@@ -33,7 +33,7 @@ Pending approval (public, outside the repo):
 | Action | Impact | Effort | Conf. |
 |---|---|---|---|
 | Sketch of a reusable `ProductPage` (hero, problem, real screenshots, features, visible FAQ + `FAQPage`, breadcrumbs + `BreadcrumbList`, internal links, CTA), built from the existing `ConvertPage`. Review with apple-design before building. | H | M | H |
-| `/en/fake-flac-detector`: the quality hub, linking the two existing quality use cases | H | M | H |
+| **Done (branch `seo-geo`)**: `/en/fake-flac-detector`, the quality hub, built on the reusable `ProductPage` (content in `src/lib/productPages.ts`, linked from the English footer) | H | M | H |
 | `/en/fakin-the-funk-alternative` | H | M | H |
 | `/en/spek-alternative` | M | M | H |
 | `/en/discogs-tagger` | M | M | M |
