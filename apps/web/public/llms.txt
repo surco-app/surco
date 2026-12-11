@@ -1,0 +1,45 @@
+# Surco
+
+> Surco is a free, open-source (GPL-3.0) desktop app for DJs and music collectors. It tags tracks from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz and Apple Music, detects fake lossless files with a spectrogram, converts between AIFF, WAV, FLAC, ALAC and MP3, edits rekordbox cues and keeps rekordbox, Traktor, Engine DJ, Serato, VirtualDJ and Apple Music libraries in sync. It runs on macOS, Windows and Linux.
+
+## Facts
+
+- Price: free, with no account, subscription or usage limits. Development is funded by optional donations.
+- License: GPL-3.0-or-later. Source code at https://github.com/surco-app/surco
+- Platforms: macOS (Apple Silicon and Intel, notarized), Windows (installer) and Linux (AppImage). Automatic updates.
+- Install: download from https://getsurco.app/en or, on macOS, `brew install --cask surco-app/surco/surco`. All builds: https://github.com/surco-app/surco-releases/releases
+- Languages: English, Spanish, German, French, Brazilian Portuguese, Japanese, Catalan and Italian.
+- Audio formats read: WAV, FLAC, AIFF, ALAC, MP3, M4A, AAC, OGG and OPUS. Formats written: AIFF, WAV, FLAC, ALAC and MP3 (320 kbps or V0).
+- DJ software: rekordbox, Traktor, Engine DJ, Serato and VirtualDJ. Apple Music on macOS.
+- Privacy: no telemetry and no account. Audio analysis, BPM and key detection and conversion run on the user's computer. Metadata searches contact only the catalogs the user enables. A personal Discogs token raises the Discogs rate limit.
+
+## What it does
+
+- Auto-tagging: searches several catalogs and only writes a match when title, duration, artist and catalog number agree. Uncertain matches wait for a one-click review.
+- Fake-lossless detection: a spectrogram plus a verdict that shows the measured numbers. It flags lossy sources sold as FLAC or WAV, upsampled "hi-res" files and padded bit depth. "Possibly reprocessed" is shown as a suspicion, not a verdict.
+- Conversion: in any direction between AIFF, WAV, FLAC, ALAC and MP3, in batches, keeping tags, artwork and Traktor cue points. Optional loudness or peak normalization, silence trimming and vinyl click repair.
+- Cue editor: hot cues and memory cues on the rekordbox waveform and beatgrid, placed from a chosen flow (for example "Mix in 64"). Suggests where each track drops.
+- Library sync: opens rekordbox, Traktor, Engine DJ and Apple Music playlists inside Surco. Replacing a file with a better copy keeps its playlists and cues in the DJ software.
+- USB sticks: writes sticks for Pioneer DJ and AlphaTheta players, or with an Engine DJ library.
+- Batch work: duplicate detection, watched folders, multi-track editing, undo, backups of replaced files and keyboard navigation.
+
+## Limitations
+
+- Apple Music integration and Homebrew installation are macOS only.
+- ALAC cannot store Traktor cue points; the other formats keep them.
+- Writing a rekordbox USB stick needs rekordbox closed.
+- Official builds include a private automatic cue engine. The open-source code ships a simpler engine behind the same interface.
+
+## Pages
+
+- [Home](https://getsurco.app/en): what Surco is and the download.
+- [Features](https://getsurco.app/en/features): every feature, with details and limits.
+- [Guide](https://getsurco.app/en/guide): step-by-step usage with screenshots.
+- [Use cases](https://getsurco.app/en/use-cases): setups for specific jobs.
+- [Check audio quality](https://getsurco.app/en/use-cases/check-audio-quality): find FLACs that come from MP3s.
+- [Spot fake hi-res](https://getsurco.app/en/use-cases/spot-fake-hi-res): find upsampled "hi-res" files.
+- [Convert audio](https://getsurco.app/en/convert): formats in and out.
+- [FLAC to AIFF](https://getsurco.app/en/convert/flac-to-aiff): batch conversion that keeps tags and cues.
+- [Changelog](https://getsurco.app/en/changelog): what shipped in each release.
+- [Privacy](https://getsurco.app/en/privacy): what the app and the site collect.
+- [Stats](https://getsurco.app/en/stats): public download figures.
