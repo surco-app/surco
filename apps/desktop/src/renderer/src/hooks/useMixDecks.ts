@@ -465,6 +465,12 @@ const SHOWN_EVERY_MS = 150
 
 // A deck's decoded track is hundreds of MB: once let go of, nothing may keep it. Says from what
 // context time the voice is silent.
+const nearest = (values: number[], to: number): number | undefined =>
+  values.reduce<number | undefined>(
+    (best, v) => (best === undefined || Math.abs(v - to) < Math.abs(best - to) ? v : best),
+    undefined,
+  )
+
 const drop = (deck: Deck): number => {
   deck.loading?.abort()
   deck.loading = null
@@ -2192,9 +2198,10 @@ export function useMixDecks(
     ],
   )
 
-  // The deck that follows goes where its drop lands on the master's next one at the rates
-  // the two play at, playing or not. Of its drops, the one taken is the first it can reach
-  // from its start that stays its next drop once it is there.
+  // The deck that follows goes where its drop lands on the master's at the rates the two play
+  // at, playing or not. On both decks the drop taken is the one nearest the playhead: on the
+  // master it is the drop the DJ hears now or is about to, and on the other deck the move is a
+  // nudge to the part the DJ cued it near, not a trip back to its intro.
   const alignDrops = useCallback(() => {
     const { pair } = settings.current
     const m = decks.current[pair.master]
@@ -2212,14 +2219,14 @@ export function useMixDecks(
       whenWhole(o, () => {
         if (trial.current !== mine || !m.info || !o.info) return
         const at = positionOf(m)
-        const dropM = m.info.drops.find((d) => d > at)
+        const dropM = nearest(m.info.drops, at)
         if (dropM === undefined) return
         const heard = (dropM - at) / rateOf(m.which, pair, bpms())
         const rate = rateOf(o.which, pair, bpms())
-        const drops = o.info.drops
-        const to = drops
-          .map((d) => d - heard * rate)
-          .find((t, i) => t >= 0 && (i === 0 || drops[i - 1] <= t))
+        const to = nearest(
+          o.info.drops.map((d) => d - heard * rate).filter((t) => t >= 0),
+          positionOf(o),
+        )
         if (to === undefined) return
         const beatsM = m.info.grid.map((b) => b.ms)
         const beatsO = o.info.grid.map((b) => b.ms)
