@@ -8298,6 +8298,7 @@ describe('Editor Apple Music library section', () => {
       pair,
       waves = {},
       outputDir,
+      replacesPath,
     }: {
       // 'streaming' holds the track with no file, as a streaming entry does.
       rekordbox?: Copy | 'other' | 'streaming'
@@ -8342,6 +8343,7 @@ describe('Editor Apple Music library section', () => {
         | { peaks: number[]; durationSec: number }
       >
       outputDir?: string
+      replacesPath?: string
     }): Record<string, unknown> {
       setApi(music ? 'darwin' : 'win32')
       const api = window.api as unknown as Record<string, unknown>
@@ -8451,6 +8453,7 @@ describe('Editor Apple Music library section', () => {
           inputPath: herePath,
           duration: hereDuration,
           copyFilled,
+          replacesPath,
           meta: { title: 'Strobe', artist: 'deadmau5' },
         },
         'wav',
@@ -9177,6 +9180,51 @@ describe('Editor Apple Music library section', () => {
         program: 'rekordbox',
       })
       expect(rendered.onProcess).not.toHaveBeenCalled()
+    })
+
+    // The DJ keeps the AIFF in rekordbox and wants an MP3 of the same track beside the original
+    // too (11/12): with only Update and Replace on the menu, no pick of format or destination
+    // could write that file.
+    it('converts beside a copy of the same recording once Convert is picked, and goes back', async () => {
+      renderWithPrograms({ rekordbox: sameRekordboxCopy, hereDuration: 95, identicalPair: true })
+      await readyBody()
+      const body = screen.getByTestId('process-btn')
+      expect(body).toHaveTextContent(/^Update$/)
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.getByTestId('library-copy-convert')).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByTestId('library-copy-update')).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(screen.getByTestId('library-copy-convert'))
+      expect(body).toHaveTextContent(/^Convert$/)
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.getByTestId('library-copy-convert')).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(body)
+      expect(rendered.onProcess).toHaveBeenCalled()
+      expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
+      expect(rendered.onChange).not.toHaveBeenCalledWith({ replacesPath: '/r/Strobe.wav' })
+      expect(rendered.onLibraryCopyAction).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('library-copy-update'))
+      expect(body).toHaveTextContent(/^Update$/)
+    })
+
+    // A Replace that never finished leaves the copy stamped on the track: a Convert picked after
+    // it would still write over the rekordbox copy the DJ chose to keep.
+    it('drops a stale stamp to replace the copy once Convert is picked', async () => {
+      renderWithPrograms({
+        rekordbox: sameRekordboxCopy,
+        hereDuration: 95,
+        identicalPair: true,
+        replacesPath: '/r/Strobe.wav',
+      })
+      await readyBody()
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('library-copy-convert'))
+      expect(rendered.onChange).toHaveBeenCalledWith({
+        replacesPath: undefined,
+        replacesLabel: undefined,
+        replaceDone: undefined,
+      })
     })
 
     // Update and Replace act on a file the user does not have open, so the menu names it.

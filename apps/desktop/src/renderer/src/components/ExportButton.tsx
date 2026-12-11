@@ -327,22 +327,21 @@ export function ExportButton({
   }
 
   // Only while the body acts on the copy: an in-place update or a re-export outranks it there,
-  // and the menu must not run an action the button never shows. Another version with nothing
-  // picked converts from the body, yet the menu keeps both actions on it for the DJ to take.
-  // Not once converted: the body then re-exports whatever is picked, and a pick made there
-  // took the rows away with no way back to Convert.
-  const otherVersionConverts =
-    !!libraryCopy?.otherVersion &&
-    !libraryCopy.action &&
-    !done &&
-    labelSpec.key === 'editor.convertAction'
+  // and the menu must not run an action the button never shows. With Convert picked, or over
+  // another version with nothing picked, the body converts, yet the menu keeps both actions
+  // for the DJ to take. Not once converted: the body then re-exports whatever is picked, and a
+  // pick made there took the rows away with no way back to Convert.
+  const copyConverts =
+    !!libraryCopy && !libraryCopy.action && !done && labelSpec.key === 'editor.convertAction'
   const libraryMenu = libraryCopy &&
-    (!!libraryAction || otherVersionConverts) && {
+    (!!libraryAction || copyConverts) && {
       heading: `${libraryCopy.name} · ${libraryCopy.format}`,
       // Before the verdict only the DJ's own pick is marked: the remembered action shown as
       // chosen there turned into Replace once the file measured better.
-      action: libraryCopy.held && !libraryCopy.picked ? undefined : libraryCopy.action,
-      convertible: !!libraryCopy.otherVersion,
+      marked:
+        libraryCopy.held && !libraryCopy.picked
+          ? undefined
+          : (libraryCopy.action ?? ('convert' as const)),
       updatable: libraryCopy.updatable !== false,
       replaceable: libraryCopy.replaceable !== false,
       onPick: pickLibraryAction,

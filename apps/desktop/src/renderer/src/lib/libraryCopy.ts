@@ -489,9 +489,9 @@ function libraryCopyActionOf(
 
 // What the DJ picked from the menu for one track and one copy, with what that copy was taken
 // for at the time: a pick made over a copy still compared must not act on it once it proves
-// to be another version, which converts until picked for as such.
+// to be another version, which converts until picked for as such. No action is Convert.
 export interface TrackPick {
-  action: LibraryCopyAction
+  action?: LibraryCopyAction
   otherVersion: boolean
 }
 
@@ -550,9 +550,14 @@ export function libraryCopyOfferOf({
   // beside it. Apple Music's copy with no path yet has no format to judge, so the pick holds.
   const updatable = !!keptFormat || !libraryTarget?.path
   // pickLibraryCopy never targets a copy that is neither updatable nor replaceable.
-  const pickedAction =
-    pick && pick.otherVersion === !!libraryTarget?.otherVersion ? pick.action : undefined
-  const copyAction = libraryCopyActionOf(libraryTarget, updatable, libraryCopyAction, pickedAction)
+  const picked = !!pick && pick.otherVersion === !!libraryTarget?.otherVersion
+  const pickedAction = picked ? pick.action : undefined
+  // Convert picked over a copy of the same recording too: the DJ keeps that copy as it is and
+  // wants this file in another format beside it as well (11/12).
+  const copyAction =
+    picked && !pickedAction
+      ? undefined
+      : libraryCopyActionOf(libraryTarget, updatable, libraryCopyAction, pickedAction)
   const libraryCopy: LibraryCopyOffer | undefined = libraryTarget
     ? {
         name:
@@ -561,7 +566,7 @@ export function libraryCopyOfferOf({
             : LIBRARY_NAME[libraryTarget.program],
         format: libraryTarget.format,
         action: copyAction,
-        ...(pickedAction && pickedAction === copyAction ? { picked: true as const } : {}),
+        ...(picked && pickedAction === copyAction ? { picked: true as const } : {}),
         ...(libraryTarget.otherVersion ? { otherVersion: true as const } : {}),
         better: libraryTarget.better,
         held: libraryTarget.held,

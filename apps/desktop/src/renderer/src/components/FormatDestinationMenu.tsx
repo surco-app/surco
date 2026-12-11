@@ -45,9 +45,8 @@ export function FormatDestinationMenu({
   bare: boolean
   libraryCopy?: {
     heading: string
-    action?: LibraryCopyAction
-    // Another version: Convert is a pick too, and the one the body starts on.
-    convertible: boolean
+    // The row marked as what the body does; none while the copy is still compared.
+    marked?: LibraryCopyAction | 'convert'
     updatable: boolean
     replaceable: boolean
     onPick: (action: LibraryCopyAction | undefined) => void
@@ -71,9 +70,10 @@ export function FormatDestinationMenu({
       className={className}
     >
       {/* First, since with a copy in the library the body's press acts on that copy: Update
-          and Replace sound alike, so each says in grey what it does to it. Over another
-          version Convert leads them, marked while it is what the body does: with both rows
-          unmarked under a body saying Convert, the menu read as a bug (07/12). */}
+          and Replace sound alike, so each says in grey what it does to it. Convert leads them,
+          marked while it is what the body does: with both rows unmarked under a body saying
+          Convert, the menu read as a bug (07/12). Over a copy of the same recording too, for
+          the DJ who keeps that copy and wants this file in another format as well (11/12). */}
       {libraryCopy && (
         <fieldset aria-labelledby={libraryHeadingId} className="min-w-0">
           <p
@@ -85,27 +85,25 @@ export function FormatDestinationMenu({
           </p>
           {(
             [
-              ...(libraryCopy.convertible
-                ? ([[undefined, 'editor.convertAction', 'editor.libraryCopyAddsNew']] as const)
-                : []),
+              ['convert', 'editor.convertAction', 'editor.libraryCopyAddsNew'],
               ['update', 'editor.update', 'editor.libraryCopyKeepsAudio'],
               ['replace', 'editor.replaceAction', 'editor.libraryCopyWithThisFile'],
             ] as const
           ).map(([action, verb, note]) => (
             <button
-              key={action ?? 'convert'}
+              key={action}
               type="button"
-              data-testid={`library-copy-${action ?? 'convert'}`}
+              data-testid={`library-copy-${action}`}
               role="menuitemradio"
-              aria-checked={action === libraryCopy.action}
+              aria-checked={action === libraryCopy.marked}
               aria-disabled={
                 (action === 'update'
                   ? !libraryCopy.updatable
                   : action === 'replace' && !libraryCopy.replaceable) || undefined
               }
-              onClick={() => libraryCopy.onPick(action)}
+              onClick={() => libraryCopy.onPick(action === 'convert' ? undefined : action)}
               className={`${SPLIT_ITEM} aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
-                action === libraryCopy.action ? 'font-medium text-[var(--color-accent)]' : ''
+                action === libraryCopy.marked ? 'font-medium text-[var(--color-accent)]' : ''
               }`}
             >
               <span className="flex flex-col">
