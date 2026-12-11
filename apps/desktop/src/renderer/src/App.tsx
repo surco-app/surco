@@ -796,7 +796,11 @@ export default function App(): React.JSX.Element {
     onLoadError: () => setAppError({ kind: 'settingsLoad' }),
     onSaveError: () => setAppError({ kind: 'settingsSave' }),
   })
-  const playerColumns = usePlayerColumns(settings?.playerColumns, settings?.playerColumnWidths)
+  const playerColumns = usePlayerColumns(
+    settings?.playerColumns,
+    settings?.playerColumnWidths,
+    settings?.showListWaves ?? true,
+  )
   const programsAvailable = useProgramsAvailable()
   const playlistLibrariesFound = Object.fromEntries(
     LIBRARY_PROGRAMS.map((l) => [l, (programsAvailable[l] ?? false) && PROGRAM_CAN[l].reach]),
