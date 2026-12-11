@@ -7360,6 +7360,7 @@ export default function App(): React.JSX.Element {
                                           name,
                                           folder: false,
                                           tracks,
+                                          ...askRepeats,
                                         },
                                         name,
                                       )

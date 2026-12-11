@@ -346,16 +346,7 @@ export function blockGroupsOf<T extends { id: string }>(
     if (groups.length === 0 || breaks?.has(keys[i])) groups.push([])
     groups[groups.length - 1].push(t)
   })
-  const seen = new Set<string>()
   return groups
-    .map((group) =>
-      group.filter((t) => {
-        if (seen.has(t.id)) return false
-        seen.add(t.id)
-        return true
-      }),
-    )
-    .filter((group) => group.length > 0)
 }
 
 export interface ListScopeContext {

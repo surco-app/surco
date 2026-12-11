@@ -350,22 +350,13 @@ describe('blockGroupsOf', () => {
     ])
   })
 
-  describe('with a track in two blocks', () => {
+  it('keeps a track in every block that holds it, so each of its pairs stays whole', () => {
     const repeated = ['a', 'c', 'c', 'd'].map((id) => ({ id }))
     const repeatedBreaks = new Map([['c~1', ['s1']]])
-
-    it('leaves a chosen track in its first block only, though two blocks hold it', () => {
-      expect(ids(blockGroupsOf(repeated, repeatedBreaks, new Set(['c'])))).toEqual([
-        ['a', 'c'],
-        ['d'],
-      ])
-    })
-
-    it('drops a block the first one leaves empty, so no separator stands for nothing', () => {
-      const twins = ['a', 'b', 'a', 'b'].map((id) => ({ id }))
-      const twinBreaks = new Map([['a~1', ['s1']]])
-      expect(ids(blockGroupsOf(twins, twinBreaks, new Set()))).toEqual([['a', 'b']])
-    })
+    expect(ids(blockGroupsOf(repeated, repeatedBreaks, new Set(['c'])))).toEqual([
+      ['a', 'c'],
+      ['c', 'd'],
+    ])
   })
 })
 
