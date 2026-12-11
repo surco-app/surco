@@ -56,6 +56,43 @@ const shownIds = () =>
     .map((el) => el.getAttribute('data-testid'))
     .filter((id) => id !== 'track-menu-backdrop')
 
+describe('TrackContextMenu layer', () => {
+  // Rendered inside the list, the menu stayed in the list's stacking context, so the panel
+  // divider beside the list (z-10 one level up) drew a line across it and ate clicks in its
+  // 9 px grip. On the body the menu is above every panel, as a native menu is.
+  it('opens on the body, out of the list it was opened from', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    render(
+      <TrackContextMenu
+        track={track}
+        x={0}
+        y={0}
+        onClose={vi.fn()}
+        onSearch={vi.fn()}
+        onSearchWeb={vi.fn()}
+        onStartOver={vi.fn()}
+        onCopyMeta={vi.fn()}
+        onCopyPath={vi.fn()}
+        onPasteMeta={vi.fn()}
+        canPasteMeta={false}
+        onRemove={vi.fn()}
+        onTrash={vi.fn()}
+        onInfo={vi.fn()}
+        onPlay={vi.fn()}
+        convertLabel="Convert"
+        canConvert
+        onConvert={vi.fn()}
+      />,
+      { container: host },
+    )
+    const menu = screen.getByTestId('track-menu')
+    expect(host).not.toContainElement(menu)
+    expect(menu.parentElement?.parentElement).toBe(document.body)
+    host.remove()
+  })
+})
+
 describe('TrackContextMenu order', () => {
   // What a DJ does most with a row, play it and convert it, comes first; then the tag work,
   // the file utilities, and the destructive actions last, each group behind its divider.

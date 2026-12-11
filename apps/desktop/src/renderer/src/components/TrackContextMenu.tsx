@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
 import { MENU_SURFACE } from '../lib/floatSurface'
@@ -496,7 +497,9 @@ export function TrackContextMenu({
     onClose()
   }
 
-  return (
+  // On the body, out of the list's stacking context: inside it the panel divider beside the
+  // list drew across the menu and took the clicks in its grip.
+  return createPortal(
     <div ref={rootRef} className="fixed inset-0 z-50">
       <button
         type="button"
@@ -802,6 +805,7 @@ export function TrackContextMenu({
           />
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
