@@ -515,7 +515,7 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
         <div className="mt-2 @container">
           <div
             data-testid="library-rows"
-            className="w-full max-w-[520px] overflow-hidden rounded-lg bg-[var(--color-field)] ring-1 ring-[var(--color-line)] ring-inset"
+            className="w-full overflow-hidden rounded-lg bg-[var(--color-field)] ring-1 ring-[var(--color-line)] ring-inset"
           >
             {rows.map((row, index) => (
               <LibraryRowItem key={row.id} row={row} showState={!shared} first={index === 0} />

@@ -606,6 +606,15 @@ describe('LibrarySection', () => {
     }
   })
 
+  // Every other section of the editor runs to the panel's edge, and the fields under it grow
+  // with the window: capped at 520 px the card stopped halfway across a wide panel.
+  it('lets the card grow with the panel instead of stopping at a fixed width', () => {
+    mount({ rows: [row({ id: 'appleMusic', name: 'Apple Music', verdict: 'here' })] })
+    const card = screen.getByTestId('library-rows')
+    expect(card).toHaveClass('w-full')
+    expect(card.className).not.toMatch(/(^|\s)max-w-/)
+  })
+
   it('keeps the chevron place on a row that opens nothing so the chevrons beside it fall on one vertical', () => {
     mount({
       rows: [
