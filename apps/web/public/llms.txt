@@ -37,6 +37,7 @@
 - [Guide](https://getsurco.app/en/guide): step-by-step usage with screenshots.
 - [Use cases](https://getsurco.app/en/use-cases): setups for specific jobs.
 - [Check audio quality](https://getsurco.app/en/use-cases/check-audio-quality): find FLACs that come from MP3s.
+- [Fake FLAC detector](https://getsurco.app/en/fake-flac-detector): how Surco finds lossless files that came from lossy sources, and how it compares.
 - [Spot fake hi-res](https://getsurco.app/en/use-cases/spot-fake-hi-res): find upsampled "hi-res" files.
 - [Convert audio](https://getsurco.app/en/convert): formats in and out.
 - [FLAC to AIFF](https://getsurco.app/en/convert/flac-to-aiff): batch conversion that keeps tags and cues.
