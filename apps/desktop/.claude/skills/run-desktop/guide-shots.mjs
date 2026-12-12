@@ -294,9 +294,11 @@ export const REKORDBOX_SCENE = {
 
 async function loadRekordboxPlaylist(page) {
   await openFromRekordbox(page)
-  await page
-    .locator('[data-testid="sweep-icon-import"]')
-    .waitFor({ state: 'detached', timeout: 900000 })
+  // The read starts a moment after the playlist opens: waiting for its icon to go away
+  // before it has shown passes at once and shoots a list with no tags read yet.
+  const reading = page.locator('[data-testid="sweep-icon-import"]')
+  await reading.waitFor({ state: 'attached', timeout: 20000 }).catch(() => {})
+  await reading.waitFor({ state: 'detached', timeout: 900000 })
   await wait(page, 3000)
 }
 
