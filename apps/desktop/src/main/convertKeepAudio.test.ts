@@ -126,8 +126,9 @@ function retag(
   )
 }
 
-// Update on a library copy promises its audio stays: the DJ programs' cues, grids and
-// analysis were made on those samples, so the quality pins must not reach them.
+// Update on a library copy promises its tags change and nothing else re-renders its audio:
+// no normalize, click repair or trim. The depth and rate the DJ chose in Settings are applied
+// to every file, these included, and rekordbox reanalyses what they rewrite.
 describe('convertAudio keeping the audio of a library copy', () => {
   it('rewrites a 32-bit float copy the pins would change, so the pins do reach a plain export', async () => {
     const file = floatCopy()
@@ -136,20 +137,40 @@ describe('convertAudio keeping the audio of a library copy', () => {
     expect(streamOf(file)).not.toEqual({ codec: 'pcm_f32le', rate: 48000 })
   })
 
-  it('stream-copies a 32-bit float 48 kHz copy whatever the pins say', async () => {
+  it('applies the pins to a 32-bit float 48 kHz copy', async () => {
     const file = floatCopy()
     const { written } = await retag(file, pins, true)
 
-    expect(streamOf(file)).toEqual({ codec: 'pcm_f32le', rate: 48000 })
-    expect(written.plan.codec).toBe('copy')
+    expect(streamOf(file)).toEqual({ codec: 'pcm_s24le', rate: 44100 })
+    expect(written.plan.codec).not.toBe('copy')
+  })
+
+  // A DJ who fixed 16 bits wants every file at 16, the ones rekordbox plays too: Jacob's
+  // 24-bit AIFF stayed at 24 with no word (11/12).
+  it('writes a 24-bit copy at the 16 bits fixed in Settings', async () => {
+    const file = copyOf('.wav', ['-c:a', 'pcm_s24le'])
+    const { written } = await retag(file, { bitDepth: '16', sampleRate: 'source' }, true)
+
+    expect(written.plan.bitDepth).toBe(16)
+    expect(streamOf(file).codec).toBe('pcm_s16le')
   })
 
   it.each([
     ['FLAC', '.flac', 'flac', ['-c:a', 'flac', '-sample_fmt', 's32']],
     ['AIFF', '.aiff', 'aiff', ['-c:a', 'pcm_s32be']],
     ['AIF', '.aif', 'aiff', ['-c:a', 'pcm_s32be']],
-    ['MP3', '.mp3', 'mp3', ['-c:a', 'libmp3lame', '-b:a', '192k']],
     ['ALAC', '.m4a', 'alac', ['-c:a', 'alac', '-sample_fmt', 's32p']],
+  ] as const)('applies the pinned rate to a %s copy', async (_, ext, format, args) => {
+    const file = copyOf(ext, [...args])
+    const { written } = await retag(file, pins, true, { format })
+
+    expect(written.plan.codec).not.toBe('copy')
+    expect(streamOf(file).rate).toBe(44100)
+  })
+
+  // A pinned rate never resamples a lossy file: re-encoding it would only lose more.
+  it.each([
+    ['MP3', '.mp3', 'mp3', ['-c:a', 'libmp3lame', '-b:a', '192k']],
     ['AAC', '.m4a', 'alac', ['-c:a', 'aac', '-b:a', '192k']],
   ] as const)(
     'keeps the samples of a %s copy whatever the pins say',

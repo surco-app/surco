@@ -31,7 +31,6 @@ import type {
   Mp3Quality,
   MusicReviewField,
   NormalizeConfig,
-  OutputBitDepth,
   OutputFormat,
   PairFacts,
   PairProbe,
@@ -2487,24 +2486,6 @@ async function readReplaced(
   }
 }
 
-export function qualityPins(
-  quality: Partial<ConversionQuality> | undefined,
-  keepAudio: boolean | undefined,
-): Partial<ConversionQuality> | undefined {
-  return keepAudio ? { ...quality, bitDepth: 'source', sampleRate: 'source' } : quality
-}
-
-// A track a DJ program uses keeps the samples the program analysed, except for a fixed depth
-// it is wider than: a DJ who set 16 bits wants every file at 16 (Jacob's 24-bit AIFF stayed at
-// 24, 11/12), and the programs follow the rewrite as they follow a format change.
-export function heldQuality(
-  depth: OutputBitDepth,
-): Pick<ConversionQuality, 'bitDepth' | 'sampleRate'> {
-  if (depth === '16' || depth === '24')
-    return { bitDepth: depth, sampleRate: 'source' }
-  return { bitDepth: 'source', sampleRate: 'source' }
-}
-
 export function settleQuality(
   pins: Partial<ConversionQuality> | undefined,
   resolution: Resolution | undefined,
@@ -2528,7 +2509,6 @@ export function settleQuality(
 interface ConversionQualityContext {
   input: string
   quality: Partial<ConversionQuality> | undefined
-  keepAudio: boolean | undefined
   normalize: NormalizeConfig | undefined
   normalizing: boolean
   declick: DeclickConfig | undefined
@@ -2546,7 +2526,7 @@ interface ConversionQualityResult {
 async function resolveConversionQuality(
   ctx: ConversionQualityContext,
 ): Promise<ConversionQualityResult> {
-  const { input, quality, keepAudio, normalize, normalizing, declick, trim, probeOnce } = ctx
+  const { input, quality, normalize, normalizing, declick, trim, probeOnce } = ctx
   // loudnorm emits 192 kHz; pass the rate the filter should resample back to — the
   // pinned output rate when the settings set one, else the source's own rate.
   // Only probed for the loudnorm path — peak mode's volume filter keeps the rate.
@@ -2555,10 +2535,9 @@ async function resolveConversionQuality(
   // 'source' (no resample) for anything genuine, unverifiable or already 44.1.
   // Downstream (the normalize filter and the planner) only ever sees concrete
   // values, so the policy string can never reach a Number() as NaN.
-  const pins = qualityPins(quality, keepAudio)
   const { resolvedQuality, pinnedRateHz } = settleQuality(
-    pins,
-    pins?.sampleRate === 'corrected'
+    quality,
+    quality?.sampleRate === 'corrected'
       ? await measureResolution(input, Number((await probeOnce(input)).sampleRate) || 0)
       : undefined,
   )
@@ -3226,8 +3205,8 @@ export async function convertAudio(
   // replaces it (see cueShiftFor). Only the caller knows: the new path does not exist yet.
   rewritesSource?: boolean,
   // Update on a library copy: the DJ programs' cues, grids and analysis were made on its
-  // samples, so only the tags may change. The quality pins are set aside and anything
-  // short of a stream copy fails instead of being written.
+  // samples, so nothing but the depth and rate fixed in Settings may re-render them, and any
+  // other re-encode fails instead of being written.
   keepAudio?: boolean,
   // The copy a DJ program already held, which this conversion lands beside without replacing:
   // its cues were set on that audio, so "To review" says whether the new file still lines up.
@@ -3284,7 +3263,6 @@ export async function convertAudio(
     await resolveConversionQuality({
       input,
       quality,
-      keepAudio,
       normalize,
       normalizing,
       declick,
@@ -3301,7 +3279,14 @@ export async function convertAudio(
     resolvedQuality,
   )
   const { codec, dither, ext } = plan
-  if (keepAudio && codec !== 'copy') throw errorWithKey('libraryCopyAudioWouldChange', input)
+  // A depth or rate the DJ fixed in Settings rewrites a library copy too, and the programs
+  // reanalyse it. Any other re-encode is one no setting asked for, under an Update that
+  // promises the tags only.
+  const unpinned =
+    (resolvedQuality?.bitDepth ?? 'source') === 'source' &&
+    (resolvedQuality?.sampleRate ?? 'source') === 'source'
+  if (keepAudio && codec !== 'copy' && unpinned)
+    throw errorWithKey('libraryCopyAudioWouldChange', input)
   const copiedVerbatim = codec === 'copy' && preservesCuesInPlace(ext)
   // The trim runs first (every later stage works on the kept audio only), click
   // repair next — the gains below were measured through both — then a pinned rate

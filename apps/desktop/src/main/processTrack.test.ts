@@ -1413,38 +1413,14 @@ describe('runProcessTrack — Edit the original that only updates the tags', () 
   const pinned = settings({ outputBitDepth: 'corrected', outputSampleRate: '48000' })
   const update = job({ overwriteOriginal: true, format: 'wav' })
 
-  // The button reads Update: the DJ only edited tags. "Corrected" re-encoded a 32-bit file
-  // rekordbox had analysed, and Surco then emptied that analysis to make rekordbox redo it.
-  it('keeps the source depth and rate of a file a DJ program uses', async () => {
+  // What the DJ chose in Settings is applied to every file, the ones rekordbox plays too: it
+  // reanalyses a rewritten file. Reading every collection to spare them cost seconds.
+  it('applies the pins to a file a DJ program uses', async () => {
     const libraryHolds = vi.fn(async () => 'listed' as const)
     const deps = makeDeps({ settings: pinned, libraryHolds })
     await runProcessTrack(update, deps)
 
-    expect(libraryHolds).toHaveBeenCalledWith('/in/song.wav', expect.anything(), false)
-    expect(vi.mocked(deps.convertAudio).mock.calls[0][17]).toBe(true)
-  })
-
-  // A library that can't be read would otherwise turn Corrected off for every loose file.
-  it('applies the pins when a library could not be checked', async () => {
-    const deps = makeDeps({
-      settings: pinned,
-      libraryHolds: vi.fn(async () => 'unverified' as const),
-    })
-    await runProcessTrack(update, deps)
-
-    expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(16)
-  })
-
-  // A failed read is no reason to fail the Update itself.
-  it('applies the pins when reading the libraries fails', async () => {
-    const deps = makeDeps({
-      settings: pinned,
-      libraryHolds: vi.fn(async () => {
-        throw new Error('locked')
-      }),
-    })
-    await runProcessTrack(update, deps)
-
+    expect(libraryHolds).not.toHaveBeenCalled()
     expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(16)
   })
 
@@ -1455,30 +1431,10 @@ describe('runProcessTrack — Edit the original that only updates the tags', () 
 
     expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(16)
   })
-
-  // Reading every collection costs seconds on a big one: only asked when a pin could matter.
-  it('reads no library when the settings keep the source', async () => {
-    const libraryHolds = vi.fn(async () => 'listed' as const)
-    const kept = settings({ outputBitDepth: 'source', outputSampleRate: 'source' })
-    await runProcessTrack(update, makeDeps({ settings: kept, libraryHolds }))
-
-    expect(libraryHolds).not.toHaveBeenCalled()
-  })
-
-  // An MP3 kept as MP3 is stream-copied whatever the pins say.
-  it('reads no library for an MP3', async () => {
-    const libraryHolds = vi.fn(async () => 'listed' as const)
-    await runProcessTrack(
-      job({ inputPath: '/in/song.mp3', overwriteOriginal: true, format: 'mp3' }),
-      makeDeps({ settings: pinned, libraryHolds }),
-    )
-
-    expect(libraryHolds).not.toHaveBeenCalled()
-  })
 })
 
 // A track a DJ program or Music uses is only ever updated where it is: the libraries hold it
-// by its path, its format and its samples (cues, grids and analysis were made on them).
+// by its path and its format.
 describe('runProcessTrack — a library track', () => {
   const libraryJob = (overrides: Partial<ProcessJob> = {}) =>
     job({
@@ -1527,8 +1483,6 @@ describe('runProcessTrack — a library track', () => {
 
     const call = vi.mocked(deps.convertAudio).mock.calls[0]
     expect(call[1]).toBe('/lib/Song.aiff')
-    // No sourceQuality: a conversion writes a new file, so the depth and rate pins apply to
-    // it as to any conversion. Only an update in the same format keeps the source's.
     expect(call).toHaveLength(16)
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith('/lib/Song.flac', '/lib/Song.aiff')
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
@@ -1581,15 +1535,15 @@ describe('runProcessTrack — a library track', () => {
     expect(retiredOther(deps)).toBe(false)
   })
 
-  // The depth and rate pins are for files on their way into the collection. Applied to one
-  // already in it, "Corrected" re-encoded a 32-bit master to 24 bits under the DJ's cues.
-  it('keeps the source depth and rate whatever the settings pin', async () => {
+  // What the DJ chose in Settings is applied to every file: "Corrected" brings a 32-bit master
+  // a program already holds to the 24 bits a CDJ-3000 loads, and rekordbox reanalyses it.
+  it('applies the depth and rate the settings pin', async () => {
     const deps = makeDeps({
       settings: settings({ outputBitDepth: 'corrected', outputSampleRate: '48000' }),
     })
     await runProcessTrack(libraryJob(), deps)
 
-    expect(vi.mocked(deps.convertAudio).mock.calls[0][17]).toBe(true)
+    expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(16)
   })
 
   it('normalizes, repairs clicks and trims it where it is when the job asks', async () => {
@@ -5850,11 +5804,11 @@ describe('runProcessTrack — replacement shift', () => {
     const result = await runProcessTrack(job({ reviewAgainst: '/m/old.mp3' }), deps)
 
     expect(vi.mocked(deps.convertAudio).mock.calls[0].at(-1)).toBe('/m/old.mp3')
-    expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(19)
+    expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(18)
     expect(result.replaceShift).toEqual({ offBy: 30 })
   })
 
-  it('keeps the depth and rate of a library file it measures', async () => {
+  it('applies the depth and rate pins to a library file it measures', async () => {
     const deps = makeDeps({
       settings: settings({ outputBitDepth: 'corrected' }),
       libraryHolds: vi.fn(async () => 'listed' as const),
@@ -5865,8 +5819,9 @@ describe('runProcessTrack — replacement shift', () => {
     )
 
     const call = vi.mocked(deps.convertAudio).mock.calls[0]
-    expect(call[17]).toBe(true)
-    expect(call[18]).toBe('/m/old.mp3')
+    expect(call).toHaveLength(18)
+    expect(call[16]).toBeUndefined()
+    expect(call[17]).toBe('/m/old.mp3')
   })
 
   // An ordinary conversion replaced nothing, so it must not look like a measured one.

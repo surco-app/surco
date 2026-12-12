@@ -30,8 +30,6 @@ import {
   planConversion,
   previewWavArgs,
   propertiesFromProbe,
-  heldQuality,
-  qualityPins,
   readMeta,
   readMetaLight,
   readTags,
@@ -2799,47 +2797,6 @@ describe('spectrogramFilter', () => {
   })
 })
 
-describe('qualityPins', () => {
-  const asked = {
-    mp3Quality: 'v0',
-    bitDepth: '24',
-    sampleRate: '48000',
-    flacCompression: '8',
-  } as const
-
-  // An update on a library copy keeps the samples the DJ programs analysed, so the
-  // depth and rate pins the user set for new conversions must not reach the planner.
-  it('sets the depth and rate pins aside on a library copy, keeping the rest', () => {
-    expect(qualityPins(asked, true)).toEqual({
-      ...asked,
-      bitDepth: 'source',
-      sampleRate: 'source',
-    })
-  })
-
-  it('passes the asked quality through untouched on a normal conversion', () => {
-    expect(qualityPins(asked, undefined)).toBe(asked)
-    expect(qualityPins(undefined, false)).toBeUndefined()
-  })
-})
-
-describe('heldQuality', () => {
-  // A DJ who fixed 16 bits wants every file at 16, the ones rekordbox plays too: Jacob's 24-bit
-  // AIFF stayed at 24 with no word (11/12). The programs follow the rewrite as they do a
-  // format change.
-  it('applies a fixed depth to a track a DJ program uses', () => {
-    expect(heldQuality('16')).toEqual({ bitDepth: '16', sampleRate: 'source' })
-    expect(heldQuality('24')).toEqual({ bitDepth: '24', sampleRate: 'source' })
-  })
-
-  // Corrected and Same as source promise nothing about a fixed width, and a rate pin never reaches
-  // these tracks: the samples the programs analysed stay as they are.
-  it('keeps the source depth and rate otherwise', () => {
-    expect(heldQuality('corrected')).toEqual({ bitDepth: 'source', sampleRate: 'source' })
-    expect(heldQuality('source')).toEqual({ bitDepth: 'source', sampleRate: 'source' })
-  })
-})
-
 describe('settleQuality', () => {
   // 'corrected' only undoes a resample the file itself proves; anything genuine or
   // unverifiable keeps its own rate, so a real 48 kHz master is never downsampled.
@@ -2867,10 +2824,5 @@ describe('settleQuality', () => {
       resolvedQuality: undefined,
       pinnedRateHz: undefined,
     })
-  })
-
-  it('leaves a library copy without any rate pin even when corrected was asked', () => {
-    const pins = qualityPins({ sampleRate: 'corrected' }, true)
-    expect(settleQuality(pins, undefined).pinnedRateHz).toBeUndefined()
   })
 })

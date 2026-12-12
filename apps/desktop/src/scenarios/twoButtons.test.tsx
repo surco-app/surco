@@ -17,7 +17,7 @@ vi.mock('../main/virtualdjProcess', () => ({
 
 import { analysedTrack } from '../main/enginePerformanceFixture'
 import { engineDbPath, writeEngineLibraryFixture } from '../main/enginePlaylistsFixture'
-import { readTags, toNmlLocation } from '../main/ffmpeg'
+import { probeAudio, readTags, toNmlLocation } from '../main/ffmpeg'
 import { isRekordboxRunning } from '../main/rekordboxProcess'
 import { findEntries } from '../main/traktorNml'
 import { bootVolumeName } from '../main/traktorNmlLibrary'
@@ -30,24 +30,6 @@ import { bootMain, closeMain, openSurco, type Scenario } from './harness'
 import { makeRekordbox, rekordboxPaths, rekordboxRow } from './rekordboxFixture'
 
 const FF = ffmpegStatic as unknown as string
-
-// audioMd5 hashes the audio as 16-bit PCM, which hides a 32-bit master cut to 24 bits.
-const fullMd5 = (path: string): string =>
-  execFileSync(FF, [
-    '-loglevel',
-    'error',
-    '-i',
-    path,
-    '-map',
-    '0:a',
-    '-c:a',
-    'pcm_s32le',
-    '-f',
-    'md5',
-    '-',
-  ])
-    .toString()
-    .trim()
 
 // A loose download goes to the output folder in its own format too, and the file a DJ program
 // uses stays where it is even when its row came in as loose: main reads rekordbox itself.
@@ -110,14 +92,13 @@ describe.skipIf(process.platform !== 'darwin')(
   },
 )
 
-// Review Focus 4: "Corrected" in Settings is for files on their way into the collection. A
-// track already in it keeps its samples, so its cues and analysis still match.
+// What the DJ chose in Settings is applied to every file: "Corrected" brings a 32-bit master a
+// program already holds to the 24 bits a CDJ-3000 loads, and rekordbox reanalyses it.
 describe.skipIf(process.platform !== 'darwin')(
-  'A library track keeps its depth whatever Settings pin',
+  'A library track takes the depth Settings pin',
   () => {
     let api: Api
     let master: string
-    let before: string
     let result: ProcessResult
 
     beforeAll(async () => {
@@ -140,7 +121,6 @@ describe.skipIf(process.platform !== 'darwin')(
         'title=Master',
         master,
       ])
-      before = fullMd5(master)
       api = bootMain({ settings: { outputBitDepth: 'corrected', outputFormat: 'wav' } }).api
       result = await api.processTrack({
         id: 'master',
@@ -156,9 +136,9 @@ describe.skipIf(process.platform !== 'darwin')(
       closeMain()
     })
 
-    it('updates it where it is with its audio exactly as it was', () => {
+    it('updates it where it is at the 24 bits Corrected writes', async () => {
       expect(result.outputPath).toBe(master)
-      expect(fullMd5(master)).toBe(before)
+      expect((await probeAudio(master)).codecName).toBe('pcm_s24le')
     })
   },
 )

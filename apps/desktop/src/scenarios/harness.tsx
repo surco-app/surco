@@ -23,7 +23,6 @@ import { isEngineDjRunning } from '../main/engineProcess'
 import { expandPaths } from '../main/expand'
 import {
   convertAudio,
-  heldQuality,
   probeAudio,
   probeDuration,
   readMeta,
@@ -386,10 +385,6 @@ function processTrackInMain(
       clearExtras,
       foreignRemoved,
       replacesPath,
-      _keepOverwritten,
-      _rewritesSource,
-      _keepAudio,
-      sourceQuality,
     ) => {
       const s = getSettings()
       const converting = convertAudio(
@@ -402,9 +397,8 @@ function processTrackInMain(
         removeCover,
         {
           mp3Quality: s.mp3Quality,
-          ...(sourceQuality
-            ? heldQuality(s.outputBitDepth)
-            : { bitDepth: s.outputBitDepth, sampleRate: s.outputSampleRate }),
+          bitDepth: s.outputBitDepth,
+          sampleRate: s.outputSampleRate,
           flacCompression: s.flacCompression,
         },
         onChild,

@@ -170,7 +170,6 @@ import { collectionExporters, registerExportIpc } from './exportIpc'
 import { registerFeedbackIpc } from './feedback'
 import {
   convertAudio,
-  heldQuality,
   probeAudio,
   probeDuration,
   probeProperties,
@@ -2546,7 +2545,6 @@ function registerIpc(): void {
         keepOverwritten,
         rewritesSource,
         keepAudio,
-        sourceQuality,
         reviewAgainst,
       ) => {
         const track = meta.artist && meta.title ? `${meta.artist} - ${meta.title}` : job.outputName
@@ -2571,9 +2569,8 @@ function registerIpc(): void {
               removeCover,
               {
                 mp3Quality: s.mp3Quality,
-                ...(sourceQuality
-                  ? heldQuality(s.outputBitDepth)
-                  : { bitDepth: s.outputBitDepth, sampleRate: s.outputSampleRate }),
+                bitDepth: s.outputBitDepth,
+                sampleRate: s.outputSampleRate,
                 flacCompression: s.flacCompression,
               },
               onChild,
