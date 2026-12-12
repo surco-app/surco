@@ -1024,6 +1024,27 @@ describe("the separator between Matching's blocks in a new playlist", () => {
     expect([...outcomes.values()][0]).toMatchObject({ report: { added: 4 } })
   })
 
+  it('puts a track shared by two blocks once where their break is lost, though a track the collection lacks stands between them', () => {
+    const shared: RekordboxPlaylistEdit = {
+      ...blocks,
+      repeats: true,
+      tracks: [
+        { paths: ['/m/a.mp3'] },
+        { paths: ['/m/b.mp3'] },
+        { separator: true, paths: [] },
+        { paths: ['/elsewhere/z.mp3'] },
+        { paths: ['/m/b.mp3'] },
+        { paths: ['/m/c.mp3'] },
+      ],
+    }
+    const { nml, outcomes } = applyTraktorEdits(
+      WITHOUT_OWN,
+      [{ id: `x${++n}`, kind: 'edit', edit: shared, stamps: {} }],
+      'HD',
+    )
+    expect(files(nml, created(outcomes))).toEqual(['a.mp3', 'b.mp3', 'c.mp3'])
+  })
+
   // The IPC sends no file when it saw a separator of the DJ's own; if there is none by the
   // time the edit applies, the DJ still learns why.
   it('creates the playlist without separators and says why when no separator came with it', () => {

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { statSync } from 'node:fs'
-import { settleSeparators } from '../shared/separatorRefs'
+import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import { TRAKTOR_BUILT_IN, TRAKTOR_HISTORY, traktorKey } from '../shared/traktorContent'
 import type { PlaylistAddReport, PlaylistTrackRef, RekordboxEditRefusal } from '../shared/types'
 import type { RekordboxMeta } from './rekordboxMetadata'
@@ -119,6 +119,8 @@ interface Sources {
 // or nothing when there is none, and it never counts in the report. A track the playlist
 // holds, or named twice, is skipped so an automatic write run twice adds nothing; with
 // `repeats` (a user gesture) it goes in again, as Traktor itself allows.
+const LOST_BREAK = '\0lost-break'
+
 function resolveKeys(
   tracks: readonly PlaylistTrackRef[],
   rows: readonly { key: string }[],
@@ -129,15 +131,12 @@ function resolveKeys(
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const present = new Set(rows.map((r) => r.key))
   const keys: string[] = []
-  let lostBreak = false
+  const breakKey = separator ?? LOST_BREAK
   for (const t of tracks) {
     if (t.separator) {
-      if (separator !== null) keys.push(separator)
-      else lostBreak = true
+      keys.push(breakKey)
       continue
     }
-    const afterLostBreak = lostBreak
-    lostBreak = false
     const byId = t.contentId ? traktorKey(t.contentId) : null
     const found =
       byId && src.index.keys.has(byId)
@@ -146,12 +145,16 @@ function resolveKeys(
     if (found.length > 1) report.ambiguous++
     else if (found.length === 0) report.notInCollection++
     else if (!repeats && (present.has(found[0]) || keys.includes(found[0]))) report.already++
-    // Matching repeats a track shared by two blocks; with no break between them the second
-    // copy would play right after the first.
-    else if (afterLostBreak && keys[keys.length - 1] === found[0]) continue
     else keys.push(found[0])
   }
-  const settled = settleSeparators(keys, (k) => k === separator)
+  const settled =
+    separator === null
+      ? withoutBreaks(
+          keys,
+          (k) => k === LOST_BREAK,
+          (k) => k,
+        )
+      : settleSeparators(keys, (k) => k === separator)
   return {
     keys: settled,
     report: { ...report, added: settled.filter((k) => k !== separator).length },

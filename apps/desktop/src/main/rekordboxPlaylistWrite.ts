@@ -14,6 +14,7 @@ import {
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { GRID_BPM_MAX, GRID_BPM_MIN, gridBeats, gridTempos } from '../shared/gridEdit'
 import { phrasedComment } from '../shared/phraseCount'
+import { withoutBreaks } from '../shared/separatorRefs'
 import { trackChange } from '../shared/trackChange'
 import type {
   PlaylistAddReport,
@@ -69,11 +70,11 @@ import {
   moveNode,
   nodeAttribute,
   playlistContents,
+  type Resolution,
+  type ResolvedTracks,
   randomPlaylistId,
   removeFromPlaylist,
   removeTrackFromPlaylist,
-  type Resolution,
-  type ResolvedTracks,
   renameNode,
   reorderChangesOrder,
   reorderPlaylist,
@@ -733,7 +734,14 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
         log.warn(
           "rekordbox: new playlist created without separators: the collection has none and Surco's could not be added",
         )
-      const kept = ids.flatMap((id, k) => (id !== SEPARATOR_SLOT || separator ? [k] : []))
+      const slots = ids.map((_, k) => k)
+      const kept = separator
+        ? slots
+        : withoutBreaks(
+            slots,
+            (k) => ids[k] === SEPARATOR_SLOT,
+            (k) => ids[k],
+          )
       ids = kept.map((k) => (ids[k] !== SEPARATOR_SLOT ? ids[k] : (separator as string)))
       refs = kept.map((k) => refs[k])
     }
