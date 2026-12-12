@@ -127,6 +127,8 @@ function brokenAsDeclared(o: CellOutcome): boolean {
 
 export function agreement(o: CellOutcome): Agreement {
   const expectsBreak = !!o.cell.sabotage || declaredOf(o.cell).size > 0
+  // Update registers no self-check, so only the result itself can judge it.
+  if (o.cell.update) return o.broken.length > 0 ? 'honestBug' : 'green'
   if (!o.verdict) return o.broken.length > 0 ? 'honestBug' : 'falseAlarm'
   if (gateFailure(o)) {
     if (o.verdict.status === 'ok') return 'falseOk'
@@ -144,6 +146,7 @@ function verdictKeys(v: Verification): string {
 
 function verdictLine(o: CellOutcome, kind: Agreement): string {
   const v = o.verdict
+  if (!v && o.cell.update) return 'Actualizar no lleva autocomprobación'
   if (!v) return 'veredicto ninguno, la autocomprobación no terminó'
   const gate = gateFailure(o)
   if (gate) return gate

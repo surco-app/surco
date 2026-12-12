@@ -96,6 +96,18 @@ describe('a matrix cell is judged by whether the oracle and the self-check agree
     expect(agreement(outcome('C-flac-aiff', [], undefined))).toBe('falseAlarm')
   })
 
+  // Update registers no self-check on purpose (its verdict would land on the open row, whose
+  // file it never touched), so the copy's result alone says whether it kept its promise.
+  it('judges an Update by its result alone, as it has no verdict', () => {
+    expect(agreement(outcome('U04', [], undefined))).toBe('green')
+    expect(cellFailure(outcome('U04', [], undefined))).toBeNull()
+    const changed = {
+      invariant: 'pcm' as const,
+      detail: 'pcm: Actualizar cambió el audio de la copia',
+    }
+    expect(cellFailure(outcome('U04', [changed], undefined))).toContain(changed.detail)
+  })
+
   // A sabotage proves the self-check sees one failure: green only when it is not ok and
   // names that failure, not some other one.
   it('calls a sabotage green only when the verdict names the expected key', () => {

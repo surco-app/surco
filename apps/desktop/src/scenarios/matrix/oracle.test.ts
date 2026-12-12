@@ -551,6 +551,70 @@ describe('matrix file oracle', () => {
     })
   })
 
+  // «Actualizar» promises the copy the DJ programs hold keeps its audio, save the depth and
+  // rate fixed in Settings: an oracle that let a normalize or a re-encoded MP3 through would
+  // call green the copy whose cues no longer land where the DJ set them.
+  describe('what an Update on a library copy may change', () => {
+    const judged = (id: string, source: SourceTrack, out: string) =>
+      fileInvariants(cellOf(id), source, out, null)
+        .filter((b) => b.invariant === 'format' || b.invariant === 'pcm')
+        .map((b) => b.detail)
+    const rewritten = (source: SourceTrack, name: string, args: string[]) => {
+      const out = join(dir, name)
+      execFileSync(FF, ['-y', '-v', 'error', '-i', source.path, '-map', '0:a:0', ...args, out])
+      return out
+    }
+    const untouched = (source: SourceTrack, name: string) => {
+      const out = join(dir, name)
+      copyFileSync(source.path, out)
+      return out
+    }
+
+    it('expects the fixed 16 bits on a 24-bit copy, at its own rate', () => {
+      const wav24 = makeSource(dir, 'wav24', { fileName: 'u-wav24' })
+      expect(judged('U01', wav24, rewritten(wav24, 'u01-16.wav', ['-c:a', 'pcm_s16le']))).toEqual(
+        [],
+      )
+      expect(judged('U01', wav24, untouched(wav24, 'u01-24.wav'))).toEqual([
+        'formato: 24 bits, se esperaba 16',
+      ])
+    })
+
+    it('expects the fixed 48 kHz on a 44.1 kHz copy', () => {
+      const wav16 = makeSource(dir, 'wav16', { fileName: 'u-wav16' })
+      expect(
+        judged('U02', wav16, rewritten(wav16, 'u02-48.wav', ['-c:a', 'pcm_s16le', '-ar', '48000'])),
+      ).toEqual([])
+      expect(judged('U02', wav16, untouched(wav16, 'u02-44.wav'))).toEqual([
+        'formato: 44100 Hz, se esperaba 48000 Hz',
+      ])
+    })
+
+    it('expects an MP3 copy left as it is under a fixed rate', () => {
+      const mp3 = makeSource(dir, 'mp3n', { fileName: 'u-mp3n' })
+      expect(judged('U03', mp3, untouched(mp3, 'u03-copy.mp3'))).toEqual([])
+      const resampled = rewritten(mp3, 'u03-48.mp3', ['-c:a', 'libmp3lame', '-ar', '48000'])
+      expect(judged('U03', mp3, resampled)).toEqual([
+        'formato: 48000 Hz, se esperaba 44100 Hz',
+        'pcm: Actualizar cambió el audio de la copia',
+      ])
+    })
+
+    it('expects a copy kept unnormalized with normalize on in Settings', () => {
+      const flac = makeSource(dir, 'flac', { fileName: 'u-flac' })
+      expect(judged('U04', flac, untouched(flac, 'u04-copy.flac'))).toEqual([])
+      const quieter = rewritten(flac, 'u04-normalized.flac', [
+        '-af',
+        'volume=0.5',
+        '-c:a',
+        'flac',
+        '-sample_fmt',
+        's16',
+      ])
+      expect(judged('U04', flac, quieter)).toEqual(['pcm: Actualizar cambió el audio de la copia'])
+    })
+  })
+
   // Traktor plays an MP3 from its first frame and trims nothing (measured in Traktor 4.5.1):
   // its timeline runs ahead of ffmpeg's by whatever ffmpeg skips at the start, the
   // Info/Xing frame and the encoder delay it trusts. PCM and FLAC have nothing to skip.

@@ -193,21 +193,28 @@ function expectedBits(pin: OutputBitDepth, origin: Origin, src: Probe): number {
   return src.bits
 }
 
+// Every cell's track is a library one, and the depth and rate fixed in Settings reach it
+// in its own format too. «Corregida» is the default depth, so a cell that pins none is
+// judged by it; no fixture is a measured upsample, so a corrected rate is the source's. An
+// MP3 kept as MP3 is copied as it is: re-encoding lossy to lossy only loses more.
+function expectedFormat(cell: Cell, src: Probe): { rate: number; bits: number } {
+  const pins = { ...defaults, ...qualitySettings(cell.quality), ...cell.settings }
+  const mp3Copied = cell.target === 'mp3' && src.codec === 'mp3'
+  const rate =
+    /^\d+$/.test(pins.outputSampleRate) && !mp3Copied
+      ? Number(pins.outputSampleRate)
+      : cell.target === 'mp3'
+        ? Math.min(src.rate, MP3_MAX_RATE)
+        : src.rate
+  return { rate, bits: expectedBits(pins.outputBitDepth, cell.origin, src) }
+}
+
 function formatBroken(cell: Cell, src: Probe, path: string, out: Probe): string[] {
   const want = EXPECTED[cell.target]
   const keptAac = cell.target === 'alac' && src.codec === 'aac'
   const codec = keptAac ? /^aac$/ : want.codec
   const lossyOut = cell.target === 'mp3' || keptAac
-  // Every cell's track is a library one, and the depth and rate fixed in Settings reach it
-  // in its own format too. «Corregida» is the default depth, so a cell that pins none is
-  // judged by it; no fixture is a measured upsample, so a corrected rate is the source's.
-  const pins = { ...defaults, ...qualitySettings(cell.quality), ...cell.settings }
-  const rate = /^\d+$/.test(pins.outputSampleRate)
-    ? Number(pins.outputSampleRate)
-    : cell.target === 'mp3'
-      ? Math.min(src.rate, MP3_MAX_RATE)
-      : src.rate
-  const bits = expectedBits(pins.outputBitDepth, cell.origin, src)
+  const { rate, bits } = expectedFormat(cell, src)
   const broken: string[] = []
   if (out.container !== want.container)
     broken.push(`formato: contenedor '${out.container}', se esperaba '${want.container}'`)
@@ -229,6 +236,18 @@ function pcmBroken(
   out: Probe,
 ): string[] {
   const lossless = !LOSSY.test(src.codec) && !LOSSY.test(out.codec)
+  // «Actualizar» keeps the copy's audio unless a depth or rate fixed in Settings rewrites it,
+  // and no normalize, trim or re-encode reaches it: the programs' cues were set on it.
+  const expected = expectedFormat(cell, src)
+  if (
+    cell.update &&
+    expected.rate === src.rate &&
+    (LOSSY.test(src.codec) || expected.bits === src.bits)
+  ) {
+    return pcmSha1(path) === pcmSha1(source.path)
+      ? []
+      : ['pcm: Actualizar cambió el audio de la copia']
+  }
   if (lossless && LOSSLESS_TARGET.has(cell.target) && cell.quality === 'source') {
     return pcmSha1(path) === pcmSha1(source.path) ? [] : ['pcm: las muestras no son las del origen']
   }

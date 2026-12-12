@@ -46,7 +46,7 @@ export type SabotageId = string
 
 export interface Cell {
   id: string
-  layer: 'C' | 'D' | 'Q' | 'K' | 'S' | 'R'
+  layer: 'C' | 'D' | 'Q' | 'K' | 'S' | 'R' | 'U'
   name: string
   origin: Origin
   target: OutputFormat
@@ -61,6 +61,8 @@ export interface Cell {
   // result is judged against exactly this set.
   expectBroken?: { invariant: InvariantName; why: string }[]
   edit?: { rename?: string; title?: string }
+  // «Actualizar» in the editor on the library copy, in place of a conversion.
+  update?: true
   core: boolean
 }
 
@@ -565,6 +567,41 @@ const R_ROWS: Row[] = [
 
 const LAYER_R: Cell[] = R_ROWS.map((row) => cell('R', row))
 
+const U_ROWS: Pick<Row, 'id' | 'name' | 'origin' | 'target' | 'quality'>[] = [
+  {
+    id: 'U01',
+    name: 'Actualizar la copia WAV 24 bits a 96 kHz de la biblioteca con 16 bits fijos la reescribe a 16 bits en su sitio',
+    origin: 'wav24',
+    target: 'wav',
+    quality: 'bits16',
+  },
+  {
+    id: 'U02',
+    name: 'Actualizar la copia WAV 16 bits de la biblioteca con 48 kHz fijos la reescribe a 48 kHz en su sitio',
+    origin: 'wav16',
+    target: 'wav',
+    quality: 'rate48',
+  },
+  {
+    id: 'U03',
+    name: 'Actualizar la copia MP3 de la biblioteca con 48 kHz fijos deja su audio intacto',
+    origin: 'mp3n',
+    target: 'mp3',
+    quality: 'rate48',
+  },
+  {
+    id: 'U04',
+    name: 'Actualizar la copia FLAC de la biblioteca con la normalización activada no la normaliza',
+    origin: 'flac',
+    target: 'flac',
+    quality: 'normalize',
+  },
+]
+
+const LAYER_U: Cell[] = U_ROWS.map((row) =>
+  cell('U', { ...row, dest: 'folder', programs: 'all', state: 'closed', update: true }),
+)
+
 export const CELLS: Cell[] = [
   ...LAYER_C,
   ...LAYER_D,
@@ -572,6 +609,7 @@ export const CELLS: Cell[] = [
   ...LAYER_K,
   ...LAYER_S,
   ...LAYER_R,
+  ...LAYER_U,
 ]
 
 export interface CellGroup {
@@ -580,7 +618,8 @@ export interface CellGroup {
 }
 
 function batchKey(cell: Cell): string {
-  if (cell.sabotage || cell.layer === 'K' || cell.layer === 'R') return cell.id
+  if (cell.sabotage || cell.layer === 'K' || cell.layer === 'R' || cell.layer === 'U')
+    return cell.id
   const base = `${cell.target} ${cell.dest} ${cell.programs} ${cell.state} ${cell.quality}`
   return cell.settings ? `${base} ${JSON.stringify(cell.settings)}` : base
 }

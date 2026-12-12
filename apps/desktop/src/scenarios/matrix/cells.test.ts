@@ -16,7 +16,7 @@ const CLASSES = ['keep', 'toLossy', 'fromLossy']
 const toMusic = (dest: string) => dest.startsWith('appleMusic')
 
 // The matrix is only worth its run time if a red cell today is the same cell tomorrow and
-// the 173 combinations it claims are the ones it runs. These are fixed data, so the proof
+// the 177 combinations it claims are the ones it runs. These are fixed data, so the proof
 // that they cover what the spec promises can be pure.
 describe('the results matrix cells', () => {
   // A change made in Surco has to reach every library holding the track, and the bug that
@@ -33,13 +33,13 @@ describe('the results matrix cells', () => {
     expect(new Set(groupsOf(r).map((g) => g.cells.length))).toEqual(new Set([1]))
   })
 
-  it('has 173 cells with unique ids', () => {
-    expect(CELLS).toHaveLength(173)
-    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(173)
+  it('has 177 cells with unique ids', () => {
+    expect(CELLS).toHaveLength(177)
+    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(177)
     const counts = Object.fromEntries(
-      (['C', 'D', 'Q', 'K', 'S', 'R'] as const).map((name) => [name, layer(name).length]),
+      (['C', 'D', 'Q', 'K', 'S', 'R', 'U'] as const).map((name) => [name, layer(name).length]),
     )
-    expect(counts).toEqual({ C: 50, D: 35, Q: 42, K: 14, S: 27, R: 5 })
+    expect(counts).toEqual({ C: 50, D: 35, Q: 42, K: 14, S: 27, R: 5, U: 4 })
     expect(layer('K').map((cell) => cell.id)).toEqual(
       Array.from({ length: 14 }, (_, i) => `K${String(i + 1).padStart(2, '0')}`),
     )
@@ -48,6 +48,24 @@ describe('the results matrix cells', () => {
   it('crosses every origin with every format in layer C', () => {
     const pairs = new Set(layer('C').map((cell) => `${cell.origin}>${cell.target}`))
     expect(pairs.size).toBe(50)
+  })
+
+  // «Actualizar» on a library copy rewrites it where the DJ programs hold it: a depth or a
+  // rate fixed in Settings reaches it, and nothing else may change its audio. One cell per
+  // promise, each on a copy in its own format: a depth pin, a rate pin, an MP3 that a rate
+  // pin cannot touch, and a normalize left on in Settings.
+  it('runs Update on a library copy in its own format, once per promise, in layer U', () => {
+    const u = layer('U')
+    expect(
+      u.every((cell) => cell.update && cell.programs === 'all' && cell.state === 'closed'),
+    ).toBe(true)
+    expect(u.map((cell) => `${cell.quality} ${cell.origin}>${cell.target}`)).toEqual([
+      'bits16 wav24>wav',
+      'rate48 wav16>wav',
+      'rate48 mp3n>mp3',
+      'normalize flac>flac',
+    ])
+    expect(CELLS.filter((cell) => cell.update && cell.layer !== 'U')).toEqual([])
   })
 
   // A pair of factors that never meet is a bug the matrix cannot see: Traktor with a folder
@@ -166,11 +184,13 @@ describe('the results matrix cells', () => {
   // were not built for.
   it('runs every sabotaged and every regression cell on its own', () => {
     const groups = groupsOf(CELLS)
-    for (const cell of CELLS.filter((c) => c.sabotage || c.layer === 'K' || c.layer === 'R')) {
+    for (const cell of CELLS.filter(
+      (c) => c.sabotage || c.layer === 'K' || c.layer === 'R' || c.layer === 'U',
+    )) {
       const group = groups.find((g) => g.cells.includes(cell))
       expect(group?.cells, cell.id).toEqual([cell])
     }
-    expect(groups.flatMap((g) => g.cells)).toHaveLength(173)
+    expect(groups.flatMap((g) => g.cells)).toHaveLength(177)
     expect(new Set(groups.map((g) => g.key)).size).toBe(groups.length)
   })
 
@@ -255,6 +275,6 @@ describe('the results matrix cells', () => {
       expect(cell.name, cell.id).not.toMatch(/[—:]/)
       expect(cell.name.length, cell.id).toBeGreaterThan(0)
     }
-    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(173)
+    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(177)
   })
 })

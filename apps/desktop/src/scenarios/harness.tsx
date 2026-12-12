@@ -132,9 +132,13 @@ import {
 import { musicEntries } from '../renderer/src/lib/appleMusicSource'
 import { onAppliesLater } from '../renderer/src/lib/appliesLater'
 import { acceptReviewPatch } from '../renderer/src/lib/autoMatch'
-import type { BatchSummary } from '../renderer/src/lib/batch'
+import type { BatchOutcome, BatchSummary } from '../renderer/src/lib/batch'
 import { type Destination, fromDestination, toDestination } from '../renderer/src/lib/destination'
-import { pickLibraryCopy, replaceCopyPatch } from '../renderer/src/lib/libraryCopy'
+import {
+  type LibraryCopyRef,
+  pickLibraryCopy,
+  replaceCopyPatch,
+} from '../renderer/src/lib/libraryCopy'
 import { librarySourceOf } from '../renderer/src/lib/librarySource'
 import { listReviewEntries } from '../renderer/src/lib/listReviewEntries'
 import { listReviewSource } from '../renderer/src/lib/listReviewSource'
@@ -1406,6 +1410,8 @@ export interface Scenario {
     fileName: string,
     press?: 'convert' | 'replace',
   ) => Promise<{ replaces: boolean; target: ReplaceCandidate | null }>
+  // The editor's Update on the library copy the open row stands for, as App wires it.
+  updateLibraryCopy: (fileName: string, copy: LibraryCopyRef) => Promise<BatchOutcome>
   openMusicReview: (filter?: ReviewFilter) => Promise<() => MusicReview>
   waitForNewTracks: () => Promise<string[]>
   loadNewTracks: () => Promise<void>
@@ -1876,6 +1882,15 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
     engineClosed: () => applyOnClose(queues, 'engine', verify?.checks),
     traktorClosed: () => applyOnClose(queues, 'traktor', verify?.checks),
     virtualdjClosed: () => applyOnClose(queues, 'virtualdj', verify?.checks),
+    updateLibraryCopy: async (fileName, copy) => {
+      const id = trackNamed(fileName).id
+      let outcome: BatchOutcome = 'skipped'
+      await act(async () => {
+        outcome = await result.current.processing.updateLibraryCopy(id, copy)
+        await Promise.all(flushes)
+      })
+      return outcome
+    },
     retry: async (fileName) => {
       if (!verify) throw new Error('scenario: retry() needs openSurco({ verify: true })')
       const id = trackNamed(fileName).id

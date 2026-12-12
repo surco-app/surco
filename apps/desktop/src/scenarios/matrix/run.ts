@@ -7,6 +7,7 @@ import { isRekordboxRunning } from '../../main/rekordboxProcess'
 import { getSettings } from '../../main/settings'
 import { isTraktorRunning } from '../../main/traktorProcess'
 import { isVirtualdjRunning } from '../../main/virtualdjProcess'
+import type { BatchOutcome } from '../../renderer/src/lib/batch'
 import { fromDestination } from '../../renderer/src/lib/destination'
 import { supersededFile } from '../../renderer/src/lib/supersededFile'
 import type { OutputFormat, Settings } from '../../shared/types'
@@ -279,6 +280,7 @@ export async function runFixture(
   const openUntil: number[] = []
   const retried: ('rerun-job' | 'rechecked')[] = []
   const unreadableFirst: boolean[] = []
+  const updated: BatchOutcome[] = []
   try {
     if (first.state === 'open') programsOpen(true)
     await surco.drop(...sources.map((s) => s.path))
@@ -287,7 +289,10 @@ export async function runFixture(
       if (cell.edit?.rename) surco.patchTrack(names[i], { outputName: cell.edit.rename })
     }
     if (first.quality === 'trim') await surco.trimDetectedSilence()
-    if (toMusic(first)) for (const name of names) await surco.convertInEditor(name)
+    if (first.update)
+      for (const [i, s] of sources.entries())
+        updated[i] = await surco.updateLibraryCopy(names[i], { path: s.path, program: 'rekordbox' })
+    else if (toMusic(first)) for (const name of names) await surco.convertInEditor(name)
     else await surco.convertAll('confirm', first.target)
     await surco.settled()
     hooks.afterSettled?.(set, written)
@@ -360,6 +365,9 @@ export async function runFixture(
         retry: retried[i],
         unreadableFirst: unreadableFirst[i],
         broken: [
+          ...(cell.update && updated[i] !== 'converted'
+            ? [{ invariant: 'format' as const, detail: `formato: Actualizar acabó ${updated[i]}` }]
+            : []),
           ...fileInvariants(cell, witness, finalPath, source.coverSha1),
           ...libraryInvariants(cell, set, track, expected),
           ...originalBroken({
