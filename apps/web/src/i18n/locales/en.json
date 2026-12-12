@@ -1004,6 +1004,36 @@
         "shotCaption": "Clicks marked on the waveform and background noise in one section."
       },
       {
+        "id": "reproductor",
+        "group": "sound",
+        "title": "Try your mixes in the Player",
+        "s": "Two decks with your cues and your grid, and the list tells you which track fits the one playing.",
+        "body": [
+          "The Player sits next to List, at the top. The cues and the grid come from your DJ program, so the track has to be in your library with its waveform and its grid."
+        ],
+        "steps": [
+          {
+            "lead": "Load two tracks.",
+            "text": "A double click loads the row on B, and the row's menu has “Load on A” and “Load on B”. You can also drag it onto a deck."
+          },
+          {
+            "lead": "Find the one that fits.",
+            "text": "In “Fit with” pick A or B and sort the list by Fit. The tracks that match best by key, tempo and sound rise to the top, and so do the ones you already play together."
+          },
+          {
+            "lead": "Mix them.",
+            "text": "Sync puts one deck in time with the other. With Q on, Loop and Jump land on the grid."
+          }
+        ],
+        "points": [
+          "Each deck moves its tempo in a 6, 10 or 16 % range, and Key lock keeps the key.",
+          "Going back to List stops and empties both decks, so nothing plays without a screen to stop it from.",
+          "Escape only leaves the Player with both decks empty, so it never cuts a mix."
+        ],
+        "shot": "reproductor-en.webp",
+        "shotCaption": "Two tracks on the decks and the list sorted by what fits A."
+      },
+      {
         "id": "convertir",
         "group": "out",
         "title": "Convert your tracks",

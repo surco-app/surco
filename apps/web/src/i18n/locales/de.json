@@ -1004,6 +1004,36 @@
         "shotCaption": "Knackser auf der Wellenform markiert und Hintergrundrauschen in einem Abschnitt."
       },
       {
+        "id": "reproductor",
+        "group": "sound",
+        "title": "Probiere deine Mixe im Player aus",
+        "s": "Zwei Decks mit deinen Cues und deinem Raster, und die Liste zeigt dir, welcher Track zum laufenden passt.",
+        "body": [
+          "Der Player liegt oben neben Liste. Cues und Raster kommen aus deiner DJ-Software, also muss der Track mit Wellenform und Raster in deiner Bibliothek sein."
+        ],
+        "steps": [
+          {
+            "lead": "Lade zwei Tracks.",
+            "text": "Ein Doppelklick lädt die Zeile auf B, und im Menü der Zeile stehen „Auf A laden“ und „Auf B laden“. Du kannst sie auch auf ein Deck ziehen."
+          },
+          {
+            "lead": "Finde den passenden.",
+            "text": "Wähle bei „Passung mit“ A oder B und sortiere die Liste nach Passung. Oben stehen die Tracks, die nach Tonart, Tempo und Klang am besten passen, und die, die du schon zusammen spielst."
+          },
+          {
+            "lead": "Mische sie.",
+            "text": "Sync bringt ein Deck in den Takt des anderen. Mit Q landen Loop und Sprung auf dem Raster."
+          }
+        ],
+        "points": [
+          "Jedes Deck ändert das Tempo in einem Bereich von 6, 10 oder 16 %, und Key lock hält die Tonart.",
+          "Zurück in Liste stoppen und leeren sich beide Decks, damit nichts ohne einen Bildschirm zum Stoppen läuft.",
+          "Escape verlässt den Player nur mit zwei leeren Decks, damit kein Mix abreißt."
+        ],
+        "shot": "reproductor-de.webp",
+        "shotCaption": "Zwei Tracks auf den Decks und die Liste nach Passung mit A sortiert."
+      },
+      {
         "id": "convertir",
         "group": "out",
         "title": "Konvertiere deine Tracks",

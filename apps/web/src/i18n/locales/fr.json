@@ -1004,6 +1004,36 @@
         "shotCaption": "Les clics marqués sur la forme d’onde et le bruit de fond dans une même section."
       },
       {
+        "id": "reproductor",
+        "group": "sound",
+        "title": "Essaie tes mix dans le Lecteur",
+        "s": "Deux decks avec tes cues et ta grille, et la liste te dit quel morceau s'accorde avec celui qui joue.",
+        "body": [
+          "Le Lecteur est à côté de Liste, en haut. Les cues et la grille viennent de ton logiciel DJ, donc le morceau doit être dans ta bibliothèque avec sa forme d'onde et sa grille."
+        ],
+        "steps": [
+          {
+            "lead": "Charge deux morceaux.",
+            "text": "Un double clic charge la ligne sur B, et le menu de la ligne propose « Charger sur A » et « Charger sur B ». Tu peux aussi la glisser sur un deck."
+          },
+          {
+            "lead": "Trouve celui qui s'accorde.",
+            "text": "Dans « Accord avec », choisis A ou B et trie la liste par Accord. Les morceaux qui s'accordent le mieux par tonalité, tempo et son remontent, comme ceux que tu joues déjà ensemble."
+          },
+          {
+            "lead": "Mixe-les.",
+            "text": "Sync cale un deck sur le tempo de l'autre. Avec Q activé, Loop et Saut tombent sur la grille."
+          }
+        ],
+        "points": [
+          "Chaque deck change le tempo sur une plage de 6, 10 ou 16 %, et Key lock garde la tonalité.",
+          "En revenant à Liste, les deux decks s'arrêtent et se vident, pour que rien ne joue sans un écran d'où l'arrêter.",
+          "Échap ne quitte le Lecteur qu'avec les deux decks vides, pour ne jamais couper un mix."
+        ],
+        "shot": "reproductor-fr.webp",
+        "shotCaption": "Deux morceaux sur les decks et la liste triée par accord avec A."
+      },
+      {
         "id": "convertir",
         "group": "out",
         "title": "Convertis tes morceaux",

@@ -1004,6 +1004,36 @@
         "shotCaption": "Clics marcats sobre l'ona i soroll de fons a la mateixa secció."
       },
       {
+        "id": "reproductor",
+        "group": "sound",
+        "title": "Prova les teves mescles al Reproductor",
+        "s": "Dos decks amb els teus cues i la teva graella, i la llista et diu quina pista encaixa amb la que sona.",
+        "body": [
+          "El Reproductor és al costat de Llista, a dalt. Els cues i la graella són els del teu programa de DJ, així que la pista ha de ser a la teva biblioteca amb la seva ona i la seva graella."
+        ],
+        "steps": [
+          {
+            "lead": "Carrega dues pistes.",
+            "text": "Un doble clic carrega la fila a B, i el menú de la fila té «Carrega a A» i «Carrega a B». També la pots arrossegar a un deck."
+          },
+          {
+            "lead": "Busca la que encaixa.",
+            "text": "A «Encaix amb» tria A o B i ordena la llista per Encaix. Pugen les que casen millor per to, tempo i so, i les que ja punxes juntes."
+          },
+          {
+            "lead": "Mescla-les.",
+            "text": "Sync posa un deck a compàs amb l'altre. Amb Q activat, Loop i Salt cauen a la graella."
+          }
+        ],
+        "points": [
+          "Cada deck mou el tempo en un rang de 6, 10 o 16 %, i Key lock manté el to.",
+          "En tornar a Llista els dos decks s'aturen i es buiden, així res no sona sense una pantalla des d'on aturar-lo.",
+          "Escape només surt del Reproductor amb els dos decks buits, per no tallar una mescla."
+        ],
+        "shot": "reproductor-ca.webp",
+        "shotCaption": "Dues pistes als decks i la llista ordenada pel que encaixa amb A."
+      },
+      {
         "id": "convertir",
         "group": "out",
         "title": "Converteix les teves pistes",

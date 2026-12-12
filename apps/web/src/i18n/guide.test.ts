@@ -101,3 +101,13 @@ describe('the guide is read in blocks, in the order Surco is used', () => {
     expect(groups(locale).map((g) => g.id)).toEqual(groups(en).map((g) => g.id))
   })
 })
+
+describe('the guide teaches the player, the one screen where a DJ hears two tracks together', () => {
+  it.each(LOCALES)('%s explains the player in Sound, right after cleaning up vinyl rips', (lang, locale) => {
+    const ids = sections(locale).map((s) => s.id)
+    const player = sections(locale).find((s) => s.id === 'reproductor')
+    expect(player?.group).toBe('sound')
+    expect(ids.indexOf('reproductor')).toBe(ids.indexOf('declick') + 1)
+    expect((player as Section & { shot?: string }).shot).toBe(`reproductor-${lang}.webp`)
+  })
+})

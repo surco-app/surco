@@ -1004,6 +1004,36 @@
         "shotCaption": "Cliques marcados na forma de onda e ruído de fundo numa só seção."
       },
       {
+        "id": "reproductor",
+        "group": "sound",
+        "title": "Teste suas mixagens no Player",
+        "s": "Dois decks com seus cues e seu grid, e a lista te diz qual faixa encaixa com a que está tocando.",
+        "body": [
+          "O Player fica ao lado de Lista, no alto. Os cues e o grid vêm do seu programa de DJ, então a faixa precisa estar na sua biblioteca com sua onda e seu grid."
+        ],
+        "steps": [
+          {
+            "lead": "Carregue duas faixas.",
+            "text": "Um clique duplo carrega a linha no B, e o menu da linha tem “Carregar no A” e “Carregar no B”. Você também pode arrastá-la para um deck."
+          },
+          {
+            "lead": "Ache a que encaixa.",
+            "text": "Em “Encaixe com” escolha A ou B e ordene a lista por Encaixe. Sobem as que combinam melhor em tom, tempo e som, e as que você já toca juntas."
+          },
+          {
+            "lead": "Mixe as duas.",
+            "text": "Sync coloca um deck no compasso do outro. Com Q ativado, Loop e Salto caem no grid."
+          }
+        ],
+        "points": [
+          "Cada deck muda o tempo numa faixa de 6, 10 ou 16 %, e Key lock mantém o tom.",
+          "Ao voltar para Lista os dois decks param e se esvaziam, para nada tocar sem uma tela de onde parar.",
+          "Esc só sai do Player com os dois decks vazios, para não cortar uma mixagem."
+        ],
+        "shot": "reproductor-pt-BR.webp",
+        "shotCaption": "Duas faixas nos decks e a lista ordenada pelo encaixe com A."
+      },
+      {
         "id": "convertir",
         "group": "out",
         "title": "Converta suas faixas",
