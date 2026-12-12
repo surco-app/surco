@@ -644,6 +644,13 @@ const QUALITY_SETTINGS: Record<Quality, Partial<Settings>> = {
   trim: {},
 }
 
+// Un valor de un ajuste de conversión sin celda es justo lo que dejó 16 fijos sin efecto en
+// biblioteca sin que nadie lo viera: cada excepción dice por qué no hay celda.
+export const MATRIX_EXEMPT: Record<string, string> = {
+  'outputBitDepth=source':
+    'Ninguna celda corre con profundidad «source»: el valor por defecto es «corrected» y la matriz lo hereda. Pendiente de una celda propia.',
+}
+
 export function qualitySettings(q: Quality): Partial<Settings> {
   return { keepMp3Sources: false, ...QUALITY_SETTINGS[q] }
 }
