@@ -466,6 +466,8 @@
     "keptAsIs": "« {{name}} » reste tel quel car « Conserver les MP3 et M4A tels quels » est activé avec « À côté de l’original ».",
     "originalKept": "« {{name}} » a été converti, mais l’original n’a pas pu être retiré et reste dans son dossier.",
     "originalHeld": "« {{name}} » porte son nouveau nom, mais l’original reste dans son dossier car {{programs}} l’utilise et ne peut pas passer au nouveau fichier.",
+    "nameHeld": "« {{name}} » garde son nom car {{programs}} l’utilise et ne peut pas suivre un nouveau nom.",
+    "nameHeldUnread": "« {{name}} » garde son nom car une bibliothèque DJ qui l’utilise peut-être n’a pas pu être lue.",
     "musicNameLeftMarked": "Dans Music, l’ancienne entrée de « {{name}} » porte encore « [surco-replacing] » à la fin de son nom. Retire-le à la main dans Music.",
     "formatSkipped": "« {{name}} » n’a pas de format de sortie équivalent pour Comme la source, il a été ignoré.",
     "appleMusicFailedAfterConvert": "« {{name}} » a été converti, mais Apple Music n’a pas pu être mis à jour. Essaie de l’ajouter à nouveau à Apple Music.",

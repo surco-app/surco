@@ -432,6 +432,18 @@ describe('exportReadiness', () => {
     ).toBe(false)
   })
 
+  // A program that cannot follow a rename kept the file under its own name. Offering the same
+  // rename again would rewrite the file and read every library on each press for nothing,
+  // while a name the pattern gives anew is a rename worth trying.
+  it('is up to date under the name a program kept, until the pattern gives another', () => {
+    const held = onDisk({ nameHeld: 'Artist - Title' })
+    expect(exportReadiness(ctx({ item: held, defaultOutputName: 'Artist - Title' })).upToDate).toBe(
+      true,
+    )
+    expect(exportReadiness(ctx({ item: held, defaultOutputName: 'Other' })).upToDate).toBe(false)
+    expect(exportReadiness(ctx({ defaultOutputName: 'Artist - Title' })).upToDate).toBe(false)
+  })
+
   it('is up to date for a selection by the batch memos, not by the open track', () => {
     const multi = ctx({ isMulti: true, tagsOnlyExport: false, willEditInPlace: false })
     expect(exportReadiness(multi).upToDate).toBe(true)

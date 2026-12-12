@@ -2525,6 +2525,15 @@ export default function App(): React.JSX.Element {
           programs: programs.map((p) => LIBRARY_NAME[p]).join(', '),
         }),
       ),
+    onNameHeld: (name, programs) =>
+      setNotice(
+        programs.length > 0
+          ? tr('notices.nameHeld', {
+              name,
+              programs: programs.map((p) => LIBRARY_NAME[p]).join(', '),
+            })
+          : tr('notices.nameHeldUnread', { name }),
+      ),
     onMusicNameLeftMarked: (name) => setNotice(tr('notices.musicNameLeftMarked', { name })),
     onLibraryCopyUpdated: () =>
       pushToast(store, {

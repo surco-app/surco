@@ -1789,6 +1789,65 @@ describe('useTrackProcessing', () => {
     expect(onOriginalHeld).toHaveBeenCalledWith('a.wav', ['rekordbox', 'traktor'])
   })
 
+  // A program that cannot follow a rename keeps the file under its own name. The row remembers
+  // the name it asked for, so it stops offering the same rename on every press, and the DJ is
+  // told which program held it.
+  it('tells the DJ which program kept the name and remembers the name it asked for', async () => {
+    setApi({
+      processTrack: vi.fn<Api['processTrack']>().mockResolvedValue({
+        outputPath: '/m/a.wav',
+        inPlace: true,
+        nameHeldBy: ['serato'],
+      }),
+    })
+    const onNameHeld = vi.fn()
+    const updateTrack = vi.fn()
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks: [track({ id: 'a', outputName: 'Artist - Title' })],
+          settings: null,
+          updateTrack,
+          onNameHeld,
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processOne('a')
+    })
+    expect(onNameHeld).toHaveBeenCalledWith('a.wav', ['serato'])
+    expect(updateTrack).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({ nameHeld: 'Artist - Title' }),
+    )
+  })
+
+  it('forgets a held name once an export lands under the name it asked for', async () => {
+    setApi({
+      processTrack: vi.fn<Api['processTrack']>().mockResolvedValue({
+        outputPath: '/m/Artist - Title.wav',
+        inPlace: true,
+      }),
+    })
+    const onNameHeld = vi.fn()
+    const updateTrack = vi.fn()
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks: [track({ id: 'a', outputName: 'Artist - Title', nameHeld: 'Artist - Title' })],
+          settings: null,
+          updateTrack,
+          onNameHeld,
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processOne('a')
+    })
+    expect(onNameHeld).not.toHaveBeenCalled()
+    expect(updateTrack).toHaveBeenCalledWith('a', expect.objectContaining({ nameHeld: undefined }))
+  })
+
   // The old Music entry kept " [surco-replacing]" in its name: only the DJ can take it off.
   it('tells the user when an old Music entry kept the replacing mark in its name', async () => {
     setApi({

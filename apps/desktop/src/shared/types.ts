@@ -1591,6 +1591,9 @@ export interface ProcessResult {
   // it is under its own name instead of going to the destination.
   keptInPlace?: 'listed' | 'unverified'
   originalHeldBy?: DjProgram[]
+  // A rename the programs using the file could not follow, so it kept its name: the ones that
+  // play it, or none when a library could not be read and might.
+  nameHeldBy?: DjProgram[]
   // The replaced Apple Music entry kept the " [surco-replacing]" mark in its name: Music
   // could not be asked to take it off, so the DJ has to.
   musicNameLeftMarked?: true

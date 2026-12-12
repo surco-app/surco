@@ -705,25 +705,26 @@ export function planDestination(
 // waits for it to close while the original is kept and never retired after. Then only the tags
 // are written, onto the file under the name it has. Music follows through the relink. A library
 // that cannot be read counts as one that cannot follow. Asked only when the name would change:
-// reading every library on each update cost seconds on a big collection.
+// reading every library on each update cost seconds on a big collection. `heldBy` names the
+// programs that kept it, empty for a library that could not be read.
 async function libraryTrackName(
   inputPath: string,
   name: string,
   targetFor: (name: string) => OutputTarget,
   deps: ProcessTrackDeps,
-): Promise<string> {
+): Promise<{ name: string; heldBy?: DjProgram[] }> {
   const currentName = basename(inputPath, extname(inputPath))
   if (name.normalize('NFC') === currentName.normalize('NFC') || !deps.librariesKeepingOriginal)
-    return name
+    return { name }
   const keeping = await deps
     .librariesKeepingOriginal(inputPath, targetFor(name).outputPath)
     .catch((e) => {
       log.warn('process:track could not read the libraries before renaming', inputPath, e)
       return undefined
     })
-  if (keeping?.length === 0) return name
+  if (keeping?.length === 0) return { name }
   log.info(`rename: kept the name of ${inputPath}: ${keeping?.join(', ') ?? 'unreadable'}`)
-  return currentName
+  return { name: currentName, heldBy: keeping ?? [] }
 }
 
 // The renderer marks a track it knows a library uses, but a library tab never loaded leaves a
@@ -1271,10 +1272,10 @@ export async function runProcessTrack(
         copiesToFolder,
         library,
       )
-    const outputName =
+    const { name: outputName, heldBy: nameHeldBy } =
       library && inPlaceWrite && !job.tagsInPlace
         ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps)
-        : plannedName
+        : { name: plannedName }
     stage(tagsOnly ? 'tags' : 'converting')
     const resolved = job.tagsInPlace
       ? { outputPath: job.inputPath, inPlace: true }
@@ -1806,6 +1807,7 @@ export async function runProcessTrack(
         ...(job.replacesPath && finalPath ? { replacementLandedPath: finalPath } : {}),
         originalKept,
         originalHeldBy,
+        nameHeldBy,
         musicNameLeftMarked,
         verification,
         ...(written.replaceShift ? { replaceShift: written.replaceShift } : {}),
@@ -1833,6 +1835,7 @@ export async function runProcessTrack(
       appleMusicErrorKey,
       originalKept,
       originalHeldBy,
+      nameHeldBy,
       musicNameLeftMarked,
       verification,
       ...(diskHold ? { keptInPlace: diskHold } : {}),

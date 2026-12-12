@@ -9,6 +9,7 @@ import { DJ_REACH_SETTINGS } from '../../../shared/djSettings'
 import { splitNameLeftMarked } from '../../../shared/errorKeys'
 import {
   batchKeepMp3,
+  fileNamePart,
   formatMatchesInput,
   hasFormatEquivalent,
   resolveJobFormat,
@@ -93,6 +94,8 @@ interface Params {
   // change could not be removed, so both are in the folder.
   onOriginalKept?: (name: string) => void
   onOriginalHeld?: (name: string, programs: DjProgram[]) => void
+  // The file kept its name because these programs could not follow (ProcessResult.nameHeldBy).
+  onNameHeld?: (name: string, programs: DjProgram[]) => void
   // The replaced Music entry kept the replacing mark in its name (ProcessResult.musicNameLeftMarked).
   onMusicNameLeftMarked?: (name: string) => void
   // Surfaced when 'source' skipped a track for having no output format equivalent
@@ -204,6 +207,7 @@ export function useTrackProcessing({
   onAppleMusicFailed,
   onOriginalKept,
   onOriginalHeld,
+  onNameHeld,
   onMusicNameLeftMarked,
   onFormatSkipped,
   onKeptAsIs,
@@ -615,6 +619,7 @@ export function useTrackProcessing({
         if (result.oldMusicCopyKept) onOldMusicCopyKept?.(result.oldMusicCopyKept)
         if (result.originalKept) onOriginalKept?.(track.listLabel)
         if (result.originalHeldBy?.length) onOriginalHeld?.(track.listLabel, result.originalHeldBy)
+        if (result.nameHeldBy) onNameHeld?.(track.listLabel, result.nameHeldBy)
         if (result.musicNameLeftMarked) onMusicNameLeftMarked?.(track.listLabel)
         // Record the config main actually applied — same fallback processTrack uses
         // when the job carries none — so the stale check compares against reality.
@@ -629,6 +634,7 @@ export function useTrackProcessing({
         const kept = result.keptInPlace
         updateTrack(id, {
           ...patch,
+          nameHeld: result.nameHeldBy ? fileNamePart(outputName) : undefined,
           ...(kept && {
             keptInPlace: formatMatchesInput(jobFormat, track.inputPath) ? kept : 'converted',
             held: kept,

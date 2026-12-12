@@ -282,6 +282,10 @@ export interface TrackItem extends TrackOrigin {
   // file, so it stayed in its folder: updated where it is ('listed', or 'unverified' when a
   // library could not be read) or converted beside it ('converted'). Cleared by the next one.
   keptInPlace?: 'listed' | 'unverified' | 'converted'
+  // The name the last export asked for when a program that cannot follow a rename kept the
+  // file under its own. While the pattern still gives it, the row counts it as the name it has,
+  // or every press would rewrite the file and read each library for the same refusal.
+  nameHeld?: string
   // Set when a replacement had to keep the old Apple Music entry, which still plays the
   // superseded file. Cleared by the next export.
   oldMusicCopyKept?: 'mismatch' | 'error' | 'carry'

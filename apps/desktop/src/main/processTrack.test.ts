@@ -1477,6 +1477,7 @@ describe('runProcessTrack — a library track', () => {
     )
     expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Song.aiff')
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+    expect(result.nameHeldBy).toEqual(['serato'])
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
   })
 
@@ -1485,6 +1486,7 @@ describe('runProcessTrack — a library track', () => {
     const result = await runProcessTrack(libraryJob({ outputName: '2026/Artist - Title' }), deps)
 
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+    expect(result.nameHeldBy).toEqual(['rekordbox'])
   })
 
   it('keeps its name when the libraries cannot say who follows a rename', async () => {
@@ -1496,6 +1498,7 @@ describe('runProcessTrack — a library track', () => {
     const result = await runProcessTrack(libraryJob({ outputName: '2026/Artist - Title' }), deps)
 
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+    expect(result.nameHeldBy).toEqual([])
   })
 
   it('renames it when every program that uses it can follow', async () => {
@@ -1503,6 +1506,7 @@ describe('runProcessTrack — a library track', () => {
     const result = await runProcessTrack(libraryJob({ outputName: '2026/Artist - Title' }), deps)
 
     expect(result).toMatchObject({ outputPath: '/lib/Artist - Title.aiff', inPlace: true })
+    expect(result.nameHeldBy).toBeUndefined()
   })
 
   // Reading every library costs time, so a plain tag update asks none before writing.
