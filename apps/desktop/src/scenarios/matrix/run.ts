@@ -56,6 +56,7 @@ const LOSSLESS = new Set<Origin>([
   'wav24',
   'wav32f',
   'wav16in24',
+  'wav96up',
   'aif',
   'aiff',
   'flac',

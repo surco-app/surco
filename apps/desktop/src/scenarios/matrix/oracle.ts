@@ -180,6 +180,10 @@ const TRIM_SEC = 2
 
 const FLOAT_PCM = /^pcm_f/
 
+// The fixtures made by resampling a 44.1 kHz recording, known from how sources.ts builds them:
+// «Corregida» takes their rate back to the one the recording had.
+const UPSAMPLED_FROM: Partial<Record<Origin, number>> = { wav96up: 44100 }
+
 // A lossy decode has no depth of its own and is written at 16. Only «Original» keeps a float
 // source as float; every other pin writes it as integer PCM, and «Corregida» writes a padded 16-in-24 at the 16 bits it really has.
 function expectedBits(pin: OutputBitDepth, origin: Origin, src: Probe): number {
@@ -207,9 +211,11 @@ export function expectedFormat(
   const rate =
     /^\d+$/.test(pins.outputSampleRate) && !mp3Copied
       ? Number(pins.outputSampleRate)
-      : cell.target === 'mp3'
-        ? Math.min(src.rate, MP3_MAX_RATE)
-        : src.rate
+      : pins.outputSampleRate === 'corrected' && cell.origin in UPSAMPLED_FROM
+        ? (UPSAMPLED_FROM[cell.origin] ?? src.rate)
+        : cell.target === 'mp3'
+          ? Math.min(src.rate, MP3_MAX_RATE)
+          : src.rate
   const float =
     pins.outputBitDepth === 'source' &&
     FLOAT_PCM.test(src.codec) &&

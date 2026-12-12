@@ -68,6 +68,7 @@ export interface SourceTrack {
 interface Encoding {
   ext: string
   rate: number
+  recordedAt?: number
   args: string[]
 }
 
@@ -80,6 +81,7 @@ const ENCODINGS: Record<Origin, Encoding> = {
   wav24: { ext: '.wav', rate: 96000, args: ['-c:a', 'pcm_s24le'] },
   wav32f: { ext: '.wav', rate: 44100, args: ['-c:a', 'pcm_f32le'] },
   wav16in24: { ext: '.wav', rate: 44100, args: PCM16 },
+  wav96up: { ext: '.wav', rate: 96000, recordedAt: 44100, args: ['-c:a', 'pcm_s24le'] },
   aif: { ext: '.aif', rate: 44100, args: AIFF16 },
   aiff: { ext: '.aiff', rate: 44100, args: AIFF16 },
   flac: { ext: '.flac', rate: 44100, args: ['-c:a', 'flac', '-sample_fmt', 's16'] },
@@ -99,6 +101,19 @@ export function sourceFacts(origin: Origin): { codec: string; rate: number; bits
   const bits = origin === 'wav16in24' ? 24 : Number.isNaN(digits) ? 16 : digits
   return { codec: origin === 'wav16in24' ? 'pcm_s24le' : codec, rate, bits }
 }
+
+// Pink noise under the kick gives the 44.1 kHz recording the broadband content the
+// resolution measurement needs; resampling it up to the file's rate leaves a wall at 22.05 kHz.
+const UPSAMPLE_FROM_RECORDING = [
+  '-f',
+  'lavfi',
+  '-i',
+  `anoisesrc=c=pink:r=44100:a=0.1:seed=1`,
+  '-filter_complex',
+  'amix=inputs=2:normalize=0:duration=first',
+  '-ar',
+  '96000',
+]
 
 function signal(rate: number, leadSec: number): string {
   const kick = `0.95*sin(2*PI*55*(t-${leadSec}))*exp(-4*mod(t-${leadSec}\\,0.5))`
@@ -187,7 +202,7 @@ export function makeSource(
   origin: Origin,
   opts: { leadSilenceSec?: number; fileName?: string; tags?: Partial<TrickyTags> } = {},
 ): SourceTrack {
-  const { ext, rate, args } = ENCODINGS[origin]
+  const { ext, rate, args, recordedAt } = ENCODINGS[origin]
   const tags = { ...TRICKY, ...opts.tags }
   mkdirSync(dir, { recursive: true })
   const name = (opts.fileName ?? `${origin} Café Olé`).normalize('NFD')
@@ -201,7 +216,8 @@ export function makeSource(
     '-f',
     'lavfi',
     '-i',
-    signal(rate, opts.leadSilenceSec ?? 0),
+    signal(recordedAt ?? rate, opts.leadSilenceSec ?? 0),
+    ...(recordedAt ? UPSAMPLE_FROM_RECORDING : []),
     '-ac',
     '2',
     ...args,

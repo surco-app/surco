@@ -5,13 +5,17 @@ import { basename, extname } from 'node:path'
 import ffprobeInstaller from '@ffprobe-installer/ffprobe'
 import ffmpegStatic from 'ffmpeg-static'
 import { PictureType, File as TagFile, TagTypes, type XiphComment } from 'node-taglib-sharp'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { measureResolution } from '../../main/ffmpeg'
 import { leadingId3v2Size } from '../../main/id3Header'
 import { readTagLibFields } from '../../main/tags'
 import { readTraktorCueStart, storedTree } from '../../main/traktor4Fixture'
 import { embeddedCover, scenarioDir } from '../fixtures'
 import type { Origin } from './cells'
 import { leadingTagsEnd, MARKER_SEC, makeSource, SEEDED_CUES_MS, TRICKY } from './sources'
+
+vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('../../main/settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 const FF = ffmpegStatic as unknown as string
 const PROBE = ffprobeInstaller.path
@@ -21,6 +25,7 @@ const ORIGINS: Origin[] = [
   'wav24',
   'wav32f',
   'wav16in24',
+  'wav96up',
   'aif',
   'aiff',
   'flac',
@@ -36,6 +41,7 @@ const DECLARED: Record<Origin, { codec: string; rate: number; bits: number; ext:
   wav24: { codec: 'pcm_s24le', rate: 96000, bits: 24, ext: '.wav' },
   wav32f: { codec: 'pcm_f32le', rate: 44100, bits: 32, ext: '.wav' },
   wav16in24: { codec: 'pcm_s24le', rate: 44100, bits: 24, ext: '.wav' },
+  wav96up: { codec: 'pcm_s24le', rate: 96000, bits: 24, ext: '.wav' },
   aif: { codec: 'pcm_s16be', rate: 44100, bits: 16, ext: '.aif' },
   aiff: { codec: 'pcm_s16be', rate: 44100, bits: 16, ext: '.aiff' },
   flac: { codec: 'flac', rate: 44100, bits: 16, ext: '.flac' },
@@ -264,4 +270,16 @@ describe('matrix sources', () => {
     const track = makeSource(dir, 'wav16', { leadSilenceSec: 2, fileName: 'lead' })
     expect(markerSample(track.path, 44100)).toBe((MARKER_SEC + 2) * 44100)
   })
+})
+
+describe('the resampled recording', () => {
+  // «Corregida» only changes a rate for a file the app itself measures as an upsample, so a
+  // fixture the detector refuses would leave that setting without a cell that proves it.
+  it('is measured by the app as an upsample, and a plain 96 kHz file is not', async () => {
+    const dir = scenarioDir('resampled-recording')
+    const resampled = makeSource(dir, 'wav96up')
+    const native = makeSource(dir, 'wav24')
+    expect(await measureResolution(resampled.path, 96000)).toBe('upsampled')
+    expect(await measureResolution(native.path, 96000)).not.toBe('upsampled')
+  }, 120000)
 })

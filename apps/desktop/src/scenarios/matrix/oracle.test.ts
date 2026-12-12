@@ -478,6 +478,7 @@ describe('matrix file oracle', () => {
     const wav32f = makeSource(dir, 'wav32f', { fileName: 'q-wav32f' })
     const padded16 = makeSource(dir, 'wav16in24', { fileName: 'q-wav16in24' })
     const lossy = makeSource(dir, 'mp3n', { fileName: 'q-mp3n' })
+    const resampled = makeSource(dir, 'wav96up', { fileName: 'q-wav96up' })
     const flacSource = makeSource(dir, 'flac', { fileName: 'q-flac' })
     const format = (id: string, source: SourceTrack, codec: string, rate: number) => {
       const ext = codec === 'flac' ? '.flac' : '.wav'
@@ -527,6 +528,13 @@ describe('matrix file oracle', () => {
         'formato: 16 bits, se esperaba 24',
       ])
       expect(format('Q-bits24-mp3n', lossy, 'pcm_s16le', 44100)).toEqual([])
+    })
+
+    it('expects «Corregida» to take a resampled 96 kHz recording back to 44.1 kHz', () => {
+      expect(format('Q-corrected-wav96up', resampled, 'pcm_s24le', 44100)).toEqual([])
+      expect(format('Q-corrected-wav96up', resampled, 'pcm_s24le', 96000)).toEqual([
+        'formato: 96000 Hz, se esperaba 44100 Hz',
+      ])
     })
 
     it('expects the source depth to keep a float WAV as float', () => {

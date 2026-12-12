@@ -52,6 +52,7 @@ const ORIGIN_SHORT: Record<Origin, string> = {
   wav24: 'WAV 24/96',
   wav32f: 'WAV 32 float',
   wav16in24: 'WAV 16 en 24',
+  wav96up: 'WAV 96 remuestreado',
   aif: 'AIF',
   aiff: 'AIFF',
   flac: 'FLAC',

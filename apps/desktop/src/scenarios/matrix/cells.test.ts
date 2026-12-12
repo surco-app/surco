@@ -16,7 +16,7 @@ const CLASSES = ['keep', 'toLossy', 'fromLossy']
 const toMusic = (dest: string) => dest.startsWith('appleMusic')
 
 // The matrix is only worth its run time if a red cell today is the same cell tomorrow and
-// the 178 combinations it claims are the ones it runs. These are fixed data, so the proof
+// the 179 combinations it claims are the ones it runs. These are fixed data, so the proof
 // that they cover what the spec promises can be pure.
 describe('the results matrix cells', () => {
   // A change made in Surco has to reach every library holding the track, and the bug that
@@ -33,13 +33,13 @@ describe('the results matrix cells', () => {
     expect(new Set(groupsOf(r).map((g) => g.cells.length))).toEqual(new Set([1]))
   })
 
-  it('has 178 cells with unique ids', () => {
-    expect(CELLS).toHaveLength(178)
-    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(178)
+  it('has 179 cells with unique ids', () => {
+    expect(CELLS).toHaveLength(179)
+    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(179)
     const counts = Object.fromEntries(
       (['C', 'D', 'Q', 'K', 'S', 'R', 'U'] as const).map((name) => [name, layer(name).length]),
     )
-    expect(counts).toEqual({ C: 50, D: 35, Q: 43, K: 14, S: 27, R: 5, U: 4 })
+    expect(counts).toEqual({ C: 50, D: 35, Q: 44, K: 14, S: 27, R: 5, U: 4 })
     expect(layer('K').map((cell) => cell.id)).toEqual(
       Array.from({ length: 14 }, (_, i) => `K${String(i + 1).padStart(2, '0')}`),
     )
@@ -190,7 +190,7 @@ describe('the results matrix cells', () => {
       const group = groups.find((g) => g.cells.includes(cell))
       expect(group?.cells, cell.id).toEqual([cell])
     }
-    expect(groups.flatMap((g) => g.cells)).toHaveLength(178)
+    expect(groups.flatMap((g) => g.cells)).toHaveLength(179)
     expect(new Set(groups.map((g) => g.key)).size).toBe(groups.length)
   })
 
@@ -255,9 +255,9 @@ describe('the results matrix cells', () => {
   // Every depth and rate a DJ can pick in Settings has to reach a library track too, and
   // each one only shows on the source it changes: a float and a padded 16-in-24 WAV are the
   // two that «24 bits» and «Corregida» treat differently from a plain 24-bit file.
-  it('crosses seven quality settings with six origin and target pairs in layer Q, plus the source depth on a float', () => {
+  it('crosses seven quality settings with six origin and target pairs in layer Q, plus the source depth on a float and «Corregida» on a resampled recording', () => {
     const shapes = layer('Q').map((cell) => `${cell.quality} ${cell.origin}>${cell.target}`)
-    expect(new Set(shapes).size).toBe(43)
+    expect(new Set(shapes).size).toBe(44)
     expect(new Set(layer('Q').map((cell) => cell.quality))).toEqual(
       new Set([
         'rate48',
@@ -278,6 +278,7 @@ describe('the results matrix cells', () => {
         'mp3n>wav',
         'wav32f>wav',
         'wav16in24>wav',
+        'wav96up>wav',
       ]).toContain(`${cell.origin}>${cell.target}`)
       expect(cell.quality).not.toBe('source')
     }
@@ -288,6 +289,6 @@ describe('the results matrix cells', () => {
       expect(cell.name, cell.id).not.toMatch(/[—:]/)
       expect(cell.name.length, cell.id).toBeGreaterThan(0)
     }
-    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(178)
+    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(179)
   })
 })

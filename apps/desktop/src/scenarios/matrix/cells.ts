@@ -7,6 +7,7 @@ export type Origin =
   | 'wav24'
   | 'wav32f'
   | 'wav16in24'
+  | 'wav96up'
   | 'aif'
   | 'aiff'
   | 'flac'
@@ -88,6 +89,7 @@ const ORIGIN_NAME: Record<Origin, string> = {
   wav24: 'WAV 24 bits a 96 kHz',
   wav32f: 'WAV 32 bits en coma flotante',
   wav16in24: 'WAV de 16 bits dentro de 24',
+  wav96up: 'WAV 24 bits a 96 kHz remuestreado desde 44,1 kHz',
   aif: 'AIF',
   aiff: 'AIFF',
   flac: 'FLAC',
@@ -242,15 +244,26 @@ const LAYER_Q: Cell[] = (
   ),
 )
 
-const LAYER_Q_SOURCE_DEPTH: Cell = cell('Q', {
-  id: 'Q-bitsSource-wav32f',
-  origin: 'wav32f',
-  target: 'wav',
-  dest: 'folder',
-  programs: 'all',
-  state: 'closed',
-  quality: 'bitsSource',
-})
+const LAYER_Q_EXTRA: Cell[] = [
+  cell('Q', {
+    id: 'Q-bitsSource-wav32f',
+    origin: 'wav32f',
+    target: 'wav',
+    dest: 'folder',
+    programs: 'all',
+    state: 'closed',
+    quality: 'bitsSource',
+  }),
+  cell('Q', {
+    id: 'Q-corrected-wav96up',
+    origin: 'wav96up',
+    target: 'wav',
+    dest: 'folder',
+    programs: 'all',
+    state: 'closed',
+    quality: 'corrected',
+  }),
+]
 
 const K_ROWS: Row[] = [
   {
@@ -618,7 +631,7 @@ export const CELLS: Cell[] = [
   ...LAYER_C,
   ...LAYER_D,
   ...LAYER_Q,
-  LAYER_Q_SOURCE_DEPTH,
+  ...LAYER_Q_EXTRA,
   ...LAYER_K,
   ...LAYER_S,
   ...LAYER_R,
@@ -660,10 +673,7 @@ const QUALITY_SETTINGS: Record<Quality, Partial<Settings>> = {
 
 // Un valor de un ajuste de conversión sin celda es justo lo que dejó 16 fijos sin efecto en
 // biblioteca sin que nadie lo viera: cada excepción dice por qué no hay celda.
-export const MATRIX_EXEMPT: Record<string, string> = {
-  'outputSampleRate=corrected':
-    'Solo cambia la salida con un original que la medición espectral demuestra remuestreado de 44,1 a 48 o 96 kHz, y ningún original de la matriz lo es: su señal es un bombo con un clic, sin banda ancha que medir. Con los demás, «corrected» y «source» dan la misma frecuencia. Pendiente de un original remuestreado.',
-}
+export const MATRIX_EXEMPT: Record<string, string> = {}
 
 // The conversion settings a cell runs with once its destination is set aside: the one place
 // run.ts, the oracle and the coverage test read them from, so they cannot disagree.
