@@ -33,13 +33,13 @@ describe('the results matrix cells', () => {
     expect(new Set(groupsOf(r).map((g) => g.cells.length))).toEqual(new Set([1]))
   })
 
-  it('has 143 cells with unique ids', () => {
-    expect(CELLS).toHaveLength(143)
-    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(143)
+  it('has 147 cells with unique ids', () => {
+    expect(CELLS).toHaveLength(147)
+    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(147)
     const counts = Object.fromEntries(
       (['C', 'D', 'Q', 'K', 'S', 'R'] as const).map((name) => [name, layer(name).length]),
     )
-    expect(counts).toEqual({ C: 50, D: 35, Q: 12, K: 14, S: 27, R: 5 })
+    expect(counts).toEqual({ C: 50, D: 35, Q: 16, K: 14, S: 27, R: 5 })
     expect(layer('K').map((cell) => cell.id)).toEqual(
       Array.from({ length: 14 }, (_, i) => `K${String(i + 1).padStart(2, '0')}`),
     )
@@ -170,7 +170,7 @@ describe('the results matrix cells', () => {
       const group = groups.find((g) => g.cells.includes(cell))
       expect(group?.cells, cell.id).toEqual([cell])
     }
-    expect(groups.flatMap((g) => g.cells)).toHaveLength(143)
+    expect(groups.flatMap((g) => g.cells)).toHaveLength(147)
     expect(new Set(groups.map((g) => g.key)).size).toBe(groups.length)
   })
 
@@ -221,11 +221,11 @@ describe('the results matrix cells', () => {
     expect(qualitySettings('trim')).toEqual({ keepMp3Sources: false })
   })
 
-  it('crosses four quality settings with three origins in layer Q', () => {
+  it('crosses four quality settings with four origin and target pairs in layer Q', () => {
     const shapes = layer('Q').map((cell) => `${cell.quality} ${cell.origin}>${cell.target}`)
-    expect(new Set(shapes).size).toBe(12)
+    expect(new Set(shapes).size).toBe(16)
     for (const cell of layer('Q')) {
-      expect(['wav24>aiff', 'flac>flac', 'mp3n>wav']).toContain(`${cell.origin}>${cell.target}`)
+      expect(['wav24>aiff', 'wav24>wav', 'flac>flac', 'mp3n>wav']).toContain(`${cell.origin}>${cell.target}`)
       expect(cell.quality).not.toBe('source')
     }
   })
@@ -235,6 +235,6 @@ describe('the results matrix cells', () => {
       expect(cell.name, cell.id).not.toMatch(/[—:]/)
       expect(cell.name.length, cell.id).toBeGreaterThan(0)
     }
-    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(143)
+    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(147)
   })
 })
