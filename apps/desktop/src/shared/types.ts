@@ -60,9 +60,6 @@ export interface ConversionQuality {
   bitDepth: OutputBitDepth
   sampleRate: OutputSampleRate
   flacCompression: FlacCompression
-  // A fixed depth that may only narrow the source, never pad it: set for a track a DJ
-  // program uses, where a wider file changes no sound and costs the program its analysis.
-  narrowOnly?: true
 }
 
 export type SearchProviderId =

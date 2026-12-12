@@ -277,15 +277,14 @@ describe('ConversionTab explanations', () => {
     expect(text).not.toMatch(/nunca se recodifica/)
   })
 
-  // A line that only says the picked option again ("256 kbps CBR." under 256, "Writes
-  // 24-bit." under 24-bit) is read for nothing, so those options carry no line at all and
-  // only the ones that add something (320 is the DJ-pool standard, Corrected only touches
-  // upsampled files) keep theirs.
+  // A line that only says the picked option again ("256 kbps CBR." under 256) is read for
+  // nothing, so those options carry no line at all and only the ones that add something
+  // (320 is the DJ-pool standard, Corrected only touches upsampled files, 24 keeps the
+  // depth of a file that has no more) keep theirs.
   it.each([
     ['mp3Quality', { mp3Quality: '256' }, '256 kbps CBR.'],
     ['mp3Quality', { mp3Quality: '192' }, '192 kbps CBR.'],
     ['mp3Quality', { mp3Quality: '160' }, '160 kbps CBR.'],
-    ['bitDepth', { outputBitDepth: '24' }, 'Writes 24-bit.'],
     ['sampleRate', { outputSampleRate: 'source' }, 'Never resamples.'],
     [
       'sampleRate',

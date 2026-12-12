@@ -2544,6 +2544,7 @@
     "bitDepthChoice": {
       "source": "Keeps each file's exact depth, padding included.",
       "16": "Writes 16-bit, with dither when it reduces.",
+      "24": "Writes 24-bit. A file of 24 bits or fewer keeps its depth.",
       "corrected": "A file that only carries 16-bit audio is written as true 16-bit, losslessly. A 32-bit file is written at 24 bits."
     },
     "sampleRateChoice": {

@@ -1048,19 +1048,15 @@ function sourceDepth(probe: ProbeResult): SampleDepth {
 }
 
 // Resolves the settings' bit-depth choice against the source: 'source' preserves the
-// probed depth exactly, a pinned 16/24 wins over it (padding a narrower source is the
-// user's explicit ask, never done silently).
-// Only the pins resolve to a fixed width. 'source' and 'corrected' both fall
-// through to the source's own depth: the padding case is decided by the caller,
-// which has the probe, and reaches here already resolved.
+// probed depth exactly, 16 pins it. 24 only ever narrows: padding a 16-bit file to 24
+// changes no sound and makes it half again as big, so a source of 24 bits or fewer keeps
+// its depth and a float or 32-bit one is written at 24.
+// 'corrected' falls through to the source's own depth: the padding case is decided by
+// the caller, which has the probe, and reaches here already resolved.
 function targetDepth(src: SampleDepth, pin: ConversionQuality['bitDepth']): SampleDepth {
   if (pin === '16') return { float: false, bits: 16 }
-  if (pin === '24') return { float: false, bits: 24 }
+  if (pin === '24') return !src.float && src.bits <= 24 ? src : { float: false, bits: 24 }
   return src
-}
-
-function narrowed(src: SampleDepth, target: SampleDepth, narrowOnly?: true): SampleDepth {
-  return narrowOnly && !src.float && target.bits > src.bits ? src : target
 }
 
 // Picks a PCM codec for the resolved target depth. Endianness differs by container:
@@ -1412,7 +1408,7 @@ export async function planConversion(
       ? { float: false, bits: 16 }
       : capped
         ? { float: false, bits: 24 }
-        : narrowed(src, targetDepth(src, q.bitDepth), q.narrowOnly)
+        : targetDepth(src, q.bitDepth)
     const rate = await pinnedRate()
     const dither =
       depth.bits === 16 &&
@@ -2503,9 +2499,9 @@ export function qualityPins(
 // 24, 11/12), and the programs follow the rewrite as they follow a format change.
 export function heldQuality(
   depth: OutputBitDepth,
-): Pick<ConversionQuality, 'bitDepth' | 'sampleRate' | 'narrowOnly'> {
+): Pick<ConversionQuality, 'bitDepth' | 'sampleRate'> {
   if (depth === '16' || depth === '24')
-    return { bitDepth: depth, sampleRate: 'source', narrowOnly: true }
+    return { bitDepth: depth, sampleRate: 'source' }
   return { bitDepth: 'source', sampleRate: 'source' }
 }
 

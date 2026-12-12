@@ -2544,6 +2544,7 @@
     "bitDepthChoice": {
       "source": "Behält die genaue Bittiefe jeder Datei, Padding inklusive.",
       "16": "Schreibt 16 Bit, mit Dither beim Reduzieren.",
+      "24": "Schreibt 24 Bit. Eine Datei mit 24 Bit oder weniger behält ihre Bittiefe.",
       "corrected": "Eine Datei, die nur 16-Bit-Audio trägt, wird verlustfrei als echtes 16 Bit geschrieben. Eine 32-Bit-Datei wird mit 24 Bit geschrieben."
     },
     "sampleRateChoice": {

@@ -2544,6 +2544,7 @@
     "bitDepthChoice": {
       "source": "Conserva la profunditat exacta de cada fitxer, farciment inclòs.",
       "16": "Escriu a 16 bits, amb dither quan redueix.",
+      "24": "Escriu a 24 bits. Un fitxer de 24 bits o menys conserva la seva profunditat.",
       "corrected": "Un fitxer que només porta àudio de 16 bits s'escriu com a 16 bits reals, sense pèrdua. Un de 32 bits s'escriu a 24."
     },
     "sampleRateChoice": {

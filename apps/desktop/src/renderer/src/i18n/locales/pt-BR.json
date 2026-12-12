@@ -2544,6 +2544,7 @@
     "bitDepthChoice": {
       "source": "Mantém a profundidade exata de cada arquivo, preenchimento incluído.",
       "16": "Grava em 16 bits, com dither quando reduz.",
+      "24": "Grava em 24 bits. Um arquivo de 24 bits ou menos mantém sua profundidade.",
       "corrected": "Um arquivo que só tem áudio de 16 bits é gravado como 16 bits reais, sem perda. Um de 32 bits é gravado em 24."
     },
     "sampleRateChoice": {

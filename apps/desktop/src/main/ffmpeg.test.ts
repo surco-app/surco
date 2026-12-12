@@ -971,12 +971,14 @@ describe('planConversion', () => {
       dither: true,
       ext: '.wav',
     })
-    // Pinning 24 on a 16-bit source pads (the user's explicit ask) — nothing to dither.
+    // Padding a 16-bit source to 24 changes no sound and makes the file half again as big, so
+    // 24 fixed plans it exactly like 16 fixed.
     expect(await planConversion('/in.wav', 'flac', probe16, false, { bitDepth: '24' })).toEqual({
       codec: 'flac',
-      bitDepth: 24,
-      sampleFmt: 's32',
+      bitDepth: 16,
+      sampleFmt: 's16',
       compressionLevel: '5',
+      samplesKept: true,
       ext: '.flac',
     })
     // 16→16 with no filter passes the samples through untouched: dither would only add noise.
@@ -988,6 +990,19 @@ describe('planConversion', () => {
       samplesKept: true,
       ext: '.flac',
     })
+  })
+
+  it('writes a float source at 24 bits when 24 is fixed', async () => {
+    const probeFloat = vi.fn(async () => ({
+      codecName: 'pcm_f32le',
+      sampleFmt: 'flt',
+      bitsPerRawSample: 0,
+      sampleRate: '44100',
+      channels: 2,
+    }))
+    expect(
+      await planConversion('/in.wav', 'wav', probeFloat, false, { bitDepth: '24' }),
+    ).toMatchObject({ codec: 'pcm_s24le', bitDepth: 24 })
   })
 
   it('resamples only when the pinned rate differs from the source, dithering the 16-bit requantization', async () => {
@@ -1145,26 +1160,6 @@ describe('planConversion samplesKept', () => {
       sampleRate,
       channels: 2,
     }))
-
-  // On a track a DJ program uses a fixed depth only ever narrows: padding a 16-bit file to 24
-  // changes no sound, makes it half again as big and costs the program its analysis.
-  it('leaves a narrower source as it is when the depth may only narrow', async () => {
-    expect(
-      await planConversion('/in.aiff', 'aiff', probeOf('pcm_s16be', 16), false, {
-        bitDepth: '24',
-        narrowOnly: true,
-      }),
-    ).toMatchObject({ codec: 'copy' })
-  })
-
-  it('still narrows a wider source when the depth may only narrow', async () => {
-    expect(
-      await planConversion('/in.aiff', 'aiff', probeOf('pcm_s24be', 24), false, {
-        bitDepth: '16',
-        narrowOnly: true,
-      }),
-    ).toMatchObject({ codec: 'pcm_s16be', bitDepth: 16 })
-  })
 
   it('keeps the samples when a lossless source changes container untouched', async () => {
     expect(await planConversion('/in.aiff', 'wav', probeOf('pcm_s16be', 16))).toMatchObject({
@@ -2833,8 +2828,8 @@ describe('heldQuality', () => {
   // AIFF stayed at 24 with no word (11/12). The programs follow the rewrite as they do a
   // format change.
   it('applies a fixed depth to a track a DJ program uses', () => {
-    expect(heldQuality('16')).toEqual({ bitDepth: '16', sampleRate: 'source', narrowOnly: true })
-    expect(heldQuality('24')).toEqual({ bitDepth: '24', sampleRate: 'source', narrowOnly: true })
+    expect(heldQuality('16')).toEqual({ bitDepth: '16', sampleRate: 'source' })
+    expect(heldQuality('24')).toEqual({ bitDepth: '24', sampleRate: 'source' })
   })
 
   // Corrected and Same as source promise nothing about a fixed width, and a rate pin never reaches
