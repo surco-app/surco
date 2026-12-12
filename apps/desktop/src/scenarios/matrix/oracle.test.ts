@@ -529,6 +529,13 @@ describe('matrix file oracle', () => {
       expect(format('Q-bits24-mp3n', lossy, 'pcm_s16le', 44100)).toEqual([])
     })
 
+    it('expects the source depth to keep a float WAV as float', () => {
+      expect(format('Q-bitsSource-wav32f', wav32f, 'pcm_f32le', 44100)).toEqual([])
+      expect(format('Q-bitsSource-wav32f', wav32f, 'pcm_s24le', 44100)).toContain(
+        "formato: códec 'pcm_s24le', se esperaba /^pcm_f\\d+le$/",
+      )
+    })
+
     it('expects «Corregida» to unpad a 16-in-24, narrow a float and leave a true 24/96 alone', () => {
       expect(format('Q-corrected-wav16in24', padded16, 'pcm_s16le', 44100)).toEqual([])
       expect(format('Q-corrected-wav16in24', padded16, 'pcm_s24le', 44100)).toEqual([

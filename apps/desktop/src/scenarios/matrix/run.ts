@@ -268,6 +268,9 @@ export async function runFixture(
     onConflict: keepBoth ? (): ConflictChoice => 'keepBoth' : undefined,
     settings: {
       ...set.settings,
+      // Choosing a depth in Settings marks it as deliberate; without the flag a stored
+      // «source» is read as the old default and migrated to «corrected».
+      bitDepthMigrated: true,
       outputDir,
       outputFormat: first.target,
       autoApplyFilename: false,

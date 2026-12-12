@@ -5,7 +5,12 @@ import { CELLS, MATRIX_EXEMPT, qualitySettings } from './cells'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/nonexistent-surco-matrix-coverage' } }))
 
-const BIT_DEPTHS: Record<OutputBitDepth, true> = { source: true, '16': true, '24': true, corrected: true }
+const BIT_DEPTHS: Record<OutputBitDepth, true> = {
+  source: true,
+  '16': true,
+  '24': true,
+  corrected: true,
+}
 const SAMPLE_RATES: Record<OutputSampleRate, true> = {
   source: true,
   '44100': true,

@@ -180,8 +180,8 @@ const TRIM_SEC = 2
 
 const FLOAT_PCM = /^pcm_f/
 
-// A lossy decode has no depth of its own and is written at 16. A float source is never kept
-// as float, and «Corregida» writes a padded 16-in-24 at the 16 bits it really has.
+// A lossy decode has no depth of its own and is written at 16. Only «Original» keeps a float
+// source as float; every other pin writes it as integer PCM, and «Corregida» writes a padded 16-in-24 at the 16 bits it really has.
 function expectedBits(pin: OutputBitDepth, origin: Origin, src: Probe): number {
   if (pin === '16' || LOSSY.test(src.codec)) return 16
   const float = FLOAT_PCM.test(src.codec)
@@ -197,7 +197,7 @@ function expectedBits(pin: OutputBitDepth, origin: Origin, src: Probe): number {
 // in its own format too. «Corregida» is the default depth, so a cell that pins none is
 // judged by it; no fixture is a measured upsample, so a corrected rate is the source's. An
 // MP3 kept as MP3 is copied as it is: re-encoding lossy to lossy only loses more.
-function expectedFormat(cell: Cell, src: Probe): { rate: number; bits: number } {
+function expectedFormat(cell: Cell, src: Probe): { rate: number; bits: number; float: boolean } {
   const pins = { ...defaults, ...qualitySettings(cell.quality), ...cell.settings }
   const mp3Copied = cell.target === 'mp3' && src.codec === 'mp3'
   const rate =
@@ -206,15 +206,20 @@ function expectedFormat(cell: Cell, src: Probe): { rate: number; bits: number } 
       : cell.target === 'mp3'
         ? Math.min(src.rate, MP3_MAX_RATE)
         : src.rate
-  return { rate, bits: expectedBits(pins.outputBitDepth, cell.origin, src) }
+  const float =
+    pins.outputBitDepth === 'source' &&
+    FLOAT_PCM.test(src.codec) &&
+    (cell.target === 'wav' || cell.target === 'aiff')
+  return { rate, bits: expectedBits(pins.outputBitDepth, cell.origin, src), float }
 }
 
 function formatBroken(cell: Cell, src: Probe, path: string, out: Probe): string[] {
   const want = EXPECTED[cell.target]
   const keptAac = cell.target === 'alac' && src.codec === 'aac'
-  const codec = keptAac ? /^aac$/ : want.codec
+  const { rate, bits, float } = expectedFormat(cell, src)
+  const floatCodec = cell.target === 'aiff' ? /^pcm_f\d+be$/ : /^pcm_f\d+le$/
+  const codec = keptAac ? /^aac$/ : float ? floatCodec : want.codec
   const lossyOut = cell.target === 'mp3' || keptAac
-  const { rate, bits } = expectedFormat(cell, src)
   const broken: string[] = []
   if (out.container !== want.container)
     broken.push(`formato: contenedor '${out.container}', se esperaba '${want.container}'`)

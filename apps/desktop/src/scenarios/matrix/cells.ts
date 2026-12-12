@@ -28,6 +28,7 @@ export type Quality =
   | 'rate44'
   | 'bits16'
   | 'bits24'
+  | 'bitsSource'
   | 'corrected'
   | 'normalize'
   | 'trim'
@@ -129,6 +130,7 @@ const QUALITY_NAME: Record<Quality, string> = {
   rate44: ' a 44,1 kHz',
   bits16: ' a 16 bits',
   bits24: ' a 24 bits',
+  bitsSource: ' con la profundidad del original',
   corrected: ' con profundidad y frecuencia corregidas',
   normalize: ' normalizado',
   trim: ' sin los 2 s de silencio inicial',
@@ -239,6 +241,16 @@ const LAYER_Q: Cell[] = (
     }),
   ),
 )
+
+const LAYER_Q_SOURCE_DEPTH: Cell = cell('Q', {
+  id: 'Q-bitsSource-wav32f',
+  origin: 'wav32f',
+  target: 'wav',
+  dest: 'folder',
+  programs: 'all',
+  state: 'closed',
+  quality: 'bitsSource',
+})
 
 const K_ROWS: Row[] = [
   {
@@ -606,6 +618,7 @@ export const CELLS: Cell[] = [
   ...LAYER_C,
   ...LAYER_D,
   ...LAYER_Q,
+  LAYER_Q_SOURCE_DEPTH,
   ...LAYER_K,
   ...LAYER_S,
   ...LAYER_R,
@@ -639,6 +652,7 @@ const QUALITY_SETTINGS: Record<Quality, Partial<Settings>> = {
   rate44: { outputSampleRate: '44100' },
   bits16: { outputBitDepth: '16' },
   bits24: { outputBitDepth: '24' },
+  bitsSource: { outputBitDepth: 'source' },
   corrected: { outputBitDepth: 'corrected', outputSampleRate: 'corrected' },
   normalize: { normalize: { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 } },
   trim: {},
@@ -646,10 +660,7 @@ const QUALITY_SETTINGS: Record<Quality, Partial<Settings>> = {
 
 // Un valor de un ajuste de conversión sin celda es justo lo que dejó 16 fijos sin efecto en
 // biblioteca sin que nadie lo viera: cada excepción dice por qué no hay celda.
-export const MATRIX_EXEMPT: Record<string, string> = {
-  'outputBitDepth=source':
-    'Ninguna celda corre con profundidad «source»: el valor por defecto es «corrected» y la matriz lo hereda. Pendiente de una celda propia.',
-}
+export const MATRIX_EXEMPT: Record<string, string> = {}
 
 export function qualitySettings(q: Quality): Partial<Settings> {
   return { keepMp3Sources: false, ...QUALITY_SETTINGS[q] }
