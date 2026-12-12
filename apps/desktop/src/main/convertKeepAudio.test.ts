@@ -168,6 +168,18 @@ describe('convertAudio keeping the audio of a library copy', () => {
     expect(streamOf(file).rate).toBe(44100)
   })
 
+  // The default Corrected depth and rate leave a WAV whose decoder hands out float samples at
+  // its own 16 bits and rate. Nothing the DJ chose changes, so the Update keeps the samples
+  // rekordbox analysed instead of re-encoding them through dither.
+  it('keeps the samples of a WAV with a float decode under the default Corrected settings', async () => {
+    const file = copyOf('.wav', ['-c:a', 'libmp3lame', '-b:a', '192k'])
+    const before = audioHash(file)
+    const { written } = await retag(file, { bitDepth: 'corrected', sampleRate: 'corrected' }, true)
+
+    expect(written.plan.codec).toBe('copy')
+    expect(audioHash(file)).toBe(before)
+  })
+
   // A pinned rate never resamples a lossy file: re-encoding it would only lose more.
   it.each([
     ['MP3', '.mp3', 'mp3', ['-c:a', 'libmp3lame', '-b:a', '192k']],

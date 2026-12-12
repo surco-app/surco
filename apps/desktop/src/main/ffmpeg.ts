@@ -11,6 +11,7 @@ import { beyondVersionReach, VERSION_GAP_SEC } from '../shared/copyVersion'
 import { customTagName } from '../shared/customFields'
 import { DEFAULT_DECLICK, declickCacheSuffix, declickFilter } from '../shared/declick'
 import { errorKeyOf, errorWithKey } from '../shared/errorKeys'
+import { formatMatchesInput } from '../shared/format'
 import { forcedInputArgs } from '../shared/inputFormat'
 import { bpmText } from '../shared/metadata'
 import { formatRatingTag, starsToRating, starsToWmpRating } from '../shared/rating'
@@ -1530,6 +1531,27 @@ export async function planConversion(
     ...((await samplesSurvive(plan)) ? { samplesKept: true as const } : {}),
     ext: '.aiff',
   }
+}
+
+// An Update on a library copy re-encodes only where the depth or rate it ends up with differ
+// from the file's, judged on the plan and the probe rather than the setting names: Corrected,
+// the default, settles on the file's own depth and rate for most files, and a WAV whose
+// decoder hands out float still plans a dithered encode at its own 16 bits. Any other
+// re-encode is one no setting asked for.
+async function keptAudioPlan(
+  input: string,
+  format: OutputFormat,
+  plan: ConversionPlan,
+  probeOnce: (file: string) => Promise<ProbeResult>,
+): Promise<ConversionPlan> {
+  const probe = await probeOnce(input)
+  const src = sourceDepth(probe)
+  const changesDepth =
+    plan.bitDepth !== undefined &&
+    (plan.bitDepth !== src.bits || /^pcm_f/.test(plan.codec) !== src.float)
+  if (plan.sampleRateHz !== undefined || changesDepth) return plan
+  if (!formatMatchesInput(format, input)) throw errorWithKey('libraryCopyAudioWouldChange', input)
+  return { codec: 'copy', samplesKept: true, ...copiedBits(probe), ext: plan.ext }
 }
 
 // Resolves the audio filter for the chosen normalization, running the required
@@ -3272,16 +3294,16 @@ export async function convertAudio(
   // Trim and declick alter the samples exactly like a normalize filter, so they
   // force the same re-encode: a stream copy would emit the untouched source.
   const rerenders = processesAudio({ normalize, declick, trim })
-  const plan = await planConversion(input, format, probeOnce, rerenders, resolvedQuality)
-  const { codec, dither, ext } = plan
   // A depth or rate the DJ fixed in Settings rewrites a library copy too, and the programs
   // reanalyse it. A normalize, click repair or trim changes what the copy sounds like under an
-  // Update that promises the tags only, and any other re-encode is one no setting asked for.
-  const unpinned =
-    (resolvedQuality?.bitDepth ?? 'source') === 'source' &&
-    (resolvedQuality?.sampleRate ?? 'source') === 'source'
-  if (keepAudio && (rerenders || (codec !== 'copy' && unpinned)))
-    throw errorWithKey('libraryCopyAudioWouldChange', input)
+  // Update that promises the tags only.
+  if (keepAudio && rerenders) throw errorWithKey('libraryCopyAudioWouldChange', input)
+  const planned = await planConversion(input, format, probeOnce, rerenders, resolvedQuality)
+  const plan =
+    keepAudio && planned.codec !== 'copy'
+      ? await keptAudioPlan(input, format, planned, probeOnce)
+      : planned
+  const { codec, dither, ext } = plan
   const copiedVerbatim = codec === 'copy' && preservesCuesInPlace(ext)
   // The trim runs first (every later stage works on the kept audio only), click
   // repair next — the gains below were measured through both — then a pinned rate
