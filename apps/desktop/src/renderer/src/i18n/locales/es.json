@@ -2544,7 +2544,7 @@
     "bitDepthChoice": {
       "source": "Conserva la profundidad exacta de cada archivo, relleno incluido.",
       "16": "Escribe a 16 bits, con dither cuando reduce.",
-      "24": "Escribe a 24 bits. Un fichero de 24 bits o menos conserva su profundidad.",
+      "24": "Escribe a 24 bits. Un archivo de 24 bits o menos conserva su profundidad.",
       "corrected": "Un archivo que solo lleva audio de 16 bits se escribe como 16 bits reales, sin pérdida. Uno de 32 bits se escribe a 24."
     },
     "sampleRateChoice": {
