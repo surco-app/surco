@@ -658,8 +658,8 @@ export function planDestination(
   // A name the source already has is kept untouched only when the write lands in the
   // source's own folder, the disk known to hold it: the output folder can be the very
   // disk the plain spelling is for. The plain spelling setting still folds it, in place
-  // too: what the DJ picks in Settings applies to every file. A library track is renamed
-  // only when every program that uses it can follow (see libraryTrackName).
+  // too: what the DJ picks in Settings applies to every file. A file written in place is
+  // renamed only when every program that uses it can follow (see libraryTrackName).
   // ALAC's exception to Edit the original (see editsInPlace) guards an .m4a that may hold AAC;
   // a library .m4a asked for ALAC is in its own format (held), so a library track converted
   // to ALAC goes in its own folder like any other format.
@@ -699,8 +699,8 @@ export function planDestination(
   }
 }
 
-// A library track is renamed in its own folder only when every program that uses it follows the
-// new name. One that keeps playing the original made the rename leave two files: Serato, which
+// A file written in place is renamed in its own folder only when every program that uses it
+// follows the new name. One that keeps playing the original made the rename leave two files: Serato, which
 // Surco never writes; a program whose sync is off; and a synced one that is open, whose repoint
 // waits for it to close while the original is kept and never retired after. Then only the tags
 // are written, onto the file under the name it has. Music follows through the relink. A library
@@ -1272,8 +1272,10 @@ export async function runProcessTrack(
         copiesToFolder,
         library,
       )
+    // Any write in place, not only a marked library track: a library tab never loaded leaves a
+    // loose-looking row, and the programs that play the file are read only when the name changes.
     const { name: outputName, heldBy: nameHeldBy } =
-      library && inPlaceWrite && !job.tagsInPlace
+      inPlaceWrite && !job.tagsInPlace
         ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps)
         : { name: plannedName }
     stage(tagsOnly ? 'tags' : 'converting')

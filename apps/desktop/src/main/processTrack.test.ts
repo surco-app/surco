@@ -2295,6 +2295,40 @@ describe('runProcessTrack — in-place rewrite', () => {
     ])
   })
 
+  // A row whose library tab never loaded looks loose. Serato may still play 'Café.aiff', and the
+  // plain spelling renamed it beside the original it kept playing: two files. The programs are
+  // asked before any in-place write changes the name, marked library track or not.
+  it('keeps the name of a loose-looking file edited in place when a program cannot follow', async () => {
+    const deps = makeDeps({
+      settings: settings({ overwriteOriginal: true, asciiFileNames: true }),
+      isSameFile: vi.fn(async (a: string, b: string) => a === b),
+      librariesKeepingOriginal: vi.fn(async () => ['serato' as const]),
+    })
+    const result = await runProcessTrack(
+      job({ inputPath: '/in/Café.aiff', format: 'aiff', outputName: 'Café' }),
+      deps,
+    )
+
+    expect(deps.librariesKeepingOriginal).toHaveBeenCalledWith('/in/Café.aiff', '/in/Cafe.aiff')
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/in/Café.aiff')
+    expect(result.nameHeldBy).toEqual(['serato'])
+  })
+
+  it('renames a loose file edited in place when no program holds it', async () => {
+    const deps = makeDeps({
+      settings: settings({ overwriteOriginal: true, asciiFileNames: true }),
+      isSameFile: vi.fn(async (a: string, b: string) => a === b),
+      librariesKeepingOriginal: vi.fn(async () => []),
+    })
+    const result = await runProcessTrack(
+      job({ inputPath: '/in/Café.aiff', format: 'aiff', outputName: 'Café' }),
+      deps,
+    )
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/in/Cafe.aiff')
+    expect(result.nameHeldBy).toBeUndefined()
+  })
+
   it('keeps an in-place update on its own name when the pattern files into subfolders', async () => {
     const deps = makeDeps({
       settings: settings({ overwriteOriginal: true }),
