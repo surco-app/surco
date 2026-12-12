@@ -129,11 +129,15 @@ function resolveKeys(
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const present = new Set(rows.map((r) => r.key))
   const keys: string[] = []
+  let lostBreak = false
   for (const t of tracks) {
     if (t.separator) {
       if (separator !== null) keys.push(separator)
+      else lostBreak = true
       continue
     }
+    const afterLostBreak = lostBreak
+    lostBreak = false
     const byId = t.contentId ? traktorKey(t.contentId) : null
     const found =
       byId && src.index.keys.has(byId)
@@ -142,6 +146,9 @@ function resolveKeys(
     if (found.length > 1) report.ambiguous++
     else if (found.length === 0) report.notInCollection++
     else if (!repeats && (present.has(found[0]) || keys.includes(found[0]))) report.already++
+    // Matching repeats a track shared by two blocks; with no break between them the second
+    // copy would play right after the first.
+    else if (afterLostBreak && keys[keys.length - 1] === found[0]) continue
     else keys.push(found[0])
   }
   const settled = settleSeparators(keys, (k) => k === separator)

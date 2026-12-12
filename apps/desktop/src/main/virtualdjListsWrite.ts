@@ -358,7 +358,7 @@ function addTracks(
   const spans = lineSpans(xml)
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const there = new Set(spans.map((s) => virtualdjPathKey(s.path)))
-  const placed: (Row | null)[] = []
+  const placed: ({ path: string; size: number } | null)[] = []
   for (const track of tracks) {
     if (track.separator) {
       placed.push(null)
@@ -383,7 +383,24 @@ function addTracks(
     d.warnings.push(
       "VirtualDJ: new list created without separators: Surco's separator file is gone",
     )
-  const rows: Row[] = [...spans, ...settled.flatMap((row) => row ?? blank ?? [])]
+  const placedRows: Row[] = []
+  let lastPath: string | null = null
+  let lostBreak = false
+  for (const row of settled) {
+    if (row === null) {
+      if (blank) placedRows.push(blank)
+      else lostBreak = true
+      continue
+    }
+    const path = virtualdjPathKey(row.path)
+    // Matching repeats a track shared by two blocks; with no break between them the second
+    // copy would play right after the first.
+    if (lostBreak && path === lastPath) report.added--
+    else placedRows.push(row)
+    lastPath = path
+    lostBreak = false
+  }
+  const rows: Row[] = [...spans, ...placedRows]
   const next = rewrittenList(xml, rows)
   if (next === null) return { refused: 'unreadable' }
   put(d, node.file, next)
