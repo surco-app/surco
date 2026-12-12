@@ -294,11 +294,14 @@ export const REKORDBOX_SCENE = {
 
 async function loadRekordboxPlaylist(page) {
   await openFromRekordbox(page)
-  // The read starts a moment after the playlist opens: waiting for its icon to go away
-  // before it has shown passes at once and shoots a list with no tags read yet.
+  // The read starts a moment after the playlist opens and can come in more than one pass,
+  // so its icon gone for an instant is no end: only five quiet seconds in a row are.
   const reading = page.locator('[data-testid="sweep-icon-import"]')
   await reading.waitFor({ state: 'attached', timeout: 20000 }).catch(() => {})
-  await reading.waitFor({ state: 'detached', timeout: 900000 })
+  for (let quiet = 0, waited = 0; quiet < 5 && waited < 900; waited++) {
+    quiet = (await reading.count()) ? 0 : quiet + 1
+    await page.waitForTimeout(1000)
+  }
   await wait(page, 3000)
 }
 
