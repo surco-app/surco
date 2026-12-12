@@ -222,6 +222,20 @@ describe('convertAudio keeping the audio of a library copy', () => {
     expect(readTraktorCueStart(readCueTree(file) as Uint8Array, 0)).toBeCloseTo(1000, 0)
   })
 
+  // A pinned depth lets the copy be rewritten, but not through a filter that changes what it
+  // sounds like: the Update still promises its audio otherwise stays.
+  it('fails and leaves the copy as it was when a pin comes with a normalize', async () => {
+    const file = copyOf('.wav', ['-c:a', 'pcm_s24le'])
+    const before = createHash('sha1').update(readFileSync(file)).digest('hex')
+    await expect(
+      retag(file, { bitDepth: '16', sampleRate: 'source' }, true, {
+        normalize: { mode: 'peak', targetLufs: -9, truePeakDb: -1, peakDb: -1 },
+      }),
+    ).rejects.toThrow('libraryCopyAudioWouldChange')
+
+    expect(createHash('sha1').update(readFileSync(file)).digest('hex')).toBe(before)
+  })
+
   it('fails and leaves the copy as it was rather than re-encode it', async () => {
     const file = floatCopy()
     const before = createHash('sha1').update(readFileSync(file)).digest('hex')

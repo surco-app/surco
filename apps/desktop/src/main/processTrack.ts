@@ -683,7 +683,6 @@ export function planDestination(
     basename(job.inputPath, extname(job.inputPath)),
   )
   return {
-    held,
     addsToMusic: !library || !!job.tagsInPlace,
     format,
     processing,

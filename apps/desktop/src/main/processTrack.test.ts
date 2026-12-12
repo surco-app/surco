@@ -5808,7 +5808,7 @@ describe('runProcessTrack — replacement shift', () => {
     expect(result.replaceShift).toEqual({ offBy: 30 })
   })
 
-  it('applies the depth and rate pins to a library file it measures', async () => {
+  it('converts a library file it measures without keeping its audio, against the copy it held', async () => {
     const deps = makeDeps({
       settings: settings({ outputBitDepth: 'corrected' }),
       libraryHolds: vi.fn(async () => 'listed' as const),

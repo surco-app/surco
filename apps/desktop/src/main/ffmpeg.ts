@@ -3271,21 +3271,16 @@ export async function convertAudio(
     })
   // Trim and declick alter the samples exactly like a normalize filter, so they
   // force the same re-encode: a stream copy would emit the untouched source.
-  const plan = await planConversion(
-    input,
-    format,
-    probeOnce,
-    processesAudio({ normalize, declick, trim }),
-    resolvedQuality,
-  )
+  const rerenders = processesAudio({ normalize, declick, trim })
+  const plan = await planConversion(input, format, probeOnce, rerenders, resolvedQuality)
   const { codec, dither, ext } = plan
   // A depth or rate the DJ fixed in Settings rewrites a library copy too, and the programs
-  // reanalyse it. Any other re-encode is one no setting asked for, under an Update that
-  // promises the tags only.
+  // reanalyse it. A normalize, click repair or trim changes what the copy sounds like under an
+  // Update that promises the tags only, and any other re-encode is one no setting asked for.
   const unpinned =
     (resolvedQuality?.bitDepth ?? 'source') === 'source' &&
     (resolvedQuality?.sampleRate ?? 'source') === 'source'
-  if (keepAudio && codec !== 'copy' && unpinned)
+  if (keepAudio && (rerenders || (codec !== 'copy' && unpinned)))
     throw errorWithKey('libraryCopyAudioWouldChange', input)
   const copiedVerbatim = codec === 'copy' && preservesCuesInPlace(ext)
   // The trim runs first (every later stage works on the kept audio only), click
@@ -3323,9 +3318,9 @@ export async function convertAudio(
   const inPlace = await isSameFile(input, output)
   // Read before any cue is written: the DJ's offset depends on it (see cueShiftFor).
   const sameAudio = inPlace || rewritesSource === true
-  // A library copy retagged in place moves no audio, so its cues, in the file and in the
-  // libraries, stay where the DJ put them: the DJ's offset applied to the copy's own cues
-  // would shift them again on every Update.
+  // An Update in place moves no audio in time, even when a pinned depth or rate rewrites it,
+  // so its cues, in the file and in the libraries, stay where the DJ put them: the DJ's offset
+  // applied to the copy's own cues would shift them again on every Update.
   const cueShift = (): CueShift | undefined =>
     keepAudio
       ? undefined
