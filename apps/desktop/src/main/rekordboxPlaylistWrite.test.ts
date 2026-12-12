@@ -1722,6 +1722,46 @@ describe('separators between Matching blocks in a new playlist', () => {
     }
   })
 
+  // Matching sends a track shared by two pairs once in each block; with the break between
+  // them gone, the second copy would play right after the first.
+  it('puts a track shared by two blocks once when the playlist is created without separators', async () => {
+    const path = await collection(OWN_SEPARATOR_GONE)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await applyRekordboxBatch(
+        path,
+        [
+          {
+            id: 'c',
+            kind: 'edit',
+            edit: {
+              kind: 'create',
+              parentId: 'root',
+              name: 'Bolo',
+              folder: false,
+              repeats: true,
+              tracks: [
+                { contentId: '101', paths: [] },
+                { contentId: '102', paths: [] },
+                SEP,
+                { contentId: '102', paths: [] },
+                { contentId: '101', paths: [] },
+              ],
+            },
+            stamps: {},
+          },
+        ],
+        deps(),
+      )
+      if (!result.ok) throw new Error(JSON.stringify(result))
+      const outcome = result.outcomes[0]
+      expect(contents(path, outcome.createdId as string)).toEqual(['101', '102', '101'])
+      expect(outcome.report).toMatchObject({ added: 3 })
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   // Insert separator above works for every DJ, not only those with a separator of their own.
   it("inserts Surco's separator above a row in a collection without one", async () => {
     const path = await collection(OWN_SEPARATOR_GONE)

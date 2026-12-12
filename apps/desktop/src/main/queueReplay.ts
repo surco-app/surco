@@ -1,6 +1,6 @@
 import { moveBefore, reorderedEntries } from '../shared/playlistOrder'
 import { editedTree, subtreeIds } from '../shared/playlistTree'
-import { settleSeparators } from '../shared/separatorRefs'
+import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import { trackChange } from '../shared/trackChange'
 import type {
   PlaylistTrackRef,
@@ -437,7 +437,14 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
     const separator = items.some((i) => i.entry === null)
       ? (separatorId(s, input, op) ?? undefined)
       : undefined
-    addToPlaylist(s, input, id, placed(op, items, separator), separator, edit.repeats)
+    const kept = separator
+      ? items
+      : withoutBreaks(
+          items,
+          (i) => i.entry === null,
+          (i) => i.entry ?? '',
+        )
+    addToPlaylist(s, input, id, placed(op, kept, separator), separator, edit.repeats)
     return applied()
   }
   if (edit.kind === 'rename') {

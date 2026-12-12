@@ -869,6 +869,54 @@ describe('App Engine DJ cues', () => {
     expect(await screen.findByTestId('cues-section')).toBeInTheDocument()
   })
 
+  // Engine DJ holds a track once, so a track two pairs share would leave the rest of its
+  // second block alone after a break.
+  it('joins the Matching blocks a shared track links when creating an Engine DJ playlist, so no pair is left with a lone track', async () => {
+    const entry = (path: string, id: string) => ({
+      path,
+      separator: false,
+      meta: {},
+      contentId: `engine:${id}`,
+    })
+    const editPlaylist = vi
+      .fn<ProgramReads['editPlaylist']>()
+      .mockResolvedValue({ applied: true, createdId: 'new' })
+    openEngine({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav', '/m/c.wav']),
+      matchingPairs: vi.fn<Api['matchingPairs']>().mockResolvedValue([
+        ['/m/a.wav', '/m/b.wav'],
+        ['/m/b.wav', '/m/c.wav'],
+      ]),
+      dj: djReads({
+        engine: {
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(3),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([
+              entry('/m/a.wav', '11'),
+              entry('/m/b.wav', '12'),
+              entry('/m/c.wav', '13'),
+            ]),
+          editPlaylist,
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+    fireEvent.click(screen.getByTestId('matching-create-playlist'))
+    fireEvent.keyDown(await screen.findByTestId('source-tree-name'), { key: 'Enter' })
+    await waitFor(() => expect(editPlaylist).toHaveBeenCalled())
+    expect(editPlaylist.mock.calls[0][0]).toMatchObject({
+      kind: 'create',
+      tracks: [{ paths: ['/m/a.wav'] }, { paths: ['/m/b.wav'] }, { paths: ['/m/c.wav'] }],
+    })
+    expect(editPlaylist.mock.calls[0][0]).not.toHaveProperty('repeats')
+  })
+
   async function openFriday() {
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))

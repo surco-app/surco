@@ -873,6 +873,32 @@ describe('Matching blocks in a new VirtualDJ list', () => {
     expect(rows(lib)).toEqual([a, b])
   })
 
+  // Matching sends a track shared by two pairs once in each block; with the break between
+  // them gone, the second copy would play right after the first.
+  it('puts a track shared by two blocks once where their break is lost, but keeps a repeat the DJ asked for back to back', async () => {
+    const lib = library()
+    const a = lib.track('a.mp3')
+    const b = lib.track('b.mp3')
+    const c = lib.track('c.mp3')
+    const result = await lib.run({
+      kind: 'create',
+      parentId: 'root',
+      name: 'Matching',
+      folder: false,
+      tracks: [
+        { paths: [a] },
+        { paths: [b] },
+        BREAK,
+        { paths: [b] },
+        { paths: [c] },
+        { paths: [c] },
+      ],
+      repeats: true,
+    })
+    expect(rows(lib)).toEqual([a, b, c, c])
+    expect(result).toMatchObject({ outcomes: [{ report: { added: 4 } }] })
+  })
+
   it('adds a Matching selection to a list without counting its breaks as missing tracks', async () => {
     const lib = library()
     const a = lib.track('a.mp3')

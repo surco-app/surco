@@ -998,6 +998,34 @@ describe('replayQueue, the writer refusals and skips', () => {
     expect(result.rows.get('777')).toEqual([row('u0', 'A'), row('u2', 'B')])
   })
 
+  it('puts a track shared by two blocks once where the breaks of a create are left out, as the writer does', () => {
+    const result = replayQueue(
+      library({
+        rows: { '3000': BASE },
+        refs: { c1: [{ entry: 'A' }, { entry: 'B' }, null, { entry: 'B' }, { entry: 'C' }] },
+        separatorFile: false,
+      }),
+      [
+        {
+          ...edit(
+            'c1',
+            {
+              kind: 'create',
+              parentId: 'root',
+              name: 'N',
+              folder: false,
+              repeats: true,
+              tracks: [...tracks('A', 'B'), { separator: true, paths: [] }, ...tracks('B', 'C')],
+            },
+            { playlistId: '777', linkIds: ['u0', 'u1', 'u2', 'u3', 'u4'] },
+          ),
+          separator: { path: '/s/blank.mp3' } as ContentFacts,
+        },
+      ],
+    )
+    expect(result.rows.get('777')).toEqual([row('u0', 'A'), row('u1', 'B'), row('u4', 'C')])
+  })
+
   it('counts as a track a separator of Surco that the DJ gave a title, as the playlist will count it', () => {
     const result = replayQueue(
       library({ rows: { '3000': BASE }, surcoSeparator: 'titled', separatorBlank: false }),

@@ -23,3 +23,25 @@ export function settleSeparators<T>(items: T[], isSeparator: (t: T) => boolean):
   while (out.length > 0 && isSeparator(out[out.length - 1])) out.pop()
   return out
 }
+
+// With no separator to write, the break between two blocks is lost; Matching repeats a track
+// shared by two pairs once in each block, and without the break the second copy would play
+// right after the first. A repeat the gesture put back to back stays.
+export function withoutBreaks<T>(
+  items: readonly T[],
+  isSeparator: (t: T) => boolean,
+  key: (t: T) => string,
+): T[] {
+  const out: T[] = []
+  let lostBreak = false
+  for (const item of items) {
+    if (isSeparator(item)) {
+      lostBreak = true
+      continue
+    }
+    const last = out[out.length - 1]
+    if (!(lostBreak && last !== undefined && key(last) === key(item))) out.push(item)
+    lostBreak = false
+  }
+  return out
+}

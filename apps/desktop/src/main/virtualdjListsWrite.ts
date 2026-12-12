@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import log from 'electron-log/main'
-import { settleSeparators } from '../shared/separatorRefs'
+import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
   PlaylistTrackRef,
@@ -358,7 +358,7 @@ function addTracks(
   const spans = lineSpans(xml)
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const there = new Set(spans.map((s) => virtualdjPathKey(s.path)))
-  const placed: (Row | null)[] = []
+  const placed: ({ path: string; size: number } | null)[] = []
   for (const track of tracks) {
     if (track.separator) {
       placed.push(null)
@@ -383,7 +383,15 @@ function addTracks(
     d.warnings.push(
       "VirtualDJ: new list created without separators: Surco's separator file is gone",
     )
-  const rows: Row[] = [...spans, ...settled.flatMap((row) => row ?? blank ?? [])]
+  const placedRows: Row[] = blank
+    ? settled.map((row) => row ?? blank)
+    : withoutBreaks(
+        settled,
+        (row) => row === null,
+        (row) => virtualdjPathKey(row?.path ?? ''),
+      ).flatMap((row) => row ?? [])
+  report.added = placedRows.filter((row) => row !== blank).length
+  const rows: Row[] = [...spans, ...placedRows]
   const next = rewrittenList(xml, rows)
   if (next === null) return { refused: 'unreadable' }
   put(d, node.file, next)

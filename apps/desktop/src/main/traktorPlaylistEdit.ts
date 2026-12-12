@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { statSync } from 'node:fs'
-import { settleSeparators } from '../shared/separatorRefs'
+import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import { TRAKTOR_BUILT_IN, TRAKTOR_HISTORY, traktorKey } from '../shared/traktorContent'
 import type { PlaylistAddReport, PlaylistTrackRef, RekordboxEditRefusal } from '../shared/types'
 import type { RekordboxMeta } from './rekordboxMetadata'
@@ -119,6 +119,8 @@ interface Sources {
 // or nothing when there is none, and it never counts in the report. A track the playlist
 // holds, or named twice, is skipped so an automatic write run twice adds nothing; with
 // `repeats` (a user gesture) it goes in again, as Traktor itself allows.
+const LOST_BREAK = '\0lost-break'
+
 function resolveKeys(
   tracks: readonly PlaylistTrackRef[],
   rows: readonly { key: string }[],
@@ -129,9 +131,10 @@ function resolveKeys(
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const present = new Set(rows.map((r) => r.key))
   const keys: string[] = []
+  const breakKey = separator ?? LOST_BREAK
   for (const t of tracks) {
     if (t.separator) {
-      if (separator !== null) keys.push(separator)
+      keys.push(breakKey)
       continue
     }
     const byId = t.contentId ? traktorKey(t.contentId) : null
@@ -144,7 +147,14 @@ function resolveKeys(
     else if (!repeats && (present.has(found[0]) || keys.includes(found[0]))) report.already++
     else keys.push(found[0])
   }
-  const settled = settleSeparators(keys, (k) => k === separator)
+  const settled =
+    separator === null
+      ? withoutBreaks(
+          keys,
+          (k) => k === LOST_BREAK,
+          (k) => k,
+        )
+      : settleSeparators(keys, (k) => k === separator)
   return {
     keys: settled,
     report: { ...report, added: settled.filter((k) => k !== separator).length },
