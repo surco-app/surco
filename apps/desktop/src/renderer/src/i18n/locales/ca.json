@@ -2517,7 +2517,7 @@
       }
     },
     "searchField": {
-      "placeholder": "Cercar a la configuració",
+      "placeholder": "Cercar configuració",
       "results_one": "{{count}} resultat",
       "results_other": "{{count}} resultats",
       "also": "També {{words}}",
