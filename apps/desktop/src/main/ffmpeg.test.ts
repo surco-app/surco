@@ -30,6 +30,7 @@ import {
   planConversion,
   previewWavArgs,
   propertiesFromProbe,
+  heldQuality,
   qualityPins,
   readMeta,
   readMetaLight,
@@ -2804,6 +2805,23 @@ describe('qualityPins', () => {
   it('passes the asked quality through untouched on a normal conversion', () => {
     expect(qualityPins(asked, undefined)).toBe(asked)
     expect(qualityPins(undefined, false)).toBeUndefined()
+  })
+})
+
+describe('heldQuality', () => {
+  // A DJ who fixed 16 bits wants every file at 16, the ones rekordbox plays too: Jacob's 24-bit
+  // AIFF stayed at 24 with no word (11/12). The programs follow the rewrite as they do a
+  // format change.
+  it('applies a fixed depth to a track a DJ program uses', () => {
+    expect(heldQuality('16')).toEqual({ bitDepth: '16', sampleRate: 'source' })
+    expect(heldQuality('24')).toEqual({ bitDepth: '24', sampleRate: 'source' })
+  })
+
+  // Corrected and Same as source promise nothing about a fixed width, and a rate pin never reaches
+  // these tracks: the samples the programs analysed stay as they are.
+  it('keeps the source depth and rate otherwise', () => {
+    expect(heldQuality('corrected')).toEqual({ bitDepth: 'source', sampleRate: 'source' })
+    expect(heldQuality('source')).toEqual({ bitDepth: 'source', sampleRate: 'source' })
   })
 })
 

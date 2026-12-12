@@ -31,6 +31,7 @@ import type {
   Mp3Quality,
   MusicReviewField,
   NormalizeConfig,
+  OutputBitDepth,
   OutputFormat,
   PairFacts,
   PairProbe,
@@ -2491,6 +2492,15 @@ export function qualityPins(
   keepAudio: boolean | undefined,
 ): Partial<ConversionQuality> | undefined {
   return keepAudio ? { ...quality, bitDepth: 'source', sampleRate: 'source' } : quality
+}
+
+// A track a DJ program uses keeps the samples the program analysed, except for a fixed depth:
+// a DJ who set 16 bits wants every file at 16, and the programs follow the rewrite as they
+// follow a format change.
+export function heldQuality(
+  depth: OutputBitDepth,
+): Pick<ConversionQuality, 'bitDepth' | 'sampleRate'> {
+  return { bitDepth: depth === '16' || depth === '24' ? depth : 'source', sampleRate: 'source' }
 }
 
 export function settleQuality(
