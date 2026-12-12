@@ -69,6 +69,8 @@ interface Encoding {
   ext: string
   rate: number
   recordedAt?: number
+  codec: string
+  bits: number
   args: string[]
 }
 
@@ -77,29 +79,45 @@ const AIFF16 = ['-c:a', 'pcm_s16be']
 const MP3 = ['-c:a', 'libmp3lame', '-b:a', '320k', '-write_id3v2', '0']
 
 const ENCODINGS: Record<Origin, Encoding> = {
-  wav16: { ext: '.wav', rate: 44100, args: PCM16 },
-  wav24: { ext: '.wav', rate: 96000, args: ['-c:a', 'pcm_s24le'] },
-  wav32f: { ext: '.wav', rate: 44100, args: ['-c:a', 'pcm_f32le'] },
-  wav16in24: { ext: '.wav', rate: 44100, args: PCM16 },
-  wav96up: { ext: '.wav', rate: 96000, recordedAt: 44100, args: ['-c:a', 'pcm_s24le'] },
-  aif: { ext: '.aif', rate: 44100, args: AIFF16 },
-  aiff: { ext: '.aiff', rate: 44100, args: AIFF16 },
-  flac: { ext: '.flac', rate: 44100, args: ['-c:a', 'flac', '-sample_fmt', 's16'] },
-  alac: { ext: '.m4a', rate: 44100, args: ['-c:a', 'alac', '-sample_fmt', 's16p'] },
-  aac: { ext: '.m4a', rate: 44100, args: ['-c:a', 'aac', '-b:a', '256k'] },
-  mp3x: { ext: '.mp3', rate: 44100, args: [...MP3, '-write_xing', '1'] },
-  mp3n: { ext: '.mp3', rate: 44100, args: [...MP3, '-write_xing', '0'] },
-  mp3j: { ext: '.mp3', rate: 44100, args: [...MP3, '-write_xing', '0'] },
+  wav16: { ext: '.wav', rate: 44100, codec: 'pcm_s16le', bits: 16, args: PCM16 },
+  wav24: { ext: '.wav', rate: 96000, codec: 'pcm_s24le', bits: 24, args: ['-c:a', 'pcm_s24le'] },
+  wav32f: { ext: '.wav', rate: 44100, codec: 'pcm_f32le', bits: 32, args: ['-c:a', 'pcm_f32le'] },
+  wav16in24: { ext: '.wav', rate: 44100, codec: 'pcm_s24le', bits: 24, args: PCM16 },
+  wav96up: {
+    ext: '.wav',
+    rate: 96000,
+    recordedAt: 44100,
+    codec: 'pcm_s24le',
+    bits: 24,
+    args: ['-c:a', 'pcm_s24le'],
+  },
+  aif: { ext: '.aif', rate: 44100, codec: 'pcm_s16be', bits: 16, args: AIFF16 },
+  aiff: { ext: '.aiff', rate: 44100, codec: 'pcm_s16be', bits: 16, args: AIFF16 },
+  flac: {
+    ext: '.flac',
+    rate: 44100,
+    codec: 'flac',
+    bits: 16,
+    args: ['-c:a', 'flac', '-sample_fmt', 's16'],
+  },
+  alac: {
+    ext: '.m4a',
+    rate: 44100,
+    codec: 'alac',
+    bits: 16,
+    args: ['-c:a', 'alac', '-sample_fmt', 's16p'],
+  },
+  aac: { ext: '.m4a', rate: 44100, codec: 'aac', bits: 0, args: ['-c:a', 'aac', '-b:a', '256k'] },
+  mp3x: { ext: '.mp3', rate: 44100, codec: 'mp3', bits: 0, args: [...MP3, '-write_xing', '1'] },
+  mp3n: { ext: '.mp3', rate: 44100, codec: 'mp3', bits: 0, args: [...MP3, '-write_xing', '0'] },
+  mp3j: { ext: '.mp3', rate: 44100, codec: 'mp3', bits: 0, args: [...MP3, '-write_xing', '0'] },
 }
 
+// What a probe of the written file reports, stated beside how it is written rather than parsed
+// out of the ffmpeg arguments; a lossy file has no bit depth of its own, so it probes as 0.
 export function sourceFacts(origin: Origin): { codec: string; rate: number; bits: number } {
-  const { args, rate } = ENCODINGS[origin]
-  const named = args[args.indexOf('-c:a') + 1]
-  const codec = named === 'libmp3lame' ? 'mp3' : named
-  const fmt = args[args.indexOf('-sample_fmt') + 1]
-  const digits = Number((fmt ?? codec).match(/\d+/)?.[0])
-  const bits = origin === 'wav16in24' ? 24 : Number.isNaN(digits) ? 16 : digits
-  return { codec: origin === 'wav16in24' ? 'pcm_s24le' : codec, rate, bits }
+  const { codec, rate, bits } = ENCODINGS[origin]
+  return { codec, rate, bits }
 }
 
 // Pink noise under the kick gives the 44.1 kHz recording the broadband content the

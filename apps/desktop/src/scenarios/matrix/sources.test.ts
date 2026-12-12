@@ -12,7 +12,14 @@ import { readTagLibFields } from '../../main/tags'
 import { readTraktorCueStart, storedTree } from '../../main/traktor4Fixture'
 import { embeddedCover, scenarioDir } from '../fixtures'
 import type { Origin } from './cells'
-import { leadingTagsEnd, MARKER_SEC, makeSource, SEEDED_CUES_MS, TRICKY } from './sources'
+import {
+  leadingTagsEnd,
+  MARKER_SEC,
+  makeSource,
+  SEEDED_CUES_MS,
+  sourceFacts,
+  TRICKY,
+} from './sources'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('../../main/settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
@@ -119,6 +126,13 @@ describe('matrix sources', () => {
     expect(extname(track.path)).toBe(want.ext)
     expect(p.duration).toBeGreaterThan(19.9)
     expect(track.origin).toBe(origin)
+  })
+
+  // The coverage test judges the matrix on these facts without opening a file, so they have
+  // to be what a probe of the written file says.
+  it.each(ORIGINS)('states for the %s the codec, rate and depth its file probes as', (origin) => {
+    const p = probe(sourceOf(origin).path)
+    expect(sourceFacts(origin)).toEqual({ codec: p.codec, rate: p.rate, bits: p.bits })
   })
 
   it.each(ORIGINS)('names the %s file in NFD so a composed-name reader fails loudly', (origin) => {

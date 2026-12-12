@@ -199,8 +199,9 @@ function expectedBits(pin: OutputBitDepth, origin: Origin, src: Probe): number {
 
 // Every cell's track is a library one, and the depth and rate fixed in Settings reach it
 // in its own format too. «Corregida» is the default depth, so a cell that pins none is
-// judged by it; no fixture is a measured upsample, so a corrected rate is the source's. An
-// MP3 kept as MP3 is copied as it is: re-encoding lossy to lossy only loses more.
+// judged by it; only the resampled 96 kHz fixture is a measured upsample, so a corrected
+// rate is the source's anywhere else. An MP3 kept as MP3 is copied as it is: re-encoding
+// lossy to lossy only loses more.
 export function expectedFormat(
   cell: Cell,
   src: Probe,
