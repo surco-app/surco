@@ -2047,10 +2047,52 @@ describe('runProcessTrack — retagging a library copy where it is', () => {
   })
 
   // Under never, a copy rewritten where it is (a WAV losing foreign cue chunks re-encodes)
-  // is held only until its checks answer. Update registers no verification, so the library
-  // checks never answer, and unless the job settles the hold itself it stays pinned in
-  // Copias with nothing to ever drop it.
+  // is held only until its checks answer. An Update that kept the samples registers no
+  // verification, so the library checks never answer, and unless the job settles the hold
+  // itself it stays pinned in Copias with nothing to ever drop it.
   it('settles the original held under never once the retagged copy checks out', async () => {
+    const entry: TrashEntry = {
+      id: 'held',
+      name: 'x',
+      originalPath: '/r/Song.aif',
+      storedPath: '/nowhere/Song.aif',
+      bytes: 0,
+      trashedAt: 0,
+      reason: 'replaced',
+    }
+    const discarded = vi.fn(async () => {})
+    configureOriginalKeeper(
+      policyKeeper(
+        () => 'never',
+        async () => entry,
+      ),
+    )
+    configureBackupDiscarder(discarded)
+    const deps = makeDeps({
+      convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async (input, output) => {
+        await keepOriginal(input, 'replaced', output, { reencodes: true, untilChecked: true })
+        return { normalizeSkipped: false, written: { ...written, samplesKept: true } }
+      }),
+      snapshotLibraries: vi.fn<NonNullable<ProcessTrackDeps['snapshotLibraries']>>(async () => ({
+        rekordbox: 'ambiguous',
+      })),
+      registerVerification: vi.fn(),
+    })
+    try {
+      await runProcessTrack(copy(), deps)
+    } finally {
+      configureOriginalKeeper(null)
+      configureBackupDiscarder(null)
+    }
+
+    expect(deps.registerVerification).not.toHaveBeenCalled()
+    expect(discarded).toHaveBeenCalledWith(entry)
+  })
+
+  // A copy re-encoded to the depth or rate in Settings waits on rekordbox's check like any
+  // conversion: dropped on the file's word alone, the original was gone before rekordbox said
+  // whether its cues still line up.
+  it('leaves the original held under never to the library checks when the copy was re-encoded', async () => {
     const entry: TrashEntry = {
       id: 'held',
       name: 'x',
@@ -2085,8 +2127,10 @@ describe('runProcessTrack — retagging a library copy where it is', () => {
       configureBackupDiscarder(null)
     }
 
-    expect(deps.registerVerification).not.toHaveBeenCalled()
-    expect(discarded).toHaveBeenCalledWith(entry)
+    expect(vi.mocked(deps.registerVerification)?.mock.calls[0][0].heldOriginal).toEqual(
+      expect.any(String),
+    )
+    expect(discarded).not.toHaveBeenCalled()
   })
 
   it('reports a tags-only write for a library copy update', async () => {
@@ -2141,15 +2185,38 @@ describe('runProcessTrack — retagging a library copy where it is', () => {
     expect(deps.reservePath).not.toHaveBeenCalled()
   })
 
-  // The job carries the open row's id, but the checked file is the library copy: its
-  // verification would land on the row of a file Update never touched.
-  it('registers no verification for the copy, while a conversion still does', async () => {
+  // An Update that kept the samples changed nothing the libraries check.
+  it('registers no verification for a copy that kept its samples, while a conversion still does', async () => {
     const registerVerification = vi.fn<NonNullable<ProcessTrackDeps['registerVerification']>>()
-    await runProcessTrack(copy(), makeDeps({ registerVerification }))
+    await runProcessTrack(copy(), makeDeps({ registerVerification, convertAudio: copiedStream() }))
     expect(registerVerification).not.toHaveBeenCalled()
 
     await runProcessTrack(job(), makeDeps({ registerVerification }))
     expect(registerVerification).toHaveBeenCalledOnce()
+  })
+
+  // A depth or rate the DJ fixed re-encodes the copy, and rekordbox, Engine and VirtualDJ then
+  // hold a file whose audio changed: their checks run as after any conversion. The entry is
+  // keyed by the copy, not by the open row's id, whose own checks it would end and whose row
+  // would get the copy's result.
+  it('registers the library checks for a copy it re-encoded, apart from the open row', async () => {
+    const registerVerification = vi.fn<NonNullable<ProcessTrackDeps['registerVerification']>>()
+    await runProcessTrack(
+      copy(),
+      makeDeps({
+        registerVerification,
+        snapshotLibraries: vi.fn<NonNullable<ProcessTrackDeps['snapshotLibraries']>>(async () => ({
+          rekordbox: 'ambiguous',
+        })),
+      }),
+    )
+
+    expect(registerVerification).toHaveBeenCalledOnce()
+    const entry = registerVerification.mock.calls[0][0]
+    expect(entry.trackId).not.toBe('job1')
+    expect(entry).toMatchObject({ to: '/r/Song.aif', samplesKept: false, rekordbox: 'ambiguous' })
+    expect(entry.places.has('rekordbox')).toBe(true)
+    expect(entry.verification.status).toBe('checking')
   })
 })
 

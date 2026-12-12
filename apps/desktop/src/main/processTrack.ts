@@ -1116,6 +1116,9 @@ interface VerificationContext {
   finalPath: string
   fileCheck: PlaceCheck
   musicCheck: PlaceCheck | undefined
+  // An Update that kept the copy's samples: nothing the libraries check changed, and no
+  // verification is registered for it.
+  copyKeptAudio: boolean
 }
 
 interface VerificationPlan {
@@ -1126,8 +1129,17 @@ interface VerificationPlan {
 }
 
 function planVerification(ctx: VerificationContext): VerificationPlan {
-  const { job, settings, before, addedToEngineDj, musicOnly, finalPath, fileCheck, musicCheck } =
-    ctx
+  const {
+    job,
+    settings,
+    before,
+    addedToEngineDj,
+    musicOnly,
+    finalPath,
+    fileCheck,
+    musicCheck,
+    copyKeptAudio,
+  } = ctx
   // Add to Traktor alone moves a replace's old entry onto the new file, so the old file
   // must wait on Traktor too: a refused move leaves that entry on it, and retiring it then
   // loses the track with its cues and playlists.
@@ -1171,16 +1183,17 @@ function planVerification(ctx: VerificationContext): VerificationPlan {
     ...(virtualdjListed ? [library('virtualdj')] : []),
   ])
   const heldOriginal = claimHeldOriginal(finalPath)
-  // Update registers no verification below, so the library checks never answer and the hold
-  // would stay pinned for good: the file's and Music's checks, read here, settle it, and
-  // anything short of all clear leaves the original in Copias like any other copy.
+  // An Update that kept the samples registers no verification below, so the library checks
+  // never answer and the hold would stay pinned for good: the file's and Music's checks, read
+  // here, settle it, and anything short of all clear leaves the original in Copias like any
+  // other copy.
   const copyChecked =
-    job.tagsInPlace &&
+    copyKeptAudio &&
     withChecks({ status: 'checking', checks: [] }, [fileCheck, ...(musicCheck ? [musicCheck] : [])])
       .status === 'ok'
   const originalHeld = settleHeldOriginal(
     heldOriginal,
-    job.tagsInPlace ? (copyChecked ? 'ok' : 'mismatch') : checked.status,
+    copyKeptAudio ? (copyChecked ? 'ok' : 'mismatch') : checked.status,
   )
   const verification = {
     ...checked,
@@ -1752,6 +1765,7 @@ export async function runProcessTrack(
     } finally {
       deps.unregisterActiveConversion(job.id)
     }
+    const copyKeptAudio = !!job.tagsInPlace && written.samplesKept
     const { playlists, places, heldOriginal, verification } = planVerification({
       job,
       settings,
@@ -1761,12 +1775,14 @@ export async function runProcessTrack(
       finalPath,
       fileCheck,
       musicCheck,
+      copyKeptAudio,
     })
-    // A library copy retagged in place rides the open row's id, yet the file checked is the
-    // copy: registered, its verification would land on a row whose file was never touched.
-    if (!job.tagsInPlace)
+    // A library copy Update rides the open row's id, yet the file checked is the copy: under
+    // that id its entry would end the row's own checks and land on a row whose file was never
+    // touched. Keyed by the copy instead, which no row's id names.
+    if (!copyKeptAudio)
       deps.registerVerification?.({
-        trackId: job.id,
+        trackId: job.tagsInPlace ? finalPath : job.id,
         from: libraryFrom,
         source: job.inputPath,
         to: finalPath,
