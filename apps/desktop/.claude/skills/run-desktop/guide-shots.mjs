@@ -298,10 +298,12 @@ async function loadRekordboxPlaylist(page) {
   // so its icon gone for an instant is no end: only five quiet seconds in a row are.
   const reading = page.locator('[data-testid="sweep-icon-import"]')
   await reading.waitFor({ state: 'attached', timeout: 20000 }).catch(() => {})
-  for (let quiet = 0, waited = 0; quiet < 5 && waited < 900; waited++) {
+  let quiet = 0
+  for (const end = Date.now() + 900000; quiet < 5 && Date.now() < end; ) {
     quiet = (await reading.count()) ? 0 : quiet + 1
     await page.waitForTimeout(1000)
   }
+  if (quiet < 5) throw new Error('the rekordbox playlist read never went quiet')
   await wait(page, 3000)
 }
 
