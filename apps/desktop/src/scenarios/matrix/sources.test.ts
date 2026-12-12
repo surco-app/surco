@@ -19,6 +19,8 @@ const PROBE = ffprobeInstaller.path
 const ORIGINS: Origin[] = [
   'wav16',
   'wav24',
+  'wav32f',
+  'wav16in24',
   'aif',
   'aiff',
   'flac',
@@ -32,6 +34,8 @@ const ORIGINS: Origin[] = [
 const DECLARED: Record<Origin, { codec: string; rate: number; bits: number; ext: string }> = {
   wav16: { codec: 'pcm_s16le', rate: 44100, bits: 16, ext: '.wav' },
   wav24: { codec: 'pcm_s24le', rate: 96000, bits: 24, ext: '.wav' },
+  wav32f: { codec: 'pcm_f32le', rate: 44100, bits: 32, ext: '.wav' },
+  wav16in24: { codec: 'pcm_s24le', rate: 44100, bits: 24, ext: '.wav' },
   aif: { codec: 'pcm_s16be', rate: 44100, bits: 16, ext: '.aif' },
   aiff: { codec: 'pcm_s16be', rate: 44100, bits: 16, ext: '.aiff' },
   flac: { codec: 'flac', rate: 44100, bits: 16, ext: '.flac' },
@@ -164,17 +168,25 @@ describe('matrix sources', () => {
     expect(leadingId3v2Size(bytes)).toBeGreaterThan(0)
   })
 
-  it.each(['flac', 'wav16', 'wav24', 'aif', 'aiff', 'mp3x', 'mp3n', 'mp3j'] as Origin[])(
-    'stores the seeded cues in the %s where Traktor keeps them',
-    (origin) => {
-      const track = sourceOf(origin)
-      const tree = storedTree(track.path)
-      expect(tree).not.toBeNull()
-      const positions = track.cuesMs.map((_, i) => readTraktorCueStart(tree as Uint8Array, i))
-      expect(positions).toEqual(SEEDED_CUES_MS)
-      expect(track.cuesMs).toEqual(SEEDED_CUES_MS)
-    },
-  )
+  it.each([
+    'flac',
+    'wav16',
+    'wav24',
+    'wav32f',
+    'wav16in24',
+    'aif',
+    'aiff',
+    'mp3x',
+    'mp3n',
+    'mp3j',
+  ] as Origin[])('stores the seeded cues in the %s where Traktor keeps them', (origin) => {
+    const track = sourceOf(origin)
+    const tree = storedTree(track.path)
+    expect(tree).not.toBeNull()
+    const positions = track.cuesMs.map((_, i) => readTraktorCueStart(tree as Uint8Array, i))
+    expect(positions).toEqual(SEEDED_CUES_MS)
+    expect(track.cuesMs).toEqual(SEEDED_CUES_MS)
+  })
 
   it.each(['alac', 'aac'] as Origin[])(
     'keeps no cues in the %s, as production has no path',
@@ -219,6 +231,33 @@ describe('matrix sources', () => {
     } finally {
       f.dispose()
     }
+  })
+
+  // «Corregida» writes a padded file at the 16 bits it really has, and the matrix can only
+  // prove that on a source whose low byte is zero in every sample, as a 16-bit master
+  // exported into a 24-bit container is.
+  it('pads the wav16in24 with a zero low byte in every sample', () => {
+    const pcm = execFileSync(
+      FF,
+      [
+        '-v',
+        'error',
+        '-i',
+        sourceOf('wav16in24').path,
+        '-map',
+        '0:a:0',
+        '-c:a',
+        'copy',
+        '-f',
+        's24le',
+        '-',
+      ],
+      { maxBuffer: 1 << 28 },
+    )
+    let nonZero = 0
+    for (let i = 0; i < pcm.length; i += 3) if (pcm[i] !== 0) nonZero++
+    expect(pcm.length).toBeGreaterThan(0)
+    expect(nonZero).toBe(0)
   })
 
   it('moves the click with the lead silence', () => {

@@ -43,9 +43,16 @@ import { openRekordboxDb } from '../../main/rekordboxDb'
 import { defaults } from '../../main/settings'
 import { readTraktorCueStart, storedTree } from '../../main/traktor4Fixture'
 import { parseVirtualdjDatabase, type VirtualdjSong } from '../../main/virtualdjDatabase'
-import type { OutputFormat } from '../../shared/types'
+import type { OutputBitDepth, OutputFormat } from '../../shared/types'
 import { music } from '../fakeMusic'
-import { type Cell, type InvariantName, MATRIX_PROGRAMS, type MatrixProgram } from './cells'
+import {
+  type Cell,
+  type InvariantName,
+  MATRIX_PROGRAMS,
+  type MatrixProgram,
+  type Origin,
+  qualitySettings,
+} from './cells'
 import {
   analysisDataPathOf,
   bystanderRows,
@@ -171,22 +178,36 @@ const LOSSY = /^(mp3|aac)$/
 const MP3_MAX_RATE = 48000
 const TRIM_SEC = 2
 
+const FLOAT_PCM = /^pcm_f/
+
+// A lossy decode has no depth of its own and is written at 16. A float source is never kept
+// as float, and «Corregida» writes a padded 16-in-24 at the 16 bits it really has.
+function expectedBits(pin: OutputBitDepth, origin: Origin, src: Probe): number {
+  if (pin === '16' || LOSSY.test(src.codec)) return 16
+  const float = FLOAT_PCM.test(src.codec)
+  if (pin === '24') return float ? 24 : Math.min(src.bits, 24)
+  if (pin === 'corrected') {
+    if (float || src.bits > 24) return 24
+    if (origin === 'wav16in24') return 16
+  }
+  return src.bits
+}
+
 function formatBroken(cell: Cell, src: Probe, path: string, out: Probe): string[] {
   const want = EXPECTED[cell.target]
   const keptAac = cell.target === 'alac' && src.codec === 'aac'
   const codec = keptAac ? /^aac$/ : want.codec
   const lossyOut = cell.target === 'mp3' || keptAac
-  // Every cell's track is a library one, and a library track updated in its own format keeps
-  // its rate: that pin is for files on their way into the collection. A fixed 16 bits reaches
-  // it too, and never pads, so every 16-bit cell comes out at 16.
-  const pinned = src.container !== want.container
-  const rate =
-    cell.quality === 'rate48' && pinned
-      ? 48000
-      : cell.target === 'mp3'
-        ? Math.min(src.rate, MP3_MAX_RATE)
-        : src.rate
-  const bits = cell.quality === 'bits16' || LOSSY.test(src.codec) ? 16 : src.bits
+  // Every cell's track is a library one, and the depth and rate fixed in Settings reach it
+  // in its own format too. «Corregida» is the default depth, so a cell that pins none is
+  // judged by it; no fixture is a measured upsample, so a corrected rate is the source's.
+  const pins = { ...defaults, ...qualitySettings(cell.quality), ...cell.settings }
+  const rate = /^\d+$/.test(pins.outputSampleRate)
+    ? Number(pins.outputSampleRate)
+    : cell.target === 'mp3'
+      ? Math.min(src.rate, MP3_MAX_RATE)
+      : src.rate
+  const bits = expectedBits(pins.outputBitDepth, cell.origin, src)
   const broken: string[] = []
   if (out.container !== want.container)
     broken.push(`formato: contenedor '${out.container}', se esperaba '${want.container}'`)

@@ -16,7 +16,7 @@ const CLASSES = ['keep', 'toLossy', 'fromLossy']
 const toMusic = (dest: string) => dest.startsWith('appleMusic')
 
 // The matrix is only worth its run time if a red cell today is the same cell tomorrow and
-// the 131 combinations it claims are the ones it runs. These are fixed data, so the proof
+// the 173 combinations it claims are the ones it runs. These are fixed data, so the proof
 // that they cover what the spec promises can be pure.
 describe('the results matrix cells', () => {
   // A change made in Surco has to reach every library holding the track, and the bug that
@@ -33,13 +33,13 @@ describe('the results matrix cells', () => {
     expect(new Set(groupsOf(r).map((g) => g.cells.length))).toEqual(new Set([1]))
   })
 
-  it('has 147 cells with unique ids', () => {
-    expect(CELLS).toHaveLength(147)
-    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(147)
+  it('has 173 cells with unique ids', () => {
+    expect(CELLS).toHaveLength(173)
+    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(173)
     const counts = Object.fromEntries(
       (['C', 'D', 'Q', 'K', 'S', 'R'] as const).map((name) => [name, layer(name).length]),
     )
-    expect(counts).toEqual({ C: 50, D: 35, Q: 16, K: 14, S: 27, R: 5 })
+    expect(counts).toEqual({ C: 50, D: 35, Q: 42, K: 14, S: 27, R: 5 })
     expect(layer('K').map((cell) => cell.id)).toEqual(
       Array.from({ length: 14 }, (_, i) => `K${String(i + 1).padStart(2, '0')}`),
     )
@@ -170,7 +170,7 @@ describe('the results matrix cells', () => {
       const group = groups.find((g) => g.cells.includes(cell))
       expect(group?.cells, cell.id).toEqual([cell])
     }
-    expect(groups.flatMap((g) => g.cells)).toHaveLength(147)
+    expect(groups.flatMap((g) => g.cells)).toHaveLength(173)
     expect(new Set(groups.map((g) => g.key)).size).toBe(groups.length)
   })
 
@@ -214,6 +214,13 @@ describe('the results matrix cells', () => {
     expect(qualitySettings('source')).toEqual({ keepMp3Sources: false })
     expect(qualitySettings('rate48')).toEqual({ keepMp3Sources: false, outputSampleRate: '48000' })
     expect(qualitySettings('bits16')).toEqual({ keepMp3Sources: false, outputBitDepth: '16' })
+    expect(qualitySettings('bits24')).toEqual({ keepMp3Sources: false, outputBitDepth: '24' })
+    expect(qualitySettings('corrected')).toEqual({
+      keepMp3Sources: false,
+      outputBitDepth: 'corrected',
+      outputSampleRate: 'corrected',
+    })
+    expect(qualitySettings('rate44')).toEqual({ keepMp3Sources: false, outputSampleRate: '44100' })
     expect(qualitySettings('normalize')).toEqual({
       keepMp3Sources: false,
       normalize: { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
@@ -221,11 +228,24 @@ describe('the results matrix cells', () => {
     expect(qualitySettings('trim')).toEqual({ keepMp3Sources: false })
   })
 
-  it('crosses four quality settings with four origin and target pairs in layer Q', () => {
+  // Every depth and rate a DJ can pick in Settings has to reach a library track too, and
+  // each one only shows on the source it changes: a float and a padded 16-in-24 WAV are the
+  // two that «24 bits» and «Corregida» treat differently from a plain 24-bit file.
+  it('crosses seven quality settings with six origin and target pairs in layer Q', () => {
     const shapes = layer('Q').map((cell) => `${cell.quality} ${cell.origin}>${cell.target}`)
-    expect(new Set(shapes).size).toBe(16)
+    expect(new Set(shapes).size).toBe(42)
+    expect(new Set(layer('Q').map((cell) => cell.quality))).toEqual(
+      new Set(['rate48', 'rate44', 'bits16', 'bits24', 'corrected', 'normalize', 'trim']),
+    )
     for (const cell of layer('Q')) {
-      expect(['wav24>aiff', 'wav24>wav', 'flac>flac', 'mp3n>wav']).toContain(`${cell.origin}>${cell.target}`)
+      expect([
+        'wav24>aiff',
+        'wav24>wav',
+        'flac>flac',
+        'mp3n>wav',
+        'wav32f>wav',
+        'wav16in24>wav',
+      ]).toContain(`${cell.origin}>${cell.target}`)
       expect(cell.quality).not.toBe('source')
     }
   })
@@ -235,6 +255,6 @@ describe('the results matrix cells', () => {
       expect(cell.name, cell.id).not.toMatch(/[—:]/)
       expect(cell.name.length, cell.id).toBeGreaterThan(0)
     }
-    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(147)
+    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(173)
   })
 })

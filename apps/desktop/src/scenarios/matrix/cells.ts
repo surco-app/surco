@@ -5,6 +5,8 @@ import type { VerifyDetailKey } from '../../shared/verification'
 export type Origin =
   | 'wav16'
   | 'wav24'
+  | 'wav32f'
+  | 'wav16in24'
   | 'aif'
   | 'aiff'
   | 'flac'
@@ -20,7 +22,15 @@ export type MatrixProgram = WritableProgram
 
 export type Programs = MatrixProgram | 'music' | 'all'
 export type CellState = 'closed' | 'open' | 'retry'
-export type Quality = 'source' | 'rate48' | 'bits16' | 'normalize' | 'trim'
+export type Quality =
+  | 'source'
+  | 'rate48'
+  | 'rate44'
+  | 'bits16'
+  | 'bits24'
+  | 'corrected'
+  | 'normalize'
+  | 'trim'
 export type InvariantName =
   | 'format'
   | 'pcm'
@@ -73,6 +83,8 @@ const TARGETS: OutputFormat[] = ['aiff', 'wav', 'flac', 'alac', 'mp3']
 const ORIGIN_NAME: Record<Origin, string> = {
   wav16: 'WAV 16 bits',
   wav24: 'WAV 24 bits a 96 kHz',
+  wav32f: 'WAV 32 bits en coma flotante',
+  wav16in24: 'WAV de 16 bits dentro de 24',
   aif: 'AIF',
   aiff: 'AIFF',
   flac: 'FLAC',
@@ -112,7 +124,10 @@ const STATE_NAME: Record<CellState, string> = {
 const QUALITY_NAME: Record<Quality, string> = {
   source: '',
   rate48: ' a 48 kHz',
+  rate44: ' a 44,1 kHz',
   bits16: ' a 16 bits',
+  bits24: ' a 24 bits',
+  corrected: ' con profundidad y frecuencia corregidas',
   normalize: ' normalizado',
   trim: ' sin los 2 s de silencio inicial',
 }
@@ -198,13 +213,17 @@ const LAYER_D: Cell[] = PAIRWISE.map(([dest, programs, state, conversion, core],
   }),
 )
 
-const LAYER_Q: Cell[] = (['rate48', 'bits16', 'normalize', 'trim'] as const).flatMap((quality) =>
+const LAYER_Q: Cell[] = (
+  ['rate48', 'rate44', 'bits16', 'bits24', 'corrected', 'normalize', 'trim'] as const
+).flatMap((quality) =>
   (
     [
       ['wav24', 'aiff'],
       ['wav24', 'wav'],
       ['flac', 'flac'],
       ['mp3n', 'wav'],
+      ['wav32f', 'wav'],
+      ['wav16in24', 'wav'],
     ] as const
   ).map(([origin, target]) =>
     cell('Q', {
@@ -578,7 +597,10 @@ export function groupsOf(cells: Cell[]): CellGroup[] {
 const QUALITY_SETTINGS: Record<Quality, Partial<Settings>> = {
   source: {},
   rate48: { outputSampleRate: '48000' },
+  rate44: { outputSampleRate: '44100' },
   bits16: { outputBitDepth: '16' },
+  bits24: { outputBitDepth: '24' },
+  corrected: { outputBitDepth: 'corrected', outputSampleRate: 'corrected' },
   normalize: { normalize: { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 } },
   trim: {},
 }

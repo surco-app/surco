@@ -385,6 +385,10 @@ function processTrackInMain(
       clearExtras,
       foreignRemoved,
       replacesPath,
+      keepOverwritten,
+      rewritesSource,
+      keepAudio,
+      reviewAgainst,
     ) => {
       const s = getSettings()
       const converting = convertAudio(
@@ -409,6 +413,11 @@ function processTrackInMain(
         clearExtras,
         foreignRemoved,
         replacesPath,
+        undefined,
+        keepOverwritten,
+        rewritesSource,
+        keepAudio,
+        reviewAgainst,
       )
       const afterConvert = options.sabotage?.afterConvert
       return afterConvert

@@ -470,6 +470,87 @@ describe('matrix file oracle', () => {
     })
   })
 
+  // Every cell's track is a library one, and since 12/12 the depth and rate fixed in Settings
+  // reach it as they reach any other file: an oracle still expecting the source's own depth
+  // or rate would turn the app doing what the DJ asked into a red cell.
+  describe('the depth and rate each setting asks of a library track', () => {
+    const wav24 = makeSource(dir, 'wav24', { fileName: 'q-wav24' })
+    const wav32f = makeSource(dir, 'wav32f', { fileName: 'q-wav32f' })
+    const padded16 = makeSource(dir, 'wav16in24', { fileName: 'q-wav16in24' })
+    const lossy = makeSource(dir, 'mp3n', { fileName: 'q-mp3n' })
+    const flacSource = makeSource(dir, 'flac', { fileName: 'q-flac' })
+    const format = (id: string, source: SourceTrack, codec: string, rate: number) => {
+      const ext = codec === 'flac' ? '.flac' : '.wav'
+      const out = join(dir, `${id}-${codec}-${rate}${ext}`)
+      const depth = codec === 'flac' ? ['-sample_fmt', 's16'] : []
+      execFileSync(FF, [
+        '-y',
+        '-v',
+        'error',
+        '-i',
+        source.path,
+        '-map',
+        '0:a:0',
+        '-c:a',
+        codec,
+        ...depth,
+        '-ar',
+        String(rate),
+        out,
+      ])
+      return fileInvariants(cellOf(id), source, out, null)
+        .filter((b) => b.invariant === 'format')
+        .map((b) => b.detail)
+    }
+
+    it('expects 48 kHz from a FLAC kept in its own format', () => {
+      expect(format('Q-rate48-flac', flacSource, 'flac', 48000)).toEqual([])
+      expect(format('Q-rate48-flac', flacSource, 'flac', 44100)).toEqual([
+        'formato: 44100 Hz, se esperaba 48000 Hz',
+      ])
+    })
+
+    it('expects 44.1 kHz from a 96 kHz WAV kept in its own format', () => {
+      expect(format('Q-rate44-wav24-kept', wav24, 'pcm_s24le', 44100)).toEqual([])
+      expect(format('Q-rate44-wav24-kept', wav24, 'pcm_s24le', 96000)).toEqual([
+        'formato: 96000 Hz, se esperaba 44100 Hz',
+      ])
+    })
+
+    it('expects 24 bits never to pad and to narrow only a float', () => {
+      expect(format('Q-bits24-wav32f', wav32f, 'pcm_s24le', 44100)).toEqual([])
+      expect(format('Q-bits24-wav32f', wav32f, 'pcm_f32le', 44100)).toContain(
+        'formato: 32 bits, se esperaba 24',
+      )
+      expect(format('Q-bits24-wav16in24', padded16, 'pcm_s24le', 44100)).toEqual([])
+      expect(format('Q-bits24-wav16in24', padded16, 'pcm_s16le', 44100)).toEqual([
+        'formato: 16 bits, se esperaba 24',
+      ])
+      expect(format('Q-bits24-mp3n', lossy, 'pcm_s16le', 44100)).toEqual([])
+    })
+
+    it('expects «Corregida» to unpad a 16-in-24, narrow a float and leave a true 24/96 alone', () => {
+      expect(format('Q-corrected-wav16in24', padded16, 'pcm_s16le', 44100)).toEqual([])
+      expect(format('Q-corrected-wav16in24', padded16, 'pcm_s24le', 44100)).toEqual([
+        'formato: 24 bits, se esperaba 16',
+      ])
+      expect(format('Q-corrected-wav32f', wav32f, 'pcm_s24le', 44100)).toEqual([])
+      expect(format('Q-corrected-wav24-kept', wav24, 'pcm_s24le', 96000)).toEqual([])
+      expect(format('Q-corrected-wav24-kept', wav24, 'pcm_s24le', 44100)).toEqual([
+        'formato: 44100 Hz, se esperaba 96000 Hz',
+      ])
+    })
+
+    // «Corregida» is the default depth, so it holds under a rate pin or a normalize too.
+    it('expects the default depth under every setting that does not pin one', () => {
+      expect(format('Q-normalize-wav16in24', padded16, 'pcm_s16le', 44100)).toEqual([])
+      expect(format('Q-rate48-wav32f', wav32f, 'pcm_s24le', 48000)).toEqual([])
+      expect(format('Q-rate48-wav32f', wav32f, 'pcm_f32le', 48000)).toContain(
+        'formato: 32 bits, se esperaba 24',
+      )
+    })
+  })
+
   // Traktor plays an MP3 from its first frame and trims nothing (measured in Traktor 4.5.1):
   // its timeline runs ahead of ffmpeg's by whatever ffmpeg skips at the start, the
   // Info/Xing frame and the encoder delay it trusts. PCM and FLAC have nothing to skip.

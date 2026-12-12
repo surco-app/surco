@@ -50,7 +50,16 @@ const SAME_FORMAT: Record<OutputFormat, string[]> = {
   alac: ['.m4a'],
   mp3: ['.mp3'],
 }
-const LOSSLESS = new Set<Origin>(['wav16', 'wav24', 'aif', 'aiff', 'flac', 'alac'])
+const LOSSLESS = new Set<Origin>([
+  'wav16',
+  'wav24',
+  'wav32f',
+  'wav16in24',
+  'aif',
+  'aiff',
+  'flac',
+  'alac',
+])
 const OCCUPIER: Record<OutputFormat, Origin> = {
   aiff: 'aiff',
   wav: 'wav16',

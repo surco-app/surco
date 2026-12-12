@@ -78,6 +78,8 @@ const MP3 = ['-c:a', 'libmp3lame', '-b:a', '320k', '-write_id3v2', '0']
 const ENCODINGS: Record<Origin, Encoding> = {
   wav16: { ext: '.wav', rate: 44100, args: PCM16 },
   wav24: { ext: '.wav', rate: 96000, args: ['-c:a', 'pcm_s24le'] },
+  wav32f: { ext: '.wav', rate: 44100, args: ['-c:a', 'pcm_f32le'] },
+  wav16in24: { ext: '.wav', rate: 44100, args: PCM16 },
   aif: { ext: '.aif', rate: 44100, args: AIFF16 },
   aiff: { ext: '.aiff', rate: 44100, args: AIFF16 },
   flac: { ext: '.flac', rate: 44100, args: ['-c:a', 'flac', '-sample_fmt', 's16'] },
@@ -152,6 +154,16 @@ function tagFlacLikeThePipeline(path: string, tags: TrickyTags, cover: string): 
   setFlacComment(path, meta.comment)
 }
 
+// A 16-bit master exported into a 24-bit container: the samples are the 16-bit ones shifted
+// up a byte, the low byte zero, which is what «Corregida» has to prove before writing 16.
+// No filter runs between the two encodes, so nothing dithers or fills that byte.
+function padTo24(path: string): void {
+  const narrow = `${path}.16.wav`
+  renameSync(path, narrow)
+  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', narrow, '-c:a', 'pcm_s24le', path])
+  rmSync(narrow)
+}
+
 export function leadingTagsEnd(bytes: Buffer): number {
   let end = 0
   for (let size = leadingId3v2Size(bytes); size > 0; size = leadingId3v2Size(bytes.subarray(end))) {
@@ -186,7 +198,8 @@ export function makeSource(
     ...cues,
     path,
   ])
-  if (origin === 'wav16' || origin === 'wav24') injectWavPriv(path, tree)
+  if (origin === 'wav16in24') padTo24(path)
+  if (ext === '.wav') injectWavPriv(path, tree)
   else if (origin === 'aif' || origin === 'aiff') injectAiffPriv(path, tree)
   else if (ext === '.mp3')
     writeFileSync(path, Buffer.concat([id3WithPriv(tree), readFileSync(path)]))
