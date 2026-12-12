@@ -660,7 +660,16 @@ const QUALITY_SETTINGS: Record<Quality, Partial<Settings>> = {
 
 // Un valor de un ajuste de conversión sin celda es justo lo que dejó 16 fijos sin efecto en
 // biblioteca sin que nadie lo viera: cada excepción dice por qué no hay celda.
-export const MATRIX_EXEMPT: Record<string, string> = {}
+export const MATRIX_EXEMPT: Record<string, string> = {
+  'outputSampleRate=corrected':
+    'Solo cambia la salida con un original que la medición espectral demuestra remuestreado de 44,1 a 48 o 96 kHz, y ningún original de la matriz lo es: su señal es un bombo con un clic, sin banda ancha que medir. Con los demás, «corrected» y «source» dan la misma frecuencia. Pendiente de un original remuestreado.',
+}
+
+// The conversion settings a cell runs with once its destination is set aside: the one place
+// run.ts, the oracle and the coverage test read them from, so they cannot disagree.
+export function cellSettings(cell: Cell): Partial<Settings> {
+  return { ...qualitySettings(cell.quality), ...cell.settings }
+}
 
 export function qualitySettings(q: Quality): Partial<Settings> {
   return { keepMp3Sources: false, ...QUALITY_SETTINGS[q] }

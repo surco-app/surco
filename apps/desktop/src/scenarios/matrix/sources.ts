@@ -90,6 +90,16 @@ const ENCODINGS: Record<Origin, Encoding> = {
   mp3j: { ext: '.mp3', rate: 44100, args: [...MP3, '-write_xing', '0'] },
 }
 
+export function sourceFacts(origin: Origin): { codec: string; rate: number; bits: number } {
+  const { args, rate } = ENCODINGS[origin]
+  const named = args[args.indexOf('-c:a') + 1]
+  const codec = named === 'libmp3lame' ? 'mp3' : named
+  const fmt = args[args.indexOf('-sample_fmt') + 1]
+  const digits = Number((fmt ?? codec).match(/\d+/)?.[0])
+  const bits = origin === 'wav16in24' ? 24 : Number.isNaN(digits) ? 16 : digits
+  return { codec: origin === 'wav16in24' ? 'pcm_s24le' : codec, rate, bits }
+}
+
 function signal(rate: number, leadSec: number): string {
   const kick = `0.95*sin(2*PI*55*(t-${leadSec}))*exp(-4*mod(t-${leadSec}\\,0.5))`
   const clickAt = Math.round((MARKER_SEC + leadSec) * rate)

@@ -15,7 +15,7 @@ import { osTrash } from '../electronFake'
 import { music } from '../fakeMusic'
 import { scenarioDir } from '../fixtures'
 import { type ConflictChoice, openSurco, type Sabotage, type Scenario } from '../harness'
-import { type Cell, type CellGroup, type Origin, qualitySettings, type SabotageId } from './cells'
+import { type Cell, type CellGroup, cellSettings, type Origin, type SabotageId } from './cells'
 import {
   buildLibraries,
   type LibrarySet,
@@ -275,8 +275,7 @@ export async function runFixture(
       outputFormat: first.target,
       autoApplyFilename: false,
       ...destinationSettings(first),
-      ...qualitySettings(first.quality),
-      ...first.settings,
+      ...cellSettings(first),
     },
   })
   const names = sources.map((s) => basename(s.path))

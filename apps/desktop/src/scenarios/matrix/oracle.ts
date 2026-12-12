@@ -43,15 +43,15 @@ import { openRekordboxDb } from '../../main/rekordboxDb'
 import { defaults } from '../../main/settings'
 import { readTraktorCueStart, storedTree } from '../../main/traktor4Fixture'
 import { parseVirtualdjDatabase, type VirtualdjSong } from '../../main/virtualdjDatabase'
-import type { OutputBitDepth, OutputFormat } from '../../shared/types'
+import type { OutputBitDepth, OutputFormat, Settings } from '../../shared/types'
 import { music } from '../fakeMusic'
 import {
   type Cell,
+  cellSettings,
   type InvariantName,
   MATRIX_PROGRAMS,
   type MatrixProgram,
   type Origin,
-  qualitySettings,
 } from './cells'
 import {
   analysisDataPathOf,
@@ -82,7 +82,7 @@ export interface Broken {
   detail: string
 }
 
-interface Probe {
+export interface Probe {
   container: string
   codec: string
   rate: number
@@ -197,8 +197,12 @@ function expectedBits(pin: OutputBitDepth, origin: Origin, src: Probe): number {
 // in its own format too. «Corregida» is the default depth, so a cell that pins none is
 // judged by it; no fixture is a measured upsample, so a corrected rate is the source's. An
 // MP3 kept as MP3 is copied as it is: re-encoding lossy to lossy only loses more.
-function expectedFormat(cell: Cell, src: Probe): { rate: number; bits: number; float: boolean } {
-  const pins = { ...defaults, ...qualitySettings(cell.quality), ...cell.settings }
+export function expectedFormat(
+  cell: Cell,
+  src: Probe,
+  override: Partial<Settings> = {},
+): { rate: number; bits: number; float: boolean } {
+  const pins = { ...defaults, ...cellSettings(cell), ...override }
   const mp3Copied = cell.target === 'mp3' && src.codec === 'mp3'
   const rate =
     /^\d+$/.test(pins.outputSampleRate) && !mp3Copied
