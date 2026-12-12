@@ -656,8 +656,9 @@ export function planDestination(
   //
   // A name the source already has is kept untouched only when the write lands in the
   // source's own folder, the disk known to hold it: the output folder can be the very
-  // disk the plain spelling is for. Its accents are kept only when the file itself keeps
-  // the name (in place); a new file beside it is spelled the way the setting asks.
+  // disk the plain spelling is for. The plain spelling setting still folds it, in place
+  // too: what the DJ picks in Settings applies to every file, and the programs follow the
+  // rename of a library track as they follow one the DJ types.
   // ALAC's exception to Edit the original (see editsInPlace) guards an .m4a that may hold AAC;
   // a library .m4a asked for ALAC is in its own format (held), so a library track converted
   // to ALAC goes in its own folder like any other format.
@@ -668,17 +669,9 @@ export function planDestination(
     inPlaceWrite && tagsOnlyExport(formatMatchesInput(format, job.inputPath), processing)
   const currentName =
     besideOriginal || inPlaceWrite ? basename(job.inputPath, extname(job.inputPath)) : undefined
-  // A library track keeps the name the libraries know it by; only a name the DJ typed
-  // renames it, in its own folder.
-  const requestedName =
-    currentName === undefined
-      ? job.outputName
-      : library && !job.outputNameByHand
-        ? currentName
-        : fileNamePart(job.outputName)
-  const keepsName = inPlaceWrite && currentName?.normalize('NFC') === requestedName.normalize('NFC')
+  const requestedName = currentName === undefined ? job.outputName : fileNamePart(job.outputName)
   const outputName = sanitizeOutputName(
-    settings.asciiFileNames && !keepsName ? foldAccents(requestedName) : requestedName,
+    settings.asciiFileNames ? foldAccents(requestedName) : requestedName,
     currentName,
     basename(job.inputPath, extname(job.inputPath)),
   )

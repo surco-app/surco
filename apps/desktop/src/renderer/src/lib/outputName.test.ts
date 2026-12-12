@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TrackMetadata } from '../../../shared/types'
 import {
-  autoNamesFile,
   emptyTitleFormatFields,
   outputNamePatches,
   renderOutputName,
@@ -455,41 +454,6 @@ describe('{year} with a full release date', () => {
     expect(renderOutputName('{artist} ({year})', meta({ artist: 'A', year: '2020-12-01' }))).toBe(
       'A (2020)',
     )
-  })
-})
-
-describe('autoNamesFile', () => {
-  it('names a loose file from the pattern when auto-apply is on', () => {
-    expect(autoNamesFile(true, {})).toBe(true)
-    expect(autoNamesFile(false, {})).toBe(false)
-  })
-
-  // Music and a library main found on disk hold the file by its name just as a program does.
-  it('never renames a Music row or a row main found a library using', () => {
-    expect(autoNamesFile(true, { fromAppleMusic: true })).toBe(false)
-    expect(autoNamesFile(true, { held: 'listed' })).toBe(false)
-    expect(autoNamesFile(true, { held: false })).toBe(true)
-  })
-
-  // A row whose library could not be checked is loose; main keeps the name if it keeps the file.
-  it('names a row whose library could not be checked like a loose one', () => {
-    expect(autoNamesFile(true, { held: 'unverified' })).toBe(true)
-  })
-
-  it('never renames a rekordbox track, whose collection points at the file by its name', () => {
-    expect(autoNamesFile(true, { programs: ['rekordbox'] })).toBe(false)
-  })
-
-  it('never renames an Engine DJ track, whose library points at the file by its path', () => {
-    expect(autoNamesFile(true, { programs: ['engine'] })).toBe(false)
-  })
-
-  it('never renames a Traktor track, whose collection points at the file by its path', () => {
-    expect(autoNamesFile(true, { programs: ['traktor'] })).toBe(false)
-  })
-
-  it('never renames a Serato track, whose crates point at the file by its path', () => {
-    expect(autoNamesFile(true, { programs: ['serato'] })).toBe(false)
   })
 })
 

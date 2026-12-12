@@ -42,7 +42,7 @@ import { clearHiddenProvenance, sanitizeMeta } from '../lib/hygiene'
 import { cleanIpcError, errorKeyOf, isFileInUseMessage, mainErrorMessage } from '../lib/ipcError'
 import { keptFormatOf, type LibraryCopyRef } from '../lib/libraryCopy'
 import { musicMayBeBack } from '../lib/musicMayBeBack'
-import { autoNamesFile, renderOutputName } from '../lib/outputName'
+import { renderOutputName } from '../lib/outputName'
 import { withCachedQualityTag } from '../lib/qualityTag'
 import { declickFor, declickForJob, jobAudio, normalizeFor, normalizeForJob } from '../lib/reapply'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
@@ -523,10 +523,9 @@ export function useTrackProcessing({
       // their filename. A metadata-derived name is used when the editor's "Regenerate from
       // metadata" button (or a manual edit) set track.outputName, or — with auto-apply on —
       // derived live from the pattern when no manual name was set. A manual edit still wins.
-      const autoName =
-        settings && autoNamesFile(settings.autoApplyFilename, track)
-          ? renderOutputName(settings.filenameFormat, meta)
-          : ''
+      const autoName = settings?.autoApplyFilename
+        ? renderOutputName(settings.filenameFormat, meta)
+        : ''
       const typedName = track.outputName?.trim()
       const outputName = typedName || autoName || track.fileName
       // Before the job, not after: an in-place export renames over this very file, and
@@ -563,9 +562,6 @@ export function useTrackProcessing({
             normalize: normalizeForJob(track, normalizeFor(track, normalizeOverride)),
             declick: declickForJob(track, declickFor(track, declickOverride)),
             trim: track.trim,
-            // Said for every row: main may find a loose-looking row is a library file, and then
-            // keeps its name unless the DJ typed one.
-            ...(typedName && { outputNameByHand: true as const }),
             ...(library
               ? {
                   library: true as const,

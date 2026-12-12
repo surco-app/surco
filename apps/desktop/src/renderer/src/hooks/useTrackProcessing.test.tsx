@@ -1734,28 +1734,6 @@ describe('useTrackProcessing', () => {
     )
   })
 
-  it('keeps the file name of a rekordbox track when auto-apply is on, so the DJ library keeps its file', async () => {
-    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.wav', inPlace: true })
-    setApi({ processTrack })
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a', programs: ['rekordbox'] })],
-          settings: {
-            overwriteOriginal: false,
-            autoApplyFilename: true,
-            filenameFormat: '{artist} - {title}',
-          } as unknown as Settings,
-          updateTrack: vi.fn(),
-        }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a')
-    })
-    expect(processTrack).toHaveBeenCalledWith(expect.objectContaining({ outputName: 'a.wav' }))
-  })
-
   // The converted file landed but the old-format original could not be retired, so the
   // folder holds both. Counted converted, since it is, and the user is told about the
   // leftover rather than finding a second copy of the track later.
@@ -3310,7 +3288,6 @@ describe('useTrackProcessing', () => {
       expect(job.overwriteOriginal).toBeUndefined()
       expect(job.convertBesideOriginal).toBeUndefined()
       expect(job.keepOutputCopy).toBeUndefined()
-      expect(job.outputNameByHand).toBeUndefined()
     })
 
     // An entry Music already has keeps being updated: main does it through the entry's id.
@@ -3335,9 +3312,9 @@ describe('useTrackProcessing', () => {
       expect(processTrack.mock.calls[0][0].library).toBe(true)
     })
 
-    // The programs know the file by its name: the pattern never renames it, only a name the
-    // DJ wrote does. A Music row is a library track too.
-    it('keeps the file name unless the DJ wrote one, also for a Music row', async () => {
+    // What the DJ picks in Settings applies to every track: the pattern renames a library track
+    // in its own folder and the programs follow it. A Music row is a library track too.
+    it('names a library track from the pattern, also a Music row', async () => {
       const processTrack = vi
         .fn<Api['processTrack']>()
         .mockResolvedValue({ outputPath: '/m/a.wav', inPlace: true })
@@ -3362,38 +3339,11 @@ describe('useTrackProcessing', () => {
         await result.current.processOne('a')
         await result.current.processOne('b')
       })
-      expect(processTrack.mock.calls[0][0]).toMatchObject({ outputName: 'a.wav', library: true })
-      expect(processTrack.mock.calls[0][0].outputNameByHand).toBeUndefined()
-      expect(processTrack.mock.calls[1][0]).toMatchObject({
-        outputName: 'Typed',
-        outputNameByHand: true,
-      })
-    })
-
-    // A loose-looking row may be a library file only main finds on disk: without the word, main
-    // kept the file's own name and the name the DJ typed was lost.
-    it('says a typed name was typed on a loose row too', async () => {
-      const processTrack = vi
-        .fn<Api['processTrack']>()
-        .mockResolvedValue({ outputPath: '/out/Typed.aiff', inPlace: false })
-      setApi({ processTrack })
-      const { result } = renderHook(
-        () =>
-          useTrackProcessing({
-            tracks: [track({ id: 'a', outputName: 'Typed' })],
-            settings: null,
-            updateTrack: vi.fn(),
-          }),
-        { wrapper: withClient() },
-      )
-      await act(async () => {
-        await result.current.processOne('a')
-      })
       expect(processTrack.mock.calls[0][0]).toMatchObject({
-        outputName: 'Typed',
-        outputNameByHand: true,
+        outputName: 'Artist - Title',
+        library: true,
       })
-      expect(processTrack.mock.calls[0][0].library).toBeUndefined()
+      expect(processTrack.mock.calls[1][0]).toMatchObject({ outputName: 'Typed' })
     })
 
     // A row main answered for is a library track like one a program listed.

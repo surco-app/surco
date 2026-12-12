@@ -1440,12 +1440,22 @@ describe('runProcessTrack — a library track', () => {
     job({
       inputPath: '/lib/Song.aiff',
       format: 'aiff',
-      outputName: '2026/Artist - Title',
+      outputName: '2026/Song',
       library: true,
       ...overrides,
     })
 
-  it('keeps its path when the name pattern would give it another name', async () => {
+  // The name pattern in Settings applies to every track: a library track is renamed in its own
+  // folder, without the pattern's folders, and the programs follow it to the new name.
+  it('renames it in its own folder to the name the pattern gives', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(libraryJob({ outputName: '2026/Artist - Title' }), deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Artist - Title.aiff')
+    expect(result).toMatchObject({ outputPath: '/lib/Artist - Title.aiff', inPlace: true })
+  })
+
+  it('keeps its exact path when the pattern gives the name it already has', async () => {
     const deps = makeDeps()
     const result = await runProcessTrack(libraryJob(), deps)
 
@@ -1454,14 +1464,15 @@ describe('runProcessTrack — a library track', () => {
     expect(retiredOther(deps)).toBe(false)
   })
 
-  it('renames it in its own folder only to the name the DJ typed', async () => {
-    const deps = makeDeps()
+  // The plain spelling is asked of every file name, so a NAS search finds the library track too.
+  it('folds the accents out of the name it keeps when the setting is on', async () => {
+    const deps = makeDeps({ settings: settings({ asciiFileNames: true }) })
     const result = await runProcessTrack(
-      libraryJob({ outputName: 'House/New Name', outputNameByHand: true }),
+      libraryJob({ inputPath: '/lib/Café.aiff', outputName: 'Café' }),
       deps,
     )
 
-    expect(result).toMatchObject({ outputPath: '/lib/New Name.aiff', inPlace: true })
+    expect(result).toMatchObject({ outputPath: '/lib/Cafe.aiff', inPlace: true })
   })
 
   it('counts a row a DJ program lists as a library track', async () => {
@@ -1660,6 +1671,7 @@ describe('runProcessTrack — a library track', () => {
     const result = await runProcessTrack(
       libraryJob({
         inputPath: '/lib/Song.flac',
+        outputName: '2026/Artist - Title',
         musicPersistentId: 'PID',
         addToAppleMusic: true,
         keepOutputCopy: false,
@@ -1705,7 +1717,12 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
     const libraryHolds = vi.fn(async () => 'listed' as const)
     const deps = makeDeps({ libraryHolds })
     const result = await runProcessTrack(
-      job({ inputPath: '/in/song.aiff', format: 'aiff', meta: { title: 'T' } as TrackMetadata }),
+      job({
+        inputPath: '/in/song.aiff',
+        format: 'aiff',
+        outputName: 'song',
+        meta: { title: 'T' } as TrackMetadata,
+      }),
       deps,
     )
 
@@ -1728,7 +1745,10 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
         throw new Error('database is locked')
       }),
     })
-    const result = await runProcessTrack(job({ inputPath: '/in/song.aiff', format: 'aiff' }), deps)
+    const result = await runProcessTrack(
+      job({ inputPath: '/in/song.aiff', format: 'aiff', outputName: 'song' }),
+      deps,
+    )
 
     expect(result).toMatchObject({ outputPath: '/in/song.aiff', keptInPlace: 'unverified' })
   })
@@ -1788,7 +1808,7 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
     )
 
     expect(result).toMatchObject({
-      outputPath: '/in/song.aiff',
+      outputPath: '/in/A - T.aiff',
       inPlace: true,
       keptInPlace: 'listed',
     })
@@ -2184,10 +2204,11 @@ describe('runProcessTrack — in-place rewrite', () => {
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith('/in/Aux.aiff', '/in/Aux.aiff')
   })
 
-  // A name with "?" or accents is already on this disk, so the update has nothing to fix
-  // in it. Changed, the rename sent the original to the backups and every DJ library that
-  // was not synced lost the track, which Apple Music then replaced as a new entry.
-  it('keeps an in-place update on its own name even with "?" or accents in it', async () => {
+  // A name with "?" is already on this disk, so the update has nothing to fix in it. Changed,
+  // the rename sent the original to the backups and every DJ library that was not synced lost
+  // the track, which Apple Music then replaced as a new entry. Accents are another matter: the
+  // plain spelling setting asks for them gone from every file name, this one's included.
+  it('keeps an in-place update on its own name with "?", folding only its accents', async () => {
     const deps = makeDeps({
       settings: settings({ overwriteOriginal: true, asciiFileNames: true }),
       isSameFile: vi.fn(async (a: string, b: string) => a === b),
@@ -2203,7 +2224,7 @@ describe('runProcessTrack — in-place rewrite', () => {
 
     expect(vi.mocked(deps.convertAudio).mock.calls.map((c) => c[1])).toEqual([
       "/in/Where's Your Head At?.aiff",
-      '/in/Röyksopp - Fiësta.aiff',
+      '/in/Royksopp - Fiesta.aiff',
     ])
   })
 
@@ -5929,7 +5950,9 @@ describe('planDestination', () => {
     ).toBe('Artist/Track 07')
   })
 
-  it('folds accents out of the name unless the file keeps its own name in place', () => {
+  // What the DJ picks in Settings applies to every file: one edited in place under its own
+  // name is renamed to the plain spelling too.
+  it('folds accents out of the name even when the file keeps its own name in place', () => {
     const ascii = settings({ asciiFileNames: true })
     expect(planDestination(job({ outputName: 'Röyksopp - Fiësta' }), ascii).outputName).toBe(
       'Royksopp - Fiesta',
@@ -5943,7 +5966,7 @@ describe('planDestination', () => {
         }),
         ascii,
       ).outputName,
-    ).toBe('Röyksopp - Fiësta')
+    ).toBe('Royksopp - Fiesta')
   })
 })
 

@@ -930,8 +930,6 @@ export interface ProcessJob extends TrackOrigin {
   // Set by the renderer for a track it knows a DJ program or Music uses: it is updated where
   // it is, in its own format, and never sent anywhere else.
   library?: true
-  // The DJ typed outputName. A library track keeps the name it has unless this is set.
-  outputNameByHand?: true
   // The DJ said yes to replacing a lossless library track with an MP3 under the "Never"
   // backup policy, which keeps nothing of the master.
   lossyReplaceConfirmed?: true

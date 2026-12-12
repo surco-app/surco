@@ -1,8 +1,6 @@
 import { fieldValue } from '../../../shared/customFields'
 import { yearFromDate } from '../../../shared/tagFields'
-import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type { TrackMetadata } from '../../../shared/types'
-import type { TrackItem } from '../types'
 import { cleanName } from './release'
 
 // Discogs tags same-named labels with a trailing "(8)" disambiguator; like the artist,
@@ -16,15 +14,6 @@ function tokenValue(meta: TrackMetadata, key: string): string {
   if (!value) return ''
   if (key === 'year') return yearFromDate(value)
   return key === 'publisher' ? cleanName(value) : value
-}
-
-// The programs and Music hold a library track by its name, so the pattern never renames one:
-// only a name the DJ writes does.
-export function autoNamesFile(
-  autoApplyFilename: boolean,
-  track: Pick<TrackItem, 'programs' | 'fromAppleMusic' | 'held'>,
-): boolean {
-  return autoApplyFilename && !isLibraryTrack(track)
 }
 
 const BARE_SEPARATOR = /^[\s.,:;\-–—·_|]+$/

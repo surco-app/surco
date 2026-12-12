@@ -156,7 +156,7 @@ import { moreItems } from '../lib/metaMenu'
 import { missingSummary } from '../lib/missingSummary'
 import { prefersReducedMotion } from '../lib/motion'
 import { onMusicMayBeBack } from '../lib/musicMayBeBack'
-import { autoNamesFile, renderOutputName, titleFormatState } from '../lib/outputName'
+import { renderOutputName, titleFormatState } from '../lib/outputName'
 import { pathKey } from '../lib/pathKey'
 import type { PhrasedComment, SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS, revealCommandKey } from '../lib/platform'
@@ -406,9 +406,7 @@ const patternName = (
   meta: TrackMetadata,
   autoApplyFilename: boolean,
   filenameFormat: string,
-): string =>
-  (autoNamesFile(autoApplyFilename, track) && renderOutputName(filenameFormat, meta)) ||
-  track.fileName
+): string => (autoApplyFilename && renderOutputName(filenameFormat, meta)) || track.fileName
 
 // A library the DJ sends to keeps its row while it is searched and once it lacks the track,
 // so the section never vanishes and pulls the editor up; that row holds no copy to weigh.
@@ -1675,7 +1673,7 @@ export const Editor = memo(function Editor({
     () =>
       isMulti &&
       multiTracks.every((t) => {
-        if (!autoNamesFile(autoApplyFilename, t)) return fileHoldsTrack(t, t.fileName)
+        if (!autoApplyFilename) return fileHoldsTrack(t, t.fileName)
         const spectrum = cachedSpectrumOf(queryClient, t.inputPath)
         if (qualityAuto && !spectrum && filenameFormat.includes('{quality}')) return false
         const meta = withQualityTag(
@@ -2784,7 +2782,7 @@ export const Editor = memo(function Editor({
                             item={item}
                             format={format}
                             defaultOutputName={defaultOutputName}
-                            autoApply={autoNamesFile(autoApplyFilename, item)}
+                            autoApply={autoApplyFilename}
                             willEditInPlace={
                               willEditInPlace &&
                               (libraryButton
