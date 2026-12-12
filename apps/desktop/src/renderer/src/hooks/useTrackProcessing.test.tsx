@@ -3312,8 +3312,9 @@ describe('useTrackProcessing', () => {
       expect(processTrack.mock.calls[0][0].library).toBe(true)
     })
 
-    // What the DJ picks in Settings applies to every track: the pattern renames a library track
-    // in its own folder and the programs follow it. A Music row is a library track too.
+    // What the DJ picks in Settings applies to every track: the pattern names a library track
+    // too, and main renames it in its own folder when its programs can follow. A Music row is a
+    // library track too.
     it('names a library track from the pattern, also a Music row', async () => {
       const processTrack = vi
         .fn<Api['processTrack']>()

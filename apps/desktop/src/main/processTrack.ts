@@ -56,6 +56,7 @@ import type { CoverSource, PreparedCover } from './cover'
 import type { ConversionWritten } from './ffmpeg'
 import {
   isOutputConflict,
+  type OutputTarget,
   resolveOutputTarget,
   sanitizeOutputName,
   uniqueOutputPath,
@@ -657,8 +658,8 @@ export function planDestination(
   // A name the source already has is kept untouched only when the write lands in the
   // source's own folder, the disk known to hold it: the output folder can be the very
   // disk the plain spelling is for. The plain spelling setting still folds it, in place
-  // too: what the DJ picks in Settings applies to every file, and the programs follow the
-  // rename of a library track as they follow one the DJ types.
+  // too: what the DJ picks in Settings applies to every file. A library track is renamed
+  // only when every program that uses it can follow (see libraryTrackName).
   // ALAC's exception to Edit the original (see editsInPlace) guards an .m4a that may hold AAC;
   // a library .m4a asked for ALAC is in its own format (held), so a library track converted
   // to ALAC goes in its own folder like any other format.
@@ -669,7 +670,13 @@ export function planDestination(
     inPlaceWrite && tagsOnlyExport(formatMatchesInput(format, job.inputPath), processing)
   const currentName =
     besideOriginal || inPlaceWrite ? basename(job.inputPath, extname(job.inputPath)) : undefined
-  const requestedName = currentName === undefined ? job.outputName : fileNamePart(job.outputName)
+  const named = currentName === undefined ? job.outputName : fileNamePart(job.outputName)
+  // Kept in the spelling it has on disk: the composed form of a decomposed name is another
+  // file wherever the names are not normalized, beside the one the programs know.
+  const requestedName =
+    currentName !== undefined && named.normalize('NFC') === currentName.normalize('NFC')
+      ? currentName
+      : named
   const outputName = sanitizeOutputName(
     settings.asciiFileNames ? foldAccents(requestedName) : requestedName,
     currentName,
@@ -690,6 +697,33 @@ export function planDestination(
     outputName,
     library,
   }
+}
+
+// A library track is renamed in its own folder only when every program that uses it follows the
+// new name. One that keeps playing the original made the rename leave two files: Serato, which
+// Surco never writes; a program whose sync is off; and a synced one that is open, whose repoint
+// waits for it to close while the original is kept and never retired after. Then only the tags
+// are written, onto the file under the name it has. Music follows through the relink. A library
+// that cannot be read counts as one that cannot follow. Asked only when the name would change:
+// reading every library on each update cost seconds on a big collection.
+async function libraryTrackName(
+  inputPath: string,
+  name: string,
+  targetFor: (name: string) => OutputTarget,
+  deps: ProcessTrackDeps,
+): Promise<string> {
+  const currentName = basename(inputPath, extname(inputPath))
+  if (name.normalize('NFC') === currentName.normalize('NFC') || !deps.librariesKeepingOriginal)
+    return name
+  const keeping = await deps
+    .librariesKeepingOriginal(inputPath, targetFor(name).outputPath)
+    .catch((e) => {
+      log.warn('process:track could not read the libraries before renaming', inputPath, e)
+      return undefined
+    })
+  if (keeping?.length === 0) return name
+  log.info(`rename: kept the name of ${inputPath}: ${keeping?.join(', ') ?? 'unreadable'}`)
+  return currentName
 }
 
 // The renderer marks a track it knows a library uses, but a library tab never loaded leaves a
@@ -1221,23 +1255,30 @@ export async function runProcessTrack(
       overwriteOriginal,
       copiesToFolder,
       tagsOnly,
-      outputName,
+      inPlaceWrite,
+      outputName: plannedName,
       addsToMusic,
       library,
     } = planDestination(job, settings, diskHold, deps.platform, inOutputFolder)
+    const targetFor = (name: string) =>
+      resolveOutputTarget(
+        job.inputPath,
+        deps.platform === 'darwin' ? name.normalize('NFD') : name,
+        format,
+        settings.outputDir,
+        overwriteOriginal,
+        besideOriginal,
+        copiesToFolder,
+        library,
+      )
+    const outputName =
+      library && inPlaceWrite && !job.tagsInPlace
+        ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps)
+        : plannedName
     stage(tagsOnly ? 'tags' : 'converting')
     const resolved = job.tagsInPlace
       ? { outputPath: job.inputPath, inPlace: true }
-      : resolveOutputTarget(
-          job.inputPath,
-          deps.platform === 'darwin' ? outputName.normalize('NFD') : outputName,
-          format,
-          settings.outputDir,
-          overwriteOriginal,
-          besideOriginal,
-          copiesToFolder,
-          library,
-        )
+      : targetFor(outputName)
     const outputPath = resolved.outputPath
     // A folder reached through a symlink or another mount spelling escapes insideFolder: a copy
     // that lands on the file itself is that file edited where it is, not a collision to ask about.

@@ -1446,7 +1446,7 @@ describe('runProcessTrack — a library track', () => {
     })
 
   // The name pattern in Settings applies to every track: a library track is renamed in its own
-  // folder, without the pattern's folders, and the programs follow it to the new name.
+  // folder, without the pattern's folders, when every program that uses it can follow.
   it('renames it in its own folder to the name the pattern gives', async () => {
     const deps = makeDeps()
     const result = await runProcessTrack(libraryJob({ outputName: '2026/Artist - Title' }), deps)
@@ -1462,6 +1462,69 @@ describe('runProcessTrack — a library track', () => {
     expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Song.aiff')
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
     expect(retiredOther(deps)).toBe(false)
+  })
+
+  // A program that keeps playing the original after a rename (Serato, which Surco never writes;
+  // one whose sync is off) would leave the DJ with two files, so the tags go onto the file the
+  // programs know, under its own name.
+  it('keeps its name and gets its tags when Serato cannot follow a rename', async () => {
+    const deps = makeDeps({ librariesKeepingOriginal: vi.fn(async () => ['serato' as const]) })
+    const result = await runProcessTrack(libraryJob({ outputName: '2026/Artist - Title' }), deps)
+
+    expect(deps.librariesKeepingOriginal).toHaveBeenCalledWith(
+      '/lib/Song.aiff',
+      '/lib/Artist - Title.aiff',
+    )
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Song.aiff')
+    expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+  })
+
+  it('keeps its name when a program whose sync is off uses it', async () => {
+    const deps = makeDeps({ librariesKeepingOriginal: vi.fn(async () => ['rekordbox' as const]) })
+    const result = await runProcessTrack(libraryJob({ outputName: '2026/Artist - Title' }), deps)
+
+    expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+  })
+
+  it('keeps its name when the libraries cannot say who follows a rename', async () => {
+    const deps = makeDeps({
+      librariesKeepingOriginal: vi.fn(async () => {
+        throw new Error('rekordbox collection unreadable')
+      }),
+    })
+    const result = await runProcessTrack(libraryJob({ outputName: '2026/Artist - Title' }), deps)
+
+    expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+  })
+
+  it('renames it when every program that uses it can follow', async () => {
+    const deps = makeDeps({ librariesKeepingOriginal: vi.fn(async () => []) })
+    const result = await runProcessTrack(libraryJob({ outputName: '2026/Artist - Title' }), deps)
+
+    expect(result).toMatchObject({ outputPath: '/lib/Artist - Title.aiff', inPlace: true })
+  })
+
+  // Reading every library costs time, so a plain tag update asks none before writing.
+  it('asks no library before writing when the name stays', async () => {
+    const deps = makeDeps({ librariesKeepingOriginal: vi.fn(async () => ['serato' as const]) })
+    deps.isSameFile = vi.fn(async (a: string, b: string) => a === b)
+    await runProcessTrack(libraryJob(), deps)
+
+    expect(deps.librariesKeepingOriginal).not.toHaveBeenCalled()
+  })
+
+  // macOS and an SMB NAS hand names back decomposed: the same name built from the tags is
+  // composed, and written that way it was another file beside the one the programs know.
+  it('keeps its exact path when the pattern gives its decomposed name composed', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(
+      libraryJob({ inputPath: '/lib/Cafe\u0301.aiff', outputName: 'Caf\u00e9' }),
+      deps,
+    )
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Cafe\u0301.aiff')
+    expect(result).toMatchObject({ outputPath: '/lib/Cafe\u0301.aiff', inPlace: true })
   })
 
   // The plain spelling is asked of every file name, so a NAS search finds the library track too.
