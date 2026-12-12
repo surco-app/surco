@@ -170,6 +170,7 @@ import { collectionExporters, registerExportIpc } from './exportIpc'
 import { registerFeedbackIpc } from './feedback'
 import {
   convertAudio,
+  heldQuality,
   probeAudio,
   probeDuration,
   probeProperties,
@@ -2570,8 +2571,9 @@ function registerIpc(): void {
               removeCover,
               {
                 mp3Quality: s.mp3Quality,
-                bitDepth: sourceQuality ? 'source' : s.outputBitDepth,
-                sampleRate: sourceQuality ? 'source' : s.outputSampleRate,
+                ...(sourceQuality
+                  ? heldQuality(s.outputBitDepth)
+                  : { bitDepth: s.outputBitDepth, sampleRate: s.outputSampleRate }),
                 flacCompression: s.flacCompression,
               },
               onChild,

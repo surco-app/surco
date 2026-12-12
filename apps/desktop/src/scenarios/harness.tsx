@@ -23,6 +23,7 @@ import { isEngineDjRunning } from '../main/engineProcess'
 import { expandPaths } from '../main/expand'
 import {
   convertAudio,
+  heldQuality,
   probeAudio,
   probeDuration,
   readMeta,
@@ -401,8 +402,9 @@ function processTrackInMain(
         removeCover,
         {
           mp3Quality: s.mp3Quality,
-          bitDepth: sourceQuality ? 'source' : s.outputBitDepth,
-          sampleRate: sourceQuality ? 'source' : s.outputSampleRate,
+          ...(sourceQuality
+            ? heldQuality(s.outputBitDepth)
+            : { bitDepth: s.outputBitDepth, sampleRate: s.outputSampleRate }),
           flacCompression: s.flacCompression,
         },
         onChild,

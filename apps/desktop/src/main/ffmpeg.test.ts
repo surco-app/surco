@@ -30,6 +30,7 @@ import {
   planConversion,
   previewWavArgs,
   propertiesFromProbe,
+  heldQuality,
   qualityPins,
   readMeta,
   readMetaLight,
@@ -1144,6 +1145,26 @@ describe('planConversion samplesKept', () => {
       sampleRate,
       channels: 2,
     }))
+
+  // On a track a DJ program uses a fixed depth only ever narrows: padding a 16-bit file to 24
+  // changes no sound, makes it half again as big and costs the program its analysis.
+  it('leaves a narrower source as it is when the depth may only narrow', async () => {
+    expect(
+      await planConversion('/in.aiff', 'aiff', probeOf('pcm_s16be', 16), false, {
+        bitDepth: '24',
+        narrowOnly: true,
+      }),
+    ).toMatchObject({ codec: 'copy' })
+  })
+
+  it('still narrows a wider source when the depth may only narrow', async () => {
+    expect(
+      await planConversion('/in.aiff', 'aiff', probeOf('pcm_s24be', 24), false, {
+        bitDepth: '16',
+        narrowOnly: true,
+      }),
+    ).toMatchObject({ codec: 'pcm_s16be', bitDepth: 16 })
+  })
 
   it('keeps the samples when a lossless source changes container untouched', async () => {
     expect(await planConversion('/in.aiff', 'wav', probeOf('pcm_s16be', 16))).toMatchObject({
@@ -2804,6 +2825,23 @@ describe('qualityPins', () => {
   it('passes the asked quality through untouched on a normal conversion', () => {
     expect(qualityPins(asked, undefined)).toBe(asked)
     expect(qualityPins(undefined, false)).toBeUndefined()
+  })
+})
+
+describe('heldQuality', () => {
+  // A DJ who fixed 16 bits wants every file at 16, the ones rekordbox plays too: Jacob's 24-bit
+  // AIFF stayed at 24 with no word (11/12). The programs follow the rewrite as they do a
+  // format change.
+  it('applies a fixed depth to a track a DJ program uses', () => {
+    expect(heldQuality('16')).toEqual({ bitDepth: '16', sampleRate: 'source', narrowOnly: true })
+    expect(heldQuality('24')).toEqual({ bitDepth: '24', sampleRate: 'source', narrowOnly: true })
+  })
+
+  // Corrected and Same as source promise nothing about a fixed width, and a rate pin never reaches
+  // these tracks: the samples the programs analysed stay as they are.
+  it('keeps the source depth and rate otherwise', () => {
+    expect(heldQuality('corrected')).toEqual({ bitDepth: 'source', sampleRate: 'source' })
+    expect(heldQuality('source')).toEqual({ bitDepth: 'source', sampleRate: 'source' })
   })
 })
 

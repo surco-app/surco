@@ -31,6 +31,7 @@ import type {
   Mp3Quality,
   MusicReviewField,
   NormalizeConfig,
+  OutputBitDepth,
   OutputFormat,
   PairFacts,
   PairProbe,
@@ -1058,6 +1059,10 @@ function targetDepth(src: SampleDepth, pin: ConversionQuality['bitDepth']): Samp
   return src
 }
 
+function narrowed(src: SampleDepth, target: SampleDepth, narrowOnly?: true): SampleDepth {
+  return narrowOnly && !src.float && target.bits > src.bits ? src : target
+}
+
 // Picks a PCM codec for the resolved target depth. Endianness differs by container:
 // AIFF stores big-endian samples, WAV (RIFF) little-endian, so the caller passes the
 // one its target needs — using the wrong endianness corrupts every sample.
@@ -1407,7 +1412,7 @@ export async function planConversion(
       ? { float: false, bits: 16 }
       : capped
         ? { float: false, bits: 24 }
-        : targetDepth(src, q.bitDepth)
+        : narrowed(src, targetDepth(src, q.bitDepth), q.narrowOnly)
     const rate = await pinnedRate()
     const dither =
       depth.bits === 16 &&
@@ -2491,6 +2496,17 @@ export function qualityPins(
   keepAudio: boolean | undefined,
 ): Partial<ConversionQuality> | undefined {
   return keepAudio ? { ...quality, bitDepth: 'source', sampleRate: 'source' } : quality
+}
+
+// A track a DJ program uses keeps the samples the program analysed, except for a fixed depth
+// it is wider than: a DJ who set 16 bits wants every file at 16 (Jacob's 24-bit AIFF stayed at
+// 24, 11/12), and the programs follow the rewrite as they follow a format change.
+export function heldQuality(
+  depth: OutputBitDepth,
+): Pick<ConversionQuality, 'bitDepth' | 'sampleRate' | 'narrowOnly'> {
+  if (depth === '16' || depth === '24')
+    return { bitDepth: depth, sampleRate: 'source', narrowOnly: true }
+  return { bitDepth: 'source', sampleRate: 'source' }
 }
 
 export function settleQuality(

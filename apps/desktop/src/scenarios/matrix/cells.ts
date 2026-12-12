@@ -202,12 +202,13 @@ const LAYER_Q: Cell[] = (['rate48', 'bits16', 'normalize', 'trim'] as const).fla
   (
     [
       ['wav24', 'aiff'],
+      ['wav24', 'wav'],
       ['flac', 'flac'],
       ['mp3n', 'wav'],
     ] as const
   ).map(([origin, target]) =>
     cell('Q', {
-      id: `Q-${quality}-${origin}`,
+      id: `Q-${quality}-${origin}${origin === 'wav24' && target === 'wav' ? '-kept' : ''}`,
       origin,
       target,
       dest: 'folder',

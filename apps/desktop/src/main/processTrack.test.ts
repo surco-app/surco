@@ -59,6 +59,13 @@ const written: ConversionWritten = {
   trimmedSec: 0,
 }
 
+// A same-format write that copied the stream: what convertAudio reports for a tags-only update.
+const copiedStream = () =>
+  vi.fn<ProcessTrackDeps['convertAudio']>(async () => ({
+    normalizeSkipped: false,
+    written: { ...written, samplesKept: true },
+  }))
+
 function makeDeps(overrides: Partial<ProcessTrackDeps> = {}): ProcessTrackDeps {
   return {
     settings: settings(),
@@ -2042,7 +2049,7 @@ describe('runProcessTrack — retagging a library copy where it is', () => {
   })
 
   it('reports a tags-only write for a library copy update', async () => {
-    const deps = makeDeps()
+    const deps = makeDeps({ convertAudio: copiedStream() })
     const result = await runProcessTrack(copy(), deps)
 
     expect(result.tagsOnly).toBe(true)
@@ -2053,6 +2060,7 @@ describe('runProcessTrack — retagging a library copy where it is', () => {
   // were made on those samples, so no setting or job field may reprocess them.
   it('keeps the audio of the copy whatever processing the job and settings ask for', async () => {
     const deps = makeDeps({
+      convertAudio: copiedStream(),
       settings: settings({
         normalize: { mode: 'loudness', targetLufs: -9, truePeakDb: -1, peakDb: -1 },
         declick: { mode: 'strong', noise: 'medium' },
@@ -2890,11 +2898,25 @@ describe('runProcessTrack — naming what it did', () => {
   // The button says "Update" for a same-format edit with no filter, so the step in
   // flight and the done line must not claim a conversion that never re-encoded anything.
   it('says it writes tags, not that it converts, when the format stays and no filter runs', async () => {
-    const deps = makeDeps()
+    const deps = makeDeps({ convertAudio: copiedStream() })
     const result = await runProcessTrack(job({ inputPath: '/out/song.wav', format: 'wav' }), deps)
 
     expect(stagesOf(deps)).toEqual(['tags', 'verify'])
     expect(result.tagsOnly).toBe(true)
+  })
+
+  // A fixed 16 bits rewrites a 24-bit file where it is: the editor's reads of that file are
+  // stale, and the done line must not claim only the tags changed.
+  it('says it converts when a depth pin rewrote the samples of a same-format file', async () => {
+    const deps = makeDeps({
+      convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async () => ({
+        normalizeSkipped: false,
+        written: { ...written, samplesKept: false },
+      })),
+    })
+    const result = await runProcessTrack(job({ inputPath: '/out/song.wav', format: 'wav' }), deps)
+
+    expect(result.tagsOnly).toBeUndefined()
   })
 
   it('still says it converts when a filter re-renders the audio of a same-format file', async () => {
