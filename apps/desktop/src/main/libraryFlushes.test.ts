@@ -1630,6 +1630,22 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
       })
     })
 
+    // The original is already in Copias, so a queued move left unapplied keeps Serato pointing
+    // at a missing file until some later write happens to apply the queue.
+    it('is applied right away even when the rest of the Serato step throws', async () => {
+      await released(async () => {
+        const serato = {
+          enqueue: vi.fn(),
+          applyQuietly: vi.fn(),
+          roots: (): SeratoLibraryRoot[] => {
+            throw new Error('roots unreadable')
+          },
+        }
+        await flush(serato)
+        expect(serato.applyQuietly).toHaveBeenCalledTimes(1)
+      })
+    })
+
     it('is queued even when another program fails its step first', async () => {
       await released(async (roots) => {
         const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
