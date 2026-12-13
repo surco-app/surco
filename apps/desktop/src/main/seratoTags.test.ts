@@ -169,7 +169,9 @@ describe('carrySeratoCues from a track whose older cue block disagrees', () => {
     })
     expect(readSeratoTrack(source)?.oldBlockDisagrees).toBe(true)
 
-    await carrySeratoCues(source, dest, { trimMs: 0, carry: true, strip: false, shiftMs: 0 })
+    await expect(
+      carrySeratoCues(source, dest, { trimMs: 0, carry: true, strip: false, shiftMs: 0 }),
+    ).resolves.toBe('cues-left-behind')
 
     expect(readSeratoMarkers(dest)).toBeNull()
     const f = TagFile.createFromPath(dest)
@@ -270,6 +272,55 @@ describe('carrySeratoCues replacing with no Serato data asked for', () => {
   })
 })
 
+// Serato follows an ordinary conversion of a file it holds and the source is then retired, so
+// the caller must hear of any cue the copy does not hold, to keep Serato on the source.
+describe('carrySeratoCues telling an ordinary conversion what it left behind', () => {
+  const plain = (source: string, dest: string) =>
+    carrySeratoCues(source, dest, { trimMs: 0, carry: true, strip: false, shiftMs: 0 })
+  const oldBlockOnly = () =>
+    withTag(audioFile('mp3'), (f) =>
+      addGeob(f, 'Serato Markers_', Buffer.from(seratoV1Block([2400])).toString('base64')),
+    )
+
+  it('says nothing was left behind when every cue was carried', async () => {
+    const source = audioFile('wav')
+    setSeratoMarkers(source, withSeratoCues(null, [{ index: 0, ms: 2000, color: 0, name: '' }]))
+    await expect(plain(source, audioFile('wav'))).resolves.toBeNull()
+  })
+
+  // In an MP3 Serato shows the old block; a copy into a container without one drops them.
+  it('says the cues were left behind when they live only in an old block the copy lacks', async () => {
+    await expect(plain(oldBlockOnly(), audioFile('aiff'))).resolves.toBe('cues-left-behind')
+  })
+
+  it('says nothing was left behind when the copy holds the same old block', async () => {
+    const dest = withTag(audioFile('mp3'), (f) =>
+      addGeob(f, 'Serato Markers_', Buffer.from(seratoV1Block([2400])).toString('base64')),
+    )
+    await expect(plain(oldBlockOnly(), dest)).resolves.toBeNull()
+  })
+
+  it('says the cues were left behind when the copy cannot be read', async () => {
+    const source = audioFile('wav')
+    setSeratoMarkers(source, withSeratoCues(null, [{ index: 0, ms: 2000, color: 0, name: '' }]))
+    await expect(plain(source, join(tmpdir(), 'surco-gone.aiff'))).resolves.toBe('cues-left-behind')
+  })
+
+  it('fails a replacement whose copy cannot be read', async () => {
+    const source = audioFile('wav')
+    setSeratoMarkers(source, withSeratoCues(null, [{ index: 0, ms: 2000, color: 0, name: '' }]))
+    await expect(
+      carrySeratoCues(source, join(tmpdir(), 'surco-gone.aiff'), {
+        trimMs: 0,
+        carry: true,
+        strip: false,
+        shiftMs: 0,
+        fallback: { source: audioFile('wav'), trimMs: 0 },
+      }),
+    ).rejects.toThrow()
+  })
+})
+
 describe('carrySeratoCues with a shift', () => {
   const carried = async (shiftMs: number) => {
     const source = audioFile('wav')
@@ -310,17 +361,20 @@ describe('carrySeratoCues from an unreadable source', () => {
     withTag(audioFile('wav'), (f) => addGeob(f, 'Serato Overview', 'AQFBQUFB'))
 
   // An ordinary conversion whose source cannot be read still has analysis of the old audio
-  // on its output: it must come off, as it did before a replacement needed the failure.
-  it('still strips the analysis the output carries when no fallback is given', async () => {
+  // on its output: it must come off, and its caller must hear that the cues may be left
+  // behind, so Serato is not moved off the file that may still hold them.
+  it('still strips the analysis the output carries when no fallback is given, and says the cues were left behind', async () => {
     const dest = staleDest()
     expect(geobNames(dest)).toEqual(['Serato Overview'])
 
-    await carrySeratoCues(join(tmpdir(), 'surco-gone.mp3'), dest, {
-      trimMs: 0,
-      carry: true,
-      strip: true,
-      shiftMs: 0,
-    })
+    await expect(
+      carrySeratoCues(join(tmpdir(), 'surco-gone.mp3'), dest, {
+        trimMs: 0,
+        carry: true,
+        strip: true,
+        shiftMs: 0,
+      }),
+    ).resolves.toBe('cues-left-behind')
 
     expect(geobNames(dest)).toEqual([])
   })
@@ -428,17 +482,32 @@ describe('carrySeratoCues with a beat grid', () => {
     expect(readSeratoTrack(dest)?.tempoMap?.firstBeatMs).toBeCloseTo(1000, 6)
   })
 
-  it('carries no grid when the DJ asked for no Serato data', async () => {
+  // The DJ chose to drop them from the copy, but Serato still holds them on the source: its
+  // caller must keep Serato there, as a replacement does.
+  it('carries no grid when the DJ asked for no Serato data, and says the source keeps it', async () => {
     const dest = audioFile('wav')
 
-    await carrySeratoCues(griddedSource(), dest, {
-      trimMs: 0,
-      carry: false,
-      strip: true,
-      shiftMs: 0,
-    })
+    await expect(
+      carrySeratoCues(griddedSource(), dest, {
+        trimMs: 0,
+        carry: false,
+        strip: true,
+        shiftMs: 0,
+      }),
+    ).resolves.toBe('cues-left-behind')
 
     expect(readSeratoTrack(dest)?.tempoMap).toBeNull()
+  })
+
+  it('says nothing was left behind when the DJ asked for no Serato data and the source held none', async () => {
+    await expect(
+      carrySeratoCues(audioFile('wav'), audioFile('wav'), {
+        trimMs: 0,
+        carry: false,
+        strip: true,
+        shiftMs: 0,
+      }),
+    ).resolves.toBeNull()
   })
 
   // Each container keeps the grid in its own field; one Serato cannot find is as lost as none.
@@ -494,8 +563,9 @@ describe('carrySeratoCues with a beat grid', () => {
     ).rejects.toThrow()
   })
 
-  // An ordinary conversion keeps its source, so the grid is not lost: it carries the cues.
-  it('still carries the cues of an ordinary conversion whose grid Surco cannot move', async () => {
+  // The copy still gets the cues, but Serato follows an ordinary conversion too and the source
+  // is then retired: its caller must hear the grid stayed behind and keep Serato on the source.
+  it('still carries the cues of an ordinary conversion whose grid Surco cannot move, and says the grid stayed behind', async () => {
     const multi = Buffer.from(tempoMap(1, 120), 'base64')
     multi.writeUInt16BE(2, 2)
     const source = audioFile('wav')
@@ -503,7 +573,9 @@ describe('carrySeratoCues with a beat grid', () => {
     withTag(source, (f) => addGeob(f, 'Serato Tempo Map', multi.toString('base64')))
     const dest = audioFile('wav')
 
-    await carrySeratoCues(source, dest, { trimMs: 0, carry: true, strip: false, shiftMs: 0 })
+    await expect(
+      carrySeratoCues(source, dest, { trimMs: 0, carry: true, strip: false, shiftMs: 0 }),
+    ).resolves.toBe('cues-left-behind')
 
     expect(readSeratoMarkers(dest)?.cues.map((c) => c.ms)).toEqual([2000])
   })

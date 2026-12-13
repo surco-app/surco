@@ -436,8 +436,10 @@ function holdsSerato(track: ReturnType<typeof readSeratoTrack>): boolean {
 }
 
 // What an ordinary conversion's caller must log: the carry runs in a worker with no logger,
-// and cues left out without a line in the log are cues lost with no trace.
-export type SeratoCarryOutcome = 'clock-unmeasured' | null
+// and cues left out without a line in the log are cues lost with no trace. Serato follows an
+// ordinary conversion of a file it holds and the source is then retired, so either outcome
+// also tells the caller to keep Serato on the source, which still holds what the copy lacks.
+export type SeratoCarryOutcome = 'clock-unmeasured' | 'cues-left-behind' | null
 
 // shiftMs is for a replacement master where the same audio sits later (positive) or earlier
 // than in the source; it moves the cues but not the trim cut, which is a position in the source.
@@ -460,14 +462,20 @@ export async function carrySeratoCues(
 ): Promise<SeratoCarryOutcome> {
   const ext = extname(dest).toLowerCase()
   const from = carry ? readSeratoTrack(source) : null
-  // An unreadable source is not one without cues: a replacement's caller must hear it,
-  // because a copy without the cues must not have Serato pointed at it. An ordinary
-  // conversion carries on, so the stale analysis is still stripped from its output.
-  if (carry && !from && fallback) throw new Error(`cannot read ${source}`)
+  // A replacement throws for what it leaves behind; an ordinary conversion carries on, so the
+  // stale analysis is still stripped from its output, and says so in its outcome.
+  let leftBehind = false
+  const leaveBehind = (why: string) => {
+    if (fallback) throw new Error(why)
+    leftBehind = true
+  }
+  // An unreadable source is not one without cues: a copy without them must not have Serato
+  // pointed at it.
+  if (carry && !from) leaveBehind(`cannot read ${source}`)
   const shown = from && fallback ? payloadSeratoShows(from) : (from?.payload ?? null)
-  // Asking for no Serato data on the new file leaves the replaced one as it was: Serato still
-  // holds its cues and grid there, so its caller must keep Serato on it, not on this copy.
-  const heldBack = !carry && fallback !== undefined && holdsSerato(readSeratoTrack(source))
+  // Asking for no Serato data on the new file leaves the source as it was: Serato still holds
+  // its cues and grid there, so its caller must keep Serato on it, not on this copy.
+  const heldBack = !carry && holdsSerato(readSeratoTrack(source))
   // A readable source with no cues and no grid has nothing to carry: the file converted
   // keeps its own, as an ordinary conversion would carry them. A grid alone is still the
   // DJ's work on the replaced file, so it is carried and the download's cues are not.
@@ -479,8 +487,13 @@ export async function carrySeratoCues(
       shiftMs: 0,
     })
   const to = readSeratoTrack(dest)
-  if (!to && heldBack) throw new Error(`Serato data of ${source} not carried`)
-  if (!to) return null
+  if (!to && (heldBack || (from && holdsSerato(from))))
+    leaveBehind(`Serato data of ${source} not carried to an unreadable ${dest}`)
+  if (!to) return leftBehind ? 'cues-left-behind' : null
+  // In an MP3 or M4A Serato shows cues kept only in the old block, which only a replacement
+  // rebuilds: a copy that does not hold that block lacks them.
+  if (from?.oldBlock && !shown && !to.oldBlock)
+    leaveBehind(`the old Serato cue block of ${source} not carried`)
   const timed = shown || from?.grids.tempoMap || from?.grids.beatGrid
   // Without Serato's clock nothing can be placed. A replacement must hear it, like an
   // unreadable source; an ordinary conversion carries nothing and still strips.
@@ -494,14 +507,17 @@ export async function carrySeratoCues(
       : null
   const changed = payload && !sameBytes(to.payload, payload) ? payload : null
   const fresh = carried?.oldBlockDisagrees && !fallback ? null : changed
+  // Cues Serato shows in the old block are taken off an ordinary conversion rather than
+  // carried at a time Surco cannot trust, so Serato must stay on the source that holds them.
+  if (changed && !fresh) leaveBehind(`the Serato cues of ${source} disagree between blocks`)
   // The grid is not analysis to strip: a DJ may have set it by hand. It moves with the
-  // cues, by the same amount, and only a shape Surco can read whole is copied.
-  // A replacement retires the file that holds the grid, so one it cannot move is lost, and
-  // Serato must not be pointed at its copy; an ordinary conversion keeps its source.
+  // cues, by the same amount, and only a shape Surco can read whole is copied. Serato
+  // follows the copy and the source is retired, so one it cannot move is lost and Serato
+  // must not be pointed at the copy.
   const grids = GRIDS.flatMap((grid) => {
     const raw = carried?.grids[grid.key]
     const data = raw ? grid.retimed(raw, moveMs) : null
-    if (raw && !data && fallback) throw new Error(`cannot move the ${grid.geob} of ${source}`)
+    if (raw && !data) leaveBehind(`cannot move the ${grid.geob} of ${source}`)
     return data ? [{ grid, data }] : []
   })
   const f = TagFile.createFromPath(dest)
@@ -521,6 +537,7 @@ export async function carrySeratoCues(
   } finally {
     f.dispose()
   }
-  if (heldBack) throw new Error(`Serato data of ${source} not carried`)
+  if (heldBack) leaveBehind(`Serato data of ${source} not carried`)
+  if (leftBehind) return 'cues-left-behind'
   return leads || !timed ? null : 'clock-unmeasured'
 }

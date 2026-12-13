@@ -506,7 +506,7 @@ describe('the Serato cue carry-over matrix', () => {
       const input = makeSeratoSource(dir, src, src !== '.mp3', [SERATO_CUE_MS + 400])
       const out = join(dir, `out${ext}`)
 
-      await convertAudio(
+      const { written } = await convertAudio(
         input,
         out,
         format,
@@ -524,6 +524,8 @@ describe('the Serato cue carry-over matrix', () => {
 
       expect(readSeratoTrack(out)?.markers ?? null).toBeNull()
       expect(seratoLeftovers(out)).not.toContain('Serato Markers_')
+      // Serato would follow this copy and the file holding the cues would be retired.
+      expect(written.seratoCarryFailed).toBe(true)
     },
   )
 
@@ -532,10 +534,11 @@ describe('the Serato cue carry-over matrix', () => {
     const input = makeSeratoSource(dir, '.mp3', false, [SERATO_CUE_MS + 400])
     const out = join(dir, 'out.mp3')
 
-    await convertAudio(input, out, 'mp3', meta)
+    const { written } = await convertAudio(input, out, 'mp3', meta)
 
     expect(readSeratoTrack(out)?.payload).toEqual(readSeratoTrack(input)?.payload)
     expect(readSeratoTrack(out)?.oldBlockDisagrees).toBe(true)
+    expect(written.seratoCarryFailed).toBeUndefined()
   })
 
   it('carries nothing when the DJ empties every tag', async () => {
@@ -543,7 +546,7 @@ describe('the Serato cue carry-over matrix', () => {
     const input = makeSeratoSource(dir, '.flac')
     const out = join(dir, 'out.flac')
 
-    await convertAudio(
+    const { written } = await convertAudio(
       input,
       out,
       'flac',
@@ -561,6 +564,8 @@ describe('the Serato cue carry-over matrix', () => {
     )
 
     expect(readSeratoTrack(out)?.markers).toBeNull()
+    // The source still holds them in Serato, which must stay there, as with a replacement.
+    expect(written.seratoCarryFailed).toBe(true)
   })
 
   it('carries nothing when the DJ deleted the Serato markers in the inspector', async () => {
@@ -568,7 +573,7 @@ describe('the Serato cue carry-over matrix', () => {
     const input = makeSeratoSource(dir, '.flac')
     const out = join(dir, 'out.flac')
 
-    await convertAudio(
+    const { written } = await convertAudio(
       input,
       out,
       'flac',
@@ -587,6 +592,66 @@ describe('the Serato cue carry-over matrix', () => {
     )
 
     expect(readSeratoTrack(out)?.markers).toBeNull()
+    expect(written.seratoCarryFailed).toBe(true)
+  })
+
+  // A copy that needs no carry for its own sake (analysis kept, cues not wanted) still has to
+  // say the source holds cues Serato would lose if it followed the copy.
+  it('flags the cues an MP3 copied as it is was asked to drop', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-removed-copy-'))
+    const input = makeSeratoSource(dir, '.mp3', false)
+    const out = join(dir, 'out.mp3')
+
+    const { written } = await convertAudio(
+      input,
+      out,
+      'mp3',
+      meta,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    )
+
+    expect(written.seratoCarryFailed).toBe(true)
+  })
+
+  it('flags the cues of an MP3 that holds only the old block, which a plain conversion to AIFF leaves behind', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-plain-v1only-'))
+    const input = plainSine(dir, '.mp3')
+    const f = TagFile.createFromPath(input)
+    ;(f.getTag(TagTypes.Id3v2, true) as Id3v2Tag).addFrame(
+      seratoGeob('Serato Markers_', seratoV1Block([SERATO_CUE_MS + 400])),
+    )
+    f.save()
+    f.dispose()
+    const out = join(dir, 'out.aiff')
+
+    const { written } = await convertAudio(input, out, 'aiff', meta)
+
+    expect(written.seratoCarryFailed).toBe(true)
+  })
+
+  it('flags a plain conversion whose Serato grid cannot be moved', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-plain-grid-unmovable-'))
+    const input = makeSeratoSource(dir, '.mp3', false)
+    const multi = tempoMap(1, 120)
+    new DataView(multi.buffer).setUint16(2, 2)
+    const f = TagFile.createFromPath(input)
+    ;(f.getTag(TagTypes.Id3v2, true) as Id3v2Tag).addFrame(seratoGeob('Serato Tempo Map', multi))
+    f.save()
+    f.dispose()
+    const out = join(dir, 'out.aiff')
+
+    const { written } = await convertAudio(input, out, 'aiff', meta)
+
+    expect(written.seratoCarryFailed).toBe(true)
   })
 
   it('still converts, with Traktor cues, when the Serato cues cannot be carried', async () => {
@@ -668,7 +733,7 @@ describe('the Serato cue carry-over matrix', () => {
   })
 
   // An ordinary conversion must still take the old analysis off when Serato's clock cannot
-  // be measured, as it does for a source it cannot read: only a replacement fails the carry.
+  // be measured, as it does for a source it cannot read, even though the carry is flagged.
   it('still strips the Serato analysis of a source with a grid and no cues when the clock cannot be measured', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-serato-gridonly-fails-'))
     const input = join(dir, 'in.flac')
@@ -924,6 +989,23 @@ describe('a replacement carries the Serato cues of the file it replaces', () => 
 
   // A FLAC keeps its cues in a Vorbis comment the AIFF cannot hold: only the carry brings
   // them across, so a carry that read nothing from the replaced file must still run from the download.
+  // What a carry from the download leaves behind is not Serato's: Serato held nothing on the
+  // replaced file, so it may still follow the replacement.
+  it('does not flag the carry of a download whose clock cannot be measured when the replaced file has no Serato data', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-replace-none-clock-'))
+    const replaced = plainSine(dir, '.mp3')
+    const download = makeSeratoSource(dir, '.flac')
+    const out = join(dir, 'out.aiff')
+
+    seratoLeadFails = true
+    try {
+      const { written } = await replace(download, out, replaced)
+      expect(written.seratoCarryFailed).toBeUndefined()
+    } finally {
+      seratoLeadFails = false
+    }
+  })
+
   it("keeps a FLAC download's own Serato cues when the replaced file has none", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-serato-replace-none-flac-'))
     const replaced = plainSine(dir, '.mp3')

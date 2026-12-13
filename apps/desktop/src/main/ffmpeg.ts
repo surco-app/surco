@@ -3477,30 +3477,30 @@ export async function convertAudio(
     // replaces, so they come from there. The trim is not taken off them: the measure of the
     // shift is taken on the finished file, which already includes it.
     const replaceCueShiftMs = replaceShift && 'moved' in replaceShift ? replaceShift.moved : 0
-    // A replacement always runs it: with the carry off it still has to say whether the
-    // replaced file held Serato data the copy now lacks.
-    if (carrySerato || !seratoAnalysisKept || replacesPath)
-      await runInWorker<SeratoCarryOutcome>({
-        type: 'carrySeratoCues',
-        source: replacesPath ?? input,
-        dest: tmp,
-        trimMs: replacesPath ? 0 : inputTrimMs,
-        ...(replacesPath ? { fallback: { source: input, trimMs: inputTrimMs } } : {}),
-        carry: carrySerato,
-        strip: !seratoAnalysisKept,
-        shiftMs: replacesPath ? replaceCueShiftMs : 0,
+    // It always runs, even with the carry off and nothing to strip: Serato follows the new
+    // file and the old one is retired, so the carry has to say whether the old file holds
+    // Serato data the copy lacks, which keeps Serato on the old file.
+    await runInWorker<SeratoCarryOutcome>({
+      type: 'carrySeratoCues',
+      source: replacesPath ?? input,
+      dest: tmp,
+      trimMs: replacesPath ? 0 : inputTrimMs,
+      ...(replacesPath ? { fallback: { source: input, trimMs: inputTrimMs } } : {}),
+      carry: carrySerato,
+      strip: !seratoAnalysisKept,
+      shiftMs: replacesPath ? replaceCueShiftMs : 0,
+    })
+      .then((outcome) => {
+        if (!outcome) return
+        log.warn(`Serato cues not carried to ${basename(output)}: ${outcome}`)
+        // A replacement throws for what the file it replaces loses; an outcome it returns
+        // speaks of the download's cues, which Serato never held.
+        if (!replacesPath) seratoCarryFailed = true
       })
-        // Serato follows a plain conversion too and its original is retired, so any cues left
-        // behind must keep Serato on the file that still holds them.
-        .then((outcome) => {
-          if (outcome !== 'clock-unmeasured') return
-          log.warn(`Serato cues not carried to ${basename(output)}: ${outcome}`)
-          seratoCarryFailed = true
-        })
-        .catch((err) => {
-          log.warn(`Serato cues not carried to ${basename(output)}: ${err}`)
-          seratoCarryFailed = true
-        })
+      .catch((err) => {
+        log.warn(`Serato cues not carried to ${basename(output)}: ${err}`)
+        seratoCarryFailed = true
+      })
     // Last touch before the rename so the header rides the same atomic landing.
     // Only when there's a cover to show — the header exists solely for Finder's
     // thumbnail, so a coverless (or cover-removed) FLAC stays fully standard.
