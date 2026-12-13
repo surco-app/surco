@@ -110,7 +110,7 @@ import {
   virtualdjHeldOrListed,
   virtualdjLibraryHas,
 } from './virtualdjTrackWrite'
-import { readEngine } from './worker'
+import { readEngine, readSerato } from './worker'
 
 export type SyncBlockedKey = 'traktorSyncBlocked' | 'rekordboxSyncBlocked' | 'engineSyncBlocked'
 
@@ -580,7 +580,8 @@ export async function librariesKeepingOriginal(
   for (const program of READ_ONLY_PROGRAMS) {
     if (readOnly[program].length === 0) continue
     if (program === 'serato' && seratoFollows) {
-      seratoReleases.set(path, target)
+      if (await seratoNamesOtherwise(readOnly.serato, path)) held.push('serato')
+      else seratoReleases.set(path, target)
       continue
     }
     const only = onlyLibrary(program, readOnly[program])
@@ -948,6 +949,26 @@ function seratoQueuesMove(
   has: (path: string) => boolean,
 ): boolean {
   return seratoRootOf(from, roots) !== null && has(from)
+}
+
+// The move rewrites only the database and crate rows that spell the file exactly as `from`
+// does. A row that names it another way (case, a link, its real path) is left on the original
+// once it retires, so it keeps it, and so does a library that cannot be read. Rows are
+// narrowed by name first, as the loose read does, so a big library is not resolved row by row.
+async function seratoNamesOtherwise(roots: SeratoLibraryRoot[], from: string): Promise<boolean> {
+  try {
+    const { files, crates } = await readSerato(roots, 'listing', undefined)
+    const exact = from.normalize('NFC')
+    const nameOf = (file: string) => basename(file.normalize('NFC')).toLowerCase()
+    const key = pathKey({ realPath: (p: string) => realpathSync(p) })
+    const wanted = key(from)
+    return [...files, ...crates.flat()].some(
+      (file) =>
+        nameOf(file) === nameOf(from) && file.normalize('NFC') !== exact && key(file) === wanted,
+    )
+  } catch {
+    return true
+  }
 }
 
 // Whether that move would also be written: repointSerato refuses one onto another drive or onto

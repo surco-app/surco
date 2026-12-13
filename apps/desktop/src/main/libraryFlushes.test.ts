@@ -3317,6 +3317,26 @@ describe('librariesKeepingOriginal', () => {
       expect(await keeps('/m/a.mp3', '/m/a.flac', seratoListing(['/m/A.mp3']))).toEqual(['serato'])
     })
 
+    // The move rewrites only the rows that spell the file exactly as the conversion does, so a
+    // second entry or a crate row in another case would be left on a file already in Copias.
+    it('keeps the original when Serato also names it another way the exact move would not rewrite', async () => {
+      const crateOf = (rows: string[]) =>
+        concat([
+          frame('vrsn', utf16be('1.0/Serato ScratchLive Crate')),
+          ...rows.map((row) => frame('otrk', frame('ptrk', utf16be(row)))),
+        ])
+      const crated = seratoListing(['/m/a.mp3'])
+      mkdirSync(join(crated[0].dir, 'Subcrates'))
+      writeFileSync(join(crated[0].dir, 'Subcrates', 'Set.crate'), crateOf(['m/A.mp3']))
+      expect(await keeps('/m/a.mp3', '/m/a.flac', crated)).toEqual(['serato'])
+      const twice = seratoListing(['/m/a.mp3', '/m/A.mp3'])
+      expect(await keeps('/m/a.mp3', '/m/a.flac', twice)).toEqual(['serato'])
+      const exact = seratoListing(['/m/a.mp3'])
+      mkdirSync(join(exact[0].dir, 'Subcrates'))
+      writeFileSync(join(exact[0].dir, 'Subcrates', 'Set.crate'), crateOf(['m/a.mp3']))
+      expect(await keeps('/m/a.mp3', '/m/a.flac', exact)).toEqual([])
+    })
+
     it('keeps the original when database V2 cannot be read, since the queue could not move it either', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'surco-keep-serato-unreadable-'))
       mkdirSync(join(dir, 'database V2'))
