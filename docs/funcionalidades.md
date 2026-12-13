@@ -141,9 +141,10 @@ las filas seleccionadas, y sin selección no hay nada que convertir (`convertTra
 `App.tsx:2298`). Con varias seleccionadas, ⌘⏎ convierte la selección en vez de la pista abierta
 (`process-current`, `commands.ts:896`). Una sola regla (`convertGate`, `lib/batch.ts:92`) decide
 qué entra y qué se queda fuera, y el botón y el aviso del pie lo cuentan igual
-(`leftOutNote`, `:117`): pistas de Serato, que perderían sus cues (`header.leftOutSerato`), y
-una selección que mezcla sustituir una copia de la biblioteca con añadir, que se retiene entera
-(`editor.mixedReplaceSelection`). «Convertir» desde el menú de hechas (hasta v1.45.x «Convertir de
+(`leftOutNote`, `:117`): las pistas a las que les faltan campos obligatorios y una selección
+que mezcla sustituir una copia de la biblioteca con añadir, que se retiene entera
+(`editor.mixedReplaceSelection`). Las pistas de Serato se convierten como las de cualquier otro
+programa. «Convertir» desde el menú de hechas (hasta v1.45.x «Convertir de
 nuevo») vuelve a tomar las ya convertidas (`again`).
 
 ### Dos salidas con el mismo nombre no se pisan
@@ -1832,7 +1833,7 @@ la valoración (`syncSeratoTags`, `seratoTagSync.ts:48`; `withSeratoTrackFields`
 Desde v1.34.0, con «Actualizar» encendido, el título, el artista, el álbum y el género que
 cambian al actualizar una pista en su sitio («Actualizar») también llegan a Serato,
 sin pasar por la revisión (`queueSeratoRun`, `libraryFlushes.ts:454`; `seratoTagOps`). Una pista
-convertida a otro fichero no los lleva, porque Serato se queda con el original.
+convertida a otro fichero los lleva si Serato la sigue al fichero nuevo.
 Con «Actualizar y añadir», un fichero convertido que Serato no tiene entra en su biblioteca
 (`withSeratoTrackAdded`, `seratoDatabaseWrite.ts:85`) y en los crates elegidos para esa pista en
 el editor. Elegir crates deja la pista pendiente de convertir. Solo se añade en MP3, WAV,
@@ -1852,10 +1853,10 @@ biblioteca de Serato (`libraryTracksOf`, `libraryFileUse.ts:360`). Se apaga en A
 sale siempre, y si Surco no lo encuentra la casilla queda desactivada y la fila lo dice
 (`cue-flow-target-serato`, `CuesTab.tsx:517-536`).
 
-**No convierte pistas de Serato.** Las filas que vienen de Serato no se convierten
-(`batch.ts:24`, y otra vez en `processTrack.ts:533` con el error `seratoBlocked`) y la
-revisión de la lista las deja fuera (`listReviewSource.ts:38`). Un fichero de Serato sí se
-convierte si se abre desde otra fuente, y sus cues de Serato viajan con él (ver §8.5).
+**Las pistas de Serato se convierten, se editan y se revisan** como las de rekordbox. La
+revisión de la lista también las incluye (`listReviewSource.ts`), y sus cues de Serato viajan
+con el fichero convertido (ver §8.5). Con «Actualizar» encendido, Serato sigue a la pista cuando
+la conversión la mueve (ver «Traktor y Serato siguen al fichero nuevo»).
 
 **Límites conocidos.** El reloj de Serato no se ha medido en Serato con AAC de Apple ni con
 MP3 MPEG-2. Un fichero ocupado por una conversión cancela el resto de su tanda, que espera a
@@ -1941,8 +1942,8 @@ lee la colección de Engine DJ (`collection: true`, `lib/sourcePrograms.ts:37`;
 añade pistas (`kinds`), y se alcanza desde la paleta y «Rellenar con una sesión…», probada solo en
 tests; las dos filas están atadas por test a `SOURCE_READ` y `SOURCE_PROGRAMS`. Traktor solo sigue a la pista convertida en la misma carpeta (`newFile` solo con
 `sameDir`, `ffmpeg.ts:2010`), salvo al sustituir, que la sigue siempre y guarda la rejilla en WAV, AIFF y FLAC (y los MP3 de iTunes); Serato
-conserva el original al convertir (`write: false`) y solo sigue al fichero que sustituye a otro, recibe los nombres solo al actualizar en su
-sitio (`queueSeratoRun`, `libraryFlushes.ts:454`) y no aparece en Copias (`WRITABLE_PROGRAMS`).
+sigue al fichero que se mueve con «Actualizar» encendido, y al que sustituye a otro también con solo «Actualizar y añadir»
+(`queueSeratoRun`, `libraryFlushes.ts:901`), y aparece en Copias como los demás (`LIBRARY_PROGRAMS`).
 
 ## 11. Destinos
 
@@ -1996,7 +1997,8 @@ solo en macOS, `main/index.ts:2683-2700`):
   conservan la entrada de la colección, con sus cues (`rekordboxUnlist.ts`, `engineUnlist.ts`);
   Traktor la saca de la colección y de todas las playlists que nombran el fichero
   (`removeFromNml`, `traktorNml.ts:1271-1274`); VirtualDJ la saca de su base de datos y de sus
-  listas (`virtualdjRemove.ts:42`). Primero los que solo desapuntan, para que una negativa pare
+  listas (`virtualdjRemove.ts:42`); Serato la saca de `database V2` y de todos sus crates, con
+  «Actualizar» encendido y Serato cerrado (`seratoRemove.ts`). Primero los que solo desapuntan, para que una negativa pare
   antes de borrar ninguna entrada entera (`RUN_ORDER`, `removeEverywhere.ts:47`). Con el programa
   abierto pide cerrarlo (VirtualDJ pide que lo cierre el DJ, «Ya lo he cerrado») y no espera en
   la cola: si sigue abierto, el fichero se queda (`removalLibraryDeps`,
@@ -2007,8 +2009,7 @@ solo en macOS, `main/index.ts:2683-2700`):
   `recoverableTrash.ts:61-78`). Si un programa lo sigue listando, o uno no se pudo comprobar, el
   fichero se queda y el diálogo lo dice como en «Mover a la papelera».
 
-Un programa con la sincronización apagada no se toca, pero si lista el fichero lo retiene. Serato
-nunca se escribe. La fila sale de la lista en cuanto su entrada sale de Music, aunque el fichero
+Un programa con la sincronización apagada no se toca, pero si lista el fichero lo retiene. La fila sale de la lista en cuanto su entrada sale de Music, aunque el fichero
 se quede. Con el teclado, la selección pasa a la fila siguiente. Hay un escenario de punta a punta
 con Traktor, Music y la papelera (`e0f3002f4`). rekordbox y Engine DJ solo desapuntan, sin borrar
 la entrada, porque lo que hacen con una entrada borrada aún no está medido en los programas reales
@@ -3853,8 +3854,8 @@ copia que elegir (`pickedCopyOf`, `:426`).
   (`libraryCopyAudioWouldChange`). No deja otra copia al lado ni da de alta la pista en Engine DJ
   (`processTrack.ts:562-568`). Una copia de Apple Music se actualiza en su entrada de Music.
 - **Sustituir** es lo que se describe en el resto de esta sección: el archivo abierto ocupa el
-  sitio de la copia. Solo «Sustituir» avisa de que Serato perderá las estrellas
-  (`useSeratoLosesStars.ts`).
+  sitio de la copia. «Sustituir» avisa de que Serato perderá las estrellas, y también una conversión que mueve
+  un fichero que Serato tiene, con «Actualizar» encendido (`useSeratoLosesStars.ts`).
 - **Cuando solo cabe una.** Una copia en un formato que Surco no escribe solo se puede sustituir, con
   «Actualizar» apagado. Una copia que es el mismo master con más silencio cuya música empieza más
   de 5 s antes o después solo se puede actualizar, porque Sustituir no encontraría el desfase de sus
@@ -4343,7 +4344,9 @@ la última tanda y devuelve los valores antiguos a Music y a las bibliotecas DJ
 (`useMusicReview.ts:592`).
 
 **Quitar un duplicado.** Los sitios de la copia quitada en las playlists de rekordbox,
-Engine DJ y Traktor pasan a la que se queda; en Music, sus playlists normales pasan a la que
+Engine DJ y Traktor pasan a la que se queda. En Serato, con «Actualizar» encendido y Serato
+cerrado, su entrada y sus filas de crate pasan a la que se queda, o se borran si Serato tenía
+las dos (`seratoDuplicates.ts`); en Music, sus playlists normales pasan a la que
 se queda y la entrada sale de Music. Solo entonces su fichero va a la Papelera, o a Copias de
 seguridad en un disco sin Papelera (`duplicateReplace.ts:15-19`, `recoverableTrash.ts`).
 **El fichero se queda** si la copia que se queda es el mismo fichero real (enlace simbólico,
@@ -5053,18 +5056,16 @@ Recopilado de los cinco informes. Cada punto está verificado.
    **Serato** (v1.23.0) es el único cuyos cues se escriben en el fichero, y solo hot cues de la A
    a la H, solo con Serato cerrado y con copia del original antes. Desde v1.24.0 edita crates
    y, con su ajuste encendido, escribe etiquetas y añade pistas a la biblioteca; no escribe
-   rejilla, no muestra sus bucles en el editor y no convierte sus pistas. El reloj de Serato no
+   rejilla y no muestra sus bucles en el editor. Sus pistas se convierten como las demás. El reloj de Serato no
    está medido en AAC de Apple ni en MP3 MPEG-2. Conservar sus cues al convertir y los flujos
    hacia Serato solo están probados en tests, no en un Serato real.
-   **La biblioteca de Serato no se repunta al convertir.** Una conversión que renombra o cambia de formato
-   no mueve la pista en Serato, así que el original se queda en su carpeta mientras Serato lo
-   use (`librariesKeepingOriginal`, `libraryFlushes.ts:204`). Al convertir nunca cambia la ruta de una pista
-   que Serato ya tiene: se intentó y se retiró (`99597884a`), porque cambiarla hacía que Serato 5
-   perdiera la pista y su valoración (medido el 4 de noviembre de 2026 en Serato 5, que guarda
-   la valoración en `master.sqlite`). **La excepción es sustituir** (v1.43.0, decisión del
-   22/11): ahí sí cambia la ruta en `database V2` y en los crates, y Serato pierde las
-   estrellas de esa pista, cosa que el botón avisa antes. No decir que Serato conserva la
-   valoración al sustituir. Lo que sí escribe en `database V2` desde v1.24.0 (editar
+   **Serato sigue a la pista al convertir.** Con «Actualizar» encendido, una conversión que renombra
+   o cambia de formato una pista que Serato tiene cambia su ruta en `database V2` y en los crates
+   (`queueSeratoRun`, `libraryFlushes.ts:901`), y Serato pierde las estrellas de esa pista
+   (medido el 4 de noviembre de 2026 en Serato 5, que guarda la valoración en `master.sqlite`),
+   cosa que el botón avisa antes. Sin «Actualizar», Serato se queda con el original, que no se
+   retira (`librariesKeepingOriginal`, `libraryFlushes.ts:505`). Al sustituir (v1.43.0) basta
+   «Actualizar y añadir». No decir que Serato conserva la valoración al convertir ni al sustituir. Lo que sí escribe en `database V2` desde v1.24.0 (editar
    campos de una pista sin tocar su ruta y añadir pistas al final) se midió en Serato 5 sin esa
    pérdida. Nunca escribe en `master.sqlite`.
    **El USB desde Serato y Traktor** (v1.24.0) no se ha abierto en un CDJ ni en rekordbox.
@@ -5300,7 +5301,7 @@ Recopilado de los cinco informes. Cada punto está verificado.
     «Cuadra» habla del audio, no de que los cues estén bien puestos. No decir que Surco corrige
     los cues de una conversión normal. La lista se puede ocultar sin perder nada.
 50. **Traktor y Serato siguen al fichero nuevo solo al sustituir.** Al convertir con otro
-    nombre o formato, Traktor sigue solo en la misma carpeta y Serato no sigue (punto 1). Desde
+    nombre o formato, Traktor sigue solo en la misma carpeta y Serato sigue solo con «Actualizar» (punto 1). Desde
     v1.46.0 una pista que usa un programa se convierte en su propia carpeta, con su nombre, así que
     Traktor la sigue; el fichero anterior que algún programa siga usando (Serato, o uno con la
     sincronización apagada) se queda y «Limpiar el archivo anterior» lo ofrece (§1 «Dos botones»). Al
