@@ -1585,6 +1585,70 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
     }
   })
 
+  // Once the retire let Serato release the original, the original is gone: the move is the only
+  // thing that keeps the track in Serato, so the end of the batch must queue it whatever else
+  // happens there, never re-deciding what the retire already decided.
+  describe('a move the retire let Serato release', () => {
+    const MOVE = expect.objectContaining({ from: '/m/a.mp3', to: '/m/a.flac' })
+    async function released(run: (roots: SeratoLibraryRoot[]) => Promise<void>) {
+      const roots = seratoHome(['m/a.mp3'])
+      Object.assign(SETTINGS, { syncSerato: true })
+      try {
+        const held = await librariesKeepingOriginal('/m/a.mp3', '/m/a.flac', {
+          traktorRead: () => '',
+          rootLibraries: () => ({ serato: roots, virtualdj: [] }),
+          isRunning: async () => false,
+        })
+        expect(held).toEqual([])
+        await run(roots)
+      } finally {
+        Object.assign(SETTINGS, { syncSerato: false })
+      }
+    }
+
+    it('is queued even when database V2 no longer reads as listing the original at the end of the batch', async () => {
+      await released(async (roots) => {
+        writeFileSync(join(roots[0].dir, 'database V2'), 'mid-write')
+        const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
+        const outcome = await flush(serato)
+        expect(serato.enqueue).toHaveBeenCalledWith([], [MOVE])
+        expect(outcome.seratoMoved).toEqual(['/m/a.flac'])
+      })
+    })
+
+    it('is queued even when the rest of the Serato step throws', async () => {
+      await released(async () => {
+        const serato = {
+          enqueue: vi.fn(),
+          applyQuietly: vi.fn(),
+          roots: (): SeratoLibraryRoot[] => {
+            throw new Error('roots unreadable')
+          },
+        }
+        await flush(serato)
+        expect(serato.enqueue).toHaveBeenCalledWith([], [MOVE])
+      })
+    })
+
+    it('is queued even when another program fails its step first', async () => {
+      await released(async (roots) => {
+        const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
+        await expect(
+          flushConversionBatch(host(), sessions, {
+            rekordbox: {
+              enqueue: vi.fn(),
+              applyQuietly: () => {
+                throw new Error('rekordbox step failed')
+              },
+            },
+            serato,
+          }),
+        ).rejects.toThrow('rekordbox step failed')
+        expect(serato.enqueue).toHaveBeenCalledWith([], [MOVE])
+      })
+    })
+  })
+
   // Decided 22/11 (option A): Serato follows a replacement even though it costs the stars,
   // because the old file is retired and Serato would otherwise lose the track and its cues.
   describe('when a replacement lands', () => {

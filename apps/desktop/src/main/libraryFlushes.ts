@@ -502,6 +502,11 @@ export async function librariesHolding(path: string, deps: LibraryDeps): Promise
   }
 }
 
+// The moves the retire let Serato release, by original, to the new file: that original is gone
+// by the end of the batch, so queueSeratoRun queues these as they are rather than reading
+// database V2 again, which may by then be mid-write or rewritten by a Serato opened since.
+const seratoReleases = new Map<string, string>()
+
 export async function librariesKeepingOriginal(
   path: string,
   target: string,
@@ -573,7 +578,10 @@ export async function librariesKeepingOriginal(
     !(await deps.isRunning?.('serato').catch(() => true))
   for (const program of READ_ONLY_PROGRAMS) {
     if (readOnly[program].length === 0) continue
-    if (program === 'serato' && seratoFollows) continue
+    if (program === 'serato' && seratoFollows) {
+      seratoReleases.set(path, target)
+      continue
+    }
     const only = onlyLibrary(program, readOnly[program])
     if (await djLibraryFileUse(only, { realPath: (p: string) => realpathSync(p) })(path))
       held.push(program)
@@ -828,17 +836,34 @@ export async function flushConversionBatch(
     addable: repoints.some((repoint) => repoint.meta),
   }
   const outcome: Partial<FlushOutcome> = {}
-  for (const program of FLUSH_ORDER) await settle(outcome, program, flushers[program], run)
   let seratoMoved: string[] = []
-  if (queues.serato)
-    try {
-      seratoMoved = queueSeratoRun(
-        { ...queues.serato, enqueue: noting('serato', queues.serato.enqueue) },
-        run,
+  // Serato's step runs even when another program's throws: a move its retire released has no
+  // other way back to the track.
+  try {
+    for (const program of FLUSH_ORDER) await settle(outcome, program, flushers[program], run)
+  } finally {
+    const released = run.later ? [] : takeSeratoReleases(repoints)
+    if (queues.serato) {
+      const serato = { ...queues.serato, enqueue: noting('serato', queues.serato.enqueue) }
+      let queuedReleased: RekordboxRepoint[] = []
+      try {
+        if (released.length > 0) serato.enqueue([], released)
+        queuedReleased = released
+      } catch (err) {
+        log.error(`serato: queueing the moves of retired originals failed: ${String(err)}`)
+      }
+      try {
+        seratoMoved = queueSeratoRun(serato, run, released)
+      } catch (err) {
+        log.warn(`serato: queueing the converted tracks failed: ${String(err)}`)
+        if (released.length > 0) serato.applyQuietly()
+      }
+      seratoMoved = [...new Set([...queuedReleased.map((r) => r.to), ...seratoMoved])]
+    } else if (released.length > 0)
+      log.error(
+        `serato: no queue for the moves of retired originals: ${released.map((r) => r.from)}`,
       )
-    } catch (err) {
-      log.warn(`serato: queueing the converted tracks failed: ${String(err)}`)
-    }
+  }
   return {
     ...(outcome as FlushOutcome),
     added,
@@ -935,10 +960,22 @@ function seratoMoveLands(from: string, to: string, roots: SeratoLibraryRoot[]): 
   }
 }
 
-// The new files whose move it queued, for the check to wait on.
+// The run's moves the retire released, each still the move it released (no carry that failed
+// since), and every release forgotten: the batch that recorded them has ended.
+function takeSeratoReleases(repoints: RekordboxRepoint[]): RekordboxRepoint[] {
+  const released = repoints.filter(
+    (r) => !r.seratoCarryFailed && r.from !== r.to && seratoReleases.get(r.from) === r.to,
+  )
+  seratoReleases.clear()
+  return released
+}
+
+// The new files whose move it queued, for the check to wait on. The moves already queued as
+// released are left out.
 function queueSeratoRun(
   queue: NonNullable<ConversionQueues['serato']>,
   run: ConversionRun,
+  released: RekordboxRepoint[],
 ): string[] {
   const { addToSerato, syncSerato } = getSettings()
   const named = syncSerato
@@ -956,6 +993,7 @@ function queueSeratoRun(
   const held = syncSerato || addToSerato ? seratoLibraryHas(roots) : (_path: string) => false
   const moves = run.repoints.filter(
     (r) =>
+      !released.includes(r) &&
       (syncSerato || (r.replaced && addToSerato)) &&
       !r.seratoCarryFailed &&
       r.from !== r.to &&
@@ -970,13 +1008,16 @@ function queueSeratoRun(
       addToSerato && run.addable ? seratoLibraryHas(queue.roots()) : undefined,
     ),
     ...(named.length > 0
-      ? seratoTagOps(named, roots, (path) => held(path) || moves.some((r) => r.to === path))
+      ? seratoTagOps(
+          named,
+          roots,
+          (path) => held(path) || [...released, ...moves].some((r) => r.to === path),
+        )
       : []),
   ]
-  if (ops.length + moves.length === 0) return []
   if (moves.length > 0) queue.enqueue(ops, moves)
-  else queue.enqueue(ops)
-  queue.applyQuietly()
+  else if (ops.length > 0) queue.enqueue(ops)
+  if (ops.length + moves.length + released.length > 0) queue.applyQuietly()
   return moves.map((r) => r.to)
 }
 
