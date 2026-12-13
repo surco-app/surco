@@ -464,12 +464,12 @@ describe('audio output field', () => {
   it('lists the system default and the connected devices by their cleaned names, without the pseudo default', async () => {
     fakeOutputs(OUTPUTS)
     renderTab()
-    await waitFor(() => {
-      fireEvent.click(screen.getByTestId('settings-audio-output'))
+    fireEvent.click(screen.getByTestId('settings-audio-output'))
+    await waitFor(() =>
       expect(
         within(screen.getByTestId('settings-audio-output-listbox')).getAllByRole('option'),
-      ).toHaveLength(3)
-    })
+      ).toHaveLength(3),
+    )
     const options = within(screen.getByTestId('settings-audio-output-listbox')).getAllByRole(
       'option',
     )
@@ -483,10 +483,10 @@ describe('audio output field', () => {
   it('stages the chosen device with its cleaned name so a later unplug can still show it', async () => {
     fakeOutputs(OUTPUTS)
     const patchLocal = renderTab()
-    await waitFor(() => {
-      fireEvent.click(screen.getByTestId('settings-audio-output'))
-      expect(screen.getByTestId('settings-audio-output-option-ddj')).toBeInTheDocument()
-    })
+    fireEvent.click(screen.getByTestId('settings-audio-output'))
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-audio-output-option-ddj')).toBeInTheDocument(),
+    )
     fireEvent.click(screen.getByTestId('settings-audio-output-option-ddj'))
     expect(patchLocal).toHaveBeenCalledWith('audioOutput', { id: 'ddj', label: 'DDJ-FLX4' })
   })
@@ -499,11 +499,22 @@ describe('audio output field', () => {
     expect(patchLocal).toHaveBeenCalledWith('audioOutput', null)
   })
 
+  it('draws no icon in the trigger for a connected device', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ audioOutput: { id: 'ddj', label: 'DDJ-FLX4' } })
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-audio-output')).toHaveTextContent('DDJ-FLX4'),
+    )
+    expect(screen.getByTestId('settings-audio-output').querySelectorAll('svg')).toHaveLength(1)
+  })
+
   it('keeps showing a saved device that is unplugged, saying it is not connected', async () => {
     fakeOutputs(OUTPUTS)
     renderTab({ audioOutput: { id: 'gone', label: 'Old Speakers' } })
     const trigger = screen.getByTestId('settings-audio-output')
     expect(trigger).toHaveTextContent('Old Speakers')
+    // Chevron plus the Unplug icon; a connected selection has only the chevron.
+    expect(trigger.querySelectorAll('svg')).toHaveLength(2)
     fireEvent.click(trigger)
     const away = screen.getByTestId('settings-audio-output-option-gone')
     expect(away).toHaveTextContent(i18n.t('settings.audioOutputAway'))
