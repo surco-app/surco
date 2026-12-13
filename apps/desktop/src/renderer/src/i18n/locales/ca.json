@@ -193,8 +193,6 @@
     "leftOutMissing_other": "{{count}} pistes es queden fora perquè els falta {{fields}}",
     "leftOutMissingSeveral_one": "{{count}} pista es queda fora perquè li falten {{fields}}",
     "leftOutMissingSeveral_other": "{{count}} pistes es queden fora perquè els falten {{fields}}",
-    "leftOutSerato_one": "{{count}} pista es queda fora, Serato la perdria amb els seus cues",
-    "leftOutSerato_other": "{{count}} pistes es queden fora, Serato les perdria amb els seus cues",
     "convertSomeSelected": "Convertir {{ready}} de {{total}} seleccionades",
     "updateSomeSelected": "Actualitzar {{ready}} de {{total}} seleccionades",
     "cancelConvert": "Cancel·lar la conversió. Les pistes a la cua se salten i les que estan en curs acaben",
@@ -384,7 +382,6 @@
     "appleMusicEntryUnread": "Music no ha dit on és el fitxer de la pista, així que no s'hi ha demanat cap canvi. Torna-ho a provar.",
     "conversionCancelled": "Conversió cancel·lada.",
     "verifyUnknownTrack": "Aquesta comprovació ja no està disponible. Torna a convertir la pista per repetir-la.",
-    "seratoBlocked": "Serato perdria la pista i els seus cues",
     "libraryCopyAudioWouldChange": "Aquesta còpia s'ha quedat com estava. Actualitzar-ne les etiquetes n'hauria canviat l'àudio.",
     "lossyReplaceUnconfirmed": "L'original s'ha quedat com estava. Substituir-lo per un MP3 no en guarda còpia, així que confirma-ho abans.",
     "writtenByAnotherJob": "Una altra pista d'aquest lot està escrivint aquest fitxer. Torna-ho a provar quan acabi.",
@@ -3453,15 +3450,11 @@
   "listReview": {
     "loading": "Llegint la llista…",
     "empty": "Cap pista de la llista té les etiquetes llegides.",
-    "emptySerato": "Totes les pistes de la llista són de Serato i queden fora perquè Serato les conservi.",
-    "emptyReadOnly": "Totes les pistes de la llista són d'un programa de DJ que les perdria, així que queden totes fora.",
     "error": "No s'ha pogut preparar la revisió de la llista.",
     "scope_one": "{{count}} pista de la llista",
     "scope_other": "{{count}} pistes de la llista",
     "skipped_one": "{{count}} sense llegir, fora de la revisió",
     "skipped_other": "{{count}} sense llegir, fora de la revisió",
-    "seratoLeftOut_one": "{{count}} de Serato, fora perquè Serato la conservi",
-    "seratoLeftOut_other": "{{count}} de Serato, fora perquè Serato les conservi",
     "musicUnchecked": "No s'ha consultat Apple Music perquè està tancat.",
     "where": {
       "music": "Apple Music"

@@ -193,8 +193,6 @@
     "leftOutMissing_other": "{{count}} pistas se quedan fuera porque les falta {{fields}}",
     "leftOutMissingSeveral_one": "{{count}} pista se queda fuera porque le faltan {{fields}}",
     "leftOutMissingSeveral_other": "{{count}} pistas se quedan fuera porque les faltan {{fields}}",
-    "leftOutSerato_one": "{{count}} pista se queda fuera, Serato la perdería con sus cues",
-    "leftOutSerato_other": "{{count}} pistas se quedan fuera, Serato las perdería con sus cues",
     "convertSomeSelected": "Convertir {{ready}} de {{total}} seleccionadas",
     "updateSomeSelected": "Actualizar {{ready}} de {{total}} seleccionadas",
     "cancelConvert": "Cancelar la conversión. Las pistas en cola se saltan, las que están en curso terminan",
@@ -384,7 +382,6 @@
     "appleMusicEntryUnread": "Music no ha dicho dónde está el archivo de la pista, así que no se le ha pedido ningún cambio. Vuelve a intentarlo.",
     "conversionCancelled": "Conversión cancelada.",
     "verifyUnknownTrack": "Esta comprobación ya no está disponible. Vuelve a convertir la pista para repetirla.",
-    "seratoBlocked": "Serato perdería la pista y sus cues",
     "libraryCopyAudioWouldChange": "Esta copia se ha quedado como estaba. Actualizar sus etiquetas habría cambiado su audio.",
     "lossyReplaceUnconfirmed": "El original se ha quedado como estaba. Sustituirlo por un MP3 no guarda copia, así que confírmalo antes.",
     "writtenByAnotherJob": "Otra pista de este lote está escribiendo este archivo. Vuelve a intentarlo cuando acabe.",
@@ -3453,15 +3450,11 @@
   "listReview": {
     "loading": "Leyendo la lista…",
     "empty": "Ninguna pista de la lista tiene sus etiquetas leídas.",
-    "emptySerato": "Todas las pistas de la lista son de Serato y quedan fuera para que Serato las conserve.",
-    "emptyReadOnly": "Todas las pistas de la lista son de un programa de DJ que las perdería, así que quedan todas fuera.",
     "error": "No se pudo preparar la revisión de la lista.",
     "scope_one": "{{count}} pista de la lista",
     "scope_other": "{{count}} pistas de la lista",
     "skipped_one": "{{count}} sin leer, fuera de la revisión",
     "skipped_other": "{{count}} sin leer, fuera de la revisión",
-    "seratoLeftOut_one": "{{count}} de Serato, fuera para que Serato la conserve",
-    "seratoLeftOut_other": "{{count}} de Serato, fuera para que Serato las conserve",
     "musicUnchecked": "Apple Music no se ha consultado porque está cerrado.",
     "where": {
       "music": "Apple Music"

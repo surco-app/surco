@@ -2404,7 +2404,7 @@ describe('App Serato cues', () => {
     )
   })
 
-  it('opens the cue editor on a row of a Serato crate in Serato’s words, and keeps the track from being converted', async () => {
+  it('opens the cue editor on a row of a Serato crate in Serato’s words, and only its empty tags hold back converting it', async () => {
     const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
       contentId: 'serato:/m/b.wav',
       analysed: false,
@@ -2429,9 +2429,8 @@ describe('App Serato cues', () => {
     expect(await screen.findByTestId('cues-unanalysed')).toHaveTextContent(
       'Serato has not analysed this track yet',
     )
-    expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByTestId('process-btn')).toHaveAccessibleDescription(
-      'Serato would lose the track and its cues',
+      /^Missing required fields: /,
     )
   })
 

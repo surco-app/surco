@@ -14,7 +14,7 @@ import {
   hasFormatEquivalent,
   resolveJobFormat,
 } from '../../../shared/format'
-import { fromReadOnlyProgram, isLibraryTrack } from '../../../shared/trackOrigin'
+import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   DeclickConfig,
   FormatSetting,
@@ -333,7 +333,7 @@ export function useTrackProcessing({
   }, [batchSummary])
 
   // The checks a track passes before anything is written from its form: the row must still be
-  // there, idle and writable, and hold the file's own tags with every required field filled.
+  // there and idle, and hold the file's own tags with every required field filled.
   // Gives the track as it stands after any re-read, or the outcome to report instead.
   const readyTrack = async (id: string): Promise<TrackItem | 'skipped' | 'failed'> => {
     let track = tracksRef.current.find((t) => t.id === id)
@@ -344,7 +344,6 @@ export function useTrackProcessing({
     // running batch had queued, or vice versa. A second job would write the same
     // output path at the same time — whoever started first owns the conversion.
     if (track.status === 'processing') return 'skipped'
-    if (fromReadOnlyProgram(track)) return 'skipped'
     // A read that failed must never become a write (see Params.rereadTrackMeta). The row
     // is re-resolved after the read because the library patches it in place; a row still
     // flagged afterwards, or with no re-read available, is refused rather than written.

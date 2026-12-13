@@ -1510,17 +1510,15 @@ export const Editor = memo(function Editor({
     [isMulti, selectedTracks, requiredFields, customFields, libraryIndex],
   )
   const againLeftOut = againGate ? leftOutNote(againGate, tr, i18n.language) : null
-  const { firstMissing, incomplete, readOnlyReason, incompleteReason, otherSummary } =
-    convertReadiness({
-      item,
-      isMulti,
-      resolvedMeta,
-      requiredFields,
-      multiGate,
-      againLeftOut,
-      tr,
-      language: i18n.language,
-    })
+  const { firstMissing, incomplete, incompleteReason, otherSummary } = convertReadiness({
+    isMulti,
+    resolvedMeta,
+    requiredFields,
+    multiGate,
+    againLeftOut,
+    tr,
+    language: i18n.language,
+  })
   // The user's default genres come first so they're always one click away even when a
   // release isn't matched; the release's own genres/styles follow, deduped case-insensitively
   // so a shared name (the user's "Electronic" vs a provider's "electronic") shows a single
@@ -3045,8 +3043,7 @@ export const Editor = memo(function Editor({
                     multiGate.missing.apart,
                   )
                 : undefined
-              : [...readOnlyReason, ...(otherSummary ? [otherSummary] : [])].join(' · ') ||
-                undefined
+              : otherSummary
           }
           leftOut={leftOut ?? undefined}
           onBlockedPress={() => {

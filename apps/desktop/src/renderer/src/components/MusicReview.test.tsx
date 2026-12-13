@@ -2657,22 +2657,6 @@ describe('list review', () => {
     )
   })
 
-  it('says how many Serato tracks it left out, so the DJ knows why they are not reviewed', () => {
-    render(
-      <MusicReview
-        review={listReview({
-          reviewed: 1,
-          leftOut: { serato: 2 },
-          musicConsulted: true,
-        })}
-        {...columnProps}
-      />,
-    )
-    expect(screen.getByTestId('list-review-scope')).toHaveTextContent(
-      '1 track in the list · 2 from Serato, left out so Serato keeps them',
-    )
-  })
-
   it('says only the list count when every row was read and Music answered', () => {
     render(
       <MusicReview review={listReview({ reviewed: 1, musicConsulted: true })} {...columnProps} />,
@@ -2683,18 +2667,6 @@ describe('list review', () => {
   it('has no scope line in the Music review', () => {
     render(<MusicReview review={review()} {...columnProps} />)
     expect(screen.queryByTestId('list-review-scope')).toBeNull()
-  })
-
-  it('says the list holds only Serato tracks when that is why nothing is reviewed, not that no tags were read', () => {
-    render(
-      <MusicReview
-        review={listReview({ status: 'empty', reviewed: 0, leftOut: { serato: 2 } })}
-        {...columnProps}
-      />,
-    )
-    expect(screen.getByTestId('music-review-empty')).toHaveTextContent(
-      'Every track in the list is from Serato and is left out so Serato keeps it.',
-    )
   })
 
   it('names the list, not the Music library, while loading, when empty and on error', () => {

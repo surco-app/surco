@@ -193,8 +193,6 @@
     "leftOutMissing_other": "{{count}}件は{{fields}}がないため対象外",
     "leftOutMissingSeveral_one": "{{count}}件は{{fields}}がないため対象外",
     "leftOutMissingSeveral_other": "{{count}}件は{{fields}}がないため対象外",
-    "leftOutSerato_one": "{{count}}件は対象外、Serato でトラックとキューが失われます",
-    "leftOutSerato_other": "{{count}}件は対象外、Serato でトラックとキューが失われます",
     "convertSomeSelected": "選択した {{total}} 件のうち {{ready}} 件を変換",
     "updateSomeSelected": "選択した {{total}} 件のうち {{ready}} 件を更新",
     "cancelConvert": "変換を中止。キューに入ったトラックはスキップされ、進行中のものは完了します",
@@ -384,7 +382,6 @@
     "appleMusicEntryUnread": "Music がトラックのファイルの場所を返さなかったため、何も変更していません。もう一度お試しください。",
     "conversionCancelled": "変換をキャンセルしました。",
     "verifyUnknownTrack": "この確認はもう行えません。もう一度確認するには、トラックを再変換してください。",
-    "seratoBlocked": "Serato でトラックとそのキューが失われます",
     "libraryCopyAudioWouldChange": "このコピーはそのままにしました。タグを更新すると音声が変わってしまいます。",
     "lossyReplaceUnconfirmed": "元のファイルはそのままです。MP3に置き換えるとバックアップが残らないため、先に確認してください。",
     "writtenByAnotherJob": "このバッチの別のトラックがこのファイルを書き込み中です。終わってからもう一度試してください。",
@@ -3453,15 +3450,11 @@
   "listReview": {
     "loading": "リストを読み取り中…",
     "empty": "リスト内のトラックのタグが読み取れませんでした。",
-    "emptySerato": "リスト内のトラックはすべて Serato のもので、Serato のために除外しています。",
-    "emptyReadOnly": "リスト内のトラックはすべて、失われるおそれのある DJ ソフトのもので、すべて除外しています。",
     "error": "リストのレビューを準備できませんでした。",
     "scope_one": "{{count}} トラックがリストにあります",
     "scope_other": "{{count}} トラックがリストにあります",
     "skipped_one": "{{count}} 件は未読み取りのため除外",
     "skipped_other": "{{count}} 件は未読み取りのため除外",
-    "seratoLeftOut_one": "Serato の {{count}} トラックは Serato のために除外",
-    "seratoLeftOut_other": "Serato の {{count}} トラックは Serato のために除外",
     "musicUnchecked": "Apple Music が閉じているため、チェックできませんでした。",
     "where": {
       "music": "Apple Music"

@@ -1,5 +1,4 @@
-import { type DjProgram, isWritable, type LibraryProgram, type ReadOnlyProgram } from './djProgram'
-import type { ErrorKey } from './errorKeys'
+import type { DjProgram, LibraryProgram } from './djProgram'
 import type { LibraryHold, RekordboxPlaylistTarget } from './types'
 
 export interface TrackOrigin {
@@ -30,18 +29,6 @@ export function isLibraryTrack(
 
 export function isFrom(t: TrackOrigin, p: DjProgram): boolean {
   return t.programs?.includes(p) ?? false
-}
-
-export function fromReadOnlyProgram(t: TrackOrigin): boolean {
-  return t.programs?.some((p) => !isWritable(p)) ?? false
-}
-
-export function readOnlyProgramsOf(t: TrackOrigin): ReadOnlyProgram[] {
-  return (t.programs ?? []).filter((p): p is ReadOnlyProgram => !isWritable(p))
-}
-
-export const READ_ONLY_BLOCKED: Record<ReadOnlyProgram, ErrorKey> = {
-  serato: 'seratoBlocked',
 }
 
 export function withPrograms(t: TrackOrigin, ps: readonly DjProgram[]): DjProgram[] {

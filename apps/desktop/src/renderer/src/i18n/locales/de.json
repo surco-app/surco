@@ -193,8 +193,6 @@
     "leftOutMissing_other": "{{count}} Tracks bleiben draußen, ihnen fehlt {{fields}}",
     "leftOutMissingSeveral_one": "{{count}} Track bleibt draußen, ihm fehlen {{fields}}",
     "leftOutMissingSeveral_other": "{{count}} Tracks bleiben draußen, ihnen fehlen {{fields}}",
-    "leftOutSerato_one": "{{count}} Track bleibt draußen, Serato würde ihn und seine Cues verlieren",
-    "leftOutSerato_other": "{{count}} Tracks bleiben draußen, Serato würde sie und ihre Cues verlieren",
     "convertSomeSelected": "{{ready}} von {{total}} ausgewählten Tracks konvertieren",
     "updateSomeSelected": "{{ready}} von {{total}} ausgewählten Tracks aktualisieren",
     "cancelConvert": "Konvertierung abbrechen. Tracks in der Warteschlange werden übersprungen, laufende werden beendet",
@@ -384,7 +382,6 @@
     "appleMusicEntryUnread": "Music hat nicht gesagt, wo die Datei des Tracks liegt, daher wurde nichts geändert. Versuche es erneut.",
     "conversionCancelled": "Konvertierung abgebrochen.",
     "verifyUnknownTrack": "Diese Prüfung gibt es nicht mehr. Konvertiere den Track erneut, um sie zu wiederholen.",
-    "seratoBlocked": "Serato würde den Track und seine Cues verlieren",
     "libraryCopyAudioWouldChange": "Diese Kopie wurde nicht verändert. Das Aktualisieren ihrer Tags hätte ihr Audio verändert.",
     "lossyReplaceUnconfirmed": "Das Original wurde nicht verändert. Es durch ein MP3 zu ersetzen behält keine Sicherung, also bestätige es zuerst.",
     "writtenByAnotherJob": "Ein anderer Track dieses Stapels schreibt gerade diese Datei. Versuche es erneut, wenn er fertig ist.",
@@ -3453,15 +3450,11 @@
   "listReview": {
     "loading": "Liste wird gelesen…",
     "empty": "Bei keinem Track der Liste wurden die Tags gelesen.",
-    "emptySerato": "Alle Tracks der Liste stammen aus Serato und bleiben draußen, damit Serato sie behält.",
-    "emptyReadOnly": "Alle Tracks der Liste stammen aus einem DJ-Programm, das sie verlieren würde, deshalb bleiben alle draußen.",
     "error": "Die Prüfung der Liste konnte nicht vorbereitet werden.",
     "scope_one": "{{count}} Track der Liste",
     "scope_other": "{{count}} Tracks der Liste",
     "skipped_one": "{{count}} nicht gelesen, nicht geprüft",
     "skipped_other": "{{count}} nicht gelesen, nicht geprüft",
-    "seratoLeftOut_one": "{{count}} aus Serato, ausgelassen, damit Serato sie behält",
-    "seratoLeftOut_other": "{{count}} aus Serato, ausgelassen, damit Serato sie behält",
     "musicUnchecked": "Apple Music wurde nicht abgefragt, weil es geschlossen ist.",
     "where": {
       "music": "Apple Music"

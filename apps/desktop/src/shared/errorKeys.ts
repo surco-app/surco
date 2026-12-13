@@ -54,7 +54,6 @@ export const ERROR_KEYS = [
   'appleMusicEntryUnread',
   'conversionCancelled',
   'verifyUnknownTrack',
-  'seratoBlocked',
   'libraryCopyAudioWouldChange',
   'lossyReplaceUnconfirmed',
   'writtenByAnotherJob',

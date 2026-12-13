@@ -27,7 +27,7 @@ import {
   insideFolder,
   resolveJobFormat,
 } from '../shared/format'
-import { keepsOwnFormat, READ_ONLY_BLOCKED, readOnlyProgramsOf } from '../shared/trackOrigin'
+import { keepsOwnFormat } from '../shared/trackOrigin'
 import type {
   DeclickConfig,
   LibraryHold,
@@ -1211,8 +1211,6 @@ export async function runProcessTrack(
   // Before any side effect: metadata that never came from the file (see ProcessJob.metaUnread)
   // would be written empty over whatever the file still carries.
   if (job.metaUnread) throw errorWithKey('sourceTagsUnread', job.inputPath)
-  const readOnly = readOnlyProgramsOf(job)[0]
-  if (readOnly) throw errorWithKey(READ_ONLY_BLOCKED[readOnly], job.inputPath)
   const { settings } = deps
   const stage = (s: ProcessStage): void => deps.sendProgress(s)
   if (deps.isAllowed && !deps.isAllowed(job.inputPath)) throw errorWithKey('pathNotAllowed')

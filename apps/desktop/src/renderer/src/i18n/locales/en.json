@@ -193,8 +193,6 @@
     "leftOutMissing_other": "{{count}} tracks left out, they have no {{fields}}",
     "leftOutMissingSeveral_one": "{{count}} track left out, it has no {{fields}}",
     "leftOutMissingSeveral_other": "{{count}} tracks left out, they have no {{fields}}",
-    "leftOutSerato_one": "{{count}} track left out, Serato would lose it and its cues",
-    "leftOutSerato_other": "{{count}} tracks left out, Serato would lose them and their cues",
     "convertSomeSelected": "Convert {{ready}} of {{total}} selected",
     "updateSomeSelected": "Update {{ready}} of {{total}} selected",
     "cancelConvert": "Cancel the conversion. Queued tracks are skipped, the ones underway finish",
@@ -384,7 +382,6 @@
     "appleMusicEntryUnread": "Music didn’t say where the track’s file is, so it wasn’t asked to change anything. Try again.",
     "conversionCancelled": "Conversion cancelled.",
     "verifyUnknownTrack": "This check is no longer available. Convert the track again to repeat it.",
-    "seratoBlocked": "Serato would lose the track and its cues",
     "libraryCopyAudioWouldChange": "This copy was left as it was. Updating its tags would have changed its audio.",
     "lossyReplaceUnconfirmed": "The original was left as it was. Replacing it with an MP3 keeps no backup, so confirm it first.",
     "writtenByAnotherJob": "Another track in this batch is writing this file. Try again when it finishes.",
@@ -3453,15 +3450,11 @@
   "listReview": {
     "loading": "Reading the list…",
     "empty": "No track in the list has its tags read.",
-    "emptySerato": "Every track in the list is from Serato and is left out so Serato keeps it.",
-    "emptyReadOnly": "Every track in the list is from a DJ program that would lose it, so all of them are left out.",
     "error": "Couldn't prepare the list review.",
     "scope_one": "{{count}} track in the list",
     "scope_other": "{{count}} tracks in the list",
     "skipped_one": "{{count}} not read yet, left out",
     "skipped_other": "{{count}} not read yet, left out",
-    "seratoLeftOut_one": "{{count}} from Serato, left out so Serato keeps it",
-    "seratoLeftOut_other": "{{count}} from Serato, left out so Serato keeps them",
     "musicUnchecked": "Apple Music was not checked because it is closed.",
     "where": {
       "music": "Apple Music"

@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next'
 import { type AudioProcessing, processesAudio } from '../../../shared/audioProcessing'
-import { READ_ONLY_PROGRAMS, type ReadOnlyProgram } from '../../../shared/djProgram'
 import {
   batchKeepMp3,
   formatMatchesInput,
@@ -8,13 +7,7 @@ import {
   resolveJobFormat,
 } from '../../../shared/format'
 import { OUTPUT_FORMATS } from '../../../shared/outputFormats'
-import {
-  fromReadOnlyProgram,
-  isFrom,
-  isLibraryTrack,
-  READ_ONLY_BLOCKED,
-  readOnlyProgramsOf,
-} from '../../../shared/trackOrigin'
+import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type { CustomField, FormatSetting, OutputFormat, TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import type { AppleMusicIndex } from './appleMusicLibrary'
@@ -49,9 +42,7 @@ export function canProcessTrack(
   again = false,
 ): boolean {
   return (
-    inScope(track, again) &&
-    !fromReadOnlyProgram(track) &&
-    missingRequiredOf(track, requiredFields, customFields).length === 0
+    inScope(track, again) && missingRequiredOf(track, requiredFields, customFields).length === 0
   )
 }
 
@@ -80,7 +71,7 @@ export function leftOutForMissing(
   const missing = new Set<string>()
   const perTrack: number[] = []
   for (const track of tracks) {
-    if (!inScope(track, again) || fromReadOnlyProgram(track)) continue
+    if (!inScope(track, again)) continue
     const fields = missingRequiredOf(track, requiredFields, customFields)
     if (fields.length === 0) continue
     perTrack.push(fields.length)
@@ -104,10 +95,6 @@ export type ConvertGate = {
   ready: TrackItem[]
   missing: { count: number; fields: string[]; apart?: boolean }
   mixed: boolean
-} & Record<ReadOnlyProgram, number>
-
-const LEFT_OUT_KEY: Record<ReadOnlyProgram, string> = {
-  serato: 'header.leftOutSerato',
 }
 
 export function convertGate(
@@ -123,12 +110,6 @@ export function convertGate(
       ? []
       : tracks.filter((t) => canProcessTrack(t, requiredFields, customFields, again)),
     missing: leftOutForMissing(tracks, requiredFields, customFields, again),
-    ...(Object.fromEntries(
-      READ_ONLY_PROGRAMS.map((p) => [
-        p,
-        tracks.filter((t) => inScope(t, again) && isFrom(t, p)).length,
-      ]),
-    ) as Record<ReadOnlyProgram, number>),
     mixed,
   }
 }
@@ -144,25 +125,18 @@ export function leftOutNote(
   language: string,
 ): string | null {
   if (gate.mixed) return tr('editor.mixedReplaceSelection')
-  const notes = [
-    gate.missing.count > 0
-      ? tr(
-          gate.missing.fields.length > 1 && !gate.missing.apart
-            ? 'header.leftOutMissingSeveral'
-            : 'header.leftOutMissing',
-          {
-            count: gate.missing.count,
-            fields: new Intl.ListFormat(language, {
-              type: gate.missing.apart ? 'disjunction' : 'conjunction',
-            }).format(gate.missing.fields.map((key) => tr(`fields.${key}`))),
-          },
-        )
-      : null,
-    ...READ_ONLY_PROGRAMS.map((p) =>
-      gate[p] > 0 ? tr(LEFT_OUT_KEY[p], { count: gate[p] }) : null,
-    ),
-  ].filter((note) => note !== null)
-  return notes.length ? notes.join(' · ') : null
+  if (gate.missing.count === 0) return null
+  return tr(
+    gate.missing.fields.length > 1 && !gate.missing.apart
+      ? 'header.leftOutMissingSeveral'
+      : 'header.leftOutMissing',
+    {
+      count: gate.missing.count,
+      fields: new Intl.ListFormat(language, {
+        type: gate.missing.apart ? 'disjunction' : 'conjunction',
+      }).format(gate.missing.fields.map((key) => tr(`fields.${key}`))),
+    },
+  )
 }
 
 // The outcome of converting one track: it wrote a file, the user skipped it past a
@@ -355,7 +329,6 @@ export function leavesListAfterBatch(track: TrackItem): boolean {
 }
 
 export type ConvertReadinessContext = {
-  item: TrackItem
   isMulti: boolean
   resolvedMeta: TrackMetadata
   requiredFields: string[]
@@ -368,13 +341,11 @@ export type ConvertReadinessContext = {
 export type ConvertReadiness = {
   firstMissing: string | undefined
   incomplete: boolean
-  readOnlyReason: string[]
   incompleteReason: string | undefined
   otherSummary: string | undefined
 }
 
 export function convertReadiness({
-  item,
   isMulti,
   resolvedMeta,
   requiredFields,
@@ -383,12 +354,9 @@ export function convertReadiness({
   tr,
   language,
 }: ConvertReadinessContext): ConvertReadiness {
-  const blockedBy = isMulti ? undefined : readOnlyProgramsOf(item)[0]
-  const readOnlyRows = blockedBy !== undefined
-  const missing = isMulti || readOnlyRows ? [] : missingRequired(resolvedMeta, requiredFields)
+  const missing = isMulti ? [] : missingRequired(resolvedMeta, requiredFields)
   const firstMissing = multiGate?.mixed ? undefined : (multiGate?.missing.fields ?? missing)[0]
-  const incomplete = isMulti ? againLeftOut !== null : readOnlyRows || missing.length > 0
-  const readOnlyReason = blockedBy ? [tr(`errors.${READ_ONLY_BLOCKED[blockedBy]}`)] : []
+  const incomplete = isMulti ? againLeftOut !== null : missing.length > 0
   const otherReason = missing.length
     ? tr('editor.missingRequired', {
         fields: new Intl.ListFormat(language, { type: 'conjunction' }).format(
@@ -396,14 +364,12 @@ export function convertReadiness({
         ),
       })
     : undefined
-  const incompleteReason = isMulti
-    ? (againLeftOut ?? undefined)
-    : [...readOnlyReason, ...(otherReason ? [otherReason] : [])].join(' · ') || undefined
+  const incompleteReason = isMulti ? (againLeftOut ?? undefined) : otherReason
   const otherSummary = missing.length
     ? missingSummary(
         missing.map((key) => tr(`fields.${key}`)),
         tr,
       )
     : otherReason
-  return { firstMissing, incomplete, readOnlyReason, incompleteReason, otherSummary }
+  return { firstMissing, incomplete, incompleteReason, otherSummary }
 }

@@ -391,14 +391,11 @@ describe('runProcessTrack — a row opened from VirtualDJ', () => {
 })
 
 describe('runProcessTrack — a row opened from Serato', () => {
-  it('refuses it before touching anything, with the reason the editor gives, since Serato would lose the track and its cues', async () => {
+  it('converts a track loaded from Serato, since Serato follows the new file and the cues ride in it', async () => {
     const deps = makeDeps()
-    const err = await runProcessTrack(job({ programs: ['serato'] }), deps).catch((e: unknown) => e)
-    expect(err).toBeInstanceOf(Error)
-    expect(errorKeyOf((err as Error).message)).toBe('seratoBlocked')
-    expect(deps.beginJob).not.toHaveBeenCalled()
-    expect(deps.convertAudio).not.toHaveBeenCalled()
-    expect(deps.prepareProcessedCover).not.toHaveBeenCalled()
+    const result = await runProcessTrack(job({ programs: ['serato'] }), deps)
+    expect(deps.convertAudio).toHaveBeenCalled()
+    expect(result.outputPath).not.toBe('')
   })
 })
 

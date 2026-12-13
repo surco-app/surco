@@ -1,4 +1,4 @@
-import type { CueProgram, ReadOnlyProgram } from '../../../shared/djProgram'
+import type { CueProgram } from '../../../shared/djProgram'
 import type {
   DamageOutcome,
   DamageRepairItem,
@@ -24,7 +24,6 @@ import {
 export interface ReviewLoad {
   entries: ReviewEntry[]
   skipped: number
-  leftOut?: Record<ReadOnlyProgram, number>
   // Undefined where there is no Music; false when it was closed and not opened to ask.
   musicConsulted?: boolean
   incomplete?: IncompleteFinding[]

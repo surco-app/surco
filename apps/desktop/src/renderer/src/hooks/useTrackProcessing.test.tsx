@@ -1021,8 +1021,10 @@ describe('useTrackProcessing', () => {
     expect(updateTrack).not.toHaveBeenCalled()
   })
 
-  it('never converts a track opened from Serato, whichever path asks, since Serato would lose it and its cues', async () => {
-    const processTrack = vi.fn()
+  it('converts a track opened from Serato, since Serato follows the new file and the cues ride in it', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
     setApi({ processTrack })
     const { result } = renderHook(
       () =>
@@ -1037,8 +1039,8 @@ describe('useTrackProcessing', () => {
     await act(async () => {
       outcome = await result.current.processOne('a')
     })
-    expect(outcome).toBe('skipped')
-    expect(processTrack).not.toHaveBeenCalled()
+    expect(outcome).toBe('converted')
+    expect(processTrack).toHaveBeenCalled()
   })
 
   // A main-process failure surfaces on the row rather than throwing, so one bad file

@@ -84,7 +84,7 @@ describe('eligibleForBatch', () => {
 // it as a sentence would ("Título y Artista", "Title and Artist"), and the verb agrees with
 // how many fields are missing ("le faltan" for two, "le falta" for one).
 describe('leftOutNote', () => {
-  const gate = (fields: string[]) => ({ missing: { count: 1, fields }, serato: 0, mixed: false })
+  const gate = (fields: string[]) => ({ missing: { count: 1, fields }, mixed: false })
   const noteIn = async (language: string, fields: string[]) => {
     await i18n.changeLanguage(language)
     try {
@@ -167,21 +167,22 @@ describe('convertGate', () => {
       track('d', 'done', { title: 'T', artist: 'A' }),
     ]
     const gate = convertGate(tracks, ['title', 'artist'])
-    expect(gate.ready.map((t) => t.id)).toEqual(['a'])
+    expect(gate.ready.map((t) => t.id)).toEqual(['a', 'c'])
     expect(gate.missing).toEqual({ count: 1, fields: ['artist'] })
-    expect(gate.serato).toBe(1)
     expect(gate.mixed).toBe(false)
   })
 
-  it('converts the VirtualDJ rows and leaves only the Serato ones out, since VirtualDJ follows a track to its new file', () => {
+  // Serato follows a converted file to its new path and the cues travel inside the file, so a
+  // track loaded from Serato converts like any other library track instead of staying out.
+  it('counts Serato rows as ready to convert', () => {
     const tracks = [
       { ...track('s', 'idle', { title: 'T', artist: 'A' }), programs: ['serato' as const] },
       { ...track('v', 'idle', { title: 'T', artist: 'A' }), programs: ['virtualdj' as const] },
-      { ...track('w', 'idle', { title: 'T', artist: 'A' }), programs: ['virtualdj' as const] },
     ]
     const gate = convertGate(tracks, ['title', 'artist'])
-    expect(gate.ready.map((t) => t.id)).toEqual(['v', 'w'])
-    expect(gate.serato).toBe(1)
+    expect(gate.ready.map((t) => t.id)).toEqual(['s', 'v'])
+    expect(eligibleForBatch(tracks, ['title', 'artist'])).toEqual(['s', 'v'])
+    expect(leftOutNote(gate, i18n.getFixedT('en'), 'en')).toBeNull()
   })
 
   // A batch that would replace a library copy for some rows and add the others cannot be
@@ -299,24 +300,6 @@ describe('summarizeBatch', () => {
       skipped: 1,
       failed: 1,
     })
-  })
-})
-
-describe('a Serato track', () => {
-  it('is never converted, since Serato would lose the track and its cues', () => {
-    const serato = { ...track('s', 'idle'), programs: ['serato' as const] }
-    expect(canProcessTrack(serato, [])).toBe(false)
-  })
-
-  it('is left out of a batch while the other tracks of the selection still convert', () => {
-    const tracks = [{ ...track('s', 'idle'), programs: ['serato' as const] }, track('a', 'idle')]
-    expect(eligibleForBatch(tracks, [])).toEqual(['a'])
-  })
-
-  it('leaves a rekordbox track converting as before', () => {
-    expect(canProcessTrack({ ...track('r', 'idle'), programs: ['rekordbox' as const] }, [])).toBe(
-      true,
-    )
   })
 })
 
@@ -658,7 +641,6 @@ describe('leavesListAfterBatch', () => {
 describe('convertReadiness', () => {
   const tr = i18n.getFixedT('en')
   const ctx = (item: TrackItem, over: Partial<Parameters<typeof convertReadiness>[0]> = {}) => ({
-    item,
     isMulti: false,
     resolvedMeta: item.meta,
     requiredFields: ['title', 'artist'],
@@ -685,19 +667,6 @@ describe('convertReadiness', () => {
     expect(r.incomplete).toBe(false)
     expect(r.firstMissing).toBeUndefined()
     expect(r.incompleteReason).toBeUndefined()
-    expect(r.otherSummary).toBeUndefined()
-    expect(r.readOnlyReason).toEqual([])
-  })
-
-  // A Serato row can't be written back without losing its cues, so it blocks convert on
-  // its own even when its tags are complete, and its fields are not asked for.
-  it('blocks a read-only program row and skips the missing-field check', () => {
-    const item = { ...track('a', 'idle'), programs: ['serato' as const] }
-    const r = convertReadiness(ctx(item))
-    expect(r.incomplete).toBe(true)
-    expect(r.firstMissing).toBeUndefined()
-    expect(r.readOnlyReason).toEqual(['Serato would lose the track and its cues'])
-    expect(r.incompleteReason).toBe('Serato would lose the track and its cues')
     expect(r.otherSummary).toBeUndefined()
   })
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type CueProgram, LIBRARY_PROGRAMS, type ReadOnlyProgram } from '../../../shared/djProgram'
+import { type CueProgram, LIBRARY_PROGRAMS } from '../../../shared/djProgram'
 import type {
   DamageFinding,
   DamageKind,
@@ -143,7 +143,6 @@ export interface MusicReview {
   reviewed: number
   // Rows the list could not review because their file was not read.
   skipped: number
-  leftOut?: Record<ReadOnlyProgram, number>
   musicConsulted?: boolean
   inMusic: (id: string) => boolean
   facts: (id: string) => TrackItem | undefined
@@ -312,7 +311,6 @@ export function useMusicReview({
   const [libraries, setLibraries] = useState<LibraryStatus | null>(null)
   const [loaded, setLoaded] = useState<{
     skipped: number
-    leftOut?: Record<ReadOnlyProgram, number>
     musicConsulted?: boolean
   }>({
     skipped: 0,
@@ -330,7 +328,6 @@ export function useMusicReview({
     setAllIncomplete(result.incomplete ?? [])
     setLoaded({
       skipped: result.skipped,
-      leftOut: result.leftOut,
       musicConsulted: consulted(result.musicConsulted),
     })
     return result.entries
@@ -970,7 +967,6 @@ export function useMusicReview({
       affected,
       reviewed: entries.length,
       skipped: loaded.skipped,
-      leftOut: loaded.leftOut,
       musicConsulted: loaded.musicConsulted,
       inMusic,
       facts,

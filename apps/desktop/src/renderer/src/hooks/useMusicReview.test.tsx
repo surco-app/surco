@@ -1833,22 +1833,18 @@ describe('with the list as source', () => {
     expect(result.current.lastRun?.outcomes.map((o) => o.file)).toEqual(['unchanged'])
   })
 
-  it('says how many Serato rows it left out of the review', async () => {
+  it('reviews the Serato rows, since Serato follows a track the review converts', async () => {
     listApi()
     const { result } = listHook([...LARA, row('/m/d.aiff', 'X', 'Td', { programs: ['serato'] })])
     await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(result.current).toMatchObject({
-      reviewed: 3,
-      skipped: 0,
-      leftOut: { serato: 1 },
-    })
+    expect(result.current).toMatchObject({ reviewed: 4, skipped: 0 })
   })
 
   it('reviews the VirtualDJ rows, since VirtualDJ follows a track the review converts', async () => {
     listApi()
     const { result } = listHook([...LARA, row('/m/d.aiff', 'X', 'Td', { programs: ['virtualdj'] })])
     await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(result.current).toMatchObject({ reviewed: 4, leftOut: { serato: 0 } })
+    expect(result.current).toMatchObject({ reviewed: 4 })
   })
 
   it('says how many rows it reviewed, how many it left out and whether Music answered', async () => {

@@ -3292,28 +3292,11 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('batch-plan-blocked')).toBeNull()
   })
 
-  // The plan reads the same gate as the header's Convert and says it in the same words,
-  // so "Convert 1 of 2 selected · 1 track left out, Serato would lose it and its cues" up
-  // top and the plan down here never disagree about one selection (06/11).
-  it('names Serato as the reason in the batch plan when a selected track comes from Serato', () => {
+  // Serato follows a converted file to its new path, so a selected Serato track converts with
+  // the rest and the plan has nothing to say about it.
+  it('leaves nothing out of the batch plan for a selected Serato track', () => {
     renderMulti({ fromSeratoA: true })
-    expect(screen.getByTestId('batch-plan-blocked')).toHaveTextContent(
-      i18n.t('header.leftOutSerato', { count: 1 }),
-    )
-  })
-
-  it('names both Serato and the fields the other tracks still miss, so neither reason hides the other', () => {
-    renderMulti({ fromSeratoA: true, requiredFields: ['artist'], metaA: { artist: 'Kumara' } })
-    const blocked = screen.getByTestId('batch-plan-blocked')
-    expect(blocked).toHaveTextContent(i18n.t('header.leftOutSerato', { count: 1 }))
-    expect(blocked).toHaveTextContent(i18n.t('fields.artist'))
-  })
-
-  it('does not name a field only the Serato track misses, since that track is not converted anyway', () => {
-    renderMulti({ fromSeratoA: true, requiredFields: ['artist'], metaB: { artist: 'Cortina' } })
-    expect(screen.getByTestId('batch-plan-blocked')).toHaveTextContent(
-      new RegExp(`^${i18n.t('header.leftOutSerato', { count: 1 })}$`),
-    )
+    expect(screen.queryByTestId('batch-plan-blocked')).toBeNull()
   })
 
   // "2 tracks → AIFF" under a header reading "Convert 1 of 2" counted the track the batch
@@ -5395,29 +5378,8 @@ describe('Editor metadata section wiring', () => {
 })
 
 describe('Editor on a track opened from Serato', () => {
-  it('blocks converting it, in place or not, and says Serato would lose the track and its cues', () => {
+  it('lets converting it like a rekordbox track, since Serato follows the new file', () => {
     renderEditor({ id: 'a', programs: ['serato'] })
-    expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByTestId('process-format-toggle')).toBeEnabled()
-    expect(screen.getByTestId('process-btn')).toHaveAccessibleDescription(
-      'Serato would lose the track and its cues',
-    )
-  })
-
-  it('does not send the DJ to an empty field when the press is blocked by Serato, since filling it would not help', () => {
-    renderEditor({ id: 'a', programs: ['serato'], meta: { artist: '' } }, 'wav', {
-      requiredFields: ['artist'],
-      visibleFields: ['artist'],
-    })
-    fireEvent.click(screen.getByTestId('process-btn'))
-    expect(screen.getByTestId('field-artist')).not.toHaveFocus()
-    expect(screen.getByTestId('process-btn')).toHaveAccessibleDescription(
-      'Serato would lose the track and its cues',
-    )
-  })
-
-  it('leaves converting a rekordbox track as it was', () => {
-    renderEditor({ id: 'a', programs: ['rekordbox'] })
     expect(screen.getByTestId('process-btn')).not.toHaveAttribute('aria-disabled')
     expect(screen.getByTestId('process-format-toggle')).toBeEnabled()
   })
