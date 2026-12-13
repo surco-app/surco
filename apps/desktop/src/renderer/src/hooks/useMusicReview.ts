@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type CueProgram, type ReadOnlyProgram, WRITABLE_PROGRAMS } from '../../../shared/djProgram'
+import { type CueProgram, LIBRARY_PROGRAMS, type ReadOnlyProgram } from '../../../shared/djProgram'
 import type {
   DamageFinding,
   DamageKind,
@@ -739,7 +739,7 @@ export function useMusicReview({
       const { removed, replaced } = removal
       if (
         replaced.some((r) =>
-          WRITABLE_PROGRAMS.some((p) => r[p] === 'repointed' || r[p] === 'replaced'),
+          LIBRARY_PROGRAMS.some((p) => r[p] === 'repointed' || r[p] === 'replaced'),
         )
       )
         onLibrariesRepointed?.()

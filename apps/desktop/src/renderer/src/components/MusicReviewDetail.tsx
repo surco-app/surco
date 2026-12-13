@@ -16,7 +16,7 @@ import { INVISIBLE } from '../lib/musicSpelling'
 import { pathKey } from '../lib/pathKey'
 import { formatFileSize } from '../lib/properties'
 import { formatKHz, type Verdict } from '../lib/quality'
-import { REVIEW_LIBRARIES, TAG_LIBRARIES } from '../lib/reviewLibraries'
+import { TAG_LIBRARIES } from '../lib/reviewLibraries'
 import { REVIEW_COPY } from '../lib/reviewSource'
 import type { TrackItem } from '../types'
 import { DIALOG_CANCEL } from './ConfirmDialog'
@@ -496,7 +496,7 @@ const samePath = (a: string, b: string) => pathKey(a) === pathKey(b)
 function CopyLibraries({ info }: { info: LibraryCopyInfo | undefined }) {
   const { t } = useTranslation()
   if (!info) return null
-  return REVIEW_LIBRARIES.flatMap(([library, name]) => {
+  return TAG_LIBRARIES.flatMap(([library, name]) => {
     const presence = info[library]
     if (presence === undefined) return []
     const text =
@@ -591,13 +591,19 @@ function DuplicateDetail({
   const copiesId = useId()
   const { group, entries, formats, locations } = card
   const info = useCopyInfo(entries.flatMap((e) => locations[e.id] || []))
-  const cuesStay = REVIEW_LIBRARIES.some(([library]) => {
+  const cuesStay = TAG_LIBRARIES.some(([library]) => {
     const held = entries.flatMap((e) => {
       const path = locations[e.id]
       return path && info[path]?.[library] ? [pathKey(path)] : []
     })
     return new Set(held).size > 1
   })
+  const seratoHeld = entries.flatMap((e) => {
+    const path = locations[e.id]
+    const presence = path ? info[path]?.serato : undefined
+    return presence === undefined ? [] : [presence !== null]
+  })
+  const starsLost = seratoHeld.includes(true) && seratoHeld.includes(false)
   const busy = review.status === 'applying'
   const keep = review.choice(group.key)
   const anyFile = entries.some((e) => locations[e.id] !== '')
@@ -754,6 +760,11 @@ function DuplicateDetail({
             {cuesStay && (
               <p data-testid="music-review-cues-note" className="text-xs text-fg-faint">
                 {t('musicReview.detail.cuesNote')}
+              </p>
+            )}
+            {starsLost && (
+              <p data-testid="music-review-serato-stars-note" className="text-xs text-fg-faint">
+                {t('musicReview.detail.seratoStars')}
               </p>
             )}
           </div>

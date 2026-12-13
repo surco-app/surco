@@ -3389,6 +3389,7 @@
       "playlists_one": "{{count}} playlist",
       "playlists_other": "{{count}} playlists",
       "cuesNote": "Les cues de la copie retirée ne passent pas à celle que tu gardes.",
+      "seratoStars": "Si la copie que tu gardes n'est pas dans Serato, Serato perd ses étoiles.",
       "librariesNote": "Les bibliothèques ne changent que si elles ont encore l’ancienne valeur.",
       "copies": "Copies",
       "added": "Ajoutée"

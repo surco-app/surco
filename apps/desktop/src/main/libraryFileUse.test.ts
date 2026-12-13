@@ -39,8 +39,10 @@ import {
 } from './libraryFileUse'
 import * as rekordboxDb from './rekordboxDb'
 import { REKORDBOX_KEY } from './rekordboxDb'
+import { crateFileOf } from './seratoCrateFile'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import { type SeratoLibraryRoot, seratoLibraryRoots } from './seratoLibrary'
+import { crateBytes } from './seratoLibraryFixture'
 import { threadLog } from './threadLog'
 import { virtualdjLibraryRoots } from './virtualdjLibrary'
 import * as worker from './worker'
@@ -428,6 +430,38 @@ describe('libraryCopyInfo', () => {
       '/Volumes/M/Music/a.mp3': { virtualdj: { cues: 2, playlists: 2 } },
       '/Volumes/M/Music/b.mp3': { virtualdj: { cues: 0, playlists: 2 } },
       '/m/c.mp3': { virtualdj: null },
+    })
+  })
+
+  // A removed copy takes its Serato crates with it, so the detail counts them per copy.
+  it('tells the duplicate detail which copies Serato lists and in how many crates', async () => {
+    const home = await mkdtemp(join(root, 'serato-info-'))
+    const dir = join(home, 'Music', '_Serato_')
+    await mkdir(join(dir, 'Subcrates'), { recursive: true })
+    await writeFile(
+      join(dir, 'database V2'),
+      concat([
+        frame('vrsn', utf16be('2.0/Serato Scratch LIVE Database')),
+        track({ pfil: 'Volumes/M/Music/a.mp3' }),
+        track({ pfil: 'Volumes/M/Music/b.mp3' }),
+      ]),
+    )
+    const roots = seratoLibraryRoots(home, [])
+    await writeFile(crateFileOf(roots[0], 'Friday'), crateBytes(['Volumes/M/Music/a.mp3']))
+    await writeFile(
+      crateFileOf(roots[0], 'Gigs'),
+      crateBytes(['Volumes/M/Music/b.mp3', 'Volumes/M/Music/a.mp3']),
+    )
+
+    expect(
+      await libraryCopyInfo(['/Volumes/M/Music/a.mp3', '/Volumes/M/Music/b.mp3', '/m/c.mp3'], {
+        ...OFF,
+        serato: roots,
+      }),
+    ).toEqual({
+      '/Volumes/M/Music/a.mp3': { serato: { playlists: 2 } },
+      '/Volumes/M/Music/b.mp3': { serato: { playlists: 1 } },
+      '/m/c.mp3': { serato: null },
     })
   })
 

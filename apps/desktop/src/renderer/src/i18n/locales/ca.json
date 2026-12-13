@@ -3389,6 +3389,7 @@
       "playlists_one": "{{count}} playlist",
       "playlists_other": "{{count}} playlists",
       "cuesNote": "Els cues de la còpia que es treu no passen a la que es queda.",
+      "seratoStars": "Si la còpia que es queda no és a Serato, Serato perd les seves estrelles.",
       "librariesNote": "Les biblioteques només canvien si encara tenen el valor d'abans.",
       "copies": "Còpies",
       "added": "Afegida"

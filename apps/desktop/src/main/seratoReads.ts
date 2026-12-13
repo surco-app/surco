@@ -25,6 +25,13 @@ const READS = {
       throw new Error(`Serato library unreadable: ${library.unreadable.join(', ')}`)
     return library.tracks.map((t) => t.file)
   },
+  // The same files plus the files of each crate, for the duplicate detail to count the crates
+  // that list a copy.
+  listing: (library: Library, _arg: undefined) => {
+    if (library.unreadable.length > 0)
+      throw new Error(`Serato library unreadable: ${library.unreadable.join(', ')}`)
+    return { files: library.tracks.map((t) => t.file), crates: [...library.crates.values()] }
+  },
 }
 
 export type SeratoReadName = keyof typeof READS

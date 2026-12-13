@@ -3389,6 +3389,7 @@
       "playlists_one": "{{count}} playlist",
       "playlists_other": "{{count}} playlists",
       "cuesNote": "The removed copy's cues don't move to the one that stays.",
+      "seratoStars": "If the copy that stays is not in Serato, Serato loses its stars.",
       "librariesNote": "Libraries only change if they still hold the old value.",
       "copies": "Copies",
       "added": "Added"

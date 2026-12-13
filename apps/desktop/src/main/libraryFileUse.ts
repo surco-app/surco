@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { LibraryProgram, WritableProgram } from '../shared/djProgram'
-import { programsInOrder, writableInOrder } from '../shared/djProgram'
+import { programsInOrder } from '../shared/djProgram'
 import { engineContentId } from '../shared/engineContent'
 import type { LibraryCopyInfo, LibraryCopyPresence, LibraryTracks } from '../shared/types'
 import { loadSqlJs } from './engine'
@@ -39,8 +39,6 @@ type RootProgram = {
 }[LibraryProgram]
 
 export type RootLibraries = Pick<LibraryLocations, RootProgram>
-
-const LIBRARY_ORDER = writableInOrder(['rekordbox', 'engine', 'traktor', 'virtualdj'])
 
 const PROGRAM_ORDER = programsInOrder(['rekordbox', 'engine', 'traktor', 'serato', 'virtualdj'])
 
@@ -238,9 +236,27 @@ function listsOf(nodes: VirtualdjNode[]): VirtualdjNode[] {
   return nodes.flatMap((n) => (n.kind === 'playlist' ? [n] : listsOf(n.children ?? [])))
 }
 
+async function seratoInfo(
+  roots: SeratoLibraryRoot[],
+  paths: string[],
+  options: PathMatchOptions,
+): Promise<LibraryCopyPresence[]> {
+  const { files, crates } = await readSerato(roots, 'listing', undefined)
+  const find = fileFinder(files, options)
+  const key = pathKey(options)
+  const crateKeys = crates.map((crate) => new Set(crate.map(key)))
+  return paths.map((path) => {
+    if (find(path) === undefined) return null
+    const wanted = key(path)
+    return { playlists: crateKeys.filter((keys) => keys.has(wanted)).length }
+  })
+}
+
+type CopyInfoLibraries = SyncedLibraries & { serato: SeratoLibraryRoot[] }
+
 type CopyInfoOf = {
-  [P in WritableProgram]: (
-    location: SyncedLibraries[P],
+  [P in LibraryProgram]: (
+    location: CopyInfoLibraries[P],
     paths: string[],
     options: PathMatchOptions,
   ) => LibraryCopyPresence[] | Promise<LibraryCopyPresence[]>
@@ -253,12 +269,13 @@ const COPY_INFO: CopyInfoOf = {
     const nml = await readFile(nmlPath, 'utf8')
     return paths.map((p) => nmlCopyInfo(nml, toNmlLocation(p)))
   },
+  serato: seratoInfo,
   virtualdj: virtualdjInfo,
 }
 
-function copyInfoOf<P extends WritableProgram>(
+function copyInfoOf<P extends LibraryProgram>(
   program: P,
-  libraries: SyncedLibraries,
+  libraries: CopyInfoLibraries,
   paths: string[],
   options: PathMatchOptions,
 ) {
@@ -269,7 +286,7 @@ function copyInfoOf<P extends WritableProgram>(
 // library that cannot be read is left out rather than reported, since this only informs.
 export async function libraryCopyInfo(
   paths: string[],
-  libraries: SyncedLibraries,
+  libraries: CopyInfoLibraries,
   options: PathMatchOptions = {},
 ): Promise<Record<string, LibraryCopyInfo>> {
   const info: Record<string, LibraryCopyInfo> = Object.fromEntries(paths.map((p) => [p, {}]))
@@ -277,7 +294,7 @@ export async function libraryCopyInfo(
     paths.forEach((p, i) => {
       info[p][library] = found[i]
     })
-  for (const library of LIBRARY_ORDER) {
+  for (const library of PROGRAM_ORDER) {
     if (libraries[library].length === 0) continue
     try {
       fill(library, await copyInfoOf(library, libraries, paths, options))

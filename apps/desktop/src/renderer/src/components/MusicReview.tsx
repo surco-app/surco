@@ -16,7 +16,6 @@ import type React from 'react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  isWritable,
   type LibraryProgram,
   READ_ONLY_PROGRAMS,
   type ReadOnlyProgram,
@@ -385,8 +384,7 @@ function Done({
   const musicUnchecked = keptBy(['unchecked'])
   const heldForEntry = run.replaced.filter((r) => r.musicEntryRemoved).length
   const leftMusic = run.replaced.filter((r) => r.music === 'removed' || r.musicEntryRemoved).length
-  const replacedIn = (library: LibraryProgram) =>
-    isWritable(library) ? run.replaced.map((r) => r[library]) : []
+  const replacedIn = (library: LibraryProgram) => run.replaced.map((r) => r[library])
   const musicPlaylists = run.replaced.reduce((n, r) => n + (r.musicPlaylists ?? 0), 0)
   const trashFailed = run.replaced.filter((r) => r.trashFailed).length
   const keptShared = run.replaced.filter((r) => r.keptShared).length
@@ -511,7 +509,7 @@ function Done({
     if (!status && !outcomes.length && !tags) return null
     if (tags?.outcome === 'queued') return row('ok', t('musicReview.done.where.queued'))
     const moved = count('replaced') + count('repointed')
-    const held = isWritable(library) && KEEPS_REPLACED[library] ? count('replaced') : 0
+    const held = KEEPS_REPLACED[library] ? count('replaced') : 0
     const updated = tags?.outcome === 'updated' ? tags.count : 0
     const detail = joined([
       updated > 0 && t('musicReview.done.where.updated', { count: updated }),

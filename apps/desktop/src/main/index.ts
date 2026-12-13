@@ -2443,6 +2443,7 @@ function registerIpc(): void {
         rekordbox: rekordboxFlushDeps(hostFor(win, e.sender)).collectionPath,
         engine: engineFlushDeps(hostFor(win, e.sender)).collectionPath,
         traktor: traktorFlushDeps(hostFor(win, e.sender), sessions.traktor).traktorNmlPath,
+        serato: getSettings().syncSerato ? seratoRoots() : [],
         virtualdj: getSettings().syncVirtualdj ? virtualdjRoots() : [],
       },
       { realPath: (p: string) => realpathSync(p) },

@@ -1691,6 +1691,29 @@ describe('MusicReview', () => {
     ).toBe('1 copy replaced by the kept one')
   })
 
+  it('shows the Serato row as replaced after the review moved its entries', () => {
+    render(
+      <Panes
+        review={{
+          ...done(
+            run({
+              replaced: [
+                { from: '/a', serato: 'replaced', fileTrashed: true, keptForLibrary: false },
+                { from: '/b', serato: 'repointed', fileTrashed: true, keptForLibrary: false },
+              ],
+            }),
+          ),
+          libraries: { ...status(), serato: { enabled: true, found: true } },
+        }}
+      />,
+    )
+    expect(
+      within(screen.getByTestId('music-review-done-dest-serato')).getByTestId(
+        'music-review-done-dest-detail',
+      ).textContent,
+    ).toBe('2 copies replaced by the kept ones')
+  })
+
   // Reported 08/10: rekordbox pointed at a deleted copy, the review applied to Music and
   // files, and the screens still promised rekordbox.
   describe('a library that is on but whose collection is missing', () => {
@@ -2408,6 +2431,40 @@ describe('MusicReview', () => {
       render(<Panes review={dupReview({ '1': '/a/same.aiff', '2': '/a/same.aiff' })} />)
       await screen.findAllByText('rekordbox · 3 cues · 1 playlist')
       expect(screen.queryByTestId('music-review-cues-note')).toBeNull()
+    })
+
+    // Serato keeps stars only on the copy it lists, and they do not move to the one that stays.
+    it('warns that Serato loses the stars when Serato lists some copies of a group but not all', async () => {
+      setApi({
+        libraryCopyInfo: vi.fn<Api['libraryCopyInfo']>().mockResolvedValue({
+          '/a/1.aiff': { serato: { playlists: 2 } },
+          '/a/2.aiff': { serato: null },
+        }),
+      })
+      render(<Panes review={dupReview({ '1': '/a/1.aiff', '2': '/a/2.aiff' })} />)
+      expect(await screen.findByTestId('music-review-serato-stars-note')).toHaveTextContent(
+        'If the copy that stays is not in Serato, Serato loses its stars.',
+      )
+    })
+
+    it('says nothing about stars when Serato lists every copy or none', async () => {
+      const libraryCopyInfo = vi
+        .fn<Api['libraryCopyInfo']>()
+        .mockResolvedValueOnce({
+          '/a/1.aiff': { serato: { playlists: 1 } },
+          '/a/2.aiff': { serato: { playlists: 0 } },
+        })
+        .mockResolvedValue({ '/a/3.aiff': { serato: null }, '/a/4.aiff': { serato: null } })
+      setApi({ libraryCopyInfo })
+      const { unmount } = render(
+        <Panes review={dupReview({ '1': '/a/1.aiff', '2': '/a/2.aiff' })} />,
+      )
+      await screen.findAllByText(/^Serato/)
+      expect(screen.queryByTestId('music-review-serato-stars-note')).toBeNull()
+      unmount()
+      render(<Panes review={dupReview({ '1': '/a/3.aiff', '2': '/a/4.aiff' })} />)
+      await screen.findAllByText('Not in Serato')
+      expect(screen.queryByTestId('music-review-serato-stars-note')).toBeNull()
     })
 
     it('shows no library line when the libraries cannot be read', async () => {
