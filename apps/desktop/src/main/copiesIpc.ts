@@ -1,7 +1,7 @@
 import { BrowserWindow, type IpcMainInvokeEvent, ipcMain } from 'electron'
 import log from 'electron-log/main'
-import { WRITABLE_PROGRAMS } from '../shared/djProgram'
-import type { LibraryCopy, ProgramCopies, RestoreResult, WritableProgram } from '../shared/types'
+import { LIBRARY_PROGRAMS, type LibraryProgram } from '../shared/djProgram'
+import type { LibraryCopy, ProgramCopies, RestoreResult } from '../shared/types'
 import { listCopies, recoverRestoreSlot, restoreSlot } from './libraryHistory'
 import { type RestoreDeps, restoreCopy } from './libraryRestore'
 import { serialLibraryFlush } from './libraryTagSync'
@@ -32,14 +32,14 @@ export interface CopiesProgram {
   }
 }
 
-const ORDER = WRITABLE_PROGRAMS
+const ORDER = LIBRARY_PROGRAMS
 
 export function registerCopiesIpc(
-  programs: Record<WritableProgram, CopiesProgram>,
+  programs: Record<LibraryProgram, CopiesProgram>,
   broadcast: (channel: string, payload: unknown) => void,
   converting: () => boolean,
 ): void {
-  const recover = (program: WritableProgram, collectionPath: string) =>
+  const recover = (program: LibraryProgram, collectionPath: string) =>
     serialLibraryFlush(() =>
       programs[program].exclusive(collectionPath, () => recoverRestoreSlot(collectionPath)),
     ).catch((err) =>
@@ -84,7 +84,7 @@ export function registerCopiesIpc(
 
   ipcMain.handle(
     'copies:restore',
-    (e: IpcMainInvokeEvent, program: WritableProgram, copyId: string): Promise<RestoreResult> =>
+    (e: IpcMainInvokeEvent, program: LibraryProgram, copyId: string): Promise<RestoreResult> =>
       serialLibraryFlush(async () => {
         const deps = programs[program]
         const collectionPath = deps?.collectionPath()

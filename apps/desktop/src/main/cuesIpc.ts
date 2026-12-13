@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { type IpcMainInvokeEvent, ipcMain } from 'electron'
 import type { DropInput } from '../shared/autoCue'
 import type { CueFlow } from '../shared/cueFlows'
-import { CUE_PROGRAMS, type CueProgram, isWritable, programOf } from '../shared/djProgram'
+import { CUE_PROGRAMS, type CueProgram, type LibraryProgram, programOf } from '../shared/djProgram'
 import type { GridAudit } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
 import type { CommentMode } from '../shared/phraseCount'
@@ -16,7 +16,6 @@ import type {
   SaveCuesRequest,
   SurcoGrid,
   TrackCues,
-  WritableProgram,
 } from '../shared/types'
 import type { CueSource } from './cueSource'
 import { rekordboxShareDir } from './rekordboxArtwork'
@@ -26,7 +25,7 @@ import type { ProvisionalList } from './rekordboxProvisional'
 
 export function registerCuesIpc(host: {
   collection: () => string
-  beginMoment?: (reason: CopyReason, programs: WritableProgram[]) => void
+  beginMoment?: (reason: CopyReason, programs: LibraryProgram[]) => void
   flow: () => CueFlow
   provisional: Pick<ProvisionalList, 'add'>
   // The same file in each program the editor writes cues to, for a flow to reach them all.
@@ -142,8 +141,11 @@ export function registerCuesIpc(host: {
       const mine = reqs.filter((r) => programOf(r.contentId) === program)
       return target && mine.length > 0 ? [{ ...target, program, mine }] : []
     })
-    const withLibrary = targets.map((t) => t.program).filter(isWritable)
-    if (withLibrary.length > 0) host.beginMoment?.('cues', withLibrary)
+    if (targets.length > 0)
+      host.beginMoment?.(
+        'cues',
+        targets.map((t) => t.program),
+      )
     for (const t of targets) {
       t.queue.enqueue(t.mine.map((req) => ({ ...req, id: randomUUID(), kind: 'cues' })))
       for (const req of t.mine)

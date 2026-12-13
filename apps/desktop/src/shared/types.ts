@@ -2196,7 +2196,7 @@ export type RestoreResult = { ok: true } | { ok: false; reason: RestoreRefusal }
 export type { DjProgram, WritableProgram }
 
 export interface ProgramCopies {
-  program: WritableProgram
+  program: LibraryProgram
   collectionPath: string | null
   copies: LibraryCopy[]
   restore: LibraryCopy | null

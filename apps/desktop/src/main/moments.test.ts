@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { CopyReason, WritableProgram } from '../shared/types'
+import type { LibraryProgram } from '../shared/djProgram'
+import type { CopyReason } from '../shared/types'
 import { serialLibraryFlush } from './libraryTagSync'
 import { createMoments } from './moments'
 import { createSessionBackup, type SessionBackup } from './rekordboxSessionBackup'
@@ -16,11 +17,12 @@ function fakeSession(): SessionBackup {
   }
 }
 
-function fakeSessions(): Record<WritableProgram, SessionBackup> {
+function fakeSessions(): Record<LibraryProgram, SessionBackup> {
   return {
     rekordbox: fakeSession(),
     traktor: fakeSession(),
     engine: fakeSession(),
+    serato: fakeSession(),
     virtualdj: fakeSession(),
   }
 }
@@ -38,6 +40,7 @@ function recorded() {
     rekordbox: session(),
     traktor: session(),
     engine: session(),
+    serato: session(),
     virtualdj: session(),
   }
   return { labels, sessions, moments: createMoments(sessions) }

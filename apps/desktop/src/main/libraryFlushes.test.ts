@@ -258,6 +258,7 @@ const sessions = {
     endRun: vi.fn(),
     failed: () => new Set<string>(),
   },
+  serato: fakeSession(),
   virtualdj: fakeSession(),
 }
 

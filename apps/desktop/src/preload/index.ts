@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AudioAnalysisIpc, CachedBatchHit, PeekableAnalyses } from '../shared/audioIpcContract'
 import type { CueProfile, CueProfileRead, TasteTrack } from '../shared/cueProfile'
 import type { WindowSnapshot } from '../shared/diagnostics'
+import type { LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { SimilarStatus } from '../shared/similar'
 import type { ToReviewEntry } from '../shared/toReview'
@@ -48,7 +49,6 @@ import type {
   UsbVolumeList,
   WaveformResult,
   WaveformScan,
-  WritableProgram,
 } from '../shared/types'
 import type { Verification } from '../shared/verification'
 import type { Api } from './api'
@@ -359,7 +359,7 @@ const api: Api = {
   revealLog: (): Promise<void> => ipcRenderer.invoke('log:reveal'),
   revealBackups: (): Promise<string> => ipcRenderer.invoke('backups:reveal'),
   copiesStatus: (): Promise<ProgramCopies[]> => ipcRenderer.invoke('copies:status'),
-  restoreCopy: (program: WritableProgram, copyId: string): Promise<RestoreResult> =>
+  restoreCopy: (program: LibraryProgram, copyId: string): Promise<RestoreResult> =>
     ipcRenderer.invoke('copies:restore', program, copyId),
   sourceChanged: (path: string): Promise<boolean> =>
     ipcRenderer.invoke('files:sourceChanged', path),

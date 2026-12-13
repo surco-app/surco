@@ -305,9 +305,16 @@ import {
 } from './replacedStore'
 import { registerRowWavesIpc } from './rowWavesIpc'
 import { applySeratoBatch } from './seratoBatch'
+import {
+  listSeratoCopies,
+  recoverSeratoCopies,
+  restoreSeratoCopy,
+  seratoCopyKey,
+  takeSeratoCopy,
+} from './seratoCopies'
 import { seratoCueSource } from './seratoCueSource'
 import { seratoLibraryRoots } from './seratoLibrary'
-import { createSeratoSessionCopy, recoverSeratoTemps } from './seratoLibraryWrite'
+import { recoverSeratoTemps } from './seratoLibraryWrite'
 import { seratoEdit } from './seratoPlaylistEditIpc'
 import { seratoRead } from './seratoPlaylistsIpc'
 import { repointSerato, settleSeratoRepoint } from './seratoRepoint'
@@ -515,10 +522,20 @@ const virtualdjSessionBackup = createSessionBackup({
     }
   },
 })
-const seratoSessionCopy = createSeratoSessionCopy(
-  join(app.getPath('userData'), 'serato-session'),
-  seratoRoots,
-)
+const seratoSessionBackup = createSessionBackup({
+  take: async (_path, _companions, reason) => {
+    try {
+      return takeSeratoCopy(seratoCopies(), reason)
+    } finally {
+      broadcast('copies:changed', null)
+    }
+  },
+})
+const seratoSessionCopy = () => seratoSessionBackup.ensure(seratoCopyKey(seratoRoots()))
+const seratoCopies = () => ({
+  backupDir: join(app.getPath('userData'), 'serato-backups'),
+  roots: seratoRoots,
+})
 function seratoRoots() {
   try {
     const volumes = readdirSync('/Volumes').map((name) => join('/Volumes', name))
@@ -550,6 +567,7 @@ const sessions = {
   rekordbox: rekordboxSessionBackup,
   traktor: traktorSessionBackup,
   engine: engineSessionBackup,
+  serato: seratoSessionBackup,
   virtualdj: virtualdjSessionBackup,
 }
 const moments = createMoments(sessions)
@@ -3003,6 +3021,27 @@ function registerIpc(): void {
         foldLog: foldLeftJournal,
         exclusive: withEngineDatabase,
         onDiscarded: () => queueDiscarded('engine'),
+      },
+      serato: {
+        collectionPath: () => seratoCopyKey(seratoRoots()) || null,
+        untouched: () => libraryUntouched('serato'),
+        session: seratoSessionBackup,
+        queue: seratoCueQueue,
+        ensureClosed: async () => !(await DJ_PROCESSES.serato.isRunning()),
+        isRunning: DJ_PROCESSES.serato.isRunning,
+        pendingLog: () => false,
+        exclusive: (_path, task) => task(),
+        onDiscarded: () => queueDiscarded('serato'),
+        history: {
+          list: () => listSeratoCopies(seratoCopies()),
+          recover: () => recoverSeratoCopies(seratoCopies()),
+          restore: (copyId, deps) =>
+            restoreSeratoCopy(copyId, {
+              ...seratoCopies(),
+              ...deps,
+              seratoOpen: DJ_PROCESSES.serato.isRunning,
+            }),
+        },
       },
       virtualdj: {
         collectionPath: () => virtualdjCopyKey(virtualdjRoots()) || null,

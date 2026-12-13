@@ -48,6 +48,7 @@ import { libraryStatus } from './libraryStatus'
 import { nmlTagPatches } from './libraryTagPatches'
 import { serialLibraryFlush, syncLibraryTags, tagSyncOf } from './libraryTagSync'
 import { endNmlBatch, nmlBatchOpen } from './nmlBatch'
+import { reservedPlaylistIds } from './queueMade'
 import { endRekordboxBatch, type RekordboxRepoint, rekordboxBatchOpen } from './rekordboxBatch'
 import { replaceRekordboxDuplicates } from './rekordboxDuplicates'
 import { type FlushResult, flushRekordboxSync, REKORDBOX_KEYS } from './rekordboxFlush'
@@ -56,7 +57,6 @@ import { findRekordboxCollection } from './rekordboxPath'
 import { isRekordboxRunning } from './rekordboxProcess'
 import type { ProvisionalList } from './rekordboxProvisional'
 import { COLLECTION_WIDE, type RekordboxQueue } from './rekordboxQueue'
-import { reservedPlaylistIds } from './queueMade'
 import { libraryTrackOps, queueConversionRun, trackOpsFromRun } from './rekordboxQueueFromRun'
 import type { QueueOp } from './rekordboxQueueOps'
 import type { createSessionBackup } from './rekordboxSessionBackup'
@@ -133,7 +133,7 @@ export interface LibraryHost {
 }
 
 type SessionBackup = ReturnType<typeof createSessionBackup>
-export type Sessions = Record<WritableProgram, SessionBackup>
+export type Sessions = Record<LibraryProgram, SessionBackup>
 
 // A collection can live on an external drive. Gone because that drive is not mounted, it
 // comes back when the drive does, unlike one deleted from a disk that is there.
@@ -636,7 +636,7 @@ export async function repointRekordbox(
 // its own: Traktor gets added tracks and a replace's moved entry, rekordbox and VirtualDJ
 // queued adds, Engine DJ tracks added to m.db. So a library is untouched only with both its
 // Sync and its Add toggle off.
-export function libraryUntouched(program: WritableProgram): boolean {
+export function libraryUntouched(program: LibraryProgram): boolean {
   const settings = getSettings()
   return !settings[UPDATE_SETTING[program]] && !settings[ADD_SETTING[program]]
 }

@@ -1,13 +1,13 @@
-import { WRITABLE_PROGRAMS } from '../shared/djProgram'
-import type { CopyReason, WritableProgram } from '../shared/types'
+import { LIBRARY_PROGRAMS, type LibraryProgram } from '../shared/djProgram'
+import type { CopyReason } from '../shared/types'
 import type { SessionBackup } from './rekordboxSessionBackup'
 
-const PROGRAMS = WRITABLE_PROGRAMS
+const PROGRAMS = LIBRARY_PROGRAMS
 
 type Serial = <T>(task: () => Promise<T>) => Promise<T>
 
-export function createMoments(sessions: Record<WritableProgram, SessionBackup>): {
-  begin: (reason: CopyReason, programs?: readonly WritableProgram[]) => void
+export function createMoments(sessions: Record<LibraryProgram, SessionBackup>): {
+  begin: (reason: CopyReason, programs?: readonly LibraryProgram[]) => void
   beginLoose: (collectionPath: string) => void
   duringRunFlush: <T>(task: () => Promise<T>) => Promise<T>
   runFlush: <T>(

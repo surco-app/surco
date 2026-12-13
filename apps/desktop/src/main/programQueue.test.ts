@@ -297,9 +297,8 @@ describe('createProgramQueue', () => {
     expect(deps.processes.engine.isRunning).not.toHaveBeenCalled()
   })
 
-  // Serato has no library copy moment, being read only for the run, but the check waits for its
-  // queue to move a replacement, so it hears how each apply went.
-  it('writes Serato saves only once Serato is closed, without asking it to quit, outside the library copy moments, and tells the checks', async () => {
+  // The check waits for the Serato queue to move a replacement, so it hears how each apply went.
+  it('writes Serato saves only once Serato is closed, without asking it to quit, and tells the checks', async () => {
     const applyBatch = vi.fn<QueueDeps['applyBatch']>(async (_c, ops, ensureClosed) => {
       if (!(await ensureClosed())) return { ok: false, reason: 'cancelled' }
       return {
@@ -341,12 +340,32 @@ describe('createProgramQueue', () => {
       program: 'serato',
       value: expect.objectContaining({ tracks: 1 }),
     })
-    expect(deps.moments.begin).not.toHaveBeenCalled()
     expect(deps.settled).toHaveBeenLastCalledWith(
       'serato',
       expect.objectContaining({ status: 'applied' }),
     )
     expect(deps.processes.engine.isRunning).not.toHaveBeenCalled()
     pq.watch.stop()
+  })
+
+  it('opens a Serato copy before its queue writes, so Copias holds the crates as they were', async () => {
+    const { pq, deps, running } = setup({
+      program: 'serato',
+      queue: {
+        store: { read: () => null, write: () => {}, setAside: () => {} },
+        collection: () => '/Users/dj/Music/_Serato_',
+        applyBatch: async () => ({ ok: true, wrote: true, outcomes: [] }),
+        repoint: async () => [],
+        nodeStamps: async () => ({}),
+        onChange: () => {},
+        addsTracks: false,
+      },
+    })
+    running.now = false
+    await pq.applyNow()
+    expect(deps.moments.begin).not.toHaveBeenCalled()
+    pq.queue.enqueue([], [REPOINT])
+    await pq.applyNow()
+    expect(deps.moments.begin).toHaveBeenCalledWith('queue', ['serato'])
   })
 })

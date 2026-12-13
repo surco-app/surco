@@ -1978,8 +1978,8 @@ describe('registerCuesIpc for Serato tracks', () => {
     expect(words).toHaveBeenCalledWith('/Music/gone/s.mp3')
   })
 
-  it('queues a Serato track’s cues on the Serato queue and writes them quietly, with no library copy moment, since the file keeps its own original', async () => {
-    const { queues, beginMoment, applySerato } = register()
+  it('queues a Serato track’s cues on the Serato queue and writes them quietly', async () => {
+    const { queues, applySerato } = register()
     await handler('cues:save')({ sender: {} }, [saveOf(ID)])
     expect(
       vi.mocked(queues.serato.enqueue).mock.calls[0][0].map((o) => (o as CuesOp).contentId),
@@ -1987,14 +1987,19 @@ describe('registerCuesIpc for Serato tracks', () => {
     for (const q of [queues.rekordbox, queues.engine, queues.traktor])
       expect(q.enqueue).not.toHaveBeenCalled()
     expect(applySerato).toHaveBeenCalled()
-    expect(beginMoment).not.toHaveBeenCalled()
   })
 
-  it('saves Serato after the other programs in one Save all, and opens the copy moment only for those with a library', async () => {
+  it('opens a Serato copy before Serato cues are saved, so Copias can put the crates back', async () => {
+    const { beginMoment } = register()
+    await handler('cues:save')({ sender: {} }, [saveOf(ID)])
+    expect(beginMoment).toHaveBeenCalledWith('cues', ['serato'])
+  })
+
+  it('saves Serato after the other programs in one Save all, and opens the copy moment in each', async () => {
     const { order, beginMoment } = register()
     await handler('cues:save')({ sender: {} }, [saveOf(ID), saveOf('103')])
     expect(order).toEqual(['rekordbox', 'serato'])
-    expect(beginMoment).toHaveBeenCalledWith('cues', ['rekordbox'])
+    expect(beginMoment).toHaveBeenCalledWith('cues', ['rekordbox', 'serato'])
   })
 
   it('shows and takes back a Serato save from the Serato queue, and never the rekordbox one', async () => {

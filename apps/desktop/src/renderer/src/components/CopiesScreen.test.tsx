@@ -2,13 +2,8 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type {
-  LibraryCopy,
-  ProgramCopies,
-  RestoreResult,
-  TrashEntry,
-  WritableProgram,
-} from '../../../shared/types'
+import type { LibraryProgram } from '../../../shared/djProgram'
+import type { LibraryCopy, ProgramCopies, RestoreResult, TrashEntry } from '../../../shared/types'
 import i18n from '../i18n'
 import es from '../i18n/locales/es.json'
 import { OpenSettingsProvider } from '../lib/openSettingsContext'
@@ -37,7 +32,7 @@ const copy = (over: Partial<LibraryCopy> = {}): LibraryCopy => ({
   ...over,
 })
 
-const program = (name: WritableProgram, over: Partial<ProgramCopies> = {}): ProgramCopies => ({
+const program = (name: LibraryProgram, over: Partial<ProgramCopies> = {}): ProgramCopies => ({
   program: name,
   collectionPath: `/lib/${name}`,
   copies: [],
@@ -88,7 +83,7 @@ function renderScreen(
   const props = {
     programs,
     trash: musicTrash(),
-    onRestore: vi.fn<(p: WritableProgram, id: string) => Promise<RestoreResult>>(async () => ({
+    onRestore: vi.fn<(p: LibraryProgram, id: string) => Promise<RestoreResult>>(async () => ({
       ok: true,
     })),
     onReveal: vi.fn(),
@@ -173,6 +168,27 @@ describe('CopiesScreen', () => {
       fireEvent.click(screen.getByTestId('confirm-ok'))
     })
     expect(onRestore).toHaveBeenCalledWith('virtualdj', 'lists/b')
+  })
+
+  it('shows Serato in Copias between Engine DJ and VirtualDJ and restores one of its copies, so a bad Serato write can be undone like in the other programs', async () => {
+    const { onRestore } = renderScreen([
+      program('virtualdj', { copies: [latest] }),
+      program('serato', { copies: [latest] }),
+      program('engine', { copies: [latest] }),
+    ])
+    expect(
+      screen.getAllByTestId(/^copies-section-/).map((el) => el.getAttribute('data-testid')),
+    ).toEqual([
+      'copies-section-engine',
+      'copies-section-serato',
+      'copies-section-virtualdj',
+      'copies-section-music',
+    ])
+    fireEvent.click(screen.getByTestId('copies-restore-serato'))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('confirm-ok'))
+    })
+    expect(onRestore).toHaveBeenCalledWith('serato', 'new')
   })
 
   it('drops the last backup row of a program before its first copy', () => {
@@ -357,7 +373,7 @@ describe('CopiesScreen', () => {
 
   it('a restore that worked says to when, until the next attempt', async () => {
     const onRestore = vi
-      .fn<(p: WritableProgram, id: string) => Promise<RestoreResult>>()
+      .fn<(p: LibraryProgram, id: string) => Promise<RestoreResult>>()
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: false, reason: 'running' })
     renderScreen([program('rekordbox', { copies: [latest, older] })], { onRestore })

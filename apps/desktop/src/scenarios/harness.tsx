@@ -558,6 +558,7 @@ const sessions = {
   rekordbox: createSessionBackup({}),
   traktor: createSessionBackup({}),
   engine: createSessionBackup({}),
+  serato: createSessionBackup({}),
   virtualdj: createSessionBackup({}),
 }
 

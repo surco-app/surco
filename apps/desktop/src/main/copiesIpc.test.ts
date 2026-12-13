@@ -22,7 +22,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
-import type { ProgramCopies, WritableProgram } from '../shared/types'
+import type { LibraryProgram } from '../shared/djProgram'
+import type { ProgramCopies } from '../shared/types'
 import { type CopiesProgram, registerCopiesIpc } from './copiesIpc'
 import { withEngineDatabase } from './engineLibrary'
 import { setLibraryBackupRoot } from './libraryBackups'
@@ -59,11 +60,12 @@ function program(over: Partial<CopiesProgram> = {}): CopiesProgram {
   }
 }
 
-function programs(over: Partial<Record<WritableProgram, Partial<CopiesProgram>>> = {}) {
+function programs(over: Partial<Record<LibraryProgram, Partial<CopiesProgram>>> = {}) {
   return {
     rekordbox: program(over.rekordbox),
     traktor: program(over.traktor),
     engine: program(over.engine),
+    serato: program({ collectionPath: () => null, ...over.serato }),
     virtualdj: program({ collectionPath: () => null, ...over.virtualdj }),
   }
 }
@@ -523,5 +525,64 @@ describe('copies:restore', () => {
     })
     await added
     expect(readFileSync(path, 'utf8')).toBe('m.db+added')
+  })
+})
+
+describe('Serato copies', () => {
+  const copy = {
+    id: '2026-11-11T10-01-00-000Z',
+    collectionPath: '/Music/_Serato_/database V2',
+    takenAt: 1000,
+    reason: 'queue' as const,
+    files: [],
+  }
+
+  it('lists and restores Serato copies, asking Serato closed and dropping only its queue', async () => {
+    const order: string[] = []
+    const restore = vi.fn<NonNullable<CopiesProgram['history']>['restore']>(async (_id, deps) => {
+      if (!(await deps.ensureClosed())) return { ok: false, reason: 'running' }
+      deps.discardQueue()
+      return { ok: true }
+    })
+    const virtualdjDiscard = vi.fn()
+    registerCopiesIpc(
+      programs({
+        virtualdj: {
+          collectionPath: () => '/VirtualDJ/database.xml',
+          queue: { state: () => ({ tracks: 0, changes: 0 }), discardCurrent: virtualdjDiscard },
+        },
+        serato: {
+          collectionPath: () => '/Music/_Serato_/database V2',
+          history: { list: () => ({ copies: [copy], restore: null }), restore, recover: vi.fn() },
+          ensureClosed: async () => {
+            order.push('close')
+            return true
+          },
+          queue: {
+            state: () => ({ tracks: 1, changes: 1 }),
+            discardCurrent: () => order.push('discard'),
+          },
+          onDiscarded: () => order.push('settled'),
+        },
+      }),
+      broadcast,
+      () => false,
+    )
+    expect((await status()).find((p) => p.program === 'serato')).toEqual({
+      program: 'serato',
+      collectionPath: '/Music/_Serato_/database V2',
+      copies: [copy],
+      restore: null,
+      pending: 2,
+      halted: false,
+      copyFailed: false,
+      untouched: false,
+    })
+    expect(await handlerFor('copies:restore')({ sender: {} }, 'serato', copy.id)).toEqual({
+      ok: true,
+    })
+    expect(restore.mock.calls[0][0]).toBe(copy.id)
+    expect(order).toEqual(['close', 'discard', 'settled'])
+    expect(virtualdjDiscard).not.toHaveBeenCalled()
   })
 })

@@ -7,7 +7,7 @@ import type { DropInput } from '../shared/autoCue'
 import type { CueProfile, CueProfileRead, TasteTrack } from '../shared/cueProfile'
 import type { WindowSnapshot } from '../shared/diagnostics'
 import type { DjApi } from '../shared/djApi'
-import type { CueProgram } from '../shared/djProgram'
+import type { CueProgram, LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
@@ -92,7 +92,6 @@ import type {
   UsbVolumeList,
   WaveformResult,
   WaveformScan,
-  WritableProgram,
 } from '../shared/types'
 import type { Verification } from '../shared/verification'
 
@@ -459,7 +458,7 @@ export interface Api {
   revealLog: () => Promise<void>
   revealBackups: () => Promise<string>
   copiesStatus: () => Promise<ProgramCopies[]>
-  restoreCopy: (program: WritableProgram, copyId: string) => Promise<RestoreResult>
+  restoreCopy: (program: LibraryProgram, copyId: string) => Promise<RestoreResult>
   onCopiesChanged: (cb: () => void) => () => void
   // Opens a prefilled report in the OS mail client. Only the error text crosses the
   // bridge; main stamps version and OS and builds the address itself.

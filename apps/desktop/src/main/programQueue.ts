@@ -1,5 +1,5 @@
 import { DJ_CUE_QUEUE_APPLIED } from '../shared/djApi'
-import { type CueProgram, isWritable, type WritableProgram } from '../shared/djProgram'
+import { type CueProgram, isWritable, type LibraryProgram } from '../shared/djProgram'
 import type { CopyReason } from '../shared/types'
 import type { VerifyProgram } from '../shared/verification'
 import type { RekordboxRepoint } from './rekordboxBatch'
@@ -31,7 +31,7 @@ export interface ProgramQueueDeps {
   broadcast: (channel: string, payload: unknown) => void
   settled: (program: VerifyProgram, result: QueueApply | 'threw') => void
   discarded?: (program: CueProgram, ops: QueueOp[]) => void
-  moments: { begin: (reason: CopyReason, programs?: readonly WritableProgram[]) => void }
+  moments: { begin: (reason: CopyReason, programs?: readonly LibraryProgram[]) => void }
   serial: Serial
   processes: Record<CueProgram, { isRunning: () => Promise<boolean> }>
 }
@@ -72,7 +72,7 @@ export function createProgramQueue<
   // Its own moment, opened inside the serial turn, so the write gets a dated copy of the
   // collection from just before it rather than reusing one taken long ago.
   const applyInMoment = (ensureClosed: () => Promise<boolean>): Promise<QueueApply> => {
-    if (isWritable(program) && !queue.isEmpty()) deps.moments.begin('queue', [program])
+    if (!queue.isEmpty()) deps.moments.begin('queue', [program])
     return queue.apply(ensureClosed)
   }
   const watch = watchRekordboxQueue({
