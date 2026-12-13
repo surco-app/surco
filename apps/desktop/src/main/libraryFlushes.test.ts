@@ -1663,6 +1663,29 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
         expect(serato.enqueue).toHaveBeenCalledWith([], [MOVE])
       })
     })
+
+    it('is queued even when Traktor fails before any program settles', async () => {
+      await released(async (roots) => {
+        const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
+        Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+          configurable: true,
+          get: () => {
+            throw new Error('traktor before failed')
+          },
+        })
+        try {
+          await expect(flush(serato)).rejects.toThrow('traktor before failed')
+        } finally {
+          Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+            configurable: true,
+            enumerable: true,
+            writable: true,
+            value: '',
+          })
+        }
+        expect(serato.enqueue).toHaveBeenCalledWith([], [MOVE])
+      })
+    })
   })
 
   // Decided 22/11 (option A): Serato follows a replacement even though it costs the stars,

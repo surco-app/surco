@@ -827,23 +827,27 @@ export async function flushConversionBatch(
       staying('virtualdj'),
     ),
   }
-  for (const program of FLUSH_ORDER) await flushers[program].before()
-  // The run's repoints, taken once: rekordbox and Engine DJ each apply the same list to
-  // their own library, and closing the batch twice would hand the second one nothing.
-  const repoints = endRekordboxBatch()
-  const run: ConversionRun = {
-    repoints,
-    later: rekordboxBatchOpen(),
-    addable: repoints.some((repoint) => repoint.meta),
-  }
   const outcome: Partial<FlushOutcome> = {}
   let seratoMoved: string[] = []
-  // Serato's step runs even when another program's throws: a move its retire released has no
-  // other way back to the track.
+  let run!: ConversionRun
+  // Serato's step runs even when another program's throws, in its before() or its settle: a
+  // move its retire released has no other way back to the track.
   try {
+    try {
+      for (const program of FLUSH_ORDER) await flushers[program].before()
+    } finally {
+      // The run's repoints, taken once: rekordbox and Engine DJ each apply the same list to
+      // their own library, and closing the batch twice would hand the second one nothing.
+      const repoints = endRekordboxBatch()
+      run = {
+        repoints,
+        later: rekordboxBatchOpen(),
+        addable: repoints.some((repoint) => repoint.meta),
+      }
+    }
     for (const program of FLUSH_ORDER) await settle(outcome, program, flushers[program], run)
   } finally {
-    const released = run.later ? [] : takeSeratoReleases(repoints)
+    const released = run.later ? [] : takeSeratoReleases(run.repoints)
     if (queues.serato) {
       const serato = { ...queues.serato, enqueue: noting('serato', queues.serato.enqueue) }
       let queuedReleased: RekordboxRepoint[] = []
