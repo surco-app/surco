@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../../../shared/media'
-import { routeAudio } from '../lib/audioOutput'
+import { playRouted, routeAudio } from '../lib/audioOutput'
 import { holdForAudition } from '../lib/auditionHolds'
 
 type AbSide = 'original' | 'repaired'
@@ -186,7 +186,7 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
     // Re-align before rolling: a paused pair can drift if one leg was still buffering
     // when the other stopped, and an A/B comparing two different instants is a lie.
     original.currentTime = repaired.currentTime
-    void Promise.all([original.play(), repaired.play()])
+    void Promise.all([playRouted(original), playRouted(repaired)])
       .then(() => {
         setPlaying(true)
         // Start the drift correction now that there is drift to correct. Guarded so a

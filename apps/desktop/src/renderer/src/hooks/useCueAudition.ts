@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { mediaReloadUrl, mediaUrl } from '../../../shared/media'
-import { routeAudio } from '../lib/audioOutput'
+import { playRouted, routeAudio } from '../lib/audioOutput'
 import { holdForAudition } from '../lib/auditionHolds'
 import { EPISODE_MOVED_ON_SECONDS, reloadBudget } from '../lib/errorReloads'
 import { playheadSmoother } from '../lib/playheadSmoother'
@@ -137,8 +137,7 @@ export function useCueAudition(
     (audio: HTMLAudioElement): void => {
       audio.currentTime = elementSec(wantedMs.current, lead.current)
       playsInFlight.current++
-      audio
-        .play()
+      playRouted(audio)
         .finally(() => {
           playsInFlight.current--
         })

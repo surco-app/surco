@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   outputLabel,
+  playRouted,
   resetAudioOutput,
   routeAudio,
   setAudioOutput,
@@ -181,6 +182,25 @@ describe('routing', () => {
     expect(sink.sinkId).toBe('dev-1')
   })
 
+  it('tries a failed switch again on the next devicechange, as a device just plugged in may not take it yet', async () => {
+    const sink = fakeSink()
+    routeAudio(sink)
+    devices.enumerateDevices.mockResolvedValue([output('dev-1')])
+    setAudioOutput('dev-1')
+    await flush()
+    devices.enumerateDevices.mockResolvedValue([])
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    sink.setSinkId.mockImplementationOnce(() => Promise.reject(new Error('NotReadableError')))
+    devices.enumerateDevices.mockResolvedValue([output('dev-1')])
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    expect(sink.sinkId).toBe('')
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    expect(sink.sinkId).toBe('dev-1')
+  })
+
   it('acts only on the latest device list when two answers arrive out of order', async () => {
     const sink = fakeSink()
     routeAudio(sink)
@@ -297,5 +317,31 @@ describe('outputLabel', () => {
     expect(outputLabel('MacBook Pro Speakers (Built-in)')).toBe('MacBook Pro Speakers')
     expect(outputLabel('MacBook Pro Speakers (built-in)')).toBe('MacBook Pro Speakers')
     expect(outputLabel('Speakers (Realtek(R) Audio)')).toBe('Speakers (Realtek(R) Audio)')
+  })
+})
+
+describe('playRouted', () => {
+  it('plays at once when no switch is on its way, so the default path loses no time', () => {
+    const el = { ...fakeSink(), play: vi.fn(() => Promise.resolve()) }
+    routeAudio(el)
+    void playRouted(el)
+    expect(el.play).toHaveBeenCalledOnce()
+  })
+
+  it('waits for the switch to the chosen device before sounding, so nothing leaks out of the system output', async () => {
+    let land: () => void = () => {}
+    const el = {
+      sinkId: '',
+      setSinkId: vi.fn(() => new Promise<void>((r) => (land = r))),
+      play: vi.fn(() => Promise.resolve()),
+    }
+    routeAudio(el)
+    setAudioOutput('dev-1')
+    const played = playRouted(el)
+    await flush()
+    expect(el.play).not.toHaveBeenCalled()
+    land()
+    await played
+    expect(el.play).toHaveBeenCalledOnce()
   })
 })

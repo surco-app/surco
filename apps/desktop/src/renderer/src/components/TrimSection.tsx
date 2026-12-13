@@ -17,7 +17,7 @@ import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useWaveform } from '../hooks/useWaveform'
 import { useWaveformWindow } from '../hooks/useWaveformWindow'
-import { routeAudio } from '../lib/audioOutput'
+import { playRouted, routeAudio } from '../lib/audioOutput'
 import { holdForAudition } from '../lib/auditionHolds'
 import { wheelZoom } from '../lib/cuePlayhead'
 import { formatTime } from '../lib/duration'
@@ -908,8 +908,7 @@ export function TrimSection({
     audio.onloadedmetadata = () => {
       if (audioRef.current !== audio) return
       audio.currentTime = from
-      audio
-        .play()
+      playRouted(audio)
         .then(() => {
           if (audioRef.current !== audio) return
           stopTimer.current = setTimeout(stopAudition, (until - from) * 1000)

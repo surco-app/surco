@@ -17,10 +17,31 @@ let reconciling = 0
 // sinkId only changes once a switch lands, which takes a while on an AudioContext, so a switch
 // still on its way is what a sink is compared by.
 let wanted = new WeakMap<AudioSink, string>()
+let landing = new WeakMap<AudioSink, Promise<void>>()
 
+// A switch that failed is forgotten, so the next devicechange compares the sink by where it
+// really plays and tries again. A device just plugged in may refuse it for a moment.
 function send(sink: AudioSink, id: string): Promise<void> {
   wanted.set(sink, id)
-  return sink.setSinkId(id)
+  const switching = sink.setSinkId(id)
+  const settled = switching.then(
+    () => {},
+    () => {
+      if (wanted.get(sink) === id) wanted.delete(sink)
+    },
+  )
+  landing.set(sink, settled)
+  void settled.then(() => {
+    if (landing.get(sink) === settled) landing.delete(sink)
+  })
+  return switching
+}
+
+// A sound made on demand would start on the system output while its switch is on the way.
+// With nothing on the way it plays at once, as before there was any choice.
+export function playRouted(el: AudioSink & { play(): Promise<void> }): Promise<void> {
+  const pending = landing.get(el)
+  return pending ? pending.then(() => el.play()) : el.play()
 }
 
 // An unplugged device plays through the system output instead of going silent.
@@ -124,4 +145,5 @@ export function resetAudioOutput(): void {
   chosen = ''
   reconciling = 0
   wanted = new WeakMap()
+  landing = new WeakMap()
 }

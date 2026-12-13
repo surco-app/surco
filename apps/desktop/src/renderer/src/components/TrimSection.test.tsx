@@ -986,6 +986,26 @@ describe('TrimSection', () => {
     expect(audio?.setSinkId).not.toHaveBeenCalledWith('dev-2')
   })
 
+  it('starts the audition only once the switch to the chosen output device has landed', async () => {
+    setAudioOutput('dev-1')
+    render(section({ value: { startSec: 9.7, endSec: 90.3 } }))
+    const btn = await screen.findByTestId('trim-audition-start', undefined, { timeout: 3000 })
+    let land: () => void = () => {}
+    const realAudio = globalThis.Audio
+    vi.stubGlobal(
+      'Audio',
+      class extends (realAudio as unknown as new () => object) {
+        setSinkId = vi.fn(() => new Promise<void>((r) => (land = r)))
+      },
+    )
+    fireEvent.click(btn)
+    const audio = audios.at(-1)
+    act(() => audio?.onloadedmetadata?.())
+    expect(play).not.toHaveBeenCalled()
+    await act(async () => land())
+    expect(play).toHaveBeenCalledOnce()
+  })
+
   // On Windows the audition's stream holds the source open and a conversion's rename over
   // it failed blaming "another program", which was Surco. Releasing the file for the job
   // has to silence the audition and let go of its stream.
