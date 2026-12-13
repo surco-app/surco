@@ -5,7 +5,7 @@ import { crateFileOf } from './seratoCrateFile'
 import { parseSeratoCrate, parseSeratoDatabase } from './seratoDatabase'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import { tempsUnder, twoRoots } from './seratoLibraryFixture'
-import { removeSeratoTracks, seratoListsAny } from './seratoRemove'
+import { removeSeratoTracks, seratoCutShortFor, seratoListsAny } from './seratoRemove'
 
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 vi.mock('./seratoCuesWrite', () => ({ applySeratoCuesBatch: vi.fn() }))
@@ -120,5 +120,22 @@ describe('seratoListsAny', () => {
     expect(seratoListsAny([`/${A}`], lib.roots)).toBe(true)
     expect(seratoListsAny([`/${B}`], lib.roots)).toBe(true)
     expect(seratoListsAny(['/Users/dj/Music/Z.mp3'], lib.roots)).toBe(false)
+  })
+})
+
+describe('seratoCutShortFor', () => {
+  // The removal asks this before any library writes, so a Serato library the run would refuse
+  // stops every library and none is left half-changed.
+  it('says when the run would refuse the files for a Serato library cut short', () => {
+    const lib = library([entry(A)], { internal: [['Broken', [A]]], truncated: ['Broken'] })
+
+    expect(seratoCutShortFor([`/${A}`], lib.roots)).toBe(true)
+    expect(seratoCutShortFor(['/Volumes/Elsewhere/Z.mp3'], lib.roots)).toBe(false)
+  })
+
+  it('says no for a library read in full', () => {
+    const lib = library([entry(A)], { internal: [['Set', [A]]] })
+
+    expect(seratoCutShortFor([`/${A}`], lib.roots)).toBe(false)
   })
 })

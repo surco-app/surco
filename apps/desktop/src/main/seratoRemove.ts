@@ -42,6 +42,13 @@ export function seratoListsAny(paths: string[], roots: SeratoLibraryRoot[]): boo
   return paths.some((path) => removeOne(draft, path, roots) !== 'none')
 }
 
+// Read only: whether removeSeratoTracks would refuse the run because a library of these files is
+// cut short.
+export function seratoCutShortFor(paths: string[], roots: SeratoLibraryRoot[]): boolean {
+  const draft = createSeratoDraft()
+  return paths.some((path) => removeOne(draft, path, roots) === 'truncated')
+}
+
 export async function removeSeratoTracks(
   paths: string[],
   deps: SeratoCommitDeps,

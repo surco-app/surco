@@ -158,6 +158,7 @@ export function seratoRemovalStep(deps: {
   track: Activity['track']
   seratoOpen: () => Promise<boolean>
   lists: (paths: string[]) => boolean
+  cutShort: (paths: string[]) => boolean
   remove: (paths: string[]) => Promise<LibraryRemoveReport[]>
 }): RemovalStep {
   const track = quietTrack(deps.track, (reports: LibraryRemoveReport[]) =>
@@ -165,9 +166,17 @@ export function seratoRemovalStep(deps: {
   )
   return {
     ready: async (paths) => {
-      if (!(await deps.seratoOpen()) || !deps.lists(paths)) return true
+      // A library cut short is refused by run, but only after Traktor has written: asked here,
+      // before any library writes, every library keeps the file instead of half of them.
+      const reason =
+        (await deps.seratoOpen()) && deps.lists(paths)
+          ? 'serato-running'
+          : deps.cutShort(paths)
+            ? 'unreadable'
+            : null
+      if (!reason) return true
       await deps.track('export', 'activity.seratoSync', async () => undefined, {
-        summary: () => ({ detailKey: SERATO_SKIP_KEYS['serato-running'], status: 'warn' as const }),
+        summary: () => ({ detailKey: SERATO_SKIP_KEYS[reason], status: 'warn' as const }),
       })
       return false
     },

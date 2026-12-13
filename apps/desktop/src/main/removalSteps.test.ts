@@ -151,6 +151,7 @@ describe('seratoRemovalStep', () => {
         track: t,
         seratoOpen: async () => true,
         lists: () => false,
+        cutShort: () => false,
         remove,
       }).ready(['/a']),
     )
@@ -163,10 +164,13 @@ describe('seratoRemovalStep', () => {
   it('stops the removal when Serato is open and lists a file', async () => {
     const lists = vi.fn(() => true)
     const said = summaryOf(async (t) =>
-      seratoRemovalStep({ track: t, seratoOpen: async () => true, lists, remove }).ready([
-        '/a',
-        '/b',
-      ]),
+      seratoRemovalStep({
+        track: t,
+        seratoOpen: async () => true,
+        lists,
+        cutShort: () => false,
+        remove,
+      }).ready(['/a', '/b']),
     )
     expect(await said.run()).toBe(false)
     expect(lists).toHaveBeenCalledWith(['/a', '/b'])
@@ -178,9 +182,28 @@ describe('seratoRemovalStep', () => {
       track,
       seratoOpen: async () => false,
       lists: () => true,
+      cutShort: () => false,
       remove,
     })
     expect(await step.ready(['/a'])).toBe(true)
+  })
+
+  // The run refuses a Serato library cut short only after Traktor, earlier in the run, has
+  // already taken its entry and cues out: asked first, every library keeps the file.
+  it('stops the removal before any library writes when the Serato library is cut short', async () => {
+    const cutShort = vi.fn(() => true)
+    const said = summaryOf(async (t) =>
+      seratoRemovalStep({
+        track: t,
+        seratoOpen: async () => false,
+        lists: () => true,
+        cutShort,
+        remove,
+      }).ready(['/a']),
+    )
+    expect(await said.run()).toBe(false)
+    expect(cutShort).toHaveBeenCalledWith(['/a'])
+    expect(said.rows).toEqual([{ detailKey: 'activity.seratoSyncUnreadable', status: 'warn' }])
   })
 
   it('counts every file taken out of the database or a crate', async () => {
@@ -189,6 +212,7 @@ describe('seratoRemovalStep', () => {
         track: t,
         seratoOpen: async () => false,
         lists: () => true,
+        cutShort: () => false,
         remove: async () => [{ outcome: 'removed' }, { outcome: 'unlisted' }, { outcome: 'none' }],
       }).run(['/a', '/b', '/c']),
     )
@@ -209,6 +233,7 @@ describe('seratoRemovalStep', () => {
         track: t,
         seratoOpen: async () => false,
         lists: () => true,
+        cutShort: () => false,
         remove: async () => [{ outcome, reason }],
       }).run(['/a']),
     )

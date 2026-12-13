@@ -80,7 +80,7 @@ import { replaceSeratoDuplicates } from './seratoDuplicates'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import { createSeratoDraft } from './seratoLibraryWrite'
 import { isSeratoRunning } from './seratoProcess'
-import { removeSeratoTracks, seratoListsAny } from './seratoRemove'
+import { removeSeratoTracks, seratoCutShortFor, seratoListsAny } from './seratoRemove'
 import { seratoTagOps, syncSeratoTags } from './seratoTagSync'
 import { getSettings } from './settings'
 import { readEmbeddedCover } from './tags'
@@ -1771,6 +1771,7 @@ export function removalLibraryDeps(
             track: activity.track.bind(activity),
             seratoOpen: isSeratoRunning,
             lists: (paths) => seratoListsAny(paths, rootLibraries().serato),
+            cutShort: (paths) => seratoCutShortFor(paths, rootLibraries().serato),
             remove: (paths) =>
               removeSeratoTracks(paths, {
                 backupDir: join(app.getPath('userData'), 'serato-backups'),
