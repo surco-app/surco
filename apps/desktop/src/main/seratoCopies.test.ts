@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -124,6 +124,23 @@ describe('Serato copies', () => {
       ok: false,
       reason: 'not-found',
     })
+  })
+
+  it('takes no copy when the crates cannot be read, or restoring it would delete every crate', () => {
+    const lib = library()
+    const subcrates = join(lib.roots[1].dir, 'Subcrates')
+    rmSync(subcrates, { recursive: true })
+    writeFileSync(subcrates, 'not a folder')
+    expect(() => takeSeratoCopy(lib.deps, 'run')).toThrow()
+    expect(listSeratoCopies(lib.deps).copies).toEqual([])
+    expect(readdirSync(join(lib.deps.backupDir, 'history'))).toEqual([])
+  })
+
+  it('treats a library without a Subcrates folder as having no crates', () => {
+    const lib = library()
+    rmSync(join(lib.roots[1].dir, 'Subcrates'), { recursive: true })
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    expect(existsSync(join(lib.deps.backupDir, copy.id, 'Gig', 'database V2'))).toBe(true)
   })
 
   it('drops a copy left half taken', () => {

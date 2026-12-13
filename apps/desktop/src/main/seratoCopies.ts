@@ -58,7 +58,16 @@ function names(dir: string): string[] {
   }
 }
 
-const cratesIn = (dir: string) => names(join(dir, SUBCRATES)).filter((n) => n.endsWith('.crate'))
+// A folder that cannot be read must not look like one without crates: restoring such a
+// copy would remove every crate of the root.
+function cratesIn(dir: string): string[] {
+  try {
+    return readdirSync(join(dir, SUBCRATES)).filter((n) => n.endsWith('.crate'))
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw e
+  }
+}
 
 function readManifest(folder: string): Manifest | null {
   try {
