@@ -481,6 +481,10 @@ const outputReservations = createOutputReservations()
 // started — module-scoped for the same reason as outputReservations above.
 const activeConversions = createActiveConversions()
 const keepAwake = createKeepAwake(powerSaveBlocker)
+// One hold per batch the renderer began, kept until that batch's library flush settles: the
+// waits between tracks (a Music artwork read, a re-read of a changed file) run in the
+// renderer, where no track job holds the Mac.
+const batchHolds: (() => void)[] = []
 const seratoWriting = createBusyPaths()
 const quitIntent = createQuitIntent()
 let cueSavesClosed = false
@@ -1560,6 +1564,8 @@ function createWindow(): BrowserWindow {
   })
 
   win.webContents.on('did-start-loading', () => {
+    // A reload drops the batches the old page began: no end will ever come for them.
+    for (const release of batchHolds.splice(0)) release()
     const rekordbox = foldRekordboxBatch()
     const nml = foldNmlBatch()
     if (rekordbox || nml) endConversionBatch?.(win.webContents)
@@ -2242,6 +2248,7 @@ function registerIpc(): void {
   // while THIS batch is still open (⌘⏎ during a running convert-all, see nmlBatch.ts) —
   // nesting is tracked there so a lone convert mid-batch can never wipe it.
   ipcMain.on('process:batch-begin', () => {
+    batchHolds.push(keepAwake.begin())
     resetMusicBatch()
     beginNmlBatch()
     // A new run gets its own dated pre-run copy; without this the newest one would describe
@@ -2388,7 +2395,8 @@ function registerIpc(): void {
       return outcome.rekordbox !== 'later'
     })
   }
-  endConversionBatch = (sender) => keepAwake.hold(() => finishConversionBatch(sender))
+  endConversionBatch = (sender) =>
+    keepAwake.hold(() => finishConversionBatch(sender)).finally(() => batchHolds.shift()?.())
 
   registerVerifyIpc(verifyRegistry)
 
@@ -2512,6 +2520,7 @@ function registerIpc(): void {
       platform: process.platform,
       isAllowed: mediaAccess.isAllowed,
       sendProgress: (stage) => {
+        keepAwake.touch()
         if (!e.sender.isDestroyed()) e.sender.send('process:progress', { id: job.id, stage })
       },
       hasCoverSource,

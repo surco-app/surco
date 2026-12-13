@@ -99,6 +99,39 @@ describe('createKeepAwake', () => {
     expect(power.live.size).toBe(0)
   })
 
+  it('lets the Mac sleep when a job stalls ten minutes, so a dialog left open or a hung read cannot keep it up all night', async () => {
+    const power = blocker()
+    const awake = createKeepAwake(power)
+    void awake.hold(work().run)
+    await settle(9 * 60_000)
+    awake.touch()
+    await settle(9 * 60_000)
+    expect(power.live.size).toBe(1)
+    await settle(60_000)
+    expect(power.live.size).toBe(0)
+  })
+
+  it('wakes the hold again as soon as a stalled job moves', async () => {
+    const power = blocker()
+    const awake = createKeepAwake(power)
+    void awake.hold(work().run)
+    await settle(10 * 60_000)
+    expect(power.live.size).toBe(0)
+    awake.touch()
+    expect(power.live.size).toBe(1)
+  })
+
+  it('holds a whole batch from its start until it is let go, across the waits between tracks', async () => {
+    const power = blocker()
+    const awake = createKeepAwake(power)
+    const release = awake.begin()
+    await settle(5 * 60_000)
+    expect(power.live.size).toBe(1)
+    release()
+    await settle(30_000)
+    expect(power.live.size).toBe(0)
+  })
+
   it('holds the whole of every track job and the library flush that ends a batch', () => {
     const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
     expect(source).toMatch(/const keepAwake = createKeepAwake\(powerSaveBlocker\)/)
@@ -112,7 +145,14 @@ describe('createKeepAwake', () => {
       /const finishConversionBatch = \(sender: WebContents\): Promise<boolean> => \{\s+resetMusicBatch\(\)\s+const upTo = verifyRegistry\.cut\(\)\s+return moments\.runFlush\(serialLibraryFlush,/,
     )
     expect(source).toMatch(
-      /endConversionBatch = \(sender\) => keepAwake\.hold\(\(\) => finishConversionBatch\(sender\)\)/,
+      /endConversionBatch = \(sender\) =>\s+keepAwake\.hold\(\(\) => finishConversionBatch\(sender\)\)\.finally\(\(\) => batchHolds\.shift\(\)\?\.\(\)\)/,
     )
+    expect(source).toMatch(
+      /ipcMain\.on\('process:batch-begin', \(\) => \{\s+batchHolds\.push\(keepAwake\.begin\(\)\)/,
+    )
+    expect(source).toMatch(
+      /win\.webContents\.on\('did-start-loading', \(\) => \{\s+\/\/[^\n]*\n\s+for \(const release of batchHolds\.splice\(0\)\) release\(\)/,
+    )
+    expect(source).toMatch(/sendProgress: \(stage\) => \{\s+keepAwake\.touch\(\)/)
   })
 })
