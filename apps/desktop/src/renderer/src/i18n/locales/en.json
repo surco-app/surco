@@ -1912,6 +1912,9 @@
       "compact": "Compact"
     },
     "language": "Language",
+    "audioOutput": "Audio output",
+    "audioOutputSystem": "System default",
+    "audioOutputAway": "Not connected",
     "languages": {
       "system": "System",
       "en": "English",

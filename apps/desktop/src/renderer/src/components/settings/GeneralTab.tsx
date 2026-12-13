@@ -1,8 +1,10 @@
+import { Unplug } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type DjProgram, RAIL_PROGRAMS } from '../../../../shared/djProgram'
 import type { Density, LanguagePref, PlaylistSource, ThemePref } from '../../../../shared/types'
+import { useOutputDevices } from '../../lib/audioOutput'
 import { isMacOS, isStoreBuild, offeredHere } from '../../lib/platform'
 import type { LocalDraft, SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchLocal, PatchSynced } from '../../lib/settingsTabs'
@@ -39,6 +41,25 @@ export function GeneralTab({
   onPreviewTheme,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
+
+  const devices = useOutputDevices()
+  const saved = local.audioOutput
+  const away = saved && !devices.some((d) => d.id === saved.id) ? saved : null
+  const outputOptions = [
+    { value: '', label: tr('settings.audioOutputSystem') },
+    ...devices.map((d, i) => ({ value: d.id, label: d.label, divided: i === 0 })),
+    ...(away
+      ? [
+          {
+            value: away.id,
+            label: away.label,
+            icon: Unplug,
+            note: tr('settings.audioOutputAway'),
+            divided: devices.length === 0,
+          },
+        ]
+      : []),
+  ]
 
   const [found, setFound] = useState<Partial<Record<DjProgram, boolean>>>({})
   useEffect(() => {
@@ -107,6 +128,19 @@ export function GeneralTab({
                 value: id,
                 label: id === 'ja' ? '日本語' : tr(`settings.languages.${id}`),
               }))}
+            />
+          </SettingsField>
+
+          <SettingsField label={tr('settings.audioOutput')} searchId="audioOutput">
+            <Select
+              testid="settings-audio-output"
+              label={tr('settings.audioOutput')}
+              value={saved?.id ?? ''}
+              onChange={(id) => {
+                const device = [...devices, ...(away ? [away] : [])].find((d) => d.id === id)
+                patchLocal('audioOutput', id === '' || !device ? null : { id, label: device.label })
+              }}
+              options={outputOptions}
             />
           </SettingsField>
         </div>
