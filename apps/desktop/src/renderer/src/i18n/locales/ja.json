@@ -3386,7 +3386,7 @@
       "playlists_one": "{{count}} 個のプレイリスト",
       "playlists_other": "{{count}} 個のプレイリスト",
       "cuesNote": "削除されたコピーのキューは残るものに移動しません。",
-      "seratoStars": "残すコピーがSeratoにない場合、Seratoはスターを失います。",
+      "seratoStars": "残すコピーが Serato にない場合、Serato はスターを失います。",
       "librariesNote": "ライブラリは古い値を保持している場合のみ変更されます。",
       "copies": "コピー",
       "added": "追加"
