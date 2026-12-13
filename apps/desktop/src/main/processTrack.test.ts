@@ -2975,6 +2975,23 @@ describe('runProcessTrack — Apple Music', () => {
     expect(deps.refreshAppleMusicEntry).toHaveBeenCalledWith('lib-9')
   })
 
+  // Music is asked by the titles the entry may carry, the file's own among them. Read after the
+  // rewrite, the file already has the new title and the entry still the old one, so it was
+  // never found and Music kept showing the old title.
+  it('asks Music for the entry of a file rewritten under its own name before rewriting it', async () => {
+    const deps = mac({ overwriteOriginal: true, addToAppleMusic: false })
+    deps.isSameFile = vi.fn(async () => true)
+    deps.findAppleMusicEntry = vi.fn(async () => ({ persistentId: 'lib-9', label: 'A - Old' }))
+    deps.refreshAppleMusicEntry = vi.fn(async () => {})
+    await runProcessTrack(job({ outputName: 'song', format: 'wav' }), deps)
+
+    expect(deps.findAppleMusicEntry).toHaveBeenCalledOnce()
+    expect(
+      vi.mocked(deps.findAppleMusicEntry as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0],
+    ).toBeLessThan(vi.mocked(deps.convertAudio).mock.invocationCallOrder[0])
+    expect(deps.refreshAppleMusicEntry).toHaveBeenCalledWith('lib-9')
+  })
+
   // The entry the rewrite moved is judged like any Music entry: one that never followed the
   // file read as done, since only a Music step was ever checked.
   it('checks that the Music entry it followed now plays the renamed file with the new tags', async () => {

@@ -1454,6 +1454,20 @@ export async function runProcessTrack(
     let declickedSamples: number | undefined
     let written: ConversionWritten
     let tmpPath: string | undefined
+    // Music is asked by the titles the entry may carry, the file's own among them: read after a
+    // rewrite under the same name, the file already has the new title while the entry still has
+    // the old, and the entry was never found to reread.
+    const followsInPlace =
+      inPlace &&
+      deps.platform === 'darwin' &&
+      !shouldAddToAppleMusic(addToAppleMusic, deps.platform, format)
+    const entryBeforeRewrite =
+      followsInPlace && outputIsInput
+        ? await deps.findAppleMusicEntry?.(job.inputPath, job.meta, false).catch((e) => {
+            log.warn('process:track Music could not say whether it plays the original', e)
+            return undefined
+          })
+        : undefined
     // Left out unless set: the call every other conversion makes stays exactly as it was.
     const keepAudio: true | undefined = job.tagsInPlace ? true : undefined
     const tailArgs: [keepAudio?: true, reviewAgainst?: string] = job.reviewAgainst
@@ -1545,18 +1559,14 @@ export async function runProcessTrack(
       (!!existingMusicEntry || (!!job.musicPersistentId && !job.replacesPath))
     let renameFollowFailed = false
     let followedMusic: string | undefined
-    if (
-      inPlace &&
-      deps.platform === 'darwin' &&
-      !shouldAddToAppleMusic(addToAppleMusic, deps.platform, format)
-    ) {
-      const entry = await deps
-        .findAppleMusicEntry?.(job.inputPath, job.meta, outputIsInput ? false : 'ifHeld')
-        .catch((e) => {
-          log.warn('process:track Music could not say whether it plays the original', e)
-          if (!outputIsInput) renameFollowFailed = true
-          return undefined
-        })
+    if (followsInPlace) {
+      const entry = outputIsInput
+        ? entryBeforeRewrite
+        : await deps.findAppleMusicEntry?.(job.inputPath, job.meta, 'ifHeld').catch((e) => {
+            log.warn('process:track Music could not say whether it plays the original', e)
+            renameFollowFailed = true
+            return undefined
+          })
       if (entry && !outputIsInput)
         await deps.relinkAppleMusicEntry(entry.persistentId, target).catch((e) => {
           log.warn('process:track Music could not follow the rename', job.inputPath, e)
