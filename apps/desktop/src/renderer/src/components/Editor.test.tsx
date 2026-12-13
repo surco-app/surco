@@ -5378,7 +5378,7 @@ describe('Editor metadata section wiring', () => {
 })
 
 describe('Editor on a track opened from Serato', () => {
-  it('lets converting it like a rekordbox track, since Serato follows the new file', () => {
+  it('converts like a rekordbox track, since Serato follows the new file', () => {
     renderEditor({ id: 'a', programs: ['serato'] })
     expect(screen.getByTestId('process-btn')).not.toHaveAttribute('aria-disabled')
     expect(screen.getByTestId('process-format-toggle')).toBeEnabled()
