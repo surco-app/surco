@@ -1296,12 +1296,15 @@ export async function runProcessTrack(
       )
     // Any write in place, not only a marked library track: a library tab never loaded leaves a
     // loose-looking row, and the programs that play the file are read only when the name changes.
+    // Only in its own format: another format is a new file whatever its name, and the retire step
+    // keeps the old one for a program that cannot follow.
     const {
       name: outputName,
       heldBy: nameHeldBy,
       followed,
     }: { name: string; heldBy?: DjProgram[]; followed?: LibraryFollow } = inPlaceWrite &&
-    !job.tagsInPlace
+    !job.tagsInPlace &&
+    formatMatchesInput(format, job.inputPath)
       ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps)
       : { name: plannedName }
     stage(tagsOnly ? 'tags' : 'converting')

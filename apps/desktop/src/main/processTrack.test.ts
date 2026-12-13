@@ -1566,6 +1566,22 @@ describe('runProcessTrack — a library track', () => {
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
   })
 
+  // Another format is a new file whatever its name, and the old one is kept for a program that
+  // cannot follow by the retire step. Holding the name there only kept the pattern off the new
+  // file and told the DJ it had been held.
+  it('gives a conversion to another format the pattern name even when a program cannot follow', async () => {
+    const deps = makeDeps({ librariesKeepingOriginal: vi.fn(async () => ['serato' as const]) })
+    const result = await runProcessTrack(
+      libraryJob({ inputPath: '/lib/Song.flac', outputName: '2026/Artist - Title' }),
+      deps,
+    )
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Artist - Title.aiff')
+    expect(result.nameHeldBy).toBeUndefined()
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalHeldBy).toEqual(['serato'])
+  })
+
   it('keeps the old file when a program still plays it, and says which', async () => {
     const deps = makeDeps({ librariesKeepingOriginal: vi.fn(async () => ['traktor' as const]) })
     const result = await runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac' }), deps)
