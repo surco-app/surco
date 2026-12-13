@@ -62,6 +62,18 @@ vi.mock('./seratoClock', async (original) => {
   }
 })
 
+let seratoCarryThrows = false
+vi.mock('./seratoTags', async (original) => {
+  const real = await original<typeof import('./seratoTags')>()
+  return {
+    ...real,
+    carrySeratoCues: (...args: Parameters<typeof real.carrySeratoCues>) =>
+      seratoCarryThrows
+        ? Promise.reject(new Error('unwritable tag'))
+        : real.carrySeratoCues(...args),
+  }
+})
+
 const FF = ffmpegStatic as unknown as string
 
 const meta: TrackMetadata = {
@@ -590,6 +602,49 @@ describe('the Serato cue carry-over matrix', () => {
     }
 
     expect(storedTree(out)).not.toBeNull()
+  })
+
+  // Serato now follows a plain conversion of a file it holds and the original is retired, so
+  // a new file that lacks the DJ's Serato cues must keep Serato on the original instead.
+  it('flags a failed Serato carry on a plain conversion too', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-plain-fails-'))
+    const input = makeSeratoSource(dir, '.aiff')
+    const out = join(dir, 'out.mp3')
+
+    seratoCarryThrows = true
+    try {
+      const { written } = await convertAudio(input, out, 'mp3', meta)
+      expect(written.seratoCarryFailed).toBe(true)
+    } finally {
+      seratoCarryThrows = false
+    }
+    expect(recordedRekordboxRepoint(out)?.seratoCarryFailed).toBe(true)
+  })
+
+  it('flags the Serato carry of a plain conversion as failed when the clock cannot be measured, since the cues stay behind', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-plain-clock-'))
+    const input = makeSeratoSource(dir, '.aiff')
+    const out = join(dir, 'out.mp3')
+
+    seratoLeadFails = true
+    try {
+      const { written } = await convertAudio(input, out, 'mp3', meta)
+      expect(written.seratoCarryFailed).toBe(true)
+    } finally {
+      seratoLeadFails = false
+    }
+    expect(recordedRekordboxRepoint(out)?.seratoCarryFailed).toBe(true)
+  })
+
+  it('does not flag the Serato carry of a plain conversion that carried the cues', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-plain-ok-'))
+    const input = makeSeratoSource(dir, '.aiff')
+    const out = join(dir, 'out.mp3')
+
+    const { written } = await convertAudio(input, out, 'mp3', meta)
+
+    expect(written.seratoCarryFailed).toBeUndefined()
+    expect(recordedRekordboxRepoint(out)?.seratoCarryFailed).toBeUndefined()
   })
 
   // The DJ's cues are left out of the output when the clock cannot be measured: the log must

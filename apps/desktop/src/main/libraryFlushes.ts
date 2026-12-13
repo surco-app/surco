@@ -906,16 +906,19 @@ function queueSeratoRun(
   const named = syncSerato
     ? run.repoints.flatMap((r) => (r.names ? [{ path: r.to, fields: r.names }] : []))
     : []
-  // Serato follows a replacement with Add to Serato alone, as Traktor does: the old file is
-  // retired, and the entry left on it loses its cues and crates. Tags, adds and crates stay
-  // behind their own settings, so this gate opens only the repoint.
+  // Serato follows a conversion that moves a file it holds when Sync Serato is on, as every
+  // other program does, so the original is free to retire once the move applies; the track
+  // loses its Serato stars. A replacement it follows with Add to Serato alone too, as Traktor
+  // does: the old file is retired either way, and the entry left on it loses its cues and
+  // crates. Tags, adds and crates stay behind their own settings, so this gate opens only the
+  // repoint. Cues that could not be carried into the new file keep Serato on the old one.
   // A file outside every Serato library is never held there, and a move queued for it would
   // wait for nothing.
   const roots = queue.roots()
   const held = syncSerato || addToSerato ? seratoLibraryHas(roots) : (_path: string) => false
   const moves = run.repoints.filter(
     (r) =>
-      r.replaced &&
+      (syncSerato || (r.replaced && addToSerato)) &&
       !r.seratoCarryFailed &&
       r.from !== r.to &&
       seratoRootOf(r.from, roots) !== null &&

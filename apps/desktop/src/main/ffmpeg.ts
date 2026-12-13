@@ -3490,13 +3490,16 @@ export async function convertAudio(
         strip: !seratoAnalysisKept,
         shiftMs: replacesPath ? replaceCueShiftMs : 0,
       })
+        // Serato follows a plain conversion too and its original is retired, so any cues left
+        // behind must keep Serato on the file that still holds them.
         .then((outcome) => {
-          if (outcome === 'clock-unmeasured')
-            log.warn(`Serato cues not carried to ${basename(output)}: ${outcome}`)
+          if (outcome !== 'clock-unmeasured') return
+          log.warn(`Serato cues not carried to ${basename(output)}: ${outcome}`)
+          seratoCarryFailed = true
         })
         .catch((err) => {
           log.warn(`Serato cues not carried to ${basename(output)}: ${err}`)
-          if (replacesPath) seratoCarryFailed = true
+          seratoCarryFailed = true
         })
     // Last touch before the rename so the header rides the same atomic landing.
     // Only when there's a cover to show — the header exists solely for Finder's

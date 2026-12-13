@@ -1566,13 +1566,23 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
     }
   })
 
-  it('does not queue the output of a conversion whose source Serato holds, since Serato keeps the original and would list the track twice', async () => {
+  // Adding the output beside the entry Serato already holds would list the track twice: the
+  // entry is moved onto the new file instead, as every other program follows a conversion.
+  it('moves Serato onto the output of a conversion whose source it holds with Sync Serato on, instead of adding it beside the old entry', async () => {
     const roots = seratoHome(['m/a.mp3'])
     const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
-    await withRun(true, async () => {
-      await flush(serato)
-      expect(serato.enqueue).not.toHaveBeenCalled()
-    })
+    Object.assign(SETTINGS, { syncSerato: true })
+    try {
+      await withRun(true, async () => {
+        await flush(serato)
+        expect(serato.enqueue).toHaveBeenCalledWith(
+          [],
+          [expect.objectContaining({ from: '/m/a.mp3', to: '/m/a.flac' })],
+        )
+      })
+    } finally {
+      Object.assign(SETTINGS, { syncSerato: false })
+    }
   })
 
   // Decided 22/11 (option A): Serato follows a replacement even though it costs the stars,
@@ -1679,13 +1689,43 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
       })
     })
 
-    it('does not repoint Serato for a plain conversion, which keeps its original instead', async () => {
+    // Kept on the old file, Serato held the original for good: nothing ever freed it to retire.
+    it('repoints Serato for a plain conversion with Sync Serato on, so the original can be retired like in every other program', async () => {
+      Object.assign(SETTINGS, { syncSerato: true })
+      try {
+        const serato = queue()
+        expect((await flush(serato)).seratoMoved).toEqual(['/m/a.flac'])
+        expect(serato.enqueue).toHaveBeenCalledWith(
+          [],
+          [expect.objectContaining({ from: '/m/a.mp3', to: '/m/a.flac' })],
+        )
+      } finally {
+        Object.assign(SETTINGS, { syncSerato: false })
+      }
+    })
+
+    // Add to Serato asks only for new tracks: unlike a replacement, a plain conversion keeps
+    // its original when Serato is not synced, so nothing is lost by leaving Serato on it.
+    it('does not move Serato for a plain conversion with only Add to Serato on', async () => {
+      Object.assign(SETTINGS, { addToSerato: true })
+      try {
+        const serato = queue()
+        await flush(serato)
+        expect(serato.enqueue).not.toHaveBeenCalled()
+      } finally {
+        Object.assign(SETTINGS, { addToSerato: false })
+      }
+    })
+
+    it('does not move Serato when the cues could not be carried into a plain conversion', async () => {
+      Object.assign(REPOINTS[0], { seratoCarryFailed: true })
       Object.assign(SETTINGS, { syncSerato: true })
       try {
         const serato = queue()
         await flush(serato)
         expect(serato.enqueue).not.toHaveBeenCalled()
       } finally {
+        delete (REPOINTS[0] as Record<string, unknown>).seratoCarryFailed
         Object.assign(SETTINGS, { syncSerato: false })
       }
     })
