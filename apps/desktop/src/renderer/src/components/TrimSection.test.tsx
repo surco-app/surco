@@ -974,9 +974,6 @@ describe('TrimSection', () => {
     expect(pause).toHaveBeenCalledOnce()
   })
 
-  // On Windows the audition's stream holds the source open and a conversion's rename over
-  // it failed blaming "another program", which was Surco. Releasing the file for the job
-  // has to silence the audition and let go of its stream.
   it('auditions through the chosen output device and lets the element go once it stops', async () => {
     setAudioOutput('dev-1')
     render(section({ value: { startSec: 9.7, endSec: 90.3 } }))
@@ -989,6 +986,9 @@ describe('TrimSection', () => {
     expect(audio?.setSinkId).not.toHaveBeenCalledWith('dev-2')
   })
 
+  // On Windows the audition's stream holds the source open and a conversion's rename over
+  // it failed blaming "another program", which was Surco. Releasing the file for the job
+  // has to silence the audition and let go of its stream.
   it('stops the audition when its file is released for a conversion', async () => {
     render(section({ value: { startSec: 9.7, endSec: 90.3 } }))
     fireEvent.click(await screen.findByTestId('trim-audition-start', undefined, { timeout: 3000 }))

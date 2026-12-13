@@ -652,6 +652,7 @@ const MACHINE_PATH_KEYS = [
 
 // The engine and its vectors are on this disk whatever a backup says: rebuilt as off, the
 // switch would make the next launch delete every vector while the engine stays ready.
+// An output device id names hardware of this Mac, so a backup from another one cannot carry it.
 const MACHINE_STATE_KEYS = [
   'similarSound',
   'audioOutput',
