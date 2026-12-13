@@ -485,6 +485,10 @@ const keepAwake = createKeepAwake(powerSaveBlocker)
 // waits between tracks (a Music artwork read, a re-read of a changed file) run in the
 // renderer, where no track job holds the Mac.
 const batchHolds: (() => void)[] = []
+// A page that reloads, closes or dies sends no end for the batches it began.
+const dropBatchHolds = (): void => {
+  for (const release of batchHolds.splice(0)) release()
+}
 const seratoWriting = createBusyPaths()
 const quitIntent = createQuitIntent()
 let cueSavesClosed = false
@@ -1541,6 +1545,8 @@ function createWindow(): BrowserWindow {
   // The renderer dies with the window without sending a final pause, so a track
   // playing at close would otherwise leave the Dock animating forever.
   win.on('closed', stopDockAnimation)
+  win.on('closed', dropBatchHolds)
+  win.webContents.on('render-process-gone', dropBatchHolds)
   buildAppMenu(win)
 
   // Popups are always denied; a web link is handed to the browser, anything else
@@ -1564,8 +1570,7 @@ function createWindow(): BrowserWindow {
   })
 
   win.webContents.on('did-start-loading', () => {
-    // A reload drops the batches the old page began: no end will ever come for them.
-    for (const release of batchHolds.splice(0)) release()
+    dropBatchHolds()
     const rekordbox = foldRekordboxBatch()
     const nml = foldNmlBatch()
     if (rekordbox || nml) endConversionBatch?.(win.webContents)

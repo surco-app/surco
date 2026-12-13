@@ -143,6 +143,20 @@ describe('createKeepAwake', () => {
     expect(power.live.size).toBe(1)
   })
 
+  it('does not let a job that hung stretch the next conversions to two hours', async () => {
+    const power = blocker()
+    const awake = createKeepAwake(power)
+    void awake.hold(work().run)
+    await settle(120 * 60_000)
+    expect(power.live.size).toBe(0)
+    const next = work()
+    void awake.hold(next.run)
+    expect(power.live.size).toBe(1)
+    next.finish()
+    await settle(30_000)
+    expect(power.live.size).toBe(0)
+  })
+
   it('holds the whole of every track job and the library flush that ends a batch', () => {
     const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
     expect(source).toMatch(/const keepAwake = createKeepAwake\(powerSaveBlocker\)/)
@@ -162,8 +176,10 @@ describe('createKeepAwake', () => {
       /ipcMain\.on\('process:batch-begin', \(\) => \{\s+batchHolds\.push\(keepAwake\.begin\(\)\)/,
     )
     expect(source).toMatch(
-      /win\.webContents\.on\('did-start-loading', \(\) => \{\s+\/\/[^\n]*\n\s+for \(const release of batchHolds\.splice\(0\)\) release\(\)/,
+      /win\.webContents\.on\('did-start-loading', \(\) => \{\s+dropBatchHolds\(\)/,
     )
+    expect(source).toMatch(/win\.on\('closed', dropBatchHolds\)/)
+    expect(source).toMatch(/win\.webContents\.on\('render-process-gone', dropBatchHolds\)/)
     expect(source).toMatch(/sendProgress: \(stage\) => \{\s+keepAwake\.touch\(\)/)
   })
 })

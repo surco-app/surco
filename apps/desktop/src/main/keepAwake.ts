@@ -21,10 +21,10 @@ const GRACE_MS = 30_000
 const STALL_MS = 2 * 60 * 60_000
 
 // A batch of hundreds of tracks used to stop wherever the Mac went to sleep. While a
-// conversion moves the system stays awake; the screen may still turn off. Holds are counted,
-// not keyed by track, because the same track can be converted twice at once.
+// conversion moves the system stays awake; the screen may still turn off. Each hold is its own
+// entry, not keyed by track, because the same track can be converted twice at once.
 export function createKeepAwake(power: PowerBlocker): KeepAwake {
-  let holds = 0
+  const live = new Set<object>()
   let blocker: number | null = null
   let letGo: ReturnType<typeof setTimeout> | undefined
   const touch = (): void => {
@@ -34,18 +34,19 @@ export function createKeepAwake(power: PowerBlocker): KeepAwake {
       () => {
         if (blocker !== null) power.stop(blocker)
         blocker = null
+        // What was still open is given up for dead, so a job that hung for good cannot keep
+        // every later conversion's tail at two hours instead of the grace.
+        live.clear()
       },
-      holds > 0 ? STALL_MS : GRACE_MS,
+      live.size > 0 ? STALL_MS : GRACE_MS,
     )
   }
   const begin = (): (() => void) => {
-    holds++
+    const entry = {}
+    live.add(entry)
     touch()
-    let released = false
     return () => {
-      if (released) return
-      released = true
-      holds--
+      if (!live.delete(entry)) return
       touch()
     }
   }
