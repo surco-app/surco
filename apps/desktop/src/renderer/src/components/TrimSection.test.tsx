@@ -8,6 +8,7 @@ import type { WaveformResult } from '../../../shared/types'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { waveformOptions } from '../hooks/useWaveform'
 import i18n from '../i18n'
+import { resetAudioOutput, setAudioOutput } from '../lib/audioOutput'
 import { stopAuditionsOf } from '../lib/auditionHolds'
 import { resetEditorPlace } from '../lib/editorPlace'
 import { createQueryClient } from '../lib/queryClient'
@@ -52,6 +53,7 @@ const audios: {
   onloadedmetadata: (() => void) | null
   ontimeupdate: (() => void) | null
   currentTime: number
+  setSinkId: ReturnType<typeof vi.fn>
 }[] = []
 
 let client: QueryClient
@@ -60,6 +62,7 @@ beforeEach(() => {
   play.mockReset().mockResolvedValue(undefined)
   pause.mockReset()
   audios.length = 0
+  resetAudioOutput()
   // jsdom has no audio pipeline; the audition only needs seek/play/pause and the
   // loadedmetadata hook the component waits on before seeking.
   vi.stubGlobal(
@@ -73,6 +76,7 @@ beforeEach(() => {
       pause = pause
       removeAttribute = vi.fn()
       load = vi.fn()
+      setSinkId = vi.fn(async (_id: string) => {})
       constructor() {
         audios.push(this)
       }
@@ -973,6 +977,18 @@ describe('TrimSection', () => {
   // On Windows the audition's stream holds the source open and a conversion's rename over
   // it failed blaming "another program", which was Surco. Releasing the file for the job
   // has to silence the audition and let go of its stream.
+  it('auditions through the chosen output device and lets the element go once it stops', async () => {
+    setAudioOutput('dev-1')
+    render(section({ value: { startSec: 9.7, endSec: 90.3 } }))
+    const btn = await screen.findByTestId('trim-audition-start', undefined, { timeout: 3000 })
+    fireEvent.click(btn)
+    const audio = audios.at(-1)
+    expect(audio?.setSinkId).toHaveBeenCalledWith('dev-1')
+    fireEvent.click(btn)
+    setAudioOutput('dev-2')
+    expect(audio?.setSinkId).not.toHaveBeenCalledWith('dev-2')
+  })
+
   it('stops the audition when its file is released for a conversion', async () => {
     render(section({ value: { startSec: 9.7, endSec: 90.3 } }))
     fireEvent.click(await screen.findByTestId('trim-audition-start', undefined, { timeout: 3000 }))

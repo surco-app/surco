@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetAudioOutput, setAudioOutput } from '../lib/audioOutput'
 import { stopAuditionsOf } from '../lib/auditionHolds'
 import { useDeclickAb } from './useDeclickAb'
 
@@ -12,6 +13,7 @@ class FakeAudio {
   volume = 1
   currentTime = 0
   duration = 100
+  setSinkId = vi.fn(async (_id: string) => {})
   ontimeupdate: (() => void) | null = null
   onended: (() => void) | null = null
   onloadedmetadata: (() => void) | null = null
@@ -55,6 +57,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetAudioOutput()
   vi.unstubAllGlobals()
 })
 
@@ -67,6 +70,16 @@ function pumpFrames(n: number): void {
 }
 
 describe('useDeclickAb', () => {
+  it('plays both legs through the chosen output device and lets them go when closed', () => {
+    setAudioOutput('dev-1')
+    const { unmount } = renderHook(() => useDeclickAb('/music/a.wav', '/tmp/repaired.wav'))
+    expect(created).toHaveLength(2)
+    for (const a of created) expect(a.setSinkId).toHaveBeenCalledWith('dev-1')
+    unmount()
+    setAudioOutput('dev-2')
+    for (const a of created) expect(a.setSinkId).not.toHaveBeenCalledWith('dev-2')
+  })
+
   // The pair's silent leg is re-pinned to the audible one every frame, which is right
   // while the comparison is rolling and pure waste while it is not. The loop used to
   // re-arm itself before the paused check, so it ran at 60fps for as long as the

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../../../shared/media'
+import { routeAudio } from '../lib/audioOutput'
 import { holdForAudition } from '../lib/auditionHolds'
 
 type AbSide = 'original' | 'repaired'
@@ -56,6 +57,7 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
     const repaired = new Audio(mediaUrl(repairedPath))
     originalRef.current = original
     repairedRef.current = repaired
+    const unroutes = [routeAudio(original), routeAudio(repaired)]
     // The pair starts on the repaired leg (what the user asked to hear); the other is
     // silent but running, so switching to it is instant.
     original.volume = 0
@@ -154,6 +156,7 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
     // hold gone a later conversion would have nothing to stop.
     return () => {
       unhold()
+      for (const unroute of unroutes) unroute()
       letGo()
       pinRef.current = null
       rearmRef.current = null

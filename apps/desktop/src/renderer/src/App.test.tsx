@@ -63,6 +63,7 @@ import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
 import { onAppliesLater } from './lib/appliesLater'
+import { resetAudioOutput } from './lib/audioOutput'
 import {
   autoMarkOf,
   forgetDraft,
@@ -764,6 +765,30 @@ function swipeAway(testid: string): void {
     width.mockRestore()
   }
 }
+
+describe('App audio output', () => {
+  afterEach(() => {
+    window.localStorage.clear()
+    resetAudioOutput()
+    Reflect.deleteProperty(HTMLMediaElement.prototype, 'setSinkId')
+  })
+
+  it('plays the shared player through the output device chosen in Settings, so the DJ hears it where they picked', async () => {
+    const setSinkId = vi.fn(async (_id: string) => {})
+    Object.defineProperty(HTMLMediaElement.prototype, 'setSinkId', {
+      value: setSinkId,
+      configurable: true,
+    })
+    setApi({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ audioOutput: { id: 'dev-1', label: 'Booth' } })),
+    })
+    await renderApp()
+    await waitFor(() => expect(setSinkId).toHaveBeenCalledWith('dev-1'))
+    expect(setSinkId.mock.contexts.some((el) => el instanceof HTMLAudioElement)).toBe(true)
+  })
+})
 
 describe('App unsaved cues', () => {
   afterEach(resetCueSession)

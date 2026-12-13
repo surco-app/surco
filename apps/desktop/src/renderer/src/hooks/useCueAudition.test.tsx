@@ -2,6 +2,7 @@
 import { act, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CuePlayButton } from '../components/CueDeck'
+import { resetAudioOutput, setAudioOutput } from '../lib/audioOutput'
 import { stopAuditionsOf } from '../lib/auditionHolds'
 import { EPISODE_MOVED_ON_SECONDS, MAX_ERROR_RELOADS } from '../lib/errorReloads'
 import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from './useCueAudition'
@@ -20,6 +21,7 @@ class FakeAudio {
   onended: (() => void) | null = null
   currentTime = 0
   preload = ''
+  setSinkId = vi.fn(async (_id: string) => {})
   play = play
   pause = vi.fn<() => void>()
   load = vi.fn<() => void>()
@@ -50,6 +52,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetAudioOutput()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
@@ -73,6 +76,18 @@ async function started(onPosition = vi.fn<(ms: number) => void>()) {
 }
 
 describe('useCueAudition', () => {
+  it('plays through the chosen output device and lets the element go once it stops', async () => {
+    setAudioOutput('dev-1')
+    const { hook } = await started()
+    expect(audios[0].setSinkId).toHaveBeenCalledWith('dev-1')
+    act(() => {
+      expect(stopAuditionsOf('/m/g.wav')).toBe(true)
+    })
+    setAudioOutput('dev-2')
+    expect(audios[0].setSinkId).not.toHaveBeenCalledWith('dev-2')
+    expect(hook.result.current.playing).toBe(false)
+  })
+
   // On Windows the audition's stream holds the file open and a conversion's rename over it
   // failed blaming "another program", which was Surco. Releasing the file for the job
   // has to silence the audition and let go of its stream.
