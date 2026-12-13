@@ -180,7 +180,7 @@ const superscript = (n: number): string =>
 
 const applies = (o: CellOutcome, invariant: InvariantName): boolean =>
   !(invariant === 'cues' && o.cell.programs === 'music') &&
-  !(invariant === 'names' && !o.cell.edit?.title) &&
+  !(invariant === 'names' && !o.cell.edit?.title && !o.cell.edit?.keptBy) &&
   !(FILE_JUDGED.includes(invariant) && !o.fileExists)
 
 const pad = (n: number): string => String(n).padStart(2, '0')

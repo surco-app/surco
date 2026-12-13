@@ -30,6 +30,8 @@ describe('the results matrix cells', () => {
     expect(r.some((cell) => cell.edit?.rename && cell.programs !== 'all')).toBe(true)
     expect(r.some((cell) => cell.edit?.rename && cell.state === 'open')).toBe(true)
     expect(r.some((cell) => cell.edit?.rename && cell.programs === 'music')).toBe(true)
+    expect(r.some((cell) => cell.edit?.rename && !cell.edit.keptBy)).toBe(true)
+    expect(r.some((cell) => cell.edit?.rename && cell.edit.keptBy?.length)).toBe(true)
     expect(new Set(groupsOf(r).map((g) => g.cells.length))).toEqual(new Set([1]))
   })
 

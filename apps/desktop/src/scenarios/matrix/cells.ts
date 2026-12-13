@@ -62,7 +62,10 @@ export interface Cell {
   // What the cell is known to break, with expectedKey naming how the self-check says so: the
   // result is judged against exactly this set.
   expectBroken?: { invariant: InvariantName; why: string }[]
-  edit?: { rename?: string; title?: string }
+  // keptBy: the programs that list the track and cannot follow a rename, unsynced or synced and
+  // open. The rename is refused, the tags go onto the file under its own name, and the DJ is
+  // told which programs held it: renamed anyway, the DJ ended with two files.
+  edit?: { rename?: string; title?: string; keptBy?: MatrixProgram[] }
   // «Actualizar» in the editor on the library copy, in place of a conversion.
   update?: true
   core: boolean
@@ -557,36 +560,47 @@ const R_ROWS: Row[] = [
   },
   {
     id: 'R03',
-    name: 'Renombrar un MP3 en su sitio sincronizando solo rekordbox, ningún programa queda en un archivo que no existe',
+    name: 'Renombrar un MP3 en su sitio sincronizando solo rekordbox conserva el nombre, porque Engine, Traktor y VirtualDJ no pueden seguirlo, y deja un solo archivo',
     origin: 'mp3n',
     target: 'mp3',
     dest: 'overwrite',
     programs: 'rekordbox',
     state: 'closed',
     quality: 'source',
-    edit: { rename: 'Artista - Café Olé solo rekordbox' },
+    edit: {
+      rename: 'Artista - Café Olé solo rekordbox',
+      keptBy: ['engine', 'traktor', 'virtualdj'],
+    },
   },
   {
     id: 'R04',
-    name: 'Renombrar y retitular un AIFF en su sitio con los programas abiertos, todos lo siguen al cerrarse',
+    name: 'Renombrar y retitular un AIFF en su sitio con los programas abiertos conserva el nombre y deja el título nuevo en todos al cerrarse',
     origin: 'aiff',
     target: 'aiff',
     dest: 'overwrite',
     programs: 'all',
     state: 'open',
     quality: 'source',
-    edit: { rename: 'Artista - Café Olé con todo abierto', title: 'Café Olé (Abierto)' },
+    edit: {
+      rename: 'Artista - Café Olé con todo abierto',
+      title: 'Café Olé (Abierto)',
+      keptBy: ['rekordbox', 'engine', 'traktor', 'virtualdj'],
+    },
   },
   {
     id: 'R05',
-    name: 'Renombrar y retitular en su sitio una pista que está en Apple Music sin añadirla a Music, Music la sigue y muestra el título nuevo',
+    name: 'Renombrar y retitular en su sitio una pista de Apple Music que los programas DJ sin sincronizar también usan conserva el nombre, y Music muestra el título nuevo',
     origin: 'mp3n',
     target: 'mp3',
     dest: 'overwrite',
     programs: 'music',
     state: 'closed',
     quality: 'source',
-    edit: { rename: 'Artista - Café Olé en Music', title: 'Café Olé (En Music)' },
+    edit: {
+      rename: 'Artista - Café Olé en Music',
+      title: 'Café Olé (En Music)',
+      keptBy: ['rekordbox', 'engine', 'traktor', 'virtualdj'],
+    },
   },
 ]
 

@@ -24,6 +24,7 @@ import {
   virtualdjDatabaseOf,
 } from './libraries'
 import {
+  type Broken,
   type Expected,
   fileInvariants,
   libraryInvariants,
@@ -97,7 +98,8 @@ const inPlace = (cell: Cell, source: string): boolean => sameFormat(cell, source
 
 function writtenPath(cell: Cell, source: string, outputDir: string): string {
   const ext = EXTENSION[cell.target]
-  const stem = cell.edit?.rename ?? basename(source, extname(source))
+  const stem =
+    cell.edit?.rename && !cell.edit.keptBy ? cell.edit.rename : basename(source, extname(source))
   if (cell.dest === 'beside') {
     const beside = join(dirname(source), `${stem}${ext}`)
     return existsSync(beside) ? join(dirname(source), `${stem} (2)${ext}`) : beside
@@ -125,17 +127,50 @@ function musicPlays(set: LibrarySet, t: SeededTrack): string | null | undefined 
   return (added ?? (kept && named(kept.location) ? kept : undefined))?.location
 }
 
+// A rename the programs cannot follow leaves the file under its own name, alone in its folder,
+// and the DJ told which programs held it. Every notice of the run counts: a layer R group holds
+// one track, and the label the notice names is the one the retitle then replaces.
+function nameKeptInvariants(
+  cell: Cell,
+  source: string,
+  held: { name: string; programs: string[] }[],
+): Broken[] {
+  const renamed = refusedPath(cell, source)
+  const keptBy = cell.edit?.keptBy
+  if (!renamed || !keptBy) return []
+  const found: Broken[] = []
+  if (existsSync(renamed))
+    found.push({
+      invariant: 'unique',
+      detail: `únicos: renombrado a '${basename(renamed)}' aunque ${keptBy.join(', ')} no pueden seguirlo`,
+    })
+  const told = [...new Set(held.flatMap((h) => h.programs))]
+  if ([...told].sort().join(', ') !== [...keptBy].sort().join(', '))
+    found.push({
+      invariant: 'names',
+      detail: `nombres: el aviso nombra '${told.join(', ')}', se esperaba '${keptBy.join(', ')}'`,
+    })
+  return found
+}
+
 const judgedAs = (cell: Cell): Cell =>
   cell.settings?.keepMp3Sources && cell.origin.startsWith('mp3') ? { ...cell, target: 'mp3' } : cell
 
-function rowName(surco: Scenario, source: string, written: string): string {
+// `refused` is the name a cell expects the app to refuse: renamed anyway, the row follows that
+// file, and the cell is still judged rather than lost.
+function rowName(surco: Scenario, source: string, written: string, refused?: string): string {
   const row = surco
     .tracks()
-    .find(
-      (t) => spelled(t.inputPath) === spelled(source) || spelled(t.inputPath) === spelled(written),
+    .find((t) =>
+      [source, written, refused].some((path) => path && spelled(t.inputPath) === spelled(path)),
     )
   return basename(row?.inputPath ?? source)
 }
+
+const refusedPath = (cell: Cell, source: string): string | undefined =>
+  cell.edit?.rename && cell.edit.keptBy
+    ? join(dirname(source), `${cell.edit.rename}${extname(source)}`)
+    : undefined
 
 function unreadableOnce(set: LibrarySet, cell: Cell): { sabotage: Sabotage; restore: () => void } {
   const programs = syncedPrograms(cell.programs)
@@ -257,6 +292,7 @@ export async function runFixture(
   const written = group.cells.map((cell, i) =>
     writtenPath(judgedAs(cell), sources[i].path, outputDir),
   )
+  const refused = group.cells.map((cell, i) => refusedPath(cell, sources[i].path))
   const retry = first.state === 'retry' ? unreadableOnce(set, first) : undefined
   const sabotage = first.sabotage
     ? sabotageOf(first.sabotage, hooks)(set, set.tracks[0])
@@ -301,7 +337,7 @@ export async function runFixture(
     hooks.afterSettled?.(set, written)
     if (first.state === 'open') {
       for (const [i, s] of sources.entries())
-        openUntil[i] = surco.statuses(rowName(surco, s.path, written[i])).length
+        openUntil[i] = surco.statuses(rowName(surco, s.path, written[i], refused[i])).length
       programsOpen(false)
       await surco.rekordboxClosed()
       await surco.engineClosed()
@@ -312,11 +348,11 @@ export async function runFixture(
     if (retry) {
       for (const [i, s] of sources.entries())
         unreadableFirst[i] = !!surco
-          .verification(rowName(surco, s.path, written[i]))
+          .verification(rowName(surco, s.path, written[i], refused[i]))
           ?.checks.some((c) => c.state === 'unreadable')
       retry.restore()
       for (const [i, s] of sources.entries())
-        retried[i] = await surco.retry(rowName(surco, s.path, written[i]))
+        retried[i] = await surco.retry(rowName(surco, s.path, written[i], refused[i]))
       await surco.settled()
     }
   } finally {
@@ -333,7 +369,7 @@ export async function runFixture(
       const track = set.tracks[i]
       const musicFile = (toMusic(cell) && musicPlays(set, track)) || undefined
       const finalPath = cell.dest === 'appleMusicCopy' ? written[i] : (musicFile ?? written[i])
-      const name = rowName(surco, source.path, written[i])
+      const name = rowName(surco, source.path, written[i], refused[i])
       const row = surco.tracks().find((t) => basename(t.inputPath) === name)
       const verdict = surco.verification(name)
       const fileExists = existsSync(finalPath)
@@ -371,6 +407,7 @@ export async function runFixture(
           ...(cell.update && updated[i] !== 'converted'
             ? [{ invariant: 'format' as const, detail: `formato: Actualizar acabó ${updated[i]}` }]
             : []),
+          ...nameKeptInvariants(cell, source.path, surco.namesHeld),
           ...fileInvariants(cell, witness, finalPath, source.coverSha1),
           ...libraryInvariants(cell, set, track, expected),
           ...originalBroken({

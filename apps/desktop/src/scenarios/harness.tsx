@@ -1422,6 +1422,8 @@ export interface Scenario {
   errors: string[]
   // The notice that an original stayed because a program still plays it: "name: programs".
   originalsHeld: string[]
+  // The notice that a track kept its name because these programs cannot follow a rename.
+  namesHeld: { name: string; programs: DjProgram[] }[]
   sentToAppleMusic: string[]
   rekordboxWaiting: () => number
   rekordboxClosed: () => Promise<QueueApply | 'threw'>
@@ -1578,6 +1580,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
     bootMain(options)
   const prompts: ConfirmModal[] = []
   const originalsHeld: string[] = []
+  const namesHeld: { name: string; programs: DjProgram[] }[] = []
   let running: Promise<void> | undefined
   ;(window as unknown as { api: Api }).api = api
 
@@ -1617,6 +1620,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         rereadTrackMeta: library.rereadTrackMeta,
         onProcessError: (message, name) => errors.push(`${name}: ${message}`),
         onOriginalHeld: (name, programs) => originalsHeld.push(`${name}: ${programs.join(', ')}`),
+        onNameHeld: (name, programs) => namesHeld.push({ name, programs }),
       })
       useVerificationUpdates({ tracksRef: library.tracksRef, updateTrack: library.updateTrack })
       useRetireSuperseded({
@@ -1852,6 +1856,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
     trash,
     errors,
     originalsHeld,
+    namesHeld,
     sentToAppleMusic,
     queues,
     asked: () => asked,
