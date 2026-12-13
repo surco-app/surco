@@ -13,12 +13,21 @@ export interface OutputDevice {
 const sinks = new Set<AudioSink>()
 let chosen = ''
 let listening: EventTarget | null = null
+let reconciling = 0
+// sinkId only changes once a switch lands, which takes a while on an AudioContext, so a switch
+// still on its way is what a sink is compared by.
+let wanted = new WeakMap<AudioSink, string>()
+
+function send(sink: AudioSink, id: string): Promise<void> {
+  wanted.set(sink, id)
+  return sink.setSinkId(id)
+}
 
 // An unplugged device plays through the system output instead of going silent.
 function apply(sink: AudioSink): void {
   const attempted = chosen
-  sink.setSinkId(attempted).catch(() => {
-    if (chosen === attempted) sink.setSinkId('').catch(() => {})
+  send(sink, attempted).catch(() => {
+    if (chosen === attempted) send(sink, '').catch(() => {})
   })
 }
 
@@ -27,14 +36,15 @@ function apply(sink: AudioSink): void {
 function reconcile(): void {
   if (chosen === '') return
   const attempted = chosen
+  const mine = ++reconciling
   navigator.mediaDevices
     .enumerateDevices()
     .then((all) => {
-      if (chosen !== attempted) return
+      if (chosen !== attempted || mine !== reconciling) return
       const present = all.some((d) => d.kind === 'audiooutput' && d.deviceId === attempted)
       const target = present ? attempted : ''
       for (const sink of sinks) {
-        if (sink.sinkId !== target) sink.setSinkId(target).catch(() => {})
+        if ((wanted.get(sink) ?? sink.sinkId) !== target) send(sink, target).catch(() => {})
       }
     })
     .catch(() => {})
@@ -112,4 +122,6 @@ export function resetAudioOutput(): void {
   listening = null
   sinks.clear()
   chosen = ''
+  reconciling = 0
+  wanted = new WeakMap()
 }

@@ -144,9 +144,60 @@ describe('routing', () => {
     setAudioOutput('')
     await flush()
     sink.setSinkId.mockClear()
-    answer([])
+    answer([output('dev-1')])
     await flush()
     expect(sink.setSinkId).not.toHaveBeenCalled()
+  })
+
+  it('ends on the device after a quick unplug and replug, while the switch away is still landing', async () => {
+    const settle: (() => void)[] = []
+    const sink = {
+      sinkId: '',
+      setSinkId: vi.fn(
+        (id: string) =>
+          new Promise<void>((r) =>
+            settle.push(() => {
+              sink.sinkId = id
+              r()
+            }),
+          ),
+      ),
+    }
+    routeAudio(sink)
+    devices.enumerateDevices.mockResolvedValue([output('dev-1')])
+    setAudioOutput('dev-1')
+    settle.shift()?.()
+    await flush()
+    devices.enumerateDevices.mockResolvedValue([])
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    devices.enumerateDevices.mockResolvedValue([output('dev-1')])
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    while (settle.length) {
+      settle.shift()?.()
+      await flush()
+    }
+    expect(sink.sinkId).toBe('dev-1')
+  })
+
+  it('acts only on the latest device list when two answers arrive out of order', async () => {
+    const sink = fakeSink()
+    routeAudio(sink)
+    devices.enumerateDevices.mockResolvedValue([output('dev-1')])
+    setAudioOutput('dev-1')
+    await flush()
+    let older: (d: unknown[]) => void = () => {}
+    let newer: (d: unknown[]) => void = () => {}
+    devices.enumerateDevices.mockReturnValueOnce(new Promise((r) => (older = r)))
+    devices.enumerateDevices.mockReturnValueOnce(new Promise((r) => (newer = r)))
+    devices.dispatchEvent(new Event('devicechange'))
+    devices.dispatchEvent(new Event('devicechange'))
+    newer([output('dev-1')])
+    await flush()
+    older([])
+    await flush()
+    expect(sink.sinkId).toBe('dev-1')
   })
 
   it('does not touch sinks on devicechange when nothing is chosen', async () => {
