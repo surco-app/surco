@@ -2191,7 +2191,8 @@ export type RestoreRefusal =
   | 'busy'
   | 'partial'
 
-export type RestoreResult = { ok: true } | { ok: false; reason: RestoreRefusal }
+// skipped names the libraries a restore left as they are because their drive is not connected.
+export type RestoreResult = { ok: true; skipped?: string[] } | { ok: false; reason: RestoreRefusal }
 
 export type { DjProgram, WritableProgram }
 

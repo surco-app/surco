@@ -3876,6 +3876,8 @@
       "partial": "Die Wiederherstellung von {{program}} ist nur halb fertig geworden. Schließe es und stelle diese Kopie erneut wieder her, oder geh mit „Vor dem Wiederherstellen“ zurück."
     },
     "restored": "Fertig: {{program}} ist wieder auf dem Stand von {{when}}.",
+    "skipped_one": "{{drives}} wurde nicht wiederhergestellt, weil es nicht verbunden ist.",
+    "skipped_other": "{{drives}} wurden nicht wiederhergestellt, weil sie nicht verbunden sind.",
     "music": {
       "title": "Musikdateien",
       "state": "Originale gespeichert",

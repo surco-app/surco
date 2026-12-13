@@ -3876,6 +3876,8 @@
       "partial": "A restauração do {{program}} ficou pela metade. Feche-o e restaure esta cópia de novo, ou volte atrás com “Antes de restaurar”."
     },
     "restored": "Pronto: o {{program}} voltou a como estava {{when}}.",
+    "skipped_one": "{{drives}} não foi restaurado porque não está conectado.",
+    "skipped_other": "{{drives}} não foram restaurados porque não estão conectados.",
     "music": {
       "title": "Arquivos de música",
       "state": "Originais guardados",

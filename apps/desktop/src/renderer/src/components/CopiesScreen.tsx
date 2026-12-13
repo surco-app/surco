@@ -48,7 +48,9 @@ interface Props {
   onReveal: () => void
 }
 
-type Outcome = { ok: true; takenAt: number } | { ok: false; reason: RestoreRefusal }
+type Outcome =
+  | { ok: true; takenAt: number; skipped?: string[] }
+  | { ok: false; reason: RestoreRefusal }
 
 const PROGRAM_ORDER = LIBRARY_PROGRAMS
 
@@ -185,7 +187,7 @@ function ProgramSection({
   restoring: boolean
   onAsk: (copy: LibraryCopy) => void
 }): React.JSX.Element {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const { when, whenInSentence } = useWhen()
   const openSettings = useOpenSettings()
   const [open, setOpen] = useState(false)
@@ -287,6 +289,20 @@ function ProgramSection({
           className="copies-feedback col-span-2 col-start-2 mt-2 text-section text-[var(--color-good)]"
         >
           {tr('copies.restored', { program: name, when: whenInSentence(outcome.takenAt) })}
+        </p>
+      )}
+      {outcome?.ok && outcome.skipped && (
+        <p
+          role="status"
+          data-testid={`copies-skipped-${program}`}
+          className="copies-feedback col-span-2 col-start-2 mt-1 text-section text-fg-faint"
+        >
+          {tr('copies.skipped', {
+            count: outcome.skipped.length,
+            drives: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
+              outcome.skipped,
+            ),
+          })}
         </p>
       )}
       {listed.length > 0 && (
@@ -667,7 +683,10 @@ export function CopiesScreen({
     setRestoring((n) => n + 1)
     try {
       const result = await onRestore(program, copy.id)
-      settle(program, result.ok ? { ok: true, takenAt: copy.takenAt } : result)
+      settle(
+        program,
+        result.ok ? { ok: true, takenAt: copy.takenAt, skipped: result.skipped } : result,
+      )
     } catch {
       settle(program, { ok: false, reason: 'failed' })
     } finally {

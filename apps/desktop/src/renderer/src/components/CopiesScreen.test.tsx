@@ -371,6 +371,21 @@ describe('CopiesScreen', () => {
     )
   })
 
+  // A Serato library on a drive that is not connected stays as it is, and the DJ would
+  // otherwise believe that drive went back too.
+  it('a restore that left a disconnected drive out names that drive', async () => {
+    const onRestore = vi.fn(async (): Promise<RestoreResult> => ({ ok: true, skipped: ['Gig'] }))
+    renderScreen([program('serato', { copies: [latest] })], { onRestore })
+    fireEvent.click(screen.getByTestId('copies-restore-serato'))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('confirm-ok'))
+    })
+    expect(screen.getByTestId('copies-restored-serato')).toBeInTheDocument()
+    expect(screen.getByTestId('copies-skipped-serato')).toHaveTextContent(
+      i18n.t('copies.skipped', { drives: 'Gig', count: 1 }),
+    )
+  })
+
   it('a restore that worked says to when, until the next attempt', async () => {
     const onRestore = vi
       .fn<(p: LibraryProgram, id: string) => Promise<RestoreResult>>()

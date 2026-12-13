@@ -191,6 +191,32 @@ describe('Serato copies', () => {
     expect(readFileSync(join(lib.roots[0].dir, 'database V2'), 'utf8')).toBe('home database')
   })
 
+  // A drive that was plugged in when the copy was taken must not lock the home library out of
+  // its own backups once the drive is gone; the DJ is told which library stayed as it is.
+  it('restores the libraries still connected and names the drive it had to skip', async () => {
+    const lib = library()
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    const homeOnly = () => [lib.roots[0]]
+    writeFileSync(join(lib.roots[0].dir, 'database V2'), 'new database')
+    const deps = { ...lib.restoreDeps(), roots: homeOnly }
+
+    expect(await restoreSeratoCopy(copy.id, deps)).toEqual({ ok: true, skipped: ['Gig'] })
+
+    expect(lib.text(join(lib.roots[0].dir, 'database V2'))).toBe('database 0')
+    const { restore } = listSeratoCopies({ ...lib.deps, roots: homeOnly })
+    const saved = join(lib.deps.backupDir, restore?.id as string)
+    expect(readdirSync(saved).sort()).toEqual(['Music', 'copy.json'])
+    expect(lib.text(join(saved, 'Music', 'database V2'))).toBe('new database')
+  })
+
+  it('refuses a copy none of whose libraries is connected', async () => {
+    const lib = library()
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    const other = { dir: join(lib.base, 'Other', '_Serato_'), root: join(lib.base, 'Other') }
+    const deps = { ...lib.restoreDeps(), roots: () => [other] }
+    expect(await restoreSeratoCopy(copy.id, deps)).toEqual({ ok: false, reason: 'not-found' })
+  })
+
   it('refuses while Serato is open and changes nothing', async () => {
     const lib = library()
     const copy = takeSeratoCopy(lib.deps, 'run')

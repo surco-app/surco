@@ -167,6 +167,7 @@ export function listSeratoCopies(deps: SeratoCopiesDeps): {
 
 interface Plan {
   roots: { root: SeratoLibraryRoot; source: string }[]
+  skipped: string[]
 }
 
 function planOf(copyId: string, deps: SeratoCopiesDeps): Plan | null {
@@ -177,14 +178,17 @@ function planOf(copyId: string, deps: SeratoCopiesDeps): Plan | null {
   if (!manifest) return null
   const roots = deps.roots()
   const found: Plan['roots'] = []
+  // A library whose drive is not connected now is left out and named, so the ones still here
+  // can go back; a copy with none of its libraries connected has nothing to restore.
   if (manifest.roots) {
+    const skipped: string[] = []
     for (const [label, at] of Object.entries(manifest.roots)) {
       if (!existsSync(join(folder, label))) continue
       const root = roots.find((r) => r.root === at)
-      if (!root) return null
-      found.push({ root, source: join(folder, label) })
+      if (root) found.push({ root, source: join(folder, label) })
+      else skipped.push(at === '/' ? 'Music' : basename(at))
     }
-    return { roots: found }
+    return found.length > 0 || skipped.length === 0 ? { roots: found, skipped } : null
   }
   // An old copy's Music folder may hold the home library or a drive named Music, so it is
   // refused while both are there.
@@ -193,7 +197,7 @@ function planOf(copyId: string, deps: SeratoCopiesDeps): Plan | null {
     if (matches.length !== 1) return null
     found.push({ root: matches[0], source: join(folder, label) })
   }
-  return { roots: found }
+  return { roots: found, skipped: [] }
 }
 
 export async function restoreSeratoCopy(
@@ -217,9 +221,11 @@ export async function restoreSeratoCopy(
     return refused('failed')
   }
   let outcome: Awaited<ReturnType<typeof commitSeratoDraft>>
+  let skipped: string[]
   try {
     const plan = planOf(copyId, deps)
     if (!plan) return refused('not-found')
+    skipped = plan.skipped
     const draft = createSeratoDraft()
     for (const { root, source } of plan.roots) {
       const database = join(source, DATABASE)
@@ -244,7 +250,7 @@ export async function restoreSeratoCopy(
     return refused('partial')
   }
   deps.discardQueue()
-  return { ok: true }
+  return skipped.length > 0 ? { ok: true, skipped } : { ok: true }
 }
 
 export function recoverSeratoCopies(deps: SeratoCopiesDeps): void {

@@ -3876,6 +3876,8 @@
       "partial": "La restauration de {{program}} est restée à moitié faite. Ferme-le et restaure à nouveau cette copie, ou reviens en arrière avec « Avant la restauration »."
     },
     "restored": "C’est fait : {{program}} est revenu tel qu’il était {{when}}.",
+    "skipped_one": "{{drives}} n’a pas été restauré, car il n’est pas branché.",
+    "skipped_other": "{{drives}} n’ont pas été restaurés, car ils ne sont pas branchés.",
     "music": {
       "title": "Fichiers de musique",
       "state": "Originaux conservés",

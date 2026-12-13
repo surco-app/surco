@@ -3876,6 +3876,8 @@
       "partial": "La restauració de {{program}} ha quedat a mitges. Tanca'l i torna a restaurar aquesta còpia, o torna enrere amb «Abans de restaurar»."
     },
     "restored": "Fet. {{program}} ha tornat a com estava {{when}}.",
+    "skipped_one": "{{drives}} no s'ha restaurat perquè no està connectat.",
+    "skipped_other": "{{drives}} no s'han restaurat perquè no estan connectats.",
     "music": {
       "title": "Fitxers de música",
       "state": "Originals desats",

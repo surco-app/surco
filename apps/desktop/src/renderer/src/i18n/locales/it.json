@@ -3876,6 +3876,8 @@
       "partial": "Il ripristino di {{program}} è rimasto a metà. Chiudilo e ripristina di nuovo questa copia, oppure torna indietro con «Prima di ripristinare»."
     },
     "restored": "Fatto. {{program}} è tornato a com'era {{when}}.",
+    "skipped_one": "{{drives}} non è stato ripristinato perché non è collegato.",
+    "skipped_other": "{{drives}} non sono stati ripristinati perché non sono collegati.",
     "music": {
       "title": "File musicali",
       "state": "Originali conservati",

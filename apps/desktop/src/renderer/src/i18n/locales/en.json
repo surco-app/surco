@@ -3876,6 +3876,8 @@
       "partial": "The restore of {{program}} was left half done. Close it and restore this copy again, or go back with “Before restoring”."
     },
     "restored": "Done: {{program}} is back to how it was {{when}}.",
+    "skipped_one": "{{drives}} wasn't restored because it isn't connected.",
+    "skipped_other": "{{drives}} weren't restored because they aren't connected.",
     "music": {
       "title": "Music files",
       "state": "Originals kept",
