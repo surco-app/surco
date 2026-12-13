@@ -511,7 +511,7 @@ export async function librariesKeepingOriginal(
     lengthOf?: (path: string) => Promise<number | undefined>
     isRunning?: (program: DjProgram) => Promise<boolean>
   },
-  seratoCarryFailed?: boolean,
+  seratoStays?: boolean,
 ): Promise<DjProgram[]> {
   const settings = getSettings()
   const status = currentLibraryStatus()
@@ -561,13 +561,15 @@ export async function librariesKeepingOriginal(
     held.push('virtualdj')
   const readOnly = deps.rootLibraries()
   // With Sync Serato on, queueSeratoRun moves database V2 and the crates onto the new file, so
-  // Serato counts only while it is open, as a synced program does. It stays on the original
-  // when the conversion left its cues behind or no Serato library covers the file's drive:
-  // no repoint is queued for those.
+  // Serato counts only while it is open, as a synced program does. Only where that very move is
+  // queued and lands, read by exact path as the queue and the repoint read it: the caller's
+  // `seratoStays` covers a conversion with no move off this path (cues not carried, a
+  // replacement whose move goes from the file it replaces). In any doubt Serato is read as
+  // before, and listing the file in any spelling keeps it.
   const seratoFollows =
     settings.syncSerato &&
-    !seratoCarryFailed &&
-    seratoRootOf(path, readOnly.serato) !== null &&
+    !seratoStays &&
+    seratoMoveLands(path, target, readOnly.serato) &&
     !(await deps.isRunning?.('serato').catch(() => true))
   for (const program of READ_ONLY_PROGRAMS) {
     if (readOnly[program].length === 0) continue
@@ -908,6 +910,31 @@ function virtualdjConversionFlusher(
   }
 }
 
+// Whether queueSeratoRun queues a move off `from`: Serato lists it, by exact path, in the
+// library of its own drive. seratoLibraryHas alone answers yes for a file no library covers.
+function seratoQueuesMove(
+  from: string,
+  roots: SeratoLibraryRoot[],
+  has: (path: string) => boolean,
+): boolean {
+  return seratoRootOf(from, roots) !== null && has(from)
+}
+
+// Whether that move would also be written: repointSerato refuses one onto another drive or onto
+// a path Serato already lists. A library that cannot be read answers no.
+function seratoMoveLands(from: string, to: string, roots: SeratoLibraryRoot[]): boolean {
+  try {
+    const has = seratoLibraryHas(roots)
+    return (
+      seratoQueuesMove(from, roots, has) &&
+      seratoRootOf(to, roots)?.dir === seratoRootOf(from, roots)?.dir &&
+      !has(to)
+    )
+  } catch {
+    return false
+  }
+}
+
 // The new files whose move it queued, for the check to wait on.
 function queueSeratoRun(
   queue: NonNullable<ConversionQueues['serato']>,
@@ -932,8 +959,7 @@ function queueSeratoRun(
       (syncSerato || (r.replaced && addToSerato)) &&
       !r.seratoCarryFailed &&
       r.from !== r.to &&
-      seratoRootOf(r.from, roots) !== null &&
-      held(r.from),
+      seratoQueuesMove(r.from, roots, held),
   )
   const ops = [
     ...libraryTrackOps(

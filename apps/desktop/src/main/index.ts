@@ -2666,7 +2666,7 @@ function registerIpc(): void {
           ),
         )
       },
-      librariesKeepingOriginal: (path, target, seratoCarryFailed) =>
+      librariesKeepingOriginal: (path, target, seratoStays) =>
         librariesKeepingOriginal(
           path,
           target,
@@ -2676,7 +2676,7 @@ function registerIpc(): void {
             lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
             isRunning: (program) => DJ_PROCESSES[program].isRunning(),
           },
-          seratoCarryFailed,
+          seratoStays,
         ),
       refreshAppleMusicEntry: (persistentId) =>
         appleMusicLimiter.run(() => refreshAppleMusicEntry(persistentId)),

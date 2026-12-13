@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityEvent, LibraryHold } from '../shared/types'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }))
@@ -3155,66 +3155,81 @@ describe('librariesKeepingOriginal', () => {
   // With Sync Serato on its queued repoint moves database V2 and the crates onto the new file,
   // so the original Serato lists is free to go, as for every other synced program. Read as
   // held, it stayed for good and the DJ was told Serato still played it after Serato moved.
-  it('lets the original go for a closed Serato with its sync on, since its queued repoint moves it to the new file', async () => {
-    const roots = [{ dir: '/Users/dj/Music/_Serato_', root: '/' }]
-    FILE_USE.check.mockImplementation(async (path: string) => path === '/m/a.mp3')
-    Object.assign(SETTINGS, { syncSerato: true })
-    try {
-      const held = await librariesKeepingOriginal('/m/a.mp3', '/m/b.mp3', {
-        traktorRead: () => '',
-        rootLibraries: () => ({ serato: roots, virtualdj: [] }),
-        isRunning: async () => false,
-      })
-
-      expect(held).toEqual([])
-    } finally {
-      Object.assign(SETTINGS, { syncSerato: false })
-      FILE_USE.check.mockImplementation(async () => false)
+  // Serato may let the file go only where that very move is queued and will land, read the
+  // way the queue and the repoint read database V2: by exact path.
+  describe('with Sync Serato on', () => {
+    function seratoListing(paths: string[]): SeratoLibraryRoot[] {
+      const dir = mkdtempSync(join(tmpdir(), 'surco-keep-serato-'))
+      const vrsn = frame('vrsn', utf16be('2.0/Serato Scratch LIVE Database'))
+      writeFileSync(
+        join(dir, 'database V2'),
+        concat([vrsn, ...paths.map((path) => track({ ttyp: 'mp3', pfil: path.slice(1) }))]),
+      )
+      return [{ dir, root: '/' }]
     }
-  })
-
-  it('keeps the original for an open Serato with its sync on, since its repoint waits until it closes and it plays the original until then', async () => {
-    const roots = [{ dir: '/Users/dj/Music/_Serato_', root: '/' }]
-    FILE_USE.check.mockImplementation(async (path: string) => path === '/m/a.mp3')
-    Object.assign(SETTINGS, { syncSerato: true })
-    try {
-      const held = await librariesKeepingOriginal('/m/a.mp3', '/m/b.mp3', {
-        traktorRead: () => '',
-        rootLibraries: () => ({ serato: roots, virtualdj: [] }),
-        isRunning: async (program) => program === 'serato',
-      })
-
-      expect(held).toEqual(['serato'])
-    } finally {
-      Object.assign(SETTINGS, { syncSerato: false })
-      FILE_USE.check.mockImplementation(async () => false)
-    }
-  })
-
-  // No repoint is queued for these, so Serato stays on the original and loses the track if it
-  // goes: cues the new file could not carry, or a file on a drive no Serato library covers.
-  it('keeps the original for a closed Serato with its sync on when no repoint will move it', async () => {
-    const roots = [{ dir: '/Users/dj/Music/_Serato_', root: '/' }]
-    FILE_USE.check.mockImplementation(async () => true)
-    Object.assign(SETTINGS, { syncSerato: true })
-    const keeps = (path: string, seratoCarryFailed?: boolean) =>
+    const keeps = (
+      path: string,
+      target: string,
+      roots: SeratoLibraryRoot[],
+      options: { running?: boolean; seratoStays?: boolean } = {},
+    ) =>
       librariesKeepingOriginal(
         path,
-        '/m/b.flac',
+        target,
         {
           traktorRead: () => '',
           rootLibraries: () => ({ serato: roots, virtualdj: [] }),
-          isRunning: async () => false,
+          isRunning: async (program) => program === 'serato' && options.running === true,
         },
-        seratoCarryFailed,
+        options.seratoStays,
       )
-    try {
-      expect(await keeps('/m/a.mp3', true)).toEqual(['serato'])
-      expect(await keeps('/Volumes/Other/a.mp3')).toEqual(['serato'])
-    } finally {
+    beforeEach(() => {
+      Object.assign(SETTINGS, { syncSerato: true })
+      FILE_USE.check.mockImplementation(async () => true)
+    })
+    afterEach(() => {
       Object.assign(SETTINGS, { syncSerato: false })
       FILE_USE.check.mockImplementation(async () => false)
-    }
+    })
+
+    it('lets the original go for a closed Serato, since its queued repoint moves it to the new file', async () => {
+      expect(await keeps('/m/a.mp3', '/m/a.flac', seratoListing(['/m/a.mp3']))).toEqual([])
+    })
+
+    it('keeps the original for an open Serato, since its repoint waits until it closes and it plays the original until then', async () => {
+      const roots = seratoListing(['/m/a.mp3'])
+      expect(await keeps('/m/a.mp3', '/m/a.flac', roots, { running: true })).toEqual(['serato'])
+    })
+
+    // Cues the new file could not carry, or a replacement whose move goes from the file it
+    // replaces: no move is queued off this path, and Serato loses the track if it goes.
+    it('keeps the original when the caller knows no Serato move comes from it', async () => {
+      const roots = seratoListing(['/m/a.mp3'])
+      expect(await keeps('/m/a.mp3', '/m/a.flac', roots, { seratoStays: true })).toEqual(['serato'])
+    })
+
+    // The queue moves only an entry it finds by exact path. Listed in another case or through a
+    // link, Serato still plays the file and nothing would move it.
+    it('keeps the original Serato lists under another spelling, which no queued move would follow', async () => {
+      expect(await keeps('/m/a.mp3', '/m/a.flac', seratoListing(['/m/A.mp3']))).toEqual(['serato'])
+    })
+
+    it('keeps the original when database V2 cannot be read, since the queue could not move it either', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'surco-keep-serato-unreadable-'))
+      mkdirSync(join(dir, 'database V2'))
+      expect(await keeps('/m/a.mp3', '/m/a.flac', [{ dir, root: '/' }])).toEqual(['serato'])
+    })
+
+    // The repoint writes no move onto a path Serato already lists, nor onto another drive.
+    it('keeps the original when the repoint would refuse the move', async () => {
+      const roots = seratoListing(['/m/a.mp3', '/m/a.flac'])
+      expect(await keeps('/m/a.mp3', '/m/a.flac', roots)).toEqual(['serato'])
+      const home = seratoListing(['/m/b.mp3'])
+      expect(await keeps('/m/b.mp3', '/Volumes/Other/b.flac', home)).toEqual(['serato'])
+      const drive = [...home, { dir: seratoListing([])[0].dir, root: '/Volumes/Other' }]
+      expect(await keeps('/m/b.mp3', '/Volumes/Other/b.flac', drive)).toEqual(['serato'])
+      expect(await keeps('/Volumes/Other/c.mp3', '/Volumes/Other/c.flac', home)).toEqual(['serato'])
+    })
   })
 
   it('keeps the original for VirtualDJ while its sync is off, since VirtualDJ still plays it', async () => {

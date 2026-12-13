@@ -456,7 +456,7 @@ function processTrackInMain(
       },
       refreshAppleMusicEntry: (pid: string) => appleMusic.refreshAppleMusicEntry(pid),
     }),
-    librariesKeepingOriginal: (path, target, seratoCarryFailed) =>
+    librariesKeepingOriginal: (path, target, seratoStays) =>
       librariesKeepingOriginal(
         path,
         target,
@@ -466,7 +466,7 @@ function processTrackInMain(
           lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
           isRunning: (program) => RUNNING[program](),
         },
-        seratoCarryFailed,
+        seratoStays,
       ),
     libraryHolds: (path, meta, askMusic) =>
       libraryHoldsFile(path, meta, withMusic && askMusic, {

@@ -1471,6 +1471,7 @@ describe('runProcessTrack — a library track', () => {
     expect(deps.librariesKeepingOriginal).toHaveBeenCalledWith(
       '/lib/Song.aiff',
       '/lib/Artist - Title.aiff',
+      false,
     )
     expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Song.aiff')
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
@@ -1590,6 +1591,51 @@ describe('runProcessTrack — a library track', () => {
     )
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
     expect(result.originalHeldBy).toEqual(['serato'])
+  })
+
+  // The rename was let through before the write, when the carry was not known yet. Trusting
+  // that read retired the original while Serato, its cues left behind, got no move and kept
+  // pointing at it.
+  it('asks the libraries again before retiring a renamed original whose Serato cues were not carried', async () => {
+    const deps = makeDeps({
+      librariesKeepingOriginal: vi
+        .fn<NonNullable<ProcessTrackDeps['librariesKeepingOriginal']>>()
+        .mockResolvedValueOnce([])
+        .mockResolvedValue(['serato']),
+      convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async () => ({
+        normalizeSkipped: false,
+        written: { ...written, seratoCarryFailed: true },
+      })),
+    })
+    const result = await runProcessTrack(
+      libraryJob({ inputPath: '/lib/Song.flac', outputName: '2026/Artist - Title' }),
+      deps,
+    )
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Artist - Title.aiff')
+    expect(deps.librariesKeepingOriginal).toHaveBeenLastCalledWith(
+      '/lib/Song.flac',
+      '/lib/Artist - Title.aiff',
+      true,
+    )
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalHeldBy).toEqual(['serato'])
+  })
+
+  // A replacement's Serato move goes from the file it replaces, so nothing would move an entry
+  // Serato keeps on the converted file itself.
+  it('tells the libraries no Serato move comes from the converted file of a replacement', async () => {
+    const deps = makeDeps({ librariesKeepingOriginal: vi.fn(async () => ['serato' as const]) })
+    await runProcessTrack(
+      libraryJob({ inputPath: '/lib/Song.flac', replacesPath: '/lib/Old.mp3' }),
+      deps,
+    )
+
+    expect(deps.librariesKeepingOriginal).toHaveBeenLastCalledWith(
+      '/lib/Song.flac',
+      expect.any(String),
+      true,
+    )
   })
 
   it('converts it in its own folder with Next to the original or Engine DJ in Settings', async () => {
@@ -2394,7 +2440,11 @@ describe('runProcessTrack — in-place rewrite', () => {
       deps,
     )
 
-    expect(deps.librariesKeepingOriginal).toHaveBeenCalledWith('/in/Café.aiff', '/in/Cafe.aiff')
+    expect(deps.librariesKeepingOriginal).toHaveBeenCalledWith(
+      '/in/Café.aiff',
+      '/in/Cafe.aiff',
+      false,
+    )
     expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/in/Café.aiff')
     expect(result.nameHeldBy).toEqual(['serato'])
   })
@@ -5953,6 +6003,7 @@ describe('runProcessTrack — a library that does not follow the rename', () => 
     expect(deps.librariesKeepingOriginal).toHaveBeenCalledWith(
       '/in/song.wav',
       '/in/Artist - Title.aiff',
+      false,
     )
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
     expect(result.originalHeldBy).toEqual(['rekordbox'])

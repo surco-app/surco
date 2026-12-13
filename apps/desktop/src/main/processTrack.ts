@@ -142,7 +142,7 @@ export interface ProcessTrackDeps {
   librariesKeepingOriginal?: (
     path: string,
     target: string,
-    seratoCarryFailed?: boolean,
+    seratoStays?: boolean,
   ) => Promise<DjProgram[]>
   // Whether a DJ program or Music uses the file, read on disk whatever the sync settings
   // say; Music is asked only when askMusic. A check that fails resolves 'unverified'.
@@ -704,8 +704,8 @@ export function planDestination(
 }
 
 // A file written in place is renamed in its own folder only when every program that uses it
-// follows the new name. One that keeps playing the original made the rename leave two files: Serato, which
-// Surco never writes; a program whose sync is off; and a synced one that is open, whose repoint
+// follows the new name. One that keeps playing the original made the rename leave two files: Serato
+// where no move of its own follows; a program whose sync is off; and a synced one that is open, whose repoint
 // waits for it to close while the original is kept and never retired after. Then only the tags
 // are written, onto the file under the name it has. Music follows through the relink. A library
 // that cannot be read counts as one that cannot follow. Asked only when the name would change:
@@ -717,12 +717,13 @@ async function libraryTrackName(
   name: string,
   targetFor: (name: string) => OutputTarget,
   deps: ProcessTrackDeps,
+  seratoStays: boolean,
 ): Promise<{ name: string; heldBy?: DjProgram[]; followedTo?: string }> {
   const currentName = basename(inputPath, extname(inputPath))
   if (name.normalize('NFC') === currentName.normalize('NFC') || !deps.librariesKeepingOriginal)
     return { name }
   const target = targetFor(name).outputPath
-  const keeping = await deps.librariesKeepingOriginal(inputPath, target).catch((e) => {
+  const keeping = await deps.librariesKeepingOriginal(inputPath, target, seratoStays).catch((e) => {
     log.warn('process:track could not read the libraries before renaming', inputPath, e)
     return undefined
   })
@@ -1295,7 +1296,7 @@ export async function runProcessTrack(
       followedTo,
     }: { name: string; heldBy?: DjProgram[]; followedTo?: string } = inPlaceWrite &&
     !job.tagsInPlace
-      ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps)
+      ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps, !!job.replacesPath)
       : { name: plannedName }
     stage(tagsOnly ? 'tags' : 'converting')
     const resolved = job.tagsInPlace
@@ -1535,9 +1536,19 @@ export async function runProcessTrack(
     const retireOriginal = async (): Promise<void> => {
       // Read just before the write for this very target, with nothing written to the libraries
       // since: a second read cost a full pass over each, Engine's blocking main.
-      if (!outputIsInput && deps.librariesKeepingOriginal && followedTo !== target) {
+      // The read before the write let a rename through before the carry was known: cues left
+      // behind keep Serato on the original, so that read no longer stands.
+      if (
+        !outputIsInput &&
+        deps.librariesKeepingOriginal &&
+        (followedTo !== target || written.seratoCarryFailed)
+      ) {
         const keeping = await deps
-          .librariesKeepingOriginal(job.inputPath, target, written.seratoCarryFailed)
+          .librariesKeepingOriginal(
+            job.inputPath,
+            target,
+            !!written.seratoCarryFailed || !!job.replacesPath,
+          )
           .catch((e) => {
             log.warn('process:track could not read a library before retiring', job.inputPath, e)
             originalKept = true
