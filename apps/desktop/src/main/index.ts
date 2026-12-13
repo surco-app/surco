@@ -33,6 +33,7 @@ import {
   nativeImage,
   type OpenDialogOptions,
   powerMonitor,
+  powerSaveBlocker,
   protocol,
   screen,
   session,
@@ -180,6 +181,7 @@ import {
 import { createFileSignatures } from './fileSignatures'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { fileIdentity, isSameFile, removeRenamedOriginal } from './inplace'
+import { createKeepAwake } from './keepAwake'
 import { setLibraryBackupRoot } from './libraryBackups'
 import {
   type LibraryLocations,
@@ -477,6 +479,7 @@ const outputReservations = createOutputReservations()
 // Lets process:cancel reach an encode already in flight, not just ones not yet
 // started — module-scoped for the same reason as outputReservations above.
 const activeConversions = createActiveConversions()
+const keepAwake = createKeepAwake(powerSaveBlocker)
 const seratoWriting = createBusyPaths()
 const quitIntent = createQuitIntent()
 let cueSavesClosed = false
@@ -2517,8 +2520,14 @@ function registerIpc(): void {
       releasePath: outputReservations.release,
       registerActiveConversion: activeConversions.register,
       unregisterActiveConversion: activeConversions.unregister,
-      beginJob: activeConversions.beginJob,
-      endJob: activeConversions.endJob,
+      beginJob: (jobId, paths) => {
+        keepAwake.begin(jobId)
+        activeConversions.beginJob(jobId, paths)
+      },
+      endJob: (jobId) => {
+        activeConversions.endJob(jobId)
+        keepAwake.end(jobId)
+      },
       seratoWriting,
       trackTmp: tmpManifest.track,
       untrackTmp: tmpManifest.untrack,
