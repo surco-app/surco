@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { concat, frame, type RawFrame, rawFramesOf, utf16be } from '../shared/serato'
 import type { SeratoLibraryRoot } from './seratoLibrary'
+import type { SeratoDraft } from './seratoLibraryWrite'
 
 export type CrateTrack = { keep: number } | { path: string }
 
@@ -75,6 +76,32 @@ export function withoutCrateTrack(
     p.normalize('NFC') === path.normalize('NFC') ? [] : [{ keep: i }],
   )
   return kept.length === paths.length ? null : withCrateTracks(bytes, kept)
+}
+
+// Every crate row on the old file moves to the new one in place, except in a crate that
+// already lists the new file, which only loses the old row so the track is in it once.
+export function cratesFollow(
+  draft: SeratoDraft,
+  root: SeratoLibraryRoot,
+  from: string,
+  to: string,
+): boolean | 'truncated' {
+  const subcrates = join(root.dir, 'Subcrates')
+  let changed = false
+  for (const name of draft.list(subcrates).filter((n) => n.endsWith('.crate'))) {
+    const file = join(subcrates, name)
+    const bytes = draft.read(file)
+    const paths = bytes && crateTrackPaths(bytes)
+    if (!bytes || !paths) return 'truncated'
+    const crate = paths.some((path) => path.normalize('NFC') === to.normalize('NFC'))
+      ? withoutCrateTrack(bytes, paths, from)
+      : withCrateTrackRepointed(bytes, from, to)
+    if (crate) {
+      draft.write(file, crate)
+      changed = true
+    }
+  }
+  return changed
 }
 
 export function validCrateName(name: string): boolean {

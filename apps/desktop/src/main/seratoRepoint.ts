@@ -3,13 +3,7 @@ import log from 'electron-log/main'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { QueueApply, RekordboxQueue } from './rekordboxQueue'
-import {
-  crateTrackPaths,
-  seratoPathOn,
-  seratoRootOf,
-  withCrateTrackRepointed,
-  withoutCrateTrack,
-} from './seratoCrateFile'
+import { cratesFollow, seratoPathOn, seratoRootOf } from './seratoCrateFile'
 import { seratoDatabaseTruncated } from './seratoDatabase'
 import { seratoDatabaseHas, withSeratoTrackRepointed } from './seratoDatabaseWrite'
 import {
@@ -54,18 +48,7 @@ function repointOne(
   if (repointed) draft.write(databaseFile, repointed)
   else if (!seratoDatabaseHas(database, to)) return { written: false, reason: 'no-match' }
 
-  const subcrates = join(root.dir, 'Subcrates')
-  for (const name of draft.list(subcrates).filter((n) => n.endsWith('.crate'))) {
-    const file = join(subcrates, name)
-    const bytes = draft.read(file)
-    const paths = bytes && crateTrackPaths(bytes)
-    if (!bytes || !paths) return 'truncated'
-    const crate = paths.some((path) => path.normalize('NFC') === to.normalize('NFC'))
-      ? withoutCrateTrack(bytes, paths, from)
-      : withCrateTrackRepointed(bytes, from, to)
-    if (crate) draft.write(file, crate)
-  }
-  return { written: true }
+  return cratesFollow(draft, root, from, to) === 'truncated' ? 'truncated' : { written: true }
 }
 
 export async function repointSerato(
