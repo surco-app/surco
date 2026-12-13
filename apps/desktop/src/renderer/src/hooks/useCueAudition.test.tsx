@@ -11,6 +11,7 @@ import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from './useCu
 const MEDIA_ERR_NETWORK = 2
 
 const play = vi.fn<() => Promise<void>>()
+let sinkGate: Promise<void> = Promise.resolve()
 
 const audios: FakeAudio[] = []
 const frames: FrameRequestCallback[] = []
@@ -21,7 +22,7 @@ class FakeAudio {
   onended: (() => void) | null = null
   currentTime = 0
   preload = ''
-  setSinkId = vi.fn(async (_id: string) => {})
+  setSinkId = vi.fn((_id: string) => sinkGate)
   play = play
   pause = vi.fn<() => void>()
   load = vi.fn<() => void>()
@@ -53,6 +54,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetAudioOutput()
+  sinkGate = Promise.resolve()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
@@ -76,6 +78,16 @@ async function started(onPosition = vi.fn<(ms: number) => void>()) {
 }
 
 describe('useCueAudition', () => {
+  it('stays silent when paused while its switch to the chosen device is still on the way', async () => {
+    let land: () => void = () => {}
+    sinkGate = new Promise((r) => (land = r))
+    setAudioOutput('dev-1')
+    const { hook } = await started()
+    act(() => hook.result.current.pause())
+    await act(async () => land())
+    expect(play).not.toHaveBeenCalled()
+  })
+
   it('plays through the chosen output device and lets the element go once it stops', async () => {
     setAudioOutput('dev-1')
     const { hook } = await started()

@@ -324,7 +324,7 @@ describe('playRouted', () => {
   it('plays at once when no switch is on its way, so the default path loses no time', () => {
     const el = { ...fakeSink(), play: vi.fn(() => Promise.resolve()) }
     routeAudio(el)
-    void playRouted(el)
+    void playRouted(el, () => true)
     expect(el.play).toHaveBeenCalledOnce()
   })
 
@@ -337,7 +337,7 @@ describe('playRouted', () => {
     }
     routeAudio(el)
     setAudioOutput('dev-1')
-    const played = playRouted(el)
+    const played = playRouted(el, () => true)
     await flush()
     expect(el.play).not.toHaveBeenCalled()
     land()

@@ -137,7 +137,7 @@ export function useCueAudition(
     (audio: HTMLAudioElement): void => {
       audio.currentTime = elementSec(wantedMs.current, lead.current)
       playsInFlight.current++
-      playRouted(audio)
+      playRouted(audio, () => audioRef.current === audio && wanted.current)
         .finally(() => {
           playsInFlight.current--
         })

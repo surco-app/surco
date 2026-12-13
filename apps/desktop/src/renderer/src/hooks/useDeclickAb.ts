@@ -34,6 +34,8 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
   const originalRef = useRef<HTMLAudioElement | null>(null)
   const repairedRef = useRef<HTMLAudioElement | null>(null)
   const frame = useRef<number | null>(null)
+  // Whether the pair should be sounding, read once a pending switch of output lands.
+  const rolling = useRef(false)
   // The frame loop's body, published by the effect that owns the pair so play() can
   // start it without re-creating the elements.
   const pinRef = useRef<(() => void) | null>(null)
@@ -186,8 +188,11 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
     // Re-align before rolling: a paused pair can drift if one leg was still buffering
     // when the other stopped, and an A/B comparing two different instants is a lie.
     original.currentTime = repaired.currentTime
-    void Promise.all([playRouted(original), playRouted(repaired)])
+    rolling.current = true
+    const still = (): boolean => rolling.current
+    void Promise.all([playRouted(original, still), playRouted(repaired, still)])
       .then(() => {
+        if (!rolling.current) return
         setPlaying(true)
         // Start the drift correction now that there is drift to correct. Guarded so a
         // second play() (the button pressed twice, a resume after end) cannot leave two
@@ -199,6 +204,7 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
   }, [])
 
   const pause = useCallback(() => {
+    rolling.current = false
     originalRef.current?.pause()
     repairedRef.current?.pause()
     // Cancelled here rather than left for the loop to notice on its next frame: the

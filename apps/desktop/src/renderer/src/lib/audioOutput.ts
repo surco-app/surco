@@ -37,11 +37,15 @@ function send(sink: AudioSink, id: string): Promise<void> {
   return switching
 }
 
-// A sound made on demand would start on the system output while its switch is on the way.
-// With nothing on the way it plays at once, as before there was any choice.
-export function playRouted(el: AudioSink & { play(): Promise<void> }): Promise<void> {
+// A sound made on demand would start on its previous output while its switch is on the way.
+// With nothing on the way it plays at once, as before there was any choice. `still` is asked
+// once the switch lands, as a pause in the meantime must leave it silent.
+export function playRouted(
+  el: AudioSink & { play(): Promise<void> },
+  still: () => boolean,
+): Promise<void> {
   const pending = landing.get(el)
-  return pending ? pending.then(() => el.play()) : el.play()
+  return pending ? pending.then(() => (still() ? el.play() : undefined)) : el.play()
 }
 
 // An unplugged device plays through the system output instead of going silent.

@@ -908,7 +908,7 @@ export function TrimSection({
     audio.onloadedmetadata = () => {
       if (audioRef.current !== audio) return
       audio.currentTime = from
-      playRouted(audio)
+      playRouted(audio, () => audioRef.current === audio)
         .then(() => {
           if (audioRef.current !== audio) return
           stopTimer.current = setTimeout(stopAudition, (until - from) * 1000)

@@ -459,6 +459,8 @@ const OUTPUTS = [
 ]
 
 describe('menus of the first section', () => {
+  afterEach(() => Reflect.deleteProperty(navigator, 'mediaDevices'))
+
   it.each(['settings-language', 'settings-audio-output'])(
     'open %s outside the scrolling panel, so a short window does not cut its last options',
     async (testid) => {
