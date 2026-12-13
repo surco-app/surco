@@ -57,6 +57,7 @@ export const ERROR_KEYS = [
   'libraryCopyAudioWouldChange',
   'lossyReplaceUnconfirmed',
   'writtenByAnotherJob',
+  'seratoCuesInPlaceKept',
 ] as const
 
 export type ErrorKey = (typeof ERROR_KEYS)[number]

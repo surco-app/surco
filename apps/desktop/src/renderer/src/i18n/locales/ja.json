@@ -385,6 +385,7 @@
     "libraryCopyAudioWouldChange": "このコピーはそのままにしました。タグを更新すると音声が変わってしまいます。",
     "lossyReplaceUnconfirmed": "元のファイルはそのままです。MP3に置き換えるとバックアップが残らないため、先に確認してください。",
     "writtenByAnotherJob": "このバッチの別のトラックがこのファイルを書き込み中です。終わってからもう一度試してください。",
+    "seratoCuesInPlaceKept": "ファイルはそのままにしました。Serato のキューやビートグリッドを書き直したファイルに移せなかったためです。",
     "audioDamaged": "ファイルのオーディオが破損しています",
     "diskFull": "ディスクがいっぱいです",
     "noPermission": "そのフォルダに書き込む権限がありません",

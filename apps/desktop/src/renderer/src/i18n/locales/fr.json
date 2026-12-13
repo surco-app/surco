@@ -385,6 +385,7 @@
     "libraryCopyAudioWouldChange": "Cette copie n’a pas été touchée. Mettre à jour ses tags aurait modifié son audio.",
     "lossyReplaceUnconfirmed": "L’original n’a pas été touché. Le remplacer par un MP3 ne garde aucune copie, alors confirme d’abord.",
     "writtenByAnotherJob": "Un autre morceau de ce lot écrit ce fichier. Réessaie quand il aura fini.",
+    "seratoCuesInPlaceKept": "Le fichier est resté tel quel. Ses cues ou sa grille Serato n’ont pas pu passer dans le fichier réécrit.",
     "audioDamaged": "L’audio du fichier est endommagé",
     "diskFull": "Le disque est plein",
     "noPermission": "Tu n’as pas l’autorisation d’écrire dans ce dossier",

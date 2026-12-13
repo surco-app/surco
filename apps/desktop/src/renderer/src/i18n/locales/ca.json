@@ -385,6 +385,7 @@
     "libraryCopyAudioWouldChange": "Aquesta còpia s'ha quedat com estava. Actualitzar-ne les etiquetes n'hauria canviat l'àudio.",
     "lossyReplaceUnconfirmed": "L'original s'ha quedat com estava. Substituir-lo per un MP3 no en guarda còpia, així que confirma-ho abans.",
     "writtenByAnotherJob": "Una altra pista d'aquest lot està escrivint aquest fitxer. Torna-ho a provar quan acabi.",
+    "seratoCuesInPlaceKept": "El fitxer s'ha quedat com estava. Els seus cues o la seva graella de Serato no es podien passar al fitxer reescrit.",
     "audioDamaged": "L'àudio del fitxer està malmès",
     "diskFull": "El disc és ple",
     "noPermission": "No tens permís per escriure en aquesta carpeta",

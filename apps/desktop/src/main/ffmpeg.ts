@@ -3501,6 +3501,11 @@ export async function convertAudio(
         log.warn(`Serato cues not carried to ${basename(output)}: ${err}`)
         seratoCarryFailed = true
       })
+    // Rewritten under its own path the file leaves no original to keep Serato on, so cues and
+    // a grid the carry could not bring would be gone for good: it stays as it was, as a
+    // replacement does. Asked to drop the Serato data, the DJ is losing it on purpose.
+    if (seratoCarryFailed && inPlace && carrySerato)
+      throw errorWithKey('seratoCuesInPlaceKept', input)
     // Last touch before the rename so the header rides the same atomic landing.
     // Only when there's a cover to show — the header exists solely for Finder's
     // thumbnail, so a coverless (or cover-removed) FLAC stays fully standard.

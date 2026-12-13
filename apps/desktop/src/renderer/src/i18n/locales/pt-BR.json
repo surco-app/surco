@@ -385,6 +385,7 @@
     "libraryCopyAudioWouldChange": "Esta cópia ficou como estava. Atualizar as tags mudaria o áudio dela.",
     "lossyReplaceUnconfirmed": "O original ficou como estava. Substituí-lo por um MP3 não guarda cópia, então confirme antes.",
     "writtenByAnotherJob": "Outra faixa deste lote está gravando este arquivo. Tente de novo quando ela terminar.",
+    "seratoCuesInPlaceKept": "O arquivo ficou como estava. Os cues ou a grade do Serato não puderam ser levados para o arquivo reescrito.",
     "audioDamaged": "O áudio do arquivo está danificado",
     "diskFull": "O disco está cheio",
     "noPermission": "Você não tem permissão para gravar nessa pasta",

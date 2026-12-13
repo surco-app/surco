@@ -19,6 +19,7 @@ import {
   type XiphComment,
 } from 'node-taglib-sharp'
 import { describe, expect, it, vi } from 'vitest'
+import { errorKeyOf } from '../shared/errorKeys'
 import { withSeratoCues } from '../shared/seratoMarkers'
 import { seratoV1Armored, seratoV1Block } from '../shared/seratoMarkersFixture'
 import type { TrackMetadata } from '../shared/types'
@@ -528,6 +529,44 @@ describe('the Serato cue carry-over matrix', () => {
       expect(written.seratoCarryFailed).toBe(true)
     },
   )
+
+  // Rewritten under its own path there is no original left to keep Serato on, so a carry that
+  // fails would take the DJ's cues and grid with it. The file must stay exactly as it was.
+  it('refuses to rewrite a file in place when its Serato cues cannot be carried, leaving it untouched', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-inplace-'))
+    const input = makeSeratoSource(dir, '.mp3', false, [SERATO_CUE_MS + 400])
+    const before = readFileSync(input)
+
+    const err = await convertAudio(
+      input,
+      input,
+      'mp3',
+      meta,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { startSec: 0.5 },
+    ).catch((e: unknown) => e)
+
+    expect(errorKeyOf((err as Error).message)).toBe('seratoCuesInPlaceKept')
+    expect(readFileSync(input).equals(before)).toBe(true)
+  })
+
+  it('still updates the tags of a Serato file in place when its cues ride along whole', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-inplace-tags-'))
+    const input = makeSeratoSource(dir, '.mp3', false)
+    const payload = readSeratoTrack(input)?.payload
+
+    const { written } = await convertAudio(input, input, 'mp3', { ...meta, title: 'Renamed' })
+
+    expect(written.seratoCarryFailed).toBeUndefined()
+    expect(readSeratoTrack(input)?.payload).toEqual(payload)
+  })
 
   it('leaves an MP3 copied as it is with both of the Serato blocks it came with', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-serato-oldcopy-'))
