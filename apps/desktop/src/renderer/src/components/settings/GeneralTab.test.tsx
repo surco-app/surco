@@ -512,6 +512,7 @@ describe('audio output field', () => {
     fakeOutputs(OUTPUTS)
     renderTab({ audioOutput: { id: 'ddj', label: 'DDJ-FLX4' } })
     const trigger = screen.getByTestId('settings-audio-output')
+    expect(trigger).toHaveTextContent('DDJ-FLX4')
     expect(trigger.querySelectorAll('svg')).toHaveLength(1)
     await act(async () => {})
     expect(trigger.querySelectorAll('svg')).toHaveLength(1)

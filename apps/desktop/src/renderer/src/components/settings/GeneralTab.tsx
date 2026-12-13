@@ -43,8 +43,10 @@ export function GeneralTab({
   const { t: tr } = useTranslation()
 
   const outputs = useOutputDevices()
-  const devices = outputs ?? []
   const saved = local.audioOutput
+  // Until the first list answers, the saved device stands in as connected, so the trigger shows
+  // its name from the first frame and does not change width when the list arrives.
+  const devices = outputs ?? (saved ? [saved] : [])
   const away = outputs && saved && !outputs.some((d) => d.id === saved.id) ? saved : null
   const outputOptions = [
     { value: '', label: tr('settings.audioOutputSystem') },
