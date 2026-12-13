@@ -12,6 +12,7 @@ import {
   validCrateName,
   withCrateTrackRepointed,
   withCrateTracks,
+  withoutCrateTrack,
 } from './seratoCrateFile'
 import { concat, frame, utf16be } from './seratoDatabaseFixture'
 
@@ -188,5 +189,21 @@ describe('withCrateTrackRepointed', () => {
 
   it('answers null for a crate without the file', () => {
     expect(withCrateTrackRepointed(MEDIDA_Q, `${DIR}/absent.mp3`, `${DIR}/absent.wav`)).toBeNull()
+  })
+})
+
+describe('withoutCrateTrack', () => {
+  // A row left on a removed file is a dead row, and DJs order crates by hand.
+  it('drops every row of the file and keeps the order of the rest', () => {
+    const crate = concat([HEAD, otrk(Q_XING), otrk(Q_WAV), otrk(Q_XING.normalize('NFD'))])
+    const out = present(withoutCrateTrack(crate, present(crateTrackPaths(crate)), Q_XING))
+    expect(crateTrackPaths(out)).toEqual([Q_WAV])
+    expect(out.subarray(0, COLUMNS_END)).toEqual(HEAD)
+  })
+
+  it('answers null for a crate that never listed it', () => {
+    expect(
+      withoutCrateTrack(MEDIDA_Q, present(crateTrackPaths(MEDIDA_Q)), `${DIR}/absent.mp3`),
+    ).toBeNull()
   })
 })

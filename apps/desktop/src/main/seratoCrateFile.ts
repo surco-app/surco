@@ -64,6 +64,19 @@ export function withCrateTrackRepointed(
   )
 }
 
+// A crate already holding the new file only loses the old row, or the track would be in it
+// twice. Null when the crate never held the old file.
+export function withoutCrateTrack(
+  bytes: Uint8Array,
+  paths: string[],
+  path: string,
+): Uint8Array | null {
+  const kept = paths.flatMap((p, i) =>
+    p.normalize('NFC') === path.normalize('NFC') ? [] : [{ keep: i }],
+  )
+  return kept.length === paths.length ? null : withCrateTracks(bytes, kept)
+}
+
 export function validCrateName(name: string): boolean {
   return name.trim() !== '' && !name.includes('%%') && !name.includes('/')
 }

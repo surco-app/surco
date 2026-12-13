@@ -116,6 +116,20 @@ export function withSeratoTrackRepointed(
   return found ? concat(parts) : null
 }
 
+// Serato drops the asset cleanly once its entry is gone (measured 13/12), and every other entry
+// keeps its BPM, key and plays only if its bytes are not rewritten.
+export function withSeratoTrackRemoved(bytes: Uint8Array, pfil: string): Uint8Array | null {
+  const frames = rawFramesOf(bytes)
+  if (!frames) return null
+  const wanted = pfil.normalize('NFC')
+  const kept = frames.filter((f) => {
+    if (f.tag !== 'otrk') return true
+    const inner = rawFramesOf(f.body)
+    return !inner || pfilOf(inner) !== wanted
+  })
+  return kept.length === frames.length ? null : concat(kept.map((f) => f.raw))
+}
+
 export function withSeratoTrackAdded(bytes: Uint8Array, track: NewSeratoTrack): Uint8Array | null {
   if (!rawFramesOf(bytes)) return null
   const texts: [string, string][] = [

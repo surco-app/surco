@@ -8,6 +8,7 @@ import {
   seratoFileType,
   withSeratoTrackAdded,
   withSeratoTrackFields,
+  withSeratoTrackRemoved,
   withSeratoTrackRepointed,
 } from './seratoDatabaseWrite'
 
@@ -287,5 +288,38 @@ describe('withSeratoTrackRepointed', () => {
 
   it('answers null for a database it cannot read whole', () => {
     expect(withSeratoTrackRepointed(Uint8Array.from([1, 2, 3]), PRAY_PFIL, 'a.wav')).toBeNull()
+  })
+})
+
+describe('withSeratoTrackRemoved', () => {
+  const entry = (pfil: string, tbpm: string) => track({ ttyp: 'mp3', pfil, tsng: pfil, tbpm }, [])
+  const FIRST = entry('Users/vicent/Music/a.mp3', '120.00')
+  const MIDDLE = entry('Users/vicent/Music/b.mp3', '128.00')
+  const LAST = entry('Users/vicent/Music/c.mp3', '140.00')
+
+  // Serato drops the asset cleanly once its otrk is gone (measured 13/12), and the neighbours
+  // carry BPM, key and plays that only survive if their bytes are not rewritten.
+  it('drops only the entry of that file, so every other track keeps its BPM, key and plays byte for byte', () => {
+    const out = present(
+      withSeratoTrackRemoved(concat([VRSN, FIRST, MIDDLE, LAST]), 'Users/vicent/Music/b.mp3'),
+    )
+    expect(out).toEqual(concat([VRSN, FIRST, LAST]))
+  })
+
+  it('finds an entry Serato stored decomposed', () => {
+    const stored = entry('Musica/Café.mp3'.normalize('NFD'), '100.00')
+    const out = present(
+      withSeratoTrackRemoved(concat([VRSN, FIRST, stored]), 'Musica/Café.mp3'.normalize('NFC')),
+    )
+    expect(out).toEqual(concat([VRSN, FIRST]))
+  })
+
+  it('answers null when the file is not in the database, so nothing is written', () => {
+    expect(withSeratoTrackRemoved(concat([VRSN, FIRST]), 'Users/vicent/Music/zzz.mp3')).toBeNull()
+  })
+
+  it('answers null for a database cut short', () => {
+    const cut = concat([VRSN, FIRST]).subarray(0, -3)
+    expect(withSeratoTrackRemoved(cut, 'Users/vicent/Music/a.mp3')).toBeNull()
   })
 })
