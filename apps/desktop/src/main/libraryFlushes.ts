@@ -1788,10 +1788,12 @@ export function removalLibraryDeps(
             isVirtualdjRunning,
             virtualdjRun,
           ),
+    // Each Serato library lists only files on its own volume (seratoRootOf), so with no _Serato_
+    // folder found none of these files is in Serato and there is nothing to remove.
     serato: !getSettings().syncSerato
       ? undefined
       : rootLibraries().serato.length === 0
-        ? notReady(async () => {})
+        ? { ready: async () => true, run: async (paths) => paths.map(() => 'none') }
         : seratoRemovalStep({
             track: activity.track.bind(activity),
             seratoOpen: isSeratoRunning,

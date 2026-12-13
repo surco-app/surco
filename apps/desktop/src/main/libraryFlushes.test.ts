@@ -984,6 +984,17 @@ describe('removalLibraryDeps', () => {
     expect(REMOVALS.removeVirtualdjSongs).not.toHaveBeenCalled()
   })
 
+  // Unlike VirtualDJ's one database, a Serato library only lists files on its own volume, so
+  // with no _Serato_ folder found Serato lists none of them. Blocking there refused every
+  // removal with no word in Activity.
+  it('lets the removal go with nothing for Serato when Sync Serato is on and no Serato library is found', async () => {
+    await withLibraries({ ...everything, syncSerato: true }, found, async () => {
+      const step = stepsOf().serato
+      expect(await step?.ready(['/m/a.mp3', '/Volumes/Gig/b.mp3'])).toBe(true)
+      expect(await step?.run(['/m/a.mp3', '/Volumes/Gig/b.mp3'])).toEqual(['none', 'none'])
+    })
+  })
+
   it('gives VirtualDJ no step when its sync is off, found or not', async () => {
     await withLibraries({ ...everything, syncVirtualdj: false }, found, async () => {
       expect(stepsOf(host(), []).virtualdj).toBeUndefined()
