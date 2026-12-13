@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { clipboard, ipcMain, shell, type WebContents } from 'electron'
 import log from 'electron-log/main'
-import type { WritableProgram } from '../shared/djProgram'
+import type { LibraryProgram } from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
 import type { LibraryHold, MusicEntryRef, TrashHold, TrashOutcome } from '../shared/types'
 import { isSameFile } from './inplace'
@@ -48,7 +48,7 @@ export function registerShellIpc(
   // steps are built per call because the libraries ask the window that sent it to close
   // their program.
   removal?: {
-    steps: (sender: WebContents) => Partial<Record<WritableProgram, RemovalStep>>
+    steps: (sender: WebContents) => Partial<Record<LibraryProgram, RemovalStep>>
     checkMusic: RemoveEverywhereDeps['checkMusic']
     deleteMusic: RemoveEverywhereDeps['deleteMusic']
     serial: RemoveEverywhereDeps['serial']

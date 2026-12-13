@@ -78,13 +78,12 @@ export function withoutCrateTrack(
   return kept.length === paths.length ? null : withCrateTracks(bytes, kept)
 }
 
-// Every crate row on the old file moves to the new one in place, except in a crate that
-// already lists the new file, which only loses the old row so the track is in it once.
-export function cratesFollow(
+// Every crate of the root gets the rewrite; a crate that cannot be read in full stops the
+// walk, since it may list the track past the cut.
+function rewriteCrates(
   draft: SeratoDraft,
   root: SeratoLibraryRoot,
-  from: string,
-  to: string,
+  rewrite: (bytes: Uint8Array, paths: string[]) => Uint8Array | null,
 ): boolean | 'truncated' {
   const subcrates = join(root.dir, 'Subcrates')
   let changed = false
@@ -93,15 +92,36 @@ export function cratesFollow(
     const bytes = draft.read(file)
     const paths = bytes && crateTrackPaths(bytes)
     if (!bytes || !paths) return 'truncated'
-    const crate = paths.some((path) => path.normalize('NFC') === to.normalize('NFC'))
-      ? withoutCrateTrack(bytes, paths, from)
-      : withCrateTrackRepointed(bytes, from, to)
+    const crate = rewrite(bytes, paths)
     if (crate) {
       draft.write(file, crate)
       changed = true
     }
   }
   return changed
+}
+
+// Every crate row on the old file moves to the new one in place, except in a crate that
+// already lists the new file, which only loses the old row so the track is in it once.
+export function cratesFollow(
+  draft: SeratoDraft,
+  root: SeratoLibraryRoot,
+  from: string,
+  to: string,
+): boolean | 'truncated' {
+  return rewriteCrates(draft, root, (bytes, paths) =>
+    paths.some((path) => path.normalize('NFC') === to.normalize('NFC'))
+      ? withoutCrateTrack(bytes, paths, from)
+      : withCrateTrackRepointed(bytes, from, to),
+  )
+}
+
+export function cratesDrop(
+  draft: SeratoDraft,
+  root: SeratoLibraryRoot,
+  path: string,
+): boolean | 'truncated' {
+  return rewriteCrates(draft, root, (bytes, paths) => withoutCrateTrack(bytes, paths, path))
 }
 
 export function validCrateName(name: string): boolean {

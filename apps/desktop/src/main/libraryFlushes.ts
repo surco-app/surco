@@ -68,6 +68,7 @@ import {
   quietWhenAbsent,
   REMOVAL_UNLISTED_KEY,
   removalOutcomes,
+  seratoRemovalStep,
   traktorRemovalStep,
   virtualdjRemovalStep,
 } from './removalSteps'
@@ -78,6 +79,7 @@ import { seratoRootOf } from './seratoCrateFile'
 import { replaceSeratoDuplicates } from './seratoDuplicates'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import { isSeratoRunning } from './seratoProcess'
+import { removeSeratoTracks, seratoListsAny } from './seratoRemove'
 import { seratoTagOps, syncSeratoTags } from './seratoTagSync'
 import { getSettings } from './settings'
 import { readEmbeddedCover } from './tags'
@@ -1561,7 +1563,7 @@ export function removalLibraryDeps(
   host: LibraryHost,
   sessions: Sessions,
   rootLibraries: () => RootLibraries,
-): Partial<Record<WritableProgram, RemovalStep>> {
+): Partial<Record<LibraryProgram, RemovalStep>> {
   const rekordbox = rekordboxFlushDeps(host)
   const engine = engineFlushDeps(host)
   const traktor = traktorFlushDeps(host, sessions.traktor)
@@ -1647,7 +1649,7 @@ export function removalLibraryDeps(
               sessions.virtualdj.ensure(virtualdjCopyKey(rootLibraries().virtualdj)),
           }),
       })
-  const steps: { [P in WritableProgram]: RemovalStep | undefined } = {
+  const steps: { [P in LibraryProgram]: RemovalStep | undefined } = {
     rekordbox: rekordbox.collectionMissing
       ? notReady(rekordboxRun)
       : rekordbox.collectionPath
@@ -1676,8 +1678,24 @@ export function removalLibraryDeps(
             isVirtualdjRunning,
             virtualdjRun,
           ),
+    serato: !getSettings().syncSerato
+      ? undefined
+      : rootLibraries().serato.length === 0
+        ? notReady(async () => {})
+        : seratoRemovalStep({
+            track: activity.track.bind(activity),
+            seratoOpen: isSeratoRunning,
+            lists: (paths) => seratoListsAny(paths, rootLibraries().serato),
+            remove: (paths) =>
+              removeSeratoTracks(paths, {
+                backupDir: join(app.getPath('userData'), 'serato-backups'),
+                roots: () => rootLibraries().serato,
+                seratoOpen: isSeratoRunning,
+                sessionBackup: () => sessions.serato.ensure(seratoCopyKey(rootLibraries().serato)),
+              }),
+          }),
   }
-  const libraries: Partial<Record<WritableProgram, RemovalStep>> = {}
-  for (const program of WRITABLE_PROGRAMS) if (steps[program]) libraries[program] = steps[program]
+  const libraries: Partial<Record<LibraryProgram, RemovalStep>> = {}
+  for (const program of LIBRARY_PROGRAMS) if (steps[program]) libraries[program] = steps[program]
   return libraries
 }

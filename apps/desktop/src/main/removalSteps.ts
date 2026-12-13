@@ -1,9 +1,10 @@
 import type { LibraryRemoveOutcome } from '../shared/types'
 import type { Activity } from './activity'
-import { VIRTUALDJ_SKIP_KEYS } from './duplicateReplace'
+import { SERATO_SKIP_KEYS, VIRTUALDJ_SKIP_KEYS } from './duplicateReplace'
 import { toNmlLocation } from './ffmpeg'
 import type { LibraryRemoveReport } from './libraryRemoveReport'
 import type { FlushResult, LibraryRepointResult } from './libraryRepointFlush'
+import type { RemovalStep } from './removeEverywhere'
 import type { NmlLocation } from './traktorNml'
 import { TRAKTOR_SYNC_SKIP_KEYS } from './traktorSyncFlush'
 
@@ -148,4 +149,45 @@ export async function virtualdjRemovalStep(
     },
   })
   return reports.map((r) => r.outcome)
+}
+
+// Serato has no prompt to quit, so an open Serato only stops the batch when it lists one of the
+// files: it writes its own library over ours when it quits, and a track taken out meanwhile
+// would come back. A Serato that never had them is no reason to keep the files.
+export function seratoRemovalStep(deps: {
+  track: Activity['track']
+  seratoOpen: () => Promise<boolean>
+  lists: (paths: string[]) => boolean
+  remove: (paths: string[]) => Promise<LibraryRemoveReport[]>
+}): RemovalStep {
+  const track = quietTrack(deps.track, (reports: LibraryRemoveReport[]) =>
+    reports.every((r) => r.outcome === 'none'),
+  )
+  return {
+    ready: async (paths) => {
+      if (!(await deps.seratoOpen()) || !deps.lists(paths)) return true
+      await deps.track('export', 'activity.seratoSync', async () => undefined, {
+        summary: () => ({ detailKey: SERATO_SKIP_KEYS['serato-running'], status: 'warn' as const }),
+      })
+      return false
+    },
+    run: async (paths) => {
+      const reports = await track('export', 'activity.seratoSync', () => deps.remove(paths), {
+        summary: (reports: LibraryRemoveReport[]) => {
+          const gone = reports.filter(
+            (r) => r.outcome === 'removed' || r.outcome === 'unlisted',
+          ).length
+          if (gone > 0) return { detailKey: REMOVAL_WRITTEN_KEY, detailParams: { count: gone } }
+          const refused = reports.find((r) => r.outcome === 'skipped' || r.outcome === 'failed')
+          if (refused)
+            return {
+              detailKey: SERATO_SKIP_KEYS[refused.reason ?? ''] ?? SERATO_SKIP_KEYS['write-failed'],
+              status: 'warn' as const,
+            }
+          return { detailKey: 'activity.seratoSyncNothing' }
+        },
+      })
+      return reports.map((r) => r.outcome)
+    },
+  }
 }

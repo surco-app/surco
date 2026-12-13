@@ -27,7 +27,6 @@ import {
   type LibraryProgram,
   PROGRAM_CAN,
   programOf,
-  WRITABLE_PROGRAMS,
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
@@ -2857,7 +2856,7 @@ export default function App(): React.JSX.Element {
       void queryClient.invalidateQueries({ queryKey: ['library-membership'] })
       void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
       void queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
-      for (const program of WRITABLE_PROGRAMS)
+      for (const program of LIBRARY_PROGRAMS)
         void queryClient.invalidateQueries({
           queryKey: [SOURCE_PROGRAMS[program].membershipKey],
         })

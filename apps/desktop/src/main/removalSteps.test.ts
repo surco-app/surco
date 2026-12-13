@@ -4,6 +4,7 @@ import type { LibraryRemoveReport } from './libraryRemoveReport'
 import {
   quietWhenAbsent,
   removalOutcomes,
+  seratoRemovalStep,
   traktorRemovalStep,
   virtualdjRemovalStep,
 } from './removalSteps'
@@ -135,6 +136,85 @@ describe('virtualdjRemovalStep', () => {
       expect(said.rows).toEqual([{ detailKey, status: 'warn' }])
     },
   )
+})
+
+describe('seratoRemovalStep', () => {
+  const remove = vi.fn(async (paths: string[]) =>
+    paths.map((): LibraryRemoveReport => ({ outcome: 'removed' })),
+  )
+
+  // Serato has no prompt to quit, and a DJ who keeps it open while throwing away a download it
+  // never saw must not be stopped by it.
+  it('lets a removal through while Serato is open when Serato lists none of the files', async () => {
+    const said = summaryOf(async (t) =>
+      seratoRemovalStep({
+        track: t,
+        seratoOpen: async () => true,
+        lists: () => false,
+        remove,
+      }).ready(['/a']),
+    )
+    expect(await said.run()).toBe(true)
+    expect(said.rows).toEqual([])
+  })
+
+  // Serato writes its library over ours when it quits, so writing while it is open would bring
+  // the track back; every other library must keep the file too.
+  it('stops the removal when Serato is open and lists a file', async () => {
+    const lists = vi.fn(() => true)
+    const said = summaryOf(async (t) =>
+      seratoRemovalStep({ track: t, seratoOpen: async () => true, lists, remove }).ready([
+        '/a',
+        '/b',
+      ]),
+    )
+    expect(await said.run()).toBe(false)
+    expect(lists).toHaveBeenCalledWith(['/a', '/b'])
+    expect(said.rows).toEqual([{ detailKey: 'activity.seratoSyncRunning', status: 'warn' }])
+  })
+
+  it('lets the removal through when Serato is closed', async () => {
+    const step = seratoRemovalStep({
+      track,
+      seratoOpen: async () => false,
+      lists: () => true,
+      remove,
+    })
+    expect(await step.ready(['/a'])).toBe(true)
+  })
+
+  it('counts every file taken out of the database or a crate', async () => {
+    const counted = summaryOf((t) =>
+      seratoRemovalStep({
+        track: t,
+        seratoOpen: async () => false,
+        lists: () => true,
+        remove: async () => [{ outcome: 'removed' }, { outcome: 'unlisted' }, { outcome: 'none' }],
+      }).run(['/a', '/b', '/c']),
+    )
+    expect(await counted.run()).toEqual(['removed', 'unlisted', 'none'])
+    expect(counted.rows).toEqual([
+      { detailKey: 'activity.musicRemovalWritten', detailParams: { count: 2 } },
+    ])
+  })
+
+  it.each([
+    ['skipped', 'serato-running', 'activity.seratoSyncRunning'],
+    ['skipped', 'backup-failed', 'activity.seratoSyncBackupFailed'],
+    ['failed', 'unreadable', 'activity.seratoSyncUnreadable'],
+    ['failed', 'write-failed', 'activity.seratoSyncWriteFailed'],
+  ] as const)('words a %s file with reason %s as its own row', async (outcome, reason, key) => {
+    const said = summaryOf((t) =>
+      seratoRemovalStep({
+        track: t,
+        seratoOpen: async () => false,
+        lists: () => true,
+        remove: async () => [{ outcome, reason }],
+      }).run(['/a']),
+    )
+    await said.run()
+    expect(said.rows).toEqual([{ detailKey: key, status: 'warn' }])
+  })
 })
 
 describe('traktorRemovalStep', () => {
