@@ -158,6 +158,7 @@ import { prefersReducedMotion } from '../lib/motion'
 import { onMusicMayBeBack } from '../lib/musicMayBeBack'
 import { renderOutputName, titleFormatState } from '../lib/outputName'
 import { pathKey } from '../lib/pathKey'
+import { pathMoves } from '../lib/pathMoves'
 import type { PhrasedComment, SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS, revealCommandKey } from '../lib/platform'
 import { splitPosition } from '../lib/position'
@@ -2388,18 +2389,72 @@ export const Editor = memo(function Editor({
     onLibraryRunChange?.((onStarted) => runLibraryRef.current(copyAction, onStarted))
     return () => onLibraryRunChange?.(null)
   }, [bodyActsOnCopy, copyAction, onLibraryRunChange])
+  // The files a selection's library tracks leave behind: each is rewritten where it lives, so
+  // a format or a name of its own other than the file's moves it to another path. A typed name
+  // wins over the pattern, as the run reads it.
+  const selectionMoved = useMemo(
+    () =>
+      isMulti
+        ? batchReady.flatMap((t) => {
+            if (!isLibraryTrack(t)) return []
+            const [trackFormat] = batchFormats([t], batchPick, (track) =>
+              jobAudio(track, normalizeCfg, declickCfg, { normalize, declick }),
+            )
+            if (!trackFormat) return []
+            const name =
+              t.outputName?.trim() ||
+              (autoApplyFilename
+                ? patternName(
+                    t,
+                    withQualityTag(
+                      effectiveMeta(t, customFields),
+                      {
+                        inputPath: t.inputPath,
+                        spectrum: cachedSpectrumOf(queryClient, t.inputPath),
+                      },
+                      qualityAuto,
+                    ),
+                    autoApplyFilename,
+                    filenameFormat,
+                  )
+                : t.fileName)
+            return pathMoves(t.inputPath, name, trackFormat) ? [t.inputPath] : []
+          })
+        : [],
+    [
+      isMulti,
+      batchReady,
+      batchPick,
+      normalizeCfg,
+      declickCfg,
+      normalize,
+      declick,
+      autoApplyFilename,
+      customFields,
+      queryClient,
+      qualityAuto,
+      filenameFormat,
+    ],
+  )
   // The file each convert replaces: a selection's, what each track was stamped to replace by
   // an earlier convert; one track's, the library copy when the body replaces it, else the one
-  // it already has.
-  const seratoLosesStars = useSeratoLosesStars(
-    ...(isMulti
+  // it already has. The file each moves: one track's when it is rewritten where it lives under
+  // another name or extension.
+  const seratoLosesStars = useSeratoLosesStars({
+    replaced: isMulti
       ? (selectedTracks ?? []).flatMap((t) => (t.replacesPath ? [t.replacesPath] : []))
       : [
           bodyActsOnCopy && libraryTarget && !libraryTarget.held && copyAction === 'replace'
             ? libraryTarget.path
             : (item.replacesPath ?? ''),
-        ]),
-  )
+        ],
+    moved: isMulti
+      ? selectionMoved
+      : willEditInPlace &&
+          pathMoves(item.inputPath, item.outputName?.trim() || defaultOutputName, format)
+        ? [item.inputPath]
+        : [],
+  })
 
   return (
     <div className="flex h-full min-h-0">

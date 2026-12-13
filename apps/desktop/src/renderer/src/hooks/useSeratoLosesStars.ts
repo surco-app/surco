@@ -5,20 +5,23 @@ import { useAppSettings } from '../lib/settingsContext'
 import { sourceCollectionOptions } from '../lib/sourcePrograms'
 
 // Serato is repointed to a replacement when it follows replacements or adds tracks, and only
-// for a file its library holds. Serato re-imports a repointed track as a new one, so it loses
-// the stars that live in master.sqlite. Several tracks replace several files, and one Serato
-// holds is enough to lose stars.
-export function useSeratoLosesStars(...replacedPaths: string[]): boolean {
+// for a file its library holds. A conversion that renames or reformats a file in place moves
+// it, and Serato follows a plain move only with Sync Serato on. Serato re-imports a repointed
+// or followed track as a new one, so it loses the stars that live in master.sqlite. Several
+// tracks replace or move several files, and one Serato holds is enough to lose stars.
+export function useSeratoLosesStars(paths: { replaced: string[]; moved: string[] }): boolean {
   const settings = useAppSettings()
-  const repoints = settings.syncSerato || settings.addToSerato
+  const repointed = settings.syncSerato || settings.addToSerato ? paths.replaced : []
+  const followed = settings.syncSerato ? paths.moved : []
+  const watched = [...repointed, ...followed].filter(Boolean)
   const { data } = useQuery({
     ...sourceCollectionOptions('serato'),
-    enabled: repoints && replacedPaths.some(Boolean),
+    enabled: watched.length > 0,
   })
   const heldKeys = useMemo(
     () => new Set((data ?? []).flatMap((track) => (track.path ? [pathKey(track.path)] : []))),
     [data],
   )
-  if (!repoints || data === undefined) return false
-  return replacedPaths.some((path) => !!path && heldKeys.has(pathKey(path)))
+  if (data === undefined) return false
+  return watched.some((path) => heldKeys.has(pathKey(path)))
 }

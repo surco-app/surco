@@ -2409,10 +2409,12 @@ describe('Editor multi-select', () => {
       onCuePhrasesAll?: () => Promise<{ done: number; skipped: number; comments: PhrasedComment[] }>
       cueTargets?: React.ComponentProps<typeof Editor>['cueTargets']
       fromSeratoA?: boolean
+      programsA?: TrackItem['programs']
       replacesA?: string
       durationA?: number
       libraryIndex?: AppleMusicIndex | null
       fileA?: string
+      fileNameA?: string
       fileB?: string
       settings?: Partial<Settings>
       onChangeSelection?: (patch: Partial<TrackItem>) => void
@@ -2437,7 +2439,7 @@ describe('Editor multi-select', () => {
       const o = { ...opts, ...over }
       const a = item({
         id: 'a',
-        fileName: 'kumara - one.flac',
+        fileName: o.fileNameA ?? 'kumara - one.flac',
         ...(o.fileA && { inputPath: o.fileA }),
         status,
         outputPath: o.done ? '/out/a.aiff' : undefined,
@@ -2446,6 +2448,7 @@ describe('Editor multi-select', () => {
         ...(o.declickA && { declick: o.declickA }),
         spectrum: { cutoffHz: null, sampleRateHz: 44100, processed: false },
         ...(o.fromSeratoA && { programs: ['serato'] }),
+        ...(o.programsA && { programs: o.programsA }),
         ...(o.replacesA && { replacesPath: o.replacesA }),
         ...(o.durationA && { duration: o.durationA }),
         ...(o.appliedReleaseA && { appliedRelease: o.appliedReleaseA }),
@@ -2578,6 +2581,72 @@ describe('Editor multi-select', () => {
     })
     renderEditor({ id: 'a', replacesPath: '/s/old.wav' }, 'wav', { syncSerato: true })
     expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+  })
+
+  const seratoHolds = (path: string) =>
+    Object.assign(window.api, {
+      dj: djReads({
+        serato: {
+          collection: vi
+            .fn<ProgramReads['collection']>()
+            .mockResolvedValue([{ contentId: '1', path, title: 'A', artist: '' }]),
+        },
+      }),
+    })
+
+  // A library track renamed where it lives is a file on another path, and Serato, following
+  // the move with Sync Serato on, re-imports it without the stars it kept on the old path.
+  it('warns that Serato loses the stars when a library track it holds is renamed in place', async () => {
+    seratoHolds('/s/Hills.wav')
+    renderEditor(
+      {
+        id: 'a',
+        inputPath: '/s/Hills.wav',
+        fileName: 'Hills',
+        outputName: 'Tantra - Hills',
+        programs: ['rekordbox'],
+      },
+      'wav',
+      { syncSerato: true },
+    )
+    expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+  })
+
+  it('stays quiet when a library track Serato holds keeps its name and format, as its path and stars stay', async () => {
+    seratoHolds('/s/Hills.wav')
+    renderEditor(
+      { id: 'a', inputPath: '/s/Hills.wav', fileName: 'Hills', programs: ['rekordbox'] },
+      'wav',
+      { syncSerato: true },
+    )
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+  })
+
+  // Each library track of a selection is rewritten where it lives: one the pattern renames is
+  // one Serato re-imports without its stars, as a single track renamed would be.
+  it('warns that Serato loses the stars when the pattern renames a selected library track it holds', async () => {
+    seratoHolds('/s/kumara - one.flac')
+    renderMulti({
+      programsA: ['rekordbox'],
+      fileA: '/s/kumara - one.flac',
+      fileNameA: 'kumara - one',
+      metaA: { title: 'One', artist: 'Kumara' },
+      settings: { syncSerato: true, autoApplyFilename: true, filenameFormat: '{artist} - {title}' },
+    })
+    expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+  })
+
+  it('stays quiet when the selected library track Serato holds keeps its name', async () => {
+    seratoHolds('/s/kumara - one.flac')
+    renderMulti({
+      programsA: ['rekordbox'],
+      fileA: '/s/kumara - one.flac',
+      fileNameA: 'kumara - one',
+      settings: { syncSerato: true, autoApplyFilename: false },
+    })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
   })
 
   // Working out what a convert would leave out walks every selected track through the

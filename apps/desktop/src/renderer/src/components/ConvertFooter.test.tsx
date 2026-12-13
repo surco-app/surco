@@ -720,14 +720,23 @@ describe('ConvertFooter Serato stars note', () => {
     )
   })
 
-  // Update rewrites the copy's tags where it sits, so Serato keeps the same file and its stars.
-  it('does not warn about Serato stars when only the copy tags are updated', () => {
-    render(withStars({ libraryCopy: { ...replacing, action: 'update' } }))
-    expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+  // A conversion that renames or reformats the file in place moves it with no replacement in
+  // sight, and Serato loses the stars all the same: the editor knows which paths move, so the
+  // footer follows its word instead of looking for a Replace.
+  it('says Serato will lose the stars when the conversion moves the file it holds', () => {
+    render(withStars({ libraryCopy: undefined }))
+    expect(screen.getByTestId('convert-serato-stars-note')).toHaveTextContent(
+      i18n.t('editor.seratoLosesStars'),
+    )
   })
 
-  it('says nothing when the button adds instead of replacing', () => {
-    render(withStars({ libraryCopy: undefined }))
+  // Update rewrites the copy's tags where it sits, so Serato keeps the same file and its stars.
+  it('does not warn about Serato stars when nothing Serato holds is replaced or moved', () => {
+    render(
+      cloneElement(withStars({ libraryCopy: { ...replacing, action: 'update' } }), {
+        seratoLosesStars: false,
+      }),
+    )
     expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
   })
 })

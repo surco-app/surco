@@ -781,16 +781,16 @@ export function ConvertFooter({
                 {tr('editor.lossyToLossless', { format: format.toUpperCase() })}
               </p>
             )}
-            {/* Update keeps the copy's file, so Serato keeps its stars: only a new file loses them. */}
-            {(isMulti || libraryCopy?.action === 'replace' || !!item.replacesPath) &&
-              seratoLosesStars && (
-                <p
-                  data-testid="convert-serato-stars-note"
-                  className="text-center text-xs text-fg-dim"
-                >
-                  {tr('editor.seratoLosesStars')}
-                </p>
-              )}
+            {/* The editor works out which files Serato holds are replaced or moved; an Update or a
+                tags-only write keeps the path, so Serato keeps its stars and the editor stays quiet. */}
+            {seratoLosesStars && (
+              <p
+                data-testid="convert-serato-stars-note"
+                className="text-center text-xs text-fg-dim"
+              >
+                {tr('editor.seratoLosesStars')}
+              </p>
+            )}
             {isMulti && leftOut && (
               <button
                 type="button"
