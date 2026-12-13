@@ -67,6 +67,25 @@ describe('routing', () => {
     expect(sink.setSinkId).toHaveBeenNthCalledWith(2, '')
   })
 
+  it('does not let a late rejection of an older choice overwrite a newer one', async () => {
+    let rejectOld: (e: Error) => void = () => {}
+    const sink = {
+      setSinkId: vi.fn((id: string) =>
+        id === 'old'
+          ? new Promise<void>((_, reject) => {
+              rejectOld = reject
+            })
+          : Promise.resolve(),
+      ),
+    }
+    routeAudio(sink)
+    setAudioOutput('old')
+    setAudioOutput('new')
+    rejectOld(new Error('NotFoundError'))
+    await flush()
+    expect(sink.setSinkId).not.toHaveBeenCalledWith('')
+  })
+
   it('swallows a rejected fallback', async () => {
     const sink = fakeSink(['gone', ''])
     routeAudio(sink)

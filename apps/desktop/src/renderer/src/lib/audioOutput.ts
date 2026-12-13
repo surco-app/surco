@@ -15,7 +15,10 @@ let listening: EventTarget | null = null
 
 // An unplugged device plays through the system output instead of going silent.
 function apply(sink: AudioSink): void {
-  sink.setSinkId(chosen).catch(() => sink.setSinkId('').catch(() => {}))
+  const attempted = chosen
+  sink.setSinkId(attempted).catch(() => {
+    if (chosen === attempted) sink.setSinkId('').catch(() => {})
+  })
 }
 
 function applyAll(): void {
@@ -83,7 +86,7 @@ export function useOutputDevices(): OutputDevice[] {
   return devices
 }
 
-// Test seam, like resetEditorPlace: the routing outlives renders by design.
+// Test seam for the routing, which outlives renders by design.
 export function resetAudioOutput(): void {
   listening?.removeEventListener('devicechange', applyAll)
   listening = null
