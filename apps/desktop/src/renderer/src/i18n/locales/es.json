@@ -3474,9 +3474,9 @@
     },
     "confirm": {
       "removed": "Copias quitadas",
-      "playlists": "Sus playlists de tus programas de DJ pasan a la copia que se queda, y si está en Apple Music sale de Music",
+      "playlists": "En tus programas de DJ, sus playlists pasan a la copia que se queda, y si está en Apple Music sale de Music",
       "trash": "Sus archivos van a la papelera, salvo los que siga usando un programa de DJ o Apple Music",
-      "playlistsNoMusic": "Sus playlists de tus programas de DJ pasan a la copia que se queda",
+      "playlistsNoMusic": "En tus programas de DJ, sus playlists pasan a la copia que se queda",
       "trashNoMusic": "Sus archivos van a la papelera, salvo los que siga usando un programa de DJ",
       "musicCheck": "Al quitar se abrirá Apple Music para comprobar sus archivos, y puede tardar un rato."
     },
