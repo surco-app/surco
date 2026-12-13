@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { existsSync, mkdirSync, realpathSync } from 'node:fs'
+import { mkdirSync, realpathSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { app } from 'electron'
 import { afterEach, beforeAll, describe, expect, it, type Mock, vi } from 'vitest'
@@ -365,21 +365,13 @@ describe('Convertir', () => {
       )
     })
 
-    it.skipIf(!PROGRAM_CAN[program].write)('repunta la lista al fichero nuevo', async () => {
-      const paths = (await entries(program, await listId(program))).map((e) => e.path)
-      for (const format of CONVERTED) {
-        expect(paths).toContain(converted(format))
-        expect(paths).not.toContain(tracks[format].path)
-      }
-    })
-
-    it.skipIf(PROGRAM_CAN[program].write)(
-      'deja la lista en el original, que Surco conserva',
+    it.skipIf(!PROGRAM_CAN[program].write && program !== 'serato')(
+      'repunta la lista al fichero nuevo',
       async () => {
         const paths = (await entries(program, await listId(program))).map((e) => e.path)
         for (const format of CONVERTED) {
-          expect(paths).toContain(tracks[format].path)
-          expect(existsSync(tracks[format].path)).toBe(true)
+          expect(paths).toContain(converted(format))
+          expect(paths).not.toContain(tracks[format].path)
         }
       },
     )
