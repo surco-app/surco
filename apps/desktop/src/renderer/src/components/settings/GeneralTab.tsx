@@ -124,6 +124,7 @@ export function GeneralTab({
           <SettingsField label={tr('settings.language')} searchId="language">
             <Select
               testid="settings-language"
+              portal
               label={tr('settings.language')}
               value={synced.language}
               onChange={(id) => patch('language', id as LanguagePref)}
@@ -137,6 +138,7 @@ export function GeneralTab({
           <SettingsField label={tr('settings.audioOutput')} searchId="audioOutput">
             <Select
               testid="settings-audio-output"
+              portal
               label={tr('settings.audioOutput')}
               value={saved?.id ?? ''}
               onChange={(id) => {

@@ -458,6 +458,20 @@ const OUTPUTS = [
   { deviceId: 'ddj', label: 'DDJ-FLX4 (08e4:0150)' },
 ]
 
+describe('menus of the first section', () => {
+  it.each(['settings-language', 'settings-audio-output'])(
+    'open %s outside the scrolling panel, so a short window does not cut its last options',
+    async (testid) => {
+      fakeOutputs(OUTPUTS)
+      renderTab()
+      const trigger = screen.getByTestId(testid)
+      fireEvent.click(trigger)
+      const listbox = await screen.findByTestId(`${testid}-listbox`)
+      expect(trigger.closest('[data-testid="settings-section"]')?.contains(listbox)).toBe(false)
+    },
+  )
+})
+
 describe('audio output field', () => {
   afterEach(() => Reflect.deleteProperty(navigator, 'mediaDevices'))
 
