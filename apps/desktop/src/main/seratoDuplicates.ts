@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { DuplicatePair } from '../shared/types'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
-import { cratesFollow, seratoPathOn, seratoRootOf } from './seratoCrateFile'
+import { cratesFollow, cratesList, seratoPathOn, seratoRootOf } from './seratoCrateFile'
 import { seratoDatabaseTruncated } from './seratoDatabase'
 import {
   seratoDatabaseHas,
@@ -30,16 +30,24 @@ const DATABASE = 'database V2'
 
 type Outcome = DuplicateReplaceResult | 'truncated'
 
+// A copy Serato never lists is no match wherever the kept one lives: a failure here keeps the
+// removed copy unsettled, so 'other-volume' is only for a copy Serato does hold.
 function replaceOne(draft: SeratoDraft, pair: DuplicatePair, deps: SeratoCommitDeps): Outcome {
   const roots = deps.roots()
   const root = seratoRootOf(pair.from, roots)
-  const target = seratoRootOf(pair.to, roots)
-  if (!root || !target || target.dir !== root.dir) return { written: false, reason: 'other-volume' }
+  if (!root) return { written: false, reason: 'no-match' }
 
   const databaseFile = join(root.dir, DATABASE)
   const database = draft.read(databaseFile)
   if (database && seratoDatabaseTruncated(database)) return 'truncated'
   const from = seratoPathOn(pair.from, root)
+  const target = seratoRootOf(pair.to, roots)
+  if (!target || target.dir !== root.dir) {
+    const listed =
+      (database !== null && seratoDatabaseHas(database, from)) || cratesList(draft, root, from)
+    if (listed === 'truncated') return listed
+    return { written: false, reason: listed ? 'other-volume' : 'no-match' }
+  }
   const to = seratoPathOn(pair.to, root)
   const holdsFrom = database !== null && seratoDatabaseHas(database, from)
   const holdsBoth = holdsFrom && seratoDatabaseHas(database, to)

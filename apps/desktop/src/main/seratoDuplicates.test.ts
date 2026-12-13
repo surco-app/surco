@@ -120,6 +120,21 @@ describe('replaceSeratoDuplicates', () => {
     expect(readdirSync(lib.base)).not.toContain('serato-backups')
   })
 
+  // A failed Serato step keeps the removed copy unsettled, so a copy Serato never had must not
+  // count as a failure just because the pair sits outside the Serato library's volume.
+  it('reports no match, not another volume, for a removed copy Serato never lists', async () => {
+    const lib = library([entry(A2)])
+    const gigOnly = { ...lib.deps, roots: () => [lib.roots[1]] }
+    const gigCopy = join(lib.roots[1].root, 'Tracks/A (1).mp3')
+
+    const results = await replaceSeratoDuplicates([PAIR, { from: gigCopy, to: PAIR.to }], gigOnly)
+
+    expect(results).toEqual([
+      { written: false, reason: 'no-match' },
+      { written: false, reason: 'no-match' },
+    ])
+  })
+
   it('handles several pairs in one database in one go', async () => {
     const lib = library([entry(A), entry(A2), entry('Users/dj/Music/B (1).mp3')])
 

@@ -116,6 +116,20 @@ export function cratesFollow(
   )
 }
 
+export function cratesList(
+  draft: SeratoDraft,
+  root: SeratoLibraryRoot,
+  path: string,
+): boolean | 'truncated' {
+  const wanted = path.normalize('NFC')
+  let listed = false
+  const walk = rewriteCrates(draft, root, (_bytes, paths) => {
+    if (paths.some((p) => p.normalize('NFC') === wanted)) listed = true
+    return null
+  })
+  return walk === 'truncated' ? walk : listed
+}
+
 export function cratesDrop(
   draft: SeratoDraft,
   root: SeratoLibraryRoot,
