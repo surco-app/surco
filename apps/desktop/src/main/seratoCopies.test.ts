@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -13,6 +22,7 @@ import {
   takeSeratoCopy,
 } from './seratoCopies'
 import { crateFileOf } from './seratoCrateFile'
+import type { SeratoLibraryRoot } from './seratoLibrary'
 import { twoRoots } from './seratoLibraryFixture'
 import { commitSeratoDraft, createSeratoDraft } from './seratoLibraryWrite'
 
@@ -38,6 +48,48 @@ function library() {
   return { ...lib, deps, restoreDeps, text }
 }
 
+// The home library and an external drive named Music, each with its own database and crate.
+function homeAndDriveNamedMusic() {
+  const base = mkdtempSync(join(tmpdir(), 'surco-serato-music-drive-'))
+  const roots: SeratoLibraryRoot[] = [
+    { dir: join(base, 'home', 'Music', '_Serato_'), root: '/' },
+    { dir: join(base, 'Volumes', 'Music', '_Serato_'), root: join(base, 'Volumes', 'Music') },
+  ]
+  for (const [i, root] of roots.entries()) {
+    mkdirSync(join(root.dir, 'Subcrates'), { recursive: true })
+    writeFileSync(join(root.dir, 'database V2'), i === 0 ? 'home database' : 'drive database')
+    writeFileSync(crateFileOf(root, i === 0 ? 'Home' : 'Drive'), `crate ${i}`)
+  }
+  let clock = Date.parse('2026-12-13T10:00:00.000Z')
+  const now = () => {
+    clock += 60_000
+    return new Date(clock)
+  }
+  const deps = { backupDir: join(base, 'serato-backups'), roots: () => roots, now }
+  const restoreDeps = {
+    ...deps,
+    ensureClosed: vi.fn(async () => true),
+    isRunning: vi.fn(async () => false),
+    discardQueue: vi.fn(),
+    busy: () => false,
+    seratoOpen: vi.fn(async () => false),
+  }
+  return { roots, deps, restoreDeps }
+}
+
+// How copies were stored before each copy named its libraries: one folder per library, Music
+// for the home one and the drive's name for a drive, and a manifest with only reason and time.
+function legacyCopy(backupDir: string, folders: Record<string, string>): string {
+  const name = '2026-12-01T10-00-00-000Z'
+  const folder = join(backupDir, 'history', name)
+  for (const [label, database] of Object.entries(folders)) {
+    mkdirSync(join(folder, label, 'Subcrates'), { recursive: true })
+    writeFileSync(join(folder, label, 'database V2'), database)
+  }
+  writeFileSync(join(folder, 'copy.json'), JSON.stringify({ reason: 'run', takenAt: 1 }))
+  return `history/${name}`
+}
+
 describe('Serato copies', () => {
   it('copies the database and every crate of each Serato library', () => {
     const lib = library()
@@ -48,8 +100,8 @@ describe('Serato copies', () => {
       'House.crate',
       'Techno.crate',
     ])
-    expect(readFileSync(join(folder, 'Gig', 'database V2'), 'utf8')).toBe('database 1')
-    expect(readdirSync(join(folder, 'Gig', 'Subcrates'))).toEqual(['Warmup.crate'])
+    expect(readFileSync(join(folder, 'Volumes', 'Gig', 'database V2'), 'utf8')).toBe('database 1')
+    expect(readdirSync(join(folder, 'Volumes', 'Gig', 'Subcrates'))).toEqual(['Warmup.crate'])
     expect(copy.collectionPath).toBe(seratoCopyKey(lib.roots))
     expect(copy.collectionPath).toBe(join(lib.roots[0].dir, 'database V2'))
     expect(listSeratoCopies(lib.deps).copies.map((c) => c.id)).toEqual([copy.id])
@@ -103,6 +155,41 @@ describe('Serato copies', () => {
     expect(lib.text(saved)).toBe('new database')
   })
 
+  // Both libraries used to land in one Music folder: the drive's database overwrote the home
+  // one in the copy, and restoring it wrote the drive's library into the home _Serato_.
+  it('keeps the home library and a drive named Music apart and restores each to its own place', async () => {
+    const lib = homeAndDriveNamedMusic()
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    const [home, drive] = lib.roots
+    writeFileSync(join(home.dir, 'database V2'), 'home later')
+    writeFileSync(join(drive.dir, 'database V2'), 'drive later')
+    expect(await restoreSeratoCopy(copy.id, lib.restoreDeps)).toEqual({ ok: true })
+    expect(readFileSync(join(home.dir, 'database V2'), 'utf8')).toBe('home database')
+    expect(readFileSync(join(drive.dir, 'database V2'), 'utf8')).toBe('drive database')
+    expect(readdirSync(join(home.dir, 'Subcrates'))).toEqual(['Home.crate'])
+    expect(readdirSync(join(drive.dir, 'Subcrates'))).toEqual(['Drive.crate'])
+  })
+
+  it('still restores a copy taken before copies named their libraries', async () => {
+    const lib = library()
+    const copy = legacyCopy(lib.deps.backupDir, { Music: 'old home', Gig: 'old gig' })
+    expect(await restoreSeratoCopy(copy, lib.restoreDeps())).toEqual({ ok: true })
+    expect(lib.text(join(lib.roots[0].dir, 'database V2'))).toBe('old home')
+    expect(lib.text(join(lib.roots[1].dir, 'database V2'))).toBe('old gig')
+  })
+
+  // Such a copy cannot say whether its Music folder is the home library or the drive, so
+  // restoring it could put one library in the other's place.
+  it('refuses an old copy while a drive named Music is connected', async () => {
+    const lib = homeAndDriveNamedMusic()
+    const copy = legacyCopy(lib.deps.backupDir, { Music: 'old' })
+    expect(await restoreSeratoCopy(copy, lib.restoreDeps)).toEqual({
+      ok: false,
+      reason: 'not-found',
+    })
+    expect(readFileSync(join(lib.roots[0].dir, 'database V2'), 'utf8')).toBe('home database')
+  })
+
   it('refuses while Serato is open and changes nothing', async () => {
     const lib = library()
     const copy = takeSeratoCopy(lib.deps, 'run')
@@ -140,7 +227,9 @@ describe('Serato copies', () => {
     const lib = library()
     rmSync(join(lib.roots[1].dir, 'Subcrates'), { recursive: true })
     const copy = takeSeratoCopy(lib.deps, 'run')
-    expect(existsSync(join(lib.deps.backupDir, copy.id, 'Gig', 'database V2'))).toBe(true)
+    expect(existsSync(join(lib.deps.backupDir, copy.id, 'Volumes', 'Gig', 'database V2'))).toBe(
+      true,
+    )
   })
 
   it('drops a copy left half taken', () => {

@@ -1,12 +1,14 @@
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -82,7 +84,37 @@ describe('commitSeratoDraft', () => {
     const draft = createSeratoDraft()
     draft.remove(crateFileOf(roots[1], 'A'))
     await commitSeratoDraft(draft, deps)
-    expect(readFileSync(onlyBackupOf(deps.backupDir, 'Gig/Subcrates/A.crate'))).toEqual(bytes.gig.A)
+    expect(readFileSync(onlyBackupOf(deps.backupDir, 'Volumes/Gig/Subcrates/A.crate'))).toEqual(
+      bytes.gig.A,
+    )
+  })
+
+  // Their backups used to share a Music folder, so the rollback put the drive's database into
+  // the home library.
+  it('puts back the home library and a drive named Music each from its own backup', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'surco-serato-music-drive-'))
+    const roots = [
+      { dir: join(base, 'home', 'Music', '_Serato_'), root: '/' },
+      { dir: join(base, 'Volumes', 'Music', '_Serato_'), root: join(base, 'Volumes', 'Music') },
+    ]
+    const databases = roots.map((r) => join(r.dir, 'database V2'))
+    for (const [i, root] of roots.entries()) {
+      mkdirSync(join(root.dir, 'Subcrates'), { recursive: true })
+      writeFileSync(databases[i], `database ${i}`)
+    }
+    const draft = createSeratoDraft()
+    draft.write(databases[0], Buffer.from('home edit'))
+    draft.write(databases[1], Buffer.from('drive edit'))
+    draft.write(crateFileOf(roots[0], 'N'), crateBytes([]))
+    let checks = 0
+    const deps = {
+      backupDir: join(base, 'serato-backups'),
+      roots: () => roots,
+      seratoOpen: async () => ++checks > 3,
+    }
+    expect(await commitSeratoDraft(draft, deps)).toBe('cancelled')
+    expect(readFileSync(databases[0], 'utf8')).toBe('database 0')
+    expect(readFileSync(databases[1], 'utf8')).toBe('database 1')
   })
 
   it('does not write when a crate it read changed on disk before the rename, so a Serato save is never overwritten', async () => {

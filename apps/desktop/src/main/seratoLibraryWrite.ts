@@ -152,10 +152,16 @@ function freshFolder(backupDir: string, now: Date): string {
   return folder
 }
 
+// The folder a library's backups and copies go in. A drive goes under Volumes, so one named
+// Music never shares the home library's folder, which would have one overwrite the other.
+export function seratoRootLabel(root: SeratoLibraryRoot): string {
+  return root.root === '/' ? 'Music' : join('Volumes', basename(root.root))
+}
+
 function backupPathOf(file: string, roots: SeratoLibraryRoot[]): string {
   const root = roots.find((r) => file.startsWith(`${r.dir}/`))
   if (!root) throw new Error(`${file} is in no Serato library`)
-  return join(root.root === '/' ? 'Music' : basename(root.root), relative(root.dir, file))
+  return join(seratoRootLabel(root), relative(root.dir, file))
 }
 
 export function takeRotatedBackups<R>(

@@ -19,6 +19,7 @@ import {
   commitSeratoDraft,
   createSeratoDraft,
   SERATO_HISTORY,
+  seratoRootLabel,
 } from './seratoLibraryWrite'
 
 export interface SeratoCopiesDeps {
@@ -30,6 +31,9 @@ export interface SeratoCopiesDeps {
 interface Manifest {
   reason: CopyReason
   takenAt: number
+  // Each library's folder in the copy, to the root it was copied from, so a restore puts every
+  // folder back exactly where it came from. Copies taken before it have none.
+  roots?: Record<string, string>
 }
 
 const MANIFEST = 'copy.json'
@@ -38,8 +42,10 @@ const DATABASE = 'database V2'
 const SUBCRATES = 'Subcrates'
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-\d+)?$/
 
-// Same folder name as the write backups use for a root, so both read alike.
-const labelOf = (root: SeratoLibraryRoot) => (root.root === '/' ? 'Music' : basename(root.root))
+// How copies named a library's folder before they recorded its root: a drive named Music
+// shared the home library's folder.
+const legacyLabelOf = (root: SeratoLibraryRoot) =>
+  root.root === '/' ? 'Music' : basename(root.root)
 
 const homeOf = (roots: SeratoLibraryRoot[]) => roots.find((r) => r.root === '/')
 
@@ -101,13 +107,17 @@ export function takeSeratoCopy(deps: SeratoCopiesDeps, reason: CopyReason): Libr
   try {
     mkdirSync(partial, { recursive: true })
     for (const root of roots) {
-      const into = join(partial, labelOf(root))
+      const into = join(partial, seratoRootLabel(root))
       if (existsSync(join(root.dir, DATABASE)))
         copyIn(join(root.dir, DATABASE), join(into, DATABASE))
       for (const crate of cratesIn(root.dir))
         copyIn(join(root.dir, SUBCRATES, crate), join(into, SUBCRATES, crate))
     }
-    const manifest: Manifest = { reason, takenAt: now.getTime() }
+    const manifest: Manifest = {
+      reason,
+      takenAt: now.getTime(),
+      roots: Object.fromEntries(roots.map((r) => [seratoRootLabel(r), r.root])),
+    }
     writeFileSync(join(partial, MANIFEST), JSON.stringify(manifest))
     renameSync(partial, folder)
   } catch (e) {
@@ -163,13 +173,25 @@ function planOf(copyId: string, deps: SeratoCopiesDeps): Plan | null {
   const [kind, name, ...rest] = copyId.split('/')
   if (kind !== SERATO_HISTORY || !name || rest.length > 0 || !STAMP.test(name)) return null
   const folder = join(historyDir(deps), name)
-  if (!readManifest(folder)) return null
+  const manifest = readManifest(folder)
+  if (!manifest) return null
   const roots = deps.roots()
   const found: Plan['roots'] = []
+  if (manifest.roots) {
+    for (const [label, at] of Object.entries(manifest.roots)) {
+      if (!existsSync(join(folder, label))) continue
+      const root = roots.find((r) => r.root === at)
+      if (!root) return null
+      found.push({ root, source: join(folder, label) })
+    }
+    return { roots: found }
+  }
+  // An old copy's Music folder may hold the home library or a drive named Music, so it is
+  // refused while both are there.
   for (const label of names(folder).filter((n) => n !== MANIFEST)) {
-    const root = roots.find((r) => labelOf(r) === label)
-    if (!root) return null
-    found.push({ root, source: join(folder, label) })
+    const matches = roots.filter((r) => legacyLabelOf(r) === label)
+    if (matches.length !== 1) return null
+    found.push({ root: matches[0], source: join(folder, label) })
   }
   return { roots: found }
 }
