@@ -308,6 +308,7 @@ import { applySeratoBatch } from './seratoBatch'
 import {
   listSeratoCopies,
   recoverSeratoCopies,
+  removeOldSeratoSessionCopy,
   restoreSeratoCopy,
   seratoCopyKey,
   takeSeratoCopy,
@@ -3119,6 +3120,7 @@ app.whenReady().then(() => {
     app.dock?.setIcon(nativeImage.createFromPath(join(app.getAppPath(), 'build', 'icon.png')))
   }
   registerIpc()
+  removeOldSeratoSessionCopy(app.getPath('userData'))
   setInterval(() => crashState.watch.sample(), 30_000).unref()
   setTimeout(() => cueTaste.refresh(getSettings().cueLearnFromEdits), 10_000).unref()
   // Lock scripts to same-origin in the packaged build. The meta CSP in index.html

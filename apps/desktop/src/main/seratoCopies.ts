@@ -252,3 +252,13 @@ export function recoverSeratoCopies(deps: SeratoCopiesDeps): void {
   for (const name of names(history).filter((n) => n.endsWith(PARTIAL)))
     rmSync(join(history, name), { recursive: true, force: true })
 }
+
+// Versions before Copias kept a session copy of the Serato library in this folder, and nothing
+// deletes it any more. Only that exact folder goes; a failure is logged and never stops launch.
+export function removeOldSeratoSessionCopy(userData: string): void {
+  try {
+    rmSync(join(userData, 'serato-session'), { recursive: true, force: true })
+  } catch (e) {
+    log.warn('old Serato session copy not removed', e)
+  }
+}

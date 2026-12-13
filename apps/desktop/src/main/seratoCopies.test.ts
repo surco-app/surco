@@ -17,6 +17,7 @@ import { HISTORY_KEEP } from './libraryHistory'
 import {
   listSeratoCopies,
   recoverSeratoCopies,
+  removeOldSeratoSessionCopy,
   restoreSeratoCopy,
   seratoCopyKey,
   takeSeratoCopy,
@@ -240,5 +241,27 @@ describe('Serato copies', () => {
     recoverSeratoCopies(lib.deps)
     expect(readdirSync(history).filter((n) => n.endsWith('.partial'))).toEqual([])
     expect(listSeratoCopies(lib.deps).copies.map((c) => c.id)).toEqual([copy.id])
+  })
+})
+
+describe('removeOldSeratoSessionCopy', () => {
+  // Older versions kept a session copy of the Serato library in userData/serato-session. Copias
+  // took its place, and nothing else would ever delete it. Only that folder goes: the copies and
+  // backups next to it are the DJ's way back.
+  it('removes the old session folder and leaves everything else in userData', () => {
+    const userData = mkdtempSync(join(tmpdir(), 'surco-userdata-'))
+    mkdirSync(join(userData, 'serato-session', 'Music'), { recursive: true })
+    writeFileSync(join(userData, 'serato-session', 'Music', 'database V2'), 'old')
+    mkdirSync(join(userData, 'serato-backups', 'history'), { recursive: true })
+    writeFileSync(join(userData, 'serato-session-notes'), 'keep')
+    removeOldSeratoSessionCopy(userData)
+    expect(readdirSync(userData).sort()).toEqual(['serato-backups', 'serato-session-notes'])
+    expect(readdirSync(join(userData, 'serato-backups'))).toEqual(['history'])
+  })
+
+  it('does nothing when the folder was never there', () => {
+    const userData = mkdtempSync(join(tmpdir(), 'surco-userdata-'))
+    expect(() => removeOldSeratoSessionCopy(userData)).not.toThrow()
+    expect(readdirSync(userData)).toEqual([])
   })
 })
