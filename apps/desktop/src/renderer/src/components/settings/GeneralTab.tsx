@@ -42,9 +42,10 @@ export function GeneralTab({
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
 
-  const devices = useOutputDevices()
+  const outputs = useOutputDevices()
+  const devices = outputs ?? []
   const saved = local.audioOutput
-  const away = saved && !devices.some((d) => d.id === saved.id) ? saved : null
+  const away = outputs && saved && !outputs.some((d) => d.id === saved.id) ? saved : null
   const outputOptions = [
     { value: '', label: tr('settings.audioOutputSystem') },
     ...devices.map((d, i) => ({ value: d.id, label: d.label, divided: i === 0 })),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 export interface AudioSink {
+  readonly sinkId: string
   setSinkId(id: string): Promise<void>
 }
 
@@ -21,17 +22,30 @@ function apply(sink: AudioSink): void {
   })
 }
 
-function applyAll(): void {
+// setSinkId with the id a sink already has resolves without doing anything, and Chromium does not
+// reroute a sink whose explicit device vanished, so presence decides where each sink belongs.
+function reconcile(): void {
   if (chosen === '') return
-  for (const sink of sinks) apply(sink)
+  const attempted = chosen
+  navigator.mediaDevices
+    .enumerateDevices()
+    .then((all) => {
+      if (chosen !== attempted) return
+      const present = all.some((d) => d.kind === 'audiooutput' && d.deviceId === attempted)
+      const target = present ? attempted : ''
+      for (const sink of sinks) {
+        if (sink.sinkId !== target) sink.setSinkId(target).catch(() => {})
+      }
+    })
+    .catch(() => {})
 }
 
 // Plugging the device back in is what returns the sound to it.
 function listenForDeviceChanges(): void {
   const devices = navigator.mediaDevices
   if (!devices || listening === devices) return
-  listening?.removeEventListener('devicechange', applyAll)
-  devices.addEventListener('devicechange', applyAll)
+  listening?.removeEventListener('devicechange', reconcile)
+  devices.addEventListener('devicechange', reconcile)
   listening = devices
 }
 
@@ -57,17 +71,23 @@ export function outputLabel(raw: string): string {
 
 const PSEUDO_DEVICES = new Set(['default', 'communications', ''])
 
-export function useOutputDevices(): OutputDevice[] {
-  const [devices, setDevices] = useState<OutputDevice[]>([])
+// Null until the first enumeration answers, so a saved device is not taken for unplugged meanwhile.
+export function useOutputDevices(): OutputDevice[] | null {
+  const [devices, setDevices] = useState<OutputDevice[] | null>(null)
   useEffect(() => {
     const media = navigator.mediaDevices
-    if (!media) return
+    if (!media) {
+      setDevices([])
+      return
+    }
     let alive = true
+    let latest = 0
     const refresh = (): void => {
+      const mine = ++latest
       media
         .enumerateDevices()
         .then((all) => {
-          if (!alive) return
+          if (!alive || mine !== latest) return
           setDevices(
             all
               .filter((d) => d.kind === 'audiooutput' && !PSEUDO_DEVICES.has(d.deviceId))
@@ -88,7 +108,7 @@ export function useOutputDevices(): OutputDevice[] {
 
 // Test seam for the routing, which outlives renders by design.
 export function resetAudioOutput(): void {
-  listening?.removeEventListener('devicechange', applyAll)
+  listening?.removeEventListener('devicechange', reconcile)
   listening = null
   sinks.clear()
   chosen = ''

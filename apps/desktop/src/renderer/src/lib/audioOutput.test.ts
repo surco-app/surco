@@ -10,12 +10,18 @@ import {
 } from './audioOutput'
 
 function fakeSink(rejectIds: string[] = []) {
-  return {
-    setSinkId: vi.fn((id: string) =>
-      rejectIds.includes(id) ? Promise.reject(new Error('NotFoundError')) : Promise.resolve(),
-    ),
+  const sink = {
+    sinkId: '',
+    setSinkId: vi.fn((id: string) => {
+      if (rejectIds.includes(id)) return Promise.reject(new Error('NotFoundError'))
+      sink.sinkId = id
+      return Promise.resolve()
+    }),
   }
+  return sink
 }
+
+const output = (deviceId: string) => ({ kind: 'audiooutput', deviceId, label: deviceId })
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
@@ -70,6 +76,7 @@ describe('routing', () => {
   it('does not let a late rejection of an older choice overwrite a newer one', async () => {
     let rejectOld: (e: Error) => void = () => {}
     const sink = {
+      sinkId: '',
       setSinkId: vi.fn((id: string) =>
         id === 'old'
           ? new Promise<void>((_, reject) => {
@@ -94,15 +101,52 @@ describe('routing', () => {
     expect(sink.setSinkId).toHaveBeenCalledTimes(2)
   })
 
-  it('brings the sound back when the device is plugged in again', async () => {
+  it('moves every sink to the system output when the chosen device vanishes and back when it returns', async () => {
+    const a = fakeSink()
+    const b = fakeSink()
+    routeAudio(a)
+    routeAudio(b)
+    devices.enumerateDevices.mockResolvedValue([output('dev-1')])
+    setAudioOutput('dev-1')
+    await flush()
+    devices.enumerateDevices.mockResolvedValue([])
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    expect(a.sinkId).toBe('')
+    expect(b.sinkId).toBe('')
+    devices.enumerateDevices.mockResolvedValue([output('dev-1')])
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    expect(a.sinkId).toBe('dev-1')
+    expect(b.sinkId).toBe('dev-1')
+  })
+
+  it('leaves sinks alone on devicechange when they already sit where they belong', async () => {
     const sink = fakeSink()
     routeAudio(sink)
+    devices.enumerateDevices.mockResolvedValue([output('dev-1')])
     setAudioOutput('dev-1')
     await flush()
     sink.setSinkId.mockClear()
     devices.dispatchEvent(new Event('devicechange'))
     await flush()
-    expect(sink.setSinkId).toHaveBeenCalledWith('dev-1')
+    expect(sink.setSinkId).not.toHaveBeenCalled()
+  })
+
+  it('ignores a devicechange answer that arrives after the choice changed', async () => {
+    const sink = fakeSink()
+    routeAudio(sink)
+    setAudioOutput('dev-1')
+    await flush()
+    let answer: (d: unknown[]) => void = () => {}
+    devices.enumerateDevices.mockReturnValue(new Promise((r) => (answer = r)))
+    devices.dispatchEvent(new Event('devicechange'))
+    setAudioOutput('')
+    await flush()
+    sink.setSinkId.mockClear()
+    answer([])
+    await flush()
+    expect(sink.setSinkId).not.toHaveBeenCalled()
   })
 
   it('does not touch sinks on devicechange when nothing is chosen', async () => {
@@ -158,6 +202,26 @@ describe('useOutputDevices', () => {
       devices.dispatchEvent(new Event('devicechange'))
     })
     await waitFor(() => expect(result.current).toEqual([{ id: 'x', label: 'DDJ' }]))
+  })
+
+  it('keeps the answer of the latest enumeration when an older one resolves last', async () => {
+    const answers: ((d: unknown[]) => void)[] = []
+    devices.enumerateDevices.mockImplementation(() => new Promise((r) => answers.push(r)))
+    const { result } = renderHook(() => useOutputDevices())
+    act(() => {
+      devices.dispatchEvent(new Event('devicechange'))
+    })
+    answers[1]([raw('audiooutput', 'new', 'New')])
+    await waitFor(() => expect(result.current).toEqual([{ id: 'new', label: 'New' }]))
+    answers[0]([raw('audiooutput', 'old', 'Old')])
+    await flush()
+    expect(result.current).toEqual([{ id: 'new', label: 'New' }])
+  })
+
+  it('is not loaded until the first enumeration answers', async () => {
+    const { result } = renderHook(() => useOutputDevices())
+    expect(result.current).toBeNull()
+    await waitFor(() => expect(result.current).toEqual([]))
   })
 
   it('stops listening on unmount', async () => {

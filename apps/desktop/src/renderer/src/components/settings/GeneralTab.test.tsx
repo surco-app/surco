@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlaylistSource } from '../../../../shared/types'
 import i18n from '../../i18n'
@@ -508,13 +508,21 @@ describe('audio output field', () => {
     expect(screen.getByTestId('settings-audio-output').querySelectorAll('svg')).toHaveLength(1)
   })
 
+  it('never draws the unplugged icon for a connected saved device, not even before the list loads', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ audioOutput: { id: 'ddj', label: 'DDJ-FLX4' } })
+    const trigger = screen.getByTestId('settings-audio-output')
+    expect(trigger.querySelectorAll('svg')).toHaveLength(1)
+    await act(async () => {})
+    expect(trigger.querySelectorAll('svg')).toHaveLength(1)
+  })
+
   it('keeps showing a saved device that is unplugged, saying it is not connected', async () => {
     fakeOutputs(OUTPUTS)
     renderTab({ audioOutput: { id: 'gone', label: 'Old Speakers' } })
     const trigger = screen.getByTestId('settings-audio-output')
+    await waitFor(() => expect(trigger.querySelectorAll('svg')).toHaveLength(2))
     expect(trigger).toHaveTextContent('Old Speakers')
-    // Chevron plus the Unplug icon; a connected selection has only the chevron.
-    expect(trigger.querySelectorAll('svg')).toHaveLength(2)
     fireEvent.click(trigger)
     const away = screen.getByTestId('settings-audio-output-option-gone')
     expect(away).toHaveTextContent(i18n.t('settings.audioOutputAway'))
