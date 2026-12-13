@@ -217,6 +217,7 @@ interface TrackPlan {
   format: OutputFormat
   sameFormat: boolean
   inPlace: boolean
+  inSourceFolder: boolean
 }
 
 // One track of the batch resolved the way useTrackProcessing.processOne and main's
@@ -247,16 +248,19 @@ function planOf(track: TrackItem, pick: BatchPick, audio: AudioProcessing): Trac
     format,
     sameFormat: formatMatchesInput(format, track.inputPath),
     inPlace: write.inPlace,
+    inSourceFolder: write.inSourceFolder,
   }
 }
 
-// Whether the run rewrites the track where it lives rather than writing a new file elsewhere.
-export function batchWritesInPlace(
+// Where the run writes the track: rewritten where it lives, a new file in its own folder, or
+// elsewhere. Null for a track the run skips.
+export function batchWritePlace(
   track: TrackItem,
   pick: BatchPick,
   audio: AudioProcessing,
-): boolean {
-  return planOf(track, pick, audio)?.inPlace === true
+): { inPlace: boolean; inSourceFolder: boolean } | null {
+  const plan = planOf(track, pick, audio)
+  return plan && { inPlace: plan.inPlace, inSourceFolder: plan.inSourceFolder }
 }
 
 export function batchSkips(track: TrackItem, pick: BatchPick, audio: AudioProcessing): boolean {

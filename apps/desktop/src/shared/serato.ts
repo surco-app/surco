@@ -76,6 +76,16 @@ function columnFrame(name: string): Uint8Array {
   return frame('ovct', concat([textFrame('tvcn', name), textFrame('tvcw', '0')]))
 }
 
+// The drive whose _Serato_ library holds a path, as main's seratoRootOf reads it: each drive
+// under /Volumes keeps its own, and every other path, a Windows drive too, is the home one's.
+const seratoDriveOf = (path: string): string =>
+  path.match(/^\/volumes\/[^/]+/i)?.[0].toLowerCase() ?? ''
+
+// Serato follows a conversion only inside one library: repointSerato refuses a move onto
+// another drive and keeps the entry, and its stars, on the original.
+export const sameSeratoLibrary = (a: string, b: string): boolean =>
+  seratoDriveOf(a) === seratoDriveOf(b)
+
 // The root of the volume a file lives on: an external volume on macOS (/Volumes/Name),
 // a drive letter on Windows, '' for the boot volume.
 function volumeRoot(path: string): string {

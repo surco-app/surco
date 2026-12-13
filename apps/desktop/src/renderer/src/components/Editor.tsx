@@ -29,6 +29,7 @@ import { formatMatchesInput, resolveJobFormat } from '../../../shared/format'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { bpmText } from '../../../shared/metadata'
 import type { CommentMode } from '../../../shared/phraseCount'
+import { sameSeratoLibrary } from '../../../shared/serato'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   CueSaveThen,
@@ -93,7 +94,7 @@ import {
   batchFormats,
   batchSkips,
   batchUpdatesInPlace,
-  batchWritesInPlace,
+  batchWritePlace,
   batchWritesTagsOnly,
   convertGate,
   convertReadiness,
@@ -2390,9 +2391,10 @@ export const Editor = memo(function Editor({
   }, [bodyActsOnCopy, copyAction, onLibraryRunChange])
   // The files a selection's tracks leave behind. Each conversion moves the library entry off
   // its file onto the new one, unless it replaces another file (that one moves instead): a
-  // track written elsewhere always lands on another path, and one rewritten where it lives
-  // does when a format or a name of its own other than the file's gives it one. A typed name
-  // wins over the pattern, as the run reads it.
+  // track written elsewhere always lands on another path, though Serato follows it only
+  // inside its own library (the same drive), and one rewritten where it lives does when a
+  // format or a name of its own other than the file's gives it one. A typed name wins over
+  // the pattern, as the run reads it.
   const selectionMoved = useMemo(
     () =>
       isMulti
@@ -2402,7 +2404,12 @@ export const Editor = memo(function Editor({
               jobAudio(track, normalizeCfg, declickCfg, { normalize, declick })
             const [trackFormat] = batchFormats([t], batchPick, audio)
             if (!trackFormat) return []
-            if (!batchWritesInPlace(t, batchPick, audio(t))) return [t.inputPath]
+            const place = batchWritePlace(t, batchPick, audio(t))
+            if (!place) return []
+            if (!place.inPlace)
+              return place.inSourceFolder || sameSeratoLibrary(t.inputPath, outputDir)
+                ? [t.inputPath]
+                : []
             const name =
               t.outputName?.trim() ||
               (autoApplyFilename
@@ -2436,13 +2443,14 @@ export const Editor = memo(function Editor({
       queryClient,
       qualityAuto,
       filenameFormat,
+      outputDir,
     ],
   )
   // The file each convert replaces: a selection's, what each track was stamped to replace by
   // an earlier convert; one track's, the library copy when the body replaces it, else the one
   // it already has. The file each moves: one track's when it replaces nothing and lands on
-  // another path, written elsewhere or rewritten where it lives under another name or
-  // extension.
+  // another path in the same Serato library, written elsewhere on its drive or rewritten
+  // where it lives under another name or extension.
   const replacedFile =
     bodyActsOnCopy && libraryTarget && !libraryTarget.held && copyAction === 'replace'
       ? libraryTarget.path
@@ -2454,8 +2462,9 @@ export const Editor = memo(function Editor({
     moved: isMulti
       ? selectionMoved
       : !replacedFile &&
-          (!willEditInPlace ||
-            pathMoves(item.inputPath, item.outputName?.trim() || defaultOutputName, format))
+          (willEditInPlace
+            ? pathMoves(item.inputPath, item.outputName?.trim() || defaultOutputName, format)
+            : inSourceFolder || sameSeratoLibrary(item.inputPath, outputDir))
         ? [item.inputPath]
         : [],
   })

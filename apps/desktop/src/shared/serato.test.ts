@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSeratoCrate } from './serato'
+import { buildSeratoCrate, sameSeratoLibrary } from './serato'
 
 const track = (
   over: { inputPath?: string; outputPath?: string } = {},
@@ -127,5 +127,17 @@ describe('buildSeratoCrate', () => {
     ).filter((f) => f.tag === 'otrk')
     const path = parseFrames(tracks[0].body).find((c) => c.tag === 'ptrk')
     expect(path && decodeUtf16be(path.body)).toBe('Music/a.mp3')
+  })
+})
+
+// Read as main's seratoRootOf reads a path: each drive under /Volumes has its own _Serato_, and
+// every other path, Windows drives included, is the home library's.
+describe('sameSeratoLibrary', () => {
+  it('tells a move inside one Serato library from one onto another drive', () => {
+    expect(sameSeratoLibrary('/Users/dj/Music/a.mp3', '/Users/dj/out/a.flac')).toBe(true)
+    expect(sameSeratoLibrary('/Volumes/Gig/a.mp3', '/volumes/gig/Out/a.flac')).toBe(true)
+    expect(sameSeratoLibrary('/Users/dj/Music/a.mp3', '/Volumes/USB/a.flac')).toBe(false)
+    expect(sameSeratoLibrary('/Volumes/Gig/a.mp3', '/Volumes/USB/a.flac')).toBe(false)
+    expect(sameSeratoLibrary('C:\\Music\\a.mp3', 'E:\\Out\\a.flac')).toBe(true)
   })
 })

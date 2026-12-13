@@ -5,8 +5,8 @@ import { useAppSettings } from '../lib/settingsContext'
 import { sourceCollectionOptions } from '../lib/sourcePrograms'
 
 // Serato is repointed to a replacement when it follows replacements or adds tracks, and only
-// for a file its library holds. A conversion that renames or reformats a file in place moves
-// it, and Serato follows a plain move only with Sync Serato on. Serato re-imports a repointed
+// for a file its library holds. A conversion that lands on another path in the same Serato
+// library moves it, and Serato follows a plain move only with Sync Serato on. Serato re-imports a repointed
 // or followed track as a new one, so it loses the stars that live in master.sqlite. Several
 // tracks replace or move several files, and one Serato holds is enough to lose stars.
 export function useSeratoLosesStars(paths: { replaced: string[]; moved: string[] }): boolean {

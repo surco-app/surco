@@ -2644,6 +2644,29 @@ describe('Editor multi-select', () => {
     expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
   })
 
+  // Serato keeps one library per drive and never moves an entry onto another drive, so a file
+  // in the home library converted onto a USB stick keeps Serato, and its stars, on the original.
+  it('stays quiet when a loose file Serato lists is converted onto another drive', async () => {
+    seratoHolds('/s/Hills.wav')
+    renderEditor({ id: 'a', inputPath: '/s/Hills.wav', fileName: 'Hills' }, 'flac', {
+      syncSerato: true,
+      outputDir: '/Volumes/USB/Booth',
+    })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+  })
+
+  it('stays quiet when a selected loose file Serato lists goes onto another drive', async () => {
+    seratoHolds('/s/kumara - one.flac')
+    renderMulti({
+      fileA: '/s/kumara - one.flac',
+      fileNameA: 'kumara - one',
+      settings: { syncSerato: true, outputFormat: 'aiff', outputDir: '/Volumes/USB/Booth' },
+    })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+  })
+
   // Each library track of a selection is rewritten where it lives: one the pattern renames is
   // one Serato re-imports without its stars, as a single track renamed would be.
   it('warns that Serato loses the stars when the pattern renames a selected library track it holds', async () => {
