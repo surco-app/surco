@@ -132,6 +132,55 @@ describe('createKeepAwake', () => {
     expect(power.live.size).toBe(0)
   })
 
+  it('lets go of a batch only once, when a reload and its own flush both release it', async () => {
+    const power = blocker()
+    const awake = createKeepAwake(power)
+    const release = awake.begin()
+    void awake.hold(work().run)
+    release()
+    release()
+    await settle(60_000)
+    expect(power.live.size).toBe(1)
+  })
+
+  it('counts a growing output file as work moving, so a long encode is never cut', async () => {
+    const power = blocker()
+    const awake = createKeepAwake(power)
+    let size = 0
+    void awake.hold(work().run)
+    const stop = awake.watchGrowth(async () => {
+      size += 1000
+      return size
+    })
+    await settle(30 * 60_000)
+    expect(power.live.size).toBe(1)
+    stop()
+    await settle(10 * 60_000)
+    expect(power.live.size).toBe(0)
+  })
+
+  it('lets go when the file being written stops growing, as on a NAS read that hung', async () => {
+    const power = blocker()
+    const awake = createKeepAwake(power)
+    void awake.hold(work().run)
+    awake.watchGrowth(async () => 5000)
+    await settle(10 * 60_000)
+    expect(power.live.size).toBe(0)
+  })
+
+  it('keeps watching when the file cannot be read for a moment', async () => {
+    const power = blocker()
+    const awake = createKeepAwake(power)
+    let reads = 0
+    void awake.hold(work().run)
+    awake.watchGrowth(async () => {
+      reads++
+      return reads === 2 ? null : reads * 1000
+    })
+    await settle(30 * 60_000)
+    expect(power.live.size).toBe(1)
+  })
+
   it('holds the whole of every track job and the library flush that ends a batch', () => {
     const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
     expect(source).toMatch(/const keepAwake = createKeepAwake\(powerSaveBlocker\)/)
@@ -145,8 +194,11 @@ describe('createKeepAwake', () => {
       /const finishConversionBatch = \(sender: WebContents\): Promise<boolean> => \{\s+resetMusicBatch\(\)\s+const upTo = verifyRegistry\.cut\(\)\s+return moments\.runFlush\(serialLibraryFlush,/,
     )
     expect(source).toMatch(
-      /endConversionBatch = \(sender\) =>\s+keepAwake\.hold\(\(\) => finishConversionBatch\(sender\)\)\.finally\(\(\) => batchHolds\.shift\(\)\?\.\(\)\)/,
+      /endConversionBatch = \(sender\) => \{\s+(\/\/[^\n]*\n\s+)*const release = batchHolds\.shift\(\)\s+return keepAwake\.hold\(\(\) => finishConversionBatch\(sender\)\)\.finally\(\(\) => release\?\.\(\)\)/,
     )
+    expect(source).toMatch(/stopWatching = keepAwake\.watchGrowth\(\(\) =>\s+stat\(path\)\.then\(/)
+    expect(source).toMatch(/onChild,\s+watchTmp,/)
+    expect(source).toMatch(/\.finally\(\(\) => stopWatching\(\)\),/)
     expect(source).toMatch(
       /ipcMain\.on\('process:batch-begin', \(\) => \{\s+batchHolds\.push\(keepAwake\.begin\(\)\)/,
     )

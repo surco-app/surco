@@ -2395,8 +2395,12 @@ function registerIpc(): void {
       return outcome.rekordbox !== 'later'
     })
   }
-  endConversionBatch = (sender) =>
-    keepAwake.hold(() => finishConversionBatch(sender)).finally(() => batchHolds.shift()?.())
+  endConversionBatch = (sender) => {
+    // Taken as the end arrives, not when its flush settles: a batch begun meanwhile (a reload's
+    // new page) pushes its own hold, which this flush must leave alone.
+    const release = batchHolds.shift()
+    return keepAwake.hold(() => finishConversionBatch(sender)).finally(() => release?.())
+  }
 
   registerVerifyIpc(verifyRegistry)
 
@@ -2569,6 +2573,17 @@ function registerIpc(): void {
         // the job lands, and the comparison the panel shows is against what the file was.
         const tagsBefore = await snapshotTagsInWorker(input)
         let tagsAfter: string[] | null = null
+        let stopWatching = (): void => undefined
+        const watchTmp = (path: string): void => {
+          onTmp?.(path)
+          stopWatching()
+          stopWatching = keepAwake.watchGrowth(() =>
+            stat(path).then(
+              (st) => st.size,
+              () => null,
+            ),
+          )
+        }
         return activity.track(
           'convert',
           'activity.convert',
@@ -2588,7 +2603,7 @@ function registerIpc(): void {
                 flacCompression: s.flacCompression,
               },
               onChild,
-              onTmp,
+              watchTmp,
               // Resolved here like the quality knobs, with the platform folded in:
               // the setting can ride a synced settings folder onto a non-Mac, where
               // the Finder header would be pure downside.
@@ -2603,10 +2618,12 @@ function registerIpc(): void {
               rewritesSource,
               keepAudio,
               reviewAgainst,
-            ).then(async (result) => {
-              tagsAfter = await snapshotTagsInWorker(output)
-              return result
-            }),
+            )
+              .then(async (result) => {
+                tagsAfter = await snapshotTagsInWorker(output)
+                return result
+              })
+              .finally(() => stopWatching()),
           {
             labelParams: { track },
             // The before/after the user did by hand in mp3tag, on every conversion: which
