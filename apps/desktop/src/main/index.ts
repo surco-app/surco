@@ -27,6 +27,7 @@ import {
   autoUpdater,
   BrowserWindow,
   dialog,
+  type IpcMainInvokeEvent,
   ipcMain,
   Menu,
   type NativeImage,
@@ -2333,7 +2334,7 @@ function registerIpc(): void {
   ipcMain.handle('library:tag-sync-programs', (_e, paths: string[]) =>
     tagSyncPrograms(paths, programsDeps),
   )
-  endConversionBatch = (sender) => {
+  const finishConversionBatch = (sender: WebContents): Promise<boolean> => {
     resetMusicBatch()
     const upTo = verifyRegistry.cut()
     return moments.runFlush(serialLibraryFlush, rekordboxBatchOpen, async (later) => {
@@ -2387,6 +2388,7 @@ function registerIpc(): void {
       return outcome.rekordbox !== 'later'
     })
   }
+  endConversionBatch = (sender) => keepAwake.hold(() => finishConversionBatch(sender))
 
   registerVerifyIpc(verifyRegistry)
 
@@ -2504,7 +2506,7 @@ function registerIpc(): void {
     if (mediaAccess.isAllowed(path)) void resolvePlayable(path).catch(() => {})
   })
 
-  ipcMain.handle('process:track', (e, job: ProcessJob) =>
+  const convertTrack = (e: IpcMainInvokeEvent, job: ProcessJob) =>
     runProcessTrack(job, {
       settings: getSettings(),
       platform: process.platform,
@@ -2520,14 +2522,8 @@ function registerIpc(): void {
       releasePath: outputReservations.release,
       registerActiveConversion: activeConversions.register,
       unregisterActiveConversion: activeConversions.unregister,
-      beginJob: (jobId, paths) => {
-        keepAwake.begin(jobId)
-        activeConversions.beginJob(jobId, paths)
-      },
-      endJob: (jobId) => {
-        activeConversions.endJob(jobId)
-        keepAwake.end(jobId)
-      },
+      beginJob: activeConversions.beginJob,
+      endJob: activeConversions.endJob,
       seratoWriting,
       trackTmp: tmpManifest.track,
       untrackTmp: tmpManifest.untrack,
@@ -2812,7 +2808,9 @@ function registerIpc(): void {
         existsSync,
       )
       return result
-    }),
+    })
+  ipcMain.handle('process:track', (e, job: ProcessJob) =>
+    keepAwake.hold(() => convertTrack(e, job)),
   )
 
   // Saves the artwork the way it gets embedded — run through the same resize/square

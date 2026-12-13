@@ -4,8 +4,7 @@ export interface PowerBlocker {
 }
 
 export interface KeepAwake {
-  begin: (jobId: string) => void
-  end: (jobId: string) => void
+  hold: <T>(work: () => Promise<T>) => Promise<T>
 }
 
 // A batch converts one track after another, so between two tracks no job runs for a moment.
@@ -14,26 +13,28 @@ export interface KeepAwake {
 const GRACE_MS = 30_000
 
 // A batch of hundreds of tracks used to stop wherever the Mac went to sleep. While a
-// conversion runs the system stays awake; the screen may still turn off.
+// conversion runs the system stays awake; the screen may still turn off. Holds are counted,
+// not keyed by track, because the same track can be converted twice at once.
 export function createKeepAwake(power: PowerBlocker): KeepAwake {
-  const jobs = new Set<string>()
-  let hold: number | null = null
-  let letGo: ReturnType<typeof setTimeout> | null = null
+  let holds = 0
+  let blocker: number | null = null
+  let letGo: ReturnType<typeof setTimeout> | undefined
   return {
-    begin: (jobId) => {
-      jobs.add(jobId)
-      if (letGo) clearTimeout(letGo)
-      letGo = null
-      if (hold === null) hold = power.start('prevent-app-suspension')
-    },
-    end: (jobId) => {
-      jobs.delete(jobId)
-      if (jobs.size > 0) return
-      letGo = setTimeout(() => {
-        letGo = null
-        if (hold !== null) power.stop(hold)
-        hold = null
-      }, GRACE_MS)
+    hold: async (work) => {
+      holds++
+      clearTimeout(letGo)
+      if (blocker === null) blocker = power.start('prevent-app-suspension')
+      try {
+        return await work()
+      } finally {
+        holds--
+        if (holds === 0) {
+          letGo = setTimeout(() => {
+            if (blocker !== null) power.stop(blocker)
+            blocker = null
+          }, GRACE_MS)
+        }
+      }
     },
   }
 }
