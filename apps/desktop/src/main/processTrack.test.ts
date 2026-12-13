@@ -2381,6 +2381,38 @@ describe('runProcessTrack — in-place rewrite', () => {
     expect(result.nameHeldBy).toEqual(['serato'])
   })
 
+  // Engine's read blocks main, and a batch of renames paid it twice per track: before the write
+  // and again before retiring the original, with nothing changed in between.
+  it('reads the libraries once for a rename every program can follow', async () => {
+    const deps = makeDeps({
+      settings: settings({ overwriteOriginal: true, asciiFileNames: true }),
+      isSameFile: vi.fn(async (a: string, b: string) => a === b),
+      librariesKeepingOriginal: vi.fn(async () => []),
+    })
+    await runProcessTrack(
+      job({ inputPath: '/in/Café.aiff', format: 'aiff', outputName: 'Café' }),
+      deps,
+    )
+
+    expect(deps.librariesKeepingOriginal).toHaveBeenCalledOnce()
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledWith('/in/Café.aiff', '/in/Cafe.aiff')
+  })
+
+  it('reads the libraries once for a rename a program refuses, and keeps the name', async () => {
+    const deps = makeDeps({
+      settings: settings({ overwriteOriginal: true, asciiFileNames: true }),
+      isSameFile: vi.fn(async (a: string, b: string) => a === b),
+      librariesKeepingOriginal: vi.fn(async () => ['engine' as const]),
+    })
+    await runProcessTrack(
+      job({ inputPath: '/in/Café.aiff', format: 'aiff', outputName: 'Café' }),
+      deps,
+    )
+
+    expect(deps.librariesKeepingOriginal).toHaveBeenCalledOnce()
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/in/Café.aiff')
+  })
+
   it('renames a loose file edited in place when no program holds it', async () => {
     const deps = makeDeps({
       settings: settings({ overwriteOriginal: true, asciiFileNames: true }),

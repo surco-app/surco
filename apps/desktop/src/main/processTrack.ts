@@ -706,23 +706,23 @@ export function planDestination(
 // are written, onto the file under the name it has. Music follows through the relink. A library
 // that cannot be read counts as one that cannot follow. Asked only when the name would change:
 // reading every library on each update cost seconds on a big collection. `heldBy` names the
-// programs that kept it, empty for a library that could not be read.
+// programs that kept it, empty for a library that could not be read. `followedTo` is the target
+// every program was found able to follow, so retiring the original there needs no second read.
 async function libraryTrackName(
   inputPath: string,
   name: string,
   targetFor: (name: string) => OutputTarget,
   deps: ProcessTrackDeps,
-): Promise<{ name: string; heldBy?: DjProgram[] }> {
+): Promise<{ name: string; heldBy?: DjProgram[]; followedTo?: string }> {
   const currentName = basename(inputPath, extname(inputPath))
   if (name.normalize('NFC') === currentName.normalize('NFC') || !deps.librariesKeepingOriginal)
     return { name }
-  const keeping = await deps
-    .librariesKeepingOriginal(inputPath, targetFor(name).outputPath)
-    .catch((e) => {
-      log.warn('process:track could not read the libraries before renaming', inputPath, e)
-      return undefined
-    })
-  if (keeping?.length === 0) return { name }
+  const target = targetFor(name).outputPath
+  const keeping = await deps.librariesKeepingOriginal(inputPath, target).catch((e) => {
+    log.warn('process:track could not read the libraries before renaming', inputPath, e)
+    return undefined
+  })
+  if (keeping?.length === 0) return { name, followedTo: target }
   log.info(`rename: kept the name of ${inputPath}: ${keeping?.join(', ') ?? 'unreadable'}`)
   return { name: currentName, heldBy: keeping ?? [] }
 }
@@ -1287,10 +1287,14 @@ export async function runProcessTrack(
       )
     // Any write in place, not only a marked library track: a library tab never loaded leaves a
     // loose-looking row, and the programs that play the file are read only when the name changes.
-    const { name: outputName, heldBy: nameHeldBy } =
-      inPlaceWrite && !job.tagsInPlace
-        ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps)
-        : { name: plannedName }
+    const {
+      name: outputName,
+      heldBy: nameHeldBy,
+      followedTo,
+    }: { name: string; heldBy?: DjProgram[]; followedTo?: string } = inPlaceWrite &&
+    !job.tagsInPlace
+      ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps)
+      : { name: plannedName }
     stage(tagsOnly ? 'tags' : 'converting')
     const resolved = job.tagsInPlace
       ? { outputPath: job.inputPath, inPlace: true }
@@ -1527,7 +1531,9 @@ export async function runProcessTrack(
     let keptBeforeMusic = false
     let originalHeldBy: DjProgram[] | undefined
     const retireOriginal = async (): Promise<void> => {
-      if (!outputIsInput && deps.librariesKeepingOriginal) {
+      // Read just before the write for this very target, with nothing written to the libraries
+      // since: a second read cost a full pass over each, Engine's blocking main.
+      if (!outputIsInput && deps.librariesKeepingOriginal && followedTo !== target) {
         const keeping = await deps.librariesKeepingOriginal(job.inputPath, target).catch((e) => {
           log.warn('process:track could not read a library before retiring', job.inputPath, e)
           originalKept = true
