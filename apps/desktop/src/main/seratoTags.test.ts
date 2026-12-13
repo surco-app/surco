@@ -293,6 +293,19 @@ describe('carrySeratoCues telling an ordinary conversion what it left behind', (
     await expect(plain(oldBlockOnly(), audioFile('aiff'))).resolves.toBe('cues-left-behind')
   })
 
+  // An old block with every pad empty shows Serato nothing, so the copy lacks nothing; read as
+  // left behind it kept Serato on the source and the original for every such file.
+  it('says nothing was left behind when the old block the copy lacks holds no cue and no loop', async () => {
+    const empty = (block: Uint8Array) =>
+      withTag(audioFile('mp3'), (f) =>
+        addGeob(f, 'Serato Markers_', Buffer.from(block).toString('base64')),
+      )
+    await expect(plain(empty(seratoV1Block([])), audioFile('aiff'))).resolves.toBeNull()
+    const looped = seratoV1Block([], 1)
+    looped[6 + 5 * 22] = 0
+    await expect(plain(empty(looped), audioFile('aiff'))).resolves.toBe('cues-left-behind')
+  })
+
   it('says nothing was left behind when the copy holds the same old block', async () => {
     const dest = withTag(audioFile('mp3'), (f) =>
       addGeob(f, 'Serato Markers_', Buffer.from(seratoV1Block([2400])).toString('base64')),

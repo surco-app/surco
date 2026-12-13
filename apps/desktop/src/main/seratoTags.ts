@@ -491,8 +491,11 @@ export async function carrySeratoCues(
     leaveBehind(`Serato data of ${source} not carried to an unreadable ${dest}`)
   if (!to) return leftBehind ? 'cues-left-behind' : null
   // In an MP3 or M4A Serato shows cues kept only in the old block, which only a replacement
-  // rebuilds: a copy that does not hold that block lacks them.
-  if (from?.oldBlock && !shown && !to.oldBlock)
+  // rebuilds: a copy that does not hold that block lacks them. A block with every pad empty
+  // shows nothing and leaves nothing behind; one with a loop, never measured there, may show
+  // one. The old block holds no grid: grids are their own frames, carried below.
+  const old = from?.oldBlock
+  if (old && (old === 'unreadable' || old.cues.length > 0 || old.loops) && !shown && !to.oldBlock)
     leaveBehind(`the old Serato cue block of ${source} not carried`)
   const timed = shown || from?.grids.tempoMap || from?.grids.beatGrid
   // Without Serato's clock nothing can be placed. A replacement must hear it, like an
