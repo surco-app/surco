@@ -75,9 +75,10 @@ import {
 import type { RemovalStep } from './removeEverywhere'
 import { seratoCopyKey } from './seratoCopies'
 import { seratoLibraryHas } from './seratoCrateEdits'
-import { seratoRootOf } from './seratoCrateFile'
+import { cratesReadable, seratoRootOf } from './seratoCrateFile'
 import { replaceSeratoDuplicates } from './seratoDuplicates'
 import type { SeratoLibraryRoot } from './seratoLibrary'
+import { createSeratoDraft } from './seratoLibraryWrite'
 import { isSeratoRunning } from './seratoProcess'
 import { removeSeratoTracks, seratoListsAny } from './seratoRemove'
 import { seratoTagOps, syncSeratoTags } from './seratoTagSync'
@@ -946,14 +947,17 @@ function seratoQueuesMove(
 }
 
 // Whether that move would also be written: repointSerato refuses one onto another drive or onto
-// a path Serato already lists. A library that cannot be read answers no.
+// a path Serato already lists. A library that cannot be read answers no, and so does a crate cut
+// short in any Serato library, since the queue applies every library's moves at once and
+// repointSerato refuses all of them for it.
 function seratoMoveLands(from: string, to: string, roots: SeratoLibraryRoot[]): boolean {
   try {
     const has = seratoLibraryHas(roots)
     return (
       seratoQueuesMove(from, roots, has) &&
       seratoRootOf(to, roots)?.dir === seratoRootOf(from, roots)?.dir &&
-      !has(to)
+      !has(to) &&
+      roots.every((root) => cratesReadable(createSeratoDraft(), root))
     )
   } catch {
     return false

@@ -124,6 +124,12 @@ export function cratesDrop(
   return rewriteCrates(draft, root, (bytes, paths) => withoutCrateTrack(bytes, paths, path))
 }
 
+// Whether every crate of the root reads in full, the walk above unchanged and nothing
+// rewritten: one cut short makes repointSerato refuse its whole apply.
+export function cratesReadable(draft: SeratoDraft, root: SeratoLibraryRoot): boolean {
+  return rewriteCrates(draft, root, () => null) !== 'truncated'
+}
+
 export function validCrateName(name: string): boolean {
   return name.trim() !== '' && !name.includes('%%') && !name.includes('/')
 }

@@ -3284,6 +3284,34 @@ describe('librariesKeepingOriginal', () => {
       expect(await keeps('/m/a.mp3', '/m/a.flac', [{ dir, root: '/' }])).toEqual(['serato'])
     })
 
+    // repointSerato walks every crate of the library and refuses the whole apply when one is
+    // cut short, so the move this retire counts on would never land and Serato would be left
+    // pointing at a file already in Copias.
+    it('keeps the original when a Serato crate is cut short, since the queue could not move it', async () => {
+      const roots = seratoListing(['/m/a.mp3'])
+      const crate = concat([
+        frame('vrsn', utf16be('1.0/Serato ScratchLive Crate')),
+        frame('otrk', frame('ptrk', utf16be('m/other.mp3'))),
+      ])
+      mkdirSync(join(roots[0].dir, 'Subcrates'))
+      writeFileSync(join(roots[0].dir, 'Subcrates', 'Cut.crate'), crate.subarray(0, -3))
+      expect(await keeps('/m/a.mp3', '/m/a.flac', roots)).toEqual(['serato'])
+    })
+
+    // The apply is one for every library, so a crate cut short on another drive stops this
+    // move too.
+    it('keeps the original when a crate of another Serato library is cut short', async () => {
+      const home = seratoListing(['/m/a.mp3'])
+      const drive = seratoListing([])[0].dir
+      mkdirSync(join(drive, 'Subcrates'))
+      writeFileSync(
+        join(drive, 'Subcrates', 'Cut.crate'),
+        frame('otrk', frame('ptrk', utf16be('x.mp3'))).subarray(0, -3),
+      )
+      const roots = [...home, { dir: drive, root: '/Volumes/Other' }]
+      expect(await keeps('/m/a.mp3', '/m/a.flac', roots)).toEqual(['serato'])
+    })
+
     // The repoint writes no move onto a path Serato already lists, nor onto another drive.
     it('keeps the original when the repoint would refuse the move', async () => {
       const roots = seratoListing(['/m/a.mp3', '/m/a.flac'])
