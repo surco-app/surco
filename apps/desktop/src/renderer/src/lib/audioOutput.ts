@@ -1,0 +1,153 @@
+import { useEffect, useState } from 'react'
+
+export interface AudioSink {
+  readonly sinkId: string
+  setSinkId(id: string): Promise<void>
+}
+
+export interface OutputDevice {
+  id: string
+  label: string
+}
+
+const sinks = new Set<AudioSink>()
+let chosen = ''
+let listening: EventTarget | null = null
+let reconciling = 0
+// sinkId only changes once a switch lands, which takes a while on an AudioContext, so a switch
+// still on its way is what a sink is compared by.
+let wanted = new WeakMap<AudioSink, string>()
+let landing = new WeakMap<AudioSink, Promise<void>>()
+
+// A switch that failed is forgotten, so the next devicechange compares the sink by where it
+// really plays and tries again. A device just plugged in may refuse it for a moment.
+function send(sink: AudioSink, id: string): Promise<void> {
+  wanted.set(sink, id)
+  const switching = sink.setSinkId(id)
+  const settled = switching.then(
+    () => {},
+    () => {
+      if (wanted.get(sink) === id) wanted.delete(sink)
+    },
+  )
+  landing.set(sink, settled)
+  void settled.then(() => {
+    if (landing.get(sink) === settled) landing.delete(sink)
+  })
+  return switching
+}
+
+// A sound made on demand would start on its previous output while its switch is on the way.
+// With nothing on the way it plays at once, as before there was any choice. `still` is asked
+// once the switch lands, as a pause in the meantime must leave it silent.
+export function playRouted(
+  el: AudioSink & { play(): Promise<void> },
+  still: () => boolean,
+): Promise<void> {
+  const pending = landing.get(el)
+  return pending ? pending.then(() => (still() ? el.play() : undefined)) : el.play()
+}
+
+// An unplugged device plays through the system output instead of going silent.
+function apply(sink: AudioSink): void {
+  const attempted = chosen
+  send(sink, attempted).catch(() => {
+    if (chosen === attempted) send(sink, '').catch(() => {})
+  })
+}
+
+// setSinkId with the id a sink already has resolves without doing anything, and Chromium does not
+// reroute a sink whose explicit device vanished, so presence decides where each sink belongs.
+function reconcile(): void {
+  if (chosen === '') return
+  const attempted = chosen
+  const mine = ++reconciling
+  navigator.mediaDevices
+    .enumerateDevices()
+    .then((all) => {
+      if (chosen !== attempted || mine !== reconciling) return
+      const present = all.some((d) => d.kind === 'audiooutput' && d.deviceId === attempted)
+      const target = present ? attempted : ''
+      for (const sink of sinks) {
+        if ((wanted.get(sink) ?? sink.sinkId) !== target) send(sink, target).catch(() => {})
+      }
+    })
+    .catch(() => {})
+}
+
+// Plugging the device back in is what returns the sound to it.
+function listenForDeviceChanges(): void {
+  const devices = navigator.mediaDevices
+  if (!devices || listening === devices) return
+  listening?.removeEventListener('devicechange', reconcile)
+  devices.addEventListener('devicechange', reconcile)
+  listening = devices
+}
+
+export function routeAudio(sink: AudioSink): () => void {
+  listenForDeviceChanges()
+  sinks.add(sink)
+  if (chosen !== '') apply(sink)
+  return () => {
+    sinks.delete(sink)
+  }
+}
+
+export function setAudioOutput(id: string): void {
+  listenForDeviceChanges()
+  if (id === chosen) return
+  chosen = id
+  for (const sink of sinks) apply(sink)
+}
+
+export function outputLabel(raw: string): string {
+  return raw.replace(/ \((?:[0-9a-f]{4}:[0-9a-f]{4}|built-in)\)$/i, '')
+}
+
+const PSEUDO_DEVICES = new Set(['default', 'communications', ''])
+
+// Null until the first enumeration answers, so a saved device is not taken for unplugged meanwhile.
+export function useOutputDevices(): OutputDevice[] | null {
+  const [devices, setDevices] = useState<OutputDevice[] | null>(null)
+  useEffect(() => {
+    const media = navigator.mediaDevices
+    if (!media) {
+      setDevices([])
+      return
+    }
+    let alive = true
+    let latest = 0
+    const refresh = (): void => {
+      const mine = ++latest
+      media
+        .enumerateDevices()
+        .then((all) => {
+          if (!alive || mine !== latest) return
+          setDevices(
+            all
+              .filter((d) => d.kind === 'audiooutput' && !PSEUDO_DEVICES.has(d.deviceId))
+              .map((d) => ({ id: d.deviceId, label: outputLabel(d.label) })),
+          )
+        })
+        .catch(() => {})
+    }
+    refresh()
+    media.addEventListener('devicechange', refresh)
+    return () => {
+      alive = false
+      media.removeEventListener('devicechange', refresh)
+    }
+  }, [])
+  return devices
+}
+
+// Test seam for the routing, which outlives renders by design.
+export function resetAudioOutput(): void {
+  listening?.removeEventListener('devicechange', reconcile)
+  listening = null
+  sinks.clear()
+  chosen = ''
+  reconciling = 0
+  wanted = new WeakMap()
+  landing = new WeakMap()
+}

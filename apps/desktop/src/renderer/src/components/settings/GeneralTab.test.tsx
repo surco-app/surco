@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlaylistSource } from '../../../../shared/types'
 import i18n from '../../i18n'
@@ -441,5 +441,107 @@ describe('GeneralTab sources', () => {
     expect(screen.getByTestId('settings-sources-hint')).toHaveTextContent(
       i18n.t('settings.sourcesHint'),
     )
+  })
+})
+
+function fakeOutputs(list: { deviceId: string; label: string }[]): void {
+  const media = Object.assign(new EventTarget(), {
+    enumerateDevices: () =>
+      Promise.resolve(list.map((d) => ({ ...d, kind: 'audiooutput' as const }))),
+  })
+  Object.defineProperty(navigator, 'mediaDevices', { value: media, configurable: true })
+}
+
+const OUTPUTS = [
+  { deviceId: 'default', label: 'Default - MacBook Speakers (built-in)' },
+  { deviceId: 'spk', label: 'MacBook Speakers (built-in)' },
+  { deviceId: 'ddj', label: 'DDJ-FLX4 (08e4:0150)' },
+]
+
+describe('menus of the first section', () => {
+  afterEach(() => Reflect.deleteProperty(navigator, 'mediaDevices'))
+
+  it.each(['settings-language', 'settings-audio-output'])(
+    'open %s outside the scrolling panel, so a short window does not cut its last options',
+    async (testid) => {
+      fakeOutputs(OUTPUTS)
+      renderTab()
+      const trigger = screen.getByTestId(testid)
+      fireEvent.click(trigger)
+      const listbox = await screen.findByTestId(`${testid}-listbox`)
+      expect(trigger.closest('[data-testid="settings-section"]')?.contains(listbox)).toBe(false)
+    },
+  )
+})
+
+describe('audio output field', () => {
+  afterEach(() => Reflect.deleteProperty(navigator, 'mediaDevices'))
+
+  it('lists the system default and the connected devices by their cleaned names, without the pseudo default', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab()
+    fireEvent.click(screen.getByTestId('settings-audio-output'))
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('settings-audio-output-listbox')).getAllByRole('option'),
+      ).toHaveLength(3),
+    )
+    const options = within(screen.getByTestId('settings-audio-output-listbox')).getAllByRole(
+      'option',
+    )
+    expect(options.map((o) => o.textContent)).toEqual([
+      i18n.t('settings.audioOutputSystem'),
+      'MacBook Speakers',
+      'DDJ-FLX4',
+    ])
+  })
+
+  it('stages the chosen device with its cleaned name so a later unplug can still show it', async () => {
+    fakeOutputs(OUTPUTS)
+    const patchLocal = renderTab()
+    fireEvent.click(screen.getByTestId('settings-audio-output'))
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-audio-output-option-ddj')).toBeInTheDocument(),
+    )
+    fireEvent.click(screen.getByTestId('settings-audio-output-option-ddj'))
+    expect(patchLocal).toHaveBeenCalledWith('audioOutput', { id: 'ddj', label: 'DDJ-FLX4' })
+  })
+
+  it('stages null for the system default so the choice is forgotten', async () => {
+    fakeOutputs(OUTPUTS)
+    const patchLocal = renderTab({ audioOutput: { id: 'ddj', label: 'DDJ-FLX4' } })
+    fireEvent.click(screen.getByTestId('settings-audio-output'))
+    fireEvent.click(screen.getByTestId('settings-audio-output-option-'))
+    expect(patchLocal).toHaveBeenCalledWith('audioOutput', null)
+  })
+
+  it('draws no icon in the trigger for a connected device', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ audioOutput: { id: 'ddj', label: 'DDJ-FLX4' } })
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-audio-output')).toHaveTextContent('DDJ-FLX4'),
+    )
+    expect(screen.getByTestId('settings-audio-output').querySelectorAll('svg')).toHaveLength(1)
+  })
+
+  it('never draws the unplugged icon for a connected saved device, not even before the list loads', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ audioOutput: { id: 'ddj', label: 'DDJ-FLX4' } })
+    const trigger = screen.getByTestId('settings-audio-output')
+    expect(trigger).toHaveTextContent('DDJ-FLX4')
+    expect(trigger.querySelectorAll('svg')).toHaveLength(1)
+    await act(async () => {})
+    expect(trigger.querySelectorAll('svg')).toHaveLength(1)
+  })
+
+  it('keeps showing a saved device that is unplugged, saying it is not connected', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ audioOutput: { id: 'gone', label: 'Old Speakers' } })
+    const trigger = screen.getByTestId('settings-audio-output')
+    await waitFor(() => expect(trigger.querySelectorAll('svg')).toHaveLength(2))
+    expect(trigger).toHaveTextContent('Old Speakers')
+    fireEvent.click(trigger)
+    const away = screen.getByTestId('settings-audio-output-option-gone')
+    expect(away).toHaveTextContent(i18n.t('settings.audioOutputAway'))
   })
 })

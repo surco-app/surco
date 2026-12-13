@@ -4,6 +4,7 @@ import { withBars } from '../../../shared/barPhase'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { mediaUrl } from '../../../shared/media'
 import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/types'
+import { type AudioSink, routeAudio } from '../lib/audioOutput'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
@@ -608,6 +609,7 @@ export function useMixDecks(
   const settings = useRef({ quantize, fade, pair: pairOf(pair) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
   const context = useRef<AudioContext | null>(null)
+  const unroute = useRef<(() => void) | null>(null)
   const master = useRef<DynamicsCompressorNode | null>(null)
   const levelsOut = useRef<Record<Which, [number, number]>>({ a: [0, 0], b: [0, 0] })
   const decks = useRef<Record<Which, Deck | null>>({ a: null, b: null })
@@ -785,6 +787,7 @@ export function useMixDecks(
   const mixer = useCallback((): AudioContext => {
     if (context.current) return context.current
     const ctx = new AudioContext()
+    unroute.current = routeAudio(ctx as AudioContext & AudioSink)
     const limiter = ctx.createDynamicsCompressor()
     limiter.threshold.value = LIMIT_DB
     limiter.knee.value = 0
@@ -2471,6 +2474,8 @@ export function useMixDecks(
   const shut = useCallback(() => {
     wake()
     const ctx = context.current
+    const unrouteCtx = unroute.current
+    unroute.current = null
     context.current = null
     master.current = null
     asleep.current = false
@@ -2480,6 +2485,7 @@ export function useMixDecks(
     const wait = ctx ? quiet.current - contextNow(ctx) : 0
     quiet.current = 0
     const end = (): void => {
+      unrouteCtx?.()
       ctx?.close().catch(() => {})
     }
     if (ctx && wait > 0) setTimeout(end, (wait + startLeadSec(ctx)) * 1000)

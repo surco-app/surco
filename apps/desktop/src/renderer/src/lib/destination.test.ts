@@ -390,6 +390,7 @@ describe('exportReadiness', () => {
     batchTagsOnly: true,
     selectionHeld: true,
     library: false,
+    asciiFileNames: false,
     ...over,
   })
 
@@ -442,6 +443,36 @@ describe('exportReadiness', () => {
     )
     expect(exportReadiness(ctx({ item: held, defaultOutputName: 'Other' })).upToDate).toBe(false)
     expect(exportReadiness(ctx({ defaultOutputName: 'Artist - Title' })).upToDate).toBe(false)
+  })
+
+  // The writer folds the name under «ASCII file names» and keeps a name equal to the one on
+  // disk in either Unicode spelling. Judged on the raw pattern instead, a file already named
+  // in plain letters kept asking for an update that renames nothing, and one with accents
+  // looked done while the run would still rename it.
+  it('judges the name by the one the writer would give the file', () => {
+    const plain = onDisk({ fileName: 'Cafe del Mar' })
+    expect(
+      exportReadiness(ctx({ item: plain, defaultOutputName: 'Café del Mar', asciiFileNames: true }))
+        .upToDate,
+    ).toBe(true)
+    expect(exportReadiness(ctx({ item: plain, defaultOutputName: 'Café del Mar' })).upToDate).toBe(
+      false,
+    )
+    const accented = onDisk({ fileName: 'Café del Mar' })
+    expect(
+      exportReadiness(
+        ctx({ item: accented, defaultOutputName: 'Café del Mar', asciiFileNames: true }),
+      ).upToDate,
+    ).toBe(false)
+    const decomposed = onDisk({ fileName: 'Café del Mar'.normalize('NFD') })
+    expect(
+      exportReadiness(ctx({ item: decomposed, defaultOutputName: 'Café del Mar' })).upToDate,
+    ).toBe(true)
+    const held = onDisk({ fileName: 'Old', nameHeld: 'Café del Mar' })
+    expect(
+      exportReadiness(ctx({ item: held, defaultOutputName: 'Café del Mar', asciiFileNames: true }))
+        .upToDate,
+    ).toBe(true)
   })
 
   it('is up to date for a selection by the batch memos, not by the open track', () => {

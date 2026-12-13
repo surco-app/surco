@@ -59,6 +59,7 @@ const settings: Settings = {
   virtualdjLibraryDir: '/Users/dj/Library/Application Support/VirtualDJ',
   betaUpdates: false,
   autoUpdates: true,
+  audioOutput: null,
   silenceInPlaceWarning: false,
   silenceLossyWarning: false,
   traktorCueOffsetMs: 0,
@@ -162,6 +163,7 @@ const local: LocalDraft = {
   virtualdjLibraryDir: '/Users/dj/Library/Application Support/VirtualDJ',
   betaUpdates: false,
   autoUpdates: true,
+  audioOutput: null,
   silenceInPlaceWarning: false,
   silenceLossyWarning: false,
   autoMatch: false,
@@ -372,5 +374,12 @@ describe('cue flows in the draft', () => {
   it('saves the hidden sources the General tab staged', () => {
     const synced = { ...pickSynced(settings), hiddenSources: ['rekordbox' as const] }
     expect(buildSettingsPatch(synced, local).hiddenSources).toEqual(['rekordbox'])
+  })
+})
+
+describe('pickLocal audio output', () => {
+  it('carries the chosen device so the Settings modal can stage it', () => {
+    const audioOutput = { id: 'dev-1', label: 'Booth' }
+    expect(pickLocal({ ...settings, audioOutput }).audioOutput).toEqual(audioOutput)
   })
 })

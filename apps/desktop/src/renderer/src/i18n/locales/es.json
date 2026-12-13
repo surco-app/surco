@@ -1910,6 +1910,9 @@
       "compact": "Compacta"
     },
     "language": "Idioma",
+    "audioOutput": "Salida de audio",
+    "audioOutputSystem": "Predeterminada del sistema",
+    "audioOutputAway": "Sin conectar",
     "languages": {
       "system": "Sistema",
       "en": "English",

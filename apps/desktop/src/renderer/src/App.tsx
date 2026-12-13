@@ -205,6 +205,7 @@ import type { AppleMusicIndex } from './lib/appleMusicLibrary'
 import { askToApply } from './lib/appliesLater'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { askTraktorCanSave } from './lib/askTraktorCanSave'
+import { routeAudio, setAudioOutput } from './lib/audioOutput'
 import { cleanupPatcher, planAutoClean } from './lib/autoClean'
 import {
   acceptReviewOf,
@@ -795,6 +796,7 @@ export default function App(): React.JSX.Element {
     onLoadError: () => setAppError({ kind: 'settingsLoad' }),
     onSaveError: () => setAppError({ kind: 'settingsSave' }),
   })
+  useEffect(() => setAudioOutput(settings?.audioOutput?.id ?? ''), [settings?.audioOutput?.id])
   const playerColumns = usePlayerColumns(
     settings?.playerColumns,
     settings?.playerColumnWidths,
@@ -2950,6 +2952,10 @@ export default function App(): React.JSX.Element {
     onStart: () => stopDecksRef.current(),
     follows: () => !inPlayerRef.current && !leavingPick.current,
   })
+  useEffect(() => {
+    const audio = audioRef.current
+    return audio ? routeAudio(audio) : undefined
+  }, [audioRef])
   releaseFileRef.current = releaseFile
   reclaimFileRef.current = reclaimFile
   playbackPositionRef.current = playbackPosition

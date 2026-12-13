@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { mediaReloadUrl, mediaUrl } from '../../../shared/media'
+import { playRouted, routeAudio } from '../lib/audioOutput'
 import { holdForAudition } from '../lib/auditionHolds'
 import { EPISODE_MOVED_ON_SECONDS, reloadBudget } from '../lib/errorReloads'
 import { playheadSmoother } from '../lib/playheadSmoother'
@@ -42,6 +43,7 @@ export function useCueAudition(
   const lead = useRef(leadMs)
   lead.current = leadMs
   const unhold = useRef<(() => void) | null>(null)
+  const unroute = useRef<(() => void) | null>(null)
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
   const sounding = useRef(false)
@@ -85,6 +87,8 @@ export function useCueAudition(
     sounding.current = false
     unhold.current?.()
     unhold.current = null
+    unroute.current?.()
+    unroute.current = null
     wanted.current = false
     ready.current = false
     const audio = audioRef.current
@@ -133,8 +137,7 @@ export function useCueAudition(
     (audio: HTMLAudioElement): void => {
       audio.currentTime = elementSec(wantedMs.current, lead.current)
       playsInFlight.current++
-      audio
-        .play()
+      playRouted(audio, () => audioRef.current === audio && wanted.current)
         .finally(() => {
           playsInFlight.current--
         })
@@ -164,6 +167,7 @@ export function useCueAudition(
     reloadUrl.current = null
     audio.preload = 'auto'
     audioRef.current = audio
+    unroute.current = routeAudio(audio)
     ready.current = false
     unhold.current = holdForAudition(path, stop)
     soundingPath.current = path

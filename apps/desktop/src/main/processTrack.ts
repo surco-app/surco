@@ -703,6 +703,15 @@ export function planDestination(
   }
 }
 
+interface LibraryFollow {
+  target: string
+  at: number
+}
+
+// Long enough for a tags-only rewrite on a local disk, short enough that a program opened in
+// between is unlikely; a slower write pays the second read.
+const FOLLOW_STILL_HOLDS_MS = 5_000
+
 // A file written in place is renamed in its own folder only when every program that uses it
 // follows the new name. One that keeps playing the original made the rename leave two files: Serato
 // where no move of its own follows; a program whose sync is off; and a synced one that is open, whose repoint
@@ -710,15 +719,15 @@ export function planDestination(
 // are written, onto the file under the name it has. Music follows through the relink. A library
 // that cannot be read counts as one that cannot follow. Asked only when the name would change:
 // reading every library on each update cost seconds on a big collection. `heldBy` names the
-// programs that kept it, empty for a library that could not be read. `followedTo` is the target
-// every program was found able to follow, so retiring the original there needs no second read.
+// programs that kept it, empty for a library that could not be read. `followed` is the target
+// every program was found able to follow and when, so a quick retire there needs no second read.
 async function libraryTrackName(
   inputPath: string,
   name: string,
   targetFor: (name: string) => OutputTarget,
   deps: ProcessTrackDeps,
   seratoStays: boolean,
-): Promise<{ name: string; heldBy?: DjProgram[]; followedTo?: string }> {
+): Promise<{ name: string; heldBy?: DjProgram[]; followed?: LibraryFollow }> {
   const currentName = basename(inputPath, extname(inputPath))
   if (name.normalize('NFC') === currentName.normalize('NFC') || !deps.librariesKeepingOriginal)
     return { name }
@@ -727,7 +736,7 @@ async function libraryTrackName(
     log.warn('process:track could not read the libraries before renaming', inputPath, e)
     return undefined
   })
-  if (keeping?.length === 0) return { name, followedTo: target }
+  if (keeping?.length === 0) return { name, followed: { target, at: Date.now() } }
   log.info(`rename: kept the name of ${inputPath}: ${keeping?.join(', ') ?? 'unreadable'}`)
   return { name: currentName, heldBy: keeping ?? [] }
 }
@@ -1290,12 +1299,15 @@ export async function runProcessTrack(
       )
     // Any write in place, not only a marked library track: a library tab never loaded leaves a
     // loose-looking row, and the programs that play the file are read only when the name changes.
+    // Only in its own format: another format is a new file whatever its name, and the retire step
+    // keeps the old one for a program that cannot follow.
     const {
       name: outputName,
       heldBy: nameHeldBy,
-      followedTo,
-    }: { name: string; heldBy?: DjProgram[]; followedTo?: string } = inPlaceWrite &&
-    !job.tagsInPlace
+      followed,
+    }: { name: string; heldBy?: DjProgram[]; followed?: LibraryFollow } = inPlaceWrite &&
+    !job.tagsInPlace &&
+    formatMatchesInput(format, job.inputPath)
       ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps, !!job.replacesPath)
       : { name: plannedName }
     stage(tagsOnly ? 'tags' : 'converting')
@@ -1534,15 +1546,17 @@ export async function runProcessTrack(
     let keptBeforeMusic = false
     let originalHeldBy: DjProgram[] | undefined
     const retireOriginal = async (): Promise<void> => {
-      // Read just before the write for this very target, with nothing written to the libraries
-      // since: a second read cost a full pass over each, Engine's blocking main.
-      // The read before the write let a rename through before the carry was known: cues left
-      // behind keep Serato on the original, so that read no longer stands.
-      if (
-        !outputIsInput &&
-        deps.librariesKeepingOriginal &&
-        (followedTo !== target || written.seratoCarryFailed)
-      ) {
+      // The read before the write still stands for this very target when only the tags were
+      // written and moments ago: a second read cost a full pass over each library, Engine's
+      // blocking main. After an encode or a long wait a program may have opened since, and
+      // an open one cannot follow until it closes. Cues left behind keep Serato on the
+      // original, so a carry that failed never lets that earlier read stand.
+      const stillFollowed =
+        followed?.target === target &&
+        written.samplesKept &&
+        !written.seratoCarryFailed &&
+        Date.now() - followed.at < FOLLOW_STILL_HOLDS_MS
+      if (!outputIsInput && deps.librariesKeepingOriginal && !stillFollowed) {
         const keeping = await deps
           .librariesKeepingOriginal(
             job.inputPath,

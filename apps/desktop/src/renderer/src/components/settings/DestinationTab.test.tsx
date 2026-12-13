@@ -119,6 +119,7 @@ const local: LocalDraft = {
   virtualdjLibraryDir: '/Users/dj/Library/Application Support/VirtualDJ',
   betaUpdates: false,
   autoUpdates: true,
+  audioOutput: null,
   autoMatch: false,
   beatportUsername: '',
   analysisCacheGb: 10,

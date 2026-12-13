@@ -564,6 +564,7 @@ export const Editor = memo(function Editor({
     replaceLowResCover,
     autoApplyFilename,
     filenameFormat,
+    asciiFileNames,
     titleFormat,
     groupingPresets,
     genrePresets,
@@ -1674,7 +1675,7 @@ export const Editor = memo(function Editor({
     () =>
       isMulti &&
       multiTracks.every((t) => {
-        if (!autoApplyFilename) return fileHoldsTrack(t, t.fileName)
+        if (!autoApplyFilename) return fileHoldsTrack(t, t.fileName, asciiFileNames)
         const spectrum = cachedSpectrumOf(queryClient, t.inputPath)
         if (qualityAuto && !spectrum && filenameFormat.includes('{quality}')) return false
         const meta = withQualityTag(
@@ -1682,7 +1683,11 @@ export const Editor = memo(function Editor({
           { inputPath: t.inputPath, spectrum },
           qualityAuto,
         )
-        return fileHoldsTrack(t, patternName(t, meta, autoApplyFilename, filenameFormat))
+        return fileHoldsTrack(
+          t,
+          patternName(t, meta, autoApplyFilename, filenameFormat),
+          asciiFileNames,
+        )
       }),
     [
       isMulti,
@@ -1692,6 +1697,7 @@ export const Editor = memo(function Editor({
       qualityAuto,
       autoApplyFilename,
       filenameFormat,
+      asciiFileNames,
     ],
   )
   const { addsToMusic, upToDate } = exportReadiness({
@@ -1708,6 +1714,7 @@ export const Editor = memo(function Editor({
     batchTagsOnly,
     selectionHeld,
     library: libraryButton,
+    asciiFileNames,
   })
 
   // Everything typed into one field while it holds the focus is one ⌘Z step, the same step

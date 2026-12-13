@@ -17,6 +17,7 @@ import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useWaveform } from '../hooks/useWaveform'
 import { useWaveformWindow } from '../hooks/useWaveformWindow'
+import { playRouted, routeAudio } from '../lib/audioOutput'
 import { holdForAudition } from '../lib/auditionHolds'
 import { wheelZoom } from '../lib/cuePlayhead'
 import { formatTime } from '../lib/duration'
@@ -850,10 +851,13 @@ export function TrimSection({
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const stopTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const unhold = useRef<(() => void) | null>(null)
+  const unroute = useRef<(() => void) | null>(null)
   function stopAudition(): void {
     clearTimeout(stopTimer.current)
     unhold.current?.()
     unhold.current = null
+    unroute.current?.()
+    unroute.current = null
     silence(audioRef.current)
     audioRef.current = null
     setAuditing(null)
@@ -864,6 +868,8 @@ export function TrimSection({
       clearTimeout(stopTimer.current)
       unhold.current?.()
       unhold.current = null
+      unroute.current?.()
+      unroute.current = null
       silence(audioRef.current)
       audioRef.current = null
       setAuditing(null)
@@ -886,6 +892,7 @@ export function TrimSection({
     for (const other of document.querySelectorAll('audio')) other.pause()
     const audio = new Audio(mediaUrl(inputPath))
     audioRef.current = audio
+    unroute.current = routeAudio(audio)
     unhold.current = holdForAudition(inputPath, () => stopRef.current())
     // With nothing staged yet the line on screen is the suggestion, so that is what plays:
     // hearing a proposed cut before taking it is the point of the button.
@@ -901,8 +908,7 @@ export function TrimSection({
     audio.onloadedmetadata = () => {
       if (audioRef.current !== audio) return
       audio.currentTime = from
-      audio
-        .play()
+      playRouted(audio, () => audioRef.current === audio)
         .then(() => {
           if (audioRef.current !== audio) return
           stopTimer.current = setTimeout(stopAudition, (until - from) * 1000)

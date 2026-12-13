@@ -258,6 +258,7 @@ function renderEditor(
     replaceLowResCover?: boolean
     autoApplyFilename?: boolean
     filenameFormat?: string
+    asciiFileNames?: boolean
     titleFormat?: string
     editorSections?: Settings['editorSections']
     customFields?: Settings['customFields']
@@ -416,6 +417,7 @@ function renderEditor(
       replaceLowResCover: props.replaceLowResCover ?? false,
       autoApplyFilename: props.autoApplyFilename ?? false,
       filenameFormat: props.filenameFormat ?? '{artist} - {title}',
+      asciiFileNames: props.asciiFileNames ?? false,
       titleFormat: props.titleFormat ?? '',
       genrePresets: props.genrePresets ?? [],
       ...(props.genreSeparator ? { genreSeparator: props.genreSeparator } : {}),
@@ -4330,6 +4332,28 @@ describe('Editor export control', () => {
         { autoApplyFilename: true, filenameFormat: '{artist} - {title}' },
       )
       expect(screen.getByTestId('convert-up-to-date')).toBeInTheDocument()
+    })
+
+    // Under «ASCII file names» the run writes «Cafe»: a file already named so has nothing to
+    // rename, and one still named «Café» does.
+    it('reads the name the way «ASCII file names» writes it', () => {
+      const named = { artist: 'Café', title: 'Sunrise' }
+      const onDiskAs = (fileName: string) => ({
+        id: 'a',
+        fileName,
+        meta: named,
+        diskSignature: trackSignature(item({ id: 'a', fileName, meta: named })),
+      })
+      const settings = {
+        autoApplyFilename: true,
+        filenameFormat: '{artist} - {title}',
+        asciiFileNames: true,
+      }
+      const { unmount } = inOutputFolder(onDiskAs('Cafe - Sunrise'), 'wav', settings)
+      expect(screen.getByTestId('convert-up-to-date')).toBeInTheDocument()
+      unmount()
+      inOutputFolder(onDiskAs('Café - Sunrise'), 'wav', settings)
+      expect(screen.queryByTestId('convert-up-to-date')).toBeNull()
     })
 
     // Right after importing a folder every track is selected and none is edited: the footer

@@ -27,12 +27,14 @@ import {
   autoUpdater,
   BrowserWindow,
   dialog,
+  type IpcMainInvokeEvent,
   ipcMain,
   Menu,
   type NativeImage,
   nativeImage,
   type OpenDialogOptions,
   powerMonitor,
+  powerSaveBlocker,
   protocol,
   screen,
   session,
@@ -180,6 +182,7 @@ import {
 import { createFileSignatures } from './fileSignatures'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { fileIdentity, isSameFile, removeRenamedOriginal } from './inplace'
+import { createKeepAwake } from './keepAwake'
 import { setLibraryBackupRoot } from './libraryBackups'
 import {
   type LibraryLocations,
@@ -485,6 +488,15 @@ const outputReservations = createOutputReservations()
 // Lets process:cancel reach an encode already in flight, not just ones not yet
 // started — module-scoped for the same reason as outputReservations above.
 const activeConversions = createActiveConversions()
+const keepAwake = createKeepAwake(powerSaveBlocker)
+// One hold per batch the renderer began, kept until that batch's library flush settles: the
+// waits between tracks (a Music artwork read, a re-read of a changed file) run in the
+// renderer, where no track job holds the Mac.
+const batchHolds: (() => void)[] = []
+// A page that reloads, closes or dies sends no end for the batches it began.
+const dropBatchHolds = (): void => {
+  for (const release of batchHolds.splice(0)) release()
+}
 const seratoWriting = createBusyPaths()
 const quitIntent = createQuitIntent()
 let cueSavesClosed = false
@@ -1552,6 +1564,8 @@ function createWindow(): BrowserWindow {
   // The renderer dies with the window without sending a final pause, so a track
   // playing at close would otherwise leave the Dock animating forever.
   win.on('closed', stopDockAnimation)
+  win.on('closed', dropBatchHolds)
+  win.webContents.on('render-process-gone', dropBatchHolds)
   buildAppMenu(win)
 
   // Popups are always denied; a web link is handed to the browser, anything else
@@ -1575,6 +1589,7 @@ function createWindow(): BrowserWindow {
   })
 
   win.webContents.on('did-start-loading', () => {
+    dropBatchHolds()
     const rekordbox = foldRekordboxBatch()
     const nml = foldNmlBatch()
     if (rekordbox || nml) endConversionBatch?.(win.webContents)
@@ -2257,6 +2272,7 @@ function registerIpc(): void {
   // while THIS batch is still open (⌘⏎ during a running convert-all, see nmlBatch.ts) —
   // nesting is tracked there so a lone convert mid-batch can never wipe it.
   ipcMain.on('process:batch-begin', () => {
+    batchHolds.push(keepAwake.begin())
     resetMusicBatch()
     beginNmlBatch()
     // A new run gets its own dated pre-run copy; without this the newest one would describe
@@ -2349,7 +2365,7 @@ function registerIpc(): void {
   ipcMain.handle('library:tag-sync-programs', (_e, paths: string[]) =>
     tagSyncPrograms(paths, programsDeps),
   )
-  endConversionBatch = (sender) => {
+  const finishConversionBatch = (sender: WebContents): Promise<boolean> => {
     resetMusicBatch()
     const upTo = verifyRegistry.cut()
     return moments.runFlush(serialLibraryFlush, rekordboxBatchOpen, async (later) => {
@@ -2402,6 +2418,12 @@ function registerIpc(): void {
       }
       return outcome.rekordbox !== 'later'
     })
+  }
+  endConversionBatch = (sender) => {
+    // Taken as the end arrives, not when its flush settles: a batch begun meanwhile (a reload's
+    // new page) pushes its own hold, which this flush must leave alone.
+    const release = batchHolds.shift()
+    return keepAwake.hold(() => finishConversionBatch(sender)).finally(() => release?.())
   }
 
   registerVerifyIpc(verifyRegistry)
@@ -2521,12 +2543,13 @@ function registerIpc(): void {
     if (mediaAccess.isAllowed(path)) void resolvePlayable(path).catch(() => {})
   })
 
-  ipcMain.handle('process:track', (e, job: ProcessJob) =>
+  const convertTrack = (e: IpcMainInvokeEvent, job: ProcessJob, moved: () => void) =>
     runProcessTrack(job, {
       settings: getSettings(),
       platform: process.platform,
       isAllowed: mediaAccess.isAllowed,
       sendProgress: (stage) => {
+        moved()
         if (!e.sender.isDestroyed()) e.sender.send('process:progress', { id: job.id, stage })
       },
       hasCoverSource,
@@ -2828,7 +2851,9 @@ function registerIpc(): void {
         existsSync,
       )
       return result
-    }),
+    })
+  ipcMain.handle('process:track', (e, job: ProcessJob) =>
+    keepAwake.hold((moved) => convertTrack(e, job, moved)),
   )
 
   // Saves the artwork the way it gets embedded — run through the same resize/square

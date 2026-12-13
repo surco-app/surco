@@ -468,6 +468,9 @@ export interface Settings {
   // Off for users staying on their version: no background check, no install on quit.
   // Machine-bound like the channel, so the gig machine can stay frozen alone.
   autoUpdates: boolean
+  // The output device Surco plays through, null for the system's. The label is kept so the
+  // field can still name a device that is unplugged.
+  audioOutput: { id: string; label: string } | null
   similarSound: boolean
   // Surco analysing the tracks it adds to rekordbox and writing that analysis there itself. No
   // control shows it: it stays off until the thresholds of a sure grid are measured.

@@ -1910,6 +1910,9 @@
       "compact": "コンパクト"
     },
     "language": "言語",
+    "audioOutput": "オーディオ出力",
+    "audioOutputSystem": "システムのデフォルト",
+    "audioOutputAway": "未接続",
     "languages": {
       "system": "システム",
       "en": "English",

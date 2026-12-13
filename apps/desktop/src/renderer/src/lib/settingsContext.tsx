@@ -89,6 +89,7 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   replaceLowResCover: boolean
   autoApplyFilename: boolean
   filenameFormat: string
+  asciiFileNames: boolean
   titleFormat: string
   groupingPresets: string[]
   genrePresets: string[]
@@ -175,6 +176,7 @@ const DEFAULTS: ResolvedSettings = {
   replaceLowResCover: false,
   autoApplyFilename: false,
   filenameFormat: '{artist} - {title}',
+  asciiFileNames: false,
   titleFormat: '',
   groupingPresets: [],
   genrePresets: [],
@@ -259,6 +261,7 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     replaceLowResCover: settings.replaceLowResCover ?? DEFAULTS.replaceLowResCover,
     autoApplyFilename: settings.autoApplyFilename ?? DEFAULTS.autoApplyFilename,
     filenameFormat: settings.filenameFormat ?? DEFAULTS.filenameFormat,
+    asciiFileNames: settings.asciiFileNames ?? DEFAULTS.asciiFileNames,
     titleFormat: settings.titleFormat ?? DEFAULTS.titleFormat,
     groupingPresets: settings.groupingPresets ?? DEFAULTS.groupingPresets,
     genrePresets: settings.genrePresets ?? DEFAULTS.genrePresets,

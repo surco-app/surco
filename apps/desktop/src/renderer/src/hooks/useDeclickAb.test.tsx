@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetAudioOutput, setAudioOutput } from '../lib/audioOutput'
 import { stopAuditionsOf } from '../lib/auditionHolds'
 import { useDeclickAb } from './useDeclickAb'
 
 // jsdom's HTMLMediaElement has no playback: play() rejects, currentTime never advances,
 // paused never flips. Stubbed to the parts the hook actually drives, so the frame loop
 // can be observed doing (or not doing) its work.
+let sinkGate: Promise<void> = Promise.resolve()
+
 class FakeAudio {
   paused = true
   volume = 1
   currentTime = 0
   duration = 100
+  setSinkId = vi.fn((_id: string) => sinkGate)
   ontimeupdate: (() => void) | null = null
   onended: (() => void) | null = null
   onloadedmetadata: (() => void) | null = null
@@ -55,6 +59,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  sinkGate = Promise.resolve()
+  resetAudioOutput()
   vi.unstubAllGlobals()
 })
 
@@ -67,6 +73,28 @@ function pumpFrames(n: number): void {
 }
 
 describe('useDeclickAb', () => {
+  it('keeps both legs silent when paused while their switch to the chosen device is on the way', async () => {
+    let land: () => void = () => {}
+    sinkGate = new Promise((r) => (land = r))
+    setAudioOutput('dev-1')
+    const { result } = renderHook(() => useDeclickAb('/music/a.wav', '/tmp/repaired.wav'))
+    act(() => result.current.play())
+    act(() => result.current.pause())
+    await act(async () => land())
+    for (const a of created) expect(a.play).not.toHaveBeenCalled()
+    expect(result.current.playing).toBe(false)
+  })
+
+  it('plays both legs through the chosen output device and lets them go when closed', () => {
+    setAudioOutput('dev-1')
+    const { unmount } = renderHook(() => useDeclickAb('/music/a.wav', '/tmp/repaired.wav'))
+    expect(created).toHaveLength(2)
+    for (const a of created) expect(a.setSinkId).toHaveBeenCalledWith('dev-1')
+    unmount()
+    setAudioOutput('dev-2')
+    for (const a of created) expect(a.setSinkId).not.toHaveBeenCalledWith('dev-2')
+  })
+
   // The pair's silent leg is re-pinned to the audible one every frame, which is right
   // while the comparison is rolling and pure waste while it is not. The loop used to
   // re-arm itself before the paused check, so it ran at 60fps for as long as the

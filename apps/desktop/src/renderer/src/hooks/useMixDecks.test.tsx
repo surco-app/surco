@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mediaUrl } from '../../../shared/media'
 import type { SurcoGrid, TrackCueRow } from '../../../shared/types'
+import { resetAudioOutput, setAudioOutput } from '../lib/audioOutput'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { startLeadSec } from '../lib/deckEngine/deckClock'
 import { createElementVoice } from '../lib/deckEngine/elementVoice'
@@ -250,6 +251,7 @@ class FakeContext {
     })
     return this.#queue
   })
+  setSinkId = vi.fn(async (_id: string) => {})
   suspend = vi.fn(() => {
     this.suspending = true
     this.#queue = this.#queue.then(
@@ -538,6 +540,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetAudioOutput()
   vi.unstubAllGlobals()
   FakeContext.rate = 44100
 })
@@ -4357,6 +4360,15 @@ describe('useMixDecks: the decoded track', () => {
     expect(contexts).toHaveLength(1)
     act(() => hook.result.current.eject())
     expect(contexts[0].close).toHaveBeenCalledOnce()
+  })
+
+  it('makes the mixer sound through the chosen output device and lets it go once it is closed', async () => {
+    setAudioOutput('dev-1')
+    const hook = await loaded()
+    expect(contexts[0].setSinkId).toHaveBeenCalledWith('dev-1')
+    act(() => hook.result.current.eject())
+    setAudioOutput('dev-2')
+    expect(contexts[0].setSinkId).not.toHaveBeenCalledWith('dev-2')
   })
 
   it('closes the mixer when the player unmounts with decks loaded and never played', async () => {

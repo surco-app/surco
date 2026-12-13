@@ -254,6 +254,7 @@ export type ExportReadinessContext = {
   batchTagsOnly: boolean
   selectionHeld: boolean
   library: boolean
+  asciiFileNames: boolean
 }
 
 export type ExportReadiness = {
@@ -275,6 +276,7 @@ export function exportReadiness({
   batchTagsOnly,
   selectionHeld,
   library,
+  asciiFileNames,
 }: ExportReadinessContext): ExportReadiness {
   // A library track is never newly added to Music from here (main's addsToMusic).
   const addsToMusic =
@@ -291,6 +293,6 @@ export function exportReadiness({
       !incomplete &&
       willEditInPlace &&
       tagsOnlyExport &&
-      fileHoldsTrack(item, defaultOutputName)
+      fileHoldsTrack(item, defaultOutputName, asciiFileNames)
   return { addsToMusic, upToDate }
 }

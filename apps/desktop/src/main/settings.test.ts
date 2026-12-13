@@ -673,6 +673,18 @@ describe('configurable settings folder', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  // A device id only exists on the Mac that enumerated it.
+  it('keeps the audio output device on this machine', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-config-'))
+    setConfigDir(dir)
+    const device = { id: 'dev-1', label: 'Booth' }
+    saveSettings({ audioOutput: device })
+    expect(read(syncedFile(dir))).not.toHaveProperty('audioOutput')
+    expect(read(localFile()).audioOutput).toEqual(device)
+    expect(getSettings().audioOutput).toEqual(device)
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   // Someone can freeze the machine they play gigs from and keep the laptop updating.
   it('keeps the automatic updates switch on this machine', () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-config-'))
@@ -808,6 +820,12 @@ describe('replaceSettings', () => {
     expect(getSettings().conversionCount).toBe(conversions)
     expect(getSettings().stats.imported).toBe(imported)
     expect(getSettings().theme).toBe('dark')
+  })
+
+  it("keeps this machine's audio output over the backup's", () => {
+    saveSettings({ audioOutput: { id: 'here', label: 'Booth' } })
+    replaceSettings({ audioOutput: { id: 'there', label: 'Other Mac' } })
+    expect(getSettings().audioOutput).toEqual({ id: 'here', label: 'Booth' })
   })
 
   // Same rule when the backup carries its own tallies: the other machine's numbers are
