@@ -2623,6 +2623,27 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
   })
 
+  // A loose file Serato lists, converted into the output folder: Sync Serato moves Serato onto
+  // the new file all the same, so the stars go even though the row was never marked as held.
+  it('warns that Serato loses the stars when a loose file it lists is converted to the output folder', async () => {
+    seratoHolds('/s/Hills.wav')
+    renderEditor({ id: 'a', inputPath: '/s/Hills.wav', fileName: 'Hills' }, 'flac', {
+      syncSerato: true,
+      outputDir: '/out',
+    })
+    expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+  })
+
+  it('warns that Serato loses the stars when a selected loose file it lists goes to the output folder', async () => {
+    seratoHolds('/s/kumara - one.flac')
+    renderMulti({
+      fileA: '/s/kumara - one.flac',
+      fileNameA: 'kumara - one',
+      settings: { syncSerato: true, outputFormat: 'aiff', outputDir: '/out' },
+    })
+    expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+  })
+
   // Each library track of a selection is rewritten where it lives: one the pattern renames is
   // one Serato re-imports without its stars, as a single track renamed would be.
   it('warns that Serato loses the stars when the pattern renames a selected library track it holds', async () => {

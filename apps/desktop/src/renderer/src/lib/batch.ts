@@ -250,6 +250,15 @@ function planOf(track: TrackItem, pick: BatchPick, audio: AudioProcessing): Trac
   }
 }
 
+// Whether the run rewrites the track where it lives rather than writing a new file elsewhere.
+export function batchWritesInPlace(
+  track: TrackItem,
+  pick: BatchPick,
+  audio: AudioProcessing,
+): boolean {
+  return planOf(track, pick, audio)?.inPlace === true
+}
+
 export function batchSkips(track: TrackItem, pick: BatchPick, audio: AudioProcessing): boolean {
   return planOf(track, pick, audio) === null
 }
