@@ -1004,6 +1004,36 @@
         "shotCaption": "Clic segnati sulla forma d'onda e rumore di fondo nella stessa sezione."
       },
       {
+        "id": "reproductor",
+        "group": "sound",
+        "title": "Prova i tuoi mix nel Player",
+        "s": "Due deck con i tuoi cue e la tua griglia, e la lista ti dice quale brano va d'intesa con quello che suona.",
+        "body": [
+          "Il Player è accanto a Lista, in alto. I cue e la griglia sono quelli del tuo programma DJ, quindi il brano deve essere nella tua libreria con la sua forma d'onda e la sua griglia."
+        ],
+        "steps": [
+          {
+            "lead": "Carica due brani.",
+            "text": "Un doppio clic carica la riga su B, e il menu della riga ha «Carica su A» e «Carica su B». Puoi anche trascinarla su un deck."
+          },
+          {
+            "lead": "Trova quello giusto.",
+            "text": "In «Intesa con» scegli A o B e ordina la lista per Intesa. Salgono i brani che si sposano meglio per tonalità, tempo e suono, e quelli che metti già insieme."
+          },
+          {
+            "lead": "Mixali.",
+            "text": "Sync mette un deck a tempo con l'altro. Con Q attivo, Loop e Salto cadono sulla griglia."
+          }
+        ],
+        "points": [
+          "Ogni deck sposta il tempo in un intervallo del 6, 10 o 16 %, e Key lock mantiene la tonalità.",
+          "Tornando a Lista i due deck si fermano e si svuotano, così niente suona senza una schermata da cui fermarlo.",
+          "Esc esce dal Player solo con i due deck vuoti, per non tagliare un mix."
+        ],
+        "shot": "reproductor-it.webp",
+        "shotCaption": "Due brani sui deck e la lista ordinata per intesa con A."
+      },
+      {
         "id": "convertir",
         "group": "out",
         "title": "Converti i tuoi brani",

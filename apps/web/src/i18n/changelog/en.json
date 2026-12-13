@@ -27,6 +27,18 @@
       {
         "text": "With “Keep MP3 and M4A files as they are” on, an ALAC M4A is converted to the format you pick. Only MP3s and AAC M4As stay as they are.",
         "in": "1.51.1"
+      },
+      {
+        "text": "In the Player, inside Matching, click a pair under “You often play these together” and it loads on decks A and B. Both stay stopped, ready for you to set up the mix.",
+        "in": "1.51.2"
+      },
+      {
+        "text": "“Create playlist” in Matching keeps each pair together. A track that goes with several pairs no longer leaves any of them alone.",
+        "in": "1.51.2"
+      },
+      {
+        "text": "If you pick 16-bit or 24-bit under “Bit depth”, it now also applies to tracks your DJ program already uses. It only ever lowers the depth, never raises it. rekordbox analyses again a track that goes from 24 to 16 bits.",
+        "in": "1.51.2"
       }
     ]
   },

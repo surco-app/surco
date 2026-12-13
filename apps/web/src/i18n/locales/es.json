@@ -1004,6 +1004,36 @@
         "shotCaption": "Clics marcados sobre la onda y ruido de fondo en la misma sección."
       },
       {
+        "id": "reproductor",
+        "group": "sound",
+        "title": "Prueba tus mezclas en el Reproductor",
+        "s": "Dos decks con tus cues y tu rejilla, y la lista te dice qué pista encaja con la que suena.",
+        "body": [
+          "El Reproductor está junto a Lista, arriba. Los cues y la rejilla son los de tu programa DJ, así que la pista tiene que estar en tu biblioteca con su onda y su rejilla."
+        ],
+        "steps": [
+          {
+            "lead": "Carga dos pistas.",
+            "text": "Un doble clic carga la fila en B, y el menú de la fila tiene «Cargar en A» y «Cargar en B». También puedes arrastrarla a un deck."
+          },
+          {
+            "lead": "Busca la que encaja.",
+            "text": "En «Encaje con» elige A o B y ordena la lista por Encaje. Suben las que mejor casan por tono, tempo y sonido, y las que ya pinchas juntas."
+          },
+          {
+            "lead": "Mézclalas.",
+            "text": "Sync pone un deck a compás con el otro. Con Q activado, Loop y Salto caen en la rejilla."
+          }
+        ],
+        "points": [
+          "Cada deck mueve el tempo en un rango de 6, 10 o 16 %, y Key lock mantiene el tono.",
+          "Al volver a Lista los dos decks se paran y se vacían, así nada suena sin una pantalla desde la que pararlo.",
+          "Escape solo sale del Reproductor con los dos decks vacíos, para no cortar una mezcla."
+        ],
+        "shot": "reproductor-es.webp",
+        "shotCaption": "Dos pistas en los decks y la lista ordenada por lo que encaja con A."
+      },
+      {
         "id": "convertir",
         "group": "out",
         "title": "Convierte tus pistas",

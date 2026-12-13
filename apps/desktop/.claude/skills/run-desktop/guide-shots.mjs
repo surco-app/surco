@@ -294,9 +294,16 @@ export const REKORDBOX_SCENE = {
 
 async function loadRekordboxPlaylist(page) {
   await openFromRekordbox(page)
-  await page
-    .locator('[data-testid="sweep-icon-import"]')
-    .waitFor({ state: 'detached', timeout: 900000 })
+  // The read starts a moment after the playlist opens and can come in more than one pass,
+  // so its icon gone for an instant is no end: only five quiet seconds in a row are.
+  const reading = page.locator('[data-testid="sweep-icon-import"]')
+  await reading.waitFor({ state: 'attached', timeout: 20000 }).catch(() => {})
+  let quiet = 0
+  for (const end = Date.now() + 900000; quiet < 5 && Date.now() < end; ) {
+    quiet = (await reading.count()) ? 0 : quiet + 1
+    await page.waitForTimeout(1000)
+  }
+  if (quiet < 5) throw new Error('the rekordbox playlist read never went quiet')
   await wait(page, 3000)
 }
 
@@ -394,6 +401,52 @@ export const SESSION_SCENE = {
   },
 }
 
+// The player scene loads two tracks of the rekordbox clone on the decks, A with ⇧↩ and B
+// with ↩ as a DJ would, and waits for both waves; nothing plays and nothing is written.
+const deckReady = (page, deck) =>
+  page.waitForFunction(
+    (sel) => {
+      const d = document.querySelector(sel)
+      return (
+        !!d?.querySelector('[data-testid="cue-detail"] canvas') &&
+        !d.querySelector('[data-testid^="mix-skeleton"]')
+      )
+    },
+    `[data-testid="mix-deck-${deck}"]`,
+    { timeout: 60000 },
+  )
+
+export const PLAYER_SCENE = {
+  run: async (_app, page) => {
+    await loadRekordboxPlaylist(page)
+    await page.click('[data-testid="player-switch-player"]')
+    await wait(page, 2000)
+    const rows = page.locator('[data-testid="track-row"]')
+    await rows.nth(0).click()
+    await page.keyboard.press('Shift+Enter')
+    await deckReady(page, 'a')
+    await page.click('[data-testid="fit-reference-a"]')
+    await page.click('[data-testid="list-column-fit"]')
+    if ((await page.getAttribute('[data-testid="list-column-fit"]', 'aria-sort')) !== 'descending')
+      await page.click('[data-testid="list-column-fit"]')
+    await wait(page, 1500)
+    // The best fit a DJ could mix on the default 6 % range, so the shot shows a pair that
+    // works rather than a saved one miles apart in tempo.
+    const pick = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid="track-row"]')].findIndex((row) => {
+        const bpm = row.querySelector('[data-testid="row-col-bpm"]')?.textContent ?? ''
+        const shift = bpm.match(/([+\u2212-])(\d+)[.,](\d)\s*%/)
+        return !!shift && Number(`${shift[2]}.${shift[3]}`) <= 6
+      }),
+    )
+    if (pick < 0) throw new Error('No track in the playlist fits deck A within 6 %')
+    await rows.nth(pick).click()
+    await page.keyboard.press('Enter')
+    await deckReady(page, 'b')
+    await wait(page, 3000)
+  },
+}
+
 async function shoot(app, page, lang, id, scene) {
   await scene.run(app, page)
   await save(page, `${id}-${lang}`)
@@ -437,6 +490,10 @@ async function main() {
     if (want('rekordbox'))
       await onRekordboxClone(lang, (app, page) =>
         shoot(app, page, lang, 'rekordbox', REKORDBOX_SCENE),
+      )
+    if (want('reproductor'))
+      await onRekordboxClone(lang, (app, page) =>
+        shoot(app, page, lang, 'reproductor', PLAYER_SCENE),
       )
     if (want('tracklist'))
       await onRekordboxClone(lang, (app, page) =>

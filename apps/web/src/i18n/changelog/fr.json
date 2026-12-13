@@ -27,6 +27,18 @@
       {
         "text": "Avec « Conserver les MP3 et M4A tels quels », un M4A en ALAC est converti au format choisi. Seuls les MP3 et les M4A en AAC restent tels quels.",
         "in": "1.51.1"
+      },
+      {
+        "text": "Dans le Lecteur, dans Matching, clique sur une paire de « Tu les enchaînes souvent » et elle se charge sur les decks A et B. Les deux restent à l'arrêt, prêtes pour préparer ton mix.",
+        "in": "1.51.2"
+      },
+      {
+        "text": "« Créer une playlist » dans Matching garde chaque paire ensemble. Un morceau qui va avec plusieurs paires n'en laisse plus aucune seule.",
+        "in": "1.51.2"
+      },
+      {
+        "text": "Si tu choisis 16 ou 24 bits dans « Profondeur de bits », ça s'applique aussi aux morceaux que ton logiciel DJ utilise déjà. La profondeur ne fait que baisser, jamais monter. Un morceau qui passe de 24 à 16 bits, rekordbox l'analyse à nouveau.",
+        "in": "1.51.2"
       }
     ]
   },

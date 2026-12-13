@@ -27,6 +27,18 @@
       {
         "text": "Amb «Mantenir els MP3 i M4A tal com són», un M4A en ALAC es converteix al format que triïs. Només es queden tal com són els MP3 i els M4A en AAC.",
         "in": "1.51.1"
+      },
+      {
+        "text": "Al Reproductor, dins de Matching, fes clic en una parella de «Les punxes juntes sovint» i es carrega als decks A i B. Totes dues queden aturades, a punt per preparar la mescla.",
+        "in": "1.51.2"
+      },
+      {
+        "text": "«Crear playlist» a Matching deixa cada parella junta. Una pista que va amb diverses parelles ja no en deixa cap de sola.",
+        "in": "1.51.2"
+      },
+      {
+        "text": "Si tries 16 o 24 bits a «Profunditat de bits», també s'aplica a les pistes que ja fa servir el teu programa DJ. Només baixa la profunditat, mai no la puja. Una pista que passa de 24 a 16 bits, rekordbox la torna a analitzar.",
+        "in": "1.51.2"
       }
     ]
   },

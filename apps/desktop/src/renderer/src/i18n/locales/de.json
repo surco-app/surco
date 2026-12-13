@@ -2519,7 +2519,7 @@
       }
     },
     "searchField": {
-      "placeholder": "Einstellungen durchsuchen",
+      "placeholder": "Einstellung suchen",
       "results_one": "{{count}} Ergebnis",
       "results_other": "{{count}} Ergebnisse",
       "also": "Auch: {{words}}",
