@@ -21,3 +21,31 @@ describe('activity.reviewDuplicateFileUsed', () => {
     })
   }
 })
+
+// Revisar writes to all five DJ programs, so a text that lists three of them told a DJ with
+// Serato or VirtualDJ that their library was left out. These lines name none of them.
+describe('review texts that used to list rekordbox, Engine DJ and Traktor', () => {
+  const keys = [
+    'musicReview.confirm.trash',
+    'musicReview.confirm.libraries',
+    'musicReview.done.librariesUntouched',
+    'musicReview.done.libraryFailed',
+    'musicReview.done.where.kept_one',
+    'musicReview.done.where.kept_other',
+    'musicReview.phase.libraries',
+    'listReview.confirm.playlists',
+    'listReview.confirm.trash',
+    'listReview.confirm.playlistsNoMusic',
+    'listReview.confirm.trashNoMusic',
+  ]
+  const lookup = (locale: unknown, key: string) =>
+    key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], locale)
+
+  for (const [code, locale] of Object.entries(locales)) {
+    for (const key of keys) {
+      it(`${code} ${key} does not list only some of the five DJ programs`, () => {
+        expect(lookup(locale, key)).not.toMatch(/rekordbox|Engine DJ|Traktor|Serato|VirtualDJ/)
+      })
+    }
+  }
+})

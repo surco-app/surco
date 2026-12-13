@@ -789,7 +789,7 @@ describe('MusicReview', () => {
     render(<Panes review={r} />)
     fireEvent.click(screen.getByTestId('music-review-apply'))
     expect(r.apply).not.toHaveBeenCalled()
-    expect(screen.getByTestId('music-review-confirm')).toHaveTextContent('rekordbox, Engine DJ')
+    expect(screen.getByTestId('music-review-confirm')).toHaveTextContent('Your DJ programs follow')
     fireEvent.click(screen.getByTestId('music-review-confirm-apply'))
     expect(r.apply).toHaveBeenCalled()
   })
@@ -914,7 +914,7 @@ describe('MusicReview', () => {
         'Writing to Music and files 1 of 3',
       )
       expect(label({ name: 'duplicates', current: 2, total: 2 })).toBe('Removing duplicates 2 of 2')
-      expect(label({ name: 'libraries' })).toBe('Updating rekordbox, Engine DJ and Traktor')
+      expect(label({ name: 'libraries' })).toBe('Updating your DJ programs')
       expect(label({ name: 'verifying' })).toBe('Checking the library')
       expect(label({ name: 'restoring', current: 1, total: 5 })).toBe('Restoring 1 of 5')
     })
@@ -1545,7 +1545,7 @@ describe('MusicReview', () => {
     it('says the libraries were not touched when the run was stopped', () => {
       render(<Panes review={done(run({ librariesUntouched: true }))} />)
       expect(screen.getByTestId('music-review-done')).toHaveTextContent(
-        "You stopped the run, so rekordbox, Engine DJ and Traktor weren't touched.",
+        "You stopped the run, so your DJ programs weren't touched.",
       )
     })
   })
@@ -1576,7 +1576,7 @@ describe('MusicReview', () => {
     render(<Panes review={r} />)
     fireEvent.click(screen.getByTestId('music-review-apply'))
     expect(screen.getByTestId('music-review-confirm')).toHaveTextContent(
-      'Their files go to the Trash, except those rekordbox, Engine DJ or Traktor still use.',
+      'Their files go to the Trash, except those a DJ program still uses.',
     )
   })
 
@@ -1626,7 +1626,7 @@ describe('MusicReview', () => {
       within(screen.getByTestId('music-review-done-dest-trash')).getByTestId(
         'music-review-done-dest-detail',
       ),
-    ).toHaveTextContent('1 file · 2 stay on disk because rekordbox, Engine DJ or Traktor use them')
+    ).toHaveTextContent('1 file · 2 stay on disk because a DJ program uses them')
   })
 
   // Each library is named apart: the DJ checks the one they play from.
@@ -1826,7 +1826,7 @@ describe('MusicReview', () => {
     render(<Panes review={done(run({ librarySync: 'failed', applyError: 'boom' }))} />)
     expect(warnings()).toEqual([
       "Couldn't apply in Apple Music.",
-      "rekordbox, Engine DJ or Traktor weren't updated. Check Activity.",
+      "A DJ program wasn't updated. Check Activity.",
     ])
   })
 
@@ -2770,10 +2770,10 @@ describe('list review', () => {
     const sheet = screen.getByTestId('music-review-confirm')
     expect(sheet).toHaveTextContent('Copies removed')
     expect(sheet).toHaveTextContent(
-      'Their rekordbox, Engine DJ and Traktor playlists move to the copy you keep, and if it is in Apple Music it leaves Music.',
+      'Their playlists in your DJ programs move to the copy you keep, and if it is in Apple Music it leaves Music.',
     )
     expect(sheet).toHaveTextContent(
-      'Their files go to the Trash, except those rekordbox, Engine DJ, Traktor or Apple Music still use.',
+      'Their files go to the Trash, except those a DJ program or Apple Music still uses.',
     )
     expect(sheet).not.toHaveTextContent('Copies removed from Apple Music')
   })
@@ -2788,10 +2788,10 @@ describe('list review', () => {
     )
     const sheet = screen.getByTestId('music-review-confirm')
     expect(sheet).toHaveTextContent(
-      'Their rekordbox, Engine DJ and Traktor playlists move to the copy you keep.',
+      'Their playlists in your DJ programs move to the copy you keep.',
     )
     expect(sheet).toHaveTextContent(
-      'Their files go to the Trash, except those rekordbox, Engine DJ or Traktor still use.',
+      'Their files go to the Trash, except those a DJ program still uses.',
     )
     expect(sheet).not.toHaveTextContent('Apple Music')
   })
