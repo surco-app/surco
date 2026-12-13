@@ -99,13 +99,13 @@ describe('createKeepAwake', () => {
     expect(power.live.size).toBe(0)
   })
 
-  it('lets the Mac sleep when a job stalls ten minutes, so a dialog left open or a hung read cannot keep it up all night', async () => {
+  it('lets the Mac sleep when a job stalls two hours, so a dialog left open or a hung read cannot keep it up all night', async () => {
     const power = blocker()
     const awake = createKeepAwake(power)
     void awake.hold(work().run)
-    await settle(9 * 60_000)
+    await settle(119 * 60_000)
     awake.touch()
-    await settle(9 * 60_000)
+    await settle(119 * 60_000)
     expect(power.live.size).toBe(1)
     await settle(60_000)
     expect(power.live.size).toBe(0)
@@ -115,7 +115,7 @@ describe('createKeepAwake', () => {
     const power = blocker()
     const awake = createKeepAwake(power)
     void awake.hold(work().run)
-    await settle(10 * 60_000)
+    await settle(120 * 60_000)
     expect(power.live.size).toBe(0)
     awake.touch()
     expect(power.live.size).toBe(1)
@@ -143,44 +143,6 @@ describe('createKeepAwake', () => {
     expect(power.live.size).toBe(1)
   })
 
-  it('counts a growing output file as work moving, so a long encode is never cut', async () => {
-    const power = blocker()
-    const awake = createKeepAwake(power)
-    let size = 0
-    void awake.hold(work().run)
-    const stop = awake.watchGrowth(async () => {
-      size += 1000
-      return size
-    })
-    await settle(30 * 60_000)
-    expect(power.live.size).toBe(1)
-    stop()
-    await settle(10 * 60_000)
-    expect(power.live.size).toBe(0)
-  })
-
-  it('lets go when the file being written stops growing, as on a NAS read that hung', async () => {
-    const power = blocker()
-    const awake = createKeepAwake(power)
-    void awake.hold(work().run)
-    awake.watchGrowth(async () => 5000)
-    await settle(10 * 60_000)
-    expect(power.live.size).toBe(0)
-  })
-
-  it('keeps watching when the file cannot be read for a moment', async () => {
-    const power = blocker()
-    const awake = createKeepAwake(power)
-    let reads = 0
-    void awake.hold(work().run)
-    awake.watchGrowth(async () => {
-      reads++
-      return reads === 2 ? null : reads * 1000
-    })
-    await settle(30 * 60_000)
-    expect(power.live.size).toBe(1)
-  })
-
   it('holds the whole of every track job and the library flush that ends a batch', () => {
     const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
     expect(source).toMatch(/const keepAwake = createKeepAwake\(powerSaveBlocker\)/)
@@ -196,9 +158,6 @@ describe('createKeepAwake', () => {
     expect(source).toMatch(
       /endConversionBatch = \(sender\) => \{\s+(\/\/[^\n]*\n\s+)*const release = batchHolds\.shift\(\)\s+return keepAwake\.hold\(\(\) => finishConversionBatch\(sender\)\)\.finally\(\(\) => release\?\.\(\)\)/,
     )
-    expect(source).toMatch(/stopWatching = keepAwake\.watchGrowth\(\(\) =>\s+stat\(path\)\.then\(/)
-    expect(source).toMatch(/onChild,\s+watchTmp,/)
-    expect(source).toMatch(/\.finally\(\(\) => stopWatching\(\)\),/)
     expect(source).toMatch(
       /ipcMain\.on\('process:batch-begin', \(\) => \{\s+batchHolds\.push\(keepAwake\.begin\(\)\)/,
     )

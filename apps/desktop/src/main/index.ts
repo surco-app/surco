@@ -2573,17 +2573,6 @@ function registerIpc(): void {
         // the job lands, and the comparison the panel shows is against what the file was.
         const tagsBefore = await snapshotTagsInWorker(input)
         let tagsAfter: string[] | null = null
-        let stopWatching = (): void => undefined
-        const watchTmp = (path: string): void => {
-          onTmp?.(path)
-          stopWatching()
-          stopWatching = keepAwake.watchGrowth(() =>
-            stat(path).then(
-              (st) => st.size,
-              () => null,
-            ),
-          )
-        }
         return activity.track(
           'convert',
           'activity.convert',
@@ -2603,7 +2592,7 @@ function registerIpc(): void {
                 flacCompression: s.flacCompression,
               },
               onChild,
-              watchTmp,
+              onTmp,
               // Resolved here like the quality knobs, with the platform folded in:
               // the setting can ride a synced settings folder onto a non-Mac, where
               // the Finder header would be pure downside.
@@ -2618,12 +2607,10 @@ function registerIpc(): void {
               rewritesSource,
               keepAudio,
               reviewAgainst,
-            )
-              .then(async (result) => {
-                tagsAfter = await snapshotTagsInWorker(output)
-                return result
-              })
-              .finally(() => stopWatching()),
+            ).then(async (result) => {
+              tagsAfter = await snapshotTagsInWorker(output)
+              return result
+            }),
           {
             labelParams: { track },
             // The before/after the user did by hand in mp3tag, on every conversion: which
