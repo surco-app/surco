@@ -2388,6 +2388,7 @@ describe('runProcessTrack — in-place rewrite', () => {
       settings: settings({ overwriteOriginal: true, asciiFileNames: true }),
       isSameFile: vi.fn(async (a: string, b: string) => a === b),
       librariesKeepingOriginal: vi.fn(async () => []),
+      convertAudio: copiedStream(),
     })
     await runProcessTrack(
       job({ inputPath: '/in/Café.aiff', format: 'aiff', outputName: 'Café' }),
@@ -2396,6 +2397,61 @@ describe('runProcessTrack — in-place rewrite', () => {
 
     expect(deps.librariesKeepingOriginal).toHaveBeenCalledOnce()
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith('/in/Café.aiff', '/in/Cafe.aiff')
+  })
+
+  // An encode can run for minutes. A program the DJ opened meanwhile cannot follow the rename
+  // until it closes, and retired on the earlier answer, the original it plays was gone.
+  it('reads the libraries again before retiring the original after an encode', async () => {
+    const librariesKeepingOriginal = vi
+      .fn<NonNullable<ProcessTrackDeps['librariesKeepingOriginal']>>()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(['rekordbox'])
+    const deps = makeDeps({
+      settings: settings({ overwriteOriginal: true, asciiFileNames: true }),
+      isSameFile: vi.fn(async (a: string, b: string) => a === b),
+      librariesKeepingOriginal,
+    })
+    const result = await runProcessTrack(
+      job({ inputPath: '/in/Café.aiff', format: 'aiff', outputName: 'Café' }),
+      deps,
+    )
+
+    expect(librariesKeepingOriginal).toHaveBeenCalledTimes(2)
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalHeldBy).toEqual(['rekordbox'])
+  })
+
+  // A tag write that took long (a slow NAS, a conflict question left open) leaves the same
+  // window for a program to open as an encode does.
+  it('reads the libraries again before retiring the original after a slow write', async () => {
+    const librariesKeepingOriginal = vi
+      .fn<NonNullable<ProcessTrackDeps['librariesKeepingOriginal']>>()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(['engine'])
+    const copy = copiedStream()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    copy.mockImplementationOnce(async () => {
+      now.mockReturnValue(1_000_000 + 60_000)
+      return { normalizeSkipped: false, written: { ...written, samplesKept: true } }
+    })
+    const deps = makeDeps({
+      settings: settings({ overwriteOriginal: true, asciiFileNames: true }),
+      isSameFile: vi.fn(async (a: string, b: string) => a === b),
+      librariesKeepingOriginal,
+      convertAudio: copy,
+    })
+    try {
+      const result = await runProcessTrack(
+        job({ inputPath: '/in/Café.aiff', format: 'aiff', outputName: 'Café' }),
+        deps,
+      )
+
+      expect(librariesKeepingOriginal).toHaveBeenCalledTimes(2)
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.originalHeldBy).toEqual(['engine'])
+    } finally {
+      now.mockRestore()
+    }
   })
 
   it('reads the libraries once for a rename a program refuses, and keeps the name', async () => {
