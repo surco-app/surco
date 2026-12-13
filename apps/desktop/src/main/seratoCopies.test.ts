@@ -1,0 +1,138 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('./seratoCuesWrite', () => ({ applySeratoCuesBatch: vi.fn() }))
+
+import { HISTORY_KEEP } from './libraryHistory'
+import {
+  listSeratoCopies,
+  recoverSeratoCopies,
+  restoreSeratoCopy,
+  seratoCopyKey,
+  takeSeratoCopy,
+} from './seratoCopies'
+import { crateFileOf } from './seratoCrateFile'
+import { twoRoots } from './seratoLibraryFixture'
+import { commitSeratoDraft, createSeratoDraft } from './seratoLibraryWrite'
+
+function library() {
+  const lib = twoRoots({ internal: ['House', 'Techno'], gig: ['Warmup'] })
+  for (const [i, root] of lib.roots.entries())
+    writeFileSync(join(root.dir, 'database V2'), `database ${i}`)
+  let clock = Date.parse('2026-12-13T10:00:00.000Z')
+  const now = () => {
+    clock += 60_000
+    return new Date(clock)
+  }
+  const deps = { backupDir: lib.deps.backupDir, roots: lib.deps.roots, now }
+  const restoreDeps = () => ({
+    ...deps,
+    ensureClosed: vi.fn(async () => true),
+    isRunning: vi.fn(async () => false),
+    discardQueue: vi.fn(),
+    busy: () => false,
+    seratoOpen: vi.fn(async () => false),
+  })
+  const text = (file: string) => readFileSync(file, 'utf8')
+  return { ...lib, deps, restoreDeps, text }
+}
+
+describe('Serato copies', () => {
+  it('copies the database and every crate of each Serato library', () => {
+    const lib = library()
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    const folder = join(lib.deps.backupDir, copy.id)
+    expect(readFileSync(join(folder, 'Music', 'database V2'), 'utf8')).toBe('database 0')
+    expect(readdirSync(join(folder, 'Music', 'Subcrates')).sort()).toEqual([
+      'House.crate',
+      'Techno.crate',
+    ])
+    expect(readFileSync(join(folder, 'Gig', 'database V2'), 'utf8')).toBe('database 1')
+    expect(readdirSync(join(folder, 'Gig', 'Subcrates'))).toEqual(['Warmup.crate'])
+    expect(copy.collectionPath).toBe(seratoCopyKey(lib.roots))
+    expect(copy.collectionPath).toBe(join(lib.roots[0].dir, 'database V2'))
+    expect(listSeratoCopies(lib.deps).copies.map((c) => c.id)).toEqual([copy.id])
+  })
+
+  it('keeps the copies when the write backups rotate', async () => {
+    const lib = library()
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    const file = join(lib.roots[0].dir, 'database V2')
+    for (let i = 0; i < 25; i++) {
+      const draft = createSeratoDraft()
+      draft.write(file, Buffer.from(`edit ${i}`))
+      await commitSeratoDraft(draft, { ...lib.deps, seratoOpen: async () => false })
+    }
+    expect(existsSync(join(lib.deps.backupDir, copy.id, 'copy.json'))).toBe(true)
+    expect(readdirSync(lib.deps.backupDir).filter((n) => n !== 'history')).toHaveLength(20)
+  })
+
+  it('keeps only the latest copies of the same kind', () => {
+    const lib = library()
+    for (let i = 0; i < HISTORY_KEEP + 3; i++) takeSeratoCopy(lib.deps, 'run')
+    expect(readdirSync(join(lib.deps.backupDir, 'history'))).toHaveLength(HISTORY_KEEP)
+  })
+
+  it('brings the database and crates back and removes crates made after the copy', async () => {
+    const lib = library()
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    const house = crateFileOf(lib.roots[0], 'House')
+    const original = readFileSync(house)
+    writeFileSync(house, 'changed')
+    writeFileSync(join(lib.roots[0].dir, 'database V2'), 'new database')
+    const later = crateFileOf(lib.roots[1], 'Later')
+    writeFileSync(later, 'later')
+    const deps = lib.restoreDeps()
+    expect(await restoreSeratoCopy(copy.id, deps)).toEqual({ ok: true })
+    expect(readFileSync(house)).toEqual(original)
+    expect(lib.text(join(lib.roots[0].dir, 'database V2'))).toBe('database 0')
+    expect(existsSync(later)).toBe(false)
+    expect(existsSync(crateFileOf(lib.roots[1], 'Warmup'))).toBe(true)
+    expect(deps.discardQueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves how the library is before restoring', async () => {
+    const lib = library()
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    writeFileSync(join(lib.roots[0].dir, 'database V2'), 'new database')
+    await restoreSeratoCopy(copy.id, lib.restoreDeps())
+    const { restore } = listSeratoCopies(lib.deps)
+    expect(restore?.reason).toBe('restore')
+    const saved = join(lib.deps.backupDir, restore?.id as string, 'Music', 'database V2')
+    expect(lib.text(saved)).toBe('new database')
+  })
+
+  it('refuses while Serato is open and changes nothing', async () => {
+    const lib = library()
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    writeFileSync(join(lib.roots[0].dir, 'database V2'), 'new database')
+    const closed = { ...lib.restoreDeps(), ensureClosed: vi.fn(async () => false) }
+    expect(await restoreSeratoCopy(copy.id, closed)).toEqual({ ok: false, reason: 'running' })
+    const reopened = { ...lib.restoreDeps(), isRunning: vi.fn(async () => true) }
+    expect(await restoreSeratoCopy(copy.id, reopened)).toEqual({ ok: false, reason: 'running' })
+    const opening = { ...lib.restoreDeps(), seratoOpen: vi.fn(async () => true) }
+    expect(await restoreSeratoCopy(copy.id, opening)).toEqual({ ok: false, reason: 'running' })
+    expect(lib.text(join(lib.roots[0].dir, 'database V2'))).toBe('new database')
+    expect(closed.discardQueue).not.toHaveBeenCalled()
+    expect(listSeratoCopies(lib.deps).restore).toBeNull()
+  })
+
+  it('refuses a copy that is not there', async () => {
+    const lib = library()
+    expect(await restoreSeratoCopy('history/2026-01-01T00-00-00-000Z', lib.restoreDeps())).toEqual({
+      ok: false,
+      reason: 'not-found',
+    })
+  })
+
+  it('drops a copy left half taken', () => {
+    const lib = library()
+    const copy = takeSeratoCopy(lib.deps, 'run')
+    const history = join(lib.deps.backupDir, 'history')
+    mkdirSync(join(history, '2026-12-13T11-00-00-000Z.partial', 'Music'), { recursive: true })
+    recoverSeratoCopies(lib.deps)
+    expect(readdirSync(history).filter((n) => n.endsWith('.partial'))).toEqual([])
+    expect(listSeratoCopies(lib.deps).copies.map((c) => c.id)).toEqual([copy.id])
+  })
+})

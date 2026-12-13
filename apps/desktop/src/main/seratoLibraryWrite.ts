@@ -137,6 +137,7 @@ export type SeratoCommit =
   | 'write-unknown'
 
 const KEPT_BACKUPS = 20
+export const SERATO_HISTORY = 'history'
 const TMP = '.surco-tmp'
 const WRITING = '.surco-write'
 
@@ -184,7 +185,7 @@ export function takeRotatedBackups<R>(
 }
 
 function takeBackups(files: string[], deps: SeratoCommitDeps): Map<string, string> {
-  return takeRotatedBackups(files, deps, backupPathOf, KEPT_BACKUPS)
+  return takeRotatedBackups(files, deps, backupPathOf, KEPT_BACKUPS, [SERATO_HISTORY])
 }
 
 function takeSessionCopy(dir: string, roots: SeratoLibraryRoot[]): void {
