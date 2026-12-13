@@ -103,6 +103,7 @@ const settings: Settings = {
   syncVirtualdj: false,
   betaUpdates: false,
   autoUpdates: true,
+  audioOutput: null,
   traktorCueOffsetMs: 0,
   filenameFormat: '{artist} - {title}',
   titleFormat: '',

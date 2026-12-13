@@ -382,6 +382,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     virtualdjLibraryDir: '',
     betaUpdates: false,
     autoUpdates: true,
+    audioOutput: null,
     traktorCueOffsetMs: 0,
     filenameFormat: '{artist} - {title}',
     titleFormat: '',

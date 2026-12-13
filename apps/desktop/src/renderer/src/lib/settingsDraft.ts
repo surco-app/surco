@@ -100,6 +100,7 @@ export interface LocalDraft {
   virtualdjLibraryDir: string
   betaUpdates: boolean
   autoUpdates: boolean
+  audioOutput: Settings['audioOutput']
   silenceInPlaceWarning: boolean
   silenceLossyWarning: boolean
   autoMatch: boolean
@@ -120,6 +121,7 @@ export function pickLocal(s: Settings): LocalDraft {
     virtualdjLibraryDir: s.virtualdjLibraryDir,
     betaUpdates: s.betaUpdates,
     autoUpdates: s.autoUpdates,
+    audioOutput: s.audioOutput,
     silenceInPlaceWarning: s.silenceInPlaceWarning,
     silenceLossyWarning: s.silenceLossyWarning,
     autoMatch: s.autoMatch,

@@ -229,6 +229,7 @@ export const defaults: Settings = {
   lastSeenChangelogVersion: '',
   betaUpdates: false,
   autoUpdates: true,
+  audioOutput: null,
   similarSound: false,
   rekordboxOwnAnalysis: false,
 }
@@ -264,6 +265,8 @@ export const LOCAL_KEYS = [
   // beta while another stays on stable.
   'betaUpdates',
   'autoUpdates',
+  // A device id only exists on the Mac that enumerated it.
+  'audioOutput',
   'silenceInPlaceWarning',
   'silenceLossyWarning',
   // A pixel position or a column proportion only means something on the screen it was saved on.
@@ -649,7 +652,10 @@ const MACHINE_PATH_KEYS = [
 
 // The engine and its vectors are on this disk whatever a backup says: rebuilt as off, the
 // switch would make the next launch delete every vector while the engine stays ready.
-const MACHINE_STATE_KEYS = ['similarSound'] as const satisfies readonly (keyof Settings)[]
+const MACHINE_STATE_KEYS = [
+  'similarSound',
+  'audioOutput',
+] as const satisfies readonly (keyof Settings)[]
 
 export function replaceSettings(imported: Partial<Settings>): Settings {
   const current = getSettings()

@@ -94,6 +94,7 @@ export const testSettings: Settings = {
   syncVirtualdj: false,
   betaUpdates: false,
   autoUpdates: true,
+  audioOutput: null,
   traktorCueOffsetMs: 0,
   filenameFormat: '',
   titleFormat: '',
