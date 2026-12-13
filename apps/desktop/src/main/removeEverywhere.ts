@@ -1,4 +1,4 @@
-import { type WritableProgram, writableInOrder } from '../shared/djProgram'
+import { type LibraryProgram, writableInOrder } from '../shared/djProgram'
 import type { LibraryRemoveOutcome, MusicEntryRef, TrashHold, TrashOutcome } from '../shared/types'
 import { LIBRARY_ORDER } from './duplicateReplace'
 
@@ -12,7 +12,7 @@ export interface RemovalStep {
 }
 
 export interface RemoveEverywhereDeps {
-  libraries: Partial<Record<WritableProgram, RemovalStep>>
+  libraries: Partial<Record<LibraryProgram, RemovalStep>>
   // Read only: whether the Music entry still names this file, asked before any library is
   // written so a Music delete that would refuse never leaves the DJ libraries changed alone.
   checkMusic: (persistentId: string, location: string) => Promise<boolean>

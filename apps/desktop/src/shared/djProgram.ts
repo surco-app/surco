@@ -9,6 +9,9 @@ export const PROGRAM_CAN = {
   rekordbox: { write: true, usb: true, reach: true, windows: true },
   traktor: { write: true, usb: true, reach: true, windows: true },
   engine: { write: true, usb: true, reach: true, windows: true },
+  // Serato is written only through its queue or while it is closed, with no prompt to quit it,
+  // so it stays out of WritableProgram, whose writers ask the program to quit. Flows that write
+  // Serato too key by LibraryProgram.
   serato: { write: false, usb: true, reach: true, windows: true },
   virtualdj: { write: true, usb: true, reach: true, windows: true },
 } as const satisfies {

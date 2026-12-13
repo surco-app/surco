@@ -11,6 +11,7 @@ import {
   type ReplaceDuplicatesDeps,
   type ReplacePair,
   replaceDuplicates,
+  seratoDuplicateStep,
   traktorDuplicateStep,
   virtualdjDuplicateStep,
 } from './duplicateReplace'
@@ -115,6 +116,28 @@ describe('replaceDuplicates', () => {
         fileTrashed: false,
         keptForLibrary: true,
       },
+    ])
+    expect(d.trash).not.toHaveBeenCalled()
+  })
+
+  // Serato drops the removed copy's entry when it merges, so nothing there names the file.
+  it('trashes a removed copy once Serato has let go of it', async () => {
+    const d = deps({ libraries: { serato: step('replaced') } })
+    const [result] = await replaceDuplicates([PAIR], d)
+    expect(result).toEqual({
+      from: PAIR.from,
+      serato: 'replaced',
+      fileTrashed: true,
+      keptForLibrary: false,
+    })
+    expect(d.trash).toHaveBeenCalledWith(PAIR.from)
+  })
+
+  // A crate left on the removed file would play a missing track if the file went.
+  it('keeps the file when the Serato step was skipped', async () => {
+    const d = deps({ libraries: { serato: step('skipped') } })
+    expect(await replaceDuplicates([PAIR], d)).toEqual([
+      { from: PAIR.from, serato: 'skipped', fileTrashed: false, keptForLibrary: true },
     ])
     expect(d.trash).not.toHaveBeenCalled()
   })
@@ -552,5 +575,89 @@ describe('virtualdjDuplicateStep', () => {
     expect(await outcomes('backup-failed')).toEqual(['warn', 'activity.virtualdjSyncBackupFailed'])
     expect(await outcomes('other-volume')).toEqual(['warn', 'activity.duplicatesUnsettled'])
     expect(await outcomes('no-match')).toEqual(['done', 'activity.virtualdjSyncNothing'])
+  })
+})
+
+describe('seratoDuplicateStep', () => {
+  const events = () => {
+    const activity = createActivity()
+    const seen: ActivityEvent[] = []
+    activity.subscribe((e) => seen.push(e))
+    return { track: activity.track, seen }
+  }
+
+  // Serato has no quit prompt; its commit refuses while it is open, and a skipped step is what
+  // keeps the removed copy's file out of the Trash.
+  it('reports Serato open as skipped, so the removed copy stays on disk', async () => {
+    const { track, seen } = events()
+    const replace = vi.fn(async () => [
+      { written: false as const, reason: 'serato-running' },
+      { written: false as const, reason: 'serato-running' },
+    ])
+    expect(await seratoDuplicateStep([PAIR, PAIR], { track, replace })).toEqual([
+      'skipped',
+      'skipped',
+    ])
+    expect(seen.at(-1)).toMatchObject({
+      phase: 'warn',
+      labelKey: 'activity.seratoSync',
+      detailKey: 'activity.seratoSyncRunning',
+    })
+  })
+
+  // The writer keeps no-match and other-volume for pairs it never meant to write, even with
+  // Serato open, so the row must still say Serato was open rather than that nothing matched.
+  it('says Serato was open when only some pairs were blocked by it', async () => {
+    const { track, seen } = events()
+    const replace = vi.fn(async () => [
+      { written: false as const, reason: 'serato-running' },
+      { written: false as const, reason: 'no-match' },
+      { written: false as const, reason: 'other-volume' },
+    ])
+    expect(await seratoDuplicateStep([PAIR, PAIR, PAIR], { track, replace })).toEqual([
+      'skipped',
+      'none',
+      'failed',
+    ])
+    expect(seen.at(-1)).toMatchObject({
+      phase: 'warn',
+      detailKey: 'activity.seratoSyncRunning',
+    })
+  })
+
+  it('counts moved and merged copies in its Activity row', async () => {
+    const { track, seen } = events()
+    const replace = vi.fn(async () => [
+      { written: true as const, outcome: 'repointed' as const },
+      { written: true as const, outcome: 'replaced' as const },
+      { written: false as const, reason: 'no-match' },
+    ])
+    expect(await seratoDuplicateStep([PAIR, PAIR, PAIR], { track, replace })).toEqual([
+      'repointed',
+      'replaced',
+      'none',
+    ])
+    expect(seen.at(-1)).toMatchObject({
+      phase: 'done',
+      labelKey: 'activity.seratoSync',
+      detailKey: 'activity.duplicatesReplaced',
+      detailParams: { count: 2 },
+    })
+  })
+
+  it('says why Serato was left as it was when its write could not happen', async () => {
+    const outcomes = async (reason: string) => {
+      const { track, seen } = events()
+      await seratoDuplicateStep([PAIR], {
+        track,
+        replace: async () => [{ written: false, reason }],
+      })
+      return [seen.at(-1)?.phase, seen.at(-1)?.detailKey]
+    }
+    expect(await outcomes('backup-failed')).toEqual(['warn', 'activity.seratoSyncBackupFailed'])
+    expect(await outcomes('unreadable')).toEqual(['warn', 'activity.seratoSyncUnreadable'])
+    expect(await outcomes('write-failed')).toEqual(['warn', 'activity.seratoSyncWriteFailed'])
+    expect(await outcomes('other-volume')).toEqual(['warn', 'activity.duplicatesUnsettled'])
+    expect(await outcomes('no-match')).toEqual(['done', 'activity.seratoSyncNothing'])
   })
 })

@@ -1,5 +1,5 @@
-import type { WritableProgram } from '../shared/djProgram'
-import { writableInOrder } from '../shared/djProgram'
+import type { LibraryProgram } from '../shared/djProgram'
+import { programsInOrder } from '../shared/djProgram'
 import { KEEPS_REPLACED } from '../shared/keepsReplaced'
 import type {
   ActivityKind,
@@ -15,7 +15,13 @@ import type { NmlLocation } from './traktorNml'
 import type { DuplicateCollectionResult } from './traktorNmlLibrary'
 import { logKeptOpen, TRAKTOR_SYNC_SKIP_KEYS } from './traktorSyncFlush'
 
-export const LIBRARY_ORDER = writableInOrder(['traktor', 'rekordbox', 'engine', 'virtualdj'])
+export const LIBRARY_ORDER = programsInOrder([
+  'traktor',
+  'rekordbox',
+  'engine',
+  'serato',
+  'virtualdj',
+])
 
 // After the review removes duplicate copies from Music, each DJ library with its sync on
 // moves to the copy the user kept, and only then does a removed copy's file go to the
@@ -25,7 +31,7 @@ export const LIBRARY_ORDER = writableInOrder(['traktor', 'rekordbox', 'engine', 
 
 export type ReplacePair = DuplicatePair & { shared: boolean }
 
-type Library = WritableProgram
+type Library = LibraryProgram
 type LibraryStep = (pairs: DuplicatePair[]) => Promise<LibraryReplaceOutcome[]>
 
 export interface ReplaceDuplicatesDeps {
@@ -63,10 +69,11 @@ const FATE: Record<FileFate['fate'], { detailKey: string; status?: 'warn' | 'err
 }
 
 const SETTLED: ReadonlySet<LibraryReplaceOutcome> = new Set(['repointed', 'replaced', 'none'])
-const RUNNING_REASON: Record<WritableProgram, string> = {
+const RUNNING_REASON: Record<LibraryProgram, string> = {
   rekordbox: 'rekordbox-running',
   engine: 'engine-running',
   traktor: 'traktor-running',
+  serato: 'serato-running',
   virtualdj: 'virtualdj-running',
 }
 const SKIPPED = new Set([
@@ -176,6 +183,42 @@ export async function virtualdjDuplicateStep(
       if (!refused || refused.written) return { detailKey: 'activity.virtualdjSyncNothing' }
       return {
         detailKey: VIRTUALDJ_SKIP_KEYS[refused.reason] ?? 'activity.duplicatesUnsettled',
+        status: 'warn' as const,
+      }
+    },
+  })
+  return results.map(outcomeOf)
+}
+
+export const SERATO_SKIP_KEYS: Record<string, string> = {
+  'serato-running': 'activity.seratoSyncRunning',
+  'backup-failed': 'activity.seratoSyncBackupFailed',
+  unreadable: 'activity.seratoSyncUnreadable',
+  'write-failed': 'activity.seratoSyncWriteFailed',
+}
+
+// No prompt to close Serato first: the commit itself refuses while Serato is open. It keeps
+// no-match and other-volume for pairs it never meant to write, so one blocked pair is enough to
+// say Serato was open.
+export async function seratoDuplicateStep(
+  pairs: DuplicatePair[],
+  deps: {
+    track: Activity['track']
+    replace: (pairs: DuplicatePair[]) => Promise<DuplicateReplaceResult[]>
+  },
+): Promise<LibraryReplaceOutcome[]> {
+  const results = await deps.track('export', 'activity.seratoSync', () => deps.replace(pairs), {
+    summary: (r: DuplicateReplaceResult[]) => {
+      const refusal = (x: DuplicateReplaceResult) => (x.written ? undefined : x.reason)
+      if (r.some((x) => refusal(x) === 'serato-running'))
+        return { detailKey: SERATO_SKIP_KEYS['serato-running'], status: 'warn' as const }
+      const moved = r.filter((x) => x.written).length
+      if (moved > 0)
+        return { detailKey: 'activity.duplicatesReplaced', detailParams: { count: moved } }
+      const refused = r.map(refusal).find((reason) => reason && reason !== 'no-match')
+      if (!refused) return { detailKey: 'activity.seratoSyncNothing' }
+      return {
+        detailKey: SERATO_SKIP_KEYS[refused] ?? 'activity.duplicatesUnsettled',
         status: 'warn' as const,
       }
     },

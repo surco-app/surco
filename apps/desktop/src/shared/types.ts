@@ -1028,7 +1028,7 @@ export interface DuplicatePair {
 export type LibraryCopyPresence = { cues?: number; playlists?: number } | null
 
 // Only the libraries with their sync on that could be read.
-export type LibraryCopyInfo = Partial<Record<WritableProgram, LibraryCopyPresence>>
+export type LibraryCopyInfo = Partial<Record<LibraryProgram, LibraryCopyPresence>>
 
 export type CueLibrary = DjProgram
 
@@ -1037,7 +1037,7 @@ export type LibraryTracks = Partial<Record<CueLibrary, string>>
 export type LibraryReplaceOutcome = 'repointed' | 'replaced' | 'none' | 'skipped' | 'failed'
 
 export interface DuplicateReplaceOutcome
-  extends Partial<Record<WritableProgram, LibraryReplaceOutcome>> {
+  extends Partial<Record<LibraryProgram, LibraryReplaceOutcome>> {
   from: string
   fileTrashed: boolean
   keptForLibrary: boolean

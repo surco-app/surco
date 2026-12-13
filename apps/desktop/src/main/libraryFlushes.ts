@@ -7,6 +7,7 @@ import log from 'electron-log/main'
 import {
   DJ_PROGRAMS,
   type DjProgram,
+  LIBRARY_PROGRAMS,
   type LibraryProgram,
   READ_ONLY_PROGRAMS,
   WRITABLE_PROGRAMS,
@@ -24,6 +25,7 @@ import type { ReasonOf } from './djProcesses'
 import {
   libraryOutcomes,
   type ReplaceDuplicatesDeps,
+  seratoDuplicateStep,
   traktorDuplicateStep,
   virtualdjDuplicateStep,
 } from './duplicateReplace'
@@ -70,9 +72,12 @@ import {
   virtualdjRemovalStep,
 } from './removalSteps'
 import type { RemovalStep } from './removeEverywhere'
+import { seratoCopyKey } from './seratoCopies'
 import { seratoLibraryHas } from './seratoCrateEdits'
 import { seratoRootOf } from './seratoCrateFile'
+import { replaceSeratoDuplicates } from './seratoDuplicates'
 import type { SeratoLibraryRoot } from './seratoLibrary'
+import { isSeratoRunning } from './seratoProcess'
 import { seratoTagOps, syncSeratoTags } from './seratoTagSync'
 import { getSettings } from './settings'
 import { readEmbeddedCover } from './tags'
@@ -1390,7 +1395,7 @@ export function syncTagsInLibraries(
 }
 
 type DuplicateSteps = {
-  [P in WritableProgram]: ReplaceDuplicatesDeps['libraries'][P]
+  [P in LibraryProgram]: ReplaceDuplicatesDeps['libraries'][P]
 }
 
 // A removed duplicate copy: each library with its sync on moves to the copy the user kept,
@@ -1464,6 +1469,21 @@ export function duplicateLibraryDeps(
                 replaceDuplicatesInCollection(nmlPath, pairs, sessions.traktor),
             })
         : undefined,
+    serato:
+      getSettings().syncSerato && rootLibraries().serato.length > 0
+        ? (list) =>
+            seratoDuplicateStep(list, {
+              track: activity.track.bind(activity),
+              replace: (pairs) =>
+                replaceSeratoDuplicates(pairs, {
+                  backupDir: join(app.getPath('userData'), 'serato-backups'),
+                  roots: () => rootLibraries().serato,
+                  seratoOpen: isSeratoRunning,
+                  sessionBackup: () =>
+                    sessions.serato.ensure(seratoCopyKey(rootLibraries().serato)),
+                }),
+            })
+        : undefined,
     virtualdj:
       getSettings().syncVirtualdj && rootLibraries().virtualdj.length > 0
         ? (list) =>
@@ -1485,7 +1505,7 @@ export function duplicateLibraryDeps(
         : undefined,
   }
   const libraries: ReplaceDuplicatesDeps['libraries'] = {}
-  for (const program of WRITABLE_PROGRAMS) if (steps[program]) libraries[program] = steps[program]
+  for (const program of LIBRARY_PROGRAMS) if (steps[program]) libraries[program] = steps[program]
   return {
     libraries,
     usedByLibrary: djLibraryFileUse(

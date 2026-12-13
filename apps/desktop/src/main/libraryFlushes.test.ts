@@ -131,6 +131,10 @@ const VIRTUALDJ_DUPLICATES = vi.hoisted(() => ({
   replaceVirtualdjDuplicates: vi.fn(async () => [{ written: true, outcome: 'repointed' }]),
 }))
 vi.mock('./virtualdjDuplicates', () => VIRTUALDJ_DUPLICATES)
+const SERATO_DUPLICATES = vi.hoisted(() => ({
+  replaceSeratoDuplicates: vi.fn(async () => [{ written: true, outcome: 'replaced' }]),
+}))
+vi.mock('./seratoDuplicates', () => SERATO_DUPLICATES)
 
 const FILE_USE = vi.hoisted(() => {
   const check = vi.fn(async (_path: string) => false)
@@ -149,6 +153,11 @@ const ENGINE_PROCESS = vi.hoisted(() => ({ isEngineDjRunning: vi.fn(async () => 
 vi.mock('./engineProcess', () => ENGINE_PROCESS)
 const TRAKTOR_PROCESS = vi.hoisted(() => ({ isTraktorRunning: vi.fn(async () => false) }))
 vi.mock('./traktorProcess', () => TRAKTOR_PROCESS)
+const SERATO_PROCESS = vi.hoisted(() => ({ isSeratoRunning: vi.fn(async () => false) }))
+vi.mock('./seratoProcess', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./seratoProcess')>()),
+  isSeratoRunning: SERATO_PROCESS.isSeratoRunning,
+}))
 const VIRTUALDJ_PROCESS = vi.hoisted(() => ({ isVirtualdjRunning: vi.fn(async () => false) }))
 vi.mock('./virtualdjProcess', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./virtualdjProcess')>()),
@@ -837,6 +846,49 @@ describe('duplicateLibraryDeps', () => {
       await (deps as unknown as { sessionBackup: () => Promise<void> }).sessionBackup()
       expect(sessions.virtualdj.ensure).toHaveBeenCalledWith(
         join('/Users/v/Library/Application Support/VirtualDJ', 'database.xml'),
+      )
+    } finally {
+      Object.assign(SETTINGS, settings)
+    }
+  })
+
+  // Serato has no prompt to quit it; its commit refuses while it is open, so the step never
+  // asks to close it.
+  it('moves Serato to the kept copy when its sync is on, with its own copies folder', async () => {
+    const roots = [{ dir: '/Users/v/Music/_Serato_', root: '/' }]
+    const ask = host()
+    const settings = { ...SETTINGS }
+    try {
+      expect(
+        duplicateLibraryDeps(ask, sessions, () => ({ serato: roots, virtualdj: [] })).libraries
+          .serato,
+      ).toBeUndefined()
+      Object.assign(SETTINGS, { syncSerato: true })
+      expect(
+        duplicateLibraryDeps(ask, sessions, () => ({ serato: [], virtualdj: [] })).libraries.serato,
+      ).toBeUndefined()
+      const closing = vi.spyOn(ask, 'ensureClosed')
+      const step = duplicateLibraryDeps(ask, sessions, () => ({ serato: roots, virtualdj: [] }))
+        .libraries.serato
+      expect(await step?.([{ from: '/m/a.mp3', to: '/m/b.mp3' }])).toEqual(['replaced'])
+      expect(closing).not.toHaveBeenCalled()
+      const [pairs, deps] = SERATO_DUPLICATES.replaceSeratoDuplicates.mock.lastCall as unknown as [
+        unknown,
+        {
+          backupDir: string
+          roots: () => unknown
+          seratoOpen: () => Promise<boolean>
+          sessionBackup: () => Promise<void>
+        },
+      ]
+      expect(pairs).toEqual([{ from: '/m/a.mp3', to: '/m/b.mp3' }])
+      expect(deps.backupDir).toBe(join('/tmp', 'serato-backups'))
+      expect(deps.roots()).toBe(roots)
+      SERATO_PROCESS.isSeratoRunning.mockResolvedValueOnce(true)
+      expect(await deps.seratoOpen()).toBe(true)
+      await deps.sessionBackup()
+      expect(sessions.serato.ensure).toHaveBeenCalledWith(
+        join('/Users/v/Music/_Serato_', 'database V2'),
       )
     } finally {
       Object.assign(SETTINGS, settings)
