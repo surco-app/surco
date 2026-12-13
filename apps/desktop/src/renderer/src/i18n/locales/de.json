@@ -2973,7 +2973,7 @@
     "reviewDuplicateFile": "Datei",
     "reviewDuplicateFileShared": "Bleibt, weil es dieselbe Datei wie die der behaltenen Kopie ist",
     "reviewDuplicateFileUnsettled": "Bleibt auf der Festplatte, weil eine Bibliothek nicht aktualisiert wurde",
-    "reviewDuplicateFileUsed": "Bleibt auf der Festplatte, weil rekordbox, Engine DJ oder Traktor sie nutzen",
+    "reviewDuplicateFileUsed": "Bleibt auf der Festplatte, weil ein DJ-Programm sie nutzt",
     "reviewDuplicateFileTrash": "In den Papierkorb verschoben",
     "reviewDuplicateFileSurco": "In Backups abgelegt, weil dieses Laufwerk keinen Papierkorb hat",
     "reviewDuplicateFileTrashFailed": "Bleibt auf der Festplatte, weil sie nicht in den Papierkorb verschoben werden konnte ({{error}})",

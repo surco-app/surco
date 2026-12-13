@@ -2973,7 +2973,7 @@
     "reviewDuplicateFile": "Fichier",
     "reviewDuplicateFileShared": "Reste car c’est le même fichier que celui de la copie gardée",
     "reviewDuplicateFileUnsettled": "Reste sur le disque car une bibliothèque n’a pas été mise à jour",
-    "reviewDuplicateFileUsed": "Reste sur le disque car rekordbox, Engine DJ ou Traktor l’utilisent",
+    "reviewDuplicateFileUsed": "Reste sur le disque car un logiciel de DJ l’utilise",
     "reviewDuplicateFileTrash": "Mis à la corbeille",
     "reviewDuplicateFileSurco": "Gardé dans Sauvegardes car ce disque n’a pas de corbeille",
     "reviewDuplicateFileTrashFailed": "Reste sur le disque car il n’a pas pu être mis à la corbeille ({{error}})",

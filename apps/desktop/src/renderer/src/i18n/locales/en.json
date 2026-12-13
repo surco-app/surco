@@ -2973,7 +2973,7 @@
     "reviewDuplicateFile": "File",
     "reviewDuplicateFileShared": "Stays because it is the same file as the kept copy's",
     "reviewDuplicateFileUnsettled": "Stays on disk because a library wasn't updated",
-    "reviewDuplicateFileUsed": "Stays on disk because rekordbox, Engine DJ or Traktor use it",
+    "reviewDuplicateFileUsed": "Stays on disk because a DJ program uses it",
     "reviewDuplicateFileTrash": "Moved to the Trash",
     "reviewDuplicateFileSurco": "Kept in Backups because this disk has no Trash",
     "reviewDuplicateFileTrashFailed": "Stays on disk because it couldn't be moved to the Trash ({{error}})",

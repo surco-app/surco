@@ -2973,7 +2973,7 @@
     "reviewDuplicateFile": "File",
     "reviewDuplicateFileShared": "Resta perché è lo stesso file della copia che resta",
     "reviewDuplicateFileUnsettled": "Resta sul disco perché qualche libreria non è stata aggiornata",
-    "reviewDuplicateFileUsed": "Resta sul disco perché lo usano rekordbox, Engine DJ o Traktor",
+    "reviewDuplicateFileUsed": "Resta sul disco perché lo usa un programma DJ",
     "reviewDuplicateFileTrash": "Spostato nel Cestino",
     "reviewDuplicateFileSurco": "Salvato in Copie perché questo disco non ha un Cestino",
     "reviewDuplicateFileTrashFailed": "Resta sul disco perché non è stato possibile spostarlo nel Cestino ({{error}})",

@@ -2973,7 +2973,7 @@
     "reviewDuplicateFile": "ファイル",
     "reviewDuplicateFileShared": "残すコピーと同じファイルのため残ります",
     "reviewDuplicateFileUnsettled": "ライブラリが更新されなかったためディスク上に残ります",
-    "reviewDuplicateFileUsed": "rekordbox、Engine DJ、Traktor が使用しているためディスク上に残ります",
+    "reviewDuplicateFileUsed": "DJ ソフトが使用しているためディスク上に残ります",
     "reviewDuplicateFileTrash": "ゴミ箱へ移動",
     "reviewDuplicateFileSurco": "ゴミ箱がないディスクのためバックアップに保持されています",
     "reviewDuplicateFileTrashFailed": "ゴミ箱へ移動できませんでした ({{error}}) のためディスク上に残ります",

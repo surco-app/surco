@@ -2973,7 +2973,7 @@
     "reviewDuplicateFile": "Arquivo",
     "reviewDuplicateFileShared": "Fica porque é o mesmo arquivo da cópia mantida",
     "reviewDuplicateFileUnsettled": "Fica no disco porque alguma biblioteca não foi atualizada",
-    "reviewDuplicateFileUsed": "Fica no disco porque o rekordbox, o Engine DJ ou o Traktor o usam",
+    "reviewDuplicateFileUsed": "Fica no disco porque um programa de DJ o usa",
     "reviewDuplicateFileTrash": "Movido para a Lixeira",
     "reviewDuplicateFileSurco": "Guardado em Cópias porque este disco não tem Lixeira",
     "reviewDuplicateFileTrashFailed": "Fica no disco porque não pôde ir para a Lixeira ({{error}})",

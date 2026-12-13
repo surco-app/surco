@@ -2973,7 +2973,7 @@
     "reviewDuplicateFile": "Archivo",
     "reviewDuplicateFileShared": "Se queda porque es el mismo archivo que el de la copia que se queda",
     "reviewDuplicateFileUnsettled": "Se queda en disco porque alguna biblioteca no se actualizó",
-    "reviewDuplicateFileUsed": "Se queda en disco porque rekordbox, Engine DJ o Traktor lo usan",
+    "reviewDuplicateFileUsed": "Se queda en disco porque lo usa un programa de DJ",
     "reviewDuplicateFileTrash": "Movido a la papelera",
     "reviewDuplicateFileSurco": "Guardado en Copias porque este disco no tiene papelera",
     "reviewDuplicateFileTrashFailed": "Se queda en disco porque no se pudo mover a la papelera ({{error}})",

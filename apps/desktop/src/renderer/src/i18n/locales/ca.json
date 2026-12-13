@@ -2973,7 +2973,7 @@
     "reviewDuplicateFile": "Fitxer",
     "reviewDuplicateFileShared": "Es queda perquè és el mateix fitxer que el de la còpia que es queda",
     "reviewDuplicateFileUnsettled": "Es queda al disc perquè alguna biblioteca no s'ha actualitzat",
-    "reviewDuplicateFileUsed": "Es queda al disc perquè el fan servir rekordbox, Engine DJ o Traktor",
+    "reviewDuplicateFileUsed": "Es queda al disc perquè el fa servir un programa de DJ",
     "reviewDuplicateFileTrash": "Mogut a la paperera",
     "reviewDuplicateFileSurco": "Desat a Còpies perquè aquest disc no té paperera",
     "reviewDuplicateFileTrashFailed": "Es queda al disc perquè no s'ha pogut moure a la paperera ({{error}})",
