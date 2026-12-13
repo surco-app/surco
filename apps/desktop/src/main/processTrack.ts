@@ -139,7 +139,11 @@ export interface ProcessTrackDeps {
   ) => Promise<string | null>
   relinkAppleMusicEntry: (persistentId: string, path: string) => Promise<void>
   refreshAppleMusicEntry?: (persistentId: string) => Promise<void>
-  librariesKeepingOriginal?: (path: string, target: string) => Promise<DjProgram[]>
+  librariesKeepingOriginal?: (
+    path: string,
+    target: string,
+    seratoCarryFailed?: boolean,
+  ) => Promise<DjProgram[]>
   // Whether a DJ program or Music uses the file, read on disk whatever the sync settings
   // say; Music is asked only when askMusic. A check that fails resolves 'unverified'.
   libraryHolds?: (path: string, meta: TrackMetadata, askMusic: boolean) => Promise<LibraryHold>
@@ -1532,11 +1536,13 @@ export async function runProcessTrack(
       // Read just before the write for this very target, with nothing written to the libraries
       // since: a second read cost a full pass over each, Engine's blocking main.
       if (!outputIsInput && deps.librariesKeepingOriginal && followedTo !== target) {
-        const keeping = await deps.librariesKeepingOriginal(job.inputPath, target).catch((e) => {
-          log.warn('process:track could not read a library before retiring', job.inputPath, e)
-          originalKept = true
-          return undefined
-        })
+        const keeping = await deps
+          .librariesKeepingOriginal(job.inputPath, target, written.seratoCarryFailed)
+          .catch((e) => {
+            log.warn('process:track could not read a library before retiring', job.inputPath, e)
+            originalKept = true
+            return undefined
+          })
         if (!keeping) return
         if (keeping.length > 0) {
           log.info(`retire: kept ${job.inputPath}: ${keeping.join(', ')} still play it`)

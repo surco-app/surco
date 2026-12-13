@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { mkdirSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { app } from 'electron'
 import { afterEach, beforeAll, describe, expect, it, type Mock, vi } from 'vitest'
@@ -339,6 +339,12 @@ describe('Convertir', () => {
 
   it('sin errores que vea el usuario', () => {
     expect(surco.errors).toEqual([])
+  })
+
+  // Every program, Serato too, follows the new file with its sync on and closed, so the old
+  // file goes: kept, the DJ is left with two copies and told a program still plays the old one.
+  it('retira el original que todos los programas siguen', () => {
+    for (const format of CONVERTED) expect(existsSync(tracks[format].path)).toBe(false)
   })
 
   describe.each(DJ_PROGRAMS)('%s', (program) => {

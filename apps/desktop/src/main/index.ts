@@ -2666,13 +2666,18 @@ function registerIpc(): void {
           ),
         )
       },
-      librariesKeepingOriginal: (path, target) =>
-        librariesKeepingOriginal(path, target, {
-          traktorRead: traktorReadPath,
-          rootLibraries,
-          lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
-          isRunning: (program) => DJ_PROCESSES[program].isRunning(),
-        }),
+      librariesKeepingOriginal: (path, target, seratoCarryFailed) =>
+        librariesKeepingOriginal(
+          path,
+          target,
+          {
+            traktorRead: traktorReadPath,
+            rootLibraries,
+            lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
+            isRunning: (program) => DJ_PROCESSES[program].isRunning(),
+          },
+          seratoCarryFailed,
+        ),
       refreshAppleMusicEntry: (persistentId) =>
         appleMusicLimiter.run(() => refreshAppleMusicEntry(persistentId)),
       relinkAppleMusicEntry: (persistentId, path) =>

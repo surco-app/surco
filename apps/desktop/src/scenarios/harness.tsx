@@ -220,10 +220,11 @@ const musicIsFake = (appleMusic as Record<string, unknown>).scenarioFake === tru
 const drivesMusic = (options: ScenarioOptions): boolean => musicIsFake || options.realMusic === true
 
 // Main's DJ_PROCESSES, through the mocks each scenario sets.
-const RUNNING: Record<WritableProgram, () => Promise<boolean>> = {
+const RUNNING: Record<DjProgram, () => Promise<boolean>> = {
   rekordbox: () => isRekordboxRunning(),
   traktor: () => isTraktorRunning(),
   engine: () => isEngineDjRunning(),
+  serato: () => isSeratoRunning(),
   virtualdj: () => isVirtualdjRunning(),
 }
 
@@ -455,13 +456,18 @@ function processTrackInMain(
       },
       refreshAppleMusicEntry: (pid: string) => appleMusic.refreshAppleMusicEntry(pid),
     }),
-    librariesKeepingOriginal: (path, target) =>
-      librariesKeepingOriginal(path, target, {
-        traktorRead: traktorWritePath,
-        rootLibraries,
-        lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
-        isRunning: (program) => RUNNING[program](),
-      }),
+    librariesKeepingOriginal: (path, target, seratoCarryFailed) =>
+      librariesKeepingOriginal(
+        path,
+        target,
+        {
+          traktorRead: traktorWritePath,
+          rootLibraries,
+          lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
+          isRunning: (program) => RUNNING[program](),
+        },
+        seratoCarryFailed,
+      ),
     libraryHolds: (path, meta, askMusic) =>
       libraryHoldsFile(path, meta, withMusic && askMusic, {
         run: musicBatchRunner.run,

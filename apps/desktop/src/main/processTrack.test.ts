@@ -1571,6 +1571,27 @@ describe('runProcessTrack — a library track', () => {
     expect(result.originalHeldBy).toEqual(['traktor'])
   })
 
+  // Cues the new file could not carry keep Serato on the old one, so the libraries have to
+  // hear it before the retire: told nothing, they let a closed, synced Serato's file go.
+  it('tells the libraries when Serato stays on the old file because its cues were not carried', async () => {
+    const deps = makeDeps({
+      librariesKeepingOriginal: vi.fn(async () => ['serato' as const]),
+      convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async () => ({
+        normalizeSkipped: false,
+        written: { ...written, seratoCarryFailed: true },
+      })),
+    })
+    const result = await runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac' }), deps)
+
+    expect(deps.librariesKeepingOriginal).toHaveBeenCalledWith(
+      '/lib/Song.flac',
+      '/lib/Song.aiff',
+      true,
+    )
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalHeldBy).toEqual(['serato'])
+  })
+
   it('converts it in its own folder with Next to the original or Engine DJ in Settings', async () => {
     const deps = makeDeps({
       settings: settings({ convertBesideOriginal: true, addToEngineDj: true } as Partial<Settings>),

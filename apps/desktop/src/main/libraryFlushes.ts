@@ -509,8 +509,9 @@ export async function librariesKeepingOriginal(
     traktorRead: () => string
     rootLibraries: () => RootLibraries
     lengthOf?: (path: string) => Promise<number | undefined>
-    isRunning?: (program: WritableProgram) => Promise<boolean>
+    isRunning?: (program: DjProgram) => Promise<boolean>
   },
+  seratoCarryFailed?: boolean,
 ): Promise<DjProgram[]> {
   const settings = getSettings()
   const status = currentLibraryStatus()
@@ -559,8 +560,18 @@ export async function librariesKeepingOriginal(
   )
     held.push('virtualdj')
   const readOnly = deps.rootLibraries()
+  // With Sync Serato on, queueSeratoRun moves database V2 and the crates onto the new file, so
+  // Serato counts only while it is open, as a synced program does. It stays on the original
+  // when the conversion left its cues behind or no Serato library covers the file's drive:
+  // no repoint is queued for those.
+  const seratoFollows =
+    settings.syncSerato &&
+    !seratoCarryFailed &&
+    seratoRootOf(path, readOnly.serato) !== null &&
+    !(await deps.isRunning?.('serato').catch(() => true))
   for (const program of READ_ONLY_PROGRAMS) {
     if (readOnly[program].length === 0) continue
+    if (program === 'serato' && seratoFollows) continue
     const only = onlyLibrary(program, readOnly[program])
     if (await djLibraryFileUse(only, { realPath: (p: string) => realpathSync(p) })(path))
       held.push(program)
