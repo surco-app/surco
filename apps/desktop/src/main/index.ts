@@ -2523,13 +2523,13 @@ function registerIpc(): void {
     if (mediaAccess.isAllowed(path)) void resolvePlayable(path).catch(() => {})
   })
 
-  const convertTrack = (e: IpcMainInvokeEvent, job: ProcessJob) =>
+  const convertTrack = (e: IpcMainInvokeEvent, job: ProcessJob, moved: () => void) =>
     runProcessTrack(job, {
       settings: getSettings(),
       platform: process.platform,
       isAllowed: mediaAccess.isAllowed,
       sendProgress: (stage) => {
-        keepAwake.touch()
+        moved()
         if (!e.sender.isDestroyed()) e.sender.send('process:progress', { id: job.id, stage })
       },
       hasCoverSource,
@@ -2828,7 +2828,7 @@ function registerIpc(): void {
       return result
     })
   ipcMain.handle('process:track', (e, job: ProcessJob) =>
-    keepAwake.hold(() => convertTrack(e, job)),
+    keepAwake.hold((moved) => convertTrack(e, job, moved)),
   )
 
   // Saves the artwork the way it gets embedded — run through the same resize/square
