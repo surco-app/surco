@@ -266,8 +266,7 @@ describe('useOutputDevices', () => {
 
   it('refreshes on devicechange', async () => {
     const { result } = renderHook(() => useOutputDevices())
-    await flush()
-    expect(result.current).toEqual([])
+    await waitFor(() => expect(result.current).toEqual([]))
     devices.enumerateDevices.mockResolvedValue([raw('audiooutput', 'x', 'DDJ')])
     act(() => {
       devices.dispatchEvent(new Event('devicechange'))
