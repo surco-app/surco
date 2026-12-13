@@ -462,7 +462,7 @@
     "normalizeSkippedMany": "No s'ha pogut mesurar la sonoritat de {{count}} pistes, així que s'han convertit sense normalitzar.",
     "keptAsIs": "«{{name}}» es queda com està perquè «Mantenir els MP3 i M4A tal com són» està activat amb «Al costat de l'original».",
     "originalKept": "«{{name}}» s'ha convertit, però no s'ha pogut treure l'original i continua a la seva carpeta.",
-    "originalHeld": "«{{name}}» ja té el nom nou, però l'original continua a la seva carpeta perquè {{programs}} el fa servir i no pot passar al fitxer nou.",
+    "originalHeld": "«{{name}}» s'ha convertit, però l'original continua a la seva carpeta perquè {{programs}} encara el fa servir.",
     "nameHeld": "«{{name}}» conserva el seu nom perquè {{programs}} la fa servir i no pot seguir-ne un de nou.",
     "nameHeldUnread": "«{{name}}» conserva el seu nom perquè no s'ha pogut llegir una biblioteca DJ que potser la fa servir.",
     "musicNameLeftMarked": "A Music, l'entrada anterior de «{{name}}» encara té «[surco-replacing]» al final del nom. Treu-ho a mà a Music.",

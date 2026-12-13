@@ -462,7 +462,7 @@
     "normalizeSkippedMany": "Die Lautheit von {{count}} Tracks konnte nicht gemessen werden: ohne Normalisierung konvertiert.",
     "keptAsIs": "„{{name}}“ bleibt, wie es ist, weil „MP3- und M4A-Dateien behalten“ mit „Neben dem Original“ aktiv ist.",
     "originalKept": "„{{name}}“ wurde konvertiert, aber das Original konnte nicht entfernt werden und liegt noch in seinem Ordner.",
-    "originalHeld": "„{{name}}“ hat den neuen Namen, aber das Original liegt noch in seinem Ordner, weil {{programs}} es verwendet und nicht zur neuen Datei wechseln kann.",
+    "originalHeld": "„{{name}}“ wurde konvertiert, aber das Original liegt noch in seinem Ordner, weil {{programs}} es noch verwendet.",
     "nameHeld": "„{{name}}“ behält seinen Namen, weil {{programs}} es verwendet und einem neuen nicht folgen kann.",
     "nameHeldUnread": "„{{name}}“ behält seinen Namen, weil eine DJ-Bibliothek, die es verwenden könnte, nicht gelesen werden konnte.",
     "musicNameLeftMarked": "In Music trägt der bisherige Eintrag von „{{name}}“ noch „[surco-replacing]“ am Ende des Namens. Entferne es von Hand in Music.",

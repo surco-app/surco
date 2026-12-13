@@ -462,7 +462,7 @@
     "normalizeSkippedMany": "Não foi possível medir o volume de {{count}} faixas: convertidas sem normalização.",
     "keptAsIs": "“{{name}}” fica como está porque “Manter arquivos MP3 e M4A como estão” está ativo com “Ao lado do original”.",
     "originalKept": "“{{name}}” foi convertida, mas não foi possível remover o original, que continua na pasta.",
-    "originalHeld": "“{{name}}” já tem o nome novo, mas o original continua na pasta porque {{programs}} o usa e não consegue passar para o arquivo novo.",
+    "originalHeld": "“{{name}}” foi convertida, mas o original continua na pasta porque {{programs}} ainda o usa.",
     "nameHeld": "“{{name}}” mantém o nome porque {{programs}} a usa e não consegue seguir um novo.",
     "nameHeldUnread": "“{{name}}” mantém o nome porque não foi possível ler uma biblioteca DJ que talvez a use.",
     "musicNameLeftMarked": "No Music, a entrada anterior de “{{name}}” ainda tem “[surco-replacing]” no fim do nome. Remova isso à mão no Music.",

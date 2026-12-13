@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import ca from './locales/ca.json'
+import de from './locales/de.json'
+import en from './locales/en.json'
+import es from './locales/es.json'
+import fr from './locales/fr.json'
+import it_ from './locales/it.json'
+import ja from './locales/ja.json'
+import ptBR from './locales/pt-BR.json'
+
+const locales = { ca, de, en, es, fr, it: it_, ja, 'pt-BR': ptBR }
+
+// The notice only receives the programs that still use the original, never why. A program that
+// was open follows the new file once it closes, and a conversion to FLAC changes only the
+// extension, so claiming it "cannot follow" or that the file has "a new name" was false.
+const falseClaims: Record<string, RegExp> = {
+  es: /no puede pasar|nombre nuevo/i,
+  ca: /no pot passar|nom nou/i,
+  en: /cannot move|new name/i,
+  fr: /ne peut pas|nouveau nom/i,
+  de: /nicht .*wechseln|neuen Namen/i,
+  it: /non può passare|nome nuovo/i,
+  'pt-BR': /não consegue|nome novo/i,
+  ja: /切り替えられない|新しい名前/,
+}
+
+describe('notices.originalHeld', () => {
+  for (const [code, locale] of Object.entries(locales)) {
+    it(`${code} says only that a program still uses the kept original`, () => {
+      const line = locale.notices.originalHeld
+      expect(line).toContain('{{name}}')
+      expect(line).toContain('{{programs}}')
+      expect(line).not.toMatch(falseClaims[code])
+    })
+  }
+})
