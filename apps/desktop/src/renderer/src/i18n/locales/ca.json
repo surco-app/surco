@@ -1975,7 +1975,7 @@
     "warningsReset": "Torna a mostrar els avisos",
     "backups": "Còpies de les col·leccions",
     "backupsReveal": "Mostrar la carpeta",
-    "backupsHint": "Abans de canviar rekordbox, Engine DJ o Traktor, Surco desa aquí una còpia de la col·lecció. Si alguna cosa va malament, la pots recuperar des d'aquesta carpeta.",
+    "backupsHint": "Abans de canviar un programa de DJ, Surco desa aquí una còpia de la col·lecció. Si alguna cosa va malament, la pots recuperar des d'aquesta carpeta.",
     "beatportConnected": "connectat",
     "beatportHint": "Beatport no té una API oberta. Surco cerca amb el teu compte (n'hi ha prou amb un de gratuït). La contrasenya es desa xifrada i només en aquest ordinador.",
     "beatportUsername": "Usuari o correu electrònic",
