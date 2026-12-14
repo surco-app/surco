@@ -465,7 +465,7 @@ export function fitGrid(
   return fitted ?? grid
 }
 
-const BREAK_MS = 5
+const BREAK_MS = 4
 const BREAK_RUN = 3
 const MIN_RUN_STRETCHES = 6
 
@@ -489,8 +489,145 @@ function lineOf(points: readonly Stretch[]): {
   return { at, slope, sse: points.reduce((sum, p) => sum + (p.d - at(p.ms)) ** 2, 0) }
 }
 
-function breaksAway(points: readonly Stretch[]): boolean {
-  const { at } = lineOf(points)
+type Cut = { ms: number; step: boolean }
+
+// One line over every stretch at once that bends at each cut and only steps where the audio
+// does. Zones fitted each on their own met wherever their lines happened to cross, so the grid
+// jumped 12-16 ms in one beat at a change of tempo the audio rides through without a jump
+// (Symbol "Innocence"). Time runs in seconds so the squares stay in range for the solve.
+function bentLineOf(points: readonly Stretch[], cuts: readonly Cut[]) {
+  const size = 2 + cuts.reduce((n, cut) => n + (cut.step ? 2 : 1), 0)
+  const row = new Float64Array(size)
+  const fill = (segment: number, s: number) => {
+    row[0] = 1
+    row[1] = s
+    let at = 2
+    cuts.forEach((cut, j) => {
+      const on = j < segment
+      row[at++] = on ? s - cut.ms / 1000 : 0
+      if (cut.step) row[at++] = on ? 1 : 0
+    })
+  }
+  const normal = Array.from({ length: size }, () => new Array<number>(size + 1).fill(0))
+  let segment = 0
+  for (const p of points) {
+    while (segment < cuts.length && cuts[segment].ms <= p.ms) segment++
+    fill(segment, p.ms / 1000)
+    for (let i = 0; i < size; i++) {
+      if (row[i] === 0) continue
+      for (let j = 0; j < size; j++) normal[i][j] += row[i] * row[j]
+      normal[i][size] += row[i] * p.d
+    }
+  }
+  const weights = solved(normal)
+  const lineAt = (segment: number, ms: number) => {
+    fill(segment, ms / 1000)
+    let sum = 0
+    for (let i = 0; i < size; i++) sum += row[i] * weights[i]
+    return sum
+  }
+  const segmentOf = (ms: number) => cuts.filter((cut) => cut.ms <= ms).length
+  const at = (ms: number) => lineAt(segmentOf(ms), ms)
+  const slopes = [0, ...cuts].map(
+    (_, segment) => (lineAt(segment, 1000) - lineAt(segment, 0)) / 1000,
+  )
+  let sse = 0
+  segment = 0
+  for (const p of points) {
+    while (segment < cuts.length && cuts[segment].ms <= p.ms) segment++
+    sse += (p.d - lineAt(segment, p.ms)) ** 2
+  }
+  return { at, lineAt, slopes, sse }
+}
+
+function solved(augmented: number[][]): number[] {
+  const n = augmented.length
+  const m = augmented.map((row) => [...row])
+  for (let col = 0; col < n; col++) {
+    let pivot = col
+    for (let row = col + 1; row < n; row++)
+      if (Math.abs(m[row][col]) > Math.abs(m[pivot][col])) pivot = row
+    ;[m[col], m[pivot]] = [m[pivot], m[col]]
+    for (let row = 0; row < n; row++) {
+      if (row === col || m[col][col] === 0) continue
+      const factor = m[row][col] / m[col][col]
+      for (let k = col; k <= n; k++) m[row][k] -= factor * m[col][k]
+    }
+  }
+  return m.map((row, i) => (row[i] === 0 ? 0 : row[n] / row[i]))
+}
+
+// A splice in the master moves every kick at once between two neighbouring readings, and a
+// long break with nothing heard may hide a tempo that bent by a whole beat (Arnika, two minutes
+// without a reading): across either the grid may step, between the readings, instead of
+// bending through the beats on both sides.
+const LONG_GAP_MS = 60000
+const MAX_CUTS = 48
+
+function splicesOf(points: readonly Stretch[]): Cut[] {
+  const levelOf = (from: number, to: number) => median(points.slice(from, to).map((p) => p.d))
+  const reachOf = (from: number, to: number, ms: number) => lineOf(points.slice(from, to)).at(ms)
+  return points
+    .slice(1)
+    .map((p, i) => ({ p, before: points[i], i: i + 1 }))
+    .filter(({ p, before, i }) => {
+      if (i < EDGE_STRETCHES || i + EDGE_STRETCHES > points.length) return false
+      if (p.ms - before.ms >= LONG_GAP_MS) {
+        const middle = (p.ms + before.ms) / 2
+        const wide = 2 * EDGE_STRETCHES
+        const ahead = reachOf(Math.max(0, i - wide), i, middle)
+        const back = reachOf(i, i + wide, middle)
+        return Math.abs(back - ahead) > JUMP_MS
+      }
+      return (
+        Math.abs(p.d - before.d) > JUMP_MS &&
+        Math.abs(levelOf(i, i + EDGE_STRETCHES) - levelOf(i - EDGE_STRETCHES, i)) > JUMP_MS
+      )
+    })
+    .map(({ p, before }) => ({ ms: (p.ms + before.ms) / 2, step: true }))
+}
+
+function bentFit(points: readonly Stretch[], fitPeriod: number) {
+  let cuts = splicesOf(points)
+  let line = bentLineOf(points, cuts)
+  while (cuts.length < MAX_CUTS) {
+    let best: { cuts: Cut[]; line: ReturnType<typeof bentLineOf> } | null = null
+    const edges = [Number.NEGATIVE_INFINITY, ...cuts.map((c) => c.ms), Number.POSITIVE_INFINITY]
+    for (let s = 0; s + 1 < edges.length; s++) {
+      const segment = points.filter((p) => p.ms >= edges[s] && p.ms < edges[s + 1])
+      if (segment.length < 2 * MIN_RUN_STRETCHES || !breaksAway(segment, line.at)) continue
+      for (let i = MIN_RUN_STRETCHES; i <= segment.length - MIN_RUN_STRETCHES; i++) {
+        const ms = (segment[i - 1].ms + segment[i].ms) / 2
+        const tried = [...cuts, { ms, step: false }].sort((a, b) => a.ms - b.ms)
+        const fitted = bentLineOf(points, tried)
+        if (fitted.sse < (best?.line.sse ?? line.sse)) best = { cuts: tried, line: fitted }
+      }
+    }
+    if (!best) break
+    cuts = best.cuts
+    line = best.line
+  }
+  return withoutTwins(points, cuts, line, fitPeriod)
+}
+
+// rekordbox keeps a hundredth of a BPM per beat, so two zones that round alike read back as
+// one and the cut between them is lost on the next edit; they are fitted as one before saving.
+function withoutTwins(
+  points: readonly Stretch[],
+  cuts: Cut[],
+  line: ReturnType<typeof bentLineOf>,
+  fitPeriod: number,
+) {
+  const hundredths = (slope: number) => Math.round(6000000 / (fitPeriod * (1 + slope)))
+  const twin = cuts.findIndex(
+    (cut, i) => !cut.step && hundredths(line.slopes[i]) === hundredths(line.slopes[i + 1]),
+  )
+  if (twin < 0) return { cuts, line }
+  const kept = cuts.filter((_, i) => i !== twin)
+  return withoutTwins(points, kept, bentLineOf(points, kept), fitPeriod)
+}
+
+function breaksAway(points: readonly Stretch[], at: (ms: number) => number): boolean {
   const sides = points.map((p) => {
     const off = p.d - at(p.ms)
     return Math.abs(off) > BREAK_MS ? Math.sign(off) : 0
@@ -499,20 +636,6 @@ function breaksAway(points: readonly Stretch[]): boolean {
     (side, i) =>
       side !== 0 && sides.slice(i, i + BREAK_RUN).filter((s) => s === side).length === BREAK_RUN,
   )
-}
-
-function splitRuns(points: readonly Stretch[]): (readonly Stretch[])[] {
-  if (points.length < 2 * MIN_RUN_STRETCHES || !breaksAway(points)) return [points]
-  let best = 0
-  let bestCost = Number.POSITIVE_INFINITY
-  for (let at = MIN_RUN_STRETCHES; at <= points.length - MIN_RUN_STRETCHES; at++) {
-    const cost = lineOf(points.slice(0, at)).sse + lineOf(points.slice(at)).sse
-    if (cost < bestCost) {
-      bestCost = cost
-      best = at
-    }
-  }
-  return [...splitRuns(points.slice(0, best)), ...splitRuns(points.slice(best))]
 }
 
 export function autoFitGrid(
@@ -525,15 +648,16 @@ export function autoFitGrid(
 ): EditableGrid {
   const { zones: _, ...base } = grid
   const sameTempo = Math.abs(fit.bpm - grid.bpm) / grid.bpm < SAME_TEMPO_RATIO
-  const runs = zones && sameTempo ? splitRuns(steadyStretches(fit)) : []
-  if (runs.length < 2)
-    return zones ? fitGrid(base, fit, atMs, kicks, bars) : fitGrid(grid, fit, atMs, kicks, bars)
+  const steady = zones && sameTempo ? steadyStretches(fit) : []
   const fitPeriod = periodOf(fit.bpm)
-  const lines = runs.map((run) => {
-    const { at, slope } = lineOf(run)
-    return { period: fitPeriod * (1 + slope), phaseAt: (ms: number) => fit.firstMs + at(ms) }
-  })
-  const firstMs = runs[0][0].ms
+  const { cuts, line } = bentFit(steady, fitPeriod)
+  if (cuts.length === 0)
+    return zones ? fitGrid(base, fit, atMs, kicks, bars) : fitGrid(grid, fit, atMs, kicks, bars)
+  const lines = line.slopes.map((slope, segment) => ({
+    period: fitPeriod * (1 + slope),
+    phaseAt: (ms: number) => fit.firstMs + line.lineAt(segment, ms),
+  }))
+  const firstMs = steady[0].ms
   const heard = nearestOn(firstMs, lines[0].phaseAt(firstMs), fitPeriod)
   const off =
     heard -
@@ -548,7 +672,7 @@ export function autoFitGrid(
   const out: GridZone[] = []
   let previous: EditableGrid = first
   lines.slice(1).forEach((line, i) => {
-    const startMs = (runs[i][runs[i].length - 1].ms + runs[i + 1][0].ms) / 2
+    const startMs = cuts[i].ms
     const period = periodOf(previous.bpm)
     const k = Math.round((startMs - previous.anchorMs) / period)
     const beatMs = previous.anchorMs + k * period

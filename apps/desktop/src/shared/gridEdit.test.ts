@@ -839,6 +839,35 @@ describe('Auto on the fine measurements', () => {
     expect(offAt(auto, 201000, 20)).toBeLessThanOrEqual(3)
   })
 
+  // A master that speeds up for a few seconds and slows back later (Symbol "Innocence") was cut
+  // into zones fitted each on its own, and the grid jumped 12-16 ms in one beat where the audio
+  // runs on: a deck synced to it is yanked there and the beats after the change sit 10 ms off.
+  it('bends the grid through a tempo that wanders instead of jumping at the zone change, so a synced deck is never yanked', () => {
+    const corners: [number, number][] = [
+      [0, 8],
+      [63000, 8],
+      [72000, -12],
+      [118000, -12],
+      [160000, -2],
+      [380000, -2],
+    ]
+    const phaseAt = (ms: number) => {
+      const after = corners.findIndex(([at]) => at >= ms)
+      if (after <= 0) return corners[0][1]
+      const [a, da] = corners[after - 1]
+      const [b, db] = corners[after]
+      return da + ((db - da) * (ms - a)) / (b - a)
+    }
+    const fit = fitOf([...fineEvery(1000, 118000, phaseAt), ...fineEvery(141000, 378000, phaseAt)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    const beats = drawn(auto, DURATION)
+    const steps = beats.slice(1).map((b, i) => b - beats[i])
+    const bends = steps.slice(1).map((s, i) => Math.abs(s - steps[i]))
+    expect(Math.max(...bends)).toBeLessThanOrEqual(2)
+    for (const ms of [30000, 60000, 66000, 69000, 90000, 150000, 250000, 370000])
+      expect(offAt(auto, ms, phaseAt(ms))).toBeLessThanOrEqual(3)
+  })
+
   it('carries every cue onto the beat beside it when Auto opens zones, never counting its beats from another anchor', () => {
     const fit = fitOf(fineEvery(1000, 378000, (ms) => 10 * Math.sin((2 * Math.PI * ms) / 60000)))
     const before = { bpm: BPM, anchorMs: 100 }
