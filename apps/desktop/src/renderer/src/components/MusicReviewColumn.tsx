@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { LIBRARY_PROGRAMS } from '../../../shared/djProgram'
 import type { ReviewedFileUpdate } from '../../../shared/types'
 import {
   type MusicReview as Review,
@@ -19,6 +20,7 @@ import {
 } from '../hooks/useMusicReview'
 import { rereadTrackFileQueries } from '../hooks/useTrackCues'
 import type { ReviewSource } from '../lib/reviewSource'
+import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 import {
   MusicReview,
   MusicReviewAction,
@@ -99,8 +101,14 @@ function Owner({
   ...options
 }: Options & { onChange: (r: Review | null) => void }) {
   const client = useQueryClient()
+  // A DJ tab open beside the review shows its playlists as they were read before: the
+  // removed copy stayed listed until the window took back focus, as after any other write.
   const onLibrariesRepointed = useCallback(() => {
     rereadTrackFileQueries(client)
+    void client.invalidateQueries({ queryKey: ['source-tree'] })
+    void client.invalidateQueries({ queryKey: ['source-playlist'] })
+    for (const program of LIBRARY_PROGRAMS)
+      void client.invalidateQueries({ queryKey: [SOURCE_PROGRAMS[program].membershipKey] })
   }, [client])
   const review = useMusicReview({ initialFilter: filter, ...options, onLibrariesRepointed })
   const { setFilter } = review
