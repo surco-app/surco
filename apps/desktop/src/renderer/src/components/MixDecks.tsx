@@ -5,6 +5,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   FoldHorizontal,
+  Headphones,
   Minus,
   Music2,
   Pause,
@@ -84,6 +85,7 @@ import {
   deckRowsOf,
   LANES_CLASS,
   laneRowsOf,
+  PHONES_DECK_COLUMNS,
   PlayerDecksFrame,
   TEMPO_COLUMN_PX,
   TRANSPORT_ROW_PX,
@@ -114,6 +116,10 @@ const TRIM_TOP_DB = 9
 const EQ_TOP_DB = 6
 // Two bars of 5 px and the 1 px between them: wide enough to read from across the booth.
 const METER_PX = 11
+// Wide enough for CUE and MASTER side by side under the MIX knob.
+const PHONES_PX = 76
+// LEVEL starts at three quarters, so a double click puts the headphones back where they began.
+const PHONES_LEVEL_REST = 0.75
 
 const STEP =
   'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
@@ -161,6 +167,14 @@ const loopOn = ({ letter, deck }: DeckView) =>
 const TEXT = { A: 'text-[var(--color-accent)]', B: 'text-[var(--color-warn-label)]' } as const
 const RING = { A: 'var(--color-accent)', B: 'var(--color-warn-label)' } as const
 const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
+// The headphones' CUE has a border at rest and fills in its deck's colour when lit, so which
+// decks are in the DJ's ears reads across the booth.
+const PHONES_CUE =
+  'press relative flex h-[22px] w-10 shrink-0 items-center justify-center rounded-[5px] border border-[var(--color-line-strong)] text-label font-semibold text-fg-muted hover:text-fg'
+const PHONES_CUE_ON = {
+  A: 'aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]',
+  B: 'aria-pressed:border-[var(--color-warn-label)] aria-pressed:bg-[var(--color-warn)]/15 aria-pressed:text-[var(--color-warn-label)]',
+} as const
 
 // A list row dragged onto a deck loads there. `takes` says whether a row can go on a deck at
 // all, so one that cannot never lights the drop.
@@ -1746,13 +1760,16 @@ function Channel({
   letter,
   deck,
   compact,
+  phones,
 }: {
   letter: Letter
   deck: MixDeckControls
   compact: boolean
+  phones: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
+  const cue = tr('editor.matchingMixPhonesCue', { letter })
   const grabbed = useGrabbedRange({
     min: 0,
     max: 100,
@@ -1790,6 +1807,19 @@ function Channel({
       {knob('hi', 'Hi', deck.hi, deck.setHi, EQ_TOP_DB)}
       {knob('mid', 'Mid', deck.mid, deck.setMid, EQ_TOP_DB)}
       {knob('low', 'Low', deck.low, deck.setLow, EQ_TOP_DB)}
+      {phones && (
+        <button
+          type="button"
+          data-testid={`mix-phones-cue-${id}`}
+          aria-pressed={deck.cueOn}
+          aria-label={cue}
+          onClick={() => deck.setCueOn(!deck.cueOn)}
+          className={`${PHONES_CUE} ${PHONES_CUE_ON[letter]}`}
+        >
+          <Tooltip label={cue} />
+          CUE
+        </button>
+      )}
     </div>
   )
   const meter = <Meter key="meter" letter={letter} deck={deck} />
@@ -1832,16 +1862,68 @@ function Channel({
   )
 }
 
+// The headphones between the channels, at the foot as on a DJM: LEVEL, and MIX from the cued
+// decks alone to the room alone.
+function Phones({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const size = compact ? 22 : 24
+  return (
+    <div
+      data-testid="mix-phones"
+      style={{ width: PHONES_PX }}
+      className="flex shrink-0 flex-col items-center justify-end gap-2 border-x border-[var(--color-line)] py-2.5"
+    >
+      <Headphones size={14} aria-hidden="true" className="text-fg-muted" />
+      <Knob
+        testid="mix-phones-level"
+        label="Level"
+        name={tr('editor.matchingMixPhonesLevel')}
+        value={mix.phonesLevel}
+        readout={tr('player.volumeValue', { pct: Math.round(mix.phonesLevel * 100) })}
+        from="start"
+        rest={PHONES_LEVEL_REST}
+        size={size}
+        onChange={mix.setPhonesLevel}
+      />
+      <div className="flex w-full flex-col items-center gap-1">
+        <Knob
+          testid="mix-phones-mix"
+          label="Mix"
+          name={tr('editor.matchingMixPhonesMix')}
+          value={mix.cueMix}
+          readout={tr('editor.matchingMixPhonesMixValue', {
+            cue: Math.round((1 - mix.cueMix) * 100),
+            master: Math.round(mix.cueMix * 100),
+          })}
+          size={size}
+          onChange={mix.setCueMix}
+        />
+        <div
+          aria-hidden="true"
+          className="flex w-full justify-between text-label leading-none font-semibold tracking-[0.06em] text-fg-muted uppercase"
+        >
+          <span>Cue</span>
+          <span>Master</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.Element {
   return (
     <div data-testid="mix-mixer" className="flex min-h-0 flex-1">
-      <Channel letter="A" deck={mix.a} compact={compact} />
-      <span
-        data-testid="mix-mixer-rule"
-        aria-hidden="true"
-        className="w-px self-stretch bg-[var(--color-line)]"
-      />
-      <Channel letter="B" deck={mix.b} compact={compact} />
+      <Channel letter="A" deck={mix.a} compact={compact} phones={mix.headphones} />
+      {mix.headphones ? (
+        <Phones mix={mix} compact={compact} />
+      ) : (
+        <span
+          data-testid="mix-mixer-rule"
+          aria-hidden="true"
+          className="w-px self-stretch bg-[var(--color-line)]"
+        />
+      )}
+      <Channel letter="B" deck={mix.b} compact={compact} phones={mix.headphones} />
     </div>
   )
 }
@@ -2084,7 +2166,11 @@ export function MixDecks({
       )}
       <div
         data-testid="mix-deck-row"
-        style={{ gridTemplateRows: deckRowsOf(compact, short, tiny), rowGap: 0 }}
+        style={{
+          gridTemplateRows: deckRowsOf(compact, short, tiny),
+          rowGap: 0,
+          gridTemplateColumns: mix.headphones ? PHONES_DECK_COLUMNS : undefined,
+        }}
         className={DECK_ROW_CLASS}
       >
         <DeckPanel

@@ -56,6 +56,12 @@ export const LANES_CLASS =
 export const DECK_ROW_CLASS =
   'mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_220px_minmax(0,1fr)] gap-x-3'
 
+// The headphones' column between the channels and the CUE under each channel's knobs make the
+// mixer this much wider: the 76 px of the column, where CUE and MASTER fit side by side, and
+// 10 px on each channel for a CUE wider than its knobs. The decks give the room, so no fader or
+// meter narrows.
+export const PHONES_DECK_COLUMNS = 'minmax(0,1fr) 316px minmax(0,1fr)'
+
 export function PlayerDecksFrame({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
     <div

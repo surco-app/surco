@@ -3083,3 +3083,84 @@ describe("the decks under rekordbox's keys", () => {
     expect(vi.mocked(mix.b.jumpHot).mock.calls).toEqual([[1]])
   })
 })
+
+describe('the headphones on the mixer', () => {
+  // With no headphones output chosen the mixer is the one it has always been: nothing to
+  // pre-listen with means nothing to press.
+  it('adds nothing without a headphones output', () => {
+    renderDecks(mixOf())
+    expect(screen.queryByTestId('mix-phones')).toBeNull()
+    expect(screen.queryByTestId('mix-phones-cue-a')).toBeNull()
+    expect(screen.queryByTestId('mix-phones-cue-b')).toBeNull()
+    expect(screen.getByTestId('mix-mixer-rule')).toBeInTheDocument()
+    expect(screen.getByTestId('mix-deck-row').style.gridTemplateColumns).toBe('')
+  })
+
+  // CUE sends its deck to the headphones only; the button shows whether it does, so the DJ
+  // knows at a glance what is in their ears.
+  it("turns each deck's CUE on and off and shows it lit", () => {
+    const mix = mixOf({ headphones: true })
+    const { rerender } = renderDecks(mix)
+    const cueA = screen.getByTestId('mix-phones-cue-a')
+    expect(cueA).toHaveAttribute('aria-pressed', 'false')
+    expect(within(screen.getByTestId('mix-channel-knobs-a')).getByTestId('mix-phones-cue-a')).toBe(
+      cueA,
+    )
+    fireEvent.click(cueA)
+    expect(mix.a.setCueOn).toHaveBeenCalledWith(true)
+    expect(mix.b.setCueOn).not.toHaveBeenCalled()
+    rerender({ ...mix, a: { ...mix.a, cueOn: true } })
+    expect(screen.getByTestId('mix-phones-cue-a')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('mix-phones-cue-a'))
+    expect(mix.a.setCueOn).toHaveBeenLastCalledWith(false)
+    fireEvent.click(screen.getByTestId('mix-phones-cue-b'))
+    expect(mix.b.setCueOn).toHaveBeenCalledWith(true)
+    expect(screen.getByTestId('mix-phones-cue-b')).toHaveAccessibleName(
+      i18n.t('editor.matchingMixPhonesCue', { letter: 'B' }),
+    )
+    expect(hoverTooltip(screen.getByTestId('mix-phones-cue-a'))).toBe(
+      i18n.t('editor.matchingMixPhonesCue', { letter: 'A' }),
+    )
+  })
+
+  // LEVEL sets how loud the headphones are and MIX how much of the room they hear beside the
+  // cued decks, so each knob drives its own.
+  it('drives the headphones level and mix from their knobs', () => {
+    const mix = mixOf({ headphones: true })
+    renderDecks(mix)
+    const phones = within(screen.getByTestId('mix-phones'))
+    const level = phones.getByTestId('mix-phones-level')
+    const blend = phones.getByTestId('mix-phones-mix')
+    expect(level).toHaveAccessibleName(i18n.t('editor.matchingMixPhonesLevel'))
+    expect(blend).toHaveAccessibleName(i18n.t('editor.matchingMixPhonesMix'))
+    fireEvent.keyDown(level, { key: 'ArrowUp' })
+    expect(vi.mocked(mix.setPhonesLevel).mock.lastCall?.[0]).toBeCloseTo(0.8, 6)
+    fireEvent.keyDown(blend, { key: 'ArrowDown' })
+    expect(vi.mocked(mix.setCueMix).mock.lastCall?.[0]).toBeCloseTo(0.45, 6)
+    expect(screen.getByTestId('mix-phones').querySelector('svg.lucide-headphones')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    )
+  })
+
+  // The headphones take a column between the channels, with a rule on each side, and the
+  // mixer gets wider for it: the decks give way, never a fader or a meter.
+  it('puts the headphones between the channels and widens the mixer for them', () => {
+    renderDecks(mixOf({ headphones: true }))
+    const mixer = screen.getByTestId('mix-mixer')
+    const phones = within(mixer).getByTestId('mix-phones')
+    expect(within(mixer).queryByTestId('mix-mixer-rule')).toBeNull()
+    expect(
+      phones.compareDocumentPosition(screen.getByTestId('mix-channel-level-a')) &
+        Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy()
+    expect(
+      phones.compareDocumentPosition(screen.getByTestId('mix-channel-level-b')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    const columns = screen.getByTestId('mix-deck-row').style.gridTemplateColumns
+    const [, left, mixerPx, right] = columns.match(/^(\S+) (\d+)px (\S+)$/) ?? []
+    expect(left).toBe(right)
+    expect(Number(mixerPx)).toBeGreaterThan(220)
+  })
+})
