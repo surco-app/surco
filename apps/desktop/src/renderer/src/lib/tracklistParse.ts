@@ -52,9 +52,14 @@ function isGap(text: string): boolean {
 
 // A line led by a time, unless the time is the artist: "2:54 - Creeping" (the band 2:54)
 // has no Artist - Title after its time, so a copied list holding it is not a timed set.
+// "00:00 - Tina Cousins — Pray" does, whichever dash it uses.
 function startsWithTime(line: string): boolean {
   const match = line.match(TIME)
-  return match !== null && !(/^\s*[\d:]+\s[-–]\s/.test(line) && !UNTIMED_TRACK.test(match[2]))
+  if (!match) return false
+  const rest = match[2]
+  // The dashes parseLine splits on: spaced (hyphen, en or em dash) or glued to the artist.
+  const track = /\s[-–—]\s/.test(rest) || GLUED_DASH.test(rest)
+  return track || !/^\s*[\d:]+\s[-–—]\s/.test(line)
 }
 
 export function parseTracklist(text: string): ParsedTracklist {
