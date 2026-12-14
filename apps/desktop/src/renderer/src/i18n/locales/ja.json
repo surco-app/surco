@@ -2860,6 +2860,7 @@
     "probeBpm": "BPM",
     "probeKey": "キー",
     "probeWaveform": "波形",
+    "probeGrid": "グリッド",
     "appleMusicLibrary": "Apple Musicライブラリを読み込み中",
     "appleMusicAdd": "Apple Musicに追加中：{{track}}",
     "appleMusicUpdate": "Apple Musicで更新中：{{track}}",

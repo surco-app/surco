@@ -2860,6 +2860,7 @@
     "probeBpm": "BPM",
     "probeKey": "Tonalité",
     "probeWaveform": "Forme d’onde",
+    "probeGrid": "Grille",
     "appleMusicLibrary": "Chargement de la bibliothèque Apple Music",
     "appleMusicAdd": "Ajout à Apple Music : {{track}}",
     "appleMusicUpdate": "Mise à jour dans Apple Music : {{track}}",

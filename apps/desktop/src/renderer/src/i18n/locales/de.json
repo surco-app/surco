@@ -2860,6 +2860,7 @@
     "probeBpm": "BPM",
     "probeKey": "Tonart",
     "probeWaveform": "Wellenform",
+    "probeGrid": "Raster",
     "appleMusicLibrary": "Apple-Music-Mediathek wird geladen",
     "appleMusicAdd": "Wird zu Apple Music hinzugefügt: {{track}}",
     "appleMusicUpdate": "Wird in Apple Music aktualisiert: {{track}}",

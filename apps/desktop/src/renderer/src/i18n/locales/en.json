@@ -2860,6 +2860,7 @@
     "probeBpm": "BPM",
     "probeKey": "Key",
     "probeWaveform": "Waveform",
+    "probeGrid": "Beat grid",
     "appleMusicLibrary": "Loading Apple Music library",
     "appleMusicAdd": "Adding to Apple Music: {{track}}",
     "appleMusicUpdate": "Updating in Apple Music: {{track}}",

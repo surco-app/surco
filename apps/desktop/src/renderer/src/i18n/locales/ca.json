@@ -2860,6 +2860,7 @@
     "probeBpm": "BPM",
     "probeKey": "Tonalitat",
     "probeWaveform": "Forma d'ona",
+    "probeGrid": "Graella",
     "appleMusicLibrary": "Carregant la biblioteca d'Apple Music",
     "appleMusicAdd": "Afegint a Apple Music: {{track}}",
     "appleMusicUpdate": "Actualitzant a Apple Music: {{track}}",
