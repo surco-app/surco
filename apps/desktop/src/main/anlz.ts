@@ -122,13 +122,13 @@ export function colorWaveSpanMs(ext: Buffer): number | null {
   return count > 0 ? (count * 1000) / 150 : null
 }
 
-// The lowest column, 1 of 31, is what hiss and a faded tail draw; a hit starts at 2 or more.
-const SOUND_HEIGHT = 2
-
+// Only columns of no height at all count as silence: a quiet intro draws the lowest column, 1
+// of 31, for many seconds (66 tracks in a collection of 2,433 take 5 to 30 s to reach 2), and
+// it is music a cue must not skip.
 export function soundStartMs(ext: Buffer): number | null {
   const words = colorWaveWords(ext)
   if (!words) return null
-  const first = words.findIndex((w) => ((w >> 2) & 0x1f) >= SOUND_HEIGHT)
+  const first = words.findIndex((w) => ((w >> 2) & 0x1f) > 0)
   return first < 0 ? null : (first * 1000) / 150
 }
 
