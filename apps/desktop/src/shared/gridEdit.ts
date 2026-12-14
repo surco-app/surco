@@ -338,17 +338,22 @@ function measuredSteady(fit: GridFit, follow: boolean): Stretch[] {
 
 // A part at another tempo drifts from the track's tempo further than an eighth of a beat, where
 // its readings fold onto the other side of the beat (Eternity, 200 ms over a minute and a half).
-// A reading is taken on from the one before it, half a beat at a time, while it lands within a
-// jump of it; one that lands nowhere near is read on its own and kept only near the line, so a
-// stray reading breaks away instead of dragging the drift along.
+// A reading is taken on, half a beat at a time, from either of the two heard just before it
+// while it lands within a jump of one, so one stray reading never breaks the drift. One that
+// lands nowhere near, as after a break where half a beat either way fits as well, is read on
+// its own and kept only near the line.
 function followed(points: Stretch[], period: number): Stretch[] {
   const half = period / 2
   const out: Stretch[] = []
+  const carriedFrom = (back: number, p: Stretch) => {
+    const before = out.at(-back)
+    if (!before) return null
+    const d = p.d + Math.round((before.d - p.d) / half) * half
+    return Math.abs(d - before.d) <= back * JUMP_MS ? d : null
+  }
   for (const p of points) {
-    const before = out.at(-1)
-    const carried = before && p.d + Math.round((before.d - p.d) / half) * half
-    if (before && carried !== undefined && !jumpsBetween(before, { ms: p.ms, d: carried }))
-      out.push({ ms: p.ms, d: carried })
+    const d = carriedFrom(1, p) ?? carriedFrom(2, p)
+    if (d !== null) out.push({ ms: p.ms, d })
     else if (Math.abs(p.d) <= period / 8) out.push(p)
   }
   return out
