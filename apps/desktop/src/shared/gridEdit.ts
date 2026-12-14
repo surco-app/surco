@@ -299,16 +299,27 @@ const median = (values: number[]): number => {
 // The magnet asks for the kick near the pointer on every mouse move, and sorting and cleaning
 // every measured stretch each time is the costly part, so it is done once per fit.
 const steadyOf = new WeakMap<GridFit, readonly Stretch[]>()
+const zonedOf = new WeakMap<GridFit, readonly Stretch[]>()
 
 function steadyStretches(fit: GridFit): readonly Stretch[] {
   const kept = steadyOf.get(fit)
   if (kept) return kept
-  const steady = measuredSteady(fit)
+  const steady = measuredSteady(fit, false)
   steadyOf.set(fit, steady)
   return steady
 }
 
-function measuredSteady(fit: GridFit): Stretch[] {
+// Only a grid that may open zones can follow a part at another tempo; one tempo for the whole
+// track cannot, and leaning its one line towards that part slides the rest off the kick (Do iT).
+function zonedStretches(fit: GridFit): readonly Stretch[] {
+  const kept = zonedOf.get(fit)
+  if (kept) return kept
+  const steady = measuredSteady(fit, true)
+  zonedOf.set(fit, steady)
+  return steady
+}
+
+function measuredSteady(fit: GridFit, follow: boolean): Stretch[] {
   const period = periodOf(fit.bpm)
   const fine = fit.fine ?? []
   const reach = LONG_STRETCH_BEATS * period
@@ -316,14 +327,31 @@ function measuredSteady(fit: GridFit): Stretch[] {
     ...fine,
     ...(fit.phases ?? []).filter((p) => !fine.some((f) => Math.abs(f.ms - p.ms) < reach)),
   ].sort((a, b) => a.ms - b.ms)
+  const read = measured.map((p) => ({
+    ms: p.ms,
+    d: offbeatFolded(p.firstMs - nearestOn(p.firstMs, fit.firstMs, period), period),
+  }))
   return withoutExcursions(
-    measured
-      .map((p) => ({
-        ms: p.ms,
-        d: offbeatFolded(p.firstMs - nearestOn(p.firstMs, fit.firstMs, period), period),
-      }))
-      .filter((p) => Math.abs(p.d) <= period / 8),
+    follow ? followed(read, period) : read.filter((p) => Math.abs(p.d) <= period / 8),
   )
+}
+
+// A part at another tempo drifts from the track's tempo further than an eighth of a beat, where
+// its readings fold onto the other side of the beat (Eternity, 200 ms over a minute and a half).
+// A reading is taken on from the one before it, half a beat at a time, while it lands within a
+// jump of it; one that lands nowhere near is read on its own and kept only near the line, so a
+// stray reading breaks away instead of dragging the drift along.
+function followed(points: Stretch[], period: number): Stretch[] {
+  const half = period / 2
+  const out: Stretch[] = []
+  for (const p of points) {
+    const before = out.at(-1)
+    const carried = before && p.d + Math.round((before.d - p.d) / half) * half
+    if (before && carried !== undefined && !jumpsBetween(before, { ms: p.ms, d: carried }))
+      out.push({ ms: p.ms, d: carried })
+    else if (Math.abs(p.d) <= period / 8) out.push(p)
+  }
+  return out
 }
 
 const LONG_STRETCH_BEATS = 16
@@ -677,7 +705,7 @@ export function autoFitGrid(
 ): EditableGrid {
   const { zones: _, ...base } = grid
   const sameTempo = Math.abs(fit.bpm - grid.bpm) / grid.bpm < SAME_TEMPO_RATIO
-  const steady = zones && sameTempo ? steadyStretches(fit) : []
+  const steady = zones && sameTempo ? zonedStretches(fit) : []
   const fitPeriod = periodOf(fit.bpm)
   const { cuts, line } = bentFit(steady, fitPeriod)
   if (cuts.length === 0)
