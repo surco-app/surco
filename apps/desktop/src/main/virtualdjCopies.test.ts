@@ -312,6 +312,41 @@ describe('a copy taken with the home library and a drive named Local', () => {
   })
 })
 
+// A home library on a drive was saved under the drive's bare name before drives moved under
+// Volumes: its lists come back from there, as its database does.
+describe('a copy of a home library on a drive saved under its bare name before', () => {
+  it('restores its lists along with its database', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'surco-vdj-copies-homedrive-'))
+    const dir = join(base, 'Volumes', 'X', 'VirtualDJ')
+    cpSync(fixture, dir, { recursive: true })
+    const deps = {
+      backupDir: join(base, 'virtualdj-backups'),
+      roots: () => virtualdjLibraryRoots(dir, join(base, 'Volumes')),
+    }
+    expect(deps.roots()[0]?.home).toBe(true)
+    const database = readFileSync(join(dir, 'database.xml'), 'latin1')
+    const lists = tree(join(dir, 'MyLists'))
+    const copy = takeVirtualdjCopy(deps, 'queue')
+    const folder = join(deps.backupDir, copy.id)
+    cpSync(join(folder, 'Volumes', 'X'), join(folder, 'X'), { recursive: true })
+    rmSync(join(folder, 'Volumes'), { recursive: true })
+    writeFileSync(join(dir, 'database.xml'), 'changed')
+    rmSync(join(dir, 'MyLists'), { recursive: true })
+    mkdirSync(join(dir, 'MyLists'))
+    expect(
+      await restoreVirtualdjCopy(copy.id, {
+        ...deps,
+        ensureClosed: async () => true,
+        isRunning: async () => false,
+        discardQueue: () => {},
+        busy: () => false,
+      }),
+    ).toEqual({ ok: true })
+    expect(readFileSync(join(dir, 'database.xml'), 'latin1')).toBe(database)
+    expect(tree(join(dir, 'MyLists'))).toEqual(lists)
+  })
+})
+
 describe('VirtualDJ copies from before whole copies', () => {
   it('still lists the separate database and lists copies and restores each, saying what it holds', async () => {
     const lib = library()
