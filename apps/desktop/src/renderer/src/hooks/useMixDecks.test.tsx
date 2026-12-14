@@ -10,6 +10,8 @@ import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { startLeadSec } from '../lib/deckEngine/deckClock'
 import { createElementVoice } from '../lib/deckEngine/elementVoice'
 import { DecodeLetGo, loadDeckPcm, TooLongForMemory } from '../lib/deckEngine/loadDeckPcm'
+import { createHeadphoneBus, type HeadphoneBus } from '../lib/headphoneBus'
+import { resetHeadphones, setHeadphones } from '../lib/headphones'
 import { beatAt } from '../lib/mixTest'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 import { surcoGridQuery } from './useTrackCues'
@@ -33,6 +35,17 @@ vi.mock('../lib/deckEngine/deckClock', async (original) => ({
   contextNow: (ctx: { currentTime: number; taskInstant?: number }) =>
     ctx.taskInstant ?? ctx.currentTime,
 }))
+// The real bus, its calls watched: what the DJ sets on the mixer must reach it.
+vi.mock('../lib/headphoneBus', async (original) => {
+  const real = await original<typeof import('../lib/headphoneBus')>()
+  return {
+    createHeadphoneBus: vi.fn((ctx: AudioContext, master: AudioNode) => {
+      const bus = real.createHeadphoneBus(ctx, master)
+      for (const key of Object.keys(bus) as (keyof HeadphoneBus)[]) vi.spyOn(bus, key)
+      return bus
+    }),
+  }
+})
 vi.mock('../lib/deckEngine/deckVoice', () => ({
   createDeckVoice: vi.fn(async (_ctx: unknown, pcm: { voice: FakeVoice }) => {
     pcm.voice.made = true
@@ -185,9 +198,15 @@ class FakeNode {
     this.out.push(to)
     return to
   })
-  disconnect = vi.fn(() => {
-    this.out = []
+  disconnect = vi.fn((to?: FakeNode) => {
+    this.out = to ? this.out.filter((node) => node !== to) : []
   })
+}
+class FakeDestination extends FakeNode {
+  maxChannelCount = 2
+  channelCount = 2
+  channelCountMode = 'explicit'
+  channelInterpretation = 'speakers'
 }
 class FakeGain extends FakeNode {
   gain = { value: 1 }
@@ -231,11 +250,11 @@ class FakeCompressor extends FakeNode {
 // As in Chrome: a context made without a gesture runs (Electron needs none), suspend() and
 // resume() settle in the order they were called, and the state changes only as each settles.
 // A suspend waits for the test to let it through, so a play can land while it is pending.
-class FakeContext {
+class FakeContext extends EventTarget {
   state = 'running'
   currentTime = 0
   taskInstant: number | undefined = undefined
-  destination = new FakeNode()
+  destination = new FakeDestination()
   // The device's rate, which the context takes: a test of another sets it before the load.
   static rate = 44100
   sampleRate = FakeContext.rate
@@ -271,7 +290,11 @@ class FakeContext {
   createAnalyser = () => new FakeAnalyser()
   createChannelSplitter = () => new FakeSplitter()
   createDynamicsCompressor = () => new FakeCompressor()
+  createChannelMerger = () => new FakeNode()
+  createMediaStreamDestination = () => Object.assign(new FakeNode(), { stream: {} })
+  createMediaStreamSource = () => new FakeNode()
   constructor() {
+    super()
     contexts.push(this)
   }
 }
@@ -541,6 +564,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetAudioOutput()
+  resetHeadphones()
   vi.unstubAllGlobals()
   FakeContext.rate = 44100
 })
@@ -2590,6 +2614,20 @@ describe('useMixDecks: the mixer', () => {
       expect(hook.result.current.b.playing).toBe(true)
     })
 
+    // Headphones on another device play through a second context, which would go on rendering
+    // silence while the mixer rests, and stay asleep once a deck plays again.
+    it('puts the headphones to rest with the mixer and wakes them with it', async () => {
+      const hook = await restAfterPlaying()
+      const bus = vi.mocked(createHeadphoneBus).mock.results.at(-1)?.value as HeadphoneBus
+      await stopB(hook)
+      await stoppedFor(3_000)
+      expect(bus.suspend).toHaveBeenCalledTimes(1)
+      expect(bus.resume).not.toHaveBeenCalled()
+      await act(async () => contexts[0].finishSuspend())
+      await playB(hook)
+      expect(bus.resume).toHaveBeenCalledTimes(1)
+    })
+
     // Play pressed is the DJ about to hear the deck, even while its file is still opening
     // again: suspending then would only make it wait for the context to wake.
     it('keeps the audio awake from the press of Play, before the deck sounds', async () => {
@@ -2809,6 +2847,140 @@ describe('useMixDecks: the mixer', () => {
     const before = strip(audioOf('gb'))
     act(() => hook.result.current.loadB(cand))
     expect(before.xfade.disconnect).toHaveBeenCalled()
+  })
+})
+
+describe('useMixDecks: the headphones', () => {
+  const busOf = () => vi.mocked(createHeadphoneBus).mock.results.at(-1)?.value as HeadphoneBus
+  const makeupOf = () => vi.mocked(createHeadphoneBus).mock.calls.at(-1)?.[1] as unknown as FakeNode
+  const tapOf = (which: 'a' | 'b') => busOf().input(which) as unknown as FakeGain
+  const playing = async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    return hook
+  }
+
+  beforeEach(() => {
+    vi.mocked(createHeadphoneBus).mockClear()
+  })
+
+  // «Ninguno» is how every DJ without a cue output plays: the mixer must sound exactly as it
+  // did before there were headphones, with nothing hanging off the channels.
+  it('leaves the graph as it was with no headphones chosen', async () => {
+    const hook = await playing()
+    expect(hook.result.current.headphones).toBe(false)
+    for (const el of [audioOf('ga'), audioOf('gb')]) {
+      const { hi, fader } = strip(el)
+      expect(hi.out).toEqual([fader])
+    }
+    expect(makeupOf().out).toEqual([contexts[0].destination])
+    expect(busOf().route).toHaveBeenLastCalledWith(null)
+  })
+
+  // As on a DJM, CUE takes the channel after its EQ and before its fader: the DJ hears the
+  // next track with the fader down, shaped as it will reach the room.
+  it('sends deck A to the headphones after its EQ once its CUE is on', async () => {
+    setHeadphones({ kind: 'split' })
+    const hook = await playing()
+    expect(hook.result.current.headphones).toBe(true)
+    const { hi, fader } = strip(audioOf('ga'))
+    expect(hi.out).toEqual([fader, tapOf('a')])
+    expect(hook.result.current.a.cueOn).toBe(false)
+    expect(tapOf('a').gain.value).toBe(0)
+    act(() => hook.result.current.a.setCueOn(true))
+    expect(hook.result.current.a.cueOn).toBe(true)
+    expect(hook.result.current.b.cueOn).toBe(false)
+    expect(tapOf('a').gain.value).toBe(1)
+    expect(tapOf('b').gain.value).toBe(0)
+    act(() => hook.result.current.a.setCueOn(false))
+    expect(tapOf('a').gain.value).toBe(0)
+  })
+
+  // Settings can change while the decks play: the channels already on the mixer follow.
+  it('taps the playing channels when headphones are chosen and lets go of them for none', async () => {
+    const hook = await playing()
+    act(() => setHeadphones({ kind: 'split' }))
+    expect(hook.result.current.headphones).toBe(true)
+    expect(busOf().route).toHaveBeenLastCalledWith({ kind: 'split' })
+    expect(strip(audioOf('ga')).hi.out).toContain(tapOf('a'))
+    expect(strip(audioOf('gb')).hi.out).toContain(tapOf('b'))
+    act(() => setHeadphones(null))
+    expect(hook.result.current.headphones).toBe(false)
+    expect(busOf().route).toHaveBeenLastCalledWith(null)
+    for (const el of [audioOf('ga'), audioOf('gb')]) {
+      const { hi, fader } = strip(el)
+      expect(hi.out).toEqual([fader])
+    }
+  })
+
+  // Settings are read again whenever they change: the same choice must not cut the headphones
+  // to route them again.
+  it('does not route the headphones again for the same choice', async () => {
+    setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' })
+    await loaded()
+    const routes = vi.mocked(busOf().route).mock.calls.length
+    act(() => setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' }))
+    expect(busOf().route).toHaveBeenCalledTimes(routes)
+  })
+
+  it('starts with MIX centred and LEVEL at 0.75, and passes both to the headphones', async () => {
+    const hook = await loaded()
+    expect(hook.result.current.cueMix).toBe(0.5)
+    expect(hook.result.current.phonesLevel).toBe(0.75)
+    act(() => hook.result.current.setCueMix(0.2))
+    act(() => hook.result.current.setPhonesLevel(0.4))
+    expect(hook.result.current.cueMix).toBe(0.2)
+    expect(hook.result.current.phonesLevel).toBe(0.4)
+    expect(busOf().setMix).toHaveBeenLastCalledWith(0.2)
+    expect(busOf().setLevel).toHaveBeenLastCalledWith(0.4)
+  })
+
+  // The mixer is made with the first track loaded: what the DJ set before reaches it then.
+  it('gives a mixer made later the CUE, MIX and LEVEL already set', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => {
+      hook.result.current.b.setCueOn(true)
+      hook.result.current.setCueMix(0.3)
+      hook.result.current.setPhonesLevel(0.6)
+    })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(contexts).toHaveLength(1))
+    expect(busOf().setCue).toHaveBeenCalledWith('b', true)
+    expect(busOf().setMix).toHaveBeenLastCalledWith(0.3)
+    expect(busOf().setLevel).toHaveBeenLastCalledWith(0.6)
+  })
+
+  // Channels 3 and 4 exist only on an interface with four outputs, which the room's output
+  // may switch to after the mixer was made: the headphones are routed again once it lands.
+  it('routes the headphones again when the room output changes device', async () => {
+    setHeadphones({ kind: 'channels' })
+    await loaded()
+    const destination = contexts[0].destination
+    expect(makeupOf().out).toEqual([destination])
+    destination.maxChannelCount = 4
+    act(() => {
+      contexts[0].dispatchEvent(new Event('sinkchange'))
+    })
+    expect(busOf().route).toHaveBeenLastCalledWith({ kind: 'channels' })
+    expect(makeupOf().out).not.toContain(destination)
+    expect(destination.channelCount).toBe(4)
+  })
+
+  // Leaving the player leaves the mixer as a fresh mount has it, the headphones' too.
+  it('lets go of the headphones and puts CUE, MIX and LEVEL back when the player is left', async () => {
+    const hook = await playing()
+    const bus = busOf()
+    act(() => {
+      hook.result.current.a.setCueOn(true)
+      hook.result.current.setCueMix(0.1)
+      hook.result.current.setPhonesLevel(0.2)
+    })
+    act(() => hook.result.current.eject())
+    expect(bus.dispose).toHaveBeenCalled()
+    expect(hook.result.current.a.cueOn).toBe(false)
+    expect(hook.result.current.cueMix).toBe(0.5)
+    expect(hook.result.current.phonesLevel).toBe(0.75)
   })
 })
 

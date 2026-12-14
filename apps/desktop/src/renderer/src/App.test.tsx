@@ -74,6 +74,7 @@ import {
   resetCueSession,
 } from './lib/cueSession'
 import { resetEditorPlace } from './lib/editorPlace'
+import { headphonesOutput, resetHeadphones } from './lib/headphones'
 import { spellingGroups } from './lib/musicSpelling'
 import { holdPendingEdit } from './lib/pendingEdits'
 import { createQueryClient } from './lib/queryClient'
@@ -678,6 +679,7 @@ beforeEach(() => {
         createAnalyser: node,
         createChannelSplitter: node,
         createDynamicsCompressor: node,
+        addEventListener: () => {},
       }
     }),
   )
@@ -789,6 +791,15 @@ describe('App audio output', () => {
     await renderApp()
     await waitFor(() => expect(setSinkId).toHaveBeenCalledWith('dev-1'))
     expect(setSinkId.mock.contexts.some((el) => el instanceof HTMLAudioElement)).toBe(true)
+  })
+
+  it('hands the mixer the headphones output chosen in Settings, so CUE reaches them', async () => {
+    onTestFinished(resetHeadphones)
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ headphones: { kind: 'split' } })),
+    })
+    await renderApp()
+    await waitFor(() => expect(headphonesOutput()).toEqual({ kind: 'split' }))
   })
 })
 
