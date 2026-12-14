@@ -137,6 +137,48 @@ describe('fitGrid', () => {
   })
 })
 
+describe('Auto on a grid at another tempo than Surco hears', () => {
+  // Bump In Car: rekordbox counts 75 BPM and Surco hears 150, so every other beat Surco hears has
+  // no line. Measured from one of those, the grid moved half of its own beat onto the hat.
+  it('lands a half-time grid on the kick nearest its lines, not on the beat in between that only Surco counts', () => {
+    const grid = { bpm: 75, anchorMs: 446 }
+    const fit = { bpm: 150, firstMs: 42.3 }
+    const fitted = autoFitGrid(grid, fit, 0, drawn(grid, 60000), true)
+    expect(fitted.bpm).toBe(75)
+    expect(fitted.anchorMs).toBeCloseTo(442.3, 6)
+  })
+
+  // Someday: rekordbox counts 159.54 and Surco hears 79.77. A kick Surco hears half a rekordbox
+  // beat from the lines is the off-beat question Auto leaves to the program, at either tempo.
+  it('keeps a double-time grid on its own half of the beat, as it does when the tempos agree', () => {
+    const grid = { bpm: 160, anchorMs: 100 }
+    const fit = { bpm: 80, firstMs: 100 + 187.5 + 3.8 }
+    const fitted = autoFitGrid(grid, fit, 0, drawn(grid, 60000), true)
+    expect(fitted.bpm).toBe(160)
+    expect(fitted.anchorMs).toBeCloseTo(103.8, 6)
+  })
+
+  // Love: rekordbox counts 136 and Surco heard 181.33, four thirds of it. Where Surco hears a
+  // beat says nothing about a grid at another tempo, and Auto moved a good grid 58 ms.
+  it('leaves the grid alone when the tempo Surco hears is neither its own nor double or half of it', () => {
+    const grid = { bpm: 136, anchorMs: 200 }
+    const fit = { bpm: 181.33, firstMs: 257.9 }
+    expect(autoFitGrid(grid, fit, 0, drawn(grid, 60000), true)).toEqual(grid)
+    expect(autoFitGrid(grid, fit, 0, drawn(grid, 60000), false)).toEqual(grid)
+    expect(fitGrid(grid, fit, 0, drawn(grid, 60000))).toEqual(grid)
+  })
+
+  it('keeps the zones of a grid it cannot judge, since dropping them would retime the rest of the track', () => {
+    const grid = {
+      bpm: 136,
+      anchorMs: 200,
+      zones: [{ fromMs: 120200, bpm: 138, anchorMs: 120200 }],
+    }
+    const fit = { bpm: 181.33, firstMs: 257.9 }
+    expect(autoFitGrid(grid, fit, 0, drawn(grid, 240000), true)).toEqual(grid)
+  })
+})
+
 describe('gridOffsets', () => {
   it('shows the same offset here and at the end for a shifted grid, the common case', () => {
     expect(

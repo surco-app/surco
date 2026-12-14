@@ -468,8 +468,24 @@ function driftCorrectedBpm(fit: GridFit): number {
   return fit.bpm / (1 + driftSlope(fit))
 }
 
-const offbeatFolded = (offsetMs: number, period: number): number =>
-  Math.abs(offsetMs) > period / 4 ? offsetMs - Math.sign(offsetMs) * (period / 2) : offsetMs
+// To the nearer of the beat and the off-beat. Between two lines of a grid at half the tempo heard
+// there is a whole beat of the fit, so the offset can be several half beats long.
+const offbeatFolded = (offsetMs: number, period: number): number => {
+  const far = Math.abs(offsetMs) - period / 4
+  return far > 0
+    ? offsetMs - Math.sign(offsetMs) * Math.ceil(far / (period / 2)) * (period / 2)
+    : offsetMs
+}
+
+// A grid at double or half the tempo heard has its lines on beats of the fit, or the fit's beats
+// on its lines, so the phase still says where its kicks are. At any other tempo it says nothing.
+type TempoKin = 'same' | 'octave' | 'none'
+
+function tempoKinOf(heardBpm: number, gridBpm: number): TempoKin {
+  const near = (bpm: number) => Math.abs(heardBpm - bpm) / bpm < SAME_TEMPO_RATIO
+  if (near(gridBpm)) return 'same'
+  return near(gridBpm * 2) || near(gridBpm / 2) ? 'octave' : 'none'
+}
 
 // Auto moves the lines onto the kicks but leaves the bar where the program counts it: a
 // grid nudged past half a beat would otherwise snap beat 1 onto the neighbouring kick and
@@ -500,8 +516,9 @@ export function fitGrid(
       : (phaseIn(fit, ...zoneSpan(grid, zoneIndexAt(grid, atMs)), atMs) ?? phaseNear(fit, atMs))
   const bpm = driftCorrectedBpm(fit)
   const fitted = editAt(grid, atMs ?? 0, (zone) => {
-    const sameTempo = Math.abs(bpm - zone.bpm) / zone.bpm < SAME_TEMPO_RATIO
-    const tempo = sameTempo ? bpm : zone.bpm
+    const kin = tempoKinOf(bpm, zone.bpm)
+    if (kin === 'none') return zone
+    const tempo = kin === 'same' ? bpm : zone.bpm
     const at = atMs ?? first
     const heard = nearestOn(at, first, periodOf(fit.bpm))
     const off =
@@ -509,7 +526,9 @@ export function fitGrid(
       (kicks.length >= 2
         ? nearestBeatMs(heard, kicks)
         : nearestOn(heard, zone.anchorMs, periodOf(zone.bpm)))
-    const beatAt = heard - off + offbeatFolded(off, periodOf(fit.bpm))
+    const span =
+      kin === 'same' ? periodOf(fit.bpm) : Math.min(periodOf(fit.bpm), periodOf(zone.bpm))
+    const beatAt = heard - off + offbeatFolded(off, span)
     return {
       bpm: tempo,
       anchorMs: nearestOn(barFrom(bars, zone, beatAt), beatAt, periodOf(tempo)),
@@ -709,8 +728,9 @@ export function autoFitGrid(
   bars: EditableGrid | null = null,
 ): EditableGrid {
   const { zones: _, ...base } = grid
-  const sameTempo = Math.abs(fit.bpm - grid.bpm) / grid.bpm < SAME_TEMPO_RATIO
-  const steady = zones && sameTempo ? zonedStretches(fit) : []
+  const kin = tempoKinOf(fit.bpm, grid.bpm)
+  if (kin === 'none') return grid
+  const steady = zones && kin === 'same' ? zonedStretches(fit) : []
   const fitPeriod = periodOf(fit.bpm)
   const { cuts, line } = bentFit(steady, fitPeriod)
   if (cuts.length === 0)
