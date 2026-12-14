@@ -10,6 +10,7 @@ import type { GridFit } from '../../../shared/gridEdit'
 import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import { resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
@@ -42,6 +43,7 @@ afterEach(() => {
   cleanup()
   resetEditorSections()
   resetCueSession()
+  forgetAutoSavedGrid()
   vi.unstubAllGlobals()
 })
 
@@ -73,7 +75,11 @@ beforeEach(() => {
   })
 })
 
-function setup(fit: GridFit | null | Promise<GridFit | null>, read: TrackCues = READ) {
+function setup(
+  fit: GridFit | null | Promise<GridFit | null>,
+  read: TrackCues | (() => TrackCues) = READ,
+  save = vi.fn<Api['cues']['save']>(async () => {}),
+) {
   const gridFit = vi.fn<Api['cues']['gridFit']>(async () => fit)
   const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => {
     const heard = await fit
@@ -81,11 +87,20 @@ function setup(fit: GridFit | null | Promise<GridFit | null>, read: TrackCues = 
   })
   installApi({
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () =>
+        typeof read === 'function' ? read() : read,
+      ),
       queued: vi.fn<Api['cues']['queued']>(async () => null),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => null),
+      liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) => {
+        const now = typeof read === 'function' ? read() : read
+        return Object.fromEntries(
+          ids.map((id) => [id, { cues: now.cues, fingerprint: now.fingerprint }]),
+        )
+      }),
       gridFit,
       gridAudit,
+      save,
     },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -100,7 +115,7 @@ function setup(fit: GridFit | null | Promise<GridFit | null>, read: TrackCues = 
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  return { gridFit, client }
+  return { gridFit, gridAudit, client, save }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -265,5 +280,101 @@ describe('Ajustar rejilla in the folded section', () => {
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
     )
     expect(screen.queryByTestId('cues-fit-grid')).toBeNull()
+  })
+})
+
+// Auto and then Save was two presses on every track. Auto saves by itself, but only what Surco
+// measured as better: a grid nobody looked at reaches rekordbox and is found out in the booth.
+describe('Auto saving the grid it fitted', () => {
+  const fitted = async () => {
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+  }
+
+  it('saves the fitted grid at once when it reads on the kicks and closer than the old one', async () => {
+    const { save } = setup(LATE)
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const [request] = save.mock.calls[0][0]
+    expect(request.contentId).toBe('103')
+    expect(request.grid?.anchorMs).toBeCloseTo(46, 0)
+    expect(request.wanted.map((c) => Math.round(c.ms))).toEqual([32046])
+  })
+
+  it('leaves the grid unsaved on screen when the fitted one still reads off the kicks', async () => {
+    const { save, gridAudit } = setup(LATE)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    // From here on Surco hears the kicks elsewhere, so the grid Auto lays is measured off them.
+    gridAudit.mockImplementation(async (_id, beats) =>
+      auditHeard({ bpm: 120, firstMs: 120 }, beats),
+    )
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('saves nothing by itself on a track with other changes waiting, which are the DJ to save', async () => {
+    const { save } = setup(LATE)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(fitButton())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(save).not.toHaveBeenCalled()
+  })
+})
+
+// A save leaves the editor nothing to step back, and a grid saved with nobody pressing Save
+// that could not be taken back would be worse than the two presses it spares.
+describe('undoing the grid Auto saved', () => {
+  const FITTED: TrackCues = {
+    ...READ,
+    grid: GRID.map((b) => ({ ...b, ms: b.ms + 46 })),
+    cues: [{ id: 'c9', ms: 32046, kind: 1, color: 0 }],
+    fingerprint: 'f1',
+    gridFingerprint: 'g1',
+  }
+  const autoSaved = async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    setup(LATE, () => (save.mock.calls.length > 0 ? FITTED : READ), save)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    return save
+  }
+
+  it('puts the grid and the cue back where they were and saves them, on the id the program gave the cue', async () => {
+    const save = await autoSaved()
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    const [request] = save.mock.calls[1][0]
+    expect(request.contentId).toBe('103')
+    expect(request.grid?.anchorMs).toBeCloseTo(0, 0)
+    expect(request.gridFingerprint).toBe('g1')
+    expect(request.fingerprint).toBe('f1')
+    expect(request.wanted).toEqual([{ id: 'c9', ms: 32000, kind: 1, color: 0 }])
+  })
+
+  it('takes it back with the undo key too', async () => {
+    const save = await autoSaved()
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save.mock.calls[1][0][0].grid?.anchorMs).toBeCloseTo(0, 0)
+  })
+
+  it('saves nothing back once the DJ has done something else, which is then the step to undo', async () => {
+    const save = await autoSaved()
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(save).toHaveBeenCalledTimes(1)
   })
 })
