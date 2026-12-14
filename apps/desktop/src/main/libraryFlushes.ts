@@ -519,6 +519,8 @@ export async function librariesKeepingOriginal(
   },
   seratoStays?: boolean,
 ): Promise<DjProgram[]> {
+  // Only a read that finishes records a release: one that fails keeps the original on disk.
+  seratoReleases.delete(path)
   const settings = getSettings()
   const status = currentLibraryStatus()
   const virtualdjRoots = deps.rootLibraries().virtualdj
@@ -590,10 +592,8 @@ export async function librariesKeepingOriginal(
       held.push(program)
   }
   // Only an original that retires is released: one another program keeps stays on disk, and the
-  // end of the batch reads Serato again for it. A later read, just before the retire, has the
-  // last word over what an earlier one recorded.
+  // end of the batch reads Serato again for it.
   if (releases && held.length === 0) seratoReleases.set(path, target)
-  else seratoReleases.delete(path)
   return [...new Set(held)]
 }
 

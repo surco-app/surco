@@ -1672,6 +1672,34 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
       }
     })
 
+    // A later read that fails keeps the original on disk all the same: the release the first
+    // read recorded goes with it.
+    it('is forgotten when a later read fails', async () => {
+      const roots = seratoHome(['m/a.mp3'])
+      Object.assign(SETTINGS, { syncSerato: true })
+      let fails = false
+      const read = () =>
+        librariesKeepingOriginal('/m/a.mp3', '/m/a.flac', {
+          traktorRead: () => {
+            if (fails) throw new Error('collection unreadable')
+            return ''
+          },
+          rootLibraries: () => ({ serato: roots, virtualdj: [] }),
+          isRunning: async () => false,
+        })
+      try {
+        expect(await read()).toEqual([])
+        fails = true
+        await expect(read()).rejects.toThrow('collection unreadable')
+        writeFileSync(join(roots[0].dir, 'database V2'), 'mid-write')
+        const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
+        await flush(serato)
+        expect(serato.enqueue).not.toHaveBeenCalledWith([], [MOVE])
+      } finally {
+        Object.assign(SETTINGS, { syncSerato: false })
+      }
+    })
+
     it('is queued even when database V2 no longer reads as listing the original at the end of the batch', async () => {
       await released(async (roots) => {
         writeFileSync(join(roots[0].dir, 'database V2'), 'mid-write')
