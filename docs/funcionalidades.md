@@ -4622,6 +4622,90 @@ recorte (`setSinkId`, `useMixDecks.ts`, `useCueAudition.ts`, `useDeclickAb.ts`,
 desplegable lo enseña atenuado con un icono de enchufe y «Sin conectar»; al volver a conectarlo,
 el sonido vuelve a él.
 
+### Preescucha por auriculares
+
+Dentro del modo Reproductor (ver «Modo Reproductor, dos decks y un mixer») se puede oír una pista
+por unos auriculares mientras la sala no la oye, como con el CUE de una DJM. Se activa eligiendo un destino en
+Ajustes › General, en «Auriculares», debajo de «Salida de audio» (`settings.headphones`,
+`GeneralTab.tsx:230-238`). Es un ajuste de este equipo, igual que la salida de audio, no se sincroniza
+entre Macs y una copia de seguridad no lo lleva, porque el aparato y los canales son los de la
+interfaz de este Mac (`MACHINE_STATE_KEYS`, `settings.ts:677-682`).
+
+- **Qué ofrece el desplegable.** «Ninguno» (de serie), «Canales 3 y 4», «Dividido en un solo cable»
+  y, aparte, cada aparato de salida por su nombre (`headphonesOptions`, `GeneralTab.tsx:95-131`).
+  «Canales 3 y 4» sale atenuado cuando la salida de la sala tiene menos de 4 canales; mientras se
+  mide sigue disponible, y si el aparato no se puede abrir cuenta como estéreo y se atenúa
+  (`outputChannels`, `audioOutput.ts:122-132`; `disabled`, `GeneralTab.tsx:101`). Un aparato
+  elegido y desenchufado sigue en la lista con el icono de enchufe y «Sin conectar», y uno que
+  comparte aparato con la sala lleva la nota «Es la salida de la sala» (`GeneralTab.tsx:104-130`).
+- **Los tres modos** (`route`, `headphoneBus.ts:127-171`).
+  - «Canales 3 y 4». La sala sigue en los canales 1 y 2 de la salida de la sala y los auriculares
+    salen por el 3 y el 4 del mismo aparato, para una interfaz con salida de cabina y de cascos.
+    Necesita un aparato con 4 canales o más; con menos, el mixer suena como sin auriculares y el
+    cue no suena en ningún sitio (`headphoneBus.ts:129-148`).
+  - «Dividido en un solo cable». Una sola salida estéreo con la sala en el lado izquierdo y el cue
+    en el derecho, para separarlos con un cable en Y o un adaptador. La sala sale en mono, la suma
+    de L y R, para que ninguno de los dos lados pierda media pista (`headphoneBus.ts:149-162`).
+  - Un aparato. El cue suena en un segundo contexto de audio con su propia salida, sin tocar la de
+    la sala. Si el aparato se desenchufa, ese contexto se cierra, y al volver se abre de nuevo;
+    si el aparato lo rechaza, los auriculares se quedan callados (`openPhones`, `follow`,
+    `headphoneBus.ts:64-101`, `:163-171`).
+- **En el mixer.** Con un destino activo aparece un botón CUE bajo los cuatro mandos de cada canal,
+  que se enciende con el color de su deck, y entre los dos canales una columna con LEVEL arriba y
+  MIX debajo, con un icono de auriculares a la izquierda de MIX y uno de altavoz a la derecha
+  (`Channel`, `MixDecks.tsx:1761-1830`; `Phones`, `:1871-1925`; `Mixer`, `:1936-1946`). Se muestran
+  mientras haya cualquier elección guardada, aunque el sonido quede en silencio (ver abajo), para que el mixer
+  no cambie de ancho al cargar. Con «Ninguno» no hay CUE ni columna, y queda la raya de siempre
+  (`headphones: headphonesOutput() !== null`, `useMixDecks.ts:638`, `:777`).
+- **De dónde se toma el cue.** De cada canal después del ecualizador (Hi es el último filtro) y
+  antes del fader del canal y del crossfader, como en una DJM, así que una pista se oye en los
+  auriculares con su fader a cero y sin salir a la sala. El Trim y el EQ del canal sí cuentan
+  (`strip.hi.connect(ear.input(...))`, `useMixDecks.ts:828-841`, `:767-775`).
+- **MIX y LEVEL.** MIX va de lo cueado solo (izquierda) a la sala sola (derecha), con ley de
+  potencia igual: el cue sube con el coseno y la sala con el seno, así que en el centro ambos
+  suenan a 0,707 y el volumen no se hunde a media vuelta (`setMix`, `headphoneBus.ts:42-45`). LEVEL
+  es el volumen de todo lo que oyen los auriculares, tras la mezcla (`level`, `:33`, `:40`, `:179`).
+  La columna enseña el reparto en porcentajes, y doble clic en LEVEL lo devuelve a 75 %
+  (`PHONES_LEVEL_REST`, `MixDecks.tsx:123`). Los valores de partida son CUE apagado en los dos
+  canales, MIX en el centro y LEVEL en 0,75. No se guardan, y cada vez que se monta el mixer, y al
+  salir del reproductor, vuelven a estos (`FRESH_PHONES`, `useMixDecks.ts:399`, `:2646`).
+- **El cue nunca llega a la sala.** Los auriculares no caen nunca a la salida del sistema, que es
+  la de la sala. Quedan en silencio, con el CUE y la columna a la vista, en cuatro casos
+  (`cueOutput`, `headphones.ts:26-29`; `headphoneBus.ts:62-63`).
+  - Si el aparato elegido es el mismo por el que suena la sala. Un aparato concreto conectado se
+    compara solo por su identificador, porque Chromium puede dar el mismo grupo a dos salidas de un
+    mismo equipo (altavoces y toma de auriculares). Solo «Predeterminada del sistema», que cuenta
+    como la sala cuando no hay otra elegida o la elegida no está conectada, se resuelve a un
+    aparato real: primero por su nombre, que es el final de su etiqueta tras un prefijo que Chromium
+    puede traducir (el más largo si hay varios), y si no coincide uno solo, por
+    el grupo (`groupId`) cuando lo tiene un único aparato. Si sigue sin resolverse, todos los
+    aparatos cuentan como la sala y callan, el lado seguro (`sharesRoomDevice`, `audioOutput.ts`).
+  - Mientras no se ha listado ningún aparato. Hasta que la primera enumeración responde, un aparato
+    se trata como el de la sala. Se vuelve a decidir con cada cambio de aparatos y con cada cambio
+    de la salida de la sala (`watchRoomDevice`, `headphones.ts:31-65`).
+  - En «Canales 3 y 4» con una salida de menos de 4 canales, aunque el ajuste se hubiese guardado
+    antes (`headphoneBus.ts:129`). Si la salida de la sala cambia después, el ruteo se rehace en
+    el aparato nuevo (`sinkchange`, `useMixDecks.ts:896-899`).
+  - Si el aparato rechaza abrirse o desaparece (`openPhones`, `headphoneBus.ts:76-78`).
+  - En esos casos la columna y los CUE siguen en su sitio, con el mismo tamaño, pero atenuados
+    (`aria-disabled`), y el CUE dice «Los auriculares no tienen salida» (`cueLive`,
+    `HeadphoneBus.live`). Que el cue suene de verdad lo dice el bus: cable dividido siempre,
+    canales 3 y 4 solo con 4 o más canales, un aparato solo cuando su contexto ya llegó a él.
+  - Un cambio de aparatos que deja la salida como estaba no vuelve a rutar el bus, porque rutar
+    corta la sala un instante; y al cambiar la salida de la sala, el destino vuelve a estéreo
+    antes de cada cambio de salida (también al conectar o desconectar el aparato, y en el primero del
+    mixer) y se ensancha cuando el cambio termina, haya o no `sinkchange` (`onSinkSwitch`,
+    `audioOutput.ts`; `routeBus`, `useMixDecks.ts`).
+- **Con «Ninguno» no cambia nada.** El mixer es el de antes, no cuelga nada de los canales, no se
+  crea ningún contexto más y no hay CUE ni columna (`useMixDecks.ts:754-756`, `:777`).
+- **Reposo.** El contexto de los auriculares duerme y despierta con el del mixer, para no gastar
+  nada con los decks parados (`useMixDecks.ts:856-873`, `:1843-1852`).
+- **Sin comprobar con aparatos reales.** «Canales 3 y 4» y «Dividido en un solo cable» no se han
+  probado con una interfaz de verdad, solo en tests. Tampoco se ha comprobado con
+  aparatos reales que el nombre o el grupo de la entrada por defecto lleven al aparato al que
+  apunta; es lo que decide el silencio de arriba. Tampoco se ha comprobado con aparatos reales un
+  cambio de aparato (enchufar o quitar una interfaz) con el contexto de 4 canales abierto. No hay que prometerlo en la web hasta probarlo.
+
 ### Modo Reproductor, dos decks y un mixer
 
 Nuevo en v1.49.0. Un conmutador «Lista | Reproductor» en la barra de herramientas, o ⌘⇧P, pone sobre

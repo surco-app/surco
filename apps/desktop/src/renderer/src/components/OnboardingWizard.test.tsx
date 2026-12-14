@@ -110,6 +110,7 @@ const settings: Settings = {
   betaUpdates: false,
   autoUpdates: true,
   audioOutput: null,
+  headphones: null,
   traktorCueOffsetMs: 0,
   filenameFormat: '',
   titleFormat: '',

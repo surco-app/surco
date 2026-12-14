@@ -110,4 +110,77 @@ describe('Knob', () => {
     expect(knob).toHaveAttribute('aria-valuetext', '+3.0 dB')
     expect(screen.getByText('HI')).toBeInTheDocument()
   })
+  // A dB knob's arc grows from the centre detent, so flat draws none and a boost reads right of it.
+  it("draws a dB knob's arc from the top", () => {
+    const { knob } = renderKnob(0.75)
+    expect(knob.querySelector('path')?.getAttribute('d')).toMatch(/^M15 2 /)
+  })
+
+  // The headphones' LEVEL and MIX are not dB: each reads out its own words, and turned all
+  // the way down it is a choice, not a killed band, so it does not turn red.
+  it('reads out the words it is given and never shows a kill', () => {
+    render(
+      <Knob
+        testid="knob"
+        label="MIX"
+        name="Mix"
+        value={0}
+        readout="100 % cue"
+        onChange={vi.fn()}
+      />,
+    )
+    const knob = screen.getByTestId('knob')
+    expect(knob).toHaveAttribute('aria-valuetext', '100 % cue')
+    expect(knob).not.toHaveAttribute('data-cut')
+  })
+
+  // A volume has no centre: its arc grows from the bottom of its travel, and a double click
+  // puts it back where it started rather than at half.
+  it("draws a level knob's arc from its start and resets it to its own rest", () => {
+    const onChange = vi.fn()
+    render(
+      <Knob
+        testid="knob"
+        label="LEVEL"
+        name="Level"
+        value={0.75}
+        readout="75 %"
+        from="start"
+        rest={0.75}
+        onChange={onChange}
+      />,
+    )
+    const knob = screen.getByTestId('knob')
+    expect(knob.querySelector('path')?.getAttribute('d')).toMatch(/^M5\.81 24\.19 /)
+    fireEvent.doubleClick(knob)
+    expect(onChange).toHaveBeenCalledWith(0.75)
+  })
+
+  // A control that has nowhere to act says so and takes no input, but keeps its place.
+  it('takes no drag, double click or key when disabled, and says so', () => {
+    const onChange = vi.fn()
+    render(
+      <Knob
+        testid="knob"
+        label="HI"
+        name="HI, deck A"
+        value={0.5}
+        topDb={6}
+        onChange={onChange}
+        disabled
+      />,
+    )
+    const knob = screen.getByTestId('knob')
+    expect(knob).toHaveAttribute('aria-disabled', 'true')
+    pointer('pointerdown', knob, 200)
+    pointer('pointermove', knob, 100)
+    fireEvent.doubleClick(knob)
+    fireEvent.keyDown(knob, { key: 'ArrowUp' })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('is not marked disabled by default', () => {
+    const { knob } = renderKnob(0.5)
+    expect(knob).not.toHaveAttribute('aria-disabled')
+  })
 })

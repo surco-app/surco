@@ -101,6 +101,7 @@ export interface LocalDraft {
   betaUpdates: boolean
   autoUpdates: boolean
   audioOutput: Settings['audioOutput']
+  headphones: Settings['headphones']
   silenceInPlaceWarning: boolean
   silenceLossyWarning: boolean
   autoMatch: boolean
@@ -122,6 +123,7 @@ export function pickLocal(s: Settings): LocalDraft {
     betaUpdates: s.betaUpdates,
     autoUpdates: s.autoUpdates,
     audioOutput: s.audioOutput,
+    headphones: s.headphones,
     silenceInPlaceWarning: s.silenceInPlaceWarning,
     silenceLossyWarning: s.silenceLossyWarning,
     autoMatch: s.autoMatch,

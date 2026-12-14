@@ -60,6 +60,7 @@ const settings: Settings = {
   betaUpdates: false,
   autoUpdates: true,
   audioOutput: null,
+  headphones: null,
   silenceInPlaceWarning: false,
   silenceLossyWarning: false,
   traktorCueOffsetMs: 0,
@@ -164,6 +165,7 @@ const local: LocalDraft = {
   betaUpdates: false,
   autoUpdates: true,
   audioOutput: null,
+  headphones: null,
   silenceInPlaceWarning: false,
   silenceLossyWarning: false,
   autoMatch: false,
@@ -381,5 +383,10 @@ describe('pickLocal audio output', () => {
   it('carries the chosen device so the Settings modal can stage it', () => {
     const audioOutput = { id: 'dev-1', label: 'Booth' }
     expect(pickLocal({ ...settings, audioOutput }).audioOutput).toEqual(audioOutput)
+  })
+
+  it('carries the headphones output so the Settings modal can stage it', () => {
+    const headphones = { kind: 'device' as const, id: 'dev-2', label: 'Booth phones' }
+    expect(pickLocal({ ...settings, headphones }).headphones).toEqual(headphones)
   })
 })

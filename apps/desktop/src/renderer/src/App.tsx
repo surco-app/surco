@@ -249,6 +249,7 @@ import { fitMovedBesides } from './lib/fitMovedBesides'
 import { type FitMode, referenceDeck } from './lib/fitReference'
 import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
+import { setHeadphones } from './lib/headphones'
 import { pushImportNotice } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
 import {
@@ -798,6 +799,7 @@ export default function App(): React.JSX.Element {
     onSaveError: () => setAppError({ kind: 'settingsSave' }),
   })
   useEffect(() => setAudioOutput(settings?.audioOutput?.id ?? ''), [settings?.audioOutput?.id])
+  useEffect(() => setHeadphones(settings?.headphones ?? null), [settings?.headphones])
   const playerColumns = usePlayerColumns(
     settings?.playerColumns,
     settings?.playerColumnWidths,

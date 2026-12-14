@@ -28,33 +28,58 @@ function arcOf(deg: number): string {
   return `M${C} ${C - R} A${R} ${R} 0 0 ${deg > 0 ? 1 : 0} ${x.toFixed(2)} ${y.toFixed(2)}`
 }
 
+// A volume has no flat in the middle: its arc grows from the bottom of its travel.
+function arcFromStart(deg: number): string {
+  const span = deg + SWEEP
+  if (span < 0.5) return ''
+  const [sx, sy] = pointAt(-SWEEP, R)
+  const [x, y] = pointAt(deg, R)
+  return `M${sx.toFixed(2)} ${sy.toFixed(2)} A${R} ${R} 0 ${span > 180 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}`
+}
+
+// An EQ or trim knob reads in dB and kills at its left end; one that is not a gain in dB
+// reads out the words it is given, turns from where it is told and goes back to its rest.
+type Reading =
+  | { topDb: number; readout?: never; from?: never; rest?: never }
+  | { topDb?: never; readout: string; from?: 'centre' | 'start'; rest?: number }
+
+function signedDb(value: number, topDb: number, language: string): string {
+  const db = knobDb(value, topDb)
+  if (db <= KILLED_DB) return '−∞'
+  return `${db > 0.05 ? '+' : db < -0.05 ? '−' : ''}${formatFixed(Math.abs(db), 1, language)}`
+}
+
 export function Knob({
   testid,
   label,
   name,
   value,
   topDb,
+  readout,
+  from = 'centre',
+  rest = 0.5,
   size = 28,
+  disabled = false,
   onChange,
-}: {
+}: Reading & {
   testid: string
   label: string
   name: string
   value: number
-  topDb: number
   size?: number
+  // Dimmed by whoever owns it, for a control with nowhere to act: it keeps its place and size.
+  disabled?: boolean
   onChange: (value: number) => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const drag = useRef<{ y: number; value: number } | null>(null)
   const deg = (value - 0.5) * 2 * SWEEP
   const [x, y] = pointAt(deg, R - 4)
-  const db = knobDb(value, topDb)
-  const cut = value <= 0
-  const signed =
-    db <= KILLED_DB
-      ? '−∞'
-      : `${db > 0.05 ? '+' : db < -0.05 ? '−' : ''}${formatFixed(Math.abs(db), 1, i18n.language)}`
+  const cut = topDb !== undefined && value <= 0
+  const valueText =
+    topDb === undefined
+      ? readout
+      : tr('editor.matchingMixDb', { db: signedDb(value, topDb, i18n.language) })
   return (
     <div
       data-testid={testid}
@@ -64,16 +89,17 @@ export function Knob({
       aria-valuemin={0}
       aria-valuemax={1}
       aria-valuenow={Math.round(value * 100) / 100}
-      aria-valuetext={tr('editor.matchingMixDb', { db: signed })}
+      aria-valuetext={valueText}
+      aria-disabled={disabled || undefined}
       data-cut={cut || undefined}
       onPointerDown={(e) => {
-        if (e.button > 0) return
+        if (disabled || e.button > 0) return
         e.currentTarget.setPointerCapture(e.pointerId)
         drag.current = { y: e.clientY, value }
       }}
       onPointerMove={(e) => {
-        const from = drag.current
-        if (from) onChange(clamp(from.value + (from.y - e.clientY) / TRAVEL_PX))
+        const grip = drag.current
+        if (!disabled && grip) onChange(clamp(grip.value + (grip.y - e.clientY) / TRAVEL_PX))
       }}
       onPointerUp={() => {
         drag.current = null
@@ -81,8 +107,11 @@ export function Knob({
       onPointerCancel={() => {
         drag.current = null
       }}
-      onDoubleClick={() => onChange(0.5)}
+      onDoubleClick={() => {
+        if (!disabled) onChange(rest)
+      }}
       onKeyDown={(e) => {
+        if (disabled) return
         const dir =
           e.key === 'ArrowUp' || e.key === 'ArrowRight'
             ? 1
@@ -109,7 +138,7 @@ export function Knob({
           }`}
         />
         <path
-          d={arcOf(deg)}
+          d={from === 'start' ? arcFromStart(deg) : arcOf(deg)}
           fill="none"
           strokeWidth="2.5"
           strokeLinecap="round"

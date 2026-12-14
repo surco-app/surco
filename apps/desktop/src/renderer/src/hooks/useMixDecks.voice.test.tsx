@@ -56,6 +56,7 @@ const mixerContext = () => {
     }),
     createAnalyser: () => ({ ...node(), fftSize: 0, getFloatTimeDomainData: () => {} }),
     createChannelSplitter: () => node(),
+    addEventListener: () => {},
   })
 }
 

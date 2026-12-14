@@ -409,6 +409,39 @@ describe('nested settings from an older install', () => {
     expect(defaults.outputDir).not.toBe('')
   })
 
+  it('starts with no headphones output, so the mixer is the one it always was', () => {
+    expect(getSettings().headphones).toBeNull()
+  })
+
+  it('saves choosing no headphones over a device chosen before', () => {
+    saveSettings({ headphones: { kind: 'device', id: 'dev-2', label: 'Booth phones' } })
+    saveSettings({ headphones: null })
+    expect(getSettings().headphones).toBeNull()
+  })
+
+  it.each([
+    ['channels', { kind: 'channels' }],
+    ['split', { kind: 'split' }],
+    ['device', { kind: 'device', id: 'dev-2', label: 'Booth phones' }],
+  ])('reads a stored %s output as it was saved', (_name, headphones) => {
+    writeFileSync(localFile(), JSON.stringify({ headphones }))
+    expect(getSettings().headphones).toEqual(headphones)
+  })
+
+  // Routing the cue to a shape nobody chose could play it through the room speakers.
+  it.each([
+    ['a string', 'channels'],
+    ['an unknown kind', { kind: 'bluetooth' }],
+    ['a device without an id', { kind: 'device', label: 'Booth phones' }],
+    ['a device with an empty id', { kind: 'device', id: '', label: 'Booth phones' }],
+    ['a device without a label', { kind: 'device', id: 'dev-2' }],
+    ['an array', ['channels']],
+    ['a number', 3],
+  ])('reads %s as no headphones output', (_name, headphones) => {
+    writeFileSync(localFile(), JSON.stringify({ headphones }))
+    expect(getSettings().headphones).toBeNull()
+  })
+
   it('fills deezerMatches for a stats object written before the Deezer source existed', () => {
     writeFileSync(
       localFile(),
@@ -685,6 +718,17 @@ describe('configurable settings folder', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('keeps the headphones output on this machine', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-config-'))
+    setConfigDir(dir)
+    const phones = { kind: 'device' as const, id: 'dev-2', label: 'Booth phones' }
+    saveSettings({ headphones: phones })
+    expect(read(syncedFile(dir))).not.toHaveProperty('headphones')
+    expect(read(localFile()).headphones).toEqual(phones)
+    expect(getSettings().headphones).toEqual(phones)
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   // Someone can freeze the machine they play gigs from and keep the laptop updating.
   it('keeps the automatic updates switch on this machine', () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-config-'))
@@ -820,6 +864,12 @@ describe('replaceSettings', () => {
     expect(getSettings().conversionCount).toBe(conversions)
     expect(getSettings().stats.imported).toBe(imported)
     expect(getSettings().theme).toBe('dark')
+  })
+
+  it("keeps this machine's headphones over the backup's", () => {
+    saveSettings({ headphones: { kind: 'channels' } })
+    replaceSettings({ headphones: { kind: 'split' } })
+    expect(getSettings().headphones).toEqual({ kind: 'channels' })
   })
 
   it("keeps this machine's audio output over the backup's", () => {

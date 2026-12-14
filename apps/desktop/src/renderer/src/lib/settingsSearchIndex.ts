@@ -17,6 +17,7 @@ const SETTINGS_IDS: [SettingsTab, string[]][] = [
       'density',
       'language',
       'audioOutput',
+      'headphones',
       'sourcesTitle',
       'updates',
       'autoUpdates',
