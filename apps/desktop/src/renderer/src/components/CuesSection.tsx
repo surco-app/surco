@@ -821,6 +821,7 @@ function Editing({
       (state.grid === null || audit !== undefined),
   )
   const fitPending = gridOff === null && (fitting || (auditing && gridFit === null))
+  const measuringFit = gridOff === null && gridFit === null && !noKicks
   const gridCheck = useMemo(
     () => (audit ? checkOfAudit(audit, programBeats, shiftMs) : null),
     [audit, programBeats, shiftMs],
@@ -3039,6 +3040,7 @@ function Editing({
                               disabledReason={gridOff}
                               measuredBpm={provisional?.bpm}
                               fit={gridFit}
+                              measuring={measuringFit}
                               needsFix={asksForAuto}
                               playheadMs={playheadMs}
                               livePlayheadMs={head.get}

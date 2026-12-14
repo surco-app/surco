@@ -219,6 +219,30 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).toBeDisabled()
   })
 
+  // Full screen, Auto sat dimmed for seconds while the track was measured, with nothing turning:
+  // it read as broken.
+  it('spins over Auto in full screen while Surco still measures the track, and settles when it lands', async () => {
+    let finish: (fit: GridFit | null) => void = () => {}
+    setup(new Promise<GridFit | null>((resolve) => (finish = resolve)))
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeInTheDocument())
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('cues-grid-auto-spinner')).toBeInTheDocument()
+    finish(LATE)
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    expect(screen.queryByTestId('cues-grid-auto-spinner')).toBeNull()
+  })
+
+  it('stops spinning over Auto in full screen when the track has no beats to measure', async () => {
+    const { gridFit } = setup(null)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(gridFit).toHaveBeenCalledWith('103'))
+    await waitFor(() => expect(screen.queryByTestId('cues-grid-auto-spinner')).toBeNull())
+    expect(screen.getByTestId('cues-grid-auto')).toBeDisabled()
+  })
+
   it('leaves full screen with the one Auto in its grid controls, never two buttons for the same fix', async () => {
     setup(LATE)
     await ready()
