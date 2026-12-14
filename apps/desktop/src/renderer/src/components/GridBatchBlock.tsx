@@ -6,14 +6,9 @@ import { useTranslation } from 'react-i18next'
 import { programOf } from '../../../shared/djProgram'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
-import { adjustGrids } from '../lib/cueGridBatch'
+import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
-import {
-  type GridAdjust,
-  undoGridAdjusts,
-  useGridAdjusts,
-  useGridAdjustsUndoable,
-} from '../lib/cueSession'
+import { type GridAdjust, useGridAdjusts, useGridAdjustsUndoable } from '../lib/cueSession'
 import { formatUpTo } from '../lib/numberFormat'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { useAppSettings } from '../lib/settingsContext'
@@ -40,6 +35,7 @@ export function GridBatchBlock({
   const undoable = useGridAdjustsUndoable(targets.map((t) => t.contentId))
   const [busy, setBusy] = useState(false)
   const [at, setAt] = useState<{ index: number; label: string } | null>(null)
+  const [saveFailed, setSaveFailed] = useState(false)
   if (targets.every((t) => cueProgramOf(t.contentId).fixedGrid !== null)) return null
   const checks = targets.map((t) => checkOf(t.contentId))
   const done = checks.filter((c) => c !== undefined).length
@@ -59,8 +55,13 @@ export function GridBatchBlock({
   const adjustOf = (contentId: string) => adjusts.get(contentId)
   const ofKind = (kind: GridAdjust['kind']) =>
     targets.filter((t) => adjustOf(t.contentId)?.kind === kind).length
+  const saved = targets.filter((t) => {
+    const adjust = adjustOf(t.contentId)
+    return adjust?.kind === 'adjusted' && adjust.saved
+  }).length
   const tally = [
-    ['adjusted', tr('editor.cues.gridBatch.adjusted'), ofKind('adjusted')],
+    ['saved', tr('editor.cues.gridBatch.saved'), saved],
+    ['adjusted', tr('editor.cues.gridBatch.adjusted'), ofKind('adjusted') - saved],
     ['fine', tr('editor.cues.gridBatch.fine'), ofKind('fine')],
     ['unmeasured', tr('editor.cues.gridBatch.unmeasured'), ofKind('unmeasured')],
     ['review', tr('editor.cues.gridBatch.review'), ofKind('review')],
@@ -89,9 +90,20 @@ export function GridBatchBlock({
       await adjustGrids(queryClient, targets, settings, (index, target) =>
         setAt({ index, label: target.label }),
       )
+      setAt(null)
+      setSaveFailed((await saveAdjustedGrids(queryClient, targets, settings)) === false)
     } finally {
       setBusy(false)
       setAt(null)
+    }
+  }
+  const undo = async () => {
+    setBusy(true)
+    try {
+      const ids = targets.map((t) => t.contentId)
+      setSaveFailed(!(await undoAdjustedGrids(queryClient, ids, settings)))
+    } finally {
+      setBusy(false)
     }
   }
   return (
@@ -207,11 +219,17 @@ export function GridBatchBlock({
           </ul>
         </div>
       )}
+      {saveFailed && (
+        <p data-testid="grid-batch-save-failed" className="mt-3 text-xs text-warn">
+          {tr('editor.cues.saveFailed')}
+        </p>
+      )}
       {undoable && (
         <button
           type="button"
           data-testid="grid-batch-undo"
-          onClick={() => undoGridAdjusts(targets.map((t) => t.contentId))}
+          disabled={busy}
+          onClick={() => void undo()}
           className={`mt-3 ${LINK}`}
         >
           {tr('editor.cues.gridBatch.undo')}

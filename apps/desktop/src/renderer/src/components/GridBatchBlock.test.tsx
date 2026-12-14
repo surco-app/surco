@@ -7,19 +7,26 @@ import { startDraft } from '../../../shared/cueDraft'
 import type { GridCheck } from '../../../shared/gridAudit'
 import i18n from '../i18n'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
-import type { adjustGrids as AdjustGrids } from '../lib/cueGridBatch'
+import type {
+  adjustGrids as AdjustGrids,
+  saveAdjustedGrids as SaveAdjustedGrids,
+  undoAdjustedGrids as UndoAdjustedGrids,
+} from '../lib/cueGridBatch'
 import {
   forgetDraft,
   type GridAdjust,
   keepDraft,
   keepGridAdjust,
   resetCueSession,
+  undoGridAdjusts,
 } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { GridBatchBlock } from './GridBatchBlock'
 
 const adjustGrids = vi.hoisted(() => vi.fn<typeof AdjustGrids>())
-vi.mock('../lib/cueGridBatch', () => ({ adjustGrids }))
+const saveAdjustedGrids = vi.hoisted(() => vi.fn<typeof SaveAdjustedGrids>())
+const undoAdjustedGrids = vi.hoisted(() => vi.fn<typeof UndoAdjustedGrids>())
+vi.mock('../lib/cueGridBatch', () => ({ adjustGrids, saveAdjustedGrids, undoAdjustedGrids }))
 
 const ON_BEATS: GridCheck = { kind: 'measured', medianMs: 2, sustainedMs: -3 }
 const LATE: GridCheck = { kind: 'measured', medianMs: -102, sustainedMs: -101 }
@@ -38,6 +45,8 @@ afterEach(() => {
   cleanup()
   resetCueSession()
   adjustGrids.mockReset()
+  saveAdjustedGrids.mockReset()
+  undoAdjustedGrids.mockReset()
 })
 
 function setup({
@@ -56,6 +65,11 @@ function setup({
         keepDraft(t.contentId, `k${t.contentId}`, result.after, { ...t, fingerprint: 'f0' })
       keepGridAdjust(t.contentId, result)
     }
+  })
+  saveAdjustedGrids.mockImplementation(async () => null)
+  undoAdjustedGrids.mockImplementation(async (_client, ids) => {
+    undoGridAdjusts(ids)
+    return true
   })
   const onShowInList = vi.fn()
   const onOpen = vi.fn()
@@ -146,6 +160,39 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
     await act(async () => release())
     await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+  })
+
+  // Adjusted below and saved with the button of the section above, the two read as unrelated.
+  it('saves what it adjusted once the last track is done, and says so when the save fails', async () => {
+    setup()
+    saveAdjustedGrids.mockImplementation(async () => false)
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() => expect(saveAdjustedGrids).toHaveBeenCalledTimes(1))
+    expect(saveAdjustedGrids.mock.calls[0][1]).toEqual(TARGETS)
+    expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
+  })
+
+  it('counts apart the grids it saved from the ones left pending', async () => {
+    setup({
+      results: {
+        '201': { kind: 'adjusted', before: null, after: AFTER, saved: true },
+        '202': { kind: 'adjusted', before: AFTER, after: AFTER },
+      },
+      checks: { '201': LATE, '202': LATE, '203': ON_BEATS },
+    })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    const tally = await screen.findByTestId('grid-batch-tally')
+    expect(tally).toHaveTextContent('Ajustadas y guardadas1')
+    expect(tally).toHaveTextContent('Ajustadas1')
+  })
+
+  it('takes back the saved grids too when the adjustment is undone', async () => {
+    setup({ results: { '201': { kind: 'adjusted', before: null, after: AFTER } } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    fireEvent.click(await screen.findByTestId('grid-batch-undo'))
+    await waitFor(() => expect(undoAdjustedGrids).toHaveBeenCalledTimes(1))
+    expect(undoAdjustedGrids.mock.calls[0][1]).toEqual(['201', '202', '203'])
+    expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
   })
 
   it('opens a set-aside track in the editor', async () => {

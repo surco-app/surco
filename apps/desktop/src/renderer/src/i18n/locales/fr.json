@@ -1428,6 +1428,7 @@
         "adjust_one": "Ajuster {{count}} morceau",
         "adjust_other": "Ajuster {{count}} morceaux",
         "adjusted": "Ajustés",
+        "saved": "Ajustés et enregistrés",
         "fine": "Déjà bons",
         "unmeasured": "Pas de temps à mesurer",
         "review": "À revoir à la main",

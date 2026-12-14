@@ -1428,6 +1428,7 @@
         "adjust_one": "Adjust {{count}} track",
         "adjust_other": "Adjust {{count}} tracks",
         "adjusted": "Adjusted",
+        "saved": "Adjusted and saved",
         "fine": "Already fine",
         "unmeasured": "No beats to measure",
         "review": "To check by hand",

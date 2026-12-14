@@ -2,24 +2,16 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { startDraft } from '../../../shared/cueDraft'
 import type { WantedCue } from '../../../shared/cueRules'
-import { type EditableGrid, editableGridOf } from '../../../shared/gridEdit'
+import { editableGridOf } from '../../../shared/gridEdit'
 import type { TrackCueRow } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
-import { cueDraftKey, keepDraft } from './cueSession'
+import { cueDraftKey, type GridBefore, keepDraft } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { saveCueDrafts } from './saveCueDrafts'
 
-// The grid and cues a track had before Auto saved over them with nobody pressing Save. A save
-// leaves the editor no step to undo, so the way back is kept here, for the last track only:
-// it is the DJ's newest action.
-export interface AutoSavedGrid {
-  contentId: string
-  path: string
-  label: string
-  flowId: string
-  grid: EditableGrid
-  cues: Pick<TrackCueRow, 'ms' | 'kind' | 'color'>[]
-}
+// A save leaves the editor no step to undo, so the way back from a grid Auto saved by itself is
+// kept here, for the last track only: it is the DJ's newest action.
+export type AutoSavedGrid = GridBefore
 
 let kept: AutoSavedGrid | null = null
 const listeners = new Set<() => void>()
@@ -50,7 +42,7 @@ export function useAutoSavedGrid(contentId: string): boolean {
 
 // The program gave the saved cues ids of its own, so each cue as it reads now goes back to
 // where its like sat before: Auto moves no cue past half a beat, so the nearest one is it.
-function cuesBack(now: TrackCueRow[], before: AutoSavedGrid['cues']): WantedCue[] | null {
+function cuesBack(now: TrackCueRow[], before: GridBefore['cues']): WantedCue[] | null {
   if (now.length !== before.length) return null
   const left = [...before]
   const back: WantedCue[] = []
@@ -68,8 +60,54 @@ function cuesBack(now: TrackCueRow[], before: AutoSavedGrid['cues']): WantedCue[
   return back
 }
 
-// Puts the grid and the cues back as they were and saves them. False when the track no longer
-// reads as Auto left it, so nothing of a later change is written over.
+// Puts the grids and the cues back as they were and saves them, in one write. A track that no
+// longer reads as Surco left it is skipped, so nothing of a later change is written over. False
+// when the save did not go through or no track could be put back.
+export async function saveGridsBack(
+  client: QueryClient,
+  settings: TwinSettings,
+  savable: (contentId: string) => boolean,
+  saved: GridBefore[],
+): Promise<boolean> {
+  const back = new Set<string>()
+  let queuedBack = false
+  for (const was of saved) {
+    const { contentId } = was
+    const queued = await client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 })
+    if (queued !== null) {
+      // Still waiting for the program to close: taking the save out of the queue is the undo.
+      await window.api.cues.undo(contentId)
+      queuedBack = true
+      continue
+    }
+    const read = await client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 })
+    const cues = read && cuesBack(read.cues, was.cues)
+    if (!read || !cues) continue
+    keepDraft(
+      contentId,
+      cueDraftKey(contentId, read.fingerprint, null),
+      startDraft(
+        cues,
+        was.flowId,
+        read.cues.filter((c) => c.loop).map((c) => c.id),
+        was.grid,
+        read.gridFingerprint,
+        editableGridOf(read.grid),
+      ),
+      { path: was.path, label: was.label, fingerprint: read.fingerprint },
+    )
+    back.add(contentId)
+  }
+  if (queuedBack) await client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
+  if (back.size === 0) return queuedBack
+  const done = await saveCueDrafts(client, settings, (id) => back.has(id), savable)
+  if (!done?.ok) return false
+  await Promise.all(
+    [...back].map((id) => client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })),
+  )
+  return true
+}
+
 export async function undoAutoSavedGrid(
   client: QueryClient,
   settings: TwinSettings,
@@ -78,32 +116,5 @@ export async function undoAutoSavedGrid(
   const saved = kept
   if (!saved) return false
   forgetAutoSavedGrid()
-  const { contentId } = saved
-  const queued = await client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 })
-  if (queued !== null) {
-    // Still waiting for the program to close: taking the save out of the queue is the undo.
-    await window.api.cues.undo(contentId)
-    await client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
-    return true
-  }
-  const read = await client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 })
-  const cues = read && cuesBack(read.cues, saved.cues)
-  if (!read || !cues) return false
-  keepDraft(
-    contentId,
-    cueDraftKey(contentId, read.fingerprint, null),
-    startDraft(
-      cues,
-      saved.flowId,
-      read.cues.filter((c) => c.loop).map((c) => c.id),
-      saved.grid,
-      read.gridFingerprint,
-      editableGridOf(read.grid),
-    ),
-    { path: saved.path, label: saved.label, fingerprint: read.fingerprint },
-  )
-  const done = await saveCueDrafts(client, settings, (id) => id === contentId, savable)
-  if (!done?.ok) return false
-  await client.invalidateQueries({ queryKey: trackCuesQuery(contentId).queryKey })
-  return true
+  return saveGridsBack(client, settings, savable, [saved])
 }

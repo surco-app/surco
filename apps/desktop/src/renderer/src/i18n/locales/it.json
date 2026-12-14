@@ -1428,6 +1428,7 @@
         "adjust_one": "Regola {{count}} brano",
         "adjust_other": "Regola {{count}} brani",
         "adjusted": "Regolati",
+        "saved": "Regolati e salvati",
         "fine": "Erano già a posto",
         "unmeasured": "Nessun beat da misurare",
         "review": "Da controllare a mano",

@@ -1428,6 +1428,7 @@
         "adjust_one": "{{count}} トラックを調整",
         "adjust_other": "{{count}} トラックを調整",
         "adjusted": "調整済み",
+        "saved": "調整して保存済み",
         "fine": "もともと合っていた",
         "unmeasured": "測定できる拍なし",
         "review": "手動で確認",
