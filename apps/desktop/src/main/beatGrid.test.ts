@@ -45,6 +45,34 @@ const phaseError = (fitMs: number, trueMs: number, bpm: number): number => {
   return Math.min(d, period - d)
 }
 
+// Jetlag (Alphazone Remix): the kick clicks on the beat inside a full mix, and a bass a sixteenth
+// later rises more than the kick does.
+function kickThenBass(bpm: number, firstMs: number, seconds: number): Float32Array {
+  const period = 60 / bpm
+  const pcm = new Float32Array(SR * seconds)
+  let noise = 1
+  for (let i = 0; i < pcm.length; i++) {
+    noise = (noise * 16807) % 2147483647
+    const white = noise / 2147483647 - 0.5
+    const pad = 0.25 * Math.sin((2 * Math.PI * 300 * i) / SR)
+    const t = i / SR - firstMs / 1000
+    if (t < 0) {
+      pcm[i] = pad
+      continue
+    }
+    const inBeat = t % period
+    const click = 0.5 * white * Math.exp(-inBeat * 400)
+    const kick = 0.25 * Math.sin(2 * Math.PI * 60 * inBeat) * Math.exp(-inBeat * 20)
+    const late = inBeat - period / 4
+    const bass =
+      late < 0
+        ? 0
+        : 0.8 * Math.sin(2 * Math.PI * 80 * late) * Math.min(1, late * 100) * Math.exp(-late * 10)
+    pcm[i] = pad + click + kick + bass
+  }
+  return pcm
+}
+
 describe('fitBeatGrid', () => {
   it('puts the beat where the kick starts, not where its bass swells to the loudest point a tenth of a second later', () => {
     const fit = fitBeatGrid(danceTrack(140, 250, 90), SR)
@@ -78,6 +106,14 @@ describe('fitBeatGrid', () => {
     if (!fit) throw new Error('a steady hit must fit a grid')
     expect(fit.bpm).toBeCloseTo(bpm, 1)
     expect(phaseError(fit.firstMs, firstMs, bpm)).toBeLessThan(5)
+  })
+
+  it('puts the beat on the kick that clicks, not on a bass a sixteenth later that rises more than the kick does', () => {
+    const fit = fitBeatGrid(kickThenBass(140, 190, 90), SR)
+    if (!fit?.fine) throw new Error('a steady kick must fit a grid')
+    expect(phaseError(fit.firstMs, 190, 140)).toBeLessThan(5)
+    expect(fit.fine.length).toBeGreaterThan(20)
+    for (const reading of fit.fine) expect(phaseError(reading.firstMs, 190, 140)).toBeLessThan(5)
   })
 
   it('pins the tempo to a hundredth, so a cue 48 bars from the drop still lands on its beat', () => {
@@ -223,6 +259,15 @@ describe('auditGrid', () => {
       beats.push(ms + REKORDBOX_BEAT_AFTER_RISE_MS + offsetMs)
     return beats
   }
+
+  it('reads a grid on the kick as right when a bass a sixteenth later rises more, so Auto is never asked to move it there', () => {
+    const period = 60000 / 140
+    const beats: number[] = []
+    for (let ms = 190; ms < 90000; ms += period) beats.push(ms)
+    const { windows, total } = auditGrid(kickThenBass(140, 190, 90), SR, beats, 0)
+    expect(windows.length).toBe(total)
+    for (const w of windows) expect(Math.abs(w.offsetMs)).toBeLessThan(5)
+  })
 
   it('finds the hit on a grid that is right, so a good grid is never flagged', () => {
     const audit = auditGrid(danceTrack(140, 250, 120), SR, programGrid(140, 250, 120, 0), 0)

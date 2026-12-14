@@ -19,6 +19,15 @@ const FINE_SURE_RATIO = 2
 const LEVEL_FLOOR = 1e-6
 const EARLIER_RISE_RATIO = 0.9
 
+// In a full mix a bass a sixteenth after the kick can rise more than the kick does, and the
+// steepest rise of the whole band is then a quarter beat late (Jetlag, I Try To Find, Talking: 24
+// good rekordbox grids in a collection of 1,673 that Auto moved by 70 to 110 ms). A kick clicks
+// and a bass does not, so the rise of the band above 2 kHz is added to choose the hit.
+const CLICK_EDGE_HZ = 2000
+// The whole band still times the hit, as it was calibrated against rekordbox: the choice snaps to
+// its nearest rise within 1/48 of a beat, 9 ms at 140 BPM.
+const SNAP_BEAT_SHARE = 1 / 48
+
 function hitStart(rises: number[], steepest: number): number {
   const bins = rises.length
   for (let back = Math.round(bins / 4); back >= 1; back--) {
@@ -73,57 +82,129 @@ function foldedMeans(
   }
 }
 
-function surestRise(
-  levels: Float32Array,
-  periodFrames: number,
-  from: number,
-  to: number,
-): { phase: number; sure: number } {
-  const mean = foldedMeans(levels, periodFrames, FINE_BINS, from, to)
-  const reach = (2 * FINE_BINS) / BINS
-  const rises = Array.from({ length: FINE_BINS }, (_, b) => {
+function risesOf(mean: (bin: number) => number, bins: number): number[] {
+  const reach = (2 * bins) / BINS
+  return Array.from({ length: bins }, (_, b) => {
     let rise = 0
     for (let k = 1; k <= reach; k++) rise += mean(b + k) - mean(b - k)
     return rise
   })
-  const best = hitStart(rises, rises.indexOf(Math.max(...rises)))
-  const apart = (a: number, b: number) => {
-    const d = Math.abs(a - b) % FINE_BINS
-    return Math.min(d, FINE_BINS - d) > FINE_BINS / 16
+}
+
+// Where the hit starts: the bin the whole band and the click together rise most at, moved to the
+// nearest rise of the whole band. An off-beat hat over a bass clicks and rises like a kick, and it
+// starts a bin or two apart from where the kick would be read, so a window is read on the half the
+// kick is in, told as phaseScoreOf tells it for the whole track.
+function hitBin(
+  full: number[],
+  click: number[],
+  level: (bin: number) => number,
+  low: (bin: number) => number,
+): { best: number; chosen: number; steepest: number; scored: number[] } {
+  const bins = full.length
+  const scored = full.map((rise, b) => rise + click[b])
+  const steepest = scored.indexOf(Math.max(...scored))
+  const chosen = hitStart(scored, steepest)
+  const peak = (b: number) =>
+    full[b] > 0 && full[b] >= full[(b + 1) % bins] && full[b] >= full[(b - 1 + bins) % bins]
+  const reach = Math.round(bins * SNAP_BEAT_SHARE)
+  const riseNear = (at: number): number | null => {
+    for (let k = 0; k <= reach; k++)
+      for (const b of [(at + k) % bins, (at - k + bins) % bins]) if (peak(b)) return b
+    return null
   }
+  const lowsAfter = (b: number) => {
+    let sum = 0
+    for (let k = 0; k < bins / 4; k++) sum += Math.exp(low(b + k))
+    return sum
+  }
+  const attack = (b: number) => {
+    let rise = 0
+    for (let k = 0; k < bins / 8; k++) rise += level(b + k) - level(b - 1 - k)
+    return rise / (bins / 8)
+  }
+  const other = (chosen + bins / 2) % bins
+  const onKick =
+    Math.log(lowsAfter(chosen) / lowsAfter(other)) / LOW_LEVEL_SCALE +
+      (attack(chosen) - attack(other)) / ATTACK_SCALE >=
+    0
+  const turned = onKick ? null : riseNear(other)
+  return { best: turned ?? riseNear(chosen) ?? chosen, chosen, steepest, scored }
+}
+
+const apartIn =
+  (bins: number) =>
+  (a: number, b: number): boolean => {
+    const d = Math.abs(a - b) % bins
+    return Math.min(d, bins - d) > bins / 16
+  }
+
+function surestRise(
+  bands: Bands,
+  periodFrames: number,
+  from: number,
+  to: number,
+): { phase: number; sure: number } {
+  const level = foldedMeans(bands.full, periodFrames, FINE_BINS, from, to)
+  const { best, chosen, scored } = hitBin(
+    risesOf(level, FINE_BINS),
+    risesOf(foldedMeans(bands.click, periodFrames, FINE_BINS, from, to), FINE_BINS),
+    level,
+    foldedMeans(bands.low, periodFrames, FINE_BINS, from, to),
+  )
+  const apart = apartIn(FINE_BINS)
   const second = Math.max(
     0,
-    ...rises.filter((_, b) => apart(b, best) && apart(b, best + FINE_BINS / 2)),
+    ...scored.filter((_, b) => apart(b, chosen) && apart(b, chosen + FINE_BINS / 2)),
   )
   return {
     phase: (best + 0.5) / FINE_BINS,
-    sure: second > 0 ? rises[best] / second : Number.POSITIVE_INFINITY,
+    sure: second > 0 ? scored[chosen] / second : Number.POSITIVE_INFINITY,
   }
 }
 
 function steepestRise(
-  levels: Float32Array,
+  bands: Bands,
   periodFrames: number,
   from = 0,
-  to = levels.length,
+  to = bands.full.length,
 ): number {
-  const sum = new Float64Array(BINS)
-  const count = new Float64Array(BINS)
-  for (let f = from; f < to; f++) {
-    const p = f / periodFrames
-    const bin = Math.floor((p - Math.floor(p)) * BINS)
-    sum[bin] += levels[f]
-    count[bin]++
-  }
-  const mean = (bin: number): number => {
-    const at = (bin + BINS) % BINS
-    return Math.log(sum[at] / (count[at] || 1) + LEVEL_FLOOR)
-  }
-  const rises = Array.from(
-    { length: BINS },
-    (_, b) => mean(b + 1) + mean(b + 2) - mean(b - 1) - mean(b - 2),
+  const level = foldedMeans(bands.full, periodFrames, BINS, from, to)
+  const { best } = hitBin(
+    risesOf(level, BINS),
+    risesOf(foldedMeans(bands.click, periodFrames, BINS, from, to), BINS),
+    level,
+    foldedMeans(bands.low, periodFrames, BINS, from, to),
   )
-  return (hitStart(rises, rises.indexOf(Math.max(...rises))) + 0.5) / BINS
+  return (best + 0.5) / BINS
+}
+
+interface Bands {
+  full: Float32Array
+  click: Float32Array
+  low: Float32Array
+}
+
+function highBand(pcm: Float32Array, sampleRate: number): Float32Array {
+  const a = 1 - Math.exp((-2 * Math.PI * CLICK_EDGE_HZ) / sampleRate)
+  const out = new Float32Array(pcm.length)
+  let once = 0
+  let twice = 0
+  for (let i = 0; i < pcm.length; i++) {
+    once += a * (pcm[i] - once)
+    const first = pcm[i] - once
+    twice += a * (first - twice)
+    out[i] = first - twice
+  }
+  return out
+}
+
+function bandsOf(pcm: Float32Array, sampleRate: number, hop: number): Bands {
+  return {
+    full: energy(pcm, hop),
+    click: energy(highBand(pcm, sampleRate), hop),
+    low: energy(lowBand(pcm, sampleRate), hop),
+  }
 }
 
 export function fitBeatGrid(pcm: Float32Array, sampleRate: number): BeatGridFit | null {
@@ -131,12 +212,12 @@ export function fitBeatGrid(pcm: Float32Array, sampleRate: number): BeatGridFit 
   if (!coarse) return null
   const { bpm } = coarse
   const periodFrames = (60 * sampleRate) / HOP / bpm
-  const levels = energy(pcm)
+  const bands = bandsOf(pcm, sampleRate, HOP)
   const periodMs = 60000 / bpm
   return {
     bpm,
-    firstMs: steepestRise(levels, periodFrames) * periodMs,
-    phases: phasesOf(levels, periodFrames, periodMs, sampleRate),
+    firstMs: steepestRise(bands, periodFrames) * periodMs,
+    phases: phasesOf(bands, periodFrames, periodMs, sampleRate),
     fine: finePhasesOf(pcm, bpm, sampleRate),
   }
 }
@@ -146,7 +227,8 @@ function finePhasesOf(
   bpm: number,
   sampleRate: number,
 ): { ms: number; firstMs: number }[] {
-  const levels = energy(pcm, FINE_HOP)
+  const bands = bandsOf(pcm, sampleRate, FINE_HOP)
+  const levels = bands.full
   const periodFrames = (60 * sampleRate) / FINE_HOP / bpm
   const periodMs = 60000 / bpm
   const msPerFrame = (FINE_HOP / sampleRate) * 1000
@@ -160,7 +242,7 @@ function finePhasesOf(
     let sum = 0
     for (let f = from; f < from + window; f++) sum += levels[f]
     if (sum / window < loud) continue
-    const { phase, sure } = surestRise(levels, periodFrames, from, from + window)
+    const { phase, sure } = surestRise(bands, periodFrames, from, from + window)
     if (sure < FINE_SURE_RATIO) continue
     out.push({ ms: (from + window / 2) * msPerFrame, firstMs: phase * periodMs })
   }
@@ -168,11 +250,12 @@ function finePhasesOf(
 }
 
 function phasesOf(
-  levels: Float32Array,
+  bands: Bands,
   periodFrames: number,
   periodMs: number,
   sampleRate: number,
 ): { ms: number; firstMs: number }[] {
+  const levels = bands.full
   const meanOf = (from: number, to: number): number => {
     let sum = 0
     for (let f = from; f < to; f++) sum += levels[f]
@@ -187,7 +270,7 @@ function phasesOf(
     if (meanOf(from, from + window) < loud) continue
     out.push({
       ms: (from + window / 2) * msPerFrame,
-      firstMs: steepestRise(levels, periodFrames, from, from + window) * periodMs,
+      firstMs: steepestRise(bands, periodFrames, from, from + window) * periodMs,
     })
   }
   return out
@@ -233,19 +316,18 @@ function kickedWindows(
   beatsMs: number[],
   leadMs: number,
 ): { kicked: KickedWindow[]; total: number } {
-  const levels = energy(pcm, FINE_HOP)
-  const lows = energy(lowBand(pcm, sampleRate), FINE_HOP)
+  const { full: levels, click: clicks, low: lows } = bandsOf(pcm, sampleRate, FINE_HOP)
   const msPerFrame = (FINE_HOP / sampleRate) * 1000
   let total = 0
   for (const l of levels) total += l
   const loud = (total / Math.max(1, levels.length)) * SILENT_WINDOW_RATIO
-  const reach = (2 * FINE_BINS) / BINS
   const heard: (KickedWindow & { kick: number })[] = []
   let count = 0
   for (let i = 0; i + AUDIT_WINDOW_BEATS < beatsMs.length; i += AUDIT_STEP_BEATS) {
     count++
     const sum = new Float64Array(FINE_BINS)
     const lowSum = new Float64Array(FINE_BINS)
+    const clickSum = new Float64Array(FINE_BINS)
     const hits = new Float64Array(FINE_BINS)
     let level = 0
     let frames = 0
@@ -259,46 +341,42 @@ function kickedWindows(
         if (bin < 0 || bin >= FINE_BINS) continue
         sum[bin] += levels[f]
         lowSum[bin] += lows[f]
+        clickSum[bin] += clicks[f]
         hits[bin]++
         level += levels[f]
         frames++
       }
     }
     if (frames === 0 || level / frames < loud) continue
-    const risesOf = (sums: Float64Array): number[] => {
-      const mean = (bin: number): number => {
+    const meanOf =
+      (sums: Float64Array) =>
+      (bin: number): number => {
         const at = ((bin % FINE_BINS) + FINE_BINS) % FINE_BINS
         return Math.log(sums[at] / (hits[at] || 1) + LEVEL_FLOOR)
       }
-      return Array.from({ length: FINE_BINS }, (_, b) => {
-        let rise = 0
-        for (let k = 1; k <= reach; k++) rise += mean(b + k) - mean(b - k)
-        return rise
-      })
-    }
-    const rises = risesOf(sum)
-    const steepest = rises.indexOf(Math.max(...rises))
-    const best = hitStart(rises, steepest)
-    const apart = (a: number, b: number) => {
-      const d = Math.abs(a - b) % FINE_BINS
-      return Math.min(d, FINE_BINS - d) > FINE_BINS / 16
-    }
+    const { best, chosen, steepest, scored } = hitBin(
+      risesOf(meanOf(sum), FINE_BINS),
+      risesOf(meanOf(clickSum), FINE_BINS),
+      meanOf(sum),
+      meanOf(lowSum),
+    )
+    const apart = apartIn(FINE_BINS)
     const second = Math.max(
       0,
-      ...rises.filter((_, b) =>
-        [best, best + FINE_BINS / 2, steepest, steepest + FINE_BINS / 2].every((at) =>
+      ...scored.filter((_, b) =>
+        [chosen, chosen + FINE_BINS / 2, steepest, steepest + FINE_BINS / 2].every((at) =>
           apart(b, at),
         ),
       ),
     )
-    if (second > 0 && rises[steepest] / second < FINE_SURE_RATIO) continue
+    if (second > 0 && scored[steepest] / second < FINE_SURE_RATIO) continue
     const period = (beatsMs[i + AUDIT_WINDOW_BEATS] - beatsMs[i]) / AUDIT_WINDOW_BEATS
     const phase = (best + 0.5) / FINE_BINS - 0.5
     const folded = Math.abs(phase) > 0.25 ? phase - Math.sign(phase) * 0.5 : phase
     heard.push({
       ms: beatsMs[i + AUDIT_WINDOW_BEATS / 2],
       offsetMs: folded * period + REKORDBOX_BEAT_AFTER_RISE_MS,
-      kick: Math.max(...risesOf(lowSum)),
+      kick: Math.max(...risesOf(meanOf(lowSum), FINE_BINS)),
     })
   }
   const kicks = heard.map((w) => w.kick).sort((a, b) => a - b)
