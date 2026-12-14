@@ -137,6 +137,88 @@ describe('fitGrid', () => {
   })
 })
 
+describe('Auto on a grid at another tempo than Surco hears', () => {
+  // Bump In Car: rekordbox counts 75 BPM and Surco hears 150, so every other beat Surco hears has
+  // no line. Measured from one of those, the grid moved half of its own beat onto the hat.
+  it('lands a half-time grid on the kick nearest its lines, not on the beat in between that only Surco counts', () => {
+    const grid = { bpm: 75, anchorMs: 446 }
+    const fit = { bpm: 150, firstMs: 42.3 }
+    const fitted = autoFitGrid(grid, fit, 0, drawn(grid, 60000), true)
+    expect(fitted.bpm).toBe(75)
+    expect(fitted.anchorMs).toBeCloseTo(442.3, 6)
+  })
+
+  // Someday: rekordbox counts 159.54 and Surco hears 79.77. A kick Surco hears half a rekordbox
+  // beat from the lines is the off-beat question Auto leaves to the program, at either tempo.
+  it('keeps a double-time grid on its own half of the beat, as it does when the tempos agree', () => {
+    const grid = { bpm: 160, anchorMs: 100 }
+    const fit = { bpm: 80, firstMs: 100 + 187.5 + 3.8 }
+    const fitted = autoFitGrid(grid, fit, 0, drawn(grid, 60000), true)
+    expect(fitted.bpm).toBe(160)
+    expect(fitted.anchorMs).toBeCloseTo(103.8, 6)
+  })
+
+  // Love: rekordbox counts 136 and Surco heard 181.33, four thirds of it. Where Surco hears a
+  // beat says nothing about a grid at another tempo, and Auto moved a good grid 58 ms.
+  it('leaves the grid alone when the tempo Surco hears is neither its own nor double or half of it', () => {
+    const grid = { bpm: 136, anchorMs: 200 }
+    const fit = { bpm: 181.33, firstMs: 257.9 }
+    expect(autoFitGrid(grid, fit, 0, drawn(grid, 60000), true)).toEqual(grid)
+    expect(autoFitGrid(grid, fit, 0, drawn(grid, 60000), false)).toEqual(grid)
+    expect(fitGrid(grid, fit, 0, drawn(grid, 60000))).toEqual(grid)
+  })
+
+  // An intro at 100 and the body at 128, which is what Surco hears: judged by the intro's tempo
+  // alone, Auto did nothing on the body under the playhead.
+  it('fits the zone under the playhead when Surco hears its tempo, whatever the first zone counts', () => {
+    const grid = {
+      bpm: 100,
+      anchorMs: 0,
+      zones: [{ fromMs: 60000, bpm: 128, anchorMs: 60000 }],
+    }
+    const fit = { bpm: 128, firstMs: 60000 + 12 - 128 * 468.75 }
+    const fitted = autoFitGrid(grid, fit, 90000, [], false)
+    expect(fitted.bpm).toBe(100)
+    expect(fitted.anchorMs).toBe(0)
+    expect(fitted.zones?.[0].anchorMs).toBeCloseTo(60012, 6)
+  })
+
+  // A short intro at 136 and the track at 138: with zones Auto lays the whole grid anew at the
+  // tempo heard, so the body vouches for it even when the first zone does not.
+  it('lays a zoned grid anew when any of its zones counts the tempo Surco hears', () => {
+    const grid = {
+      bpm: 136,
+      anchorMs: 0,
+      zones: [{ fromMs: 30000, bpm: 138, anchorMs: 30000 }],
+    }
+    const fit = { bpm: 138, firstMs: 7 }
+    const fitted = autoFitGrid(grid, fit, 0, [], true)
+    expect(fitted.bpm).toBeCloseTo(138, 6)
+    expect(fitted.zones).toBeUndefined()
+  })
+
+  // The editor and the batch tell "Auto left it alone" by getting the very grid they gave.
+  it('hands back the very grid it was given when it leaves it alone, zone under the playhead included', () => {
+    const grid = {
+      bpm: 128,
+      anchorMs: 0,
+      zones: [{ fromMs: 60000, bpm: 100, anchorMs: 60000 }],
+    }
+    const fit = { bpm: 128, firstMs: 12 }
+    expect(autoFitGrid(grid, fit, 90000, [], false)).toBe(grid)
+  })
+
+  it('keeps the zones of a grid it cannot judge, since dropping them would retime the rest of the track', () => {
+    const grid = {
+      bpm: 136,
+      anchorMs: 200,
+      zones: [{ fromMs: 120200, bpm: 138, anchorMs: 120200 }],
+    }
+    const fit = { bpm: 181.33, firstMs: 257.9 }
+    expect(autoFitGrid(grid, fit, 0, drawn(grid, 240000), true)).toEqual(grid)
+  })
+})
+
 describe('gridOffsets', () => {
   it('shows the same offset here and at the end for a shifted grid, the common case', () => {
     expect(
@@ -886,6 +968,81 @@ describe('Auto on the fine measurements', () => {
     expect(Math.max(...bends)).toBeLessThanOrEqual(2)
     for (const ms of [300000, 350000, 365000, 374000])
       expect(offAt(auto, ms, phaseAt(ms))).toBeLessThanOrEqual(3)
+  })
+
+  // Symbol's outro read on the kick alone: the tempo climbs for ten seconds, 25 ms in all, and
+  // the readings on the way are too far apart to pass for neighbours, so each stood alone and
+  // the half minute after them, where the DJ mixes out, was dropped as a misreading.
+  it('follows an outro reached through a few readings that walk there, though no two of them are neighbours', () => {
+    const fit = fitOf([
+      ...fineEvery(1000, 328000, () => 0),
+      { ms: 330000, firstMs: 100 - 19 },
+      { ms: 332000, firstMs: 100 - 6 },
+      { ms: 334000, firstMs: 100 - 12 },
+      { ms: 335500, firstMs: 100 - 15 },
+      { ms: 337000, firstMs: 100 - 15 },
+      ...fineEvery(339000, 364000, () => -26),
+      { ms: 371000, firstMs: 100 - 30 },
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [260000, 320000, 326000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(4)
+    for (const ms of [344000, 355000, 363000]) expect(offAt(auto, ms, -26)).toBeLessThanOrEqual(4)
+  })
+
+  // Three jumps in ten seconds are a tempo on the move and not a master spliced three times:
+  // stepping at each one left a two second zone at 135 BPM in a 140 BPM track, which a synced
+  // deck would have followed.
+  it('rides the readings on the way to that outro as a bend, with no zone at a tempo the track never has', () => {
+    const fit = fitOf([
+      ...fineEvery(1000, 328000, () => 0),
+      { ms: 330000, firstMs: 100 - 19 },
+      { ms: 332000, firstMs: 100 - 6 },
+      { ms: 334000, firstMs: 100 - 12 },
+      { ms: 335500, firstMs: 100 - 15 },
+      { ms: 337000, firstMs: 100 - 15 },
+      ...fineEvery(339000, 364000, () => -26),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const bpm of gridTempos(auto, DURATION))
+      expect(Math.abs(bpm / BPM - 1)).toBeLessThan(0.005)
+    const beats = drawn(auto, DURATION)
+    const steps = beats.slice(1).map((b, i) => b - beats[i])
+    const bends = steps.slice(1).map((s, i) => Math.abs(s - steps[i]))
+    expect(Math.max(...bends)).toBeLessThanOrEqual(2)
+  })
+
+  // What sets that outro apart from a misreading: the readings between walk from one level to
+  // the other. Ones that land outside the two levels say nothing of a ramp, and the ending is
+  // too short for the list to warn of it on its own.
+  it('drops a displaced ending whose way there is not walked by the readings between', () => {
+    const fit = fitOf([
+      ...fineEvery(1000, 328000, () => 0),
+      { ms: 330000, firstMs: 100 + 19 },
+      { ms: 332000, firstMs: 100 - 40 },
+      { ms: 334000, firstMs: 100 + 12 },
+      { ms: 337000, firstMs: 100 - 45 },
+      ...fineEvery(339000, 356000, () => -26),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [260000, 320000, 350000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+  })
+
+  // The list warns of an ending that holds off the line for eight of its windows, 56 beats. Auto
+  // dropped that same ending as a misreading unless it lasted 40 s, so the warning never went
+  // out and the batch set the track aside as no better.
+  it('follows an ending that holds displaced for as long as the list takes to warn of it', () => {
+    const fit = fitOf([...fineEvery(1000, 328000, () => 0), ...fineEvery(330000, 360000, () => 19)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [260000, 320000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+    for (const ms of [336000, 348000, 358000]) expect(offAt(auto, ms, 19)).toBeLessThanOrEqual(3)
+  })
+
+  // One tempo for the whole track cannot step, and leaning its line towards that ending would
+  // slide the rest of the track off the kick.
+  it('keeps a single tempo on the body of the track when only its ending holds displaced', () => {
+    const fit = fitOf([...fineEvery(1000, 328000, () => 0), ...fineEvery(330000, 360000, () => 19)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], false)
+    for (const ms of [20000, 160000, 320000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(1)
   })
 
   // Symbol's own outro: three readings still on the ramp after the break, then the kicks hold.

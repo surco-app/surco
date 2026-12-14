@@ -281,7 +281,8 @@ export function CueGridControls({
           }
           // A bare word at rest, as the mix decks draw their controls; the accent fill is a warning
           // to act on. One weight in both states, so Auto keeps its width when the warning lights.
-          className="press relative flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
+          // The margin keeps that fill off the BPM field, which it otherwise all but touches.
+          className="press relative ml-1.5 flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
           {!disabledReason && <Tooltip label={tr('editor.cues.grid.autoHint')} />}
           {measuring && (

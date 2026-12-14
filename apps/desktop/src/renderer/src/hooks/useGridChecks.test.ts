@@ -11,7 +11,7 @@ import type { TrackCues } from '../../../shared/types'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import { installApi } from '../test/api'
 import { resetGridChecks, useGridChecks } from './useGridChecks'
-import { trackCuesQuery } from './useTrackCues'
+import { gridAuditQuery, trackCuesQuery } from './useTrackCues'
 
 // A burst of measures is told at most once a second, so the counts land within two.
 configure({ asyncUtilTimeout: 2000 })
@@ -303,6 +303,25 @@ describe('useGridChecks', () => {
     const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
     await waitFor(() => expect(result.current.done).toBe(3))
     expect(gridAudit).toHaveBeenCalledWith('102', expect.any(Array), 'low')
+  })
+
+  // After an update the sweep keeps the reading an older detector left, and the editor or the
+  // batch hears the track again. The row kept its old warning until the app was restarted.
+  it('takes the reading the editor or the batch just heard for a grid it already judged', async () => {
+    const { gridAudit, client, wrapper } = setup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    expect(needsFix(result.current.checkOf('t2'))).toBe(true)
+    const beats = readOn('102', ANCHORS['102']).grid.map((b) => b.ms)
+    gridAudit.mockImplementation(async (_id, heard) => ({
+      windows: heard.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs: 0 })),
+      total: Math.ceil(heard.length / 8),
+      periodMs: PERIOD,
+      heardPerMinute: 30,
+    }))
+    await act(() => client.fetchQuery(gridAuditQuery('102', beats)))
+    await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(false))
+    expect(gridAudit).toHaveBeenCalledTimes(4)
   })
 
   it('recounts when tolerance changes without measuring again', async () => {
