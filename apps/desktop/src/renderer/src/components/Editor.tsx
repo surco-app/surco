@@ -140,7 +140,7 @@ import { editorPlace } from '../lib/editorPlace'
 import { exportButtonLabel } from '../lib/exportLabel'
 import { buildFieldSpecs, type FieldRestore, type PlaylistsSpec } from '../lib/fieldSpecs'
 import { FIELD_DEFS, labeledFields, PLAYLIST_FIELDS } from '../lib/fields'
-import { focusHeld } from '../lib/focusHold'
+import { focusHeld, releaseHeldFocus } from '../lib/focusHold'
 import { genreChips as buildGenreChips } from '../lib/genre'
 import { FOCUSABLE, ownsKeystroke } from '../lib/keymap'
 import { LAYER } from '../lib/layers'
@@ -680,6 +680,7 @@ export const Editor = memo(function Editor({
         .join('\n')
     : item.id
   const placedFor = useRef<string | null>(null)
+  const showsCues = !!rekordboxCue && !isMulti
   useLayoutEffect(() => {
     const el = scrollRef.current
     // A run again on the same place (StrictMode, a section maximized) must not undo the glide.
@@ -691,8 +692,10 @@ export const Editor = memo(function Editor({
     const stay =
       editorPlace.trackId === placeId ||
       editorPlace.steppedInPlace ||
-      focusHeld() ||
+      (focusHeld() && showsCues) ||
       maximized !== null
+    // No cue editor will mount to take the held focus, so the hold ends here.
+    if (!showsCues) releaseHeldFocus()
     editorPlace.steppedInPlace = false
     editorPlace.trackId = placeId
     if (stay) {
@@ -709,7 +712,7 @@ export const Editor = memo(function Editor({
     // From where the last track was left up to the top: the glide says the track changed.
     el.scrollTop = from
     el.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [scrollRef, placeId, maximized])
+  }, [scrollRef, placeId, maximized, showsCues])
   const stepTrackInPlace = useMemo(
     () =>
       onStepTrack &&

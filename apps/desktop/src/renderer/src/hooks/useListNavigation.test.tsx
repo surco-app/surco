@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { holdFocus, takeHeldFocus } from '../lib/focusHold'
+import { holdFocus, releaseHeldFocus } from '../lib/focusHold'
 import { useListNavigation } from './useListNavigation'
 
 const keys = Array.from({ length: 1000 }, (_, i) => `t${i}`)
@@ -114,7 +114,7 @@ describe('useListNavigation stepping from a section that holds the focus', () =>
     holdFocus()
     act(() => result.current.moveSelection(-1))
     expect(rowEls.current.get('t0')).not.toHaveFocus()
-    takeHeldFocus(null)
+    releaseHeldFocus()
   })
 })
 

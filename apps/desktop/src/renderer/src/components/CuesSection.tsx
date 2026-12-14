@@ -150,7 +150,13 @@ import { recordCueEdits } from '../lib/cueTasteEdits'
 import { planTwins, type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { formatTime, signedWhole } from '../lib/duration'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
-import { holdFocus, takeHeldFocus } from '../lib/focusHold'
+import {
+  focusPending,
+  holdFocus,
+  releaseHeldFocus,
+  subscribeFocusHold,
+  takeHeldFocus,
+} from '../lib/focusHold'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
@@ -1324,7 +1330,9 @@ function Editing({
       if (editor?.contains(document.activeElement)) holdFocus()
     }
   }, [])
-  useEffect(() => takeHeldFocus(editorRef.current), [])
+  useEffect(() => {
+    if (editorRef.current) takeHeldFocus(editorRef.current)
+  }, [])
   const wanted = wantedOfDraft(state.cues)
   const clearable = state.cues.some((c) => !state.locked.includes(c.key))
   const sameCues = useMemo(
@@ -3245,10 +3253,6 @@ export function CuesSection({
       el.removeEventListener('focusout', leave)
     }
   }, [])
-  useEffect(() => {
-    if (maximized || !(audition.playing || (open && working))) return
-    return claimKeys({ play: () => toggle.current() })
-  }, [maximized, audition.playing, open, working])
   const editable =
     !isError &&
     shown !== undefined &&
@@ -3260,6 +3264,17 @@ export function CuesSection({
   const loading =
     !isError && shown !== null && (shown === undefined || queued === undefined || measuring)
   const full = maximized && (editable || loading)
+  // A step pressed from the editor leaves the focus waiting for the next one. While that one
+  // loads Space is still the preview's; a track with no editor has nobody to hand it to.
+  const pending = useSyncExternalStore(subscribeFocusHold, focusPending)
+  useEffect(() => {
+    if (pending && !loading && !editable) releaseHeldFocus()
+  }, [pending, loading, editable])
+  const worksHere = working || (pending && loading)
+  useEffect(() => {
+    if (maximized || !(audition.playing || (open && worksHere))) return
+    return claimKeys({ play: () => toggle.current() })
+  }, [maximized, audition.playing, open, worksHere])
   // Gated on being on screen: the cues are read while the section is folded, and opening it
   // after that shows no skeleton for the editor to fade in from. Not when maximized: there the
   // skeleton already draws the header and the strip's box, so the editor cuts in instead.

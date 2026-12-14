@@ -22,7 +22,7 @@ import { resetEditorSections } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { Command } from '../lib/commands'
 import { resetCueSession } from '../lib/cueSession'
-import { takeHeldFocus } from '../lib/focusHold'
+import { focusHeld, holdFocus, releaseHeldFocus } from '../lib/focusHold'
 import { SettingsProvider } from '../lib/settingsContext'
 import { runKeyClaim } from '../lib/spaceClaim'
 import { installApi } from '../test/api'
@@ -95,7 +95,7 @@ function stubSound() {
 
 afterEach(() => {
   cleanup()
-  takeHeldFocus(null)
+  releaseHeldFocus()
   resetEditorSections()
   resetCueSession()
   vi.unstubAllGlobals()
@@ -633,6 +633,42 @@ describe('CuesSection folded', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: ' ' })
     expect(player).not.toHaveBeenCalled()
     expect(screen.getByTestId('cues-play')).toHaveAccessibleName('Pause')
+  })
+
+  // The next track's cues take a moment to read. Space pressed in that moment still belongs to
+  // the cue editor the DJ stepped from, unless they moved on meanwhile.
+  it('answers Space while the next track loads after a step from the section', async () => {
+    stubSound()
+    holdFocus()
+    setup()
+    expect(screen.queryByTestId('cue-detail')).not.toBeInTheDocument()
+    let handled = false
+    act(() => {
+      handled = runKeyClaim('play')
+    })
+    expect(handled).toBe(true)
+    await ready()
+  })
+
+  it('leaves Space to the mini-player when the DJ moved to the list while the next track loads', async () => {
+    holdFocus()
+    setup()
+    const row = document.createElement('button')
+    document.body.appendChild(row)
+    act(() => row.focus())
+    expect(runKeyClaim('play')).toBe(false)
+    row.remove()
+    await ready()
+  })
+
+  // With no editor to hand the focus to, a hold kept would leave every later step without its
+  // focus on the list, and Space with nobody.
+  it('ends the hold on a track with no grid, so the list follows the keyboard again', async () => {
+    holdFocus()
+    setup({}, { ...READ, analysed: false, grid: [] })
+    await waitFor(() => expect(screen.getByTestId('cues-unanalysed')).toBeInTheDocument())
+    expect(focusHeld()).toBe(false)
+    expect(runKeyClaim('play')).toBe(false)
   })
 
   it('leaves the focus on the list when the DJ went there before the next track opened', async () => {

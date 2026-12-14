@@ -40,7 +40,7 @@ import { convertGate } from '../lib/batch'
 import { coverSourceOf } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { editorPlace, resetEditorPlace } from '../lib/editorPlace'
-import { holdFocus, takeHeldFocus } from '../lib/focusHold'
+import { focusHeld, holdFocus, releaseHeldFocus } from '../lib/focusHold'
 import { activeScope, FOCUSABLE } from '../lib/keymap'
 import { OpenSettingsProvider } from '../lib/openSettingsContext'
 import type { PhrasedComment } from '../lib/phraseCountBatch'
@@ -3828,11 +3828,36 @@ describe('Editor place across tracks', () => {
     try {
       leaveAt(420)
       holdFocus()
-      renderEditor({ id: 'b' })
+      Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
+        trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null),
+        queued: vi.fn<Api['cues']['queued']>().mockResolvedValue(null),
+      })
+      Object.assign((window as unknown as { api: object }).api, {
+        onReplacedChanged: () => () => {},
+      })
+      renderEditor({ id: 'b' }, 'wav', {
+        rekordboxCue: { contentId: '7', path: '/m/b.wav', label: 'b' },
+      })
       expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
       expect(scrollTo).not.toHaveBeenCalled()
     } finally {
-      takeHeldFocus(null)
+      releaseHeldFocus()
+      restore()
+    }
+  })
+
+  // A track with no cue editor has nothing to keep the place for: it opens at the top like any
+  // other, and the hold ends so the list follows the keyboard again.
+  it('goes to the top and ends the hold when the next track has no cue editor', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      holdFocus()
+      renderEditor({ id: 'b' })
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+      expect(focusHeld()).toBe(false)
+    } finally {
+      releaseHeldFocus()
       restore()
     }
   })

@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { afterEach, describe, expect, it } from 'vitest'
-import { focusHeld, holdFocus, takeHeldFocus } from './focusHold'
+import {
+  focusHeld,
+  focusPending,
+  holdFocus,
+  releaseHeldFocus,
+  subscribeFocusHold,
+  takeHeldFocus,
+} from './focusHold'
 
 function button(parent: HTMLElement = document.body): HTMLButtonElement {
   const el = document.createElement('button')
@@ -10,7 +17,7 @@ function button(parent: HTMLElement = document.body): HTMLButtonElement {
 }
 
 afterEach(() => {
-  takeHeldFocus(null)
+  releaseHeldFocus()
   document.body.replaceChildren()
 })
 
@@ -41,6 +48,18 @@ describe('focusHold', () => {
     const next = button()
     takeHeldFocus(next)
     expect(next).not.toHaveFocus()
+  })
+
+  // The section loading for the next track answers Space only while the hold lasts, so it has
+  // to hear the hold end.
+  it('tells its listeners when the hold starts and when it ends', () => {
+    const heard: boolean[] = []
+    const stop = subscribeFocusHold(() => heard.push(focusPending()))
+    holdFocus()
+    button().focus()
+    stop()
+    holdFocus()
+    expect(heard).toEqual([true, false])
   })
 
   it('holds for a step pressed with the focus inside a marked section', () => {
