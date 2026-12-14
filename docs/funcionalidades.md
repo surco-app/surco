@@ -1932,7 +1932,7 @@ automática y los flujos hacia VirtualDJ solo están probados en tests.
 Desde el 12/11 la página de funciones lleva una tabla con una fila por función y una columna por
 programa (`PROGRAM_TABLE`, `apps/web/src/lib/programTable.ts`). Las filas de Windows, USB, CALL,
 guardar la rejilla, seguir a la pista convertida y restaurar en Copias están atadas por test a las
-tablas de la app (`PROGRAM_CAN`, `CUE_PROGRAMS`, `isWritable`; `programTable.test.ts`). Las
+tablas de la app (`PROGRAM_CAN`, `CUE_PROGRAMS`, `LIBRARY_PROGRAMS`; `programTable.test.ts`). Desde v1.52.0 Serato sale como «Sí» al seguir a la pista convertida, con la nota de que pierde las estrellas, y en Copias sin salvedad. Las
 salvedades que dice: Engine DJ crea y borra listas pero no las renombra ni mueve
 (`kinds: create, add, delete`). Pegar tracklist sale como «Sí» en los cinco desde v1.41.0, que
 lee la colección de Engine DJ (`collection: true`, `lib/sourcePrograms.ts:37`;
