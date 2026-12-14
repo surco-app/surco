@@ -36,7 +36,10 @@ export function watchRoomDevice(onChange: () => void): () => void {
   if (!media) {
     outputs = []
     onChange()
-    return offRoom
+    return () => {
+      outputs = null
+      offRoom()
+    }
   }
   let alive = true
   let latest = 0
@@ -55,6 +58,7 @@ export function watchRoomDevice(onChange: () => void): () => void {
   media.addEventListener('devicechange', refresh)
   return () => {
     alive = false
+    outputs = null
     media.removeEventListener('devicechange', refresh)
     offRoom()
   }
