@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   auditGrid,
   fitBeatGrid,
+  GRID_DETECTOR,
   numberedGrid,
   ownBeatGrid,
   provisionalGrid,
@@ -114,6 +115,10 @@ describe('fitBeatGrid', () => {
     expect(phaseError(fit.firstMs, 190, 140)).toBeLessThan(5)
     expect(fit.fine.length).toBeGreaterThan(20)
     for (const reading of fit.fine) expect(phaseError(reading.firstMs, 190, 140)).toBeLessThan(5)
+  })
+
+  it('marks the fit with the detector that heard it, so one kept from an older detector can be told apart', () => {
+    expect(fitBeatGrid(kickThenBass(140, 190, 30), SR)?.detector).toBe(GRID_DETECTOR)
   })
 
   it('pins the tempo to a hundredth, so a cue 48 bars from the drop still lands on its beat', () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,17 +12,31 @@ vi.mock('electron', () => {
   return { app: { getPath: () => dir } }
 })
 
+const heardBefore = {
+  bpm: 140,
+  firstMs: 117,
+  fine: Array.from({ length: 30 }, () => ({ ms: 0, firstMs: 117 })),
+}
 const fit = {
   bpm: 140,
   firstMs: 12,
   fine: Array.from({ length: 60 }, () => ({ ms: 0, firstMs: 12 })),
+  detector: GRID_DETECTOR,
 }
 const run = { windows: [{ ms: 6000, offsetMs: 2 }], total: 1, minutes: 2, fit }
-const measured = { windows: [{ ms: 6000, offsetMs: 2 }], total: 1, heardPerMinute: 30 }
+const measured = {
+  windows: [{ ms: 6000, offsetMs: 2 }],
+  total: 1,
+  heardPerMinute: 30,
+  detector: GRID_DETECTOR,
+}
+const auditBefore = { windows: [{ ms: 6000, offsetMs: 105 }], total: 1, heardPerMinute: 15 }
 const measureGridAudit = vi.hoisted(() => vi.fn())
 const measureBeatGrid = vi.hoisted(() => vi.fn())
 vi.mock('./ffmpeg', () => ({ measureGridAudit, measureBeatGrid }))
 
+import { storeAnalysis } from './analysisCache'
+import { GRID_DETECTOR } from './beatGrid'
 import { cachedBeatGrid, cachedGridAudit } from './beatGridCache'
 
 function track(): string {
@@ -63,5 +78,66 @@ describe('cachedGridAudit', () => {
     await cachedGridAudit(file, [0, 500, 1000], 0)
     expect(await cachedBeatGrid(file)).toEqual(fit)
     expect(measureBeatGrid).not.toHaveBeenCalled()
+  })
+})
+
+// A fit and an audit are kept for good, and the ones kept before the hit was chosen by the
+// kick's click read a bass a sixteenth late as the beat. Measuring the whole library again is
+// what DJs complain about, so a track is heard again only when its DJ asks about it.
+describe('a track heard by an older detector', () => {
+  const keptBefore = async (file: string) => {
+    measureBeatGrid.mockReset().mockResolvedValue(heardBefore)
+    await cachedBeatGrid(file, 'low')
+    measureBeatGrid.mockReset().mockResolvedValue(fit)
+  }
+
+  it('is heard again when its editor or Auto asks for the fit, and the new fit is the one kept', async () => {
+    const file = track()
+    await keptBefore(file)
+    expect(await cachedBeatGrid(file, 'high')).toEqual(fit)
+    expect(await cachedBeatGrid(file, 'low')).toEqual(fit)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
+  it('is left as it was for the sweep in the background, which would decode the whole library again', async () => {
+    const file = track()
+    await keptBefore(file)
+    expect(await cachedBeatGrid(file, 'low')).toEqual(heardBefore)
+    expect(measureBeatGrid).not.toHaveBeenCalled()
+  })
+
+  it('keeps the fit it had when the file cannot be heard now', async () => {
+    const file = track()
+    await keptBefore(file)
+    measureBeatGrid.mockResolvedValue(null)
+    expect(await cachedBeatGrid(file, 'high')).toEqual(heardBefore)
+    expect(await cachedBeatGrid(file, 'low')).toEqual(heardBefore)
+  })
+
+  const auditKeptBefore = async (file: string) => {
+    await keptBefore(file)
+    const grid = createHash('sha1').update('0|0,500,1000').digest('hex')
+    await storeAnalysis(`grid-audit-v1-${grid}`, file, auditBefore)
+  }
+
+  it('has its grid read again when its editor asks, with the fit heard in that same decode', async () => {
+    const file = track()
+    await auditKeptBefore(file)
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    measureBeatGrid.mockReset()
+    expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'high')).toEqual(measured)
+    expect(measureGridAudit).toHaveBeenCalledWith(file, [0, 500, 1000], 0, true)
+    expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'low')).toEqual(measured)
+    expect(measureGridAudit).toHaveBeenCalledTimes(1)
+    expect(await cachedBeatGrid(file, 'high')).toEqual(fit)
+    expect(measureBeatGrid).not.toHaveBeenCalled()
+  })
+
+  it('keeps the reading of its grid for the filter in the background', async () => {
+    const file = track()
+    await auditKeptBefore(file)
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'low')).toEqual(auditBefore)
+    expect(measureGridAudit).not.toHaveBeenCalled()
   })
 })

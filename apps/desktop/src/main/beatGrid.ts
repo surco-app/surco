@@ -43,11 +43,16 @@ function hitStart(rises: number[], steepest: number): number {
   return steepest
 }
 
+// Which way of hearing the hit a kept fit or audit came from. 2 chooses it by the kick's click;
+// what was kept before carries none and is heard again when its DJ asks about the track.
+export const GRID_DETECTOR = 2
+
 export interface BeatGridFit {
   bpm: number
   firstMs: number
   phases?: { ms: number; firstMs: number }[]
   fine?: { ms: number; firstMs: number }[]
+  detector?: number
 }
 
 function energy(pcm: Float32Array, hop = HOP): Float32Array {
@@ -219,6 +224,7 @@ export function fitBeatGrid(pcm: Float32Array, sampleRate: number): BeatGridFit 
     firstMs: steepestRise(bands, periodFrames) * periodMs,
     phases: phasesOf(bands, periodFrames, periodMs, sampleRate),
     fine: finePhasesOf(pcm, bpm, sampleRate),
+    detector: GRID_DETECTOR,
   }
 }
 
