@@ -21,7 +21,8 @@ async function heardAgain<T extends { detector?: number }>(
   measure: () => Promise<T | null>,
 ): Promise<T | null> {
   if (priority === 'low' || heardNow(kept)) return kept
-  const fresh = await measure()
+  // A file that cannot be read now (a volume not mounted) still has the fit it was given.
+  const fresh = await measure().catch(() => null)
   if (fresh === null) return kept
   await storeAnalysis(namespace, file, fresh)
   return fresh

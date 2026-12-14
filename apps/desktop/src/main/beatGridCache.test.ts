@@ -114,6 +114,15 @@ describe('a track heard by an older detector', () => {
     expect(await cachedBeatGrid(file, 'low')).toEqual(heardBefore)
   })
 
+  // A track on a volume that is not mounted: decoding throws, and before detectors were told
+  // apart the fit kept was served without touching the disk.
+  it('keeps the fit it had when hearing the file again fails', async () => {
+    const file = track()
+    await keptBefore(file)
+    measureBeatGrid.mockRejectedValue(new Error('ENOENT'))
+    expect(await cachedBeatGrid(file, 'high')).toEqual(heardBefore)
+  })
+
   const auditKeptBefore = async (file: string) => {
     await keptBefore(file)
     const grid = createHash('sha1').update('0|0,500,1000').digest('hex')
