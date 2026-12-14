@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { quietLaunch } from '../run-desktop/quiet-launch.mjs'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const APP_DIR = resolve(HERE, '../../..')
@@ -68,7 +69,7 @@ export const durations = (name) => {
   return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {}
 }
 
-export async function session(name, settings = {}) {
+export async function session(name, settings = {}, { home, bin } = {}) {
   const dir = caseDir(name)
   const ud = join(dir, 'ud')
   rmSync(ud, { recursive: true, force: true })
@@ -84,11 +85,19 @@ export async function session(name, settings = {}) {
   const { _electron: electron } = createRequire(
     join(ROOT, 'apps/desktop/.claude/skills/run-desktop/package.json'),
   )('playwright-core')
+  const quiet = quietLaunch(MAIN_ENTRY, ELECTRON)
   const app = await electron.launch({
-    executablePath: ELECTRON,
-    args: [MAIN_ENTRY, '--force-device-scale-factor=2', `--user-data-dir=${ud}`],
-    env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
+    executablePath: quiet.executablePath,
+    args: [quiet.entry, '--force-device-scale-factor=2', `--user-data-dir=${ud}`],
+    env: {
+      ...process.env,
+      ...quiet.env,
+      ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
+      ...(bin && { PATH: `${bin}:${process.env.PATH}` }),
+    },
   })
+  // A case with its own DJ libraries reads them from this home, never from the real one.
+  if (home) await app.evaluate(({ app }, h) => app.setPath('home', h), home)
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await app.evaluate(({ BrowserWindow }) => {
