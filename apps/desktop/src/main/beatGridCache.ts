@@ -2,24 +2,42 @@ import { createHash } from 'node:crypto'
 import type { GridAudit } from '../shared/gridAudit'
 import { BEAT_GRID_NAMESPACE, cachedAnalysis, peekAnalysis, storeAnalysis } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
-import type { BeatGridFit } from './beatGrid'
+import { type BeatGridFit, GRID_DETECTOR } from './beatGrid'
 import { measureBeatGrid, measureGridAudit } from './ffmpeg'
 
 const GRID_AUDIT_NAMESPACE = 'grid-audit-v1'
 
-export function cachedBeatGrid(
+const heardNow = (kept: { detector?: number } | null): boolean =>
+  kept === null || kept.detector === GRID_DETECTOR
+
+// A fit or an audit heard by an older detector is measured again only on 'high', when the DJ
+// opens the track or presses Auto on it: the sweep in the background keeps what there is, so an
+// update never decodes a whole library again.
+async function heardAgain<T extends { detector?: number }>(
+  namespace: string,
+  file: string,
+  priority: 'high' | 'low',
+  kept: T | null,
+  measure: () => Promise<T | null>,
+): Promise<T | null> {
+  if (priority === 'low' || heardNow(kept)) return kept
+  // A file that cannot be read now (a volume not mounted) still has the fit it was given.
+  const fresh = await measure().catch(() => null)
+  if (fresh === null) return kept
+  await storeAnalysis(namespace, file, fresh)
+  return fresh
+}
+
+export async function cachedBeatGrid(
   file: string,
   priority: 'high' | 'low' = 'high',
 ): Promise<BeatGridFit | null> {
-  return cachedAnalysis(
-    BEAT_GRID_NAMESPACE,
-    file,
-    () => analysisLimiter.run(() => measureBeatGrid(file), priority),
-    () => true,
-  )
+  const measure = () => analysisLimiter.run(() => measureBeatGrid(file), priority)
+  const kept = await cachedAnalysis(BEAT_GRID_NAMESPACE, file, measure, () => true)
+  return heardAgain(BEAT_GRID_NAMESPACE, file, priority, kept, measure)
 }
 
-export function cachedGridAudit(
+export async function cachedGridAudit(
   file: string,
   beats: number[],
   leadMs: number,
@@ -28,16 +46,25 @@ export function cachedGridAudit(
   const grid = createHash('sha1')
     .update(`${leadMs}|${beats.join(',')}`)
     .digest('hex')
-  return cachedAnalysis(`${GRID_AUDIT_NAMESPACE}-${grid}`, file, async () => {
+  const namespace = `${GRID_AUDIT_NAMESPACE}-${grid}`
+  const measure = async () => {
     const known = await peekAnalysis<BeatGridFit>(BEAT_GRID_NAMESPACE, file)
+    const refit = known === null || (priority === 'high' && !heardNow(known))
     const measured = await analysisLimiter.run(
-      () => measureGridAudit(file, beats, leadMs, known === null),
+      () => measureGridAudit(file, beats, leadMs, refit),
       priority,
     )
     if (!measured) return null
     const { windows, total, minutes, fit } = measured
-    if (known === null) await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
-    const heard = (known ?? fit)?.fine?.length ?? 0
-    return { windows, total, heardPerMinute: minutes > 0 ? heard / minutes : 0 }
-  })
+    if (known === null || (refit && fit)) await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    const heard = ((refit && fit) || known)?.fine?.length ?? 0
+    return {
+      windows,
+      total,
+      heardPerMinute: minutes > 0 ? heard / minutes : 0,
+      detector: GRID_DETECTOR,
+    }
+  }
+  const kept = await cachedAnalysis(namespace, file, measure)
+  return heardAgain(namespace, file, priority, kept, measure)
 }

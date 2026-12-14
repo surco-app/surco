@@ -28,8 +28,6 @@ async function adjustOne(
   const { contentId } = target
   const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
   if (!read?.analysed || cueProgramOf(contentId).fixedGrid) return { kind: 'unmeasured' }
-  const fit = await client.fetchQuery(gridFitQuery(contentId)).catch(() => null)
-  if (!fit) return { kind: 'unmeasured' }
   const queued = await client.fetchQuery(queuedCuesQuery(contentId))
   const programGrid = editableGridOf(read.grid)
   const applied = appliedGrid(contentId, read, queued, programGrid)
@@ -71,7 +69,7 @@ async function adjustOne(
       lettersByTime: settings.cueLettersByTime,
       slots: cueProgramOf(contentId).slots,
     },
-    fit,
+    fitOf: () => client.fetchQuery(gridFitQuery(contentId)).catch(() => null),
     kicks: read.grid.map((b) => b.ms),
     durationMs: read.durationMs,
     toleranceMs: settings.cueGridTolerance,
