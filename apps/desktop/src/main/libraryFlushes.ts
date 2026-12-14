@@ -566,6 +566,7 @@ export async function librariesKeepingOriginal(
   )
     held.push('virtualdj')
   const readOnly = deps.rootLibraries()
+  let releases = false
   // With Sync Serato on, queueSeratoRun moves database V2 and the crates onto the new file, so
   // Serato counts only while it is open, as a synced program does. Only where that very move is
   // queued and lands, read by exact path as the queue and the repoint read it: the caller's
@@ -581,13 +582,16 @@ export async function librariesKeepingOriginal(
     if (readOnly[program].length === 0) continue
     if (program === 'serato' && seratoFollows) {
       if (await seratoNamesOtherwise(readOnly.serato, path)) held.push('serato')
-      else seratoReleases.set(path, target)
+      else releases = true
       continue
     }
     const only = onlyLibrary(program, readOnly[program])
     if (await djLibraryFileUse(only, { realPath: (p: string) => realpathSync(p) })(path))
       held.push(program)
   }
+  // Only an original that retires is released: one another program keeps stays on disk, and the
+  // end of the batch reads Serato again for it.
+  if (releases && held.length === 0) seratoReleases.set(path, target)
   return [...new Set(held)]
 }
 
