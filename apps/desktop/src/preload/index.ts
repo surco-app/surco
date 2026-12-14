@@ -206,6 +206,12 @@ const api: Api = {
     to?: number,
   ): Promise<AppleMusicPlaylistTracks> =>
     ipcRenderer.invoke('applemusic:playlistTracks', persistentId, from, to),
+  loadAppleMusicPlaylistTracksInTurn: (
+    persistentId: string,
+    from?: number,
+    to?: number,
+  ): Promise<AppleMusicPlaylistTracks> =>
+    ipcRenderer.invoke('applemusic:playlistTracksInTurn', persistentId, from, to),
   loadAppleMusicLibraryPlaylistTracks: (
     persistentId: string,
   ): Promise<AppleMusicPlaylistTracks | null> =>

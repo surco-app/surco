@@ -459,6 +459,12 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       meta: {},
       missing: 0,
     }),
+    loadAppleMusicPlaylistTracksInTurn: async () => ({
+      paths: [],
+      persistentIds: {},
+      meta: {},
+      missing: 0,
+    }),
     loadAppleMusicLibraryPlaylistTracks: async () => null,
     loadAppleMusicPlaylistsCached: async () => null,
     loadAppleMusicPlaylistCached: async () => null,

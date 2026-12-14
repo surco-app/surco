@@ -518,6 +518,7 @@ describe('granting a Music playlist’s files', () => {
   // runs later: a Delete in that gap was refused as a path Surco never opened.
   it.each([
     ['applemusic:playlistTracks', () => readAppleMusicPlaylist.mockResolvedValue(tracks)],
+    ['applemusic:playlistTracksInTurn', () => readAppleMusicPlaylist.mockResolvedValue(tracks)],
     ['applemusic:libraryPlaylistTracks', () => readLibraryPlaylist.mockResolvedValue(tracks)],
     ['applemusic:playlistCached', () => loadPlaylistCache.mockReturnValue(tracks)],
     [
@@ -702,6 +703,22 @@ describe('reading Apple Music', () => {
     await a
     await b
     expect(readAppleMusicPlaylist).toHaveBeenLastCalledWith('B', undefined, undefined)
+  })
+
+  // A tracklist copy reads a playlist nobody has open: it waits its turn behind the list's
+  // reads, and neither drops the other, or the list's read failed under a copy and back.
+  it('keeps a copy read waiting its turn when a playlist is opened, and the opened one too', async () => {
+    const first = deferred<typeof empty>()
+    readAppleMusicPlaylist.mockReturnValueOnce(first.promise).mockResolvedValue(empty)
+    const a = invoke('applemusic:playlistTracks', 'A')
+    await settle()
+    const copy = invoke('applemusic:playlistTracksInTurn', 'COPY', 1, 200)
+    await settle()
+    const b = invoke('applemusic:playlistTracks', 'B')
+    await settle()
+    first.resolve(empty)
+    await Promise.all([a, b, copy])
+    expect(readAppleMusicPlaylist.mock.calls.map(([id]) => id)).toEqual(['A', 'B', 'COPY'])
   })
 
   it('drops a playlist still waiting its turn once another is opened, since nobody is looking at it', async () => {

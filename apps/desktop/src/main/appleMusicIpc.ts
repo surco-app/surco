@@ -251,6 +251,17 @@ export function registerAppleMusicIpc(
   // and undownloaded iCloud tracks. The count travels back so the app can say why fewer
   // rows arrived than the playlist claims, instead of leaving the user to discover the
   // gap by counting.
+  // The same read for a tracklist copy, of a playlist nobody has open: it waits its turn
+  // behind the list's reads, and is neither dropped by one nor drops the one waiting, so a
+  // copy and the list each read in full.
+  ipcMain.handle(
+    'applemusic:playlistTracksInTurn',
+    (_e, persistentId: string, from?: number, to?: number) =>
+      process.platform === 'darwin'
+        ? musicReads.run(() => readAppleMusicPlaylist(persistentId, from, to).then(granted), 'low')
+        : { paths: [], missing: 0 },
+  )
+
   // Where a library copy's file lives. The renderer needs it to tell rekordbox which path
   // a replacement supersedes: the collection indexes that file, not the one being
   // converted, which may sit in any download folder. Update retags the file found here,

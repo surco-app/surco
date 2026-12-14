@@ -284,6 +284,12 @@ export interface Api {
     from?: number,
     to?: number,
   ) => Promise<AppleMusicPlaylistTracks>
+  // The same for a tracklist copy: waits behind the list's reads without dropping them.
+  loadAppleMusicPlaylistTracksInTurn: (
+    persistentId: string,
+    from?: number,
+    to?: number,
+  ) => Promise<AppleMusicPlaylistTracks>
   // The same, whole, from the library database; null when it cannot give the playlist.
   loadAppleMusicLibraryPlaylistTracks: (
     persistentId: string,
