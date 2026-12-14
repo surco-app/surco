@@ -3104,6 +3104,30 @@ describe('useMixDecks: the headphones', () => {
       expect(hook.result.current.headphones).toBe(true)
     })
 
+    // Channels 3 and 4 depend on the device the system output points to, which moves when an
+    // interface is plugged in or out while the room follows the system.
+    it('routes channels 3 and 4 again when the devices change under a room on the system output', async () => {
+      setHeadphones({ kind: 'channels' })
+      await loaded()
+      const routes = vi.mocked(busOf().route).mock.calls.length
+      await act(async () => {
+        media.dispatchEvent(new Event('devicechange'))
+      })
+      expect(vi.mocked(busOf().route).mock.calls.length).toBeGreaterThan(routes)
+      expect(busOf().route).toHaveBeenLastCalledWith({ kind: 'channels' })
+    })
+
+    it('does not route channels 3 and 4 again on a device change when the room has its own device', async () => {
+      setAudioOutput('spk')
+      setHeadphones({ kind: 'channels' })
+      await loaded()
+      const routes = vi.mocked(busOf().route).mock.calls.length
+      await act(async () => {
+        media.dispatchEvent(new Event('devicechange'))
+      })
+      expect(busOf().route).toHaveBeenCalledTimes(routes)
+    })
+
     it('plays the headphones on a device the room is not on', async () => {
       setHeadphones(headphonesOnCans)
       const hook = await playing()

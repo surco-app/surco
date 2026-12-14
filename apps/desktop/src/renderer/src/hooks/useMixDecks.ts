@@ -9,7 +9,7 @@ import type {
   HeadphonesOutput,
   TrackCueRow,
 } from '../../../shared/types'
-import { type AudioSink, routeAudio } from '../lib/audioOutput'
+import { type AudioSink, audioOutputId, routeAudio } from '../lib/audioOutput'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
@@ -777,6 +777,7 @@ export function useMixDecks(
       setHeadphonesOn(headphonesOutput() !== null)
       const output = cueOutput()
       if (output !== cueOut.current) follow(output)
+      else if (output?.kind === 'channels' && audioOutputId() === '') bus.current?.route(output)
     }
     settle()
     const offHeadphones = onHeadphones(settle)
@@ -861,7 +862,8 @@ export function useMixDecks(
       if (!ctx || heard(decks.current.a) || heard(decks.current.b)) return
       asleep.current = true
       waking.current = null
-      // Once it lands, as headphones chosen meanwhile open their context as the mixer reads.
+      // Only once the suspend lands: headphones chosen meanwhile open their context in the
+      // mixer's state, and the two must agree.
       const ear = bus.current
       ctx.suspend().then(
         () => ear?.suspend(),
@@ -1844,7 +1846,8 @@ export function useMixDecks(
             if (waking.current === resumed) waking.current = null
           })
           waking.current = resumed
-          // Once it lands, as headphones chosen meanwhile open their context asleep.
+          // Only once the resume lands: headphones chosen meanwhile open their context while the
+          // mixer is still asleep, and the two must agree.
           const ear = bus.current
           resumed.then(
             () => ear?.resume(),

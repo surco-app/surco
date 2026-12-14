@@ -66,23 +66,24 @@ export function GeneralTab({
 
   const [roomChannels, setRoomChannels] = useState<number | null>(null)
   const roomId = saved?.id ?? ''
+  // A saved device that is unplugged leaves the room on the system output, which is what has
+  // to be probed: opening a context on a missing device would answer stereo.
+  const probeId = away ? '' : roomId
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a device change (outputs) may have moved the system output onto another interface, so the probe is asked again.
   useEffect(() => {
     let alive = true
-    setRoomChannels(null)
-    void outputChannels(roomId).then((n) => {
+    void outputChannels(probeId).then((n) => {
       if (alive) setRoomChannels(n)
     })
     return () => {
       alive = false
     }
-  }, [roomId])
+  }, [probeId, outputs])
   const headphones = local.headphones
   const sharesRoom = useSharesRoom(roomId)
   const headphoneDevices = (outputs ?? []).filter((d) => d.id !== saved?.id)
   const headphonesOnRoom =
-    headphones?.kind === 'device' && headphones.id === saved?.id && headphones.id !== ''
-      ? headphones
-      : null
+    headphones?.kind === 'device' && headphones.id === saved?.id ? headphones : null
   const headphonesAway =
     outputs &&
     headphones?.kind === 'device' &&

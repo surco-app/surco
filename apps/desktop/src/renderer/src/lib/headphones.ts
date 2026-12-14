@@ -4,7 +4,7 @@ import { audioOutputId, type DeviceGroup, onAudioOutput, sharesRoomDevice } from
 let chosen: HeadphonesOutput | null = null
 // Null until the first enumeration answers.
 let outputs: DeviceGroup[] | null = null
-const listeners = new Set<(output: HeadphonesOutput | null) => void>()
+const listeners = new Set<() => void>()
 
 // Settings come back as a new object on every read: only a different output is a new choice,
 // or the headphones would be cut and routed again each time.
@@ -14,7 +14,7 @@ const same = (a: HeadphonesOutput | null, b: HeadphonesOutput | null): boolean =
 export function setHeadphones(output: HeadphonesOutput | null): void {
   if (same(output, chosen)) return
   chosen = output
-  for (const listener of listeners) listener(cueOutput())
+  for (const listener of listeners) listener()
 }
 
 export function headphonesOutput(): HeadphonesOutput | null {
@@ -64,7 +64,7 @@ export function watchRoomDevice(onChange: () => void): () => void {
   }
 }
 
-export function onHeadphones(listener: (output: HeadphonesOutput | null) => void): () => void {
+export function onHeadphones(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)

@@ -4691,7 +4691,8 @@ interfaz de este Mac (`MACHINE_STATE_KEYS`, `settings.ts:677-682`).
 - **Sin comprobar con aparatos reales.** «Canales 3 y 4» y «Dividido en un solo cable» no se han
   probado con una interfaz de verdad, solo en tests. Tampoco se ha comprobado con
   aparatos reales que el `groupId` coincida entre la entrada por defecto y el aparato al que
-  apunta; es lo que decide el silencio de arriba. No hay que prometerlo en la web hasta probarlo.
+  apunta; es lo que decide el silencio de arriba. Tampoco se ha comprobado con aparatos reales un
+  cambio de aparato (enchufar o quitar una interfaz) con el contexto de 4 canales abierto. No hay que prometerlo en la web hasta probarlo.
 
 ### Modo Reproductor, dos decks y un mixer
 

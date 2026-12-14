@@ -638,6 +638,23 @@ describe('headphones field', () => {
     expect(outputChannels).toHaveBeenCalledWith('spk')
   })
 
+  it('probes the system output when the saved room device is unplugged, as the room plays there', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ audioOutput: { id: 'gone', label: 'Old Speakers' } })
+    await waitFor(() => expect(outputChannels).toHaveBeenLastCalledWith(''))
+  })
+
+  it('probes again when the devices change, as an interface may have been plugged in', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ audioOutput: null })
+    await waitFor(() => expect(outputChannels).toHaveBeenCalled())
+    const before = vi.mocked(outputChannels).mock.calls.length
+    await act(async () => {
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+    })
+    await waitFor(() => expect(vi.mocked(outputChannels).mock.calls.length).toBeGreaterThan(before))
+  })
+
   it('probes the system output when none is chosen, and keeps channels enabled with four or more', async () => {
     fakeOutputs(OUTPUTS)
     vi.mocked(outputChannels).mockResolvedValue(4)
