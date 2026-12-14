@@ -111,6 +111,8 @@ export interface EntryRow {
   StockDate?: string | null
   ScaleName: string | null
   sep: number
+  Title?: string | null
+  Artist?: string | null
 }
 
 // rekordbox stores BPM ×100 (13807 is 138.07). Trailing zeros are dropped so a whole
@@ -147,10 +149,12 @@ export function entryPath(stored: string, impl: typeof path = path): string {
 export function readRekordboxPlaylist(db: RekordboxDb, id: string): SourcePlaylistEntry[] {
   const rows = db
     .prepare(
-      `SELECT s.ID AS linkId, c.ID AS contentId, c.FolderPath, c.FileType, c.BPM, c.Rating, c.DJPlayCount, c.StockDate, k.ScaleName, ${IS_SEPARATOR} AS sep
+      `SELECT s.ID AS linkId, c.ID AS contentId, c.FolderPath, c.FileType, c.BPM, c.Rating, c.DJPlayCount, c.StockDate, k.ScaleName, ${IS_SEPARATOR} AS sep,
+              c.Title, a.Name AS Artist
          FROM djmdSongPlaylist s
          JOIN djmdContent c ON c.ID = s.ContentID
          LEFT JOIN djmdKey k ON k.ID = c.KeyID
+         LEFT JOIN djmdArtist a ON a.ID = c.ArtistID
         WHERE s.PlaylistID = ? AND ${LIVE_LINK}
         ORDER BY s.TrackNo`,
     )
@@ -161,8 +165,16 @@ export function readRekordboxPlaylist(db: RekordboxDb, id: string): SourcePlayli
 function entryOf(row: EntryRow): SourcePlaylistEntry {
   const ids = { linkId: String(row.linkId), contentId: String(row.contentId) }
   if (row.sep) return { path: entryPath(row.FolderPath), separator: true, meta: {}, ...ids }
-  if (row.FileType === STREAMING_FILE_TYPE)
-    return { path: null, separator: false, meta: {}, ...ids }
+  if (row.FileType === STREAMING_FILE_TYPE) {
+    const streamed = { artist: row.Artist ?? '', title: row.Title ?? '' }
+    return {
+      path: null,
+      separator: false,
+      meta: {},
+      ...ids,
+      ...(streamed.title ? { streamed } : {}),
+    }
+  }
   return { path: entryPath(row.FolderPath), separator: false, meta: metaOf(row), ...ids }
 }
 

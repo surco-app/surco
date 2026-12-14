@@ -56,6 +56,17 @@ export const LANES_CLASS =
 export const DECK_ROW_CLASS =
   'mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_220px_minmax(0,1fr)] gap-x-3'
 
+// The mixer's width in DECK_ROW_CLASS, which Tailwind needs written out in the class.
+const MIXER_PX = 220
+// The headphones' column between the channels, its two 1 px rules included: the 24 px MIX knob
+// with a 12 px icon 4 px off each side, and 4 px of air between each icon and a rule.
+export const PHONES_PX = 1 + 4 + 12 + 4 + 24 + 4 + 12 + 4 + 1
+// The CUE under each channel's knobs is this much wider than the knobs above it.
+const CUE_OVER_KNOBS_PX = 10
+// With headphones the mixer grows by the column and both CUEs. The decks give the room, so no
+// fader or meter narrows.
+export const PHONES_DECK_COLUMNS = `minmax(0,1fr) ${MIXER_PX + PHONES_PX + 2 * CUE_OVER_KNOBS_PX}px minmax(0,1fr)`
+
 export function PlayerDecksFrame({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
     <div

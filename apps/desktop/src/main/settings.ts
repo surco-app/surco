@@ -34,7 +34,13 @@ import {
 } from '../shared/sessionSettings'
 import { chordEquals } from '../shared/shortcuts'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../shared/trash'
-import type { FormatSetting, LanguagePref, NormalizeConfig, Settings } from '../shared/types'
+import type {
+  FormatSetting,
+  HeadphonesOutput,
+  LanguagePref,
+  NormalizeConfig,
+  Settings,
+} from '../shared/types'
 import { migratedSyncToggles } from './syncToggleMigration'
 import { virtualdjHomeDir } from './virtualdjLibrary'
 
@@ -230,6 +236,7 @@ export const defaults: Settings = {
   betaUpdates: false,
   autoUpdates: true,
   audioOutput: null,
+  headphones: null,
   similarSound: false,
   rekordboxOwnAnalysis: false,
 }
@@ -267,6 +274,7 @@ export const LOCAL_KEYS = [
   'autoUpdates',
   // A device id only exists on the Mac that enumerated it.
   'audioOutput',
+  'headphones',
   'silenceInPlaceWarning',
   'silenceLossyWarning',
   // A pixel position or a column proportion only means something on the screen it was saved on.
@@ -408,6 +416,16 @@ function migrateDcOffset(cfg: NormalizeConfig): NormalizeConfig {
   return { ...cfg, removeDcOffset: true }
 }
 
+function normalizeHeadphones(value: unknown): HeadphonesOutput | null {
+  if (typeof value !== 'object' || value === null) return null
+  const v = value as Record<string, unknown>
+  if (v.kind === 'channels') return { kind: 'channels' }
+  if (v.kind === 'split') return { kind: 'split' }
+  if (v.kind === 'device' && typeof v.id === 'string' && v.id !== '' && typeof v.label === 'string')
+    return { kind: 'device', id: v.id, label: v.label }
+  return null
+}
+
 function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
   const flows = migrateBundledFlow(
     normalizeCueFlows(patch.cueFlows ?? base.cueFlows),
@@ -434,6 +452,9 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     analysisCacheGb: sanitizeCacheGb(patch.analysisCacheGb ?? base.analysisCacheGb),
     cueFlows: keepLegacyFlow(flows.flows, flows.active),
     activeCueFlow: flows.active,
+    headphones: normalizeHeadphones(
+      patch.headphones === undefined ? base.headphones : patch.headphones,
+    ),
     cueJumpBars: normalizeCueJumpBars(patch.cueJumpBars ?? base.cueJumpBars),
     cueSaveThen: (patch.cueSaveThen ?? base.cueSaveThen) === 'next' ? 'next' : 'stay',
     libraryCopyAction:
@@ -652,10 +673,12 @@ const MACHINE_PATH_KEYS = [
 
 // The engine and its vectors are on this disk whatever a backup says: rebuilt as off, the
 // switch would make the next launch delete every vector while the engine stays ready.
-// An output device id names hardware of this Mac, so a backup from another one cannot carry it.
+// An output device id names hardware of this Mac, so a backup from another one cannot carry it,
+// and neither can the headphones, whose channels and device are those of this Mac's interface.
 const MACHINE_STATE_KEYS = [
   'similarSound',
   'audioOutput',
+  'headphones',
 ] as const satisfies readonly (keyof Settings)[]
 
 export function replaceSettings(imported: Partial<Settings>): Settings {

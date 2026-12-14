@@ -114,6 +114,12 @@ describe('the shipped index', () => {
     expect(tabOf('fullReleaseDate')).toBe('editor')
   })
 
+  it('finds the headphones setting in General, right after the audio output', () => {
+    const general = SETTINGS_SEARCH_INDEX.filter((e) => e.tab === 'general').map((e) => e.id)
+    expect(general.indexOf('headphones')).toBe(general.indexOf('audioOutput') + 1)
+    expect(ids('headphones')).toContain('headphones')
+  })
+
   it('finds a tab with no labelled settings by its name', () => {
     expect(ids('shortcuts')).toContain('tabs.shortcuts')
   })

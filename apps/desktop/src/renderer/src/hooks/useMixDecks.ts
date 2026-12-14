@@ -3,8 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { withBars } from '../../../shared/barPhase'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { mediaUrl } from '../../../shared/media'
-import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/types'
-import { type AudioSink, routeAudio } from '../lib/audioOutput'
+import type {
+  CollectionTrack,
+  DjProgram,
+  HeadphonesOutput,
+  TrackCueRow,
+} from '../../../shared/types'
+import { type AudioSink, isSwitching, onSinkSwitch, routeAudio } from '../lib/audioOutput'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
@@ -18,6 +23,8 @@ import {
   loadDeckPcm,
   TooLongForMemory,
 } from '../lib/deckEngine/loadDeckPcm'
+import { createHeadphoneBus, type HeadphoneBus } from '../lib/headphoneBus'
+import { cueOutput, headphonesOutput, onHeadphones, watchRoomDevice } from '../lib/headphones'
 import {
   beatAt,
   beatMsAt,
@@ -166,6 +173,9 @@ export interface MixDeckControls {
   setMid: (value: number) => void
   setLow: (value: number) => void
   setFader: (value: number) => void
+  // The channel in the headphones, taken after its EQ and before its fader as on a DJM.
+  cueOn: boolean
+  setCueOn: (on: boolean) => void
   // Held: the deck runs a little fast (1) or slow (-1) until released.
   nudge: (dir: 1 | -1, on: boolean) => void
   // Moves the deck whole beats along its grid, back with a negative count.
@@ -228,6 +238,16 @@ export interface MixDecks {
   setQuantize: (on: boolean) => void
   fade: number
   setFade: (fade: number) => void
+  // An output for the headphones is chosen in Settings: without one the mixer has no CUE.
+  headphones: boolean
+  // The cue really has somewhere to play: not while the devices are still being listed, when the
+  // headphones share the room's device, or when the output cannot carry them.
+  cueLive: boolean
+  // What the headphones hear, 0 only what is cued and 1 only the room, and how loud, 0..1.
+  cueMix: number
+  setCueMix: (mix: number) => void
+  phonesLevel: number
+  setPhonesLevel: (level: number) => void
   // Leaving the player: both decks closed and the mixer as a fresh mount has it. Quantize is
   // a preference of the DJ's, so it stays.
   eject: () => void
@@ -317,6 +337,12 @@ interface DeckSettings extends Record<Knob, number> {
   loopBeats: Beats
 }
 
+interface PhonesSettings {
+  cue: Record<Which, boolean>
+  mix: number
+  level: number
+}
+
 interface PairSettings {
   master: Which
   deck: Record<Which, DeckSettings>
@@ -373,6 +399,11 @@ const pairOf = (pair: PairSettings): PairSettings => ({
 })
 
 const FRESH_FADE = 0.5
+const FRESH_PHONES: PhonesSettings = { cue: { a: false, b: false }, mix: 0.5, level: 0.75 }
+const phonesOf = (phones: PhonesSettings): PhonesSettings => ({
+  ...phones,
+  cue: { ...phones.cue },
+})
 const FRESH_PAIR: PairSettings = {
   master: 'a',
   deck: { a: DECK, b: { ...DECK, sync: true } },
@@ -606,11 +637,53 @@ export function useMixDecks(
     a: Number.POSITIVE_INFINITY,
     b: Number.POSITIVE_INFINITY,
   })
-  const settings = useRef({ quantize, fade, pair: pairOf(pair) })
+  const [phones, setPhones] = useState(() => phonesOf(FRESH_PHONES))
+  const [headphones, setHeadphonesOn] = useState(() => headphonesOutput() !== null)
+  const settings = useRef({ quantize, fade, pair: pairOf(pair), phones: phonesOf(phones) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
   const context = useRef<AudioContext | null>(null)
   const unroute = useRef<(() => void) | null>(null)
   const master = useRef<DynamicsCompressorNode | null>(null)
+  const bus = useRef<HeadphoneBus | null>(null)
+  const cueOut = useRef(cueOutput())
+  const [cueLive, setCueLive] = useState(() => cueOutput() !== null)
+  // Until the mixer exists nothing says the cue cannot play, so a choice that is not shared or
+  // pending is taken as live and the controls do not flash dimmed.
+  const refreshLive = useCallback(() => {
+    setCueLive(cueOutput() !== null && (bus.current?.live() ?? true))
+  }, [])
+  // How the bus was last routed. Routing disconnects the room for a moment, so a change that
+  // leaves the output as it was (another device plugged in, a USB stick) must not do it again.
+  // A room switch parks it on stereo until the new device is known, and nothing widens it before.
+  const routedAs = useRef<{
+    output: HeadphonesOutput | null
+    wide: boolean
+    parked: boolean
+  } | null>(null)
+  // Four discrete channels on a device with fewer may be refused or mis-opened, so the output
+  // goes back to stereo before the room's sink switches, and is routed again once it settles.
+  const parkBus = useCallback(
+    (ear: HeadphoneBus) => {
+      const last = routedAs.current
+      if (last?.output?.kind !== 'channels' || !last.wide) return
+      routedAs.current = { output: last.output, wide: false, parked: true }
+      ear.route(null)
+      refreshLive()
+    },
+    [refreshLive],
+  )
+  const routeBus = useCallback(
+    (ear: HeadphoneBus, ctx: AudioContext, output: HeadphonesOutput | null) => {
+      const wide = output?.kind === 'channels' && ctx.destination.maxChannelCount >= 4
+      const last = routedAs.current
+      if (last && last.output === output && (last.parked || last.wide === wide)) return
+      routedAs.current = { output, wide, parked: false }
+      ear.route(output)
+    },
+    [],
+  )
+  // The strips whose tap is on the bus: Web Audio throws on cutting a link that is not there.
+  const tapped = useRef(new WeakSet<Strip>())
   const levelsOut = useRef<Record<Which, [number, number]>>({ a: [0, 0], b: [0, 0] })
   const decks = useRef<Record<Which, Deck | null>>({ a: null, b: null })
   const queryClient = useQueryClient()
@@ -707,6 +780,57 @@ export function useMixDecks(
     }
   }, [])
 
+  const applyPhones = useCallback(() => {
+    const ear = bus.current
+    if (!ear) return
+    const { cue, mix, level } = settings.current.phones
+    ear.setCue('a', cue.a)
+    ear.setCue('b', cue.b)
+    ear.setMix(mix)
+    ear.setLevel(level)
+  }, [])
+
+  // With no headphones chosen nothing hangs off the channels, so the mixer sounds exactly as
+  // it did before there were any. Channels already on the mixer follow a change in Settings.
+  // The choice is read at the first render and followed from the effect: one made in between
+  // is taken up when it subscribes.
+  useEffect(() => {
+    const follow = (output: HeadphonesOutput | null): void => {
+      cueOut.current = output
+      const ear = bus.current
+      const ctx = context.current
+      if (!ear || !ctx) return
+      routeBus(ear, ctx, output)
+      for (const which of ['a', 'b'] as const) {
+        const strip = decks.current[which]?.strip
+        if (!strip || tapped.current.has(strip) === !!output) continue
+        if (output) {
+          strip.hi.connect(ear.input(which))
+          tapped.current.add(strip)
+        } else {
+          strip.hi.disconnect(ear.input(which))
+          tapped.current.delete(strip)
+        }
+      }
+    }
+    const settle = (): void => {
+      setHeadphonesOn(headphonesOutput() !== null)
+      const output = cueOutput()
+      const ear = bus.current
+      const ctx = context.current
+      if (output !== cueOut.current) follow(output)
+      else if (ear && ctx && output?.kind === 'channels') routeBus(ear, ctx, output)
+      refreshLive()
+    }
+    settle()
+    const offHeadphones = onHeadphones(settle)
+    const offRoom = watchRoomDevice(settle)
+    return () => {
+      offHeadphones()
+      offRoom()
+    }
+  }, [routeBus, refreshLive])
+
   // The channel is put on the mixer when the deck first plays, and taken off when it lets go
   // of its track or closes: a deck loaded and never played costs the mixer nothing.
   const wire = useCallback(
@@ -755,6 +879,10 @@ export function useMixDecks(
       strip.fader.connect(strip.spread).connect(strip.split)
       strip.split.connect(strip.left, 0)
       strip.split.connect(strip.right, 1)
+      if (cueOut.current && bus.current) {
+        strip.hi.connect(bus.current.input(deck.which))
+        tapped.current.add(strip)
+      }
       deck.strip = strip
       applyMixer()
       return ctx
@@ -777,7 +905,13 @@ export function useMixDecks(
       if (!ctx || heard(decks.current.a) || heard(decks.current.b)) return
       asleep.current = true
       waking.current = null
-      ctx.suspend().catch(() => {})
+      // Only once the suspend lands: headphones chosen meanwhile open their context in the
+      // mixer's state, and the two must agree.
+      const ear = bus.current
+      ctx.suspend().then(
+        () => ear?.suspend(),
+        () => {},
+      )
     }, REST_MS)
   }, [wake])
 
@@ -787,7 +921,6 @@ export function useMixDecks(
   const mixer = useCallback((): AudioContext => {
     if (context.current) return context.current
     const ctx = new AudioContext()
-    unroute.current = routeAudio(ctx as AudioContext & AudioSink)
     const limiter = ctx.createDynamicsCompressor()
     limiter.threshold.value = LIMIT_DB
     limiter.knee.value = 0
@@ -796,12 +929,47 @@ export function useMixDecks(
     limiter.release.value = 0.1
     const makeup = ctx.createGain()
     makeup.gain.value = gainOf(-LIMIT_MAKEUP_DB)
-    limiter.connect(makeup).connect(ctx.destination)
+    limiter.connect(makeup)
+    const ear = createHeadphoneBus(ctx, makeup)
+    bus.current = ear
+    routedAs.current = null
+    ear.onLive(refreshLive)
+    applyPhones()
+    // The mixer's first switch is on its way before the channels are widened, so the bus is
+    // routed to stereo until it lands, as for any later switch of the room's sink.
+    routeBus(ear, ctx, null)
+    const sink = ctx as AudioContext & AudioSink
+    const offSwitch = onSinkSwitch((phase, which) => {
+      if (which !== sink || bus.current !== ear) return
+      if (phase === 'before') {
+        parkBus(ear)
+        return
+      }
+      if (routedAs.current?.parked) routedAs.current = { ...routedAs.current, parked: false }
+      routeBus(ear, ctx, cueOut.current)
+      refreshLive()
+    })
+    const offRoute = routeAudio(sink)
+    unroute.current = () => {
+      offRoute()
+      offSwitch()
+    }
+    if (!isSwitching(sink)) routeBus(ear, ctx, cueOut.current)
+    refreshLive()
+    // Channels 3 and 4 are there only on an output with four, which the room's output may
+    // switch to or from once the mixer is made: the headphones are routed again on the device
+    // it landed on. The other ways do not depend on the room's device, and routing them again
+    // would cut the headphones each time it switches.
+    ctx.addEventListener('sinkchange', () => {
+      if (bus.current !== ear || cueOut.current?.kind !== 'channels') return
+      if (routedAs.current) routedAs.current = { ...routedAs.current, parked: false }
+      routeBus(ear, ctx, cueOut.current)
+    })
     master.current = limiter
     context.current = ctx
     sleepSoon()
     return ctx
-  }, [sleepSoon])
+  }, [sleepSoon, applyPhones, routeBus, parkBus, refreshLive])
 
   // The context time the last voice let go of is silent from: the mixer is not closed before.
   const quiet = useRef(0)
@@ -1744,6 +1912,13 @@ export function useMixDecks(
             if (waking.current === resumed) waking.current = null
           })
           waking.current = resumed
+          // Only once the resume lands: headphones chosen meanwhile open their context while the
+          // mixer is still asleep, and the two must agree.
+          const ear = bus.current
+          resumed.then(
+            () => ear?.resume(),
+            () => {},
+          )
         }
         waking.current.then(go, () => {
           if (mine()) halt(deck)
@@ -2469,13 +2644,48 @@ export function useMixDecks(
     [applyMixer],
   )
 
+  const tunePhones = useCallback(
+    (change: (phones: PhonesSettings) => void) => {
+      change(settings.current.phones)
+      setPhones(phonesOf(settings.current.phones))
+      applyPhones()
+    },
+    [applyPhones],
+  )
+
+  const setCueOn = useCallback(
+    (which: Which, on: boolean) =>
+      tunePhones((p) => {
+        p.cue[which] = on
+      }),
+    [tunePhones],
+  )
+
+  const setCueMix = useCallback(
+    (mix: number) =>
+      tunePhones((p) => {
+        p.mix = mix
+      }),
+    [tunePhones],
+  )
+
+  const setPhonesLevel = useCallback(
+    (level: number) =>
+      tunePhones((p) => {
+        p.level = level
+      }),
+    [tunePhones],
+  )
+
   // The context is made with the first track loaded, played or not: leaving the player ends it,
   // so nothing of the mixer stays alive off screen.
   const shut = useCallback(() => {
     wake()
     const ctx = context.current
     const unrouteCtx = unroute.current
+    const ear = bus.current
     unroute.current = null
+    bus.current = null
     context.current = null
     master.current = null
     asleep.current = false
@@ -2485,6 +2695,7 @@ export function useMixDecks(
     const wait = ctx ? quiet.current - contextNow(ctx) : 0
     quiet.current = 0
     const end = (): void => {
+      ear?.dispose()
       unrouteCtx?.()
       ctx?.close().catch(() => {})
     }
@@ -2501,10 +2712,12 @@ export function useMixDecks(
     shut()
     settings.current.pair = pairOf(FRESH_PAIR)
     settings.current.fade = FRESH_FADE
+    settings.current.phones = phonesOf(FRESH_PHONES)
     nudging.current = { a: 0, b: 0 }
     bend.current = 0
     publish()
     setFadeState(FRESH_FADE)
+    setPhones(phonesOf(FRESH_PHONES))
   }, [close, shut, publish])
 
   useEffect(
@@ -2562,6 +2775,8 @@ export function useMixDecks(
       setMid: (value) => setKnob(which, 'mid', value),
       setLow: (value) => setKnob(which, 'low', value),
       setFader: (value) => setKnob(which, 'fader', value),
+      cueOn: phones.cue[which],
+      setCueOn: (on) => setCueOn(which, on),
       nudge: (dir, on) => nudge(which, dir, on),
       jump: press(jump),
       beatJump: own.beatJump,
@@ -2602,9 +2817,15 @@ export function useMixDecks(
   }
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the callbacks are stable; what a deck shows changes with the reads (the other's tempo sets a synced one's), its state and the settings.
-  const a = useMemo(() => controls('a'), [info, playing.a, pair, loops.a, ready.a, reach.a])
+  const a = useMemo(
+    () => controls('a'),
+    [info, playing.a, pair, loops.a, ready.a, reach.a, phones.cue.a],
+  )
   // biome-ignore lint/correctness/useExhaustiveDependencies: as deck A.
-  const b = useMemo(() => controls('b'), [info, playing.b, pair, loops.b, ready.b, reach.b])
+  const b = useMemo(
+    () => controls('b'),
+    [info, playing.b, pair, loops.b, ready.b, reach.b, phones.cue.b],
+  )
 
   return useMemo(
     () => ({
@@ -2621,6 +2842,12 @@ export function useMixDecks(
       setQuantize,
       fade,
       setFade,
+      headphones,
+      cueLive,
+      cueMix: phones.mix,
+      setCueMix,
+      phonesLevel: phones.level,
+      setPhonesLevel,
       eject,
     }),
     [
@@ -2637,6 +2864,12 @@ export function useMixDecks(
       setQuantize,
       fade,
       setFade,
+      headphones,
+      cueLive,
+      phones.mix,
+      setCueMix,
+      phones.level,
+      setPhonesLevel,
       eject,
     ],
   )

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type DjProgram, RAIL_PROGRAMS } from '../../../../shared/djProgram'
 import type { Density, LanguagePref, PlaylistSource, ThemePref } from '../../../../shared/types'
-import { useOutputDevices } from '../../lib/audioOutput'
+import { outputChannels, useOutputDevices, useSharesRoom } from '../../lib/audioOutput'
 import { isMacOS, isStoreBuild, offeredHere } from '../../lib/platform'
 import type { LocalDraft, SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchLocal, PatchSynced } from '../../lib/settingsTabs'
@@ -63,6 +63,88 @@ export function GeneralTab({
         ]
       : []),
   ]
+
+  const [roomChannels, setRoomChannels] = useState<number | null>(null)
+  const roomId = saved?.id ?? ''
+  // A saved device that is unplugged leaves the room on the system output, which is what has
+  // to be probed: opening a context on a missing device would answer stereo.
+  const probeId = away ? '' : roomId
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a device change (outputs) may have moved the system output onto another interface, so the probe is asked again.
+  useEffect(() => {
+    let alive = true
+    void outputChannels(probeId).then((n) => {
+      if (alive) setRoomChannels(n)
+    })
+    return () => {
+      alive = false
+    }
+  }, [probeId, outputs])
+  const headphones = local.headphones
+  const sharesRoom = useSharesRoom(roomId)
+  // Until the first list answers, the saved device stands in as connected, as in the audio output.
+  const standIn =
+    headphones?.kind === 'device' ? [{ id: headphones.id, label: headphones.label }] : []
+  const headphoneDevices = (outputs ?? standIn).filter((d) => d.id !== saved?.id)
+  const headphonesOnRoom =
+    headphones?.kind === 'device' && headphones.id === saved?.id ? headphones : null
+  const headphonesAway =
+    outputs &&
+    headphones?.kind === 'device' &&
+    !headphonesOnRoom &&
+    !outputs.some((d) => d.id === headphones.id)
+      ? headphones
+      : null
+  const headphonesValue =
+    headphones?.kind === 'device' ? `device:${headphones.id}` : (headphones?.kind ?? '')
+  const headphonesOptions = [
+    { value: '', label: tr('settings.headphonesNone') },
+    {
+      value: 'channels',
+      label: tr('settings.headphonesChannels'),
+      divided: true,
+      disabled: roomChannels !== null && roomChannels < 4,
+    },
+    { value: 'split', label: tr('settings.headphonesSplit') },
+    ...headphoneDevices.map((d, i) => ({
+      value: `device:${d.id}`,
+      label: d.label,
+      note: sharesRoom(d.id) ? tr('settings.headphonesIsRoom') : undefined,
+      divided: i === 0,
+    })),
+    ...(headphonesOnRoom
+      ? [
+          {
+            value: `device:${headphonesOnRoom.id}`,
+            label: headphonesOnRoom.label,
+            note: tr('settings.headphonesIsRoom'),
+            divided: headphoneDevices.length === 0,
+          },
+        ]
+      : []),
+    ...(headphonesAway
+      ? [
+          {
+            value: `device:${headphonesAway.id}`,
+            label: headphonesAway.label,
+            icon: Unplug,
+            note: tr('settings.audioOutputAway'),
+            divided: headphoneDevices.length === 0,
+          },
+        ]
+      : []),
+  ]
+  const chooseHeadphones = (value: string): void => {
+    const id = value.slice('device:'.length)
+    const device = [
+      ...headphoneDevices,
+      ...(headphonesAway ? [headphonesAway] : []),
+      ...(headphonesOnRoom ? [headphonesOnRoom] : []),
+    ].find((d) => d.id === id)
+    if (value === 'channels' || value === 'split') patchLocal('headphones', { kind: value })
+    else if (value.startsWith('device:') && device)
+      patchLocal('headphones', { kind: 'device', id, label: device.label })
+    else patchLocal('headphones', null)
+  }
 
   const [found, setFound] = useState<Partial<Record<DjProgram, boolean>>>({})
   useEffect(() => {
@@ -146,6 +228,17 @@ export function GeneralTab({
                 patchLocal('audioOutput', id === '' || !device ? null : { id, label: device.label })
               }}
               options={outputOptions}
+            />
+          </SettingsField>
+
+          <SettingsField label={tr('settings.headphones')} searchId="headphones">
+            <Select
+              testid="settings-headphones"
+              portal
+              label={tr('settings.headphones')}
+              value={headphonesValue}
+              onChange={chooseHeadphones}
+              options={headphonesOptions}
             />
           </SettingsField>
         </div>
