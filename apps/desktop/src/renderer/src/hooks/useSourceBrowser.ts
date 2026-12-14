@@ -143,6 +143,17 @@ const readEntriesOf =
     })
   }
 
+// The read of one playlist, shared by the open list and anything else that needs a set's
+// tracks (Copy tracklist): one cache, and Music's library-first, stretched read for both.
+export const playlistEntriesOptions = (source: PlaylistSource, id: string, client: QueryClient) => {
+  const queryKey = ['source-playlist', source, id]
+  return {
+    queryKey,
+    queryFn: readEntriesOf(source, id, client, queryKey),
+    staleTime: Number.POSITIVE_INFINITY,
+  }
+}
+
 // Which source and playlist the list is showing, and their data. The DJ library is the
 // single truth, so nothing here is kept beyond the session: the tree and the open playlist
 // are re-read whenever Surco gets the focus back, which is when a change made in rekordbox
@@ -335,17 +346,9 @@ export function useSourceBrowser({
     ],
   )
   const otherMatchingOpen = otherProgram && playlist?.id === MATCHING_ID
-  const entriesKey = ['source-playlist', source, playlist?.id]
   const entries = useQuery({
-    queryKey: entriesKey,
-    queryFn: readEntriesOf(
-      source as PlaylistSource,
-      playlist?.id as string,
-      queryClient,
-      entriesKey,
-    ),
+    ...playlistEntriesOptions(source as PlaylistSource, playlist?.id as string, queryClient),
     enabled: source !== null && playlist !== null && !otherMatchingOpen && !reviewOpen,
-    staleTime: Number.POSITIVE_INFINITY,
   })
   const shownEntries = otherMatchingOpen
     ? otherMatchingEntries

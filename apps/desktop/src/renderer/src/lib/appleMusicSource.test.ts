@@ -39,6 +39,17 @@ describe('musicTree', () => {
       ['AAAAAAAAAAAAAAA2', 'House'],
     ])
   })
+  // Its id is Music's own, so the tree tells it apart from a playlist only by this mark.
+  it('marks the playlist of every song as the whole library', () => {
+    const tree = musicTree(
+      [
+        { name: 'House', count: 32, persistentId: 'AAAAAAAAAAAAAAA2' },
+        { name: 'Música', count: 2044, persistentId: 'AAAAAAAAAAAAAAA1', library: true },
+      ],
+      'All tracks',
+    )
+    expect(tree.map((n) => n.library)).toEqual([true, undefined])
+  })
 })
 
 describe('musicEntries', () => {

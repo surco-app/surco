@@ -5,31 +5,42 @@ interface Named {
   title?: string
 }
 
+// Tags are read a few files at a time: one by one, a long Music set on a NAS took tens of
+// seconds, and all at once would open hundreds of files together.
+const TAG_READS = 8
+
 const fileName = (path: string): string =>
   (path.split(/[\\/]/).pop() ?? path).replace(/\.[^.]+$/, '')
 
 // Plain Artist - Title lines, unnumbered: Mixcloud, SoundCloud and 1001Tracklists take them
 // as they are, and Paste tracklist reads them back, so a set copied from one program pastes
-// into another.
+// into another. A track with no file the collection does not know (Music's cloud-only ones)
+// has nothing to be named by: it is counted in skipped so the notice can say so.
 export async function tracklistText(
   entries: SourcePlaylistEntry[],
   collection: CollectionTrack[] | undefined,
   readTags: (path: string) => Promise<Named>,
-): Promise<string> {
+): Promise<{ text: string; skipped: number }> {
   const byId = new Map((collection ?? []).map((t) => [t.contentId, t]))
   const byPath = new Map((collection ?? []).map((t) => [t.path, t]))
-  const lines: string[] = []
-  for (const entry of entries) {
-    if (entry.separator) continue
-    const known = byId.get(entry.contentId ?? '') ?? byPath.get(entry.path ?? '')
-    const named: Named = known?.title
-      ? known
-      : entry.path
-        ? await readTags(entry.path).catch(() => ({}))
-        : {}
-    const title = named.title || (entry.path ? fileName(entry.path) : '')
-    if (!title) continue
-    lines.push(named.artist ? `${named.artist} - ${title}` : title)
+  const tracks = entries.filter((e) => !e.separator)
+  const lines: (string | null)[] = new Array(tracks.length).fill(null)
+  let next = 0
+  const name = async (): Promise<void> => {
+    while (next < tracks.length) {
+      const at = next++
+      const entry = tracks[at]
+      const known = byId.get(entry.contentId ?? '') ?? byPath.get(entry.path ?? '')
+      const named: Named = known?.title
+        ? known
+        : entry.path
+          ? await readTags(entry.path).catch(() => ({}))
+          : {}
+      const title = named.title || (entry.path ? fileName(entry.path) : '')
+      if (title) lines[at] = named.artist ? `${named.artist} - ${title}` : title
+    }
   }
-  return lines.join('\n')
+  await Promise.all(Array.from({ length: Math.min(TAG_READS, tracks.length) }, name))
+  const named = lines.filter((l) => l !== null)
+  return { text: named.join('\n'), skipped: lines.length - named.length }
 }

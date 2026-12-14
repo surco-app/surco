@@ -1744,6 +1744,14 @@ describe('SourceTree copy tracklist', () => {
     expect(screen.queryByTestId('source-tree-menu')).toBeNull()
   })
 
+  it("opens no menu on Music's playlist of every song", () => {
+    tree({
+      nodes: [{ id: 'AAAA1', name: 'All tracks', kind: 'playlist', count: 20, library: true }],
+    })
+    openMenu('AAAA1')
+    expect(screen.queryByTestId('source-tree-menu')).toBeNull()
+  })
+
   // These are Surco's own views over the whole library, not a set the DJ put together.
   it('opens no menu on All tracks, Recently added, Matching or To review', () => {
     tree({

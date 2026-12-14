@@ -1441,6 +1441,83 @@ describe('App Engine DJ cues', () => {
     expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
   })
 
+  it('says how many tracks it left out when some have no file to name them by', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' },
+            { path: null, separator: false, meta: {} },
+          ]),
+          collection: vi
+            .fn<ProgramReads['collection']>()
+            .mockResolvedValue([
+              { contentId: 'engine:11', path: '/m/a.wav', artist: 'Tina Cousins', title: 'Pray' },
+            ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray'))
+    expect(
+      await screen.findByText('Tracklist copied without 1 track that is not on disk'),
+    ).toBeInTheDocument()
+  })
+
+  // Copying nothing would wipe what the DJ had on the clipboard and still claim it worked.
+  it('leaves the clipboard alone when no track of the playlist is on disk', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: null, separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    expect(await screen.findByText('No track of this playlist is on disk')).toBeInTheDocument()
+    expect(copyText).not.toHaveBeenCalled()
+  })
+
+  // A long set takes a while to name: a second click meanwhile must not start a second copy.
+  it('copies once when Copy tracklist is chosen again before the first copy ends', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    let finish: (rows: Awaited<ReturnType<ProgramReads['playlist']>>) => void = () => {}
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockReturnValue(new Promise((resolve) => (finish = resolve))),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    for (let i = 0; i < 2; i++) {
+      fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+      fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    }
+    await act(async () =>
+      finish([{ path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' }]),
+    )
+    await waitFor(() => expect(copyText).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(copyText).toHaveBeenCalledTimes(1)
+  })
+
   it('says the library could not be read rather than copying part of a set', async () => {
     const copyText = vi.fn().mockResolvedValue(undefined)
     openEngine({
@@ -1455,7 +1532,7 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(await screen.findByTestId('source-rail-engine'))
     fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
-    expect(await screen.findByText(/Could not read the Engine DJ library/)).toBeInTheDocument()
+    expect(await screen.findByText(/Couldn't read the Engine DJ library/)).toBeInTheDocument()
     expect(copyText).not.toHaveBeenCalled()
   })
 

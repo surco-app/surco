@@ -27,7 +27,7 @@ const noTags = vi.fn(async () => ({}))
 
 describe('tracklistText', () => {
   it('writes one Artist - Title line per track, in the playlist order', async () => {
-    const text = await tracklistText(
+    const { text } = await tracklistText(
       [entry('/m/b.mp3', { contentId: '2' }), entry('/m/a.mp3', { contentId: '1' })],
       [
         track('1', '/m/a.mp3', 'Tina Cousins', 'Pray'),
@@ -41,7 +41,7 @@ describe('tracklistText', () => {
   // What a DJ copies from one program must paste into another through Paste tracklist,
   // which reads untimed lines as Artist - Title: a leading number would end up in the artist.
   it('pastes back through Paste tracklist as the same artists and titles', async () => {
-    const text = await tracklistText(
+    const { text } = await tracklistText(
       [entry('/m/a.mp3', { contentId: '1' }), entry('/m/b.mp3', { contentId: '2' })],
       [
         track('1', '/m/a.mp3', 'Tina Cousins', 'Pray'),
@@ -56,7 +56,7 @@ describe('tracklistText', () => {
   })
 
   it('leaves the separators of a playlist out, since they are no track', async () => {
-    const text = await tracklistText(
+    const { text } = await tracklistText(
       [entry('/m/a.mp3', { contentId: '1' }), entry('/m/sep.mp3', { separator: true })],
       [track('1', '/m/a.mp3', 'Tina Cousins', 'Pray')],
       noTags,
@@ -65,7 +65,7 @@ describe('tracklistText', () => {
   })
 
   it('finds a track by its path when the entry carries no collection id', async () => {
-    const text = await tracklistText(
+    const { text } = await tracklistText(
       [entry('/m/a.mp3')],
       [track('9', '/m/a.mp3', 'Tina Cousins', 'Pray')],
       noTags,
@@ -74,7 +74,7 @@ describe('tracklistText', () => {
   })
 
   it('never takes another track for an entry with no path nor id', async () => {
-    const text = await tracklistText(
+    const { text } = await tracklistText(
       [entry(null), entry('/m/a.mp3', { contentId: '1' })],
       [
         { contentId: '9', path: null, artist: 'Someone', title: 'Else' },
@@ -88,7 +88,7 @@ describe('tracklistText', () => {
   // rekordbox keeps an empty title for a track it imported untagged: the file may say more.
   it('reads the tags when the collection knows the track but not its title', async () => {
     const readTags = vi.fn(async () => ({ artist: 'Tina Cousins', title: 'Pray' }))
-    const text = await tracklistText(
+    const { text } = await tracklistText(
       [entry('/m/a.mp3', { contentId: '1' })],
       [track('1', '/m/a.mp3', '', '')],
       readTags,
@@ -101,28 +101,67 @@ describe('tracklistText', () => {
     const readTags = vi.fn(async (path: string) =>
       path === '/m/a.mp3' ? { artist: 'Tina Cousins', title: 'Pray' } : {},
     )
-    expect(await tracklistText([entry('/m/a.mp3')], undefined, readTags)).toBe(
+    expect((await tracklistText([entry('/m/a.mp3')], undefined, readTags)).text).toBe(
       'Tina Cousins - Pray',
     )
   })
 
   it('writes the title alone when no artist is known', async () => {
     const readTags = vi.fn(async () => ({ title: 'Untitled Dub' }))
-    expect(await tracklistText([entry('/m/a.mp3')], [], readTags)).toBe('Untitled Dub')
+    expect((await tracklistText([entry('/m/a.mp3')], [], readTags)).text).toBe('Untitled Dub')
   })
 
   it('names a track with no tags by its file name, so no line is lost', async () => {
-    expect(await tracklistText([entry('/m/sets/02 Pray.mp3')], [], noTags)).toBe('02 Pray')
+    expect((await tracklistText([entry('/m/sets/02 Pray.mp3')], [], noTags)).text).toBe('02 Pray')
   })
 
   it('names a track with no tags by its file name on Windows paths too', async () => {
-    expect(await tracklistText([entry('C:\\Music\\Pray.flac')], [], noTags)).toBe('Pray')
+    expect((await tracklistText([entry('C:\\Music\\Pray.flac')], [], noTags)).text).toBe('Pray')
+  })
+
+  // Music's cloud-only tracks come with no file and nothing else: nothing names them, so
+  // they are counted for the notice instead of being dropped in silence.
+  it('counts the tracks it cannot name instead of dropping them in silence', async () => {
+    const result = await tracklistText(
+      [entry('/m/a.mp3', { contentId: '1' }), entry(null), entry(null)],
+      [track('1', '/m/a.mp3', 'Tina Cousins', 'Pray')],
+      noTags,
+    )
+    expect(result).toEqual({ text: 'Tina Cousins - Pray', skipped: 2 })
+  })
+
+  it('does not count a separator as a track it could not name', async () => {
+    const result = await tracklistText([entry(null, { separator: true })], [], noTags)
+    expect(result).toEqual({ text: '', skipped: 0 })
+  })
+
+  // A Music playlist is named by its tags alone, one file read per track: read one by one, a
+  // long set on a NAS took tens of seconds.
+  it('reads the tags of several tracks at once and keeps the playlist order', async () => {
+    let open = 0
+    let most = 0
+    const readTags = vi.fn(async (path: string) => {
+      open++
+      most = Math.max(most, open)
+      await new Promise((r) => setTimeout(r, path.endsWith('0.mp3') ? 5 : 1))
+      open--
+      return { artist: 'A', title: path.slice(3, -4) }
+    })
+    const paths = Array.from({ length: 20 }, (_, i) => `/m/${i}.mp3`)
+    const { text } = await tracklistText(
+      paths.map((p) => entry(p)),
+      undefined,
+      readTags,
+    )
+    expect(text.split('\n')).toEqual(paths.map((_, i) => `A - ${i}`))
+    expect(most).toBeGreaterThan(1)
+    expect(most).toBeLessThanOrEqual(8)
   })
 
   it('names a track whose tags cannot be read by its file name', async () => {
     const readTags = vi.fn(async () => {
       throw new Error('gone')
     })
-    expect(await tracklistText([entry('/m/Pray.mp3')], [], readTags)).toBe('Pray')
+    expect((await tracklistText([entry('/m/Pray.mp3')], [], readTags)).text).toBe('Pray')
   })
 })

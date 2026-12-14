@@ -1269,6 +1269,8 @@ export interface SourceNode {
   children?: SourceNode[]
   smart?: true
   waiting?: true
+  // Music's playlist of every song, which keeps Music's own id rather than ALL_TRACKS_ID.
+  library?: true
 }
 
 export interface RowCue {

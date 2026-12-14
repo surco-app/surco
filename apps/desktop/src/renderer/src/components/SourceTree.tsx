@@ -483,6 +483,7 @@ export const SourceTree = memo(function SourceTree({
       !all &&
       !matching &&
       !review &&
+      !node.library &&
       !pendingNode
     const open = opened.has(node.id)
     const selected = node.id === selectedId

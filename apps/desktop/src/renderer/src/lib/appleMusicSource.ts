@@ -19,6 +19,7 @@ export function musicTree(lists: AppleMusicPlaylist[], allTracksName: string): S
       name: p.library ? allTracksName : p.name,
       kind: 'playlist',
       count: p.count,
+      ...(p.library && { library: true as const }),
     }
     if (p.library) {
       library.push(node)
