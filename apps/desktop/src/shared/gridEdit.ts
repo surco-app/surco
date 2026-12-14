@@ -431,7 +431,7 @@ function withoutExcursions(points: Stretch[]): Stretch[] {
   // last to be its neighbour (Symbol "Innocence" read on the kick: 25 ms between 6:08 and
   // 6:19). They walk from the level before to the outro's, which a misreading's do not.
   const walkedFrom =
-    isOutro && !outroRamp ? parts.findLastIndex((_, i) => i < outro && stays(i)) : -1
+    isOutro && !outroRamp ? parts.map((_, i) => i < outro && stays(i)).lastIndexOf(true) : -1
   const walked = (() => {
     if (walkedFrom < 0 || walkedFrom === outro - 1) return false
     const from = levelAt(parts[walkedFrom].slice(-EDGE_STRETCHES))
