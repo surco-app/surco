@@ -59,7 +59,7 @@ export function parseTracklist(text: string): ParsedTracklist {
   // a list of Artist - Title lines is a track, not the start of a timed set.
   const times = rows.filter((line) => TIME.test(line)).length
   const untimed = rows.filter((line) => !TIME.test(line) && UNTIMED_TRACK.test(line)).length
-  const timed = times > 0 && times >= untimed
+  const timed = times >= untimed
   for (const line of rows) {
     const match = timed ? line.match(TIME) : null
     if (match) {
