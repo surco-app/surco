@@ -198,7 +198,9 @@ class FakeNode {
     this.out.push(to)
     return to
   })
+  // As in Chrome: disconnecting from a node it is not connected to throws.
   disconnect = vi.fn((to?: FakeNode) => {
+    if (to && !this.out.includes(to)) throw new DOMException('not connected', 'InvalidAccessError')
     this.out = to ? this.out.filter((node) => node !== to) : []
   })
 }
@@ -2621,11 +2623,41 @@ describe('useMixDecks: the mixer', () => {
       const bus = vi.mocked(createHeadphoneBus).mock.results.at(-1)?.value as HeadphoneBus
       await stopB(hook)
       await stoppedFor(3_000)
+      await act(async () => contexts[0].finishSuspend())
       expect(bus.suspend).toHaveBeenCalledTimes(1)
       expect(bus.resume).not.toHaveBeenCalled()
-      await act(async () => contexts[0].finishSuspend())
       await playB(hook)
       expect(bus.resume).toHaveBeenCalledTimes(1)
+    })
+
+    // The headphones' own context starts asleep while the mixer reads suspended: chosen while
+    // the mixer wakes, it must wake with it, or the room plays and the headphones stay silent.
+    it('wakes headphones chosen while the mixer is waking', async () => {
+      const hook = await restAfterPlaying()
+      await stopB(hook)
+      await stoppedFor(3_000)
+      await act(async () => contexts[0].finishSuspend())
+      await act(async () => {
+        hook.result.current.b.play()
+        setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' })
+      })
+      const phones = contexts[1]
+      expect(phones.suspend).toHaveBeenCalled()
+      expect(phones.resume).toHaveBeenCalled()
+      expect(contexts[0].state).toBe('running')
+    })
+
+    // And the other way round: chosen while the mixer goes to rest, they rest with it.
+    it('puts to rest headphones chosen while the mixer goes to rest', async () => {
+      const hook = await restAfterPlaying()
+      await stopB(hook)
+      await stoppedFor(3_000)
+      expect(contexts[0].suspending).toBe(true)
+      act(() => setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' }))
+      const phones = contexts[1]
+      expect(phones.suspend).not.toHaveBeenCalled()
+      await act(async () => contexts[0].finishSuspend())
+      expect(phones.suspend).toHaveBeenCalled()
     })
 
     // Play pressed is the DJ about to hear the deck, even while its file is still opening
@@ -2965,6 +2997,110 @@ describe('useMixDecks: the headphones', () => {
     expect(busOf().route).toHaveBeenLastCalledWith({ kind: 'channels' })
     expect(makeupOf().out).not.toContain(destination)
     expect(destination.channelCount).toBe(4)
+  })
+
+  // Only channels 3 and 4 depend on the room's device: headphones on their own device or on a
+  // split cable are not cut and rebuilt each time the room switches output.
+  it('does not route headphones on a device or a split cable again when the room output changes', async () => {
+    setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' })
+    await loaded()
+    const routes = () => vi.mocked(busOf().route).mock.calls.length
+    const before = routes()
+    act(() => {
+      contexts[0].dispatchEvent(new Event('sinkchange'))
+    })
+    expect(routes()).toBe(before)
+    act(() => setHeadphones({ kind: 'split' }))
+    const split = routes()
+    act(() => {
+      contexts[0].dispatchEvent(new Event('sinkchange'))
+    })
+    expect(routes()).toBe(split)
+  })
+
+  // Moving the headphones to another output keeps each channel on the bus once, as it was.
+  it('keeps each playing channel tapped once when the headphones move to another output', async () => {
+    setHeadphones({ kind: 'split' })
+    const hook = await playing()
+    act(() => setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' }))
+    expect(hook.result.current.headphones).toBe(true)
+    const { hi, fader } = strip(audioOf('ga'))
+    expect(hi.out).toEqual([fader, tapOf('a')])
+  })
+
+  // Settings may land between the hook's first render and its subscription: the choice made
+  // then is the one the mixer follows, and choosing none afterwards cuts nothing that was not
+  // connected.
+  it('follows a choice made before it subscribed', async () => {
+    let first = true
+    const hook = renderHook(
+      () => {
+        const mix = useMixDecks(() => {})
+        if (first) {
+          first = false
+          setHeadphones({ kind: 'split' })
+        }
+        return mix
+      },
+      { wrapper },
+    )
+    expect(hook.result.current.headphones).toBe(true)
+    act(() => {
+      hook.result.current.loadA(ga)
+      hook.result.current.loadB(gb)
+    })
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => {
+      for (const el of created) await el.arrive()
+    })
+    act(() => hook.result.current.a.play())
+    expect(strip(audioOf('ga')).hi.out).toContain(tapOf('a'))
+    act(() => setHeadphones(null))
+    expect(strip(audioOf('ga')).hi.out).not.toContain(tapOf('a'))
+  })
+
+  it('cuts nothing that was not connected when the choice changes back before it subscribed', async () => {
+    setHeadphones({ kind: 'split' })
+    let first = true
+    const hook = renderHook(
+      () => {
+        const mix = useMixDecks(() => {})
+        if (first) {
+          first = false
+          setHeadphones(null)
+        }
+        return mix
+      },
+      { wrapper },
+    )
+    expect(hook.result.current.headphones).toBe(false)
+    act(() => {
+      hook.result.current.loadA(ga)
+      hook.result.current.loadB(gb)
+    })
+    await waitFor(() => expect(created).toHaveLength(2))
+    await act(async () => {
+      for (const el of created) await el.arrive()
+    })
+    act(() => hook.result.current.a.play())
+    const { hi, fader } = strip(audioOf('ga'))
+    expect(hi.out).toEqual([fader])
+    act(() => setHeadphones({ kind: 'split' }))
+    expect(hi.out).toEqual([fader, tapOf('a')])
+    expect(() => act(() => setHeadphones(null))).not.toThrow()
+    expect(hi.out).toEqual([fader])
+  })
+
+  // A deck that lets go of its track takes its channel off the mixer, CUE included: the old
+  // track must not linger in the headphones.
+  it('takes a closed deck with CUE on out of the headphones', async () => {
+    setHeadphones({ kind: 'split' })
+    const hook = await playing()
+    act(() => hook.result.current.a.setCueOn(true))
+    const { hi } = strip(audioOf('ga'))
+    expect(hi.out).toContain(tapOf('a'))
+    act(() => hook.result.current.loadA(cand))
+    await waitFor(() => expect(hi.out).not.toContain(tapOf('a')))
   })
 
   // Leaving the player leaves the mixer as a fresh mount has it, the headphones' too.

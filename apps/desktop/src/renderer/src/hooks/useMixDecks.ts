@@ -3,7 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { withBars } from '../../../shared/barPhase'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { mediaUrl } from '../../../shared/media'
-import type { CollectionTrack, DjProgram, TrackCueRow } from '../../../shared/types'
+import type {
+  CollectionTrack,
+  DjProgram,
+  HeadphonesOutput,
+  TrackCueRow,
+} from '../../../shared/types'
 import { type AudioSink, routeAudio } from '../lib/audioOutput'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
@@ -638,6 +643,8 @@ export function useMixDecks(
   const master = useRef<DynamicsCompressorNode | null>(null)
   const bus = useRef<HeadphoneBus | null>(null)
   const cueOut = useRef(headphonesOutput())
+  // The strips whose tap is on the bus: Web Audio throws on cutting a link that is not there.
+  const tapped = useRef(new WeakSet<Strip>())
   const levelsOut = useRef<Record<Which, [number, number]>>({ a: [0, 0], b: [0, 0] })
   const decks = useRef<Record<Which, Deck | null>>({ a: null, b: null })
   const queryClient = useQueryClient()
@@ -746,25 +753,30 @@ export function useMixDecks(
 
   // With no headphones chosen nothing hangs off the channels, so the mixer sounds exactly as
   // it did before there were any. Channels already on the mixer follow a change in Settings.
-  useEffect(
-    () =>
-      onHeadphones((output) => {
-        const was = cueOut.current
-        cueOut.current = output
-        setHeadphonesOn(output !== null)
-        const ear = bus.current
-        if (!ear) return
-        ear.route(output)
-        if (!was === !output) return
-        for (const which of ['a', 'b'] as const) {
-          const strip = decks.current[which]?.strip
-          if (!strip) continue
-          if (output) strip.hi.connect(ear.input(which))
-          else strip.hi.disconnect(ear.input(which))
+  // The choice is read at the first render and followed from the effect: one made in between
+  // is taken up when it subscribes.
+  useEffect(() => {
+    const follow = (output: HeadphonesOutput | null): void => {
+      cueOut.current = output
+      setHeadphonesOn(output !== null)
+      const ear = bus.current
+      if (!ear) return
+      ear.route(output)
+      for (const which of ['a', 'b'] as const) {
+        const strip = decks.current[which]?.strip
+        if (!strip || tapped.current.has(strip) === !!output) continue
+        if (output) {
+          strip.hi.connect(ear.input(which))
+          tapped.current.add(strip)
+        } else {
+          strip.hi.disconnect(ear.input(which))
+          tapped.current.delete(strip)
         }
-      }),
-    [],
-  )
+      }
+    }
+    if (headphonesOutput() !== cueOut.current) follow(headphonesOutput())
+    return onHeadphones(follow)
+  }, [])
 
   // The channel is put on the mixer when the deck first plays, and taken off when it lets go
   // of its track or closes: a deck loaded and never played costs the mixer nothing.
@@ -814,7 +826,10 @@ export function useMixDecks(
       strip.fader.connect(strip.spread).connect(strip.split)
       strip.split.connect(strip.left, 0)
       strip.split.connect(strip.right, 1)
-      if (cueOut.current && bus.current) strip.hi.connect(bus.current.input(deck.which))
+      if (cueOut.current && bus.current) {
+        strip.hi.connect(bus.current.input(deck.which))
+        tapped.current.add(strip)
+      }
       deck.strip = strip
       applyMixer()
       return ctx
@@ -837,8 +852,12 @@ export function useMixDecks(
       if (!ctx || heard(decks.current.a) || heard(decks.current.b)) return
       asleep.current = true
       waking.current = null
-      ctx.suspend().catch(() => {})
-      bus.current?.suspend()
+      // Once it lands, as headphones chosen meanwhile open their context as the mixer reads.
+      const ear = bus.current
+      ctx.suspend().then(
+        () => ear?.suspend(),
+        () => {},
+      )
     }, REST_MS)
   }, [wake])
 
@@ -864,9 +883,10 @@ export function useMixDecks(
     ear.route(cueOut.current)
     // Channels 3 and 4 are there only on an output with four, which the room's output may
     // switch to or from once the mixer is made: the headphones are routed again on the device
-    // it landed on.
+    // it landed on. The other ways do not depend on the room's device, and routing them again
+    // would cut the headphones each time it switches.
     ctx.addEventListener('sinkchange', () => {
-      if (bus.current === ear) ear.route(cueOut.current)
+      if (bus.current === ear && cueOut.current?.kind === 'channels') ear.route(cueOut.current)
     })
     master.current = limiter
     context.current = ctx
@@ -1815,7 +1835,12 @@ export function useMixDecks(
             if (waking.current === resumed) waking.current = null
           })
           waking.current = resumed
-          bus.current?.resume()
+          // Once it lands, as headphones chosen meanwhile open their context asleep.
+          const ear = bus.current
+          resumed.then(
+            () => ear?.resume(),
+            () => {},
+          )
         }
         waking.current.then(go, () => {
           if (mine()) halt(deck)
