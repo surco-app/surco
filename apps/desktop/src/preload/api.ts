@@ -293,6 +293,8 @@ export interface Api {
   loadAppleMusicPlaylistsCached: () => Promise<AppleMusicPlaylist[] | null>
   loadAppleMusicPlaylistCached: (persistentId: string) => Promise<AppleMusicPlaylistTracks | null>
   loadAppleMusicRecentCount: () => Promise<number>
+  // The folder Music copies imports into; undefined when Music never set one.
+  appleMusicMediaFolder: () => Promise<string | undefined>
   // The tracks found gone from disk, with the files the list had, that Music has at a new file.
   relocateAppleMusicTracks: (tracks: { persistentId: string; path: string }[]) => Promise<string[]>
   // The tracks Music now has at another file than the one Surco kept, from and to; null when

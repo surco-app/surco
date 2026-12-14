@@ -76,6 +76,9 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   clearListAfterConvert: boolean
   // Named on the convert button so where the file lands shows before the click.
   outputDir: string
+  // With Apple Music, whether the output folder keeps a copy too: without one the file lands
+  // only in Music's media folder.
+  keepOutputCopy: boolean
   // The quality pins, read by the editor's "re-encode this one" offer: a same-format
   // source that doesn't meet them gets the explicit action instead of a silent re-encode.
   outputBitDepth: OutputBitDepth
@@ -156,6 +159,7 @@ const DEFAULTS: ResolvedSettings = {
   keepMp3Sources: true,
   clearListAfterConvert: false,
   outputDir: '',
+  keepOutputCopy: true,
   outputBitDepth: 'source',
   outputSampleRate: 'source',
   mp3Quality: '320',
@@ -241,6 +245,7 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     keepMp3Sources: settings.keepMp3Sources ?? DEFAULTS.keepMp3Sources,
     clearListAfterConvert: settings.clearListAfterConvert ?? DEFAULTS.clearListAfterConvert,
     outputDir: settings.outputDir ?? DEFAULTS.outputDir,
+    keepOutputCopy: settings.keepOutputCopy ?? DEFAULTS.keepOutputCopy,
     outputBitDepth: settings.outputBitDepth ?? DEFAULTS.outputBitDepth,
     outputSampleRate: settings.outputSampleRate ?? DEFAULTS.outputSampleRate,
     mp3Quality: settings.mp3Quality ?? DEFAULTS.mp3Quality,

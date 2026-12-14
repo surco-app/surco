@@ -249,6 +249,7 @@ function renderEditor(
     syncRekordbox?: boolean
     syncTraktor?: boolean
     syncSerato?: boolean
+    keepOutputCopy?: boolean
     traktorNmlPath?: string
     keepMp3Sources?: boolean
     keyNotation?: KeyNotation
@@ -410,6 +411,7 @@ function renderEditor(
       ...(props.syncRekordbox ? { syncRekordbox: true } : {}),
       ...(props.syncTraktor ? { syncTraktor: true } : {}),
       ...(props.syncSerato ? { syncSerato: true } : {}),
+      ...(props.keepOutputCopy !== undefined ? { keepOutputCopy: props.keepOutputCopy } : {}),
       traktorNmlPath: props.traktorNmlPath ?? '',
       keepMp3Sources: props.keepMp3Sources ?? false,
       overwriteOriginal: props.overwriteOriginal ?? false,
@@ -2656,6 +2658,23 @@ describe('Editor multi-select', () => {
     })
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+  })
+
+  // Sent only to Apple Music the file lands in Music's media folder, not the output folder: on
+  // the home drive Serato follows it there and loses the stars, wherever the output folder is.
+  it('warns that Serato loses the stars when a loose file it lists goes only to Apple Music on its own drive', async () => {
+    seratoHolds('/s/Hills.wav')
+    Object.assign(window.api, {
+      platform: 'darwin',
+      appleMusicMediaFolder: vi.fn().mockResolvedValue('/Users/dj/Music/Music/Media'),
+    })
+    renderEditor({ id: 'a', inputPath: '/s/Hills.wav', fileName: 'Hills' }, 'mp3', {
+      syncSerato: true,
+      addToAppleMusic: true,
+      keepOutputCopy: false,
+      outputDir: '/Volumes/USB/Booth',
+    })
+    expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
   })
 
   it('stays quiet when a selected loose file Serato lists goes onto another drive', async () => {

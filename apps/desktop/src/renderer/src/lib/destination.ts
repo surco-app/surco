@@ -151,6 +151,33 @@ export function plannedWrite({
   }
 }
 
+// Whether a conversion lands only in Music's media folder, as main's isAppleMusicOnly reads the
+// job useTrackProcessing sends: Music takes it, no copy stays in the output folder, Engine DJ
+// gets none and it is not rewritten where it lives.
+export function landsOnlyInMusic({
+  picked,
+  settings,
+  macOS,
+  format,
+  inPlace,
+}: {
+  picked: Pick<ReturnType<typeof fromDestination>, 'addToAppleMusic' | 'keepOutputCopy'>
+  settings: { addToAppleMusic: boolean; keepOutputCopy: boolean; addToEngineDj: boolean }
+  macOS: boolean
+  format: OutputFormat
+  inPlace: boolean
+}): boolean {
+  const keepsCopy =
+    picked.keepOutputCopy ||
+    (picked.addToAppleMusic && settings.addToAppleMusic && settings.keepOutputCopy)
+  return (
+    musicTakes(picked.addToAppleMusic, macOS, format) &&
+    !keepsCopy &&
+    !settings.addToEngineDj &&
+    !inPlace
+  )
+}
+
 export type ExportDestinationContext = {
   item: TrackItem
   isMulti: boolean

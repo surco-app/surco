@@ -1,4 +1,4 @@
-import { skipToken, useQueries, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Braces,
   ClipboardCopy,
@@ -16,7 +16,17 @@ import {
   Undo2,
 } from 'lucide-react'
 import type React from 'react'
-import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { CueJumpBars } from '../../../shared/cueJump'
@@ -121,6 +131,7 @@ import {
   exportReadiness,
   fromDestination,
   isLibraryRow,
+  landsOnlyInMusic,
   neverToMusic,
   toDestination,
 } from '../lib/destination'
@@ -2402,6 +2413,39 @@ export const Editor = memo(function Editor({
   // inside its own library (the same drive), and one rewritten where it lives does when a
   // format or a name of its own other than the file's gives it one. A typed name wins over
   // the pattern, as the run reads it.
+  // Sent only to Music a conversion lands in Music's media folder, not the output folder: that
+  // is the drive whose Serato library it lands in.
+  const { data: musicMediaFolder } = useQuery({
+    queryKey: ['applemusic', 'mediaFolder'],
+    queryFn: () => window.api.appleMusicMediaFolder(),
+    enabled: isMacOS() && picked.addToAppleMusic && appSettings.syncSerato,
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+  const musicPicked = picked.addToAppleMusic
+  const copyPicked = picked.keepOutputCopy
+  const { keepOutputCopy } = appSettings
+  const landingDir = useCallback(
+    (trackFormat: OutputFormat, inPlace: boolean) =>
+      musicMediaFolder &&
+      landsOnlyInMusic({
+        picked: { addToAppleMusic: musicPicked, keepOutputCopy: copyPicked },
+        settings: { addToAppleMusic, keepOutputCopy, addToEngineDj },
+        macOS: isMacOS(),
+        format: trackFormat,
+        inPlace,
+      })
+        ? musicMediaFolder
+        : outputDir,
+    [
+      musicMediaFolder,
+      musicPicked,
+      copyPicked,
+      addToAppleMusic,
+      keepOutputCopy,
+      addToEngineDj,
+      outputDir,
+    ],
+  )
   const selectionMoved = useMemo(
     () =>
       isMulti
@@ -2414,7 +2458,8 @@ export const Editor = memo(function Editor({
             const place = batchWritePlace(t, batchPick, audio(t))
             if (!place) return []
             if (!place.inPlace)
-              return place.inSourceFolder || sameSeratoLibrary(t.inputPath, outputDir)
+              return place.inSourceFolder ||
+                sameSeratoLibrary(t.inputPath, landingDir(trackFormat, false))
                 ? [t.inputPath]
                 : []
             const name =
@@ -2450,7 +2495,7 @@ export const Editor = memo(function Editor({
       queryClient,
       qualityAuto,
       filenameFormat,
-      outputDir,
+      landingDir,
     ],
   )
   // The file each convert replaces: a selection's, what each track was stamped to replace by
@@ -2471,7 +2516,7 @@ export const Editor = memo(function Editor({
       : !replacedFile &&
           (willEditInPlace
             ? pathMoves(item.inputPath, item.outputName?.trim() || defaultOutputName, format)
-            : inSourceFolder || sameSeratoLibrary(item.inputPath, outputDir))
+            : inSourceFolder || sameSeratoLibrary(item.inputPath, landingDir(format, false)))
         ? [item.inputPath]
         : [],
   })

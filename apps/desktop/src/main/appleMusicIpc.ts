@@ -44,6 +44,7 @@ import {
   addToAppleMusic,
   appleMusicEntryLocation,
   appleMusicLimiter,
+  appleMusicMediaFolder,
   buildMusicRunningScript,
   deleteFromAppleMusic,
   dumpAppleMusicLibrary,
@@ -345,6 +346,11 @@ export function registerAppleMusicIpc(
           return 0
         })
       : 0,
+  )
+
+  // The folder Music copies imports into, where a conversion sent only to Music lands.
+  ipcMain.handle('applemusic:mediaFolder', () =>
+    process.platform === 'darwin' ? appleMusicMediaFolder() : undefined,
   )
 
   // The list of playlists as Music last gave it, to show while Music lists them again.

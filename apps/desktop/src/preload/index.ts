@@ -215,6 +215,8 @@ const api: Api = {
   loadAppleMusicPlaylistCached: (persistentId: string): Promise<AppleMusicPlaylistTracks | null> =>
     ipcRenderer.invoke('applemusic:playlistCached', persistentId),
   loadAppleMusicRecentCount: (): Promise<number> => ipcRenderer.invoke('applemusic:recentCount'),
+  appleMusicMediaFolder: (): Promise<string | undefined> =>
+    ipcRenderer.invoke('applemusic:mediaFolder'),
   relocateAppleMusicTracks: (tracks: { persistentId: string; path: string }[]): Promise<string[]> =>
     ipcRenderer.invoke('applemusic:relocate', tracks),
   verifyAppleMusicLocations: (
