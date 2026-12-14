@@ -4,8 +4,8 @@ description: Record narrated marketing videos of Surco use cases (screen recordi
 ---
 
 Each video drives the **built** app with Playwright's `_electron` (same approach as
-`run-desktop`), records it with CDP `Page.startScreencast`, voices a script with macOS
-`say`, and assembles a 1920x1080 MP4 with ffmpeg.
+`run-desktop`), records it with CDP `Page.startScreencast`, voices a script with Chatterbox (or macOS
+`say`), and assembles a 1920x1080 MP4 with ffmpeg.
 
 All paths below are relative to this skill's directory.
 
@@ -24,10 +24,27 @@ The MP4 lands in `$SURCO_VIDEO_DIR/out/surco-<case>.mp4`.
 |---|---|---|
 | `SURCO_VIDEO_DIR` | `$TMPDIR/surco-video` | Work dir: fixtures, frames, voice, output |
 | `SURCO_VIDEO_MUSIC` | `/Volumes/Public/Music/Media.localized/Music` | Library the fixtures are copied from (the NAS must be mounted) |
-| `SURCO_VIDEO_VOICE` | `Mónica` | `say` voice |
+| `SURCO_VIDEO_VOICE` | `chatterbox` | `chatterbox`, or a `say` voice such as `Mónica` |
+| `SURCO_VIDEO_VOICE_SAMPLE` | none | A clip of about 10 s that Chatterbox speaks like |
 
 Prerequisites: the app built in `apps/desktop/out/` (the main checkout's build is used
 when the current tree has none) and `playwright-core` installed in `run-desktop`.
+
+## Setup of the voice
+
+The voice is Chatterbox Multilingual (MIT), run on this Mac with no account and nothing
+sent out. It lives in a git-ignored `.venv` here, about 3 GB with its models:
+
+```bash
+uv venv -p 3.11 .venv && uv pip install -p .venv/bin/python chatterbox-tts "setuptools<81" mlx-whisper
+```
+
+`voice.py` voices every line of a case with one model load, 15 s or so a line on an M4.
+Chatterbox samples each take at random, and a take now and then misreads a word or
+babbles on after the line, so Whisper hears every take and up to six are tried until
+one reads at least 90 % like `say` or `sub`; the closest is kept and printed with its
+score. Seeds are fixed, so voicing a case again gives the same takes. Whisper invents
+text over silence, so do not read its transcript of a whole video's end card.
 
 ## The home hero loop
 
@@ -42,7 +59,8 @@ The conversion goes to a throwaway profile.
 ## A case
 
 - `lines.json`: one entry per step. `say` is what the voice reads (spell it
-  phonetically: "guav", "aif", "emepetrés"); `sub` is the subtitle with the real text.
+  phonetically: "guav", "aif", "emepetrés", "créit"; Chatterbox reads "creit" as
+  "great"); `sub` is the subtitle with the real text.
 - `prepare.mjs`: builds the input files under the work dir. Commercial tracks are
   copied from the library at record time and are never committed.
 - `record.mjs`: opens a `session(name, settings)` and runs `step(id, fn)` per line.

@@ -83,14 +83,14 @@ writeFileSync(
 
 const inputs = ['-framerate', String(FPS), '-i', join(seq, '%06d.jpg')]
 const delays = speech.map((m, n) => {
-  inputs.push('-i', join(dir, 'tts', `${m.id}.aiff`))
+  inputs.push('-i', join(dir, 'tts', `${m.id}.wav`))
   const d = Math.round(m.t * 1000)
   return `[${n + 1}:a]aresample=48000,adelay=${d}|${d}[a${n}]`
 })
 const font = '/System/Library/Fonts/SFNS.ttf'
 const graph = [
   ...delays,
-  `${speech.map((_, n) => `[a${n}]`).join('')}amix=inputs=${speech.length}:normalize=0,pan=stereo|c0=c0|c1=c0,apad,atrim=0:${end + CARD},afade=t=out:st=${end + CARD - 0.8}:d=0.8[aout]`,
+  `${speech.map((_, n) => `[a${n}]`).join('')}amix=inputs=${speech.length}:normalize=0,alimiter=limit=0.89:level=false,pan=stereo|c0=c0|c1=c0,apad,atrim=0:${end + CARD},afade=t=out:st=${end + CARD - 0.8}:d=0.8[aout]`,
   `[0:v]${zoompan},setsar=1,trim=0:${end},setpts=PTS-STARTPTS[app]`,
   `color=c=0x0f1017:s=1920x1080:r=${FPS}:d=${end}[bg]`,
   `[bg][app]overlay=160:44,drawbox=x=159:y=43:w=1602:h=902:color=0x2a2d3d:t=1,subtitles=${subs}[main]`,
