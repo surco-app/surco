@@ -1917,6 +1917,7 @@
     },
     "language": "Langue",
     "audioOutput": "Sortie audio",
+    "headphones": "Casque",
     "audioOutputSystem": "Par défaut du système",
     "audioOutputAway": "Non connectée",
     "languages": {

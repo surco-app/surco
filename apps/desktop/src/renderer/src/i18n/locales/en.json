@@ -1917,6 +1917,7 @@
     },
     "language": "Language",
     "audioOutput": "Audio output",
+    "headphones": "Headphones",
     "audioOutputSystem": "System default",
     "audioOutputAway": "Not connected",
     "languages": {

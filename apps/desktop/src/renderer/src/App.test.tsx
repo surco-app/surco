@@ -385,6 +385,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     betaUpdates: false,
     autoUpdates: true,
     audioOutput: null,
+    headphones: null,
     traktorCueOffsetMs: 0,
     filenameFormat: '{artist} - {title}',
     titleFormat: '',

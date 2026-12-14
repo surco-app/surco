@@ -1917,6 +1917,7 @@
     },
     "language": "Idioma",
     "audioOutput": "Saída de áudio",
+    "headphones": "Fones de ouvido",
     "audioOutputSystem": "Padrão do sistema",
     "audioOutputAway": "Desconectada",
     "languages": {

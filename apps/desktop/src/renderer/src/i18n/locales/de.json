@@ -1917,6 +1917,7 @@
     },
     "language": "Sprache",
     "audioOutput": "Audioausgabe",
+    "headphones": "Kopfhörer",
     "audioOutputSystem": "Systemstandard",
     "audioOutputAway": "Nicht verbunden",
     "languages": {

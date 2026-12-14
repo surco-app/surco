@@ -178,6 +178,11 @@ export interface ColumnShares {
 export type CueSaveThen = 'stay' | 'next'
 export type LibraryCopyAction = 'update' | 'replace'
 
+export type HeadphonesOutput =
+  | { kind: 'channels' }
+  | { kind: 'split' }
+  | { kind: 'device'; id: string; label: string }
+
 export interface Settings {
   theme: ThemePref
   density: Density
@@ -471,6 +476,10 @@ export interface Settings {
   // The output device Surco plays through, null for the system's. The label is kept so the
   // field can still name a device that is unplugged.
   audioOutput: { id: string; label: string } | null
+  // Where the headphone pre-cue goes, null for no cue at all. Never the system's output:
+  // what is pre-heard must not come out of the room speakers. As with audioOutput, a device
+  // keeps its label so the field can still name one that is unplugged.
+  headphones: HeadphonesOutput | null
   similarSound: boolean
   // Surco analysing the tracks it adds to rekordbox and writing that analysis there itself. No
   // control shows it: it stays off until the thresholds of a sure grid are measured.

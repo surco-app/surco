@@ -120,6 +120,7 @@ const local: LocalDraft = {
   betaUpdates: false,
   autoUpdates: true,
   audioOutput: null,
+  headphones: null,
   autoMatch: false,
   beatportUsername: '',
   analysisCacheGb: 10,

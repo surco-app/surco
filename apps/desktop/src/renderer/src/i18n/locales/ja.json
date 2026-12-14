@@ -1917,6 +1917,7 @@
     },
     "language": "言語",
     "audioOutput": "オーディオ出力",
+    "headphones": "ヘッドホン",
     "audioOutputSystem": "システムのデフォルト",
     "audioOutputAway": "未接続",
     "languages": {
