@@ -6582,14 +6582,15 @@ export default function App(): React.JSX.Element {
   const toggleRailNames = useStableCallback(() => saveSettings({ showRailNames: !showRailNames }))
   const toggleSidebar = useStableCallback(() => saveSettings({ showSidebar: !showSidebar }))
   // Read from the library rather than from the list on screen, so any playlist of the tree
-  // copies without being opened. The collection
-  // names the tracks as the program shows them; a track it does not know (and every Music
-  // track) is named by its tags. One copy at a time: a long set takes a while to name.
-  const copyingTracklist = useRef(false)
+  // copies without being opened. The collection names the tracks as the program shows them;
+  // a track it does not know (and every Music track) is named by its tags. The copy chosen
+  // last wins: a long set still being read neither holds up the next copy nor lands on the
+  // clipboard after it.
+  const lastTracklistCopy = useRef(0)
   const copyTracklist = useStableCallback(async (node: SourceNode) => {
     const source = browser.source
-    if (!source || copyingTracklist.current) return
-    copyingTracklist.current = true
+    if (!source) return
+    const copy = ++lastTracklistCopy.current
     try {
       const [entries, collection] = await Promise.all([
         readPlaylistAfresh(source, node.id),
@@ -6598,6 +6599,7 @@ export default function App(): React.JSX.Element {
           : queryClient.fetchQuery(sourceCollectionOptions(source)).catch(() => undefined),
       ])
       const { text, skipped } = await tracklistText(entries, collection, window.api.readTags)
+      if (copy !== lastTracklistCopy.current) return
       if (!text) {
         setNotice(tr('notices.tracklistNotOnDisk'))
         return
@@ -6609,9 +6611,7 @@ export default function App(): React.JSX.Element {
           : tr('notices.copiedTracklist'),
       )
     } catch {
-      setNotice(tr(`sources.failed.${source}`))
-    } finally {
-      copyingTracklist.current = false
+      if (copy === lastTracklistCopy.current) setNotice(tr(`sources.failed.${source}`))
     }
   })
   const hideToReview = useStableCallback(() => {

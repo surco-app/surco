@@ -1542,6 +1542,90 @@ describe('App Engine DJ cues', () => {
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray'))
   })
 
+  // A slow set must not hold up the next copy, nor land on the clipboard after it.
+  it('copies the playlist chosen last when an earlier copy is still reading', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    let finishSlow: (rows: Awaited<ReturnType<ProgramReads['playlist']>>) => void = () => {}
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: '7', name: 'Friday', kind: 'playlist', count: 2 },
+            { id: '8', name: 'Saturday', kind: 'playlist', count: 1 },
+          ]),
+          playlist: vi.fn<ProgramReads['playlist']>((id) =>
+            id === '7'
+              ? new Promise((resolve) => (finishSlow = resolve))
+              : Promise.resolve([{ path: '/m/b.wav', separator: false, meta: {} }]),
+          ),
+          collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
+            { contentId: 'engine:11', path: '/m/a.wav', artist: 'Tina Cousins', title: 'Pray' },
+            {
+              contentId: 'engine:12',
+              path: '/m/b.wav',
+              artist: 'Alice DJ',
+              title: 'Better Off Alone',
+            },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-8'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith('Alice DJ - Better Off Alone'))
+    await act(async () =>
+      finishSlow([{ path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' }]),
+    )
+    await new Promise((r) => setTimeout(r, 50))
+    expect(copyText).toHaveBeenCalledTimes(1)
+  })
+
+  it('says nothing of an earlier copy that fails after the last one was copied', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    let failSlow: (err: Error) => void = () => {}
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: '7', name: 'Friday', kind: 'playlist', count: 2 },
+            { id: '8', name: 'Saturday', kind: 'playlist', count: 1 },
+          ]),
+          playlist: vi.fn<ProgramReads['playlist']>((id) =>
+            id === '7'
+              ? new Promise((_, reject) => (failSlow = reject))
+              : Promise.resolve([{ path: '/m/b.wav', separator: false, meta: {} }]),
+          ),
+          collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
+            { contentId: 'engine:11', path: '/m/a.wav', artist: 'Tina Cousins', title: 'Pray' },
+            {
+              contentId: 'engine:12',
+              path: '/m/b.wav',
+              artist: 'Alice DJ',
+              title: 'Better Off Alone',
+            },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-8'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith('Alice DJ - Better Off Alone'))
+    await act(async () => failSlow(new Error('locked')))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(copyText).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/Couldn't read the Engine DJ library/)).toBeNull()
+  })
+
   it('says the library could not be read rather than copying part of a set', async () => {
     const copyText = vi.fn().mockResolvedValue(undefined)
     openEngine({
