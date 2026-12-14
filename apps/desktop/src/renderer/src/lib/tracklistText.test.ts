@@ -177,6 +177,28 @@ describe('tracklistText', () => {
     expect(readTags.mock.calls.length).toBeLessThanOrEqual(8)
   })
 
+  it.each([
+    ['808 State - Pacific', 'Pacific'],
+    ['2 Unlimited - Get Ready', 'Get Ready'],
+  ])(
+    'keeps %s, an artist that starts with a number, whose title the tag confirms',
+    async (name, title) => {
+      const readTags = vi.fn(async () => ({ title }))
+      expect((await tracklistText([entry(`/m/${name}.aiff`)], [], readTags)).text).toBe(name)
+    },
+  )
+
+  // rekordbox can hold a title with no artist for a file whose tags name it.
+  it('reads the artist from the tags when the collection has none', async () => {
+    const readTags = vi.fn(async () => ({ artist: 'Bicep', title: 'Glue' }))
+    const { text } = await tracklistText(
+      [entry('/m/03 Glue.flac', { contentId: '1' })],
+      [track('1', '/m/03 Glue.flac', '', 'Glue')],
+      readTags,
+    )
+    expect(text).toBe('Bicep - Glue')
+  })
+
   it('writes the title alone when no artist is known', async () => {
     const readTags = vi.fn(async () => ({ title: 'Untitled Dub' }))
     expect((await tracklistText([entry('/m/a.mp3')], [], readTags)).text).toBe('Untitled Dub')
