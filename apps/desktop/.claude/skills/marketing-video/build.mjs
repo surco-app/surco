@@ -94,7 +94,7 @@ const graph = [
   `[0:v]${zoompan},setsar=1,trim=0:${end},setpts=PTS-STARTPTS[app]`,
   `color=c=0x0f1017:s=1920x1080:r=${FPS}:d=${end}[bg]`,
   `[bg][app]overlay=160:44,drawbox=x=159:y=43:w=1602:h=902:color=0x2a2d3d:t=1,subtitles=${subs}[main]`,
-  `color=c=0x0f1017:s=1920x1080:r=${FPS}:d=${CARD},drawtext=fontfile=${font}:text='Surco':fontsize=120:fontcolor=white:x=(w-tw)/2:y=(h-th)/2-50,drawtext=fontfile=${font}:text='surco.app':fontsize=44:fontcolor=0x8b93b8:x=(w-tw)/2:y=(h-th)/2+70,fade=t=in:st=0:d=0.5[card]`,
+  `color=c=0x0f1017:s=1920x1080:r=${FPS}:d=${CARD},drawtext=fontfile=${font}:text='Surco':fontsize=120:fontcolor=white:x=(w-tw)/2:y=(h-th)/2-50,drawtext=fontfile=${font}:text='getsurco.app':fontsize=44:fontcolor=0x8b93b8:x=(w-tw)/2:y=(h-th)/2+70,fade=t=in:st=0:d=0.5[card]`,
   '[main][card]concat=n=2:v=1:a=0,format=yuv420p[vout]',
 ].join(';')
 execFileSync(FFMPEG, [
