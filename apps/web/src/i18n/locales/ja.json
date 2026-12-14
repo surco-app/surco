@@ -418,7 +418,7 @@
           {
             "t": "ライブラリ内の誤字と重複",
             "s": "ライブラリ内の表記ゆれ、不可視文字、重複トラックを見つけます。",
-            "d": "Apple Musicライブラリやトラックリストから、表記ゆれ、不可視文字、重複トラックをまとめて見つけます。修正はファイルとApple Music、さらに同期を有効にしたrekordbox、Engine DJ、Traktor、Serato、VirtualDJに反映されます。書き込み前のバックアップはバックアップ画面から復元でき（Seratoを除く）、Undoにも対応。削除するコピーのプレイリスト情報は、残すコピーに引き継がれます。Apple MusicはmacOSのみ対応。"
+            "d": "Apple Musicライブラリやトラックリストから、表記ゆれ、不可視文字、重複トラックをまとめて見つけます。修正はファイルとApple Music、さらに同期を有効にしたrekordbox、Engine DJ、Traktor、Serato、VirtualDJに反映されます。書き込み前のバックアップはバックアップ画面から復元でき、Undoにも対応。削除するコピーのプレイリスト情報は、残すコピーに引き継がれます。Apple MusicはmacOSのみ対応。"
           },
           {
             "t": "Apple Music プレイリストを取り込む",
@@ -460,7 +460,7 @@
           {
             "t": "ライブラリのバックアップ",
             "s": "rekordbox、Traktor、Engine DJ、Serato、VirtualDJを事前保存。",
-            "d": "rekordbox、Traktor、Engine DJ、VirtualDJに書き込む前に、日付付きのコピーを保存し、各ソフトにつき直近5件を保持します。左サイドバー下部の「バックアップ」でソフトごとに確認でき、ワンクリックでどれでも復元できます。復元時はソフトを閉じるよう求め、現在の状態のコピーを残して元に戻せるようにし、そのライブラリの保留中の変更だけを破棄します。Seratoも書き込み前にバックアップしますが、「バックアップ」からは復元できません。"
+            "d": "rekordbox、Traktor、Engine DJ、Serato、VirtualDJに書き込む前に、日付付きのコピーを保存し、各ソフトにつき直近5件を保持します。左サイドバー下部の「バックアップ」でソフトごとに確認でき、ワンクリックでどれでも復元できます。復元時はソフトを閉じるよう求め、現在の状態のコピーを残して元に戻せるようにし、そのライブラリの保留中の変更だけを破棄します。"
           },
           {
             "t": "元の音声ファイル",
@@ -532,10 +532,8 @@
         "readsOnly": "読み取りのみ",
         "inPlace": "同じ場所のみ",
         "sameFolder": "同じフォルダーのみ",
-        "keepsOriginal": "元ファイルを維持",
         "losesStars": "星は消える",
         "engineUsb": "Engine用USB",
-        "noRestore": "バックアップ画面は非対応",
         "beta": "ベータ版",
         "macOnly": "macOSのみ"
       }
@@ -1610,7 +1608,7 @@
         },
         "everywhere": {
           "title": "各アプリに反映",
-          "text": "ファイル、Apple Music、rekordbox、Engine DJ、Traktor、Serato、VirtualDJに反映。各ファイルとDJライブラリのバックアップを保存し、「バックアップ」から復元できます（Seratoを除く）。修正はUndoで元に戻せます。"
+          "text": "ファイル、Apple Music、rekordbox、Engine DJ、Traktor、Serato、VirtualDJに反映。各ファイルとDJライブラリのバックアップを保存し、「バックアップ」から復元できます。修正はUndoで元に戻せます。"
         }
       },
       "all": "すべて",

@@ -418,7 +418,7 @@
           {
             "t": "Errades i duplicats de la teva biblioteca",
             "s": "Troba errades, caràcters invisibles i pistes repetides a la teva biblioteca.",
-            "d": "Agrupa el que el teu Apple Music o la teva llista escriu de maneres diferents, els caràcters invisibles i les pistes que tens dues vegades. Cada correcció arriba al fitxer, a Apple Music i, si els sincronitzes, a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ, amb una còpia abans d'escriure, que restaures des de Còpies (tret de la de Serato), i Desfer. La còpia que treus passa les seves playlists a la que es queda. Apple Music, només a macOS."
+            "d": "Agrupa el que el teu Apple Music o la teva llista escriu de maneres diferents, els caràcters invisibles i les pistes que tens dues vegades. Cada correcció arriba al fitxer, a Apple Music i, si els sincronitzes, a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ, amb una còpia abans d'escriure, que restaures des de Còpies, i Desfer. La còpia que treus passa les seves playlists a la que es queda. Apple Music, només a macOS."
           },
           {
             "t": "Portar una playlist d'Apple Music",
@@ -460,7 +460,7 @@
           {
             "t": "Còpies de les teves biblioteques",
             "s": "Desa una còpia de rekordbox, Traktor, Engine DJ, Serato i VirtualDJ abans de tocar-los.",
-            "d": "Abans d'escriure a rekordbox, Traktor, Engine DJ o VirtualDJ, Surco desa una còpia amb data i conserva les 5 últimes de cada programa. A Còpies, a la part de baix de la barra lateral, veus les de cadascun i en restaures qualsevol amb un clic. Et demana que tanquis el programa, desa una còpia de com estava perquè puguis tornar enrere i només descarta els canvis pendents d'aquella biblioteca. De Serato també en desa una còpia abans d'escriure, però aquesta no es restaura des de Còpies."
+            "d": "Abans d'escriure a rekordbox, Traktor, Engine DJ, Serato o VirtualDJ, Surco desa una còpia amb data i conserva les 5 últimes de cada programa. A Còpies, a la part de baix de la barra lateral, veus les de cadascun i en restaures qualsevol amb un clic. Et demana que tanquis el programa, desa una còpia de com estava perquè puguis tornar enrere i només descarta els canvis pendents d'aquella biblioteca."
           },
           {
             "t": "Originals d'àudio",
@@ -532,10 +532,8 @@
         "readsOnly": "La llegeix",
         "inPlace": "Al seu lloc",
         "sameFolder": "A la mateixa carpeta",
-        "keepsOriginal": "Conserva l'original",
         "losesStars": "Perd les estrelles",
         "engineUsb": "USB d'Engine",
-        "noRestore": "Sense restaurar a Còpies",
         "beta": "Beta",
         "macOnly": "Només macOS"
       }
@@ -1608,7 +1606,7 @@
         },
         "everywhere": {
           "title": "A tot arreu",
-          "text": "Fitxers, Apple Music, rekordbox, Engine DJ, Traktor, Serato i VirtualDJ, amb còpia de cada fitxer i de cada biblioteca de DJ, que restaures des de Còpies (excepte la de Serato). I les correccions tenen Desfer."
+          "text": "Fitxers, Apple Music, rekordbox, Engine DJ, Traktor, Serato i VirtualDJ, amb còpia de cada fitxer i de cada biblioteca de DJ, que restaures des de Còpies. I les correccions tenen Desfer."
         }
       },
       "all": "Tot",

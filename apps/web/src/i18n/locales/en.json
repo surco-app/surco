@@ -418,7 +418,7 @@
           {
             "t": "Typos and duplicates in your library",
             "s": "Finds typos, invisible characters and duplicate tracks in your library.",
-            "d": "Groups what your Apple Music library or your list spells more than one way, invisible characters and the tracks you have twice. Each fix reaches the file, Apple Music and, if you sync them, rekordbox, Engine DJ, Traktor, Serato and VirtualDJ, with a backup before writing that you restore from Backups (except Serato's), and Undo. The copy you remove hands its playlists to the one you keep. Apple Music on macOS only."
+            "d": "Groups what your Apple Music library or your list spells more than one way, invisible characters and the tracks you have twice. Each fix reaches the file, Apple Music and, if you sync them, rekordbox, Engine DJ, Traktor, Serato and VirtualDJ, with a backup before writing that you restore from Backups, and Undo. The copy you remove hands its playlists to the one you keep. Apple Music on macOS only."
           },
           {
             "t": "Bring in an Apple Music playlist",
@@ -460,7 +460,7 @@
           {
             "t": "Library backups",
             "s": "Keeps a copy of rekordbox, Traktor, Engine DJ, Serato and VirtualDJ before writing to them.",
-            "d": "Before writing to rekordbox, Traktor, Engine DJ or VirtualDJ, Surco keeps a dated copy and holds on to the last 5 for each program. Backups, at the bottom of the left sidebar, shows them per program and restores any one in a click: it asks you to close the program, keeps a copy of how it was so you can go back, and drops only that library's waiting changes. Surco also keeps a copy of Serato before writing to it, but that one is not restored from Backups."
+            "d": "Before writing to rekordbox, Traktor, Engine DJ, Serato or VirtualDJ, Surco keeps a dated copy and holds on to the last 5 for each program. Backups, at the bottom of the left sidebar, shows them per program and restores any one in a click: it asks you to close the program, keeps a copy of how it was so you can go back, and drops only that library's waiting changes."
           },
           {
             "t": "Original audio files",
@@ -532,10 +532,8 @@
         "readsOnly": "Reads it",
         "inPlace": "In place",
         "sameFolder": "Same folder",
-        "keepsOriginal": "Keeps the original",
         "losesStars": "Loses its stars",
         "engineUsb": "Engine USB",
-        "noRestore": "Not in Backups",
         "beta": "Beta",
         "macOnly": "macOS only"
       }
@@ -1608,7 +1606,7 @@
         },
         "everywhere": {
           "title": "Everywhere",
-          "text": "Files, Apple Music, rekordbox, Engine DJ, Traktor, Serato and VirtualDJ, with a backup of every file and every DJ library, restorable from Backups (except Serato's). And corrections come with Undo."
+          "text": "Files, Apple Music, rekordbox, Engine DJ, Traktor, Serato and VirtualDJ, with a backup of every file and every DJ library, restorable from Backups. And corrections come with Undo."
         }
       },
       "all": "All",

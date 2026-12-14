@@ -418,7 +418,7 @@
           {
             "t": "Erratas y duplicados de tu biblioteca",
             "s": "Encuentra erratas, caracteres invisibles y pistas repetidas en tu biblioteca.",
-            "d": "Agrupa lo que tu Apple Music o tu lista escribe de varias formas, los caracteres invisibles y las pistas que tienes dos veces. Cada corrección llega al archivo, a Apple Music y, si los sincronizas, a rekordbox, Engine DJ, Traktor, Serato y VirtualDJ, con copia antes de escribir, que restauras desde Copias (salvo la de Serato), y Deshacer. La copia que quitas deja sus playlists a la que se queda. Apple Music, solo en macOS."
+            "d": "Agrupa lo que tu Apple Music o tu lista escribe de varias formas, los caracteres invisibles y las pistas que tienes dos veces. Cada corrección llega al archivo, a Apple Music y, si los sincronizas, a rekordbox, Engine DJ, Traktor, Serato y VirtualDJ, con copia antes de escribir, que restauras desde Copias, y Deshacer. La copia que quitas deja sus playlists a la que se queda. Apple Music, solo en macOS."
           },
           {
             "t": "Traer una playlist de Apple Music",
@@ -460,7 +460,7 @@
           {
             "t": "Copias de tus bibliotecas",
             "s": "Guarda una copia de rekordbox, Traktor, Engine DJ, Serato y VirtualDJ antes de tocarlos.",
-            "d": "Antes de escribir en rekordbox, Traktor, Engine DJ o VirtualDJ, Surco guarda una copia con fecha y conserva las últimas 5 de cada programa. En Copias, abajo en la barra lateral, ves las de cada uno y restauras cualquiera de un clic: te pide cerrar el programa, guarda una copia de cómo estaba para que puedas volver atrás y solo descarta los cambios en espera de esa biblioteca. De Serato también guarda una copia antes de escribir, pero esa no se restaura desde Copias."
+            "d": "Antes de escribir en rekordbox, Traktor, Engine DJ, Serato o VirtualDJ, Surco guarda una copia con fecha y conserva las últimas 5 de cada programa. En Copias, abajo en la barra lateral, ves las de cada uno y restauras cualquiera de un clic: te pide cerrar el programa, guarda una copia de cómo estaba para que puedas volver atrás y solo descarta los cambios en espera de esa biblioteca."
           },
           {
             "t": "Originales de audio",
@@ -532,10 +532,8 @@
         "readsOnly": "La lee",
         "inPlace": "En su sitio",
         "sameFolder": "En la misma carpeta",
-        "keepsOriginal": "Conserva el original",
         "losesStars": "Pierde las estrellas",
         "engineUsb": "USB de Engine",
-        "noRestore": "Sin restaurar en Copias",
         "beta": "Beta",
         "macOnly": "Solo macOS"
       }
@@ -1608,7 +1606,7 @@
         },
         "everywhere": {
           "title": "En todas partes",
-          "text": "Archivos, Apple Music, rekordbox, Engine DJ, Traktor, Serato y VirtualDJ, con copia de cada archivo y de cada biblioteca de DJ, que restauras desde Copias (salvo la de Serato). Y las correcciones tienen Deshacer."
+          "text": "Archivos, Apple Music, rekordbox, Engine DJ, Traktor, Serato y VirtualDJ, con copia de cada archivo y de cada biblioteca de DJ, que restauras desde Copias. Y las correcciones tienen Deshacer."
         }
       },
       "all": "Todo",

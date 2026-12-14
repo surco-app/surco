@@ -18,10 +18,8 @@ export type Note =
   | 'readsOnly'
   | 'inPlace'
   | 'sameFolder'
-  | 'keepsOriginal'
   | 'losesStars'
   | 'engineUsb'
-  | 'noRestore'
   | 'beta'
   | 'macOnly'
 
@@ -114,7 +112,7 @@ export const PROGRAM_TABLE: readonly {
           rekordbox: Y,
           traktor: y('sameFolder'),
           engine: Y,
-          serato: n('keepsOriginal'),
+          serato: y('losesStars'),
           virtualdj: Y,
         },
       },
@@ -145,7 +143,7 @@ export const PROGRAM_TABLE: readonly {
       },
       {
         id: 'copies',
-        cells: { rekordbox: Y, traktor: Y, engine: Y, serato: y('noRestore'), virtualdj: Y },
+        cells: { rekordbox: Y, traktor: Y, engine: Y, serato: Y, virtualdj: Y },
       },
       {
         id: 'windows',

@@ -6,7 +6,7 @@ import { CUE_PROGRAMS } from '../../../desktop/src/renderer/src/lib/cuePrograms'
 import {
   DJ_PROGRAMS,
   exportsUsbOn,
-  isWritable,
+  LIBRARY_PROGRAMS,
   PROGRAM_BETA,
   PROGRAM_CAN,
 } from '../../../desktop/src/shared/djProgram'
@@ -142,14 +142,15 @@ describe('DJ program table never promises what the app does not do', () => {
   it.each(DJ_PROGRAMS)(
     'says %s follows the converted track only where Surco repoints its library',
     (program) => {
-      expect(cellOf('follow', program).yes).toBe(isWritable(program))
+      expect(cellOf('follow', program).yes).toBe(LIBRARY_PROGRAMS.includes(program))
     },
   )
 
   it.each(DJ_PROGRAMS)(
     'flags %s as not restorable from Backups when the Backups screen leaves it out',
     (program) => {
-      expect(cellOf('copies', program).note === 'noRestore').toBe(!isWritable(program))
+      const copies = cellOf('copies', program)
+      expect(copies.yes && copies.note === undefined).toBe(LIBRARY_PROGRAMS.includes(program))
     },
   )
 })

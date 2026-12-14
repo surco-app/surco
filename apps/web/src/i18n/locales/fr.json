@@ -418,7 +418,7 @@
           {
             "t": "Fautes et doublons dans ta bibliothèque",
             "s": "Trouve fautes, caractères invisibles et morceaux en double dans ta bibliothèque.",
-            "d": "Regroupe ce que ta bibliothèque Apple Music ou ta liste écrit de plusieurs façons, les caractères invisibles et les morceaux que tu as en double. Chaque correction arrive au fichier, à Apple Music et, si tu les synchronises, à rekordbox, Engine DJ, Traktor, Serato et VirtualDJ, avec une sauvegarde avant l’écriture, que tu restaures dans Sauvegardes (sauf celle de Serato), et Annuler. La copie que tu retires transmet ses playlists à celle que tu gardes. Apple Music sur macOS uniquement."
+            "d": "Regroupe ce que ta bibliothèque Apple Music ou ta liste écrit de plusieurs façons, les caractères invisibles et les morceaux que tu as en double. Chaque correction arrive au fichier, à Apple Music et, si tu les synchronises, à rekordbox, Engine DJ, Traktor, Serato et VirtualDJ, avec une sauvegarde avant l’écriture, que tu restaures dans Sauvegardes, et Annuler. La copie que tu retires transmet ses playlists à celle que tu gardes. Apple Music sur macOS uniquement."
           },
           {
             "t": "Ramène une playlist Apple Music",
@@ -460,7 +460,7 @@
           {
             "t": "Copies de tes bibliothèques",
             "s": "Garde une copie de rekordbox, Traktor, Engine DJ, Serato et VirtualDJ avant d’y écrire.",
-            "d": "Avant d’écrire dans rekordbox, Traktor, Engine DJ ou VirtualDJ, Surco garde une copie datée et conserve les 5 dernières de chaque logiciel. Dans Sauvegardes, en bas de la barre de gauche, tu les vois par logiciel et tu restaures n’importe laquelle en un clic : Surco te demande de fermer le logiciel, garde une copie de l’état actuel pour pouvoir revenir en arrière, et n’écarte que les modifications en attente de cette bibliothèque. Surco garde aussi une copie de Serato avant d’y écrire, mais elle ne se restaure pas dans Sauvegardes."
+            "d": "Avant d’écrire dans rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ, Surco garde une copie datée et conserve les 5 dernières de chaque logiciel. Dans Sauvegardes, en bas de la barre de gauche, tu les vois par logiciel et tu restaures n’importe laquelle en un clic : Surco te demande de fermer le logiciel, garde une copie de l’état actuel pour pouvoir revenir en arrière, et n’écarte que les modifications en attente de cette bibliothèque."
           },
           {
             "t": "Fichiers audio d’origine",
@@ -532,10 +532,8 @@
         "readsOnly": "La lit seulement",
         "inPlace": "Sur place",
         "sameFolder": "Même dossier",
-        "keepsOriginal": "Garde l’original",
         "losesStars": "Perd les étoiles",
         "engineUsb": "USB Engine",
-        "noRestore": "Pas dans Sauvegardes",
         "beta": "Bêta",
         "macOnly": "macOS seulement"
       }
@@ -1610,7 +1608,7 @@
         },
         "everywhere": {
           "title": "Partout",
-          "text": "Fichiers, Apple Music, rekordbox, Engine DJ, Traktor, Serato et VirtualDJ, avec une sauvegarde de chaque fichier et de chaque bibliothèque DJ, restaurable dans Sauvegardes (sauf celle de Serato). Et chaque correction peut s’annuler."
+          "text": "Fichiers, Apple Music, rekordbox, Engine DJ, Traktor, Serato et VirtualDJ, avec une sauvegarde de chaque fichier et de chaque bibliothèque DJ, restaurable dans Sauvegardes. Et chaque correction peut s’annuler."
         }
       },
       "all": "Tout",

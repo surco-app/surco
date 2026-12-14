@@ -418,7 +418,7 @@
           {
             "t": "Tippfehler und Duplikate in deiner Mediathek",
             "s": "Findet Tippfehler, unsichtbare Zeichen und doppelte Tracks in deiner Mediathek.",
-            "d": "Gruppiert, was deine Apple-Music-Mediathek oder deine Liste auf mehr als eine Art schreibt, unsichtbare Zeichen und die Tracks, die du doppelt hast. Jede Korrektur landet in der Datei, in Apple Music und, wenn du sie synchronisierst, in rekordbox, Engine DJ, Traktor, Serato und VirtualDJ, mit einer Sicherung vor dem Schreiben, die du in Backups wiederherstellst (außer bei Serato), und Rückgängig. Die Kopie, die du entfernst, übergibt ihre Playlists an die, die du behältst. Apple Music nur unter macOS."
+            "d": "Gruppiert, was deine Apple-Music-Mediathek oder deine Liste auf mehr als eine Art schreibt, unsichtbare Zeichen und die Tracks, die du doppelt hast. Jede Korrektur landet in der Datei, in Apple Music und, wenn du sie synchronisierst, in rekordbox, Engine DJ, Traktor, Serato und VirtualDJ, mit einer Sicherung vor dem Schreiben, die du in Backups wiederherstellst, und Rückgängig. Die Kopie, die du entfernst, übergibt ihre Playlists an die, die du behältst. Apple Music nur unter macOS."
           },
           {
             "t": "Eine Apple-Music-Playlist hereinholen",
@@ -460,7 +460,7 @@
           {
             "t": "Sicherungen deiner Bibliotheken",
             "s": "Sichert rekordbox, Traktor, Engine DJ, Serato und VirtualDJ, bevor es hineinschreibt.",
-            "d": "Bevor Surco in rekordbox, Traktor, Engine DJ oder VirtualDJ schreibt, legt es eine Kopie mit Datum an und behält die letzten 5 pro Programm. Unter Backups, unten in der linken Leiste, siehst du sie je Programm und stellst jede mit einem Klick wieder her: Surco bittet dich, das Programm zu schließen, sichert den aktuellen Stand, damit du zurückgehen kannst, und verwirft nur die wartenden Änderungen dieser Bibliothek. Auch Serato sichert Surco vor dem Schreiben, diese Kopie stellst du aber nicht unter Backups wieder her."
+            "d": "Bevor Surco in rekordbox, Traktor, Engine DJ, Serato oder VirtualDJ schreibt, legt es eine Kopie mit Datum an und behält die letzten 5 pro Programm. Unter Backups, unten in der linken Leiste, siehst du sie je Programm und stellst jede mit einem Klick wieder her: Surco bittet dich, das Programm zu schließen, sichert den aktuellen Stand, damit du zurückgehen kannst, und verwirft nur die wartenden Änderungen dieser Bibliothek."
           },
           {
             "t": "Original-Audiodateien",
@@ -532,10 +532,8 @@
         "readsOnly": "Nur gelesen",
         "inPlace": "Am selben Ort",
         "sameFolder": "Im selben Ordner",
-        "keepsOriginal": "Behält das Original",
         "losesStars": "Verliert die Sterne",
         "engineUsb": "Engine-USB",
-        "noRestore": "Nicht in Backups",
         "beta": "Beta",
         "macOnly": "Nur macOS"
       }
@@ -1610,7 +1608,7 @@
         },
         "everywhere": {
           "title": "Überall",
-          "text": "Dateien, Apple Music, rekordbox, Engine DJ, Traktor, Serato und VirtualDJ, mit einer Sicherung jeder Datei und jeder DJ-Bibliothek, wiederherstellbar unter Backups (außer bei Serato). Und jede Korrektur lässt sich mit Rückgängig zurücknehmen."
+          "text": "Dateien, Apple Music, rekordbox, Engine DJ, Traktor, Serato und VirtualDJ, mit einer Sicherung jeder Datei und jeder DJ-Bibliothek, wiederherstellbar unter Backups. Und jede Korrektur lässt sich mit Rückgängig zurücknehmen."
         }
       },
       "all": "Alle",

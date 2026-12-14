@@ -418,7 +418,7 @@
           {
             "t": "Erros de grafia e duplicados na biblioteca",
             "s": "Encontra erros de grafia, caracteres invisíveis e faixas duplicadas na sua biblioteca.",
-            "d": "Agrupa o que a sua biblioteca do Apple Music ou a sua lista escreve de mais de um jeito, os caracteres invisíveis e as faixas que você tem em dobro. Cada correção chega ao arquivo, ao Apple Music e, se você sincroniza com eles, ao rekordbox, Engine DJ, Traktor, Serato e VirtualDJ, com uma cópia antes de gravar, que você restaura em Cópias (menos a do Serato), e Desfazer. A cópia que você remove passa as playlists dela para a que você mantém. Apple Music só no macOS."
+            "d": "Agrupa o que a sua biblioteca do Apple Music ou a sua lista escreve de mais de um jeito, os caracteres invisíveis e as faixas que você tem em dobro. Cada correção chega ao arquivo, ao Apple Music e, se você sincroniza com eles, ao rekordbox, Engine DJ, Traktor, Serato e VirtualDJ, com uma cópia antes de gravar, que você restaura em Cópias, e Desfazer. A cópia que você remove passa as playlists dela para a que você mantém. Apple Music só no macOS."
           },
           {
             "t": "Traga uma playlist do Apple Music",
@@ -460,7 +460,7 @@
           {
             "t": "Cópias das suas bibliotecas",
             "s": "Guarda uma cópia do rekordbox, Traktor, Engine DJ, Serato e VirtualDJ antes de mexer neles.",
-            "d": "Antes de gravar no rekordbox, no Traktor, no Engine DJ ou no VirtualDJ, o Surco guarda uma cópia com data e mantém as últimas 5 de cada programa. Em Cópias, no fim da barra lateral esquerda, você vê as de cada um e restaura qualquer uma com um clique: ele pede para fechar o programa, guarda uma cópia de como estava para você poder voltar atrás e descarta só as alterações em espera dessa biblioteca. Do Serato o Surco também guarda uma cópia antes de gravar, mas essa não se restaura em Cópias."
+            "d": "Antes de gravar no rekordbox, no Traktor, no Engine DJ, no Serato ou no VirtualDJ, o Surco guarda uma cópia com data e mantém as últimas 5 de cada programa. Em Cópias, no fim da barra lateral esquerda, você vê as de cada um e restaura qualquer uma com um clique: ele pede para fechar o programa, guarda uma cópia de como estava para você poder voltar atrás e descarta só as alterações em espera dessa biblioteca."
           },
           {
             "t": "Arquivos de áudio originais",
@@ -532,10 +532,8 @@
         "readsOnly": "Só lê",
         "inPlace": "No lugar",
         "sameFolder": "Na mesma pasta",
-        "keepsOriginal": "Mantém o original",
         "losesStars": "Perde as estrelas",
         "engineUsb": "Pendrive do Engine",
-        "noRestore": "Sem restaurar em Cópias",
         "beta": "Beta",
         "macOnly": "Só macOS"
       }
@@ -1608,7 +1606,7 @@
         },
         "everywhere": {
           "title": "Em todo lugar",
-          "text": "Arquivos, Apple Music, rekordbox, Engine DJ, Traktor, Serato e VirtualDJ, com cópia de cada arquivo e de cada biblioteca de DJ, que você restaura em Cópias (menos a do Serato). E as correções podem ser desfeitas."
+          "text": "Arquivos, Apple Music, rekordbox, Engine DJ, Traktor, Serato e VirtualDJ, com cópia de cada arquivo e de cada biblioteca de DJ, que você restaura em Cópias. E as correções podem ser desfeitas."
         }
       },
       "all": "Tudo",
