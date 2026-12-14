@@ -386,6 +386,7 @@
     "lossyReplaceUnconfirmed": "El original se ha quedado como estaba. Sustituirlo por un MP3 no guarda copia, así que confírmalo antes.",
     "writtenByAnotherJob": "Otra pista de este lote está escribiendo este archivo. Vuelve a intentarlo cuando acabe.",
     "seratoCuesInPlaceKept": "El archivo se ha quedado como estaba. Sus cues o su rejilla de Serato no se podían pasar al archivo reescrito.",
+    "inPlaceReadFailed": "El archivo se ha quedado como estaba. Algo falló al leerlo antes de reescribirlo. Vuelve a intentarlo.",
     "audioDamaged": "El audio del archivo está dañado",
     "diskFull": "El disco está lleno",
     "noPermission": "No tienes permiso para escribir en esa carpeta",

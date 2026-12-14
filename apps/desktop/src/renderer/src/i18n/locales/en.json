@@ -386,6 +386,7 @@
     "lossyReplaceUnconfirmed": "The original was left as it was. Replacing it with an MP3 keeps no backup, so confirm it first.",
     "writtenByAnotherJob": "Another track in this batch is writing this file. Try again when it finishes.",
     "seratoCuesInPlaceKept": "This file was left as it was. Its Serato cues or grid couldn't be carried over to the rewritten file.",
+    "inPlaceReadFailed": "The file was left as it was. Something went wrong reading it before rewriting it. Try again.",
     "audioDamaged": "The file's audio is damaged",
     "diskFull": "The disk is full",
     "noPermission": "You don't have permission to write to that folder",

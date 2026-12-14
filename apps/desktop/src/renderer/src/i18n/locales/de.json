@@ -386,6 +386,7 @@
     "lossyReplaceUnconfirmed": "Das Original wurde nicht verändert. Es durch ein MP3 zu ersetzen behält keine Sicherung, also bestätige es zuerst.",
     "writtenByAnotherJob": "Ein anderer Track dieses Stapels schreibt gerade diese Datei. Versuche es erneut, wenn er fertig ist.",
     "seratoCuesInPlaceKept": "Die Datei bleibt, wie sie war. Ihre Serato-Cues oder ihr Raster ließen sich nicht in die neu geschriebene Datei übernehmen.",
+    "inPlaceReadFailed": "Die Datei bleibt, wie sie war. Beim Lesen vor dem Neuschreiben ist etwas schiefgegangen. Versuch es noch einmal.",
     "audioDamaged": "Das Audio der Datei ist beschädigt",
     "diskFull": "Das Laufwerk ist voll",
     "noPermission": "Du hast keine Berechtigung, in diesen Ordner zu schreiben",

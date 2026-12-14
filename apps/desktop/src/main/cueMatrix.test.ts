@@ -557,6 +557,26 @@ describe('the Serato cue carry-over matrix', () => {
     expect(readFileSync(input).equals(before)).toBe(true)
   })
 
+  // A carry that could not run says nothing about Serato: the file may hold no Serato data at
+  // all, so a DJ without Serato must not be told its cues could not be carried. It still stays
+  // as it was, since what it held could not be checked.
+  it('leaves a file untouched when its Serato carry cannot run, saying it could not be read', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-serato-inplace-error-'))
+    const input = join(dir, 'in.mp3')
+    execFileSync(FF, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=duration=4', input])
+    const before = readFileSync(input)
+
+    seratoCarryThrows = true
+    const err = await convertAudio(input, input, 'mp3', { ...meta, title: 'Renamed' })
+      .catch((e: unknown) => e)
+      .finally(() => {
+        seratoCarryThrows = false
+      })
+
+    expect(errorKeyOf((err as Error).message)).toBe('inPlaceReadFailed')
+    expect(readFileSync(input).equals(before)).toBe(true)
+  })
+
   it('still updates the tags of a Serato file in place when its cues ride along whole', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-serato-inplace-tags-'))
     const input = makeSeratoSource(dir, '.mp3', false)

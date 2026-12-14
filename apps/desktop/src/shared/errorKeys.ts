@@ -58,6 +58,7 @@ export const ERROR_KEYS = [
   'lossyReplaceUnconfirmed',
   'writtenByAnotherJob',
   'seratoCuesInPlaceKept',
+  'inPlaceReadFailed',
 ] as const
 
 export type ErrorKey = (typeof ERROR_KEYS)[number]
