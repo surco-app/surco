@@ -1613,8 +1613,33 @@ describe('readPlaylistAfresh', () => {
     expect(read.map((e) => e.path)).toEqual(['/m/new.mp3'])
   })
 
-  // The list shows last session's list while its read runs, set as if read: that is no read.
-  it("reads in stretches rather than take the list's last session list while its read runs", async () => {
+  // The list shows last session's list while its read runs, set as if read: the copy waits
+  // for that read rather than start a second one that Music would set against it.
+  it("waits for the list's Music read in flight rather than take its last session list", async () => {
+    const stretch = vi.fn()
+    ;(window as unknown as { api: unknown }).api = {
+      loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistTracks: stretch,
+    }
+    const client = new QueryClient()
+    const key = ['source-playlist', 'appleMusic', 'P1']
+    let finish: (rows: { path: string; separator: boolean; meta: object }[]) => void = () => {}
+    const reading = client.fetchQuery({
+      queryKey: key,
+      queryFn: () =>
+        new Promise<{ path: string; separator: boolean; meta: object }[]>((r) => (finish = r)),
+    })
+    client.setQueryData(key, [{ path: '/m/old.mp3', separator: false, meta: {} }])
+    const copied = readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal, client)
+    await new Promise((r) => setTimeout(r, 0))
+    finish([{ path: '/m/now.mp3', separator: false, meta: {} }])
+    expect((await copied).map((e) => e.path)).toEqual(['/m/now.mp3'])
+    expect(stretch).not.toHaveBeenCalled()
+    await reading
+  })
+
+  it('reads on its own when the list calls off the read it was waiting for', async () => {
     const stretch = vi.fn().mockResolvedValue({ ...tracks('/m/now.mp3'), total: 1 })
     ;(window as unknown as { api: unknown }).api = {
       loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(null),
@@ -1623,11 +1648,34 @@ describe('readPlaylistAfresh', () => {
     }
     const client = new QueryClient()
     const key = ['source-playlist', 'appleMusic', 'P1']
-    const reading = client.fetchQuery({ queryKey: key, queryFn: () => new Promise(() => {}) })
-    client.setQueryData(key, [{ path: '/m/old.mp3', separator: false, meta: {} }])
+    const reading = client
+      .fetchQuery({ queryKey: key, queryFn: () => new Promise(() => {}) })
+      .catch(() => {})
+    const copied = readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal, client)
+    await new Promise((r) => setTimeout(r, 0))
+    await client.cancelQueries({ queryKey: key })
+    expect((await copied).map((e) => e.path)).toEqual(['/m/now.mp3'])
+    await reading
+  })
+
+  // Coming back to the Music tab marks what the list read as out of date without reading
+  // the playlists no one has open: that read is no longer the set.
+  it('reads in stretches rather than take a list read marked out of date', async () => {
+    const stretch = vi.fn().mockResolvedValue({ ...tracks('/m/now.mp3'), total: 1 })
+    ;(window as unknown as { api: unknown }).api = {
+      loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistTracks: stretch,
+    }
+    const client = new QueryClient()
+    const key = ['source-playlist', 'appleMusic', 'P1']
+    await client.fetchQuery({
+      queryKey: key,
+      queryFn: async () => [{ path: '/m/old.mp3', separator: false, meta: {} }],
+    })
+    await client.invalidateQueries({ queryKey: key })
     const read = await readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal, client)
     expect(read.map((e) => e.path)).toEqual(['/m/now.mp3'])
-    void reading
   })
 
   // One AppleScript read of a long playlist times out: the list reads it in stretches.
