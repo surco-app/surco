@@ -23,6 +23,9 @@ const HEARD_PER_MINUTE = 10
 const JUMP_MS = 8
 const DRIFT_MS_PER_SECOND = 0.4
 const STEADY_GAP_MS = 4000
+// A short run is mostly another instrument taking over for a while, and is dropped. The outro is
+// the exception the DJ cares most about: a run that holds there, within an eighth of a beat of
+// the line, is the grid off where the mix out happens (Symbol "Innocence", 19 ms for 40 s).
 const KEPT_SHARE = 0.3
 const SUSTAINED_WINDOWS = 4
 
@@ -65,8 +68,17 @@ function steadyWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] 
     else runs.push([{ ms, offsetMs }])
   })
   const longest = Math.max(...runs.map((run) => run.length))
+  const outro = runs.length - 1
+  const offTheGrid = (run: GridAudit['windows']) =>
+    run.length >= 2 * SUSTAINED_WINDOWS &&
+    Math.abs(median(run.map((w) => w.offsetMs))) <= periodMs / 8
   return runs
-    .filter((run) => run.length === longest || run.length >= KEPT_SHARE * windows.length)
+    .filter(
+      (run, i) =>
+        run.length === longest ||
+        run.length >= KEPT_SHARE * windows.length ||
+        (i === outro && offTheGrid(run)),
+    )
     .flat()
 }
 
