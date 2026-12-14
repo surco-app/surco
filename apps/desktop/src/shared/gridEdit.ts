@@ -422,13 +422,33 @@ function withoutExcursions(points: Stretch[]): Stretch[] {
   const stays = (i: number) => kept[i] && (trusted[i] || agrees(i))
   const outro = kept.lastIndexOf(true)
   const lastHeard = points[points.length - 1].ms
-  const outroRamp = (i: number) =>
-    i === outro &&
-    lastHeard - parts[i][parts[i].length - 1].ms <= MIN_HEARD_MS &&
-    i > 0 &&
-    stays(i - 1) &&
-    !jumpsBetween(parts[i - 1][parts[i - 1].length - 1], parts[i][0])
-  return parts.filter((_, i) => stays(i) || (kept[i] && outroRamp(i))).flat()
+  const isOutro = outro > 0 && lastHeard - parts[outro][parts[outro].length - 1].ms <= MIN_HEARD_MS
+  const outroRamp =
+    isOutro &&
+    stays(outro - 1) &&
+    !jumpsBetween(parts[outro - 1][parts[outro - 1].length - 1], parts[outro][0])
+  // A tempo that climbs in ten seconds leaves a few readings on the way, each too far from the
+  // last to be its neighbour (Symbol "Innocence" read on the kick: 25 ms between 6:08 and
+  // 6:19). They walk from the level before to the outro's, which a misreading's do not.
+  const walkedFrom =
+    isOutro && !outroRamp ? parts.findLastIndex((_, i) => i < outro && stays(i)) : -1
+  const walked = (() => {
+    if (walkedFrom < 0 || walkedFrom === outro - 1) return false
+    const from = levelAt(parts[walkedFrom].slice(-EDGE_STRETCHES))
+    const to = levelAt(parts[outro].slice(0, EDGE_STRETCHES))
+    const between = parts.slice(walkedFrom + 1, outro).flat()
+    return between.every(
+      (p) => p.d >= Math.min(from, to) - JUMP_MS && p.d <= Math.max(from, to) + JUMP_MS,
+    )
+  })()
+  return parts
+    .filter(
+      (_, i) =>
+        stays(i) ||
+        (i === outro && (outroRamp || walked)) ||
+        (walked && i > walkedFrom && i < outro),
+    )
+    .flat()
 }
 
 function phaseNear(fit: GridFit, ms: number): number {
@@ -637,7 +657,8 @@ function solved(augmented: number[][]): number[] {
 // unheard a tempo may have bent far (Arnika, two minutes, ramping on both sides), so there the
 // kicks need not settle nor hold a level, only jump and miss. A line carried a minute into a
 // break strays with the noise of its readings, so the miss allowed there grows with the break:
-// Arnika misses by 168 ms, a steady track's noise by some 26 ms over 72 s.
+// Arnika misses by 168 ms, a steady track's noise by some 26 ms over 72 s. A master is spliced
+// once in a place: jumps a few readings apart are a tempo on the move, which the bends follow.
 const LONG_GAP_MS = 60000
 const MAX_CUTS = 48
 
@@ -664,6 +685,11 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
         Math.abs(levelOf(i, i + EDGE_STRETCHES) - levelOf(i - EDGE_STRETCHES, i)) > JUMP_MS &&
         (gap <= STEADY_GAP_MS || (settles(i) && missed(JUMP_MS)))
       )
+    })
+    .filter(({ i }, at, found) => {
+      const alone = (other: { i: number } | undefined) =>
+        !other || Math.abs(other.i - i) > EDGE_STRETCHES
+      return alone(found[at - 1]) && alone(found[at + 1])
     })
     .map(({ p, before }) => ({ ms: (p.ms + before.ms) / 2, step: true }))
 }

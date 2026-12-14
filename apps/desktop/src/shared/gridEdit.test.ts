@@ -930,6 +930,62 @@ describe('Auto on the fine measurements', () => {
       expect(offAt(auto, ms, phaseAt(ms))).toBeLessThanOrEqual(3)
   })
 
+  // Symbol's outro read on the kick alone: the tempo climbs for ten seconds, 25 ms in all, and
+  // the readings on the way are too far apart to pass for neighbours, so each stood alone and
+  // the half minute after them, where the DJ mixes out, was dropped as a misreading.
+  it('follows an outro reached through a few readings that walk there, though no two of them are neighbours', () => {
+    const fit = fitOf([
+      ...fineEvery(1000, 328000, () => 0),
+      { ms: 330000, firstMs: 100 - 19 },
+      { ms: 332000, firstMs: 100 - 6 },
+      { ms: 334000, firstMs: 100 - 12 },
+      { ms: 335500, firstMs: 100 - 15 },
+      { ms: 337000, firstMs: 100 - 15 },
+      ...fineEvery(339000, 364000, () => -26),
+      { ms: 371000, firstMs: 100 - 30 },
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [260000, 320000, 326000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(4)
+    for (const ms of [344000, 355000, 363000]) expect(offAt(auto, ms, -26)).toBeLessThanOrEqual(4)
+  })
+
+  // Three jumps in ten seconds are a tempo on the move and not a master spliced three times:
+  // stepping at each one left a two second zone at 135 BPM in a 140 BPM track, which a synced
+  // deck would have followed.
+  it('rides the readings on the way to that outro as a bend, with no zone at a tempo the track never has', () => {
+    const fit = fitOf([
+      ...fineEvery(1000, 328000, () => 0),
+      { ms: 330000, firstMs: 100 - 19 },
+      { ms: 332000, firstMs: 100 - 6 },
+      { ms: 334000, firstMs: 100 - 12 },
+      { ms: 335500, firstMs: 100 - 15 },
+      { ms: 337000, firstMs: 100 - 15 },
+      ...fineEvery(339000, 364000, () => -26),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const bpm of gridTempos(auto, DURATION))
+      expect(Math.abs(bpm / BPM - 1)).toBeLessThan(0.005)
+    const beats = drawn(auto, DURATION)
+    const steps = beats.slice(1).map((b, i) => b - beats[i])
+    const bends = steps.slice(1).map((s, i) => Math.abs(s - steps[i]))
+    expect(Math.max(...bends)).toBeLessThanOrEqual(2)
+  })
+
+  // What sets that outro apart from a misreading: the readings between walk from one level to
+  // the other. Ones that land outside the two levels say nothing of a ramp.
+  it('drops a displaced ending whose way there is not walked by the readings between', () => {
+    const fit = fitOf([
+      ...fineEvery(1000, 328000, () => 0),
+      { ms: 330000, firstMs: 100 + 19 },
+      { ms: 332000, firstMs: 100 - 40 },
+      { ms: 334000, firstMs: 100 + 12 },
+      { ms: 337000, firstMs: 100 - 45 },
+      ...fineEvery(339000, 364000, () => -26),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [260000, 320000, 355000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+  })
+
   // Symbol's own outro: three readings still on the ramp after the break, then the kicks hold.
   // Carried back into the break, the line through them misses the one before it as a splice
   // would, yet the kicks never settled, so the grid must bend and not yank a synced deck.
