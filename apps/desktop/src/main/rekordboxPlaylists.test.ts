@@ -311,7 +311,7 @@ describe('readRekordboxPlaylistWithPreview', () => {
         },
         { ...PLAY, ImagePath: '/../../../../etc/artwork.jpg', AnalysisDataPath: '/../x.DAT' },
         SEP,
-        SPOTIFY,
+        { ...SPOTIFY, ArtistID: 'a1' },
       ],
       keys: [
         { ID: 'k1', ScaleName: '4B' },
@@ -354,6 +354,14 @@ describe('readRekordboxPlaylistWithPreview', () => {
         { ms: 64000, kind: 2, color: 22 },
       ],
     })
+  })
+
+  // A streamed track has no file to read a name from, so what rekordbox holds is all a
+  // copied tracklist can name it by.
+  it('names a streamed row by the artist and title rekordbox holds for it', () => {
+    const rows = readRekordboxPlaylistWithPreview(pdb, share, 'p', onlyMedium)
+    expect(rows[3].streamed).toEqual({ artist: 'Rebel Vision', title: 'Streamed' })
+    expect(rows[0].streamed).toBeUndefined()
   })
 
   it('keeps the entries readRekordboxPlaylist gives, separators and streaming rows without a preview', () => {

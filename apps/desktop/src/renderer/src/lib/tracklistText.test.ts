@@ -73,6 +73,20 @@ describe('tracklistText', () => {
     expect(text).toBe('Tina Cousins - Pray')
   })
 
+  it('names a streamed rekordbox track by what rekordbox holds, though it has no file', async () => {
+    const { text, skipped } = await tracklistText(
+      [
+        entry('/m/a.mp3', { contentId: '1' }),
+        entry(null, { contentId: '2', streamed: { artist: 'Sister Nancy', title: 'Bam Bam' } }),
+        entry(null, { contentId: '3', streamed: { artist: '', title: 'Untitled Dub' } }),
+      ],
+      [track('1', '/m/a.mp3', 'Tina Cousins', 'Pray')],
+      noTags,
+    )
+    expect(text).toBe('Tina Cousins - Pray\nSister Nancy - Bam Bam\nUntitled Dub')
+    expect(skipped).toBe(0)
+  })
+
   it('never takes another track for an entry with no path nor id', async () => {
     const { text } = await tracklistText(
       [entry(null), entry('/m/a.mp3', { contentId: '1' })],

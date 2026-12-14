@@ -18,7 +18,8 @@ const fileName = (path: string): string =>
 // with a line led by a time (the band 2:54) for a timed set, and splits a title-only line
 // at its first dash. A tag left empty is filled from a file name shaped Artist - Title. A
 // track with no file that the collection does not know (Music's cloud-only ones) has
-// nothing to be named by: it is counted in skipped for the notice.
+// nothing to be named by: it is counted in skipped for the notice. A rekordbox streaming
+// track has no file either, but carries the name rekordbox holds for it.
 export async function tracklistText(
   entries: SourcePlaylistEntry[],
   collection: CollectionTrack[] | undefined,
@@ -43,8 +44,8 @@ export async function tracklistText(
             ? await readTags(entry.path).catch(() => ({}))
             : {}
       const named: Named = {
-        artist: known?.artist || tags.artist,
-        title: known?.title || tags.title,
+        artist: known?.artist || tags.artist || entry.streamed?.artist,
+        title: known?.title || tags.title || entry.streamed?.title,
       }
       const file = entry.path ? fileName(entry.path) : ''
       const title = named.title || file
