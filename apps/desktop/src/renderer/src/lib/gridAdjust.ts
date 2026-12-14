@@ -47,6 +47,11 @@ export async function adjustGrid(input: {
   if (before === null) return { kind: 'unmeasured' }
   if (!needsGridFix(before, toleranceMs)) return { kind: 'fine' }
   const grid = autoFitGrid(draft.grid, fit, 0, kicks, zones)
+  const programBpm = draft.grid.bpm
+  const otherTempo = Math.abs(fit.bpm - programBpm) / programBpm >= SAME_TEMPO_RATIO
+  // Auto hands back the grid it was given when the tempo heard has nothing to do with it.
+  if (grid === draft.grid && otherTempo)
+    return { kind: 'review', reason: { kind: 'tempo', heardBpm: fit.bpm, programBpm } }
   const beats = beatsOf(grid)
   const next = reduceDraft(draft, { type: 'fit-grid', grid, beats }, ctx)
   const from = new Map(draft.cues.map((c) => [c.key, c.ms]))
@@ -57,8 +62,7 @@ export async function adjustGrid(input: {
     })
     .filter((j) => !(Math.abs(j.ms) <= j.half))
   if (jumps.length > 0) {
-    const programBpm = draft.grid.bpm
-    if (Math.abs(fit.bpm - programBpm) / programBpm >= SAME_TEMPO_RATIO)
+    if (otherTempo)
       return { kind: 'review', reason: { kind: 'tempo', heardBpm: fit.bpm, programBpm } }
     const worst = jumps.reduce((a, b) => (Math.abs(b.ms) > Math.abs(a.ms) ? b : a))
     return { kind: 'review', reason: { kind: 'cueJump', ms: worst.ms } }
