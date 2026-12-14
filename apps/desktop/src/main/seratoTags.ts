@@ -517,9 +517,11 @@ export async function carrySeratoCues(
   // cues, by the same amount, and only a shape Surco can read whole is copied. Serato
   // follows the copy and the source is retired, so one it cannot move is lost and Serato
   // must not be pointed at the copy.
+  // Moved by nothing, as in an Update that only rewrites the tags, a grid of any shape goes
+  // across byte for byte.
   const grids = GRIDS.flatMap((grid) => {
     const raw = carried?.grids[grid.key]
-    const data = raw ? grid.retimed(raw, moveMs) : null
+    const data = raw ? (moveMs === 0 ? raw : grid.retimed(raw, moveMs)) : null
     if (raw && !data) leaveBehind(`cannot move the ${grid.geob} of ${source}`)
     return data ? [{ grid, data }] : []
   })

@@ -587,10 +587,29 @@ describe('carrySeratoCues with a beat grid', () => {
     const dest = audioFile('wav')
 
     await expect(
-      carrySeratoCues(source, dest, { trimMs: 0, carry: true, strip: false, shiftMs: 0 }),
+      carrySeratoCues(source, dest, { trimMs: 120, carry: true, strip: false, shiftMs: 0 }),
     ).resolves.toBe('cues-left-behind')
 
-    expect(readSeratoMarkers(dest)?.cues.map((c) => c.ms)).toEqual([2000])
+    expect(readSeratoMarkers(dest)?.cues.map((c) => c.ms)).toEqual([1880])
+  })
+
+  // An Update that only rewrites the tags moves nothing in time: the grid goes across as it is,
+  // whatever its shape, and nothing stays behind.
+  it('carries a grid Surco cannot move unchanged when nothing moves in time', async () => {
+    const multi = Buffer.from(tempoMap(1, 120), 'base64')
+    multi.writeUInt16BE(2, 2)
+    const source = audioFile('wav')
+    setSeratoMarkers(source, withSeratoCues(null, [{ index: 0, ms: 2000, color: 0, name: '' }]))
+    withTag(source, (f) => addGeob(f, 'Serato Tempo Map', multi.toString('base64')))
+    const dest = audioFile('wav')
+
+    await expect(
+      carrySeratoCues(source, dest, { trimMs: 0, carry: true, strip: false, shiftMs: 0 }),
+    ).resolves.toBeNull()
+
+    expect(Buffer.from(readSeratoTrack(dest)?.grids.tempoMap ?? [])).toEqual(
+      Buffer.from(readSeratoTrack(source)?.grids.tempoMap ?? []),
+    )
   })
 
   it("leaves the copy's own grid alone when the source has none", async () => {
