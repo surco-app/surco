@@ -328,6 +328,17 @@ function measuredSteady(fit: GridFit): Stretch[] {
 
 const LONG_STRETCH_BEATS = 16
 const JUMP_MS = 7
+// A tempo drifts on while nothing is heard, so two readings a dozen seconds apart on a ramp
+// (Symbol "Innocence" speeding up into its outro) differ by more than a jump between
+// neighbours would; the same allowance the grid check gives a gap. Only an outro, which can
+// never come back to the line, earns it: inside a track a run of offbeat readings after a gap
+// would pass for a ramp too (A Second Chance, 20 ms off).
+const DRIFT_MS_PER_SECOND = 0.4
+const STEADY_GAP_MS = 4000
+
+const jumpsBetween = (before: Stretch, after: Stretch): boolean =>
+  Math.abs(after.d - before.d) >
+  JUMP_MS + (DRIFT_MS_PER_SECOND * Math.max(0, after.ms - before.ms - STEADY_GAP_MS)) / 1000
 const MAX_EXCURSION_MS = 40000
 const MIN_HEARD_MS = 10000
 const EDGE_STRETCHES = 5
@@ -375,7 +386,14 @@ function withoutExcursions(points: Stretch[]): Stretch[] {
       (d) => d !== undefined && Math.abs(level - d) <= JUMP_MS,
     )
   }
-  return parts.filter((_, i) => kept[i] && (trusted[i] || agrees(i))).flat()
+  const stays = (i: number) => kept[i] && (trusted[i] || agrees(i))
+  const outro = kept.lastIndexOf(true)
+  const outroRamp = (i: number) =>
+    i === outro &&
+    i > 0 &&
+    stays(i - 1) &&
+    !jumpsBetween(parts[i - 1][parts[i - 1].length - 1], parts[i][0])
+  return parts.filter((_, i) => stays(i) || (kept[i] && outroRamp(i))).flat()
 }
 
 function phaseNear(fit: GridFit, ms: number): number {
@@ -557,31 +575,37 @@ function solved(augmented: number[][]): number[] {
   return m.map((row, i) => (row[i] === 0 ? 0 : row[n] / row[i]))
 }
 
-// A splice in the master moves every kick at once between two neighbouring readings, and a
-// long break with nothing heard may hide a tempo that bent by a whole beat (Arnika, two minutes
-// without a reading): across either the grid may step, between the readings, instead of
-// bending through the beats on both sides.
+// A splice in the master moves every kick at once between two neighbouring readings. Across
+// a break the kicks may have drifted unheard, so there the grid steps only when the kicks
+// settle right after it and the readings on each side, carried on into the break, miss each
+// other too: a splice (Blackhole, 13 ms across 23 s) steps and a ramp the break cuts into
+// (Symbol's outro) bends. After a minute or more
+// unheard a tempo may have bent far (Arnika, two minutes), and missing is enough.
 const LONG_GAP_MS = 60000
 const MAX_CUTS = 48
 
 function splicesOf(points: readonly Stretch[]): Cut[] {
   const levelOf = (from: number, to: number) => median(points.slice(from, to).map((p) => p.d))
   const reachOf = (from: number, to: number, ms: number) => lineOf(points.slice(from, to)).at(ms)
+  const settles = (i: number) => {
+    const after = points.slice(i, i + EDGE_STRETCHES).map((p) => p.d)
+    return Math.max(...after) - Math.min(...after) <= JUMP_MS
+  }
   return points
     .slice(1)
     .map((p, i) => ({ p, before: points[i], i: i + 1 }))
     .filter(({ p, before, i }) => {
       if (i < EDGE_STRETCHES || i + EDGE_STRETCHES > points.length) return false
-      if (p.ms - before.ms >= LONG_GAP_MS) {
-        const middle = (p.ms + before.ms) / 2
-        const wide = 2 * EDGE_STRETCHES
-        const ahead = reachOf(Math.max(0, i - wide), i, middle)
-        const back = reachOf(i, i + wide, middle)
-        return Math.abs(back - ahead) > JUMP_MS
-      }
+      const gap = p.ms - before.ms
+      const middle = (p.ms + before.ms) / 2
+      const wide = 2 * EDGE_STRETCHES
+      const missed = () =>
+        Math.abs(reachOf(i, i + wide, middle) - reachOf(Math.max(0, i - wide), i, middle)) > JUMP_MS
+      if (gap >= LONG_GAP_MS) return missed()
       return (
         Math.abs(p.d - before.d) > JUMP_MS &&
-        Math.abs(levelOf(i, i + EDGE_STRETCHES) - levelOf(i - EDGE_STRETCHES, i)) > JUMP_MS
+        Math.abs(levelOf(i, i + EDGE_STRETCHES) - levelOf(i - EDGE_STRETCHES, i)) > JUMP_MS &&
+        (gap <= STEADY_GAP_MS || (settles(i) && missed()))
       )
     })
     .map(({ p, before }) => ({ ms: (p.ms + before.ms) / 2, step: true }))
