@@ -166,7 +166,7 @@ describe('commitVirtualdjDraft', () => {
     expect(untouched.every(Boolean)).toBe(true)
     expect(readFileSync(volumeDatabase, 'utf8')).toBe(edited(fixture))
     const [folder] = readdirSync(backupDir)
-    expect(readFileSync(join(backupDir, folder, 'Public', 'database.xml'), 'utf8')).toBe(fixture)
+    expect(readFileSync(join(backupDir, folder, 'Volumes', 'Public', 'database.xml'), 'utf8')).toBe(fixture)
   })
 
   it('writes neither database when VirtualDJ opens at the last check of a save over two drives', async () => {

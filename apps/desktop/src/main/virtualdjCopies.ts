@@ -14,7 +14,12 @@ import type { CopyReason, LibraryCopy, RestoreRefusal, RestoreResult } from '../
 import { HISTORY_KEEP } from './libraryHistory'
 import type { RestoreDeps } from './libraryRestore'
 import { backupFolderName } from './seratoLibraryWrite'
-import { isVirtualdjHome, type VirtualdjRoot, virtualdjRootLabel } from './virtualdjLibrary'
+import {
+  isVirtualdjHome,
+  type VirtualdjRoot,
+  virtualdjLegacyRootLabel,
+  virtualdjRootLabel,
+} from './virtualdjLibrary'
 import { HISTORY_BACKUPS, LIST_BACKUPS } from './virtualdjLibraryWrite'
 
 type Part = 'tracks' | 'lists'
@@ -36,6 +41,7 @@ const SINCE = 'since.json'
 const PARTIAL = '.partial'
 const WRITING = '.surco-write'
 const LISTS = 'MyLists'
+const VOLUMES = 'Volumes'
 const STAMP = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z(?:-\d+)?$/
 
 const labelOf = virtualdjRootLabel
@@ -202,10 +208,19 @@ interface Plan {
 
 function databasesIn(folder: string, roots: VirtualdjRoot[]): Plan['writes'] | null {
   const writes: Plan['writes'] = []
-  for (const label of names(folder).filter((n) => n !== MANIFEST)) {
+  const labels = names(folder).flatMap((n) =>
+    n === MANIFEST
+      ? []
+      : n === VOLUMES
+        ? [n, ...names(join(folder, n)).map((d) => join(n, d))]
+        : [n],
+  )
+  for (const label of labels) {
     const source = join(folder, label, 'database.xml')
     if (!existsSync(source)) continue
-    const root = roots.find((r) => labelOf(r) === label)
+    const root =
+      roots.find((r) => labelOf(r) === label) ??
+      roots.find((r) => virtualdjLegacyRootLabel(r) === label)
     if (!root) return null
     writes.push({ target: join(root.dir, 'database.xml'), bytes: readFileSync(source) })
   }
