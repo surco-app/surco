@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 export interface AudioSink {
   readonly sinkId: string
@@ -133,13 +133,31 @@ export async function outputChannels(id: string): Promise<number> {
 
 const PSEUDO_DEVICES = new Set(['default', 'communications', ''])
 
+export interface DeviceGroup {
+  deviceId: string
+  groupId: string
+}
+
+// The device the room really plays on is the chosen one while it is plugged in, and the system
+// default otherwise. Chromium gives the default entry the group of the device it points to, so
+// a device is the room's when it shares that group; plain ids still match when groups are empty.
+export function sharesRoomDevice(all: DeviceGroup[], roomId: string, id: string): boolean {
+  if (id === roomId) return true
+  const room =
+    (roomId !== '' && all.find((d) => d.deviceId === roomId)) ||
+    all.find((d) => d.deviceId === 'default')
+  if (!room) return false
+  if (id === room.deviceId) return true
+  return !!room.groupId && all.find((d) => d.deviceId === id)?.groupId === room.groupId
+}
+
 // Null until the first enumeration answers, so a saved device is not taken for unplugged meanwhile.
-export function useOutputDevices(): OutputDevice[] | null {
-  const [devices, setDevices] = useState<OutputDevice[] | null>(null)
+function useAudioOutputs(): MediaDeviceInfo[] | null {
+  const [outputs, setOutputs] = useState<MediaDeviceInfo[] | null>(null)
   useEffect(() => {
     const media = navigator.mediaDevices
     if (!media) {
-      setDevices([])
+      setOutputs([])
       return
     }
     let alive = true
@@ -150,11 +168,7 @@ export function useOutputDevices(): OutputDevice[] | null {
         .enumerateDevices()
         .then((all) => {
           if (!alive || mine !== latest) return
-          setDevices(
-            all
-              .filter((d) => d.kind === 'audiooutput' && !PSEUDO_DEVICES.has(d.deviceId))
-              .map((d) => ({ id: d.deviceId, label: outputLabel(d.label) })),
-          )
+          setOutputs(all.filter((d) => d.kind === 'audiooutput'))
         })
         .catch(() => {})
     }
@@ -165,7 +179,25 @@ export function useOutputDevices(): OutputDevice[] | null {
       media.removeEventListener('devicechange', refresh)
     }
   }, [])
-  return devices
+  return outputs
+}
+
+export function useOutputDevices(): OutputDevice[] | null {
+  const outputs = useAudioOutputs()
+  return useMemo(
+    () =>
+      outputs
+        ? outputs
+            .filter((d) => !PSEUDO_DEVICES.has(d.deviceId))
+            .map((d) => ({ id: d.deviceId, label: outputLabel(d.label) }))
+        : null,
+    [outputs],
+  )
+}
+
+export function useSharesRoom(roomId: string): (id: string) => boolean {
+  const outputs = useAudioOutputs()
+  return (id) => outputs !== null && sharesRoomDevice(outputs, roomId, id)
 }
 
 // Test seam for the routing, which outlives renders by design.

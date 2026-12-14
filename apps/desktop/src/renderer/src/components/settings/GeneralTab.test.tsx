@@ -450,7 +450,7 @@ describe('GeneralTab sources', () => {
   })
 })
 
-function fakeOutputs(list: { deviceId: string; label: string }[]): void {
+function fakeOutputs(list: { deviceId: string; label: string; groupId?: string }[]): void {
   const media = Object.assign(new EventTarget(), {
     enumerateDevices: () =>
       Promise.resolve(list.map((d) => ({ ...d, kind: 'audiooutput' as const }))),
@@ -685,6 +685,27 @@ describe('headphones field', () => {
     fireEvent.click(trigger)
     const same = screen.getByTestId('settings-headphones-option-device:ddj')
     expect(same).toHaveTextContent(i18n.t('settings.headphonesIsRoom'))
+  })
+
+  it('notes the option on the device the room plays on when the room is the system output', async () => {
+    fakeOutputs([
+      { deviceId: 'default', label: 'Default', groupId: 'g1' },
+      { deviceId: 'spk', label: 'MacBook Speakers', groupId: 'g1' },
+      { deviceId: 'ddj', label: 'DDJ-FLX4', groupId: 'g2' },
+    ])
+    renderTab({
+      audioOutput: null,
+      headphones: { kind: 'device', id: 'spk', label: 'MacBook Speakers' },
+    })
+    fireEvent.click(screen.getByTestId('settings-headphones'))
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-headphones-option-device:spk')).toHaveTextContent(
+        i18n.t('settings.headphonesIsRoom'),
+      ),
+    )
+    expect(screen.getByTestId('settings-headphones-option-device:ddj')).not.toHaveTextContent(
+      i18n.t('settings.headphonesIsRoom'),
+    )
   })
 
   it('shows none when nothing is saved', () => {

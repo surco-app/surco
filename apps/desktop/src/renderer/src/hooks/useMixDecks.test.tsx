@@ -3066,6 +3066,91 @@ describe('useMixDecks: the headphones', () => {
     expect(busOf().route).toHaveBeenCalledTimes(routes)
   })
 
+  describe('on the device the room really plays on', () => {
+    const SPEAKERS = { kind: 'audiooutput', deviceId: 'spk', groupId: 'g-spk', label: 'Speakers' }
+    const DEFAULT = { kind: 'audiooutput', deviceId: 'default', groupId: 'g-spk', label: 'Default' }
+    const CANS = { kind: 'audiooutput', deviceId: 'cans', groupId: 'g-cans', label: 'Cans' }
+    let list: unknown[]
+    let release: (value: unknown[]) => void = () => {}
+    let media: EventTarget & { enumerateDevices: ReturnType<typeof vi.fn> }
+    const headphonesOnSpeakers = { kind: 'device' as const, id: 'spk', label: 'Speakers' }
+    const headphonesOnCans = { kind: 'device' as const, id: 'cans', label: 'Cans' }
+
+    beforeEach(() => {
+      list = [DEFAULT, SPEAKERS, CANS]
+      media = Object.assign(new EventTarget(), {
+        enumerateDevices: vi.fn(() => Promise.resolve(list)),
+      })
+      Object.defineProperty(navigator, 'mediaDevices', { value: media, configurable: true })
+    })
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'mediaDevices')
+    })
+
+    // Room on the system output and headphones on the device macOS has as its default: the room
+    // plays on that very device, so the cue would be heard in it.
+    it('stays silent for headphones on the default device while the room is the system output', async () => {
+      setHeadphones(headphonesOnSpeakers)
+      const hook = await playing()
+      expect(busOf().route).toHaveBeenLastCalledWith(null)
+      expect(hook.result.current.headphones).toBe(false)
+    })
+
+    it('stays silent for headphones on the default device while the room device is unplugged', async () => {
+      setAudioOutput('gone')
+      setHeadphones(headphonesOnSpeakers)
+      const hook = await playing()
+      expect(busOf().route).toHaveBeenLastCalledWith(null)
+      expect(hook.result.current.headphones).toBe(false)
+    })
+
+    it('plays the headphones on a device the room is not on', async () => {
+      setHeadphones(headphonesOnCans)
+      const hook = await playing()
+      expect(busOf().route).toHaveBeenLastCalledWith(headphonesOnCans)
+      expect(hook.result.current.headphones).toBe(true)
+    })
+
+    it('wakes the headphones when the default moves away from their device', async () => {
+      setHeadphones(headphonesOnSpeakers)
+      const hook = await playing()
+      list = [{ ...DEFAULT, groupId: 'g-cans' }, SPEAKERS, CANS]
+      await act(async () => {
+        media.dispatchEvent(new Event('devicechange'))
+      })
+      expect(busOf().route).toHaveBeenLastCalledWith(headphonesOnSpeakers)
+      expect(hook.result.current.headphones).toBe(true)
+    })
+
+    it('goes silent when the default moves onto the headphones device', async () => {
+      setHeadphones(headphonesOnCans)
+      const hook = await playing()
+      list = [{ ...DEFAULT, groupId: 'g-cans' }, SPEAKERS, CANS]
+      await act(async () => {
+        media.dispatchEvent(new Event('devicechange'))
+      })
+      expect(busOf().route).toHaveBeenLastCalledWith(null)
+      expect(hook.result.current.headphones).toBe(false)
+    })
+
+    // Until the devices are known the headphones may be on the room: silence, never a leak.
+    it('stays silent while the devices have not been listed yet', async () => {
+      media.enumerateDevices.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = resolve
+          }),
+      )
+      setHeadphones(headphonesOnCans)
+      const hook = await playing()
+      expect(busOf().route).toHaveBeenLastCalledWith(null)
+      expect(hook.result.current.headphones).toBe(false)
+      await act(async () => release(list))
+      expect(busOf().route).toHaveBeenLastCalledWith(headphonesOnCans)
+      expect(hook.result.current.headphones).toBe(true)
+    })
+  })
+
   // Moving the headphones to another output keeps each channel on the bus once, as it was.
   it('keeps each playing channel tapped once when the headphones move to another output', async () => {
     setHeadphones({ kind: 'split' })

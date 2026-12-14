@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type DjProgram, RAIL_PROGRAMS } from '../../../../shared/djProgram'
 import type { Density, LanguagePref, PlaylistSource, ThemePref } from '../../../../shared/types'
-import { outputChannels, useOutputDevices } from '../../lib/audioOutput'
+import { outputChannels, useOutputDevices, useSharesRoom } from '../../lib/audioOutput'
 import { isMacOS, isStoreBuild, offeredHere } from '../../lib/platform'
 import type { LocalDraft, SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchLocal, PatchSynced } from '../../lib/settingsTabs'
@@ -77,6 +77,7 @@ export function GeneralTab({
     }
   }, [roomId])
   const headphones = local.headphones
+  const sharesRoom = useSharesRoom(roomId)
   const headphoneDevices = (outputs ?? []).filter((d) => d.id !== saved?.id)
   const headphonesOnRoom =
     headphones?.kind === 'device' && headphones.id === saved?.id && headphones.id !== ''
@@ -103,6 +104,7 @@ export function GeneralTab({
     ...headphoneDevices.map((d, i) => ({
       value: `device:${d.id}`,
       label: d.label,
+      note: sharesRoom(d.id) ? tr('settings.headphonesIsRoom') : undefined,
       divided: i === 0,
     })),
     ...(headphonesOnRoom

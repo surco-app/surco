@@ -9,7 +9,7 @@ import type {
   HeadphonesOutput,
   TrackCueRow,
 } from '../../../shared/types'
-import { type AudioSink, onAudioOutput, routeAudio } from '../lib/audioOutput'
+import { type AudioSink, routeAudio } from '../lib/audioOutput'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
@@ -24,7 +24,7 @@ import {
   TooLongForMemory,
 } from '../lib/deckEngine/loadDeckPcm'
 import { createHeadphoneBus, type HeadphoneBus } from '../lib/headphoneBus'
-import { cueOutput, onHeadphones } from '../lib/headphones'
+import { cueOutput, onHeadphones, watchRoomDevice } from '../lib/headphones'
 import {
   beatAt,
   beatMsAt,
@@ -780,7 +780,7 @@ export function useMixDecks(
     }
     settle()
     const offHeadphones = onHeadphones(settle)
-    const offRoom = onAudioOutput(settle)
+    const offRoom = watchRoomDevice(settle)
     return () => {
       offHeadphones()
       offRoom()

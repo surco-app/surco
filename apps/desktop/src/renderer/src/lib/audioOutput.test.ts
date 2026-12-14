@@ -5,6 +5,7 @@ import {
   onAudioOutput,
   audioOutputId,
   outputChannels,
+  sharesRoomDevice,
   outputLabel,
   playRouted,
   resetAudioOutput,
@@ -420,5 +421,36 @@ describe('the room output choice', () => {
     off()
     setAudioOutput('')
     expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('sharesRoomDevice', () => {
+  const speakers = { deviceId: 'spk', groupId: 'g1' }
+  const system = { deviceId: 'default', groupId: 'g1' }
+  const cans = { deviceId: 'cans', groupId: 'g2' }
+  const all = [system, speakers, cans]
+
+  it('matches the device the system output points to when the room has no choice', () => {
+    expect(sharesRoomDevice(all, '', 'spk')).toBe(true)
+    expect(sharesRoomDevice(all, '', 'cans')).toBe(false)
+  })
+
+  it('falls back to the system output when the chosen device is gone', () => {
+    expect(sharesRoomDevice(all, 'gone', 'spk')).toBe(true)
+    expect(sharesRoomDevice(all, 'gone', 'cans')).toBe(false)
+  })
+
+  it('compares with the chosen device when it is there', () => {
+    expect(sharesRoomDevice(all, 'cans', 'cans')).toBe(true)
+    expect(sharesRoomDevice(all, 'cans', 'spk')).toBe(false)
+  })
+
+  it('compares plain ids when the devices carry no group', () => {
+    const bare = [
+      { deviceId: 'default', groupId: '' },
+      { deviceId: 'spk', groupId: '' },
+    ]
+    expect(sharesRoomDevice(bare, 'spk', 'spk')).toBe(true)
+    expect(sharesRoomDevice(bare, '', 'spk')).toBe(false)
   })
 })
