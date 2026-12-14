@@ -4653,8 +4653,10 @@ interfaz de este Mac (`MACHINE_STATE_KEYS`, `settings.ts:677-682`).
 - **En el mixer.** Con un destino activo aparece un botón CUE bajo los cuatro mandos de cada canal,
   que se enciende con el color de su deck, y entre los dos canales una columna con LEVEL arriba y
   MIX debajo, con un icono de auriculares a la izquierda de MIX y uno de altavoz a la derecha
-  (`Channel`, `MixDecks.tsx:1761-1830`; `Phones`, `:1871-1925`; `Mixer`, `:1936-1946`). Sin destino
-  activo no hay CUE ni columna, y en su lugar queda la raya de siempre.
+  (`Channel`, `MixDecks.tsx:1761-1830`; `Phones`, `:1871-1925`; `Mixer`, `:1936-1946`). Se muestran
+  mientras haya cualquier elección guardada, aunque el sonido quede en silencio (ver abajo), para que el mixer
+  no cambie de ancho al cargar. Con «Ninguno» no hay CUE ni columna, y queda la raya de siempre
+  (`headphones: headphonesOutput() !== null`, `useMixDecks.ts:638`, `:777`).
 - **De dónde se toma el cue.** De cada canal después del ecualizador (Hi es el último filtro) y
   antes del fader del canal y del crossfader, como en una DJM, así que una pista se oye en los
   auriculares con su fader a cero y sin salir a la sala. El Trim y el EQ del canal sí cuentan
@@ -4668,7 +4670,7 @@ interfaz de este Mac (`MACHINE_STATE_KEYS`, `settings.ts:677-682`).
   canales, MIX en el centro y LEVEL en 0,75. No se guardan, y cada vez que se monta el mixer, y al
   salir del reproductor, vuelven a estos (`FRESH_PHONES`, `useMixDecks.ts:399`, `:2646`).
 - **El cue nunca llega a la sala.** Los auriculares no caen nunca a la salida del sistema, que es
-  la de la sala. Quedan en silencio, sin CUE ni columna en el mixer, en cuatro casos
+  la de la sala. Quedan en silencio, con el CUE y la columna a la vista, en cuatro casos
   (`cueOutput`, `headphones.ts:26-29`; `headphoneBus.ts:62-63`).
   - Si el aparato elegido es el mismo por el que suena la sala. Se decide por el grupo físico del
     aparato (`groupId`) y no por su identificador, porque «Predeterminada del sistema» y el aparato
@@ -4683,7 +4685,7 @@ interfaz de este Mac (`MACHINE_STATE_KEYS`, `settings.ts:677-682`).
     el aparato nuevo (`sinkchange`, `useMixDecks.ts:896-899`).
   - Si el aparato rechaza abrirse o desaparece (`openPhones`, `headphoneBus.ts:76-78`).
 - **Con «Ninguno» no cambia nada.** El mixer es el de antes, no cuelga nada de los canales, no se
-  crea ningún contexto más y no hay CUE ni columna (`useMixDecks.ts:754-756`).
+  crea ningún contexto más y no hay CUE ni columna (`useMixDecks.ts:754-756`, `:777`).
 - **Reposo.** El contexto de los auriculares duerme y despierta con el del mixer, para no gastar
   nada con los decks parados (`useMixDecks.ts:856-873`, `:1843-1852`).
 - **Sin comprobar con aparatos reales.** «Canales 3 y 4» y «Dividido en un solo cable» no se han
