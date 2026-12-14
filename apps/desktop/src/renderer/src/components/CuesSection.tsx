@@ -966,6 +966,9 @@ function Editing({
   const asksForAuto =
     needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
+    // Auto hands back the very grid it was given when it leaves it alone: nothing to carry the
+    // cues onto, nothing to undo.
+    if (next === state.grid) return
     setGridPressed(false)
     fitGridTo(next)
   }
