@@ -1112,50 +1112,63 @@ function traktorConversionFlusher(
   traktorQueue: ConversionQueues['traktor'],
 ): ConversionFlusher<'traktor'> {
   let traktor: FlushOutcome['traktor'] = 'off'
+  const traktorBefore = async (taken: () => void) => {
+    const { deps: traktorDeps, allowed } = conversionTraktorDeps(host, sessions.traktor)
+    const traktorHold = traktorQueue && holdInQueue(traktorQueue, bootVolumeName)
+    let patches: NmlPatch[] = []
+    let synced: { patches: NmlPatch[]; result: SyncResult } | undefined
+    let traktorHeld = false
+    // An end nested in a batch still open takes nothing: the outer end flushes, and judges.
+    let traktorLater = false
+    await flushTraktorSync({
+      ...traktorDeps,
+      ...(traktorHold && {
+        ensureTraktorClosed: closedWithoutAsking(isTraktorRunning),
+        showBlockedDialog: () => {},
+      }),
+      endNmlBatch: () => {
+        taken()
+        patches = allowed(endNmlBatch())
+        traktorLater = nmlBatchOpen()
+        return patches
+      },
+      syncCollection: async (path, list) => {
+        const result = await traktorDeps.syncCollection(path, list)
+        synced = { patches: list, result }
+        return result
+      },
+      queue: traktorHold && {
+        waiting: traktorHold.waiting,
+        hold: (list, path) => {
+          traktorHeld = true
+          return traktorHold.hold(list, path)
+        },
+      },
+    })
+    traktor = traktorLater
+      ? 'later'
+      : patches.length === 0
+        ? 'off'
+        : traktorHeld
+          ? 'queued'
+          : synced
+            ? traktorWrite(synced.patches, synced.result)
+            : traktorDeps.collectionMissing
+              ? 'failed'
+              : 'off'
+  }
   return {
     before: async () => {
-      const { deps: traktorDeps, allowed } = conversionTraktorDeps(host, sessions.traktor)
-      const traktorHold = traktorQueue && holdInQueue(traktorQueue, bootVolumeName)
-      let patches: NmlPatch[] = []
-      let synced: { patches: NmlPatch[]; result: SyncResult } | undefined
-      let traktorHeld = false
-      // An end nested in a batch still open takes nothing: the outer end flushes, and judges.
-      let traktorLater = false
-      await flushTraktorSync({
-        ...traktorDeps,
-        ...(traktorHold && {
-          ensureTraktorClosed: closedWithoutAsking(isTraktorRunning),
-          showBlockedDialog: () => {},
-        }),
-        endNmlBatch: () => {
-          patches = allowed(endNmlBatch())
-          traktorLater = nmlBatchOpen()
-          return patches
-        },
-        syncCollection: async (path, list) => {
-          const result = await traktorDeps.syncCollection(path, list)
-          synced = { patches: list, result }
-          return result
-        },
-        queue: traktorHold && {
-          waiting: traktorHold.waiting,
-          hold: (list, path) => {
-            traktorHeld = true
-            return traktorHold.hold(list, path)
-          },
-        },
-      })
-      traktor = traktorLater
-        ? 'later'
-        : patches.length === 0
-          ? 'off'
-          : traktorHeld
-            ? 'queued'
-            : synced
-              ? traktorWrite(synced.patches, synced.result)
-              : traktorDeps.collectionMissing
-                ? 'failed'
-                : 'off'
+      let ended = false
+      try {
+        await traktorBefore(() => {
+          ended = true
+        })
+      } finally {
+        // Left open, every later batch's end would read as nested in this one and take
+        // nothing: Traktor would get no conversion again until Surco restarts.
+        if (!ended) endNmlBatch()
+      }
     },
     after: async ({ repoints, addable }) => {
       const addToTraktor = getSettings().addToTraktor

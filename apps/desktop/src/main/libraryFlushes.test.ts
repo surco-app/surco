@@ -196,7 +196,7 @@ import {
   traktorFlushDeps,
   traktorWrite,
 } from './libraryFlushes'
-import { beginNmlBatch, endNmlBatch, recordNmlPatch } from './nmlBatch'
+import { beginNmlBatch, endNmlBatch, nmlBatchOpen, recordNmlPatch } from './nmlBatch'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import { traktorPatchKey } from './verifyRegistry'
@@ -2562,6 +2562,31 @@ describe('flushConversionBatch with one program failing its step', () => {
       expect(WRITERS.repointEngineTracks).toHaveBeenCalled()
       expect(outcome.traktor).toBe('failed')
     })
+  })
+
+  // Left open, every later batch's Traktor end reads as nested in it and takes nothing, so no
+  // conversion would reach Traktor again until Surco restarts.
+  it('closes the Traktor batch when Traktor fails before taking it', async () => {
+    beginNmlBatch()
+    Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+      configurable: true,
+      get: () => {
+        throw new Error('traktor before failed')
+      },
+    })
+    try {
+      await flushConversionBatch(host(), sessions, {
+        rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+      })
+    } finally {
+      Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: '',
+      })
+    }
+    expect(nmlBatchOpen()).toBe(false)
   })
 
   it('still moves Engine DJ when rekordbox fails its settle', async () => {
