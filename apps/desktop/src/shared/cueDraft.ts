@@ -848,6 +848,7 @@ export function ghostOf(state: CueDraft, action: DraftAction, ctx: DraftContext)
   return {
     added: next.cues.filter((c) => !state.cues.some((s) => sameCue(s, c))),
     gone: state.cues.filter((s) => !next.cues.some((c) => sameCue(s, c))).map((s) => s.key),
-    rejected: rejectsOf(state, action, ctx),
+    // What the limit of letters leaves out cannot be placed, so the ghost does not offer it.
+    rejected: rejectsOf(state, action, ctx).filter((c) => c.reason !== 'limit'),
   }
 }

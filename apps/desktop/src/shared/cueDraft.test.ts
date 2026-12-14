@@ -796,6 +796,72 @@ describe('quantize of hand-placed cues', () => {
   })
 })
 
+describe('a point marked with few letters left', () => {
+  // Vicent's own flow: up to three hot cues back from each point and one on the first beat.
+  const countdown: CueFlow = {
+    id: 'countdown',
+    name: 'Countdown',
+    markPoint: true,
+    rules: [
+      {
+        from: 'drop',
+        direction: 'back',
+        bars: 16,
+        repeat: 3,
+        when: 'previous',
+        place: 'both',
+        color: { each: [1, 22, 42] },
+      },
+      {
+        from: 'first-beat',
+        direction: 'back',
+        bars: 0,
+        repeat: 1,
+        when: 'room',
+        place: 'hot',
+        color: { fixed: 32 },
+        gap: 32,
+      },
+    ],
+  }
+  const long = Array.from({ length: 1200 }, (_, i) => i * 500)
+  const own = {
+    ...ctx,
+    beats: long,
+    snapTo: long,
+    flows: [...KEPT, countdown],
+    lettersByTime: true,
+  }
+  const mark = (ms: number): DraftAction => ({ type: 'mark-drop', ms, byHand: true })
+  const hotMs = (s: CueDraft) =>
+    s.cues
+      .filter((c) => c.kind !== 0)
+      .map((c) => c.ms)
+      .sort((a, b) => a - b)
+  const seven = () =>
+    [bar(64), bar(128), bar(160)].reduce(
+      (s, ms) => reduceDraft(s, mark(ms), own),
+      startDraft([], 'countdown'),
+    )
+
+  // Seven hot cues on the track and a fourth point that asks for three more: the track lost
+  // hot cues of its earlier points to make room, cues the DJ had already placed.
+  it('takes only the letters left, nearest the point first, and never a hot cue the track already had', () => {
+    const before = seven()
+    expect(hotMs(before)).toHaveLength(7)
+    const after = reduceDraft(before, mark(bar(240)), own)
+    expect(hotMs(after)).toEqual([...hotMs(before), bar(224)])
+    expect(after.trimmed).toEqual([bar(192), bar(208)])
+  })
+
+  it('shows in the ghost what the click will place and nothing left out by the limit, so the DJ is not offered cues that cannot go in', () => {
+    const g = ghostOf(seven(), mark(bar(240)), own)
+    expect(g.added.filter((c) => c.kind !== 0).map((c) => c.ms)).toEqual([bar(224)])
+    expect(g.gone).toEqual([])
+    expect(g.rejected.map((c) => c.reason)).not.toContain('limit')
+  })
+})
+
 describe('ghostOf rejected', () => {
   const strong = { ...ctx, strong: [{ start: bar(30), end: bar(40) }] }
   const reasons = (g: { rejected: { ms: number; reason: string }[] }) =>

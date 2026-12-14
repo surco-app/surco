@@ -99,6 +99,8 @@ export interface FlowTrack {
   phrases: FlowPhrase[]
   byHand?: number[]
   soundFromMs?: number
+  // The points marked just now, whose hot cues give way first at the limit of letters.
+  fresh?: number[]
 }
 
 export interface FlowCue {
@@ -237,12 +239,14 @@ function allowed(
   return true
 }
 
-function trimToLimit(cues: FlowCue[], limit: number): FlowPlan {
+// A point just marked takes the letters that are left, nearest the point first: its hot cues
+// give way before any the track already had, which the DJ placed and may have played with.
+function trimToLimit(cues: FlowCue[], limit: number, fresh: (c: FlowCue) => boolean): FlowPlan {
   let kept = cues
   const trimmed: FlowCue[] = []
   const candidates = cues
     .filter((c) => isPlannedHot(c) && c.repetition > 1)
-    .sort((a, b) => b.bars - a.bars || a.ms - b.ms)
+    .sort((a, b) => Number(fresh(b)) - Number(fresh(a)) || b.bars - a.bars || a.ms - b.ms)
   for (const c of candidates) {
     if (kept.filter(isPlannedHot).length <= limit) break
     kept = kept.filter((k) => k !== c)
@@ -261,6 +265,7 @@ function walkFlow(
   const drops = [...track.drops].sort((a, b) => a - b)
   const placed: FlowCue[] = []
   const rejected: RejectedCue[] = []
+  const freshCues = new Set<FlowCue>()
   flow.rules.forEach((rule, index) => {
     const own: FlowCue[] = []
     const cueOf = (ms: number, repetition: number): FlowCue => ({
@@ -271,9 +276,11 @@ function walkFlow(
       repetition,
       bars: repetition * rule.bars,
     })
-    const add = (ms: number, repetition: number): void => {
+    const add = (ms: number, repetition: number, fresh: boolean): void => {
       if ([...placed, ...own].some((c) => Math.abs(c.ms - ms) <= SAME_POSITION_MS)) return
-      own.push(cueOf(ms, repetition))
+      const cue = cueOf(ms, repetition)
+      own.push(cue)
+      if (fresh) freshCues.add(cue)
     }
     const reject = (
       start: number,
@@ -289,6 +296,7 @@ function walkFlow(
     origins.forEach((origin, i) => {
       const start = nearestBeat(beats, origin)
       const hand = rule.from === 'drop' && (track.byHand ?? []).some((p) => near(p, origin))
+      const fresh = rule.from === 'drop' && (track.fresh ?? []).some((p) => near(p, origin))
       const fits = rule.when === 'fits' && !hand
       const checked = rule.when === 'fits' || rule.when === 'previous'
       const left = (ms: number, repetition: number): RejectReason | null =>
@@ -303,7 +311,7 @@ function walkFlow(
       if (rule.bars === 0) {
         const reason = left(beats[start], 1)
         if (reason) rejected.push({ ...cueOf(beats[start], 1), reason })
-        else if (allowed(rule, beats[start], placed, drops, beats)) add(beats[start], 1)
+        else if (allowed(rule, beats[start], placed, drops, beats)) add(beats[start], 1, fresh)
         return
       }
       const previous = i > 0 ? origins[i - 1] : null
@@ -325,7 +333,7 @@ function walkFlow(
         }
         const unmetBy = left(ms, k)
         if (unmetBy) rejected.push({ ...cueOf(ms, k), reason: unmetBy })
-        else if (allowed(rule, ms, placed, drops, beats)) add(ms, k)
+        else if (allowed(rule, ms, placed, drops, beats)) add(ms, k, fresh)
         if (fits && rule.direction === 'back' && startsStrongRun(track.strong, ms)) {
           if (last !== null) reject(start, step, k + 1, last, 'strong')
           break
@@ -334,7 +342,7 @@ function walkFlow(
     })
     placed.push(...own)
   })
-  const plan = trimToLimit(placed, limit)
+  const plan = trimToLimit(placed, limit, (c) => freshCues.has(c))
   const all = [...rejected, ...plan.trimmed.map((c) => ({ ...c, reason: 'limit' as const }))]
   const same = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
   return {
@@ -558,9 +566,10 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const added: WantedCue[] = wantedDrops
     .filter((ms) => !memory.some((m) => near(m.ms, ms)) && !unmarked(ms))
     .map((ms) => ({ ms, kind: 0, color: null }))
+  const fresh = wantedDrops.filter((d) => !input.previousDrops.some((p) => near(p, d)))
   const plan = evaluateFlow(
     flow,
-    { beats, drops: wantedDrops, strong, phrases, byHand, soundFromMs },
+    { beats, drops: wantedDrops, strong, phrases, byHand, soundFromMs, fresh },
     letters.length,
   )
   const previousFlow = input.previousFlow ?? flow
