@@ -1111,6 +1111,7 @@
     "libraryCheckFailed": "Não foi possível ler sua biblioteca do Apple Music, então as faixas não são marcadas como já incluídas. O Surco tenta de novo quando você volta para a janela.",
     "libraryCheckFailedEngine": "Não foi possível ler sua biblioteca do Engine DJ, então as faixas não são marcadas como já incluídas. O Surco tenta de novo quando você volta para a janela.",
     "editingMultiple": "Editando {{count}} faixas",
+    "backToSelection": "Voltar a {{count}} faixas",
     "multipleValues": "Vários valores",
     "numberTracks": "Numerar 1–{{count}}",
     "perTrackOnly": "Edite uma faixa por vez",

@@ -1111,6 +1111,7 @@
     "libraryCheckFailed": "Apple Music ライブラリを読み取れなかったため、トラックがすでに含まれているかマークできません。ウィンドウに戻ったときに Surco が再試行します。",
     "libraryCheckFailedEngine": "Engine DJ ライブラリを読み取れなかったため、トラックがすでに登録されているかマークできません。ウィンドウに戻ったときに Surco が再試行します。",
     "editingMultiple": "{{count}} トラックの編集",
+    "backToSelection": "{{count}} トラックに戻る",
     "multipleValues": "複数の値",
     "numberTracks": "1–{{count}}で番号付け",
     "perTrackOnly": "1曲ずつ編集します",
