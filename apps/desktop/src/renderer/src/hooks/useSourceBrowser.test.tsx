@@ -1549,9 +1549,26 @@ describe('readPlaylistAfresh', () => {
       loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(tracks('/m/old.mp3')),
       loadAppleMusicPlaylistTracks: vi.fn(),
     }
-    expect((await readPlaylistAfresh('appleMusic', 'P1')).map((e) => e.path)).toEqual([
-      '/m/new.mp3',
-    ])
+    expect(
+      (await readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal)).map(
+        (e) => e.path,
+      ),
+    ).toEqual(['/m/new.mp3'])
+  })
+
+  it('stops reading Music stretches once the read is called off', async () => {
+    const calledOff = new AbortController()
+    const stretch = vi.fn(async () => {
+      calledOff.abort()
+      return { ...tracks('/m/a.mp3'), total: 1000 }
+    })
+    ;(window as unknown as { api: unknown }).api = {
+      loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistTracks: stretch,
+    }
+    await expect(readPlaylistAfresh('appleMusic', 'P1', calledOff.signal)).rejects.toThrow()
+    expect(stretch).toHaveBeenCalledTimes(1)
   })
 
   // One AppleScript read of a long playlist times out: the list reads it in stretches.
@@ -1562,7 +1579,11 @@ describe('readPlaylistAfresh', () => {
       loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
       loadAppleMusicPlaylistTracks: stretch,
     }
-    expect((await readPlaylistAfresh('appleMusic', 'P1')).map((e) => e.path)).toEqual(['/m/a.mp3'])
+    expect(
+      (await readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal)).map(
+        (e) => e.path,
+      ),
+    ).toEqual(['/m/a.mp3'])
     expect(stretch).toHaveBeenCalledWith('P1', 1, expect.any(Number))
   })
 })

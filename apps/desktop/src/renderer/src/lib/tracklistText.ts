@@ -9,8 +9,9 @@ interface Named {
 // seconds, and all at once would open hundreds of files together.
 const TAG_READS = 8
 
+// Composed (NFC) as tags are: macOS can store a name decomposed.
 const fileName = (path: string): string =>
-  (path.split(/[\\/]/).pop() ?? path).replace(/\.[^.]+$/, '')
+  (path.split(/[\\/]/).pop() ?? path).replace(/\.[^.]+$/, '').normalize('NFC')
 
 // Plain Artist - Title lines, unnumbered: Mixcloud, SoundCloud and 1001Tracklists take them
 // as they are, and Paste tracklist reads them back, so a set copied from one program pastes
@@ -21,6 +22,7 @@ export async function tracklistText(
   entries: SourcePlaylistEntry[],
   collection: CollectionTrack[] | undefined,
   readTags: (path: string) => Promise<Named>,
+  signal?: AbortSignal,
 ): Promise<{ text: string; skipped: number }> {
   const byId = new Map((collection ?? []).map((t) => [t.contentId, t]))
   const byPath = new Map((collection ?? []).map((t) => [t.path, t]))
@@ -29,6 +31,7 @@ export async function tracklistText(
   let next = 0
   const name = async (): Promise<void> => {
     while (next < tracks.length) {
+      signal?.throwIfAborted()
       const at = next++
       const entry = tracks[at]
       const known = byId.get(entry.contentId ?? '') ?? byPath.get(entry.path ?? '')
@@ -40,7 +43,7 @@ export async function tracklistText(
       const file = entry.path ? fileName(entry.path) : ''
       const title = named.title || file
       // Shaped Artist - Title, with an artist in front rather than a track number.
-      const shaped = /^(?!\d+ - ).+ - ./.test(file)
+      const shaped = /^(?!\d+[\s.-]).+ - ./.test(file)
       const ownName = named.artist
         ? file.toLowerCase().startsWith(`${named.artist.toLowerCase()} - `)
         : false

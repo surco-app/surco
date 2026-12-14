@@ -6587,18 +6587,27 @@ export default function App(): React.JSX.Element {
   // last wins: a long set still being read neither holds up the next copy nor lands on the
   // clipboard after it.
   const lastTracklistCopy = useRef(0)
+  const tracklistCopyReads = useRef<AbortController | null>(null)
   const copyTracklist = useStableCallback(async (node: SourceNode) => {
     const source = browser.source
     if (!source) return
     const copy = ++lastTracklistCopy.current
+    tracklistCopyReads.current?.abort()
+    const reads = new AbortController()
+    tracklistCopyReads.current = reads
     try {
       const [entries, collection] = await Promise.all([
-        readPlaylistAfresh(source, node.id),
+        readPlaylistAfresh(source, node.id, reads.signal),
         source === 'appleMusic'
           ? undefined
           : queryClient.fetchQuery(sourceCollectionOptions(source)).catch(() => undefined),
       ])
-      const { text, skipped } = await tracklistText(entries, collection, window.api.readTags)
+      const { text, skipped } = await tracklistText(
+        entries,
+        collection,
+        window.api.readTags,
+        reads.signal,
+      )
       if (copy !== lastTracklistCopy.current) return
       if (!text) {
         setNotice(tr('notices.tracklistNotOnDisk'))

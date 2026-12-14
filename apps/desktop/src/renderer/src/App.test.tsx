@@ -51,6 +51,7 @@ import type {
   SessionEdit,
   Settings,
   SourceNode,
+  TrackMetadata,
   UsbExportEvent,
   UsbVolume,
   UsbVolumeList,
@@ -1624,6 +1625,46 @@ describe('App Engine DJ cues', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(copyText).toHaveBeenCalledTimes(1)
     expect(screen.queryByText(/Couldn't read the Engine DJ library/)).toBeNull()
+  })
+
+  it('stops naming the tracks of a copy that a newer copy replaced', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    const readTags = vi.fn(async (path: string) => ({ artist: 'A', title: path }) as TrackMetadata)
+    let readFriday: () => void = () => {}
+    const friday = new Promise<void>((resolve) => (readFriday = resolve))
+    openEngine({
+      copyText,
+      readTags,
+      dj: djReads({
+        engine: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: '7', name: 'Friday', kind: 'playlist', count: 40 },
+            { id: '8', name: 'Saturday', kind: 'playlist', count: 1 },
+          ]),
+          playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
+            id === '7'
+              ? friday.then(() =>
+                  Array.from({ length: 40 }, (_, i) => ({
+                    path: `/m/old${i}.wav`,
+                    separator: false,
+                    meta: {},
+                  })),
+                )
+              : [{ path: '/m/new.wav', separator: false, meta: {} }],
+          ),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-8'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith('A - /m/new.wav'))
+    await act(async () => readFriday())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(readTags.mock.calls.filter(([path]) => path.includes('old'))).toHaveLength(0)
   })
 
   it('says the library could not be read rather than copying part of a set', async () => {

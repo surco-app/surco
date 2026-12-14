@@ -148,6 +148,35 @@ describe('tracklistText', () => {
     expect(text).toBe('Tina Cousins - Pray')
   })
 
+  it.each(['/m/01 Pray - Radio Edit.mp3', '/m/01. Tina Cousins - Pray.mp3'])(
+    'keeps the title tag over %s, which a track number leads',
+    async (path) => {
+      const readTags = vi.fn(async () => ({ title: 'Pray - Radio Edit' }))
+      expect((await tracklistText([entry(path)], [], readTags)).text).toBe('Pray - Radio Edit')
+    },
+  )
+
+  // macOS can store a name decomposed (NFD) while the tag is composed: the artist must still
+  // be found in the name, and the line must not reach the clipboard decomposed.
+  it('matches and writes an accented file name composed, as the tags are', async () => {
+    const readTags = vi.fn(async () => ({ artist: 'Rosalía' }))
+    const path = '/m/Rosali\u0301a - Malamente.mp3'
+    const { text } = await tracklistText([entry(path)], [], readTags)
+    expect(text).toBe('Rosalía - Malamente')
+  })
+
+  // A newer copy replaces this one: its tag reads would only hold up the NAS for nothing.
+  it('stops reading tags once its copy is called off', async () => {
+    const calledOff = new AbortController()
+    const readTags = vi.fn(async () => {
+      calledOff.abort()
+      return {}
+    })
+    const paths = Array.from({ length: 40 }, (_, i) => entry(`/m/${i}.mp3`))
+    await tracklistText(paths, [], readTags, calledOff.signal).catch(() => {})
+    expect(readTags.mock.calls.length).toBeLessThanOrEqual(8)
+  })
+
   it('writes the title alone when no artist is known', async () => {
     const readTags = vi.fn(async () => ({ title: 'Untitled Dub' }))
     expect((await tracklistText([entry('/m/a.mp3')], [], readTags)).text).toBe('Untitled Dub')

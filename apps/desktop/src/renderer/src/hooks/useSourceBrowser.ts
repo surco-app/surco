@@ -120,9 +120,10 @@ export function readPlaylist(source: PlaylistSource, id: string): Promise<Source
 export function readPlaylistAfresh(
   source: PlaylistSource,
   id: string,
+  signal: AbortSignal,
 ): Promise<SourcePlaylistEntry[]> {
   return source === 'appleMusic'
-    ? readMusicPlaylist(id, new AbortController().signal, () => {})
+    ? readMusicPlaylist(id, signal, () => {})
     : readPlaylist(source, id)
 }
 
