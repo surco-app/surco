@@ -37,7 +37,6 @@ import {
   type DraftContext,
   type DraftCue,
   type DraftGhost,
-  draftGridChanged,
   draftGridEdited,
   draftPoints,
   dropFits,
@@ -61,7 +60,6 @@ import {
   type EditableGrid,
   editAt,
   editableGridOf,
-  gridAnchors,
   gridBeats,
   pinGrid,
   sameGrid,
@@ -2054,7 +2052,6 @@ function Editing({
         driftMs,
       }))
   const offGridKeys = offGrid.map((o) => o.key)
-  const programAnchors = programGrid ? gridAnchors(programGrid) : []
   const offGridBar = (
     <CueOffGridBar
       off={offGrid}
@@ -2297,9 +2294,6 @@ function Editing({
           <CueWave
             program={programOf(cue.contentId)}
             offGrid={offGridKeys}
-            anchors={
-              state.grid && draftGridChanged(state) ? gridAnchors(state.grid) : programAnchors
-            }
             wave={read.wave}
             grid={grid}
             quantize={quantize}
@@ -2329,7 +2323,6 @@ function Editing({
   const detail = (
     <CueWaveDetail
       offGrid={offGridKeys}
-      anchors={state.grid && draftGridChanged(state) ? gridAnchors(state.grid) : programAnchors}
       source={source}
       grid={grid}
       cues={waveCues}
