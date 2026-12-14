@@ -29,8 +29,11 @@ let landing = new WeakMap<AudioSink, Promise<void>>()
 // resolved, refused or changing nothing, since no sinkchange follows those. A switch replaced
 // by a newer one settles silently: the newer one is what lands.
 function send(sink: AudioSink, id: string): Promise<void> {
+  // A sink that is already there and has nothing on its way switches nothing: whoever routes
+  // audio on it would cut the room twice for no reason.
+  const quiet = sink.sinkId === id && !landing.has(sink)
   wanted.set(sink, id)
-  for (const listener of switchers) listener('before', sink)
+  if (!quiet) for (const listener of switchers) listener('before', sink)
   const switching = sink.setSinkId(id)
   const settled: Promise<void> = switching
     .then(
@@ -42,7 +45,7 @@ function send(sink: AudioSink, id: string): Promise<void> {
     .then(() => {
       if (landing.get(sink) !== settled) return
       landing.delete(sink)
-      for (const listener of switchers) listener('after', sink)
+      if (!quiet) for (const listener of switchers) listener('after', sink)
     })
   landing.set(sink, settled)
   return switching

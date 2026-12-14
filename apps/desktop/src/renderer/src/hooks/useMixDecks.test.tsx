@@ -3152,10 +3152,12 @@ describe('useMixDecks: the headphones', () => {
             constructor() {
               super()
               this.destination.maxChannelCount = 4
-              this.setSinkId = vi.fn(async () => {
+              Object.assign(this, { sinkId: '' })
+              this.setSinkId = vi.fn(async (id: string) => {
                 widths.push(this.destination.channelCount)
                 if (hold) await new Promise<void>((resolve) => (land = resolve))
                 if (rejects) throw new Error('NotFoundError')
+                Object.assign(this, { sinkId: id })
               })
             }
           },
@@ -3193,6 +3195,20 @@ describe('useMixDecks: the headphones', () => {
         })
         await act(async () => {})
         expect(widths[0]).toBe(2)
+        expect(contexts[0].destination.channelCount).toBe(4)
+      })
+
+      it('does not route again for a switch to the sink the context is already on', async () => {
+        setAudioOutput('booth')
+        await open()
+        const routes = vi.mocked(busOf().route).mock.calls.length
+        Object.assign(contexts[0], { sinkId: '' })
+        await act(async () => {
+          media.dispatchEvent(new Event('devicechange'))
+        })
+        await act(async () => {})
+        expect(contexts[0].setSinkId).toHaveBeenLastCalledWith('')
+        expect(busOf().route).toHaveBeenCalledTimes(routes)
         expect(contexts[0].destination.channelCount).toBe(4)
       })
 

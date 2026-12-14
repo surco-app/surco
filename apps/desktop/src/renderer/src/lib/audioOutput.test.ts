@@ -473,6 +473,24 @@ describe('sink switches', () => {
     expect(seen).toEqual(['before', 'after'])
   })
 
+  // The sink is already there: nothing is switched, so nothing is parked and routed again.
+  it('says nothing about a switch to the sink the context is already on', async () => {
+    const sink = fakeSink()
+    const seen: string[] = []
+    onSinkSwitch((phase) => seen.push(phase))
+    routeAudio(sink)
+    setAudioOutput('ddj')
+    await flush()
+    seen.length = 0
+    sink.setSinkId.mockClear()
+    devices.enumerateDevices.mockResolvedValue([])
+    sink.sinkId = ''
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    expect(sink.setSinkId).toHaveBeenCalledWith('')
+    expect(seen).toEqual([])
+  })
+
   it('says whether a sink has a switch on the way', async () => {
     const sink = fakeSink()
     routeAudio(sink)
