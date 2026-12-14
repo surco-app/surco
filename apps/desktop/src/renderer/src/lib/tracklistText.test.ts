@@ -130,6 +130,18 @@ describe('tracklistText', () => {
     expect(text).toBe('Tina Cousins - Pray')
   })
 
+  it('keeps the artist tag before a file name that names a mix rather than the artist', async () => {
+    const readTags = vi.fn(async () => ({ artist: 'Tina Cousins' }))
+    const { text } = await tracklistText([entry('/m/Pray - Extended Mix.mp3')], [], readTags)
+    expect(text).toBe('Tina Cousins - Pray - Extended Mix')
+  })
+
+  it('keeps both tags over a file name that names the same artist', async () => {
+    const readTags = vi.fn(async () => ({ artist: 'Tina Cousins', title: 'Pray (Radio Edit)' }))
+    const { text } = await tracklistText([entry('/m/Tina Cousins - Pray.mp3')], [], readTags)
+    expect(text).toBe('Tina Cousins - Pray (Radio Edit)')
+  })
+
   it('puts the artist before a file name that is only a title', async () => {
     const readTags = vi.fn(async () => ({ artist: 'Tina Cousins' }))
     const { text } = await tracklistText([entry('/m/Pray.wav')], [], readTags)

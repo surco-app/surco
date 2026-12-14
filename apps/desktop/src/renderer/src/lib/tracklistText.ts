@@ -41,7 +41,11 @@ export async function tracklistText(
       const title = named.title || file
       // Shaped Artist - Title, with an artist in front rather than a track number.
       const shaped = /^(?!\d+ - ).+ - ./.test(file)
-      if (named.artist && (named.title || !shaped)) lines[at] = `${named.artist} - ${title}`
+      const ownName = named.artist
+        ? file.toLowerCase().startsWith(`${named.artist.toLowerCase()} - `)
+        : false
+      if (named.artist && !named.title && ownName) lines[at] = file
+      else if (named.artist) lines[at] = `${named.artist} - ${title}`
       else if (shaped) lines[at] = file
       else if (title) lines[at] = title
     }
