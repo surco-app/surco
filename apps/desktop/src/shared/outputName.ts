@@ -26,7 +26,10 @@ const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i
 // carries the name a run would give it, and has no Buffer.
 const BYTES = new TextEncoder()
 
+// Almost every name fits, and the renderer asks this of each track in a selection of
+// thousands on every change, so a name that fits is measured once, not per character.
 function capBytes(segment: string): string {
+  if (BYTES.encode(segment.normalize('NFD')).length <= SEGMENT_MAX_BYTES) return segment
   let out = ''
   for (const ch of segment) {
     if (BYTES.encode((out + ch).normalize('NFD')).length > SEGMENT_MAX_BYTES) break

@@ -24,14 +24,21 @@ export function fileHoldsTrack(
       track.fileName,
       track.fileName,
     ).normalize('NFC')
-  const name = written(fileNamePart(track.outputName?.trim() || defaultOutputName))
   return (
     track.status === 'idle' &&
     track.diskSignature !== undefined &&
     !hasStagedEdits(track) &&
     track.fillSignature !== track.diskSignature &&
     !(track.notInFile?.signature === track.diskSignature && track.notInFile.fields.length > 0) &&
-    (name === track.fileName.normalize('NFC') ||
-      (track.nameHeld !== undefined && name === written(track.nameHeld)))
+    nameHolds(track, written(fileNamePart(track.outputName?.trim() || defaultOutputName)), written)
+  )
+}
+
+// Last of the checks: spelling the name the writer's way costs the most, and a selection
+// of thousands asks it of every track on each change.
+function nameHolds(track: TrackItem, name: string, written: (name: string) => string): boolean {
+  return (
+    name === track.fileName.normalize('NFC') ||
+    (track.nameHeld !== undefined && name === written(track.nameHeld))
   )
 }
