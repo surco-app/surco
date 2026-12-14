@@ -2,13 +2,13 @@ import { access, link, mkdtemp, readdir, readFile, rename, rm, writeFile } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { sanitizeOutputName } from '../shared/outputName'
 import {
   fileIdentity,
   isOutputConflict,
   isSameFile,
   removeRenamedOriginal,
   resolveOutputTarget,
-  sanitizeOutputName,
   uniqueOutputPath,
 } from './inplace'
 import { configureOriginalKeeper } from './originalKeeper'

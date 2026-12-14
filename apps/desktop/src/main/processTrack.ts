@@ -27,6 +27,7 @@ import {
   insideFolder,
   resolveJobFormat,
 } from '../shared/format'
+import { sanitizeOutputName } from '../shared/outputName'
 import { keepsOwnFormat } from '../shared/trackOrigin'
 import type {
   DeclickConfig,
@@ -58,7 +59,6 @@ import {
   isOutputConflict,
   type OutputTarget,
   resolveOutputTarget,
-  sanitizeOutputName,
   uniqueOutputPath,
 } from './inplace'
 import { pathKey } from './libraryPathKey'
