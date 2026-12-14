@@ -1012,7 +1012,8 @@ describe('Auto on the fine measurements', () => {
   })
 
   // What sets that outro apart from a misreading: the readings between walk from one level to
-  // the other. Ones that land outside the two levels say nothing of a ramp.
+  // the other. Ones that land outside the two levels say nothing of a ramp, and the ending is
+  // too short for the list to warn of it on its own.
   it('drops a displaced ending whose way there is not walked by the readings between', () => {
     const fit = fitOf([
       ...fineEvery(1000, 328000, () => 0),
@@ -1020,10 +1021,28 @@ describe('Auto on the fine measurements', () => {
       { ms: 332000, firstMs: 100 - 40 },
       { ms: 334000, firstMs: 100 + 12 },
       { ms: 337000, firstMs: 100 - 45 },
-      ...fineEvery(339000, 364000, () => -26),
+      ...fineEvery(339000, 356000, () => -26),
     ])
     const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
-    for (const ms of [260000, 320000, 355000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+    for (const ms of [260000, 320000, 350000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+  })
+
+  // The list warns of an ending that holds off the line for eight of its windows, 56 beats. Auto
+  // dropped that same ending as a misreading unless it lasted 40 s, so the warning never went
+  // out and the batch set the track aside as no better.
+  it('follows an ending that holds displaced for as long as the list takes to warn of it', () => {
+    const fit = fitOf([...fineEvery(1000, 328000, () => 0), ...fineEvery(330000, 360000, () => 19)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [260000, 320000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+    for (const ms of [336000, 348000, 358000]) expect(offAt(auto, ms, 19)).toBeLessThanOrEqual(3)
+  })
+
+  // One tempo for the whole track cannot step, and leaning its line towards that ending would
+  // slide the rest of the track off the kick.
+  it('keeps a single tempo on the body of the track when only its ending holds displaced', () => {
+    const fit = fitOf([...fineEvery(1000, 328000, () => 0), ...fineEvery(330000, 360000, () => 19)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], false)
+    for (const ms of [20000, 160000, 320000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(1)
   })
 
   // Symbol's own outro: three readings still on the ramp after the break, then the kicks hold.

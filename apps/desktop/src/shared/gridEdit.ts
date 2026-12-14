@@ -333,6 +333,7 @@ function measuredSteady(fit: GridFit, follow: boolean): Stretch[] {
   }))
   return withoutExcursions(
     follow ? followed(read, period) : read.filter((p) => Math.abs(p.d) <= period / 8),
+    HELD_OUTRO_BEATS * period,
   )
 }
 
@@ -376,7 +377,11 @@ const MAX_EXCURSION_MS = 40000
 const MIN_HEARD_MS = 10000
 const EDGE_STRETCHES = 5
 
-function withoutExcursions(points: Stretch[]): Stretch[] {
+// The span of the eight windows the audit takes to warn of a displaced ending: what the list
+// lights up for, Auto has to be able to follow, or the warning never goes out.
+const HELD_OUTRO_BEATS = 56
+
+function withoutExcursions(points: Stretch[], heldOutroMs: number): Stretch[] {
   if (points.length === 0) return points
   const cuts = [0]
   for (let i = 1; i < points.length; i++)
@@ -423,6 +428,7 @@ function withoutExcursions(points: Stretch[]): Stretch[] {
   const outro = kept.lastIndexOf(true)
   const lastHeard = points[points.length - 1].ms
   const isOutro = outro > 0 && lastHeard - parts[outro][parts[outro].length - 1].ms <= MIN_HEARD_MS
+  const held = isOutro && span(parts[outro]) >= heldOutroMs
   const outroRamp =
     isOutro &&
     stays(outro - 1) &&
@@ -445,7 +451,7 @@ function withoutExcursions(points: Stretch[]): Stretch[] {
     .filter(
       (_, i) =>
         stays(i) ||
-        (i === outro && (outroRamp || walked)) ||
+        (i === outro && (outroRamp || walked || held)) ||
         (walked && i > walkedFrom && i < outro),
     )
     .flat()
