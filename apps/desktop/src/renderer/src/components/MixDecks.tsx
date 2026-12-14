@@ -12,6 +12,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Speaker,
 } from 'lucide-react'
 import type React from 'react'
 import {
@@ -117,6 +118,7 @@ const TRIM_TOP_DB = 9
 const EQ_TOP_DB = 6
 // Two bars of 5 px and the 1 px between them: wide enough to read from across the booth.
 const METER_PX = 11
+const PHONES_END_PX = 12
 // LEVEL starts at three quarters, so a double click puts the headphones back where they began.
 const PHONES_LEVEL_REST = 0.75
 
@@ -1886,7 +1888,15 @@ function Phones({ mix, knobPx }: { mix: Decks; knobPx: number }): React.JSX.Elem
         size={knobPx}
         onChange={mix.setPhonesLevel}
       />
-      <div className="flex w-full flex-col items-center gap-1">
+      {/* The ends of MIX's sweep are drawn by the knob's lower corners: the headphones alone on
+          the left, the room alone on the right. The icons sit level with the bottom of the ring. */}
+      <div data-testid="mix-phones-mix-row" className="flex items-start gap-1">
+        <Headphones
+          size={PHONES_END_PX}
+          aria-hidden="true"
+          style={{ marginTop: knobPx - PHONES_END_PX }}
+          className="shrink-0 text-fg-muted"
+        />
         <Knob
           testid="mix-phones-mix"
           label="Mix"
@@ -1899,15 +1909,12 @@ function Phones({ mix, knobPx }: { mix: Decks; knobPx: number }): React.JSX.Elem
           size={knobPx}
           onChange={mix.setCueMix}
         />
-        <div
-          data-testid="mix-phones-ends"
+        <Speaker
+          size={PHONES_END_PX}
           aria-hidden="true"
-          style={{ columnGap: 6 }}
-          className="flex w-full justify-between text-label leading-none font-semibold tracking-[0.06em] text-fg-muted uppercase"
-        >
-          <span>Cue</span>
-          <span>Master</span>
-        </div>
+          style={{ marginTop: knobPx - PHONES_END_PX }}
+          className="shrink-0 text-fg-muted"
+        />
       </div>
     </div>
   )

@@ -3171,14 +3171,24 @@ describe('the headphones on the mixer', () => {
     )
   })
 
-  // CUE and MASTER name the two ends of MIX's travel: read as one word they say nothing, so
-  // they sit apart at the two ends of one row, in a column wide enough for both at 11 px.
-  it('keeps CUE and MASTER apart under MIX', () => {
+  // MIX's two ends are drawn, not written: words under it read as part of its name. A dim
+  // headphones icon by its CUE end and a speaker by its MASTER end, on the knob's own row; its
+  // name and readout say the rest.
+  it('marks the ends of MIX with a headphones and a speaker icon', () => {
     renderDecks(mixOf({ headphones: true }))
-    const ends = screen.getByTestId('mix-phones-ends')
-    expect([...ends.children].map((end) => end.textContent)).toEqual(['Cue', 'Master'])
-    expect(ends).toHaveStyle({ columnGap: '6px' })
-    expect(PHONES_PX).toBeGreaterThanOrEqual(88)
+    const phones = screen.getByTestId('mix-phones')
+    expect(phones).not.toHaveTextContent(/cue|master/i)
+    const row = screen.getByTestId('mix-phones-mix-row')
+    const [cueEnd, knob, masterEnd] = [...row.children]
+    expect(knob).toBe(screen.getByTestId('mix-phones-mix'))
+    expect(cueEnd).toHaveClass('lucide-headphones')
+    expect(masterEnd).toHaveClass('lucide-speaker')
+    for (const end of [cueEnd, masterEnd]) {
+      expect(end).toHaveAttribute('aria-hidden', 'true')
+      expect(end).toHaveAttribute('width', '12')
+    }
+    expect(phones.firstElementChild).toHaveClass('lucide-headphones')
+    expect(PHONES_PX).toBeLessThan(88)
   })
 
   // Spanish says «plato» all over the mixer; a «deck» here alone would read as another thing.
