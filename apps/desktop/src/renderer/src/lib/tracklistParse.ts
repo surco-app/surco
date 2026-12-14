@@ -50,16 +50,19 @@ function isGap(text: string): boolean {
   return text.startsWith('?') || (!UNTIMED_TRACK.test(text) && !/[A-ZÁÉÍÓÚÑ]/.test(text))
 }
 
+// A line led by a time, unless the time is the artist: "2:54 - Creeping" (the band 2:54)
+// has no Artist - Title after its time, so a copied list holding it is not a timed set.
+function startsWithTime(line: string): boolean {
+  const match = line.match(TIME)
+  return match !== null && !(/^\s*[\d:]+\s[-–]\s/.test(line) && !UNTIMED_TRACK.test(match[2]))
+}
+
 export function parseTracklist(text: string): ParsedTracklist {
   const lines: TracklistLine[] = []
   let gaps = 0
   let ignored = 0
   const rows = text.split('\n').filter((line) => line.trim())
-  // Timed when its tracks carry times: a lone line that starts like one (the band 2:54) in
-  // a list of Artist - Title lines is a track, not the start of a timed set.
-  const times = rows.filter((line) => TIME.test(line)).length
-  const untimed = rows.filter((line) => !TIME.test(line) && UNTIMED_TRACK.test(line)).length
-  const timed = times >= untimed
+  const timed = rows.some(startsWithTime)
   for (const line of rows) {
     const match = timed ? line.match(TIME) : null
     if (match) {

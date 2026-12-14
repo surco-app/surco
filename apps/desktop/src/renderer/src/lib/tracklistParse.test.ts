@@ -163,6 +163,13 @@ describe('parseTracklist on a hand-written YouTube description', () => {
     expect(one('- 1:01:22 DJ Temple - Pinkert-on').title).toBe('Pinkert-on')
   })
 
+  it('reads the time off a timed track among more untimed Artist - Title lines', () => {
+    const parsed = parseTracklist(
+      '00:00 Tina Cousins - Pray\nAlice DJ - Better Off Alone\nDJ X - Y',
+    )
+    expect(parsed.lines[0]).toMatchObject({ at: '00:00', artist: 'Tina Cousins', title: 'Pray' })
+  })
+
   // One artist shaped like a time (the band 2:54) is no timed set: a copied tracklist that
   // holds it must still read every other line.
   it('reads an untimed list whole when one artist looks like a time', () => {
