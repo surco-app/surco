@@ -144,7 +144,7 @@ export function GridBatchBlock({
             className="h-0.5 overflow-hidden rounded-full bg-[var(--color-line)]"
           >
             <div
-              className="h-full origin-left bg-[var(--color-accent)] transition-transform duration-200 ease-out motion-reduce:transition-none"
+              className="h-full origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard motion-reduce:transition-none"
               style={{ transform: `scaleX(${at.index / targets.length})` }}
             />
           </div>
