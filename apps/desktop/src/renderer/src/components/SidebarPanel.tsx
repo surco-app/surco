@@ -46,6 +46,7 @@ export function SidebarPanel({
   newPlaylistRef,
   missingFiles,
   hideToReview,
+  copyTracklist,
   player,
 }: {
   showSidebar: boolean
@@ -77,6 +78,7 @@ export function SidebarPanel({
   newPlaylistRef: React.ComponentProps<typeof SourceTree>['newPlaylistRef']
   missingFiles: Record<string, number>
   hideToReview: () => void
+  copyTracklist: (node: SourceNode) => void
   // Only in the player: the programs whose libraries the decks can play.
   player?: {
     programs: DjProgram[]
@@ -188,6 +190,7 @@ export function SidebarPanel({
             newPlaylistRef={newPlaylistRef}
             missingFiles={missingFiles}
             onHideToReview={hideToReview}
+            onCopyTracklist={copyTracklist}
             compactSearch={!!player}
           />
         )}

@@ -1410,6 +1410,55 @@ describe('App Engine DJ cues', () => {
     expect(screen.getByTestId('source-tree-paste-tracklist')).toBeInTheDocument()
   })
 
+  // The set is read from the library, not from the list on screen: a playlist the DJ never
+  // opened copies all the same, named as the program's collection names its tracks.
+  it('copies the tracklist of a playlist that was never opened, as the collection names it', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
+            { contentId: 'engine:11', path: '/m/a.wav', artist: 'Tina Cousins', title: 'Pray' },
+            {
+              contentId: 'engine:12',
+              path: '/m/b.wav',
+              artist: 'Alice DJ',
+              title: 'Better Off Alone',
+            },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    await waitFor(() =>
+      expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray\nAlice DJ - Better Off Alone'),
+    )
+    expect(await screen.findByText('Tracklist copied')).toBeInTheDocument()
+    expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+  })
+
+  it('says the library could not be read rather than copying part of a set', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          playlist: vi.fn<ProgramReads['playlist']>().mockRejectedValue(new Error('locked')),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    expect(await screen.findByText(/Could not read the Engine DJ library/)).toBeInTheDocument()
+    expect(copyText).not.toHaveBeenCalled()
+  })
+
   it('lets an Engine DJ row go to another playlist but never offers removing it from the open one', async () => {
     openEngine({
       dj: djReads({

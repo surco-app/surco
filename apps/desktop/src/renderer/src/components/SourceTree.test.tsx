@@ -1658,6 +1658,111 @@ describe('SourceTree on Serato crates', () => {
   })
 })
 
+describe('SourceTree copy tracklist', () => {
+  const openMenu = (id: string) =>
+    fireEvent.contextMenu(screen.getByTestId(`source-node-${id}`), { clientX: 10, clientY: 10 })
+  const tree = (props: Partial<React.ComponentProps<typeof SourceTree>> = {}) => {
+    const onCopyTracklist = vi.fn()
+    render(
+      <SourceTree
+        width={236}
+        title="Music"
+        source="appleMusic"
+        nodes={NODES}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onCopyTracklist={onCopyTracklist}
+        {...props}
+      />,
+    )
+    return onCopyTracklist
+  }
+
+  // Music and the other read-only trees have no menu of their own: copying a set out of
+  // them is the one thing a right click there can do.
+  it('opens a menu with only Copy tracklist on a playlist of a read-only tree', () => {
+    const onCopyTracklist = tree()
+    openMenu('house')
+    const items = within(screen.getByTestId('source-tree-menu')).getAllByRole('menuitem')
+    expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(['source-tree-copy-tracklist'])
+    expect(items[0]).toHaveTextContent('Copy tracklist')
+    fireEvent.click(items[0])
+    expect(onCopyTracklist).toHaveBeenCalledWith(expect.objectContaining({ id: 'house' }))
+    expect(screen.queryByTestId('source-tree-menu')).toBeNull()
+  })
+
+  it('puts Copy tracklist right after Paste tracklist in an editable tree', () => {
+    const edit = {
+      onCreate: vi.fn(),
+      onDropTracks: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+      onPasteTracklist: vi.fn(),
+    }
+    tree({ source: 'rekordbox', edit })
+    openMenu('house')
+    const items = within(screen.getByTestId('source-tree-menu')).getAllByRole('menuitem')
+    expect(items.map((i) => i.getAttribute('data-testid'))).toEqual([
+      'source-tree-paste-tracklist',
+      'source-tree-copy-tracklist',
+      'source-tree-rename',
+      'source-tree-delete',
+    ])
+  })
+
+  it('offers it on a locked playlist, which keeps every other item away', () => {
+    const edit = {
+      onCreate: vi.fn(),
+      onDropTracks: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+      onPasteTracklist: vi.fn(),
+    }
+    tree({ source: 'traktor', edit, fixed: (n) => (n.id === 'house' ? 'locked' : null) })
+    openMenu('house')
+    const items = within(screen.getByTestId('source-tree-menu')).getAllByRole('menuitem')
+    expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(['source-tree-copy-tracklist'])
+  })
+
+  it('offers it on a smart playlist, whose tracks are a set like any other', () => {
+    tree({ nodes: [{ id: 'sm', name: 'Smart', kind: 'playlist', count: 5, smart: true }] })
+    openMenu('sm')
+    expect(screen.getByTestId('source-tree-copy-tracklist')).toBeInTheDocument()
+  })
+
+  it('opens no menu on a folder or an empty playlist of a read-only tree', () => {
+    tree({
+      nodes: [
+        { id: 'f', name: 'F', kind: 'folder', count: 1, children: [] },
+        { id: 'e', name: 'Empty', kind: 'playlist', count: 0 },
+      ],
+    })
+    openMenu('f')
+    expect(screen.queryByTestId('source-tree-menu')).toBeNull()
+    openMenu('e')
+    expect(screen.queryByTestId('source-tree-menu')).toBeNull()
+  })
+
+  // These are Surco's own views over the whole library, not a set the DJ put together.
+  it('opens no menu on All tracks, Recently added, Matching or To review', () => {
+    tree({
+      nodes: [ALL_TRACKS_ID, RECENTLY_ADDED_ID, MATCHING_ID, TO_REVIEW_ID].map((id) => ({
+        id,
+        name: id,
+        kind: 'playlist' as const,
+        count: 3,
+      })),
+    })
+    for (const id of [ALL_TRACKS_ID, RECENTLY_ADDED_ID, MATCHING_ID]) {
+      openMenu(id)
+      expect(screen.queryByTestId('source-tree-copy-tracklist')).toBeNull()
+    }
+    openMenu(TO_REVIEW_ID)
+    expect(screen.queryByTestId('source-tree-copy-tracklist')).toBeNull()
+  })
+})
+
 describe('SourceTree paste tracklist', () => {
   const openMenu = (id: string) =>
     fireEvent.contextMenu(screen.getByTestId(`source-node-${id}`), { clientX: 10, clientY: 10 })

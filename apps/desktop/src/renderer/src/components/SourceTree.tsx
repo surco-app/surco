@@ -78,6 +78,7 @@ export const SourceTree = memo(function SourceTree({
   newPlaylistRef,
   missingFiles,
   onHideToReview,
+  onCopyTracklist,
   compactSearch = false,
 }: {
   width: number
@@ -118,6 +119,7 @@ export const SourceTree = memo(function SourceTree({
   // How many tracks of each opened playlist have no file on disk, keyed `source:id`.
   missingFiles?: Record<string, number>
   onHideToReview?: () => void
+  onCopyTracklist?: (node: SourceNode) => void
   // Under the decks the search field is a magnifier in the header: the field costs a row the
   // decks need, and the player's tree is browsed more than searched.
   compactSearch?: boolean
@@ -264,6 +266,8 @@ export const SourceTree = memo(function SourceTree({
     y: number
     pasteOnly: boolean
     hideOnly: boolean
+    copyable: boolean
+    copyOnly: boolean
   } | null>(null)
   // Opened at the click, then pulled back inside the window once its size is known: from a
   // folder low in a long tree its items ran past the bottom, as the track menu's did.
@@ -468,6 +472,18 @@ export const SourceTree = memo(function SourceTree({
     const dropEdit = fixedAs === 'locked' ? undefined : nodeEdit
     const menuEdit = fixedAs === null ? (smart ? edit : nodeEdit) : undefined
     const pasteOnly = fixedAs === 'tracks-only' && nodeEdit?.onPasteTracklist ? nodeEdit : undefined
+    // Any set the DJ made, read-only or locked included, but none of Surco's own views over
+    // the whole library.
+    const copyable =
+      onCopyTracklist !== undefined &&
+      node.kind === 'playlist' &&
+      node.count !== 0 &&
+      !divider &&
+      !recent &&
+      !all &&
+      !matching &&
+      !review &&
+      !pendingNode
     const open = opened.has(node.id)
     const selected = node.id === selectedId
     const Chevron = open ? ChevronDown : ChevronRight
@@ -567,7 +583,8 @@ export const SourceTree = memo(function SourceTree({
             data-dragging={dragging === node.id || undefined}
             onContextMenu={(e) => {
               const hideOnly = review && onHideToReview !== undefined
-              if (!menuEdit && !pasteOnly && !hideOnly) return
+              const copyOnly = !menuEdit && !pasteOnly && !hideOnly
+              if (copyOnly && !copyable) return
               e.preventDefault()
               menuOpener.current = e.currentTarget
               setMenu({
@@ -576,6 +593,8 @@ export const SourceTree = memo(function SourceTree({
                 y: e.clientY,
                 pasteOnly: !menuEdit && !hideOnly,
                 hideOnly,
+                copyable,
+                copyOnly,
               })
             }}
             data-drop-target={dropOn?.id === node.id || insideHere || undefined}
@@ -983,7 +1002,7 @@ export const SourceTree = memo(function SourceTree({
                     )}
                   </>
                 )}
-                {edit?.onPasteTracklist && !menu.node.smart && (
+                {edit?.onPasteTracklist && !menu.node.smart && !menu.copyOnly && (
                   <button
                     type="button"
                     role="menuitem"
@@ -999,6 +1018,20 @@ export const SourceTree = memo(function SourceTree({
                         ? 'sources.tree.newPlaylistFromTracklist'
                         : 'sources.tree.pasteTracklist',
                     )}
+                  </button>
+                )}
+                {menu.copyable && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="source-tree-copy-tracklist"
+                    onClick={() => {
+                      onCopyTracklist?.(menu.node)
+                      setMenu(null)
+                    }}
+                    className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                  >
+                    {tr('sources.tree.copyTracklist')}
                   </button>
                 )}
                 {edit?.onSession &&

@@ -186,7 +186,7 @@ import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
-import { readAllTracksOf, useSourceBrowser } from './hooks/useSourceBrowser'
+import { readAllTracksOf, readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
 import { cachedSpectrumOf, spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
 import { useTrackLibrary } from './hooks/useTrackLibrary'
@@ -389,6 +389,7 @@ import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
 import { replacedEntryOf, shiftShownIn } from './lib/toReview'
+import { tracklistText } from './lib/tracklistText'
 import { latestBackupByPath } from './lib/trashView'
 import {
   AUTO_MARK_FILTERS,
@@ -6580,6 +6581,25 @@ export default function App(): React.JSX.Element {
   )
   const toggleRailNames = useStableCallback(() => saveSettings({ showRailNames: !showRailNames }))
   const toggleSidebar = useStableCallback(() => saveSettings({ showSidebar: !showSidebar }))
+  // Read from the library rather than from the list on screen, so any playlist of the tree
+  // copies without being opened. The collection names the tracks as the program shows them;
+  // a track it does not know (and every Music track) is named by its tags.
+  const copyTracklist = useStableCallback(async (node: SourceNode) => {
+    const source = browser.source
+    if (!source) return
+    try {
+      const [entries, collection] = await Promise.all([
+        readPlaylist(source, node.id),
+        source === 'appleMusic'
+          ? undefined
+          : queryClient.fetchQuery(sourceCollectionOptions(source)),
+      ])
+      await window.api.copyText(await tracklistText(entries, collection, window.api.readTags))
+      setNotice(tr('notices.copiedTracklist'))
+    } catch {
+      setNotice(tr(`sources.failed.${source}`))
+    }
+  })
   const hideToReview = useStableCallback(() => {
     saveSettings({ toReviewShown: false })
     offerUndo(tr('notices.toReviewHidden'), () => saveSettings({ toReviewShown: true }))
@@ -7253,6 +7273,7 @@ export default function App(): React.JSX.Element {
                   newPlaylistRef={newPlaylistRef}
                   missingFiles={missingFiles}
                   hideToReview={hideToReview}
+                  copyTracklist={copyTracklist}
                   player={
                     inPlayer
                       ? {
