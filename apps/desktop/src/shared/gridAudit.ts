@@ -5,6 +5,7 @@ export interface GridAudit {
   total: number
   periodMs: number
   heardPerMinute: number
+  detector?: number
 }
 
 export type GridCheck =

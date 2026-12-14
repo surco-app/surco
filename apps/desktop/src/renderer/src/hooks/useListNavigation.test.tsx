@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { holdFocus, releaseHeldFocus } from '../lib/focusHold'
 import { useListNavigation } from './useListNavigation'
 
 const keys = Array.from({ length: 1000 }, (_, i) => `t${i}`)
@@ -71,6 +72,49 @@ describe('useListNavigation on a list that mounts only the rows on screen', () =
     const { result, revealRow } = setup('t500', false)
     act(() => result.current.scrollToSelected())
     expect(revealRow).toHaveBeenCalledWith('t500')
+  })
+})
+
+// The cue editor plays the track itself: a step pressed from inside it must leave the focus
+// there, or Space would start the mini-player from the row instead of the cue preview.
+describe('useListNavigation stepping from a section that holds the focus', () => {
+  function workInSection(): HTMLButtonElement {
+    const section = document.createElement('div')
+    section.setAttribute('data-holds-focus', '')
+    const control = document.createElement('button')
+    section.append(control)
+    document.body.append(section)
+    control.focus()
+    return control
+  }
+
+  it('selects the next row and leaves the focus in the section', () => {
+    const { result, rowEls, setSelection } = setup('t1')
+    const control = workInSection()
+    act(() => result.current.moveSelection(-1))
+    expect(setSelection).toHaveBeenCalledWith({ ids: ['t0'], anchor: 't0' })
+    expect(rowEls.current.get('t0')).not.toHaveFocus()
+    expect(control).toHaveFocus()
+  })
+
+  it('leaves the focus in the section when the next row mounts after the step', async () => {
+    const { result, rowEls, revealRow } = setup('t0')
+    const control = workInSection()
+    act(() => result.current.moveSelection(1))
+    expect(revealRow).toHaveBeenCalledWith('t1')
+    await waitFor(() => expect(rowEls.current.get('t1')).toBeDefined())
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    expect(control).toHaveFocus()
+  })
+
+  // Between two tracks the section is gone and the focus is with nobody: a second step pressed
+  // before the next editor mounts must not drop it on the list either.
+  it('leaves the focus alone on a step pressed while the section is being rebuilt', () => {
+    const { result, rowEls } = setup('t1')
+    holdFocus()
+    act(() => result.current.moveSelection(-1))
+    expect(rowEls.current.get('t0')).not.toHaveFocus()
+    releaseHeldFocus()
   })
 })
 

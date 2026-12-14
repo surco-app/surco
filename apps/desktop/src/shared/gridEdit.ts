@@ -333,6 +333,7 @@ function measuredSteady(fit: GridFit, follow: boolean): Stretch[] {
   }))
   return withoutExcursions(
     follow ? followed(read, period) : read.filter((p) => Math.abs(p.d) <= period / 8),
+    HELD_OUTRO_BEATS * period,
   )
 }
 
@@ -376,7 +377,11 @@ const MAX_EXCURSION_MS = 40000
 const MIN_HEARD_MS = 10000
 const EDGE_STRETCHES = 5
 
-function withoutExcursions(points: Stretch[]): Stretch[] {
+// The span of the eight windows the audit takes to warn of a displaced ending: what the list
+// lights up for, Auto has to be able to follow, or the warning never goes out.
+const HELD_OUTRO_BEATS = 56
+
+function withoutExcursions(points: Stretch[], heldOutroMs: number): Stretch[] {
   if (points.length === 0) return points
   const cuts = [0]
   for (let i = 1; i < points.length; i++)
@@ -422,13 +427,34 @@ function withoutExcursions(points: Stretch[]): Stretch[] {
   const stays = (i: number) => kept[i] && (trusted[i] || agrees(i))
   const outro = kept.lastIndexOf(true)
   const lastHeard = points[points.length - 1].ms
-  const outroRamp = (i: number) =>
-    i === outro &&
-    lastHeard - parts[i][parts[i].length - 1].ms <= MIN_HEARD_MS &&
-    i > 0 &&
-    stays(i - 1) &&
-    !jumpsBetween(parts[i - 1][parts[i - 1].length - 1], parts[i][0])
-  return parts.filter((_, i) => stays(i) || (kept[i] && outroRamp(i))).flat()
+  const isOutro = outro > 0 && lastHeard - parts[outro][parts[outro].length - 1].ms <= MIN_HEARD_MS
+  const held = isOutro && span(parts[outro]) >= heldOutroMs
+  const outroRamp =
+    isOutro &&
+    stays(outro - 1) &&
+    !jumpsBetween(parts[outro - 1][parts[outro - 1].length - 1], parts[outro][0])
+  // A tempo that climbs in ten seconds leaves a few readings on the way, each too far from the
+  // last to be its neighbour (Symbol "Innocence" read on the kick: 25 ms between 6:08 and
+  // 6:19). They walk from the level before to the outro's, which a misreading's do not.
+  const walkedFrom =
+    isOutro && !outroRamp ? parts.map((_, i) => i < outro && stays(i)).lastIndexOf(true) : -1
+  const walked = (() => {
+    if (walkedFrom < 0 || walkedFrom === outro - 1) return false
+    const from = levelAt(parts[walkedFrom].slice(-EDGE_STRETCHES))
+    const to = levelAt(parts[outro].slice(0, EDGE_STRETCHES))
+    const between = parts.slice(walkedFrom + 1, outro).flat()
+    return between.every(
+      (p) => p.d >= Math.min(from, to) - JUMP_MS && p.d <= Math.max(from, to) + JUMP_MS,
+    )
+  })()
+  return parts
+    .filter(
+      (_, i) =>
+        stays(i) ||
+        (i === outro && (outroRamp || walked || held)) ||
+        (walked && i > walkedFrom && i < outro),
+    )
+    .flat()
 }
 
 function phaseNear(fit: GridFit, ms: number): number {
@@ -468,8 +494,24 @@ function driftCorrectedBpm(fit: GridFit): number {
   return fit.bpm / (1 + driftSlope(fit))
 }
 
-const offbeatFolded = (offsetMs: number, period: number): number =>
-  Math.abs(offsetMs) > period / 4 ? offsetMs - Math.sign(offsetMs) * (period / 2) : offsetMs
+// To the nearer of the beat and the off-beat. Between two lines of a grid at half the tempo heard
+// there is a whole beat of the fit, so the offset can be several half beats long.
+const offbeatFolded = (offsetMs: number, period: number): number => {
+  const far = Math.abs(offsetMs) - period / 4
+  return far > 0
+    ? offsetMs - Math.sign(offsetMs) * Math.ceil(far / (period / 2)) * (period / 2)
+    : offsetMs
+}
+
+// A grid at double or half the tempo heard has its lines on beats of the fit, or the fit's beats
+// on its lines, so the phase still says where its kicks are. At any other tempo it says nothing.
+type TempoKin = 'same' | 'octave' | 'none'
+
+function tempoKinOf(heardBpm: number, gridBpm: number): TempoKin {
+  const near = (bpm: number) => Math.abs(heardBpm - bpm) / bpm < SAME_TEMPO_RATIO
+  if (near(gridBpm)) return 'same'
+  return near(gridBpm * 2) || near(gridBpm / 2) ? 'octave' : 'none'
+}
 
 // Auto moves the lines onto the kicks but leaves the bar where the program counts it: a
 // grid nudged past half a beat would otherwise snap beat 1 onto the neighbouring kick and
@@ -499,9 +541,11 @@ export function fitGrid(
       ? fit.firstMs
       : (phaseIn(fit, ...zoneSpan(grid, zoneIndexAt(grid, atMs)), atMs) ?? phaseNear(fit, atMs))
   const bpm = driftCorrectedBpm(fit)
+  // A zone left alone hands back the very grid given, which is how callers tell nothing moved.
+  if (tempoKinOf(bpm, zoneAt(grid, atMs ?? 0).bpm) === 'none') return grid
   const fitted = editAt(grid, atMs ?? 0, (zone) => {
-    const sameTempo = Math.abs(bpm - zone.bpm) / zone.bpm < SAME_TEMPO_RATIO
-    const tempo = sameTempo ? bpm : zone.bpm
+    const kin = tempoKinOf(bpm, zone.bpm)
+    const tempo = kin === 'same' ? bpm : zone.bpm
     const at = atMs ?? first
     const heard = nearestOn(at, first, periodOf(fit.bpm))
     const off =
@@ -509,7 +553,9 @@ export function fitGrid(
       (kicks.length >= 2
         ? nearestBeatMs(heard, kicks)
         : nearestOn(heard, zone.anchorMs, periodOf(zone.bpm)))
-    const beatAt = heard - off + offbeatFolded(off, periodOf(fit.bpm))
+    const span =
+      kin === 'same' ? periodOf(fit.bpm) : Math.min(periodOf(fit.bpm), periodOf(zone.bpm))
+    const beatAt = heard - off + offbeatFolded(off, span)
     return {
       bpm: tempo,
       anchorMs: nearestOn(barFrom(bars, zone, beatAt), beatAt, periodOf(tempo)),
@@ -618,7 +664,8 @@ function solved(augmented: number[][]): number[] {
 // unheard a tempo may have bent far (Arnika, two minutes, ramping on both sides), so there the
 // kicks need not settle nor hold a level, only jump and miss. A line carried a minute into a
 // break strays with the noise of its readings, so the miss allowed there grows with the break:
-// Arnika misses by 168 ms, a steady track's noise by some 26 ms over 72 s.
+// Arnika misses by 168 ms, a steady track's noise by some 26 ms over 72 s. A master is spliced
+// once in a place: jumps a few readings apart are a tempo on the move, which the bends follow.
 const LONG_GAP_MS = 60000
 const MAX_CUTS = 48
 
@@ -645,6 +692,11 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
         Math.abs(levelOf(i, i + EDGE_STRETCHES) - levelOf(i - EDGE_STRETCHES, i)) > JUMP_MS &&
         (gap <= STEADY_GAP_MS || (settles(i) && missed(JUMP_MS)))
       )
+    })
+    .filter(({ i }, at, found) => {
+      const alone = (other: { i: number } | undefined) =>
+        !other || Math.abs(other.i - i) > EDGE_STRETCHES
+      return alone(found[at - 1]) && alone(found[at + 1])
     })
     .map(({ p, before }) => ({ ms: (p.ms + before.ms) / 2, step: true }))
 }
@@ -708,13 +760,20 @@ export function autoFitGrid(
   zones: boolean,
   bars: EditableGrid | null = null,
 ): EditableGrid {
-  const { zones: _, ...base } = grid
-  const sameTempo = Math.abs(fit.bpm - grid.bpm) / grid.bpm < SAME_TEMPO_RATIO
-  const steady = zones && sameTempo ? zonedStretches(fit) : []
+  // Without zones Auto only moves the zone under the playhead, so that zone's tempo is the one
+  // that has to be kin to what Surco hears, not the first zone's.
+  if (!zones) return fitGrid(grid, fit, atMs, kicks, bars)
+  // With zones Auto lays the whole grid anew at the tempo heard, so any zone that counts that
+  // tempo vouches for it, and the new grid starts from that zone's own lines.
+  const kins = zonesOf(grid).map((zone) => tempoKinOf(fit.bpm, zone.bpm))
+  const kin = kins.find((k) => k === 'same') ?? kins.find((k) => k === 'octave') ?? 'none'
+  if (kin === 'none') return grid
+  const { bpm, anchorMs } = zonesOf(grid)[kins.indexOf(kin)]
+  const base = { bpm, anchorMs }
+  const steady = kin === 'same' ? zonedStretches(fit) : []
   const fitPeriod = periodOf(fit.bpm)
   const { cuts, line } = bentFit(steady, fitPeriod)
-  if (cuts.length === 0)
-    return zones ? fitGrid(base, fit, atMs, kicks, bars) : fitGrid(grid, fit, atMs, kicks, bars)
+  if (cuts.length === 0) return fitGrid(base, fit, atMs, kicks, bars)
   const lines = line.slopes.map((slope, segment) => ({
     period: fitPeriod * (1 + slope),
     phaseAt: (ms: number) => fit.firstMs + line.lineAt(segment, ms),
@@ -725,11 +784,11 @@ export function autoFitGrid(
     heard -
     (kicks.length >= 2
       ? nearestBeatMs(heard, kicks)
-      : nearestOn(heard, grid.anchorMs, periodOf(grid.bpm)))
+      : nearestOn(heard, base.anchorMs, periodOf(base.bpm)))
   const beatAt = heard - off + offbeatFolded(off, fitPeriod)
   const first = {
     bpm: 60000 / lines[0].period,
-    anchorMs: nearestOn(barFrom(bars, grid, beatAt), beatAt, lines[0].period),
+    anchorMs: nearestOn(barFrom(bars, base, beatAt), beatAt, lines[0].period),
   }
   const out: GridZone[] = []
   let previous: EditableGrid = first

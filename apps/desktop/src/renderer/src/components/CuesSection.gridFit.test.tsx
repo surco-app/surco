@@ -129,6 +129,20 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false')
   })
 
+  // Love: the grid counts 120 and Surco hears 160, so Auto leaves the grid as it is. Pressing it
+  // still pulled a cue laid off the beat onto the nearest line and left a step to undo.
+  it('changes nothing when Auto leaves the grid alone, so a cue off the beat stays where the DJ put it', async () => {
+    setup(
+      { bpm: 160, firstMs: 46 },
+      { ...READ, cues: [{ id: 'c1', ms: 32130, kind: 1, color: 0 }] },
+    )
+    await ready()
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    fireEvent.click(fitButton())
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+  })
+
   // Whether the grid drifts or sits shifted is a property of the whole grid, read from every
   // stretch Surco measured. Moving the playhead does not change it, so dragging along the
   // strip must not measure it again at every step.

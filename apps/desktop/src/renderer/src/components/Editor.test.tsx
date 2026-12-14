@@ -40,6 +40,7 @@ import { convertGate } from '../lib/batch'
 import { coverSourceOf } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { editorPlace, resetEditorPlace } from '../lib/editorPlace'
+import { focusHeld, holdFocus, releaseHeldFocus } from '../lib/focusHold'
 import { activeScope, FOCUSABLE } from '../lib/keymap'
 import { OpenSettingsProvider } from '../lib/openSettingsContext'
 import type { PhrasedComment } from '../lib/phraseCountBatch'
@@ -3816,6 +3817,47 @@ describe('Editor place across tracks', () => {
       renderEditor({ id: 'c' })
       expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
     } finally {
+      restore()
+    }
+  })
+
+  // ↓ pressed from inside the cue editor is the same work down the crate: the focus stays with
+  // the cue editor, so the next track must open where that editor is, not at the top.
+  it('keeps the place when the step was pressed from a section that holds the focus', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      holdFocus()
+      Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
+        trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null),
+        queued: vi.fn<Api['cues']['queued']>().mockResolvedValue(null),
+      })
+      Object.assign((window as unknown as { api: object }).api, {
+        onReplacedChanged: () => () => {},
+      })
+      renderEditor({ id: 'b' }, 'wav', {
+        rekordboxCue: { contentId: '7', path: '/m/b.wav', label: 'b' },
+      })
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+      expect(scrollTo).not.toHaveBeenCalled()
+    } finally {
+      releaseHeldFocus()
+      restore()
+    }
+  })
+
+  // A track with no cue editor has nothing to keep the place for: it opens at the top like any
+  // other, and the hold ends so the list follows the keyboard again.
+  it('goes to the top and ends the hold when the next track has no cue editor', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      holdFocus()
+      renderEditor({ id: 'b' })
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+      expect(focusHeld()).toBe(false)
+    } finally {
+      releaseHeldFocus()
       restore()
     }
   })

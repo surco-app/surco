@@ -6,7 +6,7 @@ import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { keptOnSurcoGrid, subscribeCueDrafts } from '../lib/cueSession'
-import { auditCheckOf, beatsKey } from '../lib/gridAuditCheck'
+import { auditCheckOf, beatsKey, measuredCheckOf, onGridHeard } from '../lib/gridAuditCheck'
 import { gridGate } from '../lib/gridGate'
 import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
 
@@ -100,6 +100,16 @@ async function audit(
   checks.set(key, await auditCheckOf(contentId, beats, 'low', kicks))
   auditing.delete(key)
 }
+
+// The sweep keeps the reading an older detector left, so a grid the editor or the batch has
+// just heard again would keep its old verdict in the list until the app was restarted.
+onGridHeard((contentId, beats, heard) => {
+  const key = `${contentId}|${beatsKey(beats)}`
+  const read = reads.get(contentId)
+  if (!read || !checks.has(key)) return
+  checks.set(key, measuredCheckOf(heard, read.kicks))
+  noticeMeasured()
+})
 
 function checkOfContent(contentId: string): GridCheck | null | undefined {
   const read = reads.get(contentId)
