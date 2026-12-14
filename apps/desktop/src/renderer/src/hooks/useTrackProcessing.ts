@@ -93,7 +93,7 @@ interface Params {
   // Surfaced when the converted file landed but the original it replaced in a format
   // change could not be removed, so both are in the folder.
   onOriginalKept?: (name: string) => void
-  onOriginalHeld?: (name: string, programs: DjProgram[]) => void
+  onOriginalHeld?: (name: string, programs: DjProgram[], renamed: boolean) => void
   // The file kept its name because these programs could not follow (ProcessResult.nameHeldBy).
   onNameHeld?: (name: string, programs: DjProgram[]) => void
   // The replaced Music entry kept the replacing mark in its name (ProcessResult.musicNameLeftMarked).
@@ -617,7 +617,8 @@ export function useTrackProcessing({
         if (result.declickedSamples) onDeclicked?.(track.listLabel, result.declickedSamples)
         if (result.oldMusicCopyKept) onOldMusicCopyKept?.(result.oldMusicCopyKept)
         if (result.originalKept) onOriginalKept?.(track.listLabel)
-        if (result.originalHeldBy?.length) onOriginalHeld?.(track.listLabel, result.originalHeldBy)
+        if (result.originalHeldBy?.length)
+          onOriginalHeld?.(track.listLabel, result.originalHeldBy, result.tagsOnly === true)
         if (result.nameHeldBy) onNameHeld?.(track.listLabel, result.nameHeldBy)
         if (result.musicNameLeftMarked) onMusicNameLeftMarked?.(track.listLabel)
         // Record the config main actually applied — same fallback processTrack uses

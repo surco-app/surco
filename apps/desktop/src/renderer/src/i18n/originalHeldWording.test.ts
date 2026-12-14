@@ -34,3 +34,26 @@ describe('notices.originalHeld', () => {
     })
   }
 })
+
+// A rename-only Update converted nothing: its notice never says the file was converted.
+const converted: Record<string, RegExp> = {
+  es: /convirti/i,
+  ca: /convert/i,
+  en: /convert/i,
+  fr: /converti/i,
+  de: /konvertiert|umgewandelt/i,
+  it: /convertit/i,
+  'pt-BR': /convertid/i,
+  ja: /変換/,
+}
+
+describe('notices.originalHeldRenamed', () => {
+  for (const [code, locale] of Object.entries(locales)) {
+    it(`${code} says the file has its new name and a program still uses the original`, () => {
+      const line = (locale.notices as Record<string, string>).originalHeldRenamed
+      expect(line).toContain('{{name}}')
+      expect(line).toContain('{{programs}}')
+      expect(line).not.toMatch(converted[code])
+    })
+  }
+})

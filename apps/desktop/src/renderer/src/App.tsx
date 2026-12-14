@@ -2519,9 +2519,9 @@ export default function App(): React.JSX.Element {
     onFormatSkipped: (name) => setNotice(tr('notices.formatSkipped', { name })),
     onKeptAsIs: (name) => setNotice(tr('notices.keptAsIs', { name })),
     onOriginalKept: (name) => setNotice(tr('notices.originalKept', { name })),
-    onOriginalHeld: (name, programs) =>
+    onOriginalHeld: (name, programs, renamed) =>
       setNotice(
-        tr('notices.originalHeld', {
+        tr(renamed ? 'notices.originalHeldRenamed' : 'notices.originalHeld', {
           name,
           programs: programs.map((p) => LIBRARY_NAME[p]).join(', '),
         }),

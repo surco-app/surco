@@ -464,6 +464,7 @@
     "keptAsIs": "«{{name}}» resta così com'è perché «Lascia MP3 e M4A come sono» è attivo con «Accanto all'originale».",
     "originalKept": "«{{name}}» è stato convertito, ma non è stato possibile rimuovere l'originale, che è ancora nella sua cartella.",
     "originalHeld": "«{{name}}» è stato convertito, ma l'originale è ancora nella sua cartella perché {{programs}} lo usa ancora.",
+    "originalHeldRenamed": "«{{name}}» ha il suo nuovo nome, ma l'originale è ancora nella sua cartella perché {{programs}} lo usa ancora.",
     "nameHeld": "«{{name}}» mantiene il suo nome perché {{programs}} lo usa e non può seguirne uno nuovo.",
     "nameHeldUnread": "«{{name}}» mantiene il suo nome perché non è stato possibile leggere una libreria DJ che forse lo usa.",
     "musicNameLeftMarked": "In Music la voce precedente di «{{name}}» ha ancora «[surco-replacing]» alla fine del nome. Toglilo a mano in Music.",

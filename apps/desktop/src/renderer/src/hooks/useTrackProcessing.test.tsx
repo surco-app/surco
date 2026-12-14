@@ -1788,7 +1788,35 @@ describe('useTrackProcessing', () => {
     await act(async () => {
       await result.current.processOne('a')
     })
-    expect(onOriginalHeld).toHaveBeenCalledWith('a.wav', ['rekordbox', 'traktor'])
+    expect(onOriginalHeld).toHaveBeenCalledWith('a.wav', ['rekordbox', 'traktor'], false)
+  })
+
+  // An Update that only renamed the file converted nothing: the notice says the file has its
+  // new name, not that it was converted.
+  it('tells the notice the original was kept by a rename that converted nothing', async () => {
+    setApi({
+      processTrack: vi.fn<Api['processTrack']>().mockResolvedValue({
+        outputPath: '/m/Artist - Title.wav',
+        inPlace: true,
+        tagsOnly: true,
+        originalHeldBy: ['serato'],
+      }),
+    })
+    const onOriginalHeld = vi.fn()
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks: [track({ id: 'a' })],
+          settings: null,
+          updateTrack: vi.fn(),
+          onOriginalHeld,
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processOne('a')
+    })
+    expect(onOriginalHeld).toHaveBeenCalledWith('a.wav', ['serato'], true)
   })
 
   // A program that cannot follow a rename keeps the file under its own name. The row remembers

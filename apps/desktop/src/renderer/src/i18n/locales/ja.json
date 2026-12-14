@@ -464,6 +464,7 @@
     "keptAsIs": "「{{name}}」はそのままです。「MP3 と M4A ファイルはそのまま保持」と「元ファイルの横」が有効になっているためです。",
     "originalKept": "「{{name}}」は変換されましたが、元ファイルを削除できず、元のフォルダーに残っています。",
     "originalHeld": "「{{name}}」は変換されましたが、{{programs}} がまだ使用中のため、元ファイルはフォルダーに残っています。",
+    "originalHeldRenamed": "「{{name}}」は新しい名前になりましたが、{{programs}} がまだ使用中のため、元ファイルはフォルダーに残っています。",
     "nameHeld": "「{{name}}」は {{programs}} が使用中で新しい名前に追従できないため、名前はそのままです。",
     "nameHeldUnread": "「{{name}}」を使っている可能性のある DJ ライブラリを読み込めなかったため、名前はそのままです。",
     "musicNameLeftMarked": "Music で「{{name}}」の以前の項目の名前の末尾に「[surco-replacing]」が残っています。Music で手動で削除してください。",
