@@ -839,6 +839,117 @@ describe('Auto on the fine measurements', () => {
     expect(offAt(auto, 201000, 20)).toBeLessThanOrEqual(3)
   })
 
+  // A master that speeds up for a few seconds and slows back later (Symbol "Innocence") was cut
+  // into zones fitted each on its own, and the grid jumped 12-16 ms in one beat where the audio
+  // runs on: a deck synced to it is yanked there and the beats after the change sit 10 ms off.
+  it('bends the grid through a tempo that wanders instead of jumping at the zone change, so a synced deck is never yanked', () => {
+    const corners: [number, number][] = [
+      [0, 8],
+      [63000, 8],
+      [72000, -12],
+      [118000, -12],
+      [160000, -2],
+      [380000, -2],
+    ]
+    const phaseAt = (ms: number) => {
+      const after = corners.findIndex(([at]) => at >= ms)
+      if (after <= 0) return corners[0][1]
+      const [a, da] = corners[after - 1]
+      const [b, db] = corners[after]
+      return da + ((db - da) * (ms - a)) / (b - a)
+    }
+    const fit = fitOf([...fineEvery(1000, 118000, phaseAt), ...fineEvery(141000, 378000, phaseAt)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    const beats = drawn(auto, DURATION)
+    const steps = beats.slice(1).map((b, i) => b - beats[i])
+    const bends = steps.slice(1).map((s, i) => Math.abs(s - steps[i]))
+    expect(Math.max(...bends)).toBeLessThanOrEqual(2)
+    for (const ms of [30000, 60000, 66000, 69000, 90000, 150000, 250000, 370000])
+      expect(offAt(auto, ms, phaseAt(ms))).toBeLessThanOrEqual(3)
+  })
+
+  // Symbol "Innocence" speeds up over its last half minute, 25 ms ahead by the end, and a
+  // dozen seconds without a reading before it made the ramp look like a jump: Auto dropped it
+  // as a misreading and left the outro, where the DJ mixes out, off the kick. A stray reading
+  // in the fade after it must not hide that the ramp is the outro.
+  it('follows an outro that speeds up after a few seconds without a reading, instead of dropping it as a misreading', () => {
+    const phaseAt = (ms: number) => (ms < 327000 ? 0 : (-(ms - 327000) * 25) / 40000)
+    const fit = fitOf([
+      ...fineEvery(1000, 327000, phaseAt),
+      ...fineEvery(340000, 372000, phaseAt),
+      { ms: 378000, firstMs: 100 + 30 },
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    const beats = drawn(auto, DURATION)
+    const steps = beats.slice(1).map((b, i) => b - beats[i])
+    const bends = steps.slice(1).map((s, i) => Math.abs(s - steps[i]))
+    expect(Math.max(...bends)).toBeLessThanOrEqual(2)
+    for (const ms of [300000, 350000, 365000, 374000])
+      expect(offAt(auto, ms, phaseAt(ms))).toBeLessThanOrEqual(3)
+  })
+
+  // Symbol's own outro: three readings still on the ramp after the break, then the kicks hold.
+  // Carried back into the break, the line through them misses the one before it as a splice
+  // would, yet the kicks never settled, so the grid must bend and not yank a synced deck.
+  it('bends into an outro whose kicks are still moving right after a break, though its lines miss like a splice', () => {
+    const fit = fitOf([
+      ...fineEvery(1000, 330000, () => 0),
+      { ms: 342000, firstMs: 100 - 9 },
+      { ms: 347000, firstMs: 100 - 16 },
+      { ms: 349000, firstMs: 100 - 20 },
+      ...fineEvery(354000, 378000, () => -20),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    const beats = drawn(auto, DURATION)
+    const steps = beats.slice(1).map((b, i) => b - beats[i])
+    const bends = steps.slice(1).map((s, i) => Math.abs(s - steps[i]))
+    expect(Math.max(...bends)).toBeLessThanOrEqual(2)
+  })
+
+  // The ramp allowance is for the end of the track alone: an offbeat run after a break in the
+  // middle, with only scraps of readings after it, must still be dropped as a misreading.
+  it('drops an offbeat run after a break in the middle though only scraps are heard after it', () => {
+    const fit = fitOf([
+      ...fineEvery(1000, 200000, () => 0),
+      ...fineEvery(212000, 230000, () => -9),
+      ...fineEvery(260000, 264000, () => 12),
+      ...fineEvery(300000, 304000, () => -12),
+      ...fineEvery(340000, 344000, () => 12),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [100000, 220000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+  })
+
+  // Readings carried a whole minute into a breakdown miss each other by more than a jump from
+  // slope noise alone; a steady track must not step inside its breakdown for that.
+  it('never steps inside a long breakdown of a steady track for the noise of its readings', () => {
+    let seed = 22
+    const noise = new Map<number, number>()
+    const phaseAt = (ms: number) => {
+      if (!noise.has(ms)) {
+        seed = (seed * 16807) % 2147483647
+        noise.set(ms, Math.round(((seed / 2147483647) * 2 - 1) * 5))
+      }
+      return noise.get(ms) as number
+    }
+    const fit = fitOf([...fineEvery(1000, 150000, phaseAt), ...fineEvery(220000, 378000, phaseAt)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    const beats = drawn(auto, DURATION)
+    const steps = beats.slice(1).map((b, i) => b - beats[i])
+    const bends = steps.slice(1).map((s, i) => Math.abs(s - steps[i]))
+    expect(Math.max(...bends)).toBeLessThanOrEqual(2)
+  })
+
+  // Blackhole's master was spliced in a 23 s break: the kicks sit 13 ms later after it and
+  // stay there. Bending through the break instead would leave the minute after it off the kick.
+  it('steps at a splice hidden in a break when the kicks settle right after it', () => {
+    const phaseAt = (ms: number) => (ms < 75000 ? -10 : 3)
+    const fit = fitOf([...fineEvery(1000, 63000, phaseAt), ...fineEvery(86000, 378000, phaseAt)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [30000, 62000, 87000, 95000, 200000])
+      expect(offAt(auto, ms, phaseAt(ms))).toBeLessThanOrEqual(3)
+  })
+
   it('carries every cue onto the beat beside it when Auto opens zones, never counting its beats from another anchor', () => {
     const fit = fitOf(fineEvery(1000, 378000, (ms) => 10 * Math.sin((2 * Math.PI * ms) / 60000)))
     const before = { bpm: BPM, anchorMs: 100 }

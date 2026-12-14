@@ -60,6 +60,19 @@ describe('checkOfAudit', () => {
     expect(needsGridFix(judge(auditOf(offsets)), 10)).toBe(false)
   })
 
+  // Symbol "Innocence" after an earlier Auto: the outro, where the DJ mixes out, sat 19 ms off
+  // for its last forty seconds, a few windows too few to outweigh the rest, and the filter
+  // dropped it as another instrument and passed the grid.
+  it('flags an outro that settles off the hit, though it holds fewer windows than the rest of the track', () => {
+    const offsets = [...steady(1, 31), ...steady(-19, 9)]
+    expect(gridVerdictOf(judge(auditOf(offsets)), 10)).toEqual({ kind: 'partial', ms: -19 })
+  })
+
+  it('still ignores another instrument that takes over the end, too far off the beat to be the grid', () => {
+    const offsets = [...steady(1, 31), ...steady(76, 9)]
+    expect(needsGridFix(judge(auditOf(offsets)), 10)).toBe(false)
+  })
+
   it('keeps following a drift across a long gap without a clear beat, so a slow drift is not taken for a jump', () => {
     const audit = auditOf([])
     const lastClear = 20 * STEP_MS
