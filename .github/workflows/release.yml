@@ -623,3 +623,30 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git commit -aqm "Update surco cask to v$V" || { echo "cask already current"; exit 0; }
           git push
+
+  # Opens the winget-pkgs pull request for the new version, so `winget install SurcoApp.Surco`
+  # stops serving the first version that was ever submitted. komac copies the latest manifest
+  # in winget-pkgs and changes only the version, the installer and its hash, which keeps the
+  # License and PrivacyUrl the moderators asked for (PR #452414). The PR comes from the
+  # vigosan/winget-pkgs fork with WINGET_TOKEN, a classic token of that account with
+  # public_repo. Best effort like store: everything else is already out, and a moderator
+  # still has to approve the PR.
+  winget:
+    needs: publish
+    if: ${{ !contains(github.ref_name, '-beta.') }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: SurcoApp.Surco
+          release-repository: surco-app/surco-releases
+          installers-regex: '-Setup\.exe$'
+          release-notes-url: https://www.getsurco.app/en/changelog
+          fork-user: vigosan
+          token: ${{ secrets.WINGET_TOKEN }}
+
+      - name: Report a failed winget submission
+        if: failure()
+        shell: bash
+        run: echo "winget submission failed for $GITHUB_REF_NAME. See the winget job's log." >> "$GITHUB_STEP_SUMMARY"
