@@ -27,6 +27,7 @@ import {
   insideFolder,
   resolveJobFormat,
 } from '../shared/format'
+import { sanitizeOutputName } from '../shared/outputName'
 import { keepsOwnFormat } from '../shared/trackOrigin'
 import type {
   DeclickConfig,
@@ -60,7 +61,6 @@ import {
   resolveOutputTarget,
   uniqueOutputPath,
 } from './inplace'
-import { sanitizeOutputName } from '../shared/outputName'
 import { pathKey } from './libraryPathKey'
 import {
   claimHeldOriginal,

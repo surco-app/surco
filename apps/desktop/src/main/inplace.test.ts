@@ -2,6 +2,7 @@ import { access, link, mkdtemp, readdir, readFile, rename, rm, writeFile } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { sanitizeOutputName } from '../shared/outputName'
 import {
   fileIdentity,
   isOutputConflict,
@@ -10,7 +11,6 @@ import {
   resolveOutputTarget,
   uniqueOutputPath,
 } from './inplace'
-import { sanitizeOutputName } from '../shared/outputName'
 import { configureOriginalKeeper } from './originalKeeper'
 
 describe('sanitizeOutputName', () => {
