@@ -155,6 +155,26 @@ describe('Ajustar rejilla over several tracks', () => {
     expect(adjusted?.grid?.anchorMs).not.toBeCloseTo(102, 0)
   })
 
+  // The reading of the grid hears the track and keeps the fit of that same decode. Asking for the
+  // fit first decoded every selected track twice after an update, the fine ones too.
+  it('reads the grid before asking for the fit, and never asks for the fit of a track that needs nothing', async () => {
+    const client = setup({ reads: { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) } })
+    const asked: string[] = []
+    const { gridFit, gridAudit } = window.api.cues
+    vi.mocked(gridFit).mockImplementation(async (id) => {
+      asked.push(`fit ${id}`)
+      return ON_KICKS
+    })
+    const audit = vi.mocked(gridAudit).getMockImplementation()
+    vi.mocked(gridAudit).mockImplementation(async (id, ...rest) => {
+      asked.push(`audit ${id}`)
+      return audit?.(id, ...rest) ?? null
+    })
+    await adjustGrids(client, ['201', '202'].map(targetOf), settings)
+    expect(asked.filter((a) => a.endsWith('202'))).toEqual(['audit 202'])
+    expect(asked.filter((a) => a.endsWith('201')).slice(0, 2)).toEqual(['audit 201', 'fit 201'])
+  })
+
   it('counts an already adjusted track as fine on a second run instead of touching it again', async () => {
     const client = setup({ reads: { '201': readOn('201', LATE) } })
     await adjustGrids(client, [targetOf('201')], settings)

@@ -34,18 +34,22 @@ export async function adjustGrid(input: {
   draft: CueDraft & { grid: EditableGrid }
   ctx: DraftContext
   beats: number[]
-  fit: GridFit
+  fitOf: () => Promise<GridFit | null>
   kicks: number[]
   durationMs: number
   toleranceMs: number
   zones: boolean
   checkOf: (beats: number[]) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
-  const { draft, ctx, beats: was, fit, kicks, durationMs, toleranceMs, zones, checkOf } = input
+  const { draft, ctx, beats: was, fitOf, kicks, durationMs, toleranceMs, zones, checkOf } = input
   const beatsOf = (grid: EditableGrid) => gridBeats(grid, durationMs).map((b) => b.ms)
   const before = await checkOf(was)
   if (before === null) return { kind: 'unmeasured' }
   if (!needsGridFix(before, toleranceMs)) return { kind: 'fine' }
+  // Asked only now: the reading above heard the track and kept the fit of that same decode, so
+  // a track that needs nothing is never decoded for its fit.
+  const fit = await fitOf()
+  if (!fit) return { kind: 'unmeasured' }
   const grid = autoFitGrid(draft.grid, fit, 0, kicks, zones)
   const programBpm = draft.grid.bpm
   const otherTempo = Math.abs(fit.bpm - programBpm) / programBpm >= SAME_TEMPO_RATIO
