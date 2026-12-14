@@ -2138,6 +2138,9 @@ export interface TrackCues {
   cues: TrackCueRow[]
   loops?: { id: string; startMs: number; endMs: number; name?: string }[]
   wave: CueWaveColumn[] | null
+  // Where the track starts to sound, when the program's own wave tells: a grid may start in
+  // the silence before it.
+  soundFromMs?: number
   durationMs: number
   fingerprint: string
   gridFingerprint: string

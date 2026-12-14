@@ -6,6 +6,7 @@ import {
   colorWaveWords,
   maskVocals,
   phrases,
+  soundStartMs,
   wavePreview,
 } from './anlz'
 import { anlzFile, pqtzSection, pssiSection, pwv5Section, section, u32 } from './anlzFixture'
@@ -196,5 +197,25 @@ describe('colorWaveWords', () => {
 
   it('is null without a PWV5', () => {
     expect(colorWaveWords(anlzFile())).toBeNull()
+  })
+})
+
+describe('soundStartMs', () => {
+  const quiet = { r: 0, g: 0, b: 0, h: 0 }
+  const hiss = { r: 0, g: 0, b: 0, h: 1 }
+  const kick = { r: 7, g: 0, b: 0, h: 6 }
+
+  it('tells where the track starts to sound, so a cue for the first beat is not left in the silence before it', () => {
+    const ext = anlzFile(pwv5Section([...Array(150).fill(quiet), ...Array(6).fill(hiss), kick]))
+    expect(soundStartMs(ext)).toBeCloseTo((156 * 1000) / 150, 5)
+  })
+
+  it('is 0 for a track that sounds from its first column', () => {
+    expect(soundStartMs(anlzFile(pwv5Section([kick, quiet])))).toBe(0)
+  })
+
+  it('is null for a wave with no sound in it, and without a PWV5', () => {
+    expect(soundStartMs(anlzFile(pwv5Section([quiet, hiss, quiet])))).toBeNull()
+    expect(soundStartMs(anlzFile())).toBeNull()
   })
 })

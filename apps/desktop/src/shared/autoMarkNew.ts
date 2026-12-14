@@ -12,6 +12,7 @@ export interface NewTrackRead {
   grid: { ms: number; beat: number }[]
   strong: StrongPart[]
   phrases: FlowPhrase[]
+  soundFromMs?: number
 }
 
 export interface NewTrackMarking {
@@ -47,6 +48,7 @@ export function autoMarkNew(m: NewTrackMarking): WantedCue[] | null {
       snapTo: quantizePoints(grid, m.quantize),
       strong: read.strong,
       phrases: read.phrases,
+      soundFromMs: read.soundFromMs,
       flows: m.flows,
       lettersByTime: m.lettersByTime,
       slots: m.slots,

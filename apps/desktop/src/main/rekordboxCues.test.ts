@@ -131,6 +131,22 @@ describe('readTrackCues', () => {
     db.close()
   })
 
+  it('tells where the track starts to sound, also for a read without waveforms, so the first-beat cue skips a grid that starts in silence', async () => {
+    const entries = [
+      ...Array.from({ length: 300 }, () => ({ r: 0, g: 0, b: 0, h: 0 })),
+      ...Array.from({ length: 300 }, () => ({ r: 7, g: 7, b: 7, h: 20 })),
+    ]
+    const { db, share } = await collection({ ext: anlzFile(pwv5Section(entries)) })
+    expect(readTrackCues(db, share, '103', { wave: false })?.soundFromMs).toBe(2000)
+    db.close()
+  })
+
+  it('says nothing of where the sound starts without a colour waveform', async () => {
+    const { db, share } = await collection({ ext: null })
+    expect(readTrackCues(db, share, '103')).not.toHaveProperty('soundFromMs', expect.anything())
+    db.close()
+  })
+
   it('keeps Length as the duration when there is no colour waveform', async () => {
     const { db, share } = await collection({ ext: null })
     expect(readTrackCues(db, share, '103')?.durationMs).toBe(300000)

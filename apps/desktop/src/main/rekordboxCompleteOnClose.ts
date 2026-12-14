@@ -46,6 +46,7 @@ export function completableOps(
       beats: read.grid.map((b) => b.ms),
       strong: read.strong,
       phrases: read.phrases,
+      soundFromMs: read.soundFromMs,
       flow,
       slots: CUE_SLOTS.rekordbox,
     })

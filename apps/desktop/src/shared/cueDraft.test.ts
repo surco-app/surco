@@ -911,6 +911,14 @@ describe('a cue the DJ deleted', () => {
     expect(at(s, 0, false)).toBeUndefined()
   })
 
+  // Eternity: the grid starts three beats before the music, and the cue for the first beat was
+  // left in that silence when the DJ marked the drop.
+  it('puts the first-beat cue on the first beat that sounds when the DJ marks a point on a grid that starts in silence', () => {
+    const silentStart = { ...own, soundFromMs: bar(1) }
+    const marked = reduceDraft(startDraft([], 'subidon'), hand(bar(64)), silentStart)
+    expect(hotOf(marked).map(([ms]) => ms)).toEqual([bar(1), bar(16), bar(32), bar(48)])
+  })
+
   it('leaves no gap in the letters where the deleted cue was', () => {
     const marked = first()
     const start = at(marked, 0, true)?.key as string

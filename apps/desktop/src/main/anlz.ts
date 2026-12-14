@@ -122,6 +122,16 @@ export function colorWaveSpanMs(ext: Buffer): number | null {
   return count > 0 ? (count * 1000) / 150 : null
 }
 
+// The lowest column, 1 of 31, is what hiss and a faded tail draw; a hit starts at 2 or more.
+const SOUND_HEIGHT = 2
+
+export function soundStartMs(ext: Buffer): number | null {
+  const words = colorWaveWords(ext)
+  if (!words) return null
+  const first = words.findIndex((w) => ((w >> 2) & 0x1f) >= SOUND_HEIGHT)
+  return first < 0 ? null : (first * 1000) / 150
+}
+
 export function colorWave(ext: Buffer, columns = 1200): CueWaveColumn[] | null {
   const s = anlzSections(ext).find((x) => x.tag === 'PWV5')
   if (!s) return null

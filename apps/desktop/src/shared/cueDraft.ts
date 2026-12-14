@@ -68,6 +68,7 @@ export interface DraftContext {
   snapTo: number[]
   strong: StrongPart[]
   phrases: FlowPhrase[]
+  soundFromMs?: number
   flows: CueFlow[]
   lettersByTime?: boolean
   slots?: CueSlots
@@ -169,6 +170,7 @@ export function draftPoints(
     beats: ctx.beats,
     strong: ctx.strong,
     phrases: ctx.phrases,
+    soundFromMs: ctx.soundFromMs,
     drops: draftDrops(state.cues, state.locked),
     byHand: handPoints(state),
   })
@@ -251,6 +253,7 @@ function withoutPoint(state: CueDraft, ctx: DraftContext, key: string): DraftCue
     beats: ctx.beats,
     strong: ctx.strong,
     phrases: ctx.phrases,
+    soundFromMs: ctx.soundFromMs,
     byHand: handPoints(state),
   }
   const flow = flowById(ctx, flowId)
@@ -310,6 +313,7 @@ function regenerate(
     beats: ctx.beats,
     strong: ctx.strong,
     phrases: ctx.phrases,
+    soundFromMs: ctx.soundFromMs,
     flow,
     kept: state.placed,
     slots: ctx.slots,
@@ -361,6 +365,7 @@ function deletedFlowCues(
     beats: ctx.beats,
     strong: ctx.strong,
     phrases: ctx.phrases,
+    soundFromMs: ctx.soundFromMs,
     byHand: handPoints(state),
   }
   const drops = flowDrops(flow, { ...track, drops: draftDrops(state.cues, state.locked) })
@@ -397,6 +402,7 @@ function fillMissing(
       beats: ctx.beats,
       strong: ctx.strong,
       phrases: ctx.phrases,
+      soundFromMs: ctx.soundFromMs,
       flow,
       slots: ctx.slots,
       byHand,
@@ -480,6 +486,7 @@ function placeOnce(
     beats: ctx.beats,
     strong: ctx.strong,
     phrases: ctx.phrases,
+    soundFromMs: ctx.soundFromMs,
     flow,
     point: ms,
     slots: ctx.slots,
@@ -820,6 +827,7 @@ function rejectsOf(state: CueDraft, action: DraftAction, ctx: DraftContext): Rej
     beats: ctx.beats,
     strong: ctx.strong,
     phrases: ctx.phrases,
+    soundFromMs: ctx.soundFromMs,
     byHand: action.byHand ? [...handPoints(state), ms] : handPoints(state),
   }
   const drops = draftDrops(state.cues, state.locked)

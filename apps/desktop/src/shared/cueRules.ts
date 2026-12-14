@@ -98,6 +98,7 @@ export interface FlowTrack {
   strong: StrongPart[]
   phrases: FlowPhrase[]
   byHand?: number[]
+  soundFromMs?: number
 }
 
 export interface FlowCue {
@@ -128,9 +129,19 @@ export function ruleColor(rule: CueRule, repetition: number): number {
     : rule.color.each[Math.min(repetition, rule.color.each.length) - 1]
 }
 
+// A grid may start in the silence before the music, and a cue there starts the deck on nothing
+// (Eternity: three empty beats; Carte Blanche + Real: two). A beat sounds when the sound has
+// started by a quarter of a beat past it, since a kick's line can sit a few ms before its rise.
+export function firstBeatOf(track: { beats: number[]; soundFromMs?: number }): number {
+  const { beats, soundFromMs } = track
+  if (soundFromMs === undefined || beats.length < 2) return beats[0]
+  const reach = (beats[1] - beats[0]) / 4
+  return beats.find((ms) => ms + reach >= soundFromMs) ?? beats[0]
+}
+
 function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
   if (rule.from === 'drop') return drops
-  if (rule.from === 'first-beat') return [track.beats[0]]
+  if (rule.from === 'first-beat') return [firstBeatOf(track)]
   if (rule.from === 'last-beat') return [track.beats[track.beats.length - 1]]
   return track.phrases
     .filter((p) => p.kind === rule.from)
@@ -486,6 +497,7 @@ export interface FlowInput {
   kept?: string[]
   slots?: CueSlots
   byHand?: number[]
+  soundFromMs?: number
 }
 
 export type FlowOutcome =
@@ -515,12 +527,19 @@ export function flowDrops(flow: CueFlow, track: FlowTrack): number[] {
 }
 
 export function flowOutcome(input: FlowInput): FlowOutcome {
-  const { existing, beats, strong, phrases, flow, byHand } = input
+  const { existing, beats, strong, phrases, flow, byHand, soundFromMs } = input
   const hot = existing.filter((c) => c.kind !== 0)
   const memory = existing.filter((c) => c.kind === 0)
   const slots = input.slots ?? ALL_SLOTS
   const letters = slots.kinds
-  const markedDrops = flowDrops(flow, { beats, drops: input.drops, strong, phrases, byHand })
+  const markedDrops = flowDrops(flow, {
+    beats,
+    drops: input.drops,
+    strong,
+    phrases,
+    byHand,
+    soundFromMs,
+  })
   const currentDrops = memory.filter((m) => !m.loop && hot.every((h) => !near(m.ms, h.ms)))
   const removed = new Set(
     currentDrops.filter((m) => !markedDrops.some((d) => near(d, m.ms))).map((m) => m.id),
@@ -541,7 +560,7 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     .map((ms) => ({ ms, kind: 0, color: null }))
   const plan = evaluateFlow(
     flow,
-    { beats, drops: wantedDrops, strong, phrases, byHand },
+    { beats, drops: wantedDrops, strong, phrases, byHand, soundFromMs },
     letters.length,
   )
   const previousFlow = input.previousFlow ?? flow
