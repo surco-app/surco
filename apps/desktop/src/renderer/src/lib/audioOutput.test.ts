@@ -3,6 +3,8 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   onAudioOutput,
+  onSinkSwitch,
+  isSwitching,
   audioOutputId,
   outputChannels,
   sharesRoomDevice,
@@ -424,6 +426,64 @@ describe('the room output choice', () => {
   })
 })
 
+describe('sink switches', () => {
+  it('tells a listener before setSinkId is called and after it settles, whether it resolves or rejects', async () => {
+    const sink = fakeSink(['bad'])
+    const seen: string[] = []
+    sink.setSinkId.mockImplementation((id: string) => {
+      seen.push(`set ${id}`)
+      return id === 'bad' ? Promise.reject(new Error('NotFoundError')) : Promise.resolve()
+    })
+    onSinkSwitch((phase, which) => {
+      if (which === sink) seen.push(phase)
+    })
+    routeAudio(sink)
+    setAudioOutput('ddj')
+    await flush()
+    expect(seen).toEqual(['before', 'set ddj', 'after'])
+    seen.length = 0
+    setAudioOutput('bad')
+    await flush()
+    expect(seen).toEqual(['before', 'set bad', 'before', 'set ', 'after'])
+  })
+
+  it('tells it after a switch that changes nothing, as no sinkchange follows one', async () => {
+    const sink = fakeSink()
+    routeAudio(sink)
+    setAudioOutput('ddj')
+    await flush()
+    const seen: string[] = []
+    onSinkSwitch((phase) => seen.push(phase))
+    setAudioOutput('')
+    setAudioOutput('ddj')
+    await flush()
+    expect(seen).toEqual(['before', 'before', 'after'])
+  })
+
+  it('tells it before a switch made on a device change, where the audio output did not change', async () => {
+    const sink = fakeSink()
+    routeAudio(sink)
+    setAudioOutput('ddj')
+    await flush()
+    const seen: string[] = []
+    onSinkSwitch((phase) => seen.push(phase))
+    devices.enumerateDevices.mockResolvedValue([])
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    expect(seen).toEqual(['before', 'after'])
+  })
+
+  it('says whether a sink has a switch on the way', async () => {
+    const sink = fakeSink()
+    routeAudio(sink)
+    expect(isSwitching(sink)).toBe(false)
+    setAudioOutput('ddj')
+    expect(isSwitching(sink)).toBe(true)
+    await flush()
+    expect(isSwitching(sink)).toBe(false)
+  })
+})
+
 describe('sharesRoomDevice', () => {
   const dev = (deviceId: string, label: string, groupId = '') => ({ deviceId, label, groupId })
   const system = dev('default', 'Default - MacBook Speakers (built-in)', 'g1')
@@ -465,6 +525,24 @@ describe('sharesRoomDevice', () => {
     ]
     expect(sharesRoomDevice(unknown, '', 'cans')).toBe(true)
     expect(sharesRoomDevice(unknown, '', 'spk')).toBe(true)
+  })
+
+  it.each([
+    ['Predeterminado - MacBook Speakers (built-in)'],
+    ['デフォルト - MacBook Speakers (built-in)'],
+  ])("resolves a system output whose label carries another language's prefix (%s)", (label) => {
+    const localized = [dev('default', label, 'g9'), speakers, jack, cans]
+    expect(sharesRoomDevice(localized, '', 'spk')).toBe(true)
+    expect(sharesRoomDevice(localized, '', 'jack')).toBe(false)
+    expect(sharesRoomDevice(localized, '', 'cans')).toBe(false)
+  })
+
+  it('takes the longest device name when several end the system output label', () => {
+    const plain = dev('plain', 'Speakers', 'g3')
+    const usb = dev('usb', 'USB - Speakers', 'g4')
+    const nested = [dev('default', 'Predeterminado - USB - Speakers', 'g9'), plain, usb]
+    expect(sharesRoomDevice(nested, '', 'usb')).toBe(true)
+    expect(sharesRoomDevice(nested, '', 'plain')).toBe(false)
   })
 
   it('compares plain ids when there is no system entry to resolve', () => {

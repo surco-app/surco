@@ -4676,7 +4676,8 @@ interfaz de este Mac (`MACHINE_STATE_KEYS`, `settings.ts:677-682`).
     compara solo por su identificador, porque Chromium puede dar el mismo grupo a dos salidas de un
     mismo equipo (altavoces y toma de auriculares). Solo «Predeterminada del sistema», que cuenta
     como la sala cuando no hay otra elegida o la elegida no está conectada, se resuelve a un
-    aparato real: primero por su nombre sin el prefijo «Default - », y si no coincide uno solo, por
+    aparato real: primero por su nombre, que es el final de su etiqueta tras un prefijo que Chromium
+    puede traducir (el más largo si hay varios), y si no coincide uno solo, por
     el grupo (`groupId`) cuando lo tiene un único aparato. Si sigue sin resolverse, todos los
     aparatos cuentan como la sala y callan, el lado seguro (`sharesRoomDevice`, `audioOutput.ts`).
   - Mientras no se ha listado ningún aparato. Hasta que la primera enumeración responde, un aparato
@@ -4692,7 +4693,9 @@ interfaz de este Mac (`MACHINE_STATE_KEYS`, `settings.ts:677-682`).
     canales 3 y 4 solo con 4 o más canales, un aparato solo cuando su contexto ya llegó a él.
   - Un cambio de aparatos que deja la salida como estaba no vuelve a rutar el bus, porque rutar
     corta la sala un instante; y al cambiar la salida de la sala, el destino vuelve a estéreo
-    antes del cambio y se ensancha cuando el aparato nuevo lo permite (`routeBus`, `useMixDecks.ts`).
+    antes de cada cambio de salida (también al conectar o desconectar el aparato, y en el primero del
+    mixer) y se ensancha cuando el cambio termina, haya o no `sinkchange` (`onSinkSwitch`,
+    `audioOutput.ts`; `routeBus`, `useMixDecks.ts`).
 - **Con «Ninguno» no cambia nada.** El mixer es el de antes, no cuelga nada de los canales, no se
   crea ningún contexto más y no hay CUE ni columna (`useMixDecks.ts:754-756`, `:777`).
 - **Reposo.** El contexto de los auriculares duerme y despierta con el del mixer, para no gastar

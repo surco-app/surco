@@ -155,4 +155,32 @@ describe('Knob', () => {
     fireEvent.doubleClick(knob)
     expect(onChange).toHaveBeenCalledWith(0.75)
   })
+
+  // A control that has nowhere to act says so and takes no input, but keeps its place.
+  it('takes no drag, double click or key when disabled, and says so', () => {
+    const onChange = vi.fn()
+    render(
+      <Knob
+        testid="knob"
+        label="HI"
+        name="HI, deck A"
+        value={0.5}
+        topDb={6}
+        onChange={onChange}
+        disabled
+      />,
+    )
+    const knob = screen.getByTestId('knob')
+    expect(knob).toHaveAttribute('aria-disabled', 'true')
+    pointer('pointerdown', knob, 200)
+    pointer('pointermove', knob, 100)
+    fireEvent.doubleClick(knob)
+    fireEvent.keyDown(knob, { key: 'ArrowUp' })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('is not marked disabled by default', () => {
+    const { knob } = renderKnob(0.5)
+    expect(knob).not.toHaveAttribute('aria-disabled')
+  })
 })

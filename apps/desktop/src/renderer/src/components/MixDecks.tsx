@@ -1820,7 +1820,9 @@ function Channel({
           aria-disabled={!live || undefined}
           aria-label={tr('editor.matchingMixOnDeck', { control: 'CUE', letter })}
           style={{ height: tight ? 18 : 22 }}
-          onClick={() => deck.setCueOn(!deck.cueOn)}
+          onClick={() => {
+            if (live) deck.setCueOn(!deck.cueOn)
+          }}
           className={`${PHONES_CUE} ${PHONES_CUE_ON[letter]} aria-disabled:opacity-40`}
         >
           <Tooltip label={cue} />
@@ -1890,6 +1892,7 @@ function Phones({ mix, knobPx }: { mix: Decks; knobPx: number }): React.JSX.Elem
         from="start"
         rest={PHONES_LEVEL_REST}
         size={knobPx}
+        disabled={!mix.cueLive}
         onChange={mix.setPhonesLevel}
       />
       {/* The ends of MIX's sweep are drawn by the knob's lower corners: the headphones alone on
@@ -1911,6 +1914,7 @@ function Phones({ mix, knobPx }: { mix: Decks; knobPx: number }): React.JSX.Elem
             master: Math.round(mix.cueMix * 100),
           })}
           size={knobPx}
+          disabled={!mix.cueLive}
           onChange={mix.setCueMix}
         />
         <Speaker

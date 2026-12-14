@@ -9,7 +9,7 @@ import type {
   HeadphonesOutput,
   TrackCueRow,
 } from '../../../shared/types'
-import { type AudioSink, onAudioOutput, routeAudio } from '../lib/audioOutput'
+import { type AudioSink, isSwitching, onSinkSwitch, routeAudio } from '../lib/audioOutput'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
@@ -660,6 +660,18 @@ export function useMixDecks(
     wide: boolean
     parked: boolean
   } | null>(null)
+  // Four discrete channels on a device with fewer may be refused or mis-opened, so the output
+  // goes back to stereo before the room's sink switches, and is routed again once it settles.
+  const parkBus = useCallback(
+    (ear: HeadphoneBus) => {
+      const last = routedAs.current
+      if (last?.output?.kind !== 'channels' || !last.wide) return
+      routedAs.current = { output: last.output, wide: false, parked: true }
+      ear.route(null)
+      refreshLive()
+    },
+    [refreshLive],
+  )
   const routeBus = useCallback(
     (ear: HeadphoneBus, ctx: AudioContext, output: HeadphonesOutput | null) => {
       const wide = output?.kind === 'channels' && ctx.destination.maxChannelCount >= 4
@@ -810,23 +822,10 @@ export function useMixDecks(
       else if (ear && ctx && output?.kind === 'channels') routeBus(ear, ctx, output)
       refreshLive()
     }
-    // Four discrete channels on a device with fewer may be refused or mis-opened, and the room's
-    // switch is applied right after this: the output goes back to stereo first, and is widened
-    // again once the new device says what it has.
-    const park = (): void => {
-      const ear = bus.current
-      const last = routedAs.current
-      if (!ear || !last || last.output?.kind !== 'channels' || !last.wide) return
-      routedAs.current = { output: last.output, wide: false, parked: true }
-      ear.route(null)
-      refreshLive()
-    }
-    const offPark = onAudioOutput(park)
     settle()
     const offHeadphones = onHeadphones(settle)
     const offRoom = watchRoomDevice(settle)
     return () => {
-      offPark()
       offHeadphones()
       offRoom()
     }
@@ -922,7 +921,6 @@ export function useMixDecks(
   const mixer = useCallback((): AudioContext => {
     if (context.current) return context.current
     const ctx = new AudioContext()
-    unroute.current = routeAudio(ctx as AudioContext & AudioSink)
     const limiter = ctx.createDynamicsCompressor()
     limiter.threshold.value = LIMIT_DB
     limiter.knee.value = 0
@@ -937,7 +935,26 @@ export function useMixDecks(
     routedAs.current = null
     ear.onLive(refreshLive)
     applyPhones()
-    routeBus(ear, ctx, cueOut.current)
+    // The mixer's first switch is on its way before the channels are widened, so the bus is
+    // routed to stereo until it lands, as for any later switch of the room's sink.
+    routeBus(ear, ctx, null)
+    const sink = ctx as AudioContext & AudioSink
+    const offSwitch = onSinkSwitch((phase, which) => {
+      if (which !== sink || bus.current !== ear) return
+      if (phase === 'before') {
+        parkBus(ear)
+        return
+      }
+      if (routedAs.current?.parked) routedAs.current = { ...routedAs.current, parked: false }
+      routeBus(ear, ctx, cueOut.current)
+      refreshLive()
+    })
+    const offRoute = routeAudio(sink)
+    unroute.current = () => {
+      offRoute()
+      offSwitch()
+    }
+    if (!isSwitching(sink)) routeBus(ear, ctx, cueOut.current)
     refreshLive()
     // Channels 3 and 4 are there only on an output with four, which the room's output may
     // switch to or from once the mixer is made: the headphones are routed again on the device
@@ -952,7 +969,7 @@ export function useMixDecks(
     context.current = ctx
     sleepSoon()
     return ctx
-  }, [sleepSoon, applyPhones, routeBus, refreshLive])
+  }, [sleepSoon, applyPhones, routeBus, parkBus, refreshLive])
 
   // The context time the last voice let go of is silent from: the mixer is not closed before.
   const quiet = useRef(0)

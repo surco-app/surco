@@ -3184,6 +3184,23 @@ describe('the headphones on the mixer', () => {
     expect(screen.getByTestId('mix-phones')).toHaveAttribute('aria-disabled', 'true')
   })
 
+  it('takes no input on the CUE buttons or the headphones knobs while the cue has no output', () => {
+    const mix = mixOf({ headphones: true, cueLive: false })
+    renderDecks(mix)
+    fireEvent.click(screen.getByTestId('mix-phones-cue-a'))
+    for (const id of ['mix-phones-level', 'mix-phones-mix']) {
+      const knob = screen.getByTestId(id)
+      expect(knob).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.keyDown(knob, { key: 'ArrowUp' })
+      fireEvent.doubleClick(knob)
+      fireEvent(knob, new MouseEvent('pointerdown', { bubbles: true, clientY: 200, button: 0 }))
+      fireEvent(knob, new MouseEvent('pointermove', { bubbles: true, clientY: 100, button: 0 }))
+    }
+    expect(mix.a.setCueOn).not.toHaveBeenCalled()
+    expect(mix.setPhonesLevel).not.toHaveBeenCalled()
+    expect(mix.setCueMix).not.toHaveBeenCalled()
+  })
+
   it('leaves the CUE buttons and the headphones knobs as they are when the cue is live', () => {
     renderDecks(mixOf({ headphones: true, cueLive: true }))
     expect(screen.getByTestId('mix-phones-cue-a')).not.toHaveAttribute('aria-disabled')

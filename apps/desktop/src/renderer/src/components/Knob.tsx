@@ -59,6 +59,7 @@ export function Knob({
   from = 'centre',
   rest = 0.5,
   size = 28,
+  disabled = false,
   onChange,
 }: Reading & {
   testid: string
@@ -66,6 +67,8 @@ export function Knob({
   name: string
   value: number
   size?: number
+  // Dimmed by whoever owns it, for a control with nowhere to act: it keeps its place and size.
+  disabled?: boolean
   onChange: (value: number) => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -87,15 +90,16 @@ export function Knob({
       aria-valuemax={1}
       aria-valuenow={Math.round(value * 100) / 100}
       aria-valuetext={valueText}
+      aria-disabled={disabled || undefined}
       data-cut={cut || undefined}
       onPointerDown={(e) => {
-        if (e.button > 0) return
+        if (disabled || e.button > 0) return
         e.currentTarget.setPointerCapture(e.pointerId)
         drag.current = { y: e.clientY, value }
       }}
       onPointerMove={(e) => {
         const grip = drag.current
-        if (grip) onChange(clamp(grip.value + (grip.y - e.clientY) / TRAVEL_PX))
+        if (!disabled && grip) onChange(clamp(grip.value + (grip.y - e.clientY) / TRAVEL_PX))
       }}
       onPointerUp={() => {
         drag.current = null
@@ -103,8 +107,11 @@ export function Knob({
       onPointerCancel={() => {
         drag.current = null
       }}
-      onDoubleClick={() => onChange(rest)}
+      onDoubleClick={() => {
+        if (!disabled) onChange(rest)
+      }}
       onKeyDown={(e) => {
+        if (disabled) return
         const dir =
           e.key === 'ArrowUp' || e.key === 'ArrowRight'
             ? 1

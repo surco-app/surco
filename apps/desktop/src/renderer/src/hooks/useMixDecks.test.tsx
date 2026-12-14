@@ -3139,27 +3139,71 @@ describe('useMixDecks: the headphones', () => {
     })
 
     // Four discrete channels on a device that has fewer may be refused or opened badly: the
-    // destination is put back to stereo before the room's switch, and widened once it lands.
-    it('puts the output back to stereo before the room switches device, and widens it once it landed', async () => {
-      setHeadphones({ kind: 'channels' })
-      await loaded()
-      const destination = contexts[0].destination
-      destination.maxChannelCount = 4
-      act(() => {
-        contexts[0].dispatchEvent(new Event('sinkchange'))
+    // destination is stereo whenever setSinkId is called, whatever made the switch, and the
+    // channels are widened again once it settles, whether or not a sinkchange follows.
+    describe('around a switch of the room output', () => {
+      let widths: number[]
+      let land: () => void = () => {}
+      const open = async (rejects = false, hold = false) => {
+        widths = []
+        vi.stubGlobal(
+          'AudioContext',
+          class extends FakeContext {
+            constructor() {
+              super()
+              this.destination.maxChannelCount = 4
+              this.setSinkId = vi.fn(async () => {
+                widths.push(this.destination.channelCount)
+                if (hold) await new Promise<void>((resolve) => (land = resolve))
+                if (rejects) throw new Error('NotFoundError')
+              })
+            }
+          },
+        )
+        setHeadphones({ kind: 'channels' })
+        await loaded()
+        if (!hold) await act(async () => {})
+      }
+
+      it('puts the output back to stereo before the switch and widens it once it landed, with no sinkchange', async () => {
+        await open()
+        expect(contexts[0].destination.channelCount).toBe(4)
+        act(() => setAudioOutput('booth'))
+        expect(widths).toEqual([2])
+        expect(contexts[0].destination.channelCount).toBe(2)
+        await act(async () => {})
+        expect(contexts[0].destination.channelCount).toBe(4)
       })
-      expect(destination.channelCount).toBe(4)
-      let during = -1
-      contexts[0].setSinkId.mockImplementation(async () => {
-        during = destination.channelCount
+
+      it('widens it again when the switch is refused', async () => {
+        await open(true)
+        widths.length = 0
+        act(() => setAudioOutput('booth'))
+        await act(async () => {})
+        expect(widths[0]).toBe(2)
+        expect(contexts[0].destination.channelCount).toBe(4)
       })
-      act(() => setAudioOutput('booth'))
-      expect(during).toBe(2)
-      destination.maxChannelCount = 4
-      act(() => {
-        contexts[0].dispatchEvent(new Event('sinkchange'))
+
+      it('puts it back to stereo before the switch a device change makes, where no choice changed', async () => {
+        setAudioOutput('booth')
+        await open()
+        widths.length = 0
+        await act(async () => {
+          media.dispatchEvent(new Event('devicechange'))
+        })
+        await act(async () => {})
+        expect(widths[0]).toBe(2)
+        expect(contexts[0].destination.channelCount).toBe(4)
       })
-      expect(destination.channelCount).toBe(4)
+
+      it("stays stereo while the mixer's first switch is on its way, and widens once it landed", async () => {
+        setAudioOutput('booth')
+        await open(false, true)
+        expect(widths[0]).toBe(2)
+        expect(contexts[0].destination.channelCount).toBe(2)
+        await act(async () => land())
+        expect(contexts[0].destination.channelCount).toBe(4)
+      })
     })
 
     describe('whether the cue is live', () => {

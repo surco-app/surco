@@ -5,6 +5,8 @@ export interface AudioSink {
   setSinkId(id: string): Promise<void>
 }
 
+export type SinkPhase = 'before' | 'after'
+
 export interface OutputDevice {
   id: string
   label: string
@@ -12,6 +14,7 @@ export interface OutputDevice {
 
 const sinks = new Set<AudioSink>()
 const followers = new Set<() => void>()
+const switchers = new Set<(phase: SinkPhase, sink: AudioSink) => void>()
 let chosen = ''
 let listening: EventTarget | null = null
 let reconciling = 0
@@ -21,21 +24,39 @@ let wanted = new WeakMap<AudioSink, string>()
 let landing = new WeakMap<AudioSink, Promise<void>>()
 
 // A switch that failed is forgotten, so the next devicechange compares the sink by where it
-// really plays and tries again. A device just plugged in may refuse it for a moment.
+// really plays and tries again. A device just plugged in may refuse it for a moment. Whoever
+// routes audio on the sink is told before setSinkId is called and once the switch settles,
+// resolved, refused or changing nothing, since no sinkchange follows those. A switch replaced
+// by a newer one settles silently: the newer one is what lands.
 function send(sink: AudioSink, id: string): Promise<void> {
   wanted.set(sink, id)
+  for (const listener of switchers) listener('before', sink)
   const switching = sink.setSinkId(id)
-  const settled = switching.then(
-    () => {},
-    () => {
-      if (wanted.get(sink) === id) wanted.delete(sink)
-    },
-  )
+  const settled: Promise<void> = switching
+    .then(
+      () => {},
+      () => {
+        if (wanted.get(sink) === id) wanted.delete(sink)
+      },
+    )
+    .then(() => {
+      if (landing.get(sink) !== settled) return
+      landing.delete(sink)
+      for (const listener of switchers) listener('after', sink)
+    })
   landing.set(sink, settled)
-  void settled.then(() => {
-    if (landing.get(sink) === settled) landing.delete(sink)
-  })
   return switching
+}
+
+export function onSinkSwitch(listener: (phase: SinkPhase, sink: AudioSink) => void): () => void {
+  switchers.add(listener)
+  return () => {
+    switchers.delete(listener)
+  }
+}
+
+export function isSwitching(sink: AudioSink): boolean {
+  return landing.has(sink)
 }
 
 // A sound made on demand would start on its previous output while its switch is on the way.
@@ -139,24 +160,29 @@ export interface DeviceGroup {
   label: string
 }
 
-const cleanName = (raw: string): string => outputLabel(raw.replace(/^Default - /, ''))
-
 // An explicit device that is plugged in is the room's by its id alone: Chromium may give two
 // outputs of one piece of hardware (speakers and jack) the same group. Only the system output
-// has to be resolved to a real device, by its name and then by its group when one device has
-// it. A system output that cannot be resolved counts as every device, the side where nothing
-// is cued in the room.
+// has to be resolved to a real device. Its label is the device's name behind a prefix that
+// Chromium may translate («Default - », «Predeterminado - »), so the device whose name ends it,
+// the longest when names nest, is the one; failing that the group when one device holds it. A
+// system output that cannot be resolved counts as every device, the side where nothing is cued
+// in the room.
 export function sharesRoomDevice(all: DeviceGroup[], roomId: string, id: string): boolean {
   if (id === roomId) return true
   if (roomId !== '' && all.some((d) => d.deviceId === roomId)) return false
   const system = all.find((d) => d.deviceId === 'default')
   if (!system) return false
   const real = all.filter((d) => !PSEUDO_DEVICES.has(d.deviceId))
-  const name = cleanName(system.label)
-  const byName = name === '' ? [] : real.filter((d) => cleanName(d.label) === name)
+  const named = outputLabel(system.label)
+  const names = real
+    .map((d) => ({ id: d.deviceId, name: outputLabel(d.label) }))
+    .filter((d) => d.name !== '' && (named === d.name || named.endsWith(` - ${d.name}`)))
+  const longest = Math.max(0, ...names.map((d) => d.name.length))
+  const byName = names.filter((d) => d.name.length === longest)
   const byGroup = system.groupId === '' ? [] : real.filter((d) => d.groupId === system.groupId)
-  const found = byName.length === 1 ? byName : byGroup.length === 1 ? byGroup : null
-  return found ? found[0].deviceId === id : true
+  if (byName.length === 1) return byName[0].id === id
+  if (byGroup.length === 1) return byGroup[0].deviceId === id
+  return true
 }
 
 // Null until the first enumeration answers, so a saved device is not taken for unplugged meanwhile.
@@ -214,6 +240,7 @@ export function resetAudioOutput(): void {
   listening = null
   sinks.clear()
   followers.clear()
+  switchers.clear()
   chosen = ''
   reconciling = 0
   wanted = new WeakMap()
