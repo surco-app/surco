@@ -831,11 +831,21 @@ export async function flushConversionBatch(
   const outcome: Partial<FlushOutcome> = {}
   let seratoMoved: string[] = []
   let run!: ConversionRun
-  // Serato's step runs even when another program's throws, in its before() or its settle: a
-  // move its retire released has no other way back to the track.
+  // A program whose step throws is one library left unwritten, never the end of the batch: the
+  // retire has already sent the originals to Copias, so every other program still takes its
+  // moves. Serato's step runs even when the shared steps around them throw: a move its retire
+  // released has no other way back to the track.
+  const broken = new Set<WritableProgram>()
   try {
     try {
-      for (const program of FLUSH_ORDER) await flushers[program].before()
+      for (const program of FLUSH_ORDER) {
+        try {
+          await flushers[program].before()
+        } catch (err) {
+          log.error(`${program}: preparing the converted tracks failed: ${String(err)}`)
+          broken.add(program)
+        }
+      }
     } finally {
       // The run's repoints, taken once: rekordbox and Engine DJ each apply the same list to
       // their own library, and closing the batch twice would hand the second one nothing.
@@ -846,7 +856,18 @@ export async function flushConversionBatch(
         addable: repoints.some((repoint) => repoint.meta),
       }
     }
-    for (const program of FLUSH_ORDER) await settle(outcome, program, flushers[program], run)
+    for (const program of FLUSH_ORDER) {
+      if (broken.has(program)) {
+        outcome[program] = 'failed'
+        continue
+      }
+      try {
+        await settle(outcome, program, flushers[program], run)
+      } catch (err) {
+        log.error(`${program}: queueing the converted tracks failed: ${String(err)}`)
+        outcome[program] = 'failed'
+      }
+    }
   } finally {
     const released = run.later ? [] : takeSeratoReleases(run.repoints)
     if (queues.serato) {

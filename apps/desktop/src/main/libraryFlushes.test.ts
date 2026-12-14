@@ -1660,17 +1660,15 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
     it('is queued even when another program fails its step first', async () => {
       await released(async (roots) => {
         const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
-        await expect(
-          flushConversionBatch(host(), sessions, {
-            rekordbox: {
-              enqueue: vi.fn(),
-              applyQuietly: () => {
-                throw new Error('rekordbox step failed')
-              },
+        await flushConversionBatch(host(), sessions, {
+          rekordbox: {
+            enqueue: vi.fn(),
+            applyQuietly: () => {
+              throw new Error('rekordbox step failed')
             },
-            serato,
-          }),
-        ).rejects.toThrow('rekordbox step failed')
+          },
+          serato,
+        })
         expect(serato.enqueue).toHaveBeenCalledWith([], [MOVE])
       })
     })
@@ -1685,7 +1683,7 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
           },
         })
         try {
-          await expect(flush(serato)).rejects.toThrow('traktor before failed')
+          await flush(serato)
         } finally {
           Object.defineProperty(SETTINGS, 'traktorNmlPath', {
             configurable: true,
@@ -2517,6 +2515,70 @@ describe('flushConversionBatch order across the three programs', () => {
       STATUS.traktor = { enabled: false, found: false }
       STATUS.engine = { enabled: false, found: false }
     }
+  })
+})
+
+// A program whose step throws is one library that could not be written. The programs after it
+// still take their moves: the retire has already sent the originals to Copias, so a move that
+// never gets queued leaves that library pointing at a missing file.
+describe('flushConversionBatch with one program failing its step', () => {
+  async function withEngine(run: () => Promise<void>) {
+    Object.assign(SETTINGS, { syncEngineDj: true, engineLibraryDir: '/e/Engine Library' })
+    STATUS.engine = { enabled: true, found: true }
+    WRITERS.repointEngineTracks.mockReset()
+    WRITERS.repointEngineTracks.mockImplementation(async () => [{ written: true, id: '1' }])
+    try {
+      await run()
+    } finally {
+      WRITERS.repointEngineTracks.mockReset()
+      Object.assign(SETTINGS, { syncEngineDj: false, engineLibraryDir: '' })
+      STATUS.engine = { enabled: false, found: false }
+    }
+  }
+
+  it('still moves Engine DJ when Traktor fails before any program settles', async () => {
+    await withEngine(async () => {
+      const engine = { enqueue: vi.fn(), applyQuietly: vi.fn() }
+      Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+        configurable: true,
+        get: () => {
+          throw new Error('traktor before failed')
+        },
+      })
+      let outcome: Awaited<ReturnType<typeof flushConversionBatch>>
+      try {
+        outcome = await flushConversionBatch(host(), sessions, {
+          rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+          engine,
+        })
+      } finally {
+        Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value: '',
+        })
+      }
+      expect(WRITERS.repointEngineTracks).toHaveBeenCalled()
+      expect(outcome.traktor).toBe('failed')
+    })
+  })
+
+  it('still moves Engine DJ when rekordbox fails its settle', async () => {
+    await withEngine(async () => {
+      const engine = { enqueue: vi.fn(), applyQuietly: vi.fn() }
+      const outcome = await flushConversionBatch(host(), sessions, {
+        rekordbox: {
+          enqueue: vi.fn(),
+          applyQuietly: () => {
+            throw new Error('rekordbox step failed')
+          },
+        },
+        engine,
+      })
+      expect(WRITERS.repointEngineTracks).toHaveBeenCalled()
+      expect(outcome.rekordbox).toBe('failed')
+    })
   })
 })
 
