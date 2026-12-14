@@ -69,7 +69,7 @@ function steadyWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] 
   })
   const longest = Math.max(...runs.map((run) => run.length))
   const outro = runs.length - 1
-  const offTheGrid = (run: GridAudit['windows']) =>
+  const holdsNearTheLine = (run: GridAudit['windows']) =>
     run.length >= 2 * SUSTAINED_WINDOWS &&
     Math.abs(median(run.map((w) => w.offsetMs))) <= periodMs / 8
   return runs
@@ -77,7 +77,7 @@ function steadyWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] 
       (run, i) =>
         run.length === longest ||
         run.length >= KEPT_SHARE * windows.length ||
-        (i === outro && offTheGrid(run)),
+        (i === outro && holdsNearTheLine(run)),
     )
     .flat()
 }
