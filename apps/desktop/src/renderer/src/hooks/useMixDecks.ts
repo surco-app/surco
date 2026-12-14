@@ -9,7 +9,7 @@ import type {
   HeadphonesOutput,
   TrackCueRow,
 } from '../../../shared/types'
-import { type AudioSink, routeAudio } from '../lib/audioOutput'
+import { type AudioSink, onAudioOutput, routeAudio } from '../lib/audioOutput'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { contextNow, startLeadSec } from '../lib/deckEngine/deckClock'
@@ -24,7 +24,7 @@ import {
   TooLongForMemory,
 } from '../lib/deckEngine/loadDeckPcm'
 import { createHeadphoneBus, type HeadphoneBus } from '../lib/headphoneBus'
-import { headphonesOutput, onHeadphones } from '../lib/headphones'
+import { cueOutput, onHeadphones } from '../lib/headphones'
 import {
   beatAt,
   beatMsAt,
@@ -635,14 +635,14 @@ export function useMixDecks(
     b: Number.POSITIVE_INFINITY,
   })
   const [phones, setPhones] = useState(() => phonesOf(FRESH_PHONES))
-  const [headphones, setHeadphonesOn] = useState(() => headphonesOutput() !== null)
+  const [headphones, setHeadphonesOn] = useState(() => cueOutput() !== null)
   const settings = useRef({ quantize, fade, pair: pairOf(pair), phones: phonesOf(phones) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
   const context = useRef<AudioContext | null>(null)
   const unroute = useRef<(() => void) | null>(null)
   const master = useRef<DynamicsCompressorNode | null>(null)
   const bus = useRef<HeadphoneBus | null>(null)
-  const cueOut = useRef(headphonesOutput())
+  const cueOut = useRef(cueOutput())
   // The strips whose tap is on the bus: Web Audio throws on cutting a link that is not there.
   const tapped = useRef(new WeakSet<Strip>())
   const levelsOut = useRef<Record<Which, [number, number]>>({ a: [0, 0], b: [0, 0] })
@@ -774,8 +774,17 @@ export function useMixDecks(
         }
       }
     }
-    if (headphonesOutput() !== cueOut.current) follow(headphonesOutput())
-    return onHeadphones(follow)
+    const settle = (): void => {
+      const output = cueOutput()
+      if (output !== cueOut.current) follow(output)
+    }
+    settle()
+    const offHeadphones = onHeadphones(settle)
+    const offRoom = onAudioOutput(settle)
+    return () => {
+      offHeadphones()
+      offRoom()
+    }
   }, [])
 
   // The channel is put on the mixer when the deck first plays, and taken off when it lets go

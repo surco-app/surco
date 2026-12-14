@@ -1924,6 +1924,7 @@
     "headphonesNone": "Nessuno",
     "headphonesChannels": "Canali 3 e 4",
     "headphonesSplit": "Diviso su un solo cavo",
+    "headphonesIsRoom": "È l'uscita della sala",
     "audioOutputSystem": "Predefinita di sistema",
     "audioOutputAway": "Non collegata",
     "languages": {

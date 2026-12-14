@@ -1,4 +1,5 @@
 import type { HeadphonesOutput } from '../../../shared/types'
+import { audioOutputId } from './audioOutput'
 
 let chosen: HeadphonesOutput | null = null
 const listeners = new Set<(output: HeadphonesOutput | null) => void>()
@@ -16,6 +17,12 @@ export function setHeadphones(output: HeadphonesOutput | null): void {
 
 export function headphonesOutput(): HeadphonesOutput | null {
   return chosen
+}
+
+// Headphones on the room's own device would play the cue in the room, so the mixer treats them as
+// none while both are on it.
+export function cueOutput(): HeadphonesOutput | null {
+  return chosen?.kind === 'device' && chosen.id === audioOutputId() ? null : chosen
 }
 
 export function onHeadphones(listener: (output: HeadphonesOutput | null) => void): () => void {

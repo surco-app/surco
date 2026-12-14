@@ -3,13 +3,7 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type DjProgram, RAIL_PROGRAMS } from '../../../../shared/djProgram'
-import type {
-  Density,
-  HeadphonesOutput,
-  LanguagePref,
-  PlaylistSource,
-  ThemePref,
-} from '../../../../shared/types'
+import type { Density, LanguagePref, PlaylistSource, ThemePref } from '../../../../shared/types'
 import { outputChannels, useOutputDevices } from '../../lib/audioOutput'
 import { isMacOS, isStoreBuild, offeredHere } from '../../lib/platform'
 import type { LocalDraft, SyncedDraft } from '../../lib/settingsDraft'
@@ -84,8 +78,15 @@ export function GeneralTab({
   }, [roomId])
   const headphones = local.headphones
   const headphoneDevices = (outputs ?? []).filter((d) => d.id !== saved?.id)
+  const headphonesOnRoom =
+    headphones?.kind === 'device' && headphones.id === saved?.id && headphones.id !== ''
+      ? headphones
+      : null
   const headphonesAway =
-    outputs && headphones?.kind === 'device' && !outputs.some((d) => d.id === headphones.id)
+    outputs &&
+    headphones?.kind === 'device' &&
+    !headphonesOnRoom &&
+    !outputs.some((d) => d.id === headphones.id)
       ? headphones
       : null
   const headphonesValue =
@@ -104,6 +105,16 @@ export function GeneralTab({
       label: d.label,
       divided: i === 0,
     })),
+    ...(headphonesOnRoom
+      ? [
+          {
+            value: `device:${headphonesOnRoom.id}`,
+            label: headphonesOnRoom.label,
+            note: tr('settings.headphonesIsRoom'),
+            divided: headphoneDevices.length === 0,
+          },
+        ]
+      : []),
     ...(headphonesAway
       ? [
           {
@@ -117,19 +128,16 @@ export function GeneralTab({
       : []),
   ]
   const chooseHeadphones = (value: string): void => {
-    const next: HeadphonesOutput | null =
-      value === 'channels' || value === 'split'
-        ? { kind: value }
-        : value.startsWith('device:')
-          ? deviceHeadphones(value.slice('device:'.length))
-          : null
-    patchLocal('headphones', next)
-  }
-  const deviceHeadphones = (id: string): HeadphonesOutput | null => {
-    const device = [...headphoneDevices, ...(headphonesAway ? [headphonesAway] : [])].find(
-      (d) => d.id === id,
-    )
-    return device ? { kind: 'device', id, label: device.label } : null
+    const id = value.slice('device:'.length)
+    const device = [
+      ...headphoneDevices,
+      ...(headphonesAway ? [headphonesAway] : []),
+      ...(headphonesOnRoom ? [headphonesOnRoom] : []),
+    ].find((d) => d.id === id)
+    if (value === 'channels' || value === 'split') patchLocal('headphones', { kind: value })
+    else if (value.startsWith('device:') && device)
+      patchLocal('headphones', { kind: 'device', id, label: device.label })
+    else patchLocal('headphones', null)
   }
 
   const [found, setFound] = useState<Partial<Record<DjProgram, boolean>>>({})

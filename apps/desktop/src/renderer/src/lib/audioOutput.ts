@@ -11,6 +11,7 @@ export interface OutputDevice {
 }
 
 const sinks = new Set<AudioSink>()
+const followers = new Set<() => void>()
 let chosen = ''
 let listening: EventTarget | null = null
 let reconciling = 0
@@ -93,10 +94,22 @@ export function routeAudio(sink: AudioSink): () => void {
   }
 }
 
+export function audioOutputId(): string {
+  return chosen
+}
+
+export function onAudioOutput(listener: () => void): () => void {
+  followers.add(listener)
+  return () => {
+    followers.delete(listener)
+  }
+}
+
 export function setAudioOutput(id: string): void {
   listenForDeviceChanges()
   if (id === chosen) return
   chosen = id
+  for (const follower of followers) follower()
   for (const sink of sinks) apply(sink)
 }
 
@@ -107,15 +120,14 @@ export function outputLabel(raw: string): string {
 // The DOM typings predate sinkId in the AudioContext constructor.
 // A device that cannot be opened counts as stereo, so a failed probe never keeps the settings waiting.
 export async function outputChannels(id: string): Promise<number> {
+  let context: AudioContext | null = null
   try {
-    const context = new AudioContext(
-      id === '' ? undefined : ({ sinkId: id } as AudioContextOptions),
-    )
-    const channels = context.destination.maxChannelCount
-    await context.close()
-    return channels
+    context = new AudioContext(id === '' ? undefined : ({ sinkId: id } as AudioContextOptions))
+    return context.destination.maxChannelCount
   } catch {
     return 2
+  } finally {
+    await context?.close().catch(() => {})
   }
 }
 
@@ -161,6 +173,7 @@ export function resetAudioOutput(): void {
   listening?.removeEventListener('devicechange', reconcile)
   listening = null
   sinks.clear()
+  followers.clear()
   chosen = ''
   reconciling = 0
   wanted = new WeakMap()

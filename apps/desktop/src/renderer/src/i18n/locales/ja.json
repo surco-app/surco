@@ -1924,6 +1924,7 @@
     "headphonesNone": "なし",
     "headphonesChannels": "チャンネル3と4",
     "headphonesSplit": "1本のケーブルで分割",
+    "headphonesIsRoom": "ルームの出力です",
     "audioOutputSystem": "システムのデフォルト",
     "audioOutputAway": "未接続",
     "languages": {

@@ -673,6 +673,20 @@ describe('headphones field', () => {
     )
   })
 
+  it('keeps headphones on the room device chosen and named, saying it is the room output, since they would play the cue there', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({
+      audioOutput: { id: 'ddj', label: 'DDJ-FLX4' },
+      headphones: { kind: 'device', id: 'ddj', label: 'DDJ-FLX4' },
+    })
+    const trigger = screen.getByTestId('settings-headphones')
+    await waitFor(() => expect(trigger).toHaveTextContent('DDJ-FLX4'))
+    expect(trigger.querySelectorAll('svg')).toHaveLength(1)
+    fireEvent.click(trigger)
+    const same = screen.getByTestId('settings-headphones-option-device:ddj')
+    expect(same).toHaveTextContent(i18n.t('settings.headphonesIsRoom'))
+  })
+
   it('shows none when nothing is saved', () => {
     fakeOutputs(OUTPUTS)
     renderTab({ headphones: null })

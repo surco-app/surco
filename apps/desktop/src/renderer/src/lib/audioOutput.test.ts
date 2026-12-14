@@ -2,6 +2,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  onAudioOutput,
+  audioOutputId,
   outputChannels,
   outputLabel,
   playRouted,
@@ -349,11 +351,21 @@ describe('playRouted', () => {
 describe('outputChannels', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  function stubContext(maxChannelCount: number, fail = false) {
-    const close = vi.fn().mockResolvedValue(undefined)
+  function stubContext(
+    maxChannelCount: number,
+    fail = false,
+    close = vi.fn().mockResolvedValue(undefined),
+    unreadable = false,
+  ) {
     const made = vi.fn()
     class FakeContext {
-      destination = { maxChannelCount }
+      destination = unreadable
+        ? {
+            get maxChannelCount(): number {
+              throw new Error('InvalidStateError')
+            },
+          }
+        : { maxChannelCount }
       close = close
       constructor(options?: unknown) {
         made(options)
@@ -377,8 +389,36 @@ describe('outputChannels', () => {
     expect(made).toHaveBeenCalledWith(undefined)
   })
 
+  it('still answers when closing the context fails, as the count was already read', async () => {
+    stubContext(4, false, vi.fn().mockRejectedValue(new Error('InvalidStateError')))
+    expect(await outputChannels('ddj')).toBe(4)
+  })
+
+  it('closes the context even when its channel count cannot be read', async () => {
+    const close = vi.fn().mockResolvedValue(undefined)
+    stubContext(4, false, close, true)
+    expect(await outputChannels('ddj')).toBe(2)
+    expect(close).toHaveBeenCalled()
+  })
+
   it('assumes stereo when the device cannot be opened, so a probe never blocks the settings', async () => {
     stubContext(8, true)
     expect(await outputChannels('gone')).toBe(2)
+  })
+})
+
+describe('the room output choice', () => {
+  afterEach(() => resetAudioOutput())
+
+  it('tells whoever follows it, and only when it really changes', () => {
+    const listener = vi.fn()
+    const off = onAudioOutput(listener)
+    setAudioOutput('ddj')
+    setAudioOutput('ddj')
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(audioOutputId()).toBe('ddj')
+    off()
+    setAudioOutput('')
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 })

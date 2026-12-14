@@ -3018,6 +3018,54 @@ describe('useMixDecks: the headphones', () => {
     expect(routes()).toBe(split)
   })
 
+  // Headphones on the room's own device would play the cue in the room: the mixer then sounds as
+  // it does with none, and the headphones come back once either choice moves apart.
+  it('routes no headphones while they share the room output, and again once they part', async () => {
+    setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' })
+    const hook = await playing()
+    expect(busOf().route).toHaveBeenLastCalledWith({
+      kind: 'device',
+      id: 'phones',
+      label: 'Phones',
+    })
+    act(() => setAudioOutput('phones'))
+    expect(busOf().route).toHaveBeenLastCalledWith(null)
+    expect(hook.result.current.headphones).toBe(false)
+    expect(strip(audioOf('ga')).hi.out).toEqual([strip(audioOf('ga')).fader])
+    act(() => setAudioOutput('booth'))
+    expect(busOf().route).toHaveBeenLastCalledWith({
+      kind: 'device',
+      id: 'phones',
+      label: 'Phones',
+    })
+    expect(hook.result.current.headphones).toBe(true)
+    expect(strip(audioOf('ga')).hi.out).toEqual([strip(audioOf('ga')).fader, tapOf('a')])
+  })
+
+  it('routes no headphones when they are moved onto the room output, and none are lost leaving it', async () => {
+    setAudioOutput('booth')
+    setHeadphones({ kind: 'split' })
+    const hook = await playing()
+    act(() => setHeadphones({ kind: 'device', id: 'booth', label: 'Booth' }))
+    expect(busOf().route).toHaveBeenLastCalledWith(null)
+    expect(hook.result.current.headphones).toBe(false)
+    act(() => setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' }))
+    expect(busOf().route).toHaveBeenLastCalledWith({
+      kind: 'device',
+      id: 'phones',
+      label: 'Phones',
+    })
+    expect(hook.result.current.headphones).toBe(true)
+  })
+
+  it('does not route the headphones again when the room output changes without touching them', async () => {
+    setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' })
+    await loaded()
+    const routes = vi.mocked(busOf().route).mock.calls.length
+    act(() => setAudioOutput('booth'))
+    expect(busOf().route).toHaveBeenCalledTimes(routes)
+  })
+
   // Moving the headphones to another output keeps each channel on the bus once, as it was.
   it('keeps each playing channel tapped once when the headphones move to another output', async () => {
     setHeadphones({ kind: 'split' })
