@@ -1419,6 +1419,7 @@
         "title": "Grid",
         "show": "Show them in the list",
         "measuring": "Measuring the grid… {{done}} of {{total}}",
+        "progress": "{{done}} of {{total}}",
         "needs_one": "{{count}} of {{total}} is off the beats.",
         "needs_other": "{{count}} of {{total}} are off the beats.",
         "alreadyFine_one": "{{count}} already sits on the beats and is left alone.",

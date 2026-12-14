@@ -1419,6 +1419,7 @@
         "title": "Grade",
         "show": "Ver na lista",
         "measuring": "Medindo a grade… {{done}} de {{total}}",
+        "progress": "{{done}} de {{total}}",
         "needs_one": "{{count}} de {{total}} não bate com as batidas.",
         "needs_other": "{{count}} de {{total}} não batem com as batidas.",
         "alreadyFine_one": "{{count}} já bate com as batidas e não é mexida.",

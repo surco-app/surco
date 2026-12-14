@@ -1419,6 +1419,7 @@
         "title": "Griglia",
         "show": "Vedili nell'elenco",
         "measuring": "Misurazione della griglia… {{done}} di {{total}}",
+        "progress": "{{done}} di {{total}}",
         "needs_one": "{{count}} su {{total}} non segue i beat.",
         "needs_other": "{{count}} su {{total}} non seguono i beat.",
         "alreadyFine_one": "{{count}} segue già i beat e non viene toccato.",

@@ -97,9 +97,11 @@ export async function adjustGrids(
   client: QueryClient,
   targets: AutoMarkTarget[],
   settings: GridBatchSettings,
+  onTrack?: (index: number, target: AutoMarkTarget) => void,
 ): Promise<void> {
   for (const [i, target] of targets.entries()) {
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
+    onTrack?.(i, target)
     keepGridAdjust(target.contentId, await adjustOne(client, target, settings))
   }
 }

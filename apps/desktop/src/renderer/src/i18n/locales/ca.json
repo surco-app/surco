@@ -1419,6 +1419,7 @@
         "title": "Graella",
         "show": "Veure-les a la llista",
         "measuring": "Mesurant la graella… {{done}} de {{total}}",
+        "progress": "{{done}} de {{total}}",
         "needs_one": "{{count}} de {{total}} no va amb els cops.",
         "needs_other": "{{count}} de {{total}} no van amb els cops.",
         "alreadyFine_one": "{{count}} ja va amb els cops i no es toca.",

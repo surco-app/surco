@@ -155,6 +155,16 @@ describe('Ajustar rejilla over several tracks', () => {
     expect(adjusted?.grid?.anchorMs).not.toBeCloseTo(102, 0)
   })
 
+  it('names each track as it starts on it, so the panel can say how far along it is', async () => {
+    const client = setup({ reads: { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) } })
+    const seen: string[] = []
+    await adjustGrids(client, ['201', '202'].map(targetOf), settings, (index, target) => {
+      // Told before the track is read: its adjustment is not in yet.
+      seen.push(`${index}:${target.contentId}:${gridAdjusts().has(target.contentId)}`)
+    })
+    expect(seen).toEqual(['0:201:false', '1:202:false'])
+  })
+
   // The reading of the grid hears the track and keeps the fit of that same decode. Asking for the
   // fit first decoded every selected track twice after an update, the fine ones too.
   it('reads the grid before asking for the fit, and never asks for the fit of a track that needs nothing', async () => {

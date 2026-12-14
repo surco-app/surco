@@ -1419,6 +1419,7 @@
         "title": "Rejilla",
         "show": "Verlas en la lista",
         "measuring": "Midiendo la rejilla… {{done}} de {{total}}",
+        "progress": "{{done}} de {{total}}",
         "needs_one": "{{count}} de {{total}} no va con los golpes.",
         "needs_other": "{{count}} de {{total}} no van con los golpes.",
         "alreadyFine_one": "{{count}} ya va con los golpes y no se toca.",

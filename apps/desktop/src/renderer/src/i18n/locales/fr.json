@@ -1419,6 +1419,7 @@
         "title": "Grille",
         "show": "Les voir dans la liste",
         "measuring": "Mesure de la grille… {{done}} sur {{total}}",
+        "progress": "{{done}} sur {{total}}",
         "needs_one": "{{count}} sur {{total}} n’est pas calé sur les temps.",
         "needs_other": "{{count}} sur {{total}} ne sont pas calés sur les temps.",
         "alreadyFine_one": "{{count}} est déjà calé sur les temps et reste tel quel.",

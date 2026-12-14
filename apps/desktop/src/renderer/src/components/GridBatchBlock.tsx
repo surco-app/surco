@@ -39,6 +39,7 @@ export function GridBatchBlock({
   const adjusts = useGridAdjusts()
   const undoable = useGridAdjustsUndoable(targets.map((t) => t.contentId))
   const [busy, setBusy] = useState(false)
+  const [at, setAt] = useState<{ index: number; label: string } | null>(null)
   if (targets.every((t) => cueProgramOf(t.contentId).fixedGrid !== null)) return null
   const checks = targets.map((t) => checkOf(t.contentId))
   const done = checks.filter((c) => c !== undefined).length
@@ -85,9 +86,12 @@ export function GridBatchBlock({
   const adjust = async () => {
     setBusy(true)
     try {
-      await adjustGrids(queryClient, targets, settings)
+      await adjustGrids(queryClient, targets, settings, (index, target) =>
+        setAt({ index, label: target.label }),
+      )
     } finally {
       setBusy(false)
+      setAt(null)
     }
   }
   return (
@@ -126,6 +130,32 @@ export function GridBatchBlock({
             <Grid2x2Check className="h-3.5 w-3.5" aria-hidden="true" />
             {tr('editor.cues.gridBatch.adjust', { count })}
           </button>
+        </div>
+      )}
+      {/* A playlist read off a NAS takes minutes a hundred tracks: the button alone, greyed, read
+          as a press that did nothing. */}
+      {at && (
+        <div data-testid="grid-batch-progress" className="mt-3 text-xs text-fg-dim">
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={targets.length}
+            aria-valuenow={at.index}
+            className="h-0.5 overflow-hidden rounded-full bg-[var(--color-line)]"
+          >
+            <div
+              className="h-full origin-left bg-[var(--color-accent)] transition-transform duration-200 ease-out motion-reduce:transition-none"
+              style={{ transform: `scaleX(${at.index / targets.length})` }}
+            />
+          </div>
+          <p className="mt-1.5 flex gap-1.5">
+            <span className="shrink-0 tabular-nums">
+              {tr('editor.cues.gridBatch.progress', { done: at.index + 1, total: targets.length })}
+            </span>
+            <span data-testid="grid-batch-progress-track" className="min-w-0 truncate text-fg">
+              {at.label}
+            </span>
+          </p>
         </div>
       )}
       {tally.some(([, , n]) => n > 0) && (

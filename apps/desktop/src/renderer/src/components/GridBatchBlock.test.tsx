@@ -128,6 +128,26 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByTestId('grid-batch-review-202')).toHaveTextContent('El ajuste no la mejora')
   })
 
+  // 257 tracks off a NAS take minutes, and the greyed button alone read as a press that did nothing.
+  it('says which track it is on and how far along while it adjusts, and clears it when done', async () => {
+    let release = () => {}
+    setup()
+    adjustGrids.mockImplementation(async (_client, picked, _settings, onTrack) => {
+      onTrack?.(1, picked[1])
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+    })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-batch-progress-track')).toHaveTextContent('Maniac'),
+    )
+    expect(screen.getByTestId('grid-batch-progress')).toHaveTextContent('2 de 3')
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+    await act(async () => release())
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+  })
+
   it('opens a set-aside track in the editor', async () => {
     const { onOpen } = setup({
       results: {

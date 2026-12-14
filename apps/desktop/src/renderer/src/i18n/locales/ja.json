@@ -1419,6 +1419,7 @@
         "title": "グリッド",
         "show": "リストで見る",
         "measuring": "グリッドを測定中… {{done}} / {{total}}",
+        "progress": "{{done}} / {{total}}",
         "needs_one": "{{total}} トラック中 {{count}} トラックが拍に合っていません。",
         "needs_other": "{{total}} トラック中 {{count}} トラックが拍に合っていません。",
         "alreadyFine_one": "{{count}} トラックはすでに拍に合っているので変更しません。",
