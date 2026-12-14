@@ -1623,8 +1623,9 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
     it('is not recorded when another program keeps the original', async () => {
       const roots = seratoHome(['m/a.mp3'])
       Object.assign(SETTINGS, { syncSerato: true })
+      const listed = vi.fn(async (_path: string) => true)
       FILE_USE.open.mockImplementation((libraries: object) =>
-        (libraries as { traktor?: string }).traktor ? async () => true : FILE_USE.check,
+        (libraries as { traktor?: string }).traktor ? listed : FILE_USE.check,
       )
       try {
         const held = await librariesKeepingOriginal('/m/a.mp3', '/m/a.flac', {
