@@ -475,6 +475,22 @@ describe('exportReadiness', () => {
     ).toBe(true)
   })
 
+  // The writer also cleans the name of what a disk cannot hold ("?" becomes "-", a device
+  // name gets "_"). Judged on the raw pattern, a file the run already wrote as
+  // "Where Are You-" kept asking for an update that renames nothing.
+  it('judges the name by the one the writer would clean it to', () => {
+    const cleaned = onDisk({ fileName: 'Where Are You-' })
+    expect(
+      exportReadiness(ctx({ item: cleaned, defaultOutputName: 'Where Are You?' })).upToDate,
+    ).toBe(true)
+    const device = onDisk({ fileName: 'Aux_' })
+    expect(exportReadiness(ctx({ item: device, defaultOutputName: 'Aux' })).upToDate).toBe(true)
+    const other = onDisk({ fileName: 'Where Are You' })
+    expect(
+      exportReadiness(ctx({ item: other, defaultOutputName: 'Where Are You?' })).upToDate,
+    ).toBe(false)
+  })
+
   it('is up to date for a selection by the batch memos, not by the open track', () => {
     const multi = ctx({ isMulti: true, tagsOnlyExport: false, willEditInPlace: false })
     expect(exportReadiness(multi).upToDate).toBe(true)

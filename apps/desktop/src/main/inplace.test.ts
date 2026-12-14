@@ -8,9 +8,9 @@ import {
   isSameFile,
   removeRenamedOriginal,
   resolveOutputTarget,
-  sanitizeOutputName,
   uniqueOutputPath,
 } from './inplace'
+import { sanitizeOutputName } from '../shared/outputName'
 import { configureOriginalKeeper } from './originalKeeper'
 
 describe('sanitizeOutputName', () => {

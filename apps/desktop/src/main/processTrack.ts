@@ -58,9 +58,9 @@ import {
   isOutputConflict,
   type OutputTarget,
   resolveOutputTarget,
-  sanitizeOutputName,
   uniqueOutputPath,
 } from './inplace'
+import { sanitizeOutputName } from '../shared/outputName'
 import { pathKey } from './libraryPathKey'
 import {
   claimHeldOriginal,
