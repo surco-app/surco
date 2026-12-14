@@ -906,6 +906,40 @@ describe('Auto on the fine measurements', () => {
     expect(Math.max(...bends)).toBeLessThanOrEqual(2)
   })
 
+  // The ramp allowance is for the end of the track alone: an offbeat run after a break in the
+  // middle, with only scraps of readings after it, must still be dropped as a misreading.
+  it('drops an offbeat run after a break in the middle though only scraps are heard after it', () => {
+    const fit = fitOf([
+      ...fineEvery(1000, 200000, () => 0),
+      ...fineEvery(212000, 230000, () => -9),
+      ...fineEvery(260000, 264000, () => 12),
+      ...fineEvery(300000, 304000, () => -12),
+      ...fineEvery(340000, 344000, () => 12),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [100000, 220000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+  })
+
+  // Readings carried a whole minute into a breakdown miss each other by more than a jump from
+  // slope noise alone; a steady track must not step inside its breakdown for that.
+  it('never steps inside a long breakdown of a steady track for the noise of its readings', () => {
+    let seed = 22
+    const noise = new Map<number, number>()
+    const phaseAt = (ms: number) => {
+      if (!noise.has(ms)) {
+        seed = (seed * 16807) % 2147483647
+        noise.set(ms, Math.round(((seed / 2147483647) * 2 - 1) * 5))
+      }
+      return noise.get(ms) as number
+    }
+    const fit = fitOf([...fineEvery(1000, 150000, phaseAt), ...fineEvery(220000, 378000, phaseAt)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    const beats = drawn(auto, DURATION)
+    const steps = beats.slice(1).map((b, i) => b - beats[i])
+    const bends = steps.slice(1).map((s, i) => Math.abs(s - steps[i]))
+    expect(Math.max(...bends)).toBeLessThanOrEqual(2)
+  })
+
   // Blackhole's master was spliced in a 23 s break: the kicks sit 13 ms later after it and
   // stay there. Bending through the break instead would leave the minute after it off the kick.
   it('steps at a splice hidden in a break when the kicks settle right after it', () => {

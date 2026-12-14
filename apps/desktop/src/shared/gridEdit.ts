@@ -388,8 +388,10 @@ function withoutExcursions(points: Stretch[]): Stretch[] {
   }
   const stays = (i: number) => kept[i] && (trusted[i] || agrees(i))
   const outro = kept.lastIndexOf(true)
+  const lastHeard = points[points.length - 1].ms
   const outroRamp = (i: number) =>
     i === outro &&
+    lastHeard - parts[i][parts[i].length - 1].ms <= MIN_HEARD_MS &&
     i > 0 &&
     stays(i - 1) &&
     !jumpsBetween(parts[i - 1][parts[i - 1].length - 1], parts[i][0])
@@ -580,7 +582,10 @@ function solved(augmented: number[][]): number[] {
 // settle right after it and the readings on each side, carried on into the break, miss each
 // other too: a splice (Blackhole, 13 ms across 23 s) steps and a ramp the break cuts into
 // (Symbol's outro) bends. After a minute or more
-// unheard a tempo may have bent far (Arnika, two minutes), and missing is enough.
+// unheard a tempo may have bent far (Arnika, two minutes, ramping on both sides), so there the
+// kicks need not settle nor hold a level, only jump and miss. A line carried a minute into a
+// break strays with the noise of its readings, so the miss allowed there grows with the break:
+// Arnika misses by 168 ms, a steady track's noise by some 26 ms over 72 s.
 const LONG_GAP_MS = 60000
 const MAX_CUTS = 48
 
@@ -599,13 +604,13 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
       const gap = p.ms - before.ms
       const middle = (p.ms + before.ms) / 2
       const wide = 2 * EDGE_STRETCHES
-      const missed = () =>
-        Math.abs(reachOf(i, i + wide, middle) - reachOf(Math.max(0, i - wide), i, middle)) > JUMP_MS
-      if (gap >= LONG_GAP_MS) return missed()
+      const missed = (by: number) =>
+        Math.abs(reachOf(i, i + wide, middle) - reachOf(Math.max(0, i - wide), i, middle)) > by
+      if (Math.abs(p.d - before.d) <= JUMP_MS) return false
+      if (gap >= LONG_GAP_MS) return missed(JUMP_MS + (DRIFT_MS_PER_SECOND * gap) / 1000)
       return (
-        Math.abs(p.d - before.d) > JUMP_MS &&
         Math.abs(levelOf(i, i + EDGE_STRETCHES) - levelOf(i - EDGE_STRETCHES, i)) > JUMP_MS &&
-        (gap <= STEADY_GAP_MS || (settles(i) && missed()))
+        (gap <= STEADY_GAP_MS || (settles(i) && missed(JUMP_MS)))
       )
     })
     .map(({ p, before }) => ({ ms: (p.ms + before.ms) / 2, step: true }))
