@@ -6597,7 +6597,7 @@ export default function App(): React.JSX.Element {
     tracklistCopyReads.current = reads
     try {
       const [entries, collection] = await Promise.all([
-        readPlaylistAfresh(source, node.id, reads.signal),
+        readPlaylistAfresh(source, node.id, reads.signal, queryClient),
         source === 'appleMusic'
           ? undefined
           : queryClient.fetchQuery(sourceCollectionOptions(source)).catch(() => undefined),

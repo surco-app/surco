@@ -1550,9 +1550,14 @@ describe('readPlaylistAfresh', () => {
       loadAppleMusicPlaylistTracks: vi.fn(),
     }
     expect(
-      (await readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal)).map(
-        (e) => e.path,
-      ),
+      (
+        await readPlaylistAfresh(
+          'appleMusic',
+          'P1',
+          new AbortController().signal,
+          new QueryClient(),
+        )
+      ).map((e) => e.path),
     ).toEqual(['/m/new.mp3'])
   })
 
@@ -1567,8 +1572,62 @@ describe('readPlaylistAfresh', () => {
       loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
       loadAppleMusicPlaylistTracks: stretch,
     }
-    await expect(readPlaylistAfresh('appleMusic', 'P1', calledOff.signal)).rejects.toThrow()
+    await expect(
+      readPlaylistAfresh('appleMusic', 'P1', calledOff.signal, new QueryClient()),
+    ).rejects.toThrow()
     expect(stretch).toHaveBeenCalledTimes(1)
+  })
+
+  // Music answers one stretched read at a time and drops the one waiting for a newer one: a
+  // copy reading in stretches would fight the list's own read. What the list already read
+  // in full this session is the set as it stands.
+  it("takes the list's finished read of a Music playlist when its library cannot be read", async () => {
+    const stretch = vi.fn()
+    ;(window as unknown as { api: unknown }).api = {
+      loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistTracks: stretch,
+    }
+    const client = new QueryClient()
+    await client.fetchQuery({
+      queryKey: ['source-playlist', 'appleMusic', 'P1'],
+      queryFn: async () => [{ path: '/m/read.mp3', separator: false, meta: {} }],
+    })
+    const read = await readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal, client)
+    expect(read.map((e) => e.path)).toEqual(['/m/read.mp3'])
+    expect(stretch).not.toHaveBeenCalled()
+  })
+
+  it("prefers Music's library to what the list read earlier", async () => {
+    ;(window as unknown as { api: unknown }).api = {
+      loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(tracks('/m/new.mp3')),
+      loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistTracks: vi.fn(),
+    }
+    const client = new QueryClient()
+    client.setQueryData(
+      ['source-playlist', 'appleMusic', 'P1'],
+      [{ path: '/m/old.mp3', separator: false, meta: {} }],
+    )
+    const read = await readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal, client)
+    expect(read.map((e) => e.path)).toEqual(['/m/new.mp3'])
+  })
+
+  // The list shows last session's list while its read runs, set as if read: that is no read.
+  it("reads in stretches rather than take the list's last session list while its read runs", async () => {
+    const stretch = vi.fn().mockResolvedValue({ ...tracks('/m/now.mp3'), total: 1 })
+    ;(window as unknown as { api: unknown }).api = {
+      loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistTracks: stretch,
+    }
+    const client = new QueryClient()
+    const key = ['source-playlist', 'appleMusic', 'P1']
+    const reading = client.fetchQuery({ queryKey: key, queryFn: () => new Promise(() => {}) })
+    client.setQueryData(key, [{ path: '/m/old.mp3', separator: false, meta: {} }])
+    const read = await readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal, client)
+    expect(read.map((e) => e.path)).toEqual(['/m/now.mp3'])
+    void reading
   })
 
   // One AppleScript read of a long playlist times out: the list reads it in stretches.
@@ -1580,9 +1639,14 @@ describe('readPlaylistAfresh', () => {
       loadAppleMusicPlaylistTracks: stretch,
     }
     expect(
-      (await readPlaylistAfresh('appleMusic', 'P1', new AbortController().signal)).map(
-        (e) => e.path,
-      ),
+      (
+        await readPlaylistAfresh(
+          'appleMusic',
+          'P1',
+          new AbortController().signal,
+          new QueryClient(),
+        )
+      ).map((e) => e.path),
     ).toEqual(['/m/a.mp3'])
     expect(stretch).toHaveBeenCalledWith('P1', 1, expect.any(Number))
   })

@@ -116,15 +116,23 @@ export function readPlaylist(source: PlaylistSource, id: string): Promise<Source
 
 // A set's tracks read afresh, outside the list's cache: the cache can hold last session's
 // Music list while a read runs or after one failed, and its read is cancelled when the list
-// moves on. Music still reads its library first and then in stretches, as the list does.
-export function readPlaylistAfresh(
+// moves on. Music is read from its library; failing that, from the list's own finished read
+// of it this session, since Music answers one stretched read at a time and drops the one
+// waiting for a newer one, so a copy reading in stretches would fight the list's read. Only
+// with neither does the copy read in stretches itself.
+export async function readPlaylistAfresh(
   source: PlaylistSource,
   id: string,
   signal: AbortSignal,
+  client: QueryClient,
 ): Promise<SourcePlaylistEntry[]> {
-  return source === 'appleMusic'
-    ? readMusicPlaylist(id, signal, () => {})
-    : readPlaylist(source, id)
+  if (source !== 'appleMusic') return readPlaylist(source, id)
+  const whole = await window.api.loadAppleMusicLibraryPlaylistTracks(id)
+  if (whole) return musicEntries(whole)
+  const key = ['source-playlist', source, id]
+  const state = client.getQueryState<SourcePlaylistEntry[]>(key)
+  if (state?.status === 'success' && state.fetchStatus === 'idle' && state.data) return state.data
+  return readMusicPlaylist(id, signal, () => {})
 }
 
 // The query functions below are built at module level, never inline in a render: the query
