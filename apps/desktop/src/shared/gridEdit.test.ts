@@ -940,6 +940,54 @@ describe('Auto on the fine measurements', () => {
     expect(Math.max(...bends)).toBeLessThanOrEqual(2)
   })
 
+  // Eternity (Orphean Original Mix) plays its middle minute and a half at a slower tempo, so its
+  // kicks fall behind the track's tempo by 2 ms more every second, 200 ms by the end of it.
+  // Auto dropped every reading past an eighth of a beat as a misreading and left that minute
+  // 13-30 ms off the kick; it must follow the drift as long as each reading carries on from the
+  // one before.
+  it('follows a part at another tempo that drifts further than an eighth of a beat, reading by reading', () => {
+    const phaseAt = (ms: number) =>
+      ms < 169000 ? 0 : ms < 264000 ? ((ms - 169000) * 2.2) / 1000 : 209
+    const fit = fitOf(fineEvery(1000, 378000, phaseAt))
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [100000, 190000, 220000, 250000, 300000, 370000])
+      expect(offAt(auto, ms, phaseAt(ms))).toBeLessThanOrEqual(3)
+  })
+
+  // One noisy reading near the line in the middle of that drift must not become the reading the
+  // rest is followed from, or every reading after it is dropped and the grid steps half a beat.
+  it('keeps following a drift past one stray reading near the line', () => {
+    const phaseAt = (ms: number) =>
+      ms < 169000 ? 0 : ms < 264000 ? ((ms - 169000) * 2.2) / 1000 : 209
+    const fine = fineEvery(1000, 378000, phaseAt).map((p) =>
+      Math.abs(p.ms - 237000) < 900 ? { ...p, firstMs: 103 } : p,
+    )
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fitOf(fine), 0, [], true)
+    for (const ms of [230000, 245000, 255000, 300000])
+      expect(offAt(auto, ms, phaseAt(ms))).toBeLessThanOrEqual(3)
+  })
+
+  // Readings after a long break are no drift to follow: half a beat either way fits as well
+  // across it, and the allowance a break earns belongs to the outro alone.
+  it('never carries a drift across a long break into readings past an eighth of a beat', () => {
+    const phaseAt = (ms: number) => (ms < 60000 ? 0 : ms < 100000 ? ((ms - 60000) * 1) / 1000 : 40)
+    const fine = [...fineEvery(1000, 130000, phaseAt), ...fineEvery(250000, 378000, () => 90)]
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fitOf(fine), 0, [], true)
+    for (const ms of [120000, 260000, 370000]) expect(offAt(auto, ms, 40)).toBeLessThanOrEqual(3)
+  })
+
+  // Do iT: two short parts drifting the same way, nearly three minutes apart. Followed reading
+  // by reading, the second leans a one-tempo grid towards it and slides the first 95 ms off;
+  // only a grid that may open zones can follow a part at another tempo.
+  it('keeps a one-tempo Auto on the kicks of both parts, never leaning it towards a drift it cannot follow', () => {
+    const phaseAt = (ms: number) =>
+      ms < 100000 ? -28 + ((ms - 2000) * 1.5) / 1000 : -173 + ((ms - 192000) * 1.5) / 1000
+    const fit = fitOf([...fineEvery(2000, 26000, phaseAt), ...fineEvery(192000, 221000, phaseAt)])
+    const once = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], false)
+    for (const ms of [5000, 20000, 195000, 215000])
+      expect(offAt(once, ms, phaseAt(ms))).toBeLessThanOrEqual(12)
+  })
+
   // Blackhole's master was spliced in a 23 s break: the kicks sit 13 ms later after it and
   // stay there. Bending through the break instead would leave the minute after it off the kick.
   it('steps at a splice hidden in a break when the kicks settle right after it', () => {

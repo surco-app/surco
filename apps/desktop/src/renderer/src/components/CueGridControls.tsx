@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -91,6 +92,7 @@ export function CueGridControls({
   magnet,
   onMagnet,
   magnetReason,
+  measuring = false,
 }: {
   grid: EditableGrid | null
   disabledReason: string | null
@@ -114,6 +116,7 @@ export function CueGridControls({
   magnet: boolean
   onMagnet: (on: boolean) => void
   magnetReason: string | null
+  measuring?: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [menu, setMenu] = useState(false)
@@ -271,16 +274,29 @@ export function CueGridControls({
           type="button"
           data-testid="cues-grid-auto"
           data-needs-fix={needsFix && !off ? 'true' : undefined}
+          aria-busy={measuring || undefined}
           disabled={off || fit === null}
           onClick={() =>
             grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
           }
           // A bare word at rest, as the mix decks draw their controls; the accent fill is a warning
           // to act on. One weight in both states, so Auto keeps its width when the warning lights.
-          className="press flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
+          className="press relative flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
           {!disabledReason && <Tooltip label={tr('editor.cues.grid.autoHint')} />}
-          {tr('editor.cues.grid.auto')}
+          {measuring && (
+            <Loader2
+              data-testid="cues-grid-auto-spinner"
+              className="absolute inset-0 m-auto h-3 w-3 animate-spin text-fg-faint"
+              aria-hidden="true"
+            />
+          )}
+          <span
+            data-testid="cues-grid-auto-label"
+            style={measuring ? { visibility: 'hidden' } : undefined}
+          >
+            {tr('editor.cues.grid.auto')}
+          </span>
         </button>
       </GridGroup>
       {/* The whole deck line needs up to 1,209 px, in Japanese. Narrower, the fine

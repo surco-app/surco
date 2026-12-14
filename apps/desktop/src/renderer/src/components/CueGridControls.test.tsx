@@ -374,6 +374,18 @@ describe('CueGridControls', () => {
     expect(screen.getByTestId('cues-grid-auto')).toBeDisabled()
   })
 
+  // Measuring a track takes seconds, and a dimmed Auto with nothing turning read as broken.
+  // The spinner sits over the hidden word so Auto keeps its width when the measure lands.
+  it('turns a spinner over Auto while the audio is being measured, keeping its width', () => {
+    const view = setup({ measuring: true })
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('cues-grid-auto-spinner')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-grid-auto-label')).toHaveStyle({ visibility: 'hidden' })
+    view.rerender({ measuring: false, fit: { bpm: 150, firstMs: 10 } })
+    expect(screen.queryByTestId('cues-grid-auto-spinner')).toBeNull()
+    expect(screen.getByTestId('cues-grid-auto-label')).toBeVisible()
+  })
+
   it('lights Auto when the grid misses the beats and fits it on click, as a fit and not a plain move, so the cues follow it', () => {
     const fit = { bpm: 150, firstMs: 10 }
     const onChange = setup({ fit, needsFix: true })
