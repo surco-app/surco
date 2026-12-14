@@ -61,7 +61,6 @@ class FakeContext {
 
 const gainOf = (node: FakeNode): number => (node instanceof FakeGain ? node.gain.value : 1)
 
-// Every path from a node to another, each as the edges it takes and the gain it carries.
 function paths(from: FakeNode, to: FakeNode): { edges: Edge[]; gain: number }[] {
   const found: { edges: Edge[]; gain: number }[] = []
   const walk = (node: FakeNode, edges: Edge[], gain: number): void => {
@@ -75,7 +74,6 @@ function paths(from: FakeNode, to: FakeNode): { edges: Edge[]; gain: number }[] 
   return found
 }
 
-// The gain a node reaches another's input with, summed over every path.
 const heard = (from: FakeNode, to: FakeNode, input = 0): number =>
   paths(from, to)
     .filter((p) => p.edges.at(-1)?.input === input)
@@ -268,6 +266,23 @@ describe('channels 3 and 4', () => {
       [1, 3],
     ])
   })
+
+  it('spreads a mono room or cue to both sides before splitting, as the system output does', () => {
+    ctx.destination.maxChannelCount = 4
+    const bus = make()
+    bus.route({ kind: 'channels' })
+    const splitters = ctx.made.filter((n) => 'outputs' in n)
+    expect(splitters).toHaveLength(2)
+    for (const splitter of splitters) {
+      const feeding = [master, ...ctx.made].filter((n) => n.out.some((e) => e.to === splitter))
+      expect(feeding).toHaveLength(1)
+      expect(feeding[0]).toMatchObject({
+        channelCount: 2,
+        channelCountMode: 'explicit',
+        channelInterpretation: 'speakers',
+      })
+    }
+  })
 })
 
 describe('another device', () => {
@@ -369,9 +384,38 @@ describe('routing again', () => {
     bus.route({ kind: 'device', id: 'phones', label: 'Phones' })
     bus.route(null)
     await flush()
-    expect(seconds[0].state).toBe('closed')
+    expect(seconds[0].close).toHaveBeenCalledTimes(1)
     expect(seconds[0].made.some((n) => n.out.length > 0)).toBe(false)
   })
+
+  it('closes a refused device context once when the refusal lands after the mode changed', async () => {
+    const bus = make()
+    bus.route({ kind: 'device', id: 'phones', label: 'Phones' })
+    bus.route(null)
+    await flush()
+    expect(seconds[0].close).toHaveBeenCalledTimes(1)
+  })
+
+  const heldCheck = async (leave: (bus: ReturnType<typeof make>) => void) => {
+    const bus = make()
+    bus.route({ kind: 'device', id: 'phones', label: 'Phones' })
+    await flush()
+    let answer = (_all: unknown[]) => {}
+    devices.enumerateDevices.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    )
+    present = ['phones']
+    devices.dispatchEvent(new Event('devicechange'))
+    leave(bus)
+    answer([{ kind: 'audiooutput', deviceId: 'phones', label: 'phones' }])
+    await flush()
+    expect(seconds).toHaveLength(1)
+  }
+
+  it('ignores a device check that answers after the mode changed', () =>
+    heldCheck((bus) => bus.route(null)))
+
+  it('ignores a device check that answers after dispose', () => heldCheck((bus) => bus.dispose()))
 })
 
 describe('dispose', () => {

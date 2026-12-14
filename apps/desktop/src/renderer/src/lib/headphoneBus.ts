@@ -69,16 +69,12 @@ export function createHeadphoneBus(ctx: AudioContext, master: AudioNode): Headph
     if (ctx.state !== 'running') second.suspend().catch(() => {})
     ;(second as AudioContext & AudioSink).setSinkId(id).then(
       () => {
-        if (mine !== opening) {
-          second.close().catch(() => {})
-          return
-        }
+        if (mine !== opening) return
         opened.source = second.createMediaStreamSource(stream)
         opened.source.connect(second.destination)
       },
       () => {
         if (mine === opening) closePhones()
-        else second.close().catch(() => {})
       },
     )
   }
@@ -104,6 +100,17 @@ export function createHeadphoneBus(ctx: AudioContext, master: AudioNode): Headph
     listening = { devices, check }
   }
 
+  // A splitter takes its channels as they come, so a mono room (one deck playing a mono file)
+  // would leave its right channel silent on the interface, where the system output spreads it
+  // to both. A two-channel gain read as speakers spreads it first, as strip.spread does.
+  const stereo = (): GainNode => {
+    const spread = ctx.createGain()
+    spread.channelCount = 2
+    spread.channelCountMode = 'explicit'
+    spread.channelInterpretation = 'speakers'
+    return spread
+  }
+
   const unroute = (): void => {
     master.disconnect()
     level.disconnect()
@@ -124,27 +131,28 @@ export function createHeadphoneBus(ctx: AudioContext, master: AudioNode): Headph
       destination.channelCountMode = 'explicit'
       destination.channelInterpretation = 'discrete'
       const merger = ctx.createChannelMerger(4)
+      const roomSpread = stereo()
+      const phonesSpread = stereo()
       const roomLR = ctx.createChannelSplitter(2)
       const phonesLR = ctx.createChannelSplitter(2)
-      master.connect(roomLR)
+      master.connect(roomSpread).connect(roomLR)
       roomLR.connect(merger, 0, 0)
       roomLR.connect(merger, 1, 1)
       master.connect(room)
-      level.connect(phonesLR)
+      level.connect(phonesSpread).connect(phonesLR)
       phonesLR.connect(merger, 0, 2)
       phonesLR.connect(merger, 1, 3)
       merger.connect(destination)
-      routed = [merger, roomLR, phonesLR]
+      routed = [merger, roomSpread, phonesSpread, roomLR, phonesLR]
       return
     }
     if (output?.kind === 'split') {
       destination.channelCount = 2
       destination.channelCountMode = 'explicit'
       destination.channelInterpretation = 'discrete'
-      // Each input of a merger is one channel, and with speakers interpretation a stereo
-      // signal into it is mixed down to (L + R) / 2, so neither side loses half the track.
+      // Each input of a merger is one channel, and a merger reads as speakers by default, so a
+      // stereo signal into it is mixed down to (L + R) / 2 and neither side loses half the track.
       const merger = ctx.createChannelMerger(2)
-      merger.channelInterpretation = 'speakers'
       master.connect(merger, 0, 0)
       master.connect(room)
       level.connect(merger, 0, 1)
