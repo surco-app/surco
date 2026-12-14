@@ -1921,6 +1921,9 @@
     "language": "Langue",
     "audioOutput": "Sortie audio",
     "headphones": "Casque",
+    "headphonesNone": "Aucun",
+    "headphonesChannels": "Canaux 3 et 4",
+    "headphonesSplit": "Réparti sur un seul câble",
     "audioOutputSystem": "Par défaut du système",
     "audioOutputAway": "Non connectée",
     "languages": {

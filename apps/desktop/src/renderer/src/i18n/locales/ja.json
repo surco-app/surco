@@ -1921,6 +1921,9 @@
     "language": "言語",
     "audioOutput": "オーディオ出力",
     "headphones": "ヘッドホン",
+    "headphonesNone": "なし",
+    "headphonesChannels": "チャンネル3と4",
+    "headphonesSplit": "1本のケーブルで分割",
     "audioOutputSystem": "システムのデフォルト",
     "audioOutputAway": "未接続",
     "languages": {

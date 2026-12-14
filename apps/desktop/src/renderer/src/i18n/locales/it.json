@@ -1921,6 +1921,9 @@
     "language": "Lingua",
     "audioOutput": "Uscita audio",
     "headphones": "Cuffie",
+    "headphonesNone": "Nessuno",
+    "headphonesChannels": "Canali 3 e 4",
+    "headphonesSplit": "Diviso su un solo cavo",
     "audioOutputSystem": "Predefinita di sistema",
     "audioOutputAway": "Non collegata",
     "languages": {

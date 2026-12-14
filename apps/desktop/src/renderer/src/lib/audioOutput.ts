@@ -104,6 +104,21 @@ export function outputLabel(raw: string): string {
   return raw.replace(/ \((?:[0-9a-f]{4}:[0-9a-f]{4}|built-in)\)$/i, '')
 }
 
+// The DOM typings predate sinkId in the AudioContext constructor.
+// A device that cannot be opened counts as stereo, so a failed probe never keeps the settings waiting.
+export async function outputChannels(id: string): Promise<number> {
+  try {
+    const context = new AudioContext(
+      id === '' ? undefined : ({ sinkId: id } as AudioContextOptions),
+    )
+    const channels = context.destination.maxChannelCount
+    await context.close()
+    return channels
+  } catch {
+    return 2
+  }
+}
+
 const PSEUDO_DEVICES = new Set(['default', 'communications', ''])
 
 // Null until the first enumeration answers, so a saved device is not taken for unplugged meanwhile.

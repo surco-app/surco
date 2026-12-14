@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  outputChannels,
   outputLabel,
   playRouted,
   resetAudioOutput,
@@ -342,5 +343,42 @@ describe('playRouted', () => {
     land()
     await played
     expect(el.play).toHaveBeenCalledOnce()
+  })
+})
+
+describe('outputChannels', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  function stubContext(maxChannelCount: number, fail = false) {
+    const close = vi.fn().mockResolvedValue(undefined)
+    const made = vi.fn()
+    class FakeContext {
+      destination = { maxChannelCount }
+      close = close
+      constructor(options?: unknown) {
+        made(options)
+        if (fail) throw new Error('NotFoundError')
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeContext)
+    return { close, made }
+  }
+
+  it('reads how many channels a device can play and releases the context it opened', async () => {
+    const { close, made } = stubContext(4)
+    expect(await outputChannels('ddj')).toBe(4)
+    expect(made).toHaveBeenCalledWith({ sinkId: 'ddj' })
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('probes the system output without a sink, as an empty id means no choice', async () => {
+    const { made } = stubContext(2)
+    expect(await outputChannels('')).toBe(2)
+    expect(made).toHaveBeenCalledWith(undefined)
+  })
+
+  it('assumes stereo when the device cannot be opened, so a probe never blocks the settings', async () => {
+    stubContext(8, true)
+    expect(await outputChannels('gone')).toBe(2)
   })
 })

@@ -1921,6 +1921,9 @@
     "language": "Idioma",
     "audioOutput": "Sortida d'àudio",
     "headphones": "Auriculars",
+    "headphonesNone": "Cap",
+    "headphonesChannels": "Canals 3 i 4",
+    "headphonesSplit": "Dividit en un sol cable",
     "audioOutputSystem": "Predeterminada del sistema",
     "audioOutputAway": "Sense connectar",
     "languages": {

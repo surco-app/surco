@@ -25,8 +25,14 @@ import type { LocalDraft, SyncedDraft } from '../../lib/settingsDraft'
   }),
 }
 
+import { outputChannels } from '../../lib/audioOutput'
 import { djReads } from '../../test/api'
 import { GeneralTab } from './GeneralTab'
+
+vi.mock('../../lib/audioOutput', async (original) => ({
+  ...(await original<typeof import('../../lib/audioOutput')>()),
+  outputChannels: vi.fn(() => new Promise<number>(() => {})),
+}))
 
 afterEach(cleanup)
 afterEach(() => vi.unstubAllEnvs())
@@ -543,5 +549,144 @@ describe('audio output field', () => {
     fireEvent.click(trigger)
     const away = screen.getByTestId('settings-audio-output-option-gone')
     expect(away).toHaveTextContent(i18n.t('settings.audioOutputAway'))
+  })
+})
+
+describe('headphones field', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'mediaDevices')
+    vi.mocked(outputChannels).mockReset()
+    vi.mocked(outputChannels).mockImplementation(() => new Promise<number>(() => {}))
+  })
+
+  const optionValues = (testid: string) =>
+    within(screen.getByTestId(`${testid}-listbox`))
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+
+  it('offers none, the two routings, then every connected device, in that order', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab()
+    fireEvent.click(screen.getByTestId('settings-headphones'))
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-headphones-option-device:ddj')).toBeInTheDocument(),
+    )
+    expect(optionValues('settings-headphones')).toEqual([
+      i18n.t('settings.headphonesNone'),
+      i18n.t('settings.headphonesChannels'),
+      i18n.t('settings.headphonesSplit'),
+      'MacBook Speakers',
+      'DDJ-FLX4',
+    ])
+  })
+
+  it('leaves out the device the room plays through, since it cannot be both', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ audioOutput: { id: 'ddj', label: 'DDJ-FLX4' } })
+    fireEvent.click(screen.getByTestId('settings-headphones'))
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-headphones-option-device:spk')).toBeInTheDocument(),
+    )
+    expect(screen.queryByTestId('settings-headphones-option-device:ddj')).toBeNull()
+  })
+
+  it('lists every device when the room plays through the system output, as a DJ may use one for the headphones', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ audioOutput: null })
+    fireEvent.click(screen.getByTestId('settings-headphones'))
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-headphones-option-device:spk')).toBeInTheDocument(),
+    )
+    expect(screen.getByTestId('settings-headphones-option-device:ddj')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['settings-headphones-option-', null],
+    ['settings-headphones-option-channels', { kind: 'channels' }],
+    ['settings-headphones-option-split', { kind: 'split' }],
+    ['settings-headphones-option-device:ddj', { kind: 'device', id: 'ddj', label: 'DDJ-FLX4' }],
+  ])('stages %s so the choice is saved with the other machine settings', async (testid, staged) => {
+    fakeOutputs(OUTPUTS)
+    const patchLocal = renderTab({ headphones: { kind: 'split' } })
+    fireEvent.click(screen.getByTestId('settings-headphones'))
+    await waitFor(() => expect(screen.getByTestId(testid)).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId(testid))
+    expect(patchLocal).toHaveBeenCalledWith('headphones', staged)
+  })
+
+  it('keeps channels 3 and 4 enabled while the probe has not answered', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab()
+    fireEvent.click(screen.getByTestId('settings-headphones'))
+    expect(screen.getByTestId('settings-headphones-option-channels')).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  })
+
+  it('dims channels 3 and 4 when the room output has fewer than four', async () => {
+    fakeOutputs(OUTPUTS)
+    vi.mocked(outputChannels).mockResolvedValue(2)
+    renderTab({ audioOutput: { id: 'spk', label: 'MacBook Speakers' } })
+    fireEvent.click(screen.getByTestId('settings-headphones'))
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-headphones-option-channels')).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      ),
+    )
+    expect(outputChannels).toHaveBeenCalledWith('spk')
+  })
+
+  it('probes the system output when none is chosen, and keeps channels enabled with four or more', async () => {
+    fakeOutputs(OUTPUTS)
+    vi.mocked(outputChannels).mockResolvedValue(4)
+    renderTab({ audioOutput: null })
+    fireEvent.click(screen.getByTestId('settings-headphones'))
+    await waitFor(() => expect(outputChannels).toHaveBeenCalledWith(''))
+    await act(async () => {})
+    expect(screen.getByTestId('settings-headphones-option-channels')).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  })
+
+  it('keeps channels 3 and 4 chosen and shown when the output cannot play them', async () => {
+    fakeOutputs(OUTPUTS)
+    vi.mocked(outputChannels).mockResolvedValue(2)
+    renderTab({ headphones: { kind: 'channels' } })
+    await act(async () => {})
+    expect(screen.getByTestId('settings-headphones')).toHaveTextContent(
+      i18n.t('settings.headphonesChannels'),
+    )
+  })
+
+  it('keeps showing a saved device that is unplugged, saying it is not connected', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ headphones: { kind: 'device', id: 'gone', label: 'Old Cans' } })
+    const trigger = screen.getByTestId('settings-headphones')
+    await waitFor(() => expect(trigger.querySelectorAll('svg')).toHaveLength(2))
+    expect(trigger).toHaveTextContent('Old Cans')
+    fireEvent.click(trigger)
+    expect(screen.getByTestId('settings-headphones-option-device:gone')).toHaveTextContent(
+      i18n.t('settings.audioOutputAway'),
+    )
+  })
+
+  it('shows none when nothing is saved', () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ headphones: null })
+    expect(screen.getByTestId('settings-headphones')).toHaveTextContent(
+      i18n.t('settings.headphonesNone'),
+    )
+  })
+
+  it('opens outside the scrolling panel like the other menus of the section', async () => {
+    fakeOutputs(OUTPUTS)
+    renderTab()
+    const trigger = screen.getByTestId('settings-headphones')
+    fireEvent.click(trigger)
+    const listbox = await screen.findByTestId('settings-headphones-listbox')
+    expect(trigger.closest('[data-testid="settings-section"]')?.contains(listbox)).toBe(false)
   })
 })
