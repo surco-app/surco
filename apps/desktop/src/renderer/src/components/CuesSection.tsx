@@ -16,6 +16,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -149,6 +150,7 @@ import { recordCueEdits } from '../lib/cueTasteEdits'
 import { planTwins, type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { formatTime, signedWhole } from '../lib/duration'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
+import { holdFocus, takeHeldFocus } from '../lib/focusHold'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
@@ -966,6 +968,9 @@ function Editing({
   const asksForAuto =
     needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const fitGridByHand = (next: EditableGrid) => {
+    // Auto hands back the very grid it was given when it leaves it alone: nothing to carry the
+    // cues onto, nothing to undo.
+    if (next === state.grid) return
     setGridPressed(false)
     fitGridTo(next)
   }
@@ -1309,6 +1314,17 @@ function Editing({
   const editorRef = useRef<HTMLFieldSetElement>(null)
   const keysId = useId()
   const focusEditor = useCallback(() => editorRef.current?.focus(), [])
+  // The editor column is rebuilt for every track, so an editor that leaves with the focus hands
+  // it to the one mounted next: Space keeps playing the cue preview, not the mini-player.
+  // Leaving is read before the node is gone. Taking waits for the column to place its scroll,
+  // which keeps the DJ's place only while the focus is still held.
+  useLayoutEffect(() => {
+    const editor = editorRef.current
+    return () => {
+      if (editor?.contains(document.activeElement)) holdFocus()
+    }
+  }, [])
+  useEffect(() => takeHeldFocus(editorRef.current), [])
   const wanted = wantedOfDraft(state.cues)
   const clearable = state.cues.some((c) => !state.locked.includes(c.key))
   const sameCues = useMemo(
@@ -2566,6 +2582,7 @@ function Editing({
     <fieldset
       ref={editorRef}
       data-testid="cues-editor"
+      data-holds-focus
       data-maximized={maximized ? 'true' : 'false'}
       tabIndex={-1}
       aria-label={tr('editor.cues.title')}

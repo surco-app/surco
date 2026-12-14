@@ -1,4 +1,5 @@
 import type { RefObject } from 'react'
+import { focusHeld } from '../lib/focusHold'
 import { focusWhenMounted } from '../lib/focusWhenMounted'
 import { jumpIndex, moveIndex, pageSize } from '../lib/keymap'
 import { scrollBehavior } from '../lib/motion'
@@ -91,14 +92,17 @@ export function useListNavigation({
     // keyboard instead of staying on the last clicked row, which left two rows
     // looking highlighted at once. preventScroll: we page the list ourselves below
     // rather than let the browser nudge the row flush to the margin.
+    // A section that plays the track itself (the cue editor) keeps the focus through a step:
+    // the DJ is still working there, and Space on the row would start the mini-player instead.
     const id = visibleKeys[next]
+    const held = focusHeld()
     const row = rowEls.current.get(id)
     if (!row) {
       revealRowRef?.current?.(id)
-      focusWhenMounted(rowEls.current, id)
+      if (!held) focusWhenMounted(rowEls.current, id)
       return
     }
-    row.focus({ preventScroll: true })
+    if (!held) row.focus({ preventScroll: true })
     const container = listScrollRef.current
     if (!container) return
     const cRect = container.getBoundingClientRect()

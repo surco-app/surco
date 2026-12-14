@@ -22,6 +22,7 @@ import { resetEditorSections } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { Command } from '../lib/commands'
 import { resetCueSession } from '../lib/cueSession'
+import { takeHeldFocus } from '../lib/focusHold'
 import { SettingsProvider } from '../lib/settingsContext'
 import { runKeyClaim } from '../lib/spaceClaim'
 import { installApi } from '../test/api'
@@ -94,6 +95,7 @@ function stubSound() {
 
 afterEach(() => {
   cleanup()
+  takeHeldFocus(null)
   resetEditorSections()
   resetCueSession()
   vi.unstubAllGlobals()
@@ -132,8 +134,9 @@ function setup(settings: Partial<Settings> = {}, read: TrackCues = READ) {
       </SettingsProvider>
     </QueryClientProvider>
   )
-  const { rerender } = render(tree())
+  const { rerender, unmount } = render(tree())
   return {
+    unmount,
     changeTrack: (cue: { contentId: string; path: string; label: string }) => rerender(tree(cue)),
   }
 }
@@ -599,6 +602,52 @@ describe('CuesSection folded', () => {
     expect(player).toHaveBeenCalledTimes(1)
     expect(audios).toHaveLength(1)
     outside.remove()
+  })
+
+  it('keeps Space on the cue preview after a track step rebuilt the section the DJ was working in', async () => {
+    stubSound()
+    const player = vi.fn<() => void>()
+    const commands: Command[] = [
+      { id: 'play', title: 'play', enabled: true, group: 'navigate', run: player },
+    ]
+    renderHook(() =>
+      useKeyboardShortcuts({
+        isMac: true,
+        overlayOpen: false,
+        paletteOpen: false,
+        bindings: resolveBindings(),
+        getCommands: () => commands,
+        onTogglePalette: () => {},
+        onEscape: () => {},
+        onStepTrack: () => {},
+      }),
+    )
+    const first = setup()
+    await ready()
+    expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-holds-focus')
+    act(() => screen.getByTestId('cue-wave').focus())
+    first.unmount()
+    setup()
+    await ready()
+    expect(screen.getByTestId('cues-editor')).toHaveFocus()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: ' ' })
+    expect(player).not.toHaveBeenCalled()
+    expect(screen.getByTestId('cues-play')).toHaveAccessibleName('Pause')
+  })
+
+  it('leaves the focus on the list when the DJ went there before the next track opened', async () => {
+    const first = setup()
+    await ready()
+    act(() => screen.getByTestId('cue-wave').focus())
+    first.unmount()
+    const row = document.createElement('button')
+    document.body.appendChild(row)
+    act(() => row.focus())
+    setup()
+    await ready()
+    expect(row).toHaveFocus()
+    expect(runKeyClaim('play')).toBe(false)
+    row.remove()
   })
 
   it('takes the focus into the section when its zoomed wave is pressed', async () => {

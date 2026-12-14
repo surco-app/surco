@@ -40,6 +40,7 @@ import { convertGate } from '../lib/batch'
 import { coverSourceOf } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { editorPlace, resetEditorPlace } from '../lib/editorPlace'
+import { holdFocus, takeHeldFocus } from '../lib/focusHold'
 import { activeScope, FOCUSABLE } from '../lib/keymap'
 import { OpenSettingsProvider } from '../lib/openSettingsContext'
 import type { PhrasedComment } from '../lib/phraseCountBatch'
@@ -3816,6 +3817,22 @@ describe('Editor place across tracks', () => {
       renderEditor({ id: 'c' })
       expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
     } finally {
+      restore()
+    }
+  })
+
+  // ↓ pressed from inside the cue editor is the same work down the crate: the focus stays with
+  // the cue editor, so the next track must open where that editor is, not at the top.
+  it('keeps the place when the step was pressed from a section that holds the focus', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      holdFocus()
+      renderEditor({ id: 'b' })
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+      expect(scrollTo).not.toHaveBeenCalled()
+    } finally {
+      takeHeldFocus(null)
       restore()
     }
   })

@@ -140,6 +140,7 @@ import { editorPlace } from '../lib/editorPlace'
 import { exportButtonLabel } from '../lib/exportLabel'
 import { buildFieldSpecs, type FieldRestore, type PlaylistsSpec } from '../lib/fieldSpecs'
 import { FIELD_DEFS, labeledFields, PLAYLIST_FIELDS } from '../lib/fields'
+import { focusHeld } from '../lib/focusHold'
 import { genreChips as buildGenreChips } from '../lib/genre'
 import { FOCUSABLE, ownsKeystroke } from '../lib/keymap'
 import { LAYER } from '../lib/layers'
@@ -685,8 +686,13 @@ export const Editor = memo(function Editor({
     if (!el || placedFor.current === placeId) return
     placedFor.current = placeId
     // The same track remounted, a step the editor took itself (save a cue, then the next
-    // track) and a maximized section reviewed track after track all keep the DJ's place.
-    const stay = editorPlace.trackId === placeId || editorPlace.steppedInPlace || maximized !== null
+    // track), a step pressed from a section that holds the focus (the cue editor) and a
+    // maximized section reviewed track after track all keep the DJ's place.
+    const stay =
+      editorPlace.trackId === placeId ||
+      editorPlace.steppedInPlace ||
+      focusHeld() ||
+      maximized !== null
     editorPlace.steppedInPlace = false
     editorPlace.trackId = placeId
     if (stay) {
