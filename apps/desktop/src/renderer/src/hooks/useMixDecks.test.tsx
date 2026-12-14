@@ -3030,7 +3030,7 @@ describe('useMixDecks: the headphones', () => {
     })
     act(() => setAudioOutput('phones'))
     expect(busOf().route).toHaveBeenLastCalledWith(null)
-    expect(hook.result.current.headphones).toBe(false)
+    expect(hook.result.current.headphones).toBe(true)
     expect(strip(audioOf('ga')).hi.out).toEqual([strip(audioOf('ga')).fader])
     act(() => setAudioOutput('booth'))
     expect(busOf().route).toHaveBeenLastCalledWith({
@@ -3048,7 +3048,7 @@ describe('useMixDecks: the headphones', () => {
     const hook = await playing()
     act(() => setHeadphones({ kind: 'device', id: 'booth', label: 'Booth' }))
     expect(busOf().route).toHaveBeenLastCalledWith(null)
-    expect(hook.result.current.headphones).toBe(false)
+    expect(hook.result.current.headphones).toBe(true)
     act(() => setHeadphones({ kind: 'device', id: 'phones', label: 'Phones' }))
     expect(busOf().route).toHaveBeenLastCalledWith({
       kind: 'device',
@@ -3093,7 +3093,7 @@ describe('useMixDecks: the headphones', () => {
       setHeadphones(headphonesOnSpeakers)
       const hook = await playing()
       expect(busOf().route).toHaveBeenLastCalledWith(null)
-      expect(hook.result.current.headphones).toBe(false)
+      expect(hook.result.current.headphones).toBe(true)
     })
 
     it('stays silent for headphones on the default device while the room device is unplugged', async () => {
@@ -3101,7 +3101,7 @@ describe('useMixDecks: the headphones', () => {
       setHeadphones(headphonesOnSpeakers)
       const hook = await playing()
       expect(busOf().route).toHaveBeenLastCalledWith(null)
-      expect(hook.result.current.headphones).toBe(false)
+      expect(hook.result.current.headphones).toBe(true)
     })
 
     it('plays the headphones on a device the room is not on', async () => {
@@ -3130,7 +3130,16 @@ describe('useMixDecks: the headphones', () => {
         media.dispatchEvent(new Event('devicechange'))
       })
       expect(busOf().route).toHaveBeenLastCalledWith(null)
-      expect(hook.result.current.headphones).toBe(false)
+      expect(hook.result.current.headphones).toBe(true)
+    })
+
+    // Loading never changes the mixer's width: a chosen device shows the headphones column from
+    // the first frame, while the devices are still being listed and while they share the room.
+    it('shows the headphones column on the first render while the devices are being listed', () => {
+      media.enumerateDevices.mockImplementation(() => new Promise(() => {}))
+      setHeadphones(headphonesOnCans)
+      const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+      expect(hook.result.current.headphones).toBe(true)
     })
 
     // Until the devices are known the headphones may be on the room: silence, never a leak.
@@ -3144,7 +3153,7 @@ describe('useMixDecks: the headphones', () => {
       setHeadphones(headphonesOnCans)
       const hook = await playing()
       expect(busOf().route).toHaveBeenLastCalledWith(null)
-      expect(hook.result.current.headphones).toBe(false)
+      expect(hook.result.current.headphones).toBe(true)
       await act(async () => release(list))
       expect(busOf().route).toHaveBeenLastCalledWith(headphonesOnCans)
       expect(hook.result.current.headphones).toBe(true)

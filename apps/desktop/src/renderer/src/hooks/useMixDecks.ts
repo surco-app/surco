@@ -24,7 +24,7 @@ import {
   TooLongForMemory,
 } from '../lib/deckEngine/loadDeckPcm'
 import { createHeadphoneBus, type HeadphoneBus } from '../lib/headphoneBus'
-import { cueOutput, onHeadphones, watchRoomDevice } from '../lib/headphones'
+import { cueOutput, headphonesOutput, onHeadphones, watchRoomDevice } from '../lib/headphones'
 import {
   beatAt,
   beatMsAt,
@@ -635,7 +635,7 @@ export function useMixDecks(
     b: Number.POSITIVE_INFINITY,
   })
   const [phones, setPhones] = useState(() => phonesOf(FRESH_PHONES))
-  const [headphones, setHeadphonesOn] = useState(() => cueOutput() !== null)
+  const [headphones, setHeadphonesOn] = useState(() => headphonesOutput() !== null)
   const settings = useRef({ quantize, fade, pair: pairOf(pair), phones: phonesOf(phones) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
   const context = useRef<AudioContext | null>(null)
@@ -758,7 +758,6 @@ export function useMixDecks(
   useEffect(() => {
     const follow = (output: HeadphonesOutput | null): void => {
       cueOut.current = output
-      setHeadphonesOn(output !== null)
       const ear = bus.current
       if (!ear) return
       ear.route(output)
@@ -775,6 +774,7 @@ export function useMixDecks(
       }
     }
     const settle = (): void => {
+      setHeadphonesOn(headphonesOutput() !== null)
       const output = cueOutput()
       if (output !== cueOut.current) follow(output)
     }
