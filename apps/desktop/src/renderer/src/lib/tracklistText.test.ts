@@ -117,6 +117,25 @@ describe('tracklistText', () => {
     ])
   })
 
+  // A leading track number is no artist: Paste tracklist would search for an artist "01".
+  it('keeps the title tag over a file name led by a track number', async () => {
+    const readTags = vi.fn(async () => ({ title: 'Better Off Alone' }))
+    const { text } = await tracklistText([entry('/m/01 - Better Off Alone.mp3')], [], readTags)
+    expect(text).toBe('Better Off Alone')
+  })
+
+  it('writes the artist once when the title comes from a file name that already names it', async () => {
+    const readTags = vi.fn(async () => ({ artist: 'Tina Cousins' }))
+    const { text } = await tracklistText([entry('/m/Tina Cousins - Pray.wav')], [], readTags)
+    expect(text).toBe('Tina Cousins - Pray')
+  })
+
+  it('puts the artist before a file name that is only a title', async () => {
+    const readTags = vi.fn(async () => ({ artist: 'Tina Cousins' }))
+    const { text } = await tracklistText([entry('/m/Pray.wav')], [], readTags)
+    expect(text).toBe('Tina Cousins - Pray')
+  })
+
   it('writes the title alone when no artist is known', async () => {
     const readTags = vi.fn(async () => ({ title: 'Untitled Dub' }))
     expect((await tracklistText([entry('/m/a.mp3')], [], readTags)).text).toBe('Untitled Dub')

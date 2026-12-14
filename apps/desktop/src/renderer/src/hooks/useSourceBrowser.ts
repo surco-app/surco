@@ -114,6 +114,18 @@ export function readPlaylist(source: PlaylistSource, id: string): Promise<Source
     : SOURCE_READ[source].playlist(id)
 }
 
+// A set's tracks read afresh, outside the list's cache: the cache can hold last session's
+// Music list while a read runs or after one failed, and its read is cancelled when the list
+// moves on. Music still reads its library first and then in stretches, as the list does.
+export function readPlaylistAfresh(
+  source: PlaylistSource,
+  id: string,
+): Promise<SourcePlaylistEntry[]> {
+  return source === 'appleMusic'
+    ? readMusicPlaylist(id, new AbortController().signal, () => {})
+    : readPlaylist(source, id)
+}
+
 // The query functions below are built at module level, never inline in a render: the query
 // cache keeps a query's function for the whole session, and one made inside a render keeps
 // that render, and App's behind it, in memory.
@@ -142,30 +154,6 @@ const readEntriesOf =
       if (client.getQueryData(queryKey) === undefined) client.setQueryData(queryKey, last)
     })
   }
-
-// The read of one playlist, shared by the open list and anything else that needs a set's
-// tracks (Copy tracklist): one cache, and Music's library-first, stretched read for both.
-export const playlistEntriesOptions = (source: PlaylistSource, id: string, client: QueryClient) => {
-  const queryKey = ['source-playlist', source, id]
-  return {
-    queryKey,
-    queryFn: readEntriesOf(source, id, client, queryKey),
-    staleTime: Number.POSITIVE_INFINITY,
-  }
-}
-
-// A set's tracks as they stand: the list already read when there is one, or else the read.
-// Music shows last session's list while it reads a playlist again, so a read in flight is
-// waited for rather than that list taken.
-export function readPlaylistEntries(
-  client: QueryClient,
-  source: PlaylistSource,
-  id: string,
-): Promise<SourcePlaylistEntry[]> {
-  const options = playlistEntriesOptions(source, id, client)
-  const reading = client.getQueryState(options.queryKey)?.fetchStatus === 'fetching'
-  return client.fetchQuery(reading ? { ...options, staleTime: 0 } : options)
-}
 
 // Which source and playlist the list is showing, and their data. The DJ library is the
 // single truth, so nothing here is kept beyond the session: the tree and the open playlist
@@ -359,9 +347,17 @@ export function useSourceBrowser({
     ],
   )
   const otherMatchingOpen = otherProgram && playlist?.id === MATCHING_ID
+  const entriesKey = ['source-playlist', source, playlist?.id]
   const entries = useQuery({
-    ...playlistEntriesOptions(source as PlaylistSource, playlist?.id as string, queryClient),
+    queryKey: entriesKey,
+    queryFn: readEntriesOf(
+      source as PlaylistSource,
+      playlist?.id as string,
+      queryClient,
+      entriesKey,
+    ),
     enabled: source !== null && playlist !== null && !otherMatchingOpen && !reviewOpen,
+    staleTime: Number.POSITIVE_INFINITY,
   })
   const shownEntries = otherMatchingOpen
     ? otherMatchingEntries

@@ -13,7 +13,7 @@ import type { PlaylistSource, SourceNode } from '../../../shared/types'
 import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
 import type { DjReads, ProgramReads } from '../test/api'
 import { useRekordboxMembership } from './useRekordboxPlaylists'
-import { playlistEntriesOptions, readPlaylistEntries, useSourceBrowser } from './useSourceBrowser'
+import { readPlaylistAfresh, useSourceBrowser } from './useSourceBrowser'
 
 afterEach(cleanup)
 afterEach(() => vi.unstubAllEnvs())
@@ -1538,38 +1538,31 @@ describe('useSourceBrowser Music Recently added', () => {
   })
 })
 
-describe('readPlaylistEntries', () => {
+describe('readPlaylistAfresh', () => {
   const tracks = (...paths: string[]) => ({ paths, persistentIds: {}, meta: {}, missing: 0 })
 
-  // While Music reads a playlist again the list shows last session's copy of it; a copy of
-  // the set taken meanwhile must wait for the read, or it hands over tracks since removed.
-  it('waits for a Music read in flight instead of taking the last session list it shows', async () => {
-    let finish: (t: ReturnType<typeof tracks>) => void = () => {}
+  // Music's saved list from last session is what the list shows while it reads: a copy of
+  // the set must be the read itself, or it hands over tracks since removed.
+  it("reads Music's library rather than taking last session's list", async () => {
     ;(window as unknown as { api: unknown }).api = {
-      loadAppleMusicLibraryPlaylistTracks: vi.fn(
-        () => new Promise((resolve) => (finish = resolve)),
-      ),
+      loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(tracks('/m/new.mp3')),
       loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(tracks('/m/old.mp3')),
       loadAppleMusicPlaylistTracks: vi.fn(),
     }
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const opened = client.fetchQuery(playlistEntriesOptions('appleMusic', 'P1', client))
-    await waitFor(() =>
-      expect(client.getQueryData(['source-playlist', 'appleMusic', 'P1'])).toBeDefined(),
-    )
-    const copied = readPlaylistEntries(client, 'appleMusic', 'P1')
-    finish(tracks('/m/new.mp3'))
-    expect((await copied).map((e) => e.path)).toEqual(['/m/new.mp3'])
-    await opened
+    expect((await readPlaylistAfresh('appleMusic', 'P1')).map((e) => e.path)).toEqual([
+      '/m/new.mp3',
+    ])
   })
 
-  it('takes the list already read without reading the playlist again', async () => {
-    const playlist = vi.fn()
-    ;(window as unknown as { api: unknown }).api = { dj: { playlist } }
-    const client = new QueryClient()
-    const rows = [{ path: '/m/a.mp3', separator: false, meta: {} }]
-    client.setQueryData(['source-playlist', 'engine', '7'], rows)
-    expect(await readPlaylistEntries(client, 'engine', '7')).toBe(rows)
-    expect(playlist).not.toHaveBeenCalled()
+  // One AppleScript read of a long playlist times out: the list reads it in stretches.
+  it('reads a Music playlist in stretches when its library cannot be read', async () => {
+    const stretch = vi.fn().mockResolvedValue({ ...tracks('/m/a.mp3'), total: 1 })
+    ;(window as unknown as { api: unknown }).api = {
+      loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
+      loadAppleMusicPlaylistTracks: stretch,
+    }
+    expect((await readPlaylistAfresh('appleMusic', 'P1')).map((e) => e.path)).toEqual(['/m/a.mp3'])
+    expect(stretch).toHaveBeenCalledWith('P1', 1, expect.any(Number))
   })
 })

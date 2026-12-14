@@ -186,7 +186,7 @@ import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
-import { readAllTracksOf, readPlaylistEntries, useSourceBrowser } from './hooks/useSourceBrowser'
+import { readAllTracksOf, readPlaylistAfresh, useSourceBrowser } from './hooks/useSourceBrowser'
 import { cachedSpectrumOf, spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
 import { useTrackLibrary } from './hooks/useTrackLibrary'
@@ -6582,7 +6582,7 @@ export default function App(): React.JSX.Element {
   const toggleRailNames = useStableCallback(() => saveSettings({ showRailNames: !showRailNames }))
   const toggleSidebar = useStableCallback(() => saveSettings({ showSidebar: !showSidebar }))
   // Read from the library rather than from the list on screen, so any playlist of the tree
-  // copies without being opened (and the open one from the list's own read). The collection
+  // copies without being opened. The collection
   // names the tracks as the program shows them; a track it does not know (and every Music
   // track) is named by its tags. One copy at a time: a long set takes a while to name.
   const copyingTracklist = useRef(false)
@@ -6592,7 +6592,7 @@ export default function App(): React.JSX.Element {
     copyingTracklist.current = true
     try {
       const [entries, collection] = await Promise.all([
-        readPlaylistEntries(queryClient, source, node.id),
+        readPlaylistAfresh(source, node.id),
         source === 'appleMusic'
           ? undefined
           : queryClient.fetchQuery(sourceCollectionOptions(source)).catch(() => undefined),

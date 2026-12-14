@@ -14,8 +14,8 @@ const fileName = (path: string): string =>
 
 // Plain Artist - Title lines, unnumbered: Mixcloud, SoundCloud and 1001Tracklists take them
 // as they are, and Paste tracklist reads them back, so a set copied from one program pastes
-// into another. A track with no artist takes its file name when that is shaped Artist -
-// Title; otherwise its title stands alone, a line Paste tracklist leaves out. A track with no file the collection does not know (Music's cloud-only ones)
+// into another. A tag left empty is filled from a file name shaped Artist - Title; a track
+// with no artist and no such name has its title alone, a line Paste tracklist leaves out. A track with no file the collection does not know (Music's cloud-only ones)
 // has nothing to be named by: it is counted in skipped so the notice can say so.
 export async function tracklistText(
   entries: SourcePlaylistEntry[],
@@ -39,8 +39,10 @@ export async function tracklistText(
           : {}
       const file = entry.path ? fileName(entry.path) : ''
       const title = named.title || file
-      if (named.artist) lines[at] = `${named.artist} - ${title}`
-      else if (file.includes(' - ')) lines[at] = file
+      // Shaped Artist - Title, with an artist in front rather than a track number.
+      const shaped = /^(?!\d+ - ).+ - ./.test(file)
+      if (named.artist && (named.title || !shaped)) lines[at] = `${named.artist} - ${title}`
+      else if (shaped) lines[at] = file
       else if (title) lines[at] = title
     }
   }
