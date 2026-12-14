@@ -705,8 +705,8 @@ describe('reading Apple Music', () => {
     expect(readAppleMusicPlaylist).toHaveBeenLastCalledWith('B', undefined, undefined)
   })
 
-  // A tracklist copy reads a playlist nobody has open: it waits its turn behind the list's
-  // reads, and neither drops the other, or the list's read failed under a copy and back.
+  // A tracklist copy reads a playlist nobody has open: it queues with the list's reads, and
+  // neither drops the other, or the list's read failed under a copy and back.
   it('keeps a copy read waiting its turn when a playlist is opened, and the opened one too', async () => {
     const first = deferred<typeof empty>()
     readAppleMusicPlaylist.mockReturnValueOnce(first.promise).mockResolvedValue(empty)
@@ -718,7 +718,31 @@ describe('reading Apple Music', () => {
     await settle()
     first.resolve(empty)
     await Promise.all([a, b, copy])
-    expect(readAppleMusicPlaylist.mock.calls.map(([id]) => id)).toEqual(['A', 'B', 'COPY'])
+    expect(readAppleMusicPlaylist.mock.calls.map(([id]) => id)).toEqual(['A', 'COPY', 'B'])
+  })
+
+  // A copy shows nothing until it ends: behind every cover batch the list asks for, it read
+  // a long set one stretch per batch.
+  it('reads a copy ahead of the covers waiting their turn', async () => {
+    const first = deferred<typeof empty>()
+    const order: string[] = []
+    readAppleMusicPlaylist.mockReturnValueOnce(first.promise).mockImplementation(async (id) => {
+      order.push(id)
+      return empty
+    })
+    fetchAppleMusicArtwork.mockImplementation(async () => {
+      order.push('covers')
+      return { covers: [], musicClosed: false }
+    })
+    const a = invoke('applemusic:playlistTracks', 'A')
+    await settle()
+    const covers = invoke('applemusic:artwork', ['PA'])
+    await settle()
+    const copy = invoke('applemusic:playlistTracksInTurn', 'COPY', 1, 200)
+    await settle()
+    first.resolve(empty)
+    await Promise.all([a, covers, copy])
+    expect(order).toEqual(['COPY', 'covers'])
   })
 
   it('drops a playlist still waiting its turn once another is opened, since nobody is looking at it', async () => {
