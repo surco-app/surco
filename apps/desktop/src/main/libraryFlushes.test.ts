@@ -347,6 +347,7 @@ describe('flushConversionBatch with Traktor open', () => {
     try {
       await run()
     } finally {
+      if (nmlBatchOpen()) endNmlBatch()
       TRAKTOR_PROCESS.isTraktorRunning.mockResolvedValue(false)
       Object.assign(SETTINGS, { syncTraktor: false, traktorNmlPath: '' })
       STATUS.traktor = { enabled: false, found: false }
