@@ -355,6 +355,40 @@ describe('useGridChecks', () => {
     await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(false))
     expect(gridAudit).toHaveBeenCalledTimes(4)
   })
+  // A save tells the list twice: when it is queued and when the program has it. The second
+  // word arrived while the first reading was still on its way and was dropped, so a grid
+  // saved 40 ms off its kicks stayed "fine" in the filter and in the batch until a restart.
+  it('reads a track again when its grid lands while an earlier reading of it is still on its way', async () => {
+    const reads: Record<string, TrackCues> = {
+      '101': readOn('101', 0),
+      '102': readOn('102', 0),
+      '103': readOn('103', 0),
+    }
+    let held: (() => void) | null = null
+    let hold = false
+    const queued = vi.fn<Api['cues']['queued']>(
+      () =>
+        new Promise((resolve) => {
+          if (hold) held = () => resolve(null)
+          else resolve(null)
+        }),
+    )
+    const { client, wrapper } = setup(
+      vi.fn<Api['cues']['trackCues']>(async (id) => reads[id]),
+      queued,
+    )
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    expect(needsFix(result.current.checkOf('t2'))).toBe(false)
+    hold = true
+    void client.invalidateQueries({ queryKey: ['rekordbox-queued-cues', '102'] })
+    await waitFor(() => expect(held).not.toBeNull())
+    hold = false
+    reads['102'] = readOn('102', 102)
+    void client.invalidateQueries({ queryKey: trackCuesQuery('102').queryKey })
+    await act(async () => held?.())
+    await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(true))
+  })
 })
 
 // With every import analysed, the grid of each of 8,000 Traktor rows is measured, and each

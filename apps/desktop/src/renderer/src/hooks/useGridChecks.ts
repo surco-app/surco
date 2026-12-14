@@ -154,7 +154,10 @@ async function measure(client: QueryClient, contentId: string): Promise<void> {
 }
 
 async function remeasure(client: QueryClient, contentId: string): Promise<void> {
-  if (stale.includes(contentId)) return
+  // The head of the queue is already being read, and may have read what this word says is
+  // gone: a save tells of itself when queued and again when the program has it. Only a turn
+  // still waiting behind the head covers a new word.
+  if (stale.includes(contentId, draining ? 1 : 0)) return
   stale.push(contentId)
   if (draining) return
   draining = true
