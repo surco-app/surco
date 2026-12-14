@@ -13,13 +13,12 @@ const TAG_READS = 8
 const fileName = (path: string): string =>
   (path.split(/[\\/]/).pop() ?? path).replace(/\.[^.]+$/, '').normalize('NFC')
 
-// Plain Artist - Title lines, unnumbered: Mixcloud, SoundCloud and 1001Tracklists take them
-// as they are, and Paste tracklist reads them back, so a set copied from one program pastes
-// into another (save a line that starts like a time, such as the band 2:54, which Paste
-// tracklist takes for a timed set). A tag left empty is filled from a file name shaped
-// Artist - Title; a track with no artist and no such name has its title alone, a line Paste
-// tracklist leaves out. A track with no file that the collection does not know (Music's
-// cloud-only ones) has nothing to be named by: it is counted in skipped for the notice.
+// Plain Artist - Title lines, unnumbered, as Mixcloud, SoundCloud and 1001Tracklists take
+// them. Paste tracklist reads such lines back too, though not every one: it takes a text
+// with a line led by a time (the band 2:54) for a timed set, and splits a title-only line
+// at its first dash. A tag left empty is filled from a file name shaped Artist - Title. A
+// track with no file that the collection does not know (Music's cloud-only ones) has
+// nothing to be named by: it is counted in skipped for the notice.
 export async function tracklistText(
   entries: SourcePlaylistEntry[],
   collection: CollectionTrack[] | undefined,
