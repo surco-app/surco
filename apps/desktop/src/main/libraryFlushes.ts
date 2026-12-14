@@ -590,8 +590,10 @@ export async function librariesKeepingOriginal(
       held.push(program)
   }
   // Only an original that retires is released: one another program keeps stays on disk, and the
-  // end of the batch reads Serato again for it.
+  // end of the batch reads Serato again for it. A later read, just before the retire, has the
+  // last word over what an earlier one recorded.
   if (releases && held.length === 0) seratoReleases.set(path, target)
+  else seratoReleases.delete(path)
   return [...new Set(held)]
 }
 

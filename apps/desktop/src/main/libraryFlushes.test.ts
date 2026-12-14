@@ -1644,6 +1644,34 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
       }
     })
 
+    // The original is read again before it retires, after a long encode: a program that took
+    // it meanwhile keeps it, and the release the first read recorded no longer holds.
+    it('is forgotten when a later read finds another program keeping the original', async () => {
+      const roots = seratoHome(['m/a.mp3'])
+      Object.assign(SETTINGS, { syncSerato: true })
+      const read = () =>
+        librariesKeepingOriginal('/m/a.mp3', '/m/a.flac', {
+          traktorRead: () => '/t/collection.nml',
+          rootLibraries: () => ({ serato: roots, virtualdj: [] }),
+          isRunning: async () => false,
+        })
+      try {
+        expect(await read()).toEqual([])
+        const listed = vi.fn(async (_path: string) => true)
+        FILE_USE.open.mockImplementation((libraries: object) =>
+          (libraries as { traktor?: string }).traktor ? listed : FILE_USE.check,
+        )
+        expect(await read()).toEqual(['traktor'])
+        writeFileSync(join(roots[0].dir, 'database V2'), 'mid-write')
+        const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
+        await flush(serato)
+        expect(serato.enqueue).not.toHaveBeenCalledWith([], [MOVE])
+      } finally {
+        FILE_USE.open.mockImplementation(() => FILE_USE.check)
+        Object.assign(SETTINGS, { syncSerato: false })
+      }
+    })
+
     it('is queued even when database V2 no longer reads as listing the original at the end of the batch', async () => {
       await released(async (roots) => {
         writeFileSync(join(roots[0].dir, 'database V2'), 'mid-write')
