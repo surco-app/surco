@@ -472,7 +472,7 @@ describe('VirtualDJ on Windows, not measured on a real Windows yet', () => {
     expect(virtualdjRootLabel(drive)).toBe('E')
     expect(virtualdjRootLabel(home)).toBe('Local')
     expect(virtualdjRootLabel({ dir: '/Volumes/Public/VirtualDJ', root: '/Volumes/Public' })).toBe(
-      'Public',
+      'Volumes/Public',
     )
   })
 

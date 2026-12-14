@@ -14,7 +14,12 @@ import type { CopyReason, LibraryCopy, RestoreRefusal, RestoreResult } from '../
 import { HISTORY_KEEP } from './libraryHistory'
 import type { RestoreDeps } from './libraryRestore'
 import { backupFolderName } from './seratoLibraryWrite'
-import { isVirtualdjHome, type VirtualdjRoot, virtualdjRootLabel } from './virtualdjLibrary'
+import {
+  isVirtualdjHome,
+  type VirtualdjRoot,
+  virtualdjLegacyRootLabel,
+  virtualdjRootLabel,
+} from './virtualdjLibrary'
 import { HISTORY_BACKUPS, LIST_BACKUPS } from './virtualdjLibraryWrite'
 
 type Part = 'tracks' | 'lists'
@@ -36,6 +41,7 @@ const SINCE = 'since.json'
 const PARTIAL = '.partial'
 const WRITING = '.surco-write'
 const LISTS = 'MyLists'
+const VOLUMES = 'Volumes'
 const STAMP = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z(?:-\d+)?$/
 
 const labelOf = virtualdjRootLabel
@@ -202,10 +208,19 @@ interface Plan {
 
 function databasesIn(folder: string, roots: VirtualdjRoot[]): Plan['writes'] | null {
   const writes: Plan['writes'] = []
-  for (const label of names(folder).filter((n) => n !== MANIFEST)) {
+  const labels = names(folder).flatMap((n) =>
+    n === MANIFEST
+      ? []
+      : n === VOLUMES
+        ? [n, ...names(join(folder, n)).map((d) => join(n, d))]
+        : [n],
+  )
+  for (const label of labels) {
     const source = join(folder, label, 'database.xml')
     if (!existsSync(source)) continue
-    const root = roots.find((r) => labelOf(r) === label)
+    const root =
+      roots.find((r) => labelOf(r) === label) ??
+      roots.find((r) => virtualdjLegacyRootLabel(r) === label)
     if (!root) return null
     writes.push({ target: join(root.dir, 'database.xml'), bytes: readFileSync(source) })
   }
@@ -226,6 +241,16 @@ function listsIn(source: string, dirs: string[], lists: string): Plan {
   }
 }
 
+// The home library's folder in a copy, under the label it carries now or the one a drive kept
+// before it moved under Volumes.
+function homeIn(folder: string, home: VirtualdjRoot | undefined): string | null {
+  if (!home) return null
+  const label = [labelOf(home), virtualdjLegacyRootLabel(home)].find((l) =>
+    existsSync(join(folder, l)),
+  )
+  return label === undefined ? null : join(folder, label)
+}
+
 function planOf(copyId: string, deps: VirtualdjCopiesDeps): Plan | null {
   const roots = deps.roots()
   const home = homeOf(roots)
@@ -236,9 +261,9 @@ function planOf(copyId: string, deps: VirtualdjCopiesDeps): Plan | null {
     const manifest = readManifest(folder)
     const databases = manifest && databasesIn(folder, roots)
     if (!manifest || !databases) return null
-    if (!home || !existsSync(join(folder, labelOf(home))))
-      return { writes: databases, removals: [], dirs: [] }
-    const lists = listsIn(join(folder, labelOf(home), LISTS), manifest.dirs, join(home.dir, LISTS))
+    const saved = homeIn(folder, home)
+    if (!home || !saved) return { writes: databases, removals: [], dirs: [] }
+    const lists = listsIn(join(saved, LISTS), manifest.dirs, join(home.dir, LISTS))
     return {
       writes: [...databases, ...lists.writes],
       removals: lists.removals,
@@ -252,7 +277,8 @@ function planOf(copyId: string, deps: VirtualdjCopiesDeps): Plan | null {
     const writes = databasesIn(folder, roots)
     return writes && writes.length > 0 ? { writes, removals: [], dirs: [] } : null
   }
-  const source = home && join(folder, labelOf(home), LISTS)
+  const saved = homeIn(folder, home)
+  const source = saved && join(saved, LISTS)
   if (!home || !source || !existsSync(source)) return null
   return listsIn(source, [], join(home.dir, LISTS))
 }

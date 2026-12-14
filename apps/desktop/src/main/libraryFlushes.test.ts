@@ -196,7 +196,7 @@ import {
   traktorFlushDeps,
   traktorWrite,
 } from './libraryFlushes'
-import { beginNmlBatch, endNmlBatch, recordNmlPatch } from './nmlBatch'
+import { beginNmlBatch, endNmlBatch, nmlBatchOpen, recordNmlPatch } from './nmlBatch'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import { traktorPatchKey } from './verifyRegistry'
@@ -347,6 +347,7 @@ describe('flushConversionBatch with Traktor open', () => {
     try {
       await run()
     } finally {
+      if (nmlBatchOpen()) endNmlBatch()
       TRAKTOR_PROCESS.isTraktorRunning.mockResolvedValue(false)
       Object.assign(SETTINGS, { syncTraktor: false, traktorNmlPath: '' })
       STATUS.traktor = { enabled: false, found: false }
@@ -1660,17 +1661,15 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
     it('is queued even when another program fails its step first', async () => {
       await released(async (roots) => {
         const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
-        await expect(
-          flushConversionBatch(host(), sessions, {
-            rekordbox: {
-              enqueue: vi.fn(),
-              applyQuietly: () => {
-                throw new Error('rekordbox step failed')
-              },
+        await flushConversionBatch(host(), sessions, {
+          rekordbox: {
+            enqueue: vi.fn(),
+            applyQuietly: () => {
+              throw new Error('rekordbox step failed')
             },
-            serato,
-          }),
-        ).rejects.toThrow('rekordbox step failed')
+          },
+          serato,
+        })
         expect(serato.enqueue).toHaveBeenCalledWith([], [MOVE])
       })
     })
@@ -1685,7 +1684,7 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
           },
         })
         try {
-          await expect(flush(serato)).rejects.toThrow('traktor before failed')
+          await flush(serato)
         } finally {
           Object.defineProperty(SETTINGS, 'traktorNmlPath', {
             configurable: true,
@@ -2517,6 +2516,160 @@ describe('flushConversionBatch order across the three programs', () => {
       STATUS.traktor = { enabled: false, found: false }
       STATUS.engine = { enabled: false, found: false }
     }
+  })
+})
+
+// A program whose step throws is one library that could not be written. The programs after it
+// still take their moves: the retire has already sent the originals to Copias, so a move that
+// never gets queued leaves that library pointing at a missing file.
+describe('flushConversionBatch with one program failing its step', () => {
+  async function withEngine(run: () => Promise<void>) {
+    Object.assign(SETTINGS, { syncEngineDj: true, engineLibraryDir: '/e/Engine Library' })
+    STATUS.engine = { enabled: true, found: true }
+    WRITERS.repointEngineTracks.mockReset()
+    WRITERS.repointEngineTracks.mockImplementation(async () => [{ written: true, id: '1' }])
+    try {
+      await run()
+    } finally {
+      WRITERS.repointEngineTracks.mockReset()
+      Object.assign(SETTINGS, { syncEngineDj: false, engineLibraryDir: '' })
+      STATUS.engine = { enabled: false, found: false }
+    }
+  }
+
+  it('still moves Engine DJ when Traktor fails before any program settles', async () => {
+    await withEngine(async () => {
+      const engine = { enqueue: vi.fn(), applyQuietly: vi.fn() }
+      Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+        configurable: true,
+        get: () => {
+          throw new Error('traktor before failed')
+        },
+      })
+      let outcome: Awaited<ReturnType<typeof flushConversionBatch>>
+      try {
+        outcome = await flushConversionBatch(host(), sessions, {
+          rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+          engine,
+        })
+      } finally {
+        Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value: '',
+        })
+      }
+      expect(WRITERS.repointEngineTracks).toHaveBeenCalled()
+      expect(outcome.traktor).toBe('failed')
+    })
+  })
+
+  async function withTraktorStatusFailing(run: () => Promise<void>) {
+    Object.assign(SETTINGS, { addToTraktor: true })
+    const status = STATUS.traktor
+    Object.defineProperty(STATUS, 'traktor', {
+      configurable: true,
+      get: () => {
+        throw new Error('traktor status unreadable')
+      },
+    })
+    try {
+      await run()
+    } finally {
+      Object.defineProperty(STATUS, 'traktor', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: status,
+      })
+      Object.assign(SETTINGS, { addToTraktor: false })
+    }
+  }
+
+  // Adding the new tracks does not depend on the move Traktor could not prepare: every other
+  // program gets its adds, so Traktor gets them too.
+  it('still adds the converted tracks to Traktor when Traktor fails before taking its batch', async () => {
+    Object.assign(REPOINTS[0], { meta: { artist: 'Jaydee', title: 'Plastic Dreams' } })
+    try {
+      await withTraktorStatusFailing(async () => {
+        const traktor = {
+          enqueue: vi.fn(),
+          applyQuietly: vi.fn(),
+          state: () => ({ tracks: 0, changes: 0, items: [] }),
+        }
+        const outcome = await flushConversionBatch(host(), sessions, {
+          rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+          traktor,
+        })
+        expect(traktor.enqueue).toHaveBeenCalledWith([
+          expect.objectContaining({ kind: 'track', path: '/m/a.flac', add: true }),
+        ])
+        expect(outcome.traktor).toBe('failed')
+      })
+    } finally {
+      delete (REPOINTS[0] as Record<string, unknown>).meta
+    }
+  })
+
+  // Inside a bigger batch the outer end still writes what was recorded: said as failed, the
+  // check would judge those tracks now and never again once the outer end writes them.
+  it('leaves Traktor to the outer end when it fails inside a batch still open', async () => {
+    beginNmlBatch()
+    beginNmlBatch()
+    try {
+      await withTraktorStatusFailing(async () => {
+        const outcome = await flushConversionBatch(host(), sessions, {
+          rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+        })
+        expect(outcome.traktor).toBe('later')
+        expect(nmlBatchOpen()).toBe(true)
+      })
+    } finally {
+      while (nmlBatchOpen()) endNmlBatch()
+    }
+  })
+
+  // Left open, every later batch's Traktor end reads as nested in it and takes nothing, so no
+  // conversion would reach Traktor again until Surco restarts.
+  it('closes the Traktor batch when Traktor fails before taking it', async () => {
+    beginNmlBatch()
+    Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+      configurable: true,
+      get: () => {
+        throw new Error('traktor before failed')
+      },
+    })
+    try {
+      await flushConversionBatch(host(), sessions, {
+        rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+      })
+    } finally {
+      Object.defineProperty(SETTINGS, 'traktorNmlPath', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: '',
+      })
+    }
+    expect(nmlBatchOpen()).toBe(false)
+  })
+
+  it('still moves Engine DJ when rekordbox fails its settle', async () => {
+    await withEngine(async () => {
+      const engine = { enqueue: vi.fn(), applyQuietly: vi.fn() }
+      const outcome = await flushConversionBatch(host(), sessions, {
+        rekordbox: {
+          enqueue: vi.fn(),
+          applyQuietly: () => {
+            throw new Error('rekordbox step failed')
+          },
+        },
+        engine,
+      })
+      expect(WRITERS.repointEngineTracks).toHaveBeenCalled()
+      expect(outcome.rekordbox).toBe('failed')
+    })
   })
 })
 

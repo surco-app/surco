@@ -1975,7 +1975,7 @@
     "warningsReset": "Volver a mostrar los avisos",
     "backups": "Copias de las colecciones",
     "backupsReveal": "Mostrar carpeta",
-    "backupsHint": "Antes de cambiar rekordbox, Engine DJ o Traktor, Surco guarda aquí una copia de la colección. Si algo sale mal, puedes recuperarla desde esta carpeta.",
+    "backupsHint": "Antes de cambiar un programa de DJ, Surco guarda aquí una copia de la colección. Si algo sale mal, puedes recuperarla desde esta carpeta.",
     "beatportConnected": "conectado",
     "beatportHint": "Beatport no tiene API abierta. Surco busca con tu cuenta (una gratuita vale). La contraseña se guarda cifrada y solo en este ordenador.",
     "beatportUsername": "Usuario o email",

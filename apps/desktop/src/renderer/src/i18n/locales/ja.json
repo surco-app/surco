@@ -1975,7 +1975,7 @@
     "warningsReset": "警告を再び表示",
     "backups": "コレクションのバックアップ",
     "backupsReveal": "フォルダーを表示",
-    "backupsHint": "rekordbox、Engine DJ、Traktor を変更する前に、Surco はここにコレクションのコピーを保存します。問題が起きた場合は、このフォルダーから復元できます。",
+    "backupsHint": "DJ ソフトを変更する前に、Surco はここにコレクションのコピーを保存します。問題が起きた場合は、このフォルダーから復元できます。",
     "beatportConnected": "接続済み",
     "beatportHint": "BeatportはオープンAPIがありません。Surcoはアカウントで検索します（無料アカウントでも可）。パスワードは暗号化されてこのコンピュータにのみ保存されます。",
     "beatportUsername": "ユーザー名またはメールアドレス",

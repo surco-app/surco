@@ -71,12 +71,20 @@ export function virtualdjLibraryRoots(dir: string, volumesRoot: string): Virtual
   return virtualdjDriveRoots(dir, volumes)
 }
 
+// The home library is Local, so a drive keeps its name under Volumes: a drive named Local
+// would otherwise share the home library's folder in a copy.
 export const virtualdjRootLabel = (root: VirtualdjRoot): string =>
   root.root === '/'
     ? 'Local'
     : isWindowsDriveRoot(root.root)
       ? root.root[0].toUpperCase()
-      : basename(root.root)
+      : posix.join('Volumes', basename(root.root))
+
+// The label a drive's copies carried before it moved under Volumes.
+export const virtualdjLegacyRootLabel = (root: VirtualdjRoot): string =>
+  root.root === '/' || isWindowsDriveRoot(root.root)
+    ? virtualdjRootLabel(root)
+    : basename(root.root)
 
 export function virtualdjPathOf(root: VirtualdjRoot, filePath: string): string {
   if (!isVirtualdjDrivePath(filePath)) return filePath

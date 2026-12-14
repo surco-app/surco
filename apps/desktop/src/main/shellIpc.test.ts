@@ -29,7 +29,14 @@ vi.mock('./duplicateReplace', () => ({
 let keepsTrash = true
 vi.mock('./trashSupport', () => ({ volumeKeepsTrash: () => keepsTrash }))
 
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
@@ -367,6 +374,20 @@ describe('backups:reveal', () => {
     await handlerFor('backups:reveal')({})
     expect(existsSync(root)).toBe(true)
     expect(openPath).toHaveBeenCalledWith(root)
+  })
+
+  // Serato and VirtualDJ keep their copies in folders of their own beside it: without a way in
+  // from the folder the button opens, a DJ recovering by hand never finds them.
+  it('reaches the Serato and VirtualDJ copies from the folder it opens', async () => {
+    const data = mkdtempSync(join(tmpdir(), 'surco-reveal-'))
+    const root = join(data, 'backups')
+    mkdirSync(join(data, 'serato-backups', 'history'), { recursive: true })
+    setLibraryBackupRoot(root)
+    registerShellIpc(fakeMediaAccess([]), unused, free)
+    await handlerFor('backups:reveal')({})
+    await handlerFor('backups:reveal')({})
+    expect(realpathSync(join(root, 'Serato'))).toBe(realpathSync(join(data, 'serato-backups')))
+    expect(existsSync(join(root, 'VirtualDJ'))).toBe(false)
   })
 })
 

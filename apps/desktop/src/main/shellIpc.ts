@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { existsSync, lstatSync } from 'node:fs'
+import { mkdir, symlink } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { clipboard, ipcMain, shell, type WebContents } from 'electron'
 import log from 'electron-log/main'
 import type { LibraryProgram } from '../shared/djProgram'
@@ -17,6 +18,20 @@ import { volumeKeepsTrash } from './trashSupport'
 // How long the trash waits on Music. A hung Music answers only when its Apple Event times out,
 // minutes later, and the trash gives back a file Music turns out to play.
 export const MUSIC_ANSWER_MS = 5_000
+
+const REVEALED_BESIDE = [
+  ['Serato', 'serato-backups'],
+  ['VirtualDJ', 'virtualdj-backups'],
+] as const
+
+function lstatExists(path: string): boolean {
+  try {
+    lstatSync(path)
+    return true
+  } catch {
+    return false
+  }
+}
 
 function answeredInTime<T>(answer: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -202,9 +217,21 @@ export function registerShellIpc(
   // The log path is resolved here (not sent by the renderer) so this can't be
   // used to reveal arbitrary files.
   ipcMain.handle('log:reveal', () => shell.showItemInFolder(log.transports.file.getFile().path))
+  // Serato and VirtualDJ keep their copies in folders of their own beside this one: a link to
+  // each, a junction on Windows where a symlink needs an administrator, so a DJ recovering
+  // by hand finds every program's copies in the folder the button opens.
   ipcMain.handle('backups:reveal', async () => {
     const root = libraryBackupRoot()
     await mkdir(root, { recursive: true })
+    for (const [name, folder] of REVEALED_BESIDE) {
+      const target = join(dirname(root), folder)
+      const link = join(root, name)
+      try {
+        if (existsSync(target) && !lstatExists(link)) await symlink(target, link, 'junction')
+      } catch (err) {
+        log.warn(`backups: linking ${folder} failed: ${String(err)}`)
+      }
+    }
     return shell.openPath(root)
   })
 }

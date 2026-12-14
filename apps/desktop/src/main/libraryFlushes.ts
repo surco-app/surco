@@ -831,11 +831,21 @@ export async function flushConversionBatch(
   const outcome: Partial<FlushOutcome> = {}
   let seratoMoved: string[] = []
   let run!: ConversionRun
-  // Serato's step runs even when another program's throws, in its before() or its settle: a
-  // move its retire released has no other way back to the track.
+  // A program whose step throws is one library left unwritten, never the end of the batch: the
+  // retire has already sent the originals to Copias, so every other program still takes its
+  // moves. Serato's step runs even when the shared steps around them throw: a move its retire
+  // released has no other way back to the track.
+  const broken = new Set<WritableProgram>()
   try {
     try {
-      for (const program of FLUSH_ORDER) await flushers[program].before()
+      for (const program of FLUSH_ORDER) {
+        try {
+          await flushers[program].before()
+        } catch (err) {
+          log.error(`${program}: preparing the converted tracks failed: ${String(err)}`)
+          broken.add(program)
+        }
+      }
     } finally {
       // The run's repoints, taken once: rekordbox and Engine DJ each apply the same list to
       // their own library, and closing the batch twice would hand the second one nothing.
@@ -846,7 +856,17 @@ export async function flushConversionBatch(
         addable: repoints.some((repoint) => repoint.meta),
       }
     }
-    for (const program of FLUSH_ORDER) await settle(outcome, program, flushers[program], run)
+    // A program whose move could not be prepared still adds the new tracks: adding them does
+    // not depend on the move, and every other program gets its adds.
+    for (const program of FLUSH_ORDER) {
+      try {
+        await settle(outcome, program, flushers[program], run)
+      } catch (err) {
+        log.error(`${program}: queueing the converted tracks failed: ${String(err)}`)
+        outcome[program] = 'failed'
+      }
+      if (broken.has(program)) outcome[program] = 'failed'
+    }
   } finally {
     const released = run.later ? [] : takeSeratoReleases(run.repoints)
     if (queues.serato) {
@@ -1091,50 +1111,68 @@ function traktorConversionFlusher(
   traktorQueue: ConversionQueues['traktor'],
 ): ConversionFlusher<'traktor'> {
   let traktor: FlushOutcome['traktor'] = 'off'
+  const traktorBefore = async (taken: () => void) => {
+    const { deps: traktorDeps, allowed } = conversionTraktorDeps(host, sessions.traktor)
+    const traktorHold = traktorQueue && holdInQueue(traktorQueue, bootVolumeName)
+    let patches: NmlPatch[] = []
+    let synced: { patches: NmlPatch[]; result: SyncResult } | undefined
+    let traktorHeld = false
+    // An end nested in a batch still open takes nothing: the outer end flushes, and judges.
+    let traktorLater = false
+    await flushTraktorSync({
+      ...traktorDeps,
+      ...(traktorHold && {
+        ensureTraktorClosed: closedWithoutAsking(isTraktorRunning),
+        showBlockedDialog: () => {},
+      }),
+      endNmlBatch: () => {
+        taken()
+        patches = allowed(endNmlBatch())
+        traktorLater = nmlBatchOpen()
+        return patches
+      },
+      syncCollection: async (path, list) => {
+        const result = await traktorDeps.syncCollection(path, list)
+        synced = { patches: list, result }
+        return result
+      },
+      queue: traktorHold && {
+        waiting: traktorHold.waiting,
+        hold: (list, path) => {
+          traktorHeld = true
+          return traktorHold.hold(list, path)
+        },
+      },
+    })
+    traktor = traktorLater
+      ? 'later'
+      : patches.length === 0
+        ? 'off'
+        : traktorHeld
+          ? 'queued'
+          : synced
+            ? traktorWrite(synced.patches, synced.result)
+            : traktorDeps.collectionMissing
+              ? 'failed'
+              : 'off'
+  }
   return {
     before: async () => {
-      const { deps: traktorDeps, allowed } = conversionTraktorDeps(host, sessions.traktor)
-      const traktorHold = traktorQueue && holdInQueue(traktorQueue, bootVolumeName)
-      let patches: NmlPatch[] = []
-      let synced: { patches: NmlPatch[]; result: SyncResult } | undefined
-      let traktorHeld = false
-      // An end nested in a batch still open takes nothing: the outer end flushes, and judges.
-      let traktorLater = false
-      await flushTraktorSync({
-        ...traktorDeps,
-        ...(traktorHold && {
-          ensureTraktorClosed: closedWithoutAsking(isTraktorRunning),
-          showBlockedDialog: () => {},
-        }),
-        endNmlBatch: () => {
-          patches = allowed(endNmlBatch())
-          traktorLater = nmlBatchOpen()
-          return patches
-        },
-        syncCollection: async (path, list) => {
-          const result = await traktorDeps.syncCollection(path, list)
-          synced = { patches: list, result }
-          return result
-        },
-        queue: traktorHold && {
-          waiting: traktorHold.waiting,
-          hold: (list, path) => {
-            traktorHeld = true
-            return traktorHold.hold(list, path)
-          },
-        },
-      })
-      traktor = traktorLater
-        ? 'later'
-        : patches.length === 0
-          ? 'off'
-          : traktorHeld
-            ? 'queued'
-            : synced
-              ? traktorWrite(synced.patches, synced.result)
-              : traktorDeps.collectionMissing
-                ? 'failed'
-                : 'off'
+      let ended = false
+      try {
+        await traktorBefore(() => {
+          ended = true
+        })
+      } catch (err) {
+        if (ended) throw err
+        // Left open, every later batch's end would read as nested in this one and take
+        // nothing: Traktor would get no conversion again until Surco restarts. Nested in a
+        // batch still open, the outer end writes what was recorded and is the one to judge it.
+        endNmlBatch()
+        if (!nmlBatchOpen()) throw err
+        log.warn(`traktor: preparing the converted tracks failed inside a batch: ${String(err)}`)
+        traktor = 'later'
+      }
     },
     after: async ({ repoints, addable }) => {
       const addToTraktor = getSettings().addToTraktor
