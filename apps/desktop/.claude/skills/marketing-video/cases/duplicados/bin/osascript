@@ -1,0 +1,3 @@
+#!/bin/sh
+# Apple Music answers that it holds none of these files, so a take never reads the real library.
+exit 0

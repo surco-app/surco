@@ -17,7 +17,7 @@ node video.mjs <case> --prepare      # rebuild the input fixtures first
 node video.mjs <case> --build-only   # re-assemble from the last recording
 ```
 
-Cases live in `cases/<case>/`: `apple-music`, `calidad`, `titulos`, `carpeta`, `cues`.
+Cases live in `cases/<case>/`: `apple-music`, `calidad`, `titulos`, `carpeta`, `cues`, `duplicados`.
 The MP4 lands in `$SURCO_VIDEO_DIR/out/surco-<case>.mp4`.
 
 | Variable | Default | Meaning |
@@ -56,7 +56,9 @@ file and running `--build-only` without recording again.
 
 ## What each case touches
 
-Every session uses a throwaway `--user-data-dir`, deleted on exit.
+Every session uses a throwaway `--user-data-dir`, deleted on exit, and launches the app
+quietly (`run-desktop/quiet-launch.mjs`): the window is never shown or focused, and the
+screencast still records it.
 
 - `apple-music` **adds a track to the real Apple Music library**. Remove the entry
   (and the file Music copied into its media folder) afterwards.
@@ -66,6 +68,10 @@ Every session uses a throwaway `--user-data-dir`, deleted on exit.
 - `cues` copies `~/Library/Pioneer/rekordbox/master.db` and one track's ANLZ into the
   work dir, clears that track's cues, renames playlist `1096465097` to "Himnos" and
   hides playlists named after gigs, all in the copy. The real collection is only read.
+- `duplicados` builds a DJ folder (three tracks with a worse MP3 copy) and a Serato library
+  under its own home, which the session hands the app with `app.setPath('home')`, so the
+  take reads that Serato library and never `~/Music/_Serato_`. Its `bin/osascript` answers
+  empty, so the real Apple Music is never asked. The removed MP3s go to the real Trash.
 - `calidad`'s `prepare.mjs` runs the app for 90 s to warm the analysis cache, so the
   verdicts appear at once in the take.
 

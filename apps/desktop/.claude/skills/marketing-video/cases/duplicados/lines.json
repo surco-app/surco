@@ -1,0 +1,11 @@
+[
+  {"id": "open", "say": "Arrastras a Surco la carpeta donde tienes tu música.", "sub": "Arrastras a Surco la carpeta donde tienes tu música."},
+  {"id": "serato", "say": "Así está tu Serato. En el creit Bodas hay temas en emepetrés que también tienes en aif.", "sub": "Así está tu Serato. En el crate Bodas hay temas en MP3 que también tienes en AIFF."},
+  {"id": "review", "say": "Vuelves a tus pistas, abres el menú y eliges Revisar.", "sub": "Vuelves a tus pistas, abres el menú y eliges Revisar."},
+  {"id": "dups", "say": "En Duplicados, Surco junta las copias de cada tema y te enseña su formato, su calidad y lo que ocupan.", "sub": "En Duplicados, Surco junta las copias de cada tema y te enseña su formato, su calidad y lo que ocupan."},
+  {"id": "pick", "say": "Ya marca para quedarse la que mejor suena. Si prefieres otra, haces clic en ella. Pulsas Quitar una copia en cada tema.", "sub": "Ya marca para quedarse la que mejor suena. Si prefieres otra, haces clic en ella. Pulsas Quitar 1 copia en cada tema."},
+  {"id": "apply", "say": "Pulsas Aplicar y lees el resumen antes de confirmar.", "sub": "Pulsas Aplicar y lees el resumen antes de confirmar."},
+  {"id": "done", "say": "Serato pasa a la copia que se queda, y la otra va a la papelera.", "sub": "Serato pasa a la copia que se queda, y la otra va a la papelera."},
+  {"id": "check", "say": "Y en Serato, el creit Bodas tiene ahora los aif, en el mismo orden. Ningún enlace roto.", "sub": "Y en Serato, el crate Bodas tiene ahora los AIFF, en el mismo orden. Ningún enlace roto."},
+  {"id": "close", "say": "Hazlo con Serato y récordbox cerrados. Si la pista también está en récordbox, sus playlists cambian igual.", "sub": "Hazlo con Serato y rekordbox cerrados. Si la pista también está en rekordbox, sus playlists cambian igual."}
+]
