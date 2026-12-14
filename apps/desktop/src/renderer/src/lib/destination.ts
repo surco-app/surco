@@ -152,28 +152,33 @@ export function plannedWrite({
 }
 
 // Whether a conversion lands only in Music's media folder, as main's isAppleMusicOnly reads the
-// job useTrackProcessing sends: Music takes it, no copy stays in the output folder, Engine DJ
-// gets none and it is not rewritten where it lives.
+// job: Music takes it, no copy stays in the output folder, Engine DJ gets none and it is not
+// rewritten where it lives. A library row sends no destination, so main reads Settings for it,
+// and one Music replaces gets nothing for Engine DJ (main's musicReplaces).
 export function landsOnlyInMusic({
+  track,
   picked,
   settings,
   macOS,
   format,
   inPlace,
 }: {
+  track: Pick<TrackItem, 'inputPath' | 'programs' | 'fromAppleMusic' | 'held'>
   picked: Pick<ReturnType<typeof fromDestination>, 'addToAppleMusic' | 'keepOutputCopy'>
   settings: { addToAppleMusic: boolean; keepOutputCopy: boolean; addToEngineDj: boolean }
   macOS: boolean
   format: OutputFormat
   inPlace: boolean
 }): boolean {
+  const libraryRow = isLibraryRow(track)
+  const facets = libraryRow ? settings : picked
   const keepsCopy =
-    picked.keepOutputCopy ||
-    (picked.addToAppleMusic && settings.addToAppleMusic && settings.keepOutputCopy)
+    facets.keepOutputCopy ||
+    (facets.addToAppleMusic && settings.addToAppleMusic && settings.keepOutputCopy)
   return (
-    musicTakes(picked.addToAppleMusic, macOS, format) &&
+    musicTakes(facets.addToAppleMusic, macOS, format) &&
     !keepsCopy &&
-    !settings.addToEngineDj &&
+    !(settings.addToEngineDj && !libraryRow) &&
     !inPlace
   )
 }

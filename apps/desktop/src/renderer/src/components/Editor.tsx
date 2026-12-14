@@ -2414,20 +2414,23 @@ export const Editor = memo(function Editor({
   // format or a name of its own other than the file's gives it one. A typed name wins over
   // the pattern, as the run reads it.
   // Sent only to Music a conversion lands in Music's media folder, not the output folder: that
-  // is the drive whose Serato library it lands in.
+  // is the drive whose Serato library it lands in. One track goes where the editor's pick sends
+  // it; a selection where its batch does, by the pick or else by Settings.
   const { data: musicMediaFolder } = useQuery({
     queryKey: ['applemusic', 'mediaFolder'],
     queryFn: () => window.api.appleMusicMediaFolder(),
-    enabled: isMacOS() && picked.addToAppleMusic && appSettings.syncSerato,
+    enabled: isMacOS() && appSettings.syncSerato && (picked.addToAppleMusic || addToAppleMusic),
     staleTime: Number.POSITIVE_INFINITY,
   })
-  const musicPicked = picked.addToAppleMusic
-  const copyPicked = picked.keepOutputCopy
+  const facetsPicked = isMulti && !batchPick.destination ? null : picked
+  const musicPicked = facetsPicked ? facetsPicked.addToAppleMusic : addToAppleMusic
   const { keepOutputCopy } = appSettings
+  const copyPicked = facetsPicked ? facetsPicked.keepOutputCopy : keepOutputCopy
   const landingDir = useCallback(
-    (trackFormat: OutputFormat, inPlace: boolean) =>
+    (track: TrackItem, trackFormat: OutputFormat, inPlace: boolean) =>
       musicMediaFolder &&
       landsOnlyInMusic({
+        track,
         picked: { addToAppleMusic: musicPicked, keepOutputCopy: copyPicked },
         settings: { addToAppleMusic, keepOutputCopy, addToEngineDj },
         macOS: isMacOS(),
@@ -2459,7 +2462,7 @@ export const Editor = memo(function Editor({
             if (!place) return []
             if (!place.inPlace)
               return place.inSourceFolder ||
-                sameSeratoLibrary(t.inputPath, landingDir(trackFormat, false))
+                sameSeratoLibrary(t.inputPath, landingDir(t, trackFormat, false))
                 ? [t.inputPath]
                 : []
             const name =
@@ -2516,7 +2519,7 @@ export const Editor = memo(function Editor({
       : !replacedFile &&
           (willEditInPlace
             ? pathMoves(item.inputPath, item.outputName?.trim() || defaultOutputName, format)
-            : inSourceFolder || sameSeratoLibrary(item.inputPath, landingDir(format, false)))
+            : inSourceFolder || sameSeratoLibrary(item.inputPath, landingDir(item, format, false)))
         ? [item.inputPath]
         : [],
   })

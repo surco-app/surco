@@ -2677,6 +2677,28 @@ describe('Editor multi-select', () => {
     expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
   })
 
+  // A selection with no destination picked goes where Settings sends it, whatever format its
+  // anchor track has: here only to Music, on the home drive Serato follows.
+  it('warns that Serato loses the stars when a selection Settings sends only to Apple Music lands on its drive', async () => {
+    seratoHolds('/s/two.wav')
+    Object.assign(window.api, {
+      appleMusicMediaFolder: vi.fn().mockResolvedValue('/Users/dj/Music/Music/Media'),
+    })
+    renderMulti({
+      platform: 'darwin',
+      fileA: '/x/one.flac',
+      fileB: '/s/two.wav',
+      settings: {
+        syncSerato: true,
+        addToAppleMusic: true,
+        keepOutputCopy: false,
+        outputFormat: 'source',
+        outputDir: '/Volumes/USB/Booth',
+      },
+    })
+    expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+  })
+
   it('stays quiet when a selected loose file Serato lists goes onto another drive', async () => {
     seratoHolds('/s/kumara - one.flac')
     renderMulti({

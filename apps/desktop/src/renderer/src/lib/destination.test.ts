@@ -9,6 +9,7 @@ import {
   exportReadiness,
   fromDestination,
   isLibraryRow,
+  landsOnlyInMusic,
   neverToMusic,
   plannedWrite,
   toDestination,
@@ -214,6 +215,51 @@ function onDisk(over: Partial<TrackItem> = {}): TrackItem {
   const read = track('/music/a.wav')
   return { ...read, diskSignature: trackSignature(read), fillSignature: 'filled', ...over }
 }
+
+describe('landsOnlyInMusic', () => {
+  const settings = { addToAppleMusic: true, keepOutputCopy: false, addToEngineDj: true }
+  const folder = { addToAppleMusic: false, keepOutputCopy: true }
+
+  // A library row sends no destination: main reads Settings for it, and a row Music replaces
+  // gets nothing for Engine DJ, so it lands only in Music whatever the editor's pick says.
+  it('reads Settings and leaves Engine DJ out for a library row', () => {
+    expect(
+      landsOnlyInMusic({
+        track: track('/m/a.wav', { programs: ['rekordbox'] }),
+        picked: folder,
+        settings,
+        macOS: true,
+        format: 'aiff',
+        inPlace: false,
+      }),
+    ).toBe(true)
+  })
+
+  it('gives a loose row the copy Engine DJ needs and its own pick', () => {
+    const loose = { track: track('/m/a.wav'), macOS: true, format: 'aiff' as const, inPlace: false }
+    expect(
+      landsOnlyInMusic({
+        ...loose,
+        picked: { addToAppleMusic: true, keepOutputCopy: false },
+        settings,
+      }),
+    ).toBe(false)
+    expect(
+      landsOnlyInMusic({
+        ...loose,
+        picked: folder,
+        settings: { ...settings, addToEngineDj: false },
+      }),
+    ).toBe(false)
+    expect(
+      landsOnlyInMusic({
+        ...loose,
+        picked: { addToAppleMusic: true, keepOutputCopy: false },
+        settings: { ...settings, addToEngineDj: false },
+      }),
+    ).toBe(true)
+  })
+})
 
 describe('isLibraryRow', () => {
   it('gives the library button to a row a library uses, in a format it can keep', () => {
