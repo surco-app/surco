@@ -186,7 +186,7 @@ import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
-import { playlistEntriesOptions, readAllTracksOf, useSourceBrowser } from './hooks/useSourceBrowser'
+import { readAllTracksOf, readPlaylistEntries, useSourceBrowser } from './hooks/useSourceBrowser'
 import { cachedSpectrumOf, spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
 import { useTrackLibrary } from './hooks/useTrackLibrary'
@@ -6592,10 +6592,10 @@ export default function App(): React.JSX.Element {
     copyingTracklist.current = true
     try {
       const [entries, collection] = await Promise.all([
-        queryClient.fetchQuery(playlistEntriesOptions(source, node.id, queryClient)),
+        readPlaylistEntries(queryClient, source, node.id),
         source === 'appleMusic'
           ? undefined
-          : queryClient.fetchQuery(sourceCollectionOptions(source)),
+          : queryClient.fetchQuery(sourceCollectionOptions(source)).catch(() => undefined),
       ])
       const { text, skipped } = await tracklistText(entries, collection, window.api.readTags)
       if (!text) {

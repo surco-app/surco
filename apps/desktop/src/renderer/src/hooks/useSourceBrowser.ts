@@ -154,6 +154,19 @@ export const playlistEntriesOptions = (source: PlaylistSource, id: string, clien
   }
 }
 
+// A set's tracks as they stand: the list already read when there is one, or else the read.
+// Music shows last session's list while it reads a playlist again, so a read in flight is
+// waited for rather than that list taken.
+export function readPlaylistEntries(
+  client: QueryClient,
+  source: PlaylistSource,
+  id: string,
+): Promise<SourcePlaylistEntry[]> {
+  const options = playlistEntriesOptions(source, id, client)
+  const reading = client.getQueryState(options.queryKey)?.fetchStatus === 'fetching'
+  return client.fetchQuery(reading ? { ...options, staleTime: 0 } : options)
+}
+
 // Which source and playlist the list is showing, and their data. The DJ library is the
 // single truth, so nothing here is kept beyond the session: the tree and the open playlist
 // are re-read whenever Surco gets the focus back, which is when a change made in rekordbox

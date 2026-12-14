@@ -1518,6 +1518,30 @@ describe('App Engine DJ cues', () => {
     expect(copyText).toHaveBeenCalledTimes(1)
   })
 
+  // The set itself was read: the tags still name its tracks when the collection is locked.
+  it('names the tracks by their tags when the collection cannot be read', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    openEngine({
+      copyText,
+      readTags: vi.fn().mockResolvedValue({ artist: 'Tina Cousins', title: 'Pray' }),
+      dj: djReads({
+        engine: {
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([
+              { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' },
+            ]),
+          collection: vi.fn<ProgramReads['collection']>().mockRejectedValue(new Error('locked')),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+    fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray'))
+  })
+
   it('says the library could not be read rather than copying part of a set', async () => {
     const copyText = vi.fn().mockResolvedValue(undefined)
     openEngine({

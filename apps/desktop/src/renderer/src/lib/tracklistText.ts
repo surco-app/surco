@@ -14,7 +14,8 @@ const fileName = (path: string): string =>
 
 // Plain Artist - Title lines, unnumbered: Mixcloud, SoundCloud and 1001Tracklists take them
 // as they are, and Paste tracklist reads them back, so a set copied from one program pastes
-// into another. A track with no file the collection does not know (Music's cloud-only ones)
+// into another. A track with no artist takes its file name when that is shaped Artist -
+// Title; otherwise its title stands alone, a line Paste tracklist leaves out. A track with no file the collection does not know (Music's cloud-only ones)
 // has nothing to be named by: it is counted in skipped so the notice can say so.
 export async function tracklistText(
   entries: SourcePlaylistEntry[],
@@ -36,8 +37,11 @@ export async function tracklistText(
         : entry.path
           ? await readTags(entry.path).catch(() => ({}))
           : {}
-      const title = named.title || (entry.path ? fileName(entry.path) : '')
-      if (title) lines[at] = named.artist ? `${named.artist} - ${title}` : title
+      const file = entry.path ? fileName(entry.path) : ''
+      const title = named.title || file
+      if (named.artist) lines[at] = `${named.artist} - ${title}`
+      else if (file.includes(' - ')) lines[at] = file
+      else if (title) lines[at] = title
     }
   }
   await Promise.all(Array.from({ length: Math.min(TAG_READS, tracks.length) }, name))

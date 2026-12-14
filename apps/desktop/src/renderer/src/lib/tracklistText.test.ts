@@ -106,6 +106,17 @@ describe('tracklistText', () => {
     )
   })
 
+  // An untagged file is often named Artist - Title: that line reads back through Paste
+  // tracklist, which leaves out a line with no dash in it.
+  it('uses a file name shaped Artist - Title for a track with no artist', async () => {
+    const readTags = vi.fn(async () => ({ title: 'Pray' }))
+    const { text } = await tracklistText([entry('/m/Tina Cousins - Pray.mp3')], [], readTags)
+    expect(text).toBe('Tina Cousins - Pray')
+    expect(parseTracklist(text).lines.map((l) => [l.artist, l.title])).toEqual([
+      ['Tina Cousins', 'Pray'],
+    ])
+  })
+
   it('writes the title alone when no artist is known', async () => {
     const readTags = vi.fn(async () => ({ title: 'Untitled Dub' }))
     expect((await tracklistText([entry('/m/a.mp3')], [], readTags)).text).toBe('Untitled Dub')

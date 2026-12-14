@@ -13,7 +13,7 @@ import type { PlaylistSource, SourceNode } from '../../../shared/types'
 import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
 import type { DjReads, ProgramReads } from '../test/api'
 import { useRekordboxMembership } from './useRekordboxPlaylists'
-import { useSourceBrowser } from './useSourceBrowser'
+import { playlistEntriesOptions, readPlaylistEntries, useSourceBrowser } from './useSourceBrowser'
 
 afterEach(cleanup)
 afterEach(() => vi.unstubAllEnvs())
@@ -1535,5 +1535,41 @@ describe('useSourceBrowser Music Recently added', () => {
     act(() => result.current.selectSource('appleMusic'))
     await waitFor(() => expect(result.current.tree?.[0]).toMatchObject({ count: 0 }))
     expect(result.current.playlist).toBeNull()
+  })
+})
+
+describe('readPlaylistEntries', () => {
+  const tracks = (...paths: string[]) => ({ paths, persistentIds: {}, meta: {}, missing: 0 })
+
+  // While Music reads a playlist again the list shows last session's copy of it; a copy of
+  // the set taken meanwhile must wait for the read, or it hands over tracks since removed.
+  it('waits for a Music read in flight instead of taking the last session list it shows', async () => {
+    let finish: (t: ReturnType<typeof tracks>) => void = () => {}
+    ;(window as unknown as { api: unknown }).api = {
+      loadAppleMusicLibraryPlaylistTracks: vi.fn(
+        () => new Promise((resolve) => (finish = resolve)),
+      ),
+      loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(tracks('/m/old.mp3')),
+      loadAppleMusicPlaylistTracks: vi.fn(),
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const opened = client.fetchQuery(playlistEntriesOptions('appleMusic', 'P1', client))
+    await waitFor(() =>
+      expect(client.getQueryData(['source-playlist', 'appleMusic', 'P1'])).toBeDefined(),
+    )
+    const copied = readPlaylistEntries(client, 'appleMusic', 'P1')
+    finish(tracks('/m/new.mp3'))
+    expect((await copied).map((e) => e.path)).toEqual(['/m/new.mp3'])
+    await opened
+  })
+
+  it('takes the list already read without reading the playlist again', async () => {
+    const playlist = vi.fn()
+    ;(window as unknown as { api: unknown }).api = { dj: { playlist } }
+    const client = new QueryClient()
+    const rows = [{ path: '/m/a.mp3', separator: false, meta: {} }]
+    client.setQueryData(['source-playlist', 'engine', '7'], rows)
+    expect(await readPlaylistEntries(client, 'engine', '7')).toBe(rows)
+    expect(playlist).not.toHaveBeenCalled()
   })
 })
