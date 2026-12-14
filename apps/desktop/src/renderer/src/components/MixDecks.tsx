@@ -86,6 +86,7 @@ import {
   LANES_CLASS,
   laneRowsOf,
   PHONES_DECK_COLUMNS,
+  PHONES_PX,
   PlayerDecksFrame,
   TEMPO_COLUMN_PX,
   TRANSPORT_ROW_PX,
@@ -116,8 +117,6 @@ const TRIM_TOP_DB = 9
 const EQ_TOP_DB = 6
 // Two bars of 5 px and the 1 px between them: wide enough to read from across the booth.
 const METER_PX = 11
-// Wide enough for CUE and MASTER side by side under the MIX knob.
-const PHONES_PX = 76
 // LEVEL starts at three quarters, so a double click puts the headphones back where they began.
 const PHONES_LEVEL_REST = 0.75
 
@@ -170,7 +169,7 @@ const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
 // The headphones' CUE has a border at rest and fills in its deck's colour when lit, so which
 // decks are in the DJ's ears reads across the booth.
 const PHONES_CUE =
-  'press relative flex h-[22px] w-10 shrink-0 items-center justify-center rounded-[5px] border border-[var(--color-line-strong)] text-label font-semibold text-fg-muted hover:text-fg'
+  'press relative flex w-10 shrink-0 items-center justify-center rounded-[5px] border border-[var(--color-line-strong)] text-label font-semibold text-fg-muted hover:text-fg'
 const PHONES_CUE_ON = {
   A: 'aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]',
   B: 'aria-pressed:border-[var(--color-warn-label)] aria-pressed:bg-[var(--color-warn)]/15 aria-pressed:text-[var(--color-warn-label)]',
@@ -1755,17 +1754,20 @@ function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): Rea
 
 // djay 6's channel: the four knobs in a column on the outside, and by the line between A and B
 // the meter and the fader side by side. Both columns span the same height, so the top of the
-// meter and of the fader's travel stand level with Trim, and their bottoms with Low's name.
+// meter and of the fader's travel stand level with Trim, and their bottoms with Low's name, or
+// with the headphones' CUE under it when there is one.
 function Channel({
   letter,
   deck,
-  compact,
+  knobPx,
   phones,
+  tight,
 }: {
   letter: Letter
   deck: MixDeckControls
-  compact: boolean
+  knobPx: number
   phones: boolean
+  tight: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
@@ -1792,8 +1794,7 @@ function Channel({
       name={tr('editor.matchingMixOnDeck', { control: label, letter })}
       value={value}
       topDb={top}
-      // Under 980 px the knobs give 2 px each to the channel fader and meter beside them.
-      size={compact ? 22 : 24}
+      size={knobPx}
       onChange={set}
     />
   )
@@ -1812,7 +1813,8 @@ function Channel({
           type="button"
           data-testid={`mix-phones-cue-${id}`}
           aria-pressed={deck.cueOn}
-          aria-label={cue}
+          aria-label={tr('editor.matchingMixOnDeck', { control: 'CUE', letter })}
+          style={{ height: tight ? 18 : 22 }}
           onClick={() => deck.setCueOn(!deck.cueOn)}
           className={`${PHONES_CUE} ${PHONES_CUE_ON[letter]}`}
         >
@@ -1864,9 +1866,8 @@ function Channel({
 
 // The headphones between the channels, at the foot as on a DJM: LEVEL, and MIX from the cued
 // decks alone to the room alone.
-function Phones({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.Element {
+function Phones({ mix, knobPx }: { mix: Decks; knobPx: number }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const size = compact ? 22 : 24
   return (
     <div
       data-testid="mix-phones"
@@ -1877,29 +1878,31 @@ function Phones({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.E
       <Knob
         testid="mix-phones-level"
         label="Level"
-        name={tr('editor.matchingMixPhonesLevel')}
+        name={tr('editor.matchingMixOnPhones', { control: 'Level' })}
         value={mix.phonesLevel}
         readout={tr('player.volumeValue', { pct: Math.round(mix.phonesLevel * 100) })}
         from="start"
         rest={PHONES_LEVEL_REST}
-        size={size}
+        size={knobPx}
         onChange={mix.setPhonesLevel}
       />
       <div className="flex w-full flex-col items-center gap-1">
         <Knob
           testid="mix-phones-mix"
           label="Mix"
-          name={tr('editor.matchingMixPhonesMix')}
+          name={tr('editor.matchingMixOnPhones', { control: 'Mix' })}
           value={mix.cueMix}
           readout={tr('editor.matchingMixPhonesMixValue', {
             cue: Math.round((1 - mix.cueMix) * 100),
             master: Math.round(mix.cueMix * 100),
           })}
-          size={size}
+          size={knobPx}
           onChange={mix.setCueMix}
         />
         <div
+          data-testid="mix-phones-ends"
           aria-hidden="true"
+          style={{ columnGap: 6 }}
           className="flex w-full justify-between text-label leading-none font-semibold tracking-[0.06em] text-fg-muted uppercase"
         >
           <span>Cue</span>
@@ -1910,12 +1913,25 @@ function Phones({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.E
   )
 }
 
-function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.Element {
+function Mixer({
+  mix,
+  compact,
+  tiny,
+}: {
+  mix: Decks
+  compact: boolean
+  tiny: boolean
+}): React.JSX.Element {
+  // Under 980 px the knobs give 2 px each to the channel fader and meter beside them. At 620 px
+  // the knob column has 155 px, and four knobs and CUE only fit with 3 px between them if the
+  // knobs give 3 px more and CUE 4.
+  const tight = tiny && mix.headphones
+  const knobPx = tight ? 19 : compact ? 22 : 24
   return (
     <div data-testid="mix-mixer" className="flex min-h-0 flex-1">
-      <Channel letter="A" deck={mix.a} compact={compact} phones={mix.headphones} />
+      <Channel letter="A" deck={mix.a} knobPx={knobPx} phones={mix.headphones} tight={tight} />
       {mix.headphones ? (
-        <Phones mix={mix} compact={compact} />
+        <Phones mix={mix} knobPx={knobPx} />
       ) : (
         <span
           data-testid="mix-mixer-rule"
@@ -1923,7 +1939,7 @@ function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.El
           className="w-px self-stretch bg-[var(--color-line)]"
         />
       )}
-      <Channel letter="B" deck={mix.b} compact={compact} phones={mix.headphones} />
+      <Channel letter="B" deck={mix.b} knobPx={knobPx} phones={mix.headphones} tight={tight} />
     </div>
   )
 }
@@ -2235,7 +2251,7 @@ export function MixDecks({
               />
             </div>
           </div>
-          <Mixer mix={mix} compact={compact} />
+          <Mixer mix={mix} compact={compact} tiny={tiny} />
           <span
             data-testid="mix-mixer-edge-b"
             aria-hidden="true"

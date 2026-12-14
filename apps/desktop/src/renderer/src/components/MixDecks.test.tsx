@@ -9,11 +9,12 @@ import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { DeckTrack, MixDeckControls, MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
+import es from '../i18n/locales/es.json'
 import { clearDraggedRows, setDraggedRows } from '../lib/reorderDrag'
 import { runKeyClaim } from '../lib/spaceClaim'
 import { hoverTooltip } from '../test/tooltip'
 import { MixDecks as MixDecksView, PlayerDecks } from './MixDecks'
-import { PlayerDecksPlaceholder } from './PlayerDecksFrame'
+import { PHONES_PX, PlayerDecksPlaceholder } from './PlayerDecksFrame'
 
 const knobRenders = vi.hoisted(() => ({ count: 0 }))
 const playerCommits = vi.hoisted(() => ({ count: 0 }))
@@ -3115,8 +3116,10 @@ describe('the headphones on the mixer', () => {
     expect(mix.a.setCueOn).toHaveBeenLastCalledWith(false)
     fireEvent.click(screen.getByTestId('mix-phones-cue-b'))
     expect(mix.b.setCueOn).toHaveBeenCalledWith(true)
+    // Its name starts with the CUE it shows, so a voice command for what the DJ sees finds it;
+    // the longer words are the tooltip.
     expect(screen.getByTestId('mix-phones-cue-b')).toHaveAccessibleName(
-      i18n.t('editor.matchingMixPhonesCue', { letter: 'B' }),
+      i18n.t('editor.matchingMixOnDeck', { control: 'CUE', letter: 'B' }),
     )
     expect(hoverTooltip(screen.getByTestId('mix-phones-cue-a'))).toBe(
       i18n.t('editor.matchingMixPhonesCue', { letter: 'A' }),
@@ -3131,8 +3134,10 @@ describe('the headphones on the mixer', () => {
     const phones = within(screen.getByTestId('mix-phones'))
     const level = phones.getByTestId('mix-phones-level')
     const blend = phones.getByTestId('mix-phones-mix')
-    expect(level).toHaveAccessibleName(i18n.t('editor.matchingMixPhonesLevel'))
-    expect(blend).toHaveAccessibleName(i18n.t('editor.matchingMixPhonesMix'))
+    expect(level).toHaveAccessibleName(i18n.t('editor.matchingMixOnPhones', { control: 'Level' }))
+    expect(blend).toHaveAccessibleName(i18n.t('editor.matchingMixOnPhones', { control: 'Mix' }))
+    expect(level).toHaveAccessibleName(/^Level\b/)
+    expect(blend).toHaveAccessibleName(/^Mix\b/)
     fireEvent.keyDown(level, { key: 'ArrowUp' })
     expect(vi.mocked(mix.setPhonesLevel).mock.lastCall?.[0]).toBeCloseTo(0.8, 6)
     fireEvent.keyDown(blend, { key: 'ArrowDown' })
@@ -3158,9 +3163,60 @@ describe('the headphones on the mixer', () => {
       phones.compareDocumentPosition(screen.getByTestId('mix-channel-level-b')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    const columns = screen.getByTestId('mix-deck-row').style.gridTemplateColumns
-    const [, left, mixerPx, right] = columns.match(/^(\S+) (\d+)px (\S+)$/) ?? []
-    expect(left).toBe(right)
-    expect(Number(mixerPx)).toBeGreaterThan(220)
+    // The 220 px mixer, the column, and 10 px more on each channel for a CUE wider than its
+    // knobs: the column's width and the mixer's cannot drift apart.
+    expect(phones).toHaveStyle({ width: `${PHONES_PX}px` })
+    expect(screen.getByTestId('mix-deck-row').style.gridTemplateColumns).toBe(
+      `minmax(0,1fr) ${220 + PHONES_PX + 20}px minmax(0,1fr)`,
+    )
+  })
+
+  // CUE and MASTER name the two ends of MIX's travel: read as one word they say nothing, so
+  // they sit apart at the two ends of one row, in a column wide enough for both at 11 px.
+  it('keeps CUE and MASTER apart under MIX', () => {
+    renderDecks(mixOf({ headphones: true }))
+    const ends = screen.getByTestId('mix-phones-ends')
+    expect([...ends.children].map((end) => end.textContent)).toEqual(['Cue', 'Master'])
+    expect(ends).toHaveStyle({ columnGap: '6px' })
+    expect(PHONES_PX).toBeGreaterThanOrEqual(88)
+  })
+
+  // Spanish says «plato» all over the mixer; a «deck» here alone would read as another thing.
+  it('says plato in Spanish, as the rest of the mixer does', () => {
+    expect(es.editor.matchingMixPhonesCue).toBe('Preescuchar el plato {{letter}}')
+  })
+})
+
+describe('the headphones in the shortest window', () => {
+  afterEach(() => {
+    // @ts-expect-error jsdom has no matchMedia of its own
+    delete window.matchMedia
+  })
+  const windowHeight = (height: number) => {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: height <= Number(/^\(max-height: (\d+)px\)$/.exec(query)?.[1] ?? -1),
+    })) as unknown as typeof window.matchMedia
+  }
+
+  // At 620 px the knob column has 155 px: four 22 px knobs and a 22 px CUE overflow it and
+  // TRIM's name touches HI. The knobs and CUE give the room, never the fader or the meter.
+  it('fits the knobs and CUE in the column at 620 px', () => {
+    windowHeight(620)
+    renderDecks(mixOf({ headphones: true }))
+    expect(screen.getByTestId('mix-phones-cue-a')).toHaveStyle({ height: '18px' })
+    expect(screen.getByTestId('mix-knob-a-hi').querySelector('svg')).toHaveAttribute('width', '19')
+  })
+
+  it('keeps the knobs as they were without headphones', () => {
+    windowHeight(620)
+    renderDecks(mixOf())
+    expect(screen.getByTestId('mix-knob-a-hi').querySelector('svg')).toHaveAttribute('width', '22')
+  })
+
+  it('keeps CUE at its full height in a taller window', () => {
+    windowHeight(900)
+    renderDecks(mixOf({ headphones: true }))
+    expect(screen.getByTestId('mix-phones-cue-a')).toHaveStyle({ height: '22px' })
+    expect(screen.getByTestId('mix-knob-a-hi').querySelector('svg')).toHaveAttribute('width', '22')
   })
 })

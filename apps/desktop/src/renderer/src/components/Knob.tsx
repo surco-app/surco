@@ -94,8 +94,8 @@ export function Knob({
         drag.current = { y: e.clientY, value }
       }}
       onPointerMove={(e) => {
-        const from = drag.current
-        if (from) onChange(clamp(from.value + (from.y - e.clientY) / TRAVEL_PX))
+        const grip = drag.current
+        if (grip) onChange(clamp(grip.value + (grip.y - e.clientY) / TRAVEL_PX))
       }}
       onPointerUp={() => {
         drag.current = null
