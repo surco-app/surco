@@ -1322,6 +1322,9 @@ export interface SourcePlaylistEntry {
   linkId?: string
   contentId?: string
   preview?: SourcePreview
+  // A rekordbox streaming track (Beatport, SoundCloud): no file to read a name from, so
+  // the name rekordbox holds is the only one there is.
+  streamed?: { artist: string; title: string }
 }
 
 // A track to put in a rekordbox playlist: the collection entry when Surco already knows it
