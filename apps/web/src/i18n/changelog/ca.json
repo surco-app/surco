@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.52",
+    "date": "December 14, 2026",
+    "title": "Serato, com els altres",
+    "items": [
+      {
+        "text": "Serato funciona com la resta de programes DJ. Quan converteixes una pista que fa servir Serato, Serato passa al fitxer nou amb els seus cues, la seva graella i els seus crates. Quan treus duplicats, passa a la còpia que et quedes, i a «Còpies» pots tornar enrere.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "A Configuració › General, «Sortida d'àudio» tria per on sona Surco: els auriculars, la targeta de so o els altaveus, sense canviar la sortida de la resta del Mac. Si desconnectes l'aparell, Surco continua sonant per la sortida del sistema i hi torna quan el connectes.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Fes clic dret en una playlist i tria «Copiar la tracklist». Copies una línia «Artista - Títol» per pista, a punt per enganxar a Mixcloud, SoundCloud o Instagram.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Mentre Surco converteix, el Mac ja no s'adorm, així que un lot llarg no es queda a mitges. La pantalla sí que es pot apagar.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "«Freqüència de mostreig», «Format del nom» i «Noms de fitxer sense accents» també s'apliquen a les pistes que ja fa servir el teu programa DJ. Surco només canvia el nom d'una pista si tots els programes que la fan servir la poden seguir.",
+        "in": "1.52.0"
+      }
+    ]
+  },
+  {
     "version": "1.51",
     "date": "December 11, 2026",
     "title": "Columnes al teu gust",

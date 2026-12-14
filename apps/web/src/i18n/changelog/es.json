@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.52",
+    "date": "December 14, 2026",
+    "title": "Serato, como los demás",
+    "items": [
+      {
+        "text": "Serato funciona como el resto de programas DJ. Al convertir una pista que usa Serato, Serato pasa al archivo nuevo con sus cues, su rejilla y sus crates. Al quitar duplicados, pasa a la copia que te quedas, y en «Copias» puedes volver atrás.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "En Ajustes › General, «Salida de audio» elige por dónde suena Surco: tus auriculares, tu tarjeta de sonido o los altavoces, sin cambiar la salida del resto del Mac. Si desconectas el aparato, Surco sigue sonando por la salida del sistema y vuelve a él cuando lo conectas.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Haz clic derecho en una playlist y elige «Copiar tracklist». Copias una línea «Artista - Título» por pista, lista para pegar en Mixcloud, SoundCloud o Instagram.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Mientras Surco convierte, el Mac ya no se duerme, así que un lote largo no se queda a medias. La pantalla sí se puede apagar.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "«Frecuencia de muestreo», «Formato del nombre» y «Nombres de archivo sin acentos» se aplican también a las pistas que ya usa tu programa DJ. Surco solo cambia el nombre de una pista si todos los programas que la usan pueden seguirla.",
+        "in": "1.52.0"
+      }
+    ]
+  },
+  {
     "version": "1.51",
     "date": "December 11, 2026",
     "title": "Columnas a tu gusto",

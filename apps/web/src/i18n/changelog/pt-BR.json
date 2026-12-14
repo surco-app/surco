@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.52",
+    "date": "December 14, 2026",
+    "title": "Serato como os outros",
+    "items": [
+      {
+        "text": "O Serato funciona como os outros programas de DJ. Converta uma faixa que o Serato usa e ele passa para o arquivo novo com seus cues, seu grid e seus crates. Remova duplicadas e ele passa para a cópia que você mantém, e em “Cópias” você pode voltar atrás.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Em Ajustes › Geral, “Saída de áudio” escolhe por onde o Surco toca: seus fones, sua placa de som ou suas caixas, sem mudar a saída do resto do Mac. Se você desconectar o aparelho, o Surco continua tocando pela saída do sistema e volta para ele quando você o conecta.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Clique com o botão direito em uma playlist e escolha “Copiar tracklist”. Você recebe uma linha “Artista - Título” por faixa, pronta para colar no Mixcloud, SoundCloud ou Instagram.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Enquanto o Surco converte, o Mac não entra mais em repouso, então um lote longo não fica pela metade. A tela ainda pode apagar.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "“Taxa de amostragem”, “Formato do nome do arquivo” e “Nomes de arquivo sem acentos” valem também para as faixas que seu programa de DJ já usa. O Surco só renomeia uma faixa se todos os programas que a usam puderem acompanhar o nome novo.",
+        "in": "1.52.0"
+      }
+    ]
+  },
+  {
     "version": "1.51",
     "date": "December 11, 2026",
     "title": "Suas colunas",

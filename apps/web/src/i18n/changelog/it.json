@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.52",
+    "date": "December 14, 2026",
+    "title": "Serato come gli altri",
+    "items": [
+      {
+        "text": "Serato funziona come gli altri programmi DJ. Converti un brano che usa Serato e Serato passa al nuovo file con i suoi cue, la sua griglia e i suoi crate. Togli i duplicati e passa alla copia che tieni, e in «Copie» puoi tornare indietro.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "In Impostazioni › Generali, «Uscita audio» sceglie dove suona Surco: le cuffie, la scheda audio o le casse, senza cambiare l'uscita del resto del Mac. Se scolleghi il dispositivo, Surco continua a suonare dall'uscita di sistema e ci torna quando lo ricolleghi.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Fai clic destro su una playlist e scegli «Copia tracklist». Ottieni una riga «Artista - Titolo» per brano, pronta da incollare su Mixcloud, SoundCloud o Instagram.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Mentre Surco converte, il Mac non va più in stop, così un lotto lungo non resta a metà. Lo schermo invece si può spegnere.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "«Frequenza di campionamento», «Formato del nome» e «Nomi dei file senza accenti» valgono anche per i brani che il tuo programma DJ usa già. Surco rinomina un brano solo se tutti i programmi che lo usano possono seguirlo.",
+        "in": "1.52.0"
+      }
+    ]
+  },
+  {
     "version": "1.51",
     "date": "December 11, 2026",
     "title": "Le tue colonne",

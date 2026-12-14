@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.52",
+    "date": "December 14, 2026",
+    "title": "Serato like the rest",
+    "items": [
+      {
+        "text": "Serato works like the other DJ programs. Convert a track Serato uses and Serato moves to the new file with its cues, its grid and its crates. Remove duplicates and it moves to the copy you keep, and “Backups” lets you go back.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "In Settings › General, “Audio output” picks where Surco plays: your headphones, your sound card or your speakers, without changing the output for the rest of the Mac. Unplug the device and Surco keeps playing through the system output, then goes back to it when you plug it in.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Right-click a playlist and choose “Copy tracklist”. You get one “Artist - Title” line per track, ready to paste into Mixcloud, SoundCloud or Instagram.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "While Surco converts, the Mac no longer goes to sleep, so a long batch is not left half done. The screen can still turn off.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "“Sample rate”, “File name format” and “File names without accents” now also apply to tracks your DJ program already uses. Surco only renames a track when every program that uses it can follow it.",
+        "in": "1.52.0"
+      }
+    ]
+  },
+  {
     "version": "1.51",
     "date": "December 11, 2026",
     "title": "Your columns",

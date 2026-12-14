@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.52",
+    "date": "December 14, 2026",
+    "title": "Serato wie die anderen",
+    "items": [
+      {
+        "text": "Serato funktioniert wie die anderen DJ-Programme. Wandelst du einen Track um, den Serato nutzt, wechselt Serato mit Cues, Beatgrid und Crates zur neuen Datei. Entfernst du Duplikate, wechselt es zur Kopie, die du behältst, und unter „Backups“ kannst du zurück.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Unter Einstellungen › Allgemein legt „Audioausgabe“ fest, wo Surco spielt: Kopfhörer, Soundkarte oder Lautsprecher, ohne die Ausgabe für den Rest des Mac zu ändern. Ziehst du das Gerät ab, spielt Surco über die Systemausgabe weiter und wechselt zurück, sobald du es wieder ansteckst.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Klicke mit rechts auf eine Playlist und wähle „Tracklist kopieren“. Du bekommst eine Zeile „Künstler - Titel“ pro Track, fertig zum Einfügen bei Mixcloud, SoundCloud oder Instagram.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "Während Surco umwandelt, geht der Mac nicht mehr in den Ruhezustand, also bleibt ein langer Stapel nicht halb fertig liegen. Der Bildschirm darf trotzdem ausgehen.",
+        "in": "1.52.0"
+      },
+      {
+        "text": "„Abtastrate“, „Dateinamen-Format“ und „Dateinamen ohne Akzente“ gelten jetzt auch für Tracks, die dein DJ-Programm schon nutzt. Surco benennt einen Track nur um, wenn jedes Programm, das ihn nutzt, dem neuen Namen folgen kann.",
+        "in": "1.52.0"
+      }
+    ]
+  },
+  {
     "version": "1.51",
     "date": "December 11, 2026",
     "title": "Deine Spalten",
