@@ -535,9 +535,10 @@ export function fitGrid(
       ? fit.firstMs
       : (phaseIn(fit, ...zoneSpan(grid, zoneIndexAt(grid, atMs)), atMs) ?? phaseNear(fit, atMs))
   const bpm = driftCorrectedBpm(fit)
+  // A zone left alone hands back the very grid given, which is how callers tell nothing moved.
+  if (tempoKinOf(bpm, zoneAt(grid, atMs ?? 0).bpm) === 'none') return grid
   const fitted = editAt(grid, atMs ?? 0, (zone) => {
     const kin = tempoKinOf(bpm, zone.bpm)
-    if (kin === 'none') return zone
     const tempo = kin === 'same' ? bpm : zone.bpm
     const at = atMs ?? first
     const heard = nearestOn(at, first, periodOf(fit.bpm))
@@ -753,14 +754,20 @@ export function autoFitGrid(
   zones: boolean,
   bars: EditableGrid | null = null,
 ): EditableGrid {
-  const { zones: _, ...base } = grid
-  const kin = tempoKinOf(fit.bpm, grid.bpm)
+  // Without zones Auto only moves the zone under the playhead, so that zone's tempo is the one
+  // that has to be kin to what Surco hears, not the first zone's.
+  if (!zones) return fitGrid(grid, fit, atMs, kicks, bars)
+  // With zones Auto lays the whole grid anew at the tempo heard, so any zone that counts that
+  // tempo vouches for it, and the new grid starts from that zone's own lines.
+  const kins = zonesOf(grid).map((zone) => tempoKinOf(fit.bpm, zone.bpm))
+  const kin = kins.find((k) => k === 'same') ?? kins.find((k) => k === 'octave') ?? 'none'
   if (kin === 'none') return grid
-  const steady = zones && kin === 'same' ? zonedStretches(fit) : []
+  const { bpm, anchorMs } = zonesOf(grid)[kins.indexOf(kin)]
+  const base = { bpm, anchorMs }
+  const steady = kin === 'same' ? zonedStretches(fit) : []
   const fitPeriod = periodOf(fit.bpm)
   const { cuts, line } = bentFit(steady, fitPeriod)
-  if (cuts.length === 0)
-    return zones ? fitGrid(base, fit, atMs, kicks, bars) : fitGrid(grid, fit, atMs, kicks, bars)
+  if (cuts.length === 0) return fitGrid(base, fit, atMs, kicks, bars)
   const lines = line.slopes.map((slope, segment) => ({
     period: fitPeriod * (1 + slope),
     phaseAt: (ms: number) => fit.firstMs + line.lineAt(segment, ms),
@@ -771,11 +778,11 @@ export function autoFitGrid(
     heard -
     (kicks.length >= 2
       ? nearestBeatMs(heard, kicks)
-      : nearestOn(heard, grid.anchorMs, periodOf(grid.bpm)))
+      : nearestOn(heard, base.anchorMs, periodOf(base.bpm)))
   const beatAt = heard - off + offbeatFolded(off, fitPeriod)
   const first = {
     bpm: 60000 / lines[0].period,
-    anchorMs: nearestOn(barFrom(bars, grid, beatAt), beatAt, lines[0].period),
+    anchorMs: nearestOn(barFrom(bars, base, beatAt), beatAt, lines[0].period),
   }
   const out: GridZone[] = []
   let previous: EditableGrid = first

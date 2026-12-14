@@ -168,6 +168,46 @@ describe('Auto on a grid at another tempo than Surco hears', () => {
     expect(fitGrid(grid, fit, 0, drawn(grid, 60000))).toEqual(grid)
   })
 
+  // An intro at 100 and the body at 128, which is what Surco hears: judged by the intro's tempo
+  // alone, Auto did nothing on the body under the playhead.
+  it('fits the zone under the playhead when Surco hears its tempo, whatever the first zone counts', () => {
+    const grid = {
+      bpm: 100,
+      anchorMs: 0,
+      zones: [{ fromMs: 60000, bpm: 128, anchorMs: 60000 }],
+    }
+    const fit = { bpm: 128, firstMs: 60000 + 12 - 128 * 468.75 }
+    const fitted = autoFitGrid(grid, fit, 90000, [], false)
+    expect(fitted.bpm).toBe(100)
+    expect(fitted.anchorMs).toBe(0)
+    expect(fitted.zones?.[0].anchorMs).toBeCloseTo(60012, 6)
+  })
+
+  // A short intro at 136 and the track at 138: with zones Auto lays the whole grid anew at the
+  // tempo heard, so the body vouches for it even when the first zone does not.
+  it('lays a zoned grid anew when any of its zones counts the tempo Surco hears', () => {
+    const grid = {
+      bpm: 136,
+      anchorMs: 0,
+      zones: [{ fromMs: 30000, bpm: 138, anchorMs: 30000 }],
+    }
+    const fit = { bpm: 138, firstMs: 7 }
+    const fitted = autoFitGrid(grid, fit, 0, [], true)
+    expect(fitted.bpm).toBeCloseTo(138, 6)
+    expect(fitted.zones).toBeUndefined()
+  })
+
+  // The editor and the batch tell "Auto left it alone" by getting the very grid they gave.
+  it('hands back the very grid it was given when it leaves it alone, zone under the playhead included', () => {
+    const grid = {
+      bpm: 128,
+      anchorMs: 0,
+      zones: [{ fromMs: 60000, bpm: 100, anchorMs: 60000 }],
+    }
+    const fit = { bpm: 128, firstMs: 12 }
+    expect(autoFitGrid(grid, fit, 90000, [], false)).toBe(grid)
+  })
+
   it('keeps the zones of a grid it cannot judge, since dropping them would retime the rest of the track', () => {
     const grid = {
       bpm: 136,
