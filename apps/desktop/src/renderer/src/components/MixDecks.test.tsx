@@ -126,6 +126,7 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     fade: 0.5,
     setFade: vi.fn(),
     headphones: false,
+    cueLive: true,
     cueMix: 0.5,
     setCueMix: vi.fn(),
     phonesLevel: 0.75,
@@ -3169,6 +3170,27 @@ describe('the headphones on the mixer', () => {
     expect(screen.getByTestId('mix-deck-row').style.gridTemplateColumns).toBe(
       `minmax(0,1fr) ${220 + PHONES_PX + 20}px minmax(0,1fr)`,
     )
+  })
+
+  // The column shows from the first frame on any saved choice, so the mixer never changes width:
+  // when the cue has nowhere to play, its controls say so by dimming, keeping size and place.
+  it('dims the CUE buttons and the headphones knobs when the headphones have no output', () => {
+    renderDecks(mixOf({ headphones: true, cueLive: false }))
+    for (const id of ['a', 'b']) {
+      const cue = screen.getByTestId(`mix-phones-cue-${id}`)
+      expect(cue).toHaveAttribute('aria-disabled', 'true')
+      expect(hoverTooltip(cue)).toBe(i18n.t('editor.matchingMixPhonesOff'))
+    }
+    expect(screen.getByTestId('mix-phones')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('leaves the CUE buttons and the headphones knobs as they are when the cue is live', () => {
+    renderDecks(mixOf({ headphones: true, cueLive: true }))
+    expect(screen.getByTestId('mix-phones-cue-a')).not.toHaveAttribute('aria-disabled')
+    expect(hoverTooltip(screen.getByTestId('mix-phones-cue-a'))).toBe(
+      i18n.t('editor.matchingMixPhonesCue', { letter: 'A' }),
+    )
+    expect(screen.getByTestId('mix-phones')).not.toHaveAttribute('aria-disabled')
   })
 
   // MIX's two ends are drawn, not written: words under it read as part of its name. A dim

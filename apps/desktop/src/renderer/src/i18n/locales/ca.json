@@ -1178,6 +1178,7 @@
     "matchingMixDb": "{{db}} dB",
     "matchingMixSave": "Desa la parella",
     "matchingMixPhonesCue": "Preescolta el plat {{letter}}",
+    "matchingMixPhonesOff": "Els auriculars no tenen sortida",
     "matchingMixOnPhones": "{{control}}, auriculars",
     "matchingMixPhonesMixValue": "{{cue}} % cue, {{master}} % master",
     "otherTagsSummary": "{{count}} etiquetes",

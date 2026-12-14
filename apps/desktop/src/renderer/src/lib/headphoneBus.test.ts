@@ -356,6 +356,62 @@ describe('another device', () => {
   })
 })
 
+describe('whether the cue is live', () => {
+  const device = { kind: 'device', id: 'phones', label: 'Phones' } as const
+
+  it('is not with no headphones, and is with a split cable', () => {
+    const bus = make()
+    expect(bus.live()).toBe(false)
+    bus.route({ kind: 'split' })
+    expect(bus.live()).toBe(true)
+    bus.route(null)
+    expect(bus.live()).toBe(false)
+  })
+
+  it('is for channels 3 and 4 only when the output has four', () => {
+    const bus = make()
+    bus.route({ kind: 'channels' })
+    expect(bus.live()).toBe(false)
+    ctx.destination.maxChannelCount = 4
+    bus.route({ kind: 'channels' })
+    expect(bus.live()).toBe(true)
+  })
+
+  it('is for a device only once its context was sent there, and not when it refuses or leaves', async () => {
+    present = ['phones']
+    const bus = make()
+    bus.route(device)
+    expect(bus.live()).toBe(false)
+    await flush()
+    expect(bus.live()).toBe(true)
+    present = []
+    devices.dispatchEvent(new Event('devicechange'))
+    await flush()
+    expect(bus.live()).toBe(false)
+  })
+
+  it('is not for a device that refuses', async () => {
+    const bus = make()
+    bus.route(device)
+    await flush()
+    expect(bus.live()).toBe(false)
+  })
+
+  it('tells its listeners each time it changes, and no more once they let go', async () => {
+    present = ['phones']
+    const bus = make()
+    const listener = vi.fn()
+    const off = bus.onLive(listener)
+    bus.route({ kind: 'split' })
+    expect(listener).toHaveBeenCalledTimes(1)
+    bus.route({ kind: 'split' })
+    expect(listener).toHaveBeenCalledTimes(1)
+    off()
+    bus.route(null)
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('routing again', () => {
   it('leaves nothing of the previous mode connected', async () => {
     present = ['phones']

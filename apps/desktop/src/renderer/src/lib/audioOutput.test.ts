@@ -425,13 +425,16 @@ describe('the room output choice', () => {
 })
 
 describe('sharesRoomDevice', () => {
-  const speakers = { deviceId: 'spk', groupId: 'g1' }
-  const system = { deviceId: 'default', groupId: 'g1' }
-  const cans = { deviceId: 'cans', groupId: 'g2' }
-  const all = [system, speakers, cans]
+  const dev = (deviceId: string, label: string, groupId = '') => ({ deviceId, label, groupId })
+  const system = dev('default', 'Default - MacBook Speakers (built-in)', 'g1')
+  const speakers = dev('spk', 'MacBook Speakers (built-in)', 'g1')
+  const jack = dev('jack', 'External Headphones (built-in)', 'g1')
+  const cans = dev('cans', 'Cans', 'g2')
+  const all = [system, speakers, jack, cans]
 
-  it('matches the device the system output points to when the room has no choice', () => {
+  it('resolves the system output by its name, without the default prefix', () => {
     expect(sharesRoomDevice(all, '', 'spk')).toBe(true)
+    expect(sharesRoomDevice(all, '', 'jack')).toBe(false)
     expect(sharesRoomDevice(all, '', 'cans')).toBe(false)
   })
 
@@ -440,16 +443,32 @@ describe('sharesRoomDevice', () => {
     expect(sharesRoomDevice(all, 'gone', 'cans')).toBe(false)
   })
 
-  it('compares with the chosen device when it is there', () => {
-    expect(sharesRoomDevice(all, 'cans', 'cans')).toBe(true)
-    expect(sharesRoomDevice(all, 'cans', 'spk')).toBe(false)
+  // Chromium may give separate outputs of one piece of hardware the same group: a room chosen
+  // on one of them must not silence the other.
+  it('compares by id alone when the room is on an explicit device that is there', () => {
+    expect(sharesRoomDevice(all, 'spk', 'spk')).toBe(true)
+    expect(sharesRoomDevice(all, 'spk', 'jack')).toBe(false)
   })
 
-  it('compares plain ids when the devices carry no group', () => {
-    const bare = [
-      { deviceId: 'default', groupId: '' },
-      { deviceId: 'spk', groupId: '' },
+  it('resolves the system output by its group when its name matches nothing and one device has it', () => {
+    const named = [dev('default', 'Default', 'g1'), dev('spk', 'Speakers', 'g1'), cans]
+    expect(sharesRoomDevice(named, '', 'spk')).toBe(true)
+    expect(sharesRoomDevice(named, '', 'cans')).toBe(false)
+  })
+
+  it('takes every device as the room when the system output cannot be told apart, the safe side', () => {
+    const unknown = [
+      dev('default', 'Default', 'g1'),
+      dev('spk', 'Speakers', 'g1'),
+      dev('jack', 'Jack', 'g1'),
+      cans,
     ]
+    expect(sharesRoomDevice(unknown, '', 'cans')).toBe(true)
+    expect(sharesRoomDevice(unknown, '', 'spk')).toBe(true)
+  })
+
+  it('compares plain ids when there is no system entry to resolve', () => {
+    const bare = [dev('spk', '', ''), dev('cans', '', '')]
     expect(sharesRoomDevice(bare, 'spk', 'spk')).toBe(true)
     expect(sharesRoomDevice(bare, '', 'spk')).toBe(false)
   })

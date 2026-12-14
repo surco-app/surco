@@ -1178,6 +1178,7 @@
     "matchingMixDb": "{{db}} dB",
     "matchingMixSave": "ペアを保存",
     "matchingMixPhonesCue": "デッキ {{letter}} をヘッドホンで試聴",
+    "matchingMixPhonesOff": "ヘッドホンには出力がありません",
     "matchingMixOnPhones": "{{control}}・ヘッドホン",
     "matchingMixPhonesMixValue": "キュー {{cue}}%、マスター {{master}}%",
     "otherTagsSummary": "{{count}} 件のタグ",

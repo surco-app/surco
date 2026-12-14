@@ -9,6 +9,9 @@ export interface HeadphoneBus {
   setMix(mix: number): void
   setLevel(level: number): void
   route(output: HeadphonesOutput | null): void
+  // Whether the cue really has somewhere to play: a device only once its context was sent there.
+  live(): boolean
+  onLive(listener: () => void): () => void
   suspend(): void
   resume(): void
   dispose(): void
@@ -50,6 +53,13 @@ export function createHeadphoneBus(ctx: AudioContext, master: AudioNode): Headph
   let opening = 0
   let checking = 0
   let listening: { devices: MediaDevices; check: () => void } | null = null
+  let live = false
+  const liveListeners = new Set<() => void>()
+  const setLive = (now: boolean): void => {
+    if (now === live) return
+    live = now
+    for (const listener of liveListeners) listener()
+  }
 
   const closePhones = (): void => {
     opening++
@@ -57,6 +67,7 @@ export function createHeadphoneBus(ctx: AudioContext, master: AudioNode): Headph
     phones.source?.disconnect()
     phones.ctx.close().catch(() => {})
     phones = null
+    setLive(false)
   }
 
   // The headphones never fall back to the system output: that is the room's, and what is
@@ -72,6 +83,7 @@ export function createHeadphoneBus(ctx: AudioContext, master: AudioNode): Headph
         if (mine !== opening) return
         opened.source = second.createMediaStreamSource(stream)
         opened.source.connect(second.destination)
+        setLive(true)
       },
       () => {
         if (mine === opening) closePhones()
@@ -126,6 +138,9 @@ export function createHeadphoneBus(ctx: AudioContext, master: AudioNode): Headph
 
   const route = (output: HeadphonesOutput | null): void => {
     unroute()
+    setLive(
+      output?.kind === 'split' || (output?.kind === 'channels' && destination.maxChannelCount >= 4),
+    )
     if (output?.kind === 'channels' && destination.maxChannelCount >= 4) {
       destination.channelCount = 4
       destination.channelCountMode = 'explicit'
@@ -180,6 +195,13 @@ export function createHeadphoneBus(ctx: AudioContext, master: AudioNode): Headph
       level.gain.value = value
     },
     route,
+    live: () => live,
+    onLive: (listener) => {
+      liveListeners.add(listener)
+      return () => {
+        liveListeners.delete(listener)
+      }
+    },
     suspend: () => {
       phones?.ctx.suspend().catch(() => {})
     },
@@ -188,6 +210,7 @@ export function createHeadphoneBus(ctx: AudioContext, master: AudioNode): Headph
     },
     dispose: () => {
       unroute()
+      liveListeners.clear()
       for (const node of [taps.a, taps.b, cue, room]) node.disconnect()
     },
   }

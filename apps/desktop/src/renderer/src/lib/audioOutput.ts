@@ -136,19 +136,27 @@ const PSEUDO_DEVICES = new Set(['default', 'communications', ''])
 export interface DeviceGroup {
   deviceId: string
   groupId: string
+  label: string
 }
 
-// The device the room really plays on is the chosen one while it is plugged in, and the system
-// default otherwise. Chromium gives the default entry the group of the device it points to, so
-// a device is the room's when it shares that group; plain ids still match when groups are empty.
+const cleanName = (raw: string): string => outputLabel(raw.replace(/^Default - /, ''))
+
+// An explicit device that is plugged in is the room's by its id alone: Chromium may give two
+// outputs of one piece of hardware (speakers and jack) the same group. Only the system output
+// has to be resolved to a real device, by its name and then by its group when one device has
+// it. A system output that cannot be resolved counts as every device, the side where nothing
+// is cued in the room.
 export function sharesRoomDevice(all: DeviceGroup[], roomId: string, id: string): boolean {
   if (id === roomId) return true
-  const room =
-    (roomId !== '' && all.find((d) => d.deviceId === roomId)) ||
-    all.find((d) => d.deviceId === 'default')
-  if (!room) return false
-  if (id === room.deviceId) return true
-  return !!room.groupId && all.find((d) => d.deviceId === id)?.groupId === room.groupId
+  if (roomId !== '' && all.some((d) => d.deviceId === roomId)) return false
+  const system = all.find((d) => d.deviceId === 'default')
+  if (!system) return false
+  const real = all.filter((d) => !PSEUDO_DEVICES.has(d.deviceId))
+  const name = cleanName(system.label)
+  const byName = name === '' ? [] : real.filter((d) => cleanName(d.label) === name)
+  const byGroup = system.groupId === '' ? [] : real.filter((d) => d.groupId === system.groupId)
+  const found = byName.length === 1 ? byName : byGroup.length === 1 ? byGroup : null
+  return found ? found[0].deviceId === id : true
 }
 
 // Null until the first enumeration answers, so a saved device is not taken for unplugged meanwhile.

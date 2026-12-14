@@ -4672,11 +4672,13 @@ interfaz de este Mac (`MACHINE_STATE_KEYS`, `settings.ts:677-682`).
 - **El cue nunca llega a la sala.** Los auriculares no caen nunca a la salida del sistema, que es
   la de la sala. Quedan en silencio, con el CUE y la columna a la vista, en cuatro casos
   (`cueOutput`, `headphones.ts:26-29`; `headphoneBus.ts:62-63`).
-  - Si el aparato elegido es el mismo por el que suena la sala. Se decide por el grupo físico del
-    aparato (`groupId`) y no por su identificador, porque «Predeterminada del sistema» y el aparato
-    al que apunta son dos entradas distintas del mismo; la entrada por defecto cuenta como la sala
-    cuando no hay otra elegida, y la sala es la elegida mientras esté conectada y el sistema si no
-    (`sharesRoomDevice`, `audioOutput.ts:141-152`).
+  - Si el aparato elegido es el mismo por el que suena la sala. Un aparato concreto conectado se
+    compara solo por su identificador, porque Chromium puede dar el mismo grupo a dos salidas de un
+    mismo equipo (altavoces y toma de auriculares). Solo «Predeterminada del sistema», que cuenta
+    como la sala cuando no hay otra elegida o la elegida no está conectada, se resuelve a un
+    aparato real: primero por su nombre sin el prefijo «Default - », y si no coincide uno solo, por
+    el grupo (`groupId`) cuando lo tiene un único aparato. Si sigue sin resolverse, todos los
+    aparatos cuentan como la sala y callan, el lado seguro (`sharesRoomDevice`, `audioOutput.ts`).
   - Mientras no se ha listado ningún aparato. Hasta que la primera enumeración responde, un aparato
     se trata como el de la sala. Se vuelve a decidir con cada cambio de aparatos y con cada cambio
     de la salida de la sala (`watchRoomDevice`, `headphones.ts:31-65`).
@@ -4684,13 +4686,20 @@ interfaz de este Mac (`MACHINE_STATE_KEYS`, `settings.ts:677-682`).
     antes (`headphoneBus.ts:129`). Si la salida de la sala cambia después, el ruteo se rehace en
     el aparato nuevo (`sinkchange`, `useMixDecks.ts:896-899`).
   - Si el aparato rechaza abrirse o desaparece (`openPhones`, `headphoneBus.ts:76-78`).
+  - En esos casos la columna y los CUE siguen en su sitio, con el mismo tamaño, pero atenuados
+    (`aria-disabled`), y el CUE dice «Los auriculares no tienen salida» (`cueLive`,
+    `HeadphoneBus.live`). Que el cue suene de verdad lo dice el bus: cable dividido siempre,
+    canales 3 y 4 solo con 4 o más canales, un aparato solo cuando su contexto ya llegó a él.
+  - Un cambio de aparatos que deja la salida como estaba no vuelve a rutar el bus, porque rutar
+    corta la sala un instante; y al cambiar la salida de la sala, el destino vuelve a estéreo
+    antes del cambio y se ensancha cuando el aparato nuevo lo permite (`routeBus`, `useMixDecks.ts`).
 - **Con «Ninguno» no cambia nada.** El mixer es el de antes, no cuelga nada de los canales, no se
   crea ningún contexto más y no hay CUE ni columna (`useMixDecks.ts:754-756`, `:777`).
 - **Reposo.** El contexto de los auriculares duerme y despierta con el del mixer, para no gastar
   nada con los decks parados (`useMixDecks.ts:856-873`, `:1843-1852`).
 - **Sin comprobar con aparatos reales.** «Canales 3 y 4» y «Dividido en un solo cable» no se han
   probado con una interfaz de verdad, solo en tests. Tampoco se ha comprobado con
-  aparatos reales que el `groupId` coincida entre la entrada por defecto y el aparato al que
+  aparatos reales que el nombre o el grupo de la entrada por defecto lleven al aparato al que
   apunta; es lo que decide el silencio de arriba. Tampoco se ha comprobado con aparatos reales un
   cambio de aparato (enchufar o quitar una interfaz) con el contexto de 4 canales abierto. No hay que prometerlo en la web hasta probarlo.
 

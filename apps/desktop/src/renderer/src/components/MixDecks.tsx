@@ -1763,17 +1763,19 @@ function Channel({
   deck,
   knobPx,
   phones,
+  live,
   tight,
 }: {
   letter: Letter
   deck: MixDeckControls
   knobPx: number
   phones: boolean
+  live: boolean
   tight: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
-  const cue = tr('editor.matchingMixPhonesCue', { letter })
+  const cue = tr(live ? 'editor.matchingMixPhonesCue' : 'editor.matchingMixPhonesOff', { letter })
   const grabbed = useGrabbedRange({
     min: 0,
     max: 100,
@@ -1815,10 +1817,11 @@ function Channel({
           type="button"
           data-testid={`mix-phones-cue-${id}`}
           aria-pressed={deck.cueOn}
+          aria-disabled={!live || undefined}
           aria-label={tr('editor.matchingMixOnDeck', { control: 'CUE', letter })}
           style={{ height: tight ? 18 : 22 }}
           onClick={() => deck.setCueOn(!deck.cueOn)}
-          className={`${PHONES_CUE} ${PHONES_CUE_ON[letter]}`}
+          className={`${PHONES_CUE} ${PHONES_CUE_ON[letter]} aria-disabled:opacity-40`}
         >
           <Tooltip label={cue} />
           CUE
@@ -1873,8 +1876,9 @@ function Phones({ mix, knobPx }: { mix: Decks; knobPx: number }): React.JSX.Elem
   return (
     <div
       data-testid="mix-phones"
+      aria-disabled={!mix.cueLive || undefined}
       style={{ width: PHONES_PX }}
-      className="flex shrink-0 flex-col items-center justify-end gap-2 border-x border-[var(--color-line)] py-2.5"
+      className="flex shrink-0 flex-col items-center justify-end gap-2 border-x border-[var(--color-line)] py-2.5 aria-disabled:opacity-40"
     >
       <Headphones size={14} aria-hidden="true" className="text-fg-muted" />
       <Knob
@@ -1936,7 +1940,14 @@ function Mixer({
   const knobPx = tight ? 19 : compact ? 22 : 24
   return (
     <div data-testid="mix-mixer" className="flex min-h-0 flex-1">
-      <Channel letter="A" deck={mix.a} knobPx={knobPx} phones={mix.headphones} tight={tight} />
+      <Channel
+        letter="A"
+        deck={mix.a}
+        knobPx={knobPx}
+        phones={mix.headphones}
+        live={mix.cueLive}
+        tight={tight}
+      />
       {mix.headphones ? (
         <Phones mix={mix} knobPx={knobPx} />
       ) : (
@@ -1946,7 +1957,14 @@ function Mixer({
           className="w-px self-stretch bg-[var(--color-line)]"
         />
       )}
-      <Channel letter="B" deck={mix.b} knobPx={knobPx} phones={mix.headphones} tight={tight} />
+      <Channel
+        letter="B"
+        deck={mix.b}
+        knobPx={knobPx}
+        phones={mix.headphones}
+        live={mix.cueLive}
+        tight={tight}
+      />
     </div>
   )
 }

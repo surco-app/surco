@@ -1178,6 +1178,7 @@
     "matchingMixDb": "{{db}} dB",
     "matchingMixSave": "Enregistrer la paire",
     "matchingMixPhonesCue": "Pré-écouter la platine {{letter}}",
+    "matchingMixPhonesOff": "Le casque n'a pas de sortie",
     "matchingMixOnPhones": "{{control}}, casque",
     "matchingMixPhonesMixValue": "{{cue}} % cue, {{master}} % master",
     "otherTagsSummary": "{{count}} tags",

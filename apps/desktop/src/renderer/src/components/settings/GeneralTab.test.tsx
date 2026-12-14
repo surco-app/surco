@@ -575,9 +575,17 @@ describe('headphones field', () => {
       i18n.t('settings.headphonesNone'),
       i18n.t('settings.headphonesChannels'),
       i18n.t('settings.headphonesSplit'),
-      'MacBook Speakers',
+      `MacBook Speakers${i18n.t('settings.headphonesIsRoom')}`,
       'DDJ-FLX4',
     ])
+  })
+
+  it('shows a saved headphones device by its name from the first frame, before the devices are listed', () => {
+    fakeOutputs(OUTPUTS)
+    renderTab({ headphones: { kind: 'device', id: 'ddj', label: 'DDJ-FLX4' } })
+    const trigger = screen.getByTestId('settings-headphones')
+    expect(trigger).toHaveTextContent('DDJ-FLX4')
+    expect(trigger.querySelectorAll('svg')).toHaveLength(1)
   })
 
   it('leaves out the device the room plays through, since it cannot be both', async () => {

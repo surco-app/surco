@@ -1178,6 +1178,7 @@
     "matchingMixDb": "{{db}} dB",
     "matchingMixSave": "Salvar o par",
     "matchingMixPhonesCue": "Pré-escutar o deck {{letter}}",
+    "matchingMixPhonesOff": "Os fones de ouvido não têm saída",
     "matchingMixOnPhones": "{{control}}, fones",
     "matchingMixPhonesMixValue": "{{cue}}% cue, {{master}}% master",
     "otherTagsSummary": "{{count}} tags",

@@ -81,7 +81,10 @@ export function GeneralTab({
   }, [probeId, outputs])
   const headphones = local.headphones
   const sharesRoom = useSharesRoom(roomId)
-  const headphoneDevices = (outputs ?? []).filter((d) => d.id !== saved?.id)
+  // Until the first list answers, the saved device stands in as connected, as in the audio output.
+  const standIn =
+    headphones?.kind === 'device' ? [{ id: headphones.id, label: headphones.label }] : []
+  const headphoneDevices = (outputs ?? standIn).filter((d) => d.id !== saved?.id)
   const headphonesOnRoom =
     headphones?.kind === 'device' && headphones.id === saved?.id ? headphones : null
   const headphonesAway =

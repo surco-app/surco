@@ -3105,16 +3105,106 @@ describe('useMixDecks: the headphones', () => {
     })
 
     // Channels 3 and 4 depend on the device the system output points to, which moves when an
-    // interface is plugged in or out while the room follows the system.
-    it('routes channels 3 and 4 again when the devices change under a room on the system output', async () => {
+    // interface is plugged in or out while the room follows the system. A change that leaves the
+    // capability as it was must not cut the room, as routing again disconnects it for a moment.
+    it('does not route channels 3 and 4 again on a device change that leaves the output as it was', async () => {
       setHeadphones({ kind: 'channels' })
       await loaded()
       const routes = vi.mocked(busOf().route).mock.calls.length
       await act(async () => {
         media.dispatchEvent(new Event('devicechange'))
       })
-      expect(vi.mocked(busOf().route).mock.calls.length).toBeGreaterThan(routes)
+      expect(busOf().route).toHaveBeenCalledTimes(routes)
+    })
+
+    it('routes channels 3 and 4 again on a device change that gave the output four channels', async () => {
+      setHeadphones({ kind: 'channels' })
+      await loaded()
+      contexts[0].destination.maxChannelCount = 4
+      await act(async () => {
+        media.dispatchEvent(new Event('devicechange'))
+      })
       expect(busOf().route).toHaveBeenLastCalledWith({ kind: 'channels' })
+      expect(contexts[0].destination.channelCount).toBe(4)
+    })
+
+    it('does not route channels 3 and 4 again when the output switched but is as wide as before', async () => {
+      setHeadphones({ kind: 'channels' })
+      await loaded()
+      const routes = vi.mocked(busOf().route).mock.calls.length
+      act(() => {
+        contexts[0].dispatchEvent(new Event('sinkchange'))
+      })
+      expect(busOf().route).toHaveBeenCalledTimes(routes)
+    })
+
+    // Four discrete channels on a device that has fewer may be refused or opened badly: the
+    // destination is put back to stereo before the room's switch, and widened once it lands.
+    it('puts the output back to stereo before the room switches device, and widens it once it landed', async () => {
+      setHeadphones({ kind: 'channels' })
+      await loaded()
+      const destination = contexts[0].destination
+      destination.maxChannelCount = 4
+      act(() => {
+        contexts[0].dispatchEvent(new Event('sinkchange'))
+      })
+      expect(destination.channelCount).toBe(4)
+      let during = -1
+      contexts[0].setSinkId.mockImplementation(async () => {
+        during = destination.channelCount
+      })
+      act(() => setAudioOutput('booth'))
+      expect(during).toBe(2)
+      destination.maxChannelCount = 4
+      act(() => {
+        contexts[0].dispatchEvent(new Event('sinkchange'))
+      })
+      expect(destination.channelCount).toBe(4)
+    })
+
+    describe('whether the cue is live', () => {
+      it('is for a split cable on another device and for none shared', async () => {
+        setHeadphones({ kind: 'split' })
+        const hook = await playing()
+        expect(hook.result.current.cueLive).toBe(true)
+      })
+
+      it('is not with channels 3 and 4 on an output with fewer, and is with four', async () => {
+        setHeadphones({ kind: 'channels' })
+        const hook = await playing()
+        expect(hook.result.current.cueLive).toBe(false)
+        contexts[0].destination.maxChannelCount = 4
+        act(() => {
+          contexts[0].dispatchEvent(new Event('sinkchange'))
+        })
+        expect(hook.result.current.cueLive).toBe(true)
+      })
+
+      it('is not for headphones that share the room, though the column stays', async () => {
+        setHeadphones(headphonesOnSpeakers)
+        const hook = await playing()
+        expect(hook.result.current.headphones).toBe(true)
+        expect(hook.result.current.cueLive).toBe(false)
+      })
+
+      it('is not while the devices have not been listed, and is once they are', async () => {
+        media.enumerateDevices.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              release = resolve
+            }),
+        )
+        setHeadphones(headphonesOnCans)
+        const hook = await playing()
+        expect(hook.result.current.cueLive).toBe(false)
+        await act(async () => release(list))
+        await waitFor(() => expect(hook.result.current.cueLive).toBe(true))
+      })
+
+      it('is not with no headphones chosen', async () => {
+        const hook = await playing()
+        expect(hook.result.current.cueLive).toBe(false)
+      })
     })
 
     it('does not route channels 3 and 4 again on a device change when the room has its own device', async () => {

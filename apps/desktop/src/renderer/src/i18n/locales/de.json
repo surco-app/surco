@@ -1178,6 +1178,7 @@
     "matchingMixDb": "{{db}} dB",
     "matchingMixSave": "Paar speichern",
     "matchingMixPhonesCue": "Deck {{letter}} vorhören",
+    "matchingMixPhonesOff": "Die Kopfhörer haben keinen Ausgang",
     "matchingMixOnPhones": "{{control}}, Kopfhörer",
     "matchingMixPhonesMixValue": "{{cue}} % Cue, {{master}} % Master",
     "otherTagsSummary": "{{count}} Tags",

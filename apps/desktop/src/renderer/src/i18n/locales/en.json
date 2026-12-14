@@ -1178,6 +1178,7 @@
     "matchingMixDb": "{{db}} dB",
     "matchingMixSave": "Save the pair",
     "matchingMixPhonesCue": "Pre-listen to deck {{letter}}",
+    "matchingMixPhonesOff": "The headphones have no output",
     "matchingMixOnPhones": "{{control}}, headphones",
     "matchingMixPhonesMixValue": "{{cue}}% cue, {{master}}% master",
     "otherTagsSummary": "{{count}} tags",
