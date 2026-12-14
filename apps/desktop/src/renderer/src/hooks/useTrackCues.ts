@@ -5,7 +5,7 @@ import type { GridAudit } from '../../../shared/gridAudit'
 import type { GridFit } from '../../../shared/gridEdit'
 import type { FineWave, QueuedCues, SurcoGrid, TrackCues } from '../../../shared/types'
 import { HEAVY_PROBE_GC_MS } from '../lib/analysisQueries'
-import { beatsKey } from '../lib/gridAuditCheck'
+import { beatsKey, gridAuditOf } from '../lib/gridAuditCheck'
 
 export const trackCuesQuery = (contentId: string) => ({
   queryKey: ['rekordbox-track-cues', contentId],
@@ -152,7 +152,7 @@ export function useCueWaveFine(
 
 export const gridAuditQuery = (contentId: string, beats: number[]) => ({
   queryKey: ['grid-audit', contentId, beatsKey(beats)],
-  queryFn: () => window.api.cues.gridAudit(contentId, beats, 'high'),
+  queryFn: () => gridAuditOf(contentId, beats, 'high'),
   staleTime: Number.POSITIVE_INFINITY,
 })
 
