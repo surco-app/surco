@@ -856,17 +856,16 @@ export async function flushConversionBatch(
         addable: repoints.some((repoint) => repoint.meta),
       }
     }
+    // A program whose move could not be prepared still adds the new tracks: adding them does
+    // not depend on the move, and every other program gets its adds.
     for (const program of FLUSH_ORDER) {
-      if (broken.has(program)) {
-        outcome[program] = 'failed'
-        continue
-      }
       try {
         await settle(outcome, program, flushers[program], run)
       } catch (err) {
         log.error(`${program}: queueing the converted tracks failed: ${String(err)}`)
         outcome[program] = 'failed'
       }
+      if (broken.has(program)) outcome[program] = 'failed'
     }
   } finally {
     const released = run.later ? [] : takeSeratoReleases(run.repoints)
@@ -1164,10 +1163,15 @@ function traktorConversionFlusher(
         await traktorBefore(() => {
           ended = true
         })
-      } finally {
+      } catch (err) {
+        if (ended) throw err
         // Left open, every later batch's end would read as nested in this one and take
-        // nothing: Traktor would get no conversion again until Surco restarts.
-        if (!ended) endNmlBatch()
+        // nothing: Traktor would get no conversion again until Surco restarts. Nested in a
+        // batch still open, the outer end writes what was recorded and is the one to judge it.
+        endNmlBatch()
+        if (!nmlBatchOpen()) throw err
+        log.warn(`traktor: preparing the converted tracks failed inside a batch: ${String(err)}`)
+        traktor = 'later'
       }
     },
     after: async ({ repoints, addable }) => {

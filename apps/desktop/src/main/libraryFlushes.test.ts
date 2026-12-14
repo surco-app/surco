@@ -2565,6 +2565,71 @@ describe('flushConversionBatch with one program failing its step', () => {
     })
   })
 
+  async function withTraktorStatusFailing(run: () => Promise<void>) {
+    Object.assign(SETTINGS, { addToTraktor: true })
+    const status = STATUS.traktor
+    Object.defineProperty(STATUS, 'traktor', {
+      configurable: true,
+      get: () => {
+        throw new Error('traktor status unreadable')
+      },
+    })
+    try {
+      await run()
+    } finally {
+      Object.defineProperty(STATUS, 'traktor', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: status,
+      })
+      Object.assign(SETTINGS, { addToTraktor: false })
+    }
+  }
+
+  // Adding the new tracks does not depend on the move Traktor could not prepare: every other
+  // program gets its adds, so Traktor gets them too.
+  it('still adds the converted tracks to Traktor when Traktor fails before taking its batch', async () => {
+    Object.assign(REPOINTS[0], { meta: { artist: 'Jaydee', title: 'Plastic Dreams' } })
+    try {
+      await withTraktorStatusFailing(async () => {
+        const traktor = {
+          enqueue: vi.fn(),
+          applyQuietly: vi.fn(),
+          state: () => ({ tracks: 0, changes: 0, items: [] }),
+        }
+        const outcome = await flushConversionBatch(host(), sessions, {
+          rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+          traktor,
+        })
+        expect(traktor.enqueue).toHaveBeenCalledWith([
+          expect.objectContaining({ kind: 'track', path: '/m/a.flac', add: true }),
+        ])
+        expect(outcome.traktor).toBe('failed')
+      })
+    } finally {
+      delete (REPOINTS[0] as Record<string, unknown>).meta
+    }
+  })
+
+  // Inside a bigger batch the outer end still writes what was recorded: said as failed, the
+  // check would judge those tracks now and never again once the outer end writes them.
+  it('leaves Traktor to the outer end when it fails inside a batch still open', async () => {
+    beginNmlBatch()
+    beginNmlBatch()
+    try {
+      await withTraktorStatusFailing(async () => {
+        const outcome = await flushConversionBatch(host(), sessions, {
+          rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+        })
+        expect(outcome.traktor).toBe('later')
+        expect(nmlBatchOpen()).toBe(true)
+      })
+    } finally {
+      while (nmlBatchOpen()) endNmlBatch()
+    }
+  })
+
   // Left open, every later batch's Traktor end reads as nested in it and takes nothing, so no
   // conversion would reach Traktor again until Surco restarts.
   it('closes the Traktor batch when Traktor fails before taking it', async () => {
