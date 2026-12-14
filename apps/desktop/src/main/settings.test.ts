@@ -413,6 +413,12 @@ describe('nested settings from an older install', () => {
     expect(getSettings().headphones).toBeNull()
   })
 
+  it('saves choosing no headphones over a device chosen before', () => {
+    saveSettings({ headphones: { kind: 'device', id: 'dev-2', label: 'Booth phones' } })
+    saveSettings({ headphones: null })
+    expect(getSettings().headphones).toBeNull()
+  })
+
   it.each([
     ['channels', { kind: 'channels' }],
     ['split', { kind: 'split' }],

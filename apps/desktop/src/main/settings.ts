@@ -452,7 +452,9 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     analysisCacheGb: sanitizeCacheGb(patch.analysisCacheGb ?? base.analysisCacheGb),
     cueFlows: keepLegacyFlow(flows.flows, flows.active),
     activeCueFlow: flows.active,
-    headphones: normalizeHeadphones(patch.headphones ?? base.headphones),
+    headphones: normalizeHeadphones(
+      patch.headphones === undefined ? base.headphones : patch.headphones,
+    ),
     cueJumpBars: normalizeCueJumpBars(patch.cueJumpBars ?? base.cueJumpBars),
     cueSaveThen: (patch.cueSaveThen ?? base.cueSaveThen) === 'next' ? 'next' : 'stay',
     libraryCopyAction:
