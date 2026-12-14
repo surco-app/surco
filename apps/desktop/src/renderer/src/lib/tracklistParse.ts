@@ -55,9 +55,13 @@ export function parseTracklist(text: string): ParsedTracklist {
   let gaps = 0
   let ignored = 0
   const rows = text.split('\n').filter((line) => line.trim())
-  const timed = rows.some((line) => TIME.test(line))
+  // Timed when its tracks carry times: a lone line that starts like one (the band 2:54) in
+  // a list of Artist - Title lines is a track, not the start of a timed set.
+  const times = rows.filter((line) => TIME.test(line)).length
+  const untimed = rows.filter((line) => !TIME.test(line) && UNTIMED_TRACK.test(line)).length
+  const timed = times > 0 && times >= untimed
   for (const line of rows) {
-    const match = line.match(TIME)
+    const match = timed ? line.match(TIME) : null
     if (match) {
       if (isGap(match[2].trim())) gaps++
       else lines.push(parseLine(match[2], match[1]))
