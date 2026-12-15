@@ -35,7 +35,40 @@ function noise(seconds: number): Float32Array {
   return samples
 }
 
+// The click train under a sustained 300 Hz tone whose loudness pulses at `pulseHz`. Pulsing
+// just under half the envelope's frame rate (86.1 frames/s), as a bass whose harmonics beat
+// against each other can, the onset envelope flips up and down from frame to frame, so its
+// autocorrelation alternates sign at every lag: a comb of teeth two lags apart that stands
+// beside every multiple of the beat period. The figures are those of a real fixed-tempo
+// track whose 140.000 BPM the detector read as 140.2.
+function combedClickTrain(bpm: number, seconds: number, pulseHz = 42.3, depth = 0.12) {
+  const samples = clickTrain(bpm, seconds)
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / SR
+    samples[i] +=
+      depth * (1 + Math.cos(2 * Math.PI * pulseHz * t)) * Math.sin(2 * Math.PI * 300 * t)
+  }
+  return samples
+}
+
+const offBy = (bpm: number | undefined, truth: number): number =>
+  Math.abs((bpm ?? Number.NaN) / truth - 1)
+
 describe('detectBpm', () => {
+  it('keeps a fixed tempo exact when the envelope autocorrelates as a comb', () => {
+    // Every fine reading of the grid is taken at this tempo: 0.15 % fast walks them 1.5 ms
+    // a second and Auto splits a straight grid. Over 240 s 0.01 % is under 25 ms at the end.
+    const result = detectBpm(combedClickTrain(140, 240), SR)
+    expect(offBy(result?.bpm, 140)).toBeLessThan(0.0001)
+  })
+
+  it('does not hop an octave while refining a combed tempo', () => {
+    // A 200 BPM record folds to 100 at the coarse step and a half-time 87 stays 87; the
+    // refinement only sharpens that period, it never trades it for half or double.
+    expect(offBy(detectBpm(combedClickTrain(200, 240), SR)?.bpm, 100)).toBeLessThan(0.0001)
+    expect(offBy(detectBpm(combedClickTrain(87, 240), SR)?.bpm, 87)).toBeLessThan(0.0001)
+  })
+
   it('measures a steady four-on-the-floor click train within ±1 BPM', () => {
     // The core promise: a clean house/techno beat reads as its true tempo,
     // accurately enough that the suggested value is usable as-is.

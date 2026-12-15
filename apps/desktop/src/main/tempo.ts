@@ -116,9 +116,9 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
     for (let f = 0; f + lag < frames; f++) sum += env[f] * env[f + lag]
     return sum / r0
   }
-  const interpolate = (peakLag: number, peakValue: number): number => {
-    const before = acfAt(peakLag - 1)
-    const after = acfAt(peakLag + 1)
+  const interpolate = (at: (lag: number) => number, peakLag: number, peakValue: number): number => {
+    const before = at(peakLag - 1)
+    const after = at(peakLag + 1)
     const denom = before - 2 * peakValue + after
     const offset = denom === 0 ? 0 : (0.5 * (before - after)) / denom
     return peakLag + Math.max(-0.5, Math.min(0.5, offset))
@@ -146,7 +146,18 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
     }
   }
 
-  let period = interpolate(bestLag, bestValue)
+  // The walk reads a [1, 2, 1] smoothing of the autocorrelation, not the raw lags. A sound
+  // whose loudness pulses near half the frame rate (a bass whose harmonics beat) makes the
+  // envelope flip from frame to frame, and its autocorrelation then alternates sign at every
+  // lag: teeth two lags apart beside every beat multiple. Where k periods land half-way
+  // between two lags the beat peak splits in two and a tooth a few lags off outgrows both
+  // halves; once the walk takes it, the next doubling predicts outside the window and the
+  // error compounds (a 140.000 track read as 140.2). The kernel cancels a lag-to-lag
+  // alternation, nearly all of one that drifts slowly off it, and only widens a beat peak, which already spans a few lags; being
+  // symmetric it moves no peak. A wider search window would not help: it lets in more teeth.
+  const smoothAt = (lag: number): number => (acfAt(lag - 1) + 2 * acfAt(lag) + acfAt(lag + 1)) / 4
+
+  let period = interpolate(acfAt, bestLag, bestValue)
   let k = 1
   while (4 * k * period < frames) {
     k *= 2
@@ -154,13 +165,13 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
     let peakLag = centre
     let peakValue = -Infinity
     for (let lag = centre - 4; lag <= centre + 4; lag++) {
-      const value = acfAt(lag)
+      const value = smoothAt(lag)
       if (value > peakValue) {
         peakValue = value
         peakLag = lag
       }
     }
-    period = interpolate(peakLag, peakValue) / k
+    period = interpolate(smoothAt, peakLag, peakValue) / k
   }
 
   return { bpm: (60 * fps) / period, confidence: Math.min(1, bestValue) }
