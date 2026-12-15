@@ -2581,6 +2581,16 @@ export default function App(): React.JSX.Element {
     },
   })
 
+  // The toolbar summary clears itself and goes with the next run; the row is what keeps this one.
+  useEffect(() => {
+    if (!batchSummary) return
+    reportActivity({
+      kind: 'batch',
+      labelKey: batchSummary.updatedOnly ? 'header.batchUpdated' : 'header.batchConverted',
+      labelParams: { count: batchSummary.converted },
+    })
+  }, [batchSummary, reportActivity])
+
   useEffect(() => {
     if (batching) convertFailures.current = null
   }, [batching])
@@ -4403,12 +4413,18 @@ export default function App(): React.JSX.Element {
       })),
     )
     for (const p of patches) updateTrack(p.id, { outputName: p.outputName })
-    if (targets.length > 1)
+    if (targets.length > 1) {
       setBulkDone({
         section: 'output',
         forIds: selectedIds.join('\n'),
         text: tr('notices.regeneratedNames', { count: patches.length }),
       })
+      reportActivity({
+        kind: 'batch',
+        labelKey: 'notices.regeneratedNames',
+        labelParams: { count: patches.length },
+      })
+    }
   })
   // Runs the trim section's silence detection over the whole selection and stages
   // each track's suggestion in one press — the same "detect, then the user
@@ -4457,6 +4473,11 @@ export default function App(): React.JSX.Element {
     // An undo notice like reportUndo's, so it too takes ⌘Z from an older Reviewed.
     takeShortcutUndo()
     if (scope.length > 1) {
+      reportActivity({
+        kind: 'batch',
+        labelKey: 'notices.trimApplied',
+        labelParams: { count: cut.length },
+      })
       setBulkDone({
         section: 'trim',
         forIds,
@@ -6486,6 +6507,12 @@ export default function App(): React.JSX.Element {
       tr('notices.clearedMeta', { count: Math.max(selectedTracks.length, 1) }),
       undoTags,
     )
+    if (selectedTracks.length > 1)
+      reportActivity({
+        kind: 'batch',
+        labelKey: 'notices.clearedMeta',
+        labelParams: { count: selectedTracks.length },
+      })
   })
   const deriveTags = useStableCallback(() => {
     const targets = editScope(selectedTracks, selected)
@@ -7940,6 +7967,7 @@ export default function App(): React.JSX.Element {
                               onOpenRename={onOpenRename}
                               onRegenerateName={onRegenerateName}
                               onTrimDetectedAll={onTrimDetectedAll}
+                              onBatchDone={reportActivity}
                               bulkDone={
                                 bulkDone && bulkDone.forIds === selectedIds.join('\n')
                                   ? {

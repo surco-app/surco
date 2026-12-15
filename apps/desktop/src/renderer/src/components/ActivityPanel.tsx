@@ -12,6 +12,7 @@ import {
   FolderDown,
   Gauge,
   Image as ImageIcon,
+  Layers,
   Library,
   ListChecks,
   Loader2,
@@ -77,6 +78,7 @@ const KIND_ICON: Record<ActivityKind, typeof Disc3> = {
   // The same sparkle the track list stamps on auto-matched rows, so the verdict entry
   // and the row it explains read as one feature.
   match: Sparkles,
+  batch: Layers,
 }
 
 const STATUS_LABEL: Record<ActivityRow['status'], string> = {

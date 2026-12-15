@@ -414,6 +414,23 @@ describe('ActivityPanel accessibility', () => {
     )
   })
 
+  // A batch is reported from the renderer with a key, so its row follows the language like
+  // every other row instead of freezing the words it was made with.
+  it('writes a batch row from its key and count', () => {
+    renderRows([
+      {
+        id: 'b',
+        kind: 'batch',
+        status: 'done',
+        labelKey: 'activity.cuesSaved',
+        labelParams: { count: 3 },
+      },
+    ])
+    expect(screen.getByTestId('activity-row')).toHaveTextContent(
+      i18n.t('activity.cuesSaved', { count: 3 }),
+    )
+  })
+
   // The rows fold their steps and details away; without aria-expanded nothing said a
   // row could open or whether it already had.
   it('marks the expandable rows as collapsed or expanded', () => {

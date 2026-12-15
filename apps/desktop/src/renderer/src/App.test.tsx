@@ -16902,6 +16902,34 @@ describe('App multi-select convert', () => {
     )
   })
 
+  // The toolbar summary clears itself after a few seconds; Actividad is what keeps the run.
+  it('leaves one row in Actividad for a convert run, and none more when its summary clears', async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      processTrack,
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('open-activity'))
+    runMenu('process-all')
+    await screen.findByTestId('batch-summary')
+
+    const row = screen
+      .getAllByTestId('activity-row')
+      .filter((r) => r.textContent?.includes(i18n.t('header.batchConverted', { count: 2 })))
+    expect(row).toHaveLength(1)
+    await waitFor(() => expect(screen.queryByTestId('batch-summary')).toBeNull(), { timeout: 9000 })
+    expect(
+      screen
+        .getAllByTestId('activity-row')
+        .filter((r) => r.textContent?.includes(i18n.t('header.batchConverted', { count: 2 }))),
+    ).toHaveLength(1)
+  }, 15000)
+
   it('still says converted when any track of the batch was converted', async () => {
     const processTrack = vi
       .fn()
@@ -21749,6 +21777,52 @@ describe('App metadata undo', () => {
     )
     expect(screen.queryByTestId('output-multi-done-undo')).toBeNull()
     expect(screen.queryByTestId('app-notice')).toBeNull()
+  })
+
+  // The line under the button fades with the selection; Actividad is where a long trim over a
+  // crate can be checked afterwards.
+  it('adds a row to the open activity panel when a trim over a selection ends', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('open-activity'))
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+
+    await screen.findByTestId('trim-multi-done')
+    expect(screen.getAllByTestId('activity-row')).toHaveLength(1)
+    expect(screen.getByTestId('activity-row')).toHaveTextContent(
+      i18n.t('notices.trimApplied', { count: 2 }),
+    )
+  })
+
+  it('adds a row to the open activity panel when the names of a selection are regenerated', async () => {
+    setApi({ readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('open-activity'))
+    fireEvent.click(await screen.findByTestId('regenerate-output-names-all'))
+
+    await screen.findByTestId('output-multi-done')
+    expect(screen.getByTestId('activity-row')).toHaveTextContent(
+      i18n.t('notices.regeneratedNames', { count: 2 }),
+    )
+  })
+
+  it('keeps the toast with Deshacer when the metadata of a selection is cleared, and adds a row to Actividad', async () => {
+    setApi({ readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('open-activity'))
+    fireEvent.click(await screen.findByTestId('clear-meta-btn'))
+
+    expect(await screen.findByTestId('app-notice-action')).toBeInTheDocument()
+    expect(screen.getByTestId('activity-row')).toHaveTextContent(
+      i18n.t('notices.clearedMeta', { count: 2 }),
+    )
   })
 
   // What was typed after the clear is the newer step, so it goes first and the clear second;

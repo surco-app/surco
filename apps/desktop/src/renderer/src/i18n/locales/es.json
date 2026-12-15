@@ -2909,6 +2909,8 @@
     "resultCount_other": "{{count}} resultados",
     "trackCount_one": "{{count}} pista",
     "trackCount_other": "{{count}} pistas",
+    "cuesSaved_one": "Cues guardados en {{count}} pista",
+    "cuesSaved_other": "Cues guardados en {{count}} pistas",
     "autoMatchApplied": "Auto-emparejada: {{track}}",
     "autoMatchReview": "Coincidencia por confirmar: {{track}}",
     "autoMatchNone": "Sin coincidencia: {{track}}",

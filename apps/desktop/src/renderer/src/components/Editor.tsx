@@ -90,6 +90,7 @@ import { cachedSpectrumOf, spectrumVerdictKey, useCachedSpectrum } from '../hook
 import { useStableCallback } from '../hooks/useStableCallback'
 import { useTrackProperties } from '../hooks/useTrackProperties'
 import { useVersionCopyPlaylists } from '../hooks/useVersionCopyPlaylists'
+import type { LocalActivityReport } from '../lib/activityLog'
 import type { AppleMusicIndex } from '../lib/appleMusicLibrary'
 import { entryDurationSec, isAmbiguousCandidate } from '../lib/appleMusicLibrary'
 import { activeCleanups, cleanReasons, undoCleanup } from '../lib/autoClean'
@@ -375,6 +376,8 @@ interface Props {
   onTrimDetectedAll: () => void
   // How the last bulk trim or rename ended, said under its button. Absent when it was for another selection.
   bulkDone?: { section: 'trim' | 'output'; text: string; onUndo?: () => void }
+  // Leaves a finished batch in the activity panel.
+  onBatchDone?: (report: LocalActivityReport) => void
   // Copies the Settings-pattern file name to the clipboard so the user can paste the track
   // into a search box. App owns the pattern and clipboard, so the editor just signals intent.
   onCopyFilename: () => void
@@ -547,6 +550,7 @@ export const Editor = memo(function Editor({
   onRegenerateName,
   onTrimDetectedAll,
   bulkDone,
+  onBatchDone,
   onCopyFilename,
   onCopyPath,
   onSearchWeb,
@@ -2830,6 +2834,7 @@ export const Editor = memo(function Editor({
                             }
                             onSaveSettings={(patch) => onCueSaveSettings?.(patch)}
                             onSaved={onCuesSaved}
+                            onBatchDone={onBatchDone}
                           />
                         )
                       if (isMulti) return false

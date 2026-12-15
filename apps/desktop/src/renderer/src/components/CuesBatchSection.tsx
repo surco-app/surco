@@ -17,6 +17,7 @@ import {
   undoAcceptedMarks,
   useMarksDone,
 } from '../lib/acceptedMarks'
+import type { LocalActivityReport } from '../lib/activityLog'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
@@ -95,6 +96,7 @@ export function CuesBatchSection({
   onCommentsSaved,
   onSaveSettings,
   onSaved,
+  onBatchDone,
 }: {
   targets: AutoMarkTarget[]
   onMark: (contentIds: string[]) => void
@@ -111,6 +113,7 @@ export function CuesBatchSection({
   onCommentsSaved: (comments: PhrasedComment[], toFile: boolean) => void
   onSaveSettings: (patch: Partial<Settings>) => void
   onSaved?: (saved: SavedCues[]) => void
+  onBatchDone?: (report: LocalActivityReport) => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -401,21 +404,25 @@ export function CuesBatchSection({
         if (!result) keepMarksDone(null)
         return
       }
+      // Every selected track the program got, even one the DJ edited while the save ran.
+      const saved = Object.fromEntries(
+        accepted.flatMap((a) =>
+          result.done.mine.some((r) => r.contentId === a.contentId) ? [[a.contentId, a.cues]] : [],
+        ),
+      )
       keepMarksDone({
         forIds: idsKey,
-        // Every selected track the program got, even one the DJ edited while the save ran.
-        saved: Object.fromEntries(
-          accepted.flatMap((a) =>
-            result.done.mine.some((r) => r.contentId === a.contentId)
-              ? [[a.contentId, a.cues]]
-              : [],
-          ),
-        ),
+        saved,
         pending: result.pending,
         programs: result.programs,
         befores: result.befores,
       })
       await handOverSaved(result.done)
+      onBatchDone?.({
+        kind: 'batch',
+        labelKey: 'activity.cuesSaved',
+        labelParams: { count: Object.keys(saved).length },
+      })
     } finally {
       setBusy(false)
     }

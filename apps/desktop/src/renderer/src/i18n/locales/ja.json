@@ -2909,6 +2909,8 @@
     "resultCount_other": "{{count}} 件の結果",
     "trackCount_one": "{{count}} トラック",
     "trackCount_other": "{{count}} トラック",
+    "cuesSaved_one": "{{count}} トラックの cue を保存",
+    "cuesSaved_other": "{{count}} トラックの cue を保存",
     "autoMatchApplied": "自動マッチ：{{track}}",
     "autoMatchReview": "要確認のマッチ：{{track}}",
     "autoMatchNone": "マッチなし：{{track}}",

@@ -2909,6 +2909,8 @@
     "resultCount_other": "{{count}} résultats",
     "trackCount_one": "{{count}} morceau",
     "trackCount_other": "{{count}} morceaux",
+    "cuesSaved_one": "Cues enregistrés dans {{count}} morceau",
+    "cuesSaved_other": "Cues enregistrés dans {{count}} morceaux",
     "autoMatchApplied": "Auto-associé : {{track}}",
     "autoMatchReview": "Correspondance à confirmer : {{track}}",
     "autoMatchNone": "Aucune correspondance : {{track}}",

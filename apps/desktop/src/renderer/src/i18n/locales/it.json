@@ -2909,6 +2909,8 @@
     "resultCount_other": "{{count}} risultati",
     "trackCount_one": "{{count}} brano",
     "trackCount_other": "{{count}} brani",
+    "cuesSaved_one": "Cue salvati in {{count}} brano",
+    "cuesSaved_other": "Cue salvati in {{count}} brani",
     "autoMatchApplied": "Abbinato in automatico: {{track}}",
     "autoMatchReview": "Abbinamento da confermare: {{track}}",
     "autoMatchNone": "Nessun abbinamento: {{track}}",

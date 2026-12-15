@@ -886,6 +886,19 @@ describe('Cues over several selected tracks', () => {
     expect(screen.queryByTestId('cues-batch-save')).toBeNull()
   })
 
+  it('leaves a row in Actividad once the accepted cues are saved, so a long batch can be checked later', async () => {
+    const onBatchDone = vi.fn()
+    setup({}, TARGETS, {}, [], { onBatchDone })
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-marks-done')
+    expect(onBatchDone).toHaveBeenCalledExactlyOnceWith({
+      kind: 'batch',
+      labelKey: 'activity.cuesSaved',
+      labelParams: { count: 2 },
+    })
+  })
+
   it('names the programs the accept reached in its line, so the DJ knows what Deshacer will touch', async () => {
     setup({ '/m/a.wav': { traktor: 'traktor:M/:m/:a.wav' } })
     proposeBoth()

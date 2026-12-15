@@ -2909,6 +2909,8 @@
     "resultCount_other": "{{count}} Ergebnisse",
     "trackCount_one": "{{count}} Track",
     "trackCount_other": "{{count}} Tracks",
+    "cuesSaved_one": "Cues in {{count}} Track gespeichert",
+    "cuesSaved_other": "Cues in {{count}} Tracks gespeichert",
     "autoMatchApplied": "Automatisch abgeglichen: {{track}}",
     "autoMatchReview": "Treffer zu bestätigen: {{track}}",
     "autoMatchNone": "Kein Treffer: {{track}}",

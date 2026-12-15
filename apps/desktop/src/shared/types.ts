@@ -1483,6 +1483,8 @@ export type ActivityKind =
   // The auto-match sweep's verdicts. Unlike the rest, reported from the renderer (where
   // the probe decides), not the main process.
   | 'match'
+  // Batches the renderer runs over a selection, reported from there like 'match'.
+  | 'batch'
 
 // Interpolation values for an activity i18n key (query text, a count, a title).
 export type ActivityParams = Record<string, string | number>
