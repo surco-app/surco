@@ -76,7 +76,8 @@ export function CuesBatchSection({
   gridCheckOf,
   onShowBadGrid,
   onShowMarked,
-  onOpen,
+  onShowGridReview,
+  inReview,
   onPhrases,
   onRestoreComments,
   onRecomposeComments,
@@ -90,7 +91,8 @@ export function CuesBatchSection({
   gridCheckOf: (contentId: string) => GridCheck | null | undefined
   onShowBadGrid: () => void
   onShowMarked: (kind: AutoMarkKind) => void
-  onOpen: (contentId: string) => void
+  onShowGridReview?: () => void
+  inReview: boolean
   onPhrases: (
     mode: CommentMode,
   ) => Promise<{ done: number; skipped: number; comments: PhrasedComment[] }>
@@ -681,7 +683,8 @@ export function CuesBatchSection({
         targets={targets}
         checkOf={gridCheckOf}
         onShowInList={onShowBadGrid}
-        onOpen={onOpen}
+        onShowReview={onShowGridReview}
+        inReview={inReview}
       />
     </div>
   )

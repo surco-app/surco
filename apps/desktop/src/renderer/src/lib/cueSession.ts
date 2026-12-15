@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { DropProposal } from '../../../shared/autoCue'
 import {
   type CueDraft,
@@ -8,8 +8,8 @@ import {
 } from '../../../shared/cueDraft'
 import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import type { EditableGrid } from '../../../shared/gridEdit'
+import type { GridLeft, GridReview, GridWas } from '../../../shared/gridReview'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
-import type { GridReview } from './gridAdjust'
 import type { GridGateKey } from './gridGate'
 
 export type AutoMark =
@@ -21,14 +21,11 @@ export type AutoMark =
 
 // The grid and cues a track had before Surco saved a fitted grid over them with nobody
 // pressing Save: what is needed to put them back.
-export interface GridBefore {
-  contentId: string
-  path: string
-  label: string
-  flowId: string
-  grid: EditableGrid
-  cues: { ms: number; kind: number; color: number | null }[]
-}
+export type GridBefore = { contentId: string; path: string; label: string } & GridWas & {
+    // What Surco saved in their place. Undo goes ahead only on a track that still reads like
+    // this, so nothing the DJ changed afterwards is written over.
+    left: GridLeft
+  }
 
 export type GridAdjust =
   | {
@@ -36,11 +33,17 @@ export type GridAdjust =
       before: CueDraft | null
       after: CueDraft
       was?: GridBefore
+      // What its entry in To review says of it: how far off the beats it was and is, in
+      // whole milliseconds, and how many stretches of tempo the grid has.
+      measured?: { beforeMs: number | null; afterMs: number | null; zones: number }
       // Written to the program by the batch itself, so undo has a save to take back.
       saved?: true
     }
   | { kind: 'fine' }
-  | { kind: 'review'; reason: GridReview | { kind: 'gate'; key: GridGateKey } }
+  | {
+      kind: 'review'
+      reason: GridReview | { kind: 'gate'; key: GridGateKey } | { kind: 'unsaved' }
+    }
   | { kind: 'unmeasured' }
 
 export interface CueSaveTarget {
@@ -236,12 +239,15 @@ export function keptDrafts(): {
   path: string
   label: string
   draft: CueDraft
+  // Built on a save still waiting in the program's queue.
+  onQueue: boolean
 }[] {
-  return [...drafts].map(([contentId, { value, target }]) => ({
+  return [...drafts].map(([contentId, { value, target, base }]) => ({
     contentId,
     path: target.path,
     label: target.label,
     draft: value,
+    onQueue: base !== null,
   }))
 }
 
@@ -317,10 +323,6 @@ export function gridAdjusts(): ReadonlyMap<string, GridAdjust> {
   return adjusts
 }
 
-export function useGridAdjusts(): ReadonlyMap<string, GridAdjust> {
-  return useSyncExternalStore(subscribeCueDrafts, gridAdjusts)
-}
-
 export function keepGridAdjust(contentId: string, adjust: GridAdjust): void {
   adjusts = new Map(adjusts).set(contentId, adjust)
   notify()
@@ -342,20 +344,19 @@ function undoable(contentId: string) {
     : null
 }
 
-export function savedGridAdjusts(contentIds: string[]): GridBefore[] {
-  return contentIds.flatMap((contentId) => {
-    const adjust = adjusts.get(contentId)
-    return adjust?.kind === 'adjusted' && adjust.saved && adjust.was ? [adjust.was] : []
-  })
+// An adjustment still waiting to be saved: its draft is the one the batch left. Saved or
+// discarded from anywhere else, it is no longer pending.
+export function pendingGridAdjusts(contentIds: string[]): string[] {
+  return contentIds.filter((contentId) => undoable(contentId) !== null)
 }
 
-export function undoableGridAdjusts(contentIds: string[]): string[] {
-  const saved = new Set(savedGridAdjusts(contentIds).map((s) => s.contentId))
-  return contentIds.filter((contentId) => saved.has(contentId) || undoable(contentId) !== null)
-}
-
-export function useGridAdjustsUndoable(contentIds: string[]): boolean {
-  return useSyncExternalStore(subscribeCueDrafts, () => undoableGridAdjusts(contentIds).length > 0)
+// Read as text: a snapshot must be the same value while nothing changed, and a list made
+// anew on every read never is.
+export function usePendingGridAdjusts(contentIds: string[]): string[] {
+  const pending = useSyncExternalStore(subscribeCueDrafts, () =>
+    JSON.stringify(pendingGridAdjusts(contentIds)),
+  )
+  return useMemo<string[]>(() => JSON.parse(pending), [pending])
 }
 
 export function undoGridAdjusts(contentIds: string[]): void {
@@ -396,7 +397,16 @@ export function settleCueFocus(): void {
   notify()
 }
 
+const resets = new Set<() => void>()
+
+// What a module keeps about tracks outside this one goes with the session too: a content id
+// names another track in the next collection.
+export function onCueSessionReset(reset: () => void): void {
+  resets.add(reset)
+}
+
 export function resetCueSession(): void {
+  for (const reset of resets) reset()
   drafts.clear()
   autoGridPressed.clear()
   autoFitted.clear()

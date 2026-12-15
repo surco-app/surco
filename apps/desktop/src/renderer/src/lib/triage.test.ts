@@ -405,6 +405,18 @@ describe('bad grid filter', () => {
     expect(qualityCounts(tracks).badGrid).toBe(0)
   })
 
+  // The DJ looked at that grid and took it as it is: listing it again as a bad grid would be
+  // asking the same question every time the filter is opened.
+  it('leaves out a grid the DJ accepted as it is, in the filter and in its count', () => {
+    const accepting: FilterFacts = { ...facts, gridAccepted: (t) => t.id === 'shifted' }
+    expect(
+      tracks
+        .filter((t) => matchesFilter(t, { ...EMPTY_FILTER, attention: 'badGrid' }, accepting))
+        .map((t) => t.id),
+    ).toEqual(['partly', 'tempo'])
+    expect(qualityCounts(tracks, accepting).badGrid).toBe(2)
+  })
+
   it('counts as bad grid exactly the tracks the batch would adjust', () => {
     const batch = ['large', 'partly', 'within', 'gated'].map(
       (id) => ({ id, status: 'idle' }) as TrackItem,
@@ -588,6 +600,7 @@ describe('filters that read what App knows about a row', () => {
     unsaved: (t) => t.id !== 'a',
     gridTolerance: 10,
     gridCheck: () => undefined,
+    gridAccepted: () => false,
     libraryCopy: () => undefined,
     played: () => false,
     selected: () => false,

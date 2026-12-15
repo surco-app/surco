@@ -34,6 +34,8 @@ export function registerCuesIpc(host: {
   closed?: () => boolean
   writeCommentToFile: (path: string, count: string, mode: CommentMode) => Promise<boolean>
   sources: Record<CueProgram, CueSource | null>
+  // Done once the applies a program's queue has started are over.
+  settle?: (program: CueProgram) => Promise<void>
 }): {
   commentsWriting: () => boolean
   stopComments: () => Promise<void>
@@ -129,6 +131,11 @@ export function registerCuesIpc(host: {
     const queue = queueOf(contentId)
     const op = queue?.cuesOp(contentId)
     if (queue && op) queue.drop(op.id)
+  })
+  // A save only starts its apply, and a program that refuses the write says so with a notice
+  // once it ends. Whoever needs to know if the save was taken waits here before reading.
+  ipcMain.handle('cues:settle', async (_e, contentId: string): Promise<void> => {
+    await host.settle?.(programOf(contentId))
   })
   ipcMain.handle('cues:save', async (_e, reqs: SaveCuesRequest[]) => {
     if (host.closed?.()) throw new Error('Surco is quitting')

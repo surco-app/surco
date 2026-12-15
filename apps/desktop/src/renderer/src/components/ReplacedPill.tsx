@@ -20,6 +20,13 @@ function offByReasonKey(offBy: number): string {
   return offBy > 0 ? 'editor.cues.replaced.offByLater' : 'editor.cues.replaced.offByEarlier'
 }
 
+export const pillShape = (good: boolean): string =>
+  `flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-label font-semibold tabular-nums ${
+    good
+      ? 'bg-[color-mix(in_srgb,var(--color-good)_14%,transparent)] text-good'
+      : 'bg-[color-mix(in_srgb,var(--color-warn)_14%,transparent)] text-warn'
+  }`
+
 // Shaped like the cue section's other marks (the provisional grid's chip), so a replaced
 // track reads as one more state of the section. The shift stays in ms, untranslated: it is
 // the measured figure. For a moved track its sign says which way the cues went; for an
@@ -29,15 +36,7 @@ export function ReplacedPill({ shift }: { shift: ReplaceShift }): React.JSX.Elem
   const state = stateOf(shift)
   const good = isGood(state)
   return (
-    <span
-      data-testid="cues-replaced-pill"
-      data-state={state}
-      className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-label font-semibold tabular-nums ${
-        good
-          ? 'bg-[color-mix(in_srgb,var(--color-good)_14%,transparent)] text-good'
-          : 'bg-[color-mix(in_srgb,var(--color-warn)_14%,transparent)] text-warn'
-      }`}
-    >
+    <span data-testid="cues-replaced-pill" data-state={state} className={pillShape(good)}>
       {good ? (
         <CircleCheck className="h-3 w-3" aria-hidden="true" />
       ) : (

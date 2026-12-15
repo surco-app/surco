@@ -133,6 +133,8 @@ export interface FilterFacts {
   unsaved: (track: TrackItem) => boolean
   gridTolerance: number
   gridCheck: (track: TrackItem) => GridCheck | null | undefined
+  // The DJ reviewed the grid this track holds and took it as it is.
+  gridAccepted: (track: TrackItem) => boolean
   libraryCopy: (track: TrackItem) => CopyVerdict | null | undefined
   played: (track: TrackItem) => boolean
   selected: (track: TrackItem) => boolean
@@ -145,6 +147,7 @@ export const NO_FACTS: FilterFacts = {
   unsaved: () => false,
   gridTolerance: DEFAULT_CUE_GRID_TOLERANCE,
   gridCheck: () => undefined,
+  gridAccepted: () => false,
   libraryCopy: () => undefined,
   played: () => false,
   selected: () => false,
@@ -331,7 +334,7 @@ function isOffGrid(track: TrackItem, facts: FilterFacts): boolean {
 
 function hasBadGrid(track: TrackItem, facts: FilterFacts): boolean {
   const check = facts.gridCheck(track)
-  return Boolean(check && needsGridFix(check, facts.gridTolerance))
+  return Boolean(check && needsGridFix(check, facts.gridTolerance) && !facts.gridAccepted(track))
 }
 
 function hasNoCues(track: TrackItem): boolean {

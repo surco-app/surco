@@ -4,7 +4,7 @@ import { MY_FLOW } from '../../../shared/cueFlows'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { checkOfAudit } from '../../../shared/gridAudit'
 import { type EditableGrid, type GridFit, gridBeats } from '../../../shared/gridEdit'
-import { adjustGrid } from './gridAdjust'
+import { adjustGrid, judgeFitted } from './gridAdjust'
 
 const BPM = 145
 const DURATION_MS = 300000
@@ -77,6 +77,65 @@ const adjust = (
   })
 
 const msByKey = (draft: CueDraft) => new Map(draft.cues.map((c) => [c.key, c.ms]))
+
+describe('judgeFitted', () => {
+  // To review shows them as «38 → 3 ms»: the figure is what tells a DJ which grids to hear first.
+  it('hands back how far off the beats the grid was and is now, in whole milliseconds', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 38 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      grid: { bpm: BPM, anchorMs: 0 },
+      before: { kind: 'measured', medianMs: -37.6, sustainedMs: 12.2 },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -3.4 }),
+    })
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 38, afterMs: 3 })
+  })
+
+  // A figure nobody measured cannot be told as a number: an Infinity there is refused by the
+  // store, and the grid Surco saved would have no entry in To review and no way back.
+  it('hands back no figure for a grid whose tempo was what was off, so its entry can be stored', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 38 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      grid: { bpm: BPM, anchorMs: 0 },
+      before: { kind: 'tempo' },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -3.4 }),
+    })
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: null, afterMs: 3 })
+  })
+
+  it('hands back no figure for a fitted grid that could not be measured', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 38 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      grid: { bpm: BPM, anchorMs: 0 },
+      before: { kind: 'measured', medianMs: -37.6, sustainedMs: 12.2 },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => null,
+    })
+    expect(result).toEqual({
+      kind: 'review',
+      reason: { kind: 'noBetter', beforeMs: 37.6, afterMs: null },
+    })
+  })
+})
 
 describe('adjustGrid', () => {
   it('fixes a grid 102 ms late and carries its cues about 100 ms, like Alfonso Nicolás', async () => {

@@ -45,6 +45,34 @@ describe('useRetireSuperseded', () => {
     expect(retireSuperseded).toHaveBeenCalledWith(replaced.supersededPath, ['03 A'])
   })
 
+  it('leaves the list alone when the answer lands after the list is gone, as it does when the window closes mid retire', async () => {
+    let answer: (done: 'retired') => void = () => {}
+    const retireSuperseded = vi.fn<Api['retireSuperseded']>(
+      () => new Promise((resolve) => (answer = resolve)),
+    )
+    ;(window as unknown as { api: unknown }).api = {
+      retireSuperseded,
+      platform: 'darwin',
+      logInfo: vi.fn(),
+    }
+    const updateTrack = vi.fn()
+    const removeTracks = vi.fn()
+    const hook = renderHook(() =>
+      useRetireSuperseded({
+        tracks: [replaced],
+        updateTrack,
+        removeTracks,
+        reportTrashFailure: vi.fn(),
+      }),
+    )
+    expect(retireSuperseded).toHaveBeenCalled()
+    hook.unmount()
+    answer('retired')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(updateTrack).not.toHaveBeenCalled()
+    expect(removeTracks).not.toHaveBeenCalled()
+  })
+
   it('names the old file every way its Music entry may be titled, so a second entry on it is found', async () => {
     const titled = {
       ...replaced,

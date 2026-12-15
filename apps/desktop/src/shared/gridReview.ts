@@ -1,0 +1,155 @@
+import { type EditableGrid, gridBeats } from './gridEdit'
+
+export type GridReview =
+  | { kind: 'tempo'; heardBpm: number; programBpm: number }
+  | { kind: 'cueJump'; ms: number }
+  // Null where the grid could not be measured: there is no figure to tell.
+  | { kind: 'noBetter'; beforeMs: number | null; afterMs: number | null }
+
+export type GridAside = GridReview | { kind: 'gate'; key: string } | { kind: 'unsaved' }
+
+export interface GridWas {
+  grid: EditableGrid
+  cues: { ms: number; kind: number; color: number | null }[]
+  flowId: string
+}
+
+export interface GridLeft {
+  grid: EditableGrid
+  cues: { ms: number; kind: number }[]
+}
+
+const SAME_MS = 1
+
+// Each cue stands for one of the others: two on one spot are not two apart.
+export function cuesAsLeft(cues: { ms: number; kind: number }[], left: GridLeft['cues']): boolean {
+  if (cues.length !== left.length) return false
+  const free = [...left]
+  for (const cue of cues) {
+    const at = free.findIndex((c) => c.kind === cue.kind && Math.abs(c.ms - cue.ms) <= SAME_MS)
+    if (at === -1) return false
+    free.splice(at, 1)
+  }
+  return true
+}
+
+// Told beat by beat and not by tempo and anchor: rekordbox keeps each beat as a whole
+// millisecond, and the line fitted through those is never the numbers Surco saved.
+function beatsAsLeft(beats: { ms: number; beat: number }[], grid: EditableGrid): boolean {
+  if (beats.length === 0) return false
+  const left = gridBeats(grid, beats[beats.length - 1].ms + SAME_MS)
+  return (
+    left.length === beats.length &&
+    left.every((b, i) => b.beat === beats[i].beat && Math.abs(b.ms - beats[i].ms) <= SAME_MS)
+  )
+}
+
+export function readsAsLeft(
+  read: { grid: { ms: number; beat: number }[]; cues: { ms: number; kind: number }[] },
+  left: GridLeft,
+): boolean {
+  return beatsAsLeft(read.grid, left.grid) && cuesAsLeft(read.cues, left.cues)
+}
+
+// A content id names a track inside one collection: in another rekordbox database, or another
+// Traktor collection, the same id is another track.
+export interface GridRef {
+  collection: string
+  contentId: string
+}
+
+export const gridReviewKey = ({ collection, contentId }: GridRef): string =>
+  `${collection}\0${contentId}`
+
+export function gridRefOf(key: string): GridRef {
+  const at = key.indexOf('\0')
+  return { collection: key.slice(0, at), contentId: key.slice(at + 1) }
+}
+
+export interface GridReviewEntry extends GridRef {
+  // Where the track's file was when the entry was written, to show it and to save it back:
+  // the track itself is told by its content id.
+  path: string
+  label: string
+  at: number
+  state:
+    | {
+        kind: 'adjusted'
+        beforeMs: number | null
+        afterMs: number | null
+        zones: number
+        was: GridWas
+        left: GridLeft
+      }
+    | { kind: 'aside'; reason: GridAside }
+}
+
+export interface GridReviews {
+  entries: GridReviewEntry[]
+  // The fingerprint of the grid accepted for each track, by gridReviewKey.
+  accepted: Record<string, string>
+}
+
+type Fields = Record<string, unknown>
+
+const isObject = (v: unknown): v is Fields => typeof v === 'object' && v !== null
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const isName = (v: unknown): v is string => typeof v === 'string' && v !== ''
+
+// Serato and VirtualDJ have one library each, so their collection is the empty name.
+const namesTrack = (v: Fields): boolean => typeof v.collection === 'string' && isName(v.contentId)
+
+export const isGridRef = (v: unknown): v is GridRef => isObject(v) && namesTrack(v)
+const areNumbers = (x: Fields, keys: string[]): boolean => keys.every((k) => isNumber(x[k]))
+const areMeasures = (x: Fields): boolean =>
+  [x.beforeMs, x.afterMs].every((ms) => ms === null || isNumber(ms))
+
+const isGrid = (v: unknown): boolean =>
+  isObject(v) &&
+  areNumbers(v, ['bpm', 'anchorMs']) &&
+  (v.zones === undefined ||
+    (Array.isArray(v.zones) &&
+      v.zones.every((z) => isObject(z) && areNumbers(z, ['fromMs', 'bpm', 'anchorMs']))))
+
+const isWas = (v: unknown): boolean =>
+  isObject(v) &&
+  isGrid(v.grid) &&
+  typeof v.flowId === 'string' &&
+  Array.isArray(v.cues) &&
+  v.cues.every(
+    (c) => isObject(c) && areNumbers(c, ['ms', 'kind']) && (c.color === null || isNumber(c.color)),
+  )
+
+const isLeft = (v: unknown): boolean =>
+  isObject(v) &&
+  isGrid(v.grid) &&
+  Array.isArray(v.cues) &&
+  v.cues.every((c) => isObject(c) && areNumbers(c, ['ms', 'kind']))
+
+function isAside(v: unknown): boolean {
+  if (!isObject(v)) return false
+  if (v.kind === 'tempo') return areNumbers(v, ['heardBpm', 'programBpm'])
+  if (v.kind === 'cueJump') return isNumber(v.ms)
+  if (v.kind === 'noBetter') return areMeasures(v)
+  if (v.kind === 'unsaved') return true
+  return v.kind === 'gate' && isName(v.key)
+}
+
+function isState(v: unknown): boolean {
+  if (!isObject(v)) return false
+  if (v.kind === 'aside') return isAside(v.reason)
+  return (
+    v.kind === 'adjusted' && areMeasures(v) && isNumber(v.zones) && isWas(v.was) && isLeft(v.left)
+  )
+}
+
+export function isGridReviewEntry(e: unknown): e is GridReviewEntry {
+  return (
+    isObject(e) &&
+    namesTrack(e) &&
+    isName(e.path) &&
+    typeof e.label === 'string' &&
+    isNumber(e.at) &&
+    isState(e.state)
+  )
+}

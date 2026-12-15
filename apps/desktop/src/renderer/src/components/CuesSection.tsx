@@ -67,6 +67,7 @@ import {
   shiftGrid,
   zoneAt,
 } from '../../../shared/gridEdit'
+import { type GridReviewEntry, readsAsLeft } from '../../../shared/gridReview'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
 import type {
@@ -79,6 +80,7 @@ import type {
 import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
+import { useGridReviews } from '../hooks/useGridReviews'
 import { useLatest } from '../hooks/useLatest'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
 import { useSettled } from '../hooks/useSettled'
@@ -88,6 +90,7 @@ import {
   cueWaveFineQuery,
   gridAuditQuery,
   gridFitQuery,
+  queuedCuesQuery,
   trackCuesQuery,
   useAuditionLead,
   useCueProfile,
@@ -166,11 +169,19 @@ import { judgeFitted } from '../lib/gridAdjust'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
+import {
+  forgetGridReviews,
+  isAdjusted,
+  putGridBack,
+  retireIfChanged,
+  reviewGrid,
+} from '../lib/gridReviewActions'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
 import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
+import { gridTaken } from '../lib/putGridsBack'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { useAppSettings } from '../lib/settingsContext'
@@ -187,6 +198,7 @@ import { CuePhraseBand } from './CuePhraseBand'
 import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
+import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
 import { ReviewedButton } from './ReplacedReview'
 import { SectionBody } from './SectionBody'
@@ -676,12 +688,16 @@ function Editing({
   saveEcho,
   provisional,
   replaced,
+  gridReview,
   actionsRef,
   saveThen,
   onSaveThen,
   onStepTrack,
   onSaved,
   handoff,
+  saveRefused,
+  onSaveRefused,
+  onSaveTried,
 }: {
   read: TrackCues
   queued: QueuedCues | null
@@ -702,12 +718,16 @@ function Editing({
   saveEcho: ReturnType<typeof useCueSaveEcho>
   provisional?: SurcoGrid
   replaced?: ToReviewEntry
+  gridReview?: GridReviewEntry
   actionsRef?: { current: CueActions | null }
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
   onSaved?: (saved: SavedCues[]) => void
   handoff: ReturnType<typeof useSkeletonHandoff>
+  saveRefused: boolean
+  onSaveRefused: (contentId: string) => void
+  onSaveTried: () => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -1737,8 +1757,13 @@ function Editing({
   const { review } = useReviewReplaced()
   // A save mid jump lands it first, so what follows the save takes the landed draft and not
   // the one this render still holds.
-  const send = async (reqs: SaveCuesRequest[], draft: CueDraft): Promise<boolean> => {
+  const send = async (
+    reqs: SaveCuesRequest[],
+    draft: CueDraft,
+    answered = true,
+  ): Promise<boolean> => {
     await handingOver
+    onSaveTried()
     saveEcho.expectSave(reqs)
     const saved = await askToApply(programsOfSave(reqs))
       .then(() => window.api.cues.save(reqs))
@@ -1763,7 +1788,8 @@ function Editing({
     forgetDrafts(reqs.map((r) => r.contentId))
     // A saved track is the DJ's answer for it, even emptied: the save opens the editor again on
     // a track with no cues, and suggestions arriving then would undo what they just decided.
-    for (const r of reqs) keepAutoMarkAnswered(r.contentId)
+    // Not so a grid Auto saved by itself: the DJ decided nothing about the cues there.
+    if (answered) for (const r of reqs) keepAutoMarkAnswered(r.contentId)
     // A track the DJ just fixed in a program stops being asked about there. Not awaited and
     // not surfaced: the cues are already saved, so a failure here must not read as a failed save.
     const reviewed = reqs.map((r) =>
@@ -1772,6 +1798,13 @@ function Editing({
     for (const [path, programs] of savedReviews(reviewed)) {
       review(path, programs).catch((error) => window.api.logError(String(error)))
     }
+    // The DJ's own save is their look at these tracks, grid included: what Surco adjusted or
+    // set aside there is answered.
+    forgetGridReviews(
+      queryClient,
+      settings,
+      reqs.map((r) => r.contentId),
+    ).catch((error) => window.api.logError(String(error)))
     // The open track on the grid its cues were placed on, which a grid moved here has not
     // reached the cache yet; the rest of a lot on the grid last read for each, or read for one
     // never opened. The save stays busy through those reads, so a second save cannot be
@@ -1798,7 +1831,7 @@ function Editing({
     await handingOver
     return true
   }
-  const saveDraft = async (draft: CueDraft) => {
+  const saveDraft = async (draft: CueDraft, answered = true) => {
     const saved = await send(
       [
         {
@@ -1813,6 +1846,7 @@ function Editing({
         ...(flowMarked ? await twinRequests([{ ...own, draft }]) : []),
       ],
       draft,
+      answered,
     )
     if (saved) setProposed(null)
     return saved
@@ -1857,9 +1891,11 @@ function Editing({
     fitGridByHand(next)
     if (next === was || !was || !gridFit) return
     // Suggestions still on screen are waiting for the grid: a save here would count as the DJ's
-    // answer for the track and take them away.
+    // answer for the track and take them away. A save of the DJ's still in the program's queue
+    // would become one with this one, and undoing the grid would take their cues with it.
     if (
       !unchanged ||
+      queued !== null ||
       proposals.length > 0 ||
       blocked ||
       savingRef.current ||
@@ -1889,12 +1925,39 @@ function Editing({
       savingRef.current
     )
       return
+    const left = { grid: next, cues: shown.cues.map(({ ms, kind }) => ({ ms, kind })) }
     savingRef.current = true
     setSaving(true)
-    const saved = await saveDraft(shown)
+    // rekordbox refuses some saves with a notice and no error, so a save that resolved is
+    // checked on the track itself before it is told as saved and offered to undo.
+    const saved = await saveDraft(shown, false)
+    const taken = saved && (await gridTaken(queryClient, fittedOn, left)) === true
     savingRef.current = false
     setSaving(false)
-    if (saved)
+    if (saved && !taken) {
+      // The save forgot the draft as written. It was not, so the grid on screen is still
+      // waiting to be saved, here and in the list.
+      if (shownTrack.current === fittedOn) {
+        setSaveFailed(true)
+        if (latest.current === shown) keepDraft(fittedOn, draftKey, shown, ownTarget, ownBase)
+      } else {
+        // The save passed through the program's queue, and every change of the queue mounts
+        // the editor anew: this one is gone, so the draft goes back under the key the track
+        // has now and the section is told, for the editor that is there to show both.
+        const now = queryClient.getQueryData<TrackCues | null>(trackCuesQuery(fittedOn).queryKey)
+        const waiting = queryClient.getQueryData<QueuedCues | null>(
+          queuedCuesQuery(fittedOn).queryKey,
+        )
+        const fingerprint = now?.fingerprint ?? read.fingerprint
+        if (!keptDrafts().some((d) => d.contentId === fittedOn))
+          keepDraft(fittedOn, cueDraftKey(fittedOn, fingerprint, waiting ?? null), shown, {
+            ...ownTarget,
+            fingerprint,
+          })
+        onSaveRefused(fittedOn)
+      }
+    }
+    if (taken)
       keepAutoSavedGrid({
         contentId: fittedOn,
         path: cue.path,
@@ -1902,20 +1965,57 @@ function Editing({
         flowId: state.flowId,
         grid: was,
         cues: state.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+        left,
       })
   }
   // A save leaves the draft no step to go back: the editor opens again on what the program
   // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.
   const autoSaved = useAutoSavedGrid(cue.contentId)
+  const [autoNotBack, setAutoNotBack] = useState(false)
   const undoAutoSave = async () => {
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
-    const undone = await undoAutoSavedGrid(queryClient, twinSettings, savable).catch(() => false)
+    const put = await undoAutoSavedGrid(queryClient, twinSettings, savable).catch(() => null)
     savingRef.current = false
     setSaving(false)
-    setSaveFailed(!undone)
+    setSaveFailed(put === null || put.failed)
+    setAutoNotBack(put !== null && put.skipped.length > 0)
   }
+  const [gridNotBack, setGridNotBack] = useState(false)
+  const putReviewedGridBack = async () => {
+    if (savingRef.current || !gridReview) return
+    savingRef.current = true
+    setSaving(true)
+    const put = await putGridBack(queryClient, twinSettings, savable, [gridReview]).catch(
+      () => null,
+    )
+    savingRef.current = false
+    setSaving(false)
+    setSaveFailed(put === null || put.failed)
+    setGridNotBack(put !== null && put.skipped.length > 0)
+  }
+  // The notice goes with its entry, so the editor takes the focus back while it still can.
+  const gridNotice = gridReview && (
+    <GridReviewNotice
+      entry={gridReview}
+      busy={saving}
+      notBack={gridNotBack}
+      onBack={() => {
+        focusEditor()
+        void putReviewedGridBack()
+      }}
+      onDone={() => {
+        focusEditor()
+        reviewGrid(queryClient, gridReview, read.gridFingerprint).catch((error) =>
+          window.api.logError(String(error)),
+        )
+        // The DJ has looked at the track, so what Surco had to say of its conversion is
+        // answered with it, as the Reviewed of that notice answers this one.
+        if (replaced) review(replaced.newPath).catch((error) => window.api.logError(String(error)))
+      }}
+    />
+  )
   const copy = copyOf(cue.contentId)
   const unsavedTracks = [...unsavedSet].filter(savable).length
   const [savingAll, setSavingAll] = useState(false)
@@ -2700,6 +2800,7 @@ function Editing({
             A replaced track's notice and the off-grid bar share the one line, so the slot
             never grows taller when both show; the bar the DJ acts on keeps its width and the
             notice gives way first, each clipped to its own box rather than run into the other. */}
+            {gridNotice && <div className="min-w-0 flex-1 overflow-hidden">{gridNotice}</div>}
             {replaced &&
               (replacedShift === null ? (
                 <div className="order-last ml-auto flex h-7 shrink-0 items-center pr-1">
@@ -2708,6 +2809,7 @@ function Editing({
                     name={track?.title || cue.label}
                     onPress={focusEditor}
                     inNotice
+                    grid={gridReview}
                   />
                 </div>
               ) : (
@@ -2718,6 +2820,7 @@ function Editing({
                       name={track?.title || cue.label}
                       onPress={focusEditor}
                       inNotice
+                      grid={gridReview}
                     />
                   </ReplacedNotice>
                 </div>
@@ -2764,6 +2867,7 @@ function Editing({
       ) : (
         <>
           <div data-testid="cues-bars-layer" {...handoff}>
+            {gridNotice && <div className="mb-2">{gridNotice}</div>}
             {reviewBar}
             {offGridBar}
           </div>
@@ -3006,9 +3110,14 @@ function Editing({
           {tr(copy.queuedStale)}
         </p>
       )}
-      {saveFailed && (
+      {(saveFailed || saveRefused) && (
         <p data-testid="cues-save-failed" className="mt-2 text-xs text-warn">
           {tr(copy.saveFailed)}
+        </p>
+      )}
+      {autoNotBack && (
+        <p data-testid="cues-not-back" className="mt-2 text-xs text-warn">
+          {tr('editor.cues.gridBatch.notBack', { count: 1 })}
         </p>
       )}
       {blocked && (
@@ -3280,8 +3389,31 @@ export function CuesSection({
   const maximized = open && whole === 'cues'
   const unsaved = useUnsavedCueTracks().has(cue.contentId)
   useAnalysisArrival(cue.contentId, wantsSurcoGrid && !unsaved)
+  const gridEntry = useGridReviews(useAppSettings()).entries.find(
+    (e) => e.contentId === cue.contentId,
+  )
+  // An adjusted grid that no longer reads as Surco left it, with nothing of the DJ's unsaved
+  // and no save waiting, was changed since or never reached the program: its entry is no
+  // longer true, and its way back would write an old grid over that change.
+  const changedSince =
+    gridEntry !== undefined &&
+    isAdjusted(gridEntry) &&
+    !!read &&
+    queued === null &&
+    !unsaved &&
+    !readsAsLeft(read, gridEntry.state.left)
+  useEffect(() => {
+    if (!changedSince || !gridEntry || !isAdjusted(gridEntry)) return
+    retireIfChanged(queryClient, gridEntry).catch((error) => window.api.logError(String(error)))
+  }, [changedSince, gridEntry, queryClient])
+  const gridReview = changedSince ? undefined : gridEntry
   const saveEcho = useCueSaveEcho(cue)
   const [round, setRound] = useState(0)
+  // Kept here and not in the editor: a save Auto made by itself passes through the program's
+  // queue, which mounts the editor anew, and the one that made the save is gone when the
+  // program's answer is known. Each refusal mounts it once more, on the draft put back.
+  const [refusal, setRefusal] = useState<{ contentId: string; n: number; standing: boolean }>()
+  const refusedHere = refusal?.contentId === cue.contentId ? refusal : undefined
   const draftKey = cueDraftKey(cue.contentId, read?.fingerprint ?? '', queued)
   const [heads, setHeads] = useState(() => ({
     contentId: cue.contentId,
@@ -3384,10 +3516,11 @@ export function CuesSection({
       </p>
     ) : (
       <Editing
-        key={`${draftKey}|${round}`}
+        key={`${draftKey}|${round}|${refusedHere?.n ?? 0}`}
         read={shown}
         provisional={provisional}
         replaced={replaced}
+        gridReview={gridReview}
         queued={queued}
         cue={cue}
         draftKey={draftKey}
@@ -3409,6 +3542,11 @@ export function CuesSection({
         headerSlot={headerSlot}
         saveEcho={saveEcho}
         handoff={handoff}
+        saveRefused={refusedHere?.standing ?? false}
+        onSaveRefused={(contentId) =>
+          setRefusal((was) => ({ contentId, n: (was?.n ?? 0) + 1, standing: true }))
+        }
+        onSaveTried={() => setRefusal((was) => (was?.standing ? { ...was, standing: false } : was))}
         onDiscard={() => {
           forgetDraft(cue.contentId)
           setRound((n) => n + 1)
@@ -3485,6 +3623,7 @@ export function CuesSection({
                   onPress={() =>
                     sectionRef.current?.querySelector<HTMLElement>('fieldset')?.focus()
                   }
+                  grid={gridReview}
                 />
               </div>
             )}
