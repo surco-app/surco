@@ -481,11 +481,6 @@ export function validWantedSet(
   return { ok: true }
 }
 
-export type CueOutcome =
-  | { status: 'plan'; changes: CueChangeSet; hot: DrawnHotCue[] }
-  | { status: 'manual'; changes: CueChangeSet }
-  | { status: 'too-many'; needed: number }
-
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
 
 export function isEmptyChange(changes: CueChangeSet): boolean {
@@ -686,27 +681,4 @@ export function diffCues(existing: ExistingCue[], wanted: WantedCue[]): CueChang
   }
   changes.remove = existing.filter((c) => !kept.has(c.id)).map((c) => c.id)
   return changes
-}
-
-export function cueChanges(
-  existing: ExistingCue[],
-  drops: number[],
-  previousDrops: number[],
-  beats: number[],
-  strong: StrongPart[],
-): CueOutcome {
-  const out = flowOutcome({
-    existing,
-    drops,
-    previousDrops,
-    beats,
-    strong,
-    phrases: [],
-    flow: MY_FLOW,
-  })
-  if (out.status === 'too-many') return out
-  const changes = diffCues(existing, out.wanted)
-  return out.status === 'manual'
-    ? { status: 'manual', changes }
-    : { status: 'plan', changes, hot: out.hot }
 }

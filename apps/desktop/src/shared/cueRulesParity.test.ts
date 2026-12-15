@@ -1,17 +1,47 @@
 import { describe, expect, it } from 'vitest'
 import { MY_FLOW } from './cueFlows'
 import {
-  type CueOutcome,
-  cueChanges,
+  type CueChangeSet,
+  type DrawnHotCue,
+  diffCues,
   type ExistingCue,
   evaluateFlow,
   fitsPlan,
+  flowOutcome,
   HOT_KINDS,
   nearestBeat,
   type PlannedCue,
   planCues,
   type StrongPart,
 } from './cueRules'
+
+type CueOutcome =
+  | { status: 'plan'; changes: CueChangeSet; hot: DrawnHotCue[] }
+  | { status: 'manual'; changes: CueChangeSet }
+  | { status: 'too-many'; needed: number }
+
+const cueChanges = (
+  existing: ExistingCue[],
+  drops: number[],
+  previousDrops: number[],
+  beats: number[],
+  strong: StrongPart[],
+): CueOutcome => {
+  const out = flowOutcome({
+    existing,
+    drops,
+    previousDrops,
+    beats,
+    strong,
+    phrases: [],
+    flow: MY_FLOW,
+  })
+  if (out.status === 'too-many') return out
+  const changes = diffCues(existing, out.wanted)
+  return out.status === 'manual'
+    ? { status: 'manual', changes }
+    : { status: 'plan', changes, hot: out.hot }
+}
 
 const SAME = 50
 const LEGACY_DISTANCES = [16, 32, 48] as const

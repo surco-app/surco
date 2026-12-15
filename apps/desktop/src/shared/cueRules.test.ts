@@ -4,7 +4,7 @@ import {
   type CueSlots,
   callsFull,
   classify,
-  cueChanges,
+  diffCues,
   type ExistingCue,
   findDrops,
   fitsPlan,
@@ -13,6 +13,7 @@ import {
   isEmptyChange,
   nearestBeat,
   planCues,
+  type StrongPart,
   strongParts,
 } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
@@ -246,7 +247,29 @@ describe('fitsPlan', () => {
   })
 })
 
-describe('cueChanges', () => {
+describe('changes to write for Mi flujo', () => {
+  const cueChanges = (
+    existing: ExistingCue[],
+    drops: number[],
+    previousDrops: number[],
+    beats: number[],
+    strong: StrongPart[],
+  ) => {
+    const out = flowOutcome({
+      existing,
+      drops,
+      previousDrops,
+      beats,
+      strong,
+      phrases: [],
+      flow: MY_FLOW,
+    })
+    if (out.status === 'too-many') return out
+    const changes = diffCues(existing, out.wanted)
+    return out.status === 'manual'
+      ? { status: out.status, changes }
+      : { status: out.status, changes, hot: out.hot }
+  }
   let n = 0
   const id = () => `c${++n}`
   const hotAt = (ms: number, kind: number, color: number): ExistingCue => ({
