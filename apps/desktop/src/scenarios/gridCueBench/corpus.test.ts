@@ -1,22 +1,38 @@
 import { execFile } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, describe, expect, it } from 'vitest'
 import { anlzFile, pqtzSection, section, u32 } from '../../main/anlzFixture'
 import { REKORDBOX_BEAT_AFTER_RISE_MS } from '../../main/beatGrid'
 import { FILE_TYPES, openRekordboxDb } from '../../main/rekordboxDb'
+import { adjustGrid } from '../../renderer/src/lib/gridAdjust'
+import { startDraft } from '../../shared/cueDraft'
+import { BUNDLED_FLOWS, DEFAULT_CUE_FLOW_ID } from '../../shared/cueFlows'
+import { editableGridOf } from '../../shared/gridEdit'
 import { makeRekordbox } from '../rekordboxFixture'
 import { wordsOf } from './bandWords'
 import {
   addReading,
+  type CorpusApp,
   diskProbe,
   emptyTally,
+  measureTrack,
   type PathProbe,
   parseCorpusArgs,
   refusalOf,
   reportOf,
+  reviewedFit,
   sampleIds,
   type TrackReading,
 } from './corpus'
@@ -113,6 +129,20 @@ describe('parseCorpusArgs', () => {
     expect(parseCorpusArgs(['--db', 'd', '--share', 's', '--concurrency']).kind).toBe('error')
   })
 
+  it('takes --dry-run anywhere, with no value', () => {
+    const parsed = parseCorpusArgs(['--dry-run', '--db', 'd', '--share', 's', '--limit', '3'])
+    expect(parsed).toEqual({
+      kind: 'run',
+      options: { db: 'd', share: 's', limit: 3, seed: 1, concurrency: 1, dryRun: true },
+    })
+  })
+
+  // A mistyped option can be a path; the message says where it is, not what it says.
+  it('does not repeat an unknown option back', () => {
+    const parsed = parseCorpusArgs(['--db', 'd', '--share', 's', '/Users/someone/Music/a.mp3'])
+    expect(parsed).toEqual({ kind: 'error', message: 'Opción desconocida en la posición 5' })
+  })
+
   it('answers --help before anything else', () => {
     expect(parseCorpusArgs(['--help']).kind).toBe('help')
     expect(parseCorpusArgs(['--db', 'd', '-h']).kind).toBe('help')
@@ -125,8 +155,8 @@ describe('refusalOf', () => {
     writeFileSync(join(dir, 'copy', 'master.db'), 'copy')
     return { db: join(dir, 'copy', 'master.db'), share: join(dir, 'copy', 'share') }
   }
-  const probeOf = (home: string, touched: string[] = []): PathProbe => ({
-    home,
+  const probeOf = (home: string, touched: string[] = [], other?: string): PathProbe => ({
+    homes: other ? [home, other] : [home],
     realpath: (p) => {
       touched.push(p)
       return diskProbe.realpath(p)
@@ -139,7 +169,17 @@ describe('refusalOf', () => {
       touched.push(p)
       return diskProbe.list(p)
     },
+    identity: (p) => {
+      touched.push(p)
+      return diskProbe.identity(p)
+    },
   })
+  const libraryIn = (home: string) => {
+    const live = join(home, 'Library', 'Pioneer', 'rekordbox')
+    mkdirSync(join(live, 'share'), { recursive: true })
+    writeFileSync(join(live, 'master.db'), 'live')
+    return live
+  }
 
   it('accepts a copy outside the home Library', () => {
     const dir = scratch()
@@ -212,6 +252,65 @@ describe('refusalOf', () => {
     expect(refusal).toMatch(/copia/)
   })
 
+  it('refuses the home Library reached with .. or a trailing slash', () => {
+    const dir = scratch()
+    const home = join(dir, 'home')
+    const live = libraryIn(home)
+    const paths = copyIn(dir)
+    const options = { ...paths, seed: 1, concurrency: 1 }
+    const back = `${join(dir, 'copy')}/../home/Library/Pioneer/rekordbox`
+    expect(refusalOf({ ...options, db: `${back}/master.db` }, probeOf(home))).toMatch(/cp -c/)
+    expect(refusalOf({ ...options, share: `${live}/share/` }, probeOf(home))).toMatch(/cp -Rc/)
+    expect(refusalOf({ ...options, out: `${back}/r.txt` }, probeOf(home))).toMatch(/Library/)
+  })
+
+  // realpath leaves macOS's data-volume spelling as it is, so the path written that way reaches
+  // the home Library with no link to resolve. Only the comparison by device and inode sees it.
+  it.runIf(process.platform === 'darwin')(
+    'refuses the home Library reached through /System/Volumes/Data',
+    () => {
+      // The home is spelled through /var and the path through /private/var, so no comparison of
+      // spellings can match them.
+      const dir = scratch()
+      expect(diskProbe.realpath(dir)).not.toBe(dir)
+      const home = join(dir, 'home')
+      const live = libraryIn(home)
+      const options = { ...copyIn(dir), seed: 1, concurrency: 1 }
+      const firm = (p: string) => `/System/Volumes/Data${diskProbe.realpath(p)}`
+      expect(diskProbe.exists(firm(live))).toBe(true)
+      expect(refusalOf({ ...options, db: `${firm(live)}/master.db` }, probeOf(home))).toMatch(
+        /cp -c/,
+      )
+      expect(refusalOf({ ...options, share: `${firm(live)}/share` }, probeOf(home))).toMatch(
+        /cp -Rc/,
+      )
+      expect(refusalOf({ ...options, out: `${firm(live)}/new.txt` }, probeOf(home))).toMatch(
+        /Library/,
+      )
+    },
+  )
+
+  it('refuses the /System/Volumes/Data spelling of the home Library without touching it', () => {
+    const dir = scratch()
+    const home = join(dir, 'home')
+    const touched: string[] = []
+    const db = `/System/Volumes/Data${join(home, 'Library', 'Pioneer', 'rekordbox', 'master.db')}`
+    expect(
+      refusalOf({ ...copyIn(dir), db, seed: 1, concurrency: 1 }, probeOf(home, touched)),
+    ).toMatch(/cp -c/)
+    expect(touched.filter((p) => p.includes(join(home, 'Library')))).toEqual([])
+  })
+
+  // $HOME can be moved, the account's home cannot: both are guarded.
+  it('guards the Library of every home it is given', () => {
+    const dir = scratch()
+    const account = join(dir, 'account')
+    libraryIn(account)
+    const options = { ...copyIn(dir), seed: 1, concurrency: 1 }
+    const db = join(account, 'Library', 'Pioneer', 'rekordbox', 'master.db')
+    expect(refusalOf({ ...options, db }, probeOf(join(dir, 'moved'), [], account))).toMatch(/cp -c/)
+  })
+
   // rekordbox keeps its backups beside the live database; a master.db with them is the live one
   // even when it lives outside the Library, as on a moved collection.
   it('refuses a database that sits beside rekordbox’s own files', () => {
@@ -258,6 +357,15 @@ describe('refusalOf', () => {
     expect(
       refusalOf({ ...paths, seed: 1, concurrency: 1, out: join(dir, 'new.txt') }, probeOf(home)),
     ).toBeNull()
+  })
+
+  // A run takes hours; it must not end unable to write the report it was asked for.
+  it('refuses a report file whose folder does not exist', () => {
+    const dir = scratch()
+    const options = { ...copyIn(dir), seed: 1, concurrency: 1 }
+    expect(
+      refusalOf({ ...options, out: join(dir, 'nowhere', 'r.txt') }, probeOf(join(dir, 'home'))),
+    ).toMatch(/carpeta/)
   })
 })
 
@@ -452,6 +560,9 @@ function collectionOf(dir: string) {
   )
   const write = openRekordboxDb(db)
   if (!write) throw new Error('fixture database did not open')
+  // rekordbox keeps master.db in WAL mode, where even a read-only open needs the -shm and -wal
+  // files beside it.
+  write.pragma('journal_mode = WAL')
   write.exec('ALTER TABLE djmdCue ADD COLUMN ColorTableIndex INTEGER')
   const cue = write.prepare(
     `INSERT INTO djmdCue (ID, ContentID, InMsec, OutMsec, Kind, rb_local_deleted)
@@ -469,14 +580,23 @@ function collectionOf(dir: string) {
   return { db, share }
 }
 
+const sha = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex')
+
 describe('measure-grid-cues.mjs', () => {
   it('runs the app on a copy and prints only counts, never a title, an artist or a path', async () => {
     const dir = scratch()
     const { db, share } = collectionOf(dir)
+    const folder = dirname(db)
+    const before = { entries: readdirSync(folder), bytes: sha(db) }
     const { stdout, stderr } = await run(process.execPath, [SCRIPT, '--db', db, '--share', share], {
       cwd: DESKTOP,
       maxBuffer: 16 * 1024 * 1024,
     })
+    // SQLite opens a WAL database read-only only with its -shm and -wal files beside it: those
+    // two are left next to the copy, and the database itself does not change by a byte.
+    expect(sha(db)).toBe(before.bytes)
+    const added = readdirSync(folder).filter((name) => !before.entries.includes(name))
+    expect(added.sort()).toEqual(['master.db-shm', 'master.db-wal'])
     const counts = countsOf(stdout)
     expect(counts.get('Pistas > en la copia')).toBe(2)
     expect(counts.get('Pistas > medidas')).toBe(2)
@@ -502,9 +622,30 @@ describe('measure-grid-cues.mjs', () => {
     }
   }, 180_000)
 
+  it('with --dry-run hears nothing and counts the tracks and their files', async () => {
+    const dir = scratch()
+    const { db, share } = collectionOf(dir)
+    rmSync(join(dir, `music ${PLANTED[2]}`, `${PLANTED[3]} 12.wav`))
+    const { stdout, stderr } = await run(
+      process.execPath,
+      [SCRIPT, '--db', db, '--share', share, '--dry-run'],
+      { cwd: DESKTOP },
+    )
+    const counts = countsOf(stdout)
+    expect(counts.get('Pistas > elegidas')).toBe(2)
+    expect(counts.get('Pistas > con fichero de audio')).toBe(1)
+    expect(counts.get('Pistas > sin fichero de audio')).toBe(1)
+    expect(stdout).not.toMatch(/Rejilla antes de Auto/)
+    for (const planted of [...PLANTED, dir]) {
+      expect(stdout).not.toContain(planted)
+      expect(stderr).not.toContain(planted)
+    }
+  }, 60_000)
+
   it('stops before opening anything when the database is under the home Library', async () => {
     // vitest's setup points HOME at a folder of the test run, so the Library named here is that
     // run's, never the real one.
+    expect(process.env.SURCO_REAL_HOME).toBeDefined()
     expect(homedir()).not.toBe(process.env.SURCO_REAL_HOME)
     const dir = scratch()
     mkdirSync(join(dir, 'share'))
@@ -518,4 +659,59 @@ describe('measure-grid-cues.mjs', () => {
     expect(failed.stderr).toMatch(/cp -c/)
     expect(failed.stdout).toBe('')
   }, 60_000)
+})
+
+describe('measureTrack', () => {
+  // A dead network mount never answers: the track is counted and the run goes on.
+  it('gives a track up when its file does not answer in time', async () => {
+    const dir = scratch()
+    const { db: path, share } = collectionOf(dir)
+    const db = openRekordboxDb(path, { readonly: true })
+    if (!db) throw new Error('fixture database did not open')
+    const row = db
+      .prepare('SELECT ID, FolderPath, SampleRate, Analysed FROM djmdContent WHERE ID = ?')
+      .get('12') as Parameters<typeof measureTrack>[3]
+    const app: CorpusApp = {
+      openDb: () => db,
+      measureGridAudit: async () => null,
+      shiftOfFile: () => new Promise(() => {}),
+      ownGrid: async () => null,
+      engine: 'público',
+    }
+    try {
+      const reading = await measureTrack(app, db, share, row, { fileMs: 1000, trackMs: 50 })
+      expect(reading).toEqual({ locked: false, failed: 'timeout' })
+    } finally {
+      db.close()
+    }
+  })
+})
+
+describe('reviewedFit', () => {
+  // The grid Auto puts up for review is rebuilt outside adjustGrid with the same call; if
+  // adjustGrid ever lays its grid another way, the saved one tells.
+  it('lays the same grid adjustGrid saves', async () => {
+    const beats = Array.from({ length: 64 }, (_, i) => ({ ms: 1030 + i * 500, beat: (i % 4) + 1 }))
+    const grid = editableGridOf(beats)
+    if (!grid) throw new Error('no grid')
+    const fit = { bpm: 120, firstMs: 1002 }
+    const kicks = beats.map((b) => b.ms)
+    let asked = 0
+    const result = await adjustGrid({
+      draft: { ...startDraft([], DEFAULT_CUE_FLOW_ID, [], grid, '', grid), grid },
+      ctx: { beats: kicks, snapTo: kicks, strong: [], phrases: [], flows: BUNDLED_FLOWS },
+      beats: kicks,
+      fitOf: async () => fit,
+      kicks,
+      durationMs: 40_000,
+      toleranceMs: 10,
+      zones: true,
+      checkOf: async () =>
+        asked++ === 0
+          ? { kind: 'measured', medianMs: 28, sustainedMs: 28 }
+          : { kind: 'measured', medianMs: 0, sustainedMs: 0 },
+    })
+    expect(result.kind).toBe('adjusted')
+    if (result.kind === 'adjusted') expect(reviewedFit(grid, fit, kicks)).toEqual(result.draft.grid)
+  })
 })

@@ -5,7 +5,7 @@
 //   node scripts/measure-grid-cues.mjs --db <master.db copy> --share <share copy> [--help]
 import { writeFileSync } from 'node:fs'
 import { createRequire, Module } from 'node:module'
-import { homedir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -91,7 +91,8 @@ export { corpusApp } from ${JSON.stringify(join(root, 'src/scenarios/gridCueBenc
 const shown = process.stderr.isTTY
 process.exitCode = await app.runCorpus(process.argv.slice(2), {
   app: app.corpusApp(engine),
-  home: homedir(),
+  // The account's own home, which $HOME cannot move, and $HOME's too when it says another.
+  homes: [...new Set([userInfo().homedir, homedir()])],
   print,
   fail,
   progress: (done, total) => {

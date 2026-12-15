@@ -5,6 +5,7 @@ import { runOwnAnalysis } from '../../main/ownAnalysis'
 import { openRekordboxDb } from '../../main/rekordboxDb'
 import { ownAnalysisRunner } from '../../main/rekordboxOwnAnalysed'
 import { rekordboxShiftOfFile } from '../../main/rekordboxTimeline'
+import { TEMPO_SAMPLE_RATE } from '../../main/tempo'
 import type { GridSignals } from '../../shared/gridSure'
 import type { CorpusApp } from './corpus'
 
@@ -27,8 +28,11 @@ export function corpusApp(engine: string): CorpusApp {
         duration: (path) => probeDuration(path),
         shift: rekordboxShiftOfFile,
         limit: (task) => task(),
+        // The job's rate is only the rate of the waveform decode, made after the grid and not
+        // read here; at the detector's rate it costs a quarter of a full-rate decode. There is no
+        // option to skip it, so it is still made.
         work: (job) =>
-          runOwnAnalysis(job, (heard) => {
+          runOwnAnalysis({ ...job, sampleRate: TEMPO_SAMPLE_RATE }, (heard) => {
             signals = heard
             return true
           }),

@@ -257,19 +257,20 @@ Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigil
 
 Nunca escribe un título, un artista, un nombre de fichero ni una ruta. Solo recuentos y porcentajes. Una pista que falla se cuenta por el tipo de fallo, sin decir cuál era. Todo lo que la app escribiría en su log se calla, y si algo revienta sale un error sin mensaje, solo con su código.
 
-No guarda nada. Abre la base de datos en solo lectura, lee los ficheros de análisis y el audio sin escribir junto a ellos, no toca las cachés de Surco ni su carpeta de datos (las rutas de la app dan error dentro del script) y no abre rekordbox ni Surco. Lo único que puede escribir es el fichero de `--out`, que no puede existir ya.
+No guarda nada en la colección, en la música ni en Surco. Lee los ficheros de análisis y el audio sin escribir junto a ellos, no toca las cachés de Surco ni su carpeta de datos (las rutas de la app dan error dentro del script) y no abre rekordbox ni Surco. La copia de la base de datos se abre en solo lectura y `master.db` no cambia ni un byte, pero rekordbox la guarda en modo WAL y en ese modo SQLite necesita dos ficheros a su lado incluso para leer, así que deja `master.db-shm` y `master.db-wal` junto a la copia. Por eso la copia va en una carpeta que se pueda tirar. Fuera de eso, lo único que puede escribir es el fichero de `--out`, que no puede existir ya y cuya carpeta tiene que existir al arrancar.
 
 ### Cómo hacer la copia
 
-Con rekordbox cerrado, se copian la base de datos y la carpeta `share`, donde rekordbox guarda los análisis. En un disco APFS `cp -c` hace un clon, que es instantáneo y no ocupa espacio.
+Con rekordbox cerrado, se copian `master.db`, su `master.db-wal` si existe y la carpeta `share`, donde rekordbox guarda los análisis. El `master.db-wal` puede guardar cambios ya hechos que aún no han pasado a `master.db`, y sin él la copia sería una foto más vieja. El `master.db-shm` no se copia nunca. En un disco APFS `cp -c` hace un clon, que es instantáneo y no ocupa espacio. El script nunca lee la colección original, solo la copia.
 
 ```bash
 mkdir -p /tmp/rb-copia
 cp -c ~/Library/Pioneer/rekordbox/master.db /tmp/rb-copia/master.db
+test -f ~/Library/Pioneer/rekordbox/master.db-wal && cp -c ~/Library/Pioneer/rekordbox/master.db-wal /tmp/rb-copia/master.db-wal
 cp -Rc ~/Library/Pioneer/rekordbox/share /tmp/rb-copia/share
 ```
 
-El script se niega a arrancar si la base de datos o la carpeta de análisis están bajo `~/Library`, escrito como sea y también a través de un enlace, si junto a la base de datos están las copias de seguridad que rekordbox guarda al lado de la suya (`master.backup.db`, `networkAnalyze6.db`), o si el fichero de `--out` ya existe o cae bajo `~/Library`. El mensaje dice cómo hacer la copia.
+El script se niega a arrancar si la base de datos, la carpeta de análisis o la carpeta del fichero de `--out` están bajo la `Library` de la cuenta o la de `$HOME`, si son distintas. Primero lo mira en la ruta tal como se escribe, sin distinguir mayúsculas, con `..` resuelto y quitando un `/System/Volumes/Data` delante, y así una ruta escrita bajo `~/Library` se rechaza sin mirar nada allí. Después resuelve la ruta y compara ella y cada una de sus carpetas de arriba con la `Library` por dispositivo e inodo, lo que pilla un enlace, el `/System/Volumes/Data` que realpath no deshace o cualquier otra forma de escribirla. También se niega si junto a la base de datos están las copias de seguridad que rekordbox guarda al lado de la suya (`master.backup.db`, `networkAnalyze6.db`), si el fichero de `--out` ya existe o si su carpeta no existe. El mensaje dice cómo hacer la copia. Una opción desconocida se rechaza diciendo su posición y no su texto, porque lo escrito puede ser una ruta.
 
 ### Cómo se lanza
 
@@ -279,15 +280,15 @@ Se lanza desde `apps/desktop`.
 node scripts/measure-grid-cues.mjs --db /tmp/rb-copia/master.db --share /tmp/rb-copia/share
 ```
 
-`--limit N` mide solo las N primeras pistas, en el orden de su ID. `--sample N --seed S` mide N pistas al azar, siempre las mismas con la misma semilla. `--concurrency N` mide N pistas a la vez, y por defecto es 1 porque la colección puede estar en un NAS. `--out <fichero>` guarda también el informe. `--help` lo explica. No hay opción para elegir una lista, porque una lista se elige por su nombre y el nombre dice lo que pincha el DJ.
+`--dry-run` no oye nada. Pasa las mismas comprobaciones, abre la copia y cuenta las pistas que mediría y cuántos de sus ficheros de audio están. Conviene lanzarlo primero. `--limit N` mide solo las N primeras pistas, en el orden de su ID. `--sample N --seed S` mide N pistas al azar, siempre las mismas con la misma semilla. `--concurrency N` mide N pistas a la vez, y por defecto es 1 porque la colección puede estar en un NAS. `--out <fichero>` guarda también el informe. `--help` lo explica. No hay opción para elegir una lista, porque una lista se elige por su nombre y el nombre dice lo que pincha el DJ.
 
-Mide una pista cada vez y solo guarda contadores. En una terminal escribe por dónde va como número, sin más. El audio de cada pista se descodifica una vez para la rejilla, y en las pistas con la rejilla bloqueada dos veces más para la rejilla propia de Surco.
+Mide una pista cada vez y solo guarda contadores. En una terminal escribe por dónde va como número, sin más. El audio de cada pista se descodifica una vez para la rejilla. En las pistas con la rejilla bloqueada se descodifica dos veces más para la rejilla propia de Surco, una para la rejilla y otra para la onda que Surco escribiría con ella. La función de la app no tiene opción para saltarse la onda, así que esa segunda se hace a 11.025 Hz, la cuarta parte de trabajo que a la frecuencia del fichero, y no se usa. Si el fichero de una pista no contesta en 30 s, o todo lo que se lee de él tarda más de 15 minutos, la pista se cuenta como que el disco no respondió a tiempo y se sigue con la siguiente.
 
 Usa el motor de Auto marcar con el que se compila la app, el privado si `brain` está y el público si no. La segunda línea del informe dice cuál. Los ajustes son los de una instalación nueva (flujo por defecto, tolerancia de 10 ms, cuantizado por defecto) y no lee el gusto aprendido, que vive en los datos de Surco.
 
 ### Qué significa cada cifra
 
-**Pistas.** Las que hay en la copia, sin borradas ni streaming, y cuántas se midieron. Las que no se miden se cuentan aparte, sin análisis de rekordbox (sin rejilla), sin fichero de audio (no está donde dice la base de datos, por ejemplo un NAS sin montar), fallo al leer el análisis y fallo al oír el audio. Con la rejilla bloqueada por el DJ son las de `Analysed = 233`.
+**Pistas.** Las que hay en la copia, sin borradas ni streaming, y cuántas se midieron. Las que no se miden se cuentan aparte, sin análisis de rekordbox (sin rejilla), sin fichero de audio (no está donde dice la base de datos, por ejemplo un NAS sin montar), fallo al leer el análisis, fallo al oír el audio y el disco no respondió a tiempo. Con la rejilla bloqueada por el DJ son las de `Analysed = 233`.
 
 **Rejilla antes de Auto.** El veredicto de la comprobación de rejilla de la app sobre la rejilla de rekordbox, como el que se ve en el editor, con la tolerancia por defecto. Bien, desplazada, a trozos, otro tempo o sin medir.
 

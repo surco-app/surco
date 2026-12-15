@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { type BeatGridFit, GRID_DETECTOR, type GridAuditRun } from '../../main/beatGrid'
 import { readCueWaveDetail, readTrackCues } from '../../main/rekordboxCues'
@@ -19,6 +20,7 @@ import {
   autoFitGrid,
   type EditableGrid,
   editableGridOf,
+  type GridFit,
   gridBeats,
   SAME_TEMPO_RATIO,
 } from '../../shared/gridEdit'
@@ -38,6 +40,7 @@ export interface CorpusOptions {
   seed: number
   concurrency: number
   out?: string
+  dryRun?: true
 }
 
 export type ParsedArgs =
@@ -45,11 +48,23 @@ export type ParsedArgs =
   | { kind: 'run'; options: CorpusOptions }
   | { kind: 'error'; message: string }
 
+const HOW_TO_COPY = `Cómo hacer las copias, con rekordbox cerrado
+  mkdir -p /tmp/rb-copia
+  cp -c ~/Library/Pioneer/rekordbox/master.db /tmp/rb-copia/master.db
+  test -f ~/Library/Pioneer/rekordbox/master.db-wal &&
+    cp -c ~/Library/Pioneer/rekordbox/master.db-wal /tmp/rb-copia/master.db-wal
+  cp -Rc ~/Library/Pioneer/rekordbox/share /tmp/rb-copia/share
+El fichero master.db-wal puede guardar cambios que aún no están en master.db, así que va con
+la copia si existe. El fichero master.db-shm no se copia nunca.`
+
 export const CORPUS_HELP = `Mide la rejilla y los cues de una colección real con las funciones de Surco.
 
 Lee una copia de master.db de rekordbox y una copia de su carpeta share, oye el audio de
 cada pista en solo lectura y escribe solo recuentos. Nunca escribe un título, un artista,
 un nombre de fichero ni una ruta. No guarda nada en la colección ni en Surco.
+
+La copia se abre en solo lectura y master.db no cambia ni un byte, pero SQLite deja junto a
+ella master.db-shm y master.db-wal. Por eso la copia va en una carpeta que se pueda tirar.
 
 Uso
   node scripts/measure-grid-cues.mjs --db <copia de master.db> --share <copia de share>
@@ -57,6 +72,7 @@ Uso
 Opciones
   --db <fichero>        copia de master.db, fuera de ~/Library (obligatoria)
   --share <carpeta>     copia de la carpeta share de rekordbox, fuera de ~/Library (obligatoria)
+  --dry-run             no oye nada, solo cuenta las pistas y cuántos ficheros de audio están
   --limit <N>           mide solo las N primeras pistas
   --sample <N>          mide N pistas al azar, siempre las mismas para la misma semilla
   --seed <S>            semilla de la muestra (1 si no se da)
@@ -64,10 +80,7 @@ Opciones
   --out <fichero>       guarda también el informe en un fichero que aún no exista
   --help                esta ayuda
 
-Cómo hacer las copias, con rekordbox cerrado
-  mkdir -p /tmp/rb-copia
-  cp -c ~/Library/Pioneer/rekordbox/master.db /tmp/rb-copia/master.db
-  cp -Rc ~/Library/Pioneer/rekordbox/share /tmp/rb-copia/share
+${HOW_TO_COPY}
 `
 
 const COUNTS = new Set(['limit', 'sample', 'seed', 'concurrency'])
@@ -76,11 +89,17 @@ const PATHS = new Set(['db', 'share', 'out'])
 export function parseCorpusArgs(argv: string[]): ParsedArgs {
   if (argv.includes('--help') || argv.includes('-h')) return { kind: 'help' }
   const given: Record<string, string> = {}
-  for (let i = 0; i < argv.length; i += 2) {
+  let dryRun = false
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--dry-run') {
+      dryRun = true
+      continue
+    }
     const name = argv[i].startsWith('--') ? argv[i].slice(2) : ''
+    // What was typed there may be a path, so the message names its place and not its text.
     if (!COUNTS.has(name) && !PATHS.has(name))
-      return { kind: 'error', message: `Opción desconocida ${argv[i]}` }
-    const value = argv[i + 1]
+      return { kind: 'error', message: `Opción desconocida en la posición ${i + 1}` }
+    const value = argv[++i]
     if (value === undefined || value === '' || value.startsWith('--'))
       return { kind: 'error', message: `Falta el valor de --${name}` }
     if (COUNTS.has(name) && !/^[1-9]\d*$/.test(value))
@@ -100,30 +119,35 @@ export function parseCorpusArgs(argv: string[]): ParsedArgs {
       seed: given.seed === undefined ? 1 : Number(given.seed),
       concurrency: given.concurrency === undefined ? 1 : Number(given.concurrency),
       ...(given.out === undefined ? {} : { out: given.out }),
+      ...(dryRun ? { dryRun: true as const } : {}),
     },
   }
 }
 
 export interface PathProbe {
-  home: string
+  // The account's home and, when $HOME says another, that one too.
+  homes: string[]
   realpath: (path: string) => string
   exists: (path: string) => boolean
   list: (dir: string) => string[]
+  // Device and inode, or null when there is nothing there.
+  identity: (path: string) => string | null
 }
 
-export const diskProbe: Omit<PathProbe, 'home'> = {
+export const diskProbe: Omit<PathProbe, 'homes'> = {
   realpath: (path) => realpathSync(path),
   exists: (path) => existsSync(path),
   list: (dir) => readdirSync(dir),
+  identity: (path) => {
+    const found = statSync(path, { throwIfNoEntry: false })
+    return found ? `${found.dev}:${found.ino}` : null
+  },
 }
 
 // What rekordbox keeps beside its live database and a copy made with cp does not bring.
 const LIVE_SIBLINGS = ['master.backup.db', 'master.backup2.db', 'networkAnalyze6.db']
 
-const COPY_DB =
-  'Hazle una copia con rekordbox cerrado, por ejemplo cp -c ~/Library/Pioneer/rekordbox/master.db /tmp/rb-copia/master.db'
-const COPY_SHARE =
-  'Hazle una copia con rekordbox cerrado, por ejemplo cp -Rc ~/Library/Pioneer/rekordbox/share /tmp/rb-copia/share'
+const COPY = `Haz una copia en una carpeta que se pueda tirar.\n\n${HOW_TO_COPY}`
 
 // The Mac's and Windows' disks ignore case, so ~/library is the Library too.
 const folded = (path: string): string => (process.platform === 'linux' ? path : path.toLowerCase())
@@ -133,31 +157,47 @@ const inside = (path: string, dir: string): boolean => {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
-// The home Library is judged on the path as written first, so a path there is refused without
-// anything there being looked at; only a path outside it is resolved, to catch a link into it.
+// macOS reaches every folder of the home also through the data volume's firmlink, and realpath
+// does not fold it back.
+const DATA_VOLUME = '/System/Volumes/Data'
+const unfirmlinked = (path: string): string => {
+  const at = resolve(path)
+  return folded(at).startsWith(folded(`${DATA_VOLUME}/`)) ? at.slice(DATA_VOLUME.length) : at
+}
+
+// Judged first on the path as written, so a path spelled under a home Library is refused
+// without anything there being looked at. Then physically: the path is resolved and it and each
+// of its parents is compared by device and inode with each home's Library, which catches links,
+// firmlinks and any other spelling.
 function underLibrary(path: string, probe: PathProbe, existing: string): boolean {
-  const library = join(probe.home, 'Library')
-  if (inside(resolve(path), library)) return true
+  const libraries = probe.homes.map((home) => join(home, 'Library'))
+  const written = unfirmlinked(path)
+  if (libraries.some((library) => inside(written, unfirmlinked(library)))) return true
   if (!probe.exists(existing)) return false
-  const real = probe.realpath(existing)
-  const home = probe.exists(probe.home) ? probe.realpath(probe.home) : probe.home
-  return inside(real, library) || inside(real, join(home, 'Library'))
+  const ids = new Set(libraries.map(probe.identity).filter((id) => id !== null))
+  if (ids.size === 0) return false
+  for (let at = probe.realpath(existing); ; at = dirname(at)) {
+    if (ids.has(probe.identity(at) as string)) return true
+    if (dirname(at) === at) return false
+  }
 }
 
 export function refusalOf(options: CorpusOptions, probe: PathProbe): string | null {
   const { db, share, out } = options
   if (underLibrary(db, probe, db))
-    return `La base de datos está bajo ~/Library y puede ser la que usa rekordbox. ${COPY_DB}`
+    return `La base de datos está bajo ~/Library y puede ser la que usa rekordbox. ${COPY}`
   if (!probe.exists(db)) return 'No existe la copia de la base de datos'
   const folder = dirname(probe.realpath(db))
   if (probe.list(folder).some((name) => LIVE_SIBLINGS.includes(name)))
-    return `La base de datos está junto a las copias de seguridad de rekordbox, así que es la suya y no una copia. ${COPY_DB}`
+    return `La base de datos está junto a las copias de seguridad de rekordbox, así que es la suya y no una copia. ${COPY}`
   if (underLibrary(share, probe, share))
-    return `La carpeta de análisis está bajo ~/Library y puede ser la que usa rekordbox. ${COPY_SHARE}`
+    return `La carpeta de análisis está bajo ~/Library y puede ser la que usa rekordbox. ${COPY}`
   if (!probe.exists(share)) return 'No existe la copia de la carpeta de análisis'
   if (out !== undefined) {
-    if (underLibrary(out, probe, dirname(out)))
-      return 'El fichero de --out no puede ir bajo ~/Library'
+    const parent = dirname(resolve(out))
+    if (underLibrary(out, probe, parent)) return 'El fichero de --out no puede ir bajo ~/Library'
+    // Checked now, so a run of hours does not end unable to write its report.
+    if (!probe.exists(parent)) return 'No existe la carpeta del fichero de --out'
     if (probe.exists(out)) return 'El fichero de --out ya existe y no se sobrescribe'
   }
   return null
@@ -201,7 +241,7 @@ export type Outcome =
   | 'noBetter'
   | 'gate'
   | 'unmeasured'
-export type FailKind = 'noAnalysis' | 'noFile' | 'analysisRead' | 'audio'
+export type FailKind = 'noAnalysis' | 'noFile' | 'analysisRead' | 'audio' | 'timeout'
 
 export interface CueCounts {
   total: number
@@ -281,7 +321,7 @@ export function emptyTally(engine: string): Tally {
     engine,
     tracks: 0,
     locked: 0,
-    failed: { noAnalysis: 0, noFile: 0, analysisRead: 0, audio: 0 },
+    failed: { noAnalysis: 0, noFile: 0, analysisRead: 0, audio: 0, timeout: 0 },
     before: { fine: 0, shifted: 0, partial: 0, tempo: 0, unmeasured: 0 },
     outcome: { untouched: 0, saved: 0, tempo: 0, cueJump: 0, noBetter: 0, gate: 0, unmeasured: 0 },
     savedLocked: 0,
@@ -380,6 +420,7 @@ export function reportOf(tally: Tally, inCopy: number): string[] {
     row('sin fichero de audio', t.failed.noFile),
     row('fallo al leer el análisis', t.failed.analysisRead),
     row('fallo al oír el audio', t.failed.audio),
+    row('el disco no respondió a tiempo', t.failed.timeout),
     row('con la rejilla bloqueada por el DJ', t.locked),
     '',
     'Rejilla antes de Auto',
@@ -568,12 +609,15 @@ async function batchPass(
     checkOf,
   })
   if (result.kind === 'adjusted') return { before: verdict, result, fitted: result.draft.grid }
-  // adjustGrid keeps the grid it put up for review to itself; the same pure call gives it back,
-  // so the report can say how far Auto wanted to move it.
-  const fitted =
-    result.kind === 'review' && fit ? autoFitGrid(gridded.grid, fit, 0, kicks, true) : null
+  const fitted = result.kind === 'review' && fit ? reviewedFit(gridded.grid, fit, kicks) : null
   return { before: verdict, result, fitted: fitted === gridded.grid ? null : fitted }
 }
+
+// adjustGrid keeps the grid it puts up for review to itself and has no way to hand it out, so the
+// same pure call it makes inside, at playhead 0 with rekordbox's zones, gives it back and the
+// report can say how far Auto wanted to move it. A test holds it to the grid adjustGrid saves.
+export const reviewedFit = (grid: EditableGrid, fit: GridFit, kicks: number[]): EditableGrid =>
+  autoFitGrid(grid, fit, 0, kicks, true)
 
 const outcomeOf = (result: GridAdjustResult | { kind: 'gate' }): Outcome => {
   switch (result.kind) {
@@ -702,11 +746,44 @@ async function ownReading(app: CorpusApp, file: string, locked: Beat[]): Promise
   }
 }
 
+class TimedOut extends Error {}
+
+// A dead network mount leaves stat and open waiting for ever. The track is given up and counted
+// once its time is over; the call it waited on is left to settle on its own, unheard.
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  work.catch(() => {})
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new TimedOut()), ms)
+  })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
+export interface TrackLimits {
+  // To learn whether the music file is there.
+  fileMs: number
+  // For everything read from it: its head, its decodes and Surco's own analysis.
+  trackMs: number
+}
+export const TRACK_LIMITS: TrackLimits = { fileMs: 30_000, trackMs: 15 * 60_000 }
+
+const fileThere = (file: string | null, limits: TrackLimits): Promise<boolean> =>
+  file
+    ? within(
+        limits.fileMs,
+        stat(file).then(
+          () => true,
+          () => false,
+        ),
+      )
+    : Promise.resolve(false)
+
 export async function measureTrack(
   app: CorpusApp,
   db: Db,
   share: string,
   row: Row,
+  limits: TrackLimits = TRACK_LIMITS,
 ): Promise<TrackReading> {
   const id = String(row.ID)
   const locked = row.Analysed === LOCKED
@@ -719,7 +796,11 @@ export async function measureTrack(
   if (!read) return { locked, failed: 'analysisRead' }
   if (!read.analysed || read.grid.length === 0) return { locked, failed: 'noAnalysis' }
   const file = row.FolderPath
-  if (!file || !existsSync(file)) return { locked, failed: 'noFile' }
+  try {
+    if (!file || !(await fileThere(file, limits))) return { locked, failed: 'noFile' }
+  } catch {
+    return { locked, failed: 'timeout' }
+  }
   const cues = cueCounts(read.cues, read.grid, read)
   let auto: TrackReading['auto']
   try {
@@ -727,19 +808,49 @@ export async function measureTrack(
   } catch {
     return { locked, failed: 'analysisRead' }
   }
-  try {
+  const heard = async () => {
     const leadMs = await app.shiftOfFile(file, row.SampleRate || 44100)
     const grid = await gridReading(hearing(app, file, leadMs), read)
     const own = locked ? await ownReading(app, file, read.grid) : undefined
-    return { locked, grid, cues, auto, ...(own ? { own } : {}) }
-  } catch {
-    return { locked, failed: 'audio' }
+    return { grid, own }
   }
+  try {
+    const { grid, own } = await within(limits.trackMs, heard())
+    return { locked, grid, cues, auto, ...(own ? { own } : {}) }
+  } catch (err) {
+    return { locked, failed: err instanceof TimedOut ? 'timeout' : 'audio' }
+  }
+}
+
+// What a run would reach, without hearing anything: the tracks chosen and whether their files
+// answer.
+async function dryRunOf(chosen: Row[], inCopy: number, io: CorpusIo): Promise<string[]> {
+  const files = { there: 0, missing: 0, timeout: 0 }
+  for (const [i, row] of chosen.entries()) {
+    try {
+      if (await fileThere(row.FolderPath, TRACK_LIMITS)) files.there++
+      else files.missing++
+    } catch {
+      files.timeout++
+    }
+    io.progress(i + 1, chosen.length)
+  }
+  return [
+    'Prueba sin oír nada, solo recuentos',
+    '',
+    'Pistas',
+    row('en la copia', inCopy),
+    row('elegidas', chosen.length),
+    row('con fichero de audio', files.there, chosen.length),
+    row('sin fichero de audio', files.missing, chosen.length),
+    row('el disco no respondió a tiempo', files.timeout, chosen.length),
+    row('con la rejilla bloqueada por el DJ', chosen.filter((r) => r.Analysed === LOCKED).length),
+  ]
 }
 
 export interface CorpusIo {
   app: CorpusApp
-  home: string
+  homes: string[]
   print: (line: string) => void
   fail: (line: string) => void
   progress: (done: number, total: number) => void
@@ -757,7 +868,7 @@ export async function runCorpus(argv: string[], io: CorpusIo): Promise<number> {
     return 1
   }
   const { options } = parsed
-  const refusal = refusalOf(options, { home: io.home, ...diskProbe })
+  const refusal = refusalOf(options, { homes: io.homes, ...diskProbe })
   if (refusal) {
     io.fail(refusal)
     return 1
@@ -776,6 +887,16 @@ export async function runCorpus(argv: string[], io: CorpusIo): Promise<number> {
       .all() as Row[]
     const byId = new Map(rows.map((r) => [String(r.ID), r]))
     const chosen = sampleIds([...byId.keys()], options)
+    if (options.dryRun) {
+      const report = await dryRunOf(
+        chosen.map((id) => byId.get(id) as Row),
+        rows.length,
+        io,
+      )
+      for (const line of report) io.print(line)
+      if (options.out) io.writeReport(options.out, `${report.join('\n')}\n`)
+      return 0
+    }
     const tally = emptyTally(io.app.engine)
     let next = 0
     let done = 0
