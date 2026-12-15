@@ -109,7 +109,7 @@ interface SmartRow {
   id: string
   next: string
   parentPath: string
-  title: string
+  title: string | null
   rules: string | null
 }
 
@@ -157,7 +157,7 @@ function smartListsByParent(db: EngineDb, rows: ListRow[]): Map<number, SourceNo
       return [
         {
           id: engineSmartListId(s.id),
-          name: s.title,
+          name: s.title ?? '',
           kind: 'playlist',
           smart: true,
           ...(content === 'stems' && { unsupported: true as const }),

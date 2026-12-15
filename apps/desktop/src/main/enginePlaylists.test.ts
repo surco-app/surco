@@ -282,6 +282,56 @@ describe('readEngineTree with smart lists', () => {
     db.close()
   })
 
+  // Engine's own triggers keep a saved list's folders saved, so only a damaged library holds
+  // this; the fixture drops the trigger that would unsave Inner along with Draft.
+  it('leaves out a smart list inside a saved playlist whose folder is unsaved, since Engine shows neither', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-enginepl-'))
+    const raw = writeEngineLibraryFixture(dir, {
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Draft', parentListId: 0, nextListId: 0 },
+        { id: 2, title: 'Inner', parentListId: 1, nextListId: 0 },
+      ],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'i-inner',
+          title: 'Inside',
+          parentPlaylistPath: 'Draft;Inner;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    raw.exec('DROP TRIGGER trigger_after_update_isPersistChild')
+    raw.exec('UPDATE Playlist SET isPersisted = 0 WHERE id = 1')
+    raw.close()
+    const db = opened(dir)
+    expect(db.prepare('SELECT id, isPersisted FROM Playlist ORDER BY id').all()).toEqual([
+      { id: 1, isPersisted: 0 },
+      { id: 2, isPersisted: 1 },
+    ])
+    expect(readEngineTree(db)).toEqual([])
+    db.close()
+  })
+
+  it('names a smart list Engine left untitled with an empty name, so the tree never shows "null"', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-enginepl-'))
+    const raw = writeEngineLibraryFixture(dir, { tracks: TRACKS, playlists: [], entities: [] })
+    raw
+      .prepare(
+        `INSERT INTO Smartlist (listUuid, title, parentPlaylistPath, nextPlaylistPath, nextListUuid, rules)
+         VALUES ('n-null', NULL, '', '', '', ?)`,
+      )
+      .run(EXTENDED)
+    raw.close()
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([
+      { id: 'engine-smart:n-null', name: '', kind: 'playlist', smart: true },
+    ])
+    db.close()
+  })
+
   it('reads the tree of a library from before Engine kept smart lists', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'surco-enginepl-'))
     const raw = writeEngineLibraryFixture(dir, {
