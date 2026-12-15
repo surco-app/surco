@@ -195,10 +195,11 @@ function cuesBack(
           )[0]
     if (!row) return null
     left.splice(left.indexOf(row), 1)
-    // Undo takes back only what accept did: a colour it left alone and the DJ changed since
-    // in the program is theirs.
+    // Undo takes back only what accept did: a colour that no longer is the one accept wrote
+    // was given by the DJ since, in the program, and is theirs.
     const written = wrote.find((w) => w.kind === cue.kind && near(w.ms, cue.ms))
-    back.push({ ...cue, id: row.id, color: written?.color === cue.color ? row.color : cue.color })
+    const theirs = written !== undefined && row.color !== written.color
+    back.push({ ...cue, id: row.id, color: theirs ? row.color : cue.color })
   }
   return left.every((r) => wrote.some((w) => w.kind === r.kind && near(w.ms, r.ms))) ? back : null
 }

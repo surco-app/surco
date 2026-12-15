@@ -19,6 +19,7 @@ import { installApi } from '../test/api'
 import {
   joinMarksDone,
   keepMarksDone,
+  type MarksBefore,
   type MarksDone,
   saveAcceptedMarks,
   undoAcceptedMarks,
@@ -529,6 +530,30 @@ describe('undoing the marks accepted over a selection', () => {
     const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
     expect(undone).toMatchObject({ ok: true, skipped: 0 })
     expect(savedOf(1, '103')?.wanted).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: 5 }])
+  })
+
+  // Undo takes back the colour accept gave a cue, but not one the DJ gave it after that.
+  it.each([
+    ['puts back the colour the accept gave a cue', 3, null],
+    ['keeps a colour the DJ gave later to a cue the accept recoloured', 7, 7],
+  ])('%s', async (_, now, back) => {
+    const { client, savedOf } = setup({
+      reads: { '103': { ...READ, cues: [{ ...hot('a', bar(8)), color: now }], fingerprint: 'w' } },
+    })
+    const before: MarksBefore = {
+      contentId: '103',
+      path: '/m/103.wav',
+      label: '103',
+      flowId: MIX_IN.id,
+      cues: [{ id: 'a', ms: bar(8), kind: 1, color: null }],
+      loopIds: [],
+      fromQueue: null,
+      mark: null,
+      wrote: { wanted: [{ id: 'a', ms: bar(8), kind: 1, color: 3 }], fingerprint: 'f0' },
+    }
+    const undone = await undoAcceptedMarks(client, [before], settings, () => true)
+    expect(undone).toMatchObject({ ok: true, skipped: 0 })
+    expect(savedOf(0, '103')?.wanted).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: back }])
   })
 
   it('skips a track the DJ added a cue to since, so undo does not delete it', async () => {
