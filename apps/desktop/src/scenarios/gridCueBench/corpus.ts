@@ -680,7 +680,7 @@ export async function gridReading(
     // Saved, rekordbox holds the new grid, each beat floored to the millisecond
     // (src/main/anlzWrite.ts:36-40), and the cues as Auto moved them: the next press starts from
     // there as from any other grid. The batch itself skips a track it adjusted while it keeps that
-    // grid (cueGridBatch.ts:152-157), so this measures how stable the fit is.
+    // grid (cueGridBatch.ts:162-167), so this measures how stable the fit is.
     const held = after.map((b) => ({ ms: Math.floor(b.ms + 1e-6), beat: b.beat }))
     const again = await batchPass(heard, held, wantedOfDraft(first.result.draft.cues), loops, read)
     secondPassMoves =
