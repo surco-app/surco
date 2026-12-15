@@ -12,6 +12,7 @@ export interface Percussion {
   sixteenthHats?: boolean
   denseOffKick?: boolean // the MDT-2 tracks that come out unmeasured
   shuffle?: number // 0..0.3 of a sixteenth
+  kickless?: boolean // a hat on every beat and a clap on 2 and 4 where the kick would be
 }
 export type TempoChange =
   | { kind: 'drift'; msPerMinute: number }

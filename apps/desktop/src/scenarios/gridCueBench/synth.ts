@@ -83,6 +83,12 @@ function addHat(
   for (let i = at; i < end; i++) out[i] += gain * rnd() * Math.exp((-(i - at) / SR) * 90)
 }
 
+// A clap is a longer burst of noise than a hat: no lows, so nothing a kick test should count.
+function addClap(out: Float32Array, at: number, limit: number, gain: number, rnd: () => number) {
+  const end = Math.min(at + Math.floor(SR * 0.15), limit, out.length)
+  for (let i = at; i < end; i++) out[i] += gain * rnd() * Math.exp((-(i - at) / SR) * 30)
+}
+
 function addBass(out: Float32Array, at: number, limit: number, gain: number, attack: number): void {
   const end = Math.min(at + Math.floor(SR * 0.2), limit, out.length)
   for (let i = at; i < end; i++) {
@@ -182,6 +188,9 @@ export function synthTrack(recipe: Recipe): SynthTrack {
   const at = (beat: number, fraction: number) =>
     sample(ms[beat] + fraction * (clock.unspliced[beat + 1] - clock.unspliced[beat]))
 
+  const beatInBar = (beat: number) =>
+    ((((beatsPerBar - pickup + beat) % beatsPerBar) + beatsPerBar) % beatsPerBar) + 1
+
   const sections: Truth['sections'] = []
   let soundFrom: number | undefined
   let soundUntil: number | undefined
@@ -206,7 +215,11 @@ export function synthTrack(recipe: Recipe): SynthTrack {
     const kicking = HAS_KICK.has(section.kind)
     const growth = (beat: number) => 0.3 + (0.7 * (beat - from)) / (to - from)
     for (let beat = from; beat < to; beat++) {
-      if (kicking) {
+      if (kicking && percussion.kickless) {
+        addHat(pcm, at(beat, 0), limit, 0.15, rnd)
+        if (beatInBar(beat) % 2 === 0) addClap(pcm, at(beat, 0), limit, 0.4, rnd)
+      }
+      if (kicking && !percussion.kickless) {
         addKick(pcm, at(beat, 0), limit, percussion.lateBassLouder ? 0.5 : 0.8)
         if (percussion.denseOffKick)
           for (const f of [0.25, 0.5, 0.75]) addKick(pcm, at(beat, f), limit, 0.4)
@@ -236,7 +249,7 @@ export function synthTrack(recipe: Recipe): SynthTrack {
 
   const beats = ms.slice(0, total).map((time, i) => ({
     ms: time,
-    beat: ((((beatsPerBar - pickup + i) % beatsPerBar) + beatsPerBar) % beatsPerBar) + 1,
+    beat: beatInBar(i),
   }))
 
   limitPeak(pcm)

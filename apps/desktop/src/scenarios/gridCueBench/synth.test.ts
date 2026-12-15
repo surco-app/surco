@@ -399,6 +399,23 @@ describe('synthTrack', () => {
       }
     })
 
+    // A kickless groove still marks every beat: the audit must not take its hats and claps for
+    // a kick it can measure a grid against.
+    it('puts no kick but a hat on every beat and a louder clap on 2 and 4 for kickless', () => {
+      const sections = [{ kind: 'kicks', bars: 4 }] satisfies Section[]
+      const kickless = synthTrack(recipe({ sections, percussion: { kickless: true } }))
+      const kicked = synthTrack(recipe({ sections }))
+      expect(lowEnergy(kickless.pcm)).toBeLessThan(0.01 * lowEnergy(kicked.pcm))
+      for (const beat of kickless.truth.beats.slice(1, 12)) {
+        expect(stepAt(kickless.pcm, beat.ms), `${beat.beat}`).toBeGreaterThan(0)
+        expect(energyRise(kickless.pcm, beat.ms)).toBeGreaterThan(0)
+      }
+      const [two, one] = [kickless.truth.beats[5], kickless.truth.beats[4]]
+      expect(energy(kickless.pcm, two.ms, two.ms + 50)).toBeGreaterThan(
+        3 * energy(kickless.pcm, one.ms, one.ms + 50),
+      )
+    })
+
     it('delays the odd sixteenth hats by the given share of a sixteenth for shuffle', () => {
       const build = {
         bpm: 120,
