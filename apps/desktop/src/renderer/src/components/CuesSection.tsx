@@ -172,6 +172,7 @@ import { gridGate } from '../lib/gridGate'
 import {
   forgetGridReviews,
   isAdjusted,
+  leftAnew,
   putGridBack,
   retireIfChanged,
   reviewGrid,
@@ -1799,11 +1800,13 @@ function Editing({
       review(path, programs).catch((error) => window.api.logError(String(error)))
     }
     // The DJ's own save is their look at these tracks, grid included: what Surco adjusted or
-    // set aside there is answered.
+    // set aside there is answered. A grid Auto saved by itself is not their look: the entry
+    // of a grid Surco adjusted before stays, with the way back to the one the DJ had.
     forgetGridReviews(
       queryClient,
       settings,
       reqs.map((r) => r.contentId),
+      answered ? {} : { keepAdjusted: cue.contentId },
     ).catch((error) => window.api.logError(String(error)))
     // The open track on the grid its cues were placed on, which a grid moved here has not
     // reached the cache yet; the rest of a lot on the grid last read for each, or read for one
@@ -1903,6 +1906,7 @@ function Editing({
     )
       return
     const fittedOn = cue.contentId
+    const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
     const verdict = await judgeFitted({
       draft: { ...state, grid: was },
       ctx,
@@ -1959,6 +1963,10 @@ function Editing({
         onSaveRefused(fittedOn)
       }
     }
+    if (taken && adjustedBefore)
+      leftAnew(queryClient, adjustedBefore, left, verdict.afterMs).catch((error) =>
+        window.api.logError(String(error)),
+      )
     if (taken)
       keepAutoSavedGrid({
         contentId: fittedOn,

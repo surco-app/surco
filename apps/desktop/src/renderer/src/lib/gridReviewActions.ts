@@ -1,5 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { GridRef, GridReviewEntry } from '../../../shared/gridReview'
+import {
+  type GridLeft,
+  type GridRef,
+  type GridReviewEntry,
+  gridReviewKey,
+} from '../../../shared/gridReview'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { forgetGridAdjust, type GridBefore, undoGridAdjusts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
@@ -77,15 +82,35 @@ export async function putGridBack(
   return put
 }
 
+// keepAdjusted names a track whose save was Surco's own, with nobody looking: an adjusted
+// entry there holds the only way back to the grid the DJ had, and it is not answered.
 export async function forgetGridReviews(
   client: QueryClient,
   settings: CollectionSettings,
   contentIds: string[],
+  { keepAdjusted }: { keepAdjusted?: string } = {},
 ): Promise<void> {
   const { entries } = gridReviewsHere(await client.fetchQuery(gridReviewsQuery), settings)
-  const gone = entries.filter((e) => contentIds.includes(e.contentId))
+  const gone = entries.filter(
+    (e) => contentIds.includes(e.contentId) && !(isAdjusted(e) && e.contentId === keepAdjusted),
+  )
   if (gone.length === 0) return
   await window.api.gridReviews.remove(gone.map(refOf))
+  await changed(client)
+}
+
+// Surco saved another grid on a track it had adjusted before. The entry goes on telling the
+// grid the DJ had, and what Surco left there becomes the grid just saved: the way back goes
+// ahead only on a track that reads as left. Written from the entry as it was before the save,
+// and at once: read from the store now, the editor may already have retired it for a track
+// that no longer reads as it said.
+export async function leftAnew(
+  client: QueryClient,
+  entry: Adjusted,
+  left: GridLeft,
+  afterMs: number | null,
+): Promise<void> {
+  await window.api.gridReviews.add([{ ...entry, state: { ...entry.state, left, afterMs } }])
   await changed(client)
 }
 
@@ -101,6 +126,16 @@ export async function restoreGridReview(
 // queue, so the track is asked once more before an entry that looks untrue is retired.
 export async function retireIfChanged(client: QueryClient, entry: Adjusted): Promise<void> {
   if ((await gridTaken(client, entry.contentId, entry.state.left)) !== false) return
+  // Surco may have saved another grid there meanwhile and told its entry so: the entry in
+  // the store is then no longer the one found untrue.
+  const stored = await client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 })
+  const now = stored.entries.find((e) => gridReviewKey(e) === gridReviewKey(entry))
+  if (
+    !now ||
+    !isAdjusted(now) ||
+    JSON.stringify(now.state.left) !== JSON.stringify(entry.state.left)
+  )
+    return
   await window.api.gridReviews.remove([refOf(entry)])
   await changed(client)
 }
