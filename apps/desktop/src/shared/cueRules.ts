@@ -573,29 +573,35 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     letters.length,
   )
   const previousFlow = input.previousFlow ?? flow
-  const oldPlan = evaluateFlow(
-    previousFlow,
-    {
-      beats,
-      drops: flowDrops(previousFlow, {
+  // The plan the cues on the track were drawn from: with the start on the first beat that
+  // sounds, where Surco puts it, and on the first beat of the grid, where it used to.
+  const oldPlans = [soundFromMs, undefined].map((from) =>
+    evaluateFlow(
+      previousFlow,
+      {
         beats,
-        drops: input.previousDrops,
+        drops: flowDrops(previousFlow, {
+          beats,
+          drops: input.previousDrops,
+          strong,
+          phrases,
+          byHand,
+          soundFromMs: from,
+        }),
         strong,
         phrases,
         byHand,
-      }),
-      strong,
-      phrases,
-      byHand,
-    },
-    letters.length,
+        soundFromMs: from,
+      },
+      letters.length,
+    ),
   )
   const hotOf = (p: FlowPlan) => p.cues.filter((c) => c.place !== 'call')
   const fits = hot.every(
     (h) =>
       input.kept?.includes(h.id) ||
       fitsPlan([h.ms], hotOf(plan)) ||
-      fitsPlan([h.ms], hotOf(oldPlan)),
+      oldPlans.some((old) => fitsPlan([h.ms], hotOf(old))),
   )
   if (!fits)
     return {
@@ -617,8 +623,25 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     firstBeat !== beats[0] &&
     hotOf(plan).some((p) => near(p.ms, firstBeat)) &&
     !hot.some((h) => near(h.ms, firstBeat))
-      ? hot.find((h) => near(h.ms, beats[0]))
+      ? hot.find(
+          (h) =>
+            near(h.ms, beats[0]) &&
+            !h.loop &&
+            !input.kept?.includes(h.id) &&
+            !(byHand ?? []).some((p) => near(p, h.ms)),
+        )
       : undefined
+  // The memory cue that went with that start. Left alone on the grid's first beat it would
+  // read as a drop marked in the silence, so it goes with the start or goes away.
+  const inSilencePair = inSilence
+    ? memory.find(
+        (m) =>
+          near(m.ms, inSilence.ms) &&
+          !m.loop &&
+          !removed.has(m.id) &&
+          !wantedDrops.some((d) => near(d, m.ms)),
+      )
+    : undefined
   const planned = [
     ...hotOf(plan).map((c) => ({ ms: c.ms, color: c.color, paired: c.place === 'both' })),
     ...hot
@@ -634,6 +657,7 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   if (planned.length > letters.length) return { status: 'too-many', needed: planned.length }
 
   const used = new Set<string>()
+  const carried = new Set<string>()
   const placed: WantedCue[] = []
   const drawn: DrawnHotCue[] = planned.map((w, i) => {
     const kind = letters[i]
@@ -642,6 +666,8 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     const there = hot.find((h) => !used.has(h.id) && near(h.ms, w.ms))
     const taken = there ?? moved
     if (taken) used.add(taken.id)
+    const pair = moved && !there ? inSilencePair : undefined
+    if (pair) removed.add(pair.id)
     placed.push(
       there
         ? { id: there.id, ms: there.ms, kind, color: w.color }
@@ -653,14 +679,7 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
       !memory.some((m) => near(m.ms, w.ms)) &&
       ![...added, ...placed].some((c) => c.id === undefined && c.kind === 0 && near(c.ms, w.ms))
     ) {
-      // The memory cue that went with the start in the silence goes with it.
-      const pair = moved
-        ? memory.find(
-            (m) =>
-              near(m.ms, moved.ms) && !removed.has(m.id) && !wantedDrops.some((d) => near(d, m.ms)),
-          )
-        : undefined
-      if (pair) removed.add(pair.id)
+      if (pair) carried.add(pair.id)
       placed.push({ id: pair?.id, ms: w.ms, kind: 0, color: pair?.color ?? null })
     }
     return { ms: there ? there.ms : w.ms, kind, color: w.color }
@@ -675,7 +694,7 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   }
   for (const c of plan.cues) {
     if (c.place !== 'call') continue
-    const there = memory.find((m) => near(m.ms, c.ms))
+    const there = memory.find((m) => !carried.has(m.id) && near(m.ms, c.ms))
     if (there) removed.delete(there.id)
     else if (![...added, ...placed].some((w) => w.kind === 0 && near(w.ms, c.ms)))
       placed.push({ ms: c.ms, kind: 0, color: null })
