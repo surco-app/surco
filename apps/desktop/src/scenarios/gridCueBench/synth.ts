@@ -92,21 +92,22 @@ function addBass(out: Float32Array, at: number, limit: number, gain: number, att
 }
 
 // The pad fades only where it really starts or stops: between two sections that both carry it,
-// a fade out and in would notch the downbeat, an onset no real pad has.
+// a fade out and in would notch the downbeat, and a jump from one section's level to the next
+// would step it, both an onset no real pad has. So it ramps from the level it had before.
 function addPad(
   out: Float32Array,
   from: number,
   to: number,
   gain: number,
-  fades: { in: boolean; out: boolean },
+  fades: { fromGain: number; out: boolean },
 ): void {
   const ramp = Math.floor(SR * 0.01)
   const end = Math.min(to, out.length)
   for (let i = from; i < end; i++) {
-    const rise = fades.in ? i - from : ramp
-    const fall = fades.out ? end - 1 - i : ramp
-    const edge = Math.min(rise, fall, ramp) / ramp
-    out[i] += gain * edge * PAD_TABLE[i % PAD_TABLE.length]
+    const rise = Math.min(i - from, ramp) / ramp
+    const fall = fades.out ? Math.min(end - 1 - i, ramp) / ramp : 1
+    const level = (fades.fromGain + (gain - fades.fromGain) * rise) * fall
+    out[i] += level * PAD_TABLE[i % PAD_TABLE.length]
   }
 }
 
@@ -229,7 +230,7 @@ export function synthTrack(recipe: Recipe): SynthTrack {
     const padded = (i: number) => HAS_PAD.has(recipe.sections[i]?.kind)
     if (padded(index))
       addPad(pcm, sample(ms[from]), limit, PAD_GAIN[section.kind], {
-        in: !padded(index - 1),
+        fromGain: padded(index - 1) ? PAD_GAIN[recipe.sections[index - 1].kind] : 0,
         out: !padded(index + 1),
       })
     const kicking = HAS_KICK.has(section.kind)

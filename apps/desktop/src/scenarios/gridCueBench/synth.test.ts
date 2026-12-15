@@ -200,6 +200,29 @@ describe('synthTrack', () => {
     expect(around(split.pcm)).toEqual(around(whole.pcm))
   })
 
+  // A drop carries the pad lower than a break, so the pad jumped from one level to the other on
+  // the break's first sample: a step of energy on the 1 where nothing but the pad sounds, an
+  // onset no real pad has. It must ramp there from the level it had.
+  it('ramps the pad from one level to the next where two pad sections meet', () => {
+    const split = synthTrack(
+      recipe({
+        sections: [
+          { kind: 'drop', bars: 4 },
+          { kind: 'break', bars: 4 },
+        ],
+      }),
+    )
+    const whole = synthTrack(recipe({ sections: [{ kind: 'pads', bars: 8 }] }))
+    const at = Math.round((split.truth.sections[1].fromMs * 44100) / 1000)
+    const rms = (pcm: Float32Array, fromMs: number, toMs: number) => {
+      const part = pcm.slice(at + Math.round(fromMs * 44.1), at + Math.round(toMs * 44.1))
+      return Math.sqrt(part.reduce((sum, x) => sum + x * x, 0) / part.length)
+    }
+    const level = (fromMs: number, toMs: number) =>
+      rms(split.pcm, fromMs, toMs) / rms(whole.pcm, fromMs, toMs)
+    expect(level(0, 1)).toBeLessThan(0.6 * level(15, 25))
+  })
+
   it('marks a drop on beat 1 of each drop section', () => {
     const track = synthTrack(
       recipe({
