@@ -166,7 +166,8 @@ const GRID_RECIPES: Recipe[] = [
   // Rachel Auburn "Bass Keeps Pumpin'": an analog master that wanders some 10 ms either side of
   // the tempo on the record, back and forth, and speeds up to ~142.17 in its outro, read by
   // rekordbox at one tempo and 24 ms off in parts. Ramps up and down a quarter BPM every twelve
-  // bars make the wander. The printed tempo is right on the whole and off where the audio
+  // bars make the wander; it starts at the fast end so the wander is centred on the printed
+  // tempo, as a ripple and not a drift. The printed tempo is right on the whole and off where the audio
   // wanders: the grid is partly off, and Auto must follow the audio with zones.
   {
     id: 'analog-drift',
@@ -180,8 +181,8 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'outro', bars: 16 },
     ],
     tempo: [
-      { kind: 'ramp', fromBar: 0, toBar: 6, toBpm: 142.25 },
-      ...[18, 30, 42, 54, 66, 78].map(
+      { kind: 'zone', fromBar: 0, bpm: 142.25 },
+      ...[12, 24, 36, 48, 60, 72, 84].map(
         (toBar, i): TempoChange => ({
           kind: 'ramp',
           fromBar: toBar - 12,
@@ -189,7 +190,7 @@ const GRID_RECIPES: Recipe[] = [
           toBpm: i % 2 === 0 ? 141.75 : 142.25,
         }),
       ),
-      { kind: 'ramp', fromBar: 78, toBar: 88, toBpm: 142 },
+      { kind: 'ramp', fromBar: 84, toBar: 88, toBpm: 142 },
       { kind: 'ramp', fromBar: 88, toBar: 92, toBpm: 142.17 },
     ],
     programGrid: { kind: 'nominalTempo' },

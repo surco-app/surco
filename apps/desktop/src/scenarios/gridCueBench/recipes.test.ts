@@ -140,7 +140,7 @@ describe('the real cases', () => {
   })
 
   // Rachel Auburn: the master wanders some 10 ms either side of the tempo on the record, back and
-  // forth, then its outro runs ahead.
+  // forth and centred on it, then its outro runs ahead.
   it('ripples the analog master around its printed tempo and speeds up its outro', () => {
     const off = offPrinted('analog-drift')
     const body = Array.from({ length: 89 }, (_, bar) => off(bar))
@@ -150,6 +150,7 @@ describe('the real cases', () => {
     expect(turns).toBeGreaterThanOrEqual(4)
     expect(Math.max(...body) - Math.min(...body)).toBeGreaterThan(12)
     expect(Math.max(...body.map(Math.abs))).toBeLessThan(25)
+    expect(Math.abs(body.reduce((a, b) => a + b, 0) / body.length)).toBeLessThan(3)
     expect(off(103) - off(88)).toBeLessThan(-20)
   })
 
