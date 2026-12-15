@@ -130,18 +130,29 @@ describe('Auto marcar over several tracks', () => {
     expect(result.current).toBeNull()
   })
 
+  // The newer run is held on its first track: left free, under load it could finish all three
+  // before the older one, and the progress was gone before the test looked.
   it('keeps the progress of a newer run when an older one finishes first', async () => {
-    const { client } = setup()
+    const { api, client } = setup()
+    let release = (): void => {}
+    const held = new Promise<void>((done) => (release = done))
+    vi.mocked(api.cues.waveDetail).mockImplementation(async (id) => {
+      if (id === '104') await held
+      return WORDS
+    })
     const { result } = renderHook(() => useAutoMarkRun())
     let finishFirst: Promise<void> = Promise.resolve()
+    let finishNewer: Promise<void> = Promise.resolve()
     act(() => {
       finishFirst = autoMarkTracks(client, ['103'])
     })
     await act(async () => {
-      void autoMarkTracks(client, ['104', '105', '106'])
+      finishNewer = autoMarkTracks(client, ['104', '105', '106'])
       await finishFirst
     })
     expect(result.current).toMatchObject({ total: 3 })
+    release()
+    await act(() => finishNewer)
   })
 
   it('reads each track’s grid, phrases and detailed wave, as the editor’s button does', async () => {
