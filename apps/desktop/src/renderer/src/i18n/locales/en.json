@@ -1201,7 +1201,7 @@
     "loudnessRangeBalance": "Good: under 1 dB.",
     "loudnessFixBalance": "May improve with Peak mode and “Normalize stereo channels independently”.",
     "loudnessRangeDc": "Good: under 0.2%.",
-    "loudnessFixDc": "Fixable here. Tick “Remove DC offset (center on 0.0)” under Loudness normalization (Loudness or Peak mode).",
+    "loudnessFixDc": "Fixable here. Tick “Remove DC offset (center on 0.0)” under Loudness (Loudness or Peak mode).",
     "loudnessRangeNoise": "Good: -45 dB or lower.",
     "loudnessFixNoise": "On a vinyl rip it may drop with “Background noise” in Vinyl repair. Otherwise it comes from the source or the capture.",
     "loudnessAfterHeader": "now → after converting",
@@ -1812,7 +1812,7 @@
     }
   },
   "normalize": {
-    "title": "Loudness normalization",
+    "title": "Loudness",
     "hint": "Match every track to a target loudness or peak.",
     "editorHint": "Match every track to a target loudness or peak.",
     "fadeValue": "After at {{pct}}%",

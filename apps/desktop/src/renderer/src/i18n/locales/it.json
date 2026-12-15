@@ -1201,7 +1201,7 @@
     "loudnessRangeBalance": "Buono sotto 1 dB.",
     "loudnessFixBalance": "Può migliorare con la modalità Picco e «Normalizza i canali stereo in modo indipendente».",
     "loudnessRangeDc": "Buono sotto lo 0,2 %.",
-    "loudnessFixDc": "Si può correggere. Attiva «Rimuovi il DC offset (centra su 0,0)» in Uniforma il volume (modalità Loudness o Picco).",
+    "loudnessFixDc": "Si può correggere. Attiva «Rimuovi il DC offset (centra su 0,0)» in Loudness (modalità Loudness o Picco).",
     "loudnessRangeNoise": "Buono a -45 dB o meno.",
     "loudnessFixNoise": "In un rip da vinile può scendere con «Rumore di fondo» in Riparazione vinile. Altrimenti viene dall'origine o dalla registrazione.",
     "loudnessAfterHeader": "ora → dopo la conversione",
@@ -1812,7 +1812,7 @@
     }
   },
   "normalize": {
-    "title": "Uniforma il volume",
+    "title": "Loudness",
     "hint": "Porta ogni brano a una loudness o a un picco obiettivo.",
     "editorHint": "Porta ogni brano a una loudness o a un picco obiettivo.",
     "fadeValue": "Dopo al {{pct}} %",

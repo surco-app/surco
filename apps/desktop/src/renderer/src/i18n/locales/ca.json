@@ -1201,7 +1201,7 @@
     "loudnessRangeBalance": "Bé si és per sota d'1 dB.",
     "loudnessFixBalance": "Pot millorar amb el mode Pic i «Normalitzar els canals estèreo independentment».",
     "loudnessRangeDc": "Bé si és per sota del 0,2 %.",
-    "loudnessFixDc": "Es pot corregir. Marca «Eliminar el desplaçament DC (centrar a 0,0)» a Igualar el volum (mode Sonoritat o Pic).",
+    "loudnessFixDc": "Es pot corregir. Marca «Eliminar el desplaçament DC (centrar a 0,0)» a Sonoritat (mode Sonoritat o Pic).",
     "loudnessRangeNoise": "Bé si és de -45 dB o menys.",
     "loudnessFixNoise": "En un rip de vinil pot baixar amb «Soroll de fons» a Reparació de vinil. Si no, ve de l'origen o de la captura.",
     "loudnessAfterHeader": "ara → després de convertir",
@@ -1812,7 +1812,7 @@
     }
   },
   "normalize": {
-    "title": "Igualar el volum",
+    "title": "Sonoritat",
     "hint": "Iguala cada pista a una sonoritat o un pic objectiu.",
     "editorHint": "Iguala cada pista a una sonoritat o un pic objectiu.",
     "fadeValue": "Després al {{pct}} %",
