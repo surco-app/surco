@@ -154,6 +154,20 @@ describe('readsAsLeft', () => {
     expect(readsAsLeft({ grid: rounded, cues }, left)).toBe(true)
   })
 
+  // A fit may put a beat a fraction before 0. Surco draws it at 0, and Traktor and Engine DJ,
+  // which read only from 0 on, hand the grid back without it: taken for another grid, a save
+  // that worked was told as refused.
+  it('knows a grid whose beat just before 0 the program does not hand back', () => {
+    const early: GridLeft = { grid: { bpm: 128, anchorMs: 60000 / 128 - 0.3 }, cues: [] }
+    const drawn = gridBeats(early.grid, DURATION_MS)
+    expect(drawn[0].ms).toBe(0)
+    expect(readsAsLeft({ grid: drawn.slice(1), cues: [] }, early)).toBe(true)
+  })
+
+  it('refuses a grid that lost a first beat it had from 0 on', () => {
+    expect(readsAsLeft({ grid: beats.slice(1), cues: left.cues }, left)).toBe(false)
+  })
+
   it('refuses a grid moved since, even by a few milliseconds', () => {
     const moved = beats.map((b) => ({ ...b, ms: b.ms + 3 }))
     expect(readsAsLeft({ grid: moved, cues: left.cues }, left)).toBe(false)

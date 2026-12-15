@@ -68,10 +68,21 @@ const queuedLeft: QueuedCues = {
 
 afterEach(resetCueSession)
 
+// The track once the program took the way back: the old grid and cues, as it stores them.
+const backRead = (contentId: string): TrackCues => ({
+  ...leftRead(contentId),
+  grid: gridBeats(OLD, DURATION_MS).map((b) => ({ ...b, ms: Math.round(b.ms) })),
+  cues: OLD_CUES.map((c, n) => ({ ...c, id: `${contentId}-n${n}`, ms: Math.round(c.ms) })),
+  fingerprint: 'f-back',
+  gridFingerprint: 'g-back',
+})
+
 function setup(
   reads: Record<string, TrackCues>,
   queued: Record<string, QueuedCues> = {},
-  save = vi.fn<Api['cues']['save']>(async () => {}),
+  save = vi.fn<Api['cues']['save']>(async (reqs) => {
+    for (const { contentId } of reqs) reads[contentId] = backRead(contentId)
+  }),
 ) {
   const undo = vi.fn<Api['cues']['undo']>(async () => {})
   installApi({
@@ -245,6 +256,36 @@ describe('putting back the grids Surco saved', () => {
       await putGridsBack(client, settings, all, [itemOf('203'), itemOf('201'), itemOf('202')]),
     ).toEqual({ back: ['201'], skipped: [], failed: true })
     expect(keptDrafts()).toEqual([])
+  })
+
+  // rekordbox refuses some saves with a notice and no error. Told as back, the entry was
+  // removed and the undo forgotten, with Surco's grid still on the track and no way left.
+  it('does not count as back a track the program did not take, and says it failed', async () => {
+    const refused = vi.fn<Api['cues']['save']>(async (reqs) => {
+      for (const { contentId } of reqs)
+        if (contentId === '202') reads[contentId] = backRead(contentId)
+    })
+    const reads = { '201': leftRead('201'), '202': leftRead('202') }
+    const { client } = setup(reads, {}, refused)
+    expect(await putGridsBack(client, settings, all, [itemOf('201'), itemOf('202')])).toEqual({
+      back: ['202'],
+      skipped: [],
+      failed: true,
+    })
+  })
+
+  // Nobody saw the track hold the old grid: its way back is kept for another try.
+  it('does not count as back a track it cannot read after the save', async () => {
+    const reads: Record<string, TrackCues> = { '201': leftRead('201') }
+    const gone = vi.fn<Api['cues']['save']>(async () => {
+      delete reads['201']
+    })
+    const { client } = setup(reads, {}, gone)
+    expect(await putGridsBack(client, settings, all, [itemOf('201')])).toEqual({
+      back: [],
+      skipped: [],
+      failed: true,
+    })
   })
 
   // A save counts as the DJ's answer to the suggested cues. This one is Surco taking its own

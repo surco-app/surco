@@ -105,7 +105,19 @@ export async function putGridsBack(
   await Promise.all(
     written.map((id) => client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })),
   )
-  return { back: [...back, ...written], skipped, failed: false }
+  // A resolved save is not a grid put back: only a track seen holding the old one counts.
+  // The rest keep their entry, for the way back to be tried again.
+  const before = new Map(items.map((item) => [item.contentId, item]))
+  const taken = await Promise.all(
+    written.map(async (id) => {
+      const was = before.get(id)
+      return was
+        ? (await gridTaken(client, id, { grid: was.grid, cues: was.cues })) === true
+        : false
+    }),
+  )
+  const went = written.filter((_, i) => taken[i])
+  return { back: [...back, ...went], skipped, failed: went.length < written.length }
 }
 
 async function draftWaysBack(

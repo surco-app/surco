@@ -411,8 +411,12 @@ describe('undoing the grid Auto saved', () => {
     gridFingerprint: 'g1',
   }
   const autoSaved = async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
-    setup(LATE, () => (save.mock.calls.length > 0 ? FITTED : READ), save)
+    // The program holds what the last save it took wrote: the fit, then the way back.
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      taken++
+    })
+    setup(LATE, () => (taken % 2 === 1 ? FITTED : READ), save)
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
     fireEvent.click(fitButton())
