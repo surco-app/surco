@@ -171,7 +171,7 @@ export function acceptedGrid(reviews: GridReviews, contentId: string, gridFinger
 - [ ] On open, an `adjusted` entry whose track does not `readsAsLeft` (with no kept draft and nothing queued) is removed and no notice shows. Test.
 - [ ] `grid-review-back` calls `putGridBack`; skipped shows the `notBack` line; while saving both words are disabled.
 - [ ] A save from the editor removes the track's grid entry (next to `savedReviews` in `send`), and the existing Reviewed of a conversion removes it too. Test both.
-- [ ] Accepted: `useGridChecks`' `checkOfContent` returns `{ kind: 'measured', medianMs: 0, sustainedMs: 0 }`... no: keep the real check and add `acceptedGridIn(contentId)`; instead gate at the three consumers with `acceptedGrid(...)`: the block's `rowOf` (counts as `on`), `adjustGrids` (Task 5) and the badGrid filter. Tests: an accepted grid is not in the filter; changing `gridFingerprint` brings it back.
+- [ ] Accepted: the measured check stays as it is. The three consumers gate with `acceptedGrid(...)`: the block's `rowOf` (counts as `on`), `adjustGrids` (Task 5) and the badGrid filter. `useGridChecks` exposes the `gridFingerprint` it read per track (`gridFingerprintOf(contentId): string | undefined`) so the filter needs no extra read. Tests: an accepted grid is not in the filter; changing `gridFingerprint` brings it back.
 - [ ] Commit in two: `Say what Surco did to a grid on the track it did it to, with the way back`, `Stop flagging a grid the DJ accepted as it is`.
 
 ### Task 8: The block after a batch, and several tracks in To review
