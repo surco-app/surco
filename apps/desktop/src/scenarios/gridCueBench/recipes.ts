@@ -326,13 +326,34 @@ const GRID_RECIPES: Recipe[] = [
     meter: '3/4',
   },
   // Nothing in the track says where a beat is: a correct app says it cannot measure, never that
-  // the grid is perfect.
+  // the grid is perfect. It meets that only on rekordbox's whole-millisecond beats, which leave
+  // every window of the pad ambiguous; on the decimals of the single-tempo variants the same
+  // pad still reads fine, and the kick test that lets it through is judged by kickless-claps.
   {
     ...clean('no-kick', 128, 250, [
       { kind: 'pads', bars: 32 },
       { kind: 'break', bars: 32 },
     ]),
     expect: { before: 'unmeasured', outcome: 'unmeasured' },
+  },
+  // A track with no kick whose hats and claps still mark every beat: a hat on each beat and a
+  // clap on 2 and 4. There is no kick to measure a grid against, so a correct app
+  // says it cannot measure, as for a track with no beat at all.
+  {
+    ...clean('kickless-claps', 124, 300, [
+      { kind: 'kicks', bars: 16 },
+      { kind: 'kicks', bars: 24 },
+      { kind: 'outro', bars: 16 },
+    ]),
+    percussion: { kickless: true },
+    expect: { before: 'unmeasured', outcome: 'unmeasured' },
+    knownGap: {
+      grid:
+        "The kick test keeps every window whose low rise reaches half the track's own median " +
+        '(src/main/beatGrid.ts:389-390), so in a track with no kick at all the windows of hats ' +
+        'and claps pass as kicked, and they are enough for the check to measure ' +
+        '(src/shared/gridAudit.ts:42): the grid reads fine and is left as if a kick vouched for it.',
+    },
   },
 ]
 

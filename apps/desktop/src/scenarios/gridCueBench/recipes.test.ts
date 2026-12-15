@@ -29,6 +29,7 @@ const GRID_IDS = [
   'three-four',
   'forty-minutes',
   'no-kick',
+  'kickless-claps',
 ]
 const CUE_IDS = [
   'textbook',
