@@ -116,6 +116,61 @@ describe('judgeFitted', () => {
     expect(result).toMatchObject({ kind: 'adjusted', beforeMs: null, afterMs: 3 })
   })
 
+  // «I Believe In Dreams» read as off tempo on rekordbox's whole-millisecond beats and fine on
+  // the fitted ones, 0.24 ms away. rekordbox stored the very same beats, and every run told
+  // the DJ it had adjusted and saved a grid that never changed.
+  it('calls a grid fine when the fit moves no beat by a millisecond, the least the program stores', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats.map(Math.round),
+      grid: { bpm: BPM, anchorMs: 15.24 },
+      before: { kind: 'tempo' },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -0.4 }),
+    })
+    expect(result).toEqual({ kind: 'fine' })
+  })
+
+  it('still adjusts a grid the fit moves by a single millisecond', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats.map(Math.round),
+      grid: { bpm: BPM, anchorMs: 16.2 },
+      before: { kind: 'tempo' },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -0.4 }),
+    })
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: null, afterMs: 1 })
+  })
+
+  // Beats that stay put do not make a grid good: one still off them goes to the DJ.
+  it('sets aside a grid the fit leaves where it was and still off the beats', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats.map(Math.round),
+      grid: { bpm: BPM, anchorMs: 15.24 },
+      before: { kind: 'tempo' },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => ({ kind: 'measured', medianMs: 25, sustainedMs: 0 }),
+    })
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
   it('hands back no figure for a fitted grid that could not be measured', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 38 }, [32, 160])
     const result = await judgeFitted({

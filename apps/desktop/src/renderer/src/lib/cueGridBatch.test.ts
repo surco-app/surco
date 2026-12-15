@@ -55,6 +55,7 @@ const readOn = (contentId: string, grid: EditableGrid): TrackCues => {
 
 const LATE = { bpm: BPM, anchorMs: 102 }
 const ON_TIME = { bpm: BPM, anchorMs: 4 }
+const FITTED = { bpm: BPM, anchorMs: 0 }
 const CLUB_ROBBERS = {
   bpm: BPM,
   anchorMs: 0,
@@ -184,6 +185,24 @@ describe('Ajustar rejilla over several tracks', () => {
     expect([...unsavedCueTracks()]).toEqual(['201'])
     const adjusted = draftOf('201')
     expect(adjusted?.grid?.anchorMs).not.toBeCloseTo(102, 0)
+  })
+
+  // rekordbox keeps beats in whole milliseconds, and «I Believe In Dreams» read as off tempo
+  // on them and fine on the fit, a quarter of a millisecond away. Written, the fit was the
+  // very file the track had: every run said it had adjusted and saved a grid that never moved.
+  it('leaves a track alone when the fit is the grid it already stores, give or take the decimals', async () => {
+    const stored = readOn('201', FITTED)
+    stored.grid = stored.grid.map((b) => ({ ...b, ms: Math.round(b.ms) }))
+    const client = setup({ reads: { '201': stored } })
+    const onKicks = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(async (id, beats, priority) => {
+      const audit = await onKicks?.(id, beats, priority)
+      if (!audit || !beats.every(Number.isInteger)) return audit ?? null
+      return { ...audit, windows: audit.windows.slice(0, 8) }
+    })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   it('names each track as it starts on it, so the panel can say how far along it is', async () => {

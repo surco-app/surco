@@ -14,8 +14,19 @@ type Fitted =
   // distance was measured: as a number it would be a figure nobody heard.
   | { kind: 'adjusted'; draft: CueDraft; beforeMs: number | null; afterMs: number | null }
   | { kind: 'review'; reason: GridReview }
+  | { kind: 'fine' }
 
-export type GridAdjustResult = { kind: 'fine' } | { kind: 'unmeasured' } | Fitted
+export type GridAdjustResult = { kind: 'unmeasured' } | Fitted
+
+// rekordbox stores a beat in whole milliseconds. A fit that moves none by one of them is the
+// grid the track has, read with the decimals the program dropped.
+const STORED_STEP_MS = 1
+
+const sameStoredBeats = (was: number[], beats: number[]): boolean => {
+  const shared = Math.min(was.length, beats.length)
+  for (let i = 0; i < shared; i++) if (Math.abs(beats[i] - was[i]) >= STORED_STEP_MS) return false
+  return shared > 0
+}
 
 function halfBeatAt(beats: number[], ms: number): number {
   const after = beats.findIndex((b) => b > ms)
@@ -108,6 +119,10 @@ export async function judgeFitted(input: {
     (beforeMs !== null && afterMs >= beforeMs)
   )
     return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs } }
+  // The reading that asked for a fix was of the stored beats and this one, on the kicks, is of
+  // the same beats a hair apart: there is nothing to save, and told as adjusted the track
+  // would be adjusted again on every run.
+  if (sameStoredBeats(was, beats)) return { kind: 'fine' }
   return {
     kind: 'adjusted',
     draft: next,
