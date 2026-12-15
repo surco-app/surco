@@ -2585,8 +2585,6 @@ export default function App(): React.JSX.Element {
   // The toolbar summary clears itself and goes with the next run; the row is what keeps this one.
   useEffect(() => {
     if (!batchSummary) return
-    const { converted, skipped, failed } = batchSummary
-    if (converted + skipped + failed === 0) return
     reportActivity({
       kind: 'batch',
       labelKey: batchSummary.updatedOnly ? 'header.batchUpdated' : 'header.batchConverted',
