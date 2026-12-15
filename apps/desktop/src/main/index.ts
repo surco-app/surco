@@ -181,6 +181,7 @@ import {
   toNmlLocation,
 } from './ffmpeg'
 import { createFileSignatures } from './fileSignatures'
+import { underTheOpenCollection } from './gridReviewCollection'
 import { registerGridReviewIpc } from './gridReviewIpc'
 import { createGridReviewStore } from './gridReviewStore'
 import { createMenuT, resolveMenuLocale } from './i18n'
@@ -603,7 +604,10 @@ const FILE_CHECK_DELAY_MS = 3000
 const fileDatesStore = fileStore(join(app.getPath('userData'), 'file-dates.json'))
 const matchingStore = createMatchingStore(join(app.getPath('userData'), 'matching-pairs.json'))
 const replacedStore = createReplacedStore(join(app.getPath('userData'), 'replaced-tracks.json'))
-const gridReviewStore = createGridReviewStore(join(app.getPath('userData'), 'grid-reviews.json'))
+const gridReviewStore = underTheOpenCollection(
+  createGridReviewStore(join(app.getPath('userData'), 'grid-reviews.json')),
+  { configured: () => getSettings().rekordboxDbPath ?? '', found: () => findRekordboxCollection() },
+)
 const leaveOutAndTell = (program: CueProgram, paths: string[]): void => {
   if (leaveOutWhereStayed(replacedStore, program, paths)) broadcast('replaced:changed', null)
 }

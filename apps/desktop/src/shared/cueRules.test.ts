@@ -546,9 +546,9 @@ describe('flowOutcome on a grid that starts in silence', () => {
     out.status === 'too-many' ? [] : out.wanted.filter((c) => c.kind !== 0)
 
   // A drop that sits where the flow's own CALL from the first beat lands is that CALL, so the
-  // flow never drew a countdown for it. A hot cue the DJ placed where the flow drew none makes
+  // flow never drew a countdown for it. A hot cue the DJ placed where no plan drew one makes
   // marking the next point leave every cue as it was.
-  const own: ExistingCue = { id: 'own', ms: beat(18), kind: 2, color: 22 }
+  const own: ExistingCue = { id: 'own', ms: beat(22), kind: 2, color: 22 }
   const markedAfterTheFlowsCall = (extra: ExistingCue[] = []) => {
     const flow: CueFlow = {
       id: 'opener',
@@ -601,15 +601,6 @@ describe('flowOutcome on a grid that starts in silence', () => {
     })
   }
 
-  // The earlier plan has to find the first beat where the sound starts too, or it counts down
-  // from that drop and takes a hot cue the DJ placed there for the flow's, removing it when the
-  // next point is marked.
-  it('keeps a hot cue the DJ placed where the flow drew none, as the earlier plan found the same first beat', () => {
-    const out = markedAfterTheFlowsCall()
-    expect(out.status).toBe('manual')
-    expect(hotOf(out)).toContainEqual(own)
-  })
-
   // Leaving every cue as it was keeps that CALL too: the flow draws it itself, so it is no drop
   // the DJ took away, and deleting it would lose the cue the flow counts on.
   it('keeps the CALL the flow draws from the first beat when it leaves every cue as it was', () => {
@@ -632,9 +623,8 @@ describe('flowOutcome on a grid that starts in silence', () => {
   })
 
   // Earlier versions put the start cue on the first beat of the grid, which may lie in the
-  // silence before the music. Nothing on disk says whether Surco or the DJ put it there, so it
-  // is the track's start cue: it stays, and the plan draws no second one on the first beat that
-  // sounds, which would also push every letter after it on.
+  // silence before the music. The DJ never puts one there, so marking the track again moves it
+  // to the first beat that sounds.
   describe('with a start cue on the silent first beat', () => {
     const opener: CueFlow = {
       id: 'opener',
@@ -710,74 +700,10 @@ describe('flowOutcome on a grid that starts in silence', () => {
       [4000, 'past the first seconds'],
     ] as const
 
-    it.each(grids)(
-      'keeps the start cue the DJ has and draws no second one, with every letter as it was and the new countdown, on a grid starting %i ms in (%s)',
-      (from) => {
-        const at = (bars: number) => from + beat(bars)
-        const out = marked(from)
-        expect(out.status).toBe('plan')
-        expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', from, 1], ...rest(at)])
-      },
-    )
-
-    it.each(grids)(
-      'keeps the CALL beside the start cue it pairs with, on a grid starting %i ms in (%s)',
-      (from) => {
-        const at = (bars: number) => from + beat(bars)
-        expect(callsOf(marked(from)).filter(([, ms]) => (ms as number) <= at(1))).toEqual([
-          ['A-call', from],
-        ])
-      },
-    )
-
-    // A track can hold a start cue on the silent first beat and another on the first beat that
-    // sounds. Both are the DJ's: neither goes, moves or changes letter, the one on the sounding
-    // beat serves as the plan's start, and the new point still gets its countdown.
-    it.each(grids)(
-      'keeps both start cues and their letters when one sits on the silent first beat and one where the sound begins, on a grid starting %i ms in (%s)',
-      (from) => {
-        const at = (bars: number) => from + beat(bars)
-        const out = marked(
-          from,
-          0,
-          [1, 3, 5, 6],
-          [
-            { id: 'S', ms: at(1), kind: 2, color: 32 },
-            { id: 'S-call', ms: at(1), kind: 0, color: null },
-          ],
-        )
-        expect(out.status).toBe('plan')
-        expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([
-          ['A', from, 1],
-          ['S', at(1), 2],
-          ['B', at(16), 3],
-          ['C', at(32), 5],
-          ['D', at(48), 6],
-          [undefined, at(80), 7],
-          [undefined, at(96), 8],
-          [undefined, at(112), 9],
-        ])
-      },
-    )
-
-    // A flow can draw the start's CALL by a rule of its own. That CALL belongs beside the
-    // track's start cue, so with the start kept on the silent first beat it is the CALL there,
-    // not a second one where the sound begins.
-    it.each(grids)(
-      'keeps the CALL of a separate first-beat rule beside the start cue on the silent first beat, on a grid starting %i ms in (%s)',
-      (from) => {
-        const at = (bars: number) => from + beat(bars)
-        const out = marked(from, 0, undefined, [], callFirst)
-        expect(out.status).toBe('plan')
-        expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', from, 1], ...rest(at)])
-        expect(callsOf(out).filter(([, ms]) => (ms as number) <= at(1))).toEqual([['A-call', from]])
-      },
-    )
-
-    // The list writes what the plan wants, so the start cue kept on the silent first beat takes
+    // The list writes what the plan wants, so the start cue moved off the silent first beat takes
     // the colour of the flow's start rule, as a start cue on a sounding first beat always did.
     it.each(grids)(
-      'gives the start cue kept on the silent first beat the colour of the start rule, on a grid starting %i ms in (%s)',
+      'gives the start cue moved off the silent first beat the colour of the start rule, on a grid starting %i ms in (%s)',
       (from) => {
         const out = marked(from, 0, undefined, [], {
           ...opener,
@@ -905,9 +831,9 @@ describe('flowOutcome on a grid that starts in silence', () => {
       expect(callsOf(out).filter(([, ms]) => (ms as number) <= at(1))).toEqual([['A-call', at(1)]])
     })
 
-    // A countdown that lands on the silent first beat would draw a second hot cue on top of the
-    // start cue kept there, in the silence. The start cue stays as it is and no cue joins it.
-    it('keeps the start cue on the silent first beat alone when a countdown would land on it', () => {
+    // A countdown that lands on the silent first beat would draw a hot cue in the silence beside
+    // the start cue. The start cue moves to the first beat that sounds and no cue is left behind.
+    it('draws no hot cue on the silent first beat when a countdown would land on it', () => {
       const at = (bars: number) => 4000 + beat(bars)
       const out = flowOutcome({
         existing: [
@@ -924,10 +850,10 @@ describe('flowOutcome on a grid that starts in silence', () => {
         soundFromMs: at(1),
       })
       expect(out.status).toBe('plan')
-      expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', 4000, 1]])
+      expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', at(1), 1]])
       expect(callsOf(out)).toEqual([
-        ['A-call', 4000],
         ['drop', at(16)],
+        ['A-call', at(1)],
       ])
     })
   })

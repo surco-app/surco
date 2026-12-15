@@ -13,6 +13,7 @@ import {
   pwv5Section,
   section,
 } from './anlzFixture'
+import { encodePqt2 } from './anlzWrite'
 import { applyCueChanges, cueFingerprint, readTrackCues, shiftCues } from './rekordboxCues'
 import { openRekordboxDb } from './rekordboxDb'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
@@ -27,13 +28,18 @@ async function collection(
     dat?: Buffer
     path?: string
     extraRows?: { ID: string; InMsec: number; Kind: number; OutMsec: number | null }[]
+    analysedBits?: number
   } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'surco-rbcues-'))
   const path = join(dir, 'master.db')
   const content = ORGANISE_FIXTURE.content.map((c) =>
     c.ID === '103'
-      ? { ...c, AnalysisDataPath: over.analysed === false ? '' : (over.path ?? ANLZ) }
+      ? {
+          ...c,
+          AnalysisDataPath: over.analysed === false ? '' : (over.path ?? ANLZ),
+          ...(over.analysedBits === undefined ? {} : { Analysed: over.analysedBits }),
+        }
       : c,
   )
   writeRekordboxPlaylistFixture(path, {
@@ -70,6 +76,61 @@ async function collection(
 }
 
 describe('readTrackCues', () => {
+  // rekordbox's lock says the DJ took that grid as it is, but Surco sets the same bit on
+  // every grid it saves so rekordbox does not analyse it away. Only a lock on a grid Surco
+  // never wrote is the DJ's own word, and the batch must not write over it.
+  it('says the DJ locked the grid when it is locked and Surco never wrote it', async () => {
+    const { db, share } = await collection({ analysedBits: 233 })
+    const asked: string[] = []
+    const read = readTrackCues(db, share, '103', {
+      ownGrid: (dat) => {
+        asked.push(dat)
+        return false
+      },
+    })
+    expect(read?.gridLockedByDj).toBe(true)
+    expect(asked).toEqual([join(share, ANLZ)])
+  })
+
+  it("does not take for the DJ's the lock Surco put when it saved the grid", async () => {
+    const { db, share } = await collection({ analysedBits: 233 })
+    expect(readTrackCues(db, share, '103', { ownGrid: () => true })?.gridLockedByDj).toBeUndefined()
+  })
+
+  // Surco writes a grid in whole milliseconds, so the fractions rekordbox keeps beside it are
+  // all zero; rekordbox's own analysis and a grid moved by hand leave fractions. The copy
+  // Surco left says less: it is still there after the DJ put their grid back, and it is not
+  // there on another Mac.
+  const fine = (beats: number[]) =>
+    anlzFile(
+      encodePqt2(
+        beats.map((ms, i) => ({ ms, beat: (i % 4) + 1 })),
+        120,
+      ),
+    )
+
+  it("takes for the DJ's a locked grid with fractions of a millisecond, even with a copy of Surco's there", async () => {
+    const { db, share } = await collection({
+      analysedBits: 233,
+      ext: fine(BEATS.map((ms) => ms + 0.4)),
+    })
+    expect(readTrackCues(db, share, '103', { ownGrid: () => true })?.gridLockedByDj).toBe(true)
+  })
+
+  it("takes for Surco's a locked grid in whole milliseconds, with no copy of it on this Mac", async () => {
+    const { db, share } = await collection({ analysedBits: 233, ext: fine(BEATS) })
+    expect(
+      readTrackCues(db, share, '103', { ownGrid: () => false })?.gridLockedByDj,
+    ).toBeUndefined()
+  })
+
+  it('says nothing of a lock on a grid rekordbox holds unlocked', async () => {
+    const { db, share } = await collection({ analysedBits: 105 })
+    expect(
+      readTrackCues(db, share, '103', { ownGrid: () => false })?.gridLockedByDj,
+    ).toBeUndefined()
+  })
+
   it('fingerprints the grid it read, so a save can tell rekordbox moved the grid since', async () => {
     const { db, share } = await collection()
     const read = readTrackCues(db, share, '103')

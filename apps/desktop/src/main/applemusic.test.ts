@@ -1957,6 +1957,23 @@ describe('musicMayHoldFile', () => {
     expect(launched).toBe(false)
   })
 
+  // A library that changed while its locations were read fails that one read. Kept for the
+  // batch, that answer failed every later file too, and none of their sources was retired.
+  it('reads the locations again after a read the library changed under', async () => {
+    const answers = ['changed', [PID, '/m/elsewhere.aiff'].join(FS)]
+    const run = vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) return 'true'
+      return answers.shift() ?? ''
+    })
+    const batch = batchMusicRunner(run, () => 0)
+
+    await expect(batch.run(buildFileLocationsAllScript())).resolves.toBe('changed')
+
+    await expect(batch.run(buildFileLocationsAllScript())).resolves.toBe(
+      [PID, '/m/elsewhere.aiff'].join(FS),
+    )
+  })
+
   // The saved library is a whole-library JSON read off disk and the media folder a `defaults`
   // run: an open Music answers without them.
   it('reads what a closed Music answers by only once Music is seen closed', async () => {

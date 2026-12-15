@@ -20,9 +20,9 @@ import {
   resetCueSession,
   undoGridAdjusts,
 } from '../lib/cueSession'
+import { runGridAction, runGridBatch } from '../lib/gridBatchRun'
 import type { putGridBack as PutGridBack, reviewGrid as ReviewGrid } from '../lib/gridReviewActions'
 import { SettingsProvider } from '../lib/settingsContext'
-import { runGridAction, runGridBatch } from '../lib/gridBatchRun'
 import { installApi, testSettings } from '../test/api'
 import { GridBatchBlock } from './GridBatchBlock'
 
@@ -199,6 +199,7 @@ function setup({
   })
   const onShowInList = vi.fn()
   const onShowReview = vi.fn()
+  const onOpen = vi.fn()
   const client = new QueryClient()
   const tree = () => (
     <QueryClientProvider client={client}>
@@ -208,6 +209,7 @@ function setup({
           checkOf={(contentId) => checks[contentId]}
           onShowInList={onShowInList}
           onShowReview={toReview ? onShowReview : undefined}
+          onOpen={onOpen}
           inReview={inReview}
         />
       </SettingsProvider>
@@ -217,6 +219,7 @@ function setup({
   return {
     onShowInList,
     onShowReview,
+    onOpen,
     keepPending,
     rerenderBlock: () => mounted.rerender(tree()),
     remountBlock: () => {
@@ -581,6 +584,32 @@ describe('Grid over several selected tracks', () => {
     expect(screen.queryByTestId('grid-batch')).not.toBeInTheDocument()
   })
 
+  // With To review hidden in Settings there is no list to go to: the block said «1» and the
+  // DJ had no way to learn which track Surco had left, or why.
+  it('names each track set aside, with its reason, when To review is hidden', async () => {
+    const { onOpen } = setup({
+      checks: { '201': LATE, '202': LATE, '203': ON_BEATS },
+      entries: [asideEntry('201'), asideEntry('202', { kind: 'locked' })],
+    })
+    expect(screen.queryByTestId('grid-batch-aside-list')).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByTestId('grid-batch-aside'))
+    const items = screen.getAllByTestId('grid-batch-aside-item')
+    expect(items.map((i) => i.textContent)).toEqual([
+      'Club RobbersEl ajuste no la mejoraVerla',
+      'ManiacBloqueada en rekordboxVerla',
+    ])
+    fireEvent.click(screen.getAllByTestId('grid-batch-aside-open')[1])
+    expect(onOpen).toHaveBeenCalledWith('202')
+  })
+
+  // Where To review is shown the row takes the DJ there, the one place that lists them.
+  it('goes to To review from the row, with no list of its own, when it is shown', async () => {
+    const { onShowReview } = setup({ entries: [asideEntry('201')], toReview: true })
+    fireEvent.click(await screen.findByTestId('grid-batch-aside'))
+    expect(onShowReview).toHaveBeenCalled()
+    expect(screen.queryByTestId('grid-batch-aside-list')).not.toBeInTheDocument()
+  })
+
   // «1 ajustada y guardada» was all the block said of a batch: nothing of the ones it would
   // not touch, and nothing at all once Surco was opened again.
   it('counts each of six tracks in the one row that says what happened to it', async () => {
@@ -650,11 +679,12 @@ describe('Grid over several selected tracks', () => {
   })
 
   // With To review hidden in Settings the entries are kept all the same, but a link to a
-  // list that is not there goes nowhere.
-  it('counts them without a way to a list the DJ has hidden', async () => {
-    setup({ entries: [adjustedEntry('201'), asideEntry('202')] })
+  // list that is not there goes nowhere. The ones set aside unfold in the block itself.
+  it('offers no way to a list the DJ has hidden', async () => {
+    const { onShowReview } = setup({ entries: [adjustedEntry('201'), asideEntry('202')] })
     expect((await screen.findByTestId('grid-batch-adjusted')).tagName).toBe('DIV')
-    expect(screen.getByTestId('grid-batch-aside').tagName).toBe('DIV')
+    fireEvent.click(screen.getByTestId('grid-batch-aside'))
+    expect(onShowReview).not.toHaveBeenCalled()
     expect(screen.queryByTestId('grid-batch-in-review')).not.toBeInTheDocument()
   })
 

@@ -7,6 +7,7 @@ import type { Api } from '../../../preload/api'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { checkOfAudit } from '../../../shared/gridAudit'
 import type { GridFit } from '../../../shared/gridEdit'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
@@ -80,6 +81,7 @@ function setup(
   read: TrackCues | (() => TrackCues) = READ,
   save = vi.fn<Api['cues']['save']>(async () => {}),
   queued: QueuedCues | null = null,
+  gridReviews?: Api['gridReviews'],
 ) {
   const gridFit = vi.fn<Api['cues']['gridFit']>(async () => fit)
   const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => {
@@ -87,6 +89,7 @@ function setup(
     return heard ? auditHeard(heard, beats) : null
   })
   installApi({
+    ...(gridReviews ? { gridReviews } : {}),
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async () =>
         typeof read === 'function' ? read() : read,
@@ -297,6 +300,15 @@ describe('Ajustar rejilla in the folded section', () => {
 
 // Auto and then Save was two presses on every track. Auto saves by itself, but only what Surco
 // measured as better: a grid nobody looked at reaches rekordbox and is found out in the booth.
+// The track as the program hands it back once it took the grid Auto fitted.
+const FITTED: TrackCues = {
+  ...READ,
+  grid: GRID.map((b) => ({ ...b, ms: b.ms + 46 })),
+  cues: [{ id: 'c9', ms: 32046, kind: 1, color: 0 }],
+  fingerprint: 'f1',
+  gridFingerprint: 'g1',
+}
+
 describe('Auto saving the grid it fitted', () => {
   const fitted = async () => {
     await ready()
@@ -312,6 +324,41 @@ describe('Auto saving the grid it fitted', () => {
     expect(request.contentId).toBe('103')
     expect(request.grid?.anchorMs).toBeCloseTo(46, 0)
     expect(request.wanted.map((c) => Math.round(c.ms))).toEqual([32046])
+  })
+
+  // A converted track waits in To review for the DJ to look at its cues in the program. A
+  // grid Auto saved by itself is not that look.
+  it("leaves a converted track in To review when the save was Auto's own", async () => {
+    const { save } = setup(LATE)
+    const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => null)
+    window.api.reviewReplaced = reviewReplaced
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewReplaced).not.toHaveBeenCalled()
+  })
+
+  // rekordbox keeps each beat as a whole millisecond. A fit that is those very beats with
+  // their decimals wrote the same file again, and was told as saved with an undo to nothing.
+  it('saves nothing when the fit is the grid the program already holds, and takes it as good', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
+    setup({ bpm: 120, firstMs: 0.4 }, READ, save, null, {
+      list: async () => ({ entries: [], accepted: {} }),
+      add: async () => true,
+      remove: async () => true,
+      accept,
+      onChanged: () => () => {},
+    })
+    await ready()
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    fireEvent.click(fitButton())
+    await waitFor(() =>
+      expect(accept).toHaveBeenCalledWith({ collection: '', contentId: '103' }, 'g0'),
+    )
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   it('leaves the grid unsaved on screen when the fitted one still reads off the kicks', async () => {
@@ -353,6 +400,82 @@ describe('Auto saving the grid it fitted', () => {
     await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
     await new Promise((r) => setTimeout(r, 50))
     expect(save).not.toHaveBeenCalled()
+  })
+
+  // The batch adjusted this track and its entry in To review holds the grid the DJ had. Auto
+  // saving a closer one by itself is nobody's look at the track: with the entry closed, the
+  // grid and cues of before Surco could not be recovered any more.
+  it('keeps the entry of a grid Surco adjusted before, on the grid it has just saved', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const entry: GridReviewEntry = {
+      collection: '',
+      contentId: '103',
+      path: '/m/g.wav',
+      label: 'Gowan',
+      at: 1,
+      state: {
+        kind: 'adjusted',
+        beforeMs: 80,
+        afterMs: 46,
+        zones: 1,
+        was: { grid: { bpm: 120, anchorMs: 80 }, cues: [], flowId: 'mine' },
+        left: { grid: { bpm: 120, anchorMs: 0 }, cues: [{ ms: 32000, kind: 1 }] },
+      },
+    }
+    // The store as the main process keeps it: one entry a track, the last one written.
+    let stored: GridReviewEntry[] = [entry]
+    setup(LATE, () => (save.mock.calls.length % 2 === 1 ? FITTED : READ), save, null, {
+      list: async () => ({ entries: structuredClone(stored), accepted: {} }),
+      remove: async () => {
+        stored = []
+        return true
+      },
+      add: async (added) => {
+        stored = added
+        return true
+      },
+      accept: async () => true,
+      onChanged: () => () => {},
+    })
+    await screen.findByTestId('grid-review-notice')
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(stored[0]?.state).toMatchObject({
+        left: { grid: { anchorMs: expect.closeTo(46, 0) } },
+      }),
+    )
+    // The editor now holds a track that no longer reads as the entry it had said.
+    await new Promise((r) => setTimeout(r, 100))
+    expect(stored).toHaveLength(1)
+    expect(stored[0].state).toMatchObject({ kind: 'adjusted', was: { grid: { anchorMs: 80 } } })
+    // Undone, the track is back on the grid the batch left: the entry has to say so again,
+    // or it is taken for a track changed since and the DJ's own grid has no way back.
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(stored[0]?.state).toMatchObject({ left: { grid: { anchorMs: 0 } } }))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(stored).toHaveLength(1)
+    expect(stored[0].state).toMatchObject({ afterMs: 46, was: { grid: { anchorMs: 80 } } })
+  })
+
+  // Nobody saw the track without the grid: the program may well hold it. Told as failed, the
+  // grid went back on screen as unsaved and the way back to the one it replaced was never kept.
+  it('keeps the way back when it cannot tell whether the program took the grid', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    setup(LATE, () => (save.mock.calls.length > 0 ? FITTED : READ), save)
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+      throw new Error('busy')
+    })
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   // rekordbox refuses some saves with a notice and no error (a track with more than 8 hot
@@ -403,13 +526,6 @@ describe('Auto saving the grid it fitted', () => {
 // A save leaves the editor nothing to step back, and a grid saved with nobody pressing Save
 // that could not be taken back would be worse than the two presses it spares.
 describe('undoing the grid Auto saved', () => {
-  const FITTED: TrackCues = {
-    ...READ,
-    grid: GRID.map((b) => ({ ...b, ms: b.ms + 46 })),
-    cues: [{ id: 'c9', ms: 32046, kind: 1, color: 0 }],
-    fingerprint: 'f1',
-    gridFingerprint: 'g1',
-  }
   const autoSaved = async () => {
     // The program holds what the last save it took wrote: the fit, then the way back.
     let taken = 0

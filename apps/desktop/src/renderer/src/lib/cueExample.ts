@@ -133,6 +133,7 @@ export function trackPlan(flow: CueFlow, track: FlowTrack): FlowOutcome {
     strong: track.strong,
     phrases: track.phrases,
     flow,
+    soundFromMs: track.soundFromMs,
   })
 }
 

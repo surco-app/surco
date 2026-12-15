@@ -122,7 +122,8 @@ function hotBefore(track: LearnTrack, drop: number, after: number): HotBefore[] 
         bars: whole >= 1 && Math.abs(bars - whole) < BAR_TOLERANCE ? whole : null,
         color: h.color,
         paired: memory.some((m) => near(m.ms, h.ms)),
-        // Earlier versions put the start cue on the grid's first beat, even in silence.
+        // On the grid's own first beat too: where Surco put the start before it looked for
+        // the first beat that sounds.
         firstBeat: near(h.ms, firstBeatOf(track)) || near(h.ms, track.beats[0]),
       }
     })
@@ -304,6 +305,16 @@ function compareCues(
   return { reasons, extra: left }
 }
 
+// A start left on the first beat of a grid that begins before the music is the start cue the
+// flow now places on the first beat that sounds: the same mark, not one that moved.
+function startWhereItSounds(track: LearnTrack): Placed[] {
+  const first = firstBeatOf(track)
+  const cues = track.cues.map(placedOf)
+  if (track.beats.length === 0 || first === track.beats[0]) return cues
+  if (cues.some((c) => c.hot && near(c.ms, first))) return cues
+  return cues.map((c) => (near(c.ms, track.beats[0]) ? { ...c, ms: first } : c))
+}
+
 function mismatchOf(flow: CueFlow, t: Marked): { reasons: MismatchReason[]; extra: Placed[] } {
   const out = flowOutcome({
     existing: [],
@@ -313,11 +324,12 @@ function mismatchOf(flow: CueFlow, t: Marked): { reasons: MismatchReason[]; extr
     strong: t.track.strong,
     phrases: t.track.phrases,
     flow,
+    soundFromMs: t.track.soundFromMs,
   })
   const { reasons, extra } =
     out.status === 'too-many'
       ? { reasons: ['too-many' as const], extra: [] }
-      : compareCues(t.track.beats, out.wanted.map(placedOf), t.track.cues.map(placedOf))
+      : compareCues(t.track.beats, out.wanted.map(placedOf), startWhereItSounds(t.track))
   if (reasons.length > 0 && t.drops.length > 1) reasons.push('several-drops')
   return { reasons: [...new Set(reasons)], extra }
 }

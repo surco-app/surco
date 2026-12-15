@@ -31,8 +31,8 @@ import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
 import type { DjProgram } from '../../shared/djProgram'
-import { gridReviewKey } from '../../shared/gridReview'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
+import { gridReviewKey } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
 import { withPhraseCount } from '../../shared/phraseCount'
@@ -1372,6 +1372,79 @@ describe('App Engine DJ cues', () => {
     )
   })
 
+  // With To review hidden the tracks a batch set aside are named in the grid block. Opening
+  // one replaced the selection the batch ran on, and with it the list of the others.
+  function openWithAside() {
+    openEngine({
+      getSettings: vi.fn().mockResolvedValue(settings({ toReviewShown: false })),
+      cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) },
+      gridReviews: {
+        list: vi.fn().mockResolvedValue({
+          entries: [
+            {
+              collection: ENGINE_DIR,
+              contentId: 'engine:12',
+              path: '/m/b.wav',
+              label: 'b',
+              at: 1,
+              state: { kind: 'aside', reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 } },
+            },
+          ],
+          accepted: {},
+        }),
+        add: vi.fn(),
+        remove: vi.fn(),
+        accept: vi.fn(),
+        onChanged: () => () => {},
+      },
+    })
+  }
+
+  async function openTheAside() {
+    await openFriday()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('grid-batch-aside'))
+    fireEvent.click(await screen.findByTestId('grid-batch-aside-open'))
+    return rows
+  }
+
+  it('goes back from a track the grid block opened to the selection it was opened from', async () => {
+    openWithAside()
+    const rows = await openTheAside()
+    await waitFor(() => expect(rows[0]).toHaveAttribute('aria-selected', 'false'))
+    fireEvent.click(await screen.findByTestId('editor-back-to-selection'))
+    expect(await screen.findByTestId('cues-multi')).toBeInTheDocument()
+    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
+    expect(rows[1]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument()
+  })
+
+  // Selected again after it left the list, a row would be reached by the bulk actions with
+  // nobody seeing it.
+  it('goes back only to the tracks the list still shows', async () => {
+    openWithAside()
+    await openTheAside()
+    expect(await screen.findByTestId('editor-back-to-selection')).toHaveTextContent('2')
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'b' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.getByTestId('editor-back-to-selection')).toHaveTextContent('1')
+  })
+
+  it('offers no way back once the DJ selects another track by hand', async () => {
+    openWithAside()
+    const rows = await openTheAside()
+    expect(await screen.findByTestId('editor-back-to-selection')).toBeInTheDocument()
+    fireEvent.click(rows[0])
+    await waitFor(() =>
+      expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument(),
+    )
+    fireEvent.click(rows[1])
+    await act(async () => {})
+    expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument()
+  })
+
   // Reviewed on a grid Surco set aside is the DJ taking it as it is. Flagged again in the
   // block and in the filter it would be the same question asked for ever; but only that grid
   // was accepted, so another one on the same track is judged like any other.
@@ -1488,8 +1561,9 @@ describe('App Engine DJ cues', () => {
     expect(screen.getByTestId('grid-review-pill')).toBeInTheDocument()
   })
 
-  // Hidden in Settings, To review is in no sidebar: a link to it would open nothing.
-  it('counts what the batch set aside with no link to To review when the DJ has hidden that list', async () => {
+  // Hidden in Settings, To review is in no sidebar: a link to it would open nothing, so the
+  // block names the tracks itself.
+  it('lists what the batch set aside in the block, with no link to To review, when the DJ has hidden that list', async () => {
     openEngine({
       ...setAsideByTheBatch(),
       getSettings: vi.fn().mockResolvedValue(settings({ toReviewShown: false })),
@@ -1498,7 +1572,8 @@ describe('App Engine DJ cues', () => {
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[0])
     fireEvent.click(rows[1], { metaKey: true })
-    expect((await screen.findByTestId('grid-batch-aside')).tagName).toBe('DIV')
+    fireEvent.click(await screen.findByTestId('grid-batch-aside'))
+    expect(screen.getByTestId('grid-batch-aside-list')).toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-in-review')).not.toBeInTheDocument()
   })
 
@@ -15884,6 +15959,40 @@ describe('App multi-select convert', () => {
     }
   })
 
+  // A filter that leaves rows gives no sign under them that the list is cut short, and the
+  // way back is a menu away. The search has its own ✕ in the field, so it brings no action.
+  it('offers to clear the filters under the rows a filter leaves, and not for a search', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi.fn().mockResolvedValueOnce(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'T' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+
+    // A click focuses the button, which leaves with the filter: the focus goes back to the
+    // row, or Return and ⌫ would answer nothing until the next click.
+    screen.getByTestId('clear-filters').focus()
+    fireEvent.click(screen.getByTestId('clear-filters'))
+
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
+    expect(screen.getByTestId('track-row')).toHaveFocus()
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+    expect(screen.getByTestId('track-search')).toHaveValue('T')
+  })
+
   // A file a program's playlist had already opened has its row before it is dropped: it
   // joins Tracks without being a new row, and went unjudged under the filter.
   it('drops a filter that would hide a dropped file a program playlist had already listed', async () => {
@@ -19175,8 +19284,8 @@ describe('App player mode', () => {
       fingerprint: 'f0',
       gridFingerprint: '',
     })
-    // A playing b.wav, or with `heard` the row `heardRow` played in the small player on the way
-    // in, which A took over, playing, with the small player closed.
+    // A playing b.wav, or with `heard` the row `heardRow`, played in the small player on the way
+    // in, which the switch closed.
     async function playA({ heard = false, heardRow = 1 } = {}) {
       openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
@@ -19193,7 +19302,7 @@ describe('App player mode', () => {
       })
       const play = within(screen.getByTestId('mix-deck-a')).getByTestId('cues-play')
       await waitFor(() => expect(play).not.toHaveAttribute('aria-disabled'))
-      if (!heard) fireEvent.click(play)
+      fireEvent.click(play)
       await act(async () => {})
       await waitFor(() => expect(play).toHaveAttribute('aria-pressed', 'true'))
       const deckA = elements.find((el) => !el.paused)
@@ -19201,90 +19310,62 @@ describe('App player mode', () => {
       return deckA
     }
 
-    // A track heard in Lista goes on with the DJ into the player: A takes it where it was, on
-    // the same play state, and the small player closes, or its card covered the list under the
-    // decks and two things on screen played the same track.
-    // The small player's decoder starts the track 50 ms into the program and the deck's 20 ms:
-    // the same moment of the track is 30 ms further on in the deck's own seconds.
-    async function handOver(playing: boolean) {
+    // Vicent: entering the player with a track sounding in the small player left its card
+    // under the decks, sounding apart from them. The switch closes it at once and the picked
+    // track waits on A as any load does, stopped at its start, for the DJ to start it.
+    it('closes the small player on entering the player and puts the picked track on A, stopped', async () => {
       openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
-      Object.assign(window.api.cues, { auditionLead: async () => 50, deckLead: async () => 20 })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[1])
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
       const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
       await waitFor(() => expect(small.paused).toBe(false))
-      Object.defineProperty(small, 'currentTime', { configurable: true, writable: true, value: 42 })
-      if (!playing) fireEvent.click(screen.getByTestId('player-toggle'))
-      await waitFor(() => expect(small.paused).toBe(!playing))
       toPlayer()
+      expect(small.paused).toBe(true)
+      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
       await waitFor(() => expect(elements.length).toBeGreaterThan(0))
       await act(async () => {
         await deckEngine.land()
       })
-      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
-      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav')
-      expect(small.paused).toBe(true)
-      return elements[0]
-    }
+      const deckA = screen.getByTestId('mix-deck-a')
+      expect(deckA).toHaveTextContent('b.wav')
+      const play = within(deckA).getByTestId('cues-play')
+      await waitFor(() => expect(play).not.toHaveAttribute('aria-disabled'))
+      expect(play).toHaveAttribute('aria-pressed', 'false')
+      expect(elements.every((el) => el.paused)).toBe(true)
+    })
 
-    // A reads the heard track for a moment: the small player plays it meanwhile, and picking
-    // rows then must not move it to another track, nor a later load on A leave it sounding.
-    it('keeps the small player on its track while A reads it, and closes it when A takes another', async () => {
-      openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
-      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
-      await openPlaylist()
-      fireEvent.click(screen.getAllByTestId('track-row')[1])
-      fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
-      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
-      await waitFor(() => expect(small.paused).toBe(false))
-      toPlayer()
-      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
-      fireEvent.click(screen.getAllByTestId('track-row')[0])
-      await waitFor(() =>
-        expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true'),
+    // The DJ goes on browsing while a track plays: another playlist opens with no row picked.
+    // There is nothing to put on A, and the small player closes all the same.
+    it('closes the small player on entering the player with no row picked, leaving A empty', async () => {
+      openTraktor(
+        vi.fn<Api['cues']['trackCues']>(analysed),
+        vi
+          .fn<ProgramReads['playlist']>()
+          .mockImplementation(async (id) =>
+            id === 'u2' ? [entry('/m/a.wav')] : [entry('/m/a.wav'), entry('/m/b.wav')],
+          ),
+        [
+          { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+          { id: 'u2', name: 'Sunday', kind: 'playlist', count: 1 },
+        ],
       )
-      expect(small.src).toContain('b.wav')
-      expect(small.paused).toBe(false)
-      fireEvent.click(rowMenuItem(0, 'load-a'))
-      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
-      expect(small.paused).toBe(true)
-    })
-
-    it('hands the track the small player plays to A, playing on from where it was', async () => {
-      const deckA = await handOver(true)
-      expect(deckA.paused).toBe(false)
-      expect(deckA.currentTime).toBeGreaterThanOrEqual(42.03)
-    })
-
-    it("puts the paused small player's track on A where it stopped, still paused", async () => {
-      const deckA = await handOver(false)
-      expect(deckA.currentTime).toBeCloseTo(42.03, 6)
-      expect(deckA.paused).toBe(true)
-    })
-
-    // The small player started while A waits for its place stops the decks, as any start of it
-    // does: that is no DJ pausing A, so A still takes the track over playing on with it.
-    it('hands the small player over playing when it starts while A waits for its place', async () => {
-      openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[1])
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
       const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
       await waitFor(() => expect(small.paused).toBe(false))
-      fireEvent.click(screen.getByTestId('player-toggle'))
-      await waitFor(() => expect(small.paused).toBe(true))
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      expect(small.paused).toBe(false)
       toPlayer()
-      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
-      fireEvent.click(screen.getByTestId('player-toggle'))
-      await waitFor(() => expect(small.paused).toBe(false))
-      await act(async () => {
-        await deckEngine.land()
-      })
+      expect(small.paused).toBe(true)
       await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
-      await waitFor(() => expect(elements[0].paused).toBe(false))
+      await act(async () => {})
+      expect(elements).toHaveLength(0)
+      expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('.wav')
     })
 
     // Z is A's play in the player, but a Z typed in the search is a letter of the search: it

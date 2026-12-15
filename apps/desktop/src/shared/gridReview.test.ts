@@ -74,6 +74,12 @@ describe('isGridReviewEntry', () => {
     expect(isGridReviewEntry(aside({ kind: 'unsaved' }))).toBe(true)
   })
 
+  // Dropped by the store, a grid the batch left because the DJ locked it would be told
+  // nowhere, and the DJ would take it for adjusted with the rest.
+  it('takes a grid set aside because the DJ locked it in the program', () => {
+    expect(isGridReviewEntry(aside({ kind: 'locked' }))).toBe(true)
+  })
+
   // Dropped by the validator, a grid Surco saved would have no entry and no way back.
   it('takes an entry whose figures were not measured', () => {
     const { state } = adjusted

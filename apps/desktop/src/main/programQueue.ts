@@ -77,10 +77,22 @@ export function createProgramQueue<
     if (!queue.isEmpty()) deps.moments.begin('queue', [program])
     return queue.apply(ensureClosed)
   }
+  // Every apply going on, whoever started it: a cue save is checked on the track only once
+  // they have ended, and the one the watcher starts when the program closes writes the same
+  // queue as the one a save asks for.
+  let attempts: Promise<void> = Promise.resolve()
+  const tracked = <T>(attempt: Promise<T>): Promise<T> => {
+    const ended = attempt.then(
+      () => {},
+      () => {},
+    )
+    attempts = attempts.then(() => ended)
+    return attempt
+  }
   const watch = watchRekordboxQueue({
     queue: {
       isEmpty: () => queue.isEmpty(),
-      apply: (ensureClosed) => deps.serial(() => applyInMoment(ensureClosed)),
+      apply: (ensureClosed) => tracked(deps.serial(() => applyInMoment(ensureClosed))),
     },
     collection,
     isRunning: deps.processes[program].isRunning,
@@ -110,16 +122,8 @@ export function createProgramQueue<
       },
     )
   }
-  let attempts: Promise<void> = Promise.resolve()
-  const applyNow = (serial = deps.serial): Promise<QueueApply | 'threw'> => {
-    const attempt = attemptNow(serial)
-    const ended = attempt.then(
-      () => {},
-      () => {},
-    )
-    attempts = attempts.then(() => ended)
-    return attempt
-  }
+  const applyNow = (serial = deps.serial): Promise<QueueApply | 'threw'> =>
+    tracked(attemptNow(serial))
   const applyQuietly = (serial = deps.serial): void => {
     void applyNow(serial)
   }

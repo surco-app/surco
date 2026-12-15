@@ -22,13 +22,17 @@ export type GridAdjustResult = { kind: 'fine' } | { kind: 'unmeasured' } | Fitte
 // The fit runs to the end of the audio, and the stored grid may stop a beat sooner or later.
 const TAIL_BEATS = 2
 
-// rekordbox stores a beat in whole milliseconds: a fit that rounds to the very beats it holds
-// would be written as the file the track has. A program that keeps the decimals stores every
-// fit as something new, so this never matches there.
+// A grid save rounds each beat to the millisecond before writing it (applyGrid's beats in
+// main/rekordboxPlaylistWrite.ts), so what it would store is the rounded beat and not the
+// floor rekordbox's own analysis keeps. A fit whose beats round to the very milliseconds the
+// program holds would be written as the file the track has. A program that keeps the
+// decimals stores every fit as something new, so this never matches there.
+const storedMs = (ms: number): number => Math.round(ms)
+
 const storesTheSame = (stored: number[], beats: number[]): boolean => {
   if (Math.abs(stored.length - beats.length) > TAIL_BEATS) return false
   const shared = Math.min(stored.length, beats.length)
-  for (let i = 0; i < shared; i++) if (Math.round(beats[i]) !== stored[i]) return false
+  for (let i = 0; i < shared; i++) if (storedMs(beats[i]) !== stored[i]) return false
   return shared > 0
 }
 

@@ -2,11 +2,14 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { type GridBefore, onCueSessionReset } from './cueSession'
 import type { TwinSettings } from './cueTwins'
+import { type Adjusted, restoreGridReview, surcoSavesGrid } from './gridReviewActions'
 import { type PutBack, putGridsBack } from './putGridsBack'
 
 // A save leaves the editor no step to undo, so the way back from a grid Auto saved by itself is
 // kept here, for the last track only: it is the DJ's newest action.
-export type AutoSavedGrid = GridBefore
+// review is the entry the track had in To review before Auto saved over a grid Surco had
+// adjusted: taken back, the track holds that grid again and the entry has to say so.
+export type AutoSavedGrid = GridBefore & { review?: Adjusted }
 
 let kept: AutoSavedGrid | null = null
 const listeners = new Set<() => void>()
@@ -49,8 +52,15 @@ export async function undoAutoSavedGrid(
 ): Promise<PutBack> {
   const saved = kept
   if (!saved) return { back: [], skipped: [], failed: false }
-  const put = await putGridsBack(client, settings, savable, [saved])
-  if (put.back.includes(saved.contentId) || put.skipped.includes(saved.contentId))
-    forgetAutoSavedGrid(saved.contentId)
-  return put
+  const done = surcoSavesGrid(saved.contentId)
+  try {
+    const put = await putGridsBack(client, settings, savable, [saved])
+    if (put.back.includes(saved.contentId) && saved.review)
+      await restoreGridReview(client, saved.review)
+    if (put.back.includes(saved.contentId) || put.skipped.includes(saved.contentId))
+      forgetAutoSavedGrid(saved.contentId)
+    return put
+  } finally {
+    done()
+  }
 }

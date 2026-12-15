@@ -1,9 +1,11 @@
+import { existsSync } from 'node:fs'
 import type { GridFit } from '../shared/gridEdit'
 import type { LiveCues } from '../shared/types'
 import { type BeatGridFit, provisionalGrid, REKORDBOX_BEAT_AFTER_RISE_MS } from './beatGrid'
 import type { CueQueue, CueSource } from './cueSource'
 import { CUE_WAVE_FINE_PER_SECOND } from './cueWaveFine'
 import { shiftedWords } from './cueWords'
+import { backupOf } from './libraryBackups'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { cueFingerprint, liveCuesQuery, readCueWaveDetail, readTrackCues } from './rekordboxCues'
 import { keyOf, withCollection } from './rekordboxPlaylistsIpc'
@@ -58,7 +60,12 @@ export function rekordboxCueSource(host: {
       const path = host.collection()
       const read = withCollection(
         path,
-        (db) => readTrackCues(db, rekordboxShareDir(path), contentId),
+        (db) =>
+          readTrackCues(db, rekordboxShareDir(path), contentId, {
+            // Asked only of an analysis too old to tell by itself: every grid save leaves a
+            // copy of the file it replaces, so with no copy Surco never wrote there.
+            ownGrid: (dat) => existsSync(backupOf(dat, 'backup')),
+          }),
         null,
         await keyOf(path),
       )

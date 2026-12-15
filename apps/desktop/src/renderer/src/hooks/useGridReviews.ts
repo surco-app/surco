@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { GridReviews } from '../../../shared/gridReview'
 import {
   type CollectionSettings,
@@ -27,6 +27,15 @@ export function useGridReviews(settings: CollectionSettings | undefined): GridRe
   const rekordboxDbPath = settings?.rekordboxDbPath
   const engineLibraryDir = settings?.engineLibraryDir
   const traktorNmlPath = settings?.traktorNmlPath
+  // The main process names each entry's collection as Settings names it now, so what was
+  // read under the place of before no longer tells which entries are this collection's.
+  const places = `${rekordboxDbPath}\0${engineLibraryDir}\0${traktorNmlPath}`
+  const readUnder = useRef(places)
+  useEffect(() => {
+    if (readUnder.current === places) return
+    readUnder.current = places
+    void queryClient.invalidateQueries({ queryKey: gridReviewsQuery.queryKey })
+  }, [places, queryClient])
   const known = settings !== undefined
   return useMemo(
     () =>

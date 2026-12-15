@@ -15,13 +15,15 @@ import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { installApi, testSettings } from '../test/api'
 import { gridAdjusts, keepGridAdjust, resetCueSession } from './cueSession'
+import { forgetGridReviews } from './forgetGridReviews'
 import { gridReviewsHere } from './gridCollection'
 import {
   acceptedGrid,
-  forgetGridReviews,
+  leftAnew,
   putGridBack,
   retireIfChanged,
   reviewGrid,
+  surcoSavesGrid,
 } from './gridReviewActions'
 
 const DURATION_MS = 300000
@@ -92,7 +94,10 @@ function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}
   const api = installApi({
     gridReviews: {
       list: vi.fn<Api['gridReviews']['list']>(async () => structuredClone(reviews)),
-      add: vi.fn<Api['gridReviews']['add']>(async () => true),
+      add: vi.fn<Api['gridReviews']['add']>(async (added) => {
+        reviews.entries = [...without(added), ...added]
+        return true
+      }),
       remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
         reviews.entries = without(refs)
         return true
@@ -271,10 +276,66 @@ describe('forgetGridReviews', () => {
     expect(api.gridReviews.remove).toHaveBeenCalledTimes(1)
   })
 
+  // A grid Auto saved by itself is nobody's look at the track. The entry of a grid Surco
+  // adjusted before holds the only way back to the grid the DJ had: closed there, the grid
+  // and cues of before Surco could not be recovered.
+  it('keeps the entry of an adjusted track on a save nobody asked for, and still closes what was set aside', async () => {
+    const { client, api, reviews } = setup([adjusted('8'), aside('7')])
+    await forgetGridReviews(client, {}, ['8', '7'], { keepAdjusted: '8' })
+    expect(api.gridReviews.remove).toHaveBeenCalledWith([ref('7')])
+    expect(reviews.entries.map((e) => e.contentId)).toEqual(['8'])
+    await forgetGridReviews(client, {}, ['8'], { keepAdjusted: '7' })
+    expect(reviews.entries).toEqual([])
+  })
+
   // Saving track 8 of this database says nothing about track 8 of another one.
   it('leaves the entry the same content id has in another collection', async () => {
     const { client, api, reviews } = setup([adjusted('8', '/db/other/master.db')])
     await forgetGridReviews(client, { rekordboxDbPath: '/db/mine/master.db' }, ['8'])
+    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(reviews.entries).toHaveLength(1)
+  })
+})
+
+describe('leftAnew', () => {
+  const entry = adjusted('8')
+  const left = { grid: { bpm: 145, anchorMs: 3.1 }, cues: [{ ms: 20692.8, kind: 1 }] }
+
+  // The way back goes ahead only on a track that reads as the entry says Surco left it.
+  // After Auto saved another grid there, the entry would be taken for a track changed since
+  // and retired, and with it the grid the DJ had before Surco.
+  it('tells the grid just saved as what Surco left, and keeps the grid to go back to', async () => {
+    const { client, reviews } = setup([entry, aside('7')])
+    if (entry.state.kind === 'adjusted')
+      await leftAnew(client, { ...entry, state: entry.state }, left, 1)
+    const kept = reviews.entries.find((e) => e.contentId === '8')
+    expect(kept?.state).toMatchObject({ kind: 'adjusted', afterMs: 1, left, was: { grid: OLD } })
+    expect(reviews.entries).toHaveLength(2)
+  })
+
+  // While Surco saves a grid of its own the track stops reading as its entry says, and the
+  // entry is only told so once the save is seen taken. Retired in between, the new entry
+  // was written and then removed by a retire that had read the store before it.
+  it('is not retired while Surco is saving a grid of its own on the track', async () => {
+    const reads = { '8': readOn('8', left.grid, [{ ...OLD_CUES[0], ms: left.cues[0].ms }]) }
+    const { client, api, reviews } = setup([entry], reads)
+    if (entry.state.kind !== 'adjusted') return
+    const done = surcoSavesGrid('8')
+    await retireIfChanged(client, { ...entry, state: entry.state })
+    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+    done()
+    await retireIfChanged(client, { ...entry, state: entry.state })
+    expect(reviews.entries).toEqual([])
+  })
+
+  // The editor sees the track no longer reads as the entry it holds says, and goes to retire
+  // it. By then the entry in the store tells the grid Surco has just saved.
+  it('is not retired by whoever still holds the entry as it was before', async () => {
+    const reads = { '8': readOn('8', left.grid, [{ ...OLD_CUES[0], ms: left.cues[0].ms }]) }
+    const { client, api, reviews } = setup([entry], reads)
+    if (entry.state.kind !== 'adjusted') return
+    await leftAnew(client, { ...entry, state: entry.state }, left, 1)
+    await retireIfChanged(client, { ...entry, state: entry.state })
     expect(api.gridReviews.remove).not.toHaveBeenCalled()
     expect(reviews.entries).toHaveLength(1)
   })

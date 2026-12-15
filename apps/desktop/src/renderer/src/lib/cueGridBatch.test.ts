@@ -12,6 +12,7 @@ import {
 } from '../../../shared/gridEdit'
 import { type GridRef, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi, testSettings } from '../test/api'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
 import {
@@ -212,6 +213,43 @@ describe('Ajustar rejilla over several tracks', () => {
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
     expect(window.api.cues.gridFit).not.toHaveBeenCalled()
+  })
+
+  // A grid the DJ locked in rekordbox is one they took as it is. The batch writes to every
+  // track picked at once, with nobody looking at each, so it leaves that one for the DJ.
+  it('sets aside, with nothing written, a grid the DJ locked in the program', async () => {
+    const client = setup({ reads: { '201': { ...readOn('201', LATE), gridLockedByDj: true } } })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'locked' } })
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Surco reads each track once and keeps the reading. Locked in rekordbox after that, the
+  // grid still read as unlocked and the batch wrote over the lock the DJ had just put.
+  it('sets aside a grid the DJ locked after Surco first read the track', async () => {
+    const reads = { '201': readOn('201', LATE) }
+    const client = setup({ reads })
+    await client.fetchQuery(trackCuesQuery('201'))
+    reads['201'] = { ...reads['201'], gridLockedByDj: true }
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'locked' } })
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // A change the DJ has made to that track in Surco, and not saved yet, is theirs: the lock
+  // does not turn their own work into something Surco left untouched.
+  it('goes on with a locked grid the DJ is changing in Surco', async () => {
+    const read = { ...readOn('201', LATE), gridLockedByDj: true as const }
+    const client = setup({ reads: { '201': read } })
+    keepHandDraft(read, read.cues[0].ms + 40)
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+  })
+
+  it('leaves alone a locked grid that is already on the beats', async () => {
+    const client = setup({ reads: { '201': { ...readOn('201', ON_TIME), gridLockedByDj: true } } })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
   })
 
   it('names each track as it starts on it, so the panel can say how far along it is', async () => {
@@ -784,6 +822,21 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(gridAdjusts().has('201')).toBe(false)
   })
 
+  // Saved from the block on the DJ's word, a track with cues they had changed is their answer
+  // for it: held as nobody's, the suggestions came back over what they had just decided. A
+  // grid Surco adjusted alone, saved in the same press, is still no answer about its cues.
+  it('counts as answered the track whose own changes the DJ saved, and not the one Surco adjusted alone', async () => {
+    const reads = { '201': readOn('201', LATE), '207': readOn('207', LATE) }
+    const { client, save } = saving(reads)
+    keepHandDraft(reads['201'], reads['201'].cues[0].ms + 40)
+    const targets = ['201', '207'].map(targetOf)
+    await adjustGrids(client, targets, settings)
+    await saveAdjustedGrids(client, targets, settings, 'pending')
+    expect(save.mock.calls[0][0].map((r) => r.contentId)).toEqual(['201', '207'])
+    expect(autoMarkAnswered('201')).toBe(true)
+    expect(autoMarkAnswered('207')).toBe(false)
+  })
+
   // The queue keeps one save per track: this one became one with the DJ's waiting save, and
   // undoing an entry for it would take that whole operation, their cues included, out of
   // the queue.
@@ -819,6 +872,43 @@ describe('Ajustar rejilla saving what it adjusted', () => {
       notListed: 0,
     })
     expect(entryOf('201')?.state.kind).toBe('adjusted')
+  })
+
+  // A track Surco set aside last week is still in doubt. Undoing today's batch on a selection
+  // that holds it took its entry out of To review, and nothing told the doubt was ever there.
+  it('leaves the entry of a track set aside by an earlier batch when this one is undone', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read, '203': readOn('203', CLUB_ROBBERS) }
+    const { client, save } = saving(reads)
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async (id) =>
+      id === '203' ? { bpm: 137.9, firstMs: 0 } : ON_KICKS,
+    )
+    await runGridBatch(client, [targetOf('203')], settings)
+    expect(entryOf('203')?.state.kind).toBe('aside')
+    resetCueSession()
+    await new Promise((r) => setTimeout(r, 5))
+    await runGridBatch(client, [targetOf('201')], settings)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    expect((await undoAdjustedGrids(client, ['201', '203'], settings)).back).toEqual(['201'])
+    expect(reviews.entries.map((e) => e.contentId)).toEqual(['203'])
+  })
+
+  // Pressing Adjust again on a wider selection stamps what is set aside anew, and a batch
+  // whose save failed is saved later at another moment: the moment alone left behind tracks
+  // this very session had set aside.
+  it('takes out what this session set aside, whenever the grids going back were saved', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read, '203': readOn('203', CLUB_ROBBERS) }
+    const { client, save } = saving(reads)
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async (id) =>
+      id === '203' ? { bpm: 137.9, firstMs: 0 } : ON_KICKS,
+    )
+    await runGridBatch(client, [targetOf('203')], settings)
+    await new Promise((r) => setTimeout(r, 5))
+    await runGridBatch(client, [targetOf('201')], settings)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    expect((await undoAdjustedGrids(client, ['201', '203'], settings)).back).toEqual(['201'])
+    expect(reviews.entries).toEqual([])
   })
 
   // The way back lived in the session only, so closing Surco made every batch permanent.

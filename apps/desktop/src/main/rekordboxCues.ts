@@ -12,6 +12,7 @@ import { type CueChangeSet, type StrongPart, strongParts } from '../shared/cueRu
 import { gridFingerprint } from '../shared/gridEdit'
 import type { CueWaveColumn, TrackCueRow, TrackCues } from '../shared/types'
 import {
+  anlzSections,
   beatGrid,
   colorWave,
   colorWaveSpanMs,
@@ -138,18 +139,53 @@ function buildWave(dat: Buffer, ext: Buffer | null): CueWaveColumn[] | null {
   }
 }
 
+// The bit of Analysed rekordbox sets on a track whose grid the DJ locked.
+export const GRID_LOCK = 0x80
+
+// Surco saves a grid in whole milliseconds, so the fractions rekordbox keeps beside each beat
+// (PQT2, in the EXT file) are all zero on a grid of Surco's. rekordbox's own analysis and a
+// grid the DJ moved by hand leave fractions there. Null when the file keeps no fractions.
+function wholeMilliseconds(ext: Buffer | null): boolean | null {
+  const found = ext ? anlzSections(ext).find((s) => s.tag === 'PQT2') : undefined
+  if (!ext || !found) return null
+  const section = ext.subarray(found.start, found.start + found.length)
+  if (section.length < 44) return null
+  const from = section.readUInt32BE(4)
+  const count = Math.min(section.readUInt32BE(40), Math.floor((section.length - from) / 2))
+  if (count <= 0) return null
+  for (let i = 0; i < count; i++) if (section.readUInt16BE(from + i * 2) !== 0) return false
+  return true
+}
+
+// The grid itself says who wrote it where it can: the copy Surco leaves of the file it
+// replaces is still there after the DJ puts their own grid back, and is not there on another
+// Mac. It is asked only of an older analysis, which keeps no fractions to tell by.
+function lockedByDj(
+  shareDir: string,
+  row: { AnalysisDataPath: string | null; Analysed: number | null },
+  ownGrid: ((datPath: string) => boolean) | undefined,
+): boolean {
+  if (!ownGrid || !row.AnalysisDataPath || ((row.Analysed ?? 0) & GRID_LOCK) === 0) return false
+  const dat = resolve(shareDir, `.${row.AnalysisDataPath}`)
+  if (!insideShare(shareDir, dat)) return false
+  const whole = wholeMilliseconds(read(dat.replace(/\.DAT$/, '.EXT')))
+  return whole === null ? !ownGrid(dat) : !whole
+}
+
 export function readTrackCues(
   db: Db,
   shareDir: string,
   contentId: string,
-  options: { wave?: boolean } = {},
+  options: { wave?: boolean; ownGrid?: (datPath: string) => boolean } = {},
 ): TrackCues | null {
   const row = db
     .prepare(
-      `SELECT AnalysisDataPath, Length FROM djmdContent
+      `SELECT AnalysisDataPath, Length, Analysed FROM djmdContent
         WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
     )
-    .get(contentId) as { AnalysisDataPath: string | null; Length: number } | undefined
+    .get(contentId) as
+    | { AnalysisDataPath: string | null; Length: number; Analysed: number | null }
+    | undefined
   if (!row) return null
   const cues = liveCues(db, contentId)
   const base = { contentId, cues, durationMs: row.Length * 1000, fingerprint: cueFingerprint(cues) }
@@ -177,6 +213,7 @@ export function readTrackCues(
     analysed: true,
     ...found,
     gridFingerprint: gridFingerprint(found.grid),
+    ...(lockedByDj(shareDir, row, options.ownGrid) ? { gridLockedByDj: true as const } : {}),
   }
 }
 

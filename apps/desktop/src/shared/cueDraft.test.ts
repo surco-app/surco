@@ -985,58 +985,6 @@ describe('a cue the DJ deleted', () => {
     expect(hotOf(marked).map(([ms]) => ms)).toEqual([bar(1), bar(16), bar(32), bar(48)])
   })
 
-  // A track marked by an earlier version keeps its start cue on the silent first beat, since
-  // nothing tells it from one the DJ placed there. Marking the next point, whether or not the DJ
-  // recoloured it first, leaves it and its CALL on that beat, draws no second start where the
-  // sound begins, keeps every letter and counts down to the new point, on a grid from the top
-  // of the file and on one that starts past the first seconds.
-  it.each([
-    [0, 'as it came', [] as DraftAction[]],
-    [0, 'after the DJ recolours it', [{ type: 'recolour', key: 'A', color: 5 }] as DraftAction[]],
-    [4000, 'as it came', [] as DraftAction[]],
-    [
-      4000,
-      'after the DJ recolours it',
-      [{ type: 'recolour', key: 'A', color: 5 }] as DraftAction[],
-    ],
-  ])(
-    'keeps the start cue on the silent first beat of a grid starting %i ms in with its CALL beside it, %s, when the next point is marked',
-    (from, _, edits) => {
-      const t = (ms: number) => from + ms
-      const pair = (id: string, ms: number, kind: number, color: number) => [
-        { id, ms: t(ms), kind, color },
-        { id: `${id}-call`, ms: t(ms), kind: 0, color: null },
-      ]
-      const loaded = startDraft(
-        [
-          ...pair('A', 0, 1, 32),
-          ...pair('B', bar(16), 2, 42),
-          ...pair('C', bar(32), 3, 22),
-          ...pair('D', bar(48), 5, 1),
-          { id: 'drop', ms: t(bar(64)), kind: 0, color: null },
-        ],
-        'subidon',
-      )
-      const shifted = beats.map(t)
-      const silentStart = { ...own, beats: shifted, snapTo: shifted, soundFromMs: t(bar(1)) }
-      const s = [...edits, hand(t(bar(160)))].reduce(
-        (d, a) => reduceDraft(d, a, silentStart),
-        loaded,
-      )
-      expect(hotOf(s).map(([ms, kind]) => [ms, kind])).toEqual([
-        [t(0), 1],
-        [t(bar(16)), 2],
-        [t(bar(32)), 3],
-        [t(bar(48)), 5],
-        [t(bar(112)), 6],
-        [t(bar(128)), 7],
-        [t(bar(144)), 8],
-      ])
-      expect(at(s, t(0), false)).toBeDefined()
-      expect(at(s, t(bar(1)), false)).toBeUndefined()
-    },
-  )
-
   it('leaves no gap in the letters where the deleted cue was', () => {
     const marked = first()
     const start = at(marked, 0, true)?.key as string

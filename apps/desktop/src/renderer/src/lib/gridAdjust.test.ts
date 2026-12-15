@@ -116,13 +116,13 @@ describe('judgeFitted', () => {
     expect(result).toMatchObject({ kind: 'adjusted', beforeMs: null, afterMs: 3 })
   })
 
-  // rekordbox keeps beats in whole milliseconds. «I Believe In Dreams» read as off tempo on
+  // rekordbox keeps a beat as the whole millisecond below it. «I Believe In Dreams» read as off tempo on
   // them and on the kicks on the fit, which was those same beats with their decimals. Saved,
   // the file did not change, and every run told the DJ it had adjusted and saved the grid.
   const storedOf = (anchorMs: number) =>
     gridBeats({ bpm: BPM, anchorMs }, DURATION_MS).map((b) => Math.round(b.ms))
 
-  it('says the fit is the same grid when it rounds to the very beats the program stores', async () => {
+  it('says the fit is the same grid when its beats fall on the very milliseconds the program stores', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
     const result = await judgeFitted({
       draft,
@@ -140,7 +140,7 @@ describe('judgeFitted', () => {
     expect(result).toEqual({ kind: 'same' })
   })
 
-  // Under a millisecond apart and still another file: the first beat would be stored at 16.
+  // Under a millisecond apart and still another file: some beat is stored a millisecond on.
   it('adjusts a grid when a single beat would be stored a millisecond away', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
     const result = await judgeFitted({
