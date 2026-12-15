@@ -368,6 +368,36 @@ describe('Auto saving the grid it fitted', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(save).toHaveBeenCalledTimes(1)
   })
+  // In the app the save sits in the program's queue until the program answers, and the
+  // editor is mounted anew for every change of that queue. The editor that made the save is
+  // gone by the time rekordbox refuses it, and with it went the notice and the unsaved grid.
+  it('says the save failed and keeps the grid unsaved when the refused save passed through the queue', async () => {
+    let waiting: QueuedCues | null = null
+    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+      waiting = {
+        wanted: req.wanted,
+        fingerprint: req.fingerprint,
+        grid: req.grid,
+        gridFingerprint: req.gridFingerprint,
+      }
+    })
+    setup(LATE, READ, save)
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+    // The program is done with the save: refused, it is out of the queue and the track is as it was.
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+      waiting = null
+    })
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+    expect(screen.getByTestId('cues-step-back')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(save).toHaveBeenCalledTimes(1)
+  })
 })
 
 // A save leaves the editor nothing to step back, and a grid saved with nobody pressing Save

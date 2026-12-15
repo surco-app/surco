@@ -90,6 +90,7 @@ import {
   cueWaveFineQuery,
   gridAuditQuery,
   gridFitQuery,
+  queuedCuesQuery,
   trackCuesQuery,
   useAuditionLead,
   useCueProfile,
@@ -694,6 +695,9 @@ function Editing({
   onStepTrack,
   onSaved,
   handoff,
+  saveRefused,
+  onSaveRefused,
+  onSaveTried,
 }: {
   read: TrackCues
   queued: QueuedCues | null
@@ -721,6 +725,9 @@ function Editing({
   onStepTrack?: () => void
   onSaved?: (saved: SavedCues[]) => void
   handoff: ReturnType<typeof useSkeletonHandoff>
+  saveRefused: boolean
+  onSaveRefused: (contentId: string) => void
+  onSaveTried: () => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -1756,6 +1763,7 @@ function Editing({
     answered = true,
   ): Promise<boolean> => {
     await handingOver
+    onSaveTried()
     saveEcho.expectSave(reqs)
     const saved = await askToApply(programsOfSave(reqs))
       .then(() => window.api.cues.save(reqs))
@@ -1926,11 +1934,28 @@ function Editing({
     const taken = saved && (await gridTaken(queryClient, fittedOn, left)) === true
     savingRef.current = false
     setSaving(false)
-    if (saved && !taken && shownTrack.current === fittedOn) {
-      setSaveFailed(true)
+    if (saved && !taken) {
       // The save forgot the draft as written. It was not, so the grid on screen is still
       // waiting to be saved, here and in the list.
-      if (latest.current === shown) keepDraft(fittedOn, draftKey, shown, ownTarget, ownBase)
+      if (shownTrack.current === fittedOn) {
+        setSaveFailed(true)
+        if (latest.current === shown) keepDraft(fittedOn, draftKey, shown, ownTarget, ownBase)
+      } else {
+        // The save passed through the program's queue, and every change of the queue mounts
+        // the editor anew: this one is gone, so the draft goes back under the key the track
+        // has now and the section is told, for the editor that is there to show both.
+        const now = queryClient.getQueryData<TrackCues | null>(trackCuesQuery(fittedOn).queryKey)
+        const waiting = queryClient.getQueryData<QueuedCues | null>(
+          queuedCuesQuery(fittedOn).queryKey,
+        )
+        const fingerprint = now?.fingerprint ?? read.fingerprint
+        if (!keptDrafts().some((d) => d.contentId === fittedOn))
+          keepDraft(fittedOn, cueDraftKey(fittedOn, fingerprint, waiting ?? null), shown, {
+            ...ownTarget,
+            fingerprint,
+          })
+        onSaveRefused(fittedOn)
+      }
     }
     if (taken)
       keepAutoSavedGrid({
@@ -3083,7 +3108,7 @@ function Editing({
           {tr(copy.queuedStale)}
         </p>
       )}
-      {saveFailed && (
+      {(saveFailed || saveRefused) && (
         <p data-testid="cues-save-failed" className="mt-2 text-xs text-warn">
           {tr(copy.saveFailed)}
         </p>
@@ -3377,6 +3402,11 @@ export function CuesSection({
   const gridReview = changedSince ? undefined : gridEntry
   const saveEcho = useCueSaveEcho(cue)
   const [round, setRound] = useState(0)
+  // Kept here and not in the editor: a save Auto made by itself passes through the program's
+  // queue, which mounts the editor anew, and the one that made the save is gone when the
+  // program's answer is known. Each refusal mounts it once more, on the draft put back.
+  const [refusal, setRefusal] = useState<{ contentId: string; n: number; standing: boolean }>()
+  const refusedHere = refusal?.contentId === cue.contentId ? refusal : undefined
   const draftKey = cueDraftKey(cue.contentId, read?.fingerprint ?? '', queued)
   const [heads, setHeads] = useState(() => ({
     contentId: cue.contentId,
@@ -3479,7 +3509,7 @@ export function CuesSection({
       </p>
     ) : (
       <Editing
-        key={`${draftKey}|${round}`}
+        key={`${draftKey}|${round}|${refusedHere?.n ?? 0}`}
         read={shown}
         provisional={provisional}
         replaced={replaced}
@@ -3505,6 +3535,11 @@ export function CuesSection({
         headerSlot={headerSlot}
         saveEcho={saveEcho}
         handoff={handoff}
+        saveRefused={refusedHere?.standing ?? false}
+        onSaveRefused={(contentId) =>
+          setRefusal((was) => ({ contentId, n: (was?.n ?? 0) + 1, standing: true }))
+        }
+        onSaveTried={() => setRefusal((was) => (was?.standing ? { ...was, standing: false } : was))}
         onDiscard={() => {
           forgetDraft(cue.contentId)
           setRound((n) => n + 1)
