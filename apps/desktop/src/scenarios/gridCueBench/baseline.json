@@ -10199,6 +10199,31 @@
     },
     {
       "cues": {
+        "mine/program/all": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 6,
+            "expected": 8,
+            "extra": 1,
+            "inSilence": 1,
+            "missing": 2,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": false
+        },
         "mix-in-32/program/all": {
           "cues": {
             "barsOff": {
@@ -10707,6 +10732,542 @@
         }
       },
       "id": "silence-then-early-drop"
+    },
+    {
+      "cues": {
+        "mine/program/all": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 7,
+            "expected": 8,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 1,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": false
+        },
+        "mix-in-32/program/all": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 4,
+            "expected": 4,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 0,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": true
+        },
+        "mix-in-32/program/sure": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 0,
+            "expected": 4,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 4,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": false
+        },
+        "mix-in-32/truth/all": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 4,
+            "expected": 4,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 0,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": true
+        },
+        "mix-in-32/truth/sure": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 0,
+            "expected": 4,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 4,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": false
+        },
+        "mix-in-3x64/program/all": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 6,
+            "expected": 6,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 0,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": true
+        },
+        "mix-in-3x64/program/sure": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 0,
+            "expected": 6,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 6,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": false
+        },
+        "mix-in-3x64/truth/all": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 6,
+            "expected": 6,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 0,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": true
+        },
+        "mix-in-3x64/truth/sure": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 0,
+            "expected": 6,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 6,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": false
+        },
+        "mix-in/program/all": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 3,
+            "expected": 3,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 0,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": true
+        },
+        "mix-in/program/sure": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 0,
+            "expected": 3,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 3,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": false
+        },
+        "mix-in/truth/all": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 3,
+            "expected": 3,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 0,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": true
+        },
+        "mix-in/truth/sure": {
+          "cues": {
+            "barsOff": {
+              "16": 0,
+              "32": 0,
+              "8": 0
+            },
+            "exact": 0,
+            "expected": 3,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 3,
+            "offDownbeat": 0,
+            "otherBeat": 0,
+            "outside": 0
+          },
+          "drops": {
+            "expected": 2,
+            "found": 2,
+            "right": 2,
+            "sure": 0,
+            "sureRight": 0
+          },
+          "perfect": false
+        }
+      },
+      "grid": {
+        "single-batch": {
+          "barKept": null,
+          "before": "fine",
+          "errorAfterMs": null,
+          "errorBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "jumpAfterMs": null,
+          "jumpBeforeMs": 0,
+          "kept": true,
+          "missAfterMs": null,
+          "missBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "outcome": "untouched",
+          "own": {
+            "barRight": true,
+            "p90": 1.62,
+            "signals": {
+              "heardShare": 0.94,
+              "kickReturns": [1, 0, 0, 0],
+              "kickWindows": 31,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 1.57,
+              "spreadMaxMs": 2.25,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 2.25
+            }
+          },
+          "savedWorse": false,
+          "secondPassMoves": false
+        },
+        "single-editor-0": {
+          "barKept": true,
+          "before": "fine",
+          "errorAfterMs": {
+            "max": 1.69,
+            "p50": 1.39,
+            "p90": 1.63
+          },
+          "errorBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "jumpAfterMs": 0,
+          "jumpBeforeMs": 0,
+          "kept": false,
+          "missAfterMs": {
+            "max": 1.69,
+            "p50": 1.39,
+            "p90": 1.63
+          },
+          "missBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "outcome": "saved",
+          "own": {
+            "barRight": true,
+            "p90": 1.62,
+            "signals": {
+              "heardShare": 0.94,
+              "kickReturns": [1, 0, 0, 0],
+              "kickWindows": 31,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 1.57,
+              "spreadMaxMs": 2.25,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 2.25
+            }
+          },
+          "savedWorse": false,
+          "secondPassMoves": false
+        },
+        "single-editor-mid": {
+          "barKept": true,
+          "before": "fine",
+          "errorAfterMs": {
+            "max": 1.69,
+            "p50": 1.39,
+            "p90": 1.63
+          },
+          "errorBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "jumpAfterMs": 0,
+          "jumpBeforeMs": 0,
+          "kept": false,
+          "missAfterMs": {
+            "max": 1.69,
+            "p50": 1.39,
+            "p90": 1.63
+          },
+          "missBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "outcome": "saved",
+          "own": {
+            "barRight": true,
+            "p90": 1.62,
+            "signals": {
+              "heardShare": 0.94,
+              "kickReturns": [1, 0, 0, 0],
+              "kickWindows": 31,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 1.57,
+              "spreadMaxMs": 2.25,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 2.25
+            }
+          },
+          "savedWorse": false,
+          "secondPassMoves": false
+        },
+        "zones-batch": {
+          "barKept": null,
+          "before": "fine",
+          "errorAfterMs": null,
+          "errorBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "jumpAfterMs": null,
+          "jumpBeforeMs": 0,
+          "kept": true,
+          "missAfterMs": null,
+          "missBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "outcome": "untouched",
+          "own": {
+            "barRight": true,
+            "p90": 1.62,
+            "signals": {
+              "heardShare": 0.94,
+              "kickReturns": [1, 0, 0, 0],
+              "kickWindows": 31,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 1.57,
+              "spreadMaxMs": 2.25,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 2.25
+            }
+          },
+          "savedWorse": false,
+          "secondPassMoves": false
+        },
+        "zones-editor": {
+          "barKept": true,
+          "before": "fine",
+          "errorAfterMs": {
+            "max": 1.69,
+            "p50": 1.39,
+            "p90": 1.63
+          },
+          "errorBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "jumpAfterMs": 0,
+          "jumpBeforeMs": 0,
+          "kept": false,
+          "missAfterMs": {
+            "max": 1.69,
+            "p50": 1.39,
+            "p90": 1.63
+          },
+          "missBeforeMs": {
+            "max": 0,
+            "p50": 0,
+            "p90": 0
+          },
+          "outcome": "saved",
+          "own": {
+            "barRight": true,
+            "p90": 1.62,
+            "signals": {
+              "heardShare": 0.94,
+              "kickReturns": [1, 0, 0, 0],
+              "kickWindows": 31,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 1.57,
+              "spreadMaxMs": 2.25,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 2.25
+            }
+          },
+          "savedWorse": false,
+          "secondPassMoves": false
+        }
+      },
+      "id": "silent-beats-before-music"
     },
     {
       "cues": {
@@ -14792,11 +15353,11 @@
   ],
   "summary": {
     "barKeptShare": 1,
-    "cuesExactShare": 0.31,
+    "cuesExactShare": 0.33,
     "cuesExtra": 2,
     "cuesInSilence": 1,
-    "gridP90Ms": 9.47,
-    "perfectTracks": 6,
+    "gridP90Ms": 9.15,
+    "perfectTracks": 7,
     "savedWorse": 5,
     "wrongBefore": 5,
     "wrongOutcome": 5
