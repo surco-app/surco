@@ -136,6 +136,15 @@ describe('compareToBaseline', () => {
     expect(compareToBaseline(run, baseline, RECIPES)).toEqual([])
   })
 
+  // A run keeps its figures as computed and the file keeps hundredths: a share the file rounded
+  // is no change, a share that moves a hundredth is one.
+  it('compares a figure that is not in ms at the hundredth the file keeps', () => {
+    const share = (exact: number) =>
+      benchRun([recipeRun('a', { cues: { 'mix-in/program/all': cues({ exact }) } })])
+    expect(compareToBaseline(share(3.004), share(3), RECIPES)).toEqual([])
+    expect(compareToBaseline(share(3.01), share(3), RECIPES)).toHaveLength(1)
+  })
+
   it('calls any change in a count, however small', () => {
     const baseline = benchRun([recipeRun('a')])
     const run = benchRun([recipeRun('a', { cues: { 'mix-in/program/all': cues({ extra: 1 }) } })])
@@ -207,6 +216,12 @@ describe('meetsExpectation', () => {
     expect(verdict.why.join(' ')).toContain('10.8')
   })
 
+  // The file rounds to hundredths; the rule reads the figure as the run computed it.
+  it('misses a grid saved a few thousandths over the tolerance', () => {
+    const run = recipeRun('a', { grid: { 'zones-batch': saved(10.004) } })
+    expect(meetsExpectation(recipe('a'), run, 'grid').met).toBe(false)
+  })
+
   it('misses a grid that missed a true beat by more than the tolerance', () => {
     const run = recipeRun('a', {
       grid: { 'zones-batch': saved(2, { missAfterMs: { p50: 0, p90: 466.6, max: 469 } }) },
@@ -276,21 +291,32 @@ describe('gapProblems', () => {
     expect(gapProblems([marked], benchRun([failing]))).toEqual([])
   })
 
-  // The two engines differ, so each carries its own mark, and the grid is judged once, on the
-  // public run, since it does not depend on the engine.
-  it('reads the cue mark of the engine that ran and the grid mark only once', () => {
+  // The two engines differ and the private engine's reasons stay in its own repo, so its marks
+  // come from that file; the grid is judged once, on the public run, as it does not depend on
+  // the engine.
+  it("reads the private engine's marks from its own file and the grid mark only once", () => {
     const marked = recipe('a', {
       expect: { before: 'shifted', outcome: 'saved', cues: { perfect: true, inSilence: 0 } },
-      knownGap: { cuesBrain: 'hears one drop of two (dropDetect.ts:1)' },
     })
+    const gaps = { a: 'misses a drop (engine.rs:1)' }
     const brainMiss = recipeRun('a', {
       grid: { 'zones-batch': saved(10.8) },
       cues: { 'mix-in/program/all': cues({ exact: 2 }, false) },
     })
-    expect(gapProblems([marked], benchRun([brainMiss], 'brain'))).toEqual([])
-    expect(gapProblems([marked], benchRun([recipeRun('a')], 'brain'))[0]).toMatch(
-      /remove knownGap\.cuesBrain/,
+    expect(gapProblems([marked], benchRun([brainMiss], 'brain'), gaps)).toEqual([])
+    expect(gapProblems([marked], benchRun([brainMiss], 'brain'))[0]).toMatch(
+      /add its entry in brain\/bench-gaps\.json/,
     )
+    expect(gapProblems([marked], benchRun([recipeRun('a')], 'brain'), gaps)[0]).toMatch(
+      /remove its entry in brain\/bench-gaps\.json/,
+    )
+  })
+
+  it('names an entry of the private file that is no recipe', () => {
+    const problems = gapProblems([recipe('a')], benchRun([recipeRun('a')], 'brain'), {
+      gone: 'a reason (engine.rs:1)',
+    })
+    expect(problems).toEqual(['gone: not a recipe; remove its entry in brain/bench-gaps.json'])
   })
 })
 
@@ -311,5 +337,25 @@ describe('baselineJson', () => {
     expect(json).toContain('"p90": 2.12')
     expect(json).not.toContain('2.1234')
     expect(json.endsWith('\n')).toBe(true)
+  })
+
+  // biome formats every JSON file under src: a list of plain values stays on one line there.
+  it('writes a list of plain values on one line', () => {
+    const own = { p90: 1, barRight: true, signals: null }
+    const signals = {
+      phaseScore: 1,
+      slopeMsPerMin: 0,
+      kickWindows: 4,
+      heardShare: 1,
+      spreadP50Ms: 0,
+      spreadP90Ms: 0,
+      spreadMaxMs: 0,
+      kickReturns: [1, 0, 0, 0],
+    }
+    const run = benchRun([
+      recipeRun('a', { grid: { 'zones-batch': saved(2, { own: { ...own, signals } }) } }),
+    ])
+    expect(baselineJson(run)).toContain('"kickReturns": [1, 0, 0, 0],')
+    expect(JSON.parse(baselineJson(run))).toEqual(run)
   })
 })

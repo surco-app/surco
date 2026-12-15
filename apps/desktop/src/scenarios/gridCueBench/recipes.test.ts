@@ -106,6 +106,16 @@ describe('recipes', () => {
   })
 })
 
+describe('known gaps', () => {
+  // A gap's mark must say what in the app knocks the recipe down, where, so the fix can start
+  // there; a number alone says only that it fails.
+  it('names the file and line behind every known gap', () => {
+    for (const recipe of ALL)
+      for (const [side, reason] of Object.entries(recipe.knownGap ?? {}))
+        expect(reason, `${recipe.id} ${side}`).toMatch(/[\w/]+\.(ts|rs):\d+/)
+  })
+})
+
 const byId = (id: string): Recipe => {
   const recipe = ALL.find((r) => r.id === id)
   if (!recipe) throw new Error(`${id} is a recipe`)

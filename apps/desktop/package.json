@@ -26,6 +26,8 @@
     "master-sweep": "vitest run src/main/replaceMasterSweep.test.ts",
     "corpus": "vitest run src/main/tagCorpus.test.ts",
     "matrix": "SURCO_MATRIX=1 vitest run src/scenarios/matrix/full.test.tsx",
+    "bench:update": "SURCO_BENCH_UPDATE=1 vitest run src/scenarios/gridCueBench/update.test.ts",
+    "bench:sweep": "SURCO_BENCH_SWEEP=1 vitest run src/scenarios/gridCueBench/sweep.test.ts",
     "mutate": "stryker run"
   },
   "devDependencies": {

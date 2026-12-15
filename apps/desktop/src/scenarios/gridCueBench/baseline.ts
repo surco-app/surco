@@ -1,3 +1,4 @@
+import { join, resolve } from 'node:path'
 import { BUNDLED_FLOWS, DEFAULT_CUE_FLOW_ID } from '../../shared/cueFlows'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import { type CueMetrics, type CueRunOptions, runCues } from './cueRun'
@@ -41,9 +42,18 @@ export interface Verdict {
 }
 
 // Far under what anyone hears and the app's finest tolerance, and over the hundredths the
-// figures are rounded to.
+// baseline file keeps.
 export const SLACK_MS = 0.5
 export const BENCH_UPDATE = 'npm run bench:update'
+const DESKTOP = resolve(__dirname, '../../..')
+// The public engine's figures live with the bench; the private engine's live in its own repo,
+// since its figures say how it hears drops.
+export const baselinePath = (engine: BenchEngine['name'], root: string = DESKTOP): string =>
+  engine === 'basic'
+    ? join(root, 'src', 'scenarios', 'gridCueBench', 'baseline.json')
+    : join(root, 'brain', 'bench-baseline.json')
+const PRIVATE_GAPS = 'brain/bench-gaps.json'
+export const privateGapsPath = (root: string = DESKTOP): string => join(root, PRIVATE_GAPS)
 // The batch with zones is how most tracks get their grid fixed (rekordbox, every track at once),
 // and the default flow on the program's own grid, every proposal accepted, is what Auto mark
 // does to a new track: those two are what a recipe's expectation speaks of.
@@ -70,7 +80,8 @@ const CUE_RUNS: CueRunOptions[] = BUNDLED_FLOWS.flatMap((flow) =>
 
 const hundredths = (x: number): number => Math.round(x * 100) / 100 + 0
 
-// Figures to the hundredth, so a reviewer reads them and two runs give the same bytes.
+// The file keeps figures to the hundredth, so a reviewer reads them and two runs give the same
+// bytes; a run keeps them as computed, and the expectation is judged on those.
 function rounded<T>(value: T): T {
   if (typeof value === 'number') return hundredths(value) as T
   if (Array.isArray(value)) return value.map(rounded) as T
@@ -131,13 +142,13 @@ export async function runBench(
           engine,
           options,
         )
-      runs[i].push(rounded({ id: recipe.id, grid, cues }))
+      runs[i].push({ id: recipe.id, grid, cues })
     }
   }
   return engines.map(({ name }, i) => ({
     engine: name,
     recipes: runs[i],
-    summary: rounded(summaryOf(recipes, runs[i])),
+    summary: summaryOf(recipes, runs[i]),
   }))
 }
 
@@ -206,9 +217,11 @@ function driftKind(path: string[], was: Figure, now: Figure, recipe?: Recipe): D
   return up === (direction === 'upBetter') ? 'better' : 'worse'
 }
 
+// The baseline holds hundredths and a run holds the figures as computed, so any other figure is
+// compared at the hundredth the file keeps.
 function moved(path: string[], was: Figure, now: Figure): boolean {
-  if (typeof was === 'number' && typeof now === 'number' && inMs(path))
-    return Math.abs(now - was) > SLACK_MS
+  if (typeof was === 'number' && typeof now === 'number')
+    return inMs(path) ? Math.abs(now - was) > SLACK_MS : hundredths(now) !== hundredths(was)
   return was !== now
 }
 
@@ -313,44 +326,70 @@ type GapField = keyof NonNullable<Recipe['knownGap']>
 
 // A known gap that now meets its expectation must lose its mark, so the fix is recorded; a miss
 // without a mark must gain one with its reason, so no failure passes unexplained. The grid does
-// not depend on the engine and is judged on the public run.
-export function gapProblems(recipes: Recipe[], run: BenchRun): string[] {
-  const sides: [GapField, 'grid' | 'cues'][] =
+// not depend on the engine and is judged on the public run. The private engine's marks are the
+// entries of brain/bench-gaps.json, recipe id to reason, kept in its own repo.
+export function gapProblems(
+  recipes: Recipe[],
+  run: BenchRun,
+  privateGaps: Record<string, string> = {},
+): string[] {
+  const where = (field: GapField | null) =>
+    field ? `knownGap.${field}` : `its entry in ${PRIVATE_GAPS}`
+  const sides: [GapField | null, 'grid' | 'cues'][] =
     run.engine === 'basic'
       ? [
           ['grid', 'grid'],
           ['cuesBasic', 'cues'],
         ]
-      : [['cuesBrain', 'cues']]
+      : [[null, 'cues']]
   const runOf = new Map(run.recipes.map((r) => [r.id, r]))
-  return recipes.flatMap((recipe) => {
-    const recipeRun = runOf.get(recipe.id)
-    if (!recipeRun) return []
-    return sides.flatMap(([field, side]) => {
-      const { met, why } = meetsExpectation(recipe, recipeRun, side)
-      const mark = recipe.knownGap?.[field]
-      if (met && mark) return [`${recipe.id}: meets its expectation now; remove knownGap.${field}`]
-      if (!met && !mark)
-        return [
-          `${recipe.id}: misses its expectation (${why.join('; ')}); add knownGap.${field} with the reason`,
-        ]
-      return []
-    })
-  })
+  const strays =
+    run.engine === 'basic'
+      ? []
+      : Object.keys(privateGaps)
+          .filter((id) => !recipes.some((r) => r.id === id))
+          .map((id) => `${id}: not a recipe; remove ${where(null)}`)
+  return [
+    ...strays,
+    ...recipes.flatMap((recipe) => {
+      const recipeRun = runOf.get(recipe.id)
+      if (!recipeRun) return []
+      return sides.flatMap(([field, side]) => {
+        const { met, why } = meetsExpectation(recipe, recipeRun, side)
+        const mark = field ? recipe.knownGap?.[field] : privateGaps[recipe.id]
+        if (met && mark) return [`${recipe.id}: meets its expectation now; remove ${where(field)}`]
+        if (!met && !mark)
+          return [
+            `${recipe.id}: misses its expectation (${why.join('; ')}); add ${where(field)} with the reason`,
+          ]
+        return []
+      })
+    }),
+  ]
 }
 
-function sortedKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortedKeys)
-  if (value !== null && typeof value === 'object')
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((k) => [k, sortedKeys((value as Record<string, unknown>)[k])]),
+// Keys in one order whatever order a run built them in, and a list of plain values on one line
+// as the repo's formatter writes it, so the file it writes is the file biome keeps.
+function canonicalJson(value: unknown, indent = ''): string {
+  const inner = `${indent}  `
+  if (Array.isArray(value)) {
+    if (value.every((v) => v === null || typeof v !== 'object'))
+      return `[${value.map((v) => JSON.stringify(v)).join(', ')}]`
+    return `[\n${value.map((v) => inner + canonicalJson(v, inner)).join(',\n')}\n${indent}]`
+  }
+  if (value !== null && typeof value === 'object') {
+    const keys = Object.keys(value).sort()
+    if (keys.length === 0) return '{}'
+    const entries = keys.map(
+      (k) =>
+        `${inner}${JSON.stringify(k)}: ${canonicalJson((value as Record<string, unknown>)[k], inner)}`,
     )
-  return value
+    return `{\n${entries.join(',\n')}\n${indent}}`
+  }
+  return JSON.stringify(value)
 }
 
 export function baselineJson(run: BenchRun): string {
   const recipes = [...run.recipes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  return `${JSON.stringify(sortedKeys(rounded({ ...run, recipes })), null, 2)}\n`
+  return `${canonicalJson(rounded({ ...run, recipes }))}\n`
 }

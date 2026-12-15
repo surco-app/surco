@@ -42,8 +42,9 @@ export interface Recipe {
   phrases?: { bar: number; kind: PhraseKind }[]
   expect: RecipeExpectation
   // Why the app misses the expectation today, one sentence with file:line, per side that misses:
-  // the grid, or Auto mark with the public or the private engine, which differ.
-  knownGap?: { grid?: string; cuesBasic?: string; cuesBrain?: string }
+  // the grid, or Auto mark with the public engine. The private engine's gaps live in its own
+  // repo, in brain/bench-gaps.json: an object from recipe id to such a sentence.
+  knownGap?: { grid?: string; cuesBasic?: string }
 }
 export interface RecipeExpectation {
   before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'

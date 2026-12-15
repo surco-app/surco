@@ -3,7 +3,6 @@ import type { Recipe, RecipeExpectation, Section, TempoChange } from './recipe'
 const LEFT_ALONE: RecipeExpectation = { before: 'fine', outcome: 'untouched' }
 const FIXED: Pick<RecipeExpectation, 'outcome'> = { outcome: 'saved' }
 const MARKED_RIGHT = { ...LEFT_ALONE, cues: { perfect: true, inSilence: 0 } }
-
 const CLEAN: Section[] = [
   { kind: 'kicks', bars: 16 },
   { kind: 'drop', bars: 32 },
@@ -69,6 +68,12 @@ const GRID_RECIPES: Recipe[] = [
     ...clean('half-beat', 128, 250),
     programGrid: { kind: 'halfBeat' },
     expect: { before: 'shifted', ...FIXED },
+    knownGap: {
+      grid:
+        'The audit folds every kick phase past a quarter beat back by half a beat ' +
+        '(src/main/beatGrid.ts:381), so lines on the offbeat read 1.7 ms from the kick, the ' +
+        'check says fine and Auto leaves the grid half a beat off.',
+    },
   },
   // A line on every other kick: the grid's BPM does not fit the audio, and Auto must lay the
   // missing lines at the true tempo.
@@ -76,6 +81,12 @@ const GRID_RECIPES: Recipe[] = [
     ...clean('half-tempo', 128, 250),
     programGrid: { kind: 'tempoTimes', factor: 0.5 },
     expect: { before: 'tempo', ...FIXED },
+    knownGap: {
+      grid:
+        "With the tempo heard at double the grid's, Auto keeps the zone's own tempo and only " +
+        'moves its phase (src/shared/gridEdit.ts:544, reached through :769-772), so the saved ' +
+        'grid still has a line on every other kick only.',
+    },
   },
   // Jetlag (Alphazone Remix), and I Try To Find and Talking: a bass a sixteenth after the kick
   // rises more than the kick, and Auto moved 24 good rekordbox grids a quarter beat (70-110 ms)
@@ -98,6 +109,13 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'outro', bars: 16 },
     ]),
     percussion: { denseOffKick: true },
+    knownGap: {
+      grid:
+        'The off-kick hits a quarter beat either side leave the steepest rise of 33 of the 38 ' +
+        'audit windows under FINE_SURE_RATIO times the next and they are dropped as ambiguous ' +
+        '(src/main/beatGrid.ts:378), and with five left and the fit hearing six beats a ' +
+        'minute the check reads unmeasured (src/shared/gridAudit.ts:42, :90-91).',
+    },
   },
   // The same busy percussion with sixteenth hats over it: the audit locks onto the sixteenth
   // and calls a right grid 110 ms off, which may be a failure apart from MDT-2's. The grid is
@@ -109,6 +127,13 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'outro', bars: 16 },
     ]),
     percussion: { denseOffKick: true, sixteenthHats: true },
+    knownGap: {
+      grid:
+        'In the ten windows the audit keeps, the rise it picks is the hit a sixteenth after ' +
+        'the kick (src/main/beatGrid.ts:111) and the kick test only weighs it against the hit ' +
+        'half a beat away (:131-136), so a right grid reads 110 ms shifted, under the ' +
+        'half-beat fold, and Auto puts its fit up for review.',
+    },
   },
   // Carte Blanche + Real: a right grid at 142.06 with a 30 s break without a kick, where the
   // detector reads its noise as 50 ms off. The break says nothing of the grid: left alone. On
@@ -198,6 +223,14 @@ const GRID_RECIPES: Recipe[] = [
     ],
     programGrid: { kind: 'nominalTempo' },
     expect: { before: 'partial', ...FIXED },
+    knownGap: {
+      grid:
+        'The audit hears the wander peak at 10.1 ms for four windows, which gridVerdictOf ' +
+        'rounds to 10 and does not count over the 10 ms tolerance ' +
+        '(src/shared/gridAudit.ts:119-120), and the outro running ahead reaches only the last ' +
+        'two windows, fewer than SUSTAINED_WINDOWS (:31, :94-99), so the grid reads fine and ' +
+        'stays 22 ms off at the end.',
+    },
   },
   // Eternity (Orphean Original Mix): a minute and a half at ~138.65 in a 138.93 track, so its
   // kicks fall 2 ms a second behind a one-tempo grid, some 200 ms by the end of it, and stay
@@ -240,6 +273,13 @@ const GRID_RECIPES: Recipe[] = [
     tempo: [{ kind: 'ramp', fromBar: 28, toBar: 108, toBpm: 140.25 }],
     programGrid: { kind: 'nominalTempo' },
     expect: { before: 'partial', ...FIXED },
+    knownGap: {
+      grid:
+        'Auto lays one straight zone through the two-minute break, where the tempo still ' +
+        'ramps, and meets the kicks after it with a step that only splicesOf makes ' +
+        '(src/shared/gridEdit.ts:697), so the lines in the break stray up to 25 ms and the ' +
+        'grid is saved 10.8 ms off at p90 with a 30.5 ms step.',
+    },
   },
   // The two ends of the tempos a DJ plays, where the detector may fold to double or half.
   clean('tempo-70', 70, 400, [
@@ -266,6 +306,13 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'break', bars: 32 },
     ]),
     expect: { before: 'unmeasured', outcome: 'unmeasured' },
+    knownGap: {
+      grid:
+        "The kick test keeps every window whose low rise reaches half the track's own median " +
+        "(src/main/beatGrid.ts:389-390), so with no kick at all the pad's windows pass, and " +
+        '18 of them are enough for the check to measure (src/shared/gridAudit.ts:42) though ' +
+        'the fit heard no beat.',
+    },
   },
 ]
 
@@ -306,6 +353,13 @@ const CUE_RECIPES: Recipe[] = [
       { bar: 84, kind: 'outro' },
     ],
     expect: MARKED_RIGHT,
+    knownGap: {
+      cuesBasic:
+        'The flow walks the countdown back from the first drop and only refuses a beat before ' +
+        "the grid's first (src/shared/cueRules.ts:324), while the start of the sound is read " +
+        'only by the first-beat rule (:137-142), so the countdown lands in the five seconds of ' +
+        'silence.',
+    },
   },
   // An intro of pads that swells for half a minute before the first kick: the cues still belong
   // on the drops, not on the rise.
@@ -337,6 +391,13 @@ const CUE_RECIPES: Recipe[] = [
     programGrid: { kind: 'barOn', beat: 3 },
     phrases: CARTE_BLANCHE_PHRASES,
     expect: MARKED_RIGHT,
+    knownGap: {
+      cuesBasic:
+        "The public engine puts each drop on the program's downbeat nearest its chorus phrase " +
+        '(src/shared/autoCue/basic.ts:14), two beats from the true 1 the program counts as ' +
+        'its 3, and the flow steps whole bars of that grid from there ' +
+        '(src/shared/cueRules.ts:319), so no cue lands on the 1.',
+    },
   },
   // Drops 8 and then 16 bars apart: closer than the public engine's MIN_BARS_APART and than the
   // flow's 16-bar countdown, so a drop must not be lost nor one countdown land on the other.
@@ -362,6 +423,12 @@ const CUE_RECIPES: Recipe[] = [
       { bar: 80, kind: 'outro' },
     ],
     expect: MARKED_RIGHT,
+    knownGap: {
+      cuesBasic:
+        'The public engine skips a chorus fewer than MIN_BARS_APART bars after the last drop ' +
+        'it kept (src/shared/autoCue/basic.ts:16), so the drop eight bars after the first is ' +
+        'never proposed and its cues are missing.',
+    },
   },
   // rekordbox labels the second break a chorus and runs it into the drop after it: a drop
   // proposed there would cue a break, and the real drop eight bars later must still be marked.
@@ -376,6 +443,12 @@ const CUE_RECIPES: Recipe[] = [
       { bar: 80, kind: 'outro' },
     ],
     expect: MARKED_RIGHT,
+    knownGap: {
+      cuesBasic:
+        'The public engine proposes only the first of consecutive chorus phrases ' +
+        '(src/shared/autoCue/basic.ts:13), so it cues the break rekordbox labels a chorus and ' +
+        'skips the real drop eight bars later.',
+    },
   },
   // A DJ tool with kicks and a break but no drop: nothing to propose, and nothing proposed is
   // the right answer. The private engine proposes one sure drop where the kick comes back after
@@ -432,6 +505,12 @@ const CUE_RECIPES: Recipe[] = [
       { bar: 80, kind: 'outro' },
     ],
     expect: { before: 'shifted', ...FIXED, cues: { perfect: true, inSilence: 0 } },
+    knownGap: {
+      cuesBasic:
+        "Auto mark places the cues on the program's grid as it is and never asks the grid " +
+        'check (src/shared/autoMarkNew.ts:33), so every cue sits on a late line, 15 ms after ' +
+        'its kick.',
+    },
   },
 ]
 
