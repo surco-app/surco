@@ -35,7 +35,7 @@ export interface TitleMarkFacts {
   duplicate?: DuplicateRank
   replaced?: ReplaceShift
   autoMark?: AutoMark
-  note?: GridNote
+  note?: GridNote | GridNote[]
 }
 
 // Every mark the title cell can draw after its text, each named for the one in TrackRow.
@@ -81,7 +81,7 @@ export function titleMarksIn(t: TrackItem, facts: TitleMarkFacts): TitleMark[] {
   const shown: [TitleMark, unknown][] = [
     ['cuesUnsaved', facts.cuesUnsaved],
     ['proposals', facts.autoMark?.kind === 'proposed'],
-    ['note', facts.note],
+    ['note', [facts.note ?? []].flat().length > 0],
     ['readFailed', t.analyzeFailed || t.metaFileMissing || t.metaReadFailed],
     ['verifyMismatch', t.verification?.status === 'mismatch'],
     ['unsaved', !isStale(t) && hasStagedEdits(t)],
@@ -104,6 +104,7 @@ export function titleMarksOf(t: TrackItem, facts: TitleMarkFacts): TitleMarks {
   const icons = shown.filter((m) => ICONS.has(m)).length
   const dots = shown.filter((m) => DOTS.has(m)).length
   const count = icons + dots
+  const notes = [facts.note ?? []].flat()
   const proposals =
     facts.autoMark?.kind === 'proposed' ? facts.autoMark.proposals.length : undefined
   return {
@@ -114,9 +115,9 @@ export function titleMarksOf(t: TrackItem, facts: TitleMarkFacts): TitleMarks {
       icons * MARK_ICON_PX +
       dots * MARK_DOT_PX +
       Math.max(0, count - 1) * MARK_GAP_PX +
-      (has('note') ? MARK_GAP_PX : 0) +
+      (has('note') ? MARK_GAP_PX * notes.length : 0) +
       (has('reviewSpark') ? MARK_GAP_PX + SPARK_ROOM_PX : 0),
-    note: facts.note?.text,
+    note: notes.length > 0 ? notes.map((n) => n.text).join('') : undefined,
     proposals,
   }
 }

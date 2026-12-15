@@ -99,6 +99,7 @@ import type { Verification } from '../shared/verification'
 export interface CuesApi {
   trackCues: (contentId: string) => Promise<TrackCues | null>
   liveCues: (contentIds: string[]) => Promise<Record<string, LiveCues>>
+  silentCues: (contentIds: string[]) => Promise<Record<string, number>>
   waveDetail: (contentId: string) => Promise<Uint16Array | null>
   waveFine: (contentId: string) => Promise<FineWave | null>
   dropInput: (contentId: string) => Promise<DropInput | null>

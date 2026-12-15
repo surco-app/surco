@@ -14,7 +14,13 @@ import {
   section,
 } from './anlzFixture'
 import { encodePqt2 } from './anlzWrite'
-import { applyCueChanges, cueFingerprint, readTrackCues, shiftCues } from './rekordboxCues'
+import {
+  applyCueChanges,
+  cueFingerprint,
+  readTrackCues,
+  shiftCues,
+  silentCues,
+} from './rekordboxCues'
 import { openRekordboxDb } from './rekordboxDb'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 
@@ -290,6 +296,62 @@ describe('readTrackCues', () => {
     const { db, share } = await collection()
     const existing: ExistingCue[] = readTrackCues(db, share, '103')?.cues ?? []
     expect(existing.find((c) => c.id === 'q2')).toEqual({ id: 'q2', ms: 8000, kind: 1, color: 1 })
+    db.close()
+  })
+})
+
+// A cue before the music loads the deck on nothing. The list asks this of every track it shows,
+// so it is its own light read: the grid, where the sound starts and the cues, and no more.
+describe('silentCues', () => {
+  const quietThenLoud = anlzFile(
+    pwv5Section([
+      ...Array.from({ length: 300 }, () => ({ r: 0, g: 0, b: 0, h: 0 })),
+      ...Array.from({ length: 300 }, () => ({ r: 7, g: 7, b: 7, h: 20 })),
+    ]),
+  )
+  const early = { ID: 'q9', InMsec: 500, Kind: 1, OutMsec: null }
+
+  it('tells how long before the first beat that sounds the earliest cue sits', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud, extraRows: [early] })
+    expect(silentCues(db, share, ['103', '101'])).toEqual({ '103': 1500 })
+    db.close()
+  })
+
+  it('names no track whose cues all come with the music', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud })
+    expect(silentCues(db, share, ['103'])).toEqual({})
+    db.close()
+  })
+
+  it('counts no loop, which the DJ may hold anywhere', async () => {
+    const { db, share } = await collection({
+      ext: quietThenLoud,
+      extraRows: [{ ...early, OutMsec: 2500 }],
+    })
+    expect(silentCues(db, share, ['103'])).toEqual({})
+    db.close()
+  })
+
+  it('reads the others of the batch when one track’s analysis cannot be read', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud, extraRows: [early] })
+    const throwing = (id: string) => {
+      if (id === 'bad') throw new RangeError('cut short')
+      return undefined
+    }
+    expect(silentCues(db, share, ['bad', '103'], throwing)).toEqual({ '103': 1500 })
+    db.close()
+  })
+
+  it('takes the cues a queued save will leave over the ones in the collection', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud, extraRows: [early] })
+    expect(silentCues(db, share, ['103'], () => [{ ms: 2000 }, { ms: 8000 }])).toEqual({})
+    expect(silentCues(db, share, ['103'], () => undefined)).toEqual({ '103': 1500 })
+    db.close()
+  })
+
+  it('names no track while nothing says where its sound starts', async () => {
+    const { db, share } = await collection({ ext: null, extraRows: [early] })
+    expect(silentCues(db, share, ['103'])).toEqual({})
     db.close()
   })
 })

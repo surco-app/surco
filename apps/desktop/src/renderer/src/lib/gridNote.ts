@@ -5,6 +5,8 @@ import { formatUpTo } from './numberFormat'
 export interface GridNote {
   text: string
   title: string
+  // A reason that rests on a judgement, shown quieter than one the DJ hears.
+  soft?: true
 }
 
 const signed = (value: number, language: string): string =>

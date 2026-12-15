@@ -1070,6 +1070,7 @@ function wiredCues(): CuesApi {
   return {
     trackCues: async () => null,
     liveCues: async () => ({}),
+    silentCues: async () => ({}),
     waveDetail: async () => null,
     waveFine: () => notWiredCues('waveFine'),
     dropInput: async () => null,

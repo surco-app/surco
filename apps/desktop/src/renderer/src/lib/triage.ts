@@ -135,6 +135,8 @@ export interface FilterFacts {
   gridCheck: (track: TrackItem) => GridCheck | null | undefined
   // The DJ reviewed the grid this track holds and took it as it is.
   gridAccepted: (track: TrackItem) => boolean
+  // How many ms before its music the track holds a cue, once that has been read.
+  cueSilence: (track: TrackItem) => number | undefined
   libraryCopy: (track: TrackItem) => CopyVerdict | null | undefined
   played: (track: TrackItem) => boolean
   selected: (track: TrackItem) => boolean
@@ -148,6 +150,7 @@ export const NO_FACTS: FilterFacts = {
   gridTolerance: DEFAULT_CUE_GRID_TOLERANCE,
   gridCheck: () => undefined,
   gridAccepted: () => false,
+  cueSilence: () => undefined,
   libraryCopy: () => undefined,
   played: () => false,
   selected: () => false,
@@ -327,9 +330,16 @@ function isUpsampled(track: TrackItem): boolean {
   return Boolean(track.spectrum?.upsampled || track.spectrum?.resolution === 'upsampled')
 }
 
+// Cues mal: a cue off the beat past the tolerance, on a beat that is not the 1 of its bar, or
+// before the music starts.
 function isOffGrid(track: TrackItem, facts: FilterFacts): boolean {
-  const drift = track.sourcePreview?.gridDriftMs
-  return drift !== undefined && drift > facts.gridTolerance
+  const preview = track.sourcePreview
+  const drift = preview?.gridDriftMs
+  return (
+    (drift !== undefined && drift > facts.gridTolerance) ||
+    preview?.cueOffBar !== undefined ||
+    (facts.cueSilence(track) ?? 0) > 0
+  )
 }
 
 function hasBadGrid(track: TrackItem, facts: FilterFacts): boolean {
