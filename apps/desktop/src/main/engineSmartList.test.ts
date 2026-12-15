@@ -246,6 +246,16 @@ describe('stems', () => {
 })
 
 describe('what Surco does not understand', () => {
+  it('hides a stems rule whose condition or value is not the one Engine writes', () => {
+    expect(engineSmartListContent(rule('stemsStatus', '>', 'true'))).toBeNull()
+    expect(engineSmartListContent(rule('stemsStatus', '=', 'maybe'))).toBeNull()
+  })
+
+  it('accepts the largest safe integer and hides the first one past it', () => {
+    expect(engineSmartListContent(rule('year', '<', '9007199254740991'))).not.toBeNull()
+    expect(engineSmartListContent(rule('year', '<', '9007199254740993'))).toBeNull()
+  })
+
   it('hides a list that mixes a stems rule with an unknown one, since unknown wins over stems', () => {
     const rules = wrap(
       'all',
