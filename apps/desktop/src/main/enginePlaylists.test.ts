@@ -297,6 +297,100 @@ describe('readEngineTree with smart lists', () => {
   })
 })
 
+describe('readEnginePlaylist on a smart list', () => {
+  async function smartLibrary(): Promise<string> {
+    return library({
+      tracks: [
+        {
+          id: 1,
+          path: 'Music/a.mp3',
+          title: 'Old extended',
+          album: 'Extended Mixes',
+          dateAdded: 100,
+        },
+        {
+          id: 2,
+          path: 'Music/b.mp3',
+          title: 'New extended',
+          artist: 'Fabiola',
+          album: 'The Extended',
+          length: 338,
+          bpmAnalyzed: 138.07,
+          rating: 80,
+          albumArtId: 2,
+          dateAdded: 300,
+        },
+        { id: 3, path: 'Music/c.mp3', title: 'Radio', album: 'Radio Edits', dateAdded: 400 },
+        { id: 4, path: 'Music/d.mp3', title: 'Twin extended', album: 'Extended', dateAdded: 300 },
+        { id: 5, path: null, title: 'Streamed', album: 'Extended', dateAdded: 50 },
+      ],
+      art: [{ id: 2, bytes: JPEG }],
+      playlists: [],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'x-ext',
+          title: 'Extended',
+          parentPlaylistPath: '',
+          nextListUuid: 's-stems',
+          rules: EXTENDED,
+        },
+        {
+          listUuid: 's-stems',
+          title: 'No stems',
+          parentPlaylistPath: '',
+          nextListUuid: '',
+          rules: STEMS,
+        },
+      ],
+    })
+  }
+
+  it('lists the tracks its rules pick, newest first like All tracks, so it holds what Engine’s own list holds', async () => {
+    const dir = await smartLibrary()
+    const db = opened(dir)
+    const rows = readEnginePlaylist(db, dir, 'engine-smart:x-ext', join(dir, 'art'))
+    expect(rows.map((r) => r.preview?.title ?? null)).toEqual([
+      'Twin extended',
+      'New extended',
+      'Old extended',
+      null,
+    ])
+    db.close()
+  })
+
+  it('gives its rows what any playlist row has, so they open, play and paint alike', async () => {
+    const dir = await smartLibrary()
+    const db = opened(dir)
+    const [, newest] = readEnginePlaylist(db, dir, 'engine-smart:x-ext', join(dir, 'art'))
+    expect(newest).toMatchObject({
+      path: resolve(dir, 'Music/b.mp3'),
+      separator: false,
+      contentId: 'engine:2',
+      meta: { bpm: '138.07', rating: 80, addedAt: 300_000 },
+      preview: { title: 'New extended', artist: 'Fabiola', durationSec: 338, cues: [] },
+    })
+    expect(readFileSync(mediaPathFromUrl(newest.preview?.coverUrl as string))).toEqual(
+      Buffer.from(JPEG),
+    )
+    db.close()
+  })
+
+  it('stays empty when its rules need Engine’s stems, rather than show tracks Engine would not', async () => {
+    const dir = await smartLibrary()
+    const db = opened(dir)
+    expect(readEnginePlaylist(db, dir, 'engine-smart:s-stems', join(dir, 'art'))).toEqual([])
+    db.close()
+  })
+
+  it('returns nothing for a smart list that is not there, rather than throwing', async () => {
+    const dir = await smartLibrary()
+    const db = opened(dir)
+    expect(readEnginePlaylist(db, dir, 'engine-smart:gone', join(dir, 'art'))).toEqual([])
+    db.close()
+  })
+})
+
 describe('readEngineCollection', () => {
   it('reads the track length into durationSec', async () => {
     const dir = await library({ tracks: TRACKS, playlists: [], entities: [] })

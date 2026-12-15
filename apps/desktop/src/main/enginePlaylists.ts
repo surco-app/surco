@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
 import { cueGridDrift } from '../shared/cueGrid'
-import { engineContentId, engineSmartListId } from '../shared/engineContent'
+import { engineContentId, engineSmartListId, engineSmartListUuid } from '../shared/engineContent'
 import { MAJOR_CAMELOT, MAJOR_NAMES, MINOR_CAMELOT, MINOR_NAMES } from '../shared/keyNames'
 import { mediaUrl } from '../shared/media'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
@@ -355,6 +355,21 @@ function readPlaylistRows(db: EngineDb, id: string): EntityRow[] {
   )
 }
 
+function readSmartRows(db: EngineDb, listUuid: string): EntityRow[] {
+  if (!hasSmartlists(db)) return []
+  const list = db.prepare('SELECT rules FROM Smartlist WHERE listUuid = ?').get(listUuid) as
+    | { rules: string | null }
+    | undefined
+  const content = list?.rules ? engineSmartListContent(list.rules) : null
+  if (content === null || content === 'stems') return []
+  return db
+    .prepare(
+      `SELECT t.id, 0 AS next, ${ROW_FIELDS} FROM Track t
+        WHERE ${content.where} ORDER BY t.dateAdded DESC, t.id DESC`,
+    )
+    .all(...content.params) as EntityRow[]
+}
+
 function gridDriftOf(read: TrackCues | null): { gridDriftMs?: number } {
   const drift = read
     ? cueGridDrift(
@@ -372,12 +387,15 @@ export function readEnginePlaylist(
   artDir: string,
   now: Date = new Date(),
 ): SourcePlaylistEntry[] {
+  const smart = engineSmartListUuid(id)
   const rows =
     id === RECENTLY_ADDED_ID
       ? readRecentRows(db, now)
       : id === ALL_TRACKS_ID
         ? readAllRows(db)
-        : readPlaylistRows(db, id)
+        : smart !== null
+          ? readSmartRows(db, smart)
+          : readPlaylistRows(db, id)
   const covers = coverFiles(
     db,
     libraryDir,

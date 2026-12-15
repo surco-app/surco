@@ -19,3 +19,7 @@ const SMART_PREFIX = 'engine-smart:'
 export function engineSmartListId(listUuid: string): string {
   return `${SMART_PREFIX}${listUuid}`
 }
+
+export function engineSmartListUuid(id: string): string | null {
+  return id.startsWith(SMART_PREFIX) ? id.slice(SMART_PREFIX.length) : null
+}
