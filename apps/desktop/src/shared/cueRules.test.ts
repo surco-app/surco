@@ -867,6 +867,25 @@ describe('flowOutcome on a grid that starts in silence', () => {
       expect(byId(out).map(([id]) => id)).not.toContain('X-call')
     })
 
+    // The same holds for a start cue on a first beat that sounds: with a CALL rule on the first
+    // beat placed before the hot one, the start cue takes the hot rule's colour, not the CALL's.
+    it('colours a start cue on a first beat that sounds by the hot start rule, not by a CALL rule before it', () => {
+      const out = flowOutcome({
+        existing: [
+          { id: 'A', ms: 0, kind: 1, color: 9 },
+          { id: 'A-call', ms: 0, kind: 0, color: null },
+          { id: 'drop', ms: beat(64), kind: 0, color: null },
+        ],
+        drops: [beat(64)],
+        previousDrops: [beat(64)],
+        beats: grid(400),
+        strong: [],
+        phrases: [],
+        flow: callFirst,
+      })
+      expect(hotOf(out).find((c) => c.id === 'A')?.color).toBe(32)
+    })
+
     it('puts the start cue of a track that has none yet on the first beat that sounds', () => {
       const at = (bars: number) => 4000 + beat(bars)
       const out = marked(4000, null)
