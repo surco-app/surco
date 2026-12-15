@@ -3,6 +3,10 @@ import type { Recipe, RecipeExpectation, Section, TempoChange } from './recipe'
 
 const LEFT_ALONE: RecipeExpectation = { before: 'fine', outcome: 'untouched' }
 const FIXED: Pick<RecipeExpectation, 'outcome'> = { outcome: 'saved' }
+// The batch never cuts into stretches a grid the program had at one tempo (adjustGrid,
+// src/renderer/src/lib/gridAdjust.ts): it leaves the track in To review, and the DJ takes the
+// split in the editor, where Auto still lays it.
+const SPLIT_ASIDE: Pick<RecipeExpectation, 'outcome'> = { outcome: 'review' }
 const MARKED_RIGHT = { ...LEFT_ALONE, cues: { perfect: true, inSilence: 0 } }
 const CLEAN: Section[] = [
   { kind: 'kicks', bars: 16 },
@@ -154,7 +158,8 @@ const GRID_RECIPES: Recipe[] = [
   // where the DJ mixes out, sits ~22 ms ahead of a grid right for the rest of the track
   // (gridEdit.test.ts). The audit dropped those forty seconds as another instrument (gridAudit.ts,
   // KEPT_SHARE), and zones fitted each on their own jumped 12-16 ms where the audio bends. A
-  // correct app calls the grid partly off and bends it into the outro without a step.
+  // correct app calls the grid partly off; following the bend takes stretches, so the batch
+  // leaves the grid of one tempo for the DJ, and the editor bends it into the outro.
   {
     id: 'splice-in-gap-and-late-outro',
     bpm: 140,
@@ -172,13 +177,15 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'zone', fromBar: 108, bpm: 140 },
     ],
     programGrid: { kind: 'nominalTempo' },
-    // The same bound the app's own tests of Symbol hold a bend to (gridEdit.test.ts).
-    expect: { before: 'partial', ...FIXED, jumpAfterMaxMs: 2 },
+    // The same bound the app's own tests of Symbol hold a bend to (gridEdit.test.ts), judged
+    // only on a saved grid.
+    expect: { before: 'partial', ...SPLIT_ASIDE, jumpAfterMaxMs: 2 },
   },
   // Blackhole: its master was spliced in a 23 s break, so the kicks after it sit 13 ms later and
   // stay there. To a DJ a grid off over more than half the track, here the 55 % after the
   // splice, is a displaced grid, so a correct app calls it shifted (the verdict follows the
-  // median, gridVerdictOf, gridAudit.ts:118). Auto must step it at the splice; bending through
+  // median, gridVerdictOf, gridAudit.ts:118). Stepping it at the splice takes a second stretch,
+  // so the batch leaves it for the DJ; in the editor Auto steps it there, since bending through
   // the break would leave the minute after it off the kick (gridEdit.test.ts).
   {
     id: 'splice-in-gap',
@@ -193,14 +200,58 @@ const GRID_RECIPES: Recipe[] = [
     ],
     tempo: [{ kind: 'splice', atBar: 39, ms: 13 }],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'shifted', ...FIXED },
+    expect: { before: 'shifted', ...SPLIT_ASIDE },
+  },
+  // A track of one tempo whose music sits a fraction of a beat later after its break, as a
+  // master cut there would leave it: the grid fits one side and the 60 ms after it is a step,
+  // not a drift. Following both sides takes a second stretch, which the batch never lays on a
+  // grid of one tempo, so it leaves the track as it is for the DJ.
+  {
+    id: 'fixed-tempo-phase-jump',
+    bpm: 140,
+    firstBeatMs: 230,
+    sections: [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 24 },
+      { kind: 'break', bars: 14 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'outro', bars: 8 },
+    ],
+    tempo: [{ kind: 'splice', atBar: 39, ms: 60 }],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'shifted', ...SPLIT_ASIDE },
+  },
+  // The same step of 60 ms in the middle of a drop, with no break to hide it: the side before
+  // it is shorter, and the batch should leave the grid for the DJ as above.
+  {
+    id: 'mid-drop-phase-jump',
+    bpm: 140,
+    firstBeatMs: 230,
+    sections: [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 48 },
+      { kind: 'outro', bars: 8 },
+    ],
+    tempo: [{ kind: 'splice', atBar: 16, ms: 60 }],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'shifted', ...SPLIT_ASIDE },
+    knownGap: {
+      grid:
+        'The fit takes its phase from the longer side after the step (fitBeatGrid, ' +
+        'src/main/beatGrid.ts:224), so the readings before it sit 59 ms off it, past the ' +
+        'eighth of a beat (54 ms at 140) followed keeps a first reading within when there is ' +
+        'none before it to carry from (src/shared/gridEdit.ts:351-354). With the first 27 s ' +
+        'dropped Auto lays one tempo on the side after the step, and the batch saves it 59 ms ' +
+        'off over that first part.',
+    },
   },
   // Rachel Auburn "Bass Keeps Pumpin'": an analog master that wanders some 10 ms either side of
   // the tempo on the record, back and forth, and speeds up to ~142.17 in its outro, read by
   // rekordbox at one tempo and 24 ms off in parts. Ramps up and down a quarter BPM every twelve
   // bars make the wander; it starts at the fast end so the wander is centred on the printed
   // tempo, as a ripple and not a drift. The printed tempo is right on the whole and off where
-  // the audio wanders: the grid is partly off, and Auto must follow the audio with zones.
+  // the audio wanders: the grid is partly off, and following the audio takes zones, which the
+  // batch leaves to the DJ on a grid of one tempo.
   {
     id: 'analog-drift',
     bpm: 142,
@@ -226,7 +277,7 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'ramp', fromBar: 88, toBar: 92, toBpm: 142.17 },
     ],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'partial', ...FIXED },
+    expect: { before: 'partial', ...SPLIT_ASIDE },
     knownGap: {
       grid:
         'The audit hears the wander peak at 10.1 ms for four windows, which gridVerdictOf ' +
@@ -241,7 +292,8 @@ const GRID_RECIPES: Recipe[] = [
   // there. Auto dropped every reading past an eighth of a beat and left that minute 13-30 ms off
   // (gridEdit.ts, followed). To a DJ a grid off over more than half the track, here from bar 40
   // on, 69 % of it, is a displaced grid, so a correct app calls it shifted (the verdict follows
-  // the median, gridVerdictOf, gridAudit.ts:118). Auto must follow the stretch with zones.
+  // the median, gridVerdictOf, gridAudit.ts:118). Following the stretch takes zones, which the
+  // batch leaves to the DJ on a grid of one tempo.
   {
     id: 'long-stretch-other-tempo',
     bpm: 138.93,
@@ -258,7 +310,7 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'zone', fromBar: 95, bpm: 138.93 },
     ],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'shifted', ...FIXED },
+    expect: { before: 'shifted', ...SPLIT_ASIDE },
     knownGap: {
       grid:
         'The stretch drifts 5-9 ms from one audit window to the next, which splits it into ' +
@@ -271,7 +323,8 @@ const GRID_RECIPES: Recipe[] = [
   // Arnika: two minutes without a kick, the tempo ramping on both sides of it, so the kicks
   // after the gap miss a line carried through it by some 170 ms, where a steady track's reading
   // noise misses by 26 ms (gridEdit.ts, LONG_GAP_MS). The grid holds the tempo before the gap;
-  // Auto must step or bend to the kicks after it.
+  // stepping or bending to the kicks after it takes stretches, so the batch leaves it to the
+  // DJ. The editor still lays that split 19.9 ms off at p90 (zones-editor in the baseline).
   {
     id: 'long-gap-with-noise',
     bpm: 140,
@@ -284,14 +337,7 @@ const GRID_RECIPES: Recipe[] = [
     ],
     tempo: [{ kind: 'ramp', fromBar: 28, toBar: 108, toBpm: 140.25 }],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'partial', ...FIXED },
-    knownGap: {
-      grid:
-        'The coarse tempo reads 139.95, under both sides of the ramp. The far multiples of ' +
-        'the refinement pair sections with and without kick at different tempos and its last ' +
-        'step falls to one side by chance (src/main/tempo.ts:163-176), and Auto, which leans ' +
-        'on that tempo, saves the grid 19.9 ms off at p90 with a 1.3 ms step.',
-    },
+    expect: { before: 'partial', ...SPLIT_ASIDE },
   },
   // The two ends of the tempos a DJ plays, where the detector may fold to double or half.
   clean('tempo-70', 70, 400, [
