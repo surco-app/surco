@@ -3479,6 +3479,10 @@ describe('librariesKeepingOriginal', () => {
       }
       expect(await librariesKeepingOriginal('/in/a.ogg', '/out/a.aiff', deps)).toEqual(['traktor'])
       expect(await librariesKeepingOriginal('/in/a.ogg', '/in/a.aiff', deps)).toEqual([])
+      // An open Traktor already counts through its waiting repoint: named once, since the
+      // notice prints every name it is given.
+      const open = { ...deps, isRunning: async (program: string) => program === 'traktor' }
+      expect(await librariesKeepingOriginal('/in/a.ogg', '/out/a.aiff', open)).toEqual(['traktor'])
     } finally {
       Object.assign(SETTINGS, before)
       FILE_USE.check.mockImplementation(async () => false)
