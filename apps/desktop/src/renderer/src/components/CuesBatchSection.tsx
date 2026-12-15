@@ -884,7 +884,7 @@ export function CuesBatchSection({
               data-testid="cues-batch-comments-discard"
               disabled={busy}
               onClick={discardComments}
-              className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
+              className="press -ml-2 px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
             >
               {tr('editor.cues.batch.clearDiscard')}
             </button>
@@ -911,7 +911,7 @@ export function CuesBatchSection({
           data-testid="cues-batch-clear"
           disabled={busy || (shown?.cleared.length ?? 0) > 0}
           onClick={() => void clear()}
-          className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
+          className="press -ml-2 px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
         >
           {tr('editor.cues.clearAll')}
         </button>
