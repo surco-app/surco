@@ -785,7 +785,18 @@ async function libraryHoldOf(
   inOutputFolder: boolean,
 ): Promise<{ hold: LibraryHold; doubted: boolean }> {
   const none = { hold: false as const, doubted: false }
-  if (!deps.libraryHolds || markedLibrary(job) || !hasFormatEquivalent(job.inputPath)) return none
+  if (!deps.libraryHolds || markedLibrary(job)) return none
+  // A file with no format of its own (.ogg, .opus) is never a library track here, so its source
+  // was left where it was and nobody asked. Removed after output, a program that lists it, or a
+  // library that cannot say, keeps it: the read at retire time skips a closed synced program.
+  if (!hasFormatEquivalent(job.inputPath)) {
+    if (!planDestination(job, settings, false, deps.platform, inOutputFolder).retiresSource)
+      return none
+    const hold = await deps
+      .libraryHolds(job.inputPath, job.meta, false)
+      .catch(() => 'unverified' as const)
+    return { hold: false, doubted: hold !== false }
+  }
   const loose = planDestination(job, settings, false, deps.platform, inOutputFolder)
   // Music holds no FLAC: asked about one anyway, a closed Music's doubt by title kept a FLAC
   // that should have been copied edited where it was.
@@ -1884,10 +1895,11 @@ export async function runProcessTrack(
           .catch(() => true)
       )
         kept('it may already be in the output folder')
-      // librariesKeepingOriginal skips a closed synced program, so the doubt read before the
-      // write is the only sign one may still play the file.
+      // librariesKeepingOriginal skips a closed synced program, so what was read before the
+      // write (a doubt, or a program listing a file with no format of its own) is the only sign
+      // one may still play the file.
       else if (holdDoubted) {
-        kept('a library could not be read before the write')
+        kept('a library could not be read, or listed it, before the write')
         originalKept = true
       } else {
         const keeping = deps.librariesKeepingOriginal

@@ -6579,6 +6579,38 @@ describe('removes the loose source once it is in the output folder', () => {
     info.mockRestore()
   })
 
+  // A file with no format of its own (.ogg, .opus) converts as a loose one, so nothing before the
+  // write asked the libraries about it, and the read at retire time skips a closed synced program.
+  it.each(['listed', 'unverified'] as const)(
+    'keeps an .ogg source read as %s before the write',
+    async (hold) => {
+      const libraryHolds = vi.fn(async () => hold)
+      const deps = retiring({ settings: on, libraryHolds })
+      const result = await runProcessTrack(job({ inputPath: '/in/song.ogg', format: 'aiff' }), deps)
+
+      expect(libraryHolds).toHaveBeenCalledWith('/in/song.ogg', {}, false)
+      expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.originalKept).toBe(true)
+      expect(result.sourceRetired).toBeUndefined()
+    },
+  )
+
+  it('retires an .ogg source no library holds', async () => {
+    const deps = retiring({ settings: on, libraryHolds: vi.fn(async () => false as const) })
+    const result = await runProcessTrack(job({ inputPath: '/in/song.ogg', format: 'aiff' }), deps)
+
+    expect(result.sourceRetired).toBe(true)
+  })
+
+  it('asks no library about an .ogg whose source stays anyway', async () => {
+    const libraryHolds = vi.fn(async () => 'listed' as const)
+    const deps = retiring({ libraryHolds })
+    await runProcessTrack(job({ inputPath: '/in/song.ogg', format: 'aiff' }), deps)
+
+    expect(libraryHolds).not.toHaveBeenCalled()
+  })
+
   // A same-format copy in doubt is already updated where it is, as a library track, so its
   // source never reaches the output folder to be removed.
   it('keeps a copied source when a library could not be read before the write', async () => {
