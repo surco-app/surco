@@ -6,7 +6,6 @@ import { editableGridOf, gridBeats } from '../../../shared/gridEdit'
 import { gridFitQuery, queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { appliedGrid } from './appliedGrid'
 import { askTraktorCanSave } from './askTraktorCanSave'
-import { saveGridsBack } from './autoSavedGrid'
 import type { AutoMarkSettings, AutoMarkTarget } from './cueAutoMark'
 import { cueProgramOf } from './cuePrograms'
 import {
@@ -24,6 +23,7 @@ import type { TwinSettings } from './cueTwins'
 import { adjustGrid } from './gridAdjust'
 import { auditCheckOf } from './gridAuditCheck'
 import { gridGate } from './gridGate'
+import { type PutBack, putGridsBack } from './putGridsBack'
 import { saveCueDrafts } from './saveCueDrafts'
 
 export type GridBatchSettings = AutoMarkSettings & { cueGridTolerance: number }
@@ -110,6 +110,10 @@ async function adjustOne(
       flowId: draft.flowId,
       grid: gridded.grid,
       cues: draft.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+      left: {
+        grid: result.draft.grid ?? gridded.grid,
+        cues: result.draft.cues.map(({ ms, kind }) => ({ ms, kind })),
+      },
     },
   }
 }
@@ -167,16 +171,19 @@ export async function saveAdjustedGrids(
 }
 
 // Takes back what the batch did: the grids it saved are put back and saved again, and the
-// ones still pending go back to the draft they had.
+// ones still pending go back to the draft they had. A saved one that did not go back keeps
+// its adjustment, so it is still there to undo.
 export async function undoAdjustedGrids(
   client: QueryClient,
   contentIds: string[],
   settings: TwinSettings,
-): Promise<boolean> {
+): Promise<PutBack> {
   const saved = savedGridAdjusts(contentIds)
-  const back =
-    saved.length === 0 ||
-    (await saveGridsBack(client, settings, await savableOf(saved.map((s) => s.contentId)), saved))
-  if (back) undoGridAdjusts(contentIds)
-  return back
+  const ids = saved.map((s) => s.contentId)
+  const put: PutBack =
+    saved.length === 0
+      ? { back: [], skipped: [], failed: false }
+      : await putGridsBack(client, settings, await savableOf(ids), saved)
+  undoGridAdjusts(contentIds.filter((id) => !ids.includes(id) || put.back.includes(id)))
+  return put
 }

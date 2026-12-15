@@ -1889,6 +1889,7 @@ function Editing({
       savingRef.current
     )
       return
+    const left = { grid: next, cues: shown.cues.map(({ ms, kind }) => ({ ms, kind })) }
     savingRef.current = true
     setSaving(true)
     const saved = await saveDraft(shown)
@@ -1902,6 +1903,7 @@ function Editing({
         flowId: state.flowId,
         grid: was,
         cues: state.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+        left,
       })
   }
   // A save leaves the draft no step to go back: the editor opens again on what the program
@@ -1911,10 +1913,10 @@ function Editing({
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
-    const undone = await undoAutoSavedGrid(queryClient, twinSettings, savable).catch(() => false)
+    const put = await undoAutoSavedGrid(queryClient, twinSettings, savable).catch(() => null)
     savingRef.current = false
     setSaving(false)
-    setSaveFailed(!undone)
+    setSaveFailed(put === null || put.failed)
   }
   const copy = copyOf(cue.contentId)
   const unsavedTracks = [...unsavedSet].filter(savable).length

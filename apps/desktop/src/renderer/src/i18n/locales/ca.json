@@ -1434,6 +1434,8 @@
         "savedLine_other": "{{count}} ajustades i desades",
         "pendingLine_one": "{{count}} ajustada sense desar",
         "pendingLine_other": "{{count}} ajustades sense desar",
+        "notBack_one": "{{count}} no s'ha pogut tornar perquè l'has canviada després",
+        "notBack_other": "{{count}} no s'han pogut tornar perquè les has canviades després",
         "undo": "Desfer"
       },
       "engine": {

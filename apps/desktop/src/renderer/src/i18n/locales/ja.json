@@ -1434,6 +1434,8 @@
         "savedLine_other": "{{count}} トラックを調整して保存",
         "pendingLine_one": "{{count}} トラックを調整（未保存）",
         "pendingLine_other": "{{count}} トラックを調整（未保存）",
+        "notBack_one": "{{count}} トラックは後で変更したため元に戻せませんでした",
+        "notBack_other": "{{count}} トラックは後で変更したため元に戻せませんでした",
         "undo": "元に戻す"
       },
       "engine": {

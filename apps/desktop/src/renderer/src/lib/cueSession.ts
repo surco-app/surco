@@ -8,6 +8,7 @@ import {
 } from '../../../shared/cueDraft'
 import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import type { EditableGrid } from '../../../shared/gridEdit'
+import type { GridLeft, GridWas } from '../../../shared/gridReview'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
 import type { GridReview } from './gridAdjust'
 import type { GridGateKey } from './gridGate'
@@ -21,14 +22,11 @@ export type AutoMark =
 
 // The grid and cues a track had before Surco saved a fitted grid over them with nobody
 // pressing Save: what is needed to put them back.
-export interface GridBefore {
-  contentId: string
-  path: string
-  label: string
-  flowId: string
-  grid: EditableGrid
-  cues: { ms: number; kind: number; color: number | null }[]
-}
+export type GridBefore = { contentId: string; path: string; label: string } & GridWas & {
+    // What Surco saved in their place. Undo goes ahead only on a track that still reads like
+    // this, so nothing the DJ changed afterwards is written over.
+    left: GridLeft
+  }
 
 export type GridAdjust =
   | {

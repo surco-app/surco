@@ -1434,6 +1434,8 @@
         "savedLine_other": "{{count}} ajustadas e salvas",
         "pendingLine_one": "{{count}} ajustada, não salva",
         "pendingLine_other": "{{count}} ajustadas, não salvas",
+        "notBack_one": "{{count}} não pôde ser desfeita porque você a alterou depois",
+        "notBack_other": "{{count}} não puderam ser desfeitas porque você as alterou depois",
         "undo": "Desfazer"
       },
       "engine": {

@@ -1434,6 +1434,8 @@
         "savedLine_other": "{{count}} angepasst und gespeichert",
         "pendingLine_one": "{{count}} angepasst, nicht gespeichert",
         "pendingLine_other": "{{count}} angepasst, nicht gespeichert",
+        "notBack_one": "{{count}} konnte nicht zurückgesetzt werden, weil du ihn danach geändert hast",
+        "notBack_other": "{{count}} konnten nicht zurückgesetzt werden, weil du sie danach geändert hast",
         "undo": "Rückgängig"
       },
       "engine": {

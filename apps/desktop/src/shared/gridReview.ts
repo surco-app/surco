@@ -1,4 +1,4 @@
-import type { EditableGrid } from './gridEdit'
+import { type EditableGrid, gridBeats } from './gridEdit'
 
 export type GridReview =
   | { kind: 'tempo'; heardBpm: number; programBpm: number }
@@ -16,6 +16,38 @@ export interface GridWas {
 export interface GridLeft {
   grid: EditableGrid
   cues: { ms: number; kind: number }[]
+}
+
+const SAME_MS = 1
+
+// Each cue stands for one of the others: two on one spot are not two apart.
+export function cuesAsLeft(cues: { ms: number; kind: number }[], left: GridLeft['cues']): boolean {
+  if (cues.length !== left.length) return false
+  const free = [...left]
+  for (const cue of cues) {
+    const at = free.findIndex((c) => c.kind === cue.kind && Math.abs(c.ms - cue.ms) <= SAME_MS)
+    if (at === -1) return false
+    free.splice(at, 1)
+  }
+  return true
+}
+
+// Told beat by beat and not by tempo and anchor: rekordbox keeps each beat as a whole
+// millisecond, and the line fitted through those is never the numbers Surco saved.
+function beatsAsLeft(beats: { ms: number; beat: number }[], grid: EditableGrid): boolean {
+  if (beats.length === 0) return false
+  const left = gridBeats(grid, beats[beats.length - 1].ms + SAME_MS)
+  return (
+    left.length === beats.length &&
+    left.every((b, i) => b.beat === beats[i].beat && Math.abs(b.ms - beats[i].ms) <= SAME_MS)
+  )
+}
+
+export function readsAsLeft(
+  read: { grid: { ms: number; beat: number }[]; cues: { ms: number; kind: number }[] },
+  left: GridLeft,
+): boolean {
+  return beatsAsLeft(read.grid, left.grid) && cuesAsLeft(read.cues, left.cues)
 }
 
 export interface GridReviewEntry {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type GridReviewEntry, isGridReviewEntry } from './gridReview'
+import { gridBeats } from './gridEdit'
+import { type GridLeft, type GridReviewEntry, isGridReviewEntry, readsAsLeft } from './gridReview'
 
 const adjusted: GridReviewEntry = {
   contentId: 'rb:1',
@@ -80,5 +81,68 @@ describe('isGridReviewEntry', () => {
     expect(isGridReviewEntry(aside({ kind: 'tempo', heardBpm: 140 }))).toBe(false)
     expect(isGridReviewEntry(aside({ kind: 'gate', key: '' }))).toBe(false)
     expect(isGridReviewEntry(aside(null))).toBe(false)
+  })
+})
+
+// Undo writes the old grid and cues over the track. It may only do so on a track that still
+// holds what Surco saved: anything else there is the DJ's later work.
+describe('readsAsLeft', () => {
+  const left: GridLeft = {
+    grid: {
+      bpm: 128.02,
+      anchorMs: 12.4,
+      zones: [{ fromMs: 60000, bpm: 127.9, anchorMs: 60010.3 }],
+    },
+    cues: [
+      { ms: 12.4, kind: 0 },
+      { ms: 30012.4, kind: 1 },
+    ],
+  }
+  const DURATION_MS = 120000
+  const beats = gridBeats(left.grid, DURATION_MS)
+
+  it('knows the track Surco saved, as the program hands it back with ids of its own', () => {
+    expect(readsAsLeft({ grid: beats, cues: [...left.cues].reverse() }, left)).toBe(true)
+  })
+
+  // rekordbox keeps each beat and each cue as a whole millisecond. Read back, the grid Surco
+  // saved is never the same numbers, and an undo that asked for them would never go ahead.
+  it('knows it too once the program rounded every beat and cue to a whole millisecond', () => {
+    const rounded = beats.map((b) => ({ ...b, ms: Math.round(b.ms) }))
+    const cues = left.cues.map((c) => ({ ...c, ms: Math.round(c.ms) }))
+    expect(readsAsLeft({ grid: rounded, cues }, left)).toBe(true)
+  })
+
+  it('refuses a grid moved since, even by a few milliseconds', () => {
+    const moved = beats.map((b) => ({ ...b, ms: b.ms + 3 }))
+    expect(readsAsLeft({ grid: moved, cues: left.cues }, left)).toBe(false)
+  })
+
+  it('refuses a grid whose bar starts on another beat', () => {
+    const turned = beats.map((b) => ({ ...b, beat: (b.beat % 4) + 1 }))
+    expect(readsAsLeft({ grid: turned, cues: left.cues }, left)).toBe(false)
+  })
+
+  it('refuses a grid with another tempo from some point on', () => {
+    const other = gridBeats({ bpm: 128.02, anchorMs: 12.4 }, DURATION_MS)
+    expect(readsAsLeft({ grid: other, cues: left.cues }, left)).toBe(false)
+  })
+
+  it('refuses a track with no grid', () => {
+    expect(readsAsLeft({ grid: [], cues: left.cues }, left)).toBe(false)
+  })
+
+  it('refuses a track with a cue added, removed, moved or turned into another kind', () => {
+    const reads = (cues: GridLeft['cues']) => readsAsLeft({ grid: beats, cues }, left)
+    expect(reads([...left.cues, { ms: 90000, kind: 2 }])).toBe(false)
+    expect(reads(left.cues.slice(1))).toBe(false)
+    expect(reads([left.cues[0], { ms: 30032.4, kind: 1 }])).toBe(false)
+    expect(reads([left.cues[0], { ms: 30012.4, kind: 2 }])).toBe(false)
+  })
+
+  it('pairs each cue with one of its own, so two cues on one spot do not stand for two apart', () => {
+    const twice = [left.cues[0], { ...left.cues[0] }]
+    expect(readsAsLeft({ grid: beats, cues: twice }, { ...left, cues: twice })).toBe(true)
+    expect(readsAsLeft({ grid: beats, cues: twice }, left)).toBe(false)
   })
 })

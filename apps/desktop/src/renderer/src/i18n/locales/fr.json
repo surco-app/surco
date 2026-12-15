@@ -1434,6 +1434,8 @@
         "savedLine_other": "{{count}} ajustés et enregistrés",
         "pendingLine_one": "{{count}} ajusté, non enregistré",
         "pendingLine_other": "{{count}} ajustés, non enregistrés",
+        "notBack_one": "{{count}} n’a pas pu être rétabli car tu l’as modifié ensuite",
+        "notBack_other": "{{count}} n’ont pas pu être rétablis car tu les as modifiés ensuite",
         "undo": "Annuler"
       },
       "engine": {

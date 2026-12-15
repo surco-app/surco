@@ -10,7 +10,7 @@ import {
   type GridFit,
   gridBeats,
 } from '../../../shared/gridEdit'
-import type { TrackCues } from '../../../shared/types'
+import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
 import {
@@ -307,22 +307,27 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect([...unsavedCueTracks()]).toEqual(['201'])
   })
 
+  // The program now reads what was written, the cues under ids of its own.
+  const tookIt = (read: TrackCues, written: SaveCuesRequest): TrackCues => ({
+    ...read,
+    grid: gridBeats(written.grid as EditableGrid, read.durationMs),
+    cues: written.wanted.map((w, i) => ({ id: `n${i}`, ms: w.ms, kind: w.kind, color: w.color })),
+    fingerprint: 'f-after',
+    gridFingerprint: 'g-after',
+  })
+
   it('puts the saved grid and its cues back and saves them when the adjustment is undone', async () => {
     const read = readOn('201', LATE)
     const reads = { '201': read }
     const { client, save } = saving(reads)
     await adjustGrids(client, [targetOf('201')], settings)
     await saveAdjustedGrids(client, [targetOf('201')], settings)
-    const written = save.mock.calls[0][0][0]
-    // The program now reads what was written, the cues under ids of its own.
-    reads['201'] = {
-      ...read,
-      grid: gridBeats(written.grid as EditableGrid, read.durationMs),
-      cues: written.wanted.map((w, i) => ({ id: `n${i}`, ms: w.ms, kind: w.kind, color: w.color })),
-      fingerprint: 'f-after',
-      gridFingerprint: 'g-after',
-    }
-    expect(await undoAdjustedGrids(client, ['201'], settings)).toBe(true)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    expect(await undoAdjustedGrids(client, ['201'], settings)).toEqual({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+    })
     expect(save).toHaveBeenCalledTimes(2)
     const back = save.mock.calls[1][0][0]
     expect(back.grid?.anchorMs).toBeCloseTo(editableGridOf(read.grid)?.anchorMs ?? Number.NaN, 3)
@@ -331,6 +336,55 @@ describe('Ajustar rejilla saving what it adjusted', () => {
       read.cues.map((c, i) => [`n${i}`, Math.round(c.ms)]),
     )
     expect(gridAdjusts().has('201')).toBe(false)
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // A track the DJ changed after the batch is not put back, so its adjustment stays to be
+  // undone later; the ones that went back and the ones never saved are done with.
+  it('forgets only the tracks that went back and still takes back the pending ones', async () => {
+    const reads: Record<string, TrackCues> = {
+      '201': readOn('201', LATE),
+      '207': readOn('207', LATE),
+      '208': readOn('208', LATE),
+    }
+    const { client, save } = saving(reads)
+    const hand = keepHandDraft(reads['208'], reads['208'].cues[0].ms + 40)
+    const targets = ['201', '207', '208'].map(targetOf)
+    await adjustGrids(client, targets, settings)
+    await saveAdjustedGrids(client, targets, settings)
+    const written = save.mock.calls[0][0]
+    expect(written.map((r) => r.contentId)).toEqual(['201', '207'])
+    reads['201'] = tookIt(reads['201'], written[0])
+    const theirs = tookIt(reads['207'], written[1])
+    reads['207'] = {
+      ...theirs,
+      cues: theirs.cues.map((c, n) => (n === 0 ? { ...c, ms: c.ms + 20 } : c)),
+    }
+    expect(await undoAdjustedGrids(client, ['201', '207', '208'], settings)).toEqual({
+      back: ['201'],
+      skipped: ['207'],
+      failed: false,
+    })
+    expect(save.mock.calls[1][0].map((r) => r.contentId)).toEqual(['201'])
+    expect([...gridAdjusts().keys()]).toEqual(['207'])
+    expect(draftOf('208')).toBe(hand)
+    expect([...unsavedCueTracks()]).toEqual(['208'])
+  })
+
+  it('keeps every saved adjustment when the save back fails, so undo can be pressed again', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read }
+    const { client, save } = saving(reads)
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    save.mockRejectedValueOnce(new Error('locked'))
+    expect(await undoAdjustedGrids(client, ['201'], settings)).toEqual({
+      back: [],
+      skipped: [],
+      failed: true,
+    })
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
     expect([...unsavedCueTracks()]).toEqual([])
   })
 })

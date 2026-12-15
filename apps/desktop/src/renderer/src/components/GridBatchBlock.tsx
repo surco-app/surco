@@ -35,10 +35,12 @@ export function GridBatchBlock({
   const queryClient = useQueryClient()
   const settings = useAppSettings()
   const adjusts = useGridAdjusts()
-  const undoable = useGridAdjustsUndoable(targets.map((t) => t.contentId))
+  const ids = targets.map((t) => t.contentId)
+  const undoable = useGridAdjustsUndoable(ids)
   const [busy, setBusy] = useState(false)
   const [at, setAt] = useState<{ index: number; label: string } | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
+  const [notBack, setNotBack] = useState(0)
   if (targets.every((t) => cueProgramOf(t.contentId).fixedGrid !== null)) return null
   const adjustOf = (contentId: string) => adjusts.get(contentId)
   const checks = targets.map((t) => checkOf(t.contentId))
@@ -80,6 +82,7 @@ export function GridBatchBlock({
   })
   const adjust = async () => {
     setBusy(true)
+    setNotBack(0)
     try {
       await adjustGrids(queryClient, targets, settings, (index, target) =>
         setAt({ index, label: target.label }),
@@ -94,8 +97,9 @@ export function GridBatchBlock({
   const undo = async () => {
     setBusy(true)
     try {
-      const ids = targets.map((t) => t.contentId)
-      setSaveFailed(!(await undoAdjustedGrids(queryClient, ids, settings)))
+      const put = await undoAdjustedGrids(queryClient, ids, settings)
+      setSaveFailed(put.failed)
+      setNotBack(put.skipped.length)
     } finally {
       setBusy(false)
     }
@@ -218,6 +222,11 @@ export function GridBatchBlock({
       {saveFailed && (
         <p data-testid="grid-batch-save-failed" className="mt-3 text-xs text-warn">
           {tr('editor.cues.saveFailed')}
+        </p>
+      )}
+      {notBack > 0 && (
+        <p data-testid="grid-batch-not-back" className="mt-3 text-xs text-warn">
+          {tr('editor.cues.gridBatch.notBack', { count: notBack })}
         </p>
       )}
       {(adjusted.length > 0 || undoable) && (

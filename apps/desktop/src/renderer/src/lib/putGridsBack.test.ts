@@ -1,0 +1,271 @@
+// @vitest-environment jsdom
+import { QueryClient } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import { startDraft } from '../../../shared/cueDraft'
+import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
+import type { QueuedCues, TrackCues } from '../../../shared/types'
+import { installApi, testSettings } from '../test/api'
+import {
+  autoMarkAnswered,
+  cueDraftKey,
+  type GridBefore,
+  keepDraft,
+  keptDrafts,
+  resetCueSession,
+} from './cueSession'
+import { gridTaken, putGridsBack } from './putGridsBack'
+
+const DURATION_MS = 300000
+const OLD: EditableGrid = { bpm: 145, anchorMs: 102 }
+const NEW: EditableGrid = { bpm: 145, anchorMs: 4.3 }
+const OLD_CUES = [
+  { ms: 20791.7, kind: 1, color: 3 },
+  { ms: 124239.9, kind: 2, color: null },
+]
+const NEW_CUES = OLD_CUES.map((c) => ({ ...c, ms: c.ms - 97.7 }))
+
+const settings = {
+  cueFlows: testSettings.cueFlows,
+  cueLettersByTime: testSettings.cueLettersByTime,
+  cueFlowToRekordbox: false,
+  cueFlowToTraktor: false,
+  cueFlowToEngine: false,
+  cueFlowToSerato: false,
+  cueFlowToVirtualdj: false,
+}
+
+const itemOf = (contentId: string): GridBefore => ({
+  contentId,
+  path: `/m/${contentId}.mp3`,
+  label: contentId,
+  flowId: 'mine',
+  grid: OLD,
+  cues: OLD_CUES,
+  left: { grid: NEW, cues: NEW_CUES.map(({ ms, kind }) => ({ ms, kind })) },
+})
+
+// The track as rekordbox hands it back after Surco's save: whole milliseconds, ids of its own.
+const leftRead = (contentId: string): TrackCues => ({
+  contentId,
+  analysed: true,
+  grid: gridBeats(NEW, DURATION_MS).map((b) => ({ ...b, ms: Math.round(b.ms) })),
+  strong: [],
+  phrases: [],
+  cues: NEW_CUES.map((c, n) => ({ ...c, id: `${contentId}-n${n}`, ms: Math.round(c.ms) })),
+  wave: null,
+  durationMs: DURATION_MS,
+  fingerprint: 'f-after',
+  gridFingerprint: 'g-after',
+})
+
+const queuedLeft: QueuedCues = {
+  wanted: NEW_CUES.map((c, n) => ({ ...c, id: `c${n}` })),
+  fingerprint: 'f0',
+  grid: NEW,
+  gridFingerprint: 'g0',
+}
+
+afterEach(resetCueSession)
+
+function setup(
+  reads: Record<string, TrackCues>,
+  queued: Record<string, QueuedCues> = {},
+  save = vi.fn<Api['cues']['save']>(async () => {}),
+) {
+  const undo = vi.fn<Api['cues']['undo']>(async () => {})
+  installApi({
+    cues: {
+      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => reads[id] ?? null),
+      queued: vi.fn<Api['cues']['queued']>(async (id) => queued[id] ?? null),
+      liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+        Object.fromEntries(
+          ids.map((id) => [id, { cues: reads[id].cues, fingerprint: reads[id].fingerprint }]),
+        ),
+      ),
+      save,
+      undo,
+    },
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { client, save, undo }
+}
+
+const all = () => true
+
+describe('putting back the grids Surco saved', () => {
+  // Changes the DJ has not saved yet sit on the grid Surco left. Writing the old grid under
+  // them, or replacing them with the way back, would lose that work.
+  it('skips a track with changes waiting and leaves them as they are', async () => {
+    const read = leftRead('201')
+    const { client, save, undo } = setup({ '201': read })
+    const hand = startDraft(read.cues, 'mine', [], editableGridOf(read.grid), 'g-after')
+    keepDraft('201', cueDraftKey('201', read.fingerprint, null), hand, {
+      path: '/m/201.mp3',
+      label: '201',
+      fingerprint: read.fingerprint,
+    })
+    expect(await putGridsBack(client, settings, all, [itemOf('201')])).toEqual({
+      back: [],
+      skipped: ['201'],
+      failed: false,
+    })
+    expect(keptDrafts().map((d) => d.draft)).toEqual([hand])
+    expect(keptDrafts()[0].draft).toBe(hand)
+    expect(save).not.toHaveBeenCalled()
+    expect(undo).not.toHaveBeenCalled()
+  })
+
+  // Whatever the track holds now that is not what Surco saved is the DJ's later work.
+  it.each([
+    [
+      'a cue added',
+      (r: TrackCues) => ({
+        ...r,
+        cues: [...r.cues, { id: 'mine', ms: 200000, kind: 3, color: null }],
+      }),
+    ],
+    [
+      'a cue moved 20 ms',
+      (r: TrackCues) => ({
+        ...r,
+        cues: r.cues.map((c, n) => (n === 0 ? { ...c, ms: c.ms + 20 } : c)),
+      }),
+    ],
+    [
+      'another grid',
+      (r: TrackCues) => ({ ...r, grid: gridBeats({ bpm: 145, anchorMs: 30 }, DURATION_MS) }),
+    ],
+  ])('skips a track that now reads with %s and saves nothing for it', async (_what, changed) => {
+    const { client, save } = setup({ '201': changed(leftRead('201')) })
+    expect(await putGridsBack(client, settings, all, [itemOf('201')])).toEqual({
+      back: [],
+      skipped: ['201'],
+      failed: false,
+    })
+    expect(save).not.toHaveBeenCalled()
+    expect(keptDrafts()).toEqual([])
+  })
+
+  // With the program open the save waits in its queue. Dropping it is the whole way back,
+  // but only when it is Surco's save and nothing else: the queue keeps one save per track,
+  // and the DJ's later one would go with it.
+  it('drops a waiting save that is exactly the one Surco made, and counts it as back', async () => {
+    const { client, save, undo } = setup({}, { '201': queuedLeft })
+    expect(await putGridsBack(client, settings, all, [itemOf('201')])).toEqual({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+    })
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(undo).toHaveBeenCalledWith('201')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'other cues',
+      { ...queuedLeft, wanted: [...queuedLeft.wanted, { ms: 200000, kind: 3, color: null }] },
+    ],
+    ['another grid', { ...queuedLeft, grid: { bpm: 145, anchorMs: 30 } }],
+    ['no grid', { wanted: queuedLeft.wanted, fingerprint: 'f0' }],
+  ])('leaves a waiting save with %s in the queue and skips the track', async (_what, queued) => {
+    const { client, save, undo } = setup({ '201': leftRead('201') }, { '201': queued })
+    expect(await putGridsBack(client, settings, all, [itemOf('201')])).toEqual({
+      back: [],
+      skipped: ['201'],
+      failed: false,
+    })
+    expect(undo).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('saves the old grid and the cues at their old places, on the ids the program gave them', async () => {
+    const { client, save } = setup({ '201': leftRead('201'), '202': leftRead('202') })
+    expect(await putGridsBack(client, settings, all, [itemOf('201'), itemOf('202')])).toEqual({
+      back: ['201', '202'],
+      skipped: [],
+      failed: false,
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+    const reqs = save.mock.calls[0][0]
+    expect(reqs.map((r) => r.contentId)).toEqual(['201', '202'])
+    expect(reqs[0].grid).toEqual(OLD)
+    expect(reqs[0].gridFingerprint).toBe('g-after')
+    expect(reqs[0].fingerprint).toBe('f-after')
+    expect(reqs[0].wanted).toEqual(OLD_CUES.map((c, n) => ({ ...c, id: `201-n${n}` })))
+    expect(keptDrafts()).toEqual([])
+  })
+
+  // A way back left behind as a draft would show the track as edited by the DJ and be saved
+  // with their next Save all, and the undo would be gone with nothing undone.
+  it('says the save failed, counts no track as back and leaves no draft of its own', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      throw new Error('locked')
+    })
+    const { client } = setup({ '201': leftRead('201') }, {}, save)
+    expect(await putGridsBack(client, settings, all, [itemOf('201')])).toEqual({
+      back: [],
+      skipped: [],
+      failed: true,
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(keptDrafts()).toEqual([])
+  })
+
+  // A save counts as the DJ's answer to the suggested cues. This one is Surco taking its own
+  // grid back: the DJ decided nothing about the cues, so the suggestions must still come.
+  it('does not count its save as the DJ answering the suggested cues', async () => {
+    const { client, save } = setup({ '201': leftRead('201') })
+    await putGridsBack(client, settings, all, [itemOf('201')])
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(autoMarkAnswered('201')).toBe(false)
+  })
+})
+
+// rekordbox answers a save it refuses with a notice, not an error, so a save that resolved
+// says nothing about the grid having reached the track.
+describe('whether the program took the grid Surco saved', () => {
+  const left = itemOf('201').left
+
+  it('is taken when the track reads as saved', async () => {
+    const { client } = setup({ '201': leftRead('201') })
+    expect(await gridTaken(client, '201', left)).toBe(true)
+  })
+
+  it('is not taken when the track still reads as before and no save waits', async () => {
+    const before = {
+      ...leftRead('201'),
+      grid: gridBeats(OLD, DURATION_MS),
+      cues: OLD_CUES.map((c, n) => ({ ...c, id: `c${n}` })),
+    }
+    const { client } = setup({ '201': before })
+    expect(await gridTaken(client, '201', left)).toBe(false)
+  })
+
+  it('reads the track anew instead of trusting what was read before the save', async () => {
+    const reads = { '201': { ...leftRead('201'), grid: gridBeats(OLD, DURATION_MS) } }
+    const { client } = setup(reads)
+    expect(await gridTaken(client, '201', left)).toBe(false)
+    reads['201'] = leftRead('201')
+    expect(await gridTaken(client, '201', left)).toBe(true)
+  })
+
+  it('is taken while the same save waits for the program to close', async () => {
+    const before = { ...leftRead('201'), grid: gridBeats(OLD, DURATION_MS) }
+    const { client } = setup({ '201': before }, { '201': queuedLeft })
+    expect(await gridTaken(client, '201', left)).toBe(true)
+  })
+
+  it('is not taken when the save that waits is another one', async () => {
+    const before = { ...leftRead('201'), grid: gridBeats(OLD, DURATION_MS) }
+    const other = { ...queuedLeft, grid: { bpm: 145, anchorMs: 30 } }
+    const { client } = setup({ '201': before }, { '201': other })
+    expect(await gridTaken(client, '201', left)).toBe(false)
+  })
+
+  it('is not taken when the track is gone', async () => {
+    const { client } = setup({})
+    expect(await gridTaken(client, '201', left)).toBe(false)
+  })
+})

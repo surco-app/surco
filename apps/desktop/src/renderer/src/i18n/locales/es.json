@@ -1434,6 +1434,8 @@
         "savedLine_other": "{{count}} ajustadas y guardadas",
         "pendingLine_one": "{{count}} ajustada sin guardar",
         "pendingLine_other": "{{count}} ajustadas sin guardar",
+        "notBack_one": "{{count}} no se pudo devolver porque la cambiaste después",
+        "notBack_other": "{{count}} no se pudieron devolver porque las cambiaste después",
         "undo": "Deshacer"
       },
       "engine": {

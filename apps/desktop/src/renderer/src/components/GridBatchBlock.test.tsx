@@ -69,7 +69,7 @@ function setup({
   saveAdjustedGrids.mockImplementation(async () => null)
   undoAdjustedGrids.mockImplementation(async (_client, ids) => {
     undoGridAdjusts(ids)
-    return true
+    return { back: [], skipped: [], failed: false }
   })
   const onShowInList = vi.fn()
   const onOpen = vi.fn()
@@ -208,6 +208,52 @@ describe('Grid over several selected tracks', () => {
     await waitFor(() => expect(undoAdjustedGrids).toHaveBeenCalledTimes(1))
     expect(undoAdjustedGrids.mock.calls[0][1]).toEqual(['201', '202', '203'])
     expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
+  })
+
+  // A track the DJ changed after the batch is left as they have it. Saying nothing, the undo
+  // read as done for every track and the grids that stayed adjusted went unnoticed.
+  it('says how many tracks could not be put back because they were changed afterwards', async () => {
+    setup({ results: { '201': { kind: 'adjusted', before: null, after: AFTER } } })
+    undoAdjustedGrids.mockImplementation(async () => ({
+      back: ['201'],
+      skipped: ['202', '203'],
+      failed: false,
+    }))
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    fireEvent.click(await screen.findByTestId('grid-batch-undo'))
+    expect(await screen.findByTestId('grid-batch-not-back')).toHaveTextContent(
+      '2 no se pudieron devolver porque las cambiaste después',
+    )
+    expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
+    undoAdjustedGrids.mockImplementation(async () => ({
+      back: [],
+      skipped: ['202'],
+      failed: false,
+    }))
+    fireEvent.click(screen.getByTestId('grid-batch-undo'))
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-batch-not-back')).toHaveTextContent(
+        '1 no se pudo devolver porque la cambiaste después',
+      ),
+    )
+  })
+
+  it('says nothing about tracks left as they are when every one went back', async () => {
+    setup({ results: { '201': { kind: 'adjusted', before: null, after: AFTER } } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    fireEvent.click(await screen.findByTestId('grid-batch-undo'))
+    await waitFor(() => expect(undoAdjustedGrids).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-undo')).toBeNull())
+    expect(screen.queryByTestId('grid-batch-not-back')).toBeNull()
+  })
+
+  it('says the save failed when the grids could not be saved back', async () => {
+    setup({ results: { '201': { kind: 'adjusted', before: null, after: AFTER } } })
+    undoAdjustedGrids.mockImplementation(async () => ({ back: [], skipped: [], failed: true }))
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    fireEvent.click(await screen.findByTestId('grid-batch-undo'))
+    expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('grid-batch-not-back')).toBeNull()
   })
 
   it('opens a set-aside track in the editor', async () => {

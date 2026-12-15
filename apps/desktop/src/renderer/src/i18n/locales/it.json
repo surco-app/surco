@@ -1434,6 +1434,8 @@
         "savedLine_other": "{{count}} regolati e salvati",
         "pendingLine_one": "{{count}} regolato, non salvato",
         "pendingLine_other": "{{count}} regolati, non salvati",
+        "notBack_one": "{{count}} non è stato ripristinato perché l'hai modificato dopo",
+        "notBack_other": "{{count}} non sono stati ripristinati perché li hai modificati dopo",
         "undo": "Annulla"
       },
       "engine": {
