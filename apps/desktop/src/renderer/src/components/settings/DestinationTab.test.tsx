@@ -7,6 +7,7 @@ import type { Api } from '../../../../preload/api'
 import { settingsDestination } from '../../../../shared/destination'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../../shared/editorSections'
 import i18n from '../../i18n'
+import ca from '../../i18n/locales/ca.json'
 import en from '../../i18n/locales/en.json'
 import es from '../../i18n/locales/es.json'
 
@@ -1468,6 +1469,12 @@ describe('DestinationTab remove source option', () => {
     expect(es.settings.removeSourceAfterOutputHint).toBe(
       'Cuando su copia en la carpeta de salida está comprobada, pasa a Copias o a la papelera.',
     )
+  })
+
+  // Its neighbours in the list are infinitives, as every Catalan option label is.
+  it('labels the option with an infinitive in Catalan', () => {
+    expect(ca.settings.removeSourceAfterOutput).toBe("Retirar el fitxer d'origen")
+    expect(ca.settings.clearListAfterConvert).toMatch(/^Buidar /)
   })
 
   it('names the Recycle Bin on Windows', () => {

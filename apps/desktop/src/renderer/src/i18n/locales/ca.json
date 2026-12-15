@@ -2071,7 +2071,7 @@
     "outputFormatHint": "«Igual que l'origen» manté cada fitxer en el seu propi format, així que un lot mixt no es reconverteix mai. AIFF/WAV/FLAC/ALAC són sense pèrdua (FLAC i ALAC comprimits). MP3 ocupa menys. Un fitxer que ja és en aquest format es copia sense recodificar.",
     "clearListAfterConvert": "Buidar la llista en acabar un lot",
     "clearListAfterConvertHint": "Les pistes convertides surten de la llista, amb Desfer. Les que fallin s'hi queden.",
-    "removeSourceAfterOutput": "Retira el fitxer d'origen",
+    "removeSourceAfterOutput": "Retirar el fitxer d'origen",
     "removeSourceAfterOutputHint": "Quan la seva còpia a la carpeta de sortida està comprovada, passa a Còpies o a la paperera.",
     "removeSourceAfterOutputHintWin": "Quan la seva còpia a la carpeta de sortida està comprovada, passa a Còpies o a la paperera de reciclatge.",
     "removeSourceAfterOutputNeverHint": "Quan la seva còpia a la carpeta de sortida està comprovada, s'elimina del tot.",
