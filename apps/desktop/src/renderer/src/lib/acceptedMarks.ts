@@ -22,23 +22,24 @@ export interface MarksBefore {
   path: string
   label: string
   flowId: string
-  // The baseline accept started from, with the program's ids.
-  cues: WantedCue[]
+  // Null when what a twin had could not be known, so undo says it cannot put it back instead of
+  // guessing and writing over it.
+  cues: WantedCue[] | null
   loopIds: string[]
-  // The baseline was a save still waiting for the program.
+  // A queued save replaced by ours is lost if the queue is dropped, so undo writes it back.
   fromQueue: boolean
-  // The proposals as they were, so undo gives them back. Null for a twin, which had none.
+  // Undo gives the proposals back. A twin had none.
   mark: AutoMark | null
-  // What the save asked for, to know our own waiting save and the cues it added.
+  // Tells our own waiting save from a newer one, and the cues we added from the DJ's.
   wrote: WantedCue[]
 }
 
 export interface AcceptedMarks {
   contentId: string
   cues: number
-  // The draft accept left, so a later edit is not saved as ours.
+  // A draft edited after the accept is the DJ's, not ours to save.
   after: CueDraft
-  // Null when the track already had changes waiting: its draft stays the DJ's to save.
+  // Null when the track had a draft of the DJ's: saving it would write their changes for them.
   before: MarksBefore | null
 }
 
@@ -51,9 +52,9 @@ export type AcceptedMarksSaved =
       befores: MarksBefore[]
       done: Extract<CueDraftsSaved, { ok: true }>
     }
-  | { ok: false }
+  | { ok: false; program?: DjProgram }
 
-export type MarksBackOutcome = 'back' | 'dropped' | 'changed' | 'locked' | 'failed'
+export type MarksBackOutcome = 'back' | 'dropped' | 'changed' | 'locked' | 'failed' | 'unknown'
 
 export interface MarksBack {
   ok: boolean
@@ -64,27 +65,27 @@ export interface MarksBack {
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
 
 // The twin's cues as the save planned on them: the flow only adds after what the twin held, and
-// the plan read it through the same queries, so the cache still holds what it started from.
-function twinBefore(
-  client: QueryClient,
-  req: SaveCuesRequest,
-  source: MarksBefore,
-): MarksBefore | null {
+// the plan read it through the same queries, so the cache holds what it started from. The
+// program has the save by now, so reading it again would give our cues: when the cache no
+// longer has it, or does not lead the save, the twin is still listed with what it had unknown.
+function twinBefore(client: QueryClient, req: SaveCuesRequest, flowId: string): MarksBefore {
   const read = client.getQueryData<TrackCues | null>(trackCuesQuery(req.contentId).queryKey)
   const queued = client.getQueryData<QueuedCues | null>(queuedCuesQuery(req.contentId).queryKey)
-  if (!read) return null
-  const fromQueue = !!queued && queued.fingerprint === read.fingerprint
-  const cues = fromQueue
-    ? queued.wanted
-    : read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
-  if (JSON.stringify(req.wanted.slice(0, cues.length)) !== JSON.stringify(cues)) return null
+  const fromQueue = !!read && !!queued && queued.fingerprint === read.fingerprint
+  const had = !read
+    ? null
+    : fromQueue && queued
+      ? queued.wanted
+      : read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
+  const cues =
+    had && JSON.stringify(req.wanted.slice(0, had.length)) === JSON.stringify(had) ? had : null
   return {
     contentId: req.contentId,
     path: req.path,
     label: req.label,
-    flowId: source.flowId,
+    flowId,
     cues,
-    loopIds: read.cues.filter((c) => c.loop).map((c) => c.id),
+    loopIds: read?.cues.filter((c) => c.loop).map((c) => c.id) ?? [],
     fromQueue,
     mark: null,
     wrote: req.wanted,
@@ -111,15 +112,19 @@ export async function saveAcceptedMarks(
   if (mine.length === 0) return null
   const ids = new Set(mine.map((a) => a.contentId))
   const done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable)
-  if (!done?.ok) return { ok: false }
-  const written = new Set(done.mine.map((r) => r.contentId))
-  const saved = mine.filter((a) => written.has(a.contentId))
-  const befores = saved.flatMap((a) => (a.before ? [a.before] : []))
-  const twins = done.twins.flatMap((req) => {
-    const source = befores.find((b) => b.path === req.path)
-    const before = source && twinBefore(client, req, source)
-    return before ? [before] : []
-  })
+  // Nothing chosen could be saved now: the line names the program that held them back.
+  if (!done) {
+    const held = mine.find((a) => !savable(a.contentId))
+    return held ? { ok: false, program: programOf(held.contentId) } : { ok: false }
+  }
+  if (!done.ok) return done.program ? { ok: false, program: done.program } : { ok: false }
+  const written = mine.filter((a) => done.mine.some((r) => r.contentId === a.contentId))
+  // One edited while the save ran keeps its draft: written, yet still pending for the DJ.
+  const saved = written.filter((a) => !unsavedCueTracks().has(a.contentId))
+  const befores = written.flatMap((a) => (a.before ? [a.before] : []))
+  const twins = done.twins.map((req) =>
+    twinBefore(client, req, befores.find((b) => b.path === req.path)?.flowId ?? ''),
+  )
   await forgetWritten(
     client,
     [...done.mine, ...done.twins].map((r) => r.contentId),
@@ -162,17 +167,18 @@ function cuesBack(
     left.splice(left.indexOf(row), 1)
     back.push({ ...cue, id: row.id })
   }
-  return left.every((r) => wrote.some((w) => near(w.ms, r.ms))) ? back : null
+  return left.every((r) => wrote.some((w) => w.kind === r.kind && near(w.ms, r.ms))) ? back : null
 }
 
-const loopIdsOf = (before: MarksBefore, back: WantedCue[]): string[] =>
-  before.cues.flatMap((c, i) => {
+const loopIdsOf = (before: MarksBefore, had: WantedCue[], back: WantedCue[]): string[] =>
+  had.flatMap((c, i) => {
     const id = back[i].id
     return c.id !== undefined && before.loopIds.includes(c.id) && id !== undefined ? [id] : []
   })
 
 // Puts each track back as it was before the accept and saves them all in one write. A track
-// is skipped, and said so, when the DJ changed it since in Surco or in the program.
+// is skipped, and said so, when the DJ changed it since in Surco or in the program. The reads
+// all go out at once, so a large selection does not wait for each track in turn.
 export async function undoAcceptedMarks(
   client: QueryClient,
   befores: MarksBefore[],
@@ -181,13 +187,26 @@ export async function undoAcceptedMarks(
 ): Promise<MarksBack> {
   const outcomes = new Map<string, MarksBackOutcome>()
   const putBack: { before: MarksBefore; draft: CueDraft }[] = []
-  for (const before of befores) {
+  const reads = await Promise.all(
+    befores.map(({ contentId }) =>
+      Promise.all([
+        client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
+        client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }).catch(() => null),
+      ]),
+    ),
+  )
+  for (const [at, before] of befores.entries()) {
     const { contentId } = before
+    const had = before.cues
+    if (had === null) {
+      outcomes.set(contentId, 'unknown')
+      continue
+    }
     if (unsavedCueTracks().has(contentId)) {
       outcomes.set(contentId, 'changed')
       continue
     }
-    const queued = await client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 })
+    const [queued, read] = reads[at]
     const ours = queued !== null && JSON.stringify(queued.wanted) === JSON.stringify(before.wrote)
     if (queued !== null && !ours) {
       outcomes.set(contentId, 'changed')
@@ -209,19 +228,20 @@ export async function undoAcceptedMarks(
       outcomes.set(contentId, 'locked')
       continue
     }
-    const read = await client
-      .fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 })
-      .catch(() => null)
     const back = !read
       ? null
       : ours
-        ? before.cues
-        : cuesBack(read.cues, before.cues, before.wrote, programOf(contentId) === 'rekordbox')
+        ? had
+        : cuesBack(read.cues, had, before.wrote, programOf(contentId) === 'rekordbox')
     if (!read || !back) {
       outcomes.set(contentId, 'changed')
       continue
     }
-    const draft = startDraft(back, before.flowId, ours ? before.loopIds : loopIdsOf(before, back))
+    const draft = startDraft(
+      back,
+      before.flowId,
+      ours ? before.loopIds : loopIdsOf(before, had, back),
+    )
     keepDraft(
       contentId,
       cueDraftKey(contentId, read.fingerprint, queued),
@@ -261,7 +281,7 @@ export async function undoAcceptedMarks(
   }))
   return {
     ok,
-    skipped: tracks.filter((t) => t.outcome === 'changed' || t.outcome === 'locked').length,
+    skipped: tracks.filter((t) => ['changed', 'locked', 'unknown'].includes(t.outcome)).length,
     tracks,
   }
 }
