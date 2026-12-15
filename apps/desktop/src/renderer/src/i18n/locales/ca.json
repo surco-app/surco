@@ -1446,7 +1446,7 @@
         "adjusted": "Surco va ajustar aquesta graella el {{date}}",
         "stretches_one": "{{count}} tram",
         "stretches_other": "{{count}} trams",
-        "back": "Tornar a l'anterior",
+        "back": "Tornar enrere",
         "tempo": "tempo"
       },
       "engine": {

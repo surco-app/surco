@@ -61,9 +61,8 @@ describe('GridReviewNotice', () => {
     const notice = screen.getByTestId('grid-review-notice')
     expect(notice).toHaveAttribute('data-state', 'adjusted')
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('38 → 3 ms')
-    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
-      /^Surco ajustó esta rejilla el 15 dic$/,
-    )
+    expect(notice).toHaveAccessibleName('Surco ajustó esta rejilla el 15 dic')
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(/^15 dic$/)
     expect(screen.getByTestId('grid-review-back')).toHaveTextContent('Volver a la anterior')
     expect(screen.getByTestId('grid-review-done')).toHaveTextContent('Revisada')
     fireEvent.click(screen.getByTestId('grid-review-back'))
@@ -76,16 +75,12 @@ describe('GridReviewNotice', () => {
   it('says in how many stretches the grid was left, only when it is more than one', async () => {
     await i18n.changeLanguage('es')
     show(adjusted(3))
-    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
-      /^Surco ajustó esta rejilla el 15 dic · 3 tramos$/,
-    )
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(/^15 dic · 3 tramos$/)
   })
 
   it('writes the date as the language of the app does', () => {
     show(adjusted())
-    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
-      'Surco adjusted this grid on Dec 15',
-    )
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(/^Dec 15$/)
   })
 
   // Nothing was written to a grid set aside, so there is nothing to go back to: only why

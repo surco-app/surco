@@ -27,10 +27,13 @@ export function GridReviewNotice({
   const date = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short' }).format(
     entry.at,
   )
+  // The folded editor is 395 px wide and the sentence was cut there in every language. The
+  // green pill already says Surco adjusted it, so the line keeps what the pill lacks, and the
+  // sentence stays as the notice's name.
   const line =
     state.kind === 'adjusted'
       ? [
-          tr('editor.cues.gridReview.adjusted', { date }),
+          date,
           ...(state.zones > 1
             ? [tr('editor.cues.gridReview.stretches', { count: state.zones })]
             : []),
@@ -40,6 +43,8 @@ export function GridReviewNotice({
     <div
       data-testid="grid-review-notice"
       data-state={state.kind}
+      role="note"
+      aria-label={adjusted ? tr('editor.cues.gridReview.adjusted', { date }) : line}
       className={`flex h-7 shrink-0 items-center gap-2 whitespace-nowrap rounded-md pr-2.5 pl-1 text-xs ${
         adjusted ? 'bg-[var(--color-good)]/10' : 'bg-[var(--color-warn)]/10'
       }`}

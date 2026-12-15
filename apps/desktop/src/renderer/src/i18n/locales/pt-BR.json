@@ -1446,7 +1446,7 @@
         "adjusted": "O Surco ajustou esta grade em {{date}}",
         "stretches_one": "{{count}} trecho",
         "stretches_other": "{{count}} trechos",
-        "back": "Voltar à anterior",
+        "back": "Voltar atrás",
         "tempo": "tempo"
       },
       "engine": {

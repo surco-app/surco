@@ -1446,7 +1446,7 @@
         "adjusted": "Surco が {{date}} にこのグリッドを調整しました",
         "stretches_one": "{{count}} 区間",
         "stretches_other": "{{count}} 区間",
-        "back": "前のグリッドに戻す",
+        "back": "元に戻す",
         "tempo": "テンポ"
       },
       "engine": {

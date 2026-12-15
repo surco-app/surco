@@ -1446,7 +1446,7 @@
         "adjusted": "Surco a ajusté cette grille le {{date}}",
         "stretches_one": "{{count}} tronçon",
         "stretches_other": "{{count}} tronçons",
-        "back": "Revenir à la précédente",
+        "back": "Rétablir",
         "tempo": "tempo"
       },
       "engine": {
