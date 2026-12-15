@@ -324,6 +324,26 @@ describe('useGridChecks', () => {
     expect(gridAudit).toHaveBeenCalledTimes(4)
   })
 
+  // A track that starts mid-kick is drawn in the editor with one more beat at 0, so what the
+  // editor heard never matched the grid the list had judged: opening the track heard it with
+  // the new detector and the list kept the old verdict, also after a restart.
+  it('hears again the grid it judged when the editor heard it with its first kick drawn at 0', async () => {
+    const { gridAudit, client, wrapper } = setup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    expect(needsFix(result.current.checkOf('t2'))).toBe(true)
+    const beats = readOn('102', ANCHORS['102']).grid.map((b) => b.ms)
+    gridAudit.mockImplementation(async (_id, heard) => ({
+      windows: heard.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs: 0 })),
+      total: Math.ceil(heard.length / 8),
+      periodMs: PERIOD,
+      heardPerMinute: 30,
+    }))
+    await act(() => client.fetchQuery(gridAuditQuery('102', [0, ...beats])))
+    await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(false))
+    expect(gridAudit).toHaveBeenLastCalledWith('102', beats, 'high')
+  })
+
   it('recounts when tolerance changes without measuring again', async () => {
     const { gridAudit, wrapper } = setup()
     const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
