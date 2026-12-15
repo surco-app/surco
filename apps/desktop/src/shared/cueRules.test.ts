@@ -653,6 +653,14 @@ describe('flowOutcome on a grid that starts in silence', () => {
         },
       ],
     }
+    const callFirst: CueFlow = {
+      ...opener,
+      rules: [
+        opener.rules[0],
+        { ...opener.rules[1], place: 'call', color: { fixed: 1 } },
+        { ...opener.rules[1], place: 'hot' },
+      ],
+    }
     const marked = (
       from: number,
       startBars: number | null = 0,
@@ -757,14 +765,6 @@ describe('flowOutcome on a grid that starts in silence', () => {
       'keeps the CALL of a separate first-beat rule beside the start cue on the silent first beat, on a grid starting %i ms in (%s)',
       (from) => {
         const at = (bars: number) => from + beat(bars)
-        const callFirst: CueFlow = {
-          ...opener,
-          rules: [
-            opener.rules[0],
-            { ...opener.rules[1], place: 'call', color: { fixed: 1 } },
-            { ...opener.rules[1], place: 'hot' },
-          ],
-        }
         const out = marked(from, 0, undefined, [], callFirst)
         expect(out.status).toBe('plan')
         expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', from, 1], ...rest(at)])
@@ -782,6 +782,16 @@ describe('flowOutcome on a grid that starts in silence', () => {
           rules: [opener.rules[0], { ...opener.rules[1], color: { fixed: 9 } }],
         })
         expect(hotOf(out).find((c) => c.id === 'A')?.color).toBe(9)
+      },
+    )
+
+    // A CALL has no colour: the start cue takes the colour of the rule that draws hot cues on
+    // the first beat, even when a CALL rule on the first beat comes before it.
+    it.each(grids)(
+      'gives the start cue the colour of the hot start rule, not of a CALL rule on the first beat, on a grid starting %i ms in (%s)',
+      (from) => {
+        const out = marked(from, 0, undefined, [], callFirst)
+        expect(hotOf(out).find((c) => c.id === 'A')?.color).toBe(32)
       },
     )
 

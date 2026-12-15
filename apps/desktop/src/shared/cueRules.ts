@@ -625,7 +625,7 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
       ),
     }
 
-  const start = flow.rules.find((r) => r.from === 'first-beat')
+  const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
   const planned = [
     ...hotOf(plan).map((c) => ({
       ms: onStart(c),
