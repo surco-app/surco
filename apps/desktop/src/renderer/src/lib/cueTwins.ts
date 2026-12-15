@@ -113,6 +113,7 @@ function contextOf(read: TrackCues, library: CueLibrary, settings: TwinSettings)
     snapTo: quantizePoints(grid, 'beat'),
     strong: read.strong,
     phrases: read.phrases,
+    soundFromMs: read.soundFromMs,
     flows: settings.cueFlows,
     lettersByTime: settings.cueLettersByTime,
     slots: CUE_PROGRAMS[library].slots,

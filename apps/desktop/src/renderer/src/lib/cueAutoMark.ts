@@ -122,6 +122,7 @@ async function acceptOne(
     snapTo: quantizePoints(grid, quantizeOf(read, settings.cueQuantize)),
     strong: read.strong,
     phrases: read.phrases,
+    soundFromMs: read.soundFromMs,
     flows: settings.cueFlows,
     lettersByTime: settings.cueLettersByTime,
     slots: cueProgramOf(target.contentId).slots,

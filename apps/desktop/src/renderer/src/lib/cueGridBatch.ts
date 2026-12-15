@@ -73,6 +73,7 @@ async function adjustOne(
       snapTo: quantizePoints(placed, settings.cueQuantize),
       strong: read.strong,
       phrases: read.phrases,
+      soundFromMs: read.soundFromMs,
       flows: settings.cueFlows,
       lettersByTime: settings.cueLettersByTime,
       slots: cueProgramOf(contentId).slots,

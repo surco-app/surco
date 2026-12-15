@@ -54,10 +54,18 @@ const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(
 describe('CueGridControls', () => {
   // Without ×2 and ×½ the whole deck line needs 1,209 px at most (Japanese), so the fine tools
   // fold only below 1,216 px: at the old 1,260 they hid behind a button in windows that fit them.
+  // Measured in the app the line is 73 px narrower than the window, so that is a 1,289 px window.
   it('folds the fine tools only when the deck line is narrower than the tools need', () => {
     setup()
-    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('@min-[1216px]:hidden')
-    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('@min-[1216px]:flex')
+    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1289px]:hidden')
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1289px]:flex')
+  })
+
+  // A container query on the deck line made Chromium stop drawing its controls when a notice
+  // was inserted above it: Play, the pads and the grid tools vanished from the full editor.
+  it('reads the width from the window and never from a container query', () => {
+    setup()
+    expect(document.body.innerHTML).not.toContain('@min-')
   })
 
   // The popover's entrance is a plain rule that beats the wide line's animate-none, so the

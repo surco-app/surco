@@ -780,6 +780,7 @@ function Editing({
       snapTo: quantizePoints(grid, quantize),
       strong: read.strong,
       phrases: read.phrases,
+      soundFromMs: read.soundFromMs,
       flows,
       lettersByTime: settings.cueLettersByTime,
       slots: cueProgramOf(cue.contentId).slots,
