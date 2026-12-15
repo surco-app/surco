@@ -149,6 +149,17 @@ describe('the real cases', () => {
     expect(Math.max(...body.map(Math.abs))).toBeLessThan(25)
     expect(off(103) - off(88)).toBeLessThan(-20)
   })
+
+  // The silence recipe only tests silence while the first drop's 16-bar countdown lands inside
+  // the file and before the sound; a tempo edit must not quietly move it out.
+  it('lands the countdown of the early drop in the lead silence', () => {
+    const recipe = byId('silence-then-early-drop')
+    const truth = truths.get(recipe.id)
+    if (!truth) throw new Error('silence-then-early-drop is in the core')
+    const countdownMs = truth.drops[0] - (16 * 4 * 60000) / recipe.bpm
+    expect(countdownMs).toBeGreaterThan(0)
+    expect(countdownMs).toBeLessThan(truth.soundFromMs)
+  })
 })
 
 describe('sweepOf', () => {
