@@ -6221,9 +6221,12 @@ describe('runProcessTrack — replacement shift', () => {
 // itself, or from under a program that still plays it, is a track lost.
 describe('removes the loose source once it is in the output folder', () => {
   const on = settings({ removeSourceAfterOutput: true })
+  // Main always wires the library read; one left unwired keeps the source (see the test below).
+  const retiring = (over: Partial<ProcessTrackDeps> = {}) =>
+    makeDeps({ librariesKeepingOriginal: vi.fn(async () => []), ...over })
 
   it('retires a WAV converted into the output folder once its copy checks out', async () => {
-    const deps = makeDeps({ settings: on })
+    const deps = retiring({ settings: on })
     const result = await runProcessTrack(job(), deps)
 
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
@@ -6236,7 +6239,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('retires an AIFF copied into the output folder in its own format', async () => {
-    const deps = makeDeps({ settings: on })
+    const deps = retiring({ settings: on })
     const result = await runProcessTrack(job({ inputPath: '/in/song.aiff' }), deps)
 
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
@@ -6249,7 +6252,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('leaves the source alone with the setting off, as every conversion did before it', async () => {
-    const deps = makeDeps()
+    const deps = retiring()
     const result = await runProcessTrack(job(), deps)
 
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
@@ -6258,7 +6261,7 @@ describe('removes the loose source once it is in the output folder', () => {
 
   it('keeps the source when the new file did not check out, since it may be the only good copy', async () => {
     const info = vi.spyOn(log, 'info').mockImplementation(() => {})
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       verifyFile: vi.fn(async () => ({
         place: 'file' as const,
@@ -6275,7 +6278,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('keeps a source that is the output file itself, reached under another spelling', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       isSameFile: vi.fn(async (a: string, b: string) =>
         a === '/in/song.wav' && b === '/out/Artist - Title.aiff' ? true : a === b,
@@ -6288,7 +6291,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('keeps a source a DJ program still plays and says which one', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       librariesKeepingOriginal: vi.fn(async () => ['rekordbox' as const]),
     })
@@ -6305,7 +6308,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('keeps the source when the libraries cannot be read, since one may still play it', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       librariesKeepingOriginal: vi.fn(async () => {
         throw new Error('locked')
@@ -6319,7 +6322,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('still finishes the conversion when the source cannot be removed, and says it stayed', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       removeRenamedOriginal: vi.fn(async () => {
         throw new Error('EBUSY')
@@ -6335,7 +6338,7 @@ describe('removes the loose source once it is in the output folder', () => {
   // A WAV in the DJ's collection folder, reached by a symlink or another mount of the output
   // folder: with the literal spelling it stays, so under another spelling it must stay too.
   it('keeps a converted source whose folder is the output folder under another spelling', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       isSameFile: vi.fn(async (a: string, b: string) =>
         a === '/in' && b === '/out' ? true : a === b,
@@ -6349,7 +6352,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('keeps the source when the written file cannot be told apart from it', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       isSameFile: vi.fn(async (a: string, b: string) => {
         if (b === '/out/Artist - Title.aiff') throw new Error('EIO')
@@ -6364,7 +6367,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('keeps the source when its identity cannot be read, since it may be the output itself', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       isSameFile: vi.fn(async () => {
         throw new Error('EIO')
@@ -6380,7 +6383,7 @@ describe('removes the loose source once it is in the output folder', () => {
   // file must not send the source, which is the output, through a second retire.
   it('leaves a copy that landed on the source itself to the in-place retire alone', async () => {
     let wrote = false
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async () => {
         wrote = true
@@ -6402,7 +6405,7 @@ describe('removes the loose source once it is in the output folder', () => {
   it('keeps a source Apple Music still plays', async () => {
     const info = vi.spyOn(log, 'info').mockImplementation(() => {})
     const findAppleMusicEntry = vi.fn(async () => ({ persistentId: 'P1', label: 'Song' }))
-    const deps = makeDeps({ settings: on, platform: 'darwin', findAppleMusicEntry })
+    const deps = retiring({ settings: on, platform: 'darwin', findAppleMusicEntry })
     const result = await runProcessTrack(job(), deps)
 
     expect(findAppleMusicEntry).toHaveBeenCalledWith('/in/song.wav', {}, 'ifHeld')
@@ -6413,8 +6416,28 @@ describe('removes the loose source once it is in the output folder', () => {
     info.mockRestore()
   })
 
+  // Unlike the in-place retire, nothing else stands between this source and its removal: a
+  // check that is not wired cannot say nobody holds the file.
+  it('keeps the source when no library read is wired', async () => {
+    const deps = makeDeps({ settings: on })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source on macOS when no Apple Music lookup is wired', async () => {
+    const deps = retiring({ settings: on, platform: 'darwin' })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
   it('keeps the source when Apple Music cannot say whether it plays it', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       platform: 'darwin',
       findAppleMusicEntry: vi.fn(async () => {
@@ -6429,7 +6452,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('retires the source on macOS when Apple Music has no entry for it', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       platform: 'darwin',
       findAppleMusicEntry: vi.fn(async () => undefined),
@@ -6450,7 +6473,7 @@ describe('removes the loose source once it is in the output folder', () => {
   // program, so that doubt is the only trace that one may still play the file.
   it('keeps a converted source when a library could not be read before the write', async () => {
     const info = vi.spyOn(log, 'info').mockImplementation(() => {})
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       libraryHolds: vi.fn(async () => 'unverified' as const),
     })
@@ -6467,7 +6490,7 @@ describe('removes the loose source once it is in the output folder', () => {
   // A same-format copy in doubt is already updated where it is, as a library track, so its
   // source never reaches the output folder to be removed.
   it('keeps a copied source when a library could not be read before the write', async () => {
-    const deps = makeDeps({
+    const deps = retiring({
       settings: on,
       libraryHolds: vi.fn(async () => 'unverified' as const),
     })
@@ -6482,7 +6505,7 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('removes the source only after the new file was checked', async () => {
-    const deps = makeDeps({ settings: on })
+    const deps = retiring({ settings: on })
     await runProcessTrack(job(), deps)
 
     const checkedAt = vi.mocked(deps.verifyFile).mock.invocationCallOrder[0]
@@ -6508,7 +6531,7 @@ describe('removes the loose source once it is in the output folder', () => {
       (p) => rename(p, join(dir, 'system-trash', 'song.wav')),
     )
     try {
-      const deps = makeDeps({
+      const deps = retiring({
         settings: settings({ removeSourceAfterOutput: true, outputDir: join(dir, 'out') }),
         existsSync,
         removeRenamedOriginal,

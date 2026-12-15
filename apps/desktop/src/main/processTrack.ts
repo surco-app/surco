@@ -1882,22 +1882,26 @@ export async function runProcessTrack(
                 )
                 return undefined
               })
-          : []
+          : undefined
         // Nothing before the write asked Music about a loose file it may hold, and the
         // libraries above do not include it: a source it plays stays, as on the in-place path.
+        // Unlike there, nothing else guards this removal, so a check that is not wired keeps the
+        // source rather than say nobody holds it.
         const musicHolds =
-          keeping?.length === 0 && deps.platform === 'darwin' && deps.findAppleMusicEntry
-            ? await deps.findAppleMusicEntry(job.inputPath, job.meta, 'ifHeld').then(
-                (entry) => (entry ? 'plays' : undefined),
-                (e) => {
-                  log.warn(
-                    'process:track Music could not say whether it plays the source after output',
-                    job.inputPath,
-                    e,
-                  )
-                  return 'unknown' as const
-                },
-              )
+          keeping?.length === 0 && deps.platform === 'darwin'
+            ? deps.findAppleMusicEntry
+              ? await deps.findAppleMusicEntry(job.inputPath, job.meta, 'ifHeld').then(
+                  (entry) => (entry ? 'plays' : undefined),
+                  (e) => {
+                    log.warn(
+                      'process:track Music could not say whether it plays the source after output',
+                      job.inputPath,
+                      e,
+                    )
+                    return 'unknown' as const
+                  },
+                )
+              : 'unknown'
             : undefined
         if (!keeping) {
           kept('a library could not be read')
