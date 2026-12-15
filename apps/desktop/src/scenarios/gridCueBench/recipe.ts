@@ -41,7 +41,9 @@ export interface Recipe {
   programGrid: GridAlteration
   phrases?: { bar: number; kind: PhraseKind }[]
   expect: RecipeExpectation
-  knownGap?: string
+  // Why the app misses the expectation today, one sentence with file:line, per side that misses:
+  // the grid, or Auto mark with the public or the private engine, which differ.
+  knownGap?: { grid?: string; cuesBasic?: string; cuesBrain?: string }
 }
 export interface RecipeExpectation {
   before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'

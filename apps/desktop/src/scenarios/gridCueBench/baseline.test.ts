@@ -1,0 +1,315 @@
+import { describe, expect, it } from 'vitest'
+import {
+  type BenchRun,
+  baselineJson,
+  compareToBaseline,
+  driftMessage,
+  gapProblems,
+  meetsExpectation,
+  type RecipeRun,
+} from './baseline'
+import type { CueMetrics } from './cueRun'
+import type { GridMetrics } from './gridRun'
+import type { Recipe } from './recipe'
+
+const grid = (over: Partial<GridMetrics> = {}): GridMetrics => ({
+  before: 'fine',
+  outcome: 'untouched',
+  kept: true,
+  errorBeforeMs: { p50: 0, p90: 0, max: 0 },
+  errorAfterMs: null,
+  missBeforeMs: { p50: 0, p90: 0, max: 0 },
+  missAfterMs: null,
+  jumpBeforeMs: 0,
+  jumpAfterMs: null,
+  barKept: null,
+  savedWorse: false,
+  secondPassMoves: false,
+  own: null,
+  ...over,
+})
+
+const saved = (p90: number, over: Partial<GridMetrics> = {}): GridMetrics =>
+  grid({
+    before: 'shifted',
+    outcome: 'saved',
+    kept: false,
+    errorBeforeMs: { p50: 15, p90: 15, max: 15 },
+    missBeforeMs: { p50: 15, p90: 15, max: 15 },
+    errorAfterMs: { p50: p90, p90, max: p90 },
+    missAfterMs: { p50: p90, p90, max: p90 },
+    jumpBeforeMs: 0,
+    jumpAfterMs: 0,
+    barKept: true,
+    ...over,
+  })
+
+const cues = (over: Partial<CueMetrics['cues']> = {}, perfect = true): CueMetrics => ({
+  drops: { expected: 2, found: 2, right: 2, sure: 0, sureRight: 0 },
+  cues: {
+    expected: 4,
+    exact: 4,
+    otherBeat: 0,
+    barsOff: { 8: 0, 16: 0, 32: 0 },
+    inSilence: 0,
+    extra: 0,
+    missing: 0,
+    offDownbeat: 0,
+    outside: 0,
+    ...over,
+  },
+  perfect,
+})
+
+const recipe = (id: string, over: Partial<Recipe> = {}): Recipe => ({
+  id,
+  bpm: 128,
+  firstBeatMs: 250,
+  sections: [{ kind: 'kicks', bars: 16 }],
+  programGrid: { kind: 'shifted', ms: 15 },
+  expect: { before: 'shifted', outcome: 'saved' },
+  ...over,
+})
+
+const recipeRun = (id: string, over: Partial<RecipeRun> = {}): RecipeRun => ({
+  id,
+  grid: { 'zones-batch': saved(2), 'single-batch': saved(2) },
+  cues: { 'mix-in/program/all': cues() },
+  ...over,
+})
+
+const benchRun = (recipes: RecipeRun[], engine: BenchRun['engine'] = 'basic'): BenchRun => ({
+  engine,
+  recipes,
+  summary: {
+    gridP90Ms: 2,
+    barKeptShare: 1,
+    savedWorse: 0,
+    wrongBefore: 0,
+    wrongOutcome: 0,
+    cuesExactShare: 1,
+    cuesInSilence: 0,
+    cuesExtra: 0,
+    perfectTracks: 1,
+  },
+})
+
+const RECIPES = [recipe('a'), recipe('b')]
+
+describe('compareToBaseline', () => {
+  it('finds nothing between a run and itself', () => {
+    const run = benchRun([recipeRun('a'), recipeRun('b')])
+    expect(compareToBaseline(run, structuredClone(run), RECIPES)).toEqual([])
+  })
+
+  // The gate is a ratchet: a figure that gets worse by more than the slack fails it.
+  it('calls a p90 that rises 2 ms worse', () => {
+    const baseline = benchRun([recipeRun('a')])
+    const run = benchRun([recipeRun('a', { grid: { 'zones-batch': saved(4) } })])
+    const drifts = compareToBaseline(run, baseline, RECIPES)
+    expect(drifts).toContainEqual({
+      recipe: 'a',
+      metric: 'grid.zones-batch.errorAfterMs.p90',
+      was: 2,
+      now: 4,
+      kind: 'worse',
+    })
+  })
+
+  // An improvement fails the gate too, so it is recorded in the commit that made it.
+  it('calls a p90 that falls 2 ms better', () => {
+    const baseline = benchRun([recipeRun('a', { grid: { 'zones-batch': saved(4) } })])
+    const run = benchRun([recipeRun('a', { grid: { 'zones-batch': saved(2) } })])
+    const drifts = compareToBaseline(run, baseline, RECIPES)
+    expect(drifts.map((d) => [d.metric, d.kind])).toContainEqual([
+      'grid.zones-batch.errorAfterMs.p90',
+      'better',
+    ])
+    expect(drifts.every((d) => d.kind === 'better')).toBe(true)
+  })
+
+  // The detector moves a figure by hundredths between harmless edits; only past the slack is it
+  // a change anyone should look at.
+  it('lets a millisecond figure move within the slack', () => {
+    const baseline = benchRun([recipeRun('a', { grid: { 'zones-batch': saved(2) } })])
+    const run = benchRun([recipeRun('a', { grid: { 'zones-batch': saved(2.4) } })])
+    expect(compareToBaseline(run, baseline, RECIPES)).toEqual([])
+  })
+
+  it('calls any change in a count, however small', () => {
+    const baseline = benchRun([recipeRun('a')])
+    const run = benchRun([recipeRun('a', { cues: { 'mix-in/program/all': cues({ extra: 1 }) } })])
+    expect(compareToBaseline(run, baseline, RECIPES)).toContainEqual({
+      recipe: 'a',
+      metric: 'cues.mix-in/program/all.cues.extra',
+      was: 0,
+      now: 1,
+      kind: 'worse',
+    })
+  })
+
+  // A verdict has no size: it is better when it reaches what a correct app says, worse when it
+  // leaves it.
+  it("judges a verdict by whether it comes closer to the recipe's expectation", () => {
+    const right = benchRun([recipeRun('a')])
+    const wrong = benchRun([
+      recipeRun('a', { grid: { 'zones-batch': saved(2, { before: 'fine' }) } }),
+    ])
+    const metric = 'grid.zones-batch.before'
+    const kindOf = (run: BenchRun, baseline: BenchRun) =>
+      compareToBaseline(run, baseline, RECIPES).find((d) => d.metric === metric)?.kind
+    expect(kindOf(wrong, right)).toBe('worse')
+    expect(kindOf(right, wrong)).toBe('better')
+  })
+
+  it('always calls a save that now reads worse worse', () => {
+    const baseline = benchRun([recipeRun('a')])
+    const run = benchRun([
+      recipeRun('a', { grid: { 'zones-batch': saved(2, { savedWorse: true }) } }),
+    ])
+    expect(compareToBaseline(run, baseline, RECIPES)).toContainEqual(
+      expect.objectContaining({ metric: 'grid.zones-batch.savedWorse', kind: 'worse' }),
+    )
+  })
+
+  // Review Focus 4: a recipe added without regenerating the baseline, or one removed, names
+  // itself so the message can say which.
+  it('names a recipe the baseline lacks as missing and one the run lacks as orphan', () => {
+    const baseline = benchRun([recipeRun('a'), recipeRun('gone')])
+    const run = benchRun([recipeRun('a'), recipeRun('new')])
+    const drifts = compareToBaseline(run, baseline, RECIPES)
+    expect(drifts).toContainEqual(expect.objectContaining({ recipe: 'new', kind: 'missing' }))
+    expect(drifts).toContainEqual(expect.objectContaining({ recipe: 'gone', kind: 'orphan' }))
+    expect(drifts).toHaveLength(2)
+  })
+
+  it('ends its message with the script that regenerates the baseline', () => {
+    const message = driftMessage([
+      { recipe: 'new', metric: '*', was: '', now: '', kind: 'missing' },
+    ])
+    expect(message).toContain('new')
+    expect(message.trimEnd().endsWith('npm run bench:update')).toBe(true)
+  })
+})
+
+describe('meetsExpectation', () => {
+  it('meets a saved grid that lands within the tolerance', () => {
+    expect(meetsExpectation(recipe('a'), recipeRun('a'), 'grid')).toEqual({ met: true, why: [] })
+  })
+
+  // A grid saved 20 ms off is not what a correct app leaves: saving is not enough.
+  it('misses a grid saved further from the kicks than the tolerance', () => {
+    const run = recipeRun('a', {
+      grid: { 'zones-batch': saved(10.8, { missAfterMs: { p50: 2, p90: 2, max: 2 } }) },
+    })
+    const verdict = meetsExpectation(recipe('a'), run, 'grid')
+    expect(verdict.met).toBe(false)
+    expect(verdict.why.join(' ')).toContain('10.8')
+  })
+
+  it('misses a grid that missed a true beat by more than the tolerance', () => {
+    const run = recipeRun('a', {
+      grid: { 'zones-batch': saved(2, { missAfterMs: { p50: 0, p90: 466.6, max: 469 } }) },
+    })
+    expect(meetsExpectation(recipe('a'), run, 'grid').met).toBe(false)
+  })
+
+  it('misses a saved grid that steps where the recipe allows only a bend', () => {
+    const run = recipeRun('a', { grid: { 'zones-batch': saved(2, { jumpAfterMs: 30.5 }) } })
+    const bent = recipe('a', { expect: { before: 'shifted', outcome: 'saved', jumpAfterMaxMs: 2 } })
+    expect(meetsExpectation(bent, run, 'grid').met).toBe(false)
+    expect(meetsExpectation(recipe('a'), run, 'grid').met).toBe(true)
+  })
+
+  it('misses a wrong verdict and a save that reads worse', () => {
+    const wrong = recipeRun('a', { grid: { 'zones-batch': saved(2, { before: 'fine' }) } })
+    const worse = recipeRun('a', { grid: { 'zones-batch': saved(2, { savedWorse: true }) } })
+    expect(meetsExpectation(recipe('a'), wrong, 'grid').met).toBe(false)
+    expect(meetsExpectation(recipe('a'), worse, 'grid').met).toBe(false)
+  })
+
+  // The reference is the batch with zones; the other callers are read with the same rule.
+  it('judges another caller when asked for it', () => {
+    const run = recipeRun('a', { grid: { 'zones-batch': saved(2), 'single-batch': saved(20) } })
+    expect(meetsExpectation(recipe('a'), run, 'grid', 'single-batch').met).toBe(false)
+  })
+
+  it("holds Auto mark to the recipe's cue expectation", () => {
+    const marked = recipe('a', {
+      expect: { before: 'shifted', outcome: 'saved', cues: { perfect: true, inSilence: 0 } },
+    })
+    const inSilence = recipeRun('a', {
+      cues: { 'mix-in/program/all': cues({ inSilence: 1 }, false) },
+    })
+    expect(meetsExpectation(marked, recipeRun('a'), 'cues').met).toBe(true)
+    expect(meetsExpectation(marked, inSilence, 'cues')).toEqual({
+      met: false,
+      why: expect.arrayContaining([expect.stringContaining('inSilence')]),
+    })
+  })
+
+  it('meets the cue side of a recipe that expects nothing of Auto mark', () => {
+    const run = recipeRun('a', { cues: { 'mix-in/program/all': cues({ extra: 3 }, false) } })
+    expect(meetsExpectation(recipe('a'), run, 'cues').met).toBe(true)
+  })
+})
+
+describe('gapProblems', () => {
+  const failing = recipeRun('a', { grid: { 'zones-batch': saved(10.8) } })
+
+  it('asks for a reason where a recipe misses and carries no mark', () => {
+    const problems = gapProblems([recipe('a')], benchRun([failing]))
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toContain('a')
+    expect(problems[0]).toContain('knownGap.grid')
+  })
+
+  it('asks to remove the mark where a known gap now meets its expectation', () => {
+    const marked = recipe('a', { knownGap: { grid: 'the audit folds it (beatGrid.ts:381)' } })
+    const problems = gapProblems([marked], benchRun([recipeRun('a')]))
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toMatch(/remove knownGap\.grid/)
+  })
+
+  it('accepts a known gap that still misses', () => {
+    const marked = recipe('a', { knownGap: { grid: 'the audit folds it (beatGrid.ts:381)' } })
+    expect(gapProblems([marked], benchRun([failing]))).toEqual([])
+  })
+
+  // The two engines differ, so each carries its own mark, and the grid is judged once, on the
+  // public run, since it does not depend on the engine.
+  it('reads the cue mark of the engine that ran and the grid mark only once', () => {
+    const marked = recipe('a', {
+      expect: { before: 'shifted', outcome: 'saved', cues: { perfect: true, inSilence: 0 } },
+      knownGap: { cuesBrain: 'hears one drop of two (dropDetect.ts:1)' },
+    })
+    const brainMiss = recipeRun('a', {
+      grid: { 'zones-batch': saved(10.8) },
+      cues: { 'mix-in/program/all': cues({ exact: 2 }, false) },
+    })
+    expect(gapProblems([marked], benchRun([brainMiss], 'brain'))).toEqual([])
+    expect(gapProblems([marked], benchRun([recipeRun('a')], 'brain'))[0]).toMatch(
+      /remove knownGap\.cuesBrain/,
+    )
+  })
+})
+
+describe('baselineJson', () => {
+  // Two runs on different days must give the same bytes, and a reviewer reads its diff.
+  it('sorts recipes by id, orders keys and rounds to hundredths', () => {
+    const run = benchRun([
+      recipeRun('b', { grid: { 'zones-batch': saved(2.123456) } }),
+      recipeRun('a'),
+    ])
+    const shuffled = benchRun([
+      recipeRun('a', { grid: { 'single-batch': saved(2), 'zones-batch': saved(2) } }),
+      recipeRun('b', { grid: { 'zones-batch': saved(2.12) } }),
+    ])
+    const json = baselineJson(run)
+    expect(json).toBe(baselineJson(shuffled))
+    expect(json.indexOf('"id": "a"')).toBeLessThan(json.indexOf('"id": "b"'))
+    expect(json).toContain('"p90": 2.12')
+    expect(json).not.toContain('2.1234')
+    expect(json.endsWith('\n')).toBe(true)
+  })
+})
