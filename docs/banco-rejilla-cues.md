@@ -123,7 +123,7 @@ La prueba de los fallos conocidos salta en dos casos.
 - Una receta no cumple y no tiene marca. El mensaje dice qué condición falla y pide añadir la marca con su motivo.
 - Una receta marcada cumple. El mensaje pide quitar la marca. Cuando un arreglo hace pasar una receta marcada, en el mismo commit del arreglo se quita la marca, se corre `npm run bench:update` y se commitea la línea base nueva. Así el arreglo queda registrado y la receta pasa a proteger el comportamiento bueno.
 
-Hoy llevan marca de rejilla `clean-80`, `half-beat`, `half-tempo`, `dense-percussion`, `dense-sixteenth-hats`, `analog-drift`, `long-stretch-other-tempo`, `long-gap-with-noise` y `kickless-claps`, y llevan marca de cues con el motor público `silence-then-early-drop`, `bar-on-beat-3`, `two-breaks-8-and-16`, `break-labelled-chorus`, `grid-15-late` y `silent-beats-before-music`. El motivo de cada una está junto a la receta en `recipes.ts`.
+Hoy llevan marca de rejilla `clean-80`, `half-beat`, `half-tempo`, `dense-percussion`, `dense-sixteenth-hats`, `analog-drift`, `long-stretch-other-tempo`, `long-gap-with-noise` y `kickless-claps`, y llevan marca de cues con el motor público `bar-on-beat-3`, `two-breaks-8-and-16`, `break-labelled-chorus`, `grid-15-late` y `silent-beats-before-music`. El motivo de cada una está junto a la receta en `recipes.ts`.
 
 ## Recetas
 
@@ -159,7 +159,7 @@ Hay 31 recetas en el núcleo, que entra en la puerta, y 2 largas que solo corren
 | Receta | Caso real | Qué hace una app correcta | Qué hace hoy con el motor público |
 |---|---|---|---|
 | `textbook` | Pista de manual, intro, dos breaks y dos drops | Todos los cues en su sitio, juzgados contra la lista escrita a mano de cada flujo | Perfecta. |
-| `silence-then-early-drop` | Pistas reales con un cue antes de que suene nada | Ningún cue en el silencio, y con Mi flujo el cue de inicio en el primer golpe que suena | La cuenta atrás cae en los 5 s de silencio y, con Mi flujo, ocupa el sitio del cue de inicio, que no aparece. Fallo conocido. |
+| `silence-then-early-drop` | Pistas reales con un cue antes de que suene nada | Ningún cue en el silencio, y con Mi flujo el cue de inicio en el primer golpe que suena | Perfecta. Una cuenta atrás que cae antes de que empiece el sonido no se pone y el drop conserva su CALL. |
 | `slow-rise-intro` | Intro de pads que sube medio minuto | Cues en los drops, no en la subida | Perfecta. |
 | `bar-on-beat-3` | Carte Blanche + Real, el 1 de la rejilla en el tiempo 3 | Cues en el 1 donde entra la música | Ningún cue en el 1. Fallo conocido. |
 | `two-breaks-8-and-16` | Drops a 8 y 16 compases uno de otro | No perder ningún drop | Pierde el drop 8 compases después del primero. Fallo conocido. |

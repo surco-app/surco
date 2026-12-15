@@ -10707,11 +10707,11 @@
               "32": 0,
               "8": 0
             },
-            "exact": 6,
+            "exact": 8,
             "expected": 8,
-            "extra": 1,
-            "inSilence": 1,
-            "missing": 2,
+            "extra": 0,
+            "inSilence": 0,
+            "missing": 0,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -10723,7 +10723,7 @@
             "sure": 0,
             "sureRight": 0
           },
-          "perfect": false
+          "perfect": true
         },
         "mix-in-32/program/all": {
           "cues": {
@@ -10834,8 +10834,8 @@
             },
             "exact": 6,
             "expected": 6,
-            "extra": 1,
-            "inSilence": 1,
+            "extra": 0,
+            "inSilence": 0,
             "missing": 0,
             "offDownbeat": 0,
             "otherBeat": 0,
@@ -10848,7 +10848,7 @@
             "sure": 0,
             "sureRight": 0
           },
-          "perfect": false
+          "perfect": true
         },
         "mix-in-3x64/program/sure": {
           "cues": {
@@ -10884,8 +10884,8 @@
             },
             "exact": 6,
             "expected": 6,
-            "extra": 1,
-            "inSilence": 1,
+            "extra": 0,
+            "inSilence": 0,
             "missing": 0,
             "offDownbeat": 0,
             "otherBeat": 0,
@@ -10898,7 +10898,7 @@
             "sure": 0,
             "sureRight": 0
           },
-          "perfect": false
+          "perfect": true
         },
         "mix-in-3x64/truth/sure": {
           "cues": {
@@ -10934,8 +10934,8 @@
             },
             "exact": 3,
             "expected": 3,
-            "extra": 1,
-            "inSilence": 1,
+            "extra": 0,
+            "inSilence": 0,
             "missing": 0,
             "offDownbeat": 0,
             "otherBeat": 0,
@@ -10948,7 +10948,7 @@
             "sure": 0,
             "sureRight": 0
           },
-          "perfect": false
+          "perfect": true
         },
         "mix-in/program/sure": {
           "cues": {
@@ -10984,8 +10984,8 @@
             },
             "exact": 3,
             "expected": 3,
-            "extra": 1,
-            "inSilence": 1,
+            "extra": 0,
+            "inSilence": 0,
             "missing": 0,
             "offDownbeat": 0,
             "otherBeat": 0,
@@ -10998,7 +10998,7 @@
             "sure": 0,
             "sureRight": 0
           },
-          "perfect": false
+          "perfect": true
         },
         "mix-in/truth/sure": {
           "cues": {
@@ -15855,10 +15855,10 @@
   "summary": {
     "barKeptShare": 1,
     "cuesExactShare": 0.33,
-    "cuesExtra": 2,
-    "cuesInSilence": 1,
+    "cuesExtra": 1,
+    "cuesInSilence": 0,
     "gridP90Ms": 9.4,
-    "perfectTracks": 8,
+    "perfectTracks": 9,
     "savedWorse": 5,
     "wrongBefore": 6,
     "wrongOutcome": 5

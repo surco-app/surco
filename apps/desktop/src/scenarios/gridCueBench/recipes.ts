@@ -455,13 +455,6 @@ const CUE_RECIPES: Recipe[] = [
       ],
     },
     expect: MARKED_RIGHT,
-    knownGap: {
-      cuesBasic:
-        'The flow walks the countdown back from the first drop and only refuses a beat before ' +
-        "the grid's first (src/shared/cueRules.ts:324), while the start of the sound is read " +
-        'only by the first-beat rule (:137-142), so the countdown lands in the five seconds of ' +
-        'silence.',
-    },
   },
   // Eternity: the grid starts three empty beats before the music (cueRules.ts, firstBeatOf). A
   // flow with a start cue must put it on the first beat that sounds, never on the grid's first
