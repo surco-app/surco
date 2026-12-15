@@ -42,7 +42,11 @@ export type GridAdjust =
   | { kind: 'fine' }
   | {
       kind: 'review'
-      reason: GridReview | { kind: 'gate'; key: GridGateKey } | { kind: 'unsaved' }
+      reason:
+        | GridReview
+        | { kind: 'gate'; key: GridGateKey }
+        | { kind: 'unsaved' }
+        | { kind: 'locked' }
     }
   | { kind: 'unmeasured' }
 

@@ -214,6 +214,21 @@ describe('Ajustar rejilla over several tracks', () => {
     expect(window.api.cues.gridFit).not.toHaveBeenCalled()
   })
 
+  // A grid the DJ locked in rekordbox is one they took as it is. The batch writes to every
+  // track picked at once, with nobody looking at each, so it leaves that one for the DJ.
+  it('sets aside, with nothing written, a grid the DJ locked in the program', async () => {
+    const client = setup({ reads: { '201': { ...readOn('201', LATE), gridLockedByDj: true } } })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'locked' } })
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('leaves alone a locked grid that is already on the beats', async () => {
+    const client = setup({ reads: { '201': { ...readOn('201', ON_TIME), gridLockedByDj: true } } })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+  })
+
   it('names each track as it starts on it, so the panel can say how far along it is', async () => {
     const client = setup({ reads: { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) } })
     const seen: string[] = []

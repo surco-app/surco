@@ -138,18 +138,32 @@ function buildWave(dat: Buffer, ext: Buffer | null): CueWaveColumn[] | null {
   }
 }
 
+// The bit of Analysed rekordbox sets on a track whose grid the DJ locked.
+export const GRID_LOCK = 0x80
+
+function lockedByDj(
+  shareDir: string,
+  row: { AnalysisDataPath: string | null; Analysed: number | null },
+  ownGrid: ((datPath: string) => boolean) | undefined,
+): boolean {
+  if (!ownGrid || !row.AnalysisDataPath || ((row.Analysed ?? 0) & GRID_LOCK) === 0) return false
+  return !ownGrid(resolve(shareDir, `.${row.AnalysisDataPath}`))
+}
+
 export function readTrackCues(
   db: Db,
   shareDir: string,
   contentId: string,
-  options: { wave?: boolean } = {},
+  options: { wave?: boolean; ownGrid?: (datPath: string) => boolean } = {},
 ): TrackCues | null {
   const row = db
     .prepare(
-      `SELECT AnalysisDataPath, Length FROM djmdContent
+      `SELECT AnalysisDataPath, Length, Analysed FROM djmdContent
         WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
     )
-    .get(contentId) as { AnalysisDataPath: string | null; Length: number } | undefined
+    .get(contentId) as
+    | { AnalysisDataPath: string | null; Length: number; Analysed: number | null }
+    | undefined
   if (!row) return null
   const cues = liveCues(db, contentId)
   const base = { contentId, cues, durationMs: row.Length * 1000, fingerprint: cueFingerprint(cues) }
@@ -177,6 +191,7 @@ export function readTrackCues(
     analysed: true,
     ...found,
     gridFingerprint: gridFingerprint(found.grid),
+    ...(lockedByDj(shareDir, row, options.ownGrid) ? { gridLockedByDj: true as const } : {}),
   }
 }
 

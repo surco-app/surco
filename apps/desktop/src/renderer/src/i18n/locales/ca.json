@@ -1427,6 +1427,7 @@
         "tempo": "Surco sent {{heard}} BPM i {{program}} diu {{bpm}}",
         "cueJump": "Un cue es mouria {{ms}} ms",
         "noBetter": "L'ajust no la millora",
+        "locked": "Bloquejada a {{program}}",
         "unsaved": "{{program}} no ha desat el canvi",
         "off": "Fora dels cops",
         "on": "Amb els cops",

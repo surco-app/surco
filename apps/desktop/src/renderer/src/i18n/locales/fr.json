@@ -1427,6 +1427,7 @@
         "tempo": "Surco entend {{heard}} BPM et {{program}} indique {{bpm}}",
         "cueJump": "Un cue bougerait de {{ms}} ms",
         "noBetter": "L’ajustement ne l’améliore pas",
+        "locked": "Verrouillée dans {{program}}",
         "unsaved": "{{program}} n’a pas enregistré le changement",
         "off": "Hors des temps",
         "on": "Sur les temps",

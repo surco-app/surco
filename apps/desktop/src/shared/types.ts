@@ -2162,6 +2162,9 @@ export interface TrackCues {
   // Surco wrote this grid into rekordbox itself: its beats are measured, but which beat
   // is the 1 of each bar is only Surco's guess, so cues snap to beats, never to bars.
   ownAnalysed?: true
+  // The grid is locked in rekordbox and Surco never saved it: the lock is the DJ's own, who
+  // took the grid as it is. Surco locks every grid it saves, so a lock alone says nothing.
+  gridLockedByDj?: true
 }
 
 export interface SurcoGrid {

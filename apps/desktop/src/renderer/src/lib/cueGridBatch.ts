@@ -104,6 +104,9 @@ async function adjustOne(
     return { kind: 'fine' }
   }
   if (result.kind !== 'adjusted') return result
+  // A lock the DJ put is their word that the grid stays. The editor's Auto is pressed on one
+  // track in front of them; the batch would write over it among many others.
+  if (read.gridLockedByDj) return { kind: 'review', reason: { kind: 'locked' } }
   keepDraft(
     contentId,
     cueDraftKey(contentId, read.fingerprint, queued),

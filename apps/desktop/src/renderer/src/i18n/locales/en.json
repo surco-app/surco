@@ -1427,6 +1427,7 @@
         "tempo": "Surco hears {{heard}} BPM and {{program}} says {{bpm}}",
         "cueJump": "A cue would move {{ms}} ms",
         "noBetter": "The adjustment does not improve it",
+        "locked": "Locked in {{program}}",
         "unsaved": "{{program}} did not save the change",
         "off": "Off the beats",
         "on": "On the beats",
