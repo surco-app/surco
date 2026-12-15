@@ -1430,7 +1430,7 @@
         "on": "Nas batidas",
         "notBack_one": "{{count}} não pôde ser desfeita porque você a alterou depois",
         "notBack_other": "{{count}} não puderam ser desfeitas porque você as alterou depois",
-        "undo": "Desfazer o ajuste",
+        "undo": "Desfazer",
         "adjustedRow": "Ajustadas e salvas",
         "asideRow": "Sem tocar, para revisar à mão",
         "pendingRow": "Ajustadas, não salvas",

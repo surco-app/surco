@@ -1430,7 +1430,7 @@
         "on": "Amb els cops",
         "notBack_one": "{{count}} no s'ha pogut tornar perquè l'has canviada després",
         "notBack_other": "{{count}} no s'han pogut tornar perquè les has canviades després",
-        "undo": "Desfer l'ajust",
+        "undo": "Desfer",
         "adjustedRow": "Ajustades i desades",
         "asideRow": "Sense tocar, per revisar a mà",
         "pendingRow": "Ajustades sense desar",

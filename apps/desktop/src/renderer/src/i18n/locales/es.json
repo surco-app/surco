@@ -1430,7 +1430,7 @@
         "on": "Con los golpes",
         "notBack_one": "{{count}} no se pudo devolver porque la cambiaste después",
         "notBack_other": "{{count}} no se pudieron devolver porque las cambiaste después",
-        "undo": "Deshacer el ajuste",
+        "undo": "Deshacer",
         "adjustedRow": "Ajustadas y guardadas",
         "asideRow": "Sin tocar, para revisar a mano",
         "pendingRow": "Ajustadas sin guardar",

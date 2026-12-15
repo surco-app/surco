@@ -1430,7 +1430,7 @@
         "on": "Sui beat",
         "notBack_one": "{{count}} non è stato ripristinato perché l'hai modificato dopo",
         "notBack_other": "{{count}} non sono stati ripristinati perché li hai modificati dopo",
-        "undo": "Annulla la regolazione",
+        "undo": "Annulla",
         "adjustedRow": "Regolati e salvati",
         "asideRow": "Non toccati, da controllare a mano",
         "pendingRow": "Regolati, non salvati",

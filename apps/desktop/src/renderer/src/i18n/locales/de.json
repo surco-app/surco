@@ -1430,7 +1430,7 @@
         "on": "Auf den Beats",
         "notBack_one": "{{count}} konnte nicht zurückgesetzt werden, weil du ihn danach geändert hast",
         "notBack_other": "{{count}} konnten nicht zurückgesetzt werden, weil du sie danach geändert hast",
-        "undo": "Anpassung rückgängig machen",
+        "undo": "Rückgängig",
         "adjustedRow": "Angepasst und gespeichert",
         "asideRow": "Unverändert, von Hand prüfen",
         "pendingRow": "Angepasst, nicht gespeichert",
