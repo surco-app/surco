@@ -375,7 +375,7 @@ interface Props {
   // trim section's scissors markers). App owns the sweep; the editor signals intent.
   onTrimDetectedAll: () => void
   // How the last bulk trim or rename ended, said under its button. Absent when it was for another selection.
-  bulkDone?: { section: 'trim' | 'output'; text: string; onUndo?: () => void }
+  bulkDone?: { section: 'trim' | 'output'; text: string; onUndo?: () => void; empty?: boolean }
   // Leaves a finished batch in the activity panel.
   onBatchDone?: (report: LocalActivityReport) => void
   // Copies the Settings-pattern file name to the clipboard so the user can paste the track

@@ -21788,6 +21788,19 @@ describe('App metadata undo', () => {
     )
   })
 
+  it('ends a trim over a selection that cut nothing with a line and no ✓, since nothing was done', async () => {
+    const peaks = Array.from({ length: 200 }, () => 0.3)
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+
+    const line = await screen.findByTestId('trim-multi-done')
+    expect(line).toHaveTextContent(i18n.t('notices.trimApplied', { count: 0 }))
+    expect(screen.queryByTestId('trim-multi-done-check')).toBeNull()
+  })
+
   // Deshacer clears the trim of every track the batch cut. Once the DJ set one of those by hand,
   // clearing it would throw their own work away, so the line must not come back with the selection.
   it('drops the trim line once one of its tracks was trimmed by hand, so Deshacer cannot clear that', async () => {

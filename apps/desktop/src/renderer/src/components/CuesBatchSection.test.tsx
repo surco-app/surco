@@ -1492,7 +1492,9 @@ describe('Cues over several selected tracks', () => {
     expect(screen.queryByTestId('cues-auto-mark-all')).toBeNull()
   })
 
-  it('keeps the footer as tall with proposals as with the Marcar button, so nothing jumps between states', () => {
+  // Its height is the same in both states only on screen: jsdom has no layout, so the 3x
+  // visual check covers it. This keeps the one footer in place while its content changes.
+  it('keeps the same footer when proposals take the place of the Marcar button', () => {
     setup()
     const footer = screen.getByTestId('cues-marks-footer')
     act(() =>

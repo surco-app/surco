@@ -4389,10 +4389,7 @@ export default function App(): React.JSX.Element {
     (contentIds: string[]) => void autoMarkTracks(queryClient, contentIds),
   )
   const onOpenRename = useStableCallback(overlays.openRename)
-  // Rebuilds file names from the Settings pattern over the whole selection when there
-  // is one (djotas's flow: retag a crate, then stamp every name at once), else the
-  // selected track alone. Multi reports a count — the File name section that shows a
-  // single rename land is hidden there, so the toast is the only feedback.
+  // How the last trim or rename over a selection ended, said under its button.
   const [bulkDone, setBulkDone] = useState<{
     section: 'trim' | 'output'
     forIds: string
@@ -4400,7 +4397,12 @@ export default function App(): React.JSX.Element {
     undo?: () => void
     // What the batch set on each track: Deshacer only clears a trim that is still this one.
     trims?: Map<string, TrimRange>
+    empty?: boolean
   } | null>(null)
+  // Rebuilds file names from the Settings pattern over the whole selection when there
+  // is one (djotas's flow: retag a crate, then stamp every name at once), else the
+  // selected track alone. Over several tracks the File name section that shows a single
+  // rename is hidden, so a line under the button says how many were renamed.
   const onRegenerateName = useStableCallback(() => {
     const targets = editScope(selectedTracks, selected)
     const patches = outputNamePatches(
@@ -4468,6 +4470,7 @@ export default function App(): React.JSX.Element {
         section: 'trim',
         forIds,
         text: tr('notices.trimApplied', { count: 0 }),
+        empty: true,
       })
       return
     }
@@ -7987,6 +7990,7 @@ export default function App(): React.JSX.Element {
                                       section: bulkDone.section,
                                       text: bulkDone.text,
                                       onUndo: bulkDone.undo,
+                                      empty: bulkDone.empty,
                                     }
                                   : undefined
                               }

@@ -25,7 +25,7 @@ export function BulkActionSection({
   label: string
   icon: LucideIcon
   onClick: () => void
-  done?: { text: string; onUndo?: () => void }
+  done?: { text: string; onUndo?: () => void; empty?: boolean }
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
@@ -53,7 +53,7 @@ export function BulkActionSection({
               onUndo={done.onUndo}
             />
           ) : (
-            <BatchDoneLine testid={`${testid}-done`} text={done.text} />
+            <BatchDoneLine testid={`${testid}-done`} text={done.text} empty={done.empty} />
           )}
         </div>
       )}

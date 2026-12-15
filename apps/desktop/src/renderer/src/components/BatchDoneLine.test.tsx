@@ -14,6 +14,15 @@ describe('BatchDoneLine', () => {
     expect(screen.getByRole('status')).toBe(screen.getByTestId('done'))
   })
 
+  // A green ✓ on «Recorte aplicado en 0 pistas» reads as a success for a run that did nothing.
+  it('draws the ✓ only when the batch did something', () => {
+    const { rerender } = render(<BatchDoneLine testid="done" text="Hecho" />)
+    expect(screen.getByTestId('done-check')).toBeInTheDocument()
+    rerender(<BatchDoneLine testid="done" text="Nada" empty />)
+    expect(screen.queryByTestId('done-check')).toBeNull()
+    expect(screen.getByTestId('done')).toHaveTextContent('Nada')
+  })
+
   it('offers no Deshacer when there is nothing to undo', () => {
     render(<BatchDoneLine testid="done" text="Hecho" />)
 
