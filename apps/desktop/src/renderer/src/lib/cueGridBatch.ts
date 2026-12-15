@@ -72,6 +72,7 @@ async function adjustOne(
   const result = await adjustGrid({
     draft: gridded,
     beats: grid.map((b) => b.ms),
+    stored: applied.changed ? undefined : read.grid.map((b) => b.ms),
     ctx: {
       beats: placed.map((b) => b.ms),
       snapTo: quantizePoints(placed, settings.cueQuantize),
@@ -95,6 +96,13 @@ async function adjustOne(
         read.grid.map((b) => b.ms),
       ),
   })
+  if (result.kind === 'same') {
+    // Surco judged this grid itself and found it on the kicks. Kept as accepted, like one the
+    // DJ takes as it is, the reading of the stored beats stops asking for a fix nobody can
+    // make, in the batch and in the list's filter, until the grid changes.
+    await window.api.gridReviews.accept(gridRefIn(settings, contentId), read.gridFingerprint)
+    return { kind: 'fine' }
+  }
   if (result.kind !== 'adjusted') return result
   keepDraft(
     contentId,
