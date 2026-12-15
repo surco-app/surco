@@ -49,6 +49,10 @@ export interface GridMetrics {
   errorAfterMs: Errors | null
   missBeforeMs: Errors | null // each true beat to its nearest grid line
   missAfterMs: Errors | null
+  // The largest change of a line's signed error from one line to the next: p90 cannot tell a
+  // step a synced deck is yanked by from the same offset reached as a bend. Reported only.
+  jumpBeforeMs: number | null
+  jumpAfterMs: number | null
   barKept: boolean | null
   savedWorse: boolean // saved and worse than before by more than 1 ms in either direction
   secondPassMoves: boolean
@@ -140,6 +144,12 @@ export function beatErrors(beats: number[], truth: number[]): Errors | null {
   return { p50: rankOf(errors, 0.5), p90: rankOf(errors, 0.9), max: errors[errors.length - 1] }
 }
 
+export function largestJump(lines: number[], truth: number[]): number | null {
+  if (lines.length < 2 || truth.length === 0) return null
+  const signed = lines.map((ms) => ms - truth[nearestTruth(ms, truth)])
+  return Math.max(...signed.slice(1).map((e, i) => Math.abs(e - signed[i])))
+}
+
 // Every grid the app lays sits REKORDBOX_BEAT_AFTER_RISE_MS after the hit it means, so a line
 // is taken back by that much before it meets the truth.
 const onTruthClock = (beats: Beat[]): Beat[] =>
@@ -188,6 +198,12 @@ export function readsWorse(after: GridReading, before: GridReading): boolean {
   if (after.error === null) return before.error !== null
   return worseBy(after.error, before.error) || worseBy(after.miss, before.miss)
 }
+
+const jumpOf = (beats: Beat[], truth: Truth): number | null =>
+  largestJump(
+    sounding(beats, truth).map((b) => b.ms),
+    truth.beats.map((b) => b.ms),
+  )
 
 function movedBeyondSlack(a: Beat[], b: Beat[], truth: Truth): boolean {
   const msOf = (beats: Beat[]) => sounding(beats, truth).map((x) => x.ms)
@@ -396,6 +412,8 @@ export async function runGrid(
     errorAfterMs: afterReading.error,
     missBeforeMs: beforeReading.miss,
     missAfterMs: afterReading.miss,
+    jumpBeforeMs: jumpOf(read, truth),
+    jumpAfterMs: after ? jumpOf(after, truth) : null,
     barKept: after ? barRight(after, truth) : null,
     savedWorse: outcome === 'saved' && readsWorse(afterReading, beforeReading),
     secondPassMoves:

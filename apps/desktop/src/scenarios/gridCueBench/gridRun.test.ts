@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beatErrors, readsWorse, runGrid } from './gridRun'
+import { beatErrors, largestJump, readsWorse, runGrid } from './gridRun'
 import type { GridAlteration, Recipe } from './recipe'
 import { synthTrack } from './synth'
 
@@ -84,6 +84,35 @@ describe('readsWorse', () => {
   })
 })
 
+// A deck synced to the grid is yanked where the grid steps against the audio (Symbol's zones
+// jumped 12-16 ms in one beat); the same offset reached a little each beat is a bend nobody hears.
+describe('largestJump', () => {
+  const truth = Array.from({ length: 64 }, (_, i) => 1000 + i * 500)
+
+  it('reads a 12 ms step between two lines as a 12 ms jump', () => {
+    const stepped = truth.map((ms, i) => (i < 32 ? ms : ms + 12))
+    expect(largestJump(stepped, truth)).toBeCloseTo(12, 6)
+  })
+
+  it('reads the same 12 ms spread over 32 beats as under 1 ms', () => {
+    const bent = truth.map((ms, i) => ms + Math.min(12, Math.max(0, ((i - 16) * 12) / 32)))
+    expect(largestJump(bent, truth)).toBeLessThan(1)
+  })
+
+  it('reads a grid off by the same amount everywhere as no jump', () => {
+    expect(
+      largestJump(
+        truth.map((ms) => ms + 15),
+        truth,
+      ),
+    ).toBeCloseTo(0, 6)
+  })
+
+  it('has nothing to say with fewer than two lines', () => {
+    expect(largestJump([1000], truth)).toBeNull()
+  })
+})
+
 describe('runGrid', () => {
   it('leaves a clean grid alone', async () => {
     const metrics = await runGrid(cleanTrack, clean, { zones: true, caller: 'batch' })
@@ -92,6 +121,8 @@ describe('runGrid', () => {
     expect(metrics.kept).toBe(true)
     expect(metrics.errorBeforeMs?.p90).toBeLessThan(0.5)
     expect(metrics.missBeforeMs?.p90).toBeLessThan(0.5)
+    expect(metrics.jumpBeforeMs).toBeLessThan(0.5)
+    expect(metrics.jumpAfterMs).toBeNull()
   })
 
   // Pins what the app does today. The batch asks whether the grid needs a fix first; the
