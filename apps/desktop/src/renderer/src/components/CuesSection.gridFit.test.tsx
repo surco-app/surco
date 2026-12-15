@@ -874,3 +874,62 @@ describe('undoing the grid Auto saved', () => {
     expect(autoMarkAnswered('103')).toBe(false)
   })
 })
+
+// Holds 120 BPM until 250 s and then speeds up: following the kicks takes a second stretch of
+// tempo from there on.
+const SPEEDS_UP: GridFit = {
+  bpm: 120,
+  firstMs: 20,
+  phases: Array.from({ length: 57 }, (_, i) => {
+    const ms = 6800 + i * 6757
+    return { ms, firstMs: 20 + (ms < 250000 ? 0 : (-(ms - 250000) * 50) / 108000) }
+  }),
+}
+
+describe('Auto splitting a grid of one tempo', () => {
+  const pressed = async () => {
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(vi.mocked(judgeAuto).mock.results.length).toBeGreaterThan(0))
+    await vi.mocked(judgeAuto).mock.results.at(-1)?.value
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  const reviews = () => ({
+    list: vi.fn<Api['gridReviews']['list']>(async () => ({ entries: [], accepted: {} })),
+    add: vi.fn<Api['gridReviews']['add']>(async () => true),
+    remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
+    accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
+    onChanged: () => () => {},
+  })
+
+  // The DJ plays the track on the one tempo the program gave it. He presses Auto to see the
+  // split over the wave and decides himself whether it is saved.
+  it('lays the split on screen unsaved, says why, and saves it only when the DJ does', async () => {
+    const gridReviews = reviews()
+    const { save } = setup(SPEEDS_UP, READ, undefined, null, gridReviews)
+    await pressed()
+    await expect(vi.mocked(judgeAuto).mock.results.at(-1)?.value).resolves.toMatchObject({
+      kind: 'adjusted',
+    })
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+    expect(gridReviews.add).not.toHaveBeenCalled()
+    expect(gridReviews.accept).not.toHaveBeenCalled()
+    expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
+      'The adjustment splits it into stretches',
+    )
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(save.mock.calls[0][0][0].grid?.zones?.length).toBeGreaterThan(0)
+  })
+
+  // A grid the program already had in stretches is not one played at a fixed tempo.
+  it('saves at once, as any fit, on a grid that already had stretches', async () => {
+    const zoned = GRID.map((b, i) => (i < 200 ? b : { ...b, ms: b.ms + 20 }))
+    const { save } = setup(SPEEDS_UP, { ...READ, grid: zoned })
+    await pressed()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  })
+})

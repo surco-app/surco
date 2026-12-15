@@ -165,7 +165,7 @@ import {
   takeHeldFocus,
 } from '../lib/focusHold'
 import { forgetGridReviews } from '../lib/forgetGridReviews'
-import { type GridAdjustResult, judgeAuto, leftForTempo } from '../lib/gridAdjust'
+import { type GridAdjustResult, judgeAuto, leftForTempo, splitsOneTempo } from '../lib/gridAdjust'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { gridRefIn } from '../lib/gridCollection'
@@ -369,6 +369,8 @@ const AUTO_MARK_SETTLE_MS = 400
 // arriving or leaving never moves the waves; its bars share one line no taller than this.
 const NOTICES_HEIGHT = '36px'
 const GRID_SETTLE_MS = 250
+// Said on Auto when it lays a split and does not save it, so the DJ knows why it waits.
+const SPLIT: GridAdjustResult = { kind: 'review', reason: { kind: 'split' } }
 // Below this a line is on its kick for any ear, and the jump has nothing to move or to undo.
 const JUMP_MIN_MS = 0.05
 // A frame that lasted longer (tab in the background, a stall) is stepped as 50 ms so the line
@@ -2080,6 +2082,11 @@ function Editing({
       setGridPressed(false)
       fitGridTo(next)
     })
+    // The DJ sees the split over the wave and saves it himself, or not.
+    if (splitsOneTempo(was, next)) {
+      setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT })
+      return
+    }
     if (!alone || verdict.beforeMs === null) return
     // Only the draft that was judged is saved unasked, cues and all.
     const shown = latest.current

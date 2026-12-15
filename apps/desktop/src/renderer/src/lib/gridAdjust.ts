@@ -49,6 +49,13 @@ const worstMsOf = (check: GridCheck | null): number | null =>
 
 const stretchesOf = (grid: EditableGrid | null): number => (grid?.zones?.length ?? 0) + 1
 
+// A DJ plays many tracks on the one tempo the program gave them, and a grid cut into stretches
+// moves a synced deck at each cut. Three-stretch grids saved with nobody looking landed on
+// tracks played fixed, so such a split is never saved unless the DJ saves it. A grid that had
+// stretches already may get others.
+export const splitsOneTempo = (was: EditableGrid, fitted: EditableGrid | null): boolean =>
+  stretchesOf(was) === 1 && stretchesOf(fitted) > 1
+
 export async function adjustGrid(input: {
   draft: CueDraft & { grid: EditableGrid }
   ctx: DraftContext
@@ -72,16 +79,8 @@ export async function adjustGrid(input: {
       return fit && { grid: autoFitGrid(draft.grid, fit, 0, kicks, zones), heardBpm: fit.bpm }
     },
   })
-  // The batch's own rule, which the editor's Auto does not follow: a DJ plays many tracks on
-  // the one tempo the program gave them, and a grid cut into stretches moves a synced deck at
-  // each cut. Saved with nobody looking, three-stretch grids landed on tracks played fixed, so
-  // the split is left for the DJ to take in the editor. A grid that had stretches already may
-  // get others.
-  if (
-    result.kind === 'adjusted' &&
-    stretchesOf(draft.grid) === 1 &&
-    stretchesOf(result.draft.grid) > 1
-  )
+  // The batch leaves the split for the DJ to see in the editor.
+  if (result.kind === 'adjusted' && splitsOneTempo(draft.grid, result.draft.grid))
     return { kind: 'review', reason: { kind: 'split' } }
   return result
 }

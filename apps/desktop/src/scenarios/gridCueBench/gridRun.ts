@@ -9,7 +9,12 @@ import {
 import { rekordboxShiftMs } from '../../main/rekordboxTimeline'
 import { sameClockAudit, sameClockFit } from '../../main/sameClockGrid'
 import { TEMPO_SAMPLE_RATE } from '../../main/tempo'
-import { adjustGrid, type GridAdjustResult, judgeAuto } from '../../renderer/src/lib/gridAdjust'
+import {
+  adjustGrid,
+  type GridAdjustResult,
+  judgeAuto,
+  splitsOneTempo,
+} from '../../renderer/src/lib/gridAdjust'
 import { beatsKey, measuredCheckOf } from '../../renderer/src/lib/gridAuditCheck'
 import { quantizePoints, withCutFirstBeat } from '../../shared/cueBeats'
 import { type CueDraft, type DraftContext, startDraft } from '../../shared/cueDraft'
@@ -345,7 +350,7 @@ async function batchPass(
 // and judges that fit with the batch's own judgement (judgeAuto) before the screen changes. Only
 // an adjusted fit goes on screen; any other verdict leaves the program's grid there. With
 // nothing pending the adjusted fit is saved, unless the old grid read as no tempo at all
-// (beforeMs null): then it waits on screen unsaved. The grid it put up for review is kept, as
+// (beforeMs null) or the fit splits a grid of one tempo: then it waits on screen unsaved. The grid it put up for review is kept, as
 // the batch's is, so the report can say how far Auto wanted to move it.
 async function editorPass(
   heard: Heard,
@@ -375,6 +380,10 @@ async function editorPass(
     toleranceMs,
     checkOf,
   })
+  // A split of a grid of one tempo waits on screen unsaved for the DJ, as the batch leaves it
+  // for review, and the button says why.
+  if (result.kind === 'adjusted' && splitsOneTempo(was, next))
+    return { before, result: { kind: 'review', reason: { kind: 'split' } }, fitted: next }
   if (result.kind === 'adjusted' && result.beforeMs === null)
     return { before, result: { kind: 'unjudged' }, fitted: next }
   const shown = result.kind === 'adjusted' || result.kind === 'review'

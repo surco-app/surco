@@ -770,3 +770,32 @@ describe('Auto with suggestions on screen', () => {
     expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
   })
 })
+
+// Holds 120 BPM until 250 s and then speeds up: following the kicks takes a second stretch of
+// tempo from there on.
+const SPEEDS_UP: GridFit = {
+  bpm: 120,
+  firstMs: 20,
+  phases: Array.from({ length: 57 }, (_, i) => {
+    const ms = 6800 + i * 6757
+    return { ms, firstMs: 20 + (ms < 250000 ? 0 : (-(ms - 250000) * 50) / 108000) }
+  }),
+}
+
+describe('Accept with a fit that splits a grid of one tempo', () => {
+  // Accept never saves, so the suggestions and the split wait on screen for the DJ alike.
+  it('places the suggestions on the split grid and leaves both unsaved', async () => {
+    const { save } = setup(SPEEDS_UP)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()[3]).toBeCloseTo(128020, 0)
+    expect(placed().at(-1)).toBeCloseTo(256016, 0)
+    const verdict = await vi.mocked(judgeAuto).mock.results.at(-1)?.value
+    expect(verdict?.kind === 'adjusted' && verdict.draft.grid?.zones?.length).toBeGreaterThan(0)
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+  })
+})
