@@ -739,6 +739,38 @@ export const Editor = memo(function Editor({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [maximized, setMaximized])
+  // A section only one track can show unmounts with focus inside it when the selection widens,
+  // and the browser drops focus to the page. The headers around the focused section are kept
+  // while focus sits there, so it can land on the nearest one that survives.
+  const focusedSection = useRef<{ el: Element; around: string[] } | null>(null)
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent): void => {
+      const el = e.target
+      if (!(el instanceof Element)) return
+      const headers = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-shortcut-scope="editor"] [data-section-header]',
+        ),
+      ]
+      const at = headers.findLastIndex((h) => h.parentElement?.parentElement?.contains(el))
+      const ids = (list: HTMLElement[]): string[] => list.map((h) => h.dataset.sectionHeader ?? '')
+      focusedSection.current =
+        at < 0
+          ? null
+          : { el, around: [...ids(headers.slice(at + 1)), ...ids(headers.slice(0, at).reverse())] }
+    }
+    document.addEventListener('focusin', onFocusIn)
+    return () => document.removeEventListener('focusin', onFocusIn)
+  }, [])
+  useLayoutEffect(() => {
+    const held = focusedSection.current
+    if (!isMulti || !held || held.el.isConnected) return
+    focusedSection.current = null
+    for (const id of held.around) {
+      const header = document.querySelector<HTMLElement>(`[data-section-header="${id}"]`)
+      if (header) return header.focus()
+    }
+  }, [isMulti])
   // The overlay is a modal dialog: opening it takes the focus inside (the section moved out of
   // the column, so its focused control is gone), and closing it hands the focus back to the
   // maximize button once the section has landed back in the column, after any exit motion.

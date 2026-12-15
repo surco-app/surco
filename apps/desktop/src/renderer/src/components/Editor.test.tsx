@@ -695,7 +695,6 @@ describe('Editor cues section', () => {
   it('is absent for a track that is not in an open rekordbox playlist', () => {
     renderEditor({ id: 'a' })
     expect(screen.queryByTestId('cues-section')).toBeNull()
-    expect(screen.queryByTestId('cues-single-only')).toBeNull()
   })
 
   it('shows for a single track of an open rekordbox playlist', () => {
@@ -3006,14 +3005,12 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('output-name')).toBeNull()
   })
 
-  // The 30/11 greyed stubs kept the sections below from jumping when a Shift+click came;
-  // now one rule holds, as in Library and foreign tags: what only works on one track is not drawn.
+  // What only works on one track is not drawn over several, as in Library and foreign tags.
   it.each([
     ['quality', 'editor.qualityTitle'],
     ['properties', 'editor.propertiesTitle'],
-  ])('shows no %s section over several tracks, since it only works on one', (id, title) => {
+  ])('shows no %s section over several tracks, since it only works on one', (_id, title) => {
     renderMulti()
-    expect(screen.queryByTestId(`${id}-single-only`)).toBeNull()
     expect(screen.queryByRole('button', { name: i18n.t(title) })).toBeNull()
   })
 
@@ -3034,7 +3031,6 @@ describe('Editor multi-select', () => {
         { contentId: '104', path: '/music/b.wav', label: 'b' },
       ],
     })
-    expect(screen.queryByTestId('cues-single-only')).toBeNull()
     const button = within(screen.getByTestId('cues-multi')).getByTestId('cues-auto-mark-all')
     expect(button).toHaveTextContent(i18n.t('editor.cues.marks.mark', { count: 2 }))
     fireEvent.click(button)
@@ -3058,8 +3054,21 @@ describe('Editor multi-select', () => {
 
   it('shows no cues section over several tracks outside a rekordbox playlist', () => {
     renderMulti()
-    expect(screen.queryByTestId('cues-single-only')).toBeNull()
     expect(screen.queryByTestId('cues-section')).toBeNull()
+  })
+
+  it('moves the focus to the next header when the selection widens over the section that held it', () => {
+    const props: { selectedTracks?: TrackItem[] } = {}
+    const { rerenderItem } = renderEditor({ id: 'a' }, 'wav', props)
+    const headers = (): string[] =>
+      [...document.querySelectorAll<HTMLElement>('[data-section-header]')].map(
+        (h) => h.dataset.sectionHeader ?? '',
+      )
+    document.querySelector<HTMLElement>('[data-section-header="properties"]')?.focus()
+    props.selectedTracks = [item({ id: 'a' }), item({ id: 'b' })]
+    rerenderItem({ id: 'a' })
+    expect(headers()).not.toContain('properties')
+    expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('declick')
   })
 
   it('jumps from the form straight to the next section that works over several tracks', () => {
