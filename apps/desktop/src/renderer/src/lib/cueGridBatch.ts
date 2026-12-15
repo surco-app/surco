@@ -25,7 +25,7 @@ import type { TwinSettings } from './cueTwins'
 import { adjustGrid } from './gridAdjust'
 import { auditCheckOf } from './gridAuditCheck'
 import { gridGate } from './gridGate'
-import { gridBeforeOf, isAdjusted } from './gridReviewActions'
+import { acceptedGrid, gridBeforeOf, isAdjusted } from './gridReviewActions'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 import { saveCueDrafts } from './saveCueDrafts'
 
@@ -147,10 +147,9 @@ export async function adjustGrids(
       // Changed since, in the program or by the DJ: the entry no longer describes the track.
       await window.api.gridReviews.remove([contentId])
     }
-    const accepted = reviews.accepted[contentId]
-    if (accepted !== undefined) {
+    if (contentId in reviews.accepted) {
       const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
-      if (read?.gridFingerprint === accepted) {
+      if (read && acceptedGrid(reviews, contentId, read.gridFingerprint)) {
         keepGridAdjust(contentId, { kind: 'fine' })
         continue
       }

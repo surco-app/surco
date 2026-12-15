@@ -4,12 +4,15 @@ import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
+import { gridFingerprintOf } from '../hooks/useGridChecks'
+import { useGridReviews } from '../hooks/useGridReviews'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import { undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { useGridAdjusts, useGridAdjustsUndoable, usePendingGridAdjusts } from '../lib/cueSession'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { runGridBatch, useGridBatchRun } from '../lib/gridBatchRun'
+import { acceptedGrid } from '../lib/gridReviewActions'
 import { useAppSettings } from '../lib/settingsContext'
 
 const PRIMARY =
@@ -40,6 +43,7 @@ export function GridBatchBlock({
   // the editor or with Save all is no longer waiting.
   const pending = usePendingGridAdjusts(ids)
   const run = useGridBatchRun()
+  const reviews = useGridReviews()
   const [undoing, setUndoing] = useState(false)
   const busy = run !== null || undoing
   const [saveFailed, setSaveFailed] = useState(false)
@@ -54,6 +58,10 @@ export function GridBatchBlock({
   const rowOf = (target: AutoMarkTarget, check: GridCheck | null | undefined) => {
     if (adjustOf(target.contentId)?.kind === 'review') return 'review'
     if (check === null) return 'unmeasured'
+    const fingerprint = gridFingerprintOf(target.contentId)
+    // A grid the DJ reviewed and took as it is asks for nothing, however it measures.
+    if (fingerprint !== undefined && acceptedGrid(reviews, target.contentId, fingerprint))
+      return 'on'
     return check && needsGridFix(check, settings.cueGridTolerance) ? 'off' : 'on'
   }
   const rows = targets.map((t, i) => rowOf(t, checks[i]))

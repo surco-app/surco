@@ -30,7 +30,7 @@ import {
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
-import type { GridReviewEntry } from '../../shared/gridReview'
+import type { GridReviewEntry, GridReviews } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
@@ -140,7 +140,7 @@ import { LiveLabel, useEditorPicks } from './hooks/useEditorPicks'
 import { editorSectionOpen, useMaximizedSection } from './hooks/useEditorSections'
 import { useExitPresence } from './hooks/useExitPresence'
 import { type RowFit, useFitScores } from './hooks/useFitScores'
-import { useGridChecks } from './hooks/useGridChecks'
+import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
 import { useGridReviews } from './hooks/useGridReviews'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLaunchModals } from './hooks/useLaunchModals'
@@ -251,6 +251,7 @@ import { fitMovedBesides } from './lib/fitMovedBesides'
 import { type FitMode, referenceDeck } from './lib/fitReference'
 import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
+import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
 import { pushImportNotice } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
@@ -464,6 +465,7 @@ const filterFactsOf = (i: {
   contentOf: ReadonlyMap<string, string> | undefined
   unsavedCues: ReadonlySet<string>
   gridCheckOf: (contentId: string) => ReturnType<FilterFacts['gridCheck']>
+  gridReviews: GridReviews
   libraryCopy: FilterFacts['libraryCopy']
   playedPaths: ReadonlySet<string>
   selection: ReadonlySet<string> | null
@@ -480,6 +482,15 @@ const filterFactsOf = (i: {
   gridCheck: (t) => {
     const contentId = i.contentOf?.get(t.id)
     return contentId === undefined ? undefined : i.gridCheckOf(contentId)
+  },
+  gridAccepted: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    const fingerprint = contentId === undefined ? undefined : gridFingerprintOf(contentId)
+    return (
+      contentId !== undefined &&
+      fingerprint !== undefined &&
+      acceptedGrid(i.gridReviews, contentId, fingerprint)
+    )
   },
   libraryCopy: i.libraryCopy,
   played: (t) => i.playedPaths.has(t.inputPath),
@@ -3500,6 +3511,7 @@ export default function App(): React.JSX.Element {
         contentOf: playlistContentOf,
         unsavedCues,
         gridCheckOf,
+        gridReviews,
         libraryCopy: libraryCopyVerdicts.verdictOf,
         playedPaths,
         selection: filteredSelection,
@@ -3510,6 +3522,7 @@ export default function App(): React.JSX.Element {
     [
       awaitingKeys,
       gridCheckOf,
+      gridReviews,
       libraryCopyVerdicts,
       requiredFields,
       settings?.customFields,

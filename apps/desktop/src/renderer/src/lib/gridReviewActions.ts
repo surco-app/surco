@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { GridReviewEntry } from '../../../shared/gridReview'
+import type { GridReviewEntry, GridReviews } from '../../../shared/gridReview'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
-import { type GridBefore, undoGridAdjusts } from './cueSession'
+import { forgetGridAdjust, type GridBefore, undoGridAdjusts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 
@@ -18,6 +18,14 @@ export const gridBeforeOf = ({ contentId, path, label, state }: Adjusted): GridB
   left: state.left,
 })
 
+// The DJ accepted one grid, known by its fingerprint. Once the track holds another, nobody
+// has judged it, and it is measured and flagged like any other.
+export const acceptedGrid = (
+  reviews: GridReviews,
+  contentId: string,
+  gridFingerprint: string,
+): boolean => reviews.accepted[contentId] === gridFingerprint
+
 // The store tells its windows of a change, but whoever acts on it next reads the cache: it
 // is marked stale here so that read does not depend on the word having arrived.
 const changed = (client: QueryClient): Promise<void> =>
@@ -32,6 +40,8 @@ export async function reviewGrid(
 ): Promise<void> {
   if (isAdjusted(entry)) await window.api.gridReviews.remove([entry.contentId])
   else await window.api.gridReviews.accept(entry.contentId, gridFingerprint)
+  // Nor is it waiting any longer among what the batch of this session left to look at.
+  forgetGridAdjust(entry.contentId)
   await changed(client)
 }
 

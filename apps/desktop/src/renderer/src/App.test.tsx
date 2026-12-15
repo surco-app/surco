@@ -1374,6 +1374,59 @@ describe('App Engine DJ cues', () => {
     )
   })
 
+  // Reviewed on a grid Surco set aside is the DJ taking it as it is. Flagged again in the
+  // block and in the filter it would be the same question asked for ever; but only that grid
+  // was accepted, so another one on the same track is judged like any other.
+  it('stops flagging a grid the DJ accepted, in the block and in the filter, while the track still has that grid', async () => {
+    const grid = Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+    openEngine({
+      gridReviews: {
+        list: vi.fn().mockResolvedValue({
+          entries: [],
+          accepted: { 'engine:11': 'g-engine:11', 'engine:12': 'g-another' },
+        }),
+        add: vi.fn(),
+        remove: vi.fn(),
+        accept: vi.fn(),
+        onChanged: () => () => {},
+      },
+      cues: {
+        trackCues: vi.fn<Api['cues']['trackCues']>(async (contentId) => ({
+          contentId,
+          analysed: true,
+          clockLeadMs: 0,
+          grid,
+          strong: [],
+          phrases: [],
+          cues: [],
+          wave: null,
+          durationMs: 200000,
+          fingerprint: 'f0',
+          gridFingerprint: `g-${contentId}`,
+        })),
+        queued: vi.fn<Api['cues']['queued']>(async () => null),
+        gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => ({
+          windows: beats.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs: 60 })),
+          total: Math.ceil(beats.length / 8),
+          periodMs: 500,
+          heardPerMinute: 30,
+        })),
+      },
+    })
+    await openFriday()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    expect(await screen.findByTestId('grid-batch-show')).toHaveTextContent(
+      `${i18n.t('editor.cues.gridBatch.off')}1`,
+    )
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent(
+      `${i18n.t('editor.cues.gridBatch.on')}1`,
+    )
+    fireEvent.click(screen.getByTestId('grid-batch-show'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+  })
+
   it('does not keep the grid block measuring tracks whose grid Surco never measures', async () => {
     openEngine({
       pickFiles: vi.fn().mockResolvedValue(['/m/a.mp3', '/m/b.mp3']),

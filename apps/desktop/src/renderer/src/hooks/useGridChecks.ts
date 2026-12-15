@@ -138,6 +138,11 @@ function checkOfContent(contentId: string): GridCheck | null | undefined {
   return check
 }
 
+// The grid each check was measured on, for whoever asks whether the DJ accepted that one.
+export function gridFingerprintOf(contentId: string): string | undefined {
+  return reads.get(contentId)?.gridFingerprint
+}
+
 const gridReadQuery = (contentId: string) => ({
   queryKey: [...trackCuesQuery(contentId).queryKey, 'grid'],
   queryFn: async (): Promise<GridRead | null> => {

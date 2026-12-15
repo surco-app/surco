@@ -21,6 +21,7 @@ import {
   undoGridAdjusts,
 } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
+import { installApi } from '../test/api'
 import { GridBatchBlock } from './GridBatchBlock'
 
 const adjustGrids = vi.hoisted(() => vi.fn<typeof AdjustGrids>())
@@ -31,6 +32,11 @@ vi.mock('../lib/cueGridBatch', () => ({
   keepGridAsides: async () => {},
   saveAdjustedGrids,
   undoAdjustedGrids,
+}))
+
+const fingerprints = vi.hoisted(() => new Map<string, string>())
+vi.mock('../hooks/useGridChecks', () => ({
+  gridFingerprintOf: (contentId: string) => fingerprints.get(contentId),
 }))
 
 const ON_BEATS: GridCheck = { kind: 'measured', medianMs: 2, sustainedMs: -3 }
@@ -52,17 +58,29 @@ afterEach(() => {
   adjustGrids.mockReset()
   saveAdjustedGrids.mockReset()
   undoAdjustedGrids.mockReset()
+  fingerprints.clear()
 })
 
 function setup({
   checks = { '201': LATE, '202': ON_BEATS, '203': ON_BEATS },
   results = {},
   targets = TARGETS,
+  accepted = {},
 }: {
   checks?: Record<string, GridCheck | null | undefined>
   results?: Record<string, GridAdjust>
   targets?: AutoMarkTarget[]
+  accepted?: Record<string, string>
 } = {}) {
+  installApi({
+    gridReviews: {
+      list: async () => ({ entries: [], accepted }),
+      add: async () => {},
+      remove: async () => {},
+      accept: async () => {},
+      onChanged: () => () => {},
+    },
+  })
   adjustGrids.mockImplementation(async (_client, picked) => {
     for (const t of picked) {
       const result = results[t.contentId] ?? { kind: 'fine' }
@@ -110,6 +128,22 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 1 pista')
     expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes2')
+  })
+
+  // The DJ reviewed that grid and took it as it is: the block asking to adjust it again
+  // would undo their answer. Another grid on the same track is one nobody accepted.
+  it('counts a grid the DJ accepted with the ones on the beats, while the track still has that grid', async () => {
+    fingerprints.set('201', 'g-201')
+    fingerprints.set('202', 'g-202-now')
+    setup({
+      checks: { '201': LATE, '202': LATE, '203': ON_BEATS },
+      accepted: { '201': 'g-201', '202': 'g-202-before' },
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1'),
+    )
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes2')
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 1 pista')
   })
 
   it('says every track already sits on the beats and offers nothing to adjust', () => {

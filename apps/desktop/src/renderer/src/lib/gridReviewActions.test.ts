@@ -9,7 +9,7 @@ import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { installApi, testSettings } from '../test/api'
 import { gridAdjusts, keepGridAdjust, resetCueSession } from './cueSession'
-import { forgetGridReviews, putGridBack, reviewGrid } from './gridReviewActions'
+import { acceptedGrid, forgetGridReviews, putGridBack, reviewGrid } from './gridReviewActions'
 
 const DURATION_MS = 300000
 const OLD: EditableGrid = { bpm: 145, anchorMs: 102 }
@@ -101,7 +101,26 @@ function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}
 
 const all = () => true
 
+describe('acceptedGrid', () => {
+  // The DJ took that one grid as it is. Any other grid on the track is one nobody has judged.
+  it('holds only while the track still has the very grid the DJ accepted', () => {
+    const reviews: GridReviews = { entries: [], accepted: { '7': 'g7' } }
+    expect(acceptedGrid(reviews, '7', 'g7')).toBe(true)
+    expect(acceptedGrid(reviews, '7', 'g8')).toBe(false)
+    expect(acceptedGrid(reviews, '8', 'g7')).toBe(false)
+  })
+})
+
 describe('reviewGrid', () => {
+  // The block still held the track as set aside by the batch of this session: reviewed, it
+  // is no longer waiting there either.
+  it('takes a reviewed track out of what the batch of this session left to look at', async () => {
+    const { client } = setup([aside('7')])
+    keepGridAdjust('7', { kind: 'review', reason: { kind: 'cueJump', ms: 40 } })
+    await reviewGrid(client, aside('7'), 'g7')
+    expect(gridAdjusts().has('7')).toBe(false)
+  })
+
   // Reviewed on a grid Surco would not touch is the DJ saying it is fine as it is: without
   // the grid being remembered, the next batch and the filter would flag it again.
   it('accepts a grid set aside as it is, so it is not asked about again while it stays the same', async () => {
