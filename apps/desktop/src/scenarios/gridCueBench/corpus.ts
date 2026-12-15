@@ -244,6 +244,9 @@ export function sampleIds(
 export type Verdict = 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
 export type Outcome =
   | 'untouched'
+  // The fit is the grid rekordbox already stores: the batch saves nothing and takes the track as
+  // fine (cueGridBatch.ts:99-105), so it counts as left alone, and apart, to show how often.
+  | 'same'
   | 'saved'
   | 'tempo'
   | 'cueJump'
@@ -266,7 +269,8 @@ export interface GridReading {
   // p90 of each line of the grid Auto would lay to the nearest line of the program's grid.
   moveP90Ms: number | null
   otherTempo: boolean
-  // Only for a saved grid: whether Auto, pressed again on what it saved, moves it again.
+  // Only for a saved grid: whether Auto, pressed again on what it saved, moves it again. The
+  // batch skips a track it adjusted while it keeps that grid, so this is the fit's stability.
   secondPassMoves: boolean | null
 }
 
@@ -332,7 +336,16 @@ export function emptyTally(engine: string): Tally {
     locked: 0,
     failed: { noAnalysis: 0, noFile: 0, analysisRead: 0, audio: 0, timeout: 0 },
     before: { fine: 0, shifted: 0, partial: 0, tempo: 0, unmeasured: 0 },
-    outcome: { untouched: 0, saved: 0, tempo: 0, cueJump: 0, noBetter: 0, gate: 0, unmeasured: 0 },
+    outcome: {
+      untouched: 0,
+      same: 0,
+      saved: 0,
+      tempo: 0,
+      cueJump: 0,
+      noBetter: 0,
+      gate: 0,
+      unmeasured: 0,
+    },
     savedLocked: 0,
     moves: BUCKETS_MS.map(() => 0).concat(0),
     moved: 0,
@@ -440,7 +453,8 @@ export function reportOf(tally: Tally, inCopy: number): string[] {
     row('sin medir', t.before.unmeasured, gridded),
     '',
     'Qué haría Auto',
-    row('la deja como está', t.outcome.untouched, gridded),
+    row('la deja como está', t.outcome.untouched + t.outcome.same, gridded),
+    row('de ellas, ajuste igual a lo guardado', t.outcome.same, gridded),
     row('la guarda', saved, gridded),
     row('la guarda sobre una rejilla bloqueada', t.savedLocked, gridded),
     row('a revisar por otro tempo', t.outcome.tempo, gridded),
@@ -453,7 +467,7 @@ export function reportOf(tally: Tally, inCopy: number): string[] {
     ...rangeLabels(BUCKETS_MS, 'ms').map((label, i) => row(label, t.moves[i], t.moved)),
     row('con otro tempo', t.movedOtherTempo, t.moved),
     '',
-    'Segunda pasada de Auto tras guardar',
+    'Estabilidad del ajuste, Auto otra vez sobre lo guardado (el lote no lo hace)',
     row('la deja quieta', t.second.still, saved),
     row('la vuelve a mover', t.second.moves, saved),
     '',
@@ -600,6 +614,9 @@ async function batchPass(
   const result = await adjustGrid({
     draft: gridded,
     beats: kicks,
+    // Nothing is pending, so the draft's grid is rekordbox's and the batch hands over the beats
+    // rekordbox stores (cueGridBatch.ts:75), which a fit may round to exactly.
+    stored: kicks,
     ctx: {
       beats: placed.map((b) => b.ms),
       snapTo: quantizePoints(placed, quantizeOf(read, DEFAULT_CUE_QUANTIZE)),
@@ -632,6 +649,8 @@ const outcomeOf = (result: GridAdjustResult | { kind: 'gate' }): Outcome => {
   switch (result.kind) {
     case 'fine':
       return 'untouched'
+    case 'same':
+      return 'same'
     case 'adjusted':
       return 'saved'
     case 'review':
@@ -645,7 +664,7 @@ const movedBeyondSlack = (a: number[], b: number[]): boolean =>
   (beatErrors(a, b)?.max ?? 0) > WORSE_SAVE_SLACK_MS ||
   (beatErrors(b, a)?.max ?? 0) > WORSE_SAVE_SLACK_MS
 
-async function gridReading(
+export async function gridReading(
   heard: ReturnType<typeof hearing>,
   read: TrackCues,
 ): Promise<GridReading> {
@@ -658,9 +677,12 @@ async function gridReading(
   const programBpm = editableGridOf(read.grid)?.bpm
   let secondPassMoves: boolean | null = null
   if (first.result.kind === 'adjusted' && after) {
-    // Saved, rekordbox holds the new grid and the cues as Auto moved them: the next press starts
-    // from there as from any other grid.
-    const again = await batchPass(heard, after, wantedOfDraft(first.result.draft.cues), loops, read)
+    // Saved, rekordbox holds the new grid, each beat floored to the millisecond
+    // (src/main/anlzWrite.ts:36-40), and the cues as Auto moved them: the next press starts from
+    // there as from any other grid. The batch itself skips a track it adjusted while it keeps that
+    // grid (cueGridBatch.ts:152-157), so this measures how stable the fit is.
+    const held = after.map((b) => ({ ms: Math.floor(b.ms + 1e-6), beat: b.beat }))
+    const again = await batchPass(heard, held, wantedOfDraft(first.result.draft.cues), loops, read)
     secondPassMoves =
       again.result.kind === 'adjusted' &&
       again.fitted !== null &&

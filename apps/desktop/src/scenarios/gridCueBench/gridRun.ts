@@ -55,6 +55,10 @@ export interface GridMetrics {
   jumpAfterMs: number | null
   barKept: boolean | null
   savedWorse: boolean // saved and worse than before by more than WORSE_SAVE_SLACK_MS in either direction
+  // For the editor this is real: the DJ may press Auto again on the grid it saved. The batch
+  // skips a track it adjusted while the track keeps that grid
+  // (src/renderer/src/lib/cueGridBatch.ts:152-157), so for it this measures how stable the fit
+  // is, not anything the app does.
   secondPassMoves: boolean
   own: { p90: number; barRight: boolean; signals: GridSignals | null } | null
 }
@@ -221,7 +225,7 @@ const jumpOf = (beats: Beat[], truth: Truth): number | null =>
     truth.beats.map((b) => b.ms),
   )
 
-function movedBeyondSlack(a: Beat[], b: Beat[], truth: Truth): boolean {
+export function movedBeyondSlack(a: Beat[], b: Beat[], truth: Truth): boolean {
   const msOf = (beats: Beat[]) => sounding(beats, truth).map((x) => x.ms)
   const there = beatErrors(msOf(a), msOf(b))
   const back = beatErrors(msOf(b), msOf(a))
@@ -252,7 +256,10 @@ const verdictOf = (check: GridCheck | null, toleranceMs: number): GridMetrics['b
 }
 
 // The program as the app reads it: its stored beats, the editable grid it derives from them, a
-// fresh draft on that grid and the context both callers build (cueGridBatch.ts, CuesSection.tsx).
+// fresh draft on that grid and the context both callers build (cueGridBatch.ts, CuesSection.tsx),
+// with the settings of a fresh install. The context has no rekordbox phrases or strong beats:
+// fitting the grid moves cues by the beats alone (src/shared/cueDraft.ts:591-631), and those two
+// only feed the flow's proposals.
 interface Session {
   read: Beat[]
   kicks: number[]
@@ -289,7 +296,18 @@ interface Pass {
   fitted: EditableGrid | null
 }
 
-// cueGridBatch.ts adjustOne: the program's beats as they are, playhead 0, no bars.
+// rekordbox keeps each beat's time floored to the millisecond (PQTZ, src/main/anlzWrite.ts:36-40,
+// read back whole by src/main/anlz.ts:48), so the zones variants, which stand for rekordbox, hand
+// the app the program's beats as rekordbox holds them, before and after a save. Traktor keeps
+// its grid's start with decimals (src/main/traktorCues.ts:96) and Engine keeps beats in samples
+// (src/main/engineCues.ts:37-38), so the single-tempo variants keep theirs. The epsilon keeps
+// float error in a beat meant to be whole from flooring it a millisecond down.
+const asStored = (beats: Beat[], zones: boolean): Beat[] =>
+  zones ? beats.map((b) => ({ ms: Math.floor(b.ms + 1e-6), beat: b.beat })) : beats
+
+// cueGridBatch.ts adjustOne for a track with nothing pending: the program's beats as they are,
+// playhead 0, no bars. The bench models no gate (gridGate, src/renderer/src/lib/gridGate.ts:12-28):
+// its tracks are analysed, measured and on a program that lets Auto edit the grid.
 async function batchPass(
   heard: Heard,
   session: Session,
@@ -306,6 +324,9 @@ async function batchPass(
   const result = await adjustGrid({
     draft: gridded,
     beats: kicks,
+    // With nothing pending the draft's grid is the program's (applied.changed is false), so the
+    // batch hands over the beats the program stores (src/renderer/src/lib/cueGridBatch.ts:75).
+    stored: kicks,
     ctx,
     fitOf: async () => fit,
     kicks,
@@ -361,6 +382,10 @@ function outcomeOf(pass: Pass): Pick<GridMetrics, 'outcome' | 'review'> {
   switch (result.kind) {
     case 'fine':
       return { outcome: 'untouched' }
+    // The fit is the grid the program already stores: the batch saves nothing and takes the
+    // track as fine (cueGridBatch.ts:99-105).
+    case 'same':
+      return { outcome: 'untouched' }
     case 'unmeasured':
       return { outcome: 'unmeasured' }
     case 'adjusted':
@@ -403,17 +428,23 @@ export async function runGrid(
       : editorPass(heard, session, truth, zones, toleranceMs, atMs)
   // programGridOf lays the program on the true hits; the app's grids sit
   // REKORDBOX_BEAT_AFTER_RISE_MS after them, so an exact program reads exact to the app too.
-  const read = programGridOf(truth, recipe.programGrid, recipe.bpm).beats.map((b) => ({
-    ms: b.ms + REKORDBOX_BEAT_AFTER_RISE_MS,
-    beat: b.beat,
-  }))
+  const read = asStored(
+    programGridOf(truth, recipe.programGrid, recipe.bpm).beats.map((b) => ({
+      ms: b.ms + REKORDBOX_BEAT_AFTER_RISE_MS,
+      beat: b.beat,
+    })),
+    zones,
+  )
   const first = await pass(sessionOf(read, truth, zones))
   const { outcome, review } = outcomeOf(first)
   const after = first.fitted && gridBeats(first.fitted, truth.durationMs)
   const beforeReading = readingOf(read, truth)
   const afterReading = after ? readingOf(after, truth) : { error: null, miss: null }
   // Saved, the program holds the new grid: the next Auto starts from it as from any other.
-  const again = outcome === 'saved' && after ? await pass(sessionOf(after, truth, zones)) : null
+  const again =
+    outcome === 'saved' && after
+      ? await pass(sessionOf(asStored(after, zones), truth, zones))
+      : null
   // The batch moves a grid only by saving it; the editor's button moves it on screen at once.
   const secondGrid =
     again?.fitted && (caller === 'editor' || again.result.kind === 'adjusted')

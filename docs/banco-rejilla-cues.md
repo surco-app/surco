@@ -10,7 +10,7 @@ No es una medida de calidad sobre música real. El audio es sintético, la verda
 
 Qué recorre cada receta.
 
-- La rejilla, por las mismas funciones que la app (`fitBeatGrid`, `auditGrid`, `checkOfAudit`, `adjustGrid`, `autoFitGrid`, `judgeFitted`) y por las dos llamadas tal como son hoy, el lote y el botón Auto del editor. Se pasa con zonas, como rekordbox, y con un solo tempo, como Traktor y Engine, y el editor con el cabezal al principio y a mitad de pista. Son cinco variantes, `zones-batch`, `zones-editor`, `single-batch`, `single-editor-0` y `single-editor-mid`.
+- La rejilla, por las mismas funciones que la app (`fitBeatGrid`, `auditGrid`, `checkOfAudit`, `adjustGrid`, `autoFitGrid`, `judgeFitted`) y con los mismos argumentos con que las llaman el lote y el botón Auto del editor para una pista sin nada pendiente. El lote recibe también los golpes que guarda el programa, para saber si el ajuste es la misma rejilla. Se pasa con zonas, como rekordbox, y con un solo tempo, como Traktor y Engine, y el editor con el cabezal al principio y a mitad de pista. Son cinco variantes, `zones-batch`, `zones-editor`, `single-batch`, `single-editor-0` y `single-editor-mid`. Las variantes con zonas reciben cada golpe redondeado hacia abajo al milisegundo, como lo guarda rekordbox y lo lee la app, antes y después de guardar. Las de un solo tempo lo reciben con decimales, como lo guardan Traktor y Engine. El banco no recorre lo que el lote hace alrededor de cada pista. No pasa por la puerta de la rejilla (`gridGate`) ni se salta las pistas que una pasada anterior ya ajustó o que el DJ aceptó en Para revisar.
 - La rejilla propia de Surco (`ownBeatGrid`), solo como cifra, sin veredicto.
 - Auto marcar con cada flujo de serie (`mix-in`, `mix-in-32`, `mix-in-3x64`), sobre la rejilla verdadera y sobre la rejilla del programa, aceptando solo las propuestas seguras o todas. Son doce pasadas por receta y por motor.
 - En las recetas con silencio antes de la música, una pasada más con Mi flujo (`mine`, `MY_FLOW`). Una instalación nueva no lo trae, solo trae los tres de serie. Es el único flujo de la app con regla de cue de inicio y se conserva para quien aún lo usa. Esa regla es la única que mira dónde empieza a sonar la pista, y solo se nota con silencio delante.
@@ -71,7 +71,7 @@ Todas las cifras de rejilla se miden en el reloj de la verdad. Las rejillas de l
 | `kept` | La app dejó la rejilla del programa como estaba. |
 | `barKept` | Tras guardar, cada 1 de la rejilla cae en un 1 verdadero. |
 | `savedWorse` | Auto guardó una rejilla peor que la que había, porque su error o su p90 de golpes perdidos supera al de antes en más de 3 ms, o porque ya no tiene ninguna línea donde suena algo. Los 3 ms (`WORSE_SAVE_SLACK_MS`) están por debajo de la tolerancia más fina de la app, 5 ms, y por encima de los 2 ms que el detector mueve una rejilla sintética perfecta. Es la falta más grave y se cuenta en las cinco variantes. |
-| `secondPassMoves` | Una segunda pasada de Auto sobre la rejilla guardada mueve alguna línea más de 3 ms. |
+| `secondPassMoves` | Una segunda pasada de Auto sobre la rejilla guardada mueve alguna línea más de 3 ms. En el editor es real, el DJ puede volver a pulsar Auto. El lote no la hace, porque se salta una pista que ya ajustó mientras conserva esa rejilla, así que en el lote mide lo estable que es el ajuste y no algo que haga la app. |
 | `own` | La rejilla propia de Surco, con su p90, si su 1 cae en el 1 verdadero y sus señales, sin veredicto. |
 | `drops` | Cuántos drops tiene la verdad, cuántos encuentra el motor a menos de un compás, cuántos a menos de 10 ms, cuántos da por seguros y cuántos de esos aciertan. |
 | `exact` | Cues que caen a menos de 10 ms del esperado. |
@@ -90,10 +90,10 @@ El resumen de cada motor se calcula sobre `zones-batch` y sobre la pasada de ref
 
 | Cifra del resumen | Qué es | Hoy, motor público |
 |---|---|---|
-| `gridP90Ms` | Media sobre las recetas del p90 de la rejilla final (la guardada si se guardó, la del programa si no). La media y no un percentil, para que una sola receta que se tuerce la mueva. | 9,15 |
+| `gridP90Ms` | Media sobre las recetas del p90 de la rejilla final (la guardada si se guardó, la del programa si no). La media y no un percentil, para que una sola receta que se tuerce la mueva. | 9,68 |
 | `barKeptShare` | De las rejillas guardadas, cuántas dejan el 1 en su sitio. | 1 |
 | `savedWorse` | Guardados peores, en todas las variantes. | 5 |
-| `wrongBefore`, `wrongOutcome` | Recetas cuyo veredicto o resultado no es el esperado. | 5 y 5 |
+| `wrongBefore`, `wrongOutcome` | Recetas cuyo veredicto o resultado no es el esperado. | 5 y 4 |
 | `cuesExactShare` | Cues exactos entre los esperados. | 0,33 |
 | `cuesInSilence`, `cuesExtra` | Cues en silencio y de sobra. | 1 y 2 |
 | `perfectTracks` | Pistas con todos sus cues perfectos. | 7 |
@@ -123,7 +123,7 @@ La prueba de los fallos conocidos salta en dos casos.
 - Una receta no cumple y no tiene marca. El mensaje dice qué condición falla y pide añadir la marca con su motivo.
 - Una receta marcada cumple. El mensaje pide quitar la marca. Cuando un arreglo hace pasar una receta marcada, en el mismo commit del arreglo se quita la marca, se corre `npm run bench:update` y se commitea la línea base nueva. Así el arreglo queda registrado y la receta pasa a proteger el comportamiento bueno.
 
-Hoy llevan marca de rejilla `clean-80`, `half-beat`, `half-tempo`, `dense-percussion`, `dense-sixteenth-hats`, `analog-drift`, `long-gap-with-noise` y `no-kick`, y llevan marca de cues con el motor público `silence-then-early-drop`, `bar-on-beat-3`, `two-breaks-8-and-16`, `break-labelled-chorus`, `grid-15-late` y `silent-beats-before-music`. El motivo de cada una está junto a la receta en `recipes.ts`.
+Hoy llevan marca de rejilla `clean-80`, `half-beat`, `half-tempo`, `dense-percussion`, `dense-sixteenth-hats`, `analog-drift`, `long-stretch-other-tempo` y `long-gap-with-noise`, y llevan marca de cues con el motor público `silence-then-early-drop`, `bar-on-beat-3`, `two-breaks-8-and-16`, `break-labelled-chorus`, `grid-15-late` y `silent-beats-before-music`. El motivo de cada una está junto a la receta en `recipes.ts`.
 
 ## Recetas
 
@@ -140,16 +140,16 @@ Hay 30 recetas en el núcleo, que entra en la puerta, y 2 largas que solo corren
 | `half-tempo` | Rejilla con una línea cada dos bombos | Pone las líneas que faltan | Guarda la fase pero sigue a mitad de tempo, con 467 ms de golpes perdidos. Fallo conocido. |
 | `late-bass-louder` | Jetlag, I Try To Find, Talking (bajo una semicorchea después, más fuerte que el bombo) | La deja como está | La deja. No reproducido. |
 | `dense-percussion` | Seis pistas de MDT-2 con percusión densa | La mide y la deja | Sale `unmeasured`. Fallo conocido. |
-| `dense-sixteenth-hats` | Lo mismo con hats a semicorcheas | La deja como está | Lee `shifted` a 110 ms y propone revisar. Fallo conocido. |
+| `dense-sixteenth-hats` | Lo mismo con hats a semicorcheas | La deja como está | Sale `unmeasured`. Las siete ventanas que quedan leerían la rejilla buena 110 ms desplazada. Fallo conocido. |
 | `long-break` | Carte Blanche + Real, rejilla buena con un break de 30 s sin bombo | La deja, y los cues en el 1 de cada drop | La deja y con el motor público los cues son perfectos. |
-| `splice-in-gap-and-late-outro` | Symbol "Innocence", el tempo sube al final del último break y el outro queda 22 ms adelantado | La llama parcial y la curva hacia el outro sin escalón | `partial`, guardada, 21,3 a 8,3 ms, escalón 1,1 ms. Cumple. |
-| `splice-in-gap` | Blackhole, empalme de 13 ms en un break de 23 s | Escalón en el empalme | `shifted`, guardada, 13 a 1,7 ms, con el escalón. Cumple. |
+| `splice-in-gap-and-late-outro` | Symbol "Innocence", el tempo sube al final del último break y el outro queda 22 ms adelantado | La llama parcial y la curva hacia el outro sin escalón | `partial`, guardada, 20,7 a 8,3 ms, escalón 1,1 ms. Cumple. |
+| `splice-in-gap` | Blackhole, empalme de 13 ms en un break de 23 s | Escalón en el empalme | `shifted`, guardada, 13,7 a 1,7 ms, con el escalón. Cumple. |
 | `analog-drift` | Rachel Auburn "Bass Keeps Pumpin'", máster analógico que ondula 10 ms y acelera en el outro | La llama parcial y la sigue con zonas | Lee `fine` y deja el outro 22 ms fuera. Fallo conocido. |
-| `long-stretch-other-tempo` | Eternity, minuto y medio a otro tempo | La sigue con zonas | `shifted`, guardada, 192 a 3,8 ms. Cumple. |
+| `long-stretch-other-tempo` | Eternity, minuto y medio a otro tempo | La llama desplazada y la sigue con zonas | La sigue con zonas y la guarda, 192 a 3,8 ms, pero la llama `partial`. El tramo que se va desplazando se parte en trozos demasiado cortos para contar, y lo que queda es el principio sobre la rejilla y el final. Fallo conocido. |
 | `long-gap-with-noise` | Arnika, dos minutos sin bombo con el tempo en rampa a los dos lados | Escalón o curva hasta los bombos de después | `partial`, guardada, pero a 10,8 ms con un escalón de 30,5 ms. Fallo conocido. |
 | `tempo-70`, `tempo-190` | Los extremos de tempo de un DJ | La deja como está | La deja. |
 | `three-four` | Compás de 3/4 | Deja las líneas, que están bien | Deja las líneas. El 1 no se juzga en esta receta. |
-| `no-kick` | Pista sin bombo | Dice que no puede medir | Dice `fine`. Fallo conocido. |
+| `no-kick` | Pista sin bombo | Dice que no puede medir | Dice que no puede medir. Cumple solo con los golpes en milisegundos enteros, ver Puntos ciegos. |
 | `pads-intro-5min` (barrido) | Cinco minutos de pads antes del primer bombo | Rejilla buena desde que entra el bombo | Solo en el barrido. |
 | `forty-minutes` (barrido) | Una sesión de 40 minutos en un fichero | Rejilla buena de principio a fin | Solo en el barrido. |
 
@@ -176,13 +176,13 @@ Son fallos reales cuya versión sintética hoy cumple. Se dejan así y quedan pa
 - Symbol (`splice-in-gap-and-late-outro`). Se probó primero como empalme y después como rampa de 140 a 140,45 BPM que cruza el final del break y entra en el outro. La parte de la auditoría sí se reproduce. Si se quita la excepción que guarda el outro que se queda cerca de la línea, la receta deja de cumplir. La parte de Auto no. Hoy guarda a 8,3 ms de p90 sin escalón.
 - La auditoría de Arnika (`long-gap-with-noise`). Con el pad antiguo la auditoría descartaba los tramos de después del hueco y la rejilla salía `fine`. Con el pad corregido sale `partial`. Lo que sigue fallando es el escalón de Auto, y eso es fallo conocido.
 - Blackhole (`splice-in-gap`). Empalme de 13 ms en el compás 39 de un break de 14 compases. La app da el escalón donde toca.
-- Eternity (`long-stretch-other-tempo`). Zona de 55 compases a 138,65 en una pista de 138,93. La app la sigue. La receta tampoco protege el arreglo que lleva su nombre. Con el seguimiento medio golpe a medio golpe desactivado (`src/shared/gridEdit.ts:331`) el resultado mejora un poco en vez de empeorar.
+- Eternity (`long-stretch-other-tempo`). Zona de 55 compases a 138,65 en una pista de 138,93. La app la sigue con zonas. La receta lleva marca de fallo conocido por otra cosa, el veredicto, que sale `partial`. La receta tampoco protege el arreglo que lleva su nombre. Con el seguimiento medio golpe a medio golpe desactivado (`src/shared/gridEdit.ts:331`) el resultado mejora un poco en vez de empeorar.
 - La rejilla de Carte Blanche (`long-break`). Break de 20 compases sin bombo. La app no ve los 50 ms de ruido del caso real. La rejilla real tampoco estaba mal.
 - Los cues de Carte Blanche sobre su rejilla buena (`long-break`). Con el motor público salen perfectos. El fallo real se reproduce solo con la rejilla que cuenta el 1 en el tiempo 3 (`bar-on-beat-3`).
 
 ## Comprobación por mutación
 
-Para saber si el banco nota que se rompe la app se cambió a mano, de una en una, una constante o una línea de la app, se pasó la puerta, se apuntó qué se movía y se devolvió el fichero con `git checkout`. Ninguna mutación se commiteó. Fue el 15/12/2026. Las mismas mutaciones se pasaron también con el motor privado, y sus resultados viven con su línea base en `brain/`. Aquí solo se dan los del motor público. Las cifras del resumen se tomaron con 29 recetas, antes de añadir `silent-beats-before-music`, salvo donde se dice otra cosa. Con las 30 de hoy la base de `gridP90Ms` es 9,15.
+Para saber si el banco nota que se rompe la app se cambió a mano, de una en una, una constante o una línea de la app, se pasó la puerta, se apuntó qué se movía y se devolvió el fichero con `git checkout`. Ninguna mutación se commiteó. Fue el 15/12/2026. Las mismas mutaciones se pasaron también con el motor privado, y sus resultados viven con su línea base en `brain/`. Aquí solo se dan los del motor público. Las cifras del resumen se tomaron con 29 recetas, antes de añadir `silent-beats-before-music`, salvo donde se dice otra cosa. Con las 30 recetas la base de `gridP90Ms` era 9,15. Después las variantes con zonas pasaron a recibir los golpes en milisegundos enteros, como los guarda rekordbox, la base pasó a 9,68 y `wrongOutcome` a 4. Desde entonces solo se volvieron a pasar las tres mutaciones de `gridAdjust.ts`. Las demás filas son de antes y algunas nombran veredictos que ya cambiaron, como el de `long-stretch-other-tempo` o el de `dense-sixteenth-hats`.
 
 Resultados posibles.
 
@@ -214,8 +214,9 @@ Resultados posibles.
 | Seguimiento de Eternity desactivado | `src/shared/gridEdit.ts:331` | Detectada, débil | El escalón de `long-gap-with-noise` sube 2 ms. `long-stretch-other-tempo` mejora. |
 | `LONG_GAP_MS` 60000 a 30000 | `src/shared/gridEdit.ts:665` | No detectada | Nada. |
 | Todo cambio de nivel a través de un break da escalón | `src/shared/gridEdit.ts:689` | Detectada | `long-gap-with-noise` guarda a 17 ms. Symbol y Blackhole no se mueven. |
-| Guarda de rejilla ya buena del lote quitada | `src/renderer/src/lib/gridAdjust.ts:47` | Detectada | 16 recetas guardan una rejilla que estaba bien y dejan de cumplir. `wrongOutcome` de 5 a 19, `savedWorse` de 5 a 8. |
-| `noBetter` con `>` en vez de `>=` | `src/renderer/src/lib/gridAdjust.ts:104` | Detectada, débil | Solo las variantes del editor de `tempo-70`, que pasan de revisar a guardar. |
+| Guarda de rejilla ya buena del lote quitada | `src/renderer/src/lib/gridAdjust.ts:73` | Detectada | 17 recetas guardan una rejilla que estaba bien, o la mandan a revisar, y dejan de cumplir. `wrongOutcome` de 4 a 20, `savedWorse` de 5 a 8. |
+| `noBetter` con `>` en vez de `>=` | `src/renderer/src/lib/gridAdjust.ts:149` | Detectada, débil | Solo `single-editor-0` y `single-editor-mid` de `tempo-70`, que pasan de revisar a guardar. |
+| El ajuste nunca es igual a lo guardado (`storesTheSame` siempre falso) | `src/renderer/src/lib/gridAdjust.ts:28-33` | No detectada | Nada. Ninguna receta llega a esa guarda. La pilla la prueba de `gridReading` en `corpus.test.ts`. |
 | La regla del primer golpe no mira dónde empieza el sonido | `src/shared/cueRules.ts:139` | Detectada | Antes de la pasada de Mi flujo no se movía nada. Con ella, en `silent-beats-before-music` el cue de inicio cae en la primera línea de la rejilla, en silencio. `inSilence` sube de 0 a 1 y `exact` baja de 7 a 6. El veredicto no cambia, porque la receta ya es fallo conocido por el CALL que pierde el cue de inicio, así que se ve como cifras peores. |
 | La cuenta atrás que cae antes del fichero se acepta en el primer golpe | `src/shared/cueRules.ts:323` | Detectada | Cambian los cues esperados en 13 recetas y sus exactos y perdidos. Ninguna receta cambia de veredicto. Se pasó antes de que existieran las listas escritas a mano. |
 | La cuenta atrás de Mix in 64 baja de 16 a 15 compases (60 golpes) | `src/shared/cueFlows.ts:132` | Detectada | `textbook` deja de cumplir contra su lista escrita a mano. Es la única receta que cambia de veredicto. Las demás se juzgan contra lo que sacan las propias reglas, que se mueve a la vez. |
@@ -247,7 +248,10 @@ Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigil
 - Una auditoría demasiado sensible. Con `SUSTAINED_WINDOWS` a 1 la puerta solo ve mejoras, porque ninguna receta tiene una rejilla buena con un tramo corto en que otro instrumento tira de la lectura. Una app correcta la deja `fine`.
 - Un motor público que separa poco los drops. Con `MIN_BARS_APART` a 8 o a 4 solo se ven mejoras. El motor público no oye el audio, así que entre `two-breaks-8-and-16` y una receta con un estribillo partido por un relleno siempre fallaría una de las dos. Es un compromiso del motor, no algo que una receta pueda pedir.
 - Las reglas de flujo fuera de las tres recetas con listas escritas a mano. En el resto los cues esperados salen de esas mismas reglas, así que un cambio en ellas mueve a la vez lo esperado y lo puesto, y la puerta lo ve solo como cifras movidas.
-- Las guardas débiles. Estas mutaciones solo mueven una cifra secundaria y ninguna receta cambia de veredicto. El pliegue de medio golpe de la auditoría (`src/main/beatGrid.ts:381`) y el de la comprobación (`src/shared/gridAudit.ts:48`), `JUMP_MS` de la comprobación (`src/shared/gridAudit.ts:24`), el seguimiento de Eternity (`src/shared/gridEdit.ts:331`) y `noBetter` con `>` (`src/renderer/src/lib/gridAdjust.ts:104`), que tampoco pillan las pruebas de la app.
+- Las guardas débiles. Estas mutaciones solo mueven una cifra secundaria y ninguna receta cambia de veredicto. El pliegue de medio golpe de la auditoría (`src/main/beatGrid.ts:381`) y el de la comprobación (`src/shared/gridAudit.ts:48`), `JUMP_MS` de la comprobación (`src/shared/gridAudit.ts:24`), el seguimiento de Eternity (`src/shared/gridEdit.ts:331`) y `noBetter` con `>` (`src/renderer/src/lib/gridAdjust.ts:149`), que tampoco pillan las pruebas de la app.
+- La guarda del ajuste igual a lo guardado (`storesTheSame`, `src/renderer/src/lib/gridAdjust.ts:28-33`). El lote del banco le pasa lo que guarda el programa, pero ninguna receta llega a ella. Solo salta cuando la comprobación pide arreglar la rejilla guardada y lee bien un ajuste que, redondeado, es esa misma rejilla. Las dos lecturas son de casi los mismos golpes, así que solo pasa en el filo de un umbral de la auditoría, como en «I Believe In Dreams». Una receta que la alcance habría que afinarla hasta ese filo, y eso no se hace. Además rekordbox guarda cada golpe redondeado hacia abajo y la guarda compara con el redondeo al más cercano, así que con un tempo cuyo golpe no dura milisegundos enteros casi nunca coinciden. La vigila la prueba de `gridReading` en `corpus.test.ts`, con una auditoría de mentira.
+- Veredictos en el filo del milisegundo. Al pasar las variantes con zonas a golpes en milisegundos enteros, como los guarda rekordbox, cambiaron tres veredictos sin que cambiara la app. `no-kick` pasó de `fine` a `unmeasured` y cumple, `dense-sixteenth-hats` pasó de `shifted` a `unmeasured` y `long-stretch-other-tempo` de `shifted` a `partial`. Menos de un milisegundo por golpe basta para que la auditoría descarte o guarde ventanas enteras por ambiguas o por su bombo. Que `no-kick` cumpla no quiere decir que la app sepa ver una pista sin bombo, solo que con estos golpes descarta todas sus ventanas.
+- El editor con una rejilla ya buena. En `clean-128`, `clean-140` y `clean-180` el editor guarda una rejilla que estaba bien movida 0,7 a 2,2 ms, y no cuenta como fallo porque `savedWorse` tiene 3 ms de holgura. Es la misma falta del editor que en `clean-80` sí se marca, donde la mueve 4,5 ms.
 - Mi flujo solo corre en las recetas con silencio delante. El fallo del CALL del cue de inicio, que no depende del silencio, y cualquier otro cambio de su regla de inicio sin silencio delante quedan fuera.
 - La seguridad de las propuestas. Ninguna expectativa mira `sure`. Si un motor da por segura una propuesta mala, la puerta lo ve como cifra movida y nada más.
 
@@ -299,11 +303,13 @@ Usa el motor de Auto marcar con el que se compila la app, el privado si `brain` 
 
 **Rejilla antes de Auto.** El veredicto de la comprobación de rejilla de la app sobre la rejilla de rekordbox, como el que se ve en el editor, con la tolerancia por defecto. Bien, desplazada, a trozos, otro tempo o sin medir.
 
-**Qué haría Auto.** Lo que haría el ajuste de rejilla en lote de la lista (`cueGridBatch.ts`) con la rejilla de rekordbox y los cues de la pista. La deja como está, la guarda, o la deja para revisar por otro tempo, porque un cue saltaría de su golpe, porque no mejora o porque la rejilla no se puede editar. La guarda sobre una rejilla bloqueada cuenta las que guardaría aunque el DJ la bloqueó, que es justo lo que no debería pasar sin que él lo vea.
+**Qué haría Auto.** Lo que haría el ajuste de rejilla en lote de la lista (`cueGridBatch.ts`) con la rejilla de rekordbox y los cues de la pista. La deja como está, la guarda, o la deja para revisar por otro tempo, porque un cue saltaría de su golpe, porque no mejora o porque la rejilla no se puede editar. La deja como está incluye las de la línea ajuste igual a lo guardado, en las que el ajuste, redondeado al milisegundo, es la rejilla que rekordbox ya guarda. El lote no guarda nada en esas y da la pista por buena. La línea dice cuántas veces salta esa guarda. La guarda sobre una rejilla bloqueada cuenta las que guardaría aunque el DJ la bloqueó, que es justo lo que no debería pasar sin que él lo vea.
+
+El lote de verdad se salta, antes de ajustar, las pistas que una pasada anterior ya ajustó y guardó mientras conservan esa rejilla, y las que el DJ aceptó en Para revisar. El script no lo sabe, porque a propósito no lee ningún dato de Surco, así que mide esas pistas como si nadie las hubiera tocado.
 
 **Cuánto movería Auto la rejilla.** Para cada pista en la que Auto tiene una rejilla nueva, la guarde o la deje para revisar, el p90 de la distancia de cada línea nueva a la línea más cercana de la de rekordbox. Con otro tempo cuenta las que cambian de tempo un 1 % o más.
 
-**Segunda pasada de Auto tras guardar.** Sobre las que guardaría, se vuelve a pasar Auto por la rejilla guardada. La vuelve a mover cuenta las que guarda otra vez con alguna línea a más de 3 ms. Una rejilla buena no se mueve dos veces.
+**Estabilidad del ajuste, Auto otra vez sobre lo guardado (el lote no lo hace).** Sobre las que guardaría, se vuelve a pasar Auto por la rejilla guardada, con cada golpe redondeado hacia abajo al milisegundo como lo guardaría rekordbox. La vuelve a mover cuenta las que guarda otra vez con alguna línea a más de 3 ms. Una rejilla buena no se mueve dos veces. El lote de verdad no da esta segunda pasada, porque se salta una pista que ya ajustó mientras conserva esa rejilla, así que la cifra mide lo estable que es el ajuste y no algo que haga la app.
 
 **Cues que ya tiene la pista.** Todos los cues de rekordbox, calientes y de memoria, contra la rejilla de rekordbox. Donde no suena nada es antes del primer sonido de la onda de rekordbox. Fuera de la pista es antes de 0 o después del final. Fuera de la rejilla es a más de 10 ms de cualquier golpe. Fuera del 1 del compás es en un golpe que no es el 1.
 

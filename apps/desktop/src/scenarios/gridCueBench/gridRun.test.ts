@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { beatErrors, largestJump, readsWorse, runGrid } from './gridRun'
-import type { GridAlteration, Recipe } from './recipe'
+import { beatErrors, largestJump, movedBeyondSlack, readsWorse, runGrid } from './gridRun'
+import type { GridAlteration, Recipe, Truth } from './recipe'
 import { synthTrack } from './synth'
 
 // About three minutes at 140: long enough for the audit to read many windows, as a real track.
@@ -84,6 +84,30 @@ describe('readsWorse', () => {
   })
 })
 
+// A second pass of Auto that lays a line more than the slack away from the grid it saved has
+// moved it: a good grid is not moved twice.
+describe('movedBeyondSlack', () => {
+  const beats = Array.from({ length: 64 }, (_, i) => ({ ms: 1000 + i * 500, beat: (i % 4) + 1 }))
+  const truth: Truth = {
+    beats,
+    soundFromMs: 1000,
+    soundUntilMs: 1000 + 64 * 500,
+    sections: [{ kind: 'kicks', fromMs: 1000, bar: 0 }],
+    drops: [],
+    durationMs: 1000 + 64 * 500,
+  }
+  const by = (ms: number) => beats.map((b) => ({ ...b, ms: b.ms + ms }))
+
+  it('lets a second grid within the slack of the saved one pass', () => {
+    expect(movedBeyondSlack(by(2.5), beats, truth)).toBe(false)
+  })
+
+  it('calls a second grid past the slack moved, whichever way it went', () => {
+    expect(movedBeyondSlack(by(3.5), beats, truth)).toBe(true)
+    expect(movedBeyondSlack(by(-3.5), beats, truth)).toBe(true)
+  })
+})
+
 // A deck synced to the grid is yanked where the grid steps against the audio (Symbol's zones
 // jumped 12-16 ms in one beat); the same offset reached a little each beat is a bend nobody hears.
 describe('largestJump', () => {
@@ -146,7 +170,7 @@ describe('largestJump', () => {
 
 describe('runGrid', () => {
   it('leaves a clean grid alone', async () => {
-    const metrics = await runGrid(cleanTrack, clean, { zones: true, caller: 'batch' })
+    const metrics = await runGrid(cleanTrack, clean, { zones: false, caller: 'batch' })
     expect(metrics.before).toBe('fine')
     expect(metrics.outcome).toBe('untouched')
     expect(metrics.kept).toBe(true)
@@ -154,6 +178,18 @@ describe('runGrid', () => {
     expect(metrics.missBeforeMs?.p90).toBeLessThan(0.5)
     expect(metrics.jumpBeforeMs).toBeLessThan(0.5)
     expect(metrics.jumpAfterMs).toBeNull()
+  })
+
+  // rekordbox keeps each beat floored to the millisecond, and the app reads it so: a guard that
+  // compares a fit with what rekordbox stores only sees the case it guards with those beats.
+  // Traktor and Engine keep the decimals. At 140 a beat is 428.57 ms, so the floor costs a line
+  // up to a millisecond.
+  it('hands the app the beats rekordbox stores, floored, and the decimals Traktor keeps', async () => {
+    const zoned = await runGrid(cleanTrack, clean, { zones: true, caller: 'batch' })
+    const single = await runGrid(cleanTrack, clean, { zones: false, caller: 'batch' })
+    expect(zoned.errorBeforeMs?.p90).toBeGreaterThan(0.5)
+    expect(zoned.errorBeforeMs?.max).toBeLessThan(1)
+    expect(single.errorBeforeMs?.max).toBeLessThan(0.01)
   })
 
   // Pins what the app does today. The batch asks whether the grid needs a fix first; the
@@ -166,7 +202,8 @@ describe('runGrid', () => {
     expect(batch.outcome).toBe('untouched')
     expect(editor.before).toBe('fine')
     expect(editor.outcome).toBe('saved')
-    expect(editor.errorBeforeMs?.p90).toBeLessThan(0.5)
+    // Under a millisecond: rekordbox floors each beat it stores.
+    expect(editor.errorBeforeMs?.p90).toBeLessThan(1)
     expect(editor.errorAfterMs?.p90).toBeGreaterThan(1)
     expect(editor.errorAfterMs?.p90).toBeLessThan(3)
     expect(editor.savedWorse).toBe(false)
@@ -214,8 +251,8 @@ describe('runGrid', () => {
       zones: true,
       caller: 'batch',
     })
-    expect(metrics.errorBeforeMs?.p90).toBeLessThan(0.5)
-    expect(metrics.missBeforeMs?.p90).toBeCloseTo(PERIOD_MS, 1)
+    expect(metrics.errorBeforeMs?.p90).toBeLessThan(1)
+    expect(metrics.missBeforeMs?.p90).toBeCloseTo(PERIOD_MS, 0)
   })
 
   it('does not move again on a second pass', async () => {
