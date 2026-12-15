@@ -4374,6 +4374,9 @@ export default function App(): React.JSX.Element {
     saveSettings({ cueGridMagnet }),
   )
   const onCueFlow = useStableCallback((activeCueFlow: string) => saveSettings({ activeCueFlow }))
+  const autoMarkCues = useStableCallback(
+    (contentIds: string[]) => void autoMarkTracks(queryClient, contentIds),
+  )
   const onOpenRename = useStableCallback(overlays.openRename)
   // Rebuilds file names from the Settings pattern over the whole selection when there
   // is one (djotas's flow: retag a crate, then stamp every name at once), else the
@@ -7817,7 +7820,7 @@ export default function App(): React.JSX.Element {
                               onCuesSaved={
                                 putsPhrasesAfterSave(settings) ? putPhrasesAfterSave : undefined
                               }
-                              onCueAutoMarkAll={cuesMarkable ? autoMarkSelected : undefined}
+                              onCueAutoMarkAll={cuesMarkable ? autoMarkCues : undefined}
                               onCuePhrasesAll={cuesMarkable ? putPhrasesInSelected : undefined}
                               onCueRestoreComments={restorePhrasedComments}
                               onCueRecomposeComments={recomposePhrasedComments}

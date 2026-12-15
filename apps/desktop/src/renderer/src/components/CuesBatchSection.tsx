@@ -86,7 +86,7 @@ export function CuesBatchSection({
   onSaved,
 }: {
   targets: AutoMarkTarget[]
-  onMark: () => void
+  onMark: (contentIds: string[]) => void
   onFlow: (id: string) => void
   gridCheckOf: (contentId: string) => GridCheck | null | undefined
   onShowBadGrid: () => void
@@ -421,7 +421,19 @@ export function CuesBatchSection({
       data-testid="cues-multi"
       className="mt-6 border-t border-[var(--color-line)] pt-5 compact:mt-3 compact:pt-3"
     >
-      <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.title')}</p>
+      <div data-testid="cues-multi-header" className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.title')}</p>
+        <Select
+          testid="cues-batch-flow"
+          portal
+          bare
+          lead={tr('editor.cues.flow')}
+          label={tr('editor.cues.flow')}
+          value={manual ? MANUAL_CUE_FLOW : activeCueFlow(settings).id}
+          onChange={onFlow}
+          options={flowOptions}
+        />
+      </div>
       <div data-testid="cues-marks" className="mt-3">
         <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.marks.title')}</p>
         <ul className="mt-1 max-w-80 text-xs">
@@ -474,21 +486,21 @@ export function CuesBatchSection({
               )
             })}
         </ul>
+        {unmarkedIds.length > 0 && proposals === 0 && (
+          <div className="mt-3 flex min-h-7 flex-wrap items-center gap-3.5 text-xs">
+            <button
+              type="button"
+              data-testid="cues-auto-mark-all"
+              onClick={() => onMark(unmarkedIds)}
+              className={PRIMARY}
+            >
+              <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
+              {tr('editor.cues.marks.mark', { count: unmarkedIds.length })}
+            </button>
+          </div>
+        )}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Select
-          testid="cues-batch-flow"
-          portal
-          lead={tr('editor.cues.flow')}
-          label={tr('editor.cues.flow')}
-          value={manual ? MANUAL_CUE_FLOW : activeCueFlow(settings).id}
-          onChange={onFlow}
-          options={flowOptions}
-        />
-        <button type="button" data-testid="cues-auto-mark-all" onClick={onMark} className={BUTTON}>
-          <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
-          {tr('editor.cues.batch.mark', { count: targets.length })}
-        </button>
         {settings.cuePhrasesShown && (
           <button
             type="button"

@@ -1385,11 +1385,11 @@
         "cues_other": "{{count}} cues",
         "sure_one": "{{count}} segur",
         "sure_other": "{{count}} segurs",
-        "detail": "{{cues}}, {{sure}}"
+        "detail": "{{cues}}, {{sure}}",
+        "mark_one": "Marcar {{count}} pista",
+        "mark_other": "Marcar {{count}} pistes"
       },
       "batch": {
-        "mark_one": "Marcar automàticament {{count}} pista",
-        "mark_other": "Marcar automàticament {{count}} pistes",
         "withProposals": "Amb propostes",
         "twinsTitle": "On es posa el flux",
         "twinsUnsaved_one": "{{count}} amb canvis sense desar, no es toca",

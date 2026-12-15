@@ -2410,7 +2410,7 @@ describe('Editor multi-select', () => {
       groupingSeparator?: string
       customFields?: Settings['customFields']
       rekordboxCue?: React.ComponentProps<typeof Editor>['rekordboxCue']
-      onCueAutoMarkAll?: () => void
+      onCueAutoMarkAll?: (contentIds: string[]) => void
       onCuePhrasesAll?: () => Promise<{ done: number; skipped: number; comments: PhrasedComment[] }>
       cueTargets?: React.ComponentProps<typeof Editor>['cueTargets']
       fromSeratoA?: boolean
@@ -3052,9 +3052,9 @@ describe('Editor multi-select', () => {
     })
     expect(screen.queryByTestId('cues-single-only')).toBeNull()
     const button = within(screen.getByTestId('cues-multi')).getByTestId('cues-auto-mark-all')
-    expect(button).toHaveTextContent(i18n.t('editor.cues.batch.mark', { count: 2 }))
+    expect(button).toHaveTextContent(i18n.t('editor.cues.marks.mark', { count: 2 }))
     fireEvent.click(button)
-    expect(onCueAutoMarkAll).toHaveBeenCalledTimes(1)
+    expect(onCueAutoMarkAll).toHaveBeenCalledWith(['103', '104'])
   })
 
   it('puts the phrases in the comments of the whole selection from the cues slot', () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
@@ -771,17 +771,32 @@ describe('Phrases over several selected tracks', () => {
 describe('Cues over several selected tracks', () => {
   // With thirteen tracks selected the DJ wants them marked the way one track is: with the
   // flow they pick, not whichever happened to be active, and saying how many it will touch.
-  it('lets the flow be picked before marking the whole selection', () => {
-    const { onMark, onFlow } = setup()
-    fireEvent.click(screen.getByTestId('cues-batch-flow'))
+  it('picks the flow from the section header, since it shapes everything below and is not an action', () => {
+    const { onFlow } = setup()
+    const header = screen.getByTestId('cues-multi-header')
+    fireEvent.click(within(header).getByTestId('cues-batch-flow'))
     fireEvent.click(
       screen.getByRole('option', { name: i18n.t(`cueFlows.builtIn.${ONE_AT_32.id}`) }),
     )
     expect(onFlow).toHaveBeenCalledWith(ONE_AT_32.id)
+  })
+
+  it('marks only the tracks not marked yet and says how many, so a second press does not redo answered ones', () => {
+    const { onMark } = setup()
+    act(() => keepAutoMark('103', { kind: 'marked' }))
     const mark = screen.getByTestId('cues-auto-mark-all')
-    expect(mark).toHaveTextContent(i18n.t('editor.cues.batch.mark', { count: 2 }))
+    expect(mark).toHaveTextContent(i18n.t('editor.cues.marks.mark', { count: 1 }))
     fireEvent.click(mark)
-    expect(onMark).toHaveBeenCalledTimes(1)
+    expect(onMark).toHaveBeenCalledExactlyOnceWith(['104'])
+  })
+
+  it('offers no Marcar once every track is marked', () => {
+    setup()
+    act(() => {
+      keepAutoMark('103', { kind: 'marked' })
+      keepAutoMark('104', { kind: 'none' })
+    })
+    expect(screen.queryByTestId('cues-auto-mark-all')).toBeNull()
   })
 
   // Going through the tracks one by one to accept was the chore: one click accepts every

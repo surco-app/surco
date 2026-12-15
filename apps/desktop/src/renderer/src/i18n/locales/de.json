@@ -1385,11 +1385,11 @@
         "cues_other": "{{count}} Cues",
         "sure_one": "{{count}} sicher",
         "sure_other": "{{count}} sicher",
-        "detail": "{{cues}}, {{sure}}"
+        "detail": "{{cues}}, {{sure}}",
+        "mark_one": "{{count}} Track markieren",
+        "mark_other": "{{count}} Tracks markieren"
       },
       "batch": {
-        "mark_one": "{{count}} Track auto-markieren",
-        "mark_other": "{{count}} Tracks auto-markieren",
         "withProposals": "Mit Vorschlägen",
         "twinsTitle": "Wohin der Ablauf kommt",
         "twinsUnsaved_one": "{{count}} mit ungespeicherten Änderungen, bleibt unverändert",

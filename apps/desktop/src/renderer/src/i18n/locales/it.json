@@ -1385,11 +1385,11 @@
         "cues_other": "{{count}} cue",
         "sure_one": "{{count}} sicuro",
         "sure_other": "{{count}} sicuri",
-        "detail": "{{cues}}, {{sure}}"
+        "detail": "{{cues}}, {{sure}}",
+        "mark_one": "Segna {{count}} brano",
+        "mark_other": "Segna {{count}} brani"
       },
       "batch": {
-        "mark_one": "Auto marca {{count}} brano",
-        "mark_other": "Auto marca {{count}} brani",
         "withProposals": "Con proposte",
         "twinsTitle": "Dove va il flusso",
         "twinsUnsaved_one": "{{count}} con modifiche non salvate, non viene toccato",

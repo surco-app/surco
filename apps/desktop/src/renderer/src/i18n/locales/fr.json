@@ -1385,11 +1385,11 @@
         "cues_other": "{{count}} cues",
         "sure_one": "{{count}} sûr",
         "sure_other": "{{count}} sûrs",
-        "detail": "{{cues}}, {{sure}}"
+        "detail": "{{cues}}, {{sure}}",
+        "mark_one": "Marquer {{count}} morceau",
+        "mark_other": "Marquer {{count}} morceaux"
       },
       "batch": {
-        "mark_one": "Marquage auto de {{count}} morceau",
-        "mark_other": "Marquage auto de {{count}} morceaux",
         "withProposals": "Avec propositions",
         "twinsTitle": "Où le flux est placé",
         "twinsUnsaved_one": "{{count}} avec des modifications non enregistrées, laissé tel quel",

@@ -1385,11 +1385,11 @@
         "cues_other": "{{count}} cues",
         "sure_one": "{{count}} sure",
         "sure_other": "{{count}} sure",
-        "detail": "{{cues}}, {{sure}}"
+        "detail": "{{cues}}, {{sure}}",
+        "mark_one": "Mark {{count}} track",
+        "mark_other": "Mark {{count}} tracks"
       },
       "batch": {
-        "mark_one": "Auto mark {{count}} track",
-        "mark_other": "Auto mark {{count}} tracks",
         "withProposals": "With proposals",
         "twinsTitle": "Where the flow goes",
         "twinsUnsaved_one": "{{count}} with unsaved changes, left as it is",

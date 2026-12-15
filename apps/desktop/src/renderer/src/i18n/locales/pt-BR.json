@@ -1385,11 +1385,11 @@
         "cues_other": "{{count}} cues",
         "sure_one": "{{count}} certo",
         "sure_other": "{{count}} certos",
-        "detail": "{{cues}}, {{sure}}"
+        "detail": "{{cues}}, {{sure}}",
+        "mark_one": "Marcar {{count}} faixa",
+        "mark_other": "Marcar {{count}} faixas"
       },
       "batch": {
-        "mark_one": "Marcar automático em {{count}} faixa",
-        "mark_other": "Marcar automático em {{count}} faixas",
         "withProposals": "Com propostas",
         "twinsTitle": "Onde o fluxo é colocado",
         "twinsUnsaved_one": "{{count}} com alterações não salvas, fica como está",

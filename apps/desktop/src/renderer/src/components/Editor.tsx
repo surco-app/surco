@@ -344,7 +344,7 @@ interface Props {
   onCueGridMagnet?: (on: boolean) => void
   onCueFlow?: (id: string) => void
   onCuesSaved?: (saved: SavedCues[]) => void
-  onCueAutoMarkAll?: () => void
+  onCueAutoMarkAll?: (contentIds: string[]) => void
   onCuePhrasesAll?: (
     mode: CommentMode,
   ) => Promise<{ done: number; skipped: number; comments: PhrasedComment[] }>

@@ -1385,11 +1385,11 @@
         "cues_other": "{{count}} cues",
         "sure_one": "{{count}} seguro",
         "sure_other": "{{count}} seguros",
-        "detail": "{{cues}}, {{sure}}"
+        "detail": "{{cues}}, {{sure}}",
+        "mark_one": "Marcar {{count}} pista",
+        "mark_other": "Marcar {{count}} pistas"
       },
       "batch": {
-        "mark_one": "Auto marcar {{count}} pista",
-        "mark_other": "Auto marcar {{count}} pistas",
         "withProposals": "Con propuestas",
         "twinsTitle": "Dónde se pone el flujo",
         "twinsUnsaved_one": "{{count}} con cambios sin guardar, no se toca",
