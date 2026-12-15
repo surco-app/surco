@@ -255,6 +255,7 @@ Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigil
 - La rejilla partida en tramos. Desde que el lote no parte una rejilla de un solo tempo (16/12/2026), la puerta juzga la partida que el editor deja en pantalla solo en las recetas que esperan `split`. Una partida en una receta que no la espera solo se ve como cifra movida de `zones-editor`.
 - La copia de la rejilla y los cues de antes de un ajuste de Surco, que es la única vuelta atrás, se pierde cuando el DJ pulsa Revisada en esa pista o la guarda él desde el editor, porque las dos cosas borran la entrada que la guarda.
   El arreglo es un registro de revisión que no borre la entrada (`src/renderer/src/lib/gridReviewActions.ts:52-62`, `src/renderer/src/lib/forgetGridReviews.ts`).
+- La rejilla que el DJ mueve y guarda él queda como revisada cuando el programa la escribe, aunque espere en la cola a que se cierre (`src/main/handGridReview.ts`). El banco no lo mide, porque su lote no se salta las pistas aceptadas. Lo vigilan `handGridReview.test.ts` y `CuesSection.gridReview.test.tsx`.
 
 - La rejilla de Jetlag. `late-bass-louder` sigue cumpliendo con la banda de clic quitada de la puntuación (`src/main/beatGrid.ts:110`) y con `CLICK_EDGE_HZ` a 40 Hz. La receta no protege el arreglo que nombra.
 - La rejilla de Eternity. `long-stretch-other-tempo` mejora con el seguimiento desactivado (`src/shared/gridEdit.ts:331`). La receta no protege el arreglo que nombra.
