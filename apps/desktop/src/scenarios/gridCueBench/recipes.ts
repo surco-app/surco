@@ -372,7 +372,9 @@ const CUE_RECIPES: Recipe[] = [
     expect: MARKED_RIGHT,
   },
   // A DJ tool with kicks and a break but no drop: nothing to propose, and nothing proposed is
-  // the right answer.
+  // the right answer. The private engine proposes one sure drop where the kick comes back after
+  // the break (bar 40) and the flow puts two cues there; many DJs would call that a drop, but
+  // nothing new enters there, so the expectation stays empty.
   {
     ...clean('no-drop', 128, 250, [
       { kind: 'kicks', bars: 32 },
@@ -408,6 +410,10 @@ const CUE_RECIPES: Recipe[] = [
     expect: MARKED_RIGHT,
   },
   // The textbook track on a grid 15 ms late: the cues must land on the kicks, not 15 ms after.
+  // Only the editor fits the grid before placing suggestions, and only when its check calls the
+  // grid off and the grid toggle stays pressed (gridOffered, CuesSection.tsx). Auto mark in a
+  // batch (renderer/src/lib/cueAutoMark.ts) and on new tracks (shared/autoMarkNew.ts) never
+  // consult the grid check and place the cues on the program's grid as it is: the gap is theirs.
   {
     ...clean('grid-15-late', 128, 250, TEXTBOOK),
     programGrid: { kind: 'shifted', ms: 15 },
