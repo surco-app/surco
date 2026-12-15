@@ -122,6 +122,21 @@ describe('learnFlow', () => {
     expect(learned?.coverage).toEqual({ matching: 20, marked: 20 })
   })
 
+  // The collections this was written for were marked before Surco looked for the first beat
+  // that sounds: their start cue is on the first beat of the grid, in the silence. It is the
+  // same start cue, and a flow learned from them must still have its start rule.
+  it('counts as the start cue one left on the first beat of a grid that starts before the music', () => {
+    const old = (dropBar: number): LearnTrack => ({ ...track([dropBar]), soundFromMs: BEATS[3] })
+    const tracks = [
+      ...Array.from({ length: 15 }, () => old(64)),
+      ...Array.from({ length: 5 }, () => old(8)),
+    ]
+    expect(tracks[19].cues.some((c) => c.ms === BEATS[0])).toBe(true)
+    const learned = learnFlow(tracks)
+    expect(learned?.flow.rules).toEqual(MY_FLOW.rules)
+    expect(learned?.coverage).toEqual({ matching: 20, marked: 20 })
+  })
+
   it('learns another DJ’s single green cue at 32 without a CALL, because each DJ marks differently', () => {
     const learned = learnFlow([[32], [48], [64], [96], [40], [16]].map((d) => track(d, ONE_AT_32)))
     expect(learned?.flow.rules).toEqual(ONE_AT_32.rules)

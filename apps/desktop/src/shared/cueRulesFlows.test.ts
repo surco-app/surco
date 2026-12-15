@@ -15,6 +15,7 @@ import {
   findDrops,
   flowOutcome,
   rejectedCues,
+  validWantedSet,
 } from './cueRules'
 
 const grid = (bars: number): number[] => Array.from({ length: bars * 4 }, (_, i) => i * 500)
@@ -211,6 +212,109 @@ const outcome = (over: Partial<Parameters<typeof flowOutcome>[0]> = {}) =>
   })
 
 describe('flowOutcome', () => {
+  // Tracks marked before Surco looked for the first beat that sounds carry their A on the
+  // first beat of the grid, in the silence. Marked again, the track kept that A and gained a
+  // second start cue beside it: two letters for one start, and the deck still loaded on nothing.
+  describe('on a track whose start cue was left in the silence before the music', () => {
+    const START = flow(rule({ from: 'first-beat', bars: 0, when: 'always' }))
+    const both = flow(rule({ from: 'first-beat', bars: 0, when: 'always', place: 'both' }))
+    const hotA: ExistingCue = { id: 'a', ms: 0, kind: 1, color: 1 }
+    const changes = (existing: ExistingCue[], over: Parameters<typeof outcome>[0] = {}) => {
+      const out = outcome({ existing, drops: [], flow: START, soundFromMs: 1500, ...over })
+      if (out.status !== 'plan') throw new Error(out.status)
+      return diffCues(existing, out.wanted)
+    }
+
+    it('moves that cue to the first beat that sounds, with no second start cue', () => {
+      expect(changes([hotA])).toEqual({
+        insert: [],
+        update: [{ id: 'a', kind: 1, color: 1, ms: 1500 }],
+        remove: [],
+      })
+    })
+
+    it('moves with it the memory cue paired with that start', () => {
+      const memory: ExistingCue = { id: 'm', ms: 0, kind: 0, color: null }
+      expect(changes([memory, hotA], { flow: both })).toEqual({
+        insert: [],
+        update: [
+          { id: 'a', kind: 1, color: 1, ms: 1500 },
+          { id: 'm', kind: 0, color: null, ms: 1500 },
+        ],
+        remove: [],
+      })
+    })
+
+    // Only the cue on the very beat Surco used to put it on is Surco's old start: one the DJ
+    // placed elsewhere near the start is theirs and stays.
+    it('leaves where it is a cue the DJ put elsewhere before the music', () => {
+      const own: ExistingCue = { id: 'a', ms: 700, kind: 1, color: 1 }
+      const out = changes([own])
+      expect(out.update.filter((u) => u.ms !== undefined)).toEqual([])
+      expect(out.remove).toEqual([])
+    })
+
+    // Moved under its own id and also kept where it was by the CALL the plan wants there, the
+    // one memory cue stood twice in the set and the save was refused whole.
+    it('never puts the moved memory cue twice in the set when a CALL is planned where it was', () => {
+      const memory: ExistingCue = { id: 'm', ms: 0, kind: 0, color: null }
+      const withCall = flow(
+        rule({ from: 'first-beat', bars: 0, when: 'always', place: 'both' }),
+        rule({ bars: 16, place: 'call' }),
+      )
+      const existing = [memory, hotA]
+      const out = outcome({ existing, drops: [beat(16)], flow: withCall, soundFromMs: 1500 })
+      if (out.status !== 'plan') throw new Error(out.status)
+      const ids = out.wanted.flatMap((w) => w.id ?? [])
+      expect(ids).toEqual([...new Set(ids)])
+      expect(validWantedSet(out.wanted, existing)).toEqual({ ok: true })
+    })
+
+    // Left behind alone on the grid's first beat, the memory cue reads as a drop marked in
+    // the silence the next time the track is marked.
+    it('takes away the memory cue of the old start when the new start carries none', () => {
+      const memory: ExistingCue = { id: 'm', ms: 0, kind: 0, color: null }
+      expect(changes([memory, hotA])).toEqual({
+        insert: [],
+        update: [{ id: 'a', kind: 1, color: 1, ms: 1500 }],
+        remove: ['m'],
+      })
+    })
+
+    // What the DJ moved or locked there is their word, and a loop cannot be moved at all: the
+    // program refuses every cue of a track whose loop changed.
+    it('leaves on the first beat of the grid a cue the DJ keeps there, and a loop', () => {
+      const still = (existing: ExistingCue[], over: Parameters<typeof outcome>[0] = {}) =>
+        changes(existing, over).update.filter((u) => u.ms !== undefined)
+      expect(still([hotA], { kept: ['a'] })).toEqual([])
+      expect(still([hotA], { byHand: [0] })).toEqual([])
+      expect(still([{ ...hotA, loop: true }])).toEqual([])
+    })
+
+    // The start Surco itself put on the first beat that sounds, more than 3 s in: the plan of
+    // the previous drops was drawn from the grid's first beat, the cue fitted neither plan and
+    // the whole track fell to marking by hand.
+    it('knows its own start cue under the flow that placed it, however far in the sound starts', () => {
+      const withStart = flow(rule({ from: 'first-beat', bars: 0, when: 'always' }), rule())
+      const first = outcome({ flow: withStart, soundFromMs: 4000 })
+      if (first.status !== 'plan') throw new Error(first.status)
+      const existing = first.wanted.map((w, i) => ({ ...w, id: `c${i}` }))
+      expect(existing.some((c) => c.kind !== 0 && c.ms === 4000)).toBe(true)
+      const again = outcome({
+        existing,
+        previousDrops: [beat(64)],
+        flow: flow(rule()),
+        previousFlow: withStart,
+        soundFromMs: 4000,
+      })
+      expect(again.status).toBe('plan')
+    })
+
+    it('moves nothing on a grid that starts with the music', () => {
+      expect(changes([hotA], { soundFromMs: 0 })).toEqual({ insert: [], update: [], remove: [] })
+    })
+  })
+
   it('pairs no CALL with the hot cue of a flow that places only a hot cue', () => {
     expect(outcome({ flow: ONE_AT_32 })).toEqual({
       status: 'plan',
