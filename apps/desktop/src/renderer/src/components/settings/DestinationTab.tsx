@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BACKUP_POLICIES, type BackupPolicy } from '../../../../shared/backupPolicy'
 import { type DjProgram, type LibraryProgram, programsInOrder } from '../../../../shared/djProgram'
-import { DESTINATIONS, fromDestination, toDestination } from '../../lib/destination'
+import { DESTINATIONS, fromDestination, settingsDestination } from '../../lib/destination'
 import { DJ_REACH_SETTINGS, type DjReach, fromDjReach, toDjReach } from '../../lib/djReach'
 import { isMacOS, offeredHere } from '../../lib/platform'
 import { LIBRARY_NAME } from '../../lib/reviewLibraries'
@@ -165,13 +165,9 @@ function OutputSettings({
   const backupOff = synced.backupPolicy === 'never'
   // FLAC can't go to Apple Music, so the destination is pinned to the output folder
   // while it's the format. Otherwise the stored booleans map onto the single radio choice.
+  // Main reads the same choice, so the options greyed out under it do not act either.
   const flacOnly = synced.outputFormat === 'flac'
-  const destination = toDestination(
-    synced.addToAppleMusic && isMacOS(),
-    flacOnly,
-    synced.overwriteOriginal,
-    synced.convertBesideOriginal,
-  )
+  const destination = settingsDestination(synced, isMacOS())
   function chooseDestination(d: (typeof DESTINATIONS)[number]): void {
     const next = fromDestination(d)
     patch('addToAppleMusic', next.addToAppleMusic)

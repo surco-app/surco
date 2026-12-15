@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import log from 'electron-log/main'
 import { type AudioProcessing, tagsOnly as tagsOnlyExport } from '../shared/audioProcessing'
+import { settingsDestination } from '../shared/destination'
 import {
   type DjProgram,
   REACH_PROGRAMS,
@@ -663,8 +664,14 @@ export function planDestination(
   // it as a duplicate.
   const copiesToFolder = leavesForOutputFolder && formatMatchesInput(format, job.inputPath)
   // Only a loose source that lands in the output folder: a library track is used by the
-  // programs, and a file Music may point at must stay where it is.
-  const retiresSource = settings.removeSourceAfterOutput && leavesForOutputFolder && !musicReplaces
+  // programs, and a file Music may point at must stay where it is. Only under the output folder
+  // in Settings, where the checkbox is enabled: greyed out there, it must not act on a one-shot
+  // pick in the editor or on a FLAC that Music refuses.
+  const retiresSource =
+    settings.removeSourceAfterOutput &&
+    settingsDestination(settings, platform === 'darwin') === 'folder' &&
+    leavesForOutputFolder &&
+    !musicReplaces
   // macOS writes file names decomposed (NFD): Finder does, and an SMB NAS hands them
   // back that way. The name built from the tags is composed (NFC), and on such a NAS
   // the two spellings are different files: the rename over the source failed with

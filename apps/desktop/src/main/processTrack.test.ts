@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
+import { settingsDestination } from '../shared/destination'
 import { errorKeyOf, errorWithKey, splitNameLeftMarked } from '../shared/errorKeys'
 import type { ReplacedEntry } from '../shared/toReview'
 import type { ProcessJob, Settings, TrackMetadata, TrashEntry } from '../shared/types'
@@ -6550,6 +6551,81 @@ describe('planDestination retiresSource', () => {
       true,
     )
     expect(plan.retiresSource).toBe(false)
+  })
+
+  // The checkbox is greyed out under any destination but the output folder, and a greyed out
+  // choice must not act: a one-shot «Output folder» pick in the editor does not wake it.
+  const folderPick = {
+    addToAppleMusic: false,
+    overwriteOriginal: false,
+    convertBesideOriginal: false,
+  }
+
+  it.each([
+    ['Edit the original', { overwriteOriginal: true }],
+    ['Beside the original', { convertBesideOriginal: true }],
+    ['Apple Music', { addToAppleMusic: true }],
+  ])('never retires under %s in Settings, even for a job sent to the output folder', (_n, over) => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.wav', ...folderPick }),
+      settings({ ...on, ...over }),
+      false,
+      'darwin',
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  // Music takes no FLAC, so this one falls back to the output folder, under a destination
+  // where the checkbox is greyed out.
+  it('never retires a FLAC that falls back to the output folder under Apple Music', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.wav', format: 'flac' }),
+      settings({ ...on, addToAppleMusic: true, outputFormat: 'aiff' }),
+      false,
+      'darwin',
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('retires under the output folder in Settings, as before', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.wav' }), settings(on), false, 'darwin')
+    expect(plan.retiresSource).toBe(true)
+  })
+
+  // The two sides of one promise: the checkbox is enabled exactly when a loose job sent to the
+  // output folder removes its source. DestinationTab greys it out from settingsDestination.
+  it('retires a loose output-folder job exactly when the checkbox is enabled', () => {
+    const flags = [false, true]
+    for (const platform of ['darwin', 'win32'] as const)
+      for (const addToAppleMusic of flags)
+        for (const overwriteOriginal of flags)
+          for (const convertBesideOriginal of flags)
+            for (const outputFormat of ['aiff', 'flac'] as const) {
+              const stored = settings({
+                ...on,
+                addToAppleMusic,
+                overwriteOriginal,
+                convertBesideOriginal,
+                outputFormat,
+              })
+              const enabled = settingsDestination(stored, platform === 'darwin') === 'folder'
+              const plan = planDestination(
+                job({ inputPath: '/in/song.wav', format: outputFormat, ...folderPick }),
+                stored,
+                false,
+                platform,
+              )
+              expect(
+                plan.retiresSource,
+                JSON.stringify({
+                  platform,
+                  addToAppleMusic,
+                  overwriteOriginal,
+                  convertBesideOriginal,
+                  outputFormat,
+                }),
+              ).toBe(enabled)
+            }
   })
 })
 

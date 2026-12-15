@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../../preload/api'
+import { settingsDestination } from '../../../../shared/destination'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../../shared/editorSections'
 import i18n from '../../i18n'
 
@@ -1425,6 +1426,23 @@ describe('DestinationTab remove source option', () => {
   ])('keeps it in the document but disabled under %s', (_name, over) => {
     renderTab(over)
     expect(screen.getByTestId('settings-remove-source')).toBeDisabled()
+  })
+
+  // Main removes the source only under the destination settingsDestination reads, so the box
+  // has to be enabled under exactly that one: a box that looks off must not act.
+  it('is enabled exactly where main reads the output folder from what is stored', () => {
+    const flags = [false, true]
+    for (const addToAppleMusic of flags)
+      for (const overwriteOriginal of flags)
+        for (const convertBesideOriginal of flags)
+          for (const outputFormat of ['aiff', 'flac'] as const) {
+            const over = { addToAppleMusic, overwriteOriginal, convertBesideOriginal, outputFormat }
+            renderTab(over)
+            expect(screen.getByTestId('settings-remove-source').hasAttribute('disabled')).toBe(
+              settingsDestination({ ...synced, ...over }, true) !== 'folder',
+            )
+            cleanup()
+          }
   })
 
   it('shows a stored choice as checked under another destination without rewriting it', () => {
