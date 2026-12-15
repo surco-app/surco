@@ -1274,6 +1274,41 @@ describe('Cues over several selected tracks', () => {
     expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('2')
   })
 
+  // The proposals stay after a refused save, so Aceptar is still offered: pressed again, say once
+  // the DJ closed the program, it must save the drafts its first press left, not skip them as
+  // the DJ's and clear the warning with nothing written.
+  it('saves on a second press the cues a refused accept left, and says so', async () => {
+    const { saveRekordboxCues } = setup()
+    saveRekordboxCues.mockRejectedValueOnce(new Error('closed'))
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-batch-save-failed')
+    await waitFor(() => expect(screen.getByTestId('cues-batch-accept')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    expect(await screen.findByTestId('cues-marks-done')).toHaveTextContent(
+      i18n.t('editor.cues.marks.savedIn', {
+        cues: i18n.t('editor.cues.marks.saved', { count: 3 }),
+        count: 2,
+      }),
+    )
+    expect(saveRekordboxCues).toHaveBeenCalledTimes(2)
+    expect(screen.queryByTestId('cues-batch-save-failed')).toBeNull()
+    expect(screen.getByTestId('cues-marks-count-marked')).toHaveTextContent('2')
+  })
+
+  it('keeps saying the save failed when a second press is refused too', async () => {
+    const { saveRekordboxCues } = setup()
+    saveRekordboxCues.mockRejectedValue(new Error('closed'))
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-batch-save-failed')
+    await waitFor(() => expect(screen.getByTestId('cues-batch-accept')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByTestId('cues-batch-accept')).toBeEnabled())
+    expect(screen.getByTestId('cues-batch-save-failed')).toBeInTheDocument()
+  })
+
   it('keeps Marcar for the tracks not marked yet beside the line, so the result does not hide the rest', async () => {
     const { onMark } = setup({}, [
       ...TARGETS,

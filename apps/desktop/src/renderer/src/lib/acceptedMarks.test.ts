@@ -261,6 +261,22 @@ describe('saving the marks accepted over a selection', () => {
     expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
   })
 
+  it('saves on a retry the draft a refused accept left, and undo still puts back what the track had', async () => {
+    const { api, client, savedOf } = setup({
+      reads: { '103': { ...READ, cues: [hot('a', bar(8))] } },
+    })
+    vi.mocked(api.cues.save).mockRejectedValueOnce(new Error('locked'))
+    await acceptAndSave(client, ['103'])
+    const accepted = await acceptAutoMarks(client, [target('103')], settings)
+    expect(accepted[0].cues).toBe(2)
+    const result = await saveAcceptedMarks(client, accepted, settings, () => true)
+    expect(result).toMatchObject({ ok: true, pending: 0 })
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ ok: true, skipped: 0 })
+    expect(savedOf(2, '103')?.wanted).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: null }])
+  })
+
   it('marks the saved tracks and leaves the proposals on one held back for its program', async () => {
     const { client } = setup()
     await acceptAndSave(client, ['103', '104'], (id) => id !== '104')

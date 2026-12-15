@@ -5,6 +5,7 @@ import { acceptOnDraft, dropsOnGrid, withoutCallInBar } from '../../../shared/au
 import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import {
   beatsOfDraft,
+  type CueDraft,
   carriedMs,
   gridRequestOf,
   reduceDraft,
@@ -22,7 +23,7 @@ import {
   queuedCuesQuery,
   trackCuesQuery,
 } from '../hooks/useTrackCues'
-import type { AcceptedMarks } from './acceptedMarks'
+import type { AcceptedMarks, MarksBefore } from './acceptedMarks'
 import { cueProgramOf } from './cuePrograms'
 import {
   type AutoMark,
@@ -121,6 +122,11 @@ export interface AutoMarkSettings {
   cueLettersByTime: boolean
 }
 
+// The drafts an accept left, with what the track had before it. After a refused save the
+// proposals stay offered, and pressing Aceptar again must build on and save that draft as its
+// own, with the same way back, instead of leaving it as if the DJ had made it.
+const ownAccepts = new WeakMap<CueDraft, { before: MarksBefore; cues: number }>()
+
 // Accepting every proposal from the list does to each track what the editor's accept does:
 // start from the unsaved draft or what the library holds, keep the DJ's loops locked, place
 // the chosen flow on each break, and leave the result as an unsaved draft for Save.
@@ -139,6 +145,7 @@ async function acceptOne(
   if (!read?.analysed || read.grid.length === 0) return null
   const queued = await client.fetchQuery(queuedCuesQuery(target.contentId))
   const own = keptDraftOn(target.contentId, read, queued)
+  const earlier = own && ownAccepts.get(own)
   // A draft left on an older version of the track is the DJ's unsaved work, and accept cannot
   // build on it: replacing it would lose that work, so the track is left as it is, proposals
   // included, and counted as pending.
@@ -215,12 +222,10 @@ async function acceptOne(
     { path: target.path, label: target.label, fingerprint: read.fingerprint },
     fresh ? queued : null,
   )
-  return {
-    contentId: target.contentId,
-    cues: placed,
-    mark: next,
-    after: accepted,
-    before: own
+  const written = { wanted: wrote, fingerprint: read.fingerprint, ...gridRequestOf(accepted) }
+  const before: MarksBefore | null = earlier
+    ? { ...earlier.before, wrote: written }
+    : own
       ? null
       : {
           contentId: target.contentId,
@@ -231,9 +236,11 @@ async function acceptOne(
           loopIds,
           fromQueue: fresh ? queued : null,
           mark,
-          wrote: { wanted: wrote, fingerprint: read.fingerprint, ...gridRequestOf(accepted) },
-        },
-  }
+          wrote: written,
+        }
+  const cues = placed + (earlier ? earlier.cues : 0)
+  if (before) ownAccepts.set(accepted, { before, cues })
+  return { contentId: target.contentId, cues, mark: next, after: accepted, before }
 }
 
 export async function acceptAutoMarks(
