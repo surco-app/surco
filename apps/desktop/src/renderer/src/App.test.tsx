@@ -10206,8 +10206,8 @@ describe('App source playlists', () => {
     })
 
     // Inside To review the selected tracks are the ones Surco asks about: the block answers
-    // them, and offers neither another batch nor a link to the list the DJ is already in.
-    it('answers several grids at once from To review, with no batch to run there', async () => {
+    // them, and offers no link to the list the DJ is already in.
+    it('answers several grids at once from To review, with no link back to it', async () => {
       const grid = { bpm: 120, anchorMs: 0 }
       const entry = (contentId: string, path: string, state: unknown) => ({
         collection: '',

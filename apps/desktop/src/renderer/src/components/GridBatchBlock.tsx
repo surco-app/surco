@@ -259,7 +259,7 @@ export function GridBatchBlock({
           )}
         </div>
       )}
-      {!inReview && (measuring || count > 0) && (
+      {(measuring || count > 0) && (
         <div className="mt-3">
           <button
             type="button"

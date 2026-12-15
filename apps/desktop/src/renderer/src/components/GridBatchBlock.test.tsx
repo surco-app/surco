@@ -621,13 +621,29 @@ describe('Grid over several tracks selected in To review', () => {
     entries: [adjustedEntry('201'), asideEntry('202')],
   }
 
-  it('offers the two answers of one track in place of the button and the undo', async () => {
+  it('offers the two answers of one track in place of the undo', async () => {
     setup(IN_REVIEW)
     expect(await screen.findByTestId('grid-batch-back')).toHaveTextContent('Volver a la anterior')
     expect(screen.getByTestId('grid-batch-done')).toHaveTextContent('Revisadas')
-    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
-    expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-undo')).not.toBeInTheDocument()
+  })
+
+  // A track is in To review for its conversion too, with a grid nobody has touched. The row
+  // said «Fuera de los golpes 1» and nothing there could put it right.
+  it('still offers to adjust the grids off the beats that Surco has not touched', async () => {
+    setup(IN_REVIEW)
+    await screen.findByTestId('grid-batch-done')
+    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 1 pista')
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+  })
+
+  it('offers no adjustment there when every grid off the beats is one Surco already answered for', async () => {
+    setup({ ...IN_REVIEW, checks: { '201': ON_BEATS, '202': LATE, '203': ON_BEATS } })
+    await screen.findByTestId('grid-batch-done')
+    expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
   })
 
   it('speaks of one grid when only one of the selected tracks has an entry', async () => {
