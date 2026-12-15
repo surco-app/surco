@@ -254,9 +254,11 @@ export async function saveAdjustedGrids(
   if (mine.length === 0) return { saved: null, notListed: 0 }
   const ids = new Set(mine.map((m) => m.target.contentId))
   const savable = await savableOf([...ids])
-  // The DJ decided nothing about these tracks' cues, so their suggestions must still come.
+  // The DJ decided nothing about the cues of a track Surco adjusted alone, so its suggestions
+  // must still come. One that held changes of theirs is saved on their word, cues included.
+  const theirs = new Set(mine.filter((m) => !m.surcoAlone).map((m) => m.target.contentId))
   const done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable, {
-    answered: false,
+    answered: (id) => theirs.has(id),
   })
   if (!done?.ok) return { saved: false, notListed: 0 }
   const written = new Set(done.mine.map((r) => r.contentId))

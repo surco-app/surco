@@ -784,6 +784,21 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(gridAdjusts().has('201')).toBe(false)
   })
 
+  // Saved from the block on the DJ's word, a track with cues they had changed is their answer
+  // for it: held as nobody's, the suggestions came back over what they had just decided. A
+  // grid Surco adjusted alone, saved in the same press, is still no answer about its cues.
+  it('counts as answered the track whose own changes the DJ saved, and not the one Surco adjusted alone', async () => {
+    const reads = { '201': readOn('201', LATE), '207': readOn('207', LATE) }
+    const { client, save } = saving(reads)
+    keepHandDraft(reads['201'], reads['201'].cues[0].ms + 40)
+    const targets = ['201', '207'].map(targetOf)
+    await adjustGrids(client, targets, settings)
+    await saveAdjustedGrids(client, targets, settings, 'pending')
+    expect(save.mock.calls[0][0].map((r) => r.contentId)).toEqual(['201', '207'])
+    expect(autoMarkAnswered('201')).toBe(true)
+    expect(autoMarkAnswered('207')).toBe(false)
+  })
+
   // The queue keeps one save per track: this one became one with the DJ's waiting save, and
   // undoing an entry for it would take that whole operation, their cues included, out of
   // the queue.
