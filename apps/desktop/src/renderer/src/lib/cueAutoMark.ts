@@ -20,12 +20,12 @@ import {
   queuedCuesQuery,
   trackCuesQuery,
 } from '../hooks/useTrackCues'
+import type { AcceptedMarks } from './acceptedMarks'
 import { cueProgramOf } from './cuePrograms'
 import {
   type AutoMark,
   autoMarkOf,
   cueDraftKey,
-  forgetAutoMark,
   keepAutoMark,
   keepAutoMarkAnswered,
   keepDraft,
@@ -127,14 +127,14 @@ async function acceptOne(
   target: AutoMarkTarget,
   settings: AutoMarkSettings,
   onlySure: boolean,
-): Promise<boolean> {
+): Promise<AcceptedMarks | null> {
   const mark = autoMarkOf(target.contentId)
-  if (mark?.kind !== 'proposed') return false
+  if (mark?.kind !== 'proposed') return null
   const taken = mark.proposals.filter((p) => p.sure || !onlySure)
   const left = mark.proposals.filter((p) => !taken.includes(p))
-  if (taken.length === 0) return false
+  if (taken.length === 0) return null
   const read = await client.fetchQuery(trackCuesQuery(target.contentId)).catch(() => null)
-  if (!read?.analysed || read.grid.length === 0) return false
+  if (!read?.analysed || read.grid.length === 0) return null
   const queued = await client.fetchQuery(queuedCuesQuery(target.contentId))
   const fresh = queued !== null && queued.fingerprint === read.fingerprint
   const baseline = fresh
@@ -142,13 +142,9 @@ async function acceptOne(
     : read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
   const draftKey = cueDraftKey(target.contentId, read.fingerprint, queued)
   const manual = settings.activeCueFlow === MANUAL_CUE_FLOW
-  const kept =
-    keptDraftOn(target.contentId, read, queued) ??
-    startDraft(
-      baseline,
-      settings.activeCueFlow,
-      read.cues.filter((c) => c.loop).map((c) => c.id),
-    )
+  const loopIds = read.cues.filter((c) => c.loop).map((c) => c.id)
+  const own = keptDraftOn(target.contentId, read, queued)
+  const kept = own ?? startDraft(baseline, settings.activeCueFlow, loopIds)
   const grid = beatsOfDraft(kept, read)
   const ctx = {
     beats: grid.map((b) => b.ms),
@@ -174,9 +170,10 @@ async function acceptOne(
   )
   if (left.length > 0)
     keepAutoMark(target.contentId, { kind: 'proposed', proposals: left, grid: mark.grid })
-  else forgetAutoMark(target.contentId)
+  else keepAutoMark(target.contentId, { kind: 'marked' })
   keepAutoMarkAnswered(target.contentId)
-  if (JSON.stringify(wantedOfDraft(accepted.cues)) === JSON.stringify(baseline)) return false
+  const wrote = wantedOfDraft(accepted.cues)
+  if (JSON.stringify(wrote) === JSON.stringify(baseline)) return null
   keepDraft(
     target.contentId,
     draftKey,
@@ -184,7 +181,24 @@ async function acceptOne(
     { path: target.path, label: target.label, fingerprint: read.fingerprint },
     fresh ? queued : null,
   )
-  return true
+  return {
+    contentId: target.contentId,
+    cues: taken.length,
+    after: accepted,
+    before: own
+      ? null
+      : {
+          contentId: target.contentId,
+          path: target.path,
+          label: target.label,
+          flowId: settings.activeCueFlow,
+          cues: baseline,
+          loopIds,
+          fromQueue: fresh,
+          mark,
+          wrote,
+        },
+  }
 }
 
 export async function acceptAutoMarks(
@@ -192,10 +206,12 @@ export async function acceptAutoMarks(
   targets: AutoMarkTarget[],
   settings: AutoMarkSettings,
   { onlySure = false }: { onlySure?: boolean } = {},
-): Promise<number> {
-  let accepted = 0
-  for (const target of targets)
-    if (await acceptOne(client, target, settings, onlySure)) accepted += 1
+): Promise<AcceptedMarks[]> {
+  const accepted: AcceptedMarks[] = []
+  for (const target of targets) {
+    const one = await acceptOne(client, target, settings, onlySure)
+    if (one) accepted.push(one)
+  }
   return accepted
 }
 

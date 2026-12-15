@@ -869,7 +869,7 @@ describe('Cues over several selected tracks', () => {
     expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('2')
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
     await waitFor(() => expect([...unsavedCueTracks()].sort()).toEqual(['103', '104']))
-    expect(autoMarkOf('103')).toBeUndefined()
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
     expect(saveRekordboxCues).not.toHaveBeenCalled()
   })
 
@@ -933,7 +933,7 @@ describe('Cues over several selected tracks', () => {
     fireEvent.click(screen.getByTestId('cues-batch-accept-options'))
     fireEvent.click(screen.getByTestId('cues-batch-accept-all'))
     await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
-    expect(autoMarkOf('103')).toBeUndefined()
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
   })
 
   it('draws no menu toggle when every proposal is sure, since there is nothing to choose', () => {

@@ -1,0 +1,493 @@
+// @vitest-environment jsdom
+import { QueryClient } from '@tanstack/react-query'
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
+import { startDraft } from '../../../shared/cueDraft'
+import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
+import { HOT_KINDS, type WantedCue } from '../../../shared/cueRules'
+import { programOf } from '../../../shared/djProgram'
+import type {
+  LibraryTracks,
+  QueuedCues,
+  SaveCuesRequest,
+  TrackCueRow,
+  TrackCues,
+} from '../../../shared/types'
+import { installApi } from '../test/api'
+import {
+  keepMarksDone,
+  type MarksDone,
+  saveAcceptedMarks,
+  undoAcceptedMarks,
+  useMarksDone,
+} from './acceptedMarks'
+import { acceptAutoMarks, autoMarkTracks } from './cueAutoMark'
+import { autoMarkOf, cueDraftKey, keepDraft, resetCueSession, unsavedCueTracks } from './cueSession'
+
+const dropProposals = vi.hoisted(() =>
+  vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
+)
+vi.mock('../../../shared/autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
+  return { ...actual, autoCue: { ...actual.autoCue, dropProposals } }
+})
+vi.mock('./cueTasteEdits', () => ({ recordCueEdits: vi.fn() }))
+
+const found = (...ms: number[]): DropProposal[] =>
+  ms.map((m) => ({ ms: m, sure: true, quietBars: 8 }))
+const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const bar = (n: number) => n * 2000
+const WORDS = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
+const READ: TrackCues = {
+  contentId: '103',
+  analysed: true,
+  grid: GRID,
+  strong: [],
+  phrases: [],
+  cues: [],
+  wave: null,
+  durationMs: 400000,
+  fingerprint: 'f0',
+  gridFingerprint: '',
+}
+const hot = (id: string, ms: number, kind = 1): TrackCueRow => ({ id, ms, kind, color: null })
+const settings = {
+  cueFlows: normalizeCueFlows(undefined),
+  activeCueFlow: MIX_IN.id,
+  cueQuantize: 'beat' as const,
+  cueLettersByTime: true,
+  cueFlowToRekordbox: true,
+  cueFlowToTraktor: true,
+  cueFlowToEngine: true,
+  cueFlowToSerato: true,
+  cueFlowToVirtualdj: true,
+}
+const target = (contentId: string, path = `/m/${contentId}.wav`) => ({
+  contentId,
+  path,
+  label: contentId,
+})
+
+const TRAKTOR_KEPT = 2
+
+// The ids each program gives the cues it holds after a write, as its reader names them. Only
+// rekordbox keeps a database id per cue; the rest name a cue by where it sits or by its slot.
+function programRows(contentId: string, wanted: WantedCue[], fresh: () => string): TrackCueRow[] {
+  const row = (w: WantedCue, id: string): TrackCueRow => ({
+    id,
+    ms: w.ms,
+    kind: w.kind,
+    color: w.color,
+  })
+  const hotOnly = wanted.filter((w) => w.kind !== 0)
+  switch (programOf(contentId)) {
+    case 'rekordbox':
+      return wanted.map((w) => row(w, w.id ?? fresh()))
+    // withTraktorCues writes first the elements it keeps as they were, here the grid marker
+    // and a cue of the DJ's without a button, and then the wanted cues in order, without CALLs
+    // or H. traktorCueRows names each cue by its place in the ENTRY.
+    case 'traktor':
+      return hotOnly
+        .filter((w) => w.kind !== HOT_KINDS[HOT_KINDS.length - 1])
+        .map((w, i) => row(w, String(i + TRAKTOR_KEPT)))
+    // engineHotCues and seratoCueRows name a cue by its slot, the slot of its letter.
+    case 'engine':
+    case 'serato':
+      return hotOnly.map((w) => row(w, String(HOT_KINDS.indexOf(w.kind))))
+    // virtualdjCueRows names a cue by its num, one above its slot.
+    case 'virtualdj':
+      return hotOnly.map((w) => row(w, String(HOT_KINDS.indexOf(w.kind) + 1)))
+  }
+}
+
+afterEach(() => {
+  resetCueSession()
+  keepMarksDone(null)
+})
+
+beforeEach(() => {
+  dropProposals.mockReset().mockReturnValue(found(bar(64), bar(128)))
+})
+
+// The programs as a save leaves them: a written track reads back with the ids its program
+// gives, and a track whose program is open keeps the save waiting in its queue instead.
+function setup({
+  reads = {},
+  queued = {},
+  open = [],
+  twins = {},
+}: {
+  reads?: Record<string, TrackCues>
+  queued?: Record<string, QueuedCues>
+  open?: string[]
+  twins?: Record<string, LibraryTracks>
+} = {}) {
+  const library = new Map(Object.entries(reads))
+  const queue = new Map(Object.entries(queued))
+  const waiting = new Set(open)
+  let seq = 0
+  let fingerprints = 0
+  const readOf = (id: string): TrackCues => library.get(id) ?? { ...READ, contentId: id }
+  const write = (id: string, wanted: WantedCue[]) => {
+    const rows = programRows(id, wanted, () => `n${++seq}`)
+    library.set(id, { ...readOf(id), cues: rows, fingerprint: `w${++fingerprints}` })
+  }
+  const api = installApi({
+    cues: {
+      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => readOf(id)),
+      liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+        Object.fromEntries(
+          ids.map((id) => [id, { cues: readOf(id).cues, fingerprint: readOf(id).fingerprint }]),
+        ),
+      ),
+      queued: vi.fn<Api['cues']['queued']>(async (id) => queue.get(id) ?? null),
+      waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => WORDS),
+      dropInput: vi.fn<Api['cues']['dropInput']>(async () => ({
+        grid: GRID,
+        phrases: [],
+        words: WORDS,
+      })),
+      twins: vi.fn<Api['cues']['twins']>(async (file) => twins[file] ?? {}),
+      undo: vi.fn<Api['cues']['undo']>(async (id) => {
+        queue.delete(id)
+      }),
+      save: vi.fn<Api['cues']['save']>(async (reqs) => {
+        for (const r of reqs)
+          if (waiting.has(r.contentId))
+            queue.set(r.contentId, { wanted: r.wanted, fingerprint: r.fingerprint })
+          else write(r.contentId, r.wanted)
+      }),
+    },
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const savedOf = (call: number, id: string): SaveCuesRequest | undefined =>
+    vi.mocked(api.cues.save).mock.calls[call]?.[0].find((r) => r.contentId === id)
+  const applyQueue = (id: string) => {
+    const op = queue.get(id)
+    if (!op) return
+    queue.delete(id)
+    waiting.delete(id)
+    write(id, op.wanted)
+  }
+  return { api, client, library, queue, waiting, savedOf, applyQueue, write }
+}
+
+const acceptAndSave = async (
+  client: QueryClient,
+  ids: string[],
+  savable: (contentId: string) => boolean = () => true,
+) => {
+  await autoMarkTracks(client, ids)
+  const accepted = await acceptAutoMarks(
+    client,
+    ids.map((id) => target(id)),
+    settings,
+  )
+  return { accepted, result: await saveAcceptedMarks(client, accepted, settings, savable) }
+}
+
+const beforesOf = (result: Awaited<ReturnType<typeof saveAcceptedMarks>>) =>
+  result?.ok ? result.befores : []
+
+describe('saving the marks accepted over a selection', () => {
+  it('saves the accepted cues in one write and keeps what each track had, so undo can put it back', async () => {
+    const { api, client } = setup({ reads: { '103': { ...READ, cues: [hot('a', bar(8))] } } })
+    const { accepted, result } = await acceptAndSave(client, ['103', '104'])
+    expect(api.cues.save).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ ok: true, pending: 0, programs: ['rekordbox'] })
+    expect(result?.ok && result.saved.map((a) => a.contentId)).toEqual(['103', '104'])
+    expect(accepted[0].before?.cues).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: null }])
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Accept only adds to a draft the DJ already had going; saving it would write their own
+  // unfinished changes behind their back.
+  it("leaves a track that already had changes waiting as a pending draft, since those changes are the DJ's to save", async () => {
+    keepDraft(
+      '103',
+      cueDraftKey('103', 'f0', null),
+      startDraft([{ ms: bar(16), kind: 0, color: null }], MIX_IN.id),
+      { path: '/m/103.wav', label: '103', fingerprint: 'f0' },
+    )
+    const { client, savedOf } = setup()
+    const { accepted, result } = await acceptAndSave(client, ['103', '104'])
+    expect(accepted.find((a) => a.contentId === '103')?.before).toBeNull()
+    expect(result).toMatchObject({ ok: true, pending: 1 })
+    expect(result?.ok && result.saved.map((a) => a.contentId)).toEqual(['104'])
+    expect(savedOf(0, '103')).toBeUndefined()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  it('holds back a track its program cannot take now and counts it pending', async () => {
+    const { client, savedOf } = setup()
+    const { result } = await acceptAndSave(client, ['103', '104'], (id) => id !== '104')
+    expect(result).toMatchObject({ ok: true, pending: 1 })
+    expect(savedOf(0, '103')).toBeDefined()
+    expect(savedOf(0, '104')).toBeUndefined()
+    expect([...unsavedCueTracks()]).toEqual(['104'])
+  })
+
+  it('says the save failed and keeps the accepted cues as drafts when the program refuses it', async () => {
+    const { api, client } = setup()
+    vi.mocked(api.cues.save).mockRejectedValueOnce(new Error('locked'))
+    const { result } = await acceptAndSave(client, ['103'])
+    expect(result).toEqual({ ok: false })
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  it('has nothing to save when the DJ changed every accepted draft since', async () => {
+    const { client } = setup()
+    await autoMarkTracks(client, ['103'])
+    const accepted = await acceptAutoMarks(client, [target('103')], settings)
+    keepDraft('103', cueDraftKey('103', 'f0', null), startDraft([], MIX_IN.id), {
+      path: '/m/103.wav',
+      label: '103',
+      fingerprint: 'f0',
+    })
+    expect(await saveAcceptedMarks(client, accepted, settings, () => true)).toBeNull()
+  })
+})
+
+describe('undoing the marks accepted over a selection', () => {
+  it('puts the cues back as they were, saves them and gives the proposals back', async () => {
+    const { client, savedOf } = setup({ reads: { '103': { ...READ, cues: [hot('a', bar(8))] } } })
+    const { result } = await acceptAndSave(client, ['103'])
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toEqual({
+      ok: true,
+      skipped: 0,
+      tracks: [{ contentId: '103', outcome: 'back' }],
+    })
+    expect(savedOf(1, '103')?.wanted).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: null }])
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // The drop takes out the whole queued save of the track: right when it is only ours.
+  it('takes a save still waiting for rekordbox out of the queue instead of writing over it', async () => {
+    const { api, client } = setup({ open: ['103'] })
+    const { result } = await acceptAndSave(client, ['103'])
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(api.cues.undo).toHaveBeenCalledWith('103')
+    expect(api.cues.save).toHaveBeenCalledTimes(1)
+    expect(undone).toEqual({
+      ok: true,
+      skipped: 0,
+      tracks: [{ contentId: '103', outcome: 'dropped' }],
+    })
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+  })
+
+  it('puts back a save that was already waiting before the accept, instead of dropping it', async () => {
+    const earlier: QueuedCues = {
+      wanted: [{ ms: bar(8), kind: 0, color: null }],
+      fingerprint: 'f0',
+    }
+    const { api, client, savedOf } = setup({ open: ['103'], queued: { '103': earlier } })
+    const { accepted, result } = await acceptAndSave(client, ['103'])
+    expect(accepted[0].before?.fromQueue).toBe(true)
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(api.cues.undo).not.toHaveBeenCalled()
+    expect(savedOf(1, '103')?.wanted).toEqual(earlier.wanted)
+    expect(undone).toMatchObject({ ok: true, skipped: 0 })
+  })
+
+  // A save the DJ made after ours is theirs: taking the queue out would drop it with ours.
+  it('leaves alone a newer save of the DJ waiting in the queue', async () => {
+    const { api, client, waiting, queue } = setup()
+    const { result } = await acceptAndSave(client, ['103'])
+    waiting.add('103')
+    queue.set('103', { wanted: [], fingerprint: 'w1' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(api.cues.undo).not.toHaveBeenCalled()
+    expect(api.cues.save).toHaveBeenCalledTimes(1)
+    expect(undone).toEqual({
+      ok: true,
+      skipped: 1,
+      tracks: [{ contentId: '103', outcome: 'changed' }],
+    })
+  })
+
+  it('puts back an earlier waiting save once rekordbox wrote it, telling a CALL from a hot cue on the same spot', async () => {
+    const earlier: QueuedCues = {
+      wanted: [
+        { ms: bar(8), kind: 1, color: null },
+        { ms: bar(8), kind: 0, color: null },
+      ],
+      fingerprint: 'f0',
+    }
+    const { client, library, savedOf, applyQueue } = setup({
+      open: ['103'],
+      queued: { '103': earlier },
+    })
+    const { result } = await acceptAndSave(client, ['103'])
+    applyQueue('103')
+    // rekordbox reads a track's cues in no set order, so the CALL may come before its hot cue.
+    const now = library.get('103') as TrackCues
+    library.set('103', { ...now, cues: [...now.cues].reverse() })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ ok: true, skipped: 0 })
+    const back = savedOf(1, '103')?.wanted ?? []
+    const written = savedOf(0, '103')?.wanted ?? []
+    const idOf = (kind: number) => {
+      const at = written.findIndex((w) => w.ms === bar(8) && w.kind === kind)
+      return `n${at + 1}`
+    }
+    expect(back).toEqual([
+      { id: idOf(1), ms: bar(8), kind: 1, color: null },
+      { id: idOf(0), ms: bar(8), kind: 0, color: null },
+    ])
+  })
+
+  it('skips a track whose cues changed since, so a later edit is never written over', async () => {
+    const { client, library, savedOf } = setup({
+      reads: { '103': { ...READ, cues: [hot('a', bar(8))] } },
+    })
+    const { result } = await acceptAndSave(client, ['103', '104'])
+    const now = library.get('103') as TrackCues
+    library.set('103', { ...now, cues: now.cues.filter((c) => c.id !== 'a'), fingerprint: 'dj' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toEqual({
+      ok: true,
+      skipped: 1,
+      tracks: [
+        { contentId: '103', outcome: 'changed' },
+        { contentId: '104', outcome: 'back' },
+      ],
+    })
+    expect(savedOf(1, '103')).toBeUndefined()
+    expect(savedOf(1, '104')).toBeDefined()
+  })
+
+  it('skips a track whose cue the DJ moved in rekordbox since, though it keeps its id', async () => {
+    const { client, library } = setup({ reads: { '103': { ...READ, cues: [hot('a', bar(8))] } } })
+    const { result } = await acceptAndSave(client, ['103'])
+    const now = library.get('103') as TrackCues
+    const moved = now.cues.map((c) => (c.id === 'a' ? { ...c, ms: bar(12) } : c))
+    library.set('103', { ...now, cues: moved, fingerprint: 'dj' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: '103', outcome: 'changed' }] })
+  })
+
+  it('skips a track the DJ added a cue to since, so undo does not delete it', async () => {
+    const { client, library } = setup({ reads: { '103': { ...READ, cues: [hot('a', bar(8))] } } })
+    const { result } = await acceptAndSave(client, ['103'])
+    const now = library.get('103') as TrackCues
+    library.set('103', { ...now, cues: [...now.cues, hot('dj', bar(150), 9)], fingerprint: 'dj' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: '103', outcome: 'changed' }] })
+  })
+
+  it('skips a track the DJ started editing again, so their draft is not written over', async () => {
+    const { api, client } = setup()
+    const { result } = await acceptAndSave(client, ['103'])
+    keepDraft('103', 'theirs', startDraft([], MIX_IN.id), {
+      path: '/m/103.wav',
+      label: '103',
+      fingerprint: 'w1',
+    })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: '103', outcome: 'changed' }] })
+    expect(api.cues.save).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [
+      'traktor:M/:m/:a.wav',
+      'Traktor names a cue by its place in the entry, after the elements a save keeps',
+      // Grid marker, A, the DJ's cue without a button, B.
+      ['1', '3'],
+    ],
+    ['engine:4', 'Engine DJ names a cue by its slot', ['0', '1']],
+    ['serato:/m/a.wav', 'Serato names a cue by its slot', ['0', '1']],
+    ['virtualdj:/m/a.wav', 'VirtualDJ names a cue by its num', ['1', '2']],
+  ])(
+    'puts the cues of %s back by where they sit, since %s and a save renumbers them',
+    async (contentId, _why, ids) => {
+      dropProposals.mockReturnValue(found(bar(40)))
+      const had = [hot(ids[0], bar(8), 1), hot(ids[1], bar(40), 2)]
+      const { client, library, savedOf } = setup({
+        reads: { [contentId]: { ...READ, contentId, cues: had } },
+      })
+      const { result } = await acceptAndSave(client, [contentId])
+      const now = (library.get(contentId) as TrackCues).cues
+      const idAt = (ms: number) => now.find((c) => c.ms === ms)?.id
+      expect(now.some((c) => c.ms === bar(24))).toBe(true)
+      expect(had.some((c) => idAt(c.ms) !== c.id)).toBe(true)
+      const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+      expect(undone).toMatchObject({ ok: true, skipped: 0 })
+      expect(savedOf(1, contentId)?.wanted).toEqual([
+        { id: idAt(bar(8)), ms: bar(8), kind: 1, color: null },
+        { id: idAt(bar(40)), ms: bar(40), kind: 2, color: null },
+      ])
+    },
+  )
+
+  it('puts back the twin in another library through the same save, so undo reaches what accept reached', async () => {
+    const TWIN = 'traktor:M/:m/:103.wav'
+    const twinHad = [hot('1', bar(8))]
+    const { client, library, savedOf } = setup({
+      twins: { '/m/103.wav': { traktor: TWIN } },
+      reads: { [TWIN]: { ...READ, contentId: TWIN, cues: twinHad } },
+    })
+    const { result } = await acceptAndSave(client, ['103'])
+    const twinNow = (library.get(TWIN) as TrackCues).cues
+    expect(result).toMatchObject({ ok: true, programs: ['rekordbox', 'traktor'] })
+    expect(savedOf(0, TWIN)?.wanted.length).toBeGreaterThan(1)
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ ok: true, skipped: 0 })
+    const idAt = twinNow.find((c) => c.ms === bar(8))?.id
+    expect(idAt).not.toBe('1')
+    expect(savedOf(1, TWIN)?.wanted).toEqual([{ id: idAt, ms: bar(8), kind: 1, color: null }])
+    expect(savedOf(1, '103')?.wanted).toEqual([])
+  })
+
+  it('says the undo failed when the program refuses the save back', async () => {
+    const { api, client } = setup()
+    const { result } = await acceptAndSave(client, ['103'])
+    vi.mocked(api.cues.save).mockRejectedValueOnce(new Error('locked'))
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ ok: false, tracks: [{ contentId: '103', outcome: 'failed' }] })
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('leaves a track its program cannot take now as it is, and says so', async () => {
+    const { api, client } = setup()
+    const { result } = await acceptAndSave(client, ['103'])
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => false)
+    expect(undone).toEqual({
+      ok: true,
+      skipped: 1,
+      tracks: [{ contentId: '103', outcome: 'locked' }],
+    })
+    expect(api.cues.save).toHaveBeenCalledTimes(1)
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+})
+
+describe('the last result of accepting over a selection', () => {
+  const done: MarksDone = {
+    forIds: '103,104',
+    cues: 3,
+    tracks: 2,
+    pending: 0,
+    programs: ['rekordbox'],
+    befores: [],
+  }
+
+  it('belongs to the selection it was made for only, and comes back with it', () => {
+    const { result, rerender } = renderHook(({ ids }) => useMarksDone(ids), {
+      initialProps: { ids: '103,104' },
+    })
+    act(() => keepMarksDone(done))
+    expect(result.current).toEqual(done)
+    rerender({ ids: '105' })
+    expect(result.current).toBeNull()
+    rerender({ ids: '103,104' })
+    expect(result.current).toEqual(done)
+  })
+})

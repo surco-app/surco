@@ -17,7 +17,13 @@ import { recordCueEdits } from './cueTasteEdits'
 import { type TwinSettings, twinPlansOf } from './cueTwins'
 
 export type CueDraftsSaved =
-  | { ok: true; mine: SaveCuesRequest[]; draftOf: (contentId: string) => CueDraft | undefined }
+  | {
+      ok: true
+      mine: SaveCuesRequest[]
+      twins: SaveCuesRequest[]
+      programs: DjProgram[]
+      draftOf: (contentId: string) => CueDraft | undefined
+    }
   | { ok: false; program?: DjProgram }
 
 // Saves the kept drafts `pick` chooses, with the flow carried onto their twins in the programs
@@ -42,10 +48,10 @@ export async function saveCueDrafts(
     keptDrafts().filter((d) => mineIds.has(d.contentId)),
     settings,
   )
-  const reqs = [
-    ...mine,
-    ...others.flatMap((p) => (p.status === 'planned' && savable(p.contentId) ? [p.request] : [])),
-  ]
+  const twins = others.flatMap((p) =>
+    p.status === 'planned' && savable(p.contentId) ? [p.request] : [],
+  )
+  const reqs = [...mine, ...twins]
   const programs = programsOfSave(reqs)
   const saved = await askToApply(programs)
     .then(() => window.api.cues.save(reqs))
@@ -69,7 +75,7 @@ export async function saveCueDrafts(
     .filter((id) => !now.has(id) || now.get(id) === sent.get(id))
   for (const id of settled) keepAutoMarkAnswered(id)
   forgetDrafts(settled)
-  return { ok: true, mine, draftOf: (contentId) => sent.get(contentId) }
+  return { ok: true, mine, twins, programs, draftOf: (contentId) => sent.get(contentId) }
 }
 
 export type CueDraftsSaveAll = { ok: true } | { ok: false; program?: DjProgram }

@@ -16,7 +16,7 @@ import {
   resetCueSession,
   unsavedCueTracks,
 } from './cueSession'
-import { quitSaveSettled, saveAllCueDrafts } from './saveCueDrafts'
+import { quitSaveSettled, saveAllCueDrafts, saveCueDrafts } from './saveCueDrafts'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))
@@ -393,5 +393,23 @@ describe('saving every pending draft on quit, with no editor open', () => {
     keep(TRAKTOR, '/m/a.wav')
     await saveAllCueDrafts(client, SETTINGS)
     expect(logError).toHaveBeenCalledWith('Error: ipc down')
+  })
+})
+
+describe('saving chosen drafts', () => {
+  // The line after a batch save names every program it wrote to, and the twins are cues the DJ
+  // gets in a program the batch never showed, so leaving them out would hide where cues went.
+  it('returns the programs the save reached, twins included', async () => {
+    const { client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
+    keep('103', '/m/a.wav', flowPlaced())
+    keep('engine:7', '/m/b.wav')
+    const done = await saveCueDrafts(
+      client,
+      SETTINGS,
+      () => true,
+      () => true,
+    )
+    expect(done).toMatchObject({ ok: true, programs: ['rekordbox', 'engine', 'traktor'] })
+    expect(done?.ok && done.twins.map((r) => r.contentId)).toEqual([TRAKTOR])
   })
 })
