@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { basicEngine } from '../../shared/autoCue/basic'
 import type { AutoCueEngine } from '../../shared/autoCue/engine'
 import type { DropProposal } from '../../shared/autoCue/types'
-import { type CueMetrics, runCues } from './cueRun'
+import { type CueMetrics, perfectOf, runCues } from './cueRun'
 import type { GridAlteration, Recipe, Section, Truth } from './recipe'
 import { synthTrack } from './synth'
 
@@ -174,6 +174,10 @@ describe('runCues', () => {
     expect(sure.cues.missing).toBeGreaterThan(0)
     expect(all.cues.missing).toBe(0)
     expect(sure.drops).toEqual(all.drops)
+    // perfectOf counts on this: every expected cue is matched in one way or counted missing.
+    const { cues } = sure
+    const matched = cues.exact + cues.otherBeat + cues.barsOff[8] + cues.barsOff[16]
+    expect(matched + cues.barsOff[32] + cues.missing).toBe(cues.expected)
   })
 
   // An engine may propose the same break twice; the drop is still one drop heard right.
@@ -268,5 +272,59 @@ describe('runCues', () => {
     expect(onTruth.perfect).toBe(true)
     expect(onProgram.cues.exact).toBe(0)
     expect(onProgram.drops.right).toBe(0)
+  })
+})
+
+describe('perfectOf', () => {
+  const drops = (over: Partial<CueMetrics['drops']> = {}): CueMetrics['drops'] => ({
+    expected: 2,
+    found: 2,
+    right: 2,
+    sure: 2,
+    sureRight: 2,
+    ...over,
+  })
+  const cues = (over: Partial<CueMetrics['cues']> = {}): CueMetrics['cues'] => ({
+    expected: 4,
+    exact: 4,
+    otherBeat: 0,
+    barsOff: { 8: 0, 16: 0, 32: 0 },
+    inSilence: 0,
+    extra: 0,
+    missing: 0,
+    offDownbeat: 0,
+    outside: 0,
+    ...over,
+  })
+
+  it('calls a track perfect when every drop is heard right and every cue is exact', () => {
+    expect(perfectOf(drops(), cues())).toBe(true)
+  })
+
+  // A track with no drop is marked right by leaving it alone.
+  it('calls a track with no drop and nothing proposed perfect', () => {
+    const none = { expected: 0, found: 0, right: 0, sure: 0, sureRight: 0 }
+    expect(perfectOf(none, cues({ expected: 0, exact: 0 }))).toBe(true)
+  })
+
+  // A flow may place nothing on a drop it heard right; nothing was asked of it, nothing is wrong.
+  it('calls a track whose flow places nothing perfect when its drops were heard right', () => {
+    expect(perfectOf(drops(), cues({ expected: 0, exact: 0 }))).toBe(true)
+  })
+
+  // Each reason alone is enough: a DJ meets any one of them on the deck.
+  it.each([
+    ['a cue past the end of the track', cues({ outside: 1 })],
+    ['a flow cue off the true 1', cues({ offDownbeat: 1 })],
+    ['a cue where nothing sounds', cues({ inSilence: 1 })],
+    ['a cue nobody asked for', cues({ extra: 1 })],
+    ['a cue left out', cues({ exact: 3, missing: 1 })],
+    ['a cue on the wrong beat', cues({ exact: 3, otherBeat: 1 })],
+  ])('does not call a track with %s perfect', (_, counted) => {
+    expect(perfectOf(drops(), counted)).toBe(false)
+  })
+
+  it('does not call a track perfect when a true drop was not heard right', () => {
+    expect(perfectOf(drops({ right: 1 }), cues())).toBe(false)
   })
 })

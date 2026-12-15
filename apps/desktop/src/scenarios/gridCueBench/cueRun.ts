@@ -184,6 +184,21 @@ function dropMetrics(proposals: DropProposal[], truth: Truth): CueMetrics['drops
   }
 }
 
+// Every expected cue exact and nothing else, the three properties that must always hold, and
+// every true drop heard right: a track with no drop left alone is perfect. A missing cue needs
+// no clause of its own: each expected cue is exact, off by a beat or bars, or missing, so one
+// missing leaves fewer exact than expected.
+export function perfectOf(drops: CueMetrics['drops'], cues: CueMetrics['cues']): boolean {
+  return (
+    cues.exact === cues.expected &&
+    cues.extra === 0 &&
+    cues.inSilence === 0 &&
+    cues.outside === 0 &&
+    cues.offDownbeat === 0 &&
+    drops.right === drops.expected
+  )
+}
+
 export function runCues(
   track: SynthTrack,
   recipe: Recipe,
@@ -226,24 +241,12 @@ export function runCues(
     (ms) => ms >= firstBeat - TOLERANCE_MS && ms <= lastBeat + TOLERANCE_MS,
   )
 
-  const metrics: CueMetrics = {
-    drops: dropMetrics(proposals, truth),
-    cues: {
-      ...cues,
-      inSilence: heard.filter((ms) => ms < truth.soundFromMs || ms > truth.soundUntilMs).length,
-      offDownbeat: amongBeats.filter((ms) => !downbeats.some((d) => within(d, ms))).length,
-      outside: found.filter((c) => c.ms < 0 || c.ms > truth.durationMs).length,
-    },
-    perfect: false,
+  const drops = dropMetrics(proposals, truth)
+  const counted: CueMetrics['cues'] = {
+    ...cues,
+    inSilence: heard.filter((ms) => ms < truth.soundFromMs || ms > truth.soundUntilMs).length,
+    offDownbeat: amongBeats.filter((ms) => !downbeats.some((d) => within(d, ms))).length,
+    outside: found.filter((c) => c.ms < 0 || c.ms > truth.durationMs).length,
   }
-  const { drops } = metrics
-  metrics.perfect =
-    cues.exact === cues.expected &&
-    cues.extra === 0 &&
-    cues.missing === 0 &&
-    metrics.cues.inSilence === 0 &&
-    metrics.cues.outside === 0 &&
-    metrics.cues.offDownbeat === 0 &&
-    drops.right === drops.expected
-  return metrics
+  return { drops, cues: counted, perfect: perfectOf(drops, counted) }
 }
