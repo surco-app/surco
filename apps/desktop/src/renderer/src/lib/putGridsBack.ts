@@ -69,6 +69,8 @@ function cuesBack(now: TrackCueRow[], before: GridBefore['cues']): WantedCue[] |
 // Puts the grids and the cues back as they were, in one save. Only on a track that still
 // holds what Surco saved and nothing waiting: anything else there is the DJ's later work,
 // and it is told apart as skipped instead of written over.
+// It never rejects: a read or the queue failing half way is told as failed, with no way back
+// left behind as a draft, and with the saves already taken out of the queue still as back.
 export async function putGridsBack(
   client: QueryClient,
   settings: TwinSettings,
@@ -78,6 +80,39 @@ export async function putGridsBack(
   const back: string[] = []
   const skipped: string[] = []
   const made = new Map<string, CueDraft>()
+  // A way back left as a draft would read as the DJ's own edit and go with their next save.
+  const failed = (): PutBack => {
+    const mine = keptDrafts().filter((d) => made.get(d.contentId) === d.draft)
+    forgetDrafts(mine.map((d) => d.contentId))
+    return { back, skipped, failed: true }
+  }
+  let broke = false
+  try {
+    await draftWaysBack(client, items, { back, skipped, made })
+  } catch (error) {
+    window.api.logError(String(error))
+    broke = true
+  }
+  if (back.length > 0) await client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
+  if (broke) return failed()
+  if (made.size === 0) return { back, skipped, failed: false }
+  // Not the DJ's answer to the suggested cues: they decided nothing about them here.
+  const done = await saveCueDrafts(client, settings, (id) => made.has(id), savable, {
+    answered: false,
+  }).catch(() => null)
+  if (!done?.ok) return failed()
+  const written = done.mine.map((r) => r.contentId)
+  await Promise.all(
+    written.map((id) => client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })),
+  )
+  return { back: [...back, ...written], skipped, failed: false }
+}
+
+async function draftWaysBack(
+  client: QueryClient,
+  items: GridBefore[],
+  { back, skipped, made }: { back: string[]; skipped: string[]; made: Map<string, CueDraft> },
+): Promise<void> {
   const edited = new Set(keptDrafts().map((d) => d.contentId))
   for (const item of items) {
     const { contentId, left } = item
@@ -115,21 +150,4 @@ export async function putGridsBack(
     })
     made.set(contentId, draft)
   }
-  if (back.length > 0) await client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
-  if (made.size === 0) return { back, skipped, failed: false }
-  // Not the DJ's answer to the suggested cues: they decided nothing about them here.
-  const done = await saveCueDrafts(client, settings, (id) => made.has(id), savable, {
-    answered: false,
-  }).catch(() => null)
-  if (!done?.ok) {
-    // A way back left as a draft would read as the DJ's own edit and go with their next save.
-    const mine = keptDrafts().filter((d) => made.get(d.contentId) === d.draft)
-    forgetDrafts(mine.map((d) => d.contentId))
-    return { back, skipped, failed: true }
-  }
-  const written = done.mine.map((r) => r.contentId)
-  await Promise.all(
-    written.map((id) => client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })),
-  )
-  return { back: [...back, ...written], skipped, failed: false }
 }

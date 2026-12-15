@@ -213,6 +213,40 @@ describe('putting back the grids Surco saved', () => {
     expect(keptDrafts()).toEqual([])
   })
 
+  // Half way through the selection the program stops answering. The ways back already made
+  // for the tracks before it would stay as unsaved changes nobody made, and go to the program
+  // with the DJ's next Save all.
+  it('leaves no draft of its own and says it failed when a track cannot be read half way', async () => {
+    const { client, save } = setup({ '201': leftRead('201'), '202': leftRead('202') })
+    window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
+      if (id === '202') throw new Error('locked')
+      return leftRead(id)
+    })
+    expect(await putGridsBack(client, settings, all, [itemOf('201'), itemOf('202')])).toEqual({
+      back: [],
+      skipped: [],
+      failed: true,
+    })
+    expect(save).not.toHaveBeenCalled()
+    expect(keptDrafts()).toEqual([])
+  })
+
+  // The save taken out of the queue before the failure is out for good: told as not back,
+  // its entry would go on offering an undo that has nothing left to undo.
+  it('still counts as back the saves it took out of the queue before the queue stopped answering', async () => {
+    const { client, undo } = setup(
+      { '203': leftRead('203') },
+      { '201': queuedLeft, '202': queuedLeft },
+    )
+    undo.mockImplementation(async (id) => {
+      if (id === '202') throw new Error('gone')
+    })
+    expect(
+      await putGridsBack(client, settings, all, [itemOf('203'), itemOf('201'), itemOf('202')]),
+    ).toEqual({ back: ['201'], skipped: [], failed: true })
+    expect(keptDrafts()).toEqual([])
+  })
+
   // A save counts as the DJ's answer to the suggested cues. This one is Surco taking its own
   // grid back: the DJ decided nothing about the cues, so the suggestions must still come.
   it('does not count its save as the DJ answering the suggested cues', async () => {
