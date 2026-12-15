@@ -228,6 +228,7 @@ function OutputSettings({
               ? 'settings.removeSourceAfterOutputNeverHint'
               : 'settings.removeSourceAfterOutputHint',
           )}
+          hintAlways={backupOff}
           disabled={destination !== 'folder'}
           searchId="removeSourceAfterOutput"
         />

@@ -1447,4 +1447,17 @@ describe('DestinationTab remove source option', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(i18n.t('settings.removeSourceAfterOutputHint'))).toBeNull()
   })
+
+  // With Explanations off the box would carry no word that the removal cannot be undone.
+  it('still says it is deleted for good with the explanations off', () => {
+    renderTab({ backupPolicy: 'never' }, {}, DestinationTab, false)
+    expect(
+      screen.getByText(i18n.t('settings.removeSourceAfterOutputNeverHint')),
+    ).toBeInTheDocument()
+  })
+
+  it('hides the backup promise with the explanations off', () => {
+    renderTab({}, {}, DestinationTab, false)
+    expect(screen.queryByText(i18n.t('settings.removeSourceAfterOutputHint'))).toBeNull()
+  })
 })
