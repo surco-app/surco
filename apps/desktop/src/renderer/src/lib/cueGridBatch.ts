@@ -11,6 +11,7 @@ import type { AutoMarkSettings, AutoMarkTarget } from './cueAutoMark'
 import { cueProgramOf } from './cuePrograms'
 import {
   cueDraftKey,
+  forgetGridAdjust,
   type GridAdjust,
   type GridBefore,
   gridAdjusts,
@@ -203,7 +204,9 @@ export const savableOf = async (contentIds: string[]) => {
 // and the queue would make one save of theirs and this one. Null with nothing to save.
 // rekordbox answers a save it refuses with a notice and not an error, so each written track
 // is read again: one that did not take the grid is set aside, never counted as saved.
-// With 'pending' it is the DJ asking to save what was left waiting, so theirs go too.
+// With 'pending' it is the DJ asking to save what was left waiting, so theirs go too. Those
+// are their own save from then on and get no entry: its way back would write over the cues
+// they had changed, or drop from the queue the save of theirs this one became part of.
 export async function saveAdjustedGrids(
   client: QueryClient,
   targets: AutoMarkTarget[],
@@ -213,13 +216,17 @@ export async function saveAdjustedGrids(
   const mine = targets.flatMap((target) => {
     const adjust = gridAdjusts().get(target.contentId)
     const kept = keptDrafts().find((d) => d.contentId === target.contentId)
-    return adjust?.kind === 'adjusted' &&
-      !adjust.saved &&
-      adjust.was &&
-      adjust.measured &&
-      kept?.draft === adjust.after &&
-      (which === 'pending' || (adjust.before === null && !kept.onQueue))
-      ? [{ target, adjust, was: adjust.was, measured: adjust.measured }]
+    if (
+      adjust?.kind !== 'adjusted' ||
+      adjust.saved ||
+      !adjust.was ||
+      !adjust.measured ||
+      kept?.draft !== adjust.after
+    )
+      return []
+    const surcoAlone = adjust.before === null && !kept.onQueue
+    return which === 'pending' || surcoAlone
+      ? [{ target, adjust, was: adjust.was, measured: adjust.measured, surcoAlone }]
       : []
   })
   if (mine.length === 0) return null
@@ -236,9 +243,13 @@ export async function saveAdjustedGrids(
     [...written].map((id) => client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })),
   )
   const entries: GridReviewEntry[] = []
-  for (const { target, adjust, was, measured } of mine) {
+  for (const { target, adjust, was, measured, surcoAlone } of mine) {
     const { contentId, path, label } = target
     if (!written.has(contentId)) continue
+    if (!surcoAlone) {
+      forgetGridAdjust(contentId)
+      continue
+    }
     if (!(await gridTaken(client, contentId, was.left).catch(() => false))) {
       const reason = { kind: 'unsaved' } as const
       keepGridAdjust(contentId, { kind: 'review', reason })

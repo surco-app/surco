@@ -642,19 +642,47 @@ describe('Ajustar rejilla saving what it adjusted', () => {
   })
 
   // Left pending because the track had changes of the DJ waiting, the adjustment is theirs to
-  // save. Saved on their word it is a grid Surco moved all the same, so it gets its entry.
-  it('saves the pending ones when the DJ asks, and leaves each its entry with the way back', async () => {
+  // save, and saved on their word it is their save: an entry would offer a way back that
+  // writes the grid and the cues of before over the cues they had moved.
+  it('saves the pending ones when the DJ asks, and leaves no entry for a track that held changes of theirs', async () => {
     const read = readOn('201', LATE)
     const { client, save } = saving({ '201': read })
-    const hand = keepHandDraft(read, read.cues[0].ms + 40)
+    keepHandDraft(read, read.cues[0].ms + 40)
     await adjustGrids(client, [targetOf('201')], settings)
     expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBeNull()
     expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toBe(true)
     expect(save).toHaveBeenCalledTimes(1)
     expect([...unsavedCueTracks()]).toEqual([])
-    const entry = entryOf('201')
-    expect(entry?.state.kind).toBe('adjusted')
-    expect(entry?.state.kind === 'adjusted' && entry.state.was.cues[0].ms).toBe(hand.cues[0].ms)
+    expect(reviews.entries).toEqual([])
+    expect(gridAdjusts().has('201')).toBe(false)
+  })
+
+  // The queue keeps one save per track: this one became one with the DJ's waiting save, and
+  // undoing an entry for it would take that whole operation, their cues included, out of
+  // the queue.
+  it('leaves no entry either for a pending one saved on top of a save of the DJ still in the queue', async () => {
+    const read = readOn('201', LATE)
+    const { client, save } = saving({ '201': read })
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => ({
+      wanted: read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color })),
+      fingerprint: read.fingerprint,
+    }))
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toBe(true)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(reviews.entries).toEqual([])
+    expect(gridAdjusts().has('201')).toBe(false)
+  })
+
+  // Pending only because the first save failed, the grid is still Surco's alone: saved on
+  // the second try it gets the entry any grid Surco saved gets.
+  it('leaves its entry for a pending one that was Surco’s alone, saved on a second try', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    save.mockRejectedValueOnce(new Error('locked'))
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBe(false)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toBe(true)
+    expect(entryOf('201')?.state.kind).toBe('adjusted')
   })
 
   // The way back lived in the session only, so closing Surco made every batch permanent.
