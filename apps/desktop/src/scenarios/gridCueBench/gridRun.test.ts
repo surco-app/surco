@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beatErrors, runGrid } from './gridRun'
+import { beatErrors, readsWorse, runGrid } from './gridRun'
 import type { GridAlteration, Recipe } from './recipe'
 import { synthTrack } from './synth'
 
@@ -23,11 +23,16 @@ const recipe = (programGrid: GridAlteration, over: Partial<Recipe> = {}): Recipe
 const clean = recipe({ kind: 'exact' })
 const late = recipe({ kind: 'shifted', ms: 15 })
 const halfBeat = recipe({ kind: 'halfBeat' })
+const halfTempo = recipe({ kind: 'tempoTimes', factor: 0.5 })
 const padsOnly = recipe({ kind: 'exact' }, { sections: [{ kind: 'pads', bars: 64 }] })
 const twentySeconds = recipe({ kind: 'exact' }, { sections: [{ kind: 'kicks', bars: 11 }] })
 
 const cleanTrack = synthTrack(clean)
 const lateTrack = synthTrack(late)
+const halfBeatTrack = synthTrack(halfBeat)
+const padsTrack = synthTrack(padsOnly)
+// 140 BPM: the gap between true beats, which is half the gap between a half-tempo grid's lines.
+const PERIOD_MS = 60000 / 140
 
 // Walked by hand: JSON.stringify would write a NaN as null and hide it.
 const numbersOf = (value: unknown): number[] => {
@@ -42,6 +47,35 @@ describe('beatErrors', () => {
     const errors = beatErrors([1003, 1490, 2000, 2520, 2740], truth)
     expect(errors).toEqual({ p50: 10, p90: 240, max: 240 })
   })
+
+  it('has nothing to say without beats or without a truth', () => {
+    expect(beatErrors([], [1000, 1500])).toBeNull()
+    expect(beatErrors([1000, 1500], [])).toBeNull()
+  })
+})
+
+describe('readsWorse', () => {
+  const truth = Array.from({ length: 64 }, (_, i) => 1000 + i * 500)
+  const readingOf = (lines: number[]) => ({
+    error: beatErrors(lines, truth),
+    miss: beatErrors(truth, lines),
+  })
+
+  // Every line of a half-tempo grid sits on a true beat, so only the truth read against the
+  // lines shows the beats it lost; a save like that is the worst the batch can do unseen.
+  it('calls a half-tempo grid that replaced a right one worse', () => {
+    const halved = readingOf(truth.filter((_, i) => i % 2 === 0))
+    expect(halved.error?.p90).toBe(0)
+    expect(readsWorse(halved, readingOf(truth))).toBe(true)
+  })
+
+  it('calls a grid with no line over the sound worse', () => {
+    expect(readsWorse({ error: null, miss: null }, readingOf(truth))).toBe(true)
+  })
+
+  it('lets a grid within a millisecond of the one it replaced pass', () => {
+    expect(readsWorse(readingOf(truth.map((ms) => ms + 0.9)), readingOf(truth))).toBe(false)
+  })
 })
 
 describe('runGrid', () => {
@@ -49,37 +83,76 @@ describe('runGrid', () => {
     const metrics = await runGrid(cleanTrack, clean, { zones: true, caller: 'batch' })
     expect(metrics.before).toBe('fine')
     expect(metrics.outcome).toBe('untouched')
-    expect(metrics.errorBeforeMs?.p90).toBeLessThanOrEqual(3)
+    expect(metrics.kept).toBe(true)
+    expect(metrics.errorBeforeMs?.p90).toBeLessThan(0.5)
+    expect(metrics.missBeforeMs?.p90).toBeLessThan(0.5)
+  })
+
+  // Pins what the app does today. The audit hears this kick about a millisecond after its onset,
+  // so the exact grid reads a hair early; the editor's Auto lays a grid 1.9 ms late and the judge
+  // saves it as closer. Within any tolerance, but it is a right grid swapped for a worse one with
+  // nobody looking, which is what savedWorse is there to count.
+  it('saves a perfect grid a little worse from the editor', async () => {
+    const metrics = await runGrid(cleanTrack, clean, { zones: true, caller: 'editor' })
+    expect(metrics.before).toBe('fine')
+    expect(metrics.outcome).toBe('saved')
+    expect(metrics.errorAfterMs?.p90).toBeCloseTo(1.93, 1)
+    expect(metrics.savedWorse).toBe(true)
   })
 
   it('saves a grid that was 15 ms late', async () => {
     const metrics = await runGrid(lateTrack, late, { zones: true, caller: 'batch' })
     expect(metrics.before).toBe('shifted')
     expect(metrics.outcome).toBe('saved')
+    expect(metrics.kept).toBe(false)
+    expect(metrics.errorBeforeMs?.p90).toBeCloseTo(15, 3)
     expect(metrics.errorAfterMs?.p90).toBeLessThan(metrics.errorBeforeMs?.p90 ?? 0)
     expect(metrics.savedWorse).toBe(false)
     expect(metrics.barKept).toBe(true)
   })
 
-  // Pins what the app does today, which is neither a review nor a save. The audit folds every
-  // kick to the nearer of the beat and the off-beat, so a grid laid half a beat off reads as
-  // sitting on the kicks (0.9 ms) and the batch leaves it alone, a half beat (212 ms) from the
-  // truth. No cue ever gets the chance to jump. The bench exists to show this; when the audit
-  // learns to tell the beat from the off-beat, this test has to change with it.
-  it('sends a cue that would leave its beat to review', async () => {
-    const metrics = await runGrid(synthTrack(halfBeat), halfBeat, {
+  // Pins what the app does today; the brief asked for a cue jump sent to review. The audit folds
+  // every kick to the nearer of the beat and the off-beat, so a grid laid half a beat off reads
+  // as sitting on the kicks and the batch leaves it alone, half a beat (214 ms) from the truth.
+  // No cue ever gets the chance to jump. When the audit learns to tell the beat from the
+  // off-beat, this test has to change with it.
+  it('leaves a half-beat grid alone because the audit folds the off-beat', async () => {
+    const metrics = await runGrid(halfBeatTrack, halfBeat, { zones: true, caller: 'batch' })
+    expect(metrics.before).toBe('fine')
+    expect(metrics.outcome).toBe('untouched')
+    expect(metrics.kept).toBe(true)
+    expect(metrics.errorBeforeMs?.p90).toBeCloseTo(PERIOD_MS / 2, 1)
+  })
+
+  // The editor's Auto keeps the program's half too (its kicks and bars are the program's own
+  // lines), so the grid it fits is still half a beat off; the judge sends it back as no better and
+  // the program keeps its grid. Had it saved, neither direction would call it worse: it misses
+  // the truth by the same half beat both ways, before and after.
+  it('fits a half-beat grid in the editor without finding the beat', async () => {
+    const metrics = await runGrid(halfBeatTrack, halfBeat, { zones: true, caller: 'editor' })
+    expect(metrics.outcome).toBe('review')
+    expect(metrics.review).toBe('noBetter')
+    expect(metrics.kept).toBe(true)
+    expect(metrics.errorAfterMs?.p90).toBeGreaterThan(PERIOD_MS / 2 - 5)
+    expect(metrics.missAfterMs?.p90).toBeGreaterThan(PERIOD_MS / 2 - 5)
+    expect(metrics.savedWorse).toBe(false)
+  })
+
+  it('sees the beats a half-tempo grid leaves without a line', async () => {
+    const metrics = await runGrid(synthTrack(halfTempo), halfTempo, {
       zones: true,
       caller: 'batch',
     })
-    expect(metrics.before).toBe('fine')
-    expect(metrics.outcome).toBe('untouched')
-    expect(metrics.errorBeforeMs?.p90).toBeGreaterThan(200)
+    expect(metrics.errorBeforeMs?.p90).toBeLessThan(0.5)
+    expect(metrics.missBeforeMs?.p90).toBeCloseTo(PERIOD_MS, 1)
   })
 
   it('does not move again on a second pass', async () => {
-    const metrics = await runGrid(lateTrack, late, { zones: true, caller: 'batch' })
-    expect(metrics.outcome).toBe('saved')
-    expect(metrics.secondPassMoves).toBe(false)
+    for (const caller of ['batch', 'editor'] as const) {
+      const metrics = await runGrid(lateTrack, late, { zones: true, caller })
+      expect(metrics.outcome).toBe('saved')
+      expect(metrics.secondPassMoves).toBe(false)
+    }
   })
 
   it('calls as the editor does', async () => {
@@ -102,13 +175,19 @@ describe('runGrid', () => {
   })
 
   it('reads a track of pads alone as unmeasured, with no NaN anywhere', async () => {
-    const metrics = await runGrid(synthTrack(padsOnly), padsOnly, {
-      zones: true,
-      caller: 'batch',
-    })
+    const metrics = await runGrid(padsTrack, padsOnly, { zones: true, caller: 'batch' })
     expect(metrics.before).toBe('unmeasured')
     expect(metrics.outcome).toBe('unmeasured')
     expect(numbersOf(metrics).every(Number.isFinite)).toBe(true)
+  })
+
+  // A press of Auto that gives back the grid it was handed changes nothing on screen, whatever
+  // the check says, so it reads as untouched rather than unmeasured.
+  it('reads an editor press that moves nothing as untouched', async () => {
+    const metrics = await runGrid(padsTrack, padsOnly, { zones: true, caller: 'editor' })
+    expect(metrics.before).toBe('unmeasured')
+    expect(metrics.outcome).toBe('untouched')
+    expect(metrics.kept).toBe(true)
   })
 
   // Pins what the app does today instead of 'unmeasured'. Twenty seconds give the audit four

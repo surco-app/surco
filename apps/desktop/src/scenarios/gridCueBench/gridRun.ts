@@ -26,7 +26,6 @@ import {
   type GridFit,
   gridBeats,
   SAME_TEMPO_RATIO,
-  sameGrid,
 } from '../../shared/gridEdit'
 import type { GridSignals } from '../../shared/gridSure'
 import { programGridOf } from './programGrid'
@@ -40,17 +39,25 @@ export interface GridRunOptions {
   atMs?: number // editor playhead; default 0
   toleranceMs?: number // default 10
 }
-type Errors = { p50: number; p90: number; max: number }
+export type Errors = { p50: number; p90: number; max: number }
 export interface GridMetrics {
   before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
   outcome: 'untouched' | 'saved' | 'review' | 'unmeasured'
   review?: 'tempo' | 'cueJump' | 'noBetter'
-  errorBeforeMs: Errors | null
+  kept: boolean // the app left the program's grid as it was
+  errorBeforeMs: Errors | null // each grid line to its nearest true beat
   errorAfterMs: Errors | null
+  missBeforeMs: Errors | null // each true beat to its nearest grid line
+  missAfterMs: Errors | null
   barKept: boolean | null
-  savedWorse: boolean // saved and errorAfter.p90 > errorBefore.p90 + 1
+  savedWorse: boolean // saved and worse than before by more than 1 ms in either direction
   secondPassMoves: boolean
   own: { p90: number; barRight: boolean; signals: GridSignals | null } | null
+}
+// How one grid reads against the truth, both ways.
+export interface GridReading {
+  error: Errors | null
+  miss: Errors | null
 }
 
 type Beat = { ms: number; beat: number }
@@ -60,8 +67,9 @@ type Beat = { ms: number; beat: number }
 // lays its beat after the rise, as rekordboxCueSource does for any file.
 const BENCH_FILE = 'bench.wav'
 const WAV_LEAD_MS = rekordboxShiftMs('.wav', Buffer.alloc(0), 44100)
-// A saved grid that misses the truth by more than this beyond the one it replaced is worse.
-const WORSE_SLACK_MS = 1
+// A saved grid that misses the truth by more than this beyond the one it replaced is worse, and
+// a second pass that lays a line more than this from the saved one moved it.
+const SLACK_MS = 1
 
 // What the app keeps per file between presses: the decode at the detector's rate, the fit
 // (BEAT_GRID_NAMESPACE) and each audit by the beats it was asked on (grid-audit-v1-<hash>).
@@ -122,36 +130,68 @@ function nearestTruth(ms: number, truth: number[]): number {
 const rankOf = (sorted: number[], q: number): number =>
   sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)]
 
-export function beatErrors(beats: number[], truth: number[]): Errors {
+export function beatErrors(beats: number[], truth: number[]): Errors | null {
+  if (beats.length === 0 || truth.length === 0) return null
   const errors = beats
     .map((ms) => Math.abs(truth[nearestTruth(ms, truth)] - ms))
     .sort((a, b) => a - b)
   return { p50: rankOf(errors, 0.5), p90: rankOf(errors, 0.9), max: errors[errors.length - 1] }
 }
 
-// Only where something sounds does a beat have a truth to miss, and every grid the app lays
-// sits REKORDBOX_BEAT_AFTER_RISE_MS after the hit it means. The track sounds from its first true
-// beat to the end of its last one, so a line within half a beat outside them still belongs to
-// them; the line where the sound stops, a whole beat after the last, starts nothing.
-function sounding(beats: Beat[], truth: Truth): Beat[] {
+// Every grid the app lays sits REKORDBOX_BEAT_AFTER_RISE_MS after the hit it means, so a line
+// is taken back by that much before it meets the truth.
+const onTruthClock = (beats: Beat[]): Beat[] =>
+  beats.map((b) => ({ ms: b.ms - REKORDBOX_BEAT_AFTER_RISE_MS, beat: b.beat }))
+
+// The true beats where something sounds. The track sounds from its first true beat to the end of
+// its last one, so a line within half a beat outside them still belongs to them; the line where
+// the sound stops, a whole beat after the last, starts nothing.
+function soundingTruth(truth: Truth): { beats: number[]; from: number; until: number } | null {
   const all = truth.beats.map((b) => b.ms)
   const first = all.findIndex((ms) => ms >= truth.soundFromMs)
   const last = all.findLastIndex((ms) => ms < truth.soundUntilMs)
-  if (first < 0 || last < 1 || last <= first) return []
-  const from = all[first] - (all[first + 1] - all[first]) / 2
-  const until = all[last] + (all[last] - all[last - 1]) / 2
-  return beats
-    .map((b) => ({ ms: b.ms - REKORDBOX_BEAT_AFTER_RISE_MS, beat: b.beat }))
-    .filter((b) => b.ms >= from && b.ms < until)
+  if (first < 0 || last < 1 || last <= first) return null
+  return {
+    beats: all.slice(first, last + 1),
+    from: all[first] - (all[first + 1] - all[first]) / 2,
+    until: all[last] + (all[last] - all[last - 1]) / 2,
+  }
 }
 
-function errorsOf(beats: Beat[], truth: Truth): Errors | null {
-  const heard = sounding(beats, truth)
-  if (heard.length === 0) return null
-  return beatErrors(
-    heard.map((b) => b.ms),
-    truth.beats.map((b) => b.ms),
-  )
+function sounding(beats: Beat[], truth: Truth): Beat[] {
+  const heard = soundingTruth(truth)
+  if (heard === null) return []
+  return onTruthClock(beats).filter((b) => b.ms >= heard.from && b.ms < heard.until)
+}
+
+// Lines to the truth cannot see a line that is missing (a half-tempo grid has every line on a
+// true beat), so the truth is also read against the lines.
+function readingOf(beats: Beat[], truth: Truth): GridReading {
+  const all = truth.beats.map((b) => b.ms)
+  const lines = onTruthClock(beats).map((b) => b.ms)
+  return {
+    error: beatErrors(
+      sounding(beats, truth).map((b) => b.ms),
+      all,
+    ),
+    miss: beatErrors(soundingTruth(truth)?.beats ?? [], lines),
+  }
+}
+
+const worseBy = (after: Errors | null, before: Errors | null): boolean =>
+  after !== null && before !== null && after.p90 > before.p90 + SLACK_MS
+
+// A grid with no line over the sounding audio, where there was one, has lost the track.
+export function readsWorse(after: GridReading, before: GridReading): boolean {
+  if (after.error === null) return before.error !== null
+  return worseBy(after.error, before.error) || worseBy(after.miss, before.miss)
+}
+
+function movedBeyondSlack(a: Beat[], b: Beat[], truth: Truth): boolean {
+  const msOf = (beats: Beat[]) => sounding(beats, truth).map((x) => x.ms)
+  const there = beatErrors(msOf(a), msOf(b))
+  const back = beatErrors(msOf(b), msOf(a))
+  return (there?.max ?? 0) > SLACK_MS || (back?.max ?? 0) > SLACK_MS
 }
 
 function barRight(beats: Beat[], truth: Truth): boolean {
@@ -160,12 +200,16 @@ function barRight(beats: Beat[], truth: Truth): boolean {
   return ones.length > 0 && ones.every((b) => truth.beats[nearestTruth(b.ms, truthMs)].beat === 1)
 }
 
-// The DJ's cues sit on the truth: a hot cue on each drop and on the 1 where each section starts,
-// so the judge's "a cue leaves its beat" has cues to watch.
+// The DJ's cues sit on the true beats, on the app's clock: a hot cue on each drop and on the 1
+// where each section starts, so the judge's "a cue leaves its beat" has cues to watch.
 function cuesOf(truth: Truth): WantedCue[] {
   const starts = truth.sections.filter((s) => s.kind !== 'silence').map((s) => s.fromMs)
   const marks = [...new Set([...truth.drops, ...starts])].sort((a, b) => a - b)
-  return marks.map((ms, i) => ({ ms, kind: HOT_KINDS[i] ?? 0, color: null }))
+  return marks.map((ms, i) => ({
+    ms: ms + REKORDBOX_BEAT_AFTER_RISE_MS,
+    kind: HOT_KINDS[i] ?? 0,
+    color: null,
+  }))
 }
 
 const verdictOf = (check: GridCheck | null, toleranceMs: number): GridMetrics['before'] => {
@@ -183,7 +227,7 @@ interface Session {
   ctx: DraftContext
 }
 
-function sessionOf(read: Beat[], truth: Truth): Session {
+function sessionOf(read: Beat[], truth: Truth, zones: boolean): Session {
   const programGrid = editableGridOf(read)
   const placed = withCutFirstBeat(read)
   return {
@@ -199,7 +243,8 @@ function sessionOf(read: Beat[], truth: Truth): Session {
       soundFromMs: truth.soundFromMs,
       flows: BUNDLED_FLOWS,
       lettersByTime: true,
-      slots: CUE_SLOTS.rekordbox,
+      // cueProgramOf(...).slots: zones are rekordbox's, a single tempo is Traktor's.
+      slots: zones ? CUE_SLOTS.rekordbox : CUE_SLOTS.traktor,
     },
   }
 }
@@ -260,9 +305,8 @@ async function editorPass(
   const fit = await appFitOf(heard)
   if (!was || !fit) return { before, result: { kind: 'unmeasured' }, fitted: null }
   const next = autoFitGrid(was, fit, atMs, kicks, zones, programGrid)
-  const fitted = next === was ? null : next
-  if (before?.kind !== 'measured') return { before, result: { kind: 'unjudged' }, fitted }
-  if (fitted === null) return { before, result: { kind: 'fine' }, fitted }
+  if (next === was) return { before, result: { kind: 'fine' }, fitted: null }
+  if (before?.kind !== 'measured') return { before, result: { kind: 'unjudged' }, fitted: next }
   const result = await judgeFitted({
     draft: { ...draft, grid: was },
     ctx,
@@ -287,6 +331,9 @@ function outcomeOf(pass: Pass): Pick<GridMetrics, 'outcome' | 'review'> {
       return { outcome: 'unmeasured' }
     case 'adjusted':
       return { outcome: 'saved' }
+    // In the editor a verdict short of 'adjusted' only means autoFit returns and leaves the
+    // fitted grid on screen unsaved; the bench names it with judgeFitted's reason so both callers
+    // read alike, and GridMetrics.kept says the program's grid stayed as it was.
     case 'review':
       return { outcome: 'review', review: result.reason.kind }
     case 'unjudged':
@@ -299,7 +346,7 @@ function ownOf(heard: Heard, truth: Truth): GridMetrics['own'] {
     heard.own = heard.fit
       ? ownBeatGrid(heard.pcm, TEMPO_SAMPLE_RATE, heard.fit, WAV_LEAD_MS, truth.durationMs)
       : null
-  const errors = heard.own && errorsOf(heard.own.beats, truth)
+  const errors = heard.own && readingOf(heard.own.beats, truth).error
   if (!heard.own || !errors) return null
   return {
     p90: errors.p90,
@@ -320,32 +367,37 @@ export async function runGrid(
     caller === 'batch'
       ? batchPass(heard, session, truth, zones, toleranceMs)
       : editorPass(heard, session, truth, zones, toleranceMs, atMs)
-  const read = programGridOf(truth, recipe.programGrid).beats
-  const first = await pass(sessionOf(read, truth))
+  // programGridOf lays the program on the true hits; the app's grids sit
+  // REKORDBOX_BEAT_AFTER_RISE_MS after them, so an exact program reads exact to the app too.
+  const read = programGridOf(truth, recipe.programGrid).beats.map((b) => ({
+    ms: b.ms + REKORDBOX_BEAT_AFTER_RISE_MS,
+    beat: b.beat,
+  }))
+  const first = await pass(sessionOf(read, truth, zones))
   const { outcome, review } = outcomeOf(first)
   const after = first.fitted && gridBeats(first.fitted, truth.durationMs)
-  const errorBeforeMs = errorsOf(read, truth)
-  const errorAfterMs = after ? errorsOf(after, truth) : null
+  const beforeReading = readingOf(read, truth)
+  const afterReading = after ? readingOf(after, truth) : { error: null, miss: null }
   // Saved, the program holds the new grid: the next Auto starts from it as from any other.
-  const again = outcome === 'saved' && after ? await pass(sessionOf(after, truth)) : null
+  const again = outcome === 'saved' && after ? await pass(sessionOf(after, truth, zones)) : null
+  // The batch moves a grid only by saving it; the editor's button moves it on screen at once.
+  const secondGrid =
+    again?.fitted && (caller === 'editor' || again.result.kind === 'adjusted')
+      ? gridBeats(again.fitted, truth.durationMs)
+      : null
   return {
     before: verdictOf(first.before, toleranceMs),
     outcome,
     ...(review ? { review } : {}),
-    errorBeforeMs,
-    errorAfterMs,
+    kept: outcome !== 'saved',
+    errorBeforeMs: beforeReading.error,
+    errorAfterMs: afterReading.error,
+    missBeforeMs: beforeReading.miss,
+    missAfterMs: afterReading.miss,
     barKept: after ? barRight(after, truth) : null,
-    savedWorse:
-      outcome === 'saved' &&
-      errorAfterMs !== null &&
-      errorBeforeMs !== null &&
-      errorAfterMs.p90 > errorBeforeMs.p90 + WORSE_SLACK_MS,
-    // The batch moves a grid only by saving it; the editor's button moves it on screen at once.
+    savedWorse: outcome === 'saved' && readsWorse(afterReading, beforeReading),
     secondPassMoves:
-      again !== null &&
-      (caller === 'batch'
-        ? again.result.kind === 'adjusted'
-        : again.fitted !== null && !sameGrid(again.fitted, first.fitted)),
+      after !== null && secondGrid !== null && movedBeyondSlack(secondGrid, after, truth),
     own: ownOf(heard, truth),
   }
 }
