@@ -287,10 +287,10 @@ const GRID_RECIPES: Recipe[] = [
     expect: { before: 'partial', ...FIXED },
     knownGap: {
       grid:
-        'Auto lays one straight zone through the two-minute break, where the tempo still ' +
-        'ramps, and meets the kicks after it with the step the long-gap branch of splicesOf ' +
-        'decides (src/shared/gridEdit.ts:686), so the lines in the break stray up to 25 ms and ' +
-        'the grid is saved 10.8 ms off at p90 with a 30.5 ms step.',
+        'The coarse tempo reads 139.95, under both sides of the ramp: the far multiples of ' +
+        'the refinement pair sections with and without kick at different tempos and its last ' +
+        'step falls to one side by chance (src/main/tempo.ts:162-175), and Auto, which leans ' +
+        'on that tempo, saves the grid 19.9 ms off at p90 with a 1.3 ms step.',
     },
   },
   // The two ends of the tempos a DJ plays, where the detector may fold to double or half.
