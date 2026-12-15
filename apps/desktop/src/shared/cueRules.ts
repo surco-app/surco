@@ -608,10 +608,23 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     }
 
   const start = flow.rules.find((r) => r.from === 'first-beat')
+  // The start cue Surco left on the first beat of the grid before it looked for the first one
+  // that sounds. It is that same cue the plan now wants further in, so it is moved there: kept
+  // where it was, the track would get a second start cue beside one that loads on silence.
+  const firstBeat = firstBeatOf({ beats, soundFromMs })
+  const inSilence =
+    beats.length > 0 &&
+    firstBeat !== beats[0] &&
+    hotOf(plan).some((p) => near(p.ms, firstBeat)) &&
+    !hot.some((h) => near(h.ms, firstBeat))
+      ? hot.find((h) => near(h.ms, beats[0]))
+      : undefined
   const planned = [
     ...hotOf(plan).map((c) => ({ ms: c.ms, color: c.color, paired: c.place === 'both' })),
     ...hot
-      .filter((h) => h.ms < START_MS && hotOf(plan).every((p) => !near(h.ms, p.ms)))
+      .filter(
+        (h) => h !== inSilence && h.ms < START_MS && hotOf(plan).every((p) => !near(h.ms, p.ms)),
+      )
       .map((h) => ({
         ms: h.ms,
         color: start ? ruleColor(start, 1) : h.color,
@@ -624,20 +637,32 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const placed: WantedCue[] = []
   const drawn: DrawnHotCue[] = planned.map((w, i) => {
     const kind = letters[i]
+    const moved =
+      inSilence && !used.has(inSilence.id) && near(w.ms, firstBeat) ? inSilence : undefined
     const there = hot.find((h) => !used.has(h.id) && near(h.ms, w.ms))
-    if (there) used.add(there.id)
+    const taken = there ?? moved
+    if (taken) used.add(taken.id)
     placed.push(
       there
         ? { id: there.id, ms: there.ms, kind, color: w.color }
-        : { ms: w.ms, kind, color: w.color },
+        : { id: moved?.id, ms: w.ms, kind, color: w.color },
     )
     if (
       w.paired &&
       slots.pairCalls &&
       !memory.some((m) => near(m.ms, w.ms)) &&
       ![...added, ...placed].some((c) => c.id === undefined && c.kind === 0 && near(c.ms, w.ms))
-    )
-      placed.push({ ms: w.ms, kind: 0, color: null })
+    ) {
+      // The memory cue that went with the start in the silence goes with it.
+      const pair = moved
+        ? memory.find(
+            (m) =>
+              near(m.ms, moved.ms) && !removed.has(m.id) && !wantedDrops.some((d) => near(d, m.ms)),
+          )
+        : undefined
+      if (pair) removed.add(pair.id)
+      placed.push({ id: pair?.id, ms: w.ms, kind: 0, color: pair?.color ?? null })
+    }
     return { ms: there ? there.ms : w.ms, kind, color: w.color }
   })
   for (const h of hot) {

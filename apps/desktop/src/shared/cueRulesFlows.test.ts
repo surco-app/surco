@@ -211,6 +211,53 @@ const outcome = (over: Partial<Parameters<typeof flowOutcome>[0]> = {}) =>
   })
 
 describe('flowOutcome', () => {
+  // Tracks marked before Surco looked for the first beat that sounds carry their A on the
+  // first beat of the grid, in the silence. Marked again, the track kept that A and gained a
+  // second start cue beside it: two letters for one start, and the deck still loaded on nothing.
+  describe('on a track whose start cue was left in the silence before the music', () => {
+    const START = flow(rule({ from: 'first-beat', bars: 0, when: 'always' }))
+    const both = flow(rule({ from: 'first-beat', bars: 0, when: 'always', place: 'both' }))
+    const hotA: ExistingCue = { id: 'a', ms: 0, kind: 1, color: 1 }
+    const changes = (existing: ExistingCue[], over: Parameters<typeof outcome>[0] = {}) => {
+      const out = outcome({ existing, drops: [], flow: START, soundFromMs: 1500, ...over })
+      if (out.status !== 'plan') throw new Error(out.status)
+      return diffCues(existing, out.wanted)
+    }
+
+    it('moves that cue to the first beat that sounds, with no second start cue', () => {
+      expect(changes([hotA])).toEqual({
+        insert: [],
+        update: [{ id: 'a', kind: 1, color: 1, ms: 1500 }],
+        remove: [],
+      })
+    })
+
+    it('moves with it the memory cue paired with that start', () => {
+      const memory: ExistingCue = { id: 'm', ms: 0, kind: 0, color: null }
+      expect(changes([memory, hotA], { flow: both })).toEqual({
+        insert: [],
+        update: [
+          { id: 'a', kind: 1, color: 1, ms: 1500 },
+          { id: 'm', kind: 0, color: null, ms: 1500 },
+        ],
+        remove: [],
+      })
+    })
+
+    // Only the cue on the very beat Surco used to put it on is Surco's old start: one the DJ
+    // placed elsewhere near the start is theirs and stays.
+    it('leaves where it is a cue the DJ put elsewhere before the music', () => {
+      const own: ExistingCue = { id: 'a', ms: 700, kind: 1, color: 1 }
+      const out = changes([own])
+      expect(out.update.filter((u) => u.ms !== undefined)).toEqual([])
+      expect(out.remove).toEqual([])
+    })
+
+    it('moves nothing on a grid that starts with the music', () => {
+      expect(changes([hotA], { soundFromMs: 0 })).toEqual({ insert: [], update: [], remove: [] })
+    })
+  })
+
   it('pairs no CALL with the hot cue of a flow that places only a hot cue', () => {
     expect(outcome({ flow: ONE_AT_32 })).toEqual({
       status: 'plan',
