@@ -1,0 +1,420 @@
+import type { Recipe, RecipeExpectation, Section, TempoChange } from './recipe'
+
+const LEFT_ALONE: RecipeExpectation = { before: 'fine', outcome: 'untouched' }
+const FIXED: Pick<RecipeExpectation, 'outcome'> = { outcome: 'saved' }
+const MARKED_RIGHT = { ...LEFT_ALONE, cues: { perfect: true, inSilence: 0 } }
+
+const CLEAN: Section[] = [
+  { kind: 'kicks', bars: 16 },
+  { kind: 'drop', bars: 32 },
+  { kind: 'outro', bars: 16 },
+]
+// A dance track as a DJ marks it: an intro to mix in on, two breaks each ending in a drop.
+const TEXTBOOK: Section[] = [
+  { kind: 'kicks', bars: 16 },
+  { kind: 'break', bars: 8 },
+  { kind: 'drop', bars: 32 },
+  { kind: 'break', bars: 8 },
+  { kind: 'drop', bars: 16 },
+  { kind: 'outro', bars: 8 },
+]
+// Carte Blanche + Real: the music enters at 20 s, then a break with no kick from 23 s to 53 s.
+const CARTE_BLANCHE: Section[] = [
+  { kind: 'kicks', bars: 12 },
+  { kind: 'drop', bars: 4 },
+  { kind: 'break', bars: 20 },
+  { kind: 'drop', bars: 32 },
+  { kind: 'break', bars: 8 },
+  { kind: 'drop', bars: 16 },
+  { kind: 'outro', bars: 8 },
+]
+
+const clean = (id: string, bpm: number, firstBeatMs: number, sections = CLEAN): Recipe => ({
+  id,
+  bpm,
+  firstBeatMs,
+  sections,
+  programGrid: { kind: 'exact' },
+  expect: LEFT_ALONE,
+})
+
+const GRID_RECIPES: Recipe[] = [
+  // A grid already on every kick must be read as right and left exactly where it is.
+  clean('clean-80', 80, 410, [
+    { kind: 'kicks', bars: 8 },
+    { kind: 'drop', bars: 24 },
+    { kind: 'outro', bars: 8 },
+  ]),
+  clean('clean-128', 128, 250),
+  clean('clean-140', 140, 320),
+  clean('clean-180', 180, 137),
+  // A program grid 15 ms late everywhere, past the default 10 ms tolerance: Auto must bring it
+  // onto the kick.
+  {
+    ...clean('shifted-15', 128, 250),
+    programGrid: { kind: 'shifted', ms: 15 },
+    expect: { before: 'shifted', ...FIXED },
+  },
+  // Every line on the offbeat: the grid is half a beat off and Auto must move it back.
+  {
+    ...clean('half-beat', 128, 250),
+    programGrid: { kind: 'halfBeat' },
+    expect: { before: 'shifted', ...FIXED },
+  },
+  // A line on every other kick: the grid's BPM does not fit the audio, and Auto must lay the
+  // missing lines at the true tempo.
+  {
+    ...clean('half-tempo', 128, 250),
+    programGrid: { kind: 'tempoTimes', factor: 0.5 },
+    expect: { before: 'tempo', ...FIXED },
+  },
+  // Jetlag (Alphazone Remix), and I Try To Find and Talking: a bass a sixteenth after the kick
+  // rises more than the kick, and Auto moved 24 good rekordbox grids a quarter beat (70-110 ms)
+  // onto the bass (beatGrid.ts, CLICK_EDGE_HZ). The grid is right and must be left alone.
+  {
+    ...clean('late-bass-louder', 138, 320, [
+      { kind: 'kicks', bars: 16 },
+      { kind: 'drop', bars: 48 },
+      { kind: 'outro', bars: 16 },
+    ]),
+    percussion: { lateBassLouder: true },
+  },
+  // Six tracks of the MDT-2 playlist with a clear kick came out unmeasured: busy percussion
+  // between the kicks hid them from the audit. Their rekordbox grids were right; a correct app
+  // measures them and leaves them alone.
+  {
+    ...clean('dense-percussion', 135, 280, [
+      { kind: 'kicks', bars: 16 },
+      { kind: 'drop', bars: 48 },
+      { kind: 'outro', bars: 16 },
+    ]),
+    percussion: { denseOffKick: true },
+  },
+  // Carte Blanche + Real: a right grid at 142.06 with a 30 s break without a kick, where the
+  // detector reads its noise as 50 ms off. The break says nothing of the grid: left alone.
+  clean('long-break', 142.06, 180, CARTE_BLANCHE),
+  // Symbol "Innocence": the master was spliced in the gap without a kick before the outro, so
+  // the outro sits some 22 ms ahead of a grid that is right for the rest of the track, and the
+  // audit dropped those forty seconds as another instrument (gridAudit.ts, KEPT_SHARE). That
+  // outro is where the DJ mixes out: a correct app calls the grid partly off and steps it there.
+  {
+    id: 'splice-in-gap-and-late-outro',
+    bpm: 140,
+    firstBeatMs: 300,
+    sections: [
+      { kind: 'kicks', bars: 16 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'break', bars: 8 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'break', bars: 16 },
+      { kind: 'outro', bars: 24 },
+    ],
+    tempo: [{ kind: 'splice', atBar: 96, ms: -22 }],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'partial', ...FIXED },
+  },
+  // Rachel Auburn "Bass Keeps Pumpin'": an analog master that ripples some 10 ms around the
+  // tempo on the record and speeds up to ~142.17 in its outro, read by rekordbox at one tempo
+  // and 24 ms off in parts. The synth cannot ripple, so this is a slow steady walk away from the
+  // printed tempo plus the faster outro. The printed tempo is right on the whole and off where
+  // the audio wanders: the grid is partly off, and Auto must follow the audio with zones.
+  {
+    id: 'analog-drift',
+    bpm: 142,
+    firstBeatMs: 210,
+    sections: [
+      { kind: 'kicks', bars: 16 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'break', bars: 8 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'outro', bars: 16 },
+    ],
+    tempo: [
+      { kind: 'drift', msPerMinute: -4 },
+      { kind: 'ramp', fromBar: 88, toBar: 92, toBpm: 142.17 },
+    ],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'partial', ...FIXED },
+  },
+  // Eternity (Orphean Original Mix): a minute and a half at ~138.65 in a 138.93 track, so its
+  // kicks fall 2 ms a second behind a one-tempo grid, some 200 ms by the end of it, and stay
+  // there. Auto dropped every reading past an eighth of a beat and left that minute 13-30 ms off
+  // (gridEdit.ts, followed). Right before, partly off after: Auto must follow it with zones.
+  {
+    id: 'long-stretch-other-tempo',
+    bpm: 138.93,
+    firstBeatMs: 260,
+    sections: [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'kicks', bars: 55 },
+      { kind: 'drop', bars: 24 },
+      { kind: 'outro', bars: 8 },
+    ],
+    tempo: [
+      { kind: 'zone', fromBar: 40, bpm: 138.65 },
+      { kind: 'zone', fromBar: 95, bpm: 138.93 },
+    ],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'partial', ...FIXED },
+  },
+  // Arnika: two minutes without a kick, the tempo ramping on both sides of it, so the kicks
+  // after the gap miss a line carried through it by some 170 ms, where a steady track's reading
+  // noise misses by 26 ms (gridEdit.ts, LONG_GAP_MS). The grid holds the tempo before the gap;
+  // Auto must step or bend to the kicks after it.
+  {
+    id: 'long-gap-with-noise',
+    bpm: 140,
+    firstBeatMs: 340,
+    sections: [
+      { kind: 'kicks', bars: 16 },
+      { kind: 'drop', bars: 16 },
+      { kind: 'break', bars: 70 },
+      { kind: 'drop', bars: 24 },
+    ],
+    tempo: [{ kind: 'ramp', fromBar: 28, toBar: 108, toBpm: 140.25 }],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'partial', ...FIXED },
+  },
+  // The two ends of the tempos a DJ plays, where the detector may fold to double or half.
+  clean('tempo-70', 70, 400, [
+    { kind: 'kicks', bars: 8 },
+    { kind: 'drop', bars: 16 },
+    { kind: 'outro', bars: 8 },
+  ]),
+  clean('tempo-190', 190, 90),
+  // Three beats to the bar. Every grid in the app counts four, so the 1 drifts a beat each bar;
+  // the lines themselves are right and must be left where they are.
+  {
+    ...clean('three-four', 128, 250, [
+      { kind: 'kicks', bars: 24 },
+      { kind: 'drop', bars: 48 },
+      { kind: 'outro', bars: 24 },
+    ]),
+    meter: '3/4',
+  },
+  // Nothing in the track says where a beat is: a correct app says it cannot measure, never that
+  // the grid is perfect.
+  {
+    ...clean('no-kick', 128, 250, [
+      { kind: 'pads', bars: 32 },
+      { kind: 'break', bars: 32 },
+    ]),
+    expect: { before: 'unmeasured', outcome: 'unmeasured' },
+  },
+]
+
+// The public engine only reads rekordbox phrases, so each cue recipe carries the ones rekordbox
+// would put on it: a chorus where a drop enters.
+const CUE_RECIPES: Recipe[] = [
+  {
+    ...clean('textbook', 128, 250, TEXTBOOK),
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 16, kind: 'down' },
+      { bar: 24, kind: 'chorus' },
+      { bar: 56, kind: 'down' },
+      { bar: 64, kind: 'chorus' },
+      { bar: 80, kind: 'outro' },
+    ],
+    expect: MARKED_RIGHT,
+  },
+  // Real tracks carried a cue before anything sounds. Five seconds of silence and a
+  // drop twelve bars in: at 180 the drop's 16-bar countdown lands in the silence (at 128 it would
+  // fall before the file and the flow drops it). The rules count from the drop and never look
+  // where the sound starts (cueRules.ts). A correct app leaves no cue in silence, which the bench
+  // reads as that countdown missing, so this one is never perfect.
+  {
+    ...clean('silence-then-early-drop', 180, 500, [
+      { kind: 'kicks', bars: 12 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'break', bars: 8 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'outro', bars: 16 },
+    ]),
+    leadSilenceMs: 5000,
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 12, kind: 'chorus' },
+      { bar: 44, kind: 'down' },
+      { bar: 52, kind: 'chorus' },
+      { bar: 84, kind: 'outro' },
+    ],
+    expect: { ...LEFT_ALONE, cues: { perfect: false, inSilence: 0 } },
+  },
+  // An intro of pads that swells for half a minute before the first kick: the cues still belong
+  // on the drops, not on the rise.
+  {
+    ...clean('slow-rise-intro', 128, 250, [
+      { kind: 'pads', bars: 8 },
+      { kind: 'build', bars: 16 },
+      { kind: 'drop', bars: 16 },
+      { kind: 'break', bars: 8 },
+      { kind: 'drop', bars: 16 },
+      { kind: 'outro', bars: 8 },
+    ]),
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 8, kind: 'up' },
+      { bar: 24, kind: 'chorus' },
+      { bar: 40, kind: 'down' },
+      { bar: 48, kind: 'chorus' },
+      { bar: 64, kind: 'outro' },
+    ],
+    expect: MARKED_RIGHT,
+  },
+  // Carte Blanche + Real: hot cue A and a memory cue sat on beat 3, two beats before the bar
+  // where the music enters, the only track of MDT-2 with cues off the 1. The program's grid
+  // counts the true 1 as its 3; its lines are on the kicks. A correct app puts the cues on the 1
+  // the music enters on.
+  {
+    ...clean('bar-on-beat-3', 142.06, 180, CARTE_BLANCHE),
+    programGrid: { kind: 'barOn', beat: 3 },
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 12, kind: 'chorus' },
+      { bar: 16, kind: 'down' },
+      { bar: 36, kind: 'chorus' },
+      { bar: 68, kind: 'down' },
+      { bar: 76, kind: 'chorus' },
+      { bar: 92, kind: 'outro' },
+    ],
+    expect: MARKED_RIGHT,
+  },
+  // Drops 8 and then 16 bars apart: closer than the public engine's MIN_BARS_APART and than the
+  // flow's 16-bar countdown, so a drop must not be lost nor one countdown land on the other.
+  {
+    ...clean('two-breaks-8-and-16', 128, 250, [
+      { kind: 'kicks', bars: 16 },
+      { kind: 'break', bars: 8 },
+      { kind: 'drop', bars: 4 },
+      { kind: 'break', bars: 4 },
+      { kind: 'drop', bars: 8 },
+      { kind: 'break', bars: 8 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'outro', bars: 8 },
+    ]),
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 16, kind: 'down' },
+      { bar: 24, kind: 'chorus' },
+      { bar: 28, kind: 'down' },
+      { bar: 32, kind: 'chorus' },
+      { bar: 40, kind: 'down' },
+      { bar: 48, kind: 'chorus' },
+      { bar: 80, kind: 'outro' },
+    ],
+    expect: MARKED_RIGHT,
+  },
+  // rekordbox labels the second break a chorus and runs it into the drop after it: a drop
+  // proposed there would cue a break, and the real drop eight bars later must still be marked.
+  {
+    ...clean('break-labelled-chorus', 128, 250, TEXTBOOK),
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 16, kind: 'down' },
+      { bar: 24, kind: 'chorus' },
+      { bar: 56, kind: 'chorus' },
+      { bar: 64, kind: 'chorus' },
+      { bar: 80, kind: 'outro' },
+    ],
+    expect: MARKED_RIGHT,
+  },
+  // A DJ tool with kicks and a break but no drop: nothing to propose, and nothing proposed is
+  // the right answer.
+  {
+    ...clean('no-drop', 128, 250, [
+      { kind: 'kicks', bars: 32 },
+      { kind: 'break', bars: 8 },
+      { kind: 'kicks', bars: 32 },
+      { kind: 'outro', bars: 16 },
+    ]),
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 32, kind: 'down' },
+      { bar: 40, kind: 'up' },
+      { bar: 72, kind: 'outro' },
+    ],
+    expect: MARKED_RIGHT,
+  },
+  // A drop eight bars in: the 16-bar countdown would fall before the file, and the flow must
+  // place what fits without throwing the rest off.
+  {
+    ...clean('short-intro', 128, 250, [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'break', bars: 8 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'outro', bars: 8 },
+    ]),
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 8, kind: 'chorus' },
+      { bar: 40, kind: 'down' },
+      { bar: 48, kind: 'chorus' },
+      { bar: 80, kind: 'outro' },
+    ],
+    expect: MARKED_RIGHT,
+  },
+  // The textbook track on a grid 15 ms late: the cues must land on the kicks, not 15 ms after.
+  {
+    ...clean('grid-15-late', 128, 250, TEXTBOOK),
+    programGrid: { kind: 'shifted', ms: 15 },
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 16, kind: 'down' },
+      { bar: 24, kind: 'chorus' },
+      { bar: 56, kind: 'down' },
+      { bar: 64, kind: 'chorus' },
+      { bar: 80, kind: 'outro' },
+    ],
+    expect: { before: 'shifted', ...FIXED, cues: { perfect: true, inSilence: 0 } },
+  },
+]
+
+export const CORE_RECIPES: Recipe[] = [...GRID_RECIPES, ...CUE_RECIPES]
+
+export const SWEEP_RECIPES: Recipe[] = [
+  // Five minutes of pads before the first kick: the grid must hold from where the kicks start.
+  clean('pads-intro-5min', 128, 250, [
+    { kind: 'pads', bars: 160 },
+    { kind: 'kicks', bars: 16 },
+    { kind: 'drop', bars: 32 },
+    { kind: 'outro', bars: 16 },
+  ]),
+  // A forty-minute mix recorded as one file: a right grid must stay right all the way.
+  clean('forty-minutes', 128, 250, [
+    { kind: 'kicks', bars: 16 },
+    ...Array.from({ length: 20 }, (): Section[] => [
+      { kind: 'drop', bars: 48 },
+      { kind: 'break', bars: 16 },
+    ]).flat(),
+    { kind: 'outro', bars: 16 },
+  ]),
+]
+
+const SWEEP_BPMS = [124, 128, 138, 140, 150]
+const SWEEP_FIRST_BEAT_OFFSETS_MS = [0, 137, 411]
+const SWEEP_SEEDS = [1, 2, 3]
+
+// A part at another tempo is defined against the track's tempo, so it moves with it.
+function scaled(change: TempoChange, ratio: number): TempoChange {
+  if (change.kind === 'zone') return { ...change, bpm: change.bpm * ratio }
+  if (change.kind === 'ramp') return { ...change, toBpm: change.toBpm * ratio }
+  return change
+}
+
+export function sweepOf(recipe: Recipe): Recipe[] {
+  return SWEEP_BPMS.flatMap((bpm) =>
+    SWEEP_FIRST_BEAT_OFFSETS_MS.flatMap((offset) =>
+      SWEEP_SEEDS.map((seed) => ({
+        ...recipe,
+        id: `${recipe.id}@${bpm}+${offset}#${seed}`,
+        bpm,
+        firstBeatMs: recipe.firstBeatMs + offset,
+        seed,
+        ...(recipe.tempo && { tempo: recipe.tempo.map((c) => scaled(c, bpm / recipe.bpm)) }),
+      })),
+    ),
+  )
+}

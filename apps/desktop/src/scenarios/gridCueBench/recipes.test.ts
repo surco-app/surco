@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { CORE_RECIPES, SWEEP_RECIPES, sweepOf } from './recipes'
+import { synthTrack } from './synth'
+
+const GRID_IDS = [
+  'clean-80',
+  'clean-128',
+  'clean-140',
+  'clean-180',
+  'shifted-15',
+  'half-beat',
+  'half-tempo',
+  'late-bass-louder',
+  'dense-percussion',
+  'long-break',
+  'splice-in-gap-and-late-outro',
+  'analog-drift',
+  'long-stretch-other-tempo',
+  'long-gap-with-noise',
+  'pads-intro-5min',
+  'tempo-70',
+  'tempo-190',
+  'three-four',
+  'forty-minutes',
+  'no-kick',
+]
+const CUE_IDS = [
+  'textbook',
+  'silence-then-early-drop',
+  'slow-rise-intro',
+  'bar-on-beat-3',
+  'two-breaks-8-and-16',
+  'break-labelled-chorus',
+  'no-drop',
+  'short-intro',
+  'grid-15-late',
+]
+
+const ALL = [...CORE_RECIPES, ...SWEEP_RECIPES]
+const truths = new Map(ALL.map((r) => [r.id, synthTrack(r).truth]))
+const FOUR_MINUTES_MS = 4 * 60000
+
+describe('recipes', () => {
+  // The baseline is keyed by id: two recipes with one id would overwrite each other's figures.
+  it('every recipe has a unique id', () => {
+    expect(new Set(ALL.map((r) => r.id)).size).toBe(ALL.length)
+  })
+
+  // A recipe with no beats measures nothing; one with no kick must still have beats to be
+  // measured as unmeasured against them.
+  it('every recipe synthesizes with a truth that has beats', () => {
+    for (const recipe of ALL) {
+      const truth = truths.get(recipe.id)
+      expect(truth?.beats.length, recipe.id).toBeGreaterThan(0)
+      if (recipe.id === 'no-kick') expect(truth?.firstKickMs).toBeNull()
+      else expect(truth?.firstKickMs, recipe.id).not.toBeNull()
+    }
+  })
+
+  // The core runs in npm test under 20 s; its audio is what it costs.
+  it('the core is short enough', () => {
+    const total = CORE_RECIPES.reduce((sum, r) => sum + (truths.get(r.id)?.durationMs ?? 0), 0)
+    expect(total).toBeLessThanOrEqual(75 * 60000)
+    for (const recipe of CORE_RECIPES)
+      expect(truths.get(recipe.id)?.durationMs, recipe.id).toBeLessThan(FOUR_MINUTES_MS)
+    for (const recipe of SWEEP_RECIPES)
+      expect(truths.get(recipe.id)?.durationMs, recipe.id).toBeGreaterThanOrEqual(FOUR_MINUTES_MS)
+  })
+
+  // The spec may add recipes but never drop one silently.
+  it("the spec's list is all there", () => {
+    const ids = ALL.map((r) => r.id)
+    for (const id of [...GRID_IDS, ...CUE_IDS]) expect(ids).toContain(id)
+    expect(SWEEP_RECIPES.map((r) => r.id).sort()).toEqual(['forty-minutes', 'pads-intro-5min'])
+  })
+
+  // Each cue case says what Auto mark should leave, or the gate cannot tell it fixed.
+  it('every cue recipe says what Auto mark should leave', () => {
+    for (const id of CUE_IDS) expect(ALL.find((r) => r.id === id)?.expect.cues, id).toBeDefined()
+  })
+})
+
+describe('sweepOf', () => {
+  const textbook = CORE_RECIPES.find((r) => r.id === 'textbook')
+  if (!textbook) throw new Error('textbook is in the core')
+  const variants = sweepOf(textbook)
+
+  it('runs a recipe through every tempo, first beat offset and seed', () => {
+    expect(variants).toHaveLength(5 * 3 * 3)
+    expect(new Set(variants.map((r) => r.id)).size).toBe(variants.length)
+    expect(new Set(variants.map((r) => r.bpm))).toEqual(new Set([124, 128, 138, 140, 150]))
+    expect(new Set(variants.map((r) => r.firstBeatMs - textbook.firstBeatMs))).toEqual(
+      new Set([0, 137, 411]),
+    )
+    expect(new Set(variants.map((r) => r.seed))).toEqual(new Set([1, 2, 3]))
+  })
+
+  // A part at another tempo is a ratio of the track's: swept to 124, a zone at 138.65 in a
+  // 138.93 track must stay a slight slowdown, not become a jump to another track's tempo.
+  it('keeps every tempo change in proportion to the swept tempo', () => {
+    const eternity = CORE_RECIPES.find((r) => r.id === 'long-stretch-other-tempo')
+    if (!eternity) throw new Error('long-stretch-other-tempo is in the core')
+    const zoneOf = (r: typeof eternity) => r.tempo?.find((c) => c.kind === 'zone')
+    const original = zoneOf(eternity)
+    for (const variant of sweepOf(eternity)) {
+      const zone = zoneOf(variant)
+      if (zone?.kind !== 'zone' || original?.kind !== 'zone') throw new Error('zone kept')
+      expect(zone.bpm / variant.bpm).toBeCloseTo(original.bpm / eternity.bpm, 9)
+    }
+  })
+})

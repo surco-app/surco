@@ -46,6 +46,10 @@ export interface Recipe {
 export interface RecipeExpectation {
   before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
   outcome: 'untouched' | 'saved' | 'review' | 'unmeasured'
+  // Auto mark with the default flow on the program's grid, every proposal accepted. A cue in
+  // silence is named apart: where the flow's own countdown falls before the sound, leaving it out
+  // is right and still reads as a cue missing, so `perfect` alone cannot say the app got it right.
+  cues?: { perfect: boolean; inSilence: number }
 }
 export interface Truth {
   beats: { ms: number; beat: number }[]
