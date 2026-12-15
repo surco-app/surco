@@ -926,7 +926,6 @@
     "ratingStars_one": "{{count}} Stern",
     "ratingStars_other": "{{count}} Sterne",
     "propertiesTitle": "Eigenschaften",
-    "singleTrackOnly": "Nur mit einem Track",
     "propertiesGroupAudio": "Format",
     "propertiesGroupFile": "Auf der Festplatte",
     "propertiesUnavailable": "Eigenschaften nicht verfügbar",

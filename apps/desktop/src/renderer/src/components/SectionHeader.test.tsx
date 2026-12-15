@@ -301,22 +301,4 @@ describe('SectionHeader description', () => {
       'In library Explains the section',
     )
   })
-
-  it('stays focusable but inert with a reason, which becomes its description', () => {
-    const onToggle = vi.fn()
-    render(
-      <SectionHeader
-        title="QUALITY"
-        open={false}
-        onToggle={onToggle}
-        disabledReason="Only with one track"
-      />,
-    )
-    const button = screen.getByRole('button', { name: 'QUALITY' })
-    expect(button).toHaveAttribute('aria-disabled', 'true')
-    expect(button).not.toBeDisabled()
-    expect(button).toHaveAccessibleDescription('Only with one track')
-    fireEvent.click(button)
-    expect(onToggle).not.toHaveBeenCalled()
-  })
 })

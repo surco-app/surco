@@ -926,7 +926,6 @@
     "ratingStars_one": "{{count}} estrella",
     "ratingStars_other": "{{count}} estrelles",
     "propertiesTitle": "Propietats",
-    "singleTrackOnly": "Només amb una pista",
     "propertiesGroupAudio": "Format",
     "propertiesGroupFile": "Al disc",
     "propertiesUnavailable": "Propietats no disponibles",

@@ -926,7 +926,6 @@
     "ratingStars_one": "{{count}} étoile",
     "ratingStars_other": "{{count}} étoiles",
     "propertiesTitle": "Propriétés",
-    "singleTrackOnly": "Avec un seul morceau",
     "propertiesGroupAudio": "Format",
     "propertiesGroupFile": "Sur le disque",
     "propertiesUnavailable": "Propriétés indisponibles",

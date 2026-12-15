@@ -3006,39 +3006,21 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('output-name')).toBeNull()
   })
 
-  // A Shift+click used to pull Quality and Properties out of the column, jumping every
-  // section below them up the editor. They stay in place, folded and off, saying why.
+  // The 30/11 greyed stubs kept the sections below from jumping when a Shift+click came;
+  // now one rule holds, as in Library and foreign tags: what only works on one track is not drawn.
   it.each([
     ['quality', 'editor.qualityTitle'],
     ['properties', 'editor.propertiesTitle'],
-  ])('keeps the %s header in place, folded and disabled, over several tracks', (id, title) => {
+  ])('shows no %s section over several tracks, since it only works on one', (id, title) => {
     renderMulti()
-    const section = screen.getByTestId(`${id}-single-only`)
-    const header = within(section).getByRole('button', { name: i18n.t(title) })
-    expect(header).toHaveAttribute('aria-disabled', 'true')
-    expect(header).toHaveAttribute('aria-expanded', 'false')
-    expect(header).toHaveAccessibleDescription(i18n.t('editor.singleTrackOnly'))
-    expect(section.textContent).toBe(i18n.t(title) + i18n.t('editor.singleTrackOnly'))
+    expect(screen.queryByTestId(`${id}-single-only`)).toBeNull()
+    expect(screen.queryByRole('button', { name: i18n.t(title) })).toBeNull()
   })
 
-  it('lets the quality header take focus over several tracks, so its reason can be reached', () => {
-    renderMulti()
-    const header = within(screen.getByTestId('quality-single-only')).getByRole('button', {
-      name: i18n.t('editor.qualityTitle'),
-    })
-    expect(header).not.toHaveAttribute('disabled')
-    header.focus()
-    expect(document.activeElement).toBe(header)
-    fireEvent.click(header)
-    expect(header).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('keeps the cues header in place, folded and disabled, over several tracks of a rekordbox playlist', () => {
+  it('shows no cues section over several tracks when the batch cannot run', () => {
     renderMulti({ rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' } })
-    const section = screen.getByTestId('cues-single-only')
-    const header = within(section).getByRole('button', { name: i18n.t('editor.cues.title') })
-    expect(header).toHaveAttribute('aria-disabled', 'true')
-    expect(header).toHaveAccessibleDescription(i18n.t('editor.singleTrackOnly'))
+    expect(screen.queryByRole('button', { name: i18n.t('editor.cues.title') })).toBeNull()
+    expect(screen.queryByTestId('cues-multi')).toBeNull()
   })
 
   it('offers Auto marcar for the whole selection in the cues slot, so a playlist is prepared at once', () => {
@@ -3080,19 +3062,9 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('cues-section')).toBeNull()
   })
 
-  // A header off for lack of a single track stays focusable so its reason can be reached,
-  // and the jump stops on it instead of skipping it; the next press moves on.
-  it('stops on a header that is off for lack of a single track and moves past it', () => {
+  it('jumps from the form straight to the next section that works over several tracks', () => {
     renderMulti()
     screen.getByTestId('field-album').focus()
-    act(() => {
-      runKeyClaim('section-next')
-    })
-    expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('properties')
-    act(() => {
-      runKeyClaim('section-next')
-    })
-    expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('quality')
     act(() => {
       runKeyClaim('section-next')
     })

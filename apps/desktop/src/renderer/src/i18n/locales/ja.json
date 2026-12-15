@@ -926,7 +926,6 @@
     "ratingStars_one": "星 {{count}} 個",
     "ratingStars_other": "星 {{count}} 個",
     "propertiesTitle": "プロパティ",
-    "singleTrackOnly": "トラックが1つだけの場合",
     "propertiesGroupAudio": "フォーマット",
     "propertiesGroupFile": "ディスク上",
     "propertiesUnavailable": "プロパティが利用できません",

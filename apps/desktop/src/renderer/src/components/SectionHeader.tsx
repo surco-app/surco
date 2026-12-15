@@ -47,10 +47,6 @@ interface SectionHeaderProps {
   // its numbers). It follows the status it qualifies, outside the fold button: nested there,
   // a click on it folded the section and the keyboard could not reach it.
   statusAction?: React.ReactNode
-  // Why a section is off, for the ones that stay in place without anything to show. The
-  // button stays focusable, so the reason is reachable by keyboard and read as its
-  // description instead of taking a line of visible text on every folded header.
-  disabledReason?: string
 }
 
 // Only one section is maximized at a time, so its title can carry a fixed id that the
@@ -75,12 +71,10 @@ export function SectionHeader({
   bodyId,
   status,
   statusAction,
-  disabledReason,
 }: SectionHeaderProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const statusId = useId()
   const helpId = useId()
-  const reasonId = useId()
   const { maximized, setMaximized } = useMaximizedSection()
   const keyed = useKeyedChange(open)
   const isMaximized = sectionId !== undefined && maximized === sectionId
@@ -124,12 +118,7 @@ export function SectionHeader({
     ro.observe(statusEl)
     return () => ro.disconnect()
   }, [statusEl])
-  const describedBy =
-    [status && statusId, help && helpId, disabledReason && reasonId].filter(Boolean).join(' ') ||
-    undefined
-  const toggle = (): void => {
-    if (disabledReason === undefined) onToggle()
-  }
+  const describedBy = [status && statusId, help && helpId].filter(Boolean).join(' ') || undefined
   const statusNode = status && (
     <span
       id={statusId}
@@ -187,15 +176,14 @@ export function SectionHeader({
               // The section jumps (⌘[ / ⌘]) move focus header to header, so each one has to be
               // findable from outside React without a ref registry to keep in sync.
               data-section-header={sectionId}
-              onClick={toggle}
-              aria-disabled={disabledReason === undefined ? undefined : true}
+              onClick={onToggle}
               aria-label={title}
               aria-expanded={open}
               aria-controls={bodyId}
               aria-describedby={describedBy}
               onPointerMove={measureTitle}
               onFocus={measureTitle}
-              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg aria-disabled:opacity-40 aria-disabled:hover:text-fg-muted"
+              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg"
             >
               <ChevronRight
                 aria-hidden="true"
@@ -210,12 +198,7 @@ export function SectionHeader({
               >
                 {title}
               </span>
-              <Tooltip label={disabledReason ?? (titleCut ? title : '')} />
-              {disabledReason && (
-                <span id={reasonId} className="sr-only">
-                  {disabledReason}
-                </span>
-              )}
+              <Tooltip label={titleCut ? title : ''} />
               {!statusBelow && statusNode}
               {!statusAction && summaryNode}
             </button>
@@ -229,7 +212,7 @@ export function SectionHeader({
                 type="button"
                 tabIndex={-1}
                 aria-hidden="true"
-                onClick={toggle}
+                onClick={onToggle}
                 className="-my-1.5 -ml-3 flex min-w-0 flex-1 self-stretch py-1.5"
               >
                 {summaryNode}
