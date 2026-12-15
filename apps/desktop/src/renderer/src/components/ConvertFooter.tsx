@@ -339,13 +339,13 @@ export function ConvertFooter({
     !musicAdded &&
     (musicExt !== 'flac' || hasMusicCopy) &&
     (!inMusicLibraryOnly || hasMusicCopy)
-  // A selection's button says the one word a single track's does (30/11). That only some of
-  // the selection will run is said to a screen reader through the button's name; on screen
-  // the left-out line under the button says it.
+  // A selection's button carries how many tracks it runs, so a click never leaves that to
+  // guess; the count fits the flex-1 body without moving the toggle. That only some of the
+  // selection will run is also said to a screen reader through the button's name.
   const batchCount = readyCount ?? selectedCount
   const batchSome = batchCount < selectedCount
   const batchLabel = isMulti
-    ? tr(batchUpdates ? 'editor.update' : 'editor.convertAction')
+    ? tr(batchUpdates ? 'editor.updateTracks' : 'editor.convertTracks', { count: batchCount })
     : undefined
   const batchName =
     isMulti && batchSome
