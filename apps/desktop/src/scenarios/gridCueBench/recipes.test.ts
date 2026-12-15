@@ -82,7 +82,7 @@ describe('recipes', () => {
 
   // The core runs in npm test under 20 s; its audio is what it costs. 80 minutes since the two
   // phase-jump recipes, which need some 40 s on each side of the jump for Auto to hear a
-  // stretch there, and kept the core at 18.3 s of CPU.
+  // stretch there.
   it('the core is short enough', () => {
     const total = CORE_RECIPES.reduce((sum, r) => sum + (truths.get(r.id)?.durationMs ?? 0), 0)
     expect(total).toBeLessThanOrEqual(80 * 60000)

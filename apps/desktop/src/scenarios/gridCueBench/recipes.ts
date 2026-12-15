@@ -6,7 +6,10 @@ const FIXED: Pick<RecipeExpectation, 'outcome'> = { outcome: 'saved' }
 // The batch never cuts into stretches a grid the program had at one tempo (adjustGrid,
 // src/renderer/src/lib/gridAdjust.ts): it leaves the track in To review, and the DJ takes the
 // split in the editor, where Auto still lays it.
-const SPLIT_ASIDE: Pick<RecipeExpectation, 'outcome'> = { outcome: 'review' }
+const SPLIT_ASIDE: Pick<RecipeExpectation, 'outcome' | 'review'> = {
+  outcome: 'review',
+  review: 'split',
+}
 const MARKED_RIGHT = { ...LEFT_ALONE, cues: { perfect: true, inSilence: 0 } }
 const CLEAN: Section[] = [
   { kind: 'kicks', bars: 16 },
@@ -238,11 +241,11 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'The fit takes its phase from the longer side after the step (fitBeatGrid, ' +
-        'src/main/beatGrid.ts:224), so the readings before it sit 59 ms off it, past the ' +
-        'eighth of a beat (54 ms at 140) followed keeps a first reading within when there is ' +
-        'none before it to carry from (src/shared/gridEdit.ts:351-354). With the first 27 s ' +
-        'dropped Auto lays one tempo on the side after the step, and the batch saves it 59 ms ' +
-        'off over that first part.',
+        'src/main/beatGrid.ts:224), so the readings before the step sit 59 ms off it. ' +
+        'followed keeps a reading with none before it to carry from only within an eighth ' +
+        'of a beat of that phase, 54 ms at 140 (src/shared/gridEdit.ts:351-354), so it ' +
+        'drops them all. Auto then lays one tempo on the side after the step, and the batch ' +
+        'saves it 59 ms off over the first 27 s.',
     },
   },
   // Rachel Auburn "Bass Keeps Pumpin'": an analog master that wanders some 10 ms either side of
@@ -324,7 +327,7 @@ const GRID_RECIPES: Recipe[] = [
   // after the gap miss a line carried through it by some 170 ms, where a steady track's reading
   // noise misses by 26 ms (gridEdit.ts, LONG_GAP_MS). The grid holds the tempo before the gap;
   // stepping or bending to the kicks after it takes stretches, so the batch leaves it to the
-  // DJ. The editor still lays that split 19.9 ms off at p90 (zones-editor in the baseline).
+  // DJ, who sees in the editor the split Auto lays there.
   {
     id: 'long-gap-with-noise',
     bpm: 140,
@@ -338,6 +341,14 @@ const GRID_RECIPES: Recipe[] = [
     tempo: [{ kind: 'ramp', fromBar: 28, toBar: 108, toBpm: 140.25 }],
     programGrid: { kind: 'nominalTempo' },
     expect: { before: 'partial', ...SPLIT_ASIDE },
+    knownGap: {
+      grid:
+        'The batch leaves the split for review, but the one the editor lays, which one Save ' +
+        'writes, misses the kicks by 19.9 ms at p90 with a 1.3 ms step. The coarse tempo ' +
+        'reads 139.95, under both sides of the ramp, because the far multiples of the ' +
+        'refinement pair sections with and without kick at different tempos ' +
+        '(src/main/tempo.ts:164-178), and Auto leans on that tempo.',
+    },
   },
   // The two ends of the tempos a DJ plays, where the detector may fold to double or half.
   clean('tempo-70', 70, 400, [

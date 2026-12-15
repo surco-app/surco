@@ -1,4 +1,5 @@
 import type { PhraseKind } from '../../shared/cueFlows'
+import type { GridMetrics } from './gridRun'
 
 export type SectionKind = 'silence' | 'pads' | 'kicks' | 'break' | 'build' | 'drop' | 'outro'
 export interface Section {
@@ -59,6 +60,9 @@ export interface HandCue {
 export interface RecipeExpectation {
   before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
   outcome: 'untouched' | 'saved' | 'review' | 'unmeasured'
+  // Why the batch leaves it for review. With 'split' the editor lays the split unsaved, and the
+  // grid one Save writes is held to what a saved grid must meet.
+  review?: GridMetrics['review']
   // Auto mark with the default flow on the program's grid, every proposal accepted. `perfect`
   // already rules out a cue in silence; it is stated apart because the spec names it as a fault
   // of its own, and a gap there reads as that fault and not as some cue off.

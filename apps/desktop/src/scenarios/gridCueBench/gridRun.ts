@@ -350,8 +350,9 @@ async function batchPass(
 // and judges that fit with the batch's own judgement (judgeAuto) before the screen changes. Only
 // an adjusted fit goes on screen; any other verdict leaves the program's grid there. With
 // nothing pending the adjusted fit is saved, unless the old grid read as no tempo at all
-// (beforeMs null) or the fit splits a grid of one tempo: then it waits on screen unsaved. The grid it put up for review is kept, as
-// the batch's is, so the report can say how far Auto wanted to move it.
+// (beforeMs null) or the fit splits a grid of one tempo: then it waits on screen unsaved. The
+// grid it put up for review is kept, as the batch's is, so the report can say how far Auto
+// wanted to move it.
 async function editorPass(
   heard: Heard,
   session: Session,

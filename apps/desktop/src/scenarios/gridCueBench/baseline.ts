@@ -5,7 +5,7 @@ import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import { type CueMetrics, type CueRunOptions, runCues } from './cueRun'
 import type { BenchEngine } from './engines'
 import { type GridMetrics, type GridRunOptions, runGrid } from './gridRun'
-import type { Recipe } from './recipe'
+import type { Recipe, RecipeExpectation } from './recipe'
 import { synthTrack } from './synth'
 
 export interface RecipeRun {
@@ -341,6 +341,29 @@ export function heldDrifts(drifts: Drift[]): Drift[] {
   return drifts.filter((d) => d.kind !== 'missing' && (d.recipe !== 'summary' || !onlyNew))
 }
 
+// Where the editor lays a split of a grid of one tempo, as rekordbox does.
+const SPLIT_GRID = 'zones-editor'
+
+// A grid saved 20 ms off the kicks is not what a correct app leaves: it must land within the
+// app's default tolerance, both ways, and not step where the audio only bends.
+function landed(m: GridMetrics, expect: RecipeExpectation, label: string): string[] {
+  const tolerance = DEFAULT_CUE_GRID_TOLERANCE
+  const error = m.errorAfterMs?.p90
+  const miss = m.missAfterMs?.p90
+  const most = expect.jumpAfterMaxMs
+  return [
+    ...(error === undefined || error > tolerance
+      ? [`${label}error p90 after ${error ?? 'none'} ms, over ${tolerance}`]
+      : []),
+    ...(miss === undefined || miss > tolerance
+      ? [`${label}miss p90 after ${miss ?? 'none'} ms, over ${tolerance}`]
+      : []),
+    ...(most !== undefined && (m.jumpAfterMs ?? 0) > most
+      ? [`${label}jump after ${m.jumpAfterMs} ms, over ${most}`]
+      : []),
+  ]
+}
+
 function gridVerdict(recipe: Recipe, variants: Record<string, GridMetrics>): Verdict {
   // Whichever caller saves it, a grid worse than the one it replaced is a grid the DJ must undo.
   const worse = Object.entries(variants)
@@ -352,20 +375,15 @@ function gridVerdict(recipe: Recipe, variants: Record<string, GridMetrics>): Ver
   const why: string[] = []
   if (m.before !== expect.before) why.push(`before ${m.before}, expected ${expect.before}`)
   if (m.outcome !== expect.outcome) why.push(`outcome ${m.outcome}, expected ${expect.outcome}`)
+  if (expect.review !== undefined && m.review !== expect.review)
+    why.push(`review ${m.review ?? 'none'}, expected ${expect.review}`)
   why.push(...worse)
-  // A grid saved 20 ms off the kicks is not what a correct app leaves: it must land within the
-  // app's default tolerance, both ways, and not step where the audio only bends.
-  if (m.outcome === 'saved') {
-    const tolerance = DEFAULT_CUE_GRID_TOLERANCE
-    const error = m.errorAfterMs?.p90
-    const miss = m.missAfterMs?.p90
-    if (error === undefined || error > tolerance)
-      why.push(`error p90 after ${error ?? 'none'} ms, over ${tolerance}`)
-    if (miss === undefined || miss > tolerance)
-      why.push(`miss p90 after ${miss ?? 'none'} ms, over ${tolerance}`)
-    const most = expect.jumpAfterMaxMs
-    if (most !== undefined && (m.jumpAfterMs ?? 0) > most)
-      why.push(`jump after ${m.jumpAfterMs} ms, over ${most}`)
+  if (m.outcome === 'saved') why.push(...landed(m, expect, ''))
+  // The batch leaves the split to the DJ, and one Save in the editor writes the grid Auto laid
+  // there, so that grid is held to what a saved one must meet.
+  if (expect.review === 'split') {
+    const laid = variants[SPLIT_GRID]
+    why.push(...(laid ? landed(laid, expect, `${SPLIT_GRID} `) : [`no ${SPLIT_GRID} run`]))
   }
   return { met: why.length === 0, why }
 }
