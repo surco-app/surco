@@ -475,3 +475,68 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(reviewReplaced).not.toHaveBeenCalled()
   })
 })
+
+// A grid the DJ moved and saved himself is his look at it: the next batch must not lay its own
+// fit over it. Recorded as the grid read back after his Save, the one the program now holds.
+describe('a grid the DJ saved by hand', () => {
+  const SPLIT: GridReviewEntry = { ...ASIDE, state: { kind: 'aside', reason: { kind: 'split' } } }
+  const MOVED: EditableGrid = { bpm: 120, anchorMs: 5 }
+  const takes: Api['cues']['save'] = async (reqs) => {
+    if (reqs[0].grid) now = readOn(reqs[0].grid, 32000, 'hand')
+  }
+  let now = AS_LEFT
+  const handSave = async () => {
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    fireEvent.click(await screen.findByTestId('cues-grid-right'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+  }
+
+  // The store as the code before this record left it after his Save is the reference: the
+  // entry of the track gone, every other entry kept, and the program asked for one save only.
+  // The grid he saved, taken as reviewed, is all that may differ.
+  it.each([
+    ['no entry', []],
+    ['an adjusted entry', [ADJUSTED]],
+    ['an entry set aside', [ASIDE]],
+    ['an entry set aside for a split', [SPLIT]],
+  ])('loses nothing the save did not lose already on a track with %s', async (_, own) => {
+    now = AS_LEFT
+    const { gridReviews, reviews, save } = setup({
+      entries: [OF_ANOTHER, ...own],
+      read: () => now,
+      save: takes,
+    })
+    await handSave()
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalled())
+    expect(reviews.entries).toEqual([OF_ANOTHER])
+    expect(reviews.accepted).toEqual({ [gridReviewKey(REF)]: 'g-hand' })
+    expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-hand')
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0][0].grid).toEqual(MOVED)
+  })
+
+  it('records nothing for a save of cues alone', async () => {
+    const { gridReviews, save } = setup({ entries: [ASIDE] })
+    await ready()
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 128 })
+    fireEvent.mouseUp(window, { clientX: 128 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
+    await settled()
+    expect(save.mock.calls[0][0][0].grid).toBeUndefined()
+    expect(gridReviews.accept).not.toHaveBeenCalled()
+  })
+
+  // Read back before the program took the save, the track still holds the grid he replaced:
+  // taking that one as reviewed would vouch for a grid he just threw away.
+  it('records nothing while the track does not read the grid he saved', async () => {
+    const { gridReviews, save } = setup({ entries: [], save: async () => {} })
+    await handSave()
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    await settled()
+    expect(gridReviews.accept).not.toHaveBeenCalled()
+  })
+})

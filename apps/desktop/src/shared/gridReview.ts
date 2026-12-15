@@ -42,7 +42,7 @@ export function cuesAsLeft(cues: { ms: number; kind: number }[], left: GridLeft[
 
 // Told beat by beat and not by tempo and anchor: rekordbox keeps each beat as a whole
 // millisecond, and the line fitted through those is never the numbers Surco saved.
-function beatsAsLeft(beats: { ms: number; beat: number }[], grid: EditableGrid): boolean {
+export function beatsAsLeft(beats: { ms: number; beat: number }[], grid: EditableGrid): boolean {
   if (beats.length === 0) return false
   const drawn = gridBeats(grid, beats[beats.length - 1].ms + SAME_MS)
   // A beat a fraction before 0 is drawn at 0. Traktor and Engine DJ read from 0 on and hand

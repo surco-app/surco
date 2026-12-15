@@ -10,6 +10,7 @@ import {
   editableGridOf,
   type GridFit,
   gridBeats,
+  shiftGrid,
 } from '../../../shared/gridEdit'
 import { type GridRef, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
@@ -276,6 +277,22 @@ describe('Ajustar rejilla over several tracks', () => {
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // His Save is his review of that grid: off the kicks or not, the batch does not lay its own
+  // fit over it. The same grid nobody reviewed is adjusted.
+  it('leaves alone a split the DJ saved and reviewed though it reads off the kicks', async () => {
+    const kicks = gridBeats(ONE_TEMPO_RIP, DURATION_MS).map((b) => b.ms)
+    const off = shiftGrid(autoFitGrid(ONE_TEMPO_RIP, SPEEDS_UP, 0, kicks, true), 20)
+    const client = setup({
+      reads: { '201': readOn('201', off), '202': readOn('202', off) },
+      fits: { '201': SPEEDS_UP, '202': SPEEDS_UP },
+    })
+    reviews.accepted = { [gridReviewKey(ref('201'))]: 'g0' }
+    await adjustGrids(client, ['201', '202'].map(targetOf), settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect(gridAdjusts().get('202')?.kind).toBe('adjusted')
+    expect([...unsavedCueTracks()]).toEqual(['202'])
   })
 
   // The lock is the DJ's own word on the grid, the more telling reason to give.
