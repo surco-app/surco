@@ -93,10 +93,12 @@ const GRID_RECIPES: Recipe[] = [
   // Carte Blanche + Real: a right grid at 142.06 with a 30 s break without a kick, where the
   // detector reads its noise as 50 ms off. The break says nothing of the grid: left alone.
   clean('long-break', 142.06, 180, CARTE_BLANCHE),
-  // Symbol "Innocence": the master was spliced in the gap without a kick before the outro, so
-  // the outro sits some 22 ms ahead of a grid that is right for the rest of the track, and the
-  // audit dropped those forty seconds as another instrument (gridAudit.ts, KEPT_SHARE). That
-  // outro is where the DJ mixes out: a correct app calls the grid partly off and steps it there.
+  // Symbol "Innocence": the tempo climbs for some ten seconds across the end of the last break
+  // and into the outro, readings still on the climb after the break, then holds, so the outro,
+  // where the DJ mixes out, sits ~22 ms ahead of a grid right for the rest of the track
+  // (gridEdit.test.ts). The audit dropped those forty seconds as another instrument (gridAudit.ts,
+  // KEPT_SHARE), and zones fitted each on their own jumped 12-16 ms where the audio bends. A
+  // correct app calls the grid partly off and bends it into the outro without a step.
   {
     id: 'splice-in-gap-and-late-outro',
     bpm: 140,
@@ -109,7 +111,28 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'break', bars: 16 },
       { kind: 'outro', bars: 24 },
     ],
-    tempo: [{ kind: 'splice', atBar: 96, ms: -22 }],
+    tempo: [
+      { kind: 'ramp', fromBar: 100, toBar: 108, toBpm: 140.45 },
+      { kind: 'zone', fromBar: 108, bpm: 140 },
+    ],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'partial', ...FIXED },
+  },
+  // Blackhole: its master was spliced in a 23 s break, so the kicks after it sit 13 ms later and
+  // stay there. A correct app calls the grid partly off and steps it at the splice; bending
+  // through the break would leave the minute after it off the kick (gridEdit.test.ts).
+  {
+    id: 'splice-in-gap',
+    bpm: 140,
+    firstBeatMs: 230,
+    sections: [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 24 },
+      { kind: 'break', bars: 14 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'outro', bars: 8 },
+    ],
+    tempo: [{ kind: 'splice', atBar: 39, ms: 13 }],
     programGrid: { kind: 'nominalTempo' },
     expect: { before: 'partial', ...FIXED },
   },

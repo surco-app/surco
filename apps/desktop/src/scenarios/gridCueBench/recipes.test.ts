@@ -15,6 +15,7 @@ const GRID_IDS = [
   'dense-percussion',
   'long-break',
   'splice-in-gap-and-late-outro',
+  'splice-in-gap',
   'analog-drift',
   'long-stretch-other-tempo',
   'long-gap-with-noise',
@@ -99,6 +100,40 @@ describe('recipes', () => {
   // Each cue case says what Auto mark should leave, or the gate cannot tell it fixed.
   it('every cue recipe says what Auto mark should leave', () => {
     for (const id of CUE_IDS) expect(ALL.find((r) => r.id === id)?.expect.cues, id).toBeDefined()
+  })
+})
+
+const byId = (id: string): Recipe => {
+  const recipe = ALL.find((r) => r.id === id)
+  if (!recipe) throw new Error(`${id} is a recipe`)
+  return recipe
+}
+
+// How far each true beat sits from the tempo printed on the record, counted from the first.
+const offPrinted = (id: string) => {
+  const recipe = byId(id)
+  const beats = truths.get(id)?.beats ?? []
+  return (bar: number) => beats[bar * 4].ms - beats[0].ms - (bar * 4 * 60000) / recipe.bpm
+}
+
+describe('the real cases', () => {
+  // Symbol: the tempo climbs across the end of the break into the outro, then holds, so the
+  // outro sits ~22 ms ahead all the way to the end, and the climb is a bend, not a step.
+  it('speeds Symbol up through its last break and holds the outro ahead', () => {
+    const off = offPrinted('splice-in-gap-and-late-outro')
+    expect(Math.abs(off(96))).toBeLessThan(1)
+    for (const bar of [110, 120, 127]) {
+      expect(off(bar)).toBeLessThan(-18)
+      expect(off(bar)).toBeGreaterThan(-26)
+    }
+    expect(byId('splice-in-gap-and-late-outro').tempo?.some((c) => c.kind === 'splice')).toBe(false)
+  })
+
+  // Blackhole: one instant step in the middle of a break, the kicks after it all 13 ms later.
+  it('splices Blackhole once in its break and holds the step', () => {
+    const off = offPrinted('splice-in-gap')
+    expect(Math.abs(off(30))).toBeLessThan(1)
+    for (const bar of [50, 70, 85]) expect(off(bar)).toBeCloseTo(13, 0)
   })
 })
 
