@@ -54,7 +54,7 @@ export interface GridMetrics {
   jumpBeforeMs: number | null
   jumpAfterMs: number | null
   barKept: boolean | null
-  savedWorse: boolean // saved and worse than before by more than SLACK_MS in either direction
+  savedWorse: boolean // saved and worse than before by more than WORSE_SAVE_SLACK_MS in either direction
   secondPassMoves: boolean
   own: { p90: number; barRight: boolean; signals: GridSignals | null } | null
 }
@@ -75,7 +75,7 @@ const WAV_LEAD_MS = rekordboxShiftMs('.wav', Buffer.alloc(0), 44100)
 // a second pass that lays a line more than this from the saved one moved it. It sits under the
 // app's finest grid tolerance (5 ms) and above the ~2 ms the detector moves a perfect synthetic
 // grid, which comes from where it hears a one-sample step and is nothing anyone hears.
-const SLACK_MS = 3
+const WORSE_SAVE_SLACK_MS = 3
 
 // What the app keeps per file between presses: the decode at the detector's rate, the fit
 // (BEAT_GRID_NAMESPACE) and each audit by the beats it was asked on (grid-audit-v1-<hash>).
@@ -207,7 +207,7 @@ function readingOf(beats: Beat[], truth: Truth): GridReading {
 }
 
 const worseBy = (after: Errors | null, before: Errors | null): boolean =>
-  after !== null && before !== null && after.p90 > before.p90 + SLACK_MS
+  after !== null && before !== null && after.p90 > before.p90 + WORSE_SAVE_SLACK_MS
 
 // A grid with no line over the sounding audio, where there was one, has lost the track.
 export function readsWorse(after: GridReading, before: GridReading): boolean {
@@ -225,7 +225,7 @@ function movedBeyondSlack(a: Beat[], b: Beat[], truth: Truth): boolean {
   const msOf = (beats: Beat[]) => sounding(beats, truth).map((x) => x.ms)
   const there = beatErrors(msOf(a), msOf(b))
   const back = beatErrors(msOf(b), msOf(a))
-  return (there?.max ?? 0) > SLACK_MS || (back?.max ?? 0) > SLACK_MS
+  return (there?.max ?? 0) > WORSE_SAVE_SLACK_MS || (back?.max ?? 0) > WORSE_SAVE_SLACK_MS
 }
 
 function barRight(beats: Beat[], truth: Truth): boolean {
