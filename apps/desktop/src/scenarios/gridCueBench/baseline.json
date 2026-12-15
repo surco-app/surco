@@ -434,18 +434,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 21.8,
-            "p50": 6.47,
-            "p90": 9.16
+            "max": 21.69,
+            "p50": 6.45,
+            "p90": 9.06
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0.75,
+          "jumpBeforeMs": 1.28,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 21.8,
-            "p50": 6.47,
-            "p90": 9.16
+            "max": 21.69,
+            "p50": 6.45,
+            "p90": 9.06
           },
           "outcome": "untouched",
           "own": {
@@ -474,12 +474,12 @@
             "p90": 4.04
           },
           "errorBeforeMs": {
-            "max": 21.8,
-            "p50": 6.47,
-            "p90": 9.16
+            "max": 21.69,
+            "p50": 6.45,
+            "p90": 9.06
           },
           "jumpAfterMs": 14.05,
-          "jumpBeforeMs": 0.75,
+          "jumpBeforeMs": 1.28,
           "kept": false,
           "missAfterMs": {
             "max": 12.81,
@@ -487,9 +487,9 @@
             "p90": 4.04
           },
           "missBeforeMs": {
-            "max": 21.8,
-            "p50": 6.47,
-            "p90": 9.16
+            "max": 21.69,
+            "p50": 6.45,
+            "p90": 9.06
           },
           "outcome": "saved",
           "own": {
@@ -945,18 +945,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.64,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "outcome": "untouched",
           "own": {
@@ -985,12 +985,12 @@
             "p90": 1.45
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.64,
           "kept": false,
           "missAfterMs": {
             "max": 1.53,
@@ -998,9 +998,9 @@
             "p90": 1.45
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "outcome": "saved",
           "own": {
@@ -1456,18 +1456,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "untouched",
           "own": {
@@ -1496,12 +1496,12 @@
             "p90": 2.14
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -1509,9 +1509,9 @@
             "p90": 2.14
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "saved",
           "own": {
@@ -1967,18 +1967,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "untouched",
           "own": {
@@ -2007,12 +2007,12 @@
             "p90": 2.15
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -2020,9 +2020,9 @@
             "p90": 2.15
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "saved",
           "own": {
@@ -2478,18 +2478,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.86,
+            "p50": 0.43,
+            "p90": 0.86
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.57,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.86,
+            "p50": 0.43,
+            "p90": 0.86
           },
           "outcome": "untouched",
           "own": {
@@ -2518,12 +2518,12 @@
             "p90": 1.96
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.86,
+            "p50": 0.43,
+            "p90": 0.86
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.57,
           "kept": false,
           "missAfterMs": {
             "max": 1.97,
@@ -2531,9 +2531,9 @@
             "p90": 1.96
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.86,
+            "p50": 0.43,
+            "p90": 0.86
           },
           "outcome": "saved",
           "own": {
@@ -2989,18 +2989,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.67,
+            "p50": 0.33,
+            "p90": 0.67
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.67,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.67,
+            "p50": 0.33,
+            "p90": 0.67
           },
           "outcome": "untouched",
           "own": {
@@ -3029,12 +3029,12 @@
             "p90": 0.71
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.67,
+            "p50": 0.33,
+            "p90": 0.67
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.67,
           "kept": false,
           "missAfterMs": {
             "max": 0.72,
@@ -3042,9 +3042,9 @@
             "p90": 0.71
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.67,
+            "p50": 0.33,
+            "p90": 0.67
           },
           "outcome": "saved",
           "own": {
@@ -3984,18 +3984,18 @@
           "before": "unmeasured",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.89,
+            "p50": 0.44,
+            "p90": 0.89
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.56,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.89,
+            "p50": 0.44,
+            "p90": 0.89
           },
           "outcome": "unmeasured",
           "own": {
@@ -4015,12 +4015,12 @@
             "p90": 1.06
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.89,
+            "p50": 0.44,
+            "p90": 0.89
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.56,
           "kept": true,
           "missAfterMs": {
             "max": 1.06,
@@ -4028,9 +4028,9 @@
             "p90": 1.06
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.89,
+            "p50": 0.44,
+            "p90": 0.89
           },
           "outcome": "unmeasured",
           "own": {
@@ -4484,32 +4484,24 @@
           "secondPassMoves": false
         },
         "zones-batch": {
-          "barKept": true,
-          "before": "shifted",
-          "errorAfterMs": {
-            "max": 4.54,
-            "p50": 4.52,
-            "p90": 4.53
-          },
+          "barKept": null,
+          "before": "unmeasured",
+          "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.89,
+            "p50": 0.44,
+            "p90": 0.89
           },
-          "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpAfterMs": null,
+          "jumpBeforeMs": 0.56,
           "kept": true,
-          "missAfterMs": {
-            "max": 4.54,
-            "p50": 4.52,
-            "p90": 4.53
-          },
+          "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.89,
+            "p50": 0.44,
+            "p90": 0.89
           },
-          "outcome": "review",
+          "outcome": "unmeasured",
           "own": {
             "barRight": true,
             "p90": 112.49,
@@ -4524,25 +4516,24 @@
               "spreadP90Ms": 0
             }
           },
-          "review": "noBetter",
           "savedWorse": false,
           "secondPassMoves": false
         },
         "zones-editor": {
           "barKept": true,
-          "before": "shifted",
+          "before": "unmeasured",
           "errorAfterMs": {
             "max": 4.54,
             "p50": 4.52,
             "p90": 4.53
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.89,
+            "p50": 0.44,
+            "p90": 0.89
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.56,
           "kept": true,
           "missAfterMs": {
             "max": 4.54,
@@ -4550,11 +4541,11 @@
             "p90": 4.53
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.89,
+            "p50": 0.44,
+            "p90": 0.89
           },
-          "outcome": "review",
+          "outcome": "unmeasured",
           "own": {
             "barRight": true,
             "p90": 112.49,
@@ -4569,7 +4560,6 @@
               "spreadP90Ms": 0
             }
           },
-          "review": "noBetter",
           "savedWorse": false,
           "secondPassMoves": false
         }
@@ -5022,11 +5012,11 @@
           },
           "errorBeforeMs": {
             "max": 15,
-            "p50": 15,
+            "p50": 14.5,
             "p90": 15
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -5035,7 +5025,7 @@
           },
           "missBeforeMs": {
             "max": 15,
-            "p50": 15,
+            "p50": 14.5,
             "p90": 15
           },
           "outcome": "saved",
@@ -5066,11 +5056,11 @@
           },
           "errorBeforeMs": {
             "max": 15,
-            "p50": 15,
+            "p50": 14.5,
             "p90": 15
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -5079,7 +5069,7 @@
           },
           "missBeforeMs": {
             "max": 15,
-            "p50": 15,
+            "p50": 14.5,
             "p90": 15
           },
           "outcome": "saved",
@@ -5536,18 +5526,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 234.38,
-            "p50": 234.38,
-            "p90": 234.38
+            "max": 234.25,
+            "p50": 233.75,
+            "p90": 234.25
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 234.38,
-            "p50": 234.38,
-            "p90": 234.38
+            "max": 234.25,
+            "p50": 233.75,
+            "p90": 234.25
           },
           "outcome": "untouched",
           "own": {
@@ -5576,12 +5566,12 @@
             "p90": 232.58
           },
           "errorBeforeMs": {
-            "max": 234.38,
-            "p50": 234.38,
-            "p90": 234.38
+            "max": 234.25,
+            "p50": 233.75,
+            "p90": 234.25
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 232.62,
@@ -5589,9 +5579,9 @@
             "p90": 232.58
           },
           "missBeforeMs": {
-            "max": 234.38,
-            "p50": 234.38,
-            "p90": 234.38
+            "max": 234.25,
+            "p50": 233.75,
+            "p90": 234.25
           },
           "outcome": "saved",
           "own": {
@@ -6054,26 +6044,26 @@
           "barKept": true,
           "before": "tempo",
           "errorAfterMs": {
-            "max": 2.2,
-            "p50": 2.2,
-            "p90": 2.2
+            "max": 2.21,
+            "p50": 2.21,
+            "p90": 2.21
           },
           "errorBeforeMs": {
-            "max": 0,
+            "max": 0.5,
             "p50": 0,
-            "p90": 0
+            "p90": 0.5
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.5,
           "kept": false,
           "missAfterMs": {
             "max": 466.55,
-            "p50": 2.2,
+            "p50": 2.21,
             "p90": 466.55
           },
           "missBeforeMs": {
-            "max": 468.75,
-            "p50": 0,
+            "max": 469.25,
+            "p50": 0.5,
             "p90": 468.75
           },
           "outcome": "saved",
@@ -6098,26 +6088,26 @@
           "barKept": true,
           "before": "tempo",
           "errorAfterMs": {
-            "max": 2.2,
-            "p50": 2.2,
-            "p90": 2.2
+            "max": 2.21,
+            "p50": 2.21,
+            "p90": 2.21
           },
           "errorBeforeMs": {
-            "max": 0,
+            "max": 0.5,
             "p50": 0,
-            "p90": 0
+            "p90": 0.5
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.5,
           "kept": true,
           "missAfterMs": {
             "max": 466.55,
-            "p50": 2.2,
+            "p50": 2.21,
             "p90": 466.55
           },
           "missBeforeMs": {
-            "max": 468.75,
-            "p50": 0,
+            "max": 469.25,
+            "p50": 0.5,
             "p90": 468.75
           },
           "outcome": "review",
@@ -6576,18 +6566,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.96,
+            "p50": 0.48,
+            "p90": 0.87
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.78,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.96,
+            "p50": 0.48,
+            "p90": 0.87
           },
           "outcome": "untouched",
           "own": {
@@ -6616,12 +6606,12 @@
             "p90": 1.85
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.96,
+            "p50": 0.48,
+            "p90": 0.87
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.78,
           "kept": true,
           "missAfterMs": {
             "max": 1.93,
@@ -6629,9 +6619,9 @@
             "p90": 1.85
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.96,
+            "p50": 0.48,
+            "p90": 0.87
           },
           "outcome": "review",
           "own": {
@@ -7088,18 +7078,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.64,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "outcome": "untouched",
           "own": {
@@ -7128,12 +7118,12 @@
             "p90": 1.45
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.64,
           "kept": false,
           "missAfterMs": {
             "max": 1.53,
@@ -7141,9 +7131,9 @@
             "p90": 1.45
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "outcome": "saved",
           "own": {
@@ -7614,12 +7604,12 @@
             "p90": 10.78
           },
           "errorBeforeMs": {
-            "max": 176.16,
-            "p50": 22.93,
-            "p90": 137.96
+            "max": 175.73,
+            "p50": 22.5,
+            "p90": 137.11
           },
           "jumpAfterMs": 30.51,
-          "jumpBeforeMs": 0.76,
+          "jumpBeforeMs": 1.19,
           "kept": false,
           "missAfterMs": {
             "max": 29.62,
@@ -7627,9 +7617,9 @@
             "p90": 10.78
           },
           "missBeforeMs": {
-            "max": 176.16,
-            "p50": 22.93,
-            "p90": 137.96
+            "max": 175.73,
+            "p50": 22.5,
+            "p90": 137.11
           },
           "outcome": "saved",
           "own": {
@@ -7658,12 +7648,12 @@
             "p90": 10.78
           },
           "errorBeforeMs": {
-            "max": 176.16,
-            "p50": 22.93,
-            "p90": 137.96
+            "max": 175.73,
+            "p50": 22.5,
+            "p90": 137.11
           },
           "jumpAfterMs": 30.51,
-          "jumpBeforeMs": 0.76,
+          "jumpBeforeMs": 1.19,
           "kept": false,
           "missAfterMs": {
             "max": 29.62,
@@ -7671,9 +7661,9 @@
             "p90": 10.78
           },
           "missBeforeMs": {
-            "max": 176.16,
-            "p50": 22.93,
-            "p90": 137.96
+            "max": 175.73,
+            "p50": 22.5,
+            "p90": 137.11
           },
           "outcome": "saved",
           "own": {
@@ -8137,19 +8127,19 @@
         },
         "zones-batch": {
           "barKept": true,
-          "before": "shifted",
+          "before": "partial",
           "errorAfterMs": {
             "max": 6.55,
             "p50": 1.78,
             "p90": 3.77
           },
           "errorBeforeMs": {
-            "max": 191.87,
-            "p50": 81.11,
-            "p90": 191.87
+            "max": 192.87,
+            "p50": 81.77,
+            "p90": 192.47
           },
           "jumpAfterMs": 0.87,
-          "jumpBeforeMs": 0.87,
+          "jumpBeforeMs": 1.74,
           "kept": false,
           "missAfterMs": {
             "max": 6.55,
@@ -8157,9 +8147,9 @@
             "p90": 3.77
           },
           "missBeforeMs": {
-            "max": 191.87,
-            "p50": 81.11,
-            "p90": 191.87
+            "max": 192.87,
+            "p50": 81.77,
+            "p90": 192.47
           },
           "outcome": "saved",
           "own": {
@@ -8181,19 +8171,19 @@
         },
         "zones-editor": {
           "barKept": true,
-          "before": "shifted",
+          "before": "partial",
           "errorAfterMs": {
             "max": 6.55,
             "p50": 1.78,
             "p90": 3.77
           },
           "errorBeforeMs": {
-            "max": 191.87,
-            "p50": 81.11,
-            "p90": 191.87
+            "max": 192.87,
+            "p50": 81.77,
+            "p90": 192.47
           },
           "jumpAfterMs": 0.87,
-          "jumpBeforeMs": 0.87,
+          "jumpBeforeMs": 1.74,
           "kept": false,
           "missAfterMs": {
             "max": 6.55,
@@ -8201,9 +8191,9 @@
             "p90": 3.77
           },
           "missBeforeMs": {
-            "max": 191.87,
-            "p50": 81.11,
-            "p90": 191.87
+            "max": 192.87,
+            "p50": 81.77,
+            "p90": 192.47
           },
           "outcome": "saved",
           "own": {
@@ -8659,18 +8649,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "untouched",
           "own": {
@@ -8699,12 +8689,12 @@
             "p90": 2.15
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -8712,9 +8702,9 @@
             "p90": 2.15
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "saved",
           "own": {
@@ -9112,44 +9102,44 @@
         },
         "zones-batch": {
           "barKept": null,
-          "before": "fine",
+          "before": "unmeasured",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
-          "outcome": "untouched",
+          "outcome": "unmeasured",
           "own": null,
           "savedWorse": false,
           "secondPassMoves": false
         },
         "zones-editor": {
           "barKept": null,
-          "before": "fine",
+          "before": "unmeasured",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "unmeasured",
           "own": null,
@@ -9605,11 +9595,11 @@
           },
           "errorBeforeMs": {
             "max": 15,
-            "p50": 15,
+            "p50": 14.5,
             "p90": 15
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -9618,7 +9608,7 @@
           },
           "missBeforeMs": {
             "max": 15,
-            "p50": 15,
+            "p50": 14.5,
             "p90": 15
           },
           "outcome": "saved",
@@ -9649,11 +9639,11 @@
           },
           "errorBeforeMs": {
             "max": 15,
-            "p50": 15,
+            "p50": 14.5,
             "p90": 15
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -9662,7 +9652,7 @@
           },
           "missBeforeMs": {
             "max": 15,
-            "p50": 15,
+            "p50": 14.5,
             "p90": 15
           },
           "outcome": "saved",
@@ -10119,18 +10109,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "untouched",
           "own": {
@@ -10159,12 +10149,12 @@
             "p90": 2.14
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -10172,9 +10162,9 @@
             "p90": 2.14
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "saved",
           "own": {
@@ -10655,18 +10645,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.67,
+            "p50": 0.33,
+            "p90": 0.67
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.67,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.67,
+            "p50": 0.33,
+            "p90": 0.67
           },
           "outcome": "untouched",
           "own": {
@@ -10695,12 +10685,12 @@
             "p90": 0.91
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.67,
+            "p50": 0.33,
+            "p90": 0.67
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.67,
           "kept": false,
           "missAfterMs": {
             "max": 0.91,
@@ -10708,9 +10698,9 @@
             "p90": 0.91
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.67,
+            "p50": 0.33,
+            "p90": 0.67
           },
           "outcome": "saved",
           "own": {
@@ -11191,18 +11181,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.87,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "outcome": "untouched",
           "own": {
@@ -11231,12 +11221,12 @@
             "p90": 1.63
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.87,
           "kept": false,
           "missAfterMs": {
             "max": 1.69,
@@ -11244,9 +11234,9 @@
             "p90": 1.63
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 1,
+            "p50": 0.5,
+            "p90": 0.9
           },
           "outcome": "saved",
           "own": {
@@ -11702,18 +11692,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "untouched",
           "own": {
@@ -11742,12 +11732,12 @@
             "p90": 2.18
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -11755,9 +11745,9 @@
             "p90": 2.18
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "saved",
           "own": {
@@ -12225,12 +12215,12 @@
             "p90": 1.66
           },
           "errorBeforeMs": {
-            "max": 13,
+            "max": 13.86,
             "p50": 13,
-            "p90": 13
+            "p90": 13.71
           },
           "jumpAfterMs": 13.87,
-          "jumpBeforeMs": 13,
+          "jumpBeforeMs": 12.57,
           "kept": false,
           "missAfterMs": {
             "max": 12.21,
@@ -12238,9 +12228,9 @@
             "p90": 1.66
           },
           "missBeforeMs": {
-            "max": 13,
+            "max": 13.86,
             "p50": 13,
-            "p90": 13
+            "p90": 13.71
           },
           "outcome": "saved",
           "own": {
@@ -12269,12 +12259,12 @@
             "p90": 1.66
           },
           "errorBeforeMs": {
-            "max": 13,
+            "max": 13.86,
             "p50": 13,
-            "p90": 13
+            "p90": 13.71
           },
           "jumpAfterMs": 13.87,
-          "jumpBeforeMs": 13,
+          "jumpBeforeMs": 12.57,
           "kept": false,
           "missAfterMs": {
             "max": 12.21,
@@ -12282,9 +12272,9 @@
             "p90": 1.66
           },
           "missBeforeMs": {
-            "max": 13,
+            "max": 13.86,
             "p50": 13,
-            "p90": 13
+            "p90": 13.71
           },
           "outcome": "saved",
           "own": {
@@ -12756,11 +12746,11 @@
           },
           "errorBeforeMs": {
             "max": 21.31,
-            "p50": 0,
-            "p90": 21.31
+            "p50": 0.57,
+            "p90": 20.74
           },
           "jumpAfterMs": 1.14,
-          "jumpBeforeMs": 1.33,
+          "jumpBeforeMs": 1.72,
           "kept": false,
           "missAfterMs": {
             "max": 14.43,
@@ -12769,8 +12759,8 @@
           },
           "missBeforeMs": {
             "max": 21.31,
-            "p50": 0,
-            "p90": 21.31
+            "p50": 0.57,
+            "p90": 20.74
           },
           "outcome": "saved",
           "own": {
@@ -12800,11 +12790,11 @@
           },
           "errorBeforeMs": {
             "max": 21.31,
-            "p50": 0,
-            "p90": 21.31
+            "p50": 0.57,
+            "p90": 20.74
           },
           "jumpAfterMs": 1.14,
-          "jumpBeforeMs": 1.33,
+          "jumpBeforeMs": 1.72,
           "kept": false,
           "missAfterMs": {
             "max": 14.43,
@@ -12813,8 +12803,8 @@
           },
           "missBeforeMs": {
             "max": 21.31,
-            "p50": 0,
-            "p90": 21.31
+            "p50": 0.57,
+            "p90": 20.74
           },
           "outcome": "saved",
           "own": {
@@ -13243,18 +13233,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.95,
+            "p50": 0.47,
+            "p90": 0.89
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.79,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.95,
+            "p50": 0.47,
+            "p90": 0.89
           },
           "outcome": "untouched",
           "own": {
@@ -13270,26 +13260,26 @@
           "before": "fine",
           "errorAfterMs": {
             "max": 2.83,
-            "p50": 2.83,
+            "p50": 2.82,
             "p90": 2.83
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.95,
+            "p50": 0.47,
+            "p90": 0.89
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.79,
           "kept": false,
           "missAfterMs": {
             "max": 2.83,
-            "p50": 2.83,
+            "p50": 2.82,
             "p90": 2.83
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.95,
+            "p50": 0.47,
+            "p90": 0.89
           },
           "outcome": "saved",
           "own": {
@@ -13738,18 +13728,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.86,
+            "p50": 0.43,
+            "p90": 0.86
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.86,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.86,
+            "p50": 0.43,
+            "p90": 0.86
           },
           "outcome": "untouched",
           "own": {
@@ -13773,27 +13763,27 @@
           "barKept": true,
           "before": "fine",
           "errorAfterMs": {
-            "max": 1.56,
-            "p50": 1.56,
-            "p90": 1.56
+            "max": 1.58,
+            "p50": 1.57,
+            "p90": 1.58
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.86,
+            "p50": 0.43,
+            "p90": 0.86
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.86,
           "kept": true,
           "missAfterMs": {
-            "max": 1.56,
-            "p50": 1.56,
-            "p90": 1.56
+            "max": 1.58,
+            "p50": 1.57,
+            "p90": 1.58
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.86,
+            "p50": 0.43,
+            "p90": 0.86
           },
           "outcome": "review",
           "own": {
@@ -14250,18 +14240,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "untouched",
           "own": {
@@ -14290,12 +14280,12 @@
             "p90": 2.14
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -14303,9 +14293,9 @@
             "p90": 2.14
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "saved",
           "own": {
@@ -14761,18 +14751,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "untouched",
           "own": {
@@ -14801,12 +14791,12 @@
             "p90": 2.15
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -14814,9 +14804,9 @@
             "p90": 2.15
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "saved",
           "own": {
@@ -15272,18 +15262,18 @@
           "before": "fine",
           "errorAfterMs": null,
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": null,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": true,
           "missAfterMs": null,
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "untouched",
           "own": {
@@ -15312,12 +15302,12 @@
             "p90": 2.13
           },
           "errorBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "jumpAfterMs": 0,
-          "jumpBeforeMs": 0,
+          "jumpBeforeMs": 0.75,
           "kept": false,
           "missAfterMs": {
             "max": 2.2,
@@ -15325,9 +15315,9 @@
             "p90": 2.13
           },
           "missBeforeMs": {
-            "max": 0,
-            "p50": 0,
-            "p90": 0
+            "max": 0.75,
+            "p50": 0.25,
+            "p90": 0.75
           },
           "outcome": "saved",
           "own": {
@@ -15356,10 +15346,10 @@
     "cuesExactShare": 0.33,
     "cuesExtra": 2,
     "cuesInSilence": 1,
-    "gridP90Ms": 9.15,
+    "gridP90Ms": 9.68,
     "perfectTracks": 7,
     "savedWorse": 5,
     "wrongBefore": 5,
-    "wrongOutcome": 5
+    "wrongOutcome": 4
   }
 }
