@@ -251,6 +251,58 @@ Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigil
 - Mi flujo solo corre en las recetas con silencio delante. El fallo del CALL del cue de inicio, que no depende del silencio, y cualquier otro cambio de su regla de inicio sin silencio delante quedan fuera.
 - La seguridad de las propuestas. Ninguna expectativa mira `sure`. Si un motor da por segura una propuesta mala, la puerta lo ve como cifra movida y nada más.
 
+## Script de corpus real
+
+`apps/desktop/scripts/measure-grid-cues.mjs` pasa por una colección real las mismas funciones de la app que mide el banco. En el audio real no hay verdad, así que no dice si la app acierta. Dice qué opina la app de cada rejilla y qué harían Auto y Auto marcar, y lo suma. Sirve para confirmar con las pistas reales los fallos que una receta sintética no reproduce. No corre en la CI ni en `npm test`.
+
+Nunca escribe un título, un artista, un nombre de fichero ni una ruta. Solo recuentos y porcentajes. Una pista que falla se cuenta por el tipo de fallo, sin decir cuál era. Todo lo que la app escribiría en su log se calla, y si algo revienta sale un error sin mensaje, solo con su código.
+
+No guarda nada. Abre la base de datos en solo lectura, lee los ficheros de análisis y el audio sin escribir junto a ellos, no toca las cachés de Surco ni su carpeta de datos (las rutas de la app dan error dentro del script) y no abre rekordbox ni Surco. Lo único que puede escribir es el fichero de `--out`, que no puede existir ya.
+
+### Cómo hacer la copia
+
+Con rekordbox cerrado, se copian la base de datos y la carpeta `share`, donde rekordbox guarda los análisis. En un disco APFS `cp -c` hace un clon, que es instantáneo y no ocupa espacio.
+
+```bash
+mkdir -p /tmp/rb-copia
+cp -c ~/Library/Pioneer/rekordbox/master.db /tmp/rb-copia/master.db
+cp -Rc ~/Library/Pioneer/rekordbox/share /tmp/rb-copia/share
+```
+
+El script se niega a arrancar si la base de datos o la carpeta de análisis están bajo `~/Library`, escrito como sea y también a través de un enlace, si junto a la base de datos están las copias de seguridad que rekordbox guarda al lado de la suya (`master.backup.db`, `networkAnalyze6.db`), o si el fichero de `--out` ya existe o cae bajo `~/Library`. El mensaje dice cómo hacer la copia.
+
+### Cómo se lanza
+
+Se lanza desde `apps/desktop`.
+
+```bash
+node scripts/measure-grid-cues.mjs --db /tmp/rb-copia/master.db --share /tmp/rb-copia/share
+```
+
+`--limit N` mide solo las N primeras pistas, en el orden de su ID. `--sample N --seed S` mide N pistas al azar, siempre las mismas con la misma semilla. `--concurrency N` mide N pistas a la vez, y por defecto es 1 porque la colección puede estar en un NAS. `--out <fichero>` guarda también el informe. `--help` lo explica. No hay opción para elegir una lista, porque una lista se elige por su nombre y el nombre dice lo que pincha el DJ.
+
+Mide una pista cada vez y solo guarda contadores. En una terminal escribe por dónde va como número, sin más. El audio de cada pista se descodifica una vez para la rejilla, y en las pistas con la rejilla bloqueada dos veces más para la rejilla propia de Surco.
+
+Usa el motor de Auto marcar con el que se compila la app, el privado si `brain` está y el público si no. La segunda línea del informe dice cuál. Los ajustes son los de una instalación nueva (flujo por defecto, tolerancia de 10 ms, cuantizado por defecto) y no lee el gusto aprendido, que vive en los datos de Surco.
+
+### Qué significa cada cifra
+
+**Pistas.** Las que hay en la copia, sin borradas ni streaming, y cuántas se midieron. Las que no se miden se cuentan aparte, sin análisis de rekordbox (sin rejilla), sin fichero de audio (no está donde dice la base de datos, por ejemplo un NAS sin montar), fallo al leer el análisis y fallo al oír el audio. Con la rejilla bloqueada por el DJ son las de `Analysed = 233`.
+
+**Rejilla antes de Auto.** El veredicto de la comprobación de rejilla de la app sobre la rejilla de rekordbox, como el que se ve en el editor, con la tolerancia por defecto. Bien, desplazada, a trozos, otro tempo o sin medir.
+
+**Qué haría Auto.** Lo que haría el ajuste de rejilla en lote de la lista (`cueGridBatch.ts`) con la rejilla de rekordbox y los cues de la pista. La deja como está, la guarda, o la deja para revisar por otro tempo, porque un cue saltaría de su golpe, porque no mejora o porque la rejilla no se puede editar. La guarda sobre una rejilla bloqueada cuenta las que guardaría aunque el DJ la bloqueó, que es justo lo que no debería pasar sin que él lo vea.
+
+**Cuánto movería Auto la rejilla.** Para cada pista en la que Auto tiene una rejilla nueva, la guarde o la deje para revisar, el p90 de la distancia de cada línea nueva a la línea más cercana de la de rekordbox. Con otro tempo cuenta las que cambian de tempo un 1 % o más.
+
+**Segunda pasada de Auto tras guardar.** Sobre las que guardaría, se vuelve a pasar Auto por la rejilla guardada. La vuelve a mover cuenta las que guarda otra vez con alguna línea a más de 3 ms. Una rejilla buena no se mueve dos veces.
+
+**Cues que ya tiene la pista.** Todos los cues de rekordbox, calientes y de memoria, contra la rejilla de rekordbox. Donde no suena nada es antes del primer sonido de la onda de rekordbox. Fuera de la pista es antes de 0 o después del final. Fuera de la rejilla es a más de 10 ms de cualquier golpe. Fuera del 1 del compás es en un golpe que no es el 1.
+
+**Auto marcar.** Lo que quedaría al pulsar Auto marcar en la lista y aceptar todas sus propuestas. Sin onda de rekordbox cuenta las pistas sin la onda que lee el motor. Cues que añadiría son los nuevos, más allá de los que ya tiene la pista, y se miran igual que los de la pista. Importa porque el DJ quita cues más a menudo que los añade. Cues de la pista que movería o quitaría cuenta los cues que ya estaban y que el flujo cambiaría de sitio o de tipo, o quitaría.
+
+**Rejilla propia frente a la bloqueada.** Solo en las pistas con la rejilla bloqueada por el DJ, que hacen de verdad. La rejilla propia es la que Surco escribiría en rekordbox para una pista que añade (`runOwnAnalysis`), construida en memoria y con la puerta abierta para que salga siempre. Se cuenta la diferencia de tempo, el p90 de la distancia de sus golpes a los bloqueados, si su 1 cae en el 1 del DJ, cuántas daría Surco por seguras y cuántas de esas están mal (tempo a más de 0,05 BPM, p90 a más de 10 ms o el 1 en otro sitio). Hoy `gridIsSure` no da ninguna por segura, así que esas dos cifras salen a cero.
+
 ## Límites
 
 - El gemelo de la onda de los cues solo es fiel para ficheros de 16 bits. Imita los filtros de ffmpeg sobre las muestras enteras de un fichero de 16 bits, y una prueba de paridad lo vigila contra el ffmpeg real.
@@ -258,7 +310,7 @@ Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigil
 - 3/4 y 6/8. Toda rejilla de la app cuenta cuatro golpes. `three-four` solo juzga que las líneas se queden, no el 1. No hay receta en 6/8.
 - El presupuesto se salta en la CI. El objetivo son 20 s de CPU, pero bajo mucha carga la máquina de desarrollo puede pasarse. Durante la comprobación por mutación, con una carga media de 18, el núcleo llegó a 20,1 a 21,2 s con mutaciones que no cambian su trabajo. Por eso la prueba solo falla por encima de 30 s y la cifra se imprime en cada pasada.
 - La línea base se generó en macOS con Node 26. El detector usa `Math.exp` y `Math.log1p`, cuyo redondeo puede cambiar entre versiones de V8, así que otra versión mayor de Node podría mover centésimas. Se comprobó en Linux con Node 24 (v24.24.0) sobre una copia limpia de `98435cd49` sin `brain`, en un contenedor `node:24` aarch64. Pasaron 4 pruebas, se saltaron 3 y tardó 20,3 s. Queda un límite, los ejecutores de la CI son x64 y ahí no se ha comprobado.
-- El audio sintético no es audio real. Para eso está previsto el script de corpus, que saca las mismas cifras de una copia de `master.db` y de las pistas reales, en solo lectura y sin imprimir títulos ni rutas. Al escribir esto aún no está en el repo.
+- El audio sintético no es audio real. Para eso está el script de corpus (ver Script de corpus real), que pasa las funciones de la app por una copia de `master.db` y por las pistas reales, en solo lectura y sin imprimir títulos ni rutas.
 
 ## Cómo añadir una receta sin afinarla al comportamiento de hoy
 
