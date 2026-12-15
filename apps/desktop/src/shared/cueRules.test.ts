@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MY_FLOW } from './cueFlows'
+import { type CueFlow, MY_FLOW } from './cueFlows'
 import {
   type CueSlots,
   callsFull,
@@ -515,5 +515,68 @@ describe("flowOutcome within rekordbox's ten CALLs", () => {
     })
     const calls = out.status === 'too-many' ? [] : out.wanted.filter((c) => c.kind === 0)
     expect(calls.map((c) => c.id)).toEqual(many.map((c) => c.id))
+  })
+})
+
+describe('flowOutcome on a grid that starts in silence', () => {
+  const hotOf = (out: ReturnType<typeof flowOutcome>) =>
+    out.status === 'too-many' ? [] : out.wanted.filter((c) => c.kind !== 0)
+
+  // A drop that sits where the flow's own CALL from the first beat lands is that CALL, so the
+  // flow never drew a countdown for it. The earlier plan has to find the first beat where the
+  // sound starts too, or it counts down from that drop and takes a hot cue the DJ placed there
+  // for the flow's, removing it when the next point is marked.
+  it('keeps a hot cue the DJ placed where the flow drew none, as the earlier plan found the same first beat', () => {
+    const flow: CueFlow = {
+      id: 'opener',
+      name: '',
+      markPoint: true,
+      rules: [
+        {
+          from: 'first-beat',
+          direction: 'back',
+          bars: 0,
+          repeat: 1,
+          when: 'always',
+          place: 'hot',
+          color: { fixed: 32 },
+        },
+        {
+          from: 'first-beat',
+          direction: 'forward',
+          bars: 32,
+          repeat: 1,
+          when: 'always',
+          place: 'call',
+          color: { fixed: 1 },
+        },
+        {
+          from: 'drop',
+          direction: 'back',
+          bars: 16,
+          repeat: 1,
+          when: 'always',
+          place: 'hot',
+          color: { fixed: 22 },
+        },
+      ],
+    }
+    const own: ExistingCue = { id: 'own', ms: beat(18), kind: 2, color: 22 }
+    const out = flowOutcome({
+      existing: [
+        { id: 'start', ms: beat(2), kind: 1, color: 32 },
+        { id: 'call', ms: beat(34), kind: 0, color: null },
+        own,
+      ],
+      drops: [beat(34), beat(100)],
+      previousDrops: [beat(34)],
+      beats: grid(400),
+      strong: [],
+      phrases: [],
+      flow,
+      soundFromMs: beat(2),
+    })
+    expect(out.status).toBe('manual')
+    expect(hotOf(out)).toContainEqual(own)
   })
 })
