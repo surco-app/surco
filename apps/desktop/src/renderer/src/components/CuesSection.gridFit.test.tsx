@@ -470,6 +470,7 @@ describe('Auto saving the grid it fitted', () => {
     expect(stored).toHaveLength(1)
     expect(stored[0].state).toMatchObject({ kind: 'adjusted', was: { grid: { anchorMs: 80 } } })
     expect(accept).not.toHaveBeenCalled()
+    expect(save.mock.calls[0][0][0].handGridIn).toBeUndefined()
     // Undone, the track is back on the grid the batch left: the entry has to say so again,
     // or it is taken for a track changed since and the DJ's own grid has no way back.
     fireEvent.click(screen.getByTestId('cues-step-back'))

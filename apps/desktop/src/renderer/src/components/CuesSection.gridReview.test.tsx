@@ -477,66 +477,75 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
 })
 
 // A grid the DJ moved and saved himself is his look at it: the next batch must not lay its own
-// fit over it. Recorded as the grid read back after his Save, the one the program now holds.
+// fit over it. The save carries the mark, and main takes the grid as reviewed once the program
+// has written it (handGridReview.ts), which with the program open is only after it closes.
 describe('a grid the DJ saved by hand', () => {
   const SPLIT: GridReviewEntry = { ...ASIDE, state: { kind: 'aside', reason: { kind: 'split' } } }
   const MOVED: EditableGrid = { bpm: 120, anchorMs: 5 }
-  const takes: Api['cues']['save'] = async (reqs) => {
-    if (reqs[0].grid) now = readOn(reqs[0].grid, 32000, 'hand')
-  }
-  let now = AS_LEFT
-  const handSave = async () => {
+  const moveAndSave = async () => {
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     fireEvent.click(await screen.findByTestId('cues-grid-right'))
-    fireEvent.click(screen.getByTestId('cues-save'))
   }
 
-  // The store as the code before this record left it after his Save is the reference: the
-  // entry of the track gone, every other entry kept, and the program asked for one save only.
-  // The grid he saved, taken as reviewed, is all that may differ.
+  // The store as the code before the mark left it after his Save is the reference: the entry
+  // of the track gone, every other entry kept, nothing accepted from here, one save. The mark
+  // on the request is all that may differ.
   it.each([
     ['no entry', []],
     ['an adjusted entry', [ADJUSTED]],
     ['an entry set aside', [ASIDE]],
     ['an entry set aside for a split', [SPLIT]],
-  ])('loses nothing the save did not lose already on a track with %s', async (_, own) => {
-    now = AS_LEFT
-    const { gridReviews, reviews, save } = setup({
-      entries: [OF_ANOTHER, ...own],
-      read: () => now,
-      save: takes,
-    })
-    await handSave()
-    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalled())
-    expect(reviews.entries).toEqual([OF_ANOTHER])
-    expect(reviews.accepted).toEqual({ [gridReviewKey(REF)]: 'g-hand' })
-    expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-hand')
-    expect(save).toHaveBeenCalledTimes(1)
-    expect(save.mock.calls[0][0][0].grid).toEqual(MOVED)
-  })
+  ])(
+    'marks his grid and loses nothing the save did not lose already on a track with %s',
+    async (_, own) => {
+      const { gridReviews, reviews, save } = setup({ entries: [OF_ANOTHER, ...own] })
+      await moveAndSave()
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(save).toHaveBeenCalled())
+      await settled()
+      await settled()
+      expect(reviews.entries).toEqual([OF_ANOTHER])
+      expect(reviews.accepted).toEqual({})
+      expect(gridReviews.accept).not.toHaveBeenCalled()
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(save.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ contentId: '103', grid: MOVED, handGridIn: '' }),
+      ])
+    },
+  )
 
-  it('records nothing for a save of cues alone', async () => {
-    const { gridReviews, save } = setup({ entries: [ASIDE] })
+  it('marks nothing on a save of cues alone', async () => {
+    const { save } = setup({ entries: [ASIDE] })
     await ready()
     fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 128 })
     fireEvent.mouseUp(window, { clientX: 128 })
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalled())
-    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
-    await settled()
     expect(save.mock.calls[0][0][0].grid).toBeUndefined()
-    expect(gridReviews.accept).not.toHaveBeenCalled()
+    expect(save.mock.calls[0][0][0].handGridIn).toBeUndefined()
   })
 
-  // Read back before the program took the save, the track still holds the grid he replaced:
-  // taking that one as reviewed would vouch for a grid he just threw away.
-  it('records nothing while the track does not read the grid he saved', async () => {
-    const { gridReviews, save } = setup({ entries: [], save: async () => {} })
-    await handSave()
+  // Save all writes the tracks he left changes on too: each grid he moved there is his.
+  it('marks every grid he moved among the tracks Save all writes, and no track of cues alone', async () => {
+    const kept = (id: string, grid: EditableGrid) =>
+      keepDraft(
+        id,
+        cueDraftKey(id, AS_LEFT.fingerprint, null),
+        startDraft([{ id: 'c1', ms: 64000, kind: 1, color: 0 }], 'mine', [], grid, 'g-f0', NEW),
+        { path: `/m/${id}.wav`, label: id, fingerprint: AS_LEFT.fingerprint },
+      )
+    kept('104', MOVED)
+    kept('105', NEW)
+    const { save } = setup({ entries: [] })
+    await moveAndSave()
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
     await waitFor(() => expect(save).toHaveBeenCalled())
-    await settled()
-    expect(gridReviews.accept).not.toHaveBeenCalled()
+    const marked = Object.fromEntries(
+      save.mock.calls[0][0].map((r) => [r.contentId, r.handGridIn ?? null]),
+    )
+    expect(marked).toEqual({ '103': '', '104': '', '105': null })
   })
 })

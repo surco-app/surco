@@ -66,7 +66,7 @@ import {
   shiftGrid,
   zoneAt,
 } from '../../../shared/gridEdit'
-import { beatsAsLeft, type GridReviewEntry, readsAsLeft } from '../../../shared/gridReview'
+import { type GridReviewEntry, readsAsLeft } from '../../../shared/gridReview'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
 import type {
@@ -79,7 +79,7 @@ import type {
 import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
-import { gridReviewsQuery, useGridReviews } from '../hooks/useGridReviews'
+import { useGridReviews } from '../hooks/useGridReviews'
 import { useLatest } from '../hooks/useLatest'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
 import { useSettled } from '../hooks/useSettled'
@@ -168,7 +168,7 @@ import { forgetGridReviews } from '../lib/forgetGridReviews'
 import { type GridAdjustResult, judgeAuto, leftForTempo, splitsOneTempo } from '../lib/gridAdjust'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
-import { gridRefIn } from '../lib/gridCollection'
+import { collectionOf, gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import {
@@ -1865,9 +1865,20 @@ function Editing({
   ): Promise<boolean> => {
     await handingOver
     onSaveTried()
-    saveEcho.expectSave(reqs)
-    const saved = await askToApply(programsOfSave(reqs))
-      .then(() => window.api.cues.save(reqs))
+    // A grid the DJ moved and saved himself, on a track he had changes on, is his review of
+    // it: main takes it as reviewed once the program has written it, which with the program
+    // open is only after it closes. Not a grid Auto saved by itself, nor a twin's.
+    const theirs = new Set([cue.contentId, ...keptDrafts().map((d) => d.contentId)])
+    const sent = answered
+      ? reqs.map((r) =>
+          r.grid && theirs.has(r.contentId)
+            ? { ...r, handGridIn: collectionOf(settings, r.contentId) }
+            : r,
+        )
+      : reqs
+    saveEcho.expectSave(sent)
+    const saved = await askToApply(programsOfSave(sent))
+      .then(() => window.api.cues.save(sent))
       .then(
         () => true,
         () => false,
@@ -1906,27 +1917,12 @@ function Editing({
     // of a grid Surco adjusted before stays, with the way back to the one the DJ had.
     // Only the tracks the DJ had changes on: a twin the flow was carried to in another
     // program is written here with nobody having looked at its grid.
-    // A grid the DJ moved and saved himself is his review of it, so the next batch does not lay
-    // its own fit over it. Taken as the program reads it back: until the program has taken the
-    // save, the track still holds the grid he replaced, and that one is not reviewed.
-    const handGrid = answered
-      ? reqs.find((r) => r.contentId === cue.contentId && r.grid !== undefined)?.grid
-      : undefined
     forgetGridReviews(
       queryClient,
       settings,
       reqs.map((r) => r.contentId).filter((id) => id === cue.contentId || kept.has(id)),
       answered ? {} : { keepAdjusted: cue.contentId },
-    )
-      .then(async () => {
-        if (!handGrid) return
-        await window.api.cues.settle(cue.contentId)
-        const now = await queryClient.fetchQuery({ ...trackCuesQuery(cue.contentId), staleTime: 0 })
-        if (!now || !beatsAsLeft(now.grid, handGrid)) return
-        await window.api.gridReviews.accept(gridRefIn(settings, cue.contentId), now.gridFingerprint)
-        await queryClient.invalidateQueries({ queryKey: gridReviewsQuery.queryKey })
-      })
-      .catch((error) => window.api.logError(String(error)))
+    ).catch((error) => window.api.logError(String(error)))
     // The open track on the grid its cues were placed on, which a grid moved here has not
     // reached the cache yet; the rest of a lot on the grid last read for each, or read for one
     // never opened. The save stays busy through those reads, so a second save cannot be
