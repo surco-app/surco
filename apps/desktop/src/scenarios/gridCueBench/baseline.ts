@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BUNDLED_FLOWS, DEFAULT_CUE_FLOW_ID } from '../../shared/cueFlows'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
@@ -12,7 +13,7 @@ export interface RecipeRun {
   grid: Record<string, GridMetrics>
   cues: Record<string, CueMetrics>
 }
-export interface BenchSummary {
+interface BenchSummary {
   gridP90Ms: number
   barKeptShare: number
   savedWorse: number
@@ -29,22 +30,22 @@ export interface BenchRun {
   summary: BenchSummary
 }
 // 'changed' is a figure with no better side, such as how many drops the truth has.
-export type Drift = {
+type Drift = {
   recipe: string
   metric: string
   was: number | string
   now: number | string
   kind: 'worse' | 'better' | 'changed' | 'missing' | 'orphan'
 }
-export interface Verdict {
+interface Verdict {
   met: boolean
   why: string[]
 }
 
 // Far under what anyone hears and the app's finest tolerance, and over the hundredths the
 // baseline file keeps.
-export const SLACK_MS = 0.5
-export const BENCH_UPDATE = 'npm run bench:update'
+const DRIFT_SLACK_MS = 0.5
+const BENCH_UPDATE = 'npm run bench:update'
 const DESKTOP = resolve(__dirname, '../../..')
 // The public engine's figures live with the bench; the private engine's live in its own repo,
 // since its figures say how it hears drops.
@@ -53,12 +54,28 @@ export const baselinePath = (engine: BenchEngine['name'], root: string = DESKTOP
     ? join(root, 'src', 'scenarios', 'gridCueBench', 'baseline.json')
     : join(root, 'brain', 'bench-baseline.json')
 const PRIVATE_GAPS = 'brain/bench-gaps.json'
-export const privateGapsPath = (root: string = DESKTOP): string => join(root, PRIVATE_GAPS)
+const privateGapsPath = (root: string = DESKTOP): string => join(root, PRIVATE_GAPS)
+
+export function readBaseline(engine: BenchEngine['name'], root: string = DESKTOP): BenchRun {
+  const path = baselinePath(engine, root)
+  if (!existsSync(path))
+    throw new Error(`${path} is not there: write it with ${BENCH_UPDATE} from apps/desktop`)
+  return JSON.parse(readFileSync(path, 'utf8'))
+}
+
+export function readPrivateGaps(root: string = DESKTOP): Record<string, string> {
+  const path = privateGapsPath(root)
+  if (!existsSync(path))
+    throw new Error(
+      `${path} is not there: run ${BENCH_UPDATE} from apps/desktop, then write in it, as {"recipe id": "the reason it misses, with file:line"}, every recipe the private engine misses`,
+    )
+  return JSON.parse(readFileSync(path, 'utf8'))
+}
 // The batch with zones is how most tracks get their grid fixed (rekordbox, every track at once),
 // and the default flow on the program's own grid, every proposal accepted, is what Auto mark
 // does to a new track: those two are what a recipe's expectation speaks of.
-export const REFERENCE_GRID = 'zones-batch'
-export const REFERENCE_CUES = `${DEFAULT_CUE_FLOW_ID}/program/all`
+const REFERENCE_GRID = 'zones-batch'
+const REFERENCE_CUES = `${DEFAULT_CUE_FLOW_ID}/program/all`
 
 // The two callers as they are today, with zones as rekordbox and with one tempo as Traktor and
 // Engine, and the editor's playhead at the start and in the middle, since the editor fits there.
@@ -162,6 +179,9 @@ function figuresOf(value: unknown, path: string[] = [], out = new Map<string, Fi
 }
 
 const UP_BETTER = new Set([
+  'barKeptShare',
+  'cuesExactShare',
+  'perfectTracks',
   'exact',
   'found',
   'right',
@@ -182,6 +202,10 @@ const UP_WORSE = new Set([
   'outside',
   'savedWorse',
   'secondPassMoves',
+  'wrongBefore',
+  'wrongOutcome',
+  'cuesInSilence',
+  'cuesExtra',
 ])
 
 // Every figure in milliseconds is a distance from the truth, except Surco's own grid's signals,
@@ -221,7 +245,7 @@ function driftKind(path: string[], was: Figure, now: Figure, recipe?: Recipe): D
 // compared at the hundredth the file keeps.
 function moved(path: string[], was: Figure, now: Figure): boolean {
   if (typeof was === 'number' && typeof now === 'number')
-    return inMs(path) ? Math.abs(now - was) > SLACK_MS : hundredths(now) !== hundredths(was)
+    return inMs(path) ? Math.abs(now - was) > DRIFT_SLACK_MS : hundredths(now) !== hundredths(was)
   return was !== now
 }
 
@@ -233,6 +257,18 @@ export function compareToBaseline(run: BenchRun, baseline: BenchRun, recipes: Re
   const was = new Map(baseline.recipes.map((r) => [r.id, r]))
   const now = new Map(run.recipes.map((r) => [r.id, r]))
   const drifts: Drift[] = []
+  const summaryWas = figuresOf(baseline.summary)
+  for (const [metric, value] of figuresOf(run.summary)) {
+    const old = summaryWas.get(metric) ?? null
+    if (moved([metric], old, value))
+      drifts.push({
+        recipe: 'summary',
+        metric,
+        was: shown(old),
+        now: shown(value),
+        kind: driftKind([metric], old, value),
+      })
+  }
   for (const [id, current] of now) {
     const previous = was.get(id)
     if (!previous) {
@@ -274,13 +310,18 @@ export function driftMessage(drifts: Drift[]): string {
   ].join('\n')
 }
 
-function gridVerdict(recipe: Recipe, m: GridMetrics | undefined, name: string): Verdict {
-  if (!m) return { met: false, why: [`no ${name} run`] }
+function gridVerdict(recipe: Recipe, variants: Record<string, GridMetrics>): Verdict {
+  // Whichever caller saves it, a grid worse than the one it replaced is a grid the DJ must undo.
+  const worse = Object.entries(variants)
+    .filter(([, v]) => v.savedWorse)
+    .map(([name]) => `${name} saves a grid that reads worse than the one it replaced`)
+  const m = variants[REFERENCE_GRID]
+  if (!m) return { met: false, why: [`no ${REFERENCE_GRID} run`, ...worse] }
   const { expect } = recipe
   const why: string[] = []
   if (m.before !== expect.before) why.push(`before ${m.before}, expected ${expect.before}`)
   if (m.outcome !== expect.outcome) why.push(`outcome ${m.outcome}, expected ${expect.outcome}`)
-  if (m.savedWorse) why.push('the saved grid reads worse than the one it replaced')
+  why.push(...worse)
   // A grid saved 20 ms off the kicks is not what a correct app leaves: it must land within the
   // app's default tolerance, both ways, and not step where the audio only bends.
   if (m.outcome === 'saved') {
@@ -311,14 +352,9 @@ function cueVerdict(recipe: Recipe, m: CueMetrics | undefined): Verdict {
 
 // Whether the app meets what the recipe says a correct app does. The cue side is the engine's
 // whose run this is.
-export function meetsExpectation(
-  recipe: Recipe,
-  run: RecipeRun,
-  side: 'grid' | 'cues',
-  variant: string = REFERENCE_GRID,
-): Verdict {
+export function meetsExpectation(recipe: Recipe, run: RecipeRun, side: 'grid' | 'cues'): Verdict {
   return side === 'grid'
-    ? gridVerdict(recipe, run.grid[variant], variant)
+    ? gridVerdict(recipe, run.grid)
     : cueVerdict(recipe, run.cues[REFERENCE_CUES])
 }
 

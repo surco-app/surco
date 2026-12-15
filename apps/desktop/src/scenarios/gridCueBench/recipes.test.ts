@@ -108,11 +108,12 @@ describe('recipes', () => {
 
 describe('known gaps', () => {
   // A gap's mark must say what in the app knocks the recipe down, where, so the fix can start
-  // there; a number alone says only that it fails.
-  it('names the file and line behind every known gap', () => {
+  // there; a number alone says only that it fails. The reasons are public, so they cite only the
+  // app's own sources, never the private engine's.
+  it('names the file and line in the app behind every known gap', () => {
     for (const recipe of ALL)
       for (const [side, reason] of Object.entries(recipe.knownGap ?? {}))
-        expect(reason, `${recipe.id} ${side}`).toMatch(/[\w/]+\.(ts|rs):\d+/)
+        expect(reason, `${recipe.id} ${side}`).toMatch(/\bsrc\/[\w/]+\.tsx?:\d+/)
   })
 })
 

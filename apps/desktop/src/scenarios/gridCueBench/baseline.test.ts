@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
   type BenchRun,
   baselineJson,
@@ -7,6 +10,8 @@ import {
   gapProblems,
   meetsExpectation,
   type RecipeRun,
+  readBaseline,
+  readPrivateGaps,
 } from './baseline'
 import type { CueMetrics } from './cueRun'
 import type { GridMetrics } from './gridRun'
@@ -192,6 +197,17 @@ describe('compareToBaseline', () => {
     expect(drifts).toHaveLength(2)
   })
 
+  // The summary is what a reviewer reads first; a mean that moves must show in the gate too.
+  it('calls a summary figure that moves', () => {
+    const baseline = benchRun([recipeRun('a')])
+    const run = benchRun([recipeRun('a')])
+    run.summary = { ...run.summary, gridP90Ms: 4, perfectTracks: 0, cuesExtra: 0 }
+    expect(compareToBaseline(run, baseline, RECIPES)).toEqual([
+      { recipe: 'summary', metric: 'gridP90Ms', was: 2, now: 4, kind: 'worse' },
+      { recipe: 'summary', metric: 'perfectTracks', was: 1, now: 0, kind: 'worse' },
+    ])
+  })
+
   it('ends its message with the script that regenerates the baseline', () => {
     const message = driftMessage([
       { recipe: 'new', metric: '*', was: '', now: '', kind: 'missing' },
@@ -243,10 +259,20 @@ describe('meetsExpectation', () => {
     expect(meetsExpectation(recipe('a'), worse, 'grid').met).toBe(false)
   })
 
-  // The reference is the batch with zones; the other callers are read with the same rule.
-  it('judges another caller when asked for it', () => {
+  // A DJ who presses Auto in the editor on a track that was fine is left with a worse grid, so a
+  // save that reads worse misses whichever caller made it.
+  it('misses a save that reads worse on any caller and names it', () => {
+    const run = recipeRun('a', {
+      grid: { 'zones-batch': saved(2), 'single-editor-0': saved(2, { savedWorse: true }) },
+    })
+    const verdict = meetsExpectation(recipe('a'), run, 'grid')
+    expect(verdict.met).toBe(false)
+    expect(verdict.why.join(' ')).toContain('single-editor-0')
+  })
+
+  it('reads only the reference caller for the rest of the rule', () => {
     const run = recipeRun('a', { grid: { 'zones-batch': saved(2), 'single-batch': saved(20) } })
-    expect(meetsExpectation(recipe('a'), run, 'grid', 'single-batch').met).toBe(false)
+    expect(meetsExpectation(recipe('a'), run, 'grid').met).toBe(true)
   })
 
   it("holds Auto mark to the recipe's cue expectation", () => {
@@ -317,6 +343,24 @@ describe('gapProblems', () => {
       gone: 'a reason (engine.rs:1)',
     })
     expect(problems).toEqual(['gone: not a recipe; remove its entry in brain/bench-gaps.json'])
+  })
+})
+
+// A checkout with the private engine but without its two files is one where nobody ran the
+// update yet: the gate says what to run, not that a file is not there.
+describe('reading the committed files', () => {
+  const root = mkdtempSync(join(tmpdir(), 'bench-files-'))
+  mkdirSync(join(root, 'brain'))
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+  it("names the update script when the private engine's baseline is not there", () => {
+    expect(() => readBaseline('brain', root)).toThrow(/npm run bench:update/)
+  })
+
+  it('names the update script, the path and the shape when the gaps file is not there', () => {
+    expect(() => readPrivateGaps(root)).toThrow(/npm run bench:update/)
+    expect(() => readPrivateGaps(root)).toThrow(join(root, 'brain', 'bench-gaps.json'))
+    expect(() => readPrivateGaps(root)).toThrow(/recipe id/)
   })
 })
 

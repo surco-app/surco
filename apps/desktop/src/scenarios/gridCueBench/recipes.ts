@@ -48,11 +48,22 @@ const clean = (id: string, bpm: number, firstBeatMs: number, sections = CLEAN): 
 
 const GRID_RECIPES: Recipe[] = [
   // A grid already on every kick must be read as right and left exactly where it is.
-  clean('clean-80', 80, 410, [
-    { kind: 'kicks', bars: 8 },
-    { kind: 'drop', bars: 24 },
-    { kind: 'outro', bars: 8 },
-  ]),
+  {
+    ...clean('clean-80', 80, 410, [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 24 },
+      { kind: 'outro', bars: 8 },
+    ]),
+    knownGap: {
+      grid:
+        "The editor's Auto has no guard for a grid that is already fine " +
+        '(src/renderer/src/components/CuesSection.tsx:1855-1868), unlike the batch ' +
+        '(src/renderer/src/lib/gridAdjust.ts:47), so it hands the fit to judgeFitted, which ' +
+        'saves it because the audit reads it a little closer ' +
+        '(src/renderer/src/lib/gridAdjust.ts:104), and the grid that was on every kick is ' +
+        'saved 4.5 ms off at p90.',
+    },
+  },
   clean('clean-128', 128, 250),
   clean('clean-140', 140, 320),
   clean('clean-180', 180, 137),
@@ -229,7 +240,11 @@ const GRID_RECIPES: Recipe[] = [
         'rounds to 10 and does not count over the 10 ms tolerance ' +
         '(src/shared/gridAudit.ts:119-120), and the outro running ahead reaches only the last ' +
         'two windows, fewer than SUSTAINED_WINDOWS (:31, :94-99), so the grid reads fine and ' +
-        'stays 22 ms off at the end.',
+        "stays 22 ms off at the end; and the editor's Auto with one tempo, having no guard for " +
+        'a grid that reads fine (src/renderer/src/components/CuesSection.tsx:1855-1868, unlike ' +
+        'the batch at src/renderer/src/lib/gridAdjust.ts:47), saves a grid the audit reads ' +
+        'closer (src/renderer/src/lib/gridAdjust.ts:104) but 12.2 ms off at p90 where the ' +
+        "program's was 9.2.",
     },
   },
   // Eternity (Orphean Original Mix): a minute and a half at ~138.65 in a 138.93 track, so its
@@ -276,9 +291,9 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'Auto lays one straight zone through the two-minute break, where the tempo still ' +
-        'ramps, and meets the kicks after it with a step that only splicesOf makes ' +
-        '(src/shared/gridEdit.ts:697), so the lines in the break stray up to 25 ms and the ' +
-        'grid is saved 10.8 ms off at p90 with a 30.5 ms step.',
+        'ramps, and meets the kicks after it with the step the long-gap branch of splicesOf ' +
+        'decides (src/shared/gridEdit.ts:686), so the lines in the break stray up to 25 ms and ' +
+        'the grid is saved 10.8 ms off at p90 with a 30.5 ms step.',
     },
   },
   // The two ends of the tempos a DJ plays, where the detector may fold to double or half.
