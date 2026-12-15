@@ -1158,9 +1158,9 @@ function scenarioApi(
     onReplacedChanged: () => () => {},
     gridReviews: {
       list: async () => ({ entries: [], accepted: {} }),
-      add: async () => {},
-      remove: async () => {},
-      accept: async () => {},
+      add: async () => true,
+      remove: async () => true,
+      accept: async () => true,
       onChanged: () => () => {},
     },
     traktorCanSave: async () => false,

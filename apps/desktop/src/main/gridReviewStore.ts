@@ -8,11 +8,13 @@ import {
   isGridReviewEntry,
 } from '../shared/gridReview'
 
+// Each change answers whether it was written: the batch has saved grids in the program by
+// then, and one whose entry was not kept has to be told to the DJ.
 export interface GridReviewStore {
   list(): GridReviews
-  add(entries: GridReviewEntry[]): void
-  remove(refs: GridRef[]): void
-  accept(ref: GridRef, gridFingerprint: string): void
+  add(entries: GridReviewEntry[]): boolean
+  remove(refs: GridRef[]): boolean
+  accept(ref: GridRef, gridFingerprint: string): boolean
 }
 
 interface StoreFile extends GridReviews {
@@ -59,18 +61,24 @@ export function createGridReviewStore(file: string): GridReviewStore {
   // A write built on a failed read would erase every pending review and every accepted
   // grid: a transient read error refuses the change, and a broken file is moved aside
   // before it is replaced.
-  const mutate = (change: (reviews: GridReviews) => GridReviews): void => {
+  const mutate = (change: (reviews: GridReviews) => GridReviews): boolean => {
     const { state, ...reviews } = read()
     if (state === 'unreadable') {
       log.warn(`grid-reviews store unreadable, change skipped: ${file}`)
-      return
+      return false
     }
-    if (state === 'corrupt') {
-      const aside = `${file}.corrupt-${Date.now()}`
-      renameSync(file, aside)
-      log.warn(`grid-reviews store was corrupt, kept as ${aside}`)
+    try {
+      if (state === 'corrupt') {
+        const aside = `${file}.corrupt-${Date.now()}`
+        renameSync(file, aside)
+        log.warn(`grid-reviews store was corrupt, kept as ${aside}`)
+      }
+      save(change(reviews))
+      return true
+    } catch (error) {
+      log.error(`grid-reviews store not written: ${file}`, error)
+      return false
     }
-    save(change(reviews))
   }
   const without = (entries: GridReviewEntry[], refs: GridRef[]): GridReviewEntry[] => {
     const keys = new Set(refs.map(gridReviewKey))
@@ -87,21 +95,18 @@ export function createGridReviewStore(file: string): GridReviewStore {
       const keys = new Set(newest.map(gridReviewKey))
       // Up for review again, its grid is no longer one the DJ took as it is: that is also
       // what lets the Undo of a Reviewed take the acceptance back by adding the entry.
-      mutate((all) => ({
+      return mutate((all) => ({
         entries: [...without(all.entries, newest), ...newest],
         accepted: Object.fromEntries(
           Object.entries(all.accepted).filter(([key]) => !keys.has(key)),
         ),
       }))
     },
-    remove: (refs) => {
-      mutate((all) => ({ ...all, entries: without(all.entries, refs) }))
-    },
-    accept: (ref, gridFingerprint) => {
+    remove: (refs) => mutate((all) => ({ ...all, entries: without(all.entries, refs) })),
+    accept: (ref, gridFingerprint) =>
       mutate((all) => ({
         entries: without(all.entries, [ref]),
         accepted: { ...all.accepted, [gridReviewKey(ref)]: gridFingerprint },
-      }))
-    },
+      })),
   }
 }

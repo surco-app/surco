@@ -1430,6 +1430,8 @@
         "on": "Auf den Beats",
         "notBack_one": "{{count}} konnte nicht zurückgesetzt werden, weil du ihn danach geändert hast",
         "notBack_other": "{{count}} konnten nicht zurückgesetzt werden, weil du sie danach geändert hast",
+        "notListed_one": "{{count}} gespeicherter konnte nicht in Zu prüfen eingetragen werden",
+        "notListed_other": "{{count}} gespeicherte konnten nicht in Zu prüfen eingetragen werden",
         "undo": "Rückgängig",
         "adjustedRow": "Angepasst und gespeichert",
         "asideRow": "Unverändert, von Hand prüfen",

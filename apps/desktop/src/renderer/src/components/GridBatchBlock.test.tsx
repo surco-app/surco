@@ -130,6 +130,7 @@ function setup({
   const store = (next: GridReviewEntry[]) => {
     stored = next
     for (const listener of heard) listener()
+    return true
   }
   const without = (ids: string[]) => stored.filter((e) => !ids.includes(e.contentId))
   installApi({
@@ -189,7 +190,7 @@ function setup({
     }
     if (added.length > 0) await window.api.gridReviews.add(added)
   })
-  saveAdjustedGrids.mockImplementation(async () => null)
+  saveAdjustedGrids.mockImplementation(async () => ({ saved: null, notListed: 0 }))
   undoAdjustedGrids.mockImplementation(async (_client, ids) => {
     undoGridAdjusts(ids)
     await window.api.gridReviews.remove(ids.map((contentId) => ({ collection: '', contentId })))
@@ -322,11 +323,56 @@ describe('Grid over several selected tracks', () => {
   // Adjusted below and saved with the button of the section above, the two read as unrelated.
   it('saves what it adjusted once the last track is done, and says so when the save fails', async () => {
     setup()
-    saveAdjustedGrids.mockImplementation(async () => false)
+    saveAdjustedGrids.mockImplementation(async () => ({ saved: false, notListed: 0 }))
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     await waitFor(() => expect(saveAdjustedGrids).toHaveBeenCalledTimes(1))
     expect(saveAdjustedGrids.mock.calls[0][1]).toEqual(TARGETS)
     expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
+  })
+
+  // The grids are saved in the program and To review knows nothing of them: the block is the
+  // only place left to say so.
+  it('says how many saved grids could not be written down in To review, until the next run', async () => {
+    const { remountBlock } = setup()
+    saveAdjustedGrids.mockImplementation(async () => ({ saved: true, notListed: 2 }))
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    expect(await screen.findByTestId('grid-batch-not-listed')).toHaveTextContent(
+      '2 guardadas no se pudieron anotar en Para revisar',
+    )
+    remountBlock()
+    expect(screen.getByTestId('grid-batch-not-listed')).toBeInTheDocument()
+    saveAdjustedGrids.mockImplementation(async () => ({ saved: true, notListed: 0 }))
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-not-listed')).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+  })
+
+  it('says it of the pending ones saved on the DJ’s word too', async () => {
+    setup({ results: { '201': 'pending' } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    const save = await screen.findByTestId('grid-batch-save')
+    await waitFor(() => expect(save).toBeEnabled())
+    saveAdjustedGrids.mockImplementation(async () => ({ saved: true, notListed: 1 }))
+    fireEvent.click(save)
+    expect(await screen.findByTestId('grid-batch-not-listed')).toHaveTextContent(
+      '1 guardada no se pudo anotar en Para revisar',
+    )
+  })
+
+  // Nobody waits for what these words start: a rejection there was heard by no one, and the
+  // block went on as if the undo had been done.
+  it('says it failed, and logs why, when an action of the block breaks', async () => {
+    const logError = vi.fn()
+    setup({ results: { '201': 'pending' } })
+    window.api.logError = logError
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    const undo = await screen.findByTestId('grid-batch-undo')
+    await waitFor(() => expect(undo).toBeEnabled())
+    undoAdjustedGrids.mockRejectedValueOnce(new Error('ipc gone'))
+    fireEvent.click(undo)
+    expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining('ipc gone'))
+    expect(undo).toBeEnabled()
   })
 
   it('counts apart the grids it saved from the ones left pending', async () => {
@@ -579,7 +625,7 @@ describe('Grid over several selected tracks', () => {
     const save = await screen.findByTestId('grid-batch-save')
     await waitFor(() => expect(save).toBeEnabled())
     saveAdjustedGrids.mockClear()
-    saveAdjustedGrids.mockImplementation(async () => false)
+    saveAdjustedGrids.mockImplementation(async () => ({ saved: false, notListed: 0 }))
     fireEvent.click(save)
     await waitFor(() => expect(saveAdjustedGrids).toHaveBeenCalledTimes(1))
     expect(saveAdjustedGrids.mock.calls[0][1]).toEqual(TARGETS)
@@ -598,7 +644,7 @@ describe('Grid over several selected tracks', () => {
           release = resolve
         }),
     )
-    saveAdjustedGrids.mockImplementation(async () => false)
+    saveAdjustedGrids.mockImplementation(async () => ({ saved: false, notListed: 0 }))
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     await screen.findByTestId('grid-batch-progress')
     remountBlock()

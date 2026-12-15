@@ -78,6 +78,23 @@ describe('registerGridReviewIpc', () => {
     expect(changed).not.toHaveBeenCalled()
   })
 
+  // The renderer has to know: a batch whose entries were not kept says so to the DJ.
+  it('answers each change with whether the store wrote it, and tells no window of one it did not', async () => {
+    const { changed } = await setup()
+    expect(await handler('gridReviews:add')({}, [entry()])).toBe(true)
+    expect(await handler('gridReviews:accept')({}, ref('rb:2'), 'fp-2')).toBe(true)
+    expect(await handler('gridReviews:remove')({}, [ref('rb:1')])).toBe(true)
+    expect(changed).toHaveBeenCalledTimes(3)
+    const refusing = { list: vi.fn(), add: () => false, remove: () => false, accept: () => false }
+    const unheard = vi.fn()
+    registerGridReviewIpc(refusing, unheard)
+    expect(await handler('gridReviews:add')({}, [entry()])).toBe(false)
+    expect(await handler('gridReviews:accept')({}, ref('rb:2'), 'fp-2')).toBe(false)
+    expect(await handler('gridReviews:remove')({}, [ref('rb:1')])).toBe(false)
+    expect(await handler('gridReviews:add')({}, 'nonsense')).toBe(false)
+    expect(unheard).not.toHaveBeenCalled()
+  })
+
   it('removes the tracks named and tells every window', async () => {
     const { store, changed } = await setup()
     store.add([entry(), entry('rb:2')])

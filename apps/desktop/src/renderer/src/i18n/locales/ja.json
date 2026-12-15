@@ -1430,6 +1430,8 @@
         "on": "拍に合っている",
         "notBack_one": "{{count}} トラックは後で変更したため元に戻せませんでした",
         "notBack_other": "{{count}} トラックは後で変更したため元に戻せませんでした",
+        "notListed_one": "保存した {{count}} トラックを「要確認」に記録できませんでした",
+        "notListed_other": "保存した {{count}} トラックを「要確認」に記録できませんでした",
         "undo": "元に戻す",
         "adjustedRow": "調整して保存済み",
         "asideRow": "未変更、手動で確認",

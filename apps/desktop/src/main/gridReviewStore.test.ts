@@ -185,13 +185,29 @@ describe('createGridReviewStore', () => {
       await mkdir(file)
       vi.mocked(log.warn).mockClear()
       const store = createGridReviewStore(file)
-      change(store)
+      expect(change(store)).toBe(false)
       expect(store.list()).toEqual({ entries: [], accepted: {} })
       expect((await stat(file)).isDirectory()).toBe(true)
       expect(await readdir(dirname(file))).toEqual([basename(file)])
       expect(log.warn).toHaveBeenCalled()
     },
   )
+
+  // The batch has just saved these grids in the program. Told the entry was kept when it was
+  // not, it would say nothing, and the DJ would have grids changed with no trace of them.
+  it('answers whether the change was written, and does not throw when it could not be', async () => {
+    const file = await fileIn()
+    const store = createGridReviewStore(file)
+    expect(store.add([entry()])).toBe(true)
+    expect(store.accept(ref('rb:2'), 'fp-2')).toBe(true)
+    expect(store.remove([ref('rb:1')])).toBe(true)
+    const nowhere = createGridReviewStore(join(dirname(file), 'gone', 'grid-reviews.json'))
+    vi.mocked(log.error).mockClear()
+    expect(nowhere.add([entry()])).toBe(false)
+    expect(nowhere.remove([ref('rb:1')])).toBe(false)
+    expect(nowhere.accept(ref('rb:1'), 'fp-1')).toBe(false)
+    expect(log.error).toHaveBeenCalledTimes(3)
+  })
 
   it('leaves no temporary file beside the store after a change', async () => {
     const file = await fileIn()

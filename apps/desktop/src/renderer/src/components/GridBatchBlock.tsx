@@ -13,8 +13,10 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { usePendingGridAdjusts } from '../lib/cueSession'
 import {
   runGridBatch,
+  tellGridNotListed,
   tellGridSaveFailed,
   useGridBatchRun,
+  useGridNotListed,
   useGridSaveFailed,
 } from '../lib/gridBatchRun'
 import { acceptedGrid, isAdjusted, putGridBack, reviewGrid } from '../lib/gridReviewActions'
@@ -102,6 +104,7 @@ export function GridBatchBlock({
   const pending = new Set(usePendingGridAdjusts(ids))
   const run = useGridBatchRun()
   const saveFailed = useGridSaveFailed()
+  const notListed = useGridNotListed()
   const reviews = useGridReviews(settings)
   const [working, setWorking] = useState(false)
   const busy = run !== null || working
@@ -138,6 +141,10 @@ export function GridBatchBlock({
       const { failed, skipped } = await action()
       tellGridSaveFailed(failed)
       setNotBack(skipped)
+    } catch (error) {
+      // Nobody waits for these: a rejection would be heard by no one, so it is told as failed.
+      window.api.logError(String(error))
+      tellGridSaveFailed(true)
     } finally {
       setWorking(false)
     }
@@ -147,10 +154,11 @@ export function GridBatchBlock({
     void runGridBatch(queryClient, targets, settings)
   }
   const save = () =>
-    act(async () => ({
-      failed: (await saveAdjustedGrids(queryClient, targets, settings, 'pending')) === false,
-      skipped: 0,
-    }))
+    act(async () => {
+      const done = await saveAdjustedGrids(queryClient, targets, settings, 'pending')
+      tellGridNotListed(done.notListed)
+      return { failed: done.saved === false, skipped: 0 }
+    })
   const undo = () =>
     act(async () => {
       const put = await undoAdjustedGrids(queryClient, ids, settings)
@@ -327,6 +335,11 @@ export function GridBatchBlock({
       {saveFailed && (
         <p data-testid="grid-batch-save-failed" className="mt-3 text-xs text-warn">
           {tr('editor.cues.saveFailed')}
+        </p>
+      )}
+      {notListed > 0 && (
+        <p data-testid="grid-batch-not-listed" className="mt-3 text-xs text-warn">
+          {tr('editor.cues.gridBatch.notListed', { count: notListed })}
         </p>
       )}
       {notBack > 0 && (

@@ -92,13 +92,15 @@ function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}
   const api = installApi({
     gridReviews: {
       list: vi.fn<Api['gridReviews']['list']>(async () => structuredClone(reviews)),
-      add: vi.fn<Api['gridReviews']['add']>(async () => {}),
+      add: vi.fn<Api['gridReviews']['add']>(async () => true),
       remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
         reviews.entries = without(refs)
+        return true
       }),
       accept: vi.fn<Api['gridReviews']['accept']>(async (ref, gridFingerprint) => {
         reviews.entries = without([ref])
         reviews.accepted[gridReviewKey(ref)] = gridFingerprint
+        return true
       }),
       onChanged: () => () => {},
     },

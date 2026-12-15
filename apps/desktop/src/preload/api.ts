@@ -128,9 +128,10 @@ export interface CuesApi {
 
 export interface GridReviewsApi {
   list: () => Promise<GridReviews>
-  add: (entries: GridReviewEntry[]) => Promise<void>
-  remove: (refs: GridRef[]) => Promise<void>
-  accept: (ref: GridRef, gridFingerprint: string) => Promise<void>
+  // Each answers whether the change was written to the store.
+  add: (entries: GridReviewEntry[]) => Promise<boolean>
+  remove: (refs: GridRef[]) => Promise<boolean>
+  accept: (ref: GridRef, gridFingerprint: string) => Promise<boolean>
   onChanged: (cb: () => void) => () => void
 }
 

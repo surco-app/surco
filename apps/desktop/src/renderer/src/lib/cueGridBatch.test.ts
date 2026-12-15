@@ -107,11 +107,13 @@ function setup({
       list: async () => structuredClone(reviews),
       add: vi.fn<Api['gridReviews']['add']>(async (entries) => {
         reviews.entries = [...without(entries), ...entries]
+        return true
       }),
       remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
         reviews.entries = without(refs)
+        return true
       }),
-      accept: async () => {},
+      accept: async () => true,
       onChanged: () => () => {},
     },
     cues: {
@@ -325,7 +327,10 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const { client, save } = saving({ '201': readOn('201', LATE), '202': readOn('202', ON_TIME) })
     const targets = ['201', '202'].map(targetOf)
     await adjustGrids(client, targets, settings)
-    expect(await saveAdjustedGrids(client, targets, settings)).toBe(true)
+    expect(await saveAdjustedGrids(client, targets, settings)).toEqual({
+      saved: true,
+      notListed: 0,
+    })
     expect(save).toHaveBeenCalledTimes(1)
     const reqs = save.mock.calls[0][0]
     expect(reqs.map((r) => r.contentId)).toEqual(['201'])
@@ -352,7 +357,10 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const { client, save } = saving({ '201': read })
     keepHandDraft(read, read.cues[0].ms + 40)
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBeNull()
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: null,
+      notListed: 0,
+    })
     expect(save).not.toHaveBeenCalled()
     expect([...unsavedCueTracks()]).toEqual(['201'])
   })
@@ -401,7 +409,10 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     }))
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBeNull()
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: null,
+      notListed: 0,
+    })
     expect(save).not.toHaveBeenCalled()
     expect([...unsavedCueTracks()]).toEqual(['201'])
   })
@@ -486,7 +497,10 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     keepHandDraft(reads['208'], reads['208'].cues[0].ms + 40)
     const targets = ['201', '207', '208'].map(targetOf)
     await adjustGrids(client, targets, settings)
-    expect(await saveAdjustedGrids(client, targets, settings)).toBe(true)
+    expect(await saveAdjustedGrids(client, targets, settings)).toEqual({
+      saved: true,
+      notListed: 0,
+    })
     expect(reviews.entries.map((e) => e.contentId)).toEqual(['201', '207'])
     const written = save.mock.calls[0][0][0]
     expect(entryOf('201')).toMatchObject({
@@ -508,9 +522,52 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const { client, save } = saving({ '201': readOn('201', LATE) })
     save.mockRejectedValueOnce(new Error('locked'))
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBe(false)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: false,
+      notListed: 0,
+    })
     expect(reviews.entries).toEqual([])
     expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+  })
+
+  // The grids are in the program by then. A store that could not keep their entries, told as
+  // if it had, left grids changed with no trace in To review and no way back.
+  it('says how many grids it saved could not be written down in To review', async () => {
+    const { client } = saving({
+      '201': readOn('201', LATE),
+      '207': readOn('207', LATE),
+    })
+    const targets = ['201', '207'].map(targetOf)
+    await adjustGrids(client, targets, settings)
+    vi.mocked(window.api.gridReviews.add).mockResolvedValueOnce(false)
+    expect(await saveAdjustedGrids(client, targets, settings)).toEqual({
+      saved: true,
+      notListed: 2,
+    })
+    expect(reviews.entries).toEqual([])
+  })
+
+  // A grid the program refused was not saved: not written down, there is no saved grid lost.
+  it('does not count among them a grid the program did not take', async () => {
+    const { client } = saving({ '201': readOn('201', LATE) }, { refuses: true })
+    await adjustGrids(client, [targetOf('201')], settings)
+    vi.mocked(window.api.gridReviews.add).mockResolvedValueOnce(false)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: true,
+      notListed: 0,
+    })
+  })
+
+  // Nobody waits for the run of a batch whose block was left: a rejection there was heard
+  // by no one.
+  it('never rejects: a run that breaks is told as a save that failed, and logged', async () => {
+    const { client } = saving({ '201': readOn('201', LATE) })
+    const logError = vi.fn()
+    window.api.logError = logError
+    vi.mocked(window.api.gridReviews.add).mockRejectedValueOnce(new Error('ipc gone'))
+    expect(await runGridBatch(client, [targetOf('201')], settings)).toEqual({ saved: false })
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining('ipc gone'))
+    expect(await runGridBatch(client, [], settings)).toEqual({ saved: null })
   })
 
   // Track 209918178, 15/12: more than 8 hot cues, so rekordbox refused the write with a
@@ -619,7 +676,10 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     save.mockImplementationOnce(async () => {
       window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
     })
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBe(true)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: true,
+      notListed: 0,
+    })
     expect(entryOf('201')?.state.kind).toBe('adjusted')
   })
 
@@ -682,8 +742,14 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const { client, save } = saving({ '201': read })
     keepHandDraft(read, read.cues[0].ms + 40)
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBeNull()
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toBe(true)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: null,
+      notListed: 0,
+    })
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toEqual({
+      saved: true,
+      notListed: 0,
+    })
     expect(save).toHaveBeenCalledTimes(1)
     expect([...unsavedCueTracks()]).toEqual([])
     expect(reviews.entries).toEqual([])
@@ -701,7 +767,10 @@ describe('Ajustar rejilla saving what it adjusted', () => {
       fingerprint: read.fingerprint,
     }))
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toBe(true)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toEqual({
+      saved: true,
+      notListed: 0,
+    })
     expect(save).toHaveBeenCalledTimes(1)
     expect(reviews.entries).toEqual([])
     expect(gridAdjusts().has('201')).toBe(false)
@@ -713,8 +782,14 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const { client, save } = saving({ '201': readOn('201', LATE) })
     save.mockRejectedValueOnce(new Error('locked'))
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBe(false)
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toBe(true)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: false,
+      notListed: 0,
+    })
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toEqual({
+      saved: true,
+      notListed: 0,
+    })
     expect(entryOf('201')?.state.kind).toBe('adjusted')
   })
 

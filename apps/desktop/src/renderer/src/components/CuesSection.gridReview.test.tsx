@@ -128,13 +128,16 @@ function setup({
     add: vi.fn<Api['gridReviews']['add']>(async (added) => {
       reviews.entries = [...without(added), ...added]
       for (const entry of added) delete reviews.accepted[gridReviewKey(entry)]
+      return true
     }),
     remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
       reviews.entries = without(refs)
+      return true
     }),
     accept: vi.fn<Api['gridReviews']['accept']>(async (ref, gridFingerprint) => {
       reviews.entries = without([ref])
       reviews.accepted[gridReviewKey(ref)] = gridFingerprint
+      return true
     }),
     onChanged: () => () => {},
   }
@@ -225,7 +228,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
 
   it('offers no way back on such a track, not even while its entry is still stored', async () => {
     const { gridReviews, reviews } = setup({ entries: [ADJUSTED], read: readOn(OLD, 32000, 'x') })
-    gridReviews.remove.mockImplementation(async () => {})
+    gridReviews.remove.mockImplementation(async () => true)
     await ready()
     await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     await settled()

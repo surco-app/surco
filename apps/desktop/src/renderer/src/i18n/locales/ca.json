@@ -1430,6 +1430,8 @@
         "on": "Amb els cops",
         "notBack_one": "{{count}} no s'ha pogut tornar perquè l'has canviada després",
         "notBack_other": "{{count}} no s'han pogut tornar perquè les has canviades després",
+        "notListed_one": "{{count}} desada no s'ha pogut anotar a Per revisar",
+        "notListed_other": "{{count}} desades no s'han pogut anotar a Per revisar",
         "undo": "Desfer",
         "adjustedRow": "Ajustades i desades",
         "asideRow": "Sense tocar, per revisar a mà",

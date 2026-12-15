@@ -1430,6 +1430,8 @@
         "on": "Con los golpes",
         "notBack_one": "{{count}} no se pudo devolver porque la cambiaste después",
         "notBack_other": "{{count}} no se pudieron devolver porque las cambiaste después",
+        "notListed_one": "{{count}} guardada no se pudo anotar en Para revisar",
+        "notListed_other": "{{count}} guardadas no se pudieron anotar en Para revisar",
         "undo": "Deshacer",
         "adjustedRow": "Ajustadas y guardadas",
         "asideRow": "Sin tocar, para revisar a mano",

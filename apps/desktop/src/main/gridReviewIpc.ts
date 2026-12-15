@@ -5,23 +5,26 @@ import type { GridReviewStore } from './gridReviewStore'
 const isName = (v: unknown): v is string => typeof v === 'string' && v !== ''
 
 export function registerGridReviewIpc(store: GridReviewStore, changed: () => void): void {
+  // Tells the windows only of a change that was written, and answers the caller with that.
+  const done = (written: boolean): boolean => {
+    if (written) changed()
+    return written
+  }
   ipcMain.handle('gridReviews:list', () => store.list())
   ipcMain.handle('gridReviews:add', (_e, entries: unknown) => {
-    if (!Array.isArray(entries)) return
+    if (!Array.isArray(entries)) return false
     // One malformed entry must not cost the rest of the batch their review.
     const valid = entries.filter(isGridReviewEntry)
-    if (valid.length === 0) return
-    store.add(valid)
-    changed()
+    return valid.length > 0 && done(store.add(valid))
   })
-  ipcMain.handle('gridReviews:remove', (_e, refs: unknown) => {
-    if (!Array.isArray(refs) || refs.length === 0 || !refs.every(isGridRef)) return
-    store.remove(refs)
-    changed()
-  })
-  ipcMain.handle('gridReviews:accept', (_e, ref: unknown, gridFingerprint: unknown) => {
-    if (!isGridRef(ref) || !isName(gridFingerprint)) return
-    store.accept(ref, gridFingerprint)
-    changed()
-  })
+  ipcMain.handle(
+    'gridReviews:remove',
+    (_e, refs: unknown) =>
+      Array.isArray(refs) && refs.length > 0 && refs.every(isGridRef) && done(store.remove(refs)),
+  )
+  ipcMain.handle(
+    'gridReviews:accept',
+    (_e, ref: unknown, gridFingerprint: unknown) =>
+      isGridRef(ref) && isName(gridFingerprint) && done(store.accept(ref, gridFingerprint)),
+  )
 }

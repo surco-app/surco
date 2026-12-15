@@ -265,10 +265,10 @@ const api: Api = {
     ipcRenderer.invoke('replaced:restore', entry),
   gridReviews: {
     list: (): Promise<GridReviews> => ipcRenderer.invoke('gridReviews:list'),
-    add: (entries: GridReviewEntry[]): Promise<void> =>
+    add: (entries: GridReviewEntry[]): Promise<boolean> =>
       ipcRenderer.invoke('gridReviews:add', entries),
-    remove: (refs: GridRef[]): Promise<void> => ipcRenderer.invoke('gridReviews:remove', refs),
-    accept: (ref: GridRef, gridFingerprint: string): Promise<void> =>
+    remove: (refs: GridRef[]): Promise<boolean> => ipcRenderer.invoke('gridReviews:remove', refs),
+    accept: (ref: GridRef, gridFingerprint: string): Promise<boolean> =>
       ipcRenderer.invoke('gridReviews:accept', ref, gridFingerprint),
     onChanged: (cb: () => void): (() => void) => {
       const handler = () => cb()

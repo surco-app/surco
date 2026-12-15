@@ -200,12 +200,19 @@ export const savableOf = async (contentIds: string[]) => {
   return (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
 }
 
+export interface GridSave {
+  saved: boolean | null
+  notListed: number
+}
+
 // Adjusting below and saving with a button of another section read as two unrelated things.
 // The batch saves what it adjusted, in one write. A track that already had changes waiting,
 // unsaved or in the program's queue, is left as it was, pending: those are the DJ's to save,
 // and the queue would make one save of theirs and this one. Null with nothing to save.
 // rekordbox answers a save it refuses with a notice and not an error, so each written track
 // is read again: one that did not take the grid is set aside, never counted as saved.
+// notListed counts the grids that reached the program and whose entry the store could not
+// keep: the DJ has to be told of a grid changed with no trace in To review.
 // With 'pending' it is the DJ asking to save what was left waiting, so theirs go too. Those
 // are their own save from then on and get no entry: its way back would write over the cues
 // they had changed, or drop from the queue the save of theirs this one became part of.
@@ -214,7 +221,7 @@ export async function saveAdjustedGrids(
   targets: AutoMarkTarget[],
   settings: TwinSettings & CollectionSettings,
   which: 'untouched' | 'pending' = 'untouched',
-): Promise<boolean | null> {
+): Promise<GridSave> {
   const mine = targets.flatMap((target) => {
     const adjust = gridAdjusts().get(target.contentId)
     const kept = keptDrafts().find((d) => d.contentId === target.contentId)
@@ -231,14 +238,14 @@ export async function saveAdjustedGrids(
       ? [{ target, adjust, was: adjust.was, measured: adjust.measured, surcoAlone }]
       : []
   })
-  if (mine.length === 0) return null
+  if (mine.length === 0) return { saved: null, notListed: 0 }
   const ids = new Set(mine.map((m) => m.target.contentId))
   const savable = await savableOf([...ids])
   // The DJ decided nothing about these tracks' cues, so their suggestions must still come.
   const done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable, {
     answered: false,
   })
-  if (!done?.ok) return false
+  if (!done?.ok) return { saved: false, notListed: 0 }
   const written = new Set(done.mine.map((r) => r.contentId))
   await client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
   await Promise.all(
@@ -271,8 +278,8 @@ export async function saveAdjustedGrids(
       state: { kind: 'adjusted', ...measured, was: { grid, cues, flowId }, left },
     })
   }
-  if (entries.length > 0) await window.api.gridReviews.add(entries)
-  return true
+  const listed = entries.length === 0 || (await window.api.gridReviews.add(entries))
+  return { saved: true, notListed: listed ? 0 : entries.filter(isAdjusted).length }
 }
 
 // Takes back what the batch did: the grids it saved are put back and saved again, and the

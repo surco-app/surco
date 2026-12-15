@@ -1430,6 +1430,8 @@
         "on": "Sui beat",
         "notBack_one": "{{count}} non è stato ripristinato perché l'hai modificato dopo",
         "notBack_other": "{{count}} non sono stati ripristinati perché li hai modificati dopo",
+        "notListed_one": "{{count}} salvato non è stato annotato in Da rivedere",
+        "notListed_other": "{{count}} salvati non sono stati annotati in Da rivedere",
         "undo": "Annulla",
         "adjustedRow": "Regolati e salvati",
         "asideRow": "Non toccati, da controllare a mano",

@@ -22,6 +22,8 @@ let running: Promise<{ saved: boolean | null }> | null = null
 // Beside the run for the same reason: a save that fails after the block was left would be
 // told to a block that is no longer there.
 let saveFailed = false
+// Grids the last save left in the program with no entry kept in To review.
+let notListed = 0
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -42,6 +44,15 @@ export function useGridSaveFailed(): boolean {
   return useSyncExternalStore(subscribe, () => saveFailed)
 }
 
+export function tellGridNotListed(count: number): void {
+  notListed = count
+  notify()
+}
+
+export function useGridNotListed(): number {
+  return useSyncExternalStore(subscribe, () => notListed)
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -53,6 +64,8 @@ export function useGridBatchRun(): GridBatchRun | null {
 
 // Adjusts and then saves what it adjusted. Called while a run goes on, it answers with that
 // run: a second one would adjust and save the same tracks on top of the first.
+// It never rejects: the block that started it may be gone, so a run that breaks is logged
+// and told as a save that failed.
 export function runGridBatch(
   client: QueryClient,
   targets: AutoMarkTarget[],
@@ -62,6 +75,7 @@ export function runGridBatch(
   if (targets.length === 0) return Promise.resolve({ saved: null })
   const total = targets.length
   saveFailed = false
+  notListed = 0
   tell({ index: 0, total, label: targets[0].label })
   const mine = (async () => {
     try {
@@ -69,9 +83,14 @@ export function runGridBatch(
         tell({ index, total, label: target.label }),
       )
       await keepGridAsides(targets, settings)
-      const saved = await saveAdjustedGrids(client, targets, settings)
-      saveFailed = saved === false
-      return { saved }
+      const done = await saveAdjustedGrids(client, targets, settings)
+      saveFailed = done.saved === false
+      notListed = done.notListed
+      return { saved: done.saved }
+    } catch (error) {
+      window.api.logError(String(error))
+      saveFailed = true
+      return { saved: false }
     } finally {
       running = null
       tell(null)

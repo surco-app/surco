@@ -1430,6 +1430,8 @@
         "on": "On the beats",
         "notBack_one": "{{count}} could not be put back because you changed it since",
         "notBack_other": "{{count}} could not be put back because you changed them since",
+        "notListed_one": "{{count}} saved could not be listed in To review",
+        "notListed_other": "{{count}} saved could not be listed in To review",
         "undo": "Undo",
         "adjustedRow": "Adjusted and saved",
         "asideRow": "Untouched, to check by hand",

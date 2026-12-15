@@ -1430,6 +1430,8 @@
         "on": "Sur les temps",
         "notBack_one": "{{count}} n’a pas pu être rétabli car tu l’as modifié ensuite",
         "notBack_other": "{{count}} n’ont pas pu être rétablis car tu les as modifiés ensuite",
+        "notListed_one": "{{count}} enregistré n’a pas pu être noté dans À vérifier",
+        "notListed_other": "{{count}} enregistrés n’ont pas pu être notés dans À vérifier",
         "undo": "Annuler",
         "adjustedRow": "Ajustés et enregistrés",
         "asideRow": "Intacts, à revoir à la main",

@@ -67,9 +67,9 @@ function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
   const restoreReplaced = vi.fn(async () => {})
   const gridReviews = {
     list: async () => ({ entries: grid ? [grid] : [], accepted: {} }),
-    add: vi.fn<Api['gridReviews']['add']>(async () => {}),
-    remove: vi.fn<Api['gridReviews']['remove']>(async () => {}),
-    accept: vi.fn<Api['gridReviews']['accept']>(async () => {}),
+    add: vi.fn<Api['gridReviews']['add']>(async () => true),
+    remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
+    accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
     onChanged: () => () => {},
   }
   installApi({

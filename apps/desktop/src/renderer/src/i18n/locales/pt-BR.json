@@ -1430,6 +1430,8 @@
         "on": "Nas batidas",
         "notBack_one": "{{count}} não pôde ser desfeita porque você a alterou depois",
         "notBack_other": "{{count}} não puderam ser desfeitas porque você as alterou depois",
+        "notListed_one": "{{count}} salva não pôde ser anotada em Para revisar",
+        "notListed_other": "{{count}} salvas não puderam ser anotadas em Para revisar",
         "undo": "Desfazer",
         "adjustedRow": "Ajustadas e salvas",
         "asideRow": "Sem tocar, para revisar à mão",

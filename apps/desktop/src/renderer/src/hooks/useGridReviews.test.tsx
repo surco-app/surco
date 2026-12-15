@@ -24,9 +24,9 @@ const ASIDE: GridReviewEntry = {
 
 const storeApi = (over: Partial<Api['gridReviews']>): Api['gridReviews'] => ({
   list: async () => ({ entries: [], accepted: {} }),
-  add: async () => {},
-  remove: async () => {},
-  accept: async () => {},
+  add: async () => true,
+  remove: async () => true,
+  accept: async () => true,
   onChanged: () => () => {},
   ...over,
 })
