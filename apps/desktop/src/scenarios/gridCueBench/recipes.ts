@@ -596,8 +596,7 @@ const CUE_RECIPES: Recipe[] = [
     },
   },
   // A DJ tool with kicks and a break but no drop: nothing to propose, and nothing proposed is
-  // the right answer. The private engine proposes one sure drop where the kick comes back after
-  // the break (bar 40) and the flow puts two cues there; many DJs would call that a drop, but
+  // the right answer. Many DJs would call the kick coming back after the break a drop, but
   // nothing new enters there, so the expectation stays empty.
   {
     ...clean('no-drop', 128, 250, [
