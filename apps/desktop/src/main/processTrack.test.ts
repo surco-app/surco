@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import log from 'electron-log/main'
@@ -11,8 +12,10 @@ import type { PlaceCheck } from '../shared/verification'
 import { createActiveConversions } from './activeConversions'
 import { createBusyPaths } from './busyPaths'
 import type { ConversionWritten } from './ffmpeg'
+import { removeRenamedOriginal } from './inplace'
 import {
   configureBackupDiscarder,
+  configureBackupStore,
   configureOriginalKeeper,
   keepOriginal,
   policyKeeper,
@@ -26,6 +29,7 @@ import {
   verifyPlaces,
 } from './processTrack'
 import { createReplacedStore, recordReplacement } from './replacedStore'
+import { createSurcoTrash } from './surcoTrash'
 
 function settings(overrides: Partial<Settings> = {}): Settings {
   return {
@@ -6485,6 +6489,44 @@ describe('removes the loose source once it is in the output folder', () => {
     const removedAt = vi.mocked(deps.removeRenamedOriginal).mock.invocationCallOrder[0]
     expect(checkedAt).toBeDefined()
     expect(removedAt).toBeGreaterThan(checkedAt)
+  })
+
+  // Backups full of older copies: the source goes to the system Trash (mocked) rather than
+  // evicting them, and it is still gone from its folder, so the row follows the output file.
+  it('retires a source Backups has no room for through the system trash, evicting nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-retire-'))
+    for (const sub of ['in', 'out', 'system-trash']) mkdirSync(join(dir, sub))
+    const store = createSurcoTrash(join(dir, 'backups'), { maxBytes: 1000 }, async () => 1e12)
+    const older = join(dir, 'older.mp3')
+    writeFileSync(older, Buffer.alloc(600))
+    const kept = await store.stash(older, 'replaced')
+    const source = join(dir, 'in', 'song.wav')
+    writeFileSync(source, Buffer.alloc(600))
+    configureBackupStore(
+      store,
+      () => 'always',
+      (p) => rename(p, join(dir, 'system-trash', 'song.wav')),
+    )
+    try {
+      const deps = makeDeps({
+        settings: settings({ removeSourceAfterOutput: true, outputDir: join(dir, 'out') }),
+        existsSync,
+        removeRenamedOriginal,
+        convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async (_input, output) => {
+          writeFileSync(output, Buffer.alloc(600))
+          return { normalizeSkipped: false, written }
+        }),
+      })
+      const result = await runProcessTrack(job({ inputPath: source }), deps)
+
+      expect(result.sourceRetired).toBe(true)
+      expect(existsSync(source)).toBe(false)
+      expect(existsSync(join(dir, 'system-trash', 'song.wav'))).toBe(true)
+      expect((await store.list()).map((e) => e.id)).toEqual([kept?.id])
+    } finally {
+      configureOriginalKeeper(null)
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

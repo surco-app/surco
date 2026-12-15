@@ -7,6 +7,8 @@ import type { Api } from '../../../../preload/api'
 import { settingsDestination } from '../../../../shared/destination'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../../shared/editorSections'
 import i18n from '../../i18n'
+import en from '../../i18n/locales/en.json'
+import es from '../../i18n/locales/es.json'
 
 // DestinationTab reads window.api.platform at module scope (isMacOS), so the bridge
 // must exist before the module loads — hence the dynamic import below.
@@ -1455,6 +1457,36 @@ describe('DestinationTab remove source option', () => {
     renderTab()
     expect(screen.getByText(i18n.t('settings.removeSourceAfterOutputHint'))).toBeInTheDocument()
     expect(screen.queryByText(i18n.t('settings.removeSourceAfterOutputNeverHint'))).toBeNull()
+  })
+
+  // A retired source takes only the room Backups has free, so with Backups full it goes to the
+  // system trash: promising Backups alone would be false.
+  it('says the source goes to Backups or the Trash', () => {
+    expect(en.settings.removeSourceAfterOutputHint).toBe(
+      'When its copy in the output folder is checked, it moves to Backups or the Trash.',
+    )
+    expect(es.settings.removeSourceAfterOutputHint).toBe(
+      'Cuando su copia en la carpeta de salida está comprobada, pasa a Copias o a la papelera.',
+    )
+  })
+
+  it('names the Recycle Bin on Windows', () => {
+    const mac = window.api
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      platform: 'win32',
+      dj: djReads({ serato: { available: async () => false } }),
+    }
+    try {
+      renderTab()
+      expect(
+        screen.getByText(i18n.t('settings.removeSourceAfterOutputHintWin')),
+      ).toBeInTheDocument()
+      expect(en.settings.removeSourceAfterOutputHintWin).toBe(
+        'When its copy in the output folder is checked, it moves to Backups or the Recycle Bin.',
+      )
+    } finally {
+      ;(window as unknown as { api: Api }).api = mac
+    }
   })
 
   // With backups off nothing is kept, so promising a backup would be false.

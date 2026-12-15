@@ -6,7 +6,7 @@ import { BACKUP_POLICIES, type BackupPolicy } from '../../../../shared/backupPol
 import { type DjProgram, type LibraryProgram, programsInOrder } from '../../../../shared/djProgram'
 import { DESTINATIONS, fromDestination, settingsDestination } from '../../lib/destination'
 import { DJ_REACH_SETTINGS, type DjReach, fromDjReach, toDjReach } from '../../lib/djReach'
-import { isMacOS, offeredHere } from '../../lib/platform'
+import { isMacOS, isWindows, offeredHere } from '../../lib/platform'
 import { LIBRARY_NAME } from '../../lib/reviewLibraries'
 import type { LocalDraft, SyncedDraft } from '../../lib/settingsDraft'
 import { PROGRAM_OF_ANCHOR } from '../../lib/settingsSearchIndex'
@@ -222,7 +222,9 @@ function OutputSettings({
           hint={tr(
             backupOff
               ? 'settings.removeSourceAfterOutputNeverHint'
-              : 'settings.removeSourceAfterOutputHint',
+              : isWindows()
+                ? 'settings.removeSourceAfterOutputHintWin'
+                : 'settings.removeSourceAfterOutputHint',
           )}
           hintAlways={backupOff}
           disabled={destination !== 'folder'}
