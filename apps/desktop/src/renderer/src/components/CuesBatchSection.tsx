@@ -598,8 +598,8 @@ export function CuesBatchSection({
           </div>
         )}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {settings.cuePhrasesShown && (
+      {settings.cuePhrasesShown && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
             data-testid="cues-batch-phrases"
@@ -609,17 +609,8 @@ export function CuesBatchSection({
           >
             {tr('editor.cues.batch.phrases')}
           </button>
-        )}
-        <button
-          type="button"
-          data-testid="cues-batch-clear"
-          disabled={busy || (shown?.cleared.length ?? 0) > 0}
-          onClick={() => void clear()}
-          className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
-        >
-          {tr('editor.cues.clearAll')}
-        </button>
-      </div>
+        </div>
+      )}
       {phrased && (
         <p className="mt-2 text-xs text-fg-dim">
           <span data-testid="cues-batch-phrases-done">
@@ -763,6 +754,23 @@ export function CuesBatchSection({
           )}
         </div>
       )}
+      <GridBatchBlock
+        targets={targets}
+        checkOf={gridCheckOf}
+        onShowInList={onShowBadGrid}
+        onOpen={onOpen}
+      />
+      <div className="mt-5 flex min-h-7 items-center">
+        <button
+          type="button"
+          data-testid="cues-batch-clear"
+          disabled={busy || (shown?.cleared.length ?? 0) > 0}
+          onClick={() => void clear()}
+          className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
+        >
+          {tr('editor.cues.clearAll')}
+        </button>
+      </div>
       {clearedRows.length > 0 && (
         <dl data-testid="cues-batch-cleared" className="mt-3 grid gap-1 text-xs">
           {clearedRows.map(([kind, label]) => (
@@ -829,12 +837,6 @@ export function CuesBatchSection({
           )}
         </div>
       )}
-      <GridBatchBlock
-        targets={targets}
-        checkOf={gridCheckOf}
-        onShowInList={onShowBadGrid}
-        onOpen={onOpen}
-      />
     </div>
   )
 }

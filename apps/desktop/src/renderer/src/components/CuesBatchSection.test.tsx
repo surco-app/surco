@@ -1583,16 +1583,17 @@ describe('Clearing the cues of several selected tracks', () => {
     expect(autoMarkAnswered('104')).toBe(true)
   })
 
-  it('puts Save beside Discard and above the grid block, so the DJ sees it saves the cleared cues and not the grid or a conversion', async () => {
+  it('puts Borrar todos los cues last, after the grid, so the most destructive action is never next to Marcar', async () => {
     setup({}, TARGETS, CUES)
-    fireEvent.click(screen.getByTestId('cues-batch-clear'))
-    const discard = await screen.findByTestId('cues-batch-clear-discard')
-    const save = screen.getByTestId('cues-batch-save')
-    expect(discard.parentElement).toBe(save.parentElement)
+    const clear = screen.getByTestId('cues-batch-clear')
     expect(
-      save.compareDocumentPosition(screen.getByTestId('grid-batch')) &
+      screen.getByTestId('grid-batch').compareDocumentPosition(clear) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    fireEvent.click(clear)
+    const save = await screen.findByTestId('cues-batch-save')
+    expect(clear.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(save.parentElement).toContainElement(screen.getByTestId('cues-batch-clear-discard'))
   })
 
   it('turns the clear button off once it has cleared, so a second click has nothing to do', async () => {
