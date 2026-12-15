@@ -1240,6 +1240,10 @@ function Editing({
   })
   const gridOffered =
     proposals.length > 0 && needsFix && state.grid !== null && gridFit !== null && gridOff === null
+  // Accepted suggestions stay in `proposed`, hidden by the CALLs they placed, so an undo of
+  // the accept brings them back as the batch's Deshacer does. The track is «Ya marcada» only
+  // once those CALLs are saved; Descartar gives the suggestions back for the editor it opens.
+  const acceptedHere = useRef(false)
   const [fitThenAccept, setFitThenAccept] = useState<{
     from: EditableGrid
     to: EditableGrid
@@ -1256,8 +1260,7 @@ function Editing({
     const beats = fit ? gridBeats(to, read.durationMs).map((b) => b.ms) : undefined
     setFitThenAccept(null)
     dispatch(batchOf(ms.map((at) => carriedMs(from, to, at, beats))))
-    setProposed(null)
-    keepAutoMark(cue.contentId, { kind: 'marked' })
+    acceptedHere.current = true
   })
   // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
   // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
@@ -1289,8 +1292,7 @@ function Editing({
       return
     }
     dispatch(acceptAll)
-    setProposed(null)
-    keepAutoMark(cue.contentId, { kind: 'marked' })
+    acceptedHere.current = true
   }
   const dropProposal = (ms: number) => {
     setProposed((all) => (all ?? []).filter((p) => onDraftGrid(p).ms !== ms))
@@ -1310,8 +1312,8 @@ function Editing({
     }
     keepAutoMarkAnswered(cue.contentId)
     dispatch(action)
-    if (proposals.every((p) => p.ms === ms)) keepAutoMark(cue.contentId, { kind: 'marked' })
-    dropProposal(ms)
+    acceptedHere.current = true
+    focusEditor()
   }
   const [pointDrag, setPointDrag] = useState(false)
   const anyGhost = pointDrag ? undefined : (hoverGhost ?? proposalGhost ?? undefined)
@@ -1767,6 +1769,13 @@ function Editing({
     // A saved track is the DJ's answer for it, even emptied: the save opens the editor again on
     // a track with no cues, and suggestions arriving then would undo what they just decided.
     for (const r of reqs) keepAutoMarkAnswered(r.contentId)
+    if (
+      reqs.some((r) => r.contentId === cue.contentId) &&
+      proposed &&
+      proposed.length > 0 &&
+      withoutCallInBar(carriedProposals, draft.cues, barGrid).length === 0
+    )
+      keepAutoMark(cue.contentId, { kind: 'marked' })
     // A track the DJ just fixed in a program stops being asked about there. Not awaited and
     // not surfaced: the cues are already saved, so a failure here must not read as a failed save.
     const reviewed = reqs.map((r) =>
@@ -1968,13 +1977,18 @@ function Editing({
     ...flows.map((f) => ({ value: f.id, label: flowName(f, tr) })),
     { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
   ]
+  const discard = () => {
+    if (acceptedHere.current && proposed && proposed.length > 0)
+      keepAutoMark(cue.contentId, { kind: 'proposed', proposals: proposed, grid: proposedOn })
+    onDiscard()
+  }
   const discardButton =
     discardable &&
     (maximized ? (
       <button
         type="button"
         data-testid="cues-undo"
-        onClick={onDiscard}
+        onClick={discard}
         className="press h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
       >
         {tr('editor.cues.discard')}
@@ -1984,7 +1998,7 @@ function Editing({
         type="button"
         data-testid="cues-discard"
         aria-label={tr('editor.cues.discard')}
-        onClick={onDiscard}
+        onClick={discard}
         className="press flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
       >
         <Tooltip label={tr('editor.cues.discard')} />

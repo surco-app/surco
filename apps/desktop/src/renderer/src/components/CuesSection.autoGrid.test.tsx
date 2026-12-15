@@ -191,14 +191,17 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it('leaves the track as already marked once the fitted grid has taken its cues', async () => {
-    setup(LATE)
+  it('leaves the track as already marked once the cues placed on the fitted grid are saved', async () => {
+    const { save } = setup(LATE)
     await ready()
     await suggest()
     await waitFor(() => expect(toggle()).toBeInTheDocument())
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
-    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect(autoMarkOf('103')?.kind).not.toBe('marked')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    await waitFor(() => expect(autoMarkOf('103')).toEqual({ kind: 'marked' }))
     expect(screen.queryByTestId('cues-auto-marked')).toBeNull()
   })
 

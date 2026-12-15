@@ -805,7 +805,6 @@ describe('Auto marcar on its own in full screen', () => {
     expect(reviewBar()).toBeNull()
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
     await new Promise((r) => setTimeout(r, 50))
-    expect(reviewBar()).toBeNull()
     expect(dropProposals).not.toHaveBeenCalled()
   })
 
@@ -1110,17 +1109,22 @@ describe('pending proposals', () => {
     })
   })
 
-  it('leaves the track as already marked once its suggestions are accepted, as accepting over a selection does', async () => {
-    setup()
+  // «Ya marcada» says every break has its CALL in the program. Accepted but unsaved, the CALLs
+  // are only in the draft, as they are after a refused save over a selection.
+  it('leaves the track as already marked once its accepted suggestions are saved, and not before', async () => {
+    const { saveRekordboxCues } = setup()
     await ready()
     await autoMark()
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
-    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect(autoMarkOf('103')?.kind).not.toBe('marked')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await waitFor(() => expect(autoMarkOf('103')).toEqual({ kind: 'marked' }))
     expect(screen.queryByTestId('cues-auto-marked')).toBeNull()
   })
 
-  it('leaves the track as already marked when its last suggestion is accepted on its own', async () => {
-    setup()
+  it('leaves the track as already marked once its suggestions accepted one by one are saved', async () => {
+    const { saveRekordboxCues } = setup()
     await ready()
     await autoMark()
     seekStrip(bar(64))
@@ -1128,7 +1132,57 @@ describe('pending proposals', () => {
     expect(autoMarkOf('103')?.kind).toBe('proposed')
     seekStrip(bar(128))
     fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(128)}`))
-    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect(autoMarkOf('103')?.kind).not.toBe('marked')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await waitFor(() => expect(autoMarkOf('103')).toEqual({ kind: 'marked' }))
+  })
+
+  it('keeps the track unmarked when the program refuses the save of the accepted suggestions', async () => {
+    const { saveRekordboxCues } = setup()
+    saveRekordboxCues.mockRejectedValueOnce(new Error('locked'))
+    await ready()
+    await autoMark()
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(autoMarkOf('103')?.kind).not.toBe('marked')
+  })
+
+  // Undoing the accept is the editor's Deshacer: the suggestions come back, for the editor and
+  // for the selection, as the batch's Deshacer gives them back.
+  it('gives the suggestions back when the accept is undone', async () => {
+    setup()
+    await ready()
+    await autoMark()
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    expect(proposals()).toEqual([])
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`])
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64), bar(128)),
+      grid: expect.anything(),
+    })
+  })
+
+  it('gives the suggestions back when the accepted cues are discarded', async () => {
+    setup()
+    await ready()
+    await autoMark()
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    fireEvent.click(await screen.findByTestId('cues-discard'))
+    await waitFor(() =>
+      expect(proposals()).toEqual([
+        `cue-wave-proposal-${bar(64)}`,
+        `cue-wave-proposal-${bar(128)}`,
+      ]),
+    )
+    expect(autoMarkOf('103')).toMatchObject({
+      kind: 'proposed',
+      proposals: found(bar(64), bar(128)),
+    })
   })
 
   it('leaves nothing pending once Descartar throws them away', async () => {

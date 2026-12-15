@@ -3461,13 +3461,16 @@ describe('CuesSection maximized grid', () => {
       expect(offset()).toBe(46)
     })
 
-    it('leaves the track as already marked once the cues are placed on the grid a jump landed on', async () => {
-      await suggested(null, fitAt(46))
+    it('leaves the track as already marked once the cues placed on the grid a jump landed on are saved', async () => {
+      const { save } = await suggested(null, fitAt(46))
       doubleClick(200, true)
       runFrames(3)
       key('Enter')
       await waitFor(() => expect(placed().length).toBeGreaterThan(0))
-      expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+      expect(autoMarkOf('103')?.kind).not.toBe('marked')
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(save).toHaveBeenCalled())
+      await waitFor(() => expect(autoMarkOf('103')).toEqual({ kind: 'marked' }))
     })
 
     // A jump moves the grid as a hand move does, and a hand move leaves what is off its beats
