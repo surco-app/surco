@@ -188,7 +188,7 @@ describe('compareToBaseline', () => {
     )
   })
 
-  // Review Focus 4: a recipe added without regenerating the baseline, or one removed, names
+  // A recipe added without regenerating the baseline, or one removed, names
   // itself so the message can say which.
   it('names a recipe the baseline lacks as missing and one the run lacks as orphan', () => {
     const baseline = benchRun([recipeRun('a'), recipeRun('gone')])

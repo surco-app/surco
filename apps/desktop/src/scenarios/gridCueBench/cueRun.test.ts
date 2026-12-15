@@ -283,7 +283,7 @@ describe('runCues', () => {
     expect(metrics.drops).toEqual({ expected: 2, found: 2, right: 2, sure: 4, sureRight: 2 })
   })
 
-  // Review Focus 2: the public engine hears no audio, so with no rekordbox phrases it proposes
+  // The public engine hears no audio, so with no rekordbox phrases it proposes
   // nothing. That is a track left unmarked, never a perfect one.
   it('counts nothing and no perfect track when the engine proposes nothing', () => {
     const metrics = runCues(textbookTrack, textbook, basicEngine, {
@@ -300,7 +300,7 @@ describe('runCues', () => {
     expect(numbersOf(metrics).every(Number.isFinite)).toBe(true)
   })
 
-  // Review Focus 1: a track with no kick and no drop has nothing to mark, whatever the engine,
+  // A track with no kick and no drop has nothing to mark, whatever the engine,
   // and leaving it unmarked is exactly right.
   it('expects and finds no cue on a track of pads alone', () => {
     const pads = recipe({ sections: [{ kind: 'pads', bars: 64 } satisfies Section] })

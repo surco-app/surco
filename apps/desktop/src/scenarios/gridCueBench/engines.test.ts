@@ -29,7 +29,7 @@ afterAll(() => {
 })
 
 describe('benchEngines', () => {
-  // Review Focus 3: a checkout without the private engine still runs the bench on the public one.
+  // A checkout without the private engine still runs the bench on the public one.
   it('gives only the public engine where there is no brain', async () => {
     const root = freshRoot()
 
