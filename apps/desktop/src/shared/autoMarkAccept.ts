@@ -14,16 +14,20 @@ export function withoutCallInBar<T extends { ms: number }>(
   return proposed.filter((p) => !calls.includes(barAt(p.ms)))
 }
 
+export function proposalsOnGrid(proposals: DropProposal[], grid: { ms: number }[]): DropProposal[] {
+  const beats = grid.map((b) => b.ms)
+  return proposals.map((p) => ({
+    ...p,
+    ms: beats[nearestBeat(beats, p.ms)],
+  }))
+}
+
 export function dropsOnGrid(
   input: DropInput,
   grid: { ms: number }[],
   taste: DropTaste | null = null,
 ): DropProposal[] {
-  const beats = grid.map((b) => b.ms)
-  return autoCue.dropProposals(input, taste).map((p) => ({
-    ...p,
-    ms: beats[nearestBeat(beats, p.ms)],
-  }))
+  return proposalsOnGrid(autoCue.dropProposals(input, taste), grid)
 }
 
 export function acceptOnDraft(
