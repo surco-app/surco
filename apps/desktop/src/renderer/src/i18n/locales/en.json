@@ -1387,7 +1387,8 @@
         "sure_other": "{{count}} sure",
         "detail": "{{cues}}, {{sure}}",
         "mark_one": "Mark {{count}} track",
-        "mark_other": "Mark {{count}} tracks"
+        "mark_other": "Mark {{count}} tracks",
+        "progress": "{{done}} of {{total}}"
       },
       "batch": {
         "withProposals": "With proposals",

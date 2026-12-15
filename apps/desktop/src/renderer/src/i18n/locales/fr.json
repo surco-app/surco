@@ -1387,7 +1387,8 @@
         "sure_other": "{{count}} sûrs",
         "detail": "{{cues}}, {{sure}}",
         "mark_one": "Marquer {{count}} morceau",
-        "mark_other": "Marquer {{count}} morceaux"
+        "mark_other": "Marquer {{count}} morceaux",
+        "progress": "{{done}} sur {{total}}"
       },
       "batch": {
         "withProposals": "Avec propositions",

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient } from '@tanstack/react-query'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
@@ -11,7 +12,13 @@ import type { CueProfile } from '../../../shared/cueProfile'
 import { ALL_SLOTS } from '../../../shared/cueRules'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
-import { acceptAutoMarks, autoMarkTracks, clearCueDrafts } from './cueAutoMark'
+import {
+  type AutoMarkRun,
+  acceptAutoMarks,
+  autoMarkTracks,
+  clearCueDrafts,
+  useAutoMarkRun,
+} from './cueAutoMark'
 import {
   autoMarkOf,
   cueDraftKey,
@@ -107,6 +114,20 @@ describe('Auto marcar over several tracks', () => {
     expect(autoMarkOf('104')).toEqual(proposed(bar(32), bar(96)))
     expect([...unsavedCueTracks()]).toEqual([])
     expect(api.cues.save).not.toHaveBeenCalled()
+  })
+
+  it('says which track it is on and clears when it ends, so the panel can show the run', async () => {
+    const { client } = setup()
+    const seen: (AutoMarkRun | null)[] = []
+    const { result } = renderHook(() => {
+      const run = useAutoMarkRun()
+      seen.push(run)
+      return run
+    })
+    await act(() => autoMarkTracks(client, ['103', '104']))
+    expect(seen).toContainEqual({ index: 0, total: 2, contentId: '103' })
+    expect(seen).toContainEqual({ index: 1, total: 2, contentId: '104' })
+    expect(result.current).toBeNull()
   })
 
   it('reads each track’s grid, phrases and detailed wave, as the editor’s button does', async () => {

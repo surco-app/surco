@@ -1387,7 +1387,8 @@
         "sure_other": "{{count}} sicuri",
         "detail": "{{cues}}, {{sure}}",
         "mark_one": "Segna {{count}} brano",
-        "mark_other": "Segna {{count}} brani"
+        "mark_other": "Segna {{count}} brani",
+        "progress": "{{done}} di {{total}}"
       },
       "batch": {
         "withProposals": "Con proposte",

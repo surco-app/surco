@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { useSyncExternalStore } from 'react'
 import type { DropInput } from '../../../shared/autoCue'
 import { acceptOnDraft, dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
 import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
@@ -66,10 +67,38 @@ async function autoMarkOne(client: QueryClient, contentId: string): Promise<Auto
   return open.length === 0 ? { kind: 'marked' } : { kind: 'proposed', proposals: open }
 }
 
+export interface AutoMarkRun {
+  index: number
+  total: number
+  contentId: string
+}
+
+let autoMarkRun: AutoMarkRun | null = null
+const runListeners = new Set<() => void>()
+
+export function keepAutoMarkRun(run: AutoMarkRun | null): void {
+  autoMarkRun = run
+  for (const listener of runListeners) listener()
+}
+
+function subscribeAutoMarkRun(listener: () => void): () => void {
+  runListeners.add(listener)
+  return () => runListeners.delete(listener)
+}
+
+export function useAutoMarkRun(): AutoMarkRun | null {
+  return useSyncExternalStore(subscribeAutoMarkRun, () => autoMarkRun)
+}
+
 export async function autoMarkTracks(client: QueryClient, contentIds: string[]): Promise<void> {
-  for (const [i, contentId] of contentIds.entries()) {
-    if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
-    keepAutoMark(contentId, await autoMarkOne(client, contentId))
+  try {
+    for (const [i, contentId] of contentIds.entries()) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
+      keepAutoMarkRun({ index: i, total: contentIds.length, contentId })
+      keepAutoMark(contentId, await autoMarkOne(client, contentId))
+    }
+  } finally {
+    keepAutoMarkRun(null)
   }
 }
 

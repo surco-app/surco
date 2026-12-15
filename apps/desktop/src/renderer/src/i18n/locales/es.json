@@ -1387,7 +1387,8 @@
         "sure_other": "{{count}} seguros",
         "detail": "{{cues}}, {{sure}}",
         "mark_one": "Marcar {{count}} pista",
-        "mark_other": "Marcar {{count}} pistas"
+        "mark_other": "Marcar {{count}} pistas",
+        "progress": "{{done}} de {{total}}"
       },
       "batch": {
         "withProposals": "Con propuestas",

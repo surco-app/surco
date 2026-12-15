@@ -11,6 +11,7 @@ import type { GridCheck } from '../../../shared/gridAudit'
 import { type CommentMode, phrasedComment } from '../../../shared/phraseCount'
 import type { LibraryTracks, Settings, TrackCues } from '../../../shared/types'
 import i18n from '../i18n'
+import { keepAutoMarkRun } from '../lib/cueAutoMark'
 import {
   autoMarkAnswered,
   autoMarkOf,
@@ -62,6 +63,7 @@ async function clickSave(): Promise<void> {
 
 afterEach(() => {
   cleanup()
+  keepAutoMarkRun(null)
   resetCueSession()
 })
 
@@ -168,6 +170,31 @@ function setup(
     changeTargets,
   }
 }
+
+describe('Progress while marking', () => {
+  it('shows how far the marking is and on which track, so a long playlist is not a silent wait', () => {
+    setup()
+    act(() => keepAutoMarkRun({ index: 0, total: 2, contentId: '104' }))
+    expect(screen.getByTestId('cues-marks-progress')).toHaveTextContent(
+      i18n.t('editor.cues.marks.progress', { done: 1, total: 2 }),
+    )
+    expect(screen.getByTestId('cues-marks-progress-track')).toHaveTextContent('Summer Sky')
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+    expect(screen.queryByTestId('cues-auto-mark-all')).toBeNull()
+    act(() => keepAutoMarkRun(null))
+    expect(screen.queryByTestId('cues-marks-progress')).toBeNull()
+    expect(screen.getByTestId('cues-auto-mark-all')).toBeInTheDocument()
+  })
+
+  it('names the track being marked even when the selection no longer holds it, with no name', () => {
+    setup()
+    act(() => keepAutoMarkRun({ index: 3, total: 9, contentId: '999' }))
+    expect(screen.getByTestId('cues-marks-progress')).toHaveTextContent(
+      i18n.t('editor.cues.marks.progress', { done: 4, total: 9 }),
+    )
+    expect(screen.getByTestId('cues-marks-progress-track')).toBeEmptyDOMElement()
+  })
+})
 
 describe('Phrases over several selected tracks', () => {
   it('stops offering the phrases over several tracks to a DJ who turned them off in Settings', () => {

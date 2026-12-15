@@ -1387,7 +1387,8 @@
         "sure_other": "確実 {{count}} 件",
         "detail": "{{cues}}、{{sure}}",
         "mark_one": "{{count}} トラックをマーク",
-        "mark_other": "{{count}} トラックをマーク"
+        "mark_other": "{{count}} トラックをマーク",
+        "progress": "{{done}} / {{total}}"
       },
       "batch": {
         "withProposals": "提案あり",

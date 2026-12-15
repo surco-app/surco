@@ -16,6 +16,7 @@ import {
   acceptAutoMarks,
   type ClearedCues,
   clearCueDrafts,
+  useAutoMarkRun,
 } from '../lib/cueAutoMark'
 import { flowName } from '../lib/cueFlowName'
 import { cueProgramOf } from '../lib/cuePrograms'
@@ -105,6 +106,7 @@ export function CuesBatchSection({
   const queryClient = useQueryClient()
   const settings = useAppSettings()
   const marks = useAutoMarks()
+  const run = useAutoMarkRun()
   const unsavedAll = useUnsavedCueTracks()
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -486,7 +488,31 @@ export function CuesBatchSection({
               )
             })}
         </ul>
-        {unmarkedIds.length > 0 && proposals === 0 && (
+        {run && (
+          <div data-testid="cues-marks-progress" className="mt-3 max-w-80">
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={run.total}
+              aria-valuenow={run.index}
+              className="h-0.5 overflow-hidden rounded-full bg-[var(--color-line)]"
+            >
+              <div
+                className="h-full origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard motion-reduce:transition-none"
+                style={{ transform: `scaleX(${run.index / run.total})` }}
+              />
+            </div>
+            <p className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-fg-dim">
+              <span className="shrink-0 tabular-nums">
+                {tr('editor.cues.marks.progress', { done: run.index + 1, total: run.total })}
+              </span>
+              <span data-testid="cues-marks-progress-track" className="min-w-0 truncate text-fg">
+                {targets.find((t) => t.contentId === run.contentId)?.label ?? ''}
+              </span>
+            </p>
+          </div>
+        )}
+        {!run && unmarkedIds.length > 0 && proposals === 0 && (
           <div className="mt-3 flex min-h-7 flex-wrap items-center gap-3.5 text-xs">
             <button
               type="button"
