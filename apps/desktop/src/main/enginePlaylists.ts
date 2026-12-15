@@ -370,6 +370,10 @@ function readSmartRows(db: EngineDb, listUuid: string): EntityRow[] {
     .all(...content.params) as EntityRow[]
 }
 
+export function engineSmartTrackIds(db: EngineDb, listUuid: string): number[] {
+  return readSmartRows(db, listUuid).map((r) => r.trackId)
+}
+
 function gridDriftOf(read: TrackCues | null): { gridDriftMs?: number } {
   const drift = read
     ? cueGridDrift(
