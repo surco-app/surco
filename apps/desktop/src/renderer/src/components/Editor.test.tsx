@@ -24,6 +24,7 @@ import type {
   LoudnessResult,
   NormalizeConfig,
   PairProbe,
+  SaveCuesRequest,
   Settings,
   TrackMetadata,
   TrackProperties,
@@ -3052,6 +3053,7 @@ describe('Editor multi-select', () => {
   })
 
   it('hands the cues batch its way to leave a row in Actividad', async () => {
+    const written = new Map<string, unknown[]>()
     const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
     installApi({
       cues: {
@@ -3062,17 +3064,31 @@ describe('Editor multi-select', () => {
           grid: GRID,
           strong: [],
           phrases: [{ ms: 112000, kind: 'up' as const }],
-          cues: [],
+          cues: written.get(id) ?? [],
           wave: null,
           durationMs: 400000,
           fingerprint: 'f0',
           gridFingerprint: '',
         })),
         liveCues: vi.fn(async (ids: string[]) =>
-          Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
+          Object.fromEntries(
+            ids.map((id) => [id, { cues: written.get(id) ?? [], fingerprint: 'f0' }]),
+          ),
         ),
         queued: vi.fn(async () => null),
-        save: vi.fn(async () => {}),
+        // A save the program took reads back with its cues: accept looks there for whether it entered.
+        save: vi.fn(async (reqs: SaveCuesRequest[]) => {
+          for (const r of reqs)
+            written.set(
+              r.contentId,
+              r.wanted.map(({ id, ms, kind, color }, at) => ({
+                id: id ?? `w${at}`,
+                ms,
+                kind,
+                color,
+              })),
+            )
+        }),
       },
     })
     onTestFinished(() => {
