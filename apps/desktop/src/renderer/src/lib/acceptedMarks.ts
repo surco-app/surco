@@ -6,6 +6,7 @@ import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { editableGridOf } from '../../../shared/gridEdit'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
+import { cueProgramOf } from './cuePrograms'
 import {
   type AutoMark,
   cueDraftKey,
@@ -75,6 +76,13 @@ export interface MarksBack {
 }
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
+
+// A program that keeps no colour, such as Traktor, reads every hot cue back in its fixed one:
+// that is what a colour we wrote looks like there, not a colour the DJ gave.
+const readBackColour = (contentId: string): ((colour: number | null) => number | null) => {
+  const fixed = cueProgramOf(contentId).fixedColour
+  return (colour) => fixed ?? colour
+}
 
 const sameSave = (a: QueuedCues, b: QueuedCues): boolean =>
   JSON.stringify([a.wanted, a.fingerprint, a.grid ?? null, a.gridFingerprint ?? null]) ===
@@ -168,11 +176,13 @@ export async function saveAcceptedMarks(
 // one on the same spot, since accept never moves a cue the track had. Anything left over must
 // be a cue the save added; any other cue came later and would be lost, so the track is left.
 function cuesBack(
+  contentId: string,
   now: TrackCueRow[],
   before: WantedCue[],
   wrote: WantedCue[],
-  idsStable: boolean,
 ): WantedCue[] | null {
+  const idsStable = programOf(contentId) === 'rekordbox'
+  const read = readBackColour(contentId)
   const left = [...now]
   const back: WantedCue[] = []
   for (const cue of before) {
@@ -190,8 +200,15 @@ function cuesBack(
     // Undo takes back only what accept did: a colour that no longer is the one accept wrote
     // was given by the DJ since, in the program, and is theirs.
     const written = wrote.find((w) => w.kind === cue.kind && near(w.ms, cue.ms))
-    const theirs = written !== undefined && row.color !== written.color
-    back.push({ ...cue, id: row.id, color: theirs ? row.color : cue.color })
+    const theirs = written !== undefined && row.color !== read(written.color)
+    // The same for a nudge under SAME_POSITION_MS: the program's position is the DJ's.
+    const nudged = written !== undefined && row.ms !== written.ms
+    back.push({
+      ...cue,
+      id: row.id,
+      ms: nudged ? row.ms : cue.ms,
+      color: theirs ? row.color : cue.color,
+    })
   }
   return left.every((r) => wrote.some((w) => w.kind === r.kind && near(w.ms, r.ms))) ? back : null
 }
@@ -265,7 +282,7 @@ export async function undoAcceptedMarks(
         ? null
         : verbatim
           ? had
-          : cuesBack(read.cues, had, before.wrote.wanted, programOf(contentId) === 'rekordbox')
+          : cuesBack(contentId, read.cues, had, before.wrote.wanted)
     if (!read || !back) {
       outcomes.set(contentId, 'changed')
       continue
@@ -340,10 +357,14 @@ export interface MarksDone {
 // give the cues other ids: every cue there is one that save wrote, colour included. A cue the
 // DJ added or recoloured in between is theirs, not ours to undo; one they took away has no row
 // left for undo to put the track's cue back on.
-const heldAsWritten = (now: WantedCue[], first: MarksBefore): boolean =>
-  now.every((c) =>
-    first.wrote.wanted.some((w) => w.kind === c.kind && near(w.ms, c.ms) && w.color === c.color),
+function heldAsWritten(now: WantedCue[], first: MarksBefore): boolean {
+  const read = readBackColour(first.contentId)
+  return now.every((c) =>
+    first.wrote.wanted.some(
+      (w) => w.kind === c.kind && near(w.ms, c.ms) && read(w.color) === c.color,
+    ),
   )
+}
 
 // A second accept on the same selection, such as the doubtful ones after Solo los seguros,
 // joins the first instead of taking its Deshacer: undo puts each track back as it was before

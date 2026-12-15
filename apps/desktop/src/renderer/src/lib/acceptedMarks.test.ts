@@ -9,6 +9,7 @@ import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
 import { HOT_KINDS, type WantedCue } from '../../../shared/cueRules'
 import { programOf } from '../../../shared/djProgram'
 import { editableGridOf } from '../../../shared/gridEdit'
+import { TRAKTOR_CUE_COLOR } from '../../../shared/traktorContent'
 import type {
   LibraryTracks,
   QueuedCues,
@@ -99,11 +100,12 @@ function programRows(contentId: string, wanted: WantedCue[], fresh: () => string
       return wanted.map((w) => row(w, w.id ?? fresh()))
     // withTraktorCues writes first the elements it keeps as they were, here the grid marker
     // and a cue of the DJ's without a button, and then the wanted cues in order, without CALLs
-    // or H. traktorCueRows names each cue by its place in the ENTRY.
+    // or H. traktorCueRows names each cue by its place in the ENTRY, and Traktor keeps no
+    // colour, so every hot cue reads back in its one fixed colour.
     case 'traktor':
       return hotOnly
         .filter((w) => w.kind !== HOT_KINDS[HOT_KINDS.length - 1])
-        .map((w, i) => row(w, String(i + TRAKTOR_KEPT)))
+        .map((w, i) => ({ ...row(w, String(i + TRAKTOR_KEPT)), color: TRAKTOR_CUE_COLOR }))
     // engineHotCues and seratoCueRows name a cue by its slot, the slot of its letter.
     case 'engine':
     case 'serato':
@@ -595,6 +597,28 @@ describe('undoing the marks accepted over a selection', () => {
     const undone = await undoAcceptedMarks(client, [before], settings, () => true)
     expect(undone).toMatchObject({ ok: true, skipped: 0 })
     expect(savedOf(0, '103')?.wanted).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: back }])
+  })
+
+  // A nudge too small to tell the cue from another is still the DJ's fine work in the program.
+  it("keeps where the DJ nudged one of the track's cues in the program since the accept", async () => {
+    const nudged = bar(8) + 20
+    const { client, savedOf } = setup({
+      reads: { '103': { ...READ, cues: [{ ...hot('a', nudged), color: 3 }], fingerprint: 'w' } },
+    })
+    const before: MarksBefore = {
+      contentId: '103',
+      path: '/m/103.wav',
+      label: '103',
+      flowId: MIX_IN.id,
+      cues: [{ id: 'a', ms: bar(8), kind: 1, color: null }],
+      loopIds: [],
+      fromQueue: null,
+      mark: null,
+      wrote: { wanted: [{ id: 'a', ms: bar(8), kind: 1, color: 3 }], fingerprint: 'f0' },
+    }
+    const undone = await undoAcceptedMarks(client, [before], settings, () => true)
+    expect(undone).toMatchObject({ ok: true, skipped: 0 })
+    expect(savedOf(0, '103')?.wanted).toEqual([{ id: 'a', ms: nudged, kind: 1, color: null }])
   })
 
   it('skips a track the DJ added a cue to since, so undo does not delete it', async () => {
