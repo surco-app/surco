@@ -4,7 +4,7 @@ import type { GridAudit } from '../shared/gridAudit'
 import { activity } from './activity'
 import { BEAT_GRID_NAMESPACE, cachedAnalysis, peekAnalysis, storeAnalysis } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
-import { type BeatGridFit, GRID_DETECTOR } from './beatGrid'
+import { type BeatGridFit, GRID_AUDIT_DETECTOR, GRID_DETECTOR } from './beatGrid'
 import { measureBeatGrid, measureGridAudit } from './ffmpeg'
 
 const GRID_AUDIT_NAMESPACE = 'grid-audit-v1'
@@ -30,8 +30,9 @@ async function heardAgain<T extends { detector?: number }>(
   priority: 'high' | 'low',
   kept: T | null,
   measure: () => Promise<T | null>,
+  current: (kept: T | null) => boolean = heardNow,
 ): Promise<T | null> {
-  if (priority === 'low' || heardNow(kept)) return kept
+  if (priority === 'low' || current(kept)) return kept
   // A file that cannot be read now (a volume not mounted) still has the fit it was given.
   const fresh = await measure().catch(() => null)
   if (fresh === null) return kept
@@ -73,9 +74,16 @@ export async function cachedGridAudit(
       windows,
       total,
       heardPerMinute: minutes > 0 ? heard / minutes : 0,
-      detector: GRID_DETECTOR,
+      detector: GRID_AUDIT_DETECTOR,
     }
   }
+  // Only whole-millisecond beats are heard another way since the audit's own detector: a
+  // reading of beats with decimals kept by the fit's detector is the one it would give now.
+  const whole = beats.every(Number.isInteger)
+  const current = (kept: { detector?: number } | null): boolean =>
+    kept === null ||
+    kept.detector === GRID_AUDIT_DETECTOR ||
+    (!whole && kept.detector === GRID_DETECTOR)
   const kept = await cachedAnalysis(namespace, file, measure)
-  return heardAgain(namespace, file, priority, kept, measure)
+  return heardAgain(namespace, file, priority, kept, measure, current)
 }

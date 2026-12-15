@@ -28,7 +28,7 @@ const measured = {
   windows: [{ ms: 6000, offsetMs: 2 }],
   total: 1,
   heardPerMinute: 30,
-  detector: GRID_DETECTOR,
+  detector: GRID_AUDIT_DETECTOR,
 }
 const auditBefore = { windows: [{ ms: 6000, offsetMs: 105 }], total: 1, heardPerMinute: 15 }
 const measureGridAudit = vi.hoisted(() => vi.fn())
@@ -37,7 +37,7 @@ vi.mock('./ffmpeg', () => ({ measureGridAudit, measureBeatGrid }))
 
 import { activity } from './activity'
 import { storeAnalysis } from './analysisCache'
-import { GRID_DETECTOR } from './beatGrid'
+import { GRID_AUDIT_DETECTOR, GRID_DETECTOR } from './beatGrid'
 import { cachedBeatGrid, cachedGridAudit } from './beatGridCache'
 
 function track(): string {
@@ -162,5 +162,45 @@ describe('a track heard by an older detector', () => {
     measureGridAudit.mockReset().mockResolvedValue(run)
     expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'low')).toEqual(auditBefore)
     expect(measureGridAudit).not.toHaveBeenCalled()
+  })
+
+  // Since 3 only the audit of whole-millisecond beats is heard another way. Hearing again
+  // every fit and every audit on the DJ's next look would decode a library for nothing.
+  describe('with its fit and its audit kept by the detector before this one', () => {
+    const keptAtTwo = async (file: string, beats: number[]) => {
+      measureBeatGrid.mockReset().mockResolvedValue(fit)
+      await cachedBeatGrid(file, 'low')
+      const grid = createHash('sha1')
+        .update(`0|${beats.join(',')}`)
+        .digest('hex')
+      const kept = { ...measured, windows: [], detector: GRID_DETECTOR }
+      await storeAnalysis(`grid-audit-v1-${grid}`, file, kept)
+      measureGridAudit.mockReset().mockResolvedValue(run)
+      measureBeatGrid.mockReset()
+      return kept
+    }
+
+    it('has a grid of whole milliseconds read again when its editor asks, on the fit it had', async () => {
+      const file = track()
+      await keptAtTwo(file, [0, 500, 1000])
+      expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'high')).toEqual(measured)
+      expect(measureGridAudit).toHaveBeenCalledWith(file, [0, 500, 1000], 0, false)
+      expect(await cachedBeatGrid(file, 'high')).toEqual(fit)
+      expect(measureBeatGrid).not.toHaveBeenCalled()
+    })
+
+    it('keeps the reading of a grid with decimals, which is heard as it was', async () => {
+      const file = track()
+      const kept = await keptAtTwo(file, [0.4, 500.4, 1000.4])
+      expect(await cachedGridAudit(file, [0.4, 500.4, 1000.4], 0, 'high')).toEqual(kept)
+      expect(measureGridAudit).not.toHaveBeenCalled()
+    })
+
+    it('keeps the reading of whole milliseconds for the sweep in the background', async () => {
+      const file = track()
+      const kept = await keptAtTwo(file, [0, 500, 1000])
+      expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'low')).toEqual(kept)
+      expect(measureGridAudit).not.toHaveBeenCalled()
+    })
   })
 })

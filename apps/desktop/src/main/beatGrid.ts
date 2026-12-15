@@ -44,9 +44,12 @@ function hitStart(rises: number[], steepest: number): number {
 }
 
 // Which way of hearing the hit a kept fit or audit came from. 2 chooses it by the kick's click;
-// 3 also hears a grid of whole milliseconds on the line through its beats. What was kept by
-// an earlier one is heard again when its DJ asks about the track.
-export const GRID_DETECTOR = 3
+// what was kept before carries none and is heard again when its DJ asks about the track.
+export const GRID_DETECTOR = 2
+
+// An audit of whole-millisecond beats is also heard on the line through them since 3. The
+// fit and the audit of beats with decimals are heard as before, so those kept at 2 stand.
+export const GRID_AUDIT_DETECTOR = 3
 
 export interface BeatGridFit {
   bpm: number
@@ -397,20 +400,23 @@ function kickedWindows(
   }
   const stored = heardOn(beatsMs)
   if (!beatsMs.every(Number.isInteger)) return stored
-  // rekordbox keeps a beat as a whole millisecond. Folded on those, a kick smears by up to
-  // half of one each way, and a mix where it barely stands out drops below what counts as
-  // heard. The line through them is the grid the program means, so it is heard too and the
-  // reading that heard more is kept: the stored one on a tie, as it always read.
+  // rekordbox keeps a beat as the whole millisecond below it. Folded on those, a kick smears
+  // by up to one, and a mix where it barely stands out drops below what counts as heard. The
+  // line through them is the grid the program means, so it is heard too and the reading that
+  // heard more is kept: the stored one on a tie, as it always read.
   const meant = heardOn(unrounded(beatsMs))
   return meant.kicked.length > stored.kicked.length ? meant : stored
 }
 
 const UNROUND_REACH_BEATS = 8
-// A whole millisecond is at most half of one from its beat. Past this, with the slack a short
-// line takes, the beats do not sit on one line: a splice or a change of tempo, left as stored.
+// A whole millisecond is within half of one of the line through its neighbours. Past this,
+// with the slack a short line takes, the beats do not sit on one line: a splice or a change
+// of tempo, left as stored.
 const ROUNDED_WITHIN_MS = 0.75
 
-// Each whole-millisecond beat moved onto the line through its neighbours.
+// Each whole-millisecond beat moved onto the line through its neighbours. That line runs
+// through the middle of the stored values, half a millisecond before the beats rekordbox cut
+// the decimals from, which is where the stored grid reads and what the lead was measured on.
 export function unrounded(beatsMs: number[]): number[] {
   return beatsMs.map((beat, i) => {
     const from = Math.max(0, i - UNROUND_REACH_BEATS)
