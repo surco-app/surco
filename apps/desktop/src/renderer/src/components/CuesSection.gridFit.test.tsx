@@ -184,6 +184,17 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
   })
 
+  // Auto leaves a grid alone when the tempo Surco hears has nothing to do with it. The button
+  // stayed lit for good on those tracks, and pressing it did nothing the DJ could see.
+  it('stops asking once pressed on a track whose grid Auto leaves as it is', async () => {
+    setup({ bpm: 160, firstMs: 0 })
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(fitButton()).not.toHaveAttribute('data-needs-fix'))
+    expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
+  })
+
   it('asks to be pressed first on a track with no cues, even on a grid already on the kicks', async () => {
     setup(ON_BEAT, { ...READ, cues: [] })
     await ready()

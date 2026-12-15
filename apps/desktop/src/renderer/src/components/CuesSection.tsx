@@ -984,10 +984,16 @@ function Editing({
   // until the grid is the one it left.
   const asksForAuto =
     needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+  const [, setLeftAlone] = useState(0)
   const fitGridByHand = (next: EditableGrid) => {
     // Auto hands back the very grid it was given when it leaves it alone: nothing to carry the
-    // cues onto, nothing to undo.
-    if (next === state.grid) return
+    // cues onto, nothing to undo. It is still the grid Auto left, or the button would go on
+    // asking for a press that changes nothing.
+    if (next === state.grid) {
+      keepAutoFittedGrid(cue.contentId, next)
+      setLeftAlone((n) => n + 1)
+      return
+    }
     setGridPressed(false)
     fitGridTo(next)
   }
@@ -1847,8 +1853,8 @@ function Editing({
   latest.current = state
   const autoFit = async (next: EditableGrid) => {
     const was = state.grid
-    if (next === was || !was || !gridFit) return
     fitGridByHand(next)
+    if (next === was || !was || !gridFit) return
     // Suggestions still on screen are waiting for the grid: a save here would count as the DJ's
     // answer for the track and take them away.
     if (
