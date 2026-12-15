@@ -233,7 +233,11 @@ export function runCues(
     taken.map((p) => p.ms),
     options.flowId,
   )
-  const expected = marked(truthReading, truth.drops.map(onAppClock), options.flowId)
+  // The flow on the true drops, less any cue where nothing sounds: a deck started there plays
+  // silence, so the right answer is no cue at all, and leaving it out must not read as missing.
+  const sounds = (c: DraftCue) =>
+    onTruthClock(c.ms) >= truth.soundFromMs && onTruthClock(c.ms) <= truth.soundUntilMs
+  const expected = marked(truthReading, truth.drops.map(onAppClock), options.flowId).filter(sounds)
   const cues = cueMetrics(found, expected, truth)
 
   const downbeats = truth.beats.filter((b) => b.beat === 1).map((b) => b.ms)

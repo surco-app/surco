@@ -46,9 +46,9 @@ export interface Recipe {
 export interface RecipeExpectation {
   before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
   outcome: 'untouched' | 'saved' | 'review' | 'unmeasured'
-  // Auto mark with the default flow on the program's grid, every proposal accepted. A cue in
-  // silence is named apart: where the flow's own countdown falls before the sound, leaving it out
-  // is right and still reads as a cue missing, so `perfect` alone cannot say the app got it right.
+  // Auto mark with the default flow on the program's grid, every proposal accepted. `perfect`
+  // already rules out a cue in silence; it is stated apart because the spec names it as a fault
+  // of its own, and a gap there reads as that fault and not as some cue off.
   cues?: { perfect: boolean; inSilence: number }
 }
 export interface Truth {

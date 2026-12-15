@@ -97,6 +97,11 @@ describe('runCues', () => {
     expect(metrics.cues.inSilence).toBe(1)
     expect(metrics.cues.outside).toBe(0)
     expect(metrics.perfect).toBe(false)
+    // No cue where nothing sounds is ever expected, so the one the flow put there is one nobody
+    // asked for, and every cue that was asked for is found where it should be.
+    expect(metrics.cues.exact).toBe(metrics.cues.expected)
+    expect(metrics.cues.missing).toBe(0)
+    expect(metrics.cues.extra).toBe(1)
   })
 
   // The brief's own case at 128 BPM: the four bars before the first beat (7.5 s) do not fit in

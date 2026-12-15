@@ -222,8 +222,8 @@ const CUE_RECIPES: Recipe[] = [
   // Real tracks carried a cue before anything sounds. Five seconds of silence and a
   // drop twelve bars in: at 180 the drop's 16-bar countdown lands in the silence (at 128 it would
   // fall before the file and the flow drops it). The rules count from the drop and never look
-  // where the sound starts (cueRules.ts). A correct app leaves no cue in silence, which the bench
-  // reads as that countdown missing, so this one is never perfect.
+  // where the sound starts (cueRules.ts). A correct app places the rest and leaves no cue in
+  // silence; the bench never expects one there (cueRun.ts), so that app is perfect here.
   {
     ...clean('silence-then-early-drop', 180, 500, [
       { kind: 'kicks', bars: 12 },
@@ -240,7 +240,7 @@ const CUE_RECIPES: Recipe[] = [
       { bar: 52, kind: 'chorus' },
       { bar: 84, kind: 'outro' },
     ],
-    expect: { ...LEFT_ALONE, cues: { perfect: false, inSilence: 0 } },
+    expect: MARKED_RIGHT,
   },
   // An intro of pads that swells for half a minute before the first kick: the cues still belong
   // on the drops, not on the rise.
