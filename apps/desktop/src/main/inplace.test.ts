@@ -427,6 +427,33 @@ describe('removeRenamedOriginal', () => {
     expect(await exists(newPath)).toBe(true)
   })
 
+  // Backups says what became of each original: a source removed once it reached the output
+  // folder was not renamed by a conversion, so it is kept under a reason of its own.
+  it('keeps the original under the reason it is given, renamed when none is', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'surco-rm-'))
+    const reasons: string[] = []
+    configureOriginalKeeper(async (_path, reason) => {
+      reasons.push(reason)
+      return null
+    })
+    try {
+      for (const [name, reason] of [
+        ['a', undefined],
+        ['b', 'moved'],
+      ] as const) {
+        const oldPath = join(dir, `${name}.wav`)
+        const newPath = join(dir, `${name}.aiff`)
+        await writeFile(oldPath, 'a')
+        await writeFile(newPath, 'b')
+        await removeRenamedOriginal(oldPath, newPath, false, reason)
+      }
+    } finally {
+      configureOriginalKeeper(null)
+    }
+
+    expect(reasons).toEqual(['renamed', 'moved'])
+  })
+
   it('does nothing when input and output are the same path', async () => {
     dir = await mkdtemp(join(tmpdir(), 'surco-rm-'))
     const path = join(dir, 'song.wav')

@@ -41,6 +41,7 @@ import type {
   Settings,
   TrackMetadata,
   TrashEntry,
+  TrashReason,
   TrimRange,
 } from '../shared/types'
 import {
@@ -130,7 +131,12 @@ export interface ProcessTrackDeps {
   trackTmp: (path: string) => void
   untrackTmp: (path: string) => void
   recordConversion: () => void
-  removeRenamedOriginal: (inputPath: string, target: string, alreadyKept?: boolean) => Promise<void>
+  removeRenamedOriginal: (
+    inputPath: string,
+    target: string,
+    alreadyKept?: boolean,
+    reason?: TrashReason,
+  ) => Promise<void>
   addToAppleMusic: (target: string, meta: TrackMetadata, coverPath?: string) => Promise<string>
   updateInAppleMusic: (
     persistentId: string,
@@ -1898,7 +1904,7 @@ export async function runProcessTrack(
           )
           originalKept = true
         } else
-          await deps.removeRenamedOriginal(job.inputPath, target).then(
+          await deps.removeRenamedOriginal(job.inputPath, target, false, 'moved').then(
             () => {
               sourceRetired = true
             },

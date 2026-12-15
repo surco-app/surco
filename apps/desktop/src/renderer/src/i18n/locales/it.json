@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "sostituito da una conversione",
       "renamed": "rinominato da una conversione",
+      "moved": "spostato nella cartella di destinazione",
       "deleted": "eliminato da Surco",
       "restored-over": "messo da parte ripristinandone un altro"
     },
@@ -446,6 +447,7 @@
       "all": "Tutto",
       "replaced": "Sostituiti",
       "renamed": "Rinominati",
+      "moved": "Spostati",
       "deleted": "Eliminati",
       "restored-over": "Messi da parte"
     },
@@ -3924,6 +3926,7 @@
       "hide": "Nascondi file",
       "expires": "Si eliminano da soli dopo {{days}} giorni, o prima se superano {{size}}.",
       "renamedTo": "Rinominato da una conversione in «{{name}}»",
+      "movedTo": "Spostato nella cartella di destinazione come «{{name}}»",
       "replacedBy": "Sostituito da «{{name}}» in una conversione"
     },
     "footer": "Di ogni programma conserviamo le ultime 5 copie. I file musicali, {{days}} giorni.",

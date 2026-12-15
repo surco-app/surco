@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "remplacé par une conversion",
       "renamed": "renommé par une conversion",
+      "moved": "déplacé dans le dossier de sortie",
       "deleted": "supprimé depuis Surco",
       "restored-over": "mis de côté en restaurant un autre"
     },
@@ -446,6 +447,7 @@
       "all": "Tout",
       "replaced": "Remplacés",
       "renamed": "Renommés",
+      "moved": "Déplacés",
       "deleted": "Supprimés",
       "restored-over": "Mis de côté"
     },
@@ -3924,6 +3926,7 @@
       "hide": "Masquer les fichiers",
       "expires": "Ils s’effacent d’eux-mêmes après {{days}} jours, ou plus tôt s’ils dépassent {{size}}.",
       "renamedTo": "Renommé par une conversion en « {{name}} »",
+      "movedTo": "Déplacé dans le dossier de sortie sous « {{name}} »",
       "replacedBy": "Remplacé par « {{name}} » lors d’une conversion"
     },
     "footer": "Pour chaque logiciel, nous gardons les 5 dernières sauvegardes. Pour les fichiers de musique, {{days}} jours.",

@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "durch eine Konvertierung ersetzt",
       "renamed": "durch eine Konvertierung umbenannt",
+      "moved": "in den Ausgabeordner verschoben",
       "deleted": "aus Surco gelöscht",
       "restored-over": "beim Wiederherstellen eines anderen beiseitegelegt"
     },
@@ -446,6 +447,7 @@
       "all": "Alle",
       "replaced": "Ersetzt",
       "renamed": "Umbenannt",
+      "moved": "Verschoben",
       "deleted": "Gelöscht",
       "restored-over": "Beiseitegelegt"
     },
@@ -3924,6 +3926,7 @@
       "hide": "Dateien ausblenden",
       "expires": "Werden nach {{days}} Tagen von selbst gelöscht, oder früher, wenn sie {{size}} überschreiten.",
       "renamedTo": "Durch eine Konvertierung umbenannt in „{{name}}“",
+      "movedTo": "Als „{{name}}“ in den Ausgabeordner verschoben",
       "replacedBy": "Bei einer Konvertierung durch „{{name}}“ ersetzt"
     },
     "footer": "Von jedem Programm behalten wir die letzten 5 Backups. Musikdateien {{days}} Tage.",

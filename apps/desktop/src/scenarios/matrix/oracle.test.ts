@@ -843,40 +843,40 @@ describe('matrix file oracle', () => {
   describe('what became of a loose source', () => {
     const looseDir = scenarioDir('matrix-oracle-loose')
     const source = join(looseDir, 'suelta.wav')
-    const renamed = [{ originalPath: source, reason: 'renamed' as const }]
+    const moved = [{ originalPath: source, reason: 'moved' as const }]
     const base = { status: 'ok', sourcePath: source, removes: true, originals: [] }
     const present = () => writeFileSync(source, 'x')
     const gone = () => rmSync(source, { force: true })
 
     it('accepts a source moved into Originals once the copy checked out', () => {
       gone()
-      expect(looseSourceBroken({ ...base, originals: renamed })).toEqual([])
+      expect(looseSourceBroken({ ...base, originals: moved })).toEqual([])
     })
 
     it('sees the source left in its folder with the setting on', () => {
       present()
-      expect(looseSourceBroken({ ...base, originals: renamed })).toEqual([
+      expect(looseSourceBroken({ ...base, originals: moved })).toEqual([
         { invariant: 'unique', detail: 'origen: sigue en su carpeta con el ajuste de quitarlo' },
       ])
     })
 
-    it('sees a source gone without an entry renamed in Originals', () => {
+    it('sees a source gone without an entry moved in Originals', () => {
       gone()
       expect(
-        looseSourceBroken({ ...base, originals: [{ originalPath: source, reason: 'replaced' }] }),
-      ).toEqual([{ invariant: 'unique', detail: 'origen: sin entrada renamed en Originales' }])
+        looseSourceBroken({ ...base, originals: [{ originalPath: source, reason: 'renamed' }] }),
+      ).toEqual([{ invariant: 'unique', detail: 'origen: sin entrada moved en Originales' }])
     })
 
     it('sees the source removed although the copy did not check out', () => {
       gone()
-      expect(looseSourceBroken({ ...base, status: 'mismatch', originals: renamed })).toEqual([
+      expect(looseSourceBroken({ ...base, status: 'mismatch', originals: moved })).toEqual([
         { invariant: 'unique', detail: 'origen: quitado con el veredicto mismatch' },
       ])
     })
 
     it('sees the source removed with the setting off', () => {
       gone()
-      expect(looseSourceBroken({ ...base, removes: false, originals: renamed })).toEqual([
+      expect(looseSourceBroken({ ...base, removes: false, originals: moved })).toEqual([
         { invariant: 'unique', detail: 'origen: quitado con el ajuste apagado' },
       ])
       present()

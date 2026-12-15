@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "substituït per una conversió",
       "renamed": "una conversió li ha canviat el nom",
+      "moved": "portat a la carpeta de sortida",
       "deleted": "esborrat des de Surco",
       "restored-over": "apartat en restaurar-ne un altre"
     },
@@ -446,6 +447,7 @@
       "all": "Tot",
       "replaced": "Substituïts",
       "renamed": "Amb el nom canviat",
+      "moved": "Portats",
       "deleted": "Esborrats",
       "restored-over": "Apartats"
     },
@@ -3924,6 +3926,7 @@
       "hide": "Amagar els fitxers",
       "expires": "S'esborren sols al cap de {{days}} dies, o abans si passen de {{size}}.",
       "renamedTo": "Una conversió li ha canviat el nom a «{{name}}»",
+      "movedTo": "Portat a la carpeta de sortida com a «{{name}}»",
       "replacedBy": "Substituït per «{{name}}» en una conversió"
     },
     "footer": "De cada programa desem les últimes 5 còpies. Els fitxers de música, {{days}} dies.",

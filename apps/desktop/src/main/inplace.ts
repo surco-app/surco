@@ -2,7 +2,7 @@ import { stat, unlink } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { errorWithKey } from '../shared/errorKeys'
 import { editsInPlace, fileNamePart, formatExtension } from '../shared/format'
-import type { OutputFormat } from '../shared/types'
+import type { OutputFormat, TrashReason } from '../shared/types'
 import { keepOriginal } from './originalKeeper'
 
 export interface OutputTarget {
@@ -127,10 +127,13 @@ export async function fileIdentity(path: string): Promise<string | undefined> {
 // rename that only changes case (Song.WAV → Song.wav) is the *same* file on the
 // case-insensitive macOS/Windows volumes Surco runs on — unlinking the old path
 // there would delete the file we just wrote.
+// `reason` is what Backups says became of it: a loose source removed once its copy reached the
+// output folder is 'moved', since nothing renamed it.
 export async function removeRenamedOriginal(
   input: string,
   output: string,
   alreadyKept = false,
+  reason: TrashReason = 'renamed',
 ): Promise<void> {
   if (input === output) return
   const [inStat, outStat] = await Promise.all([
@@ -141,7 +144,7 @@ export async function removeRenamedOriginal(
     // Into Surco's trash when one is configured (see originalKeeper.ts), or the system
     // trash when that has no room for it, so the user can get the old file back; a plain
     // unlink only where the setting keeps no copy or no trash exists (unit tests).
-    if (alreadyKept || !(await keepOriginal(input, 'renamed', output, { untilChecked: true })))
+    if (alreadyKept || !(await keepOriginal(input, reason, output, { untilChecked: true })))
       await unlink(input).catch((err: NodeJS.ErrnoException) => {
         if (err.code !== 'ENOENT') throw err
       })

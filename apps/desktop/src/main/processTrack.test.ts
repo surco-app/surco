@@ -6224,6 +6224,8 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
       '/in/song.wav',
       '/out/Artist - Title.aiff',
+      false,
+      'moved',
     )
     expect(result.sourceRetired).toBe(true)
   })
@@ -6235,6 +6237,8 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
       '/in/song.aiff',
       '/out/Artist - Title.aiff',
+      false,
+      'moved',
     )
     expect(result.sourceRetired).toBe(true)
   })
@@ -6430,6 +6434,8 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
       '/in/song.wav',
       '/out/Artist - Title.aiff',
+      false,
+      'moved',
     )
     expect(result.sourceRetired).toBe(true)
   })

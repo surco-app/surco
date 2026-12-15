@@ -1463,7 +1463,7 @@ export interface LooseSourceFate {
 }
 
 // With the setting on, the copy in the output folder is the only one left: the source may go
-// only once that copy checked out, and only into Originals as `renamed`, where Restore brings
+// only once that copy checked out, and only into Originals as `moved`, where Restore brings
 // it back. With it off, or before the check says ok, the source stays where it was.
 export function looseSourceBroken(o: LooseSourceFate): Broken[] {
   const there = located(o.sourcePath) !== null
@@ -1473,9 +1473,9 @@ export function looseSourceBroken(o: LooseSourceFate): Broken[] {
   if (o.status !== 'ok') return there ? [] : fail(`quitado con el veredicto ${said}`)
   if (there) return fail('sigue en su carpeta con el ajuste de quitarlo')
   const source = canonical(o.sourcePath)
-  return o.originals.some((e) => e.reason === 'renamed' && canonical(e.originalPath) === source)
+  return o.originals.some((e) => e.reason === 'moved' && canonical(e.originalPath) === source)
     ? []
-    : fail('sin entrada renamed en Originales')
+    : fail('sin entrada moved en Originales')
 }
 
 export function originalBroken(o: OriginalFate): Broken[] {

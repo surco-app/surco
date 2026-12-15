@@ -448,9 +448,11 @@ function MusicFiles({
                     >
                       {replacement && entry.reason === 'renamed'
                         ? tr('copies.music.renamedTo', { name: replacement })
-                        : replacement && replacement !== entry.name
-                          ? tr('copies.music.replacedBy', { name: replacement })
-                          : tr(`trash.reason.${entry.reason}`)}
+                        : replacement && entry.reason === 'moved'
+                          ? tr('copies.music.movedTo', { name: replacement })
+                          : replacement && replacement !== entry.name
+                            ? tr('copies.music.replacedBy', { name: replacement })
+                            : tr(`trash.reason.${entry.reason}`)}
                     </div>
                     <div className="truncate text-xs text-fg-faint">
                       <Tooltip label={folderOf(entry.originalPath)} />

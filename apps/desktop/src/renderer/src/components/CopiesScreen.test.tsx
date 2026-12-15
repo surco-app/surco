@@ -775,6 +775,37 @@ describe('CopiesScreen music files', () => {
     expect(es.copies.music.renamedTo).toBe('Renombrado por una conversión a «{{name}}»')
   })
 
+  // A source removed once its copy reached the output folder was neither renamed nor
+  // converted when the copy kept its format: the row says where it went, and its own chip
+  // finds those sources apart from what conversions renamed.
+  it('says a removed source went to the output folder, under a chip of its own', () => {
+    renderMusic([
+      ...crate(8, { reason: 'renamed', outputPath: '/Music/Crate/Track.flac' }),
+      entry({ id: 'm', reason: 'moved', outputPath: '/Out/Track.aiff' }),
+    ])
+    const rows = screen.getAllByTestId('trash-reason').map((r) => r.textContent)
+    expect(rows).toContain(i18n.t('copies.music.movedTo', { name: 'Track.aiff' }))
+    expect(es.copies.music.movedTo).toBe('Llevado a la carpeta de salida como «{{name}}»')
+    expect(screen.getByTestId('trash-filter-moved')).toHaveTextContent('1')
+    fireEvent.click(screen.getByTestId('trash-filter-moved'))
+    expect(screen.getAllByTestId('trash-row')).toHaveLength(1)
+  })
+
+  it('names the reason of a removed source with nothing written in its place', () => {
+    renderMusic([entry({ reason: 'moved' })])
+    expect(screen.getByTestId('trash-reason')).toHaveTextContent(
+      new RegExp(`^${i18n.t('trash.reason.moved')}$`),
+    )
+    expect(es.trash.reason.moved).toBe('llevado a la carpeta de salida')
+  })
+
+  // A store written by a newer version can hold a reason this one does not know: the row is
+  // still listed and the screen still opens.
+  it('still lists an entry whose reason it does not know', () => {
+    renderMusic([entry({ reason: 'later' as TrashEntry['reason'] })])
+    expect(screen.getAllByTestId('trash-row')).toHaveLength(1)
+  })
+
   it('spells out the whole new name of a long rename instead of cutting it', () => {
     const long = 'HH Traxx – Nia Owen – The funk (Original mix) [Extended Club Version].aiff'
     renderMusic([entry({ reason: 'renamed', outputPath: `/Music/Crate/${long}` })])
@@ -792,6 +823,7 @@ describe('CopiesScreen music files', () => {
       renamed: 'renombrado por una conversión',
       deleted: 'borrado desde Surco',
       'restored-over': 'apartado al restaurar otro',
+      moved: 'llevado a la carpeta de salida',
     })
   })
 
