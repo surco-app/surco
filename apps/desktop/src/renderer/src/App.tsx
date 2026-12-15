@@ -250,8 +250,8 @@ import { fillMeasuredPatches } from './lib/fillMeasured'
 import { fitMovedBesides } from './lib/fitMovedBesides'
 import { type FitMode, referenceDeck } from './lib/fitReference'
 import { focusWhenMounted } from './lib/focusWhenMounted'
-import { gridNote } from './lib/gridNote'
 import type { GridReviewsHere } from './lib/gridCollection'
+import { gridNote } from './lib/gridNote'
 import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
 import { pushImportNotice } from './lib/importNotices'
@@ -621,6 +621,10 @@ interface ListRemoval {
   covers: (string | undefined)[]
   batches: { rows: TrackItem[]; positions: number[]; seq: number }[]
 }
+
+// The list's own actions are a loose word in the accent, as the secondary actions of Settings.
+const LIST_ACTION =
+  'press rounded-md px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
 
 // How long a search left on in Tracks waits for the tags of the files just added before it is
 // judged on their names alone (decided with Vicent on 08/12).
@@ -7696,7 +7700,7 @@ export default function App(): React.JSX.Element {
                                     setSearch('')
                                     if (!inPlayer) setFilterSelection(EMPTY_FILTER)
                                   }}
-                                  className="press rounded-md border border-[var(--color-line)] bg-[var(--color-field)] px-2.5 py-1 text-xs text-fg-dim outline-none hover:text-fg focus:border-[var(--color-accent)]"
+                                  className={LIST_ACTION}
                                 >
                                   {tr('sidebar.search.reset')}
                                 </button>
@@ -7712,70 +7716,84 @@ export default function App(): React.JSX.Element {
                               </p>
                             ) : null
                           ) : (
-                            <TrackList
-                              showWaves={listWaves}
-                              columns={inPlayer}
-                              playerColumns={playerColumns}
-                              addedOf={playlistScope?.addedOf}
-                              tracks={visibleRows}
-                              selectedId={selectedKey}
-                              selectedIds={selectedKeySet}
-                              outputFormat={
-                                settings?.outputFormat === 'source'
-                                  ? 'aiff'
-                                  : (settings?.outputFormat ?? 'aiff')
-                              }
-                              bindings={bindings}
-                              onSelect={onSelectTrack}
-                              onActivate={toggleTrack}
-                              onPlayKey={playFromKey}
-                              onRemove={removeFromList}
-                              removesRows={removablePlaylist !== null}
-                              onSwipeRemove={sourceProgram === null ? removeOne : undefined}
-                              musicTab={browser.source === 'appleMusic'}
-                              fitsKey={similarTo?.key}
-                              onAcceptReview={acceptReviewRow}
-                              onPrefetch={handlePrefetch}
-                              renderMenu={renderTrackMenu}
-                              scrollRootRef={listScrollRef}
-                              separatorBefore={
-                                playlistScope && sortBy === 'import' ? shownSeparators : undefined
-                              }
-                              trailingSeparators={
-                                playlistScope && sortBy === 'import'
-                                  ? playlistScope.trailingSeparators
-                                  : undefined
-                              }
-                              positions={listPositions}
-                              reorder={reorder}
-                              onReorderBlocked={
-                                crateOpen && canEdit(sourceEdit, 'move') && !reorderEnabled
-                                  ? tellReorderBlocked
-                                  : undefined
-                              }
-                              outsideFilter={outsideFilterIds}
-                              noteOf={gridNoteOf}
-                              onVisible={onListRowVisible}
-                              rowRegistry={rowEls}
-                              revealRowRef={revealRowRef}
-                              backupAtByPath={backupAtByPath}
-                              pendingCuePaths={pendingCuePaths}
-                              matchingIds={matchingIds}
-                              replacedShifts={replacedShifts}
-                              gridReviews={gridReviewStates}
-                              unsavedCueIds={unsavedCueIds}
-                              playedPaths={playedPaths}
-                              autoMarkById={autoMarkById}
-                              onOpenBackup={onOpenBackup}
-                              duplicateRankById={duplicateRankById}
-                              onLoadA={inPlayer ? loadRowA : undefined}
-                              onLoadB={inPlayer ? loadRowB : undefined}
-                              onDeckA={onDeckA}
-                              onDeckB={onDeckB}
-                              offDeck={offDeck}
-                              reference={fitReference ?? undefined}
-                              fitOf={inPlayer ? fitScores : undefined}
-                            />
+                            <>
+                              <TrackList
+                                showWaves={listWaves}
+                                columns={inPlayer}
+                                playerColumns={playerColumns}
+                                addedOf={playlistScope?.addedOf}
+                                tracks={visibleRows}
+                                selectedId={selectedKey}
+                                selectedIds={selectedKeySet}
+                                outputFormat={
+                                  settings?.outputFormat === 'source'
+                                    ? 'aiff'
+                                    : (settings?.outputFormat ?? 'aiff')
+                                }
+                                bindings={bindings}
+                                onSelect={onSelectTrack}
+                                onActivate={toggleTrack}
+                                onPlayKey={playFromKey}
+                                onRemove={removeFromList}
+                                removesRows={removablePlaylist !== null}
+                                onSwipeRemove={sourceProgram === null ? removeOne : undefined}
+                                musicTab={browser.source === 'appleMusic'}
+                                fitsKey={similarTo?.key}
+                                onAcceptReview={acceptReviewRow}
+                                onPrefetch={handlePrefetch}
+                                renderMenu={renderTrackMenu}
+                                scrollRootRef={listScrollRef}
+                                separatorBefore={
+                                  playlistScope && sortBy === 'import' ? shownSeparators : undefined
+                                }
+                                trailingSeparators={
+                                  playlistScope && sortBy === 'import'
+                                    ? playlistScope.trailingSeparators
+                                    : undefined
+                                }
+                                positions={listPositions}
+                                reorder={reorder}
+                                onReorderBlocked={
+                                  crateOpen && canEdit(sourceEdit, 'move') && !reorderEnabled
+                                    ? tellReorderBlocked
+                                    : undefined
+                                }
+                                outsideFilter={outsideFilterIds}
+                                noteOf={gridNoteOf}
+                                onVisible={onListRowVisible}
+                                rowRegistry={rowEls}
+                                revealRowRef={revealRowRef}
+                                backupAtByPath={backupAtByPath}
+                                pendingCuePaths={pendingCuePaths}
+                                matchingIds={matchingIds}
+                                replacedShifts={replacedShifts}
+                                gridReviews={gridReviewStates}
+                                unsavedCueIds={unsavedCueIds}
+                                playedPaths={playedPaths}
+                                autoMarkById={autoMarkById}
+                                onOpenBackup={onOpenBackup}
+                                duplicateRankById={duplicateRankById}
+                                onLoadA={inPlayer ? loadRowA : undefined}
+                                onLoadB={inPlayer ? loadRowB : undefined}
+                                onDeckA={onDeckA}
+                                onDeckB={onDeckB}
+                                offDeck={offDeck}
+                                reference={fitReference ?? undefined}
+                                fitOf={inPlayer ? fitScores : undefined}
+                              />
+                              {filterActive && (
+                                // Under the last row, where a short list ends and the eye
+                                // asks where the rest went. The search clears from its field.
+                                <button
+                                  type="button"
+                                  data-testid="clear-filters"
+                                  onClick={() => setFilterSelection(EMPTY_FILTER)}
+                                  className={`${LIST_ACTION} mx-auto my-2 block`}
+                                >
+                                  {tr('sidebar.filter.clear')}
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       )}

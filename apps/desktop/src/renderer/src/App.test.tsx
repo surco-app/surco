@@ -31,8 +31,8 @@ import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
 import type { DjProgram } from '../../shared/djProgram'
-import { gridReviewKey } from '../../shared/gridReview'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
+import { gridReviewKey } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
 import { withPhraseCount } from '../../shared/phraseCount'
@@ -15882,6 +15882,36 @@ describe('App multi-select convert', () => {
       restore()
       clock.mockRestore()
     }
+  })
+
+  // A filter that leaves rows gives no sign under them that the list is cut short, and the
+  // way back is a menu away. The search has its own ✕ in the field, so it brings no action.
+  it('offers to clear the filters under the rows a filter leaves, and not for a search', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi.fn().mockResolvedValueOnce(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'T' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+
+    fireEvent.click(screen.getByTestId('clear-filters'))
+
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+    expect(screen.getByTestId('track-search')).toHaveValue('T')
   })
 
   // A file a program's playlist had already opened has its row before it is dropped: it
