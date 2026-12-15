@@ -959,6 +959,11 @@ describe('TrackContextMenu with several tracks selected', () => {
     for (const id of expected) expect(screen.getByTestId(id)).not.toHaveAttribute('aria-disabled')
   })
 
+  it('keeps matching over a selection, because it works on every selected track', () => {
+    renderMenu({ ...everything, onMatch: vi.fn(), multi: true })
+    expect(screen.getByTestId('track-menu-matching')).not.toHaveAttribute('aria-disabled')
+  })
+
   it('keeps merging blocks, because it joins every selected block and not just the clicked row', () => {
     renderMenu({ ...everything, onMergeMatch: vi.fn(), multi: true })
     expect(screen.getByTestId('track-menu-merge-match')).not.toHaveAttribute('aria-disabled')

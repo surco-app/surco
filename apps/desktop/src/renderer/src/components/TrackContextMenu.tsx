@@ -1,5 +1,5 @@
 import type React from 'react'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
@@ -795,7 +795,7 @@ export function TrackContextMenu({
       ),
     ],
   ]
-    .map((group) => (group || []).filter(Boolean))
+    .map((group) => (group || []).filter(isValidElement))
     .filter((group) => group.length > 0)
 
   // On the body, out of the list's stacking context: inside it the panel divider beside the
@@ -840,8 +840,7 @@ export function TrackContextMenu({
         className={`${MENU_SURFACE} absolute min-w-[210px] max-w-[320px]`}
       >
         {groups.map((group, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: groups never reorder
-          <Fragment key={i}>
+          <Fragment key={group[0].key}>
             {i > 0 && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
             {group}
           </Fragment>

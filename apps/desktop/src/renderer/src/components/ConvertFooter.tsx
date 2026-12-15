@@ -339,9 +339,8 @@ export function ConvertFooter({
     !musicAdded &&
     (musicExt !== 'flac' || hasMusicCopy) &&
     (!inMusicLibraryOnly || hasMusicCopy)
-  // A selection's button carries how many tracks it runs, so a click never leaves that to
-  // guess; the count fits the flex-1 body without moving the toggle. That only some of the
-  // selection will run is also said to a screen reader through the button's name.
+  // A selection's button says how many tracks it runs. The count fits the flex-1 body, so the
+  // toggle does not move. A screen reader also hears when only some of the selection will run.
   const batchCount = readyCount ?? selectedCount
   const batchSome = batchCount < selectedCount
   const batchLabel = isMulti
