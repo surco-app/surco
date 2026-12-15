@@ -119,7 +119,9 @@ describe('programGridOf', () => {
             Math.abs(beats[2 * i + 1].ms - (t.ms + truth.beats[i + 1].ms) / 2),
           ).toBeLessThanOrEqual(0.5)
       })
-      beats.forEach((b, j) => expect(b.beat).toBe(((truth.beats[0].beat - 1 + j) % 4) + 1))
+      beats.forEach((b, j) => {
+        expect(b.beat).toBe(((truth.beats[0].beat - 1 + j) % 4) + 1)
+      })
     },
   )
 
