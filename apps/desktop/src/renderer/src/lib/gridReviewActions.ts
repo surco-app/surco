@@ -1,12 +1,17 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { GridRef, GridReviewEntry } from '../../../shared/gridReview'
+import {
+  type GridLeft,
+  type GridRef,
+  type GridReviewEntry,
+  gridReviewKey,
+} from '../../../shared/gridReview'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { forgetGridAdjust, type GridBefore, undoGridAdjusts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { type CollectionSettings, type GridReviewsHere, gridReviewsHere } from './gridCollection'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 
-type Adjusted = GridReviewEntry & { state: { kind: 'adjusted' } }
+export type Adjusted = GridReviewEntry & { state: { kind: 'adjusted' } }
 
 export const isAdjusted = (entry: GridReviewEntry): entry is Adjusted =>
   entry.state.kind === 'adjusted'
@@ -77,15 +82,18 @@ export async function putGridBack(
   return put
 }
 
-export async function forgetGridReviews(
+// Surco saved another grid on a track it had adjusted before. The entry goes on telling the
+// grid the DJ had, and what Surco left there becomes the grid just saved: the way back goes
+// ahead only on a track that reads as left. Written from the entry as it was before the save,
+// and at once: read from the store now, the editor may already have retired it for a track
+// that no longer reads as it said.
+export async function leftAnew(
   client: QueryClient,
-  settings: CollectionSettings,
-  contentIds: string[],
+  entry: Adjusted,
+  left: GridLeft,
+  afterMs: number | null,
 ): Promise<void> {
-  const { entries } = gridReviewsHere(await client.fetchQuery(gridReviewsQuery), settings)
-  const gone = entries.filter((e) => contentIds.includes(e.contentId))
-  if (gone.length === 0) return
-  await window.api.gridReviews.remove(gone.map(refOf))
+  await window.api.gridReviews.add([{ ...entry, state: { ...entry.state, left, afterMs } }])
   await changed(client)
 }
 
@@ -97,10 +105,37 @@ export async function restoreGridReview(
   await changed(client)
 }
 
+// While Surco saves a grid of its own on a track, or takes that save back, the track does not
+// read as its entry says and the entry is rewritten only at the end. Nothing is retired there
+// meanwhile: a retire that read the store before the rewrite would remove the entry after it.
+const saving = new Map<string, number>()
+export function surcoSavesGrid(contentId: string): () => void {
+  saving.set(contentId, (saving.get(contentId) ?? 0) + 1)
+  let done = false
+  return () => {
+    if (done) return
+    done = true
+    const left = (saving.get(contentId) ?? 1) - 1
+    if (left > 0) saving.set(contentId, left)
+    else saving.delete(contentId)
+  }
+}
+
 // The read the editor holds can be a moment behind a save the program has just taken from its
 // queue, so the track is asked once more before an entry that looks untrue is retired.
 export async function retireIfChanged(client: QueryClient, entry: Adjusted): Promise<void> {
   if ((await gridTaken(client, entry.contentId, entry.state.left)) !== false) return
+  // Surco may have saved another grid there meanwhile and told its entry so: the entry in
+  // the store is then no longer the one found untrue.
+  const stored = await client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 })
+  const now = stored.entries.find((e) => gridReviewKey(e) === gridReviewKey(entry))
+  if (
+    !now ||
+    !isAdjusted(now) ||
+    JSON.stringify(now.state.left) !== JSON.stringify(entry.state.left) ||
+    saving.has(entry.contentId)
+  )
+    return
   await window.api.gridReviews.remove([refOf(entry)])
   await changed(client)
 }

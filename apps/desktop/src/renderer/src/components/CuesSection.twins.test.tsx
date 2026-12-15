@@ -60,6 +60,7 @@ function setup(
   settings: Partial<Settings> = {},
   twins: Record<string, LibraryTracks> = { '/m/g.wav': { traktor: TRAKTOR } },
   reads: Record<string, Partial<TrackCues>> = {},
+  gridReviews?: Api['gridReviews'],
 ) {
   const calls: string[] = []
   const askToApply = vi.fn<Api['dj']['askToApply']>(async () => {
@@ -94,6 +95,7 @@ function setup(
     },
   })
   api.dj.askToApply = askToApply
+  if (gridReviews) api.gridReviews = gridReviews
   const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => null)
   api.reviewReplaced = reviewReplaced
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -159,6 +161,40 @@ describe('a flow placed in the cue editor reaches the other DJ programs', () => 
     await waitFor(() =>
       expect(reviewReplaced).toHaveBeenCalledWith('/m/g.wav', ['rekordbox', 'traktor']),
     )
+  })
+
+  // The save carries the flow to the twin in Traktor, whose grid nobody has looked at: the
+  // entry of a grid Surco adjusted there holds the only way back to the one it had.
+  it('answers what Surco said about the grid of the track saved, and not about its twin in another program', async () => {
+    const aside = (contentId: string) => ({
+      collection: '',
+      contentId,
+      path: '/m/g.wav',
+      label: 'Gowan',
+      at: 1,
+      state: { kind: 'aside' as const, reason: { kind: 'unsaved' as const } },
+    })
+    const remove = vi.fn<Api['gridReviews']['remove']>(async () => true)
+    const { saveRekordboxCues } = setup(
+      {},
+      undefined,
+      {},
+      {
+        list: async () => ({ entries: [aside('103'), aside(TRAKTOR)], accepted: {} }),
+        add: async () => true,
+        remove,
+        accept: async () => true,
+        onChanged: () => () => {},
+      },
+    )
+    await ready()
+    markAt(bar(64))
+    await screen.findByTestId('cues-twin-traktor')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    expect(savedIds(saveRekordboxCues)).toEqual(['103', TRAKTOR])
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+    expect(remove).toHaveBeenCalledWith([{ collection: '', contentId: '103' }])
   })
 
   it('counts again with the new rules when the DJ changes the flow', async () => {

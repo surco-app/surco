@@ -165,16 +165,19 @@ import {
   subscribeFocusHold,
   takeHeldFocus,
 } from '../lib/focusHold'
+import { forgetGridReviews } from '../lib/forgetGridReviews'
 import { judgeFitted } from '../lib/gridAdjust'
 import { auditCheckOf } from '../lib/gridAuditCheck'
+import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import {
-  forgetGridReviews,
   isAdjusted,
+  leftAnew,
   putGridBack,
   retireIfChanged,
   reviewGrid,
+  surcoSavesGrid,
 } from '../lib/gridReviewActions'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
@@ -1795,15 +1798,21 @@ function Editing({
     const reviewed = reqs.map((r) =>
       r.contentId === cue.contentId && cue.programPath ? { ...r, path: cue.programPath } : r,
     )
-    for (const [path, programs] of savedReviews(reviewed)) {
-      review(path, programs).catch((error) => window.api.logError(String(error)))
-    }
+    // Not for a grid Auto saved by itself, which is nobody's look at the track's cues.
+    if (answered)
+      for (const [path, programs] of savedReviews(reviewed)) {
+        review(path, programs).catch((error) => window.api.logError(String(error)))
+      }
     // The DJ's own save is their look at these tracks, grid included: what Surco adjusted or
-    // set aside there is answered.
+    // set aside there is answered. A grid Auto saved by itself is not their look: the entry
+    // of a grid Surco adjusted before stays, with the way back to the one the DJ had.
+    // Only the tracks the DJ had changes on: a twin the flow was carried to in another
+    // program is written here with nobody having looked at its grid.
     forgetGridReviews(
       queryClient,
       settings,
-      reqs.map((r) => r.contentId),
+      reqs.map((r) => r.contentId).filter((id) => id === cue.contentId || kept.has(id)),
+      answered ? {} : { keepAdjusted: cue.contentId },
     ).catch((error) => window.api.logError(String(error)))
     // The open track on the grid its cues were placed on, which a grid moved here has not
     // reached the cache yet; the rest of a lot on the grid last read for each, or read for one
@@ -1903,10 +1912,12 @@ function Editing({
     )
       return
     const fittedOn = cue.contentId
+    const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
     const verdict = await judgeFitted({
       draft: { ...state, grid: was },
       ctx,
       was: ctx.beats,
+      stored: programBeats,
       grid: next,
       before: gridCheck,
       otherTempo: Math.abs(gridFit.bpm - was.bpm) / was.bpm >= SAME_TEMPO_RATIO,
@@ -1915,7 +1926,20 @@ function Editing({
       toleranceMs: tolerance,
       checkOf: (beats) => auditCheckOf(fittedOn, beats, 'high', programBeats),
     })
-    if (verdict.kind !== 'adjusted' || shownTrack.current !== fittedOn) return
+    if (shownTrack.current !== fittedOn) return
+    // The fit is the grid the program already holds, to the millisecond it keeps: nothing to
+    // save. It goes off the screen, and the grid is taken as good as the batch takes it.
+    if (verdict.kind === 'same') {
+      if (sameGrid(latest.current.grid, next)) {
+        dispatch({ type: 'undo' })
+        keepAutoFittedGrid(fittedOn, was)
+      }
+      window.api.gridReviews
+        .accept(gridRefIn(settings, fittedOn), read.gridFingerprint)
+        .catch((error) => window.api.logError(String(error)))
+      return
+    }
+    if (verdict.kind !== 'adjusted') return
     // Touched again while Surco measured: what is on screen is no longer what was judged.
     const shown = latest.current
     if (
@@ -1930,8 +1954,25 @@ function Editing({
     setSaving(true)
     // rekordbox refuses some saves with a notice and no error, so a save that resolved is
     // checked on the track itself before it is told as saved and offered to undo.
-    const saved = await saveDraft(shown, false)
-    const taken = saved && (await gridTaken(queryClient, fittedOn, left)) === true
+    // Until its entry in To review tells the grid saved here, the track does not read as that
+    // entry says, and it must not be retired for it.
+    const entryTold = surcoSavesGrid(fittedOn)
+    // What follows the write can fail too, and is then a save that failed: left to throw,
+    // the editor stayed saving for good, with no Save and no undo.
+    const saved = await saveDraft(shown, false).catch((error) => {
+      window.api.logError(String(error))
+      setSaveFailed(true)
+      return false
+    })
+    // Only a track seen without the grid is a refused save. One that could not be read may
+    // well hold it, and its way back is kept, as the batch keeps its entry.
+    const taken =
+      saved && (await gridTaken(queryClient, fittedOn, left).catch(() => null)) !== false
+    if (taken && adjustedBefore)
+      await leftAnew(queryClient, adjustedBefore, left, verdict.afterMs).catch((error) =>
+        window.api.logError(String(error)),
+      )
+    entryTold()
     savingRef.current = false
     setSaving(false)
     if (saved && !taken) {
@@ -1966,6 +2007,7 @@ function Editing({
         grid: was,
         cues: state.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
         left,
+        review: adjustedBefore ?? undefined,
       })
   }
   // A save leaves the draft no step to go back: the editor opens again on what the program

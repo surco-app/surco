@@ -233,6 +233,36 @@ describe('createProgramQueue', () => {
     expect(repoint).toHaveBeenCalledTimes(1)
   })
 
+  // The program closes while a save waits: the watcher writes it, with nobody having asked.
+  // A cue save checked meanwhile read the track before that write ended, and a save about to
+  // be refused passed for one the program had taken.
+  it('lets a caller wait for the apply the watcher started when the program closed', async () => {
+    const { pq, running, repoint } = setup()
+    pq.queue.enqueue([], [REPOINT])
+    pq.watch.poke()
+    await vi.advanceTimersByTimeAsync(0)
+    running.now = false
+    let written = (): void => {}
+    repoint.mockImplementationOnce(
+      (_c, list) =>
+        new Promise((resolve) => {
+          written = () => resolve(list.map(() => ({ written: true })))
+        }),
+    )
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(repoint).toHaveBeenCalledTimes(1)
+    let settled = false
+    void pq.settle().then(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+    written()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(true)
+    pq.watch.stop()
+  })
+
   it('settles after an apply that threw too, and at once when none is going on', async () => {
     const { pq, running, repoint } = setup()
     await expect(pq.settle()).resolves.toBeUndefined()

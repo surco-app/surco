@@ -120,6 +120,31 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect(autoMarkAnswered('103')).toBe(true)
   })
 
+  // The editor's own save answers what Surco had said about the track's grid. Saved from
+  // anywhere else, the track stayed in To review as adjusted by Surco, with a way back that
+  // no longer applied. Not so its twin in another program, whose grid nobody looked at.
+  it('answers what Surco said about the grid of each track the DJ saved, and not about its twins', async () => {
+    const { api, client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
+    const aside = (contentId: string) => ({
+      collection: '',
+      contentId,
+      path: '/m/a.wav',
+      label: 'A',
+      at: 1,
+      state: { kind: 'aside' as const, reason: { kind: 'unsaved' as const } },
+    })
+    api.gridReviews.list = vi.fn(async () => ({
+      entries: [aside('103'), aside(TRAKTOR)],
+      accepted: {},
+    }))
+    const remove = vi.fn(async () => true)
+    api.gridReviews.remove = remove
+    keep('103', '/m/a.wav', flowPlaced())
+    await saveAllCueDrafts(client, SETTINGS)
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+    expect(remove).toHaveBeenCalledWith([{ collection: '', contentId: '103' }])
+  })
+
   // The editor's save carries a flow onto the same file in the other programs; saving on
   // quit must leave the libraries as the editor's Save would have.
   it('saves the flow on the twins in the other programs too', async () => {
