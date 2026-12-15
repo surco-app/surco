@@ -7,11 +7,13 @@ import {
   baselineJson,
   compareToBaseline,
   driftMessage,
+  driftsByRecipe,
   gapProblems,
   meetsExpectation,
   type RecipeRun,
   readBaseline,
   readPrivateGaps,
+  unexplainedDrifts,
 } from './baseline'
 import type { CueMetrics } from './cueRun'
 import type { GridMetrics } from './gridRun'
@@ -214,6 +216,49 @@ describe('compareToBaseline', () => {
     ])
     expect(message).toContain('new')
     expect(message.trimEnd().endsWith('npm run bench:update')).toBe(true)
+  })
+})
+
+describe('before an update', () => {
+  const drift = (recipe: string, kind: string, metric = 'cues.mix-in/program/all.cues.exact') =>
+    ({ recipe, metric, was: 1, now: 2, kind }) as Parameters<typeof driftsByRecipe>[0][number]
+
+  it('lists every drift it is about to accept under its recipe', () => {
+    const text = driftsByRecipe([
+      drift('a', 'worse'),
+      drift('b', 'better'),
+      drift('a', 'changed', 'grid.zones-batch.kept'),
+    ])
+    expect(text.split('\n')).toEqual([
+      'a',
+      '  cues.mix-in/program/all.cues.exact: 1 -> 2 (worse)',
+      '  grid.zones-batch.kept: 1 -> 2 (changed)',
+      'b',
+      '  cues.mix-in/program/all.cues.exact: 1 -> 2 (better)',
+    ])
+  })
+
+  // A regression can read as an improvement (a stricter audit flips a known gap and moves the
+  // rest the other way), so a move that looks fine on a recipe with no known gap to explain it
+  // must be accepted on purpose.
+  it('holds back a better or changed figure on a recipe with no known gap', () => {
+    const marked = recipe('m', { knownGap: { grid: 'a reason (beatGrid.ts:1)' } })
+    const recipes = [recipe('a'), marked, recipe('p')]
+    const drifts = [
+      drift('a', 'better'),
+      drift('a', 'changed'),
+      drift('a', 'worse'),
+      drift('a', 'missing'),
+      drift('m', 'better'),
+      drift('p', 'better'),
+      drift('summary', 'better', 'perfectTracks'),
+      drift('new', 'missing', 'recipe'),
+    ]
+
+    expect(unexplainedDrifts(drifts, recipes, { p: 'misses a drop (engine.rs:1)' })).toEqual([
+      drift('a', 'better'),
+      drift('a', 'changed'),
+    ])
   })
 })
 

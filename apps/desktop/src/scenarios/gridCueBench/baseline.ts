@@ -310,6 +310,38 @@ export function driftMessage(drifts: Drift[]): string {
   ].join('\n')
 }
 
+// What an update is about to accept, recipe by recipe, so nothing enters the baseline unread.
+export function driftsByRecipe(drifts: Drift[]): string {
+  const recipes = [...new Set(drifts.map((d) => d.recipe))]
+  return recipes
+    .flatMap((recipe) => [
+      recipe,
+      ...drifts
+        .filter((d) => d.recipe === recipe)
+        .map((d) => `  ${d.metric}: ${d.was} -> ${d.now} (${d.kind})`),
+    ])
+    .join('\n')
+}
+
+// A regression can read as an improvement or a mere change: a looser audit flips a known gap
+// and every other figure it moves reads better. On a recipe whose mark does not explain the
+// move, such a figure must be accepted on purpose. A new recipe or metric is not held back, and
+// the summary only adds up the recipes.
+export function unexplainedDrifts(
+  drifts: Drift[],
+  recipes: Recipe[],
+  privateGaps: Record<string, string> = {},
+): Drift[] {
+  const marked = (id: string) => {
+    const gap = recipes.find((r) => r.id === id)?.knownGap
+    return Boolean(gap?.grid || gap?.cuesBasic || privateGaps[id])
+  }
+  return drifts.filter(
+    (d) =>
+      (d.kind === 'better' || d.kind === 'changed') && d.recipe !== 'summary' && !marked(d.recipe),
+  )
+}
+
 function gridVerdict(recipe: Recipe, variants: Record<string, GridMetrics>): Verdict {
   // Whichever caller saves it, a grid worse than the one it replaced is a grid the DJ must undo.
   const worse = Object.entries(variants)
