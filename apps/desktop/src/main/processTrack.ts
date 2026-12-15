@@ -1916,8 +1916,14 @@ export async function runProcessTrack(
           originalKept = true
         } else
           await deps.removeRenamedOriginal(job.inputPath, target, false, 'moved').then(
+            // It resolves without a word when it cannot read the source, and the row must not
+            // move to the output file while the source is still in its folder.
             () => {
-              sourceRetired = true
+              if (!deps.existsSync(job.inputPath)) sourceRetired = true
+              else {
+                kept('it is still in its folder')
+                originalKept = true
+              }
             },
             (e) => {
               log.warn(

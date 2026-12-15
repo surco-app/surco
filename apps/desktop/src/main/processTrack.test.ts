@@ -6321,6 +6321,20 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(result.sourceRetired).toBeUndefined()
   })
 
+  // removeRenamedOriginal resolves without doing anything when it cannot read the source, so
+  // the row would move to the output file while the source is still in its folder.
+  it('says the source stayed when it is still there after the removal', async () => {
+    const deps = retiring({
+      settings: on,
+      existsSync: vi.fn((p: string) => p === '/in/song.wav'),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+    expect(result.originalKept).toBe(true)
+  })
+
   it('still finishes the conversion when the source cannot be removed, and says it stayed', async () => {
     const deps = retiring({
       settings: on,
