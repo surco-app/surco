@@ -3,8 +3,11 @@ import { createCueWaveWords } from '../../main/cueWaveWords'
 const LOW_EDGE = 150
 const HIGH_EDGE = 400
 const Q = Math.SQRT1_2
-// swresample upmixes mono to stereo at -3 dB per side, and the graph's pan then averages the two.
-const MONO_UPMIX_GAIN = Math.SQRT1_2
+// ffmpeg's biquads work on the integer samples of a 16-bit file: each stage truncates its output
+// to a step while its state stays exact, so a ring-out ends in exact zero a few hundred samples
+// after the sound; in doubles it lingers and the loudest-band rule scales it up to full colour.
+const WAV_WRITE_SCALE = 32767
+const STEP_SCALE = 32768
 const CHUNK_FRAMES = 1 << 14
 
 interface Biquad {
@@ -31,16 +34,21 @@ function biquad(kind: 'low' | 'high', frequency: number, sampleRate: number): Bi
   }
 }
 
+const toStep = (v: number): number => {
+  const step = (v * STEP_SCALE) | 0
+  if (step > STEP_SCALE - 1) return (STEP_SCALE - 1) / STEP_SCALE
+  if (step < -STEP_SCALE) return -1
+  return step / STEP_SCALE
+}
+
 class Stage {
   private readonly b0: number
   private readonly b1: number
   private readonly b2: number
   private readonly a1: number
   private readonly a2: number
-  private x1 = 0
-  private x2 = 0
-  private y1 = 0
-  private y2 = 0
+  private w1 = 0
+  private w2 = 0
   constructor(c: Biquad) {
     this.b0 = c.b0
     this.b1 = c.b1
@@ -49,16 +57,16 @@ class Stage {
     this.a2 = c.a2
   }
   next(x: number): number {
-    const y =
-      this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2
-    this.x2 = this.x1
-    this.x1 = x
-    this.y2 = this.y1
-    this.y1 = y
-    return y
+    const y = this.b0 * x + this.w1
+    const stepped = toStep(y)
+    this.w1 = this.b1 * x - this.a1 * y + this.w2
+    this.w2 = this.b2 * x - this.a2 * y
+    return stepped
   }
 }
 
+// The tracks the app reads are stereo, where the graph's pan returns the signal at gain 1, so the
+// mono pcm is modelled as a stereo file with L = R (a mono file would read 3 dB low).
 // The bench cannot launch ffmpeg for every synthetic track, so this twins the BANDS graph of
 // cueWaveWords.ts; the parity test in bandWords.test.ts runs both on the same track.
 export function wordsOf(pcm: Float32Array, sampleRate: number): Uint16Array {
@@ -80,7 +88,7 @@ export function wordsOf(pcm: Float32Array, sampleRate: number): Uint16Array {
   for (let from = 0; from < pcm.length; from += CHUNK_FRAMES) {
     const frames = Math.min(CHUNK_FRAMES, pcm.length - from)
     for (let i = 0; i < frames; i++) {
-      const x = pcm[from + i] * MONO_UPMIX_GAIN
+      const x = Math.round(pcm[from + i] * WAV_WRITE_SCALE) / STEP_SCALE
       chunk[i * 4] = x
       chunk[i * 4 + 1] = lowB.next(lowA.next(x))
       chunk[i * 4 + 2] = midD.next(midC.next(midB.next(midA.next(x))))
