@@ -1292,6 +1292,7 @@ export async function runProcessTrack(
       besideOriginal,
       overwriteOriginal,
       copiesToFolder,
+      retiresSource,
       tagsOnly,
       inPlaceWrite,
       outputName: plannedName,
@@ -1822,6 +1823,49 @@ export async function runProcessTrack(
     } finally {
       deps.unregisterActiveConversion(job.id)
     }
+    // With the source removed the copy in the output folder is the only one, so it must have
+    // read back right first and must not be the source itself under another spelling (a doubt
+    // counts as the same file). Before planVerification, which claims the hold
+    // removeRenamedOriginal leaves in Originals until the checks settle. A write in place
+    // already went through retireOriginal.
+    let sourceRetired: true | undefined
+    if (retiresSource && !inPlace) {
+      const kept = (reason: string) => log.info(`retire: kept ${job.inputPath}: ${reason}`)
+      if (fileCheck.state !== 'ok') kept(`the new file did not check out (${fileCheck.state})`)
+      else if (await deps.isSameFile(job.inputPath, target).catch(() => true))
+        kept('it is the output file')
+      else {
+        const keeping = deps.librariesKeepingOriginal
+          ? await deps
+              .librariesKeepingOriginal(
+                job.inputPath,
+                target,
+                !!written.seratoCarryFailed || !!job.replacesPath,
+              )
+              .catch((e) => {
+                log.warn('process:track could not read a library before retiring', job.inputPath, e)
+                return undefined
+              })
+          : []
+        if (!keeping) {
+          kept('a library could not be read')
+          originalKept = true
+        } else if (keeping.length > 0) {
+          kept(`${keeping.join(', ')} still play it`)
+          originalHeldBy = keeping
+        } else
+          await deps.removeRenamedOriginal(job.inputPath, target).then(
+            () => {
+              sourceRetired = true
+            },
+            (e) => {
+              log.warn('process:track kept the original it could not retire', job.inputPath, e)
+              kept('it could not be removed')
+              originalKept = true
+            },
+          )
+      }
+    }
     const copyKeptAudio = !!job.tagsInPlace && written.samplesKept
     const { playlists, places, heldOriginal, verification } = planVerification({
       job,
@@ -1910,6 +1954,7 @@ export async function runProcessTrack(
       appleMusicErrorKey,
       originalKept,
       originalHeldBy,
+      ...(sourceRetired ? { sourceRetired } : {}),
       nameHeldBy,
       musicNameLeftMarked,
       verification,

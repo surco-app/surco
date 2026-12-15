@@ -6211,6 +6211,129 @@ describe('runProcessTrack — replacement shift', () => {
   })
 })
 
+// The DJ asked for the output folder to be the only home of the track, so the loose source goes
+// to Originals. Only once the new file read back right: a source removed before that, or onto
+// itself, or from under a program that still plays it, is a track lost.
+describe('removes the loose source once it is in the output folder', () => {
+  const on = settings({ removeSourceAfterOutput: true })
+
+  it('retires a WAV converted into the output folder once its copy checks out', async () => {
+    const deps = makeDeps({ settings: on })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
+      '/in/song.wav',
+      '/out/Artist - Title.aiff',
+    )
+    expect(result.sourceRetired).toBe(true)
+  })
+
+  it('retires an AIFF copied into the output folder in its own format', async () => {
+    const deps = makeDeps({ settings: on })
+    const result = await runProcessTrack(job({ inputPath: '/in/song.aiff' }), deps)
+
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
+      '/in/song.aiff',
+      '/out/Artist - Title.aiff',
+    )
+    expect(result.sourceRetired).toBe(true)
+  })
+
+  it('leaves the source alone with the setting off, as every conversion did before it', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when the new file did not check out, since it may be the only good copy', async () => {
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {})
+    const deps = makeDeps({
+      settings: on,
+      verifyFile: vi.fn(async () => ({
+        place: 'file' as const,
+        state: 'mismatch' as const,
+        detail: { key: 'fileMissing' as const },
+      })),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^retire: kept \/in\/song\.wav: /))
+    info.mockRestore()
+  })
+
+  it('keeps a source that is the output file itself, reached under another spelling', async () => {
+    const deps = makeDeps({
+      settings: on,
+      isSameFile: vi.fn(async (a: string, b: string) =>
+        a === '/in/song.wav' && b === '/out/Artist - Title.aiff' ? true : a === b,
+      ),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps a source a DJ program still plays and says which one', async () => {
+    const deps = makeDeps({
+      settings: on,
+      librariesKeepingOriginal: vi.fn(async () => ['rekordbox' as const]),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.librariesKeepingOriginal).toHaveBeenCalledWith(
+      '/in/song.wav',
+      '/out/Artist - Title.aiff',
+      false,
+    )
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalHeldBy).toEqual(['rekordbox'])
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when the libraries cannot be read, since one may still play it', async () => {
+    const deps = makeDeps({
+      settings: on,
+      librariesKeepingOriginal: vi.fn(async () => {
+        throw new Error('locked')
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('still finishes the conversion when the source cannot be removed, and says it stayed', async () => {
+    const deps = makeDeps({
+      settings: on,
+      removeRenamedOriginal: vi.fn(async () => {
+        throw new Error('EBUSY')
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('removes the source only after the new file was checked', async () => {
+    const deps = makeDeps({ settings: on })
+    await runProcessTrack(job(), deps)
+
+    const checkedAt = vi.mocked(deps.verifyFile).mock.invocationCallOrder[0]
+    const removedAt = vi.mocked(deps.removeRenamedOriginal).mock.invocationCallOrder[0]
+    expect(checkedAt).toBeDefined()
+    expect(removedAt).toBeGreaterThan(checkedAt)
+  })
+})
+
 describe('planDestination retiresSource', () => {
   const on = { removeSourceAfterOutput: true } as Partial<Settings>
 

@@ -1606,6 +1606,10 @@ export interface ProcessResult {
   // Set when the converted file landed but the original it replaced in a format change
   // could not be retired, so both are in the folder.
   originalKept?: true
+  // The loose source was removed into Originals once its copy in the output folder checked out
+  // (Remove the source after output). The source path is gone from disk, so the renderer moves
+  // the row to outputPath as after an in-place rename.
+  sourceRetired?: true
   // The job did not say the track was a library one, but main found a DJ program or Music
   // using the file ('listed') or could not read one ('unverified'), so it was updated where
   // it is under its own name instead of going to the destination.
