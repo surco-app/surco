@@ -19175,8 +19175,8 @@ describe('App player mode', () => {
       fingerprint: 'f0',
       gridFingerprint: '',
     })
-    // A playing b.wav, or with `heard` the row `heardRow` played in the small player on the way
-    // in, which A took over, playing, with the small player closed.
+    // A playing b.wav, or with `heard` the row `heardRow`, played in the small player on the way
+    // in, which the switch closed.
     async function playA({ heard = false, heardRow = 1 } = {}) {
       openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
@@ -19193,7 +19193,7 @@ describe('App player mode', () => {
       })
       const play = within(screen.getByTestId('mix-deck-a')).getByTestId('cues-play')
       await waitFor(() => expect(play).not.toHaveAttribute('aria-disabled'))
-      if (!heard) fireEvent.click(play)
+      fireEvent.click(play)
       await act(async () => {})
       await waitFor(() => expect(play).toHaveAttribute('aria-pressed', 'true'))
       const deckA = elements.find((el) => !el.paused)
@@ -19201,73 +19201,35 @@ describe('App player mode', () => {
       return deckA
     }
 
-    // A track heard in Lista goes on with the DJ into the player: A takes it where it was, on
-    // the same play state, and the small player closes, or its card covered the list under the
-    // decks and two things on screen played the same track.
-    // The small player's decoder starts the track 50 ms into the program and the deck's 20 ms:
-    // the same moment of the track is 30 ms further on in the deck's own seconds.
-    async function handOver(playing: boolean) {
+    // Vicent: entering the player with a track sounding in the small player left its card
+    // under the decks, sounding apart from them. The switch closes it at once and the picked
+    // track waits on A as any load does, stopped at its start, for the DJ to start it.
+    it('closes the small player on entering the player and puts the picked track on A, stopped', async () => {
       openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
-      Object.assign(window.api.cues, { auditionLead: async () => 50, deckLead: async () => 20 })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[1])
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
       const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
       await waitFor(() => expect(small.paused).toBe(false))
-      Object.defineProperty(small, 'currentTime', { configurable: true, writable: true, value: 42 })
-      if (!playing) fireEvent.click(screen.getByTestId('player-toggle'))
-      await waitFor(() => expect(small.paused).toBe(!playing))
       toPlayer()
+      expect(small.paused).toBe(true)
+      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
       await waitFor(() => expect(elements.length).toBeGreaterThan(0))
       await act(async () => {
         await deckEngine.land()
       })
-      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
-      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav')
-      expect(small.paused).toBe(true)
-      return elements[0]
-    }
-
-    // A reads the heard track for a moment: the small player plays it meanwhile, and picking
-    // rows then must not move it to another track, nor a later load on A leave it sounding.
-    it('keeps the small player on its track while A reads it, and closes it when A takes another', async () => {
-      openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
-      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
-      await openPlaylist()
-      fireEvent.click(screen.getAllByTestId('track-row')[1])
-      fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
-      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
-      await waitFor(() => expect(small.paused).toBe(false))
-      toPlayer()
-      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
-      fireEvent.click(screen.getAllByTestId('track-row')[0])
-      await waitFor(() =>
-        expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true'),
-      )
-      expect(small.src).toContain('b.wav')
-      expect(small.paused).toBe(false)
-      fireEvent.click(rowMenuItem(0, 'load-a'))
-      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
-      expect(small.paused).toBe(true)
+      const deckA = screen.getByTestId('mix-deck-a')
+      expect(deckA).toHaveTextContent('b.wav')
+      const play = within(deckA).getByTestId('cues-play')
+      await waitFor(() => expect(play).not.toHaveAttribute('aria-disabled'))
+      expect(play).toHaveAttribute('aria-pressed', 'false')
+      expect(elements.every((el) => el.paused)).toBe(true)
     })
 
-    it('hands the track the small player plays to A, playing on from where it was', async () => {
-      const deckA = await handOver(true)
-      expect(deckA.paused).toBe(false)
-      expect(deckA.currentTime).toBeGreaterThanOrEqual(42.03)
-    })
-
-    it("puts the paused small player's track on A where it stopped, still paused", async () => {
-      const deckA = await handOver(false)
-      expect(deckA.currentTime).toBeCloseTo(42.03, 6)
-      expect(deckA.paused).toBe(true)
-    })
-
-    // The DJ goes on browsing while a track plays: another playlist opens with no row picked
-    // and without the track heard. It is still what the DJ is hearing, so A takes it, or the
-    // decks opened empty with the small player sounding under them.
-    it('hands the small player over from a playlist opened after it started, with no row picked', async () => {
+    // The DJ goes on browsing while a track plays: another playlist opens with no row picked.
+    // There is nothing to put on A, and the small player closes all the same.
+    it('closes the small player on entering the player with no row picked, leaving A empty', async () => {
       openTraktor(
         vi.fn<Api['cues']['trackCues']>(analysed),
         vi
@@ -19290,36 +19252,11 @@ describe('App player mode', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
       expect(small.paused).toBe(false)
       toPlayer()
-      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
-      await act(async () => {
-        await deckEngine.land()
-      })
-      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
-      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav')
       expect(small.paused).toBe(true)
-    })
-
-    // The small player started while A waits for its place stops the decks, as any start of it
-    // does: that is no DJ pausing A, so A still takes the track over playing on with it.
-    it('hands the small player over playing when it starts while A waits for its place', async () => {
-      openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
-      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
-      await openPlaylist()
-      fireEvent.click(screen.getAllByTestId('track-row')[1])
-      fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
-      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
-      await waitFor(() => expect(small.paused).toBe(false))
-      fireEvent.click(screen.getByTestId('player-toggle'))
-      await waitFor(() => expect(small.paused).toBe(true))
-      toPlayer()
-      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
-      fireEvent.click(screen.getByTestId('player-toggle'))
-      await waitFor(() => expect(small.paused).toBe(false))
-      await act(async () => {
-        await deckEngine.land()
-      })
       await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
-      await waitFor(() => expect(elements[0].paused).toBe(false))
+      await act(async () => {})
+      expect(elements).toHaveLength(0)
+      expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('.wav')
     })
 
     // Z is A's play in the player, but a Z typed in the search is a letter of the search: it
