@@ -16,7 +16,13 @@ import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { installApi, testSettings } from '../test/api'
 import { gridAdjusts, keepGridAdjust, resetCueSession } from './cueSession'
 import { gridReviewsHere } from './gridCollection'
-import { acceptedGrid, forgetGridReviews, putGridBack, reviewGrid } from './gridReviewActions'
+import {
+  acceptedGrid,
+  forgetGridReviews,
+  putGridBack,
+  retireIfChanged,
+  reviewGrid,
+} from './gridReviewActions'
 
 const DURATION_MS = 300000
 const OLD: EditableGrid = { bpm: 145, anchorMs: 102 }
@@ -225,6 +231,29 @@ describe('putGridBack', () => {
       failed: false,
     })
     expect(save).not.toHaveBeenCalled()
+  })
+})
+
+describe('retireIfChanged', () => {
+  const entry = adjusted('8')
+  const retire = (client: QueryClient) =>
+    entry.state.kind === 'adjusted'
+      ? retireIfChanged(client, { ...entry, state: entry.state })
+      : Promise.resolve()
+
+  it('retires the entry of a track seen to hold another grid', async () => {
+    const reads = { '8': readOn('8', { bpm: 145, anchorMs: 30 }, NEW_CUES) }
+    const { client, reviews } = setup([entry], reads)
+    await retire(client)
+    expect(reviews.entries).toEqual([])
+  })
+
+  // Not read is not changed: the entry is the only way back to the grid the track had.
+  it('keeps the entry of a track that could not be read', async () => {
+    const { client, api, reviews } = setup([entry])
+    await retire(client)
+    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(reviews.entries).toEqual([entry])
   })
 })
 

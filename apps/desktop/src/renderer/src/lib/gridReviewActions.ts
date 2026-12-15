@@ -100,7 +100,7 @@ export async function restoreGridReview(
 // The read the editor holds can be a moment behind a save the program has just taken from its
 // queue, so the track is asked once more before an entry that looks untrue is retired.
 export async function retireIfChanged(client: QueryClient, entry: Adjusted): Promise<void> {
-  if (await gridTaken(client, entry.contentId, entry.state.left)) return
+  if ((await gridTaken(client, entry.contentId, entry.state.left)) !== false) return
   await window.api.gridReviews.remove([refOf(entry)])
   await changed(client)
 }

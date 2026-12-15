@@ -590,6 +590,39 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(reviews.entries).toEqual([theirs])
   })
 
+  // rekordbox locked for a moment is not the DJ changing the grid: retired on a failed read,
+  // the entry would take with it the only way back to the grid the track had.
+  it('leaves alone, entry and all, a track Surco adjusted that cannot be read this time', async () => {
+    const { client } = saving({ '201': readOn('201', LATE) })
+    await runGridBatch(client, [targetOf('201')], settings)
+    const entry = entryOf('201')
+    resetCueSession()
+    await client.invalidateQueries()
+    window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => {
+      throw new Error('locked')
+    })
+    vi.mocked(window.api.cues.gridAudit).mockClear()
+    vi.mocked(window.api.gridReviews.remove).mockClear()
+    await runGridBatch(client, [targetOf('201')], settings)
+    expect(window.api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(window.api.cues.gridAudit).not.toHaveBeenCalled()
+    expect(gridAdjusts().has('201')).toBe(false)
+    expect(reviews.entries).toEqual([entry])
+  })
+
+  // The save resolved and the track cannot be read back. Without its entry a grid that did
+  // reach the program would have no way back; an entry that turns out untrue is retired
+  // when the track is opened.
+  it('keeps the entry and the way back of a saved grid it could not read back', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    await adjustGrids(client, [targetOf('201')], settings)
+    save.mockImplementationOnce(async () => {
+      window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+    })
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBe(true)
+    expect(entryOf('201')?.state.kind).toBe('adjusted')
+  })
+
   // The DJ looked at a grid Surco set aside and said it is right as it is.
   it('counts as fine a grid the DJ accepted as it is, until the grid changes', async () => {
     const reads = { '201': readOn('201', LATE) }

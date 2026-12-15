@@ -144,9 +144,11 @@ export async function adjustGrids(
     const before = adjusted.get(contentId)
     if (before) {
       // Already adjusted and saved by an earlier run: measured again it would read as fine,
-      // and the way back to the grid it had would be lost.
-      if (await gridTaken(client, contentId, before.left).catch(() => false)) continue
-      // Changed since, in the program or by the DJ: the entry no longer describes the track.
+      // and the way back to the grid it had would be lost. One that cannot be read now is
+      // left out of this run as it is, entry and all.
+      if ((await gridTaken(client, contentId, before.left)) !== false) continue
+      // Seen changed since, in the program or by the DJ: the entry no longer describes the
+      // track.
       await window.api.gridReviews.remove([gridRefIn(settings, contentId)])
     }
     if (reviews.accepted.has(contentId)) {
@@ -250,7 +252,10 @@ export async function saveAdjustedGrids(
       forgetGridAdjust(contentId)
       continue
     }
-    if (!(await gridTaken(client, contentId, was.left).catch(() => false))) {
+    // One that could not be read back keeps its entry as saved: without it a grid that did
+    // reach the program would have no way back, and an entry that is not true is retired when
+    // the track is opened.
+    if ((await gridTaken(client, contentId, was.left)) === false) {
       const reason = { kind: 'unsaved' } as const
       keepGridAdjust(contentId, { kind: 'review', reason })
       entries.push(asideOf(settings, target, reason))

@@ -1923,7 +1923,7 @@ function Editing({
     // rekordbox refuses some saves with a notice and no error, so a save that resolved is
     // checked on the track itself before it is told as saved and offered to undo.
     const saved = await saveDraft(shown, false)
-    const taken = saved && (await gridTaken(queryClient, fittedOn, left).catch(() => false))
+    const taken = saved && (await gridTaken(queryClient, fittedOn, left)) === true
     savingRef.current = false
     setSaving(false)
     if (saved && !taken && shownTrack.current === fittedOn) {

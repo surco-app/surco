@@ -290,8 +290,23 @@ describe('whether the program took the grid Surco saved', () => {
     expect(await taken).toBe(false)
   })
 
-  it('is not taken when the track is gone', async () => {
+  // A track that could not be read was not seen to hold another grid: told as not taken,
+  // its entry and the way back in it would be thrown away over a locked database.
+  it('cannot tell when the track is not read', async () => {
     const { client } = setup({})
-    expect(await gridTaken(client, '201', left)).toBe(false)
+    expect(await gridTaken(client, '201', left)).toBeNull()
+  })
+
+  it('cannot tell, and does not fail, when the read or the wait for the program fails', async () => {
+    const { client } = setup({ '201': leftRead('201') })
+    window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => {
+      throw new Error('locked')
+    })
+    expect(await gridTaken(client, '201', left)).toBeNull()
+    window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => leftRead('201'))
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+      throw new Error('gone')
+    })
+    expect(await gridTaken(client, '201', left)).toBeNull()
   })
 })

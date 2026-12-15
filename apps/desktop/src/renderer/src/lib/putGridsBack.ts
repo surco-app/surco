@@ -26,19 +26,24 @@ const queuedAsLeft = (queued: QueuedCues, left: GridLeft): boolean =>
 // says nothing: the grid reached the track only if the track reads as saved, or the save waits.
 // A save resolves with its apply only started, so the program is let finish first: until then
 // a save about to be refused is still in the queue.
+// Null when the track could not be read: nobody saw it hold another grid, so whoever asks
+// must not take it for changed and throw away the way back.
 export async function gridTaken(
   client: QueryClient,
   contentId: string,
   left: GridLeft,
-): Promise<boolean> {
-  await window.api.cues.settle(contentId)
-  const [read, queued] = await Promise.all([
-    client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }),
-    client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
-  ])
-  return (
-    (read != null && readsAsLeft(read, left)) || (queued !== null && queuedAsLeft(queued, left))
-  )
+): Promise<boolean | null> {
+  try {
+    await window.api.cues.settle(contentId)
+    const [read, queued] = await Promise.all([
+      client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }),
+      client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
+    ])
+    if (queued !== null && queuedAsLeft(queued, left)) return true
+    return read == null ? null : readsAsLeft(read, left)
+  } catch {
+    return null
+  }
 }
 
 // The program gave the saved cues ids of its own, so each cue as it reads now goes back to
