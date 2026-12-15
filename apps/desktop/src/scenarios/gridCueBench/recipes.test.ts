@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MY_FLOW_ID } from '../../shared/cueFlows'
 import type { Recipe } from './recipe'
@@ -111,6 +113,19 @@ describe('recipes', () => {
   })
 })
 
+const DESKTOP = resolve(__dirname, '../../..')
+const DOCS = join(DESKTOP, '..', '..', 'docs', 'banco-rejilla-cues.md')
+
+// Every src/...:N or src/...:N-M, read from apps/desktop, whose file is missing or shorter.
+function brokenCitations(text: string): string[] {
+  return [...text.matchAll(/\bsrc\/[\w/.]+\.tsx?:(\d+)(?:-(\d+))?/g)].flatMap((m) => {
+    const path = join(DESKTOP, m[0].slice(0, m[0].lastIndexOf(':')))
+    const last = Number(m[2] ?? m[1])
+    if (!existsSync(path)) return [m[0]]
+    return readFileSync(path, 'utf8').split('\n').length < last ? [m[0]] : []
+  })
+}
+
 describe('known gaps', () => {
   // A gap's mark must say what in the app knocks the recipe down, where, so the fix can start
   // there; a number alone says only that it fails. The reasons are public, so they cite only the
@@ -119,6 +134,18 @@ describe('known gaps', () => {
     for (const recipe of ALL)
       for (const [side, reason] of Object.entries(recipe.knownGap ?? {}))
         expect(reason, `${recipe.id} ${side}`).toMatch(/\bsrc\/[\w/]+\.tsx?:\d+/)
+  })
+
+  // A line that moved or a file that went makes the reason point at nothing, and nobody reads
+  // a citation until the day it is needed.
+  it('cites files that exist, at lines they have', () => {
+    for (const recipe of ALL)
+      for (const [side, reason] of Object.entries(recipe.knownGap ?? {}))
+        expect(brokenCitations(reason), `${recipe.id} ${side}`).toEqual([])
+  })
+
+  it('cites files that exist, at lines they have, in the bench docs', () => {
+    expect(brokenCitations(readFileSync(DOCS, 'utf8'))).toEqual([])
   })
 })
 
