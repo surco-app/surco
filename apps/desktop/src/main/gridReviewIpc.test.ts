@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 
-import type { GridReviewEntry } from '../shared/gridReview'
+import { type GridReviewEntry, gridReviewKey } from '../shared/gridReview'
 import { registerGridReviewIpc } from './gridReviewIpc'
 import { createGridReviewStore } from './gridReviewStore'
 
@@ -16,7 +16,12 @@ function handler(channel: string): (...args: unknown[]) => unknown {
   return call[1] as (...args: unknown[]) => unknown
 }
 
+const DB = '/db/master.db'
+const ref = (contentId: string) => ({ collection: DB, contentId })
+const key = (contentId: string) => gridReviewKey(ref(contentId))
+
 const entry = (contentId = 'rb:1'): GridReviewEntry => ({
+  collection: DB,
   contentId,
   path: '/m/a.flac',
   label: 'A',
@@ -35,10 +40,10 @@ describe('registerGridReviewIpc', () => {
   it('lists what the store holds, so the renderer can draw To review', async () => {
     const { store, changed } = await setup()
     store.add([entry()])
-    store.accept('rb:2', 'fp-2')
+    store.accept(ref('rb:2'), 'fp-2')
     expect(await handler('gridReviews:list')({})).toEqual({
       entries: [entry()],
-      accepted: { 'rb:2': 'fp-2' },
+      accepted: { [key('rb:2')]: 'fp-2' },
     })
     expect(changed).not.toHaveBeenCalled()
   })
@@ -76,7 +81,7 @@ describe('registerGridReviewIpc', () => {
   it('removes the tracks named and tells every window', async () => {
     const { store, changed } = await setup()
     store.add([entry(), entry('rb:2')])
-    await handler('gridReviews:remove')({}, ['rb:1'])
+    await handler('gridReviews:remove')({}, [ref('rb:1')])
     expect(store.list().entries).toEqual([entry('rb:2')])
     expect(changed).toHaveBeenCalledTimes(1)
   })
@@ -84,9 +89,11 @@ describe('registerGridReviewIpc', () => {
   it('ignores a remove that does not name tracks', async () => {
     const { store, changed } = await setup()
     store.add([entry()])
-    await handler('gridReviews:remove')({}, 'rb:1')
-    await handler('gridReviews:remove')({}, ['rb:1', 7])
-    await handler('gridReviews:remove')({}, ['rb:1', ''])
+    await handler('gridReviews:remove')({}, ref('rb:1'))
+    await handler('gridReviews:remove')({}, ['rb:1'])
+    await handler('gridReviews:remove')({}, [ref('rb:1'), 7])
+    await handler('gridReviews:remove')({}, [ref('rb:1'), ref('')])
+    await handler('gridReviews:remove')({}, [{ contentId: 'rb:1' }])
     await handler('gridReviews:remove')({}, [])
     await handler('gridReviews:remove')({}, undefined)
     expect(store.list().entries).toEqual([entry()])
@@ -96,19 +103,20 @@ describe('registerGridReviewIpc', () => {
   it('accepts a grid, which closes its entry and tells every window', async () => {
     const { store, changed } = await setup()
     store.add([entry()])
-    await handler('gridReviews:accept')({}, 'rb:1', 'fp-1')
-    expect(store.list()).toEqual({ entries: [], accepted: { 'rb:1': 'fp-1' } })
+    await handler('gridReviews:accept')({}, ref('rb:1'), 'fp-1')
+    expect(store.list()).toEqual({ entries: [], accepted: { [key('rb:1')]: 'fp-1' } })
     expect(changed).toHaveBeenCalledTimes(1)
   })
 
   it('ignores an accept without a track or without a grid, which would close a review for nothing', async () => {
     const { store, changed } = await setup()
     store.add([entry()])
-    await handler('gridReviews:accept')({}, 'rb:1', '')
-    await handler('gridReviews:accept')({}, '', 'fp-1')
-    await handler('gridReviews:accept')({}, 'rb:1')
-    await handler('gridReviews:accept')({}, 7, 'fp-1')
-    await handler('gridReviews:accept')({}, 'rb:1', { fp: 1 })
+    await handler('gridReviews:accept')({}, ref('rb:1'), '')
+    await handler('gridReviews:accept')({}, ref(''), 'fp-1')
+    await handler('gridReviews:accept')({}, ref('rb:1'))
+    await handler('gridReviews:accept')({}, 'rb:1', 'fp-1')
+    await handler('gridReviews:accept')({}, { contentId: 'rb:1' }, 'fp-1')
+    await handler('gridReviews:accept')({}, ref('rb:1'), { fp: 1 })
     expect(store.list()).toEqual({ entries: [entry()], accepted: {} })
     expect(changed).not.toHaveBeenCalled()
   })

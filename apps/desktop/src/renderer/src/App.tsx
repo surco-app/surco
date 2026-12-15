@@ -30,7 +30,7 @@ import {
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
-import type { GridReviewEntry, GridReviews } from '../../shared/gridReview'
+import type { GridReviewEntry } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
@@ -251,6 +251,7 @@ import { fitMovedBesides } from './lib/fitMovedBesides'
 import { type FitMode, referenceDeck } from './lib/fitReference'
 import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
+import type { GridReviewsHere } from './lib/gridCollection'
 import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
 import { pushImportNotice } from './lib/importNotices'
@@ -392,7 +393,7 @@ import { matchStatKey } from './lib/stats'
 import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
-import { gridEntryOf, replacedEntryOf, shiftShownIn } from './lib/toReview'
+import { replacedEntryOf, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
 import { latestBackupByPath } from './lib/trashView'
 import {
@@ -465,7 +466,7 @@ const filterFactsOf = (i: {
   contentOf: ReadonlyMap<string, string> | undefined
   unsavedCues: ReadonlySet<string>
   gridCheckOf: (contentId: string) => ReturnType<FilterFacts['gridCheck']>
-  gridReviews: GridReviews
+  gridReviews: GridReviewsHere
   libraryCopy: FilterFacts['libraryCopy']
   playedPaths: ReadonlySet<string>
   selection: ReadonlySet<string> | null
@@ -1179,7 +1180,7 @@ export default function App(): React.JSX.Element {
   const removalSeq = useRef(0)
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
-  const gridReviews = useGridReviews()
+  const gridReviews = useGridReviews(settings ?? undefined)
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
   // Declared before the source browser, which leaves To review out of the player.
   const [playerMode, setPlayerMode] = useState(false)
@@ -4850,10 +4851,10 @@ export default function App(): React.JSX.Element {
   const gridReviewStates = useMemo(() => {
     const states = new Map<string, GridReviewEntry['state']>()
     if (browser.playlist?.id !== TO_REVIEW_ID || sourceProgram === null) return states
+    const stateOf = new Map(gridReviews.entries.map((e) => [e.contentId, e.state]))
     for (const t of scopeTracks) {
-      const path = playlistScope?.rowPathOf.get(t.id) ?? t.inputPath
-      const entry = gridEntryOf(gridReviews.entries, path, sourceProgram)
-      if (entry) states.set(t.id, entry.state)
+      const state = stateOf.get(playlistScope?.contentOf.get(t.id) ?? '')
+      if (state) states.set(t.id, state)
     }
     return states
   }, [browser.playlist?.id, sourceProgram, scopeTracks, gridReviews.entries, playlistScope])

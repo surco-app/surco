@@ -11,7 +11,7 @@ import type { CueProgram, LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
-import type { GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { ToReviewEntry } from '../shared/toReview'
@@ -129,8 +129,8 @@ export interface CuesApi {
 export interface GridReviewsApi {
   list: () => Promise<GridReviews>
   add: (entries: GridReviewEntry[]) => Promise<void>
-  remove: (contentIds: string[]) => Promise<void>
-  accept: (contentId: string, gridFingerprint: string) => Promise<void>
+  remove: (refs: GridRef[]) => Promise<void>
+  accept: (ref: GridRef, gridFingerprint: string) => Promise<void>
   onChanged: (cb: () => void) => () => void
 }
 

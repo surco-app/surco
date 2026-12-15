@@ -10,7 +10,7 @@ import {
   type GridFit,
   gridBeats,
 } from '../../../shared/gridEdit'
-import type { GridReviews } from '../../../shared/gridReview'
+import { type GridRef, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
@@ -88,6 +88,7 @@ afterEach(resetCueSession)
 // The store of the main process, kept here for as long as a test runs.
 let reviews: GridReviews = { entries: [], accepted: {} }
 const entryOf = (contentId: string) => reviews.entries.find((e) => e.contentId === contentId)
+const ref = (contentId: string, collection = ''): GridRef => ({ collection, contentId })
 
 function setup({
   reads,
@@ -97,15 +98,18 @@ function setup({
   fits?: Record<string, GridFit | null | Error>
 }) {
   reviews = { entries: [], accepted: {} }
-  const without = (ids: string[]) => reviews.entries.filter((e) => !ids.includes(e.contentId))
+  const without = (refs: GridRef[]) => {
+    const keys = refs.map(gridReviewKey)
+    return reviews.entries.filter((e) => !keys.includes(gridReviewKey(e)))
+  }
   installApi({
     gridReviews: {
       list: async () => structuredClone(reviews),
       add: vi.fn<Api['gridReviews']['add']>(async (entries) => {
-        reviews.entries = [...without(entries.map((e) => e.contentId)), ...entries]
+        reviews.entries = [...without(entries), ...entries]
       }),
-      remove: vi.fn<Api['gridReviews']['remove']>(async (ids) => {
-        reviews.entries = without(ids)
+      remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
+        reviews.entries = without(refs)
       }),
       accept: async () => {},
       onChanged: () => () => {},
@@ -559,16 +563,38 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     resetCueSession()
     reads['201'] = { ...readOn('201', LATE), fingerprint: 'f-theirs', gridFingerprint: 'g-theirs' }
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(window.api.gridReviews.remove).toHaveBeenCalledWith(['201'])
+    expect(window.api.gridReviews.remove).toHaveBeenCalledWith([ref('201')])
     expect(entryOf('201')).toBeUndefined()
     expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+  })
+
+  // Content id 201 of another rekordbox database is another track. Its entry, taken for this
+  // one's, would leave this grid unadjusted or be retired for a track it does not describe.
+  it("adjusts a track as new whatever another collection's entry and accepted grid say of its content id", async () => {
+    const reads = { '201': readOn('201', LATE), '203': readOn('203', CLUB_ROBBERS) }
+    const { client } = saving(reads)
+    const theirDb = { ...settings, rekordboxDbPath: '/db/theirs/master.db' }
+    await runGridBatch(client, [targetOf('201')], theirDb)
+    const theirs = entryOf('201')
+    expect(theirs).toMatchObject({ collection: '/db/theirs/master.db' })
+    resetCueSession()
+    reads['201'] = { ...readOn('201', ON_TIME), gridFingerprint: 'g-mine' }
+    reviews.accepted = { [gridReviewKey(ref('201', '/db/theirs/master.db'))]: 'g-mine' }
+    await client.invalidateQueries()
+    vi.mocked(window.api.gridReviews.remove).mockClear()
+    vi.mocked(window.api.cues.gridAudit).mockClear()
+    await runGridBatch(client, [targetOf('201')], settings)
+    expect(window.api.cues.gridAudit).toHaveBeenCalled()
+    expect(window.api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect(reviews.entries).toEqual([theirs])
   })
 
   // The DJ looked at a grid Surco set aside and said it is right as it is.
   it('counts as fine a grid the DJ accepted as it is, until the grid changes', async () => {
     const reads = { '201': readOn('201', LATE) }
     const { client } = saving(reads)
-    reviews.accepted = { '201': 'g0' }
+    reviews.accepted = { [gridReviewKey(ref('201'))]: 'g0' }
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
     expect(window.api.cues.gridAudit).not.toHaveBeenCalled()
@@ -585,6 +611,7 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const { client } = saving(reads)
     keepHandDraft(reads['201'], reads['201'].cues[0].ms + 40)
     const aside = (contentId: string) => ({
+      collection: '',
       ...targetOf(contentId),
       at: 1,
       state: { kind: 'aside' as const, reason: { kind: 'cueJump' as const, ms: 41 } },
@@ -603,7 +630,12 @@ describe('Ajustar rejilla saving what it adjusted', () => {
       firstMs: 0,
     }))
     reviews.entries = [
-      { ...targetOf('203'), at: 1, state: { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } } },
+      {
+        collection: '',
+        ...targetOf('203'),
+        at: 1,
+        state: { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } },
+      },
     ]
     await runGridBatch(client, [targetOf('203')], settings)
     expect(entryOf('203')).toMatchObject({ state: { kind: 'aside', reason: { kind: 'tempo' } } })

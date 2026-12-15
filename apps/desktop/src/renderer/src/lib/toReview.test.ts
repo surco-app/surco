@@ -5,7 +5,6 @@ import type { MarkedEntry, ReplacedEntry } from '../../../shared/toReview'
 import { traktorContentId } from '../../../shared/traktorContent'
 import type { SourcePlaylistEntry } from '../../../shared/types'
 import {
-  gridEntryOf,
   keepOpenRows,
   replacedEntryOf,
   savedReviews,
@@ -236,13 +235,12 @@ describe('toReviewEntriesFor', () => {
 
 const GRID = { bpm: 120, anchorMs: 0 }
 
-function adjusted(
-  path: string,
-  beforeMs: number | null,
-  afterMs: number | null,
-  contentId = path,
-) {
+// The row a program gives for a track: it carries the program's own handle.
+const track = (path: string, contentId = path) => row(path, { contentId })
+
+function adjusted(path: string, beforeMs: number | null, afterMs: number | null, contentId = path) {
   return {
+    collection: '',
     contentId,
     path,
     label: path,
@@ -260,6 +258,7 @@ function adjusted(
 
 function aside(path: string, contentId = path): GridReviewEntry {
   return {
+    collection: '',
     contentId,
     path,
     label: path,
@@ -273,10 +272,10 @@ describe('toReviewEntriesFor grids', () => {
   // touch, the bigger the change the more there is to check.
   it('lists the grids set aside first, then the adjusted ones by how far they moved, then the conversions', () => {
     const rows = [
-      row('/m/conv.flac'),
-      row('/m/small.flac'),
-      row('/m/big.flac'),
-      row('/m/aside.flac'),
+      track('/m/conv.flac'),
+      track('/m/small.flac'),
+      track('/m/big.flac'),
+      track('/m/aside.flac'),
     ]
     const list = toReviewEntriesFor(rows, [replaced('/m/conv.flac')], 'rekordbox', [
       adjusted('/m/small.flac', 20, 15),
@@ -293,7 +292,7 @@ describe('toReviewEntriesFor grids', () => {
 
   // A change nobody measured is not a big one nor a small one: it counts as none.
   it('orders an adjusted grid with a figure missing as one that did not move', () => {
-    const rows = [row('/m/worse.flac'), row('/m/unknown.flac'), row('/m/big.flac')]
+    const rows = [track('/m/worse.flac'), track('/m/unknown.flac'), track('/m/big.flac')]
     const list = toReviewEntriesFor(rows, [], 'rekordbox', [
       adjusted('/m/worse.flac', 3, 5),
       adjusted('/m/unknown.flac', null, 3),
@@ -303,7 +302,7 @@ describe('toReviewEntriesFor grids', () => {
   })
 
   it('lists once a track that was converted and had its grid adjusted', () => {
-    const rows = [row('/m/a.flac'), row('/m/b.flac')]
+    const rows = [track('/m/a.flac'), track('/m/b.flac')]
     const list = toReviewEntriesFor(
       rows,
       [replaced('/m/b.flac'), replaced('/m/a.flac')],
@@ -315,26 +314,19 @@ describe('toReviewEntriesFor grids', () => {
 
   // A grid belongs to a track in one program: the same file in Traktor has its own grid.
   it("leaves out the grids of another program's tracks", () => {
-    const rows = [row('/m/a.flac')]
+    const rows = [track('/m/a.flac', traktorContentId('k'))]
     const inTraktor = adjusted('/m/a.flac', 38, 3, traktorContentId('k'))
     expect(toReviewEntriesFor(rows, [], 'rekordbox', [inTraktor])).toEqual([])
     expect(toReviewEntriesFor(rows, [], 'traktor', [inTraktor])).toHaveLength(1)
   })
 
-  it('finds the row of a grid whatever Unicode form the file system gave its path', () => {
-    const rows = [row('/m/Canci\u00f3n.flac')]
-    expect(
-      toReviewEntriesFor(rows, [], 'rekordbox', [adjusted('/m/Cancio\u0301n.flac', 38, 3)]),
-    ).toHaveLength(1)
-  })
-})
-
-describe('gridEntryOf', () => {
-  it("finds a row's grid entry by its path, in this program only", () => {
-    const entry = adjusted('/m/Cancio\u0301n.flac', 38, 3)
-    expect(gridEntryOf([entry], '/m/Canci\u00f3n.flac', 'rekordbox')).toBe(entry)
-    expect(gridEntryOf([entry], '/m/Canci\u00f3n.flac', 'traktor')).toBeUndefined()
-    expect(gridEntryOf([entry], '/m/other.flac', 'rekordbox')).toBeUndefined()
+  // The entry keeps the path of the file in Surco's list. A converted or renamed track sits
+  // in the program under another path, and matched by path it was never listed, though the
+  // grid block said it was there.
+  it('lists a grid by the track it belongs to, whatever path its row has in the program', () => {
+    const rows = [track('/out/a.aiff', '12'), track('/m/a.flac', '99')]
+    const list = toReviewEntriesFor(rows, [], 'rekordbox', [adjusted('/m/a.flac', 38, 3, '12')])
+    expect(list.map((r) => r.path)).toEqual(['/out/a.aiff'])
   })
 })
 
@@ -342,7 +334,7 @@ describe('keepOpenRows', () => {
   // Reviewed or a save is the DJ's last look at a grid: the row going away under them lost
   // their place in the list.
   it('keeps the row of a reviewed grid in its place while the DJ still has it selected', () => {
-    const rows = [row('/m/aside.flac'), row('/m/big.flac'), row('/m/small.flac')]
+    const rows = [track('/m/aside.flac'), track('/m/big.flac'), track('/m/small.flac')]
     const grids = [
       aside('/m/aside.flac'),
       adjusted('/m/big.flac', 38, 3),

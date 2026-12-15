@@ -52,13 +52,15 @@ const NO_GRIDS: readonly GridReviewEntry[] = []
 const gridsHere = (grids: readonly GridReviewEntry[], program: DjProgram): GridReviewEntry[] =>
   grids.filter((entry) => programOf(entry.contentId) === program)
 
-export function gridEntryOf(
-  grids: readonly GridReviewEntry[],
-  path: string,
-  program: DjProgram,
-): GridReviewEntry | undefined {
-  const p = nfc(path)
-  return gridsHere(grids, program).find((entry) => nfc(entry.path) === p)
+// By the program's own handle and not by path: the entry was written with the path of the
+// file in Surco's list, which a converted or renamed track does not share with its row.
+function rowsByContent(all: readonly SourcePlaylistEntry[]): Map<string, SourcePlaylistEntry> {
+  const byContent = new Map<string, SourcePlaylistEntry>()
+  for (const row of all) {
+    if (row.separator || row.path === null || row.contentId === undefined) continue
+    if (!byContent.has(row.contentId)) byContent.set(row.contentId, row)
+  }
+  return byContent
 }
 
 // The grids Surco would not touch are the DJ's to judge, so they come first; of the ones it
@@ -76,9 +78,11 @@ export function toReviewEntriesFor(
   grids: readonly GridReviewEntry[] = NO_GRIDS,
 ): SourcePlaylistEntry[] {
   const byPath = reviewableByPath(all)
-  const gridRows = gridsHere(grids, program)
+  const ofProgram = gridsHere(grids, program)
+  const byContent = ofProgram.length > 0 ? rowsByContent(all) : null
+  const gridRows = ofProgram
     .sort((a, b) => adjustedLast(a) - adjustedLast(b) || movedMs(b) - movedMs(a))
-    .flatMap((entry) => byPath.get(nfc(entry.path)) ?? [])
+    .flatMap((entry) => byContent?.get(entry.contentId) ?? [])
   const here = replaced
     .filter((entry) => pendingHere(entry, program))
     .map((entry) => ({

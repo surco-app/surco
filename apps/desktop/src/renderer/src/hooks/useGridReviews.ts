@@ -1,8 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { GridReviews } from '../../../shared/gridReview'
-
-const NO_REVIEWS: GridReviews = { entries: [], accepted: {} }
+import {
+  type CollectionSettings,
+  type GridReviewsHere,
+  gridReviewsHere,
+  NO_REVIEWS_HERE,
+} from '../lib/gridCollection'
 
 export const gridReviewsQuery = {
   queryKey: ['grid-reviews'] as const,
@@ -10,7 +14,7 @@ export const gridReviewsQuery = {
   staleTime: Number.POSITIVE_INFINITY,
 }
 
-export function useGridReviews(): GridReviews {
+export function useGridReviews(settings: CollectionSettings | undefined): GridReviewsHere {
   const queryClient = useQueryClient()
   useEffect(
     () =>
@@ -20,5 +24,15 @@ export function useGridReviews(): GridReviews {
     [queryClient],
   )
   const { data } = useQuery(gridReviewsQuery)
-  return data ?? NO_REVIEWS
+  const rekordboxDbPath = settings?.rekordboxDbPath
+  const engineLibraryDir = settings?.engineLibraryDir
+  const traktorNmlPath = settings?.traktorNmlPath
+  const known = settings !== undefined
+  return useMemo(
+    () =>
+      data && known
+        ? gridReviewsHere(data, { rekordboxDbPath, engineLibraryDir, traktorNmlPath })
+        : NO_REVIEWS_HERE,
+    [data, known, rekordboxDbPath, engineLibraryDir, traktorNmlPath],
+  )
 }

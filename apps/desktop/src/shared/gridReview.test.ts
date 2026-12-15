@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { gridBeats } from './gridEdit'
-import { type GridLeft, type GridReviewEntry, isGridReviewEntry, readsAsLeft } from './gridReview'
+import {
+  type GridLeft,
+  type GridReviewEntry,
+  gridRefOf,
+  gridReviewKey,
+  isGridReviewEntry,
+  readsAsLeft,
+} from './gridReview'
 
 const adjusted: GridReviewEntry = {
+  collection: '/db/master.db',
   contentId: 'rb:1',
   path: '/m/a.flac',
   label: 'Artist - Title',
@@ -25,11 +33,27 @@ const adjusted: GridReviewEntry = {
 }
 
 const aside = (reason: unknown): unknown => ({
+  collection: '',
   contentId: 'rb:2',
   path: '/m/b.flac',
   label: 'B',
   at: 6,
   state: { kind: 'aside', reason },
+})
+
+describe('gridReviewKey', () => {
+  // The same content id in two rekordbox databases is two tracks: one key for both would
+  // hand one track the grid accepted for the other.
+  it('tells apart the same content id in two collections, and gives both back', () => {
+    const a = { collection: '/db/a/master.db', contentId: '12' }
+    const b = { collection: '/db/b/master.db', contentId: '12' }
+    expect(gridReviewKey(a)).not.toBe(gridReviewKey(b))
+    expect(gridRefOf(gridReviewKey(a))).toEqual(a)
+    expect(gridRefOf(gridReviewKey({ collection: '', contentId: 'serato:x' }))).toEqual({
+      collection: '',
+      contentId: 'serato:x',
+    })
+  })
 })
 
 describe('isGridReviewEntry', () => {
@@ -62,6 +86,7 @@ describe('isGridReviewEntry', () => {
 
   it('refuses an entry that names no track, since nothing could ever open or retire it', () => {
     expect(isGridReviewEntry({ ...adjusted, contentId: '' })).toBe(false)
+    expect(isGridReviewEntry({ ...adjusted, collection: undefined })).toBe(false)
     expect(isGridReviewEntry({ ...adjusted, path: '' })).toBe(false)
     expect(isGridReviewEntry({ ...adjusted, label: 7 })).toBe(false)
     expect(isGridReviewEntry({ ...adjusted, at: Number.NaN })).toBe(false)

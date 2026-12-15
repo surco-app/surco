@@ -15,6 +15,7 @@ const GRID = { bpm: 120, anchorMs: 0 }
 const AT = new Date(2026, 11, 15, 10).getTime()
 
 const adjusted = (zones = 1): GridReviewEntry => ({
+  collection: '',
   contentId: '8',
   path: '/m/a.flac',
   label: 'a',
@@ -30,6 +31,7 @@ const adjusted = (zones = 1): GridReviewEntry => ({
 })
 
 const aside: GridReviewEntry = {
+  collection: '',
   contentId: '7',
   path: '/m/c.flac',
   label: 'c',

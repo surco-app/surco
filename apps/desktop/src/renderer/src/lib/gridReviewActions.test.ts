@@ -4,11 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { type EditableGrid, gridBeats } from '../../../shared/gridEdit'
-import type { GridReviewEntry, GridReviews } from '../../../shared/gridReview'
+import {
+  type GridRef,
+  type GridReviewEntry,
+  type GridReviews,
+  gridReviewKey,
+} from '../../../shared/gridReview'
+import { traktorContentId } from '../../../shared/traktorContent'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { installApi, testSettings } from '../test/api'
 import { gridAdjusts, keepGridAdjust, resetCueSession } from './cueSession'
+import { gridReviewsHere } from './gridCollection'
 import { acceptedGrid, forgetGridReviews, putGridBack, reviewGrid } from './gridReviewActions'
 
 const DURATION_MS = 300000
@@ -27,7 +34,8 @@ const settings = {
   cueFlowToVirtualdj: false,
 }
 
-const adjusted = (contentId: string): GridReviewEntry => ({
+const adjusted = (contentId: string, collection = ''): GridReviewEntry => ({
+  collection,
   contentId,
   path: `/m/${contentId}.mp3`,
   label: contentId,
@@ -42,7 +50,8 @@ const adjusted = (contentId: string): GridReviewEntry => ({
   },
 })
 
-const aside = (contentId: string): GridReviewEntry => ({
+const aside = (contentId: string, collection = ''): GridReviewEntry => ({
+  collection,
   contentId,
   path: `/m/${contentId}.mp3`,
   label: contentId,
@@ -67,7 +76,10 @@ afterEach(resetCueSession)
 
 function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}) {
   const reviews: GridReviews = { entries: [...entries], accepted: {} }
-  const without = (ids: string[]) => reviews.entries.filter((e) => !ids.includes(e.contentId))
+  const without = (refs: GridRef[]) => {
+    const keys = refs.map(gridReviewKey)
+    return reviews.entries.filter((e) => !keys.includes(gridReviewKey(e)))
+  }
   const save = vi.fn<Api['cues']['save']>(async (reqs: SaveCuesRequest[]) => {
     for (const r of reqs) reads[r.contentId] = readOn(r.contentId, OLD, OLD_CUES)
   })
@@ -75,12 +87,12 @@ function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}
     gridReviews: {
       list: vi.fn<Api['gridReviews']['list']>(async () => structuredClone(reviews)),
       add: vi.fn<Api['gridReviews']['add']>(async () => {}),
-      remove: vi.fn<Api['gridReviews']['remove']>(async (ids) => {
-        reviews.entries = without(ids)
+      remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
+        reviews.entries = without(refs)
       }),
-      accept: vi.fn<Api['gridReviews']['accept']>(async (contentId, gridFingerprint) => {
-        reviews.entries = without([contentId])
-        reviews.accepted[contentId] = gridFingerprint
+      accept: vi.fn<Api['gridReviews']['accept']>(async (ref, gridFingerprint) => {
+        reviews.entries = without([ref])
+        reviews.accepted[gridReviewKey(ref)] = gridFingerprint
       }),
       onChanged: () => () => {},
     },
@@ -100,14 +112,42 @@ function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}
 }
 
 const all = () => true
+const key = (contentId: string, collection = '') => gridReviewKey({ collection, contentId })
+const ref = (contentId: string, collection = ''): GridRef => ({ collection, contentId })
 
 describe('acceptedGrid', () => {
   // The DJ took that one grid as it is. Any other grid on the track is one nobody has judged.
   it('holds only while the track still has the very grid the DJ accepted', () => {
-    const reviews: GridReviews = { entries: [], accepted: { '7': 'g7' } }
+    const reviews = gridReviewsHere({ entries: [], accepted: { [key('7')]: 'g7' } }, {})
     expect(acceptedGrid(reviews, '7', 'g7')).toBe(true)
     expect(acceptedGrid(reviews, '7', 'g8')).toBe(false)
     expect(acceptedGrid(reviews, '8', 'g7')).toBe(false)
+  })
+
+  // The id 7 of another rekordbox database is another track: its grid was never judged.
+  it('does not hold for the same content id in another collection', () => {
+    const stored = { entries: [], accepted: { [key('7', '/db/a/master.db')]: 'g7' } }
+    const inA = gridReviewsHere(stored, { rekordboxDbPath: '/db/a/master.db' })
+    const inB = gridReviewsHere(stored, { rekordboxDbPath: '/db/b/master.db' })
+    expect(acceptedGrid(inA, '7', 'g7')).toBe(true)
+    expect(acceptedGrid(inB, '7', 'g7')).toBe(false)
+  })
+})
+
+describe('gridReviewsHere', () => {
+  // Each program has its own collection: changing rekordbox's database says nothing of the
+  // Traktor tracks, whose entries must stay.
+  it('keeps the entries of each program whose collection is the one open now', () => {
+    const inTraktor = aside(traktorContentId('k'), '/t/collection.nml')
+    const stored = {
+      entries: [aside('7', '/db/a/master.db'), aside('7', '/db/b/master.db'), inTraktor],
+      accepted: {},
+    }
+    const here = gridReviewsHere(stored, {
+      rekordboxDbPath: '/db/b/master.db',
+      traktorNmlPath: '/t/collection.nml',
+    })
+    expect(here.entries).toEqual([aside('7', '/db/b/master.db'), inTraktor])
   })
 })
 
@@ -127,8 +167,8 @@ describe('reviewGrid', () => {
     const { client, api, reviews } = setup([aside('7')])
     await client.fetchQuery(gridReviewsQuery)
     await reviewGrid(client, aside('7'), 'g7')
-    expect(api.gridReviews.accept).toHaveBeenCalledWith('7', 'g7')
-    expect(reviews).toEqual({ entries: [], accepted: { '7': 'g7' } })
+    expect(api.gridReviews.accept).toHaveBeenCalledWith(ref('7'), 'g7')
+    expect(reviews).toEqual({ entries: [], accepted: { [key('7')]: 'g7' } })
     expect(await client.fetchQuery(gridReviewsQuery)).toEqual(reviews)
   })
 
@@ -136,7 +176,7 @@ describe('reviewGrid', () => {
   it('only closes the entry of a grid Surco adjusted', async () => {
     const { client, api, reviews } = setup([adjusted('8'), aside('7')])
     await reviewGrid(client, adjusted('8'), 'g8')
-    expect(api.gridReviews.remove).toHaveBeenCalledWith(['8'])
+    expect(api.gridReviews.remove).toHaveBeenCalledWith([ref('8')])
     expect(api.gridReviews.accept).not.toHaveBeenCalled()
     expect(reviews.entries.map((e) => e.contentId)).toEqual(['7'])
   })
@@ -193,10 +233,18 @@ describe('forgetGridReviews', () => {
   // about its grid is answered.
   it('closes the entries of the tracks named and asks nothing of the store for the rest', async () => {
     const { client, api, reviews } = setup([adjusted('8'), aside('7')])
-    await forgetGridReviews(client, ['8', '99'])
-    expect(api.gridReviews.remove).toHaveBeenCalledWith(['8'])
+    await forgetGridReviews(client, {}, ['8', '99'])
+    expect(api.gridReviews.remove).toHaveBeenCalledWith([ref('8')])
     expect(reviews.entries.map((e) => e.contentId)).toEqual(['7'])
-    await forgetGridReviews(client, ['99'])
+    await forgetGridReviews(client, {}, ['99'])
     expect(api.gridReviews.remove).toHaveBeenCalledTimes(1)
+  })
+
+  // Saving track 8 of this database says nothing about track 8 of another one.
+  it('leaves the entry the same content id has in another collection', async () => {
+    const { client, api, reviews } = setup([adjusted('8', '/db/other/master.db')])
+    await forgetGridReviews(client, { rekordboxDbPath: '/db/mine/master.db' }, ['8'])
+    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(reviews.entries).toHaveLength(1)
   })
 })

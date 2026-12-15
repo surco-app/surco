@@ -102,7 +102,7 @@ export function GridBatchBlock({
   const pending = new Set(usePendingGridAdjusts(ids))
   const run = useGridBatchRun()
   const saveFailed = useGridSaveFailed()
-  const reviews = useGridReviews()
+  const reviews = useGridReviews(settings)
   const [working, setWorking] = useState(false)
   const busy = run !== null || working
   const [notBack, setNotBack] = useState(0)

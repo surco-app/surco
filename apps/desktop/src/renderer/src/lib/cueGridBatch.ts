@@ -3,8 +3,7 @@ import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { programOf } from '../../../shared/djProgram'
 import { editableGridOf, gridBeats } from '../../../shared/gridEdit'
-import type { GridReviewEntry, GridReviews } from '../../../shared/gridReview'
-import { gridReviewsQuery } from '../hooks/useGridReviews'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import { gridFitQuery, queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { appliedGrid } from './appliedGrid'
 import { askTraktorCanSave } from './askTraktorCanSave'
@@ -24,12 +23,13 @@ import {
 import type { TwinSettings } from './cueTwins'
 import { adjustGrid } from './gridAdjust'
 import { auditCheckOf } from './gridAuditCheck'
+import { type CollectionSettings, type GridReviewsHere, gridRefIn } from './gridCollection'
 import { gridGate } from './gridGate'
-import { acceptedGrid, gridBeforeOf, isAdjusted } from './gridReviewActions'
+import { acceptedGrid, gridBeforeOf, isAdjusted, storedReviews } from './gridReviewActions'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 import { saveCueDrafts } from './saveCueDrafts'
 
-export type GridBatchSettings = AutoMarkSettings & { cueGridTolerance: number }
+export type GridBatchSettings = AutoMarkSettings & CollectionSettings & { cueGridTolerance: number }
 
 async function adjustOne(
   client: QueryClient,
@@ -133,7 +133,7 @@ export async function adjustGrids(
   settings: GridBatchSettings,
   onTrack?: (index: number, target: AutoMarkTarget) => void,
 ): Promise<void> {
-  const reviews = await storedReviews(client)
+  const reviews = await storedReviews(client, settings)
   const adjusted = adjustedIn(reviews)
   const asides = new Set(reviews.entries.filter((e) => !isAdjusted(e)).map((e) => e.contentId))
   for (const [i, target] of targets.entries()) {
@@ -146,9 +146,9 @@ export async function adjustGrids(
       // and the way back to the grid it had would be lost.
       if (await gridTaken(client, contentId, before.left).catch(() => false)) continue
       // Changed since, in the program or by the DJ: the entry no longer describes the track.
-      await window.api.gridReviews.remove([contentId])
+      await window.api.gridReviews.remove([gridRefIn(settings, contentId)])
     }
-    if (contentId in reviews.accepted) {
+    if (reviews.accepted.has(contentId)) {
       const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
       if (read && acceptedGrid(reviews, contentId, read.gridFingerprint)) {
         keepGridAdjust(contentId, { kind: 'fine' })
@@ -160,22 +160,19 @@ export async function adjustGrids(
     // What it was set aside for is no longer so: left in To review, the entry would go on
     // asking the DJ to look by hand at a grid that needs nothing.
     if (asides.has(contentId) && (result.kind === 'fine' || result.kind === 'adjusted'))
-      await window.api.gridReviews.remove([contentId])
+      await window.api.gridReviews.remove([gridRefIn(settings, contentId)])
   }
 }
 
-// Asked of the store every time: nothing here is mounted to hear that it changed.
-const storedReviews = (client: QueryClient): Promise<GridReviews> =>
-  client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 })
-
-const adjustedIn = (reviews: GridReviews): Map<string, GridBefore> =>
+const adjustedIn = (reviews: GridReviewsHere): Map<string, GridBefore> =>
   new Map(reviews.entries.filter(isAdjusted).map((e) => [e.contentId, gridBeforeOf(e)]))
 
 const asideOf = (
+  settings: CollectionSettings,
   target: AutoMarkTarget,
   reason: (GridAdjust & { kind: 'review' })['reason'],
 ): GridReviewEntry => ({
-  contentId: target.contentId,
+  ...gridRefIn(settings, target.contentId),
   path: target.path,
   label: target.label,
   at: Date.now(),
@@ -183,10 +180,13 @@ const asideOf = (
 })
 
 // What the batch left for the DJ to look at by hand goes to To review, with the reason.
-export async function keepGridAsides(targets: AutoMarkTarget[]): Promise<void> {
+export async function keepGridAsides(
+  targets: AutoMarkTarget[],
+  settings: CollectionSettings,
+): Promise<void> {
   const asides = targets.flatMap((target) => {
     const adjust = gridAdjusts().get(target.contentId)
-    return adjust?.kind === 'review' ? [asideOf(target, adjust.reason)] : []
+    return adjust?.kind === 'review' ? [asideOf(settings, target, adjust.reason)] : []
   })
   if (asides.length > 0) await window.api.gridReviews.add(asides)
 }
@@ -207,7 +207,7 @@ export const savableOf = async (contentIds: string[]) => {
 export async function saveAdjustedGrids(
   client: QueryClient,
   targets: AutoMarkTarget[],
-  settings: TwinSettings,
+  settings: TwinSettings & CollectionSettings,
   which: 'untouched' | 'pending' = 'untouched',
 ): Promise<boolean | null> {
   const mine = targets.flatMap((target) => {
@@ -242,13 +242,13 @@ export async function saveAdjustedGrids(
     if (!(await gridTaken(client, contentId, was.left).catch(() => false))) {
       const reason = { kind: 'unsaved' } as const
       keepGridAdjust(contentId, { kind: 'review', reason })
-      entries.push(asideOf(target, reason))
+      entries.push(asideOf(settings, target, reason))
       continue
     }
     keepGridAdjust(contentId, { ...adjust, saved: true })
     const { grid, cues, flowId, left } = was
     entries.push({
-      contentId,
+      ...gridRefIn(settings, contentId),
       path,
       label,
       at: Date.now(),
@@ -266,9 +266,9 @@ export async function saveAdjustedGrids(
 export async function undoAdjustedGrids(
   client: QueryClient,
   contentIds: string[],
-  settings: TwinSettings,
+  settings: TwinSettings & CollectionSettings,
 ): Promise<PutBack> {
-  const reviews = await storedReviews(client)
+  const reviews = await storedReviews(client, settings)
   const adjusted = adjustedIn(reviews)
   const saved = contentIds.flatMap((id) => adjusted.get(id) ?? [])
   const ids = saved.map((s) => s.contentId)
@@ -279,7 +279,8 @@ export async function undoAdjustedGrids(
   const done = contentIds.filter((id) => !ids.includes(id) || put.back.includes(id))
   const stored = new Set(reviews.entries.map((e) => e.contentId))
   const gone = done.filter((id) => stored.has(id))
-  if (gone.length > 0) await window.api.gridReviews.remove(gone)
+  if (gone.length > 0)
+    await window.api.gridReviews.remove(gone.map((id) => gridRefIn(settings, id)))
   undoGridAdjusts(done)
   return put
 }

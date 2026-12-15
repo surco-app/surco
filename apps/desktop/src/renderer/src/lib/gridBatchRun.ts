@@ -68,7 +68,7 @@ export function runGridBatch(
       await adjustGrids(client, targets, settings, (index, target) =>
         tell({ index, total, label: target.label }),
       )
-      await keepGridAsides(targets)
+      await keepGridAsides(targets, settings)
       const saved = await saveAdjustedGrids(client, targets, settings)
       saveFailed = saved === false
       return { saved }

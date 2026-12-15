@@ -1,12 +1,18 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import log from 'electron-log/main'
-import { type GridReviewEntry, type GridReviews, isGridReviewEntry } from '../shared/gridReview'
+import {
+  type GridRef,
+  type GridReviewEntry,
+  type GridReviews,
+  gridReviewKey,
+  isGridReviewEntry,
+} from '../shared/gridReview'
 
 export interface GridReviewStore {
   list(): GridReviews
   add(entries: GridReviewEntry[]): void
-  remove(contentIds: string[]): void
-  accept(contentId: string, gridFingerprint: string): void
+  remove(refs: GridRef[]): void
+  accept(ref: GridRef, gridFingerprint: string): void
 }
 
 interface StoreFile extends GridReviews {
@@ -66,8 +72,10 @@ export function createGridReviewStore(file: string): GridReviewStore {
     }
     save(change(reviews))
   }
-  const without = (entries: GridReviewEntry[], contentIds: Set<string>): GridReviewEntry[] =>
-    entries.filter((e) => !contentIds.has(e.contentId))
+  const without = (entries: GridReviewEntry[], refs: GridRef[]): GridReviewEntry[] => {
+    const keys = new Set(refs.map(gridReviewKey))
+    return entries.filter((e) => !keys.has(gridReviewKey(e)))
+  }
   return {
     list: () => {
       const { entries, accepted } = read()
@@ -75,18 +83,16 @@ export function createGridReviewStore(file: string): GridReviewStore {
     },
     add: (entries) => {
       // A track measured again starts its review over under the newest entry.
-      const newest = [...new Map(entries.map((e) => [e.contentId, e])).values()]
-      const ids = new Set(newest.map((e) => e.contentId))
-      mutate((all) => ({ ...all, entries: [...without(all.entries, ids), ...newest] }))
+      const newest = [...new Map(entries.map((e) => [gridReviewKey(e), e])).values()]
+      mutate((all) => ({ ...all, entries: [...without(all.entries, newest), ...newest] }))
     },
-    remove: (contentIds) => {
-      const ids = new Set(contentIds)
-      mutate((all) => ({ ...all, entries: without(all.entries, ids) }))
+    remove: (refs) => {
+      mutate((all) => ({ ...all, entries: without(all.entries, refs) }))
     },
-    accept: (contentId, gridFingerprint) => {
+    accept: (ref, gridFingerprint) => {
       mutate((all) => ({
-        entries: without(all.entries, new Set([contentId])),
-        accepted: { ...all.accepted, [contentId]: gridFingerprint },
+        entries: without(all.entries, [ref]),
+        accepted: { ...all.accepted, [gridReviewKey(ref)]: gridFingerprint },
       }))
     },
   }

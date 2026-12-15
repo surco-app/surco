@@ -569,6 +569,7 @@ describe('useSourceBrowser', () => {
     it('adds To review for a grid Surco adjusted or set aside, with no conversion waiting', async () => {
       const grid = { bpm: 120, anchorMs: 0 }
       const aside: GridReviewEntry = {
+        collection: '',
         contentId: '7',
         path: '/m/c.flac',
         label: 'c',
@@ -576,6 +577,7 @@ describe('useSourceBrowser', () => {
         state: { kind: 'aside', reason: { kind: 'cueJump', ms: 40 } },
       }
       const adjusted: GridReviewEntry = {
+        collection: '',
         contentId: '8',
         path: '/m/a.flac',
         label: 'a',
@@ -589,13 +591,28 @@ describe('useSourceBrowser', () => {
           left: { grid, cues: [] },
         },
       }
-      const { result } = setup(rekordbox(), 'darwin', () => {}, [], [], [], [adjusted, aside])
+      // The rows are told by the handle rekordbox gives each track, not by where its file is.
+      const rows = [
+        { ...row('/out/a.aiff'), contentId: '8' },
+        row('/m/b.flac'),
+        { ...row('/m/c.flac'), contentId: '7' },
+      ]
+      const playlist = vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? rows : []))
+      const { result } = setup(
+        rekordbox(playlist),
+        'darwin',
+        () => {},
+        [],
+        [],
+        [],
+        [adjusted, aside],
+      )
       act(() => result.current.selectSource('rekordbox'))
       await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
       expect(result.current.tree?.[1]?.count).toBe(2)
       act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
       await waitFor(() =>
-        expect(result.current.entries?.map((e) => e.path)).toEqual(['/m/c.flac', '/m/a.flac']),
+        expect(result.current.entries?.map((e) => e.path)).toEqual(['/m/c.flac', '/out/a.aiff']),
       )
     })
 

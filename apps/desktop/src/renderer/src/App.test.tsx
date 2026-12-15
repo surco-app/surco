@@ -31,6 +31,7 @@ import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
 import type { DjProgram } from '../../shared/djProgram'
+import { gridReviewKey } from '../../shared/gridReview'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
@@ -865,6 +866,9 @@ describe('App unsaved cues', () => {
   })
 })
 
+// Where the settings of these tests keep the Engine library: its tracks' reviews are its own.
+const ENGINE_DIR = '/music/Engine Library'
+
 describe('App Engine DJ cues', () => {
   afterEach(() => {
     resetCueSession()
@@ -1376,7 +1380,10 @@ describe('App Engine DJ cues', () => {
       gridReviews: {
         list: vi.fn().mockResolvedValue({
           entries: [],
-          accepted: { 'engine:11': 'g-engine:11', 'engine:12': 'g-another' },
+          accepted: {
+            [gridReviewKey({ collection: ENGINE_DIR, contentId: 'engine:11' })]: 'g-engine:11',
+            [gridReviewKey({ collection: ENGINE_DIR, contentId: 'engine:12' })]: 'g-another',
+          },
         }),
         add: vi.fn(),
         remove: vi.fn(),
@@ -1450,6 +1457,7 @@ describe('App Engine DJ cues', () => {
       list: vi.fn().mockResolvedValue({
         entries: [
           {
+            collection: ENGINE_DIR,
             contentId: 'engine:12',
             path: '/m/b.wav',
             label: 'b',
@@ -10149,6 +10157,7 @@ describe('App source playlists', () => {
           list: vi.fn().mockResolvedValue({
             entries: [
               {
+                collection: '',
                 contentId: 'r3',
                 path: '/m/c.wav',
                 label: 'Charlie',
@@ -10163,6 +10172,7 @@ describe('App source playlists', () => {
                 },
               },
               {
+                collection: '',
                 contentId: 'r1',
                 path: '/m/a.wav',
                 label: 'Alpha',
@@ -10200,6 +10210,7 @@ describe('App source playlists', () => {
     it('answers several grids at once from To review, with no batch to run there', async () => {
       const grid = { bpm: 120, anchorMs: 0 }
       const entry = (contentId: string, path: string, state: unknown) => ({
+        collection: '',
         contentId,
         path,
         label: path,

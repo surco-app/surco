@@ -7,7 +7,12 @@ import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { type EditableGrid, gridBeats } from '../../../shared/gridEdit'
-import type { GridReviewEntry, GridReviews } from '../../../shared/gridReview'
+import {
+  type GridRef,
+  type GridReviewEntry,
+  type GridReviews,
+  gridReviewKey,
+} from '../../../shared/gridReview'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import '../i18n'
@@ -38,7 +43,10 @@ const readOn = (grid: EditableGrid, cueMs: number, fingerprint: string): TrackCu
 const AS_LEFT = readOn(NEW, 32000, 'left')
 const AS_BEFORE = readOn(OLD, 32040, 'before')
 
+const REF: GridRef = { collection: '', contentId: '103' }
+
 const ADJUSTED: GridReviewEntry = {
+  collection: '',
   contentId: '103',
   path: '/m/g.wav',
   label: 'Gowan',
@@ -53,6 +61,7 @@ const ADJUSTED: GridReviewEntry = {
   },
 }
 const ASIDE: GridReviewEntry = {
+  collection: '',
   contentId: '103',
   path: '/m/g.wav',
   label: 'Gowan',
@@ -98,7 +107,10 @@ function setup({
   api?: ApiOverrides
 }) {
   const reviews: GridReviews = { entries: [...entries], accepted: {} }
-  const without = (ids: string[]) => reviews.entries.filter((e) => !ids.includes(e.contentId))
+  const without = (refs: GridRef[]) => {
+    const keys = refs.map(gridReviewKey)
+    return reviews.entries.filter((e) => !keys.includes(gridReviewKey(e)))
+  }
   let now = typeof read === 'function' ? read() : read
   const reading = () => {
     if (typeof read === 'function') now = read()
@@ -114,14 +126,14 @@ function setup({
   const gridReviews = {
     list: vi.fn<Api['gridReviews']['list']>(async () => structuredClone(reviews)),
     add: vi.fn<Api['gridReviews']['add']>(async (added) => {
-      reviews.entries = [...without(added.map((e) => e.contentId)), ...added]
+      reviews.entries = [...without(added), ...added]
     }),
-    remove: vi.fn<Api['gridReviews']['remove']>(async (ids) => {
-      reviews.entries = without(ids)
+    remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
+      reviews.entries = without(refs)
     }),
-    accept: vi.fn<Api['gridReviews']['accept']>(async (contentId, gridFingerprint) => {
-      reviews.entries = without([contentId])
-      reviews.accepted[contentId] = gridFingerprint
+    accept: vi.fn<Api['gridReviews']['accept']>(async (ref, gridFingerprint) => {
+      reviews.entries = without([ref])
+      reviews.accepted[gridReviewKey(ref)] = gridFingerprint
     }),
     onChanged: () => () => {},
   }
@@ -180,6 +192,19 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(screen.getByTestId('grid-review-line')).toHaveTextContent('A cue would move 41 ms')
   })
 
+  // Content id 103 of another rekordbox database is another track: its notice here would
+  // offer to write that track's old grid over this one.
+  it('shows nothing for the entry its content id has in another collection', async () => {
+    const { gridReviews } = setup({
+      entries: [{ ...ADJUSTED, collection: '/db/other/master.db' }],
+      read: readOn(OLD, 32000, 'x'),
+    })
+    await ready()
+    await settled()
+    expect(screen.queryByTestId('grid-review-notice')).toBeNull()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+  })
+
   it('shows nothing on a track with no entry of its own', async () => {
     setup({ entries: [OF_ANOTHER] })
     await ready()
@@ -192,7 +217,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
   it('retires without a word the entry of a track that no longer reads as Surco left it', async () => {
     const { gridReviews, reviews } = setup({ entries: [ADJUSTED], read: readOn(OLD, 32000, 'x') })
     await ready()
-    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith(['103']))
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     expect(reviews.entries).toEqual([])
     expect(screen.queryByTestId('grid-review-notice')).toBeNull()
   })
@@ -201,7 +226,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     const { gridReviews, reviews } = setup({ entries: [ADJUSTED], read: readOn(OLD, 32000, 'x') })
     gridReviews.remove.mockImplementation(async () => {})
     await ready()
-    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith(['103']))
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     await settled()
     expect(reviews.entries).toEqual([ADJUSTED])
     expect(screen.queryByTestId('grid-review-notice')).toBeNull()
@@ -285,7 +310,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(screen.getByTestId('grid-review-back')).toBeDisabled()
     expect(screen.getByTestId('grid-review-done')).toBeDisabled()
     taken()
-    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith(['103']))
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     expect(reviews.entries).toEqual([])
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
   })
@@ -315,7 +340,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await notice()
     screen.getByTestId('grid-review-done').focus()
     fireEvent.click(screen.getByTestId('grid-review-done'))
-    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith('103', 'g-left'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
     expect(document.activeElement).toBe(screen.getByTestId('cues-editor'))
   })
@@ -325,7 +350,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await ready()
     await notice()
     fireEvent.click(screen.getByTestId('grid-review-done'))
-    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith(['103']))
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
     expect(gridReviews.accept).not.toHaveBeenCalled()
     expect(save).not.toHaveBeenCalled()
@@ -341,7 +366,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalled())
-    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith(['103']))
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
   })
 
@@ -391,7 +416,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await ready()
     await notice()
     fireEvent.click(await screen.findByTestId('cues-reviewed'))
-    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith(['103']))
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledOnce())
@@ -424,7 +449,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await notice()
     await screen.findByTestId('cues-reviewed')
     fireEvent.click(screen.getByTestId('grid-review-done'))
-    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith('103', 'g-left'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
     await waitFor(() => expect(reviewReplaced).toHaveBeenCalledWith('/m/g.wav', undefined))
     await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
   })

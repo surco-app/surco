@@ -6,6 +6,7 @@ import type { GridReviewEntry } from '../../../shared/gridReview'
 import { useReviewReplaced } from '../hooks/useReplacedTracks'
 import { forgetGridReviews, restoreGridReview } from '../lib/gridReviewActions'
 import { offerShortcutUndo } from '../lib/shortcutUndo'
+import { useAppSettings } from '../lib/settingsContext'
 import { useToast } from '../lib/toastContext'
 
 // Closes the review in every program at once, with no question: the notice's Undo (and ⌘Z
@@ -29,13 +30,14 @@ export function ReviewedButton({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
+  const settings = useAppSettings()
   const { review, restore } = useReviewReplaced()
   const { reportUndo } = useToast()
   const onClick = async () => {
     onPress?.()
     const before = await review(path)
     if (!before) return
-    if (grid) await forgetGridReviews(queryClient, [grid.contentId])
+    if (grid) await forgetGridReviews(queryClient, settings, [grid.contentId])
     const undo = () => {
       withdraw()
       void restore(before)

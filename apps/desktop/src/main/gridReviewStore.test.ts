@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
-import type { GridReviewEntry } from '../shared/gridReview'
+import { type GridReviewEntry, gridReviewKey } from '../shared/gridReview'
 import { createGridReviewStore } from './gridReviewStore'
 
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
@@ -12,7 +12,12 @@ async function fileIn(): Promise<string> {
   return join(await mkdtemp(join(tmpdir(), 'surco-gridreviewstore-')), 'grid-reviews.json')
 }
 
+const DB = '/db/master.db'
+const ref = (contentId: string, collection = DB) => ({ collection, contentId })
+const key = (contentId: string, collection = DB) => gridReviewKey(ref(contentId, collection))
+
 const entry = (over: Partial<GridReviewEntry> = {}): GridReviewEntry => ({
+  collection: DB,
   contentId: 'rb:1',
   path: '/m/a.flac',
   label: 'A',
@@ -67,35 +72,50 @@ describe('createGridReviewStore', () => {
   it('takes the reviewed tracks out and leaves the rest waiting', async () => {
     const store = createGridReviewStore(await fileIn())
     store.add([entry(), entry({ contentId: 'rb:2' }), entry({ contentId: 'rb:3' })])
-    store.remove(['rb:1', 'rb:3', 'rb:none'])
+    store.remove([ref('rb:1'), ref('rb:3'), ref('rb:none')])
     expect(store.list().entries).toEqual([entry({ contentId: 'rb:2' })])
+  })
+
+  // A content id is a row number of one database: in another it is another track.
+  it('keeps apart the same content id in two collections, entry and accepted grid', async () => {
+    const store = createGridReviewStore(await fileIn())
+    const other = '/db/other/master.db'
+    store.add([entry(), entry({ collection: other, label: 'Other' })])
+    expect(store.list().entries).toEqual([entry(), entry({ collection: other, label: 'Other' })])
+    store.remove([ref('rb:1', other)])
+    expect(store.list().entries).toEqual([entry()])
+    store.accept(ref('rb:1', other), 'fp-other')
+    expect(store.list()).toEqual({
+      entries: [entry()],
+      accepted: { [key('rb:1', other)]: 'fp-other' },
+    })
   })
 
   it('remembers the grid the DJ accepted and takes its entry out, so the same grid is not offered again', async () => {
     const file = await fileIn()
     const store = createGridReviewStore(file)
     store.add([entry(), entry({ contentId: 'rb:2' })])
-    store.accept('rb:1', 'fp-1')
+    store.accept(ref('rb:1'), 'fp-1')
     expect(createGridReviewStore(file).list()).toEqual({
       entries: [entry({ contentId: 'rb:2' })],
-      accepted: { 'rb:1': 'fp-1' },
+      accepted: { [key('rb:1')]: 'fp-1' },
     })
   })
 
   it('remembers only the last grid accepted for a track', async () => {
     const store = createGridReviewStore(await fileIn())
-    store.accept('rb:1', 'fp-1')
-    store.accept('rb:2', 'fp-2')
-    store.accept('rb:1', 'fp-3')
-    expect(store.list().accepted).toEqual({ 'rb:1': 'fp-3', 'rb:2': 'fp-2' })
+    store.accept(ref('rb:1'), 'fp-1')
+    store.accept(ref('rb:2'), 'fp-2')
+    store.accept(ref('rb:1'), 'fp-3')
+    expect(store.list().accepted).toEqual({ [key('rb:1')]: 'fp-3', [key('rb:2')]: 'fp-2' })
   })
 
   it('keeps what was accepted when entries come and go', async () => {
     const store = createGridReviewStore(await fileIn())
-    store.accept('rb:1', 'fp-1')
+    store.accept(ref('rb:1'), 'fp-1')
     store.add([entry({ contentId: 'rb:2' })])
-    store.remove(['rb:2'])
-    expect(store.list()).toEqual({ entries: [], accepted: { 'rb:1': 'fp-1' } })
+    store.remove([ref('rb:2')])
+    expect(store.list()).toEqual({ entries: [], accepted: { [key('rb:1')]: 'fp-1' } })
   })
 
   it('drops an entry or an accepted grid the file holds in a shape nothing could draw', async () => {
@@ -105,12 +125,12 @@ describe('createGridReviewStore', () => {
       JSON.stringify({
         version: 1,
         entries: [entry(), { contentId: 'rb:9' }, null, { ...entry(), state: { kind: 'aside' } }],
-        accepted: { 'rb:1': 'fp-1', 'rb:2': 7 },
+        accepted: { [key('rb:1')]: 'fp-1', [key('rb:2')]: 7 },
       }),
     )
     expect(createGridReviewStore(file).list()).toEqual({
       entries: [entry()],
-      accepted: { 'rb:1': 'fp-1' },
+      accepted: { [key('rb:1')]: 'fp-1' },
     })
   })
 
@@ -139,15 +159,15 @@ describe('createGridReviewStore', () => {
   ])('treats a file where %s as corrupt and keeps it aside', async (_name, content) => {
     const file = await fileIn()
     await writeFile(file, JSON.stringify(content))
-    createGridReviewStore(file).accept('rb:1', 'fp-1')
+    createGridReviewStore(file).accept(ref('rb:1'), 'fp-1')
     expect(await copiesOf(file)).toHaveLength(1)
-    expect(createGridReviewStore(file).list().accepted).toEqual({ 'rb:1': 'fp-1' })
+    expect(createGridReviewStore(file).list().accepted).toEqual({ [key('rb:1')]: 'fp-1' })
   })
 
   it.each([
     ['add', (s: ReturnType<typeof createGridReviewStore>) => s.add([entry()])],
-    ['remove', (s: ReturnType<typeof createGridReviewStore>) => s.remove(['rb:1'])],
-    ['accept', (s: ReturnType<typeof createGridReviewStore>) => s.accept('rb:1', 'fp-1')],
+    ['remove', (s: ReturnType<typeof createGridReviewStore>) => s.remove([ref('rb:1')])],
+    ['accept', (s: ReturnType<typeof createGridReviewStore>) => s.accept(ref('rb:1'), 'fp-1')],
   ])(
     'does not write on %s when the file cannot be read, since a transient failure must not wipe the list',
     async (_name, change) => {

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startDraft } from '../../../shared/cueDraft'
 import type { GridCheck } from '../../../shared/gridAudit'
-import type { GridAside, GridReviewEntry } from '../../../shared/gridReview'
+import { type GridAside, type GridReviewEntry, gridReviewKey } from '../../../shared/gridReview'
 import i18n from '../i18n'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import type {
@@ -70,7 +70,8 @@ const SIX: AutoMarkTarget[] = [
 const NO_BETTER: GridAside = { kind: 'noBetter', beforeMs: 40, afterMs: 45 }
 
 const targetOf = (contentId: string) => SIX.find((t) => t.contentId === contentId) ?? SIX[0]
-const adjustedEntry = (contentId: string): GridReviewEntry => ({
+const adjustedEntry = (contentId: string, collection = ''): GridReviewEntry => ({
+  collection,
   ...targetOf(contentId),
   at: 1,
   state: {
@@ -83,6 +84,7 @@ const adjustedEntry = (contentId: string): GridReviewEntry => ({
   },
 })
 const asideEntry = (contentId: string, reason: GridAside = NO_BETTER): GridReviewEntry => ({
+  collection: '',
   ...targetOf(contentId),
   at: 1,
   state: { kind: 'aside', reason },
@@ -132,10 +134,18 @@ function setup({
   const without = (ids: string[]) => stored.filter((e) => !ids.includes(e.contentId))
   installApi({
     gridReviews: {
-      list: async () => ({ entries: stored, accepted }),
+      list: async () => ({
+        entries: stored,
+        accepted: Object.fromEntries(
+          Object.entries(accepted).map(([contentId, fingerprint]) => [
+            gridReviewKey({ collection: '', contentId }),
+            fingerprint,
+          ]),
+        ),
+      }),
       add: async (added) => store([...without(added.map((e) => e.contentId)), ...added]),
-      remove: async (ids) => store(without(ids)),
-      accept: async (contentId) => store(without([contentId])),
+      remove: async (refs) => store(without(refs.map((ref) => ref.contentId))),
+      accept: async (ref) => store(without([ref.contentId])),
       onChanged: (listener) => {
         heard.add(listener)
         return () => heard.delete(listener)
@@ -182,7 +192,7 @@ function setup({
   saveAdjustedGrids.mockImplementation(async () => null)
   undoAdjustedGrids.mockImplementation(async (_client, ids) => {
     undoGridAdjusts(ids)
-    await window.api.gridReviews.remove(ids)
+    await window.api.gridReviews.remove(ids.map((contentId) => ({ collection: '', contentId })))
     return { back: [], skipped: [], failed: false }
   })
   const onShowInList = vi.fn()
@@ -504,6 +514,16 @@ describe('Grid over several selected tracks', () => {
     expect(screen.queryByTestId('grid-batch-show')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-unmeasurable')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
+  })
+
+  // Content id 201 of the rekordbox database open before is another track: what Surco did to
+  // that one says nothing of this one, which still measures off the beats.
+  it('does not count for a track the entry its content id has in another collection', async () => {
+    setup({ entries: [adjustedEntry('201', '/db/other/master.db')] })
+    await waitFor(() => expect(screen.getByTestId('grid-batch-on')).toBeInTheDocument())
+    await act(async () => {})
+    expect(screen.queryByTestId('grid-batch-adjusted')).not.toBeInTheDocument()
+    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
   })
 
   it('takes the DJ to To review from what the batch saved or set aside', async () => {

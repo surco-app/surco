@@ -51,8 +51,24 @@ export function readsAsLeft(
   return beatsAsLeft(read.grid, left.grid) && cuesAsLeft(read.cues, left.cues)
 }
 
-export interface GridReviewEntry {
+// A content id names a track inside one collection: in another rekordbox database, or another
+// Traktor collection, the same id is another track.
+export interface GridRef {
+  collection: string
   contentId: string
+}
+
+export const gridReviewKey = ({ collection, contentId }: GridRef): string =>
+  `${collection}\0${contentId}`
+
+export function gridRefOf(key: string): GridRef {
+  const at = key.indexOf('\0')
+  return { collection: key.slice(0, at), contentId: key.slice(at + 1) }
+}
+
+export interface GridReviewEntry extends GridRef {
+  // Where the track's file was when the entry was written, to show it and to save it back:
+  // the track itself is told by its content id.
   path: string
   label: string
   at: number
@@ -70,6 +86,7 @@ export interface GridReviewEntry {
 
 export interface GridReviews {
   entries: GridReviewEntry[]
+  // The fingerprint of the grid accepted for each track, by gridReviewKey.
   accepted: Record<string, string>
 }
 
@@ -78,6 +95,11 @@ type Fields = Record<string, unknown>
 const isObject = (v: unknown): v is Fields => typeof v === 'object' && v !== null
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isName = (v: unknown): v is string => typeof v === 'string' && v !== ''
+
+// Serato and VirtualDJ have one library each, so their collection is the empty name.
+const namesTrack = (v: Fields): boolean => typeof v.collection === 'string' && isName(v.contentId)
+
+export const isGridRef = (v: unknown): v is GridRef => isObject(v) && namesTrack(v)
 const areNumbers = (x: Fields, keys: string[]): boolean => keys.every((k) => isNumber(x[k]))
 const areMeasures = (x: Fields): boolean =>
   [x.beforeMs, x.afterMs].every((ms) => ms === null || isNumber(ms))
@@ -117,18 +139,14 @@ function isState(v: unknown): boolean {
   if (!isObject(v)) return false
   if (v.kind === 'aside') return isAside(v.reason)
   return (
-    v.kind === 'adjusted' &&
-    areMeasures(v) &&
-    isNumber(v.zones) &&
-    isWas(v.was) &&
-    isLeft(v.left)
+    v.kind === 'adjusted' && areMeasures(v) && isNumber(v.zones) && isWas(v.was) && isLeft(v.left)
   )
 }
 
 export function isGridReviewEntry(e: unknown): e is GridReviewEntry {
   return (
     isObject(e) &&
-    isName(e.contentId) &&
+    namesTrack(e) &&
     isName(e.path) &&
     typeof e.label === 'string' &&
     isNumber(e.at) &&

@@ -4,13 +4,17 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import type { GridReviewEntry } from '../../../shared/gridReview'
+import { type GridReviewEntry, gridReviewKey } from '../../../shared/gridReview'
+import type { CollectionSettings } from '../lib/gridCollection'
 import { installApi } from '../test/api'
 import { useGridReviews } from './useGridReviews'
 
 afterEach(cleanup)
 
+const DB = '/db/master.db'
+
 const ASIDE: GridReviewEntry = {
+  collection: DB,
   contentId: '201',
   path: '/m/club.wav',
   label: 'Club Robbers',
@@ -27,12 +31,17 @@ const storeApi = (over: Partial<Api['gridReviews']>): Api['gridReviews'] => ({
   ...over,
 })
 
-const hook = () => {
+const hook = (settings: CollectionSettings | undefined) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
-  return renderHook(() => useGridReviews(), { wrapper })
+  const hooked = renderHook(({ at }) => useGridReviews(at), {
+    wrapper,
+    initialProps: { at: settings },
+  })
+  const read = () => waitFor(() => expect(client.getQueryData(['grid-reviews'])).toBeDefined())
+  return { ...hooked, read }
 }
 
 describe('useGridReviews', () => {
@@ -40,10 +49,10 @@ describe('useGridReviews', () => {
   // store is still being read would rebuild it on every render.
   it('hands back the same empty reviews on every render until the store is read', () => {
     installApi({ gridReviews: storeApi({ list: () => new Promise(() => {}) }) })
-    const { result, rerender } = hook()
+    const { result, rerender } = hook({ rekordboxDbPath: DB })
     const first = result.current
-    rerender()
-    expect(first).toEqual({ entries: [], accepted: {} })
+    rerender({ at: { rekordboxDbPath: DB } })
+    expect(first).toEqual({ entries: [], accepted: new Map() })
     expect(result.current).toBe(first)
   })
 
@@ -52,7 +61,10 @@ describe('useGridReviews', () => {
     const list = vi
       .fn<Api['gridReviews']['list']>()
       .mockResolvedValueOnce({ entries: [ASIDE], accepted: {} })
-      .mockResolvedValueOnce({ entries: [], accepted: { '201': 'g1' } })
+      .mockResolvedValueOnce({
+        entries: [],
+        accepted: { [gridReviewKey({ collection: DB, contentId: '201' })]: 'g1' },
+      })
     installApi({
       gridReviews: storeApi({
         list,
@@ -62,9 +74,44 @@ describe('useGridReviews', () => {
         },
       }),
     })
-    const { result } = hook()
+    const { result } = hook({ rekordboxDbPath: DB })
     await waitFor(() => expect(result.current.entries).toEqual([ASIDE]))
     act(() => changed())
-    await waitFor(() => expect(result.current).toEqual({ entries: [], accepted: { '201': 'g1' } }))
+    await waitFor(() =>
+      expect(result.current).toEqual({ entries: [], accepted: new Map([['201', 'g1']]) }),
+    )
+  })
+
+  // Another rekordbox database gives the same ids to other tracks: what Surco did to a
+  // track of the one open before must not be told of the one that has its id now.
+  it('hands back only the reviews of the collection open now, and follows a change of it', async () => {
+    installApi({
+      gridReviews: storeApi({
+        list: async () => ({
+          entries: [ASIDE],
+          accepted: { [gridReviewKey({ collection: DB, contentId: '9' })]: 'g9' },
+        }),
+      }),
+    })
+    const { result, rerender } = hook({ rekordboxDbPath: DB })
+    await waitFor(() =>
+      expect(result.current).toEqual({ entries: [ASIDE], accepted: new Map([['9', 'g9']]) }),
+    )
+    rerender({ at: { rekordboxDbPath: '/db/other/master.db' } })
+    expect(result.current).toEqual({ entries: [], accepted: new Map() })
+  })
+
+  // Until the settings are read nobody knows which collection is open: a track of the
+  // default database would show for a moment under a database chosen in Settings.
+  it('hands back nothing while the settings are not known', async () => {
+    const inDefault = { ...ASIDE, collection: '' }
+    installApi({
+      gridReviews: storeApi({ list: async () => ({ entries: [inDefault], accepted: {} }) }),
+    })
+    const { result, rerender, read } = hook(undefined)
+    await read()
+    expect(result.current.entries).toEqual([])
+    rerender({ at: {} })
+    expect(result.current.entries).toEqual([inDefault])
   })
 })

@@ -1794,6 +1794,7 @@ function Editing({
     // set aside there is answered.
     forgetGridReviews(
       queryClient,
+      settings,
       reqs.map((r) => r.contentId),
     ).catch((error) => window.api.logError(String(error)))
     // The open track on the grid its cues were placed on, which a grid moved here has not
@@ -3356,7 +3357,9 @@ export function CuesSection({
   const maximized = open && whole === 'cues'
   const unsaved = useUnsavedCueTracks().has(cue.contentId)
   useAnalysisArrival(cue.contentId, wantsSurcoGrid && !unsaved)
-  const gridEntry = useGridReviews().entries.find((e) => e.contentId === cue.contentId)
+  const gridEntry = useGridReviews(useAppSettings()).entries.find(
+    (e) => e.contentId === cue.contentId,
+  )
   // An adjusted grid that no longer reads as Surco left it, with nothing of the DJ's unsaved
   // and no save waiting, was changed since or never reached the program: its entry is no
   // longer true, and its way back would write an old grid over that change.

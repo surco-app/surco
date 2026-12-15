@@ -1,8 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { GridReviewEntry, GridReviews } from '../../../shared/gridReview'
+import type { GridRef, GridReviewEntry } from '../../../shared/gridReview'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { forgetGridAdjust, type GridBefore, undoGridAdjusts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
+import { type CollectionSettings, type GridReviewsHere, gridReviewsHere } from './gridCollection'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 
 type Adjusted = GridReviewEntry & { state: { kind: 'adjusted' } }
@@ -21,10 +22,20 @@ export const gridBeforeOf = ({ contentId, path, label, state }: Adjusted): GridB
 // The DJ accepted one grid, known by its fingerprint. Once the track holds another, nobody
 // has judged it, and it is measured and flagged like any other.
 export const acceptedGrid = (
-  reviews: GridReviews,
+  reviews: GridReviewsHere,
   contentId: string,
   gridFingerprint: string,
-): boolean => reviews.accepted[contentId] === gridFingerprint
+): boolean => reviews.accepted.get(contentId) === gridFingerprint
+
+const refOf = ({ collection, contentId }: GridRef): GridRef => ({ collection, contentId })
+
+// Asked of the store every time: whoever acts on the reviews is not always mounted to hear
+// that they changed.
+export const storedReviews = async (
+  client: QueryClient,
+  settings: CollectionSettings,
+): Promise<GridReviewsHere> =>
+  gridReviewsHere(await client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 }), settings)
 
 // The store tells its windows of a change, but whoever acts on it next reads the cache: it
 // is marked stale here so that read does not depend on the word having arrived.
@@ -38,8 +49,8 @@ export async function reviewGrid(
   entry: GridReviewEntry,
   gridFingerprint: string,
 ): Promise<void> {
-  if (isAdjusted(entry)) await window.api.gridReviews.remove([entry.contentId])
-  else await window.api.gridReviews.accept(entry.contentId, gridFingerprint)
+  if (isAdjusted(entry)) await window.api.gridReviews.remove([refOf(entry)])
+  else await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
   // Nor is it waiting any longer among what the batch of this session left to look at.
   forgetGridAdjust(entry.contentId)
   await changed(client)
@@ -57,19 +68,24 @@ export async function putGridBack(
   if (items.length === 0) return { back: [], skipped: [], failed: false }
   const put = await putGridsBack(client, settings, savable, items)
   if (put.back.length > 0) {
-    await window.api.gridReviews.remove(put.back)
+    await window.api.gridReviews.remove(
+      entries.filter((e) => put.back.includes(e.contentId)).map(refOf),
+    )
     undoGridAdjusts(put.back)
     await changed(client)
   }
   return put
 }
 
-export async function forgetGridReviews(client: QueryClient, contentIds: string[]): Promise<void> {
-  const { entries } = await client.fetchQuery(gridReviewsQuery)
-  const stored = new Set(entries.map((e) => e.contentId))
-  const gone = contentIds.filter((id) => stored.has(id))
+export async function forgetGridReviews(
+  client: QueryClient,
+  settings: CollectionSettings,
+  contentIds: string[],
+): Promise<void> {
+  const { entries } = gridReviewsHere(await client.fetchQuery(gridReviewsQuery), settings)
+  const gone = entries.filter((e) => contentIds.includes(e.contentId))
   if (gone.length === 0) return
-  await window.api.gridReviews.remove(gone)
+  await window.api.gridReviews.remove(gone.map(refOf))
   await changed(client)
 }
 
@@ -85,5 +101,6 @@ export async function restoreGridReview(
 // queue, so the track is asked once more before an entry that looks untrue is retired.
 export async function retireIfChanged(client: QueryClient, entry: Adjusted): Promise<void> {
   if (await gridTaken(client, entry.contentId, entry.state.left)) return
-  await forgetGridReviews(client, [entry.contentId])
+  await window.api.gridReviews.remove([refOf(entry)])
+  await changed(client)
 }
