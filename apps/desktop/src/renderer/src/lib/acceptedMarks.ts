@@ -76,14 +76,6 @@ export interface MarksBack {
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
 
-// The same cues read back from a program, which may give them other ids and order.
-function sameCues(a: WantedCue[], b: WantedCue[]): boolean {
-  const byTime = (cues: WantedCue[]) => [...cues].sort((x, y) => x.ms - y.ms || x.kind - y.kind)
-  const x = byTime(a)
-  const y = byTime(b)
-  return x.length === y.length && x.every((c, i) => c.kind === y[i].kind && near(c.ms, y[i].ms))
-}
-
 const sameSave = (a: QueuedCues, b: QueuedCues): boolean =>
   JSON.stringify([a.wanted, a.fingerprint, a.grid ?? null, a.gridFingerprint ?? null]) ===
   JSON.stringify([b.wanted, b.fingerprint, b.grid ?? null, b.gridFingerprint ?? null])
@@ -262,16 +254,23 @@ export async function undoAcceptedMarks(
       outcomes.set(contentId, 'locked')
       continue
     }
-    const back = !read
-      ? null
-      : ours
-        ? had
-        : cuesBack(read.cues, had, before.wrote.wanted, programOf(contentId) === 'rekordbox')
+    // Our save still waits, so the program holds what it held when we queued it, unless the DJ
+    // edited the track there since: then writing back would throw that edit away.
+    const moved = ours && read !== null && read.fingerprint !== before.wrote.fingerprint
+    // With a joined accept whose first save the program wrote, the cues it holds are that
+    // save's: they are found by where they sit, never by the ids they had before it.
+    const verbatim = ours && before.joined !== 'written'
+    const back =
+      !read || moved
+        ? null
+        : verbatim
+          ? had
+          : cuesBack(read.cues, had, before.wrote.wanted, programOf(contentId) === 'rekordbox')
     if (!read || !back) {
       outcomes.set(contentId, 'changed')
       continue
     }
-    const earlier = ours ? before.fromQueue : null
+    const earlier = verbatim ? before.fromQueue : null
     const programGrid = earlier ? editableGridOf(read.grid) : null
     const draft = earlier
       ? startDraft(
@@ -337,6 +336,15 @@ export interface MarksDone {
   befores: MarksBefore[]
 }
 
+// The first accept's save as its program keeps it, which may drop some kinds such as CALLs and
+// give the cues other ids: every cue there is one that save wrote, colour included. A cue the
+// DJ added or recoloured in between is theirs, not ours to undo; one they took away has no row
+// left for undo to put the track's cue back on.
+const heldAsWritten = (now: WantedCue[], first: MarksBefore): boolean =>
+  now.every((c) =>
+    first.wrote.wanted.some((w) => w.kind === c.kind && near(w.ms, c.ms) && w.color === c.color),
+  )
+
 // A second accept on the same selection, such as the doubtful ones after Solo los seguros,
 // joins the first instead of taking its Deshacer: undo puts each track back as it was before
 // the first, and knows the newest save as its own.
@@ -359,7 +367,7 @@ export function joinMarksDone(earlier: MarksDone | null, next: MarksDone): Marks
         // already written by the program. Anything else came between the two.
         const onQueue = newer.fromQueue !== null && sameSave(newer.fromQueue, b.wrote)
         const onWritten =
-          newer.fromQueue === null && newer.cues !== null && sameCues(newer.cues, b.wrote.wanted)
+          newer.fromQueue === null && newer.cues !== null && heldAsWritten(newer.cues, b)
         return {
           ...b,
           wrote: newer.wrote,

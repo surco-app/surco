@@ -418,6 +418,21 @@ describe('undoing the marks accepted over a selection', () => {
     })
   })
 
+  // The earlier save and ours both wait while the program is open, and the DJ can still edit
+  // the track there: writing the earlier save back over that would lose the edit.
+  it('leaves a track the DJ edited in the open program after an accept built on a waiting save', async () => {
+    const earlier: QueuedCues = {
+      wanted: [{ ms: bar(8), kind: 0, color: null }],
+      fingerprint: 'f0',
+    }
+    const { api, client, library } = setup({ open: ['103'], queued: { '103': earlier } })
+    const { result } = await acceptAndSave(client, ['103'])
+    library.set('103', { ...READ, cues: [hot('dj', bar(150), 9)], fingerprint: 'dj' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(api.cues.save).toHaveBeenCalledTimes(1)
+    expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: '103', outcome: 'changed' }] })
+  })
+
   it('puts back a save that was already waiting before the accept, instead of dropping it', async () => {
     const earlier: QueuedCues = {
       wanted: [{ ms: bar(8), kind: 0, color: null }],
@@ -745,15 +760,102 @@ describe('undoing two accepts joined on the same selection', () => {
     programs: ['rekordbox'],
     befores: beforesOf(result),
   })
-  const acceptTwice = async (between: (s: ReturnType<typeof setup>) => void = () => {}) => {
-    const s = setup()
-    const first = await acceptAndSave(s.client, ['103'])
+  const acceptTwice = async (
+    between: (s: ReturnType<typeof setup>) => void = () => {},
+    { id = '103', reads = {}, next = found(bar(64), bar(128), bar(192)) } = {} as {
+      id?: string
+      reads?: Record<string, TrackCues>
+      next?: DropProposal[]
+    },
+  ) => {
+    const s = setup({ reads })
+    const first = await acceptAndSave(s.client, [id])
     between(s)
-    dropProposals.mockReturnValue(found(bar(64), bar(128), bar(192)))
-    s.waiting.add('103')
-    const second = await acceptAndSave(s.client, ['103'])
+    dropProposals.mockReturnValue(next)
+    s.waiting.add(id)
+    const second = await acceptAndSave(s.client, [id])
     return { ...s, joined: joinMarksDone(doneOf(first.result), doneOf(second.result)) }
   }
+
+  // The second save waits in the queue of an open program, where the DJ can still edit the
+  // track: writing back what it had would throw that edit away.
+  it('leaves a track the DJ took a cue from in the program after the second accept queued, and says so', async () => {
+    const { api, client, joined, library } = await acceptTwice()
+    const now = library.get('103') as TrackCues
+    library.set('103', { ...now, cues: now.cues.slice(0, -1), fingerprint: 'dj' })
+    const undone = await undoAcceptedMarks(client, joined.befores, settings, () => true)
+    expect(api.cues.undo).not.toHaveBeenCalled()
+    expect(api.cues.save).toHaveBeenCalledTimes(2)
+    expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: '103', outcome: 'changed' }] })
+  })
+
+  // A colour the DJ gave between the two accepts is theirs: the join cannot treat the second
+  // as built on the first, or undo would put the colour from before both back.
+  it('leaves a track the DJ recoloured between the two accepts, and says so', async () => {
+    const { api, client, joined } = await acceptTwice(
+      ({ library }) => {
+        const now = library.get('103') as TrackCues
+        const recoloured = now.cues.map((c) => (c.id === 'a' ? { ...c, color: 7 } : c))
+        library.set('103', { ...now, cues: recoloured, fingerprint: 'dj' })
+      },
+      { reads: { '103': { ...READ, cues: [hot('a', bar(8))] } } },
+    )
+    const undone = await undoAcceptedMarks(client, joined.befores, settings, () => true)
+    expect(api.cues.save).toHaveBeenCalledTimes(2)
+    expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: '103', outcome: 'changed' }] })
+  })
+
+  // Serato names a cue by its slot: a cue the DJ took away must not come back as one the
+  // first accept moved to another slot.
+  it('leaves a track the DJ took a cue from between the two accepts, and says so', async () => {
+    const id = 'serato:/m/a.wav'
+    const { api, client, joined } = await acceptTwice(
+      ({ library }) => {
+        const now = library.get(id) as TrackCues
+        library.set(id, {
+          ...now,
+          cues: now.cues.filter((c) => c.ms !== bar(300)),
+          fingerprint: 'dj',
+        })
+      },
+      {
+        id,
+        reads: {
+          [id]: { ...READ, contentId: id, cues: [hot('0', bar(8)), hot('1', bar(300), 2)] },
+        },
+      },
+    )
+    const undone = await undoAcceptedMarks(client, joined.befores, settings, () => true)
+    expect(api.cues.save).toHaveBeenCalledTimes(2)
+    expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: id, outcome: 'changed' }] })
+  })
+
+  it.each([
+    ['traktor:M/:m/:a.wav', ['1', '3']],
+    ['engine:4', ['0', '1']],
+    ['serato:/m/a.wav', ['0', '1']],
+    ['virtualdj:/m/a.wav', ['1', '2']],
+  ])(
+    'puts the cues of %s back on the slots they sit in now, when the first accept renumbered them',
+    async (contentId, ids) => {
+      dropProposals.mockReturnValue(found(bar(40)))
+      const had = [hot(ids[0], bar(8), 1), hot(ids[1], bar(40), 2)]
+      const { client, library, joined, savedOf } = await acceptTwice(() => {}, {
+        id: contentId,
+        reads: { [contentId]: { ...READ, contentId, cues: had } },
+        next: found(bar(40), bar(100)),
+      })
+      const now = (library.get(contentId) as TrackCues).cues
+      const idAt = (ms: number) => now.find((c) => c.ms === ms)?.id
+      expect(had.some((c) => idAt(c.ms) !== c.id)).toBe(true)
+      const undone = await undoAcceptedMarks(client, joined.befores, settings, () => true)
+      expect(undone).toMatchObject({ ok: true, skipped: 0 })
+      expect(savedOf(2, contentId)?.wanted).toEqual([
+        { id: idAt(bar(8)), ms: bar(8), kind: 1, color: null },
+        { id: idAt(bar(40)), ms: bar(40), kind: 2, color: null },
+      ])
+    },
+  )
 
   // The first save is in the program and only the second waits: dropping the queue would undo
   // the second alone and still say the track is back.
