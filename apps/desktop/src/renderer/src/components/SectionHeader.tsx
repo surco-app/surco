@@ -61,7 +61,7 @@ export const MAXIMIZED_TITLE_ID = 'maximized-section-title'
 // status when they share a line. If those classes change, this changes with them.
 const STATUS_OFFSET_PX = 14
 
-const DIGEST_MIN_PX = 40
+const DIGEST_GAP_PX = 12
 
 export function SectionHeader({
   title,
@@ -146,30 +146,21 @@ export function SectionHeader({
       </span>
     </span>
   )
-  const [digestEl, setDigestEl] = useState<HTMLSpanElement | null>(null)
-  const [digestRoom, setDigestRoom] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    if (!digestEl || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(([entry]) => setDigestRoom(entry.contentRect.width))
-    ro.observe(digestEl)
-    return () => ro.disconnect()
-  }, [digestEl])
-  // The digest is the secondary text: the title keeps its whole width and the digest cuts
-  // with an ellipsis in what is left, then steps out of sight when that is too little to
-  // read, instead of showing a few letters. It stays in the layout so the room is still measured.
+  // The digest is the secondary text: the title keeps its whole width and the digest shows
+  // only when it fits whole in what is left, since a cut one ("Origin…") says nothing. It
+  // stays in the layout, hidden, so the room is still measured. The padding is its gap from the title.
+  const digest = useFittingLabel(summary ?? '', '', DIGEST_GAP_PX)
   const summaryNode = !open && summary && (
     <span
-      ref={setDigestEl}
+      ref={digest.slotRef}
       data-testid={summaryTestId}
       data-muted={summaryMuted || undefined}
-      style={
-        digestRoom !== null && digestRoom < DIGEST_MIN_PX ? { visibility: 'hidden' } : undefined
-      }
+      style={digest.shortened ? { visibility: 'hidden' } : undefined}
       className={`w-0 min-w-0 flex-1 overflow-hidden text-right text-xs font-normal tabular-nums ${
         summaryMuted ? 'text-fg-faint' : 'text-fg-dim'
       }`}
     >
-      <span className="block truncate pl-3">{summary}</span>
+      <span className="block whitespace-nowrap pl-3">{summary}</span>
     </span>
   )
   return (

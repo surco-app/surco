@@ -285,6 +285,7 @@ describe('SectionHeader folded digest room', () => {
 
   it.each([
     [30, false],
+    [110, false],
     [120, true],
   ])('with %i px left beside the title, the digest is visible: %s', (room, visible) => {
     const fire = stubTextMeasure(room)
