@@ -9867,7 +9867,7 @@ describe('App source playlists', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('shows Engine DJ’s first with the same clock, opening read-only rows like rekordbox’s', async () => {
+    it('shows Engine DJ’s right below All tracks with the same clock, opening read-only rows like rekordbox’s', async () => {
       setApi({
         readTags: vi.fn(async (path: string) => ({ title: TITLES[path], artist: 'DJ' })),
         dj: djReads({
@@ -9894,7 +9894,7 @@ describe('App source playlists', () => {
           .getAllByTestId(/^source-node-/)
           .filter((n) => n.tagName === 'BUTTON')
           .slice(0, 2),
-      ).toEqual([recent, all])
+      ).toEqual([all, recent])
       expect(within(recent).getByTestId('source-node-recent-icon')).toBeInTheDocument()
       fireEvent.click(recent)
       await waitFor(() =>
