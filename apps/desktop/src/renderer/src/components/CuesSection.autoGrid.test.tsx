@@ -625,6 +625,33 @@ describe('Accept while it judges', () => {
     expect(placed()).toEqual([])
   })
 
+  // The verdict here throws on its second read, which is the one placing makes.
+  it('logs a throw while placing and lets Accept go', async () => {
+    setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const logError = vi.fn<Api['logError']>()
+    window.api.logError = logError
+    const real = vi.mocked(judgeAuto).getMockImplementation()
+    let reads = 0
+    vi.mocked(judgeAuto).mockImplementationOnce(async (input) => {
+      const verdict = (await real?.(input)) as Awaited<ReturnType<typeof judgeAuto>>
+      return {
+        ...verdict,
+        get kind() {
+          reads++
+          if (reads > 1) throw new Error('placing failed')
+          return 'adjusted'
+        },
+      } as Awaited<ReturnType<typeof judgeAuto>>
+    })
+    fireEvent.click(accept())
+    await waitFor(() => expect(logError).toHaveBeenCalledWith('Error: placing failed'))
+    await waitFor(() => expect(accept()).not.toHaveAttribute('aria-busy'))
+    expect(placed()).toEqual([])
+  })
+
   // Suggestions found after the press were never pressed: Accept answers only the ones it saw.
   it('places nothing found after the press, leaving the new suggestions on the bar', async () => {
     const { release, judged } = await pressed()
@@ -673,6 +700,18 @@ describe('Accept while it judges', () => {
       expect(placed()).toEqual([])
       expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
       expect(accept()).not.toHaveAttribute('aria-busy')
+    })
+
+    // Leaving full screen mid drag mounts the editor anew, so the waiting Accept goes with it:
+    // the folded one is free and the suggestions are still on the bar.
+    it('lets Accept go and leaves the suggestions on the bar when the drag goes with full screen', async () => {
+      await dragging()
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(accept()).not.toHaveAttribute('aria-busy'))
+      expect(placed()).toEqual([])
+      expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
+      fireEvent.click(accept())
+      await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     })
 
     // jsdom has no matchMedia and requestAnimationFrame never calls back here, so a jump stays

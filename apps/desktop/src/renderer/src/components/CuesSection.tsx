@@ -909,10 +909,17 @@ function Editing({
     pressed: boolean
   } | null>(null)
   const gridDragOn = maximized && gridOff === null && state.grid !== null
+  // A drag that goes with no end of its own is cancelled as an Escape cancels it: an Accept
+  // waiting for it lets go and its suggestions stay on the bar.
   useEffect(() => {
     if (gridDragOn) return
     landGridJump.current()
     gridDragStart.current = null
+    if (acceptAfterDrag.current) {
+      acceptAfterDrag.current = null
+      acceptingRef.current = false
+      setAccepting(false)
+    }
     setDragArmed(false)
   }, [gridDragOn])
   const gridDragOf = (grid: EditableGrid) => ({
@@ -1154,11 +1161,6 @@ function Editing({
   const acceptAll = useMemo(() => batchOf(proposals.map((p) => p.ms)), [proposals, batchOf])
   const proposalsNow = useRef({ proposals, carriedProposals, proposed })
   proposalsNow.current = { proposals, carriedProposals, proposed }
-  // Told by what the suggestion was found as: a grid moved since carries it to another ms.
-  const foundAs = (p: DropProposal) => {
-    const now = proposalsNow.current
-    return now.proposed?.[now.carriedProposals.indexOf(p)]
-  }
   const proposalGhost = useMemo<DraftGhost | null>(
     () => (proposals.length > 0 ? ghostOf(state, acceptAll, ctx) : null),
     [proposals, acceptAll, state, ctx],
@@ -1318,7 +1320,8 @@ function Editing({
       // A fit that lands on the grid already there tries nothing, so nothing is judged. Only a
       // tempo heard that has nothing to do with the grid's is told: it is why the toggle did nothing.
       if (!sameGrid(fitted, landed)) {
-        void acceptOnFit(landed, fitted, gridFit.bpm, new Set(proposals.map(foundAs)))
+        const pressed = proposals.flatMap((p) => proposed?.[carriedProposals.indexOf(p)] ?? [])
+        void acceptOnFit(landed, fitted, gridFit.bpm, new Set(pressed))
         return
       }
       const left = leftForTempo(landed, fitted, gridFit.bpm)
@@ -1340,41 +1343,55 @@ function Editing({
   // What is placed is what was on the bar at the press and still is once the verdict is in: a
   // suggestion removed, a Discard or a save while Surco measured are answers given after the
   // press, and suggestions found after it were never pressed.
-  const stillOnBar = (pressed: Set<DropProposal | undefined>) =>
-    proposalsNow.current.proposals.filter((p) => pressed.has(foundAs(p))).map((p) => p.ms)
+  // Told by what each was found as: a grid moved since carries it to another ms.
+  const stillOnBar = (pressed: Set<DropProposal>) => {
+    const now = proposalsNow.current
+    return now.proposals
+      .filter((p) => {
+        const found = now.proposed?.[now.carriedProposals.indexOf(p)]
+        return found !== undefined && pressed.has(found)
+      })
+      .map((p) => p.ms)
+  }
   const acceptOnFit = async (
     was: EditableGrid,
     fitted: EditableGrid,
     heardBpm: number,
-    pressed: Set<DropProposal | undefined>,
+    pressed: Set<DropProposal>,
   ) => {
     const fittedOn = cue.contentId
     acceptingRef.current = true
     setAccepting(true)
     const verdict = await judgeOnScreen(was, fitted, heardBpm)
-    if (shownTrack.current !== fittedOn) {
-      settleAccept()
-      return
-    }
-    // A grid the DJ is moving voids the fit, as any touch does.
-    const moving = gridDragStart.current !== null || gridJump.current !== null
-    if (verdict?.kind === 'adjusted' && !moving) {
-      const now = latest.current.grid
-      const ms = stillOnBar(pressed)
-      if (!now || ms.length === 0) {
+    // Left to throw, placing would leave Accept busy for good.
+    try {
+      if (shownTrack.current !== fittedOn) {
         settleAccept()
         return
       }
-      fitGridTo(fitted)
-      setFitThenAccept({ from: now, to: fitted, ms, fit: true })
-      return
+      // A grid the DJ is moving voids the fit, as any touch does.
+      const moving = gridDragStart.current !== null || gridJump.current !== null
+      if (verdict?.kind === 'adjusted' && !moving) {
+        const now = latest.current.grid
+        const ms = stillOnBar(pressed)
+        if (!now || ms.length === 0) {
+          settleAccept()
+          return
+        }
+        fitGridTo(fitted)
+        setFitThenAccept({ from: now, to: fitted, ms, fit: true })
+        return
+      }
+      placeAccepted.current(pressed)
+    } catch (error) {
+      window.api.logError(String(error))
+      settleAccept()
     }
-    placeAccepted.current(pressed)
   }
   // On the grid on screen once the DJ lets it be: a drag places when it ends on the grid it
   // left, or not at all when Escape cancels it, and a jump lands on its kick first.
-  const acceptAfterDrag = useRef<Set<DropProposal | undefined> | null>(null)
-  const placeAccepted = useRef((_pressed: Set<DropProposal | undefined>) => {})
+  const acceptAfterDrag = useRef<Set<DropProposal> | null>(null)
+  const placeAccepted = useRef((_pressed: Set<DropProposal>) => {})
   placeAccepted.current = (pressed) => {
     if (gridDragStart.current) {
       acceptAfterDrag.current = pressed
