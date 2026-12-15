@@ -183,22 +183,25 @@ export function readEngineTree(db: EngineDb): SourceNode[] {
   for (const r of rows) byParent.set(r.parent, [...(byParent.get(r.parent) ?? []), r])
   const smart = smartListsByParent(db, rows)
   const placed = new Set<number>()
-  // Engine shows a folder's smart lists after its playlists.
+  // Engine shows a folder's smart lists after its playlists. One filed under a playlist with
+  // no child playlists follows it as a sibling instead, so the playlist keeps showing its tracks.
   const build = (parent: number): SourceNode[] => [
     ...chainOrder(byParent.get(parent) ?? [])
       .filter((r) => !placed.has(r.id))
-      .map((r): SourceNode => {
+      .flatMap((r): SourceNode[] => {
         placed.add(r.id)
         const children = build(r.id)
-        if (children.length > 0)
-          return {
-            id: String(r.id),
-            name: r.title,
-            kind: 'folder',
-            count: children.length,
-            children,
-          }
-        return { id: String(r.id), name: r.title, kind: 'playlist', count: r.n }
+        if (children.some((c) => !c.smart))
+          return [
+            {
+              id: String(r.id),
+              name: r.title,
+              kind: 'folder',
+              count: children.length,
+              children,
+            },
+          ]
+        return [{ id: String(r.id), name: r.title, kind: 'playlist', count: r.n }, ...children]
       }),
     ...(smart.get(parent) ?? []),
   ]

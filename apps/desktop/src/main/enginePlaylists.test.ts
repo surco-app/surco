@@ -188,17 +188,10 @@ describe('readEngineTree with smart lists', () => {
         id: '1',
         name: 'Bases',
         kind: 'folder',
-        count: 4,
+        count: 5,
         children: [
-          {
-            id: '2',
-            name: 'Sub',
-            kind: 'folder',
-            count: 1,
-            children: [
-              { id: 'engine-smart:c-nested', name: 'Nested', kind: 'playlist', smart: true },
-            ],
-          },
+          { id: '2', name: 'Sub', kind: 'playlist', count: 0 },
+          { id: 'engine-smart:c-nested', name: 'Nested', kind: 'playlist', smart: true },
           { id: '3', name: 'Deep', kind: 'playlist', count: 0 },
           { id: 'engine-smart:b-zeta', name: 'Zeta', kind: 'playlist', smart: true },
           { id: 'engine-smart:a-alpha', name: 'Alpha', kind: 'playlist', smart: true },
@@ -207,6 +200,52 @@ describe('readEngineTree with smart lists', () => {
       { id: '4', name: 'House', kind: 'playlist', count: 0 },
       { id: 'engine-smart:d-top', name: 'Top', kind: 'playlist', smart: true },
     ])
+    db.close()
+  })
+
+  it('a playlist that holds tracks keeps them visible when Engine files a smart list under it', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'House', parentListId: 0, nextListId: 2 },
+        { id: 2, title: 'Techno', parentListId: 0, nextListId: 0 },
+      ],
+      entities: [{ id: 1, listId: 1, trackId: 1, nextEntityId: 0 }],
+      smartlists: [
+        {
+          listUuid: 'a-alpha',
+          title: 'Alpha',
+          parentPlaylistPath: 'House;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+        {
+          listUuid: 'b-zeta',
+          title: 'Zeta',
+          parentPlaylistPath: 'House;',
+          nextListUuid: 'a-alpha',
+          rules: PEAK,
+        },
+        {
+          listUuid: 't-top',
+          title: 'Top',
+          parentPlaylistPath: '',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([
+      { id: '1', name: 'House', kind: 'playlist', count: 1 },
+      { id: 'engine-smart:b-zeta', name: 'Zeta', kind: 'playlist', smart: true },
+      { id: 'engine-smart:a-alpha', name: 'Alpha', kind: 'playlist', smart: true },
+      { id: '2', name: 'Techno', kind: 'playlist', count: 0 },
+      { id: 'engine-smart:t-top', name: 'Top', kind: 'playlist', smart: true },
+    ])
+    expect(readEnginePlaylist(db, dir, '1', join(dir, 'art')).map((r) => r.preview?.title)).toEqual(
+      ['Night Train'],
+    )
     db.close()
   })
 
