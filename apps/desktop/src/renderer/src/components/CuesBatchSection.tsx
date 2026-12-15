@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, Sparkle } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Sparkle } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -52,6 +52,7 @@ const LIBRARY_NAME: Record<CueLibrary, string> = {
   virtualdj: 'VirtualDJ',
 }
 
+const HOLLOW_DOT = 'border border-[var(--color-fg-faint)]'
 const BUTTON =
   'press inline-flex items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs text-fg-muted transition-colors hover:text-fg disabled:opacity-40'
 const PRIMARY =
@@ -262,13 +263,59 @@ export function CuesBatchSection({
     const mark = marks.get(id)
     return sum + (mark?.kind === 'proposed' ? mark.proposals.length : 0)
   }, 0)
-  const tally = [
-    ['proposed', tr('editor.cues.batch.withProposals'), ofKind('proposed')],
-    ['marked', tr('trackList.autoMark.marked'), ofKind('marked')],
-    ['none', tr('trackList.autoMark.none'), ofKind('none')],
-    ['unanalysed', tr('trackList.autoMark.unanalysed'), ofKind('unanalysed')],
-  ] as const
-  const marked = tally.some(([, , n]) => n > 0)
+  const unmarkedIds = ids.filter((id) => !marks.has(id))
+  const sureProposals = ids.reduce((sum, id) => {
+    const mark = marks.get(id)
+    return sum + (mark?.kind === 'proposed' ? mark.proposals.filter((p) => p.sure).length : 0)
+  }, 0)
+  const proposalsDetail =
+    sureProposals > 0 && sureProposals < proposals
+      ? tr('editor.cues.marks.detail', {
+          cues: tr('editor.cues.marks.cues', { count: proposals }),
+          sure: tr('editor.cues.marks.sure', { count: sureProposals }),
+        })
+      : tr('editor.cues.marks.cues', { count: proposals })
+  const unanalysedLabel =
+    programOf(targets[0]?.contentId) === 'rekordbox'
+      ? tr('editor.cues.auto.unanalysed')
+      : tr('trackList.autoMark.unanalysed')
+  const marksRows = [
+    {
+      kind: 'proposed',
+      label: tr('editor.cues.batch.withProposals'),
+      detail: proposalsDetail,
+      count: ofKind('proposed'),
+      dot: 'bg-[var(--color-accent)]',
+      opens: true,
+    },
+    {
+      kind: 'marked',
+      label: tr('editor.cues.marks.marked'),
+      count: ofKind('marked'),
+      dot: 'bg-good',
+      always: true,
+    },
+    {
+      kind: 'none',
+      label: tr('editor.cues.marks.none'),
+      count: ofKind('none'),
+      dot: HOLLOW_DOT,
+      opens: true,
+    },
+    {
+      kind: 'unanalysed',
+      label: unanalysedLabel,
+      count: ofKind('unanalysed'),
+      dot: HOLLOW_DOT,
+      opens: true,
+    },
+    {
+      kind: 'unmarked',
+      label: tr('editor.cues.marks.unmarked'),
+      count: unmarkedIds.length,
+      dot: HOLLOW_DOT,
+    },
+  ]
   const manual = settings.activeCueFlow === MANUAL_CUE_FLOW
   const flowOptions = [
     ...settings.cueFlows.map((f) => ({ value: f.id, label: flowName(f, tr) })),
@@ -375,6 +422,59 @@ export function CuesBatchSection({
       className="mt-6 border-t border-[var(--color-line)] pt-5 compact:mt-3 compact:pt-3"
     >
       <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.title')}</p>
+      <div data-testid="cues-marks" className="mt-3">
+        <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.marks.title')}</p>
+        <ul className="mt-1 max-w-80 text-xs">
+          {marksRows
+            .filter((r) => r.always || r.count > 0)
+            .map((r) => {
+              const inner = (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.dot}`}
+                  />
+                  <span className="text-fg-dim">{r.label}</span>
+                  {r.detail && (
+                    <span data-testid="cues-marks-detail" className="text-fg-dim">
+                      {r.detail}
+                    </span>
+                  )}
+                  <span
+                    data-testid={`cues-marks-count-${r.kind}`}
+                    className="ml-auto tabular-nums text-fg"
+                  >
+                    {r.count}
+                  </span>
+                  {r.opens ? (
+                    <ChevronRight className="h-3 w-3 text-fg-faint" aria-hidden="true" />
+                  ) : (
+                    <span className="w-3" />
+                  )}
+                </>
+              )
+              const row = 'flex h-8 items-center gap-2.5'
+              return (
+                <li key={r.kind} className="border-t border-[var(--color-line)] first:border-t-0">
+                  {r.opens ? (
+                    <button
+                      type="button"
+                      data-testid={`cues-marks-row-${r.kind}`}
+                      onClick={() => onShowMarked(r.kind as AutoMarkKind)}
+                      className={`press w-full text-left ${row}`}
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <p data-testid={`cues-marks-row-${r.kind}`} className={row}>
+                      {inner}
+                    </p>
+                  )}
+                </li>
+              )
+            })}
+        </ul>
+      </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Select
           testid="cues-batch-flow"
@@ -551,24 +651,6 @@ export function CuesBatchSection({
                 : tr('editor.cues.batch.commentsFileFailed', { count: commentsFailed })}
             </p>
           )}
-        </div>
-      )}
-      {marked && (
-        <div data-testid="cues-batch-tally" className="mt-3 grid gap-1 text-xs">
-          {tally
-            .filter(([, , n]) => n > 0)
-            .map(([kind, label, n]) => (
-              <button
-                key={kind}
-                type="button"
-                data-testid={`cues-batch-tally-${kind}`}
-                onClick={() => onShowMarked(kind)}
-                className="press flex justify-between gap-4 text-left text-fg-dim"
-              >
-                <span>{label}</span>
-                <span className="tabular-nums text-fg">{n}</span>
-              </button>
-            ))}
         </div>
       )}
       {clearedRows.length > 0 && (

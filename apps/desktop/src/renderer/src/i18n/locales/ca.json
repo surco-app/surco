@@ -1376,6 +1376,17 @@
         "why_other": "després de {{count}} compassos amb pocs greus",
         "whyNone": "sense cap aturada de greus abans"
       },
+      "marks": {
+        "title": "Marques",
+        "marked": "Ja marcades",
+        "none": "Sense tall clar",
+        "unmarked": "Sense marcar",
+        "cues_one": "{{count}} cue",
+        "cues_other": "{{count}} cues",
+        "sure_one": "{{count}} segur",
+        "sure_other": "{{count}} segurs",
+        "detail": "{{cues}}, {{sure}}"
+      },
       "batch": {
         "mark_one": "Marcar automàticament {{count}} pista",
         "mark_other": "Marcar automàticament {{count}} pistes",

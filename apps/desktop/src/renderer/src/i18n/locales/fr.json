@@ -1376,6 +1376,17 @@
         "why_other": "après {{count}} mesures avec peu de basses",
         "whyNone": "sans pause de basses avant"
       },
+      "marks": {
+        "title": "Marquage",
+        "marked": "Déjà marqués",
+        "none": "Pas de coupure nette",
+        "unmarked": "Pas encore marqués",
+        "cues_one": "{{count}} cue",
+        "cues_other": "{{count}} cues",
+        "sure_one": "{{count}} sûr",
+        "sure_other": "{{count}} sûrs",
+        "detail": "{{cues}}, {{sure}}"
+      },
       "batch": {
         "mark_one": "Marquage auto de {{count}} morceau",
         "mark_other": "Marquage auto de {{count}} morceaux",

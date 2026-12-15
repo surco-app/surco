@@ -1376,6 +1376,17 @@
         "why_other": "低音の弱い {{count}} 小節のあと",
         "whyNone": "直前に低音の途切れなし"
       },
+      "marks": {
+        "title": "マーク",
+        "marked": "マーク済み",
+        "none": "はっきりした切れ目なし",
+        "unmarked": "未マーク",
+        "cues_one": "cue {{count}} 件",
+        "cues_other": "cue {{count}} 件",
+        "sure_one": "確実 {{count}} 件",
+        "sure_other": "確実 {{count}} 件",
+        "detail": "{{cues}}、{{sure}}"
+      },
       "batch": {
         "mark_one": "{{count}} トラックを自動マーク",
         "mark_other": "{{count}} トラックを自動マーク",

@@ -1376,6 +1376,17 @@
         "why_other": "depois de {{count}} compassos com pouco grave",
         "whyNone": "sem pausa de grave antes"
       },
+      "marks": {
+        "title": "Marcações",
+        "marked": "Já marcadas",
+        "none": "Sem corte claro",
+        "unmarked": "Sem marcar",
+        "cues_one": "{{count}} cue",
+        "cues_other": "{{count}} cues",
+        "sure_one": "{{count}} certo",
+        "sure_other": "{{count}} certos",
+        "detail": "{{cues}}, {{sure}}"
+      },
       "batch": {
         "mark_one": "Marcar automático em {{count}} faixa",
         "mark_other": "Marcar automático em {{count}} faixas",

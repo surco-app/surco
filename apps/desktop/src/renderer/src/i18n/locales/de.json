@@ -1376,6 +1376,17 @@
         "why_other": "nach {{count}} Takten mit wenig Bass",
         "whyNone": "ohne Basspause davor"
       },
+      "marks": {
+        "title": "Markierungen",
+        "marked": "Schon markiert",
+        "none": "Kein klarer Bruch",
+        "unmarked": "Noch nicht markiert",
+        "cues_one": "{{count}} Cue",
+        "cues_other": "{{count}} Cues",
+        "sure_one": "{{count}} sicher",
+        "sure_other": "{{count}} sicher",
+        "detail": "{{cues}}, {{sure}}"
+      },
       "batch": {
         "mark_one": "{{count}} Track auto-markieren",
         "mark_other": "{{count}} Tracks auto-markieren",

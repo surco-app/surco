@@ -798,7 +798,7 @@ describe('Cues over several selected tracks', () => {
         proposals: [bar(32)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
       })
     })
-    expect(screen.getByTestId('cues-batch-tally')).toHaveTextContent('2')
+    expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('2')
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
     await waitFor(() => expect([...unsavedCueTracks()].sort()).toEqual(['103', '104']))
     expect(autoMarkOf('103')).toBeUndefined()
@@ -877,40 +877,50 @@ describe('Cues over several selected tracks', () => {
     )
   })
 
-  it('counts the tracks with nothing to accept apart, so the DJ knows which ones need a look', () => {
+  it('counts every selected track in one row, so the rows add up to the selection', () => {
     setup()
-    act(() => {
-      keepAutoMark('103', { kind: 'marked' })
-      keepAutoMark('104', { kind: 'unanalysed' })
-    })
-    const tally = screen.getByTestId('cues-batch-tally')
-    expect(tally).toHaveTextContent(i18n.t('trackList.autoMark.marked'))
-    expect(tally).toHaveTextContent(i18n.t('trackList.autoMark.unanalysed'))
-    expect(screen.queryByTestId('cues-batch-accept')).toBeNull()
+    expect(screen.getByTestId('cues-marks-count-unmarked')).toHaveTextContent('2')
+    expect(screen.getByTestId('cues-marks-count-marked')).toHaveTextContent('0')
+    act(() => keepAutoMark('103', { kind: 'none' }))
+    expect(screen.getByTestId('cues-marks-row-none')).toHaveTextContent(
+      i18n.t('editor.cues.marks.none'),
+    )
+    expect(screen.getByTestId('cues-marks-count-none')).toHaveTextContent('1')
+    expect(screen.getByTestId('cues-marks-count-unmarked')).toHaveTextContent('1')
   })
 
-  it('shows in the list the tracks of the tally line pressed, so the DJ goes straight to the ones that need a look', () => {
+  it('says how many cues the proposals bring and how many are sure, in the proposals row', () => {
+    setup()
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [
+          { ms: bar(64), sure: true, quietBars: 8 },
+          { ms: bar(96), sure: false, quietBars: 1 },
+          { ms: bar(128), sure: false, quietBars: 1 },
+        ],
+      }),
+    )
+    expect(screen.getByTestId('cues-marks-detail')).toHaveTextContent(
+      i18n.t('editor.cues.marks.detail', {
+        cues: i18n.t('editor.cues.marks.cues', { count: 3 }),
+        sure: i18n.t('editor.cues.marks.sure', { count: 1 }),
+      }),
+    )
+    expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('1')
+  })
+
+  it('opens in the list only the rows that need a look, so a row never shows tracks with nothing to do', () => {
     const { onShowMarked } = setup()
     act(() => {
       keepAutoMark('103', { kind: 'marked' })
       keepAutoMark('104', { kind: 'unanalysed' })
     })
-    fireEvent.click(screen.getByTestId('cues-batch-tally-unanalysed'))
-    expect(onShowMarked).toHaveBeenCalledTimes(1)
-    expect(onShowMarked).toHaveBeenCalledWith('unanalysed')
-    fireEvent.click(screen.getByTestId('cues-batch-tally-marked'))
-    expect(onShowMarked).toHaveBeenLastCalledWith('marked')
-  })
-
-  it('draws no line for a kind with no tracks, so there is no button that shows an empty list', () => {
-    setup()
-    act(() => {
-      keepAutoMark('103', { kind: 'marked' })
-    })
-    expect(screen.getByTestId('cues-batch-tally-marked')).toBeInTheDocument()
-    expect(screen.queryByTestId('cues-batch-tally-proposed')).toBeNull()
-    expect(screen.queryByTestId('cues-batch-tally-none')).toBeNull()
-    expect(screen.queryByTestId('cues-batch-tally-unanalysed')).toBeNull()
+    fireEvent.click(screen.getByTestId('cues-marks-row-unanalysed'))
+    expect(onShowMarked).toHaveBeenCalledExactlyOnceWith('unanalysed')
+    expect(screen.getByTestId('cues-marks-row-marked').tagName).toBe('P')
+    expect(screen.queryByTestId('cues-marks-row-proposed')).toBeNull()
+    expect(screen.queryByTestId('cues-marks-row-unmarked')).toBeNull()
   })
 
   it('throws the proposals away on Descartar without placing anything', () => {

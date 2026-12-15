@@ -1376,6 +1376,17 @@
         "why_other": "dopo {{count}} battute con pochi bassi",
         "whyNone": "senza uno stacco dei bassi prima"
       },
+      "marks": {
+        "title": "Marcature",
+        "marked": "Già segnati",
+        "none": "Nessuno stacco chiaro",
+        "unmarked": "Non ancora segnati",
+        "cues_one": "{{count}} cue",
+        "cues_other": "{{count}} cue",
+        "sure_one": "{{count}} sicuro",
+        "sure_other": "{{count}} sicuri",
+        "detail": "{{cues}}, {{sure}}"
+      },
       "batch": {
         "mark_one": "Auto marca {{count}} brano",
         "mark_other": "Auto marca {{count}} brani",

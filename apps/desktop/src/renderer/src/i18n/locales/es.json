@@ -1376,6 +1376,17 @@
         "why_other": "tras {{count}} compases con poco grave",
         "whyNone": "sin parón de grave antes"
       },
+      "marks": {
+        "title": "Marcas",
+        "marked": "Ya marcadas",
+        "none": "Sin corte claro",
+        "unmarked": "Sin marcar",
+        "cues_one": "{{count}} cue",
+        "cues_other": "{{count}} cues",
+        "sure_one": "{{count}} seguro",
+        "sure_other": "{{count}} seguros",
+        "detail": "{{cues}}, {{sure}}"
+      },
       "batch": {
         "mark_one": "Auto marcar {{count}} pista",
         "mark_other": "Auto marcar {{count}} pistas",
