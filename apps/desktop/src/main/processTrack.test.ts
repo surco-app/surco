@@ -33,6 +33,7 @@ function settings(overrides: Partial<Settings> = {}): Settings {
     outputFormat: 'aiff',
     outputDir: '/out',
     overwriteOriginal: false,
+    removeSourceAfterOutput: false,
     addToAppleMusic: false,
     keepOutputCopy: true,
     normalize: { mode: 'none' },
@@ -6207,6 +6208,72 @@ describe('runProcessTrack — replacement shift', () => {
   it('says nothing about a shift on an ordinary conversion', async () => {
     const result = await runProcessTrack(job(), withShift())
     expect('replaceShift' in result).toBe(false)
+  })
+})
+
+describe('planDestination retiresSource', () => {
+  const on = { removeSourceAfterOutput: true } as Partial<Settings>
+
+  it('keeps the source when the setting is off', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.aiff' }), settings())
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('retires a loose source copied to the output folder in its own format', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.aiff' }), settings(on))
+    expect(plan.retiresSource).toBe(true)
+  })
+
+  it('retires a loose source converted into the output folder', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.wav' }), settings(on))
+    expect(plan.retiresSource).toBe(true)
+  })
+
+  it('never retires a library track, which the programs still use', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.aiff', library: true }), settings(on))
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('never retires a source that Music may point at', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.aiff' }),
+      settings({ ...on, addToAppleMusic: true }),
+      false,
+      'darwin',
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('never retires a source that is overwritten', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.aiff', overwriteOriginal: true }),
+      settings(on),
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('never retires a source whose conversion lands beside it', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.wav', convertBesideOriginal: true }),
+      settings(on),
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('never retires a file already inside the output folder', () => {
+    const plan = planDestination(job({ inputPath: '/out/song.aiff' }), settings(on))
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('never retires a file whose folder is the output folder spelled otherwise', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.aiff' }),
+      settings(on),
+      false,
+      'darwin',
+      true,
+    )
+    expect(plan.retiresSource).toBe(false)
   })
 })
 

@@ -653,6 +653,17 @@ export function planDestination(
     !shouldAddToAppleMusic(addToAppleMusic, platform, format) &&
     !insideFolder(job.inputPath, settings.outputDir) &&
     !inOutputFolder
+  // Only a loose source that lands in the output folder: a library track is used by the
+  // programs, and a file Music may point at must stay where it is.
+  const retiresSource =
+    settings.removeSourceAfterOutput &&
+    !library &&
+    !musicReplaces &&
+    !overwriteOriginal &&
+    !besideOriginal &&
+    !shouldAddToAppleMusic(addToAppleMusic, platform, format) &&
+    !insideFolder(job.inputPath, settings.outputDir) &&
+    !inOutputFolder
   // macOS writes file names decomposed (NFD): Finder does, and an SMB NAS hands them
   // back that way. The name built from the tags is composed (NFC), and on such a NAS
   // the two spellings are different files: the rename over the source failed with
@@ -696,6 +707,7 @@ export function planDestination(
     besideOriginal,
     overwriteOriginal,
     copiesToFolder,
+    retiresSource,
     inPlaceWrite,
     tagsOnly,
     outputName,
