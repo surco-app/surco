@@ -3706,7 +3706,7 @@ describe('CuesSection maximized grid', () => {
       fireEvent.keyDown(document.body, { key: 'Escape' })
       expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
       key('Enter')
-      expect(placed().length).toBeGreaterThan(0)
+      await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     })
 
     // A save mid drag wrote the grid as it stood at that instant, and with save and next it

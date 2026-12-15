@@ -88,6 +88,7 @@ function setup(
   heard: GridFit = fit,
   grid = GRID,
   cueQuantize: CueQuantize = 'bar',
+  cues: TrackCues['cues'] = [],
 ) {
   const dropInput = vi.fn<Api['cues']['dropInput']>(async () => ({
     grid,
@@ -100,6 +101,7 @@ function setup(
       trackCues: vi.fn<Api['cues']['trackCues']>(async () => ({
         ...READ,
         grid,
+        cues,
         contentId,
         clockLeadMs: 0,
       })),
@@ -123,7 +125,11 @@ function setup(
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  return { save, dropInput }
+  return {
+    save,
+    dropInput,
+    gridAudit: window.api.cues.gridAudit as ReturnType<typeof vi.fn<Api['cues']['gridAudit']>>,
+  }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -224,7 +230,7 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     await suggest()
     await waitFor(() => expect(toggle()).toBeInTheDocument())
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
-    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    await waitFor(() => expect(placed()).toEqual(expect.arrayContaining(DROPS)))
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
     undo()
     expect(placed()).toEqual([])
@@ -362,5 +368,93 @@ describe('accepting from several tracks after the DJ moved the grid by hand', ()
     await ready()
     await screen.findByTestId(`cue-wave-suggestion-hit-${DROPS[1] + MOVED_MS}`)
     expect(screen.queryByTestId(`cue-wave-suggestion-hit-${DROPS[1]}`)).toBeNull()
+  })
+})
+
+// Accept with the grid toggle pressed fits the grid first. That fit goes through the very
+// judgement of Auto: the suggestions land on the fitted grid only when it is an adjustment,
+// and on the grid as it is otherwise, with the reason on the Auto button. Accept still accepts.
+describe('Accept judging the grid fit it lays first', () => {
+  const said = () => screen.getByTestId('cues-fit-grid-said')
+  const accepted = async () => {
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+  }
+
+  it('places the suggestions on the grid as it is when the fit does not read closer', async () => {
+    const { save } = setup(LATE, '103', { bpm: 120, firstMs: 120 })
+    await accepted()
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(said()).toHaveTextContent('The adjustment does not improve it')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('places the suggestions on the grid as it is when the fit would move a cue off its beat', async () => {
+    const { save } = setup({ bpm: 120.6, firstMs: 46 }, '103', LATE, GRID, 'bar', [
+      { id: 'c1', ms: 300000, kind: 1, color: 0 },
+    ])
+    await accepted()
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(said()).toHaveTextContent(/A cue would move \d+ ms/)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('places the suggestions on the grid as it is when Surco hears another tempo', async () => {
+    const { save } = setup({ bpm: 121.5, firstMs: 46 }, '103', LATE, GRID, 'bar', [
+      { id: 'c1', ms: 300000, kind: 1, color: 0 },
+    ])
+    await accepted()
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(said()).toHaveTextContent('Surco hears 121.5 BPM and rekordbox says 120')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('places the suggestions on the grid as it is when the fresh reading measures nothing', async () => {
+    const { save, gridAudit } = setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    gridAudit.mockImplementation(async () => null)
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(said()).toHaveTextContent('No beats to measure')
+    expect(save).not.toHaveBeenCalled()
+  })
+})
+
+// Suggestions on screen wait for the grid: Auto never saves over them, and a fit it does not
+// back stays off the screen.
+describe('Auto with suggestions on screen', () => {
+  it('fits the grid without saving it when the fit is an adjustment', async () => {
+    const { save } = setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(screen.getByTestId('cues-fit-grid')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-fit-grid'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
+  })
+
+  it('leaves the grid off the screen and saves nothing when the fit does not read closer', async () => {
+    const { save } = setup(LATE, '103', { bpm: 120, firstMs: 120 })
+    await ready()
+    await suggest()
+    await waitFor(() => expect(screen.getByTestId('cues-fit-grid')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-fit-grid'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
+        'The adjustment does not improve it',
+      ),
+    )
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
   })
 })

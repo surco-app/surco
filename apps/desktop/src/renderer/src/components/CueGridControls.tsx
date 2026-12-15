@@ -61,11 +61,11 @@ export function AutoSaid({
   said: AutoSaidState
 }): React.JSX.Element {
   return (
-    <span data-testid={testid} data-tone={said.tone}>
-      <span
-        aria-hidden="true"
-        className={`absolute top-1 right-1 h-1.5 w-1.5 rounded-full ${SAID_MARK[said.tone]}`}
-      />
+    <span
+      data-testid={testid}
+      data-tone={said.tone}
+      className={`absolute top-1 right-1 h-1.5 w-1.5 rounded-full ${SAID_MARK[said.tone]}`}
+    >
       <span className="sr-only">{said.label}</span>
     </span>
   )
