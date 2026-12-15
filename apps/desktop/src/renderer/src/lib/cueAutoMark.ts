@@ -67,7 +67,11 @@ async function autoMarkOne(client: QueryClient, contentId: string): Promise<Auto
   const found = dropsOnGrid(input, grid, await learnedTaste(client))
   if (found.length === 0) return { kind: 'none' }
   const open = withoutCallInBar(found, cues, grid)
-  return open.length === 0 ? { kind: 'marked' } : { kind: 'proposed', proposals: open }
+  // The grid they were found on, so an accept or the editor carries them onto a grid moved or
+  // still waiting in the queue, as each carries the cues.
+  return open.length === 0
+    ? { kind: 'marked' }
+    : { kind: 'proposed', proposals: open, grid: editableGridOf(read.grid) }
 }
 
 export interface AutoMarkRun {

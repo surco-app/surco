@@ -8,6 +8,7 @@ import { startDraft } from '../../../shared/cueDraft'
 import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
 import { HOT_KINDS, type WantedCue } from '../../../shared/cueRules'
 import { programOf } from '../../../shared/djProgram'
+import { editableGridOf } from '../../../shared/gridEdit'
 import type {
   LibraryTracks,
   QueuedCues,
@@ -48,6 +49,7 @@ vi.mock('./cueTasteEdits', () => ({ recordCueEdits: vi.fn() }))
 const found = (...ms: number[]): DropProposal[] =>
   ms.map((m) => ({ ms: m, sure: true, quietBars: 8 }))
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const FOUND_ON = editableGridOf(GRID)
 const bar = (n: number) => n * 2000
 const WORDS = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
 const READ: TrackCues = {
@@ -260,7 +262,11 @@ describe('saving the marks accepted over a selection', () => {
     const { api, client } = setup()
     vi.mocked(api.cues.save).mockRejectedValueOnce(new Error('locked'))
     await acceptAndSave(client, ['103'])
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64), bar(128)),
+      grid: FOUND_ON,
+    })
   })
 
   it('saves on a retry the draft a refused accept left, and undo still puts back what the track had', async () => {
@@ -283,7 +289,11 @@ describe('saving the marks accepted over a selection', () => {
     const { client } = setup()
     await acceptAndSave(client, ['103', '104'], (id) => id !== '104')
     expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
-    expect(autoMarkOf('104')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    expect(autoMarkOf('104')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64), bar(128)),
+      grid: FOUND_ON,
+    })
   })
 
   // rekordbox shows only the first ten CALLs: a proposal with no room for its CALL is not a cue
@@ -297,7 +307,11 @@ describe('saving the marks accepted over a selection', () => {
     const { accepted, result } = await acceptAndSave(client, ['103'])
     expect(accepted[0].cues).toBe(1)
     expect(result).toMatchObject({ ok: true })
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(128)) })
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(128)),
+      grid: FOUND_ON,
+    })
   })
 
   // Accept cannot build on a draft left on an older version of the track, and replacing it
@@ -314,7 +328,11 @@ describe('saving the marks accepted over a selection', () => {
     const accepted = await acceptAutoMarks(client, [target('103'), target('104')], settings)
     expect(accepted.find((a) => a.contentId === '103')).toMatchObject({ cues: 0, before: null })
     expect(keptDraft('103', cueDraftKey('103', 'old', null))).toBe(theirs)
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64), bar(128)),
+      grid: FOUND_ON,
+    })
     expect(autoMarkAnswered('103')).toBe(false)
     const result = await saveAcceptedMarks(client, accepted, settings, () => true)
     expect(result).toMatchObject({ ok: true, pending: 1 })
@@ -373,7 +391,11 @@ describe('undoing the marks accepted over a selection', () => {
       tracks: [{ contentId: '103', outcome: 'back' }],
     })
     expect(savedOf(1, '103')?.wanted).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: null }])
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64), bar(128)),
+      grid: FOUND_ON,
+    })
     expect([...unsavedCueTracks()]).toEqual([])
   })
 
@@ -389,7 +411,11 @@ describe('undoing the marks accepted over a selection', () => {
       skipped: 0,
       tracks: [{ contentId: '103', outcome: 'dropped' }],
     })
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64), bar(128)),
+      grid: FOUND_ON,
+    })
   })
 
   it('puts back a save that was already waiting before the accept, instead of dropping it', async () => {
@@ -735,7 +761,11 @@ describe('undoing two accepts joined on the same selection', () => {
     const { api, client, joined, savedOf } = await acceptTwice()
     const undone = await undoAcceptedMarks(client, joined.befores, settings, () => true)
     expect(api.cues.undo).not.toHaveBeenCalled()
-    expect(undone).toEqual({ ok: true, skipped: 0, tracks: [{ contentId: '103', outcome: 'back' }] })
+    expect(undone).toEqual({
+      ok: true,
+      skipped: 0,
+      tracks: [{ contentId: '103', outcome: 'back' }],
+    })
     expect(savedOf(2, '103')?.wanted).toEqual([])
   })
 

@@ -10,6 +10,7 @@ import { reduceDraft, startDraft, wantedOfDraft } from '../../../shared/cueDraft
 import { MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import { ALL_SLOTS } from '../../../shared/cueRules'
+import { editableGridOf } from '../../../shared/gridEdit'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
 import {
@@ -40,9 +41,13 @@ vi.mock('../../../shared/autoCue', async (importOriginal) => {
 const sure = (ms: number): DropProposal => ({ ms, sure: true, quietBars: 8 })
 const doubt = (ms: number): DropProposal => ({ ms, sure: false, quietBars: 1 })
 const found = (...ms: number[]): DropProposal[] => ms.map(sure)
-const proposed = (...ms: number[]) => ({ kind: 'proposed', proposals: found(...ms) })
-
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const FOUND_ON = editableGridOf(GRID)
+const proposed = (...ms: number[]) => ({
+  kind: 'proposed',
+  proposals: found(...ms),
+  grid: FOUND_ON,
+})
 const bar = (n: number) => n * 2000
 const WORDS = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
 const READ: TrackCues = {
@@ -183,6 +188,7 @@ describe('Auto marcar over several tracks', () => {
     expect(autoMarkOf('103')).toEqual({
       kind: 'proposed',
       proposals: [sure(bar(64)), doubt(bar(128))],
+      grid: FOUND_ON,
     })
   })
 
@@ -405,8 +411,34 @@ describe('accepting Auto marcar over several tracks', () => {
     expect(accepted).toHaveLength(1)
     expect(draftsToSave().map((r) => r.contentId)).toEqual(['103'])
     expect(draftsToSave()[0].wanted).toEqual(editorAccept(MIX_IN.id, [bar(64)]))
-    expect(accepted[0].mark).toEqual({ kind: 'proposed', proposals: [doubt(bar(128))] })
-    expect(autoMarkOf('104')).toEqual({ kind: 'proposed', proposals: [doubt(bar(32))] })
+    expect(accepted[0].mark).toEqual({
+      kind: 'proposed',
+      proposals: [doubt(bar(128))],
+      grid: FOUND_ON,
+    })
+    expect(autoMarkOf('104')).toEqual({
+      kind: 'proposed',
+      proposals: [doubt(bar(32))],
+      grid: FOUND_ON,
+    })
+  })
+
+  // The breaks are found on the program's grid. A grid save still waiting moves the beats, and
+  // the cues go on the waiting grid: snapped there without moving the break with its beat, a
+  // break could land a beat off.
+  it('moves the proposals onto a grid still waiting in the queue before placing them', async () => {
+    dropProposals.mockReturnValue(found(bar(64)))
+    const waiting: QueuedCues = {
+      wanted: [],
+      fingerprint: 'f0',
+      grid: { bpm: 120, anchorMs: 300 },
+      gridFingerprint: 'g0',
+    }
+    const { client } = setup({ queued: { '103': waiting } })
+    await autoMarkTracks(client, ['103'])
+    await acceptAutoMarks(client, [target('103')], settings(MIX_IN.id))
+    const calls = draftsToSave()[0].wanted.filter((c) => c.kind === 0)
+    expect(calls.map((c) => c.ms)).toContain(bar(64) + 300)
   })
 
   it('leaves alone the tracks with nothing proposed', async () => {
@@ -448,7 +480,10 @@ describe('Auto marcar over several Engine DJ tracks', () => {
       dropInputs: { 'engine:4': REKORDBOX_INPUT },
     })
     await autoMarkTracks(client, ['engine:4'])
-    expect(autoMarkOf('engine:4')).toEqual(proposed(bar(64) + 30, bar(128) + 30))
+    expect(autoMarkOf('engine:4')).toEqual({
+      ...proposed(bar(64) + 30, bar(128) + 30),
+      grid: editableGridOf(ENGINE_GRID),
+    })
   })
 
   it('says an Engine track has no analysis when there is nothing to detect on', async () => {

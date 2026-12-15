@@ -7,11 +7,12 @@ import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
-import type { Settings, TrackCues } from '../../../shared/types'
+import type { QueuedCues, Settings, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import type { CueActions } from '../lib/commands'
+import { autoMarkTracks } from '../lib/cueAutoMark'
 import {
   autoMarkOf,
   keepAutoMark,
@@ -85,7 +86,9 @@ function setup({
   actionsRef,
   profile = null,
   platform = 'darwin',
+  queued = null,
 }: {
+  queued?: QueuedCues | null
   platform?: 'darwin' | 'win32'
   profile?: CueProfile | null
   read?: TrackCues
@@ -106,7 +109,7 @@ function setup({
           ids.map((id) => [id, { cues: read.cues, fingerprint: read.fingerprint }]),
         ),
       ),
-      queued: vi.fn<Api['cues']['queued']>(async () => null),
+      queued: vi.fn<Api['cues']['queued']>(async () => queued),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => words),
       save: saveRekordboxCues,
     },
@@ -1072,6 +1075,32 @@ describe('accepting Auto marcar', () => {
 })
 
 describe('pending proposals', () => {
+  // A batch finds the breaks on the program's grid; the editor opens on a grid save still
+  // waiting, and a suggestion left where it was found could sit a beat off its break there.
+  it('shows the proposals a batch found on the program grid moved onto a grid still waiting', async () => {
+    const waiting: QueuedCues = {
+      wanted: [],
+      fingerprint: READ.fingerprint,
+      grid: { bpm: 120, anchorMs: 300 },
+      gridFingerprint: 'g0',
+    }
+    setup({ queued: waiting })
+    await ready()
+    await autoMarkTracks(new QueryClient({ defaultOptions: { queries: { retry: false } } }), [
+      '103',
+    ])
+    cleanup()
+    resetEditorSections()
+    setup({ queued: waiting })
+    await ready()
+    await waitFor(() =>
+      expect(proposals()).toEqual([
+        `cue-wave-proposal-${bar(64) + 300}`,
+        `cue-wave-proposal-${bar(128) + 300}`,
+      ]),
+    )
+  })
+
   it('shows the proposals a batch left for the track as soon as it opens, so the DJ only reviews', async () => {
     keepAutoMark('103', { kind: 'proposed', proposals: found(bar(64), bar(128)) })
     setup()
