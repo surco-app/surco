@@ -1464,10 +1464,10 @@ describe('DestinationTab remove source option', () => {
   // system trash: promising Backups alone would be false.
   it('says the source goes to Backups or the Trash', () => {
     expect(en.settings.removeSourceAfterOutputHint).toBe(
-      'When its copy in the output folder is checked, it moves to Backups or the Trash.',
+      'Once its copy is checked, it moves to Backups or the Trash.',
     )
     expect(es.settings.removeSourceAfterOutputHint).toBe(
-      'Cuando su copia en la carpeta de salida está comprobada, pasa a Copias o a la papelera.',
+      'Con su copia comprobada, pasa a Copias o a la papelera.',
     )
   })
 
@@ -1489,7 +1489,7 @@ describe('DestinationTab remove source option', () => {
         screen.getByText(i18n.t('settings.removeSourceAfterOutputHintWin')),
       ).toBeInTheDocument()
       expect(en.settings.removeSourceAfterOutputHintWin).toBe(
-        'When its copy in the output folder is checked, it moves to Backups or the Recycle Bin.',
+        'Once its copy is checked, it moves to Backups or the Recycle Bin.',
       )
     } finally {
       ;(window as unknown as { api: Api }).api = mac
