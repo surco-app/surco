@@ -160,6 +160,6 @@ Si la rejilla cambia, la huella deja de casar y la pista vuelve a juzgarse. Lo m
 
 Ese hilo lleva `CuesBatchSection` (Marcas, Flujo, Aceptar, Descartadas) y lo de fuera. Este lleva `GridBatchBlock`, `cueGridBatch`, `autoSavedGrid`, `useGridChecks`, `toReview` y `replacedStore`.
 
-- Va a crear `components/batchRows.ts` (`ROW`, `LINED`, `ACTION`) y `components/BatchDoneLine.tsx` (línea «✓ texto · Deshacer»). Cuando existan en main, este bloque las importa y borra sus constantes locales. No duplicar.
+- En su rama `seleccion-multiple` crea `components/batchRows.ts` (`ROW`, `LINED`, `ACTION`), `components/BatchProgress.tsx` (`{done, total, text, track, testid}`; con `testid="grid-batch-progress"` los tests de este bloque siguen igual) y más adelante `components/BatchDoneLine.tsx` (línea «✓ texto · Deshacer»). `BatchRun` es el botón de Convertir, no un progreso. Cuando existan en main, este bloque las importa y borra sus constantes locales. No duplicar.
 - No usa `onOpen` ni «Volver a N pistas»: se pueden borrar si el bloque deja de abrir pistas.
 - `cueSession.ts` lo evita; si necesita algo ahí avisa antes.
