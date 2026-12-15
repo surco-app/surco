@@ -21714,6 +21714,43 @@ describe('App metadata undo', () => {
     takeShortcutUndo()
   })
 
+  // A trim over a selection used to end in a toast that outlives the section where the DJ
+  // pressed it; the line stays under the button and goes when the selection changes.
+  it('ends a trim over a selection with a line in the trim section instead of a toast, and undoes it from there', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+
+    const line = await screen.findByTestId('trim-multi-done')
+    expect(line).toHaveTextContent(i18n.t('notices.trimApplied', { count: 2 }))
+    expect(screen.queryByTestId('app-notice-action')).toBeNull()
+    expect(screen.getAllByText(i18n.t('notices.trimApplied', { count: 2 }))).toHaveLength(1)
+
+    fireEvent.click(screen.getByTestId('trim-multi-done-undo'))
+    await waitFor(() => expect(screen.queryByTestId('trim-multi-done')).toBeNull())
+    fireEvent.click(screen.getByTestId('trim-detect-all'))
+    expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
+      i18n.t('notices.trimApplied', { count: 2 }),
+    )
+  })
+
+  it('ends regenerating names over a selection with a line in its section', async () => {
+    setApi({ readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('regenerate-output-names-all'))
+
+    expect(await screen.findByTestId('output-multi-done')).toHaveTextContent(
+      i18n.t('notices.regeneratedNames', { count: 2 }),
+    )
+    expect(screen.queryByTestId('output-multi-done-undo')).toBeNull()
+    expect(screen.queryByTestId('app-notice')).toBeNull()
+  })
+
   // What was typed after the clear is the newer step, so it goes first and the clear second;
   // undoing the clear past the typing would leave the user unable to reach either.
   it('takes back a title typed after a clear before the clear itself', async () => {

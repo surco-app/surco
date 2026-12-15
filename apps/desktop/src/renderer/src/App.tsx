@@ -4382,6 +4382,12 @@ export default function App(): React.JSX.Element {
   // is one (djotas's flow: retag a crate, then stamp every name at once), else the
   // selected track alone. Multi reports a count — the File name section that shows a
   // single rename land is hidden there, so the toast is the only feedback.
+  const [bulkDone, setBulkDone] = useState<{
+    section: 'trim' | 'output'
+    forIds: string
+    text: string
+    undo?: () => void
+  } | null>(null)
   const onRegenerateName = useStableCallback(() => {
     const targets = editScope(selectedTracks, selected)
     const patches = outputNamePatches(
@@ -4397,7 +4403,12 @@ export default function App(): React.JSX.Element {
       })),
     )
     for (const p of patches) updateTrack(p.id, { outputName: p.outputName })
-    if (targets.length > 1) setNotice(tr('notices.regeneratedNames', { count: patches.length }))
+    if (targets.length > 1)
+      setBulkDone({
+        section: 'output',
+        forIds: selectedIds.join('\n'),
+        text: tr('notices.regeneratedNames', { count: patches.length }),
+      })
   })
   // Runs the trim section's silence detection over the whole selection and stages
   // each track's suggestion in one press — the same "detect, then the user
@@ -4410,6 +4421,7 @@ export default function App(): React.JSX.Element {
     const scope = editScope(selectedTracks, selected)
     const targets = scope.filter((t) => !t.trim)
     if (targets.length === 0) return
+    const forIds = selectedIds.join('\n')
     if (targets.length > 1) setNotice(tr('notices.trimDetecting', { count: targets.length }))
     // The ids this sweep actually cut, so its summary can offer one way back: detection
     // only suggests, and on a crate of vinyl rips (long surface-noise intros are exactly
@@ -4430,12 +4442,32 @@ export default function App(): React.JSX.Element {
         // notice below still reports honestly how many were actually cut.
       }
     }
+    if (scope.length > 1 && cut.length === 0) {
+      setBulkDone({
+        section: 'trim',
+        forIds,
+        text: tr('notices.trimApplied', { count: 0 }),
+      })
+      return
+    }
     if (cut.length === 0) {
       setNotice(tr('notices.trimApplied', { count: 0 }))
       return
     }
     // An undo notice like reportUndo's, so it too takes ⌘Z from an older Reviewed.
     takeShortcutUndo()
+    if (scope.length > 1) {
+      setBulkDone({
+        section: 'trim',
+        forIds,
+        text: tr('notices.trimApplied', { count: cut.length }),
+        undo: () => {
+          patchTracks(cut, { trim: undefined })
+          setBulkDone(null)
+        },
+      })
+      return
+    }
     pushToast(store, {
       tone: 'neutral',
       message: tr('notices.trimApplied', { count: cut.length }),
@@ -7908,6 +7940,15 @@ export default function App(): React.JSX.Element {
                               onOpenRename={onOpenRename}
                               onRegenerateName={onRegenerateName}
                               onTrimDetectedAll={onTrimDetectedAll}
+                              bulkDone={
+                                bulkDone && bulkDone.forIds === selectedIds.join('\n')
+                                  ? {
+                                      section: bulkDone.section,
+                                      text: bulkDone.text,
+                                      onUndo: bulkDone.undo,
+                                    }
+                                  : undefined
+                              }
                               onCopyFilename={onCopyFilename}
                               onCopyPath={onCopyPath}
                               onSearchWeb={onSearchWeb}

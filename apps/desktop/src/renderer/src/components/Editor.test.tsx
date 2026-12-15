@@ -2427,6 +2427,7 @@ describe('Editor multi-select', () => {
       onFormatChange?: (format: FormatSetting | null) => void
       onApplyTitleFormat?: () => void
       appliedReleaseA?: TrackItem['appliedRelease']
+      bulkDone?: React.ComponentProps<typeof Editor>['bulkDone']
     } = {},
   ) {
     if (opts.platform)
@@ -2510,6 +2511,7 @@ describe('Editor multi-select', () => {
           onOpenRename={vi.fn()}
           onRegenerateName={vi.fn()}
           onTrimDetectedAll={vi.fn()}
+          bulkDone={o.bulkDone}
           onCopyFilename={vi.fn()}
           onCopyPath={vi.fn()}
           onSearchWeb={vi.fn()}
@@ -2543,6 +2545,26 @@ describe('Editor multi-select', () => {
       rerenderTracks: (over: Partial<typeof opts>) => rendered.rerenderUi(build(over)),
     }
   }
+
+  // A bulk button that tells its result in a toast leaves the DJ looking away from the
+  // button they pressed; the line sits where the press was and carries its own way back.
+  it('says what the trim did under its button, with Deshacer, over several tracks', () => {
+    const onUndo = vi.fn()
+    renderMulti({ bulkDone: { section: 'trim', text: 'Recorte aplicado en 2 pistas', onUndo } })
+    const line = within(screen.getByTestId('trim-multi')).getByTestId('trim-multi-done')
+    expect(line).toHaveTextContent('Recorte aplicado en 2 pistas')
+    fireEvent.click(within(line).getByTestId('trim-multi-done-undo'))
+    expect(onUndo).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('output-multi-done')).toBeNull()
+  })
+
+  it('says what regenerating names did under its button, without Deshacer', () => {
+    renderMulti({ bulkDone: { section: 'output', text: 'Regenerados 2 nombres' } })
+    const line = within(screen.getByTestId('output-multi')).getByTestId('output-multi-done')
+    expect(line).toHaveTextContent('Regenerados 2 nombres')
+    expect(screen.queryByTestId('output-multi-done-undo')).toBeNull()
+    expect(screen.queryByTestId('trim-multi-done')).toBeNull()
+  })
 
   // With several tracks the field shows one value for all of them; an arrow would put back
   // what the release replaced on one track only, behind a box that speaks for the selection.

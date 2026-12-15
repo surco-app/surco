@@ -1,5 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type React from 'react'
+import { useTranslation } from 'react-i18next'
+import { BatchDoneLine } from './BatchDoneLine'
 
 // The three panels a section slot shows when its per-track control has no story to tell —
 // under a multi-selection, or in overwrite mode. They were written inline inside the section
@@ -15,6 +17,7 @@ export function BulkActionSection({
   label,
   icon: Icon,
   onClick,
+  done,
 }: {
   testid: string
   buttonTestid: string
@@ -22,7 +25,9 @@ export function BulkActionSection({
   label: string
   icon: LucideIcon
   onClick: () => void
+  done?: { text: string; onUndo?: () => void }
 }): React.JSX.Element {
+  const { t: tr } = useTranslation()
   return (
     <div
       data-testid={testid}
@@ -38,6 +43,20 @@ export function BulkActionSection({
         <Icon className="h-3 w-3" aria-hidden="true" />
         {label}
       </button>
+      {done && (
+        <div className="mt-3">
+          {done.onUndo ? (
+            <BatchDoneLine
+              testid={`${testid}-done`}
+              text={done.text}
+              undoLabel={tr('notices.trimUndo')}
+              onUndo={done.onUndo}
+            />
+          ) : (
+            <BatchDoneLine testid={`${testid}-done`} text={done.text} />
+          )}
+        </div>
+      )}
     </div>
   )
 }

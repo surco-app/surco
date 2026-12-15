@@ -373,6 +373,8 @@ interface Props {
   // Detects and stages the silence trim over the selection (the multi face of the
   // trim section's scissors markers). App owns the sweep; the editor signals intent.
   onTrimDetectedAll: () => void
+  // How the last bulk trim or rename ended, said under its button. Absent when it was for another selection.
+  bulkDone?: { section: 'trim' | 'output'; text: string; onUndo?: () => void }
   // Copies the Settings-pattern file name to the clipboard so the user can paste the track
   // into a search box. App owns the pattern and clipboard, so the editor just signals intent.
   onCopyFilename: () => void
@@ -544,6 +546,7 @@ export const Editor = memo(function Editor({
   onOpenRename,
   onRegenerateName,
   onTrimDetectedAll,
+  bulkDone,
   onCopyFilename,
   onCopyPath,
   onSearchWeb,
@@ -2931,6 +2934,7 @@ export const Editor = memo(function Editor({
                             label={tr('editor.regenerateAll')}
                             icon={RefreshCw}
                             onClick={onRegenerateName}
+                            done={bulkDone?.section === 'output' ? bulkDone : undefined}
                           />
                         )
                       }
@@ -2973,6 +2977,7 @@ export const Editor = memo(function Editor({
                             label={tr('trim.applyAll')}
                             icon={Scissors}
                             onClick={onTrimDetectedAll}
+                            done={bulkDone?.section === 'trim' ? bulkDone : undefined}
                           />
                         )
                       }
