@@ -3094,7 +3094,7 @@
     "pickPlaylist": "プレイリストを選ぶとトラックが表示されます",
     "pickTrack": "トラックを選ぶとここに表示されます",
     "emptyPlaylist": "このプレイリストは空です",
-    "engineStems": "このリストは Stems を使うため、Engine でしか計算できません",
+    "engineStems": "このプレイリストは Stems を使うため、Engine DJ でしか計算できません",
     "loadingPlaylist": "プレイリストを読み込み中…",
     "gone": {
       "appleMusic": "「{{name}}」は Music にもうありません",

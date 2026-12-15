@@ -3094,7 +3094,7 @@
     "pickPlaylist": "Tria una playlist per veure'n les pistes",
     "pickTrack": "Tria una pista per veure-la aquí",
     "emptyPlaylist": "Aquesta playlist és buida",
-    "engineStems": "Aquesta llista fa servir Stems i només Engine la sap calcular",
+    "engineStems": "Aquesta playlist fa servir Stems i només Engine DJ la sap calcular",
     "loadingPlaylist": "Llegint la playlist…",
     "gone": {
       "appleMusic": "«{{name}}» ja no és a Music",
