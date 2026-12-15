@@ -274,6 +274,7 @@
       "autoMarkProposed": "Mit Vorschlägen",
       "autoMarkMarked": "Schon markiert",
       "autoMarkNone": "Keine Vorschläge",
+      "autoMarkDiscarded": "Verworfen",
       "autoMarkUnanalysed": "Keine Analyse",
       "noCover": "Ohne Cover",
       "smallCover": "Kleines Cover",
@@ -720,7 +721,8 @@
       "proposed_other": "{{count}} Vorschläge",
       "unanalysed": "Keine Analyse",
       "marked": "Schon markiert",
-      "none": "Keine Vorschläge"
+      "none": "Keine Vorschläge",
+      "discarded": "Verworfen"
     },
     "cuesPendingNone": "Cues warten auf rekordbox",
     "rekordboxUnanalyzed": "In rekordbox nicht analysiert",
@@ -1381,6 +1383,7 @@
         "title": "Markierungen",
         "marked": "Schon markiert",
         "none": "Kein klarer Bruch",
+        "discarded": "Verworfen",
         "unmarked": "Noch nicht markiert",
         "cues_one": "{{count}} Cue",
         "cues_other": "{{count}} Cues",

@@ -38,6 +38,7 @@ const tally = (over: Partial<Tally> = {}): Tally => ({
   autoMarkProposed: 0,
   autoMarkMarked: 0,
   autoMarkNone: 0,
+  autoMarkDiscarded: 0,
   autoMarkUnanalysed: 0,
   noCover: 0,
   smallCover: 0,

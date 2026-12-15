@@ -16,6 +16,7 @@ export type AutoMark =
   // grid is the one the editor found them on, so a grid moved by hand since carries them over.
   | { kind: 'proposed'; proposals: DropProposal[]; grid?: EditableGrid | null }
   | { kind: 'none' }
+  | { kind: 'discarded' }
   | { kind: 'marked' }
   | { kind: 'unanalysed' }
 

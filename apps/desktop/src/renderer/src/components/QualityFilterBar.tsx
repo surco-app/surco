@@ -94,6 +94,7 @@ type AttentionMode =
   | 'autoMarkProposed'
   | 'autoMarkMarked'
   | 'autoMarkNone'
+  | 'autoMarkDiscarded'
   | 'autoMarkUnanalysed'
 type TagsMode = 'missingRequired' | 'noCover' | 'smallCover' | 'noBpm' | 'noKey'
 type ListenMode = 'unplayed' | 'played'
@@ -135,6 +136,7 @@ const HIDDEN_WHEN_EMPTY: Mode[] = [
   'autoMarkProposed',
   'autoMarkMarked',
   'autoMarkNone',
+  'autoMarkDiscarded',
   'autoMarkUnanalysed',
 ]
 const ATTENTION_MODES: AttentionMode[] = [
@@ -151,6 +153,7 @@ const ATTENTION_MODES: AttentionMode[] = [
   'autoMarkProposed',
   'autoMarkMarked',
   'autoMarkNone',
+  'autoMarkDiscarded',
   'autoMarkUnanalysed',
 ]
 
@@ -187,6 +190,7 @@ const FILTER_ICONS: Record<Mode | 'all', FilterIcon> = {
   autoMarkProposed: WandSparkles,
   autoMarkMarked: WandSparkles,
   autoMarkNone: WandSparkles,
+  autoMarkDiscarded: WandSparkles,
   autoMarkUnanalysed: WandSparkles,
   missingRequired: Asterisk,
   unsaved: PencilLine,

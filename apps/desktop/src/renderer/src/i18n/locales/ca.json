@@ -274,6 +274,7 @@
       "autoMarkProposed": "Amb propostes",
       "autoMarkMarked": "Ja marcada",
       "autoMarkNone": "Sense propostes",
+      "autoMarkDiscarded": "Descartada",
       "autoMarkUnanalysed": "Sense anàlisi",
       "noCover": "Sense caràtula",
       "smallCover": "Caràtula petita",
@@ -720,7 +721,8 @@
       "proposed_other": "{{count}} propostes",
       "unanalysed": "Sense anàlisi",
       "marked": "Ja marcada",
-      "none": "Sense propostes"
+      "none": "Sense propostes",
+      "discarded": "Descartada"
     },
     "cuesPendingNone": "Cues esperant rekordbox",
     "rekordboxUnanalyzed": "Sense analitzar a rekordbox",
@@ -1381,6 +1383,7 @@
         "title": "Marques",
         "marked": "Ja marcades",
         "none": "Sense tall clar",
+        "discarded": "Descartades",
         "unmarked": "Sense marcar",
         "cues_one": "{{count}} cue",
         "cues_other": "{{count}} cues",

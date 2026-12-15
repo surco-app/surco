@@ -274,6 +274,7 @@
       "autoMarkProposed": "With proposals",
       "autoMarkMarked": "Already marked",
       "autoMarkNone": "No proposals",
+      "autoMarkDiscarded": "Discarded",
       "autoMarkUnanalysed": "No analysis",
       "noCover": "No artwork",
       "smallCover": "Small artwork",
@@ -720,7 +721,8 @@
       "proposed_other": "{{count}} proposals",
       "unanalysed": "No analysis",
       "marked": "Already marked",
-      "none": "No proposals"
+      "none": "No proposals",
+      "discarded": "Discarded"
     },
     "cuesPendingNone": "Cues waiting for rekordbox",
     "rekordboxUnanalyzed": "Not analyzed in rekordbox",
@@ -1381,6 +1383,7 @@
         "title": "Marks",
         "marked": "Already marked",
         "none": "No clear break",
+        "discarded": "Discarded",
         "unmarked": "Not marked yet",
         "cues_one": "{{count}} cue",
         "cues_other": "{{count}} cues",

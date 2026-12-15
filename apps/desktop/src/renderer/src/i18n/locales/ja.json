@@ -274,6 +274,7 @@
       "autoMarkProposed": "提案あり",
       "autoMarkMarked": "マーク済み",
       "autoMarkNone": "提案なし",
+      "autoMarkDiscarded": "却下",
       "autoMarkUnanalysed": "未分析",
       "noCover": "アートワークなし",
       "smallCover": "小さいアートワーク",
@@ -720,7 +721,8 @@
       "proposed_other": "{{count}} 件の提案",
       "unanalysed": "未分析",
       "marked": "マーク済み",
-      "none": "提案なし"
+      "none": "提案なし",
+      "discarded": "却下"
     },
     "cuesPendingNone": "rekordbox への書き込み待ちのキュー",
     "rekordboxUnanalyzed": "rekordbox で未分析",
@@ -1381,6 +1383,7 @@
         "title": "マーク",
         "marked": "マーク済み",
         "none": "はっきりした切れ目なし",
+        "discarded": "却下",
         "unmarked": "未マーク",
         "cues_one": "cue {{count}} 件",
         "cues_other": "cue {{count}} 件",

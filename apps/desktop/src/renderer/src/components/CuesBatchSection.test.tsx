@@ -1055,34 +1055,28 @@ describe('Cues over several selected tracks', () => {
     expect(screen.queryByTestId('cues-marks-row-unmarked')).toBeNull()
   })
 
-  it('throws the proposals away on Quitar without placing anything', () => {
-    setup()
+  // Without setting them apart, «Marcar N pistas» would bring the same proposals back and
+  // the DJ's no would be asked again. Opening one in the full-screen editor must not either.
+  it('sets the tracks apart as Descartadas on Quitar and leaves them out of Marcar, so the same proposals do not come back', () => {
+    const { onMark, onShowMarked } = setup()
     act(() =>
       keepAutoMark('103', {
         kind: 'proposed',
-        proposals: [bar(64)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
       }),
     )
     const quit = screen.getByTestId('cues-batch-discard')
     expect(quit).toHaveTextContent(i18n.t('editor.cues.auto.drop'))
     fireEvent.click(quit)
-    expect(autoMarkOf('103')).toBeUndefined()
-    expect([...unsavedCueTracks()]).toEqual([])
-  })
-
-  // Quitar is the DJ's no to these suggestions: without remembering it, opening one of
-  // these tracks in the full-screen editor would bring them back on its own.
-  it('keeps the tracks whose suggestions Quitar threw away from proposing on their own again', () => {
-    setup()
-    act(() =>
-      keepAutoMark('103', {
-        kind: 'proposed',
-        proposals: [bar(64)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
-      }),
-    )
-    fireEvent.click(screen.getByTestId('cues-batch-discard'))
+    expect(autoMarkOf('103')).toEqual({ kind: 'discarded' })
     expect(autoMarkAnswered('103')).toBe(true)
     expect(autoMarkAnswered('104')).toBe(false)
+    expect([...unsavedCueTracks()]).toEqual([])
+    expect(screen.getByTestId('cues-marks-count-discarded')).toHaveTextContent('1')
+    fireEvent.click(screen.getByTestId('cues-marks-row-discarded'))
+    expect(onShowMarked).toHaveBeenCalledWith('discarded')
+    fireEvent.click(screen.getByTestId('cues-auto-mark-all'))
+    expect(onMark).toHaveBeenCalledExactlyOnceWith(['104'])
   })
 
   // Saving from here writes the selection's cues and nothing else: an unsaved draft on a

@@ -274,6 +274,7 @@
       "autoMarkProposed": "Con proposte",
       "autoMarkMarked": "Già segnato",
       "autoMarkNone": "Nessuna proposta",
+      "autoMarkDiscarded": "Scartato",
       "autoMarkUnanalysed": "Non analizzato",
       "noCover": "Senza copertina",
       "smallCover": "Copertina piccola",
@@ -720,7 +721,8 @@
       "proposed_other": "{{count}} proposti",
       "unanalysed": "Non analizzato",
       "marked": "Già segnato",
-      "none": "Nessuna proposta"
+      "none": "Nessuna proposta",
+      "discarded": "Scartato"
     },
     "cuesPendingNone": "Cue in attesa di rekordbox",
     "rekordboxUnanalyzed": "Non analizzato in rekordbox",
@@ -1381,6 +1383,7 @@
         "title": "Marcature",
         "marked": "Già segnati",
         "none": "Nessuno stacco chiaro",
+        "discarded": "Scartati",
         "unmarked": "Non ancora segnati",
         "cues_one": "{{count}} cue",
         "cues_other": "{{count}} cue",

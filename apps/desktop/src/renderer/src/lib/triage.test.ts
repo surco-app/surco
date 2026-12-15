@@ -236,6 +236,7 @@ describe('matchesFilter / qualityCounts', () => {
       autoMarkProposed: 0,
       autoMarkMarked: 0,
       autoMarkNone: 0,
+      autoMarkDiscarded: 0,
       autoMarkUnanalysed: 0,
       noCover: 5,
       smallCover: 0,
@@ -1593,6 +1594,19 @@ describe('the Auto mark filters', () => {
       counts.autoMarkNone,
       counts.autoMarkUnanalysed,
     ]).toEqual([2, 1, 1, 0])
+  })
+
+  it('keeps the tracks whose proposals were removed in their own filter, apart from those with none to offer', () => {
+    const withDiscarded = {
+      ...facts,
+      autoMark: (t: TrackItem) => (t.id === 'e' ? 'discarded' : kinds[t.id]) as AutoMarkKind,
+    }
+    const only = tracks.filter((t) =>
+      matchesFilter(t, { ...EMPTY_FILTER, attention: 'autoMarkDiscarded' }, withDiscarded),
+    )
+    expect(only.map((t) => t.id)).toEqual(['e'])
+    expect(qualityCounts(tracks, withDiscarded).autoMarkDiscarded).toBe(1)
+    expect(qualityCounts(tracks, withDiscarded).autoMarkNone).toBe(1)
   })
 
   it('counts nothing without marks', () => {

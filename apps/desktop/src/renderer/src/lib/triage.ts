@@ -100,6 +100,7 @@ export type AttentionFilter =
   | 'autoMarkProposed'
   | 'autoMarkMarked'
   | 'autoMarkNone'
+  | 'autoMarkDiscarded'
   | 'autoMarkUnanalysed'
 // The tag work matching a release fixes: no artwork, artwork too small for a CDJ screen
 // (the editor's own low-res rule), no tempo, no key. A row still being read has no tags
@@ -115,12 +116,13 @@ export type SelectionFilter = 'selected'
 // The DJ's own rating: the unrated still to judge, or a floor of stars worth a set.
 export type StarsFilter = 'noStars' | 'stars3' | 'stars4' | 'stars5'
 
-export type AutoMarkKind = 'proposed' | 'marked' | 'none' | 'unanalysed'
+export type AutoMarkKind = 'proposed' | 'marked' | 'none' | 'discarded' | 'unanalysed'
 
 export const AUTO_MARK_FILTERS = {
   proposed: 'autoMarkProposed',
   marked: 'autoMarkMarked',
   none: 'autoMarkNone',
+  discarded: 'autoMarkDiscarded',
   unanalysed: 'autoMarkUnanalysed',
 } as const satisfies Record<AutoMarkKind, AttentionFilter>
 
@@ -193,6 +195,7 @@ export function attentionOffered(mode: AttentionFilter, tab: FilterTab): boolean
     mode === 'autoMarkProposed' ||
     mode === 'autoMarkMarked' ||
     mode === 'autoMarkNone' ||
+    mode === 'autoMarkDiscarded' ||
     mode === 'autoMarkUnanalysed'
   )
     return tab !== null && tab !== 'appleMusic'
@@ -287,6 +290,7 @@ export function matchesFilter(
   if (sel.attention === 'autoMarkProposed' && facts.autoMark(track) !== 'proposed') return false
   if (sel.attention === 'autoMarkMarked' && facts.autoMark(track) !== 'marked') return false
   if (sel.attention === 'autoMarkNone' && facts.autoMark(track) !== 'none') return false
+  if (sel.attention === 'autoMarkDiscarded' && facts.autoMark(track) !== 'discarded') return false
   if (sel.attention === 'autoMarkUnanalysed' && facts.autoMark(track) !== 'unanalysed') return false
   if (sel.tags && !matchesTags(track, sel.tags, facts)) return false
   if (sel.listen && facts.played(track) !== (sel.listen === 'played')) return false
@@ -679,6 +683,7 @@ export function qualityCounts(
   autoMarkProposed: number
   autoMarkMarked: number
   autoMarkNone: number
+  autoMarkDiscarded: number
   autoMarkUnanalysed: number
   noCover: number
   smallCover: number
@@ -722,6 +727,7 @@ export function qualityCounts(
   let autoMarkProposed = 0
   let autoMarkMarked = 0
   let autoMarkNone = 0
+  let autoMarkDiscarded = 0
   let autoMarkUnanalysed = 0
   let noCover = 0
   let smallCover = 0
@@ -772,6 +778,7 @@ export function qualityCounts(
     if (autoMark === 'proposed') autoMarkProposed += 1
     else if (autoMark === 'marked') autoMarkMarked += 1
     else if (autoMark === 'none') autoMarkNone += 1
+    else if (autoMark === 'discarded') autoMarkDiscarded += 1
     else if (autoMark === 'unanalysed') autoMarkUnanalysed += 1
     if (matchesTags(t, 'noCover', facts)) noCover += 1
     if (matchesTags(t, 'smallCover', facts)) smallCover += 1
@@ -810,6 +817,7 @@ export function qualityCounts(
     autoMarkProposed,
     autoMarkMarked,
     autoMarkNone,
+    autoMarkDiscarded,
     autoMarkUnanalysed,
     noCover,
     smallCover,
@@ -860,6 +868,7 @@ const TALLY_AXIS: Record<keyof Tally, keyof FilterSelection> = {
   autoMarkProposed: 'attention',
   autoMarkMarked: 'attention',
   autoMarkNone: 'attention',
+  autoMarkDiscarded: 'attention',
   autoMarkUnanalysed: 'attention',
   noCover: 'tags',
   smallCover: 'tags',

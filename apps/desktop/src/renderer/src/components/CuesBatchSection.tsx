@@ -21,8 +21,8 @@ import {
 import { flowName } from '../lib/cueFlowName'
 import { cueProgramOf } from '../lib/cuePrograms'
 import {
-  forgetAutoMark,
   forgetDrafts,
+  keepAutoMark,
   keepAutoMarkAnswered,
   keptDrafts,
   useAutoMarks,
@@ -315,6 +315,13 @@ export function CuesBatchSection({
       opens: true,
     },
     {
+      kind: 'discarded',
+      label: tr('editor.cues.marks.discarded'),
+      count: ofKind('discarded'),
+      dot: HOLLOW_DOT,
+      opens: true,
+    },
+    {
       kind: 'unmarked',
       label: tr('editor.cues.marks.unmarked'),
       count: unmarkedIds.length,
@@ -338,8 +345,9 @@ export function CuesBatchSection({
   }
   const discard = () => {
     for (const id of ids) {
-      if (marks.get(id)?.kind === 'proposed') keepAutoMarkAnswered(id)
-      forgetAutoMark(id)
+      if (marks.get(id)?.kind !== 'proposed') continue
+      keepAutoMark(id, { kind: 'discarded' })
+      keepAutoMarkAnswered(id)
     }
   }
   const clear = async () => {
