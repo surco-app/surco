@@ -6590,6 +6590,20 @@ describe('planDestination retiresSource', () => {
     expect(plan.retiresSource).toBe(false)
   })
 
+  // A file with no format of its own (.ogg, .opus) converts as a loose one, but a DJ program
+  // the renderer saw still lists it, so its source stays.
+  it.each(['ogg', 'opus', 'aac', 'mp4'])(
+    'never retires a .%s row the renderer marked as a library track',
+    (ext) => {
+      const plan = planDestination(
+        job({ inputPath: `/in/song.${ext}`, library: true, format: 'aiff' }),
+        settings(on),
+      )
+      expect(plan.library).toBe(false)
+      expect(plan.retiresSource).toBe(false)
+    },
+  )
+
   it('never retires a source that Music may point at', () => {
     const plan = planDestination(
       job({ inputPath: '/in/song.aiff' }),
