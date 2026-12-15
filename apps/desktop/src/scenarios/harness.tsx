@@ -29,7 +29,7 @@ import {
   readTags,
   toNmlLocation,
 } from '../main/ffmpeg'
-import { fileIdentity, isSameFile, removeRenamedOriginal } from '../main/inplace'
+import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from '../main/inplace'
 import {
   currentLibraryStatus,
   duplicateLibraryDeps,
@@ -455,6 +455,13 @@ function processTrackInMain(
         return appleMusic.musicEntryForFile(path, titles, launch !== false)
       },
       refreshAppleMusicEntry: (pid: string) => appleMusic.refreshAppleMusicEntry(pid),
+      musicPlaysFile: (path: string) =>
+        appleMusic.musicPlaysFile(
+          path,
+          (script, options) =>
+            appleMusic.appleMusicLimiter.run(() => musicBatchRunner.run(script, options)),
+          musicPathKey,
+        ),
     }),
     librariesKeepingOriginal: (path, target, seratoStays) =>
       librariesKeepingOriginal(
@@ -488,6 +495,7 @@ function processTrackInMain(
     allowMedia: (path) => mediaAccess.allow(path),
     existsSync,
     isSameFile,
+    looksLikeSameFile,
     fileIdentity,
     mkdir,
     mkdtemp,

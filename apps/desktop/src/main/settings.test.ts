@@ -110,6 +110,12 @@ describe('defaults for a fresh install', () => {
     expect(defaults.backupRetentionDays).toBe(7)
   })
 
+  // Removing a DJ's source file is destructive enough to need an explicit opt-in, so a
+  // fresh install never does it.
+  it('leaves the source file where it is after the output is checked', () => {
+    expect(defaults.removeSourceAfterOutput).toBe(false)
+  })
+
   // A week of copies from the conversions that re-encode fits in a couple of gigabytes;
   // ten was room for a whole crate of AIFFs, disk the user saw spent on nothing.
   it('caps originals at 2 GB, not 10', () => {

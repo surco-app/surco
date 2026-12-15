@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "substituït per una conversió",
       "renamed": "una conversió li ha canviat el nom",
+      "moved": "portat a la carpeta de sortida",
       "deleted": "esborrat des de Surco",
       "restored-over": "apartat en restaurar-ne un altre"
     },
@@ -446,6 +447,7 @@
       "all": "Tot",
       "replaced": "Substituïts",
       "renamed": "Amb el nom canviat",
+      "moved": "Portats",
       "deleted": "Esborrats",
       "restored-over": "Apartats"
     },
@@ -463,7 +465,7 @@
     "normalizeSkipped": "No s'ha pogut mesurar la sonoritat de «{{name}}», així que s'ha convertit sense normalitzar.",
     "normalizeSkippedMany": "No s'ha pogut mesurar la sonoritat de {{count}} pistes, així que s'han convertit sense normalitzar.",
     "keptAsIs": "«{{name}}» es queda com està perquè «Mantenir els MP3 i M4A tal com són» està activat amb «Al costat de l'original».",
-    "originalKept": "«{{name}}» s'ha convertit, però no s'ha pogut treure l'original i continua a la seva carpeta.",
+    "originalKept": "«{{name}}» s'ha convertit i l'original continua a la seva carpeta.",
     "originalHeld": "«{{name}}» s'ha convertit, però l'original continua a la seva carpeta perquè {{programs}} encara el fa servir.",
     "originalHeldRenamed": "«{{name}}» ja té el seu nom nou, però l'original continua a la seva carpeta perquè {{programs}} encara el fa servir.",
     "nameHeld": "«{{name}}» conserva el seu nom perquè {{programs}} la fa servir i no pot seguir-ne un de nou.",
@@ -2069,6 +2071,10 @@
     "outputFormatHint": "«Igual que l'origen» manté cada fitxer en el seu propi format, així que un lot mixt no es reconverteix mai. AIFF/WAV/FLAC/ALAC són sense pèrdua (FLAC i ALAC comprimits). MP3 ocupa menys. Un fitxer que ja és en aquest format es copia sense recodificar.",
     "clearListAfterConvert": "Buidar la llista en acabar un lot",
     "clearListAfterConvertHint": "Les pistes convertides surten de la llista, amb Desfer. Les que fallin s'hi queden.",
+    "removeSourceAfterOutput": "Retirar el fitxer d'origen",
+    "removeSourceAfterOutputHint": "Amb la còpia comprovada, passa a Còpies o a la paperera.",
+    "removeSourceAfterOutputHintWin": "Amb la còpia comprovada, passa a Còpies o a la paperera de reciclatge.",
+    "removeSourceAfterOutputNeverHint": "Amb la còpia comprovada, s'elimina del tot.",
     "keepMp3Sources": "Mantenir els MP3 i M4A tal com són",
     "keepMp3SourcesHint": "Passar-los a sense pèrdua només els fa més grans.",
     "keepMp3SourcesInfo": "Amb això activat els MP3 i M4A es queden en el seu format i Surco escriu les seves etiquetes a la destinació que tinguis triada. Amb «Al costat de l'original» no els toca. Si iguales el volum, repares clics o retalles, l'àudio sí que es torna a codificar.",
@@ -3921,6 +3927,7 @@
       "hide": "Amagar els fitxers",
       "expires": "S'esborren sols al cap de {{days}} dies, o abans si passen de {{size}}.",
       "renamedTo": "Una conversió li ha canviat el nom a «{{name}}»",
+      "movedTo": "Portat a la carpeta de sortida com a «{{name}}»",
       "replacedBy": "Substituït per «{{name}}» en una conversió"
     },
     "footer": "De cada programa desem les últimes 5 còpies. Els fitxers de música, {{days}} dies.",

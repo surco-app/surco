@@ -100,6 +100,7 @@ import {
   musicEntryForFile,
   musicListsFiles,
   musicMayHoldFile,
+  musicPlaysFile,
   oneMusicLookup,
   readMusicEntryFacts,
   refreshAppleMusicEntry,
@@ -184,7 +185,7 @@ import { underTheOpenCollection } from './gridReviewCollection'
 import { registerGridReviewIpc } from './gridReviewIpc'
 import { createGridReviewStore } from './gridReviewStore'
 import { createMenuT, resolveMenuLocale } from './i18n'
-import { fileIdentity, isSameFile, removeRenamedOriginal } from './inplace'
+import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from './inplace'
 import { createKeepAwake } from './keepAwake'
 import { setLibraryBackupRoot } from './libraryBackups'
 import {
@@ -2735,6 +2736,13 @@ function registerIpc(): void {
         )
       },
       libraryHolds: (path, meta, askMusic) => libraryHoldsFile(path, meta, askMusic, musicBatch),
+      // Through the batch's runner: one read of every location serves the whole batch.
+      musicPlaysFile: (path) =>
+        musicPlaysFile(
+          path,
+          (script, options) => appleMusicLimiter.run(() => musicBatch.run(script, options)),
+          musicPathKey,
+        ),
       isEngineDjRunning: DJ_PROCESSES.engine.isRunning,
       // The library folder is read at add time (not captured with the job) so a queue of
       // conversions follows a mid-run settings change; addToEngineLibrary serializes the
@@ -2768,6 +2776,7 @@ function registerIpc(): void {
       attachPlaylists,
       existsSync,
       isSameFile,
+      looksLikeSameFile,
       fileIdentity,
       mkdir,
       mkdtemp,

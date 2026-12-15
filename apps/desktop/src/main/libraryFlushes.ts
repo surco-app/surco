@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { app } from 'electron'
 import log from 'electron-log/main'
 import {
@@ -560,7 +560,11 @@ export async function librariesKeepingOriginal(
       { ...NO_LIBRARIES, traktor: nml },
       { realPath: (p: string) => realpathSync(p) },
     )
-    if ((await traktor(path)) && (await traktor(target))) held.push('traktor')
+    // Traktor's patch follows a conversion only in the source's own folder (newFile, see
+    // recordConversionPatch): into another folder its entry stays on the source. In the same
+    // folder it follows unless an entry already holds the new name.
+    if ((await traktor(path)) && (dirname(path) !== dirname(target) || (await traktor(target))))
+      held.push('traktor')
   }
   if (
     settings.syncVirtualdj &&

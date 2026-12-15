@@ -54,6 +54,7 @@ import { withMusicCover } from './useAppleMusicArtwork'
 import type { RememberedPick } from './useEditorPicks'
 import { formerCopyIn } from './useProgramCopies'
 import { REPLACED_QUERY } from './useReplacedTracks'
+import { sameFileKey } from './useRetireSuperseded'
 import { cachedSpectrumOf } from './useSpectrogram'
 import { useStableCallback } from './useStableCallback'
 import { rereadTrackFileQueries } from './useTrackCues'
@@ -80,6 +81,8 @@ interface Params {
   // Called only after an in-place export, with the file's post-rename path: that is the
   // one case where the bytes the row describes were actually rewritten.
   refreshTrackFromDisk?: (id: string, path: string) => Promise<void>
+  // Drops the other rows that loaded a source this export removed from its folder.
+  removeTracks?: (ids: string[], everywhere?: boolean) => void
   // Surfaced when a track converted without the requested loudness normalization (its
   // measurement failed), so the skip doesn't pass silently. Receives the track's label.
   onNormalizeSkipped?: (name: string) => void
@@ -90,8 +93,9 @@ interface Params {
   // could not be retired, so the library now holds both.
   onOldMusicCopyKept?: (reason: 'mismatch' | 'error' | 'carry') => void
   onAppleMusicFailed?: (name: string) => void
-  // Surfaced when the converted file landed but the original it replaced in a format
-  // change could not be removed, so both are in the folder.
+  // Surfaced when the converted file landed but the original is still where it was
+  // (ProcessResult.originalKept): one a format change could not retire, or a source Remove the
+  // source file kept, on purpose or because it could not be removed.
   onOriginalKept?: (name: string) => void
   onOriginalHeld?: (name: string, programs: DjProgram[], renamed: boolean) => void
   // The file kept its name because these programs could not follow (ProcessResult.nameHeldBy).
@@ -201,6 +205,7 @@ export function useTrackProcessing({
   settings,
   updateTrack,
   refreshTrackFromDisk,
+  removeTracks,
   onNormalizeSkipped,
   onDeclicked,
   onOldMusicCopyKept,
@@ -632,6 +637,19 @@ export function useTrackProcessing({
         // Main found a library using a file the job did not mark and kept it in its folder.
         // The row says so in a state of its own, and from now on wears the library button.
         const kept = result.keptInPlace
+        // Rows that loaded the same source would point at the file Originals now holds.
+        if (result.sourceRetired) {
+          const old = sameFileKey(track.inputPath)
+          const twins = tracksRef.current
+            .filter(
+              (t) =>
+                t.id !== id &&
+                t.status !== 'processing' &&
+                [t.inputPath, t.outputPath].some((p) => !!p && sameFileKey(p) === old),
+            )
+            .map((t) => t.id)
+          if (twins.length > 0) removeTracks?.(twins, true)
+        }
         updateTrack(id, {
           ...patch,
           nameHeld: result.nameHeldBy ? fileNamePart(outputName) : undefined,
@@ -666,7 +684,8 @@ export function useTrackProcessing({
           queryClient.invalidateQueries({ queryKey: REPLACED_QUERY })
         if (result.outputPath && result.outputPath !== track.inputPath) movedRef.current += 1
         // "Apple Music only" can move the row too: to the copy Music landed (exportedPatch).
-        const movedTo = result.inPlace ? result.outputPath : result.musicLandedPath
+        const movedTo =
+          result.inPlace || result.sourceRetired ? result.outputPath : result.musicLandedPath
         moved = !!movedTo && movedTo !== track.inputPath
         if (movedTo) {
           removeAnalysisQueries(queryClient, [track.inputPath])

@@ -56,22 +56,25 @@ export function exportedPatch(
       cleaned: undefined,
     }
   }
+  // A removed source went to Originals, so the row follows the output as it follows a
+  // rewritten file; the old path would read a file that is no longer there.
+  const followsOutput = result.inPlace || !!result.sourceRetired
   // An in-place export baked the staged trim into the rewritten source: the new
   // inputPath already starts at the cut. Left staged, the trim would re-cut the
   // already-cut file on the next Update — eating the start of the track — so it
   // is dropped. Only when a trim was actually staged — otherwise nothing shifted
   // and the field must stay untouched.
-  const settledTrack = result.inPlace && track.trim ? { ...track, trim: undefined } : track
+  const settledTrack = followsOutput && track.trim ? { ...track, trim: undefined } : track
   return {
     status: 'done',
     outputPath: result.outputPath,
     verification: result.verification,
     outputIdentity: result.outputIdentity,
-    ...(result.inPlace && {
+    ...(followsOutput && {
       inputPath: result.outputPath,
       fileName: parseFileName(result.outputPath).fileName,
     }),
-    ...(result.inPlace &&
+    ...(followsOutput &&
       result.outputPath !== track.inputPath && {
         movedFrom: [...(track.movedFrom ?? []), track.inputPath],
       }),

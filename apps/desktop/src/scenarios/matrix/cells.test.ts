@@ -16,7 +16,7 @@ const CLASSES = ['keep', 'toLossy', 'fromLossy']
 const toMusic = (dest: string) => dest.startsWith('appleMusic')
 
 // The matrix is only worth its run time if a red cell today is the same cell tomorrow and
-// the 179 combinations it claims are the ones it runs. These are fixed data, so the proof
+// the 182 combinations it claims are the ones it runs. These are fixed data, so the proof
 // that they cover what the spec promises can be pure.
 describe('the results matrix cells', () => {
   // A change made in Surco has to reach every library holding the track, and the bug that
@@ -35,15 +35,15 @@ describe('the results matrix cells', () => {
     expect(new Set(groupsOf(r).map((g) => g.cells.length))).toEqual(new Set([1]))
   })
 
-  it('has 179 cells with unique ids', () => {
-    expect(CELLS).toHaveLength(179)
-    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(179)
+  it('has 182 cells with unique ids', () => {
+    expect(CELLS).toHaveLength(182)
+    expect(new Set(CELLS.map((cell) => cell.id)).size).toBe(182)
     const counts = Object.fromEntries(
       (['C', 'D', 'Q', 'K', 'S', 'R', 'U'] as const).map((name) => [name, layer(name).length]),
     )
-    expect(counts).toEqual({ C: 50, D: 35, Q: 44, K: 14, S: 27, R: 5, U: 4 })
+    expect(counts).toEqual({ C: 50, D: 35, Q: 44, K: 17, S: 27, R: 5, U: 4 })
     expect(layer('K').map((cell) => cell.id)).toEqual(
-      Array.from({ length: 14 }, (_, i) => `K${String(i + 1).padStart(2, '0')}`),
+      Array.from({ length: 17 }, (_, i) => `K${String(i + 1).padStart(2, '0')}`),
     )
   })
 
@@ -192,7 +192,7 @@ describe('the results matrix cells', () => {
       const group = groups.find((g) => g.cells.includes(cell))
       expect(group?.cells, cell.id).toEqual([cell])
     }
-    expect(groups.flatMap((g) => g.cells)).toHaveLength(179)
+    expect(groups.flatMap((g) => g.cells)).toHaveLength(182)
     expect(new Set(groups.map((g) => g.key)).size).toBe(groups.length)
   })
 
@@ -230,6 +230,20 @@ describe('the results matrix cells', () => {
     const twins = CELLS.find((cell) => cell.id === 'K08')
     expect(twins?.expectedKey).toBeUndefined()
     expect(twins?.expectBroken).toBeUndefined()
+  })
+
+  // With the setting on, the copy in the output folder becomes the only one: a loose track has
+  // to lose its source both when it is converted and when it is only copied, and a track a DJ
+  // program lists must not lose it, since the programs still play that file.
+  it('removes the source of a loose track converted or copied to the output folder, never of a library track', () => {
+    const removing = CELLS.filter((cell) => cell.settings?.removeSourceAfterOutput)
+    expect(removing.every((cell) => cell.layer === 'K' && cell.dest === 'folder')).toBe(true)
+    const loose = removing.filter((cell) => cell.loose)
+    expect(loose.map((cell) => cell.origin === cell.target).sort()).toEqual([false, true])
+    expect(removing.filter((cell) => !cell.loose)).toHaveLength(1)
+    expect(CELLS.filter((cell) => cell.loose && !cell.settings?.removeSourceAfterOutput)).toEqual(
+      [],
+    )
   })
 
   it('turns each quality into the settings that change the samples', () => {
@@ -291,6 +305,6 @@ describe('the results matrix cells', () => {
       expect(cell.name, cell.id).not.toMatch(/[—:]/)
       expect(cell.name.length, cell.id).toBeGreaterThan(0)
     }
-    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(179)
+    expect(new Set(CELLS.map((cell) => cell.name)).size).toBe(182)
   })
 })

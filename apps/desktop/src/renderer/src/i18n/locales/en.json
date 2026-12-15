@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "replaced by a conversion",
       "renamed": "renamed by a conversion",
+      "moved": "moved to the output folder",
       "deleted": "deleted from Surco",
       "restored-over": "set aside while restoring another"
     },
@@ -446,6 +447,7 @@
       "all": "All",
       "replaced": "Replaced",
       "renamed": "Renamed",
+      "moved": "Moved",
       "deleted": "Deleted",
       "restored-over": "Set aside"
     },
@@ -463,7 +465,7 @@
     "normalizeSkipped": "Couldn't measure the loudness of “{{name}}”, so it was converted without normalization.",
     "normalizeSkippedMany": "Couldn't measure the loudness of {{count}} tracks, so they were converted without normalization.",
     "keptAsIs": "“{{name}}” stays as it is because “Keep MP3 and M4A files as they are” is on with “Next to the original”.",
-    "originalKept": "“{{name}}” was converted, but the original could not be removed and is still in its folder.",
+    "originalKept": "“{{name}}” was converted and the original is still in its folder.",
     "originalHeld": "“{{name}}” was converted, but the original is still in its folder because {{programs}} still uses it.",
     "originalHeldRenamed": "“{{name}}” has its new name, but the original is still in its folder because {{programs}} still uses it.",
     "nameHeld": "“{{name}}” keeps its name because {{programs}} uses it and cannot follow a new one.",
@@ -2069,6 +2071,10 @@
     "outputFormatHint": "“Same as source” keeps each file in its own format, so a mixed batch is never re-encoded. AIFF/WAV/FLAC/ALAC are lossless (FLAC and ALAC compressed); MP3 is smaller. A file already in the format is copied without re-encoding.",
     "clearListAfterConvert": "Clear the list when a batch finishes",
     "clearListAfterConvertHint": "The tracks that converted leave the list, with Undo. Any that failed stay.",
+    "removeSourceAfterOutput": "Remove the source file",
+    "removeSourceAfterOutputHint": "Once its copy is checked, it moves to Backups or the Trash.",
+    "removeSourceAfterOutputHintWin": "Once its copy is checked, it moves to Backups or the Recycle Bin.",
+    "removeSourceAfterOutputNeverHint": "Once its copy is checked, it is deleted for good.",
     "keepMp3Sources": "Keep MP3 and M4A files as they are",
     "keepMp3SourcesHint": "Converting them to lossless only makes them bigger.",
     "keepMp3SourcesInfo": "With this on, MP3 and M4A files keep their format and Surco writes their tags to the destination you chose. With “Next to the original” it leaves them alone. If you normalize loudness, repair clicks or trim, the audio is re-encoded after all.",
@@ -3921,6 +3927,7 @@
       "hide": "Hide files",
       "expires": "They delete themselves after {{days}} days, or sooner if they go over {{size}}.",
       "renamedTo": "Renamed by a conversion to “{{name}}”",
+      "movedTo": "Moved to the output folder as “{{name}}”",
       "replacedBy": "Replaced by “{{name}}” in a conversion"
     },
     "footer": "We keep the last 5 backups of each program. Music files, {{days}} days.",
