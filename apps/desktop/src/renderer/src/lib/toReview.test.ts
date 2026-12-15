@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DjProgram } from '../../../shared/djProgram'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { MarkedEntry, ReplacedEntry } from '../../../shared/toReview'
 import { traktorContentId } from '../../../shared/traktorContent'
 import type { SourcePlaylistEntry } from '../../../shared/types'
 import {
+  gridEntryOf,
+  keepOpenRows,
   replacedEntryOf,
   savedReviews,
   shiftLabel,
@@ -228,6 +231,116 @@ describe('toReviewEntriesFor', () => {
   it('never lists separators', () => {
     const rows = [{ ...row('/m/a.flac'), separator: true }, row(null)]
     expect(toReviewEntriesFor(rows, [replaced('/m/a.flac')], 'rekordbox')).toEqual([])
+  })
+})
+
+const GRID = { bpm: 120, anchorMs: 0 }
+
+function adjusted(path: string, beforeMs: number, afterMs: number, contentId = path) {
+  return {
+    contentId,
+    path,
+    label: path,
+    at: 1,
+    state: {
+      kind: 'adjusted',
+      beforeMs,
+      afterMs,
+      zones: 1,
+      was: { grid: GRID, cues: [], flowId: '' },
+      left: { grid: GRID, cues: [] },
+    },
+  } satisfies GridReviewEntry
+}
+
+function aside(path: string, contentId = path): GridReviewEntry {
+  return {
+    contentId,
+    path,
+    label: path,
+    at: 1,
+    state: { kind: 'aside', reason: { kind: 'noBetter', beforeMs: 30, afterMs: 28 } },
+  }
+}
+
+describe('toReviewEntriesFor grids', () => {
+  // The grids Surco would not touch are the ones the DJ has to judge; among the ones it did
+  // touch, the bigger the change the more there is to check.
+  it('lists the grids set aside first, then the adjusted ones by how far they moved, then the conversions', () => {
+    const rows = [
+      row('/m/conv.flac'),
+      row('/m/small.flac'),
+      row('/m/big.flac'),
+      row('/m/aside.flac'),
+    ]
+    const list = toReviewEntriesFor(rows, [replaced('/m/conv.flac')], 'rekordbox', [
+      adjusted('/m/small.flac', 20, 15),
+      adjusted('/m/big.flac', 38, 3),
+      aside('/m/aside.flac'),
+    ])
+    expect(list.map((r) => r.path)).toEqual([
+      '/m/aside.flac',
+      '/m/big.flac',
+      '/m/small.flac',
+      '/m/conv.flac',
+    ])
+  })
+
+  it('lists once a track that was converted and had its grid adjusted', () => {
+    const rows = [row('/m/a.flac'), row('/m/b.flac')]
+    const list = toReviewEntriesFor(
+      rows,
+      [replaced('/m/b.flac'), replaced('/m/a.flac')],
+      'rekordbox',
+      [adjusted('/m/a.flac', 38, 3)],
+    )
+    expect(list.map((r) => r.path)).toEqual(['/m/a.flac', '/m/b.flac'])
+  })
+
+  // A grid belongs to a track in one program: the same file in Traktor has its own grid.
+  it("leaves out the grids of another program's tracks", () => {
+    const rows = [row('/m/a.flac')]
+    const inTraktor = adjusted('/m/a.flac', 38, 3, traktorContentId('k'))
+    expect(toReviewEntriesFor(rows, [], 'rekordbox', [inTraktor])).toEqual([])
+    expect(toReviewEntriesFor(rows, [], 'traktor', [inTraktor])).toHaveLength(1)
+  })
+
+  it('finds the row of a grid whatever Unicode form the file system gave its path', () => {
+    const rows = [row('/m/Canci\u00f3n.flac')]
+    expect(
+      toReviewEntriesFor(rows, [], 'rekordbox', [adjusted('/m/Cancio\u0301n.flac', 38, 3)]),
+    ).toHaveLength(1)
+  })
+})
+
+describe('gridEntryOf', () => {
+  it("finds a row's grid entry by its path, in this program only", () => {
+    const entry = adjusted('/m/Cancio\u0301n.flac', 38, 3)
+    expect(gridEntryOf([entry], '/m/Canci\u00f3n.flac', 'rekordbox')).toBe(entry)
+    expect(gridEntryOf([entry], '/m/Canci\u00f3n.flac', 'traktor')).toBeUndefined()
+    expect(gridEntryOf([entry], '/m/other.flac', 'rekordbox')).toBeUndefined()
+  })
+})
+
+describe('keepOpenRows', () => {
+  // Reviewed or a save is the DJ's last look at a grid: the row going away under them lost
+  // their place in the list.
+  it('keeps the row of a reviewed grid in its place while the DJ still has it selected', () => {
+    const rows = [row('/m/aside.flac'), row('/m/big.flac'), row('/m/small.flac')]
+    const grids = [
+      aside('/m/aside.flac'),
+      adjusted('/m/big.flac', 38, 3),
+      adjusted('/m/small.flac', 20, 15),
+    ]
+    const before = toReviewEntriesFor(rows, [], 'rekordbox', grids)
+    const now = toReviewEntriesFor(rows, [], 'rekordbox', [grids[0], grids[2]])
+    expect(now.map((r) => r.path)).toEqual(['/m/aside.flac', '/m/small.flac'])
+    expect(keepOpenRows(before, now, new Set(['/m/big.flac'])).map((r) => r.path)).toEqual([
+      '/m/aside.flac',
+      '/m/big.flac',
+      '/m/small.flac',
+    ])
+    expect(keepOpenRows(before, now, new Set(['/m/other.flac']))).toBe(now)
   })
 })
 

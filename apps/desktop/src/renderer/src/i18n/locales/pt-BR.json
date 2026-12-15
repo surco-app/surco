@@ -1439,6 +1439,9 @@
         "notBack_other": "{{count}} não puderam ser desfeitas porque você as alterou depois",
         "undo": "Desfazer"
       },
+      "gridReview": {
+        "tempo": "tempo"
+      },
       "engine": {
         "save": "Salvar no Engine DJ",
         "unanalysed": "O Engine DJ ainda não analisou esta faixa",

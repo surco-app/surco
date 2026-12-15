@@ -1439,6 +1439,9 @@
         "notBack_other": "{{count}} トラックは後で変更したため元に戻せませんでした",
         "undo": "元に戻す"
       },
+      "gridReview": {
+        "tempo": "テンポ"
+      },
       "engine": {
         "save": "Engine DJ に保存",
         "unanalysed": "Engine DJ はまだこのトラックを解析していません",

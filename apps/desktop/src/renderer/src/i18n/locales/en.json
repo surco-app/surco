@@ -1439,6 +1439,9 @@
         "notBack_other": "{{count}} could not be put back because you changed them since",
         "undo": "Undo"
       },
+      "gridReview": {
+        "tempo": "tempo"
+      },
       "engine": {
         "save": "Save to Engine DJ",
         "unanalysed": "Engine DJ has not analysed this track yet",

@@ -1439,6 +1439,9 @@
         "notBack_other": "{{count}} no s'han pogut tornar perquè les has canviades després",
         "undo": "Desfer"
       },
+      "gridReview": {
+        "tempo": "tempo"
+      },
       "engine": {
         "save": "Desar a Engine DJ",
         "unanalysed": "Engine DJ encara no ha analitzat aquesta pista",

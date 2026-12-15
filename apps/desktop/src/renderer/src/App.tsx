@@ -30,6 +30,7 @@ import {
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
+import type { GridReviewEntry } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
@@ -140,6 +141,7 @@ import { editorSectionOpen, useMaximizedSection } from './hooks/useEditorSection
 import { useExitPresence } from './hooks/useExitPresence'
 import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { useGridChecks } from './hooks/useGridChecks'
+import { useGridReviews } from './hooks/useGridReviews'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLaunchModals } from './hooks/useLaunchModals'
 import { useLibraryCheckToast } from './hooks/useLibraryCheckToast'
@@ -389,7 +391,7 @@ import { matchStatKey } from './lib/stats'
 import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
-import { replacedEntryOf, shiftShownIn } from './lib/toReview'
+import { gridEntryOf, replacedEntryOf, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
 import { latestBackupByPath } from './lib/trashView'
 import {
@@ -1166,6 +1168,7 @@ export default function App(): React.JSX.Element {
   const removalSeq = useRef(0)
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
+  const gridReviews = useGridReviews()
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
   // Declared before the source browser, which leaves To review out of the player.
   const [playerMode, setPlayerMode] = useState(false)
@@ -1173,6 +1176,7 @@ export default function App(): React.JSX.Element {
   const browser = useSourceBrowser({
     matchingPathPairs,
     replacedEntries,
+    gridReviews: gridReviews.entries,
     selectedPaths,
     hiddenSources,
     toReviewShown,
@@ -4849,6 +4853,16 @@ export default function App(): React.JSX.Element {
     }
     return shifts
   }, [browser.playlist?.id, sourceProgram, scopeTracks, replacedEntries, playlistScope])
+  const gridReviewStates = useMemo(() => {
+    const states = new Map<string, GridReviewEntry['state']>()
+    if (browser.playlist?.id !== TO_REVIEW_ID || sourceProgram === null) return states
+    for (const t of scopeTracks) {
+      const path = playlistScope?.rowPathOf.get(t.id) ?? t.inputPath
+      const entry = gridEntryOf(gridReviews.entries, path, sourceProgram)
+      if (entry) states.set(t.id, entry.state)
+    }
+    return states
+  }, [browser.playlist?.id, sourceProgram, scopeTracks, gridReviews.entries, playlistScope])
   const editMatching = useMatchingEdit(notifyEdit)
   const runMatchingEdits = useMatchingSteps(notifyEdit)
   const editMatchings = useMatchingEdits(notifyEdit)
@@ -7729,6 +7743,7 @@ export default function App(): React.JSX.Element {
                               pendingCuePaths={pendingCuePaths}
                               matchingIds={matchingIds}
                               replacedShifts={replacedShifts}
+                              gridReviews={gridReviewStates}
                               unsavedCueIds={unsavedCueIds}
                               playedPaths={playedPaths}
                               autoMarkById={autoMarkById}

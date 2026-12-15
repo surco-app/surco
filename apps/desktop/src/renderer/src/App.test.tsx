@@ -567,6 +567,13 @@ function setApi(over: Record<string, unknown> = {}): void {
     copiesStatus: vi.fn<Api['copiesStatus']>().mockResolvedValue([]),
     onCopiesChanged: vi.fn<Api['onCopiesChanged']>(() => () => {}),
     onReplacedChanged: () => () => {},
+    gridReviews: {
+      list: async () => ({ entries: [], accepted: {} }),
+      add: async () => {},
+      remove: async () => {},
+      accept: async () => {},
+      onChanged: () => () => {},
+    },
     traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(true),
     onWindowFocus: () => () => {},
     usbVolumes: vi.fn<Api['usbVolumes']>().mockResolvedValue({ volumes: [], lastKey: null }),
@@ -10099,6 +10106,63 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('source-node-h'))
       await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(0))
       expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+    })
+
+    // A grid Surco saved on its own is in rekordbox with nobody having seen it change: the
+    // list is the only place that says which tracks, and it says so only where they are
+    // reviewed.
+    it('lists the grids Surco adjusted or set aside with their figures, on top of a conversion, and marks no row anywhere else', async () => {
+      const grid = { bpm: 120, anchorMs: 0 }
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue([REPLACED[0]]),
+        gridReviews: {
+          list: vi.fn().mockResolvedValue({
+            entries: [
+              {
+                contentId: 'r3',
+                path: '/m/c.wav',
+                label: 'Charlie',
+                at: 1,
+                state: {
+                  kind: 'adjusted',
+                  beforeMs: 38,
+                  afterMs: 3,
+                  zones: 1,
+                  was: { grid, cues: [], flowId: '' },
+                  left: { grid, cues: [] },
+                },
+              },
+              {
+                contentId: 'r1',
+                path: '/m/a.wav',
+                label: 'Alpha',
+                at: 1,
+                state: { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } },
+              },
+            ],
+            accepted: {},
+          }),
+          add: vi.fn(),
+          remove: vi.fn(),
+          accept: vi.fn(),
+          onChanged: () => () => {},
+        },
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() =>
+        expect(titles()).toEqual([
+          expect.stringContaining('Alpha'),
+          expect.stringContaining('Charlie'),
+        ]),
+      )
+      const [alpha, charlie] = screen.getAllByTestId('track-row')
+      expect(within(alpha).getByTestId('grid-review-pill')).toHaveTextContent('41 ms')
+      expect(within(charlie).getByTestId('grid-review-pill')).toHaveTextContent('38 → 3 ms')
+      expect(within(charlie).getByTestId('track-replaced')).toHaveAttribute('data-state', 'moved')
+      fireEvent.click(screen.getByTestId('source-node-h'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(0))
+      expect(screen.queryByTestId('grid-review-pill')).not.toBeInTheDocument()
     })
 
     it('shows no shift on a To review row Surco marked in this program, since its cues there are Surco’s on the new file', async () => {

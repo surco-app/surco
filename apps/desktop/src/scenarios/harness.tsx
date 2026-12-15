@@ -1156,6 +1156,13 @@ function scenarioApi(
     copiesStatus: async () => [],
     onCopiesChanged: () => () => {},
     onReplacedChanged: () => () => {},
+    gridReviews: {
+      list: async () => ({ entries: [], accepted: {} }),
+      add: async () => {},
+      remove: async () => {},
+      accept: async () => {},
+      onChanged: () => () => {},
+    },
     traktorCanSave: async () => false,
     usbVolumes: async () => ({ volumes: [], lastKey: null }),
     onUsbVolumesChanged: () => () => {},

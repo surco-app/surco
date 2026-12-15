@@ -1439,6 +1439,9 @@
         "notBack_other": "{{count}} non sono stati ripristinati perché li hai modificati dopo",
         "undo": "Annulla"
       },
+      "gridReview": {
+        "tempo": "tempo"
+      },
       "engine": {
         "save": "Salva in Engine DJ",
         "unanalysed": "Engine DJ non ha ancora analizzato questo brano",

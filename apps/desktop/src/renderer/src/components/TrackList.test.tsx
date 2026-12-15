@@ -30,6 +30,7 @@ vi.hoisted(() => {
 })
 
 import type { Api } from '../../../preload/api'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { Chord } from '../../../shared/shortcuts'
@@ -194,6 +195,7 @@ function renderList(
     scrollRootRef,
     positions,
     replacedShifts,
+    gridReviews,
     musicTab,
     swipe = true,
     fitsKey,
@@ -231,6 +233,7 @@ function renderList(
     scrollRootRef?: { current: HTMLElement | null }
     positions?: readonly (number | undefined)[]
     replacedShifts?: ReadonlyMap<string, ReplaceShift>
+    gridReviews?: ReadonlyMap<string, GridReviewEntry['state']>
     musicTab?: boolean
     swipe?: boolean
     fitsKey?: string
@@ -291,6 +294,7 @@ function renderList(
       scrollRootRef={scrollRootRef}
       pendingCuePaths={pendingCuePaths}
       replacedShifts={replacedShifts}
+      gridReviews={gridReviews}
       unsavedCueIds={unsavedCueIds}
       autoMarkById={autoMarkById}
       playedPaths={playedPaths}
@@ -3444,6 +3448,44 @@ describe('TrackList replaced mark', () => {
   it('shows no review icon outside the list, so other rows stay as they were', () => {
     renderList([track({ id: 'a' })])
     expect(screen.queryByTestId('track-replaced')).toBeNull()
+  })
+})
+
+describe('TrackList grid review mark', () => {
+  const grid = { bpm: 120, anchorMs: 0 }
+  const adjusted: GridReviewEntry['state'] = {
+    kind: 'adjusted',
+    beforeMs: 38,
+    afterMs: 3,
+    zones: 1,
+    was: { grid, cues: [], flowId: '' },
+    left: { grid, cues: [] },
+  }
+
+  // Surco saved this grid with nobody watching: the row is where the DJ learns which tracks
+  // it touched and by how much, before opening any.
+  it('shows on the row what Surco measured before and after adjusting its grid', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+      gridReviews: new Map([['a', adjusted]]),
+    })
+    const pills = screen.getAllByTestId('grid-review-pill')
+    expect(pills).toHaveLength(1)
+    expect(screen.getAllByTestId('track-row')[0]).toContainElement(pills[0])
+    expect(pills[0]).toHaveTextContent('38 → 3 ms')
+  })
+
+  it('shows both marks on a track that was converted and had its grid adjusted', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      replacedShifts: new Map<string, ReplaceShift>([['a', { moved: 120 }]]),
+      gridReviews: new Map([['a', adjusted]]),
+    })
+    expect(screen.getByTestId('track-replaced')).toBeInTheDocument()
+    expect(screen.getByTestId('grid-review-pill')).toBeInTheDocument()
+  })
+
+  it('shows no grid mark outside the list, so other rows stay as they were', () => {
+    renderList([track({ id: 'a' })])
+    expect(screen.queryByTestId('grid-review-pill')).toBeNull()
   })
 })
 
