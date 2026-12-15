@@ -77,3 +77,22 @@ Decisión del dueño (15/12/2026): cuando seguir los golpes exige partir en tram
 - [ ] Implementar. El motivo nuevo en los 8 idiomas, de tú, sin guion largo ni dos puntos de explicación, del mismo largo que los vecinos (medir que cabe donde se enseña).
 - [ ] Banco: las recetas de deriva y empalme pasan de guardada a revisión en los modos de lote con zonas. Reescribir esas expectativas es un cambio de test anunciado por esta decisión; listar cada receta y modo que cambia. Añadir la receta `fixed-tempo-phase-jump` (tempo fijo, música desplazada una fracción de golpe desde un punto, con break entre los dos lados) con expectativa lote → revisión, nada guardado. El hallazgo del salto de 60 o 100 ms a mitad de drop sin break (el lote guarda un tempo alineado a un lado) se deja como receta con fallo conocido y su causa citada.
 - [ ] Puerta, línea base explicada (cambios de estado primero), doc. Commits separados: regla; banco y doc.
+
+---
+
+### Task 4: El tempo que Surco oye con un break largo y en la franja de 164 a 176
+
+Dos lecturas equivocadas del tempo grueso que quedan tras la Task 1, medidas el 16/12/2026:
+- Una pista sintética limpia a 140 con un break de 165 s lee 140,20. Los múltiplos lejanos del refinamiento emparejan tramos de antes y de después del break y el pico ya no es del golpe.
+- Con clics limpios, varios tempos entre 164 y 176 BPM se leen a la mitad (170 como 85), dentro del barrido grueso de `detectBpm` (`src/main/tempo.ts:90-101`).
+
+**Files:**
+- Modify: `apps/desktop/src/main/tempo.ts`
+- Test: `apps/desktop/src/main/tempo.test.ts`
+- Modify: `apps/desktop/src/scenarios/gridCueBench/` (recetas, línea base), `docs/banco-rejilla-cues.md`
+
+- [ ] Break largo. Reproducir en un test con audio sintético (140 exacto, break de 165 s) el 140,20. Parar el recorrido por múltiplos en el último cuyo pico sigue siendo un pico claro, por la altura del pico suavizado respecto a la de k = 1. En la Task 1 se midió ese criterio con umbral 0,1 (pistas estables 0,43 o más, la pista real 0,59 o más, recetas con cambio de tempo 0,22 a 0,35, el caso roto 0,00) y se revirtió solo porque dejaba `long-gap-with-noise` sin guardar en el lote con zonas; desde la Task 3 el lote ya no parte, así que esa objeción no aplica. Volver a medir la tabla por k con el código actual antes de fijar el umbral y enseñar el margen.
+- [ ] Receta `fixed-tempo-long-break` (tempo fijo, break de más de dos minutos, rejilla del programa correcta): rejilla sin tocar en los cinco modos.
+- [ ] Franja de 164 a 176. Primero medir si la lectura a mitad llega a la rejilla o a lo que ve el DJ: qué hacen `fitBeatGrid`, la auditoría y Auto con una pista a 170 cuya rejilla de programa dice 170 (el parentesco de tempos puede absorberlo), y qué BPM enseña y escribe `audio:bpm`. Si no llega a nada visible, documentarlo como punto ciego cerrado con la medida y no tocar el barrido. Si llega, arreglar el barrido con test en rojo y receta `clean-170`.
+- [ ] El BPM que se enseña o se escribe en etiquetas no cambia en pistas donde ya estaba bien: tabla antes y después de cada receta del banco.
+- [ ] Puerta, línea base retenida y agrupada (cambios de estado, guardadas peor en más de 1 ms, resto), doc. Sin subir ningún namespace de caché.
