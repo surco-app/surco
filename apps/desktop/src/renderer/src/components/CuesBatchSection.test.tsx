@@ -1079,6 +1079,28 @@ describe('Cues over several selected tracks', () => {
     expect(onMark).toHaveBeenCalledExactlyOnceWith(['104'])
   })
 
+  it('leaves tracks marked none, marked or unanalysed as they were on Quitar, since only proposals were thrown away', () => {
+    setup({}, [
+      ...TARGETS,
+      { contentId: '105', path: '/m/c.wav', label: 'C' },
+      { contentId: '106', path: '/m/d.wav', label: 'D' },
+    ])
+    act(() => {
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+      })
+      keepAutoMark('104', { kind: 'none' })
+      keepAutoMark('105', { kind: 'marked' })
+      keepAutoMark('106', { kind: 'unanalysed' })
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-discard'))
+    expect(autoMarkOf('103')).toEqual({ kind: 'discarded' })
+    expect(autoMarkOf('104')).toEqual({ kind: 'none' })
+    expect(autoMarkOf('105')).toEqual({ kind: 'marked' })
+    expect(autoMarkOf('106')).toEqual({ kind: 'unanalysed' })
+  })
+
   // Saving from here writes the selection's cues and nothing else: an unsaved draft on a
   // track the DJ did not select is theirs to save from that track.
   it('saves the unsaved cues of the selected tracks only', async () => {
