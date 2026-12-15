@@ -312,6 +312,7 @@ function mismatchOf(flow: CueFlow, t: Marked): { reasons: MismatchReason[]; extr
     strong: t.track.strong,
     phrases: t.track.phrases,
     flow,
+    soundFromMs: t.track.soundFromMs,
   })
   const { reasons, extra } =
     out.status === 'too-many'

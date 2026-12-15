@@ -242,6 +242,16 @@ describe('a flow made from the track on screen', () => {
     ).toBe(0)
   })
 
+  // The preview drew the start cue on the grid's first beat, in the silence before the
+  // music, where Surco no longer puts it.
+  it('plans the start cue on the first beat that sounds, as Auto mark places it', () => {
+    const soundFromMs = EXAMPLE_GRID[3].ms
+    const startOnly = { ...MY_FLOW, rules: [MY_FLOW.rules[1]] }
+    const plan = trackPlan(startOnly, trackOfCues(read({ soundFromMs })))
+    expect(plan.status === 'plan' && plan.hot.map((h) => h.ms)).toContain(soundFromMs)
+    expect(plan.status === 'plan' && plan.hot.map((h) => h.ms)).not.toContain(EXAMPLE_GRID[0].ms)
+  })
+
   it('counts from the marks it is handed when the track has none of its own, as in the programs without CALLs, and gives the flow the same track would give with a CALL there', () => {
     const hotOnly = read({ cues: read().cues.filter((c) => c.kind !== 0) })
     expect(flowFromTrack(hotOnly)).toBeNull()

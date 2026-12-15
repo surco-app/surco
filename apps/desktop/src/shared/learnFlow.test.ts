@@ -92,6 +92,36 @@ describe('learnFlow', () => {
     expect(learnFlow(tracks)?.flow.rules).toEqual(MY_FLOW.rules)
   })
 
+  // A grid that starts three beats before the music: the start cue goes on the first beat
+  // that sounds, where Auto mark puts it. Checked against the grid's first beat, every such
+  // track counted as one whose start cue had moved, and the flow lost its coverage.
+  it('counts as matching a start cue on the first beat that sounds, as the flow itself places it', () => {
+    const soundFromMs = BEATS[3]
+    const sounding = (dropBar: number): LearnTrack => {
+      const out = flowOutcome({
+        existing: [],
+        drops: [bar(dropBar)],
+        previousDrops: [],
+        beats: BEATS,
+        strong: [],
+        phrases: [],
+        flow: MY_FLOW,
+        soundFromMs,
+      })
+      if (out.status !== 'plan') throw new Error('the fixture flow must plan')
+      const cues = out.wanted.map(({ ms, kind, color }) => ({ ms, kind, color }))
+      return { beats: BEATS, cues, strong: [], phrases: [], soundFromMs }
+    }
+    const tracks = [
+      ...Array.from({ length: 15 }, () => sounding(64)),
+      ...Array.from({ length: 5 }, () => sounding(8)),
+    ]
+    expect(tracks[19].cues.some((c) => c.ms === BEATS[3])).toBe(true)
+    const learned = learnFlow(tracks)
+    expect(learned?.flow.rules).toEqual(MY_FLOW.rules)
+    expect(learned?.coverage).toEqual({ matching: 20, marked: 20 })
+  })
+
   it('learns another DJ’s single green cue at 32 without a CALL, because each DJ marks differently', () => {
     const learned = learnFlow([[32], [48], [64], [96], [40], [16]].map((d) => track(d, ONE_AT_32)))
     expect(learned?.flow.rules).toEqual(ONE_AT_32.rules)
