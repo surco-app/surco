@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Recipe } from './recipe'
 import { CORE_RECIPES, SWEEP_RECIPES, sweepOf } from './recipes'
 import { synthTrack } from './synth'
 
@@ -37,8 +38,27 @@ const CUE_IDS = [
 ]
 
 const ALL = [...CORE_RECIPES, ...SWEEP_RECIPES]
-const truths = new Map(ALL.map((r) => [r.id, synthTrack(r).truth]))
+const SWEEP = process.env.SURCO_BENCH_SWEEP === '1'
+// The sweep recipes are long (forty minutes is some 430 MB of samples): the normal suite only
+// synthesizes the core and reads the sweep's length off its bars.
+const truths = new Map(
+  (SWEEP ? ALL : CORE_RECIPES).map((r) => [r.id, synthTrack(r).truth] as const),
+)
 const FOUR_MINUTES_MS = 4 * 60000
+const BEATS_PER_BAR = { '4/4': 4, '3/4': 3, '6/8': 2 } as const
+
+function steadyDurationMs(recipe: Recipe): number {
+  const beats = recipe.sections.reduce(
+    (sum, s) => sum + s.bars * BEATS_PER_BAR[recipe.meter ?? '4/4'],
+    recipe.pickupBeats ?? 0,
+  )
+  return (
+    (recipe.leadSilenceMs ?? 0) +
+    recipe.firstBeatMs +
+    (beats * 60000) / recipe.bpm +
+    (recipe.tailSilenceMs ?? 0)
+  )
+}
 
 describe('recipes', () => {
   // The baseline is keyed by id: two recipes with one id would overwrite each other's figures.
@@ -49,7 +69,7 @@ describe('recipes', () => {
   // A recipe with no beats measures nothing; one with no kick must still have beats to be
   // measured as unmeasured against them.
   it('every recipe synthesizes with a truth that has beats', () => {
-    for (const recipe of ALL) {
+    for (const recipe of SWEEP ? ALL : CORE_RECIPES) {
       const truth = truths.get(recipe.id)
       expect(truth?.beats.length, recipe.id).toBeGreaterThan(0)
       if (recipe.id === 'no-kick') expect(truth?.firstKickMs).toBeNull()
@@ -63,8 +83,10 @@ describe('recipes', () => {
     expect(total).toBeLessThanOrEqual(75 * 60000)
     for (const recipe of CORE_RECIPES)
       expect(truths.get(recipe.id)?.durationMs, recipe.id).toBeLessThan(FOUR_MINUTES_MS)
-    for (const recipe of SWEEP_RECIPES)
-      expect(truths.get(recipe.id)?.durationMs, recipe.id).toBeGreaterThanOrEqual(FOUR_MINUTES_MS)
+    for (const recipe of SWEEP_RECIPES) {
+      expect(recipe.tempo, recipe.id).toBeUndefined()
+      expect(steadyDurationMs(recipe), recipe.id).toBeGreaterThanOrEqual(FOUR_MINUTES_MS)
+    }
   })
 
   // The spec may add recipes but never drop one silently.
