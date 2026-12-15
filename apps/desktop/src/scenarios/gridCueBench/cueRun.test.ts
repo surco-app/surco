@@ -1,0 +1,225 @@
+import { describe, expect, it } from 'vitest'
+import { basicEngine } from '../../shared/autoCue/basic'
+import type { AutoCueEngine } from '../../shared/autoCue/engine'
+import type { DropProposal } from '../../shared/autoCue/types'
+import { type CueMetrics, runCues } from './cueRun'
+import type { GridAlteration, Recipe, Section, Truth } from './recipe'
+import { synthTrack } from './synth'
+
+const recipe = (over: Partial<Recipe> = {}): Recipe => ({
+  id: 'cue-run',
+  bpm: 128,
+  firstBeatMs: 250,
+  sections: [
+    { kind: 'kicks', bars: 16 },
+    { kind: 'break', bars: 8 },
+    { kind: 'drop', bars: 32 },
+    { kind: 'break', bars: 8 },
+    { kind: 'drop', bars: 32 },
+    { kind: 'outro', bars: 8 },
+  ],
+  programGrid: { kind: 'exact' },
+  expect: { before: 'fine', outcome: 'untouched' },
+  ...over,
+})
+
+const engineOf = (propose: (truth: Truth) => DropProposal[], truth: Truth): AutoCueEngine => ({
+  canLearn: false,
+  minTasteTracks: 0,
+  dropProposals: () => propose(truth),
+  tasteTrackOf: () => null,
+  tuneDropTaste: () => null,
+})
+
+const sureDrops = (truth: Truth): DropProposal[] =>
+  truth.drops.map((ms) => ({ ms, sure: true, quietBars: 0 }))
+
+const barsLater = (truth: Truth, bars: number) => (ms: number) => {
+  const at = truth.beats.findIndex((b) => b.ms === ms)
+  return truth.beats[at + bars * 4].ms
+}
+
+// Walked by hand: JSON.stringify would write a NaN as null and hide it.
+const numbersOf = (value: unknown): number[] => {
+  if (typeof value === 'number') return [value]
+  if (value === null || typeof value !== 'object') return []
+  return Object.values(value).flatMap(numbersOf)
+}
+
+const nothingFound = (metrics: CueMetrics) => {
+  const { cues } = metrics
+  return cues.exact + cues.otherBeat + cues.extra + cues.inSilence + cues.outside
+}
+
+const textbook = recipe()
+const textbookTrack = synthTrack(textbook)
+
+describe('runCues', () => {
+  // With the engine right and the grid true, every cue the flow places is the one it should:
+  // anything else the bench counts would be its own error, not the app's.
+  it('counts a perfect track as perfect', () => {
+    const engine = engineOf(sureDrops, textbookTrack.truth)
+
+    const metrics = runCues(textbookTrack, textbook, engine, {
+      flowId: 'mix-in',
+      grid: 'truth',
+      accept: 'all',
+    })
+
+    expect(metrics.perfect).toBe(true)
+    expect(metrics.cues.expected).toBeGreaterThan(0)
+    expect(metrics.cues.exact).toBe(metrics.cues.expected)
+    expect(metrics.cues.offDownbeat).toBe(0)
+    expect(metrics.drops).toEqual({ expected: 2, found: 2, right: 2, sure: 2, sureRight: 2 })
+  })
+
+  // A drop 12 bars in leaves the 16-bar countdown before the first kick: the deck would start
+  // on nothing. The flow still places it today, so the bench must show it, not hide it.
+  it('counts a cue before the sound as in silence', () => {
+    const early = recipe({
+      bpm: 180,
+      firstBeatMs: 500,
+      leadSilenceMs: 5000,
+      sections: [
+        { kind: 'kicks', bars: 12 },
+        { kind: 'drop', bars: 16 },
+        { kind: 'outro', bars: 8 },
+      ],
+    })
+    const track = synthTrack(early)
+
+    const metrics = runCues(track, early, engineOf(sureDrops, track.truth), {
+      flowId: 'mix-in',
+      grid: 'truth',
+      accept: 'all',
+    })
+
+    expect(metrics.cues.inSilence).toBe(1)
+    expect(metrics.cues.outside).toBe(0)
+  })
+
+  // Carte Blanche: the program's 1 sits on the third beat, so a flow counting bars from it puts
+  // every cue two beats off the bar the DJ hears.
+  it('counts a grid whose 1 is on beat 3', () => {
+    const barOn3 = recipe({ programGrid: { kind: 'barOn', beat: 3 } })
+    const track = synthTrack(barOn3)
+
+    const metrics = runCues(track, barOn3, engineOf(sureDrops, track.truth), {
+      flowId: 'mix-in',
+      grid: 'program',
+      accept: 'all',
+    })
+
+    expect(metrics.cues.offDownbeat).toBeGreaterThan(0)
+    expect(metrics.perfect).toBe(false)
+  })
+
+  // A drop heard a phrase late drags its countdown with it: the DJ mixes in 16 bars late.
+  it('counts a drop found 16 bars late', () => {
+    const late = (truth: Truth) =>
+      sureDrops(truth).map((p) => ({ ...p, ms: barsLater(truth, 16)(p.ms) }))
+
+    const metrics = runCues(textbookTrack, textbook, engineOf(late, textbookTrack.truth), {
+      flowId: 'mix-in',
+      grid: 'truth',
+      accept: 'all',
+    })
+
+    expect(metrics.cues.barsOff[16]).toBeGreaterThan(0)
+    expect(metrics.drops.right).toBe(0)
+    expect(metrics.drops.found).toBe(0)
+  })
+
+  // The batch's "accept the sure ones" leaves the doubtful breaks for the DJ to check.
+  it('accepts only the sure ones when asked', () => {
+    const mixed = (truth: Truth) => sureDrops(truth).map((p, i) => ({ ...p, sure: i === 0 }))
+    const engine = engineOf(mixed, textbookTrack.truth)
+    const run = (accept: 'sure' | 'all') =>
+      runCues(textbookTrack, textbook, engine, { flowId: 'mix-in', grid: 'truth', accept })
+
+    const sure = run('sure')
+    const all = run('all')
+
+    expect(sure.cues.exact).toBeLessThan(all.cues.exact)
+    expect(sure.cues.missing).toBeGreaterThan(0)
+    expect(all.cues.missing).toBe(0)
+    expect(sure.drops).toEqual(all.drops)
+  })
+
+  // Review Focus 2: the public engine hears no audio, so with no rekordbox phrases it proposes
+  // nothing. That is a track left unmarked, never a perfect one.
+  it('counts nothing and no perfect track when the engine proposes nothing', () => {
+    const metrics = runCues(textbookTrack, textbook, basicEngine, {
+      flowId: 'mix-in',
+      grid: 'truth',
+      accept: 'all',
+    })
+
+    expect(nothingFound(metrics)).toBe(0)
+    expect(metrics.cues.missing).toBe(metrics.cues.expected)
+    expect(metrics.cues.expected).toBeGreaterThan(0)
+    expect(metrics.drops).toEqual({ expected: 2, found: 0, right: 0, sure: 0, sureRight: 0 })
+    expect(metrics.perfect).toBe(false)
+    expect(numbersOf(metrics).every(Number.isFinite)).toBe(true)
+  })
+
+  // Review Focus 1: a track with no kick and no drop has nothing to mark, whatever the engine.
+  it('expects and finds no cue on a track of pads alone', () => {
+    const pads = recipe({ sections: [{ kind: 'pads', bars: 64 } satisfies Section] })
+    const track = synthTrack(pads)
+    const engines = [basicEngine, engineOf(sureDrops, track.truth)]
+
+    for (const engine of engines) {
+      const metrics = runCues(track, pads, engine, {
+        flowId: 'mix-in',
+        grid: 'truth',
+        accept: 'all',
+      })
+      expect(metrics.cues.expected).toBe(0)
+      expect(nothingFound(metrics)).toBe(0)
+      expect(metrics.cues.missing).toBe(0)
+      expect(metrics.drops.expected).toBe(0)
+      expect(numbersOf(metrics).every(Number.isFinite)).toBe(true)
+    }
+  })
+
+  // The public engine's only source: rekordbox phrases, placed where rekordbox would put them.
+  it('lets the public engine propose from the recipe’s chorus phrases', () => {
+    const withPhrases = recipe({
+      phrases: [
+        { bar: 0, kind: 'intro' },
+        { bar: 24, kind: 'chorus' },
+        { bar: 56, kind: 'down' },
+        { bar: 64, kind: 'chorus' },
+      ],
+    })
+    const track = synthTrack(withPhrases)
+
+    const metrics = runCues(track, withPhrases, basicEngine, {
+      flowId: 'mix-in',
+      grid: 'truth',
+      accept: 'all',
+    })
+
+    expect(metrics.drops).toEqual({ expected: 2, found: 2, right: 2, sure: 0, sureRight: 0 })
+    expect(metrics.perfect).toBe(true)
+  })
+
+  it('places the grid the recipe asks for', () => {
+    const shifted: GridAlteration = { kind: 'shifted', ms: 40 }
+    const late = recipe({ programGrid: shifted })
+    const track = synthTrack(late)
+    const engine = engineOf(sureDrops, track.truth)
+
+    const onTruth = runCues(track, late, engine, { flowId: 'mix-in', grid: 'truth', accept: 'all' })
+    const onProgram = runCues(track, late, engine, {
+      flowId: 'mix-in',
+      grid: 'program',
+      accept: 'all',
+    })
+
+    expect(onTruth.perfect).toBe(true)
+    expect(onProgram.cues.exact).toBe(0)
+    expect(onProgram.drops.right).toBe(0)
+  })
+})
