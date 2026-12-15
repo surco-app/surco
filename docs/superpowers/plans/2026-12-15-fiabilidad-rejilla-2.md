@@ -57,3 +57,23 @@
 ### Cierre (coordinador)
 
 Pasar el código de la app por las dos pistas reales (solo lectura, script en el scratchpad) y confirmar: la primera sale `fine` en lote y editor con el tempo oído a 140,00; la segunda se mide igual que antes. Suite entera, CI, `/code-review`, muestra de corpus en una copia para contar cuántas rejillas que hoy leen bien cambiarían de veredicto.
+
+---
+
+### Task 3: El lote no parte una rejilla de un solo tempo
+
+Decisión del dueño (15/12/2026): cuando seguir los golpes exige partir en tramos una rejilla que el programa tenía a un solo tempo, el lote no guarda. Deja la pista como está y la pone en Para revisar con su motivo. En el editor, Auto sí propone la partida y el DJ decide si la guarda. El lote solo guarda ajustes que mantienen un único tempo. Coste aceptado: los rips con deriva real ya no se arreglan solos en lote.
+
+**Files:**
+- Modify: `apps/desktop/src/renderer/src/lib/gridAdjust.ts` (`judgeFitted`, tipo `Fitted`), `apps/desktop/src/renderer/src/lib/cueGridBatch.ts`
+- Modify: `apps/desktop/src/shared/gridReview.ts` (motivo nuevo, `isAside`, `gridAsideReason`), `GridReviewPill` y `GridBatchBlock.tsx` donde se enseña el motivo, los 8 idiomas
+- Modify: `apps/desktop/src/scenarios/gridCueBench/` (`gridRun.ts` tipo `review`, expectativas de las recetas de deriva y empalme en los modos de lote con zonas, línea base), `docs/banco-rejilla-cues.md`
+- Test: los vecinos de cada fichero
+
+**Regla:** estructural, sin umbral. Si la rejilla de antes tiene un tramo y la ajustada tiene más de uno, el juicio devuelve revisión con el motivo nuevo cuando quien pregunta es el lote. El botón Auto del editor y Aceptar siguen como hoy. Una rejilla que ya tenía varios tramos sigue pudiendo guardarse en lote.
+
+- [ ] Leer cómo viajan `tempo`, `cueJump` y `noBetter` desde `judgeFitted` hasta la pastilla y el bloque del lote, y cómo se guardan en `grid-reviews.json` (un fichero guardado con motivos antiguos tiene que seguir leyéndose).
+- [ ] Tests en rojo: lote con rejilla de un tramo y ajuste de tres → revisión con el motivo nuevo, nada guardado, la pista en Para revisar; editor con el mismo caso → ajuste en pantalla como hoy; lote con rejilla que ya tenía dos tramos → se guarda como hoy; lote con ajuste de un tramo → se guarda como hoy.
+- [ ] Implementar. El motivo nuevo en los 8 idiomas, de tú, sin guion largo ni dos puntos de explicación, del mismo largo que los vecinos (medir que cabe donde se enseña).
+- [ ] Banco: las recetas de deriva y empalme pasan de guardada a revisión en los modos de lote con zonas. Reescribir esas expectativas es un cambio de test anunciado por esta decisión; listar cada receta y modo que cambia. Añadir la receta `fixed-tempo-phase-jump` (tempo fijo, música desplazada una fracción de golpe desde un punto, con break entre los dos lados) con expectativa lote → revisión, nada guardado. El hallazgo del salto de 60 o 100 ms a mitad de drop sin break (el lote guarda un tempo alineado a un lado) se deja como receta con fallo conocido y su causa citada.
+- [ ] Puerta, línea base explicada (cambios de estado primero), doc. Commits separados: regla; banco y doc.
