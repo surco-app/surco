@@ -37,7 +37,11 @@ export function cuesAsLeft(cues: { ms: number; kind: number }[], left: GridLeft[
 // millisecond, and the line fitted through those is never the numbers Surco saved.
 function beatsAsLeft(beats: { ms: number; beat: number }[], grid: EditableGrid): boolean {
   if (beats.length === 0) return false
-  const left = gridBeats(grid, beats[beats.length - 1].ms + SAME_MS)
+  const drawn = gridBeats(grid, beats[beats.length - 1].ms + SAME_MS)
+  // A beat a fraction before 0 is drawn at 0. Traktor and Engine DJ read from 0 on and hand
+  // the grid back without it.
+  const before0 = drawn.length > 1 && drawn[1].ms - 60000 / grid.bpm < 0
+  const left = before0 && drawn.length === beats.length + 1 ? drawn.slice(1) : drawn
   return (
     left.length === beats.length &&
     left.every((b, i) => b.beat === beats[i].beat && Math.abs(b.ms - beats[i].ms) <= SAME_MS)
