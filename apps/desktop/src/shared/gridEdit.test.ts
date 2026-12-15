@@ -1144,6 +1144,116 @@ describe('Auto on the fine measurements', () => {
       expect(offAt(once, ms, phaseAt(ms))).toBeLessThanOrEqual(12)
   })
 
+  // A fixed-tempo track whose coarse tempo was misheard 0.15 % fast: every reading walks 1.5 ms
+  // a second, the fold keeps only three short parts of the walk, and the last one sits a whole
+  // beat of the fit away from where the first two point. Auto cut a step in the middle of the
+  // 227 s with no reading between them and gave the last 12 s a tempo of their own, a grid
+  // worse than the one the track had.
+  const misheard = (() => {
+    const period = 60000 / BPM
+    const beatsOf = (from: number, to: number, count: number) =>
+      Array.from({ length: count }, (_, i) => from + Math.round(((to - from) * i) / (count - 1)))
+    const binNoise = [-2.2, -2.2, -1.1, 0, 1.1, 2.2, 2.2]
+    const reading = (n: number, noise = 0) => ({
+      ms: 100 + n * period,
+      firstMs: 100 + n * period + noise,
+    })
+    return {
+      bpm: BPM * 1.0015,
+      firstMs: 145,
+      fine: [
+        ...beatsOf(4, 60, 13).map((n) => reading(n)),
+        ...beatsOf(143, 173, 4).map((n) => reading(n)),
+        ...beatsOf(707, 735, 7).map((n, i) => reading(n, binNoise[i])),
+      ],
+    }
+  })()
+
+  it('keeps one tempo over three short parts of a walk that a misheard tempo folded apart, never splicing in the gap between them', () => {
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 100 }, misheard, 0, [], true)
+    expect(auto.zones).toBeUndefined()
+    expect(Math.abs(auto.bpm - BPM)).toBeLessThan(0.01)
+    for (const ms of [5000, 25000, 70000, 190000, 305000, 315000, 360000])
+      expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+  })
+
+  // The same misheard tempo heard for a minute at a time: each run is long enough to stand on
+  // its own, and the break between them folds the walk all the same.
+  const walkedRuns = (spliceMs: number) => {
+    const period = 60000 / BPM
+    const binNoise = [0, 2.2, -2.2, 1.1, -1.1, 2.2, 0, -2.2]
+    const reading = (n: number, i: number, offset: number) => ({
+      ms: 100 + n * period,
+      firstMs: 100 + n * period + offset + binNoise[i % binNoise.length],
+    })
+    return {
+      bpm: BPM * 1.0015,
+      firstMs: 145,
+      fine: [
+        ...Array.from({ length: 36 }, (_, i) => reading(10 + 4 * i, i, 0)),
+        ...Array.from({ length: 36 }, (_, i) => reading(450 + 4 * i, i, spliceMs)),
+      ],
+    }
+  }
+
+  it('keeps one tempo over two long runs of a walk that a misheard tempo folded apart across a break', () => {
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 100 }, walkedRuns(0), 0, [], true)
+    expect(auto.zones).toBeUndefined()
+    expect(Math.abs(auto.bpm - BPM)).toBeLessThan(0.01)
+    for (const ms of [10000, 60000, 130000, 200000, 250000, 360000])
+      expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+  })
+
+  // Carried onto one line, the second run still sits 30 ms off the first: a splice in the break,
+  // heard well on both sides, which one tempo cannot lay on both.
+  it('still steps across that break when the runs sit apart once the walk is carried onto one line', () => {
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 100 }, walkedRuns(30), 0, [], true)
+    expect(auto.zones).toHaveLength(1)
+    for (const ms of [10000, 40000, 65000]) expect(offAt(auto, ms, 0)).toBeLessThanOrEqual(3)
+    for (const ms of [195000, 220000, 250000]) expect(offAt(auto, ms, 30)).toBeLessThanOrEqual(3)
+  })
+
+  // Two thirds of the windows without a sure reading leave runs of half a minute, each landing a
+  // bin or two either way. None is heard long enough to tell a change of tempo from a misreading,
+  // so a zone bent towards one of them gives the track a tempo it never has.
+  it('lays one tempo on a fixed-tempo track heard only in short runs, never a zone bent towards one of them', () => {
+    const runs: [number, number, number][] = [
+      [5000, 30000, 0],
+      [60000, 85000, 2.2],
+      [120000, 150000, -2.2],
+      [200000, 230000, 4.5],
+      [290000, 320000, -4.5],
+    ]
+    const fit = fitOf(runs.flatMap(([from, to, level]) => fineEvery(from, to, () => level)))
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    expect(auto.zones).toBeUndefined()
+    expect(auto.bpm).toBeCloseTo(BPM, 2)
+  })
+
+  // A rip whose tempo breathes is heard all along, with only a few windows missed at a time, and
+  // must keep its zones: the gaps between its readings are no break.
+  it('keeps following a master whose tempo breathes though a few windows in a row go unheard', () => {
+    const fit = fitOf(
+      fineEvery(1000, 378000, (ms) => 10 * Math.sin((2 * Math.PI * ms) / 60000)).filter(
+        (_, i) => ![3, 4].includes(i % 7),
+      ),
+    )
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    expect(auto.zones?.length).toBeGreaterThan(8)
+    expect(worstAlong(auto, fit)).toBeLessThanOrEqual(5)
+  })
+
+  // A break of over a minute between two parts heard for most of a minute each, the second 50 ms
+  // later: a splice is what the readings say, and both sides are heard long enough to say it.
+  it('steps across a break of over a minute between two well-heard parts that sit apart', () => {
+    const phaseAt = (ms: number) => (ms < 150000 ? 0 : 50)
+    const fit = fitOf([...fineEvery(60000, 110000, phaseAt), ...fineEvery(190000, 240000, phaseAt)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    expect(auto.zones).toHaveLength(1)
+    for (const ms of [62000, 100000, 108000, 192000, 215000, 238000])
+      expect(offAt(auto, ms, phaseAt(ms))).toBeLessThanOrEqual(3)
+  })
+
   // Blackhole's master was spliced in a 23 s break: the kicks sit 13 ms later after it and
   // stay there. Bending through the break instead would leave the minute after it off the kick.
   it('steps at a splice hidden in a break when the kicks settle right after it', () => {

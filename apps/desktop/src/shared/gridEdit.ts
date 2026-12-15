@@ -697,7 +697,65 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
     .map(({ p, before }) => ({ ms: (p.ms + before.ms) / 2, step: true }))
 }
 
+// A tempo heard a little off walks every reading away at the same rate, and the fold to the
+// nearer of beat and off-beat leaves only parts of that walk, a whole number of half beats from
+// where the parts before point (a fixed-tempo track heard 0.15 % fast: three parts of 4 to 13
+// readings, 227 s unheard before the last, cut as a splice and its 12 s given a tempo of their
+// own). No cut can see through the fold, so before any is tried the parts are carried by half
+// beats onto one line. If that line leaves no two neighbouring levels a jump apart, which is all
+// a splice needs, nothing in the readings is a splice or a change of tempo, and the track has one
+// tempo. Where no part needs carrying the cuts read the readings as they are.
+function oneTempoOf(points: readonly Stretch[], fitPeriod: number): Stretch[] | null {
+  const half = fitPeriod / 2
+  const parts: Stretch[][] = []
+  for (const p of points) {
+    const last = parts.at(-1)
+    if (last && Math.abs(p.d - last[last.length - 1].d) <= JUMP_MS) last.push(p)
+    else parts.push([p])
+  }
+  const carried: Stretch[][] = []
+  let folded = false
+  for (const part of parts) {
+    const before = carried.flat()
+    const want = before.length > 0 ? lineOf(before).at(median(part.map((p) => p.ms))) : null
+    const by = want === null ? 0 : Math.round((want - median(part.map((p) => p.d))) / half) * half
+    folded ||= by !== 0
+    carried.push(part.map((p) => ({ ms: p.ms, d: p.d + by })))
+  }
+  if (!folded) return null
+  const { at } = lineOf(carried.flat())
+  const levelOf = (some: Stretch[]) => median(some.map((p) => p.d - at(p.ms)))
+  const levels = carried.flatMap((part) => [
+    levelOf(part.slice(0, EDGE_STRETCHES)),
+    levelOf(part.slice(-EDGE_STRETCHES)),
+  ])
+  return levels.every((l, i) => i === 0 || Math.abs(l - levels[i - 1]) <= JUMP_MS)
+    ? carried.flat()
+    : null
+}
+
+// A part heard for less than MAX_EXCURSION_MS may be a misreading, as withoutExcursions reads it.
+// With no part heard that long, with never MIN_HEARD_MS between two of its readings, a zone or a
+// splice between parts gives a tempo of its own to readings that could each be noise, and the
+// track keeps one tempo.
+function heardLongEnough(points: readonly Stretch[]): boolean {
+  let from = 0
+  for (let i = 1; i <= points.length; i++) {
+    const heard =
+      i < points.length &&
+      Math.abs(points[i].d - points[i - 1].d) <= JUMP_MS &&
+      points[i].ms - points[i - 1].ms <= MIN_HEARD_MS
+    if (heard) continue
+    if (points[i - 1].ms - points[from].ms >= MAX_EXCURSION_MS) return true
+    from = i
+  }
+  return false
+}
+
 function bentFit(points: readonly Stretch[], fitPeriod: number) {
+  const one = oneTempoOf(points, fitPeriod)
+  if (one) return { cuts: [], line: bentLineOf(one, []), oneTempo: true }
+  if (!heardLongEnough(points)) return { cuts: [], line: bentLineOf(points, []), oneTempo: false }
   let cuts = splicesOf(points)
   let line = bentLineOf(points, cuts)
   while (cuts.length < MAX_CUTS) {
@@ -717,7 +775,7 @@ function bentFit(points: readonly Stretch[], fitPeriod: number) {
     cuts = best.cuts
     line = best.line
   }
-  return withoutTwins(points, cuts, line, fitPeriod)
+  return { ...withoutTwins(points, cuts, line, fitPeriod), oneTempo: false }
 }
 
 // rekordbox keeps a hundredth of a BPM per beat, so two zones that round alike read back as
@@ -768,8 +826,8 @@ export function autoFitGrid(
   const base = { bpm, anchorMs }
   const steady = kin === 'same' ? zonedStretches(fit) : []
   const fitPeriod = periodOf(fit.bpm)
-  const { cuts, line } = bentFit(steady, fitPeriod)
-  if (cuts.length === 0) return fitGrid(base, fit, atMs, kicks, bars)
+  const { cuts, line, oneTempo } = bentFit(steady, fitPeriod)
+  if (cuts.length === 0 && !oneTempo) return fitGrid(base, fit, atMs, kicks, bars)
   const lines = line.slopes.map((slope, segment) => ({
     period: fitPeriod * (1 + slope),
     phaseAt: (ms: number) => fit.firstMs + line.lineAt(segment, ms),
@@ -803,7 +861,7 @@ export function autoFitGrid(
     out.push(zone)
     previous = zone
   })
-  return { ...first, zones: out }
+  return out.length > 0 ? { ...first, zones: out } : first
 }
 
 export function gridOffsets(
