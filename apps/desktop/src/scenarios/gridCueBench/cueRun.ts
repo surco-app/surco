@@ -4,7 +4,7 @@ import type { DropInput, DropProposal } from '../../shared/autoCue/types'
 import { acceptOnDraft, proposalsOnGrid } from '../../shared/autoMarkAccept'
 import { quantizePoints, withCutFirstBeat } from '../../shared/cueBeats'
 import { type DraftContext, type DraftCue, startDraft } from '../../shared/cueDraft'
-import { BUNDLED_FLOWS, type FlowPhrase } from '../../shared/cueFlows'
+import { BUNDLED_FLOWS, type FlowPhrase, MY_FLOW } from '../../shared/cueFlows'
 import { DEFAULT_CUE_QUANTIZE } from '../../shared/cueQuantize'
 import { nearestBeat } from '../../shared/cueRules'
 import { CUE_SLOTS } from '../../shared/cueSlots'
@@ -99,7 +99,9 @@ function marked(reading: Reading, proposals: number[], flowId: string): DraftCue
     strong: [],
     phrases: reading.phrases,
     soundFromMs: reading.soundFromMs,
-    flows: BUNDLED_FLOWS,
+    // My flow beside the bundled ones, as a fresh install's settings carry it: it is the only
+    // one with a start cue.
+    flows: [...BUNDLED_FLOWS, MY_FLOW],
     lettersByTime: true,
     slots: CUE_SLOTS.rekordbox,
   }

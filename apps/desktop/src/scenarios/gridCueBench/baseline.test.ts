@@ -334,6 +334,24 @@ describe('meetsExpectation', () => {
     })
   })
 
+  // My flow runs only where there is silence before the music, to see its start cue land on
+  // the first beat that sounds; there it is held to the same expectation as the default flow.
+  it('holds My flow to the cue expectation where it ran', () => {
+    const marked = recipe('a', {
+      expect: { before: 'shifted', outcome: 'saved', cues: { perfect: true, inSilence: 0 } },
+    })
+    const startInSilence = recipeRun('a', {
+      cues: { 'mix-in/program/all': cues(), 'mine/program/all': cues({ inSilence: 1 }, false) },
+    })
+    expect(meetsExpectation(marked, startInSilence, 'cues')).toEqual({
+      met: false,
+      why: [
+        'mine/program/all: perfect false, expected true',
+        'mine/program/all: inSilence 1, expected 0',
+      ],
+    })
+  })
+
   it('meets the cue side of a recipe that expects nothing of Auto mark', () => {
     const run = recipeRun('a', { cues: { 'mix-in/program/all': cues({ extra: 3 }, false) } })
     expect(meetsExpectation(recipe('a'), run, 'cues').met).toBe(true)

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { BUNDLED_FLOWS, DEFAULT_CUE_FLOW_ID } from '../../shared/cueFlows'
+import { BUNDLED_FLOWS, DEFAULT_CUE_FLOW_ID, MY_FLOW_ID } from '../../shared/cueFlows'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import { type CueMetrics, type CueRunOptions, runCues } from './cueRun'
 import type { BenchEngine } from './engines'
@@ -76,6 +76,9 @@ export function readPrivateGaps(root: string = DESKTOP): Record<string, string> 
 // does to a new track: those two are what a recipe's expectation speaks of.
 const REFERENCE_GRID = 'zones-batch'
 const REFERENCE_CUES = `${DEFAULT_CUE_FLOW_ID}/program/all`
+// My flow is the one flow a fresh install has with a start cue, the only rule that reads where
+// the sound starts, so it runs, as Auto mark runs it, where the music starts after silence.
+const START_CUES = `${MY_FLOW_ID}/program/all`
 
 // The two callers as they are today, with zones as rekordbox and with one tempo as Traktor and
 // Engine, and the editor's playhead at the start and in the middle, since the editor fits there.
@@ -94,6 +97,10 @@ const CUE_RUNS: CueRunOptions[] = BUNDLED_FLOWS.flatMap((flow) =>
     (['sure', 'all'] as const).map((accept) => ({ flowId: flow.id, grid, accept })),
   ),
 )
+const cueRunsOf = (recipe: Recipe): CueRunOptions[] =>
+  recipe.leadSilenceMs
+    ? [...CUE_RUNS, { flowId: MY_FLOW_ID, grid: 'program', accept: 'all' }]
+    : CUE_RUNS
 
 const hundredths = (x: number): number => Math.round(x * 100) / 100 + 0
 
@@ -152,7 +159,7 @@ export async function runBench(
       grid[name] = await runGrid(track, recipe, options)
     for (const [i, { engine }] of engines.entries()) {
       const cues: Record<string, CueMetrics> = {}
-      for (const options of CUE_RUNS)
+      for (const options of cueRunsOf(recipe))
         cues[`${options.flowId}/${options.grid}/${options.accept}`] = runCues(
           track,
           recipe,
@@ -371,23 +378,29 @@ function gridVerdict(recipe: Recipe, variants: Record<string, GridMetrics>): Ver
   return { met: why.length === 0, why }
 }
 
-function cueVerdict(recipe: Recipe, m: CueMetrics | undefined): Verdict {
+function cueVerdict(recipe: Recipe, runs: Record<string, CueMetrics>): Verdict {
   const wanted = recipe.expect.cues
   if (!wanted) return { met: true, why: [] }
+  const m = runs[REFERENCE_CUES]
   if (!m) return { met: false, why: [`no ${REFERENCE_CUES} run`] }
-  const why: string[] = []
-  if (m.perfect !== wanted.perfect) why.push(`perfect ${m.perfect}, expected ${wanted.perfect}`)
-  if (m.cues.inSilence !== wanted.inSilence)
-    why.push(`inSilence ${m.cues.inSilence}, expected ${wanted.inSilence}`)
+  const judged: [string, CueMetrics][] = [['', m]]
+  const start = runs[START_CUES]
+  if (start) judged.push([`${START_CUES}: `, start])
+  const why = judged.flatMap(([label, c]) => [
+    ...(c.perfect !== wanted.perfect
+      ? [`${label}perfect ${c.perfect}, expected ${wanted.perfect}`]
+      : []),
+    ...(c.cues.inSilence !== wanted.inSilence
+      ? [`${label}inSilence ${c.cues.inSilence}, expected ${wanted.inSilence}`]
+      : []),
+  ])
   return { met: why.length === 0, why }
 }
 
 // Whether the app meets what the recipe says a correct app does. The cue side is the engine's
 // whose run this is.
 export function meetsExpectation(recipe: Recipe, run: RecipeRun, side: 'grid' | 'cues'): Verdict {
-  return side === 'grid'
-    ? gridVerdict(recipe, run.grid)
-    : cueVerdict(recipe, run.cues[REFERENCE_CUES])
+  return side === 'grid' ? gridVerdict(recipe, run.grid) : cueVerdict(recipe, run.cues)
 }
 
 type GapField = keyof NonNullable<Recipe['knownGap']>

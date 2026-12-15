@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { basicEngine } from '../../shared/autoCue/basic'
 import type { AutoCueEngine } from '../../shared/autoCue/engine'
 import type { DropProposal } from '../../shared/autoCue/types'
+import { MY_FLOW_ID } from '../../shared/cueFlows'
 import { type CueMetrics, perfectOf, runCues } from './cueRun'
 import type { GridAlteration, Recipe, Section, Truth } from './recipe'
 import { synthTrack } from './synth'
@@ -108,6 +109,37 @@ describe('runCues', () => {
     expect(otherwise.cues.missing).toBe(4)
     expect(otherwise.cues.extra).toBe(2)
     expect(otherwise.perfect).toBe(false)
+  })
+
+  // My flow is the one flow a fresh install has with a start cue, the only rule that reads where
+  // the sound starts: run as it ships, it puts that cue on the first beat that sounds.
+  it('places My flow with its start cue on the first beat that sounds', () => {
+    const silent = recipe({
+      bpm: 138.93,
+      firstBeatMs: 0,
+      leadSilenceMs: 1300,
+      sections: [
+        { kind: 'kicks', bars: 8 },
+        { kind: 'drop', bars: 32 },
+        { kind: 'outro', bars: 8 },
+      ],
+      handCues: {
+        [MY_FLOW_ID]: [
+          { bar: 0, place: 'both' },
+          { bar: 8, place: 'call' },
+        ],
+      },
+    })
+    const track = synthTrack(silent)
+
+    const metrics = runCues(track, silent, engineOf(sureDrops, track.truth), {
+      flowId: MY_FLOW_ID,
+      grid: 'program',
+      accept: 'all',
+    })
+
+    expect(metrics.cues.expected).toBe(3)
+    expect(metrics.perfect).toBe(true)
   })
 
   // A drop 12 bars in leaves the 16-bar countdown before the first kick: the deck would start

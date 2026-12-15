@@ -1,3 +1,4 @@
+import { MY_FLOW_ID } from '../../shared/cueFlows'
 import type { Recipe, RecipeExpectation, Section, TempoChange } from './recipe'
 
 const LEFT_ALONE: RecipeExpectation = { before: 'fine', outcome: 'untouched' }
@@ -418,6 +419,15 @@ const CUE_RECIPES: Recipe[] = [
         { bar: 36, place: 'both' },
         { bar: 52, place: 'call' },
       ],
+      // My flow: the same countdowns, and the start cue (hot cue and CALL) on the first beat
+      // that sounds, as no other cue comes before the first drop.
+      [MY_FLOW_ID]: [
+        { bar: 0, place: 'both' },
+        { bar: 12, place: 'call' },
+        { bar: 20, place: 'both' },
+        { bar: 36, place: 'both' },
+        { bar: 52, place: 'call' },
+      ],
     },
     expect: MARKED_RIGHT,
     knownGap: {
@@ -426,6 +436,44 @@ const CUE_RECIPES: Recipe[] = [
         "the grid's first (src/shared/cueRules.ts:324), while the start of the sound is read " +
         'only by the first-beat rule (:137-142), so the countdown lands in the five seconds of ' +
         'silence.',
+    },
+  },
+  // Eternity: the grid starts three empty beats before the music (cueRules.ts, firstBeatOf). A
+  // flow with a start cue must put it on the first beat that sounds, never on the grid's first
+  // line, where the deck would start on nothing.
+  {
+    ...clean('silent-beats-before-music', 138.93, 0, [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'break', bars: 8 },
+      { kind: 'drop', bars: 16 },
+      { kind: 'outro', bars: 8 },
+    ]),
+    leadSilenceMs: 1300,
+    phrases: [
+      { bar: 0, kind: 'intro' },
+      { bar: 8, kind: 'chorus' },
+      { bar: 40, kind: 'down' },
+      { bar: 48, kind: 'chorus' },
+      { bar: 64, kind: 'outro' },
+    ],
+    // Drops at bars 8 and 48.
+    handCues: {
+      // My flow: a hot cue and a CALL 16, 32 and 48 bars before each drop, stopping at the
+      // track's start and at the previous mark, a CALL on each drop, and the start cue on the
+      // first beat that sounds, as nothing comes before the first drop.
+      [MY_FLOW_ID]: [
+        { bar: 0, place: 'both' },
+        { bar: 8, place: 'call' },
+        { bar: 16, place: 'both' },
+        { bar: 32, place: 'both' },
+        { bar: 48, place: 'call' },
+      ],
+    },
+    expect: MARKED_RIGHT,
+    knownGap: {
+      cuesBasic:
+        'Marking the second drop redraws the start hot cue (src/shared/cueDraft.ts:298), so its CALL twin reads as a drop no longer marked and is removed (src/shared/cueRules.ts:551-554), and no new twin is placed while that CALL is still in the list (src/shared/cueRules.ts:637): the start cue is left without its CALL.',
     },
   },
   // An intro of pads that swells for half a minute before the first kick: the cues still belong

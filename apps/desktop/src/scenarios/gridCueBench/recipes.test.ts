@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MY_FLOW_ID } from '../../shared/cueFlows'
 import type { Recipe } from './recipe'
 import { CORE_RECIPES, SWEEP_RECIPES, sweepOf } from './recipes'
 import { synthTrack } from './synth'
@@ -30,6 +31,7 @@ const GRID_IDS = [
 const CUE_IDS = [
   'textbook',
   'silence-then-early-drop',
+  'silent-beats-before-music',
   'slow-rise-intro',
   'bar-on-beat-3',
   'two-breaks-8-and-16',
@@ -103,6 +105,13 @@ describe('recipes', () => {
   it('every cue recipe says what Auto mark should leave', () => {
     for (const id of [...CUE_IDS, 'long-break'])
       expect(ALL.find((r) => r.id === id)?.expect.cues, id).toBeDefined()
+  })
+
+  // Only a flow with a start cue looks where the sound starts, and the bench judges it only
+  // where a DJ wrote what it should leave.
+  it('writes what My flow should leave on every recipe with silence before the music', () => {
+    for (const recipe of ALL.filter((r) => r.leadSilenceMs))
+      expect(recipe.handCues?.[MY_FLOW_ID], recipe.id).toBeDefined()
   })
 })
 
