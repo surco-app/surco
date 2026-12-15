@@ -144,11 +144,15 @@ export function SectionHeader({
       </span>
     </span>
   )
+  // Beside the title the digest gets at least a readable width; with less left it drops onto
+  // its own line under the title, which keeps its whole width, instead of being squeezed to a
+  // few letters. Not beside a status, whose own measure decides where that goes.
+  const summaryWraps = !status && !statusAction
   const summaryNode = !open && summary && (
     <span
       data-testid={summaryTestId}
       data-muted={summaryMuted || undefined}
-      className={`w-0 min-w-0 flex-1 truncate pl-3 text-right text-xs font-normal tabular-nums ${
+      className={`w-0 ${summaryWraps ? 'min-w-20' : 'min-w-0'} flex-1 truncate pl-3 text-right text-xs font-normal tabular-nums ${
         summaryMuted ? 'text-fg-faint' : 'text-fg-dim'
       }`}
     >
@@ -189,7 +193,7 @@ export function SectionHeader({
               aria-describedby={describedBy}
               onPointerMove={measureTitle}
               onFocus={measureTitle}
-              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg"
+              className={`-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg ${summaryWraps && summaryNode ? 'flex-wrap' : ''}`}
             >
               <ChevronRight
                 aria-hidden="true"

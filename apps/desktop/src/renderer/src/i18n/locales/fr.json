@@ -1201,7 +1201,7 @@
     "loudnessRangeBalance": "Bon : moins de 1 dB.",
     "loudnessFixBalance": "Peut s’améliorer avec le mode Pic et « Normaliser les canaux stéréo indépendamment ».",
     "loudnessRangeDc": "Bon : moins de 0,2 %.",
-    "loudnessFixDc": "Corrigible. Coche « Supprimer le décalage DC (centrer sur 0,0) » dans Normalisation du loudness (mode Loudness ou Pic).",
+    "loudnessFixDc": "Corrigible. Coche « Supprimer le décalage DC (centrer sur 0,0) » dans Loudness (mode Loudness ou Pic).",
     "loudnessRangeNoise": "Bon : -45 dB ou moins.",
     "loudnessFixNoise": "Sur un rip vinyle, il peut baisser avec « Bruit de fond » dans Réparation vinyle. Sinon, il vient de la source ou de la captation.",
     "loudnessAfterHeader": "avant → après conversion",
@@ -1812,7 +1812,7 @@
     }
   },
   "normalize": {
-    "title": "Normalisation du loudness",
+    "title": "Loudness",
     "hint": "Aligne chaque morceau sur un loudness ou un pic cible.",
     "editorHint": "Aligne chaque morceau sur un loudness ou un pic cible.",
     "fadeValue": "Après à {{pct}} %",
