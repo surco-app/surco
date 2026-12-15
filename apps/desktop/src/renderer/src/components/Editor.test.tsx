@@ -35,9 +35,11 @@ import {
 } from '../hooks/useEditorSections'
 import { spectrumVerdictKey } from '../hooks/useSpectrogram'
 import i18n from '../i18n'
+import { keepMarksDone } from '../lib/acceptedMarks'
 import { type AppleMusicIndex, buildLibraryIndex } from '../lib/appleMusicLibrary'
 import { convertGate } from '../lib/batch'
 import { coverSourceOf } from '../lib/coverSource'
+import { keepAutoMark, resetCueSession } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import { editorPlace, resetEditorPlace } from '../lib/editorPlace'
 import { focusHeld, holdFocus, releaseHeldFocus } from '../lib/focusHold'
@@ -56,7 +58,7 @@ vi.hoisted(() => {
 })
 
 import { type TrackPicks, withTrackPick } from '../lib/libraryCopy'
-import { djReads, type ProgramReads } from '../test/api'
+import { djReads, installApi, type ProgramReads } from '../test/api'
 import { hoverTooltip } from '../test/tooltip'
 import { Editor } from './Editor'
 import { LIFT_MOVED } from './ToastStack'
@@ -2428,6 +2430,7 @@ describe('Editor multi-select', () => {
       onApplyTitleFormat?: () => void
       appliedReleaseA?: TrackItem['appliedRelease']
       bulkDone?: React.ComponentProps<typeof Editor>['bulkDone']
+      onBatchDone?: React.ComponentProps<typeof Editor>['onBatchDone']
     } = {},
   ) {
     if (opts.platform)
@@ -2512,6 +2515,7 @@ describe('Editor multi-select', () => {
           onRegenerateName={vi.fn()}
           onTrimDetectedAll={vi.fn()}
           bulkDone={o.bulkDone}
+          onBatchDone={o.onBatchDone}
           onCopyFilename={vi.fn()}
           onCopyPath={vi.fn()}
           onSearchWeb={vi.fn()}
@@ -3040,6 +3044,58 @@ describe('Editor multi-select', () => {
     renderMulti({ rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' } })
     expect(screen.queryByRole('button', { name: i18n.t('editor.cues.title') })).toBeNull()
     expect(screen.queryByTestId('cues-multi')).toBeNull()
+  })
+
+  it('hands the cues batch its way to leave a row in Actividad', async () => {
+    const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+    installApi({
+      cues: {
+        twins: vi.fn(async () => ({})),
+        trackCues: vi.fn(async (id: string) => ({
+          contentId: id,
+          analysed: true,
+          grid: GRID,
+          strong: [],
+          phrases: [{ ms: 112000, kind: 'up' as const }],
+          cues: [],
+          wave: null,
+          durationMs: 400000,
+          fingerprint: 'f0',
+          gridFingerprint: '',
+        })),
+        liveCues: vi.fn(async (ids: string[]) =>
+          Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
+        ),
+        queued: vi.fn(async () => null),
+        save: vi.fn(async () => {}),
+      },
+    })
+    onTestFinished(() => {
+      resetCueSession()
+      keepMarksDone(null)
+    })
+    const onBatchDone = vi.fn()
+    renderMulti({
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+      onCueAutoMarkAll: vi.fn(),
+      onCuePhrasesAll: vi.fn(async () => ({ done: 0, skipped: 0, comments: [] })),
+      cueTargets: [
+        { contentId: '103', path: '/music/a.wav', label: 'a' },
+        { contentId: '104', path: '/music/b.wav', label: 'b' },
+      ],
+      onBatchDone,
+    })
+    act(() => {
+      for (const id of ['103', '104'])
+        keepAutoMark(id, { kind: 'proposed', proposals: [{ ms: 64000, sure: true, quietBars: 8 }] })
+    })
+    fireEvent.click(await screen.findByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-marks-done')
+    expect(onBatchDone).toHaveBeenCalledExactlyOnceWith({
+      kind: 'batch',
+      labelKey: 'activity.cuesSaved',
+      labelParams: { count: 2 },
+    })
   })
 
   it('offers Auto marcar for the whole selection in the cues slot, so a playlist is prepared at once', () => {

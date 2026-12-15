@@ -16915,20 +16915,43 @@ describe('App multi-select convert', () => {
     fireEvent.click(await screen.findByTestId('add-files'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     fireEvent.click(screen.getByTestId('open-activity'))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     runMenu('process-all')
     await screen.findByTestId('batch-summary')
-
-    const row = screen
-      .getAllByTestId('activity-row')
-      .filter((r) => r.textContent?.includes(i18n.t('header.batchConverted', { count: 2 })))
-    expect(row).toHaveLength(1)
-    await waitFor(() => expect(screen.queryByTestId('batch-summary')).toBeNull(), { timeout: 9000 })
-    expect(
+    const converted = () =>
       screen
         .getAllByTestId('activity-row')
-        .filter((r) => r.textContent?.includes(i18n.t('header.batchConverted', { count: 2 }))),
-    ).toHaveLength(1)
-  }, 15000)
+        .filter((r) => r.textContent?.includes(i18n.t('header.batchConverted', { count: 2 })))
+    expect(converted()).toHaveLength(1)
+
+    act(() => {
+      vi.advanceTimersByTime(7000)
+    })
+    expect(screen.queryByTestId('batch-summary')).toBeNull()
+    expect(converted()).toHaveLength(1)
+  })
+
+  it('still leaves a row for a convert run that only failed, since there is something to read back', async () => {
+    const processTrack = vi.fn().mockRejectedValue(new Error('ffmpeg exploded'))
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      processTrack,
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('open-activity'))
+    runMenu('process-all')
+    await screen.findByTestId('batch-summary')
+    expect(screen.getByTestId('activity-row')).toHaveTextContent(
+      i18n.t('header.batchConverted', { count: 0 }),
+    )
+  })
 
   it('still says converted when any track of the batch was converted', async () => {
     const processTrack = vi
@@ -21763,6 +21786,26 @@ describe('App metadata undo', () => {
     expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
       i18n.t('notices.trimApplied', { count: 2 }),
     )
+  })
+
+  // Deshacer clears the trim of every track the batch cut. Once the DJ set one of those by hand,
+  // clearing it would throw their own work away, so the line must not come back with the selection.
+  it('drops the trim line once one of its tracks was trimmed by hand, so Deshacer cannot clear that', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    await screen.findByTestId('trim-multi-done')
+
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('trim.title') }))
+    fireEvent.click(await screen.findByTestId('trim-clear-start'))
+    fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+
+    await screen.findByTestId('trim-detect-all')
+    expect(screen.queryByTestId('trim-multi-done')).toBeNull()
   })
 
   it('ends regenerating names over a selection with a line in its section', async () => {

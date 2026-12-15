@@ -426,9 +426,7 @@ describe('ActivityPanel accessibility', () => {
         labelParams: { count: 3 },
       },
     ])
-    expect(screen.getByTestId('activity-row')).toHaveTextContent(
-      i18n.t('activity.cuesSaved', { count: 3 }),
-    )
+    expect(screen.getByTestId('activity-row')).toHaveTextContent('Cues saved in 3 tracks')
   })
 
   // The rows fold their steps and details away; without aria-expanded nothing said a

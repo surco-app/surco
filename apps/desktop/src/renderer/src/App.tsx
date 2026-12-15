@@ -79,6 +79,7 @@ import type {
   ThemePref,
   TrackMetadata,
   TrashEntry,
+  TrimRange,
   UsbProgram,
 } from '../../shared/types'
 import { WINDOW_MIN_SIZE } from '../../shared/windowSize'
@@ -2584,6 +2585,8 @@ export default function App(): React.JSX.Element {
   // The toolbar summary clears itself and goes with the next run; the row is what keeps this one.
   useEffect(() => {
     if (!batchSummary) return
+    const { converted, skipped, failed } = batchSummary
+    if (converted + skipped + failed === 0) return
     reportActivity({
       kind: 'batch',
       labelKey: batchSummary.updatedOnly ? 'header.batchUpdated' : 'header.batchConverted',
@@ -4397,6 +4400,8 @@ export default function App(): React.JSX.Element {
     forIds: string
     text: string
     undo?: () => void
+    // What the batch set on each track: Deshacer only clears a trim that is still this one.
+    trims?: Map<string, TrimRange>
   } | null>(null)
   const onRegenerateName = useStableCallback(() => {
     const targets = editScope(selectedTracks, selected)
@@ -4445,6 +4450,7 @@ export default function App(): React.JSX.Element {
     // every bad row to reset it by hand. Targets all started with no trim, so undoing is
     // clearing it — no snapshot needed.
     const cut: string[] = []
+    const set = new Map<string, TrimRange>()
     for (const t of targets) {
       try {
         const wave = await queryClient.fetchQuery(waveformOptions(t.inputPath))
@@ -4452,6 +4458,7 @@ export default function App(): React.JSX.Element {
         if (suggestion) {
           updateTrack(t.id, { trim: suggestion })
           cut.push(t.id)
+          set.set(t.id, suggestion)
         }
       } catch {
         // A failed decode counts as "nothing to trim" for this track; the summary
@@ -4482,6 +4489,7 @@ export default function App(): React.JSX.Element {
         section: 'trim',
         forIds,
         text: tr('notices.trimApplied', { count: cut.length }),
+        trims: set,
         undo: () => {
           patchTracks(cut, { trim: undefined })
           setBulkDone(null)
@@ -7969,7 +7977,14 @@ export default function App(): React.JSX.Element {
                               onTrimDetectedAll={onTrimDetectedAll}
                               onBatchDone={reportActivity}
                               bulkDone={
-                                bulkDone && bulkDone.forIds === selectedIds.join('\n')
+                                bulkDone &&
+                                bulkDone.forIds === selectedIds.join('\n') &&
+                                [...(bulkDone.trims ?? [])].every(([id, trim]) => {
+                                  const now = tracks.find((t) => t.id === id)?.trim
+                                  return (
+                                    now?.startSec === trim.startSec && now?.endSec === trim.endSec
+                                  )
+                                })
                                   ? {
                                       section: bulkDone.section,
                                       text: bulkDone.text,
