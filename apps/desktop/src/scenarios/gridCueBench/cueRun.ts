@@ -99,8 +99,8 @@ function marked(reading: Reading, proposals: number[], flowId: string): DraftCue
     strong: [],
     phrases: reading.phrases,
     soundFromMs: reading.soundFromMs,
-    // My flow beside the bundled ones, as a fresh install's settings carry it: it is the only
-    // one with a start cue.
+    // My flow beside the bundled ones: the one shipped flow with a first-beat rule, kept for
+    // users who still use it.
     flows: [...BUNDLED_FLOWS, MY_FLOW],
     lettersByTime: true,
     slots: CUE_SLOTS.rekordbox,

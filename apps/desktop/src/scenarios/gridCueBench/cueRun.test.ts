@@ -111,8 +111,9 @@ describe('runCues', () => {
     expect(otherwise.perfect).toBe(false)
   })
 
-  // My flow is the one flow a fresh install has with a start cue, the only rule that reads where
-  // the sound starts: run as it ships, it puts that cue on the first beat that sounds.
+  // My flow is the one shipped flow with a first-beat rule, kept for users who still use it, and
+  // that rule is the only one that reads where the sound starts: it puts the start cue on the
+  // first beat that sounds.
   it('places My flow with its start cue on the first beat that sounds', () => {
     const silent = recipe({
       bpm: 138.93,

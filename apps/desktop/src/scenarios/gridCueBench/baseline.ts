@@ -76,8 +76,9 @@ export function readPrivateGaps(root: string = DESKTOP): Record<string, string> 
 // does to a new track: those two are what a recipe's expectation speaks of.
 const REFERENCE_GRID = 'zones-batch'
 const REFERENCE_CUES = `${DEFAULT_CUE_FLOW_ID}/program/all`
-// My flow is the one flow a fresh install has with a start cue, the only rule that reads where
-// the sound starts, so it runs, as Auto mark runs it, where the music starts after silence.
+// My flow is the one shipped flow with a first-beat rule, kept for users who still use it, and
+// that rule is the only one that reads where the sound starts, so it runs, as Auto mark runs
+// it, where the music starts after silence.
 const START_CUES = `${MY_FLOW_ID}/program/all`
 
 // The two callers as they are today, with zones as rekordbox and with one tempo as Traktor and
