@@ -93,8 +93,9 @@ interface Params {
   // could not be retired, so the library now holds both.
   onOldMusicCopyKept?: (reason: 'mismatch' | 'error' | 'carry') => void
   onAppleMusicFailed?: (name: string) => void
-  // Surfaced when the converted file landed but the original it replaced in a format
-  // change could not be removed, so both are in the folder.
+  // Surfaced when the converted file landed but the original is still where it was
+  // (ProcessResult.originalKept): one a format change could not retire, or a source Remove the
+  // source file kept, on purpose or because it could not be removed.
   onOriginalKept?: (name: string) => void
   onOriginalHeld?: (name: string, programs: DjProgram[], renamed: boolean) => void
   // The file kept its name because these programs could not follow (ProcessResult.nameHeldBy).
