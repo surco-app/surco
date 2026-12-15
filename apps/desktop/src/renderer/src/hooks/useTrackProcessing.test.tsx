@@ -726,6 +726,30 @@ describe('useTrackProcessing', () => {
       expect(removeTracks).toHaveBeenCalledWith(['b'], true)
     })
 
+    // A twin being converted settles with its own result, as in useRetireSuperseded.
+    it('leaves a twin that is converting to settle with its own result', async () => {
+      const { removeTracks } = await run(
+        { outputPath: '/out/a.aiff', inPlace: false, sourceRetired: true },
+        [
+          track({ id: 'a' }),
+          track({ id: 'b', inputPath: '/m/a.wav', status: 'processing' }),
+          track({ id: 'c', inputPath: '/m/a.wav' }),
+        ],
+      )
+      expect(removeTracks).toHaveBeenCalledWith(['c'], true)
+    })
+
+    it('removes a twin by its output path and across Unicode spellings of the name', async () => {
+      const { removeTracks } = await run(
+        { outputPath: '/out/é.aiff', inPlace: false, sourceRetired: true },
+        [
+          track({ id: 'a', inputPath: '/m/e\u0301.wav' }),
+          track({ id: 'b', inputPath: '/x/b.wav', outputPath: '/m/\u00e9.wav' }),
+        ],
+      )
+      expect(removeTracks).toHaveBeenCalledWith(['b'], true)
+    })
+
     it('keeps the row on its source when the source stayed', async () => {
       const { updateTrack, reclaimFile, removeTracks } = await run(
         { outputPath: '/out/a.aiff', inPlace: false, originalKept: true },

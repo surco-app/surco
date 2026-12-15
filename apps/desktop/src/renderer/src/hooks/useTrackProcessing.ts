@@ -54,6 +54,7 @@ import { withMusicCover } from './useAppleMusicArtwork'
 import type { RememberedPick } from './useEditorPicks'
 import { formerCopyIn } from './useProgramCopies'
 import { REPLACED_QUERY } from './useReplacedTracks'
+import { sameFileKey } from './useRetireSuperseded'
 import { cachedSpectrumOf } from './useSpectrogram'
 import { useStableCallback } from './useStableCallback'
 import { rereadTrackFileQueries } from './useTrackCues'
@@ -637,8 +638,14 @@ export function useTrackProcessing({
         const kept = result.keptInPlace
         // Rows that loaded the same source would point at the file Originals now holds.
         if (result.sourceRetired) {
+          const old = sameFileKey(track.inputPath)
           const twins = tracksRef.current
-            .filter((t) => t.id !== id && t.inputPath === track.inputPath)
+            .filter(
+              (t) =>
+                t.id !== id &&
+                t.status !== 'processing' &&
+                [t.inputPath, t.outputPath].some((p) => !!p && sameFileKey(p) === old),
+            )
             .map((t) => t.id)
           if (twins.length > 0) removeTracks?.(twins, true)
         }
