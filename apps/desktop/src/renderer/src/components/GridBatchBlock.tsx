@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { programOf } from '../../../shared/djProgram'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
-import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
+import { undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
 import {
   type GridAdjust,
@@ -14,6 +14,7 @@ import {
   useGridAdjustsUndoable,
   usePendingGridAdjusts,
 } from '../lib/cueSession'
+import { runGridBatch, useGridBatchRun } from '../lib/gridBatchRun'
 import { formatUpTo } from '../lib/numberFormat'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { useAppSettings } from '../lib/settingsContext'
@@ -45,8 +46,9 @@ export function GridBatchBlock({
   // Counted from the drafts and not from the batch's own result: an adjusted track saved from
   // the editor or with Save all is no longer waiting.
   const pending = usePendingGridAdjusts(ids)
-  const [busy, setBusy] = useState(false)
-  const [at, setAt] = useState<{ index: number; label: string } | null>(null)
+  const run = useGridBatchRun()
+  const [undoing, setUndoing] = useState(false)
+  const busy = run !== null || undoing
   const [saveFailed, setSaveFailed] = useState(false)
   const [notBack, setNotBack] = useState(0)
   if (targets.every((t) => cueProgramOf(t.contentId).fixedGrid !== null)) return null
@@ -88,27 +90,18 @@ export function GridBatchBlock({
     return adjust?.kind === 'review' ? [{ target, reason: reasonOf(target.contentId, adjust) }] : []
   })
   const adjust = async () => {
-    setBusy(true)
     setNotBack(0)
-    try {
-      await adjustGrids(queryClient, targets, settings, (index, target) =>
-        setAt({ index, label: target.label }),
-      )
-      setAt(null)
-      setSaveFailed((await saveAdjustedGrids(queryClient, targets, settings)) === false)
-    } finally {
-      setBusy(false)
-      setAt(null)
-    }
+    const { saved } = await runGridBatch(queryClient, targets, settings)
+    setSaveFailed(saved === false)
   }
   const undo = async () => {
-    setBusy(true)
+    setUndoing(true)
     try {
       const put = await undoAdjustedGrids(queryClient, ids, settings)
       setSaveFailed(put.failed)
       setNotBack(put.skipped.length)
     } finally {
-      setBusy(false)
+      setUndoing(false)
     }
   }
   return (
@@ -202,26 +195,26 @@ export function GridBatchBlock({
       )}
       {/* A playlist read off a NAS takes minutes a hundred tracks: the button alone, greyed, read
           as a press that did nothing. */}
-      {at && (
+      {run && (
         <div data-testid="grid-batch-progress" className="mt-3 text-xs text-fg-dim">
           <div
             role="progressbar"
             aria-valuemin={0}
-            aria-valuemax={targets.length}
-            aria-valuenow={at.index}
+            aria-valuemax={run.total}
+            aria-valuenow={run.index}
             className="h-0.5 overflow-hidden rounded-full bg-[var(--color-line)]"
           >
             <div
               className="h-full origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard motion-reduce:transition-none"
-              style={{ transform: `scaleX(${at.index / targets.length})` }}
+              style={{ transform: `scaleX(${run.index / run.total})` }}
             />
           </div>
           <p className="mt-1.5 flex gap-1.5">
             <span className="shrink-0 tabular-nums">
-              {tr('editor.cues.gridBatch.progress', { done: at.index + 1, total: targets.length })}
+              {tr('editor.cues.gridBatch.progress', { done: run.index + 1, total: run.total })}
             </span>
             <span data-testid="grid-batch-progress-track" className="min-w-0 truncate text-fg">
-              {at.label}
+              {run.label}
             </span>
           </p>
         </div>

@@ -23,6 +23,7 @@ import {
   undoGridAdjusts,
   unsavedCueTracks,
 } from './cueSession'
+import { runGridBatch } from './gridBatchRun'
 
 const BPM = 145
 const DURATION_MS = 300000
@@ -296,6 +297,20 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(reqs.map((r) => r.contentId)).toEqual(['201'])
     expect(reqs[0].grid?.anchorMs).not.toBeCloseTo(102, 0)
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Pressed again from a block mounted anew, a second run adjusted and saved the same tracks
+  // on top of the first.
+  it('answers a second press with the run already going instead of starting another', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    const first = runGridBatch(client, [targetOf('201')], settings)
+    const second = runGridBatch(client, [targetOf('201')], settings)
+    expect(second).toBe(first)
+    expect(await first).toEqual({ saved: true })
+    expect(save).toHaveBeenCalledTimes(1)
+    const third = runGridBatch(client, [targetOf('201')], settings)
+    expect(third).not.toBe(first)
+    await third
   })
 
   it('leaves a track that already had changes waiting as pending, which are the DJ to save', async () => {

@@ -87,8 +87,16 @@ function setup({
       </SettingsProvider>
     </QueryClientProvider>
   )
-  const { rerender } = render(tree())
-  return { onShowInList, onOpen, rerenderBlock: () => rerender(tree()) }
+  const { rerender, unmount } = render(tree())
+  return {
+    onShowInList,
+    onOpen,
+    rerenderBlock: () => rerender(tree()),
+    remountBlock: () => {
+      unmount()
+      render(tree())
+    },
+  }
 }
 
 describe('Grid over several selected tracks', () => {
@@ -176,6 +184,29 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
     await act(async () => release())
     await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+  })
+
+  // Leaving the selection and coming back mounts the block anew. With the run kept in the
+  // block, it came back idle over a batch still going, and a second press ran it twice.
+  it('still says how far along it is, with the button off, when mounted again mid-run', async () => {
+    let release = () => {}
+    const { remountBlock } = setup()
+    adjustGrids.mockImplementation(async (_client, picked, _settings, onTrack) => {
+      onTrack?.(1, picked[1])
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+    })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-batch-progress-track')).toHaveTextContent('Maniac'),
+    )
+    remountBlock()
+    expect(screen.getByTestId('grid-batch-progress')).toHaveTextContent('2 de 3')
+    expect(screen.getByTestId('grid-batch-adjust')).toBeDisabled()
+    await act(async () => release())
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+    expect(screen.getByTestId('grid-batch-adjust')).toBeEnabled()
   })
 
   // Adjusted below and saved with the button of the section above, the two read as unrelated.
