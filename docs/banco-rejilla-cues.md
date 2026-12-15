@@ -253,7 +253,8 @@ Las pruebas propias de la app comparadas con el banco, con `src/shared/gridEdit.
 Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigila el banco hoy y quién lo vigila, si alguien lo hace.
 
 - La rejilla partida en tramos. Desde que el lote no parte una rejilla de un solo tempo (16/12/2026), la puerta juzga la partida que el editor deja en pantalla solo en las recetas que esperan `split`. Una partida en una receta que no la espera solo se ve como cifra movida de `zones-editor`.
-- Una partida que el DJ guardó y que no queda en los golpes. La siguiente pasada del lote la mide como cualquier rejilla, y como ya tiene tramos puede volver a partirla y guardar encima. Solo la protegen leer bien en los golpes o que el DJ la marque como revisada. El banco no lo mide.
+- La copia de la rejilla y los cues de antes de un ajuste de Surco, que es la única vuelta atrás, se pierde cuando el DJ pulsa Revisada en esa pista o la guarda él desde el editor, porque las dos cosas borran la entrada que la guarda.
+  El arreglo es un registro de revisión que no borre la entrada (`src/renderer/src/lib/gridReviewActions.ts:52-62`, `src/renderer/src/lib/forgetGridReviews.ts`).
 
 - La rejilla de Jetlag. `late-bass-louder` sigue cumpliendo con la banda de clic quitada de la puntuación (`src/main/beatGrid.ts:110`) y con `CLICK_EDGE_HZ` a 40 Hz. La receta no protege el arreglo que nombra.
 - La rejilla de Eternity. `long-stretch-other-tempo` mejora con el seguimiento desactivado (`src/shared/gridEdit.ts:331`). La receta no protege el arreglo que nombra.
