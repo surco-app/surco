@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { trackCuesQuery } from './useTrackCues'
+import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
 
 // Tracks per cues:silentCues call: main opens two files a track, and a collection of
 // thousands answers in pieces instead of one call holding main for half a second.
@@ -13,10 +13,11 @@ const whenIdle = (run: () => void): void => {
 
 // How long before its music each asked track holds a cue: 0 for a track that holds none.
 const gaps = new Map<string, number>()
-const waiting: string[] = []
+const waiting = new Set<string>()
 const listeners = new Set<() => void>()
 let version = 0
 let running = false
+let collectionSeen: string | undefined
 
 const subscribe = (listener: () => void): (() => void) => {
   listeners.add(listener)
@@ -24,34 +25,36 @@ const subscribe = (listener: () => void): (() => void) => {
 }
 
 function drain(): void {
-  if (running || waiting.length === 0) return
+  if (running || waiting.size === 0) return
   running = true
   whenIdle(async () => {
-    const batch = waiting.splice(0, BATCH)
+    const batch = [...waiting].slice(0, BATCH)
+    for (const id of batch) waiting.delete(id)
     const read = await window.api.cues.silentCues(batch).catch(() => null)
     // A read that failed leaves its tracks unasked: they are asked again when next shown.
     for (const id of batch) {
       if (read) gaps.set(id, read[id] ?? 0)
       else gaps.delete(id)
     }
-    version += 1
-    for (const listener of listeners) listener()
     running = false
+    // The list recounts every filter over its rows on each answer, so it hears once the
+    // whole sweep is in rather than once a batch.
+    if (waiting.size === 0) {
+      version += 1
+      for (const listener of listeners) listener()
+    }
     drain()
   })
 }
 
 function ask(ids: readonly string[]): void {
-  for (const id of ids) {
-    if (gaps.has(id) || waiting.includes(id)) continue
-    waiting.push(id)
-  }
+  for (const id of ids) if (!gaps.has(id)) waiting.add(id)
   drain()
 }
 
 export function resetSilentCues(): void {
   gaps.clear()
-  waiting.length = 0
+  waiting.clear()
   version += 1
 }
 
@@ -60,22 +63,28 @@ export function resetSilentCues(): void {
 // waveform file before the first row is painted, so it is asked apart, when idle.
 export function useSilentCues(
   contentIds: readonly string[],
+  collection: string | undefined,
 ): (contentId: string) => number | undefined {
   const client = useQueryClient()
   const seen = useSyncExternalStore(subscribe, () => version)
-  const signature = contentIds.join('\n')
   useEffect(() => {
-    if (signature !== '') ask(signature.split('\n'))
-  }, [signature])
+    // Another collection's ids name other tracks.
+    if (collectionSeen !== undefined && collectionSeen !== collection) resetSilentCues()
+    collectionSeen = collection
+    if (contentIds.length > 0) ask(contentIds)
+  }, [contentIds, collection])
   useEffect(
     () =>
       client.getQueryCache().subscribe((event) => {
         const [kind, contentId] = event.query.queryKey
         if (event.type !== 'updated' || event.action.type !== 'invalidate') return
-        if (kind !== trackCuesQuery('').queryKey[0] || typeof contentId !== 'string') return
+        // A save queued while the program is open changes the cues the track will have as
+        // much as one already written.
+        const watched = [trackCuesQuery('').queryKey[0], queuedCuesQuery('').queryKey[0]]
+        if (!watched.includes(String(kind)) || typeof contentId !== 'string') return
         if (!gaps.has(contentId)) return
-        waiting.push(contentId)
-        drain()
+        gaps.delete(contentId)
+        ask([contentId])
       }),
     [client],
   )

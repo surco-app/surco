@@ -104,7 +104,14 @@ export function rekordboxCueSource(host: {
       const path = host.collection()
       return withCollection(
         path,
-        (db) => silentCues(db, rekordboxShareDir(path), contentIds),
+        (db) =>
+          silentCues(db, rekordboxShareDir(path), contentIds, (contentId) => {
+            const op = host.queue.cuesOp(contentId)
+            if (!op || (op.wanted === undefined && op.drops === undefined)) return undefined
+            if (op.wanted) return op.wanted
+            const read = readTrackCues(db, rekordboxShareDir(path), contentId, { wave: false })
+            return read ? (queuedWanted(op, read) ?? read.cues) : undefined
+          }),
         {},
         await keyOf(path),
       )

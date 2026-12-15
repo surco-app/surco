@@ -3432,7 +3432,7 @@ export default function App(): React.JSX.Element {
     () => [...(playlistContentOf?.values() ?? [])].filter((id) => programOf(id) === 'rekordbox'),
     [playlistContentOf],
   )
-  const cueSilenceOf = useSilentCues(silentEntries)
+  const cueSilenceOf = useSilentCues(silentEntries, settings?.rekordboxDbPath)
   const gridNoteOf = useMemo(() => {
     const tolerance = settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE
     if (appliedFilter.attention === 'offGrid')

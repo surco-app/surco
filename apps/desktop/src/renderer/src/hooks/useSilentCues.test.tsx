@@ -5,8 +5,10 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installApi } from '../test/api'
 import { resetSilentCues, useSilentCues } from './useSilentCues'
-import { trackCuesQuery } from './useTrackCues'
+import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
 
+const IDS = ['1', '2', '3']
+const SEVEN = ['7']
 const wrap = (client: QueryClient) =>
   function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -22,7 +24,7 @@ describe('useSilentCues', () => {
       Object.fromEntries(ids.filter((id) => id === '2').map((id) => [id, 1500])),
     )
     installApi({ cues: { silentCues } })
-    const { result } = renderHook(() => useSilentCues(['1', '2', '3']), {
+    const { result } = renderHook(() => useSilentCues(IDS, 'c'), {
       wrapper: wrap(new QueryClient()),
     })
     expect(result.current('2')).toBeUndefined()
@@ -36,7 +38,7 @@ describe('useSilentCues', () => {
     installApi({ cues: { silentCues } })
     const ids = Array.from({ length: 450 }, (_, i) => String(i))
     const client = new QueryClient()
-    const { rerender } = renderHook(({ list }) => useSilentCues(list), {
+    const { rerender } = renderHook(({ list }) => useSilentCues(list, 'c'), {
       wrapper: wrap(client),
       initialProps: { list: ids },
     })
@@ -56,11 +58,42 @@ describe('useSilentCues', () => {
     )
     installApi({ cues: { silentCues } })
     const client = new QueryClient()
-    const { result } = renderHook(() => useSilentCues(['7']), { wrapper: wrap(client) })
+    const { result } = renderHook(() => useSilentCues(SEVEN, 'c'), { wrapper: wrap(client) })
     await waitFor(() => expect(result.current('7')).toBe(1500))
     gap = undefined
     client.setQueryData(trackCuesQuery('7').queryKey, null)
     await client.invalidateQueries({ queryKey: trackCuesQuery('7').queryKey })
     await waitFor(() => expect(result.current('7')).toBeUndefined())
+  })
+
+  it('asks again for a track whose queued save changed', async () => {
+    let gap: number | undefined = 1500
+    installApi({
+      cues: {
+        silentCues: async (ids): Promise<Record<string, number>> =>
+          gap === undefined ? {} : Object.fromEntries(ids.map((id) => [id, gap as number])),
+      },
+    })
+    const client = new QueryClient()
+    const { result } = renderHook(() => useSilentCues(SEVEN, 'c'), { wrapper: wrap(client) })
+    await waitFor(() => expect(result.current('7')).toBe(1500))
+    gap = undefined
+    client.setQueryData(queuedCuesQuery('7').queryKey, null)
+    await client.invalidateQueries({ queryKey: queuedCuesQuery('7').queryKey })
+    await waitFor(() => expect(result.current('7')).toBeUndefined())
+  })
+
+  // The same id names another track in another collection.
+  it('forgets what it read when the collection changes', async () => {
+    const silentCues = vi.fn(async (): Promise<Record<string, number>> => ({ '7': 1500 }))
+    installApi({ cues: { silentCues } })
+    const client = new QueryClient()
+    const { rerender } = renderHook(({ c }) => useSilentCues(SEVEN, c), {
+      wrapper: wrap(client),
+      initialProps: { c: 'a' },
+    })
+    await waitFor(() => expect(silentCues).toHaveBeenCalledTimes(1))
+    rerender({ c: 'b' })
+    await waitFor(() => expect(silentCues).toHaveBeenCalledTimes(2))
   })
 })

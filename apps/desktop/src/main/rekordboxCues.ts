@@ -76,27 +76,43 @@ export function readLiveCues(
 // A cue this close to a beat is a cue on that beat, whatever tolerance the DJ picked.
 const ON_BEAT_MS = Math.max(...CUE_GRID_TOLERANCE)
 
-export function silentCues(db: Db, shareDir: string, contentIds: string[]): Record<string, number> {
+export function silentCues(
+  db: Db,
+  shareDir: string,
+  contentIds: string[],
+  // The cues a save still waiting in the queue will leave, for a track that has one: the DJ
+  // who moved a cue out of the silence with rekordbox open must not be told it is still there.
+  queuedOf: (
+    contentId: string,
+    live: TrackCueRow[],
+  ) => { id?: string; ms: number }[] | undefined = () => undefined,
+): Record<string, number> {
   const pathOf = db.prepare(
     `SELECT AnalysisDataPath FROM djmdContent WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
   )
   const cuesOf = liveCuesQuery(db)
   const out: Record<string, number> = {}
   for (const id of contentIds) {
-    const cues = cuesOf(id).filter((c) => !c.loop)
-    const path = (pathOf.get(id) as { AnalysisDataPath: string | null } | undefined)
-      ?.AnalysisDataPath
-    if (cues.length === 0 || !path) continue
-    const dat = resolve(shareDir, `.${path}`)
-    if (!insideShare(shareDir, dat)) continue
-    const ext = read(dat.replace(/\.DAT$/, '.EXT'))
-    const soundFromMs = (ext && soundStartMs(ext)) ?? undefined
-    const file = soundFromMs === undefined ? null : read(dat)
-    if (!file) continue
-    const beats = beatGrid(file).map((b) => b.ms)
-    if (beats.length === 0) continue
-    const before = firstBeatOf({ beats, soundFromMs }) - Math.min(...cues.map((c) => c.ms))
-    if (before > ON_BEAT_MS) out[id] = before
+    // A file rekordbox is writing while this reads can be cut short: that track goes unread,
+    // the others of the batch still are.
+    try {
+      const live = cuesOf(id)
+      const loops = new Set(live.filter((c) => c.loop).map((c) => c.id))
+      const cues = (queuedOf(id, live) ?? live).filter((c) => !(c.id && loops.has(c.id)))
+      const path = (pathOf.get(id) as { AnalysisDataPath: string | null } | undefined)
+        ?.AnalysisDataPath
+      if (cues.length === 0 || !path) continue
+      const dat = resolve(shareDir, `.${path}`)
+      if (!insideShare(shareDir, dat)) continue
+      const ext = read(dat.replace(/\.DAT$/, '.EXT'))
+      const soundFromMs = (ext && soundStartMs(ext)) ?? undefined
+      const file = soundFromMs === undefined ? null : read(dat)
+      if (!file) continue
+      const beats = beatGrid(file).map((b) => b.ms)
+      if (beats.length === 0) continue
+      const before = firstBeatOf({ beats, soundFromMs }) - Math.min(...cues.map((c) => c.ms))
+      if (before > ON_BEAT_MS) out[id] = before
+    } catch {}
   }
   return out
 }

@@ -332,6 +332,23 @@ describe('silentCues', () => {
     db.close()
   })
 
+  it('reads the others of the batch when one track’s analysis cannot be read', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud, extraRows: [early] })
+    const throwing = (id: string) => {
+      if (id === 'bad') throw new RangeError('cut short')
+      return undefined
+    }
+    expect(silentCues(db, share, ['bad', '103'], throwing)).toEqual({ '103': 1500 })
+    db.close()
+  })
+
+  it('takes the cues a queued save will leave over the ones in the collection', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud, extraRows: [early] })
+    expect(silentCues(db, share, ['103'], () => [{ ms: 2000 }, { ms: 8000 }])).toEqual({})
+    expect(silentCues(db, share, ['103'], () => undefined)).toEqual({ '103': 1500 })
+    db.close()
+  })
+
   it('names no track while nothing says where its sound starts', async () => {
     const { db, share } = await collection({ ext: null, extraRows: [early] })
     expect(silentCues(db, share, ['103'])).toEqual({})
