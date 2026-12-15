@@ -4579,12 +4579,20 @@ export default function App(): React.JSX.Element {
   // Any selection the DJ makes after that is their own: coming back to the same track by a
   // click must not offer a batch they had already left.
   if (openedFrom && !onOpened) setOpenedFrom(null)
+  // Rows that left the list while the one track was open (a re-read of the playlist, a filter)
+  // are not selected again: selected unseen, they would reach the bulk actions.
+  const stillShown = (): typeof selection => {
+    const shown = new Set(visibleKeys)
+    const ids = (openedFrom?.selection.ids ?? []).filter((id) => shown.has(id))
+    const anchor = openedFrom?.selection.anchor ?? null
+    return { ids, anchor: anchor !== null && shown.has(anchor) ? anchor : (ids.at(-1) ?? null) }
+  }
   const backToSelection =
     openedFrom && onOpened
       ? {
-          count: openedFrom.selection.ids.length,
+          count: stillShown().ids.length,
           back: () => {
-            setSelection(openedFrom.selection)
+            setSelection(stillShown())
             setOpenedFrom(null)
           },
         }

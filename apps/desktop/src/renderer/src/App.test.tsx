@@ -1421,6 +1421,17 @@ describe('App Engine DJ cues', () => {
     expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument()
   })
 
+  // Selected again after it left the list, a row would be reached by the bulk actions with
+  // nobody seeing it.
+  it('goes back only to the tracks the list still shows', async () => {
+    openWithAside()
+    await openTheAside()
+    expect(await screen.findByTestId('editor-back-to-selection')).toHaveTextContent('2')
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'b' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.getByTestId('editor-back-to-selection')).toHaveTextContent('1')
+  })
+
   it('offers no way back once the DJ selects another track by hand', async () => {
     openWithAside()
     const rows = await openTheAside()
