@@ -10195,6 +10195,52 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('grid-review-pill')).not.toBeInTheDocument()
     })
 
+    // Inside To review the selected tracks are the ones Surco asks about: the block answers
+    // them, and offers neither another batch nor a link to the list the DJ is already in.
+    it('answers several grids at once from To review, with no batch to run there', async () => {
+      const grid = { bpm: 120, anchorMs: 0 }
+      const entry = (contentId: string, path: string, state: unknown) => ({
+        contentId,
+        path,
+        label: path,
+        at: 1,
+        state,
+      })
+      await openFactory({
+        gridReviews: {
+          list: vi.fn().mockResolvedValue({
+            entries: [
+              entry('r3', '/m/c.wav', {
+                kind: 'adjusted',
+                beforeMs: 38,
+                afterMs: 3,
+                zones: 1,
+                was: { grid, cues: [], flowId: '' },
+                left: { grid, cues: [] },
+              }),
+              entry('r1', '/m/a.wav', { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } }),
+            ],
+            accepted: {},
+          }),
+          add: vi.fn(),
+          remove: vi.fn(),
+          accept: vi.fn(),
+          onChanged: () => () => {},
+        },
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.click(rows[1], { metaKey: true })
+      expect(await screen.findByTestId('grid-batch-done')).toBeInTheDocument()
+      expect(screen.getByTestId('grid-batch-back')).toBeInTheDocument()
+      expect(screen.getByTestId('grid-batch-adjusted').tagName).toBe('DIV')
+      expect(screen.queryByTestId('grid-batch-in-review')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('grid-batch-undo')).not.toBeInTheDocument()
+    })
+
     it('shows no shift on a To review row Surco marked in this program, since its cues there are Surco’s on the new file', async () => {
       await openFactory({
         replacedTracks: vi

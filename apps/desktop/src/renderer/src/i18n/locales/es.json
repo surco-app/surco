@@ -1438,7 +1438,9 @@
         "inReview_one": "Está en Para revisar",
         "inReview_other": "Las {{count}} están en Para revisar",
         "seeThem_one": "Verla",
-        "seeThem_other": "Verlas"
+        "seeThem_other": "Verlas",
+        "done_one": "Revisada",
+        "done_other": "Revisadas"
       },
       "gridReview": {
         "adjusted": "Surco ajustó esta rejilla el {{date}}",

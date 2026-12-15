@@ -1438,7 +1438,9 @@
         "inReview_one": "Está em Para revisar",
         "inReview_other": "As {{count}} estão em Para revisar",
         "seeThem_one": "Ver",
-        "seeThem_other": "Ver"
+        "seeThem_other": "Ver",
+        "done_one": "Revisada",
+        "done_other": "Revisadas"
       },
       "gridReview": {
         "adjusted": "O Surco ajustou esta grade em {{date}}",

@@ -1438,7 +1438,9 @@
         "inReview_one": "「要確認」にあります",
         "inReview_other": "{{count}} トラックが「要確認」にあります",
         "seeThem_one": "表示",
-        "seeThem_other": "表示"
+        "seeThem_other": "表示",
+        "done_one": "確認済み",
+        "done_other": "確認済み"
       },
       "gridReview": {
         "adjusted": "Surco が {{date}} にこのグリッドを調整しました",

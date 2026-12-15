@@ -77,6 +77,7 @@ export function CuesBatchSection({
   onShowBadGrid,
   onShowMarked,
   onShowGridReview,
+  inReview,
   onPhrases,
   onRestoreComments,
   onRecomposeComments,
@@ -91,6 +92,7 @@ export function CuesBatchSection({
   onShowBadGrid: () => void
   onShowMarked: (kind: AutoMarkKind) => void
   onShowGridReview?: () => void
+  inReview: boolean
   onPhrases: (
     mode: CommentMode,
   ) => Promise<{ done: number; skipped: number; comments: PhrasedComment[] }>
@@ -682,6 +684,7 @@ export function CuesBatchSection({
         checkOf={gridCheckOf}
         onShowInList={onShowBadGrid}
         onShowReview={onShowGridReview}
+        inReview={inReview}
       />
     </div>
   )

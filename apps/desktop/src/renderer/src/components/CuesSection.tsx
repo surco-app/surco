@@ -1982,6 +1982,9 @@ function Editing({
         reviewGrid(queryClient, gridReview, read.gridFingerprint).catch((error) =>
           window.api.logError(String(error)),
         )
+        // The DJ has looked at the track, so what Surco had to say of its conversion is
+        // answered with it, as the Reviewed of that notice answers this one.
+        if (replaced) review(replaced.newPath).catch((error) => window.api.logError(String(error)))
       }}
     />
   )

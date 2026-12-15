@@ -6,8 +6,9 @@ import { useTranslation } from 'react-i18next'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import { gridFingerprintOf } from '../hooks/useGridChecks'
 import { useGridReviews } from '../hooks/useGridReviews'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
-import { saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
+import { savableOf, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { usePendingGridAdjusts } from '../lib/cueSession'
 import {
@@ -16,7 +17,7 @@ import {
   useGridBatchRun,
   useGridSaveFailed,
 } from '../lib/gridBatchRun'
-import { acceptedGrid, isAdjusted } from '../lib/gridReviewActions'
+import { acceptedGrid, isAdjusted, putGridBack, reviewGrid } from '../lib/gridReviewActions'
 import { useAppSettings } from '../lib/settingsContext'
 
 const PRIMARY =
@@ -84,11 +85,13 @@ export function GridBatchBlock({
   checkOf,
   onShowInList,
   onShowReview,
+  inReview,
 }: {
   targets: AutoMarkTarget[]
   checkOf: (contentId: string) => GridCheck | null | undefined
   onShowInList: () => void
   onShowReview?: () => void
+  inReview: boolean
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
@@ -125,7 +128,10 @@ export function GridBatchBlock({
   const inRow = (row: ReturnType<typeof rowOf>) => rows.filter((r) => r === row).length
   const count = inRow('off')
   const listed = inRow('adjusted') + inRow('aside')
-  const undoable = inRow('adjusted') > 0 || pending.size > 0
+  // In To review the grids Surco saved go back with the same word as on one track, so the
+  // undo is left for what has no entry there to act on.
+  const undoable = pending.size > 0 || (inRow('adjusted') > 0 && !inReview)
+  const selected = targets.flatMap((t) => entryOf.get(t.contentId) ?? [])
   const act = async (action: () => Promise<{ failed: boolean; skipped: number }>) => {
     setWorking(true)
     try {
@@ -149,6 +155,29 @@ export function GridBatchBlock({
     act(async () => {
       const put = await undoAdjustedGrids(queryClient, ids, settings)
       return { failed: put.failed, skipped: put.skipped.length }
+    })
+  const back = () =>
+    act(async () => {
+      const put = await putGridBack(
+        queryClient,
+        settings,
+        await savableOf(selected.map((e) => e.contentId)),
+        selected,
+      )
+      return { failed: put.failed, skipped: put.skipped.length }
+    })
+  const review = () =>
+    act(async () => {
+      for (const entry of selected) {
+        const fingerprint =
+          gridFingerprintOf(entry.contentId) ??
+          (await queryClient.fetchQuery(trackCuesQuery(entry.contentId)).catch(() => null))
+            ?.gridFingerprint
+        // Taking a grid as it is needs to know which grid: unread, the track stays to review.
+        if (fingerprint === undefined && !isAdjusted(entry)) continue
+        await reviewGrid(queryClient, entry, fingerprint ?? '')
+      }
+      return { failed: false, skipped: 0 }
     })
   return (
     <div data-testid="grid-batch" className="mt-5 border-t border-[var(--color-line)] pt-4">
@@ -230,7 +259,7 @@ export function GridBatchBlock({
           )}
         </div>
       )}
-      {(measuring || count > 0) && (
+      {!inReview && (measuring || count > 0) && (
         <div className="mt-3">
           <button
             type="button"
@@ -241,6 +270,31 @@ export function GridBatchBlock({
           >
             <Grid2x2Check className="h-3.5 w-3.5" aria-hidden="true" />
             {tr('editor.cues.gridBatch.adjust', { count })}
+          </button>
+        </div>
+      )}
+      {/* Several tracks of To review are answered with the words one of them is. */}
+      {inReview && selected.length > 0 && (
+        <div className="mt-3 flex items-center gap-4">
+          {selected.some(isAdjusted) && (
+            <button
+              type="button"
+              data-testid="grid-batch-back"
+              disabled={busy}
+              onClick={() => void back()}
+              className={ACTION}
+            >
+              {tr('editor.cues.gridReview.back')}
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="grid-batch-done"
+            disabled={busy}
+            onClick={() => void review()}
+            className={ACTION}
+          >
+            {tr('editor.cues.gridBatch.done', { count: selected.length })}
           </button>
         </div>
       )}

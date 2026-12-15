@@ -1438,7 +1438,9 @@
         "inReview_one": "È in Da rivedere",
         "inReview_other": "Tutti e {{count}} sono in Da rivedere",
         "seeThem_one": "Vedilo",
-        "seeThem_other": "Vedili"
+        "seeThem_other": "Vedili",
+        "done_one": "Rivisto",
+        "done_other": "Rivisti"
       },
       "gridReview": {
         "adjusted": "Surco ha regolato questa griglia il {{date}}",

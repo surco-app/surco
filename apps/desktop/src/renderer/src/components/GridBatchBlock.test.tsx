@@ -20,6 +20,7 @@ import {
   resetCueSession,
   undoGridAdjusts,
 } from '../lib/cueSession'
+import type { putGridBack as PutGridBack, reviewGrid as ReviewGrid } from '../lib/gridReviewActions'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { GridBatchBlock } from './GridBatchBlock'
@@ -31,7 +32,16 @@ vi.mock('../lib/cueGridBatch', () => ({
   adjustGrids,
   keepGridAsides: async () => {},
   saveAdjustedGrids,
+  savableOf: async () => () => true,
   undoAdjustedGrids,
+}))
+
+const putGridBack = vi.hoisted(() => vi.fn<typeof PutGridBack>())
+const reviewGrid = vi.hoisted(() => vi.fn<typeof ReviewGrid>())
+vi.mock('../lib/gridReviewActions', async (original) => ({
+  ...(await original<typeof import('../lib/gridReviewActions')>()),
+  putGridBack,
+  reviewGrid,
 }))
 
 // What the batch does to a track: the grids it saves and the ones it sets aside are told by
@@ -88,6 +98,8 @@ afterEach(() => {
   adjustGrids.mockReset()
   saveAdjustedGrids.mockReset()
   undoAdjustedGrids.mockReset()
+  putGridBack.mockReset()
+  reviewGrid.mockReset()
   fingerprints.clear()
 })
 
@@ -98,6 +110,8 @@ function setup({
   accepted = {},
   entries = [],
   toReview = false,
+  inReview = false,
+  gridFingerprint,
 }: {
   checks?: Record<string, GridCheck | null | undefined>
   results?: Record<string, Outcome>
@@ -105,6 +119,8 @@ function setup({
   accepted?: Record<string, string>
   entries?: GridReviewEntry[]
   toReview?: boolean
+  inReview?: boolean
+  gridFingerprint?: string
 } = {}) {
   // The store of the main process, which tells its windows of every change.
   let stored = [...entries]
@@ -125,7 +141,26 @@ function setup({
         return () => heard.delete(listener)
       },
     },
+    cues: {
+      trackCues: async (contentId) =>
+        gridFingerprint === undefined
+          ? null
+          : {
+              contentId,
+              analysed: true,
+              grid: [],
+              strong: [],
+              phrases: [],
+              cues: [],
+              wave: null,
+              durationMs: 1000,
+              fingerprint: 'f0',
+              gridFingerprint,
+            },
+    },
   })
+  putGridBack.mockImplementation(async () => ({ back: [], skipped: [], failed: false }))
+  reviewGrid.mockImplementation(async () => {})
   const keepPending = (t: AutoMarkTarget) => {
     keepDraft(t.contentId, `k${t.contentId}`, AFTER, { ...t, fingerprint: 'f0' })
     keepGridAdjust(t.contentId, { kind: 'adjusted', before: null, after: AFTER })
@@ -161,6 +196,7 @@ function setup({
           checkOf={(contentId) => checks[contentId]}
           onShowInList={onShowInList}
           onShowReview={toReview ? onShowReview : undefined}
+          inReview={inReview}
         />
       </SettingsProvider>
     </QueryClientProvider>
@@ -553,5 +589,101 @@ describe('Grid over several selected tracks', () => {
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     await waitFor(() => expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull())
     await act(async () => release())
+  })
+})
+
+// A selection inside To review is the tracks Surco is asking about. One of them is answered
+// with «Volver a la anterior» and «Revisada» on its notice, and several get the same two.
+describe('Grid over several tracks selected in To review', () => {
+  const IN_REVIEW = {
+    inReview: true,
+    checks: { '201': ON_BEATS, '202': LATE, '203': LATE },
+    entries: [adjustedEntry('201'), asideEntry('202')],
+  }
+
+  it('offers the two answers of one track in place of the button and the undo', async () => {
+    setup(IN_REVIEW)
+    expect(await screen.findByTestId('grid-batch-back')).toHaveTextContent('Volver a la anterior')
+    expect(screen.getByTestId('grid-batch-done')).toHaveTextContent('Revisadas')
+    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
+    expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('grid-batch-undo')).not.toBeInTheDocument()
+  })
+
+  it('speaks of one grid when only one of the selected tracks has an entry', async () => {
+    setup({ ...IN_REVIEW, entries: [asideEntry('202')] })
+    expect(await screen.findByTestId('grid-batch-done')).toHaveTextContent(/^Revisada$/)
+  })
+
+  // There is no grid to go back to on a track Surco did not touch.
+  it('offers no way back when Surco adjusted none of them', async () => {
+    setup({ ...IN_REVIEW, entries: [asideEntry('202')] })
+    await screen.findByTestId('grid-batch-done')
+    expect(screen.queryByTestId('grid-batch-back')).not.toBeInTheDocument()
+  })
+
+  it('offers neither over tracks that are in To review for something else', async () => {
+    setup({ ...IN_REVIEW, entries: [] })
+    await screen.findByTestId('grid-batch-show')
+    expect(screen.queryByTestId('grid-batch-back')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('grid-batch-done')).not.toBeInTheDocument()
+  })
+
+  it('puts back the grids Surco adjusted, holding both answers while it saves, and counts the ones the DJ changed since', async () => {
+    let release = (_: { back: string[]; skipped: string[]; failed: boolean }) => {}
+    setup(IN_REVIEW)
+    putGridBack.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
+    fireEvent.click(await screen.findByTestId('grid-batch-back'))
+    await waitFor(() => expect(putGridBack).toHaveBeenCalledTimes(1))
+    expect(putGridBack.mock.calls[0][3]).toEqual([adjustedEntry('201'), asideEntry('202')])
+    expect(screen.getByTestId('grid-batch-back')).toBeDisabled()
+    expect(screen.getByTestId('grid-batch-done')).toBeDisabled()
+    await act(async () => release({ back: [], skipped: ['201'], failed: false }))
+    expect(await screen.findByTestId('grid-batch-not-back')).toHaveTextContent(
+      '1 no se pudo devolver porque la cambiaste después',
+    )
+    expect(screen.getByTestId('grid-batch-back')).toBeEnabled()
+  })
+
+  it('says the save failed when the grids could not be saved back', async () => {
+    setup(IN_REVIEW)
+    putGridBack.mockImplementation(async () => ({ back: [], skipped: [], failed: true }))
+    fireEvent.click(await screen.findByTestId('grid-batch-back'))
+    expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
+  })
+
+  // Reviewed on a grid set aside takes it as it is, so each goes with the grid its track has.
+  it('reviews every selected grid, each with the grid its track holds', async () => {
+    fingerprints.set('201', 'g-201')
+    fingerprints.set('202', 'g-202')
+    setup(IN_REVIEW)
+    fireEvent.click(await screen.findByTestId('grid-batch-done'))
+    await waitFor(() => expect(reviewGrid).toHaveBeenCalledTimes(2))
+    expect(reviewGrid.mock.calls.map(([, entry, fingerprint]) => [entry, fingerprint])).toEqual([
+      [adjustedEntry('201'), 'g-201'],
+      [asideEntry('202'), 'g-202'],
+    ])
+  })
+
+  it('reads the grid of a track nobody measured before taking it as it is', async () => {
+    setup({ ...IN_REVIEW, entries: [asideEntry('202')], gridFingerprint: 'g-read' })
+    fireEvent.click(await screen.findByTestId('grid-batch-done'))
+    await waitFor(() => expect(reviewGrid).toHaveBeenCalledTimes(1))
+    expect(reviewGrid.mock.calls[0][2]).toBe('g-read')
+  })
+
+  // Accepted without knowing which grid, any grid the track ever had would pass for it.
+  it('leaves to review a grid set aside on a track that cannot be read', async () => {
+    setup({ ...IN_REVIEW, entries: [asideEntry('202')] })
+    const done = await screen.findByTestId('grid-batch-done')
+    fireEvent.click(done)
+    await waitFor(() => expect(done).toBeDisabled())
+    await waitFor(() => expect(done).toBeEnabled())
+    expect(reviewGrid).not.toHaveBeenCalled()
   })
 })

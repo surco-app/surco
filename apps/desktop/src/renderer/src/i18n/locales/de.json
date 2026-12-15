@@ -1438,7 +1438,9 @@
         "inReview_one": "Steht in Zu prüfen",
         "inReview_other": "Alle {{count}} stehen in Zu prüfen",
         "seeThem_one": "Ansehen",
-        "seeThem_other": "Ansehen"
+        "seeThem_other": "Ansehen",
+        "done_one": "Geprüft",
+        "done_other": "Geprüft"
       },
       "gridReview": {
         "adjusted": "Surco hat dieses Raster am {{date}} angepasst",

@@ -1438,7 +1438,9 @@
         "inReview_one": "Il est dans À vérifier",
         "inReview_other": "Les {{count}} sont dans À vérifier",
         "seeThem_one": "Le voir",
-        "seeThem_other": "Les voir"
+        "seeThem_other": "Les voir",
+        "done_one": "Vérifié",
+        "done_other": "Vérifiés"
       },
       "gridReview": {
         "adjusted": "Surco a ajusté cette grille le {{date}}",

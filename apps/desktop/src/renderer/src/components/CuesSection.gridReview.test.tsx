@@ -398,4 +398,44 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await waitFor(() => expect(gridReviews.add).toHaveBeenCalledWith([ASIDE]))
     expect(reviews.entries).toEqual([ASIDE])
   })
+
+  // Either Reviewed is the DJ saying they have looked at the track. The grid's closed the
+  // grid alone, and the track stayed in To review for a conversion already looked at.
+  it('closes the conversion entry with the Reviewed of the grid notice', async () => {
+    let listed: ReplacedEntry[] = [
+      {
+        newPath: '/m/g.wav',
+        oldPath: '/m/g.mp3',
+        replacedAt: 1,
+        shift: { moved: 120 },
+        pending: ['rekordbox'],
+      },
+    ]
+    const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => {
+      const [was] = listed
+      listed = []
+      return was
+    })
+    const { gridReviews } = setup({
+      entries: [ASIDE],
+      api: { replacedTracks: async () => listed, reviewReplaced },
+    })
+    await ready()
+    await notice()
+    await screen.findByTestId('cues-reviewed')
+    fireEvent.click(screen.getByTestId('grid-review-done'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith('103', 'g-left'))
+    await waitFor(() => expect(reviewReplaced).toHaveBeenCalledWith('/m/g.wav', undefined))
+    await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
+  })
+
+  it('reviews no conversion from the grid notice of a track that was not converted', async () => {
+    const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => null)
+    const { gridReviews } = setup({ entries: [ASIDE], api: { reviewReplaced } })
+    await ready()
+    await notice()
+    fireEvent.click(screen.getByTestId('grid-review-done'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalled())
+    expect(reviewReplaced).not.toHaveBeenCalled()
+  })
 })

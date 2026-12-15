@@ -1438,7 +1438,9 @@
         "inReview_one": "És a Per revisar",
         "inReview_other": "Les {{count}} són a Per revisar",
         "seeThem_one": "Veure-la",
-        "seeThem_other": "Veure-les"
+        "seeThem_other": "Veure-les",
+        "done_one": "Revisada",
+        "done_other": "Revisades"
       },
       "gridReview": {
         "adjusted": "Surco va ajustar aquesta graella el {{date}}",

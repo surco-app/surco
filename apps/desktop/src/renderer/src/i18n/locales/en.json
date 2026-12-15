@@ -1438,7 +1438,9 @@
         "inReview_one": "It is in To review",
         "inReview_other": "All {{count}} are in To review",
         "seeThem_one": "See it",
-        "seeThem_other": "See them"
+        "seeThem_other": "See them",
+        "done_one": "Reviewed",
+        "done_other": "Reviewed"
       },
       "gridReview": {
         "adjusted": "Surco adjusted this grid on {{date}}",
