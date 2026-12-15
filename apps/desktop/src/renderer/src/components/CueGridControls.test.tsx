@@ -7,7 +7,6 @@ import {
   downbeatAt,
   type EditableGrid,
   fitGrid,
-  gridAnchors,
   gridBeats,
   toggleAnchor,
 } from '../../../shared/gridEdit'
@@ -559,7 +558,7 @@ describe('CueGridControls', () => {
   it('opens a zone at the playhead with the anchor button, and closes it when pressed again there', () => {
     const onChange = setup({ playheadMs: 40010 })
     fireEvent.click(screen.getByTestId('cues-grid-anchor'))
-    expect(gridAnchors(lastGrid(onChange) as EditableGrid)).toEqual([40046])
+    expect((lastGrid(onChange) as EditableGrid).zones?.map((z) => z.fromMs)).toEqual([40046])
   })
 
   // Playing, the controls are drawn again only when what they show changes: a press reads where
@@ -567,7 +566,7 @@ describe('CueGridControls', () => {
   it('acts at the playhead as it is when pressed, though the controls were drawn earlier', () => {
     const onChange = setup({ playheadMs: 4046, livePlayheadMs: () => 40010 })
     fireEvent.click(screen.getByTestId('cues-grid-anchor'))
-    expect(gridAnchors(lastGrid(onChange) as EditableGrid)).toEqual([40046])
+    expect((lastGrid(onChange) as EditableGrid).zones?.map((z) => z.fromMs)).toEqual([40046])
   })
 
   it('names the anchor button for what it will do at the playhead', () => {

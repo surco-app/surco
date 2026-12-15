@@ -37,7 +37,6 @@ import {
   type DraftContext,
   type DraftCue,
   type DraftGhost,
-  draftGridChanged,
   draftGridEdited,
   draftPoints,
   dropFits,
@@ -61,9 +60,9 @@ import {
   type EditableGrid,
   editAt,
   editableGridOf,
-  gridAnchors,
   gridBeats,
   pinGrid,
+  SAME_TEMPO_RATIO,
   sameGrid,
   shiftGrid,
   zoneAt,
@@ -102,6 +101,12 @@ import {
 } from '../hooks/useTrackCues'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
+import {
+  forgetAutoSavedGrid,
+  keepAutoSavedGrid,
+  undoAutoSavedGrid,
+  useAutoSavedGrid,
+} from '../lib/autoSavedGrid'
 import type { CueActions } from '../lib/commands'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
@@ -157,6 +162,8 @@ import {
   subscribeFocusHold,
   takeHeldFocus,
 } from '../lib/focusHold'
+import { judgeFitted } from '../lib/gridAdjust'
+import { auditCheckOf } from '../lib/gridAuditCheck'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
@@ -753,10 +760,14 @@ function Editing({
   const dispatch = useCallback(
     (action: DraftAction) => {
       if (!jumping.current) stopGridJump()
-      if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type)) takeShortcutUndo()
+      if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type)) {
+        takeShortcutUndo()
+        // Anything done after it is newer than the grid Auto saved, so undo steps that instead.
+        forgetAutoSavedGrid(cue.contentId)
+      }
       stepDraft(action)
     },
-    [stopGridJump],
+    [stopGridJump, cue.contentId],
   )
   // Leaving the editor mid jump lands it on the kick the DJ asked for, as a save does, so the
   // kept draft never holds a grid part way that a later Save all would write.
@@ -974,10 +985,16 @@ function Editing({
   // until the grid is the one it left.
   const asksForAuto =
     needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+  const [, setLeftAlone] = useState(0)
   const fitGridByHand = (next: EditableGrid) => {
     // Auto hands back the very grid it was given when it leaves it alone: nothing to carry the
-    // cues onto, nothing to undo.
-    if (next === state.grid) return
+    // cues onto, nothing to undo. It is still the grid Auto left, or the button would go on
+    // asking for a press that changes nothing.
+    if (next === state.grid) {
+      keepAutoFittedGrid(cue.contentId, next)
+      setLeftAlone((n) => n + 1)
+      return
+    }
     setGridPressed(false)
     fitGridTo(next)
   }
@@ -1604,6 +1621,7 @@ function Editing({
       // step, so ⌘Z takes that back before stepping the draft.
       const shortcut = takeShortcutUndo()
       if (shortcut) shortcut()
+      else if (autoSaved) void undoAutoSave()
       else dispatch({ type: 'undo' })
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
     else if (key.type === 'save') {
@@ -1780,8 +1798,7 @@ function Editing({
     await handingOver
     return true
   }
-  const save = async () => {
-    const draft = finishGridJump()
+  const saveDraft = async (draft: CueDraft) => {
     const saved = await send(
       [
         {
@@ -1800,6 +1817,7 @@ function Editing({
     if (saved) setProposed(null)
     return saved
   }
+  const save = () => saveDraft(finishGridJump())
   // Null once this editor is gone, so a save that lands after the DJ moved on knows it.
   const shownTrack = useRef<string | null>(cue.contentId)
   useEffect(() => {
@@ -1827,6 +1845,76 @@ function Editing({
     // Stepping focuses the list row, which on the last row stays put behind the full editor,
     // so the keys would act on a list the DJ cannot see.
     if (maximized) requestAnimationFrame(() => focusEditor())
+  }
+  // Auto and then Save was two presses on every track. Auto saves by itself only what the batch
+  // would have saved unseen: a grid measured on the kicks, closer to them than the one it
+  // replaces and with no cue off its beat, on a track with nothing else waiting to be saved.
+  // Anything short of that stays on screen unsaved, for the DJ to look at.
+  const latest = useRef(state)
+  latest.current = state
+  const autoFit = async (next: EditableGrid) => {
+    const was = state.grid
+    fitGridByHand(next)
+    if (next === was || !was || !gridFit) return
+    // Suggestions still on screen are waiting for the grid: a save here would count as the DJ's
+    // answer for the track and take them away.
+    if (
+      !unchanged ||
+      proposals.length > 0 ||
+      blocked ||
+      savingRef.current ||
+      gridCheck?.kind !== 'measured'
+    )
+      return
+    const fittedOn = cue.contentId
+    const verdict = await judgeFitted({
+      draft: { ...state, grid: was },
+      ctx,
+      was: ctx.beats,
+      grid: next,
+      before: gridCheck,
+      otherTempo: Math.abs(gridFit.bpm - was.bpm) / was.bpm >= SAME_TEMPO_RATIO,
+      heardBpm: gridFit.bpm,
+      durationMs: read.durationMs,
+      toleranceMs: tolerance,
+      checkOf: (beats) => auditCheckOf(fittedOn, beats, 'high', programBeats),
+    })
+    if (verdict.kind !== 'adjusted' || shownTrack.current !== fittedOn) return
+    // Touched again while Surco measured: what is on screen is no longer what was judged.
+    const shown = latest.current
+    if (
+      !sameGrid(shown.grid, next) ||
+      JSON.stringify(wantedOfDraft(shown.cues)) !==
+        JSON.stringify(wantedOfDraft(verdict.draft.cues)) ||
+      savingRef.current
+    )
+      return
+    savingRef.current = true
+    setSaving(true)
+    const saved = await saveDraft(shown)
+    savingRef.current = false
+    setSaving(false)
+    if (saved)
+      keepAutoSavedGrid({
+        contentId: fittedOn,
+        path: cue.path,
+        label: cue.label,
+        flowId: state.flowId,
+        grid: was,
+        cues: state.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+      })
+  }
+  // A save leaves the draft no step to go back: the editor opens again on what the program
+  // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.
+  const autoSaved = useAutoSavedGrid(cue.contentId)
+  const undoAutoSave = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    const undone = await undoAutoSavedGrid(queryClient, twinSettings, savable).catch(() => false)
+    savingRef.current = false
+    setSaving(false)
+    setSaveFailed(!undone)
   }
   const copy = copyOf(cue.contentId)
   const unsavedTracks = [...unsavedSet].filter(savable).length
@@ -2028,9 +2116,10 @@ function Editing({
       type="button"
       data-testid="cues-step-back"
       aria-label={tr('editor.cues.undo')}
-      disabled={state.past.length === 0}
+      disabled={state.past.length === 0 && !autoSaved}
       onClick={() => {
-        dispatch({ type: 'undo' })
+        if (autoSaved) void undoAutoSave()
+        else dispatch({ type: 'undo' })
         if (maximized) focusEditor()
       }}
       className={`press flex shrink-0 items-center justify-center text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg disabled:pointer-events-none disabled:opacity-40 ${
@@ -2055,7 +2144,6 @@ function Editing({
         driftMs,
       }))
   const offGridKeys = offGrid.map((o) => o.key)
-  const programAnchors = programGrid ? gridAnchors(programGrid) : []
   const offGridBar = (
     <CueOffGridBar
       off={offGrid}
@@ -2244,7 +2332,7 @@ function Editing({
       onClick={() =>
         state.grid &&
         gridFit &&
-        fitGridByHand(
+        void autoFit(
           autoFitGrid(state.grid, gridFit, head.get(), programBeats, rekordboxGrid, programGrid),
         )
       }
@@ -2298,9 +2386,6 @@ function Editing({
           <CueWave
             program={programOf(cue.contentId)}
             offGrid={offGridKeys}
-            anchors={
-              state.grid && draftGridChanged(state) ? gridAnchors(state.grid) : programAnchors
-            }
             wave={read.wave}
             grid={grid}
             quantize={quantize}
@@ -2330,7 +2415,6 @@ function Editing({
   const detail = (
     <CueWaveDetail
       offGrid={offGridKeys}
-      anchors={state.grid && draftGridChanged(state) ? gridAnchors(state.grid) : programAnchors}
       source={source}
       grid={grid}
       cues={waveCues}
@@ -3071,7 +3155,7 @@ function Editing({
                               playheadMs={playheadMs}
                               livePlayheadMs={head.get}
                               onChange={setGrid}
-                              onFit={fitGridByHand}
+                              onFit={(next) => void autoFit(next)}
                               onDone={focusEditor}
                               zones={rekordboxGrid}
                               kicks={programBeats}

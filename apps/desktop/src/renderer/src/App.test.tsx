@@ -1329,8 +1329,32 @@ describe('App Engine DJ cues', () => {
     expect(autoMarkOf('engine:11')).toEqual({ kind: 'unanalysed' })
   })
 
-  it('turns on the bad grid filter from the grid block of the selection', async () => {
-    openEngine({ cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) } })
+  it('turns on the bad grid filter from the row of the grids off the beats', async () => {
+    const grid = Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+    openEngine({
+      cues: {
+        trackCues: vi.fn<Api['cues']['trackCues']>(async (contentId) => ({
+          contentId,
+          analysed: true,
+          clockLeadMs: 0,
+          grid,
+          strong: [],
+          phrases: [],
+          cues: [],
+          wave: null,
+          durationMs: 200000,
+          fingerprint: 'f0',
+          gridFingerprint: 'g0',
+        })),
+        queued: vi.fn<Api['cues']['queued']>(async () => null),
+        gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => ({
+          windows: beats.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs: 60 })),
+          total: Math.ceil(beats.length / 8),
+          periodMs: 500,
+          heardPerMinute: 30,
+        })),
+      },
+    })
     await openFriday()
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[0])
@@ -1361,9 +1385,9 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(rows[0])
     fireEvent.click(rows[1], { metaKey: true })
     expect(await screen.findByTestId('grid-batch-unmeasurable')).toHaveTextContent(
-      i18n.t('editor.cues.gridBatch.unmeasurable', { count: 2 }),
+      `${i18n.t('editor.cues.gridBatch.unmeasured')}2`,
     )
-    expect(screen.queryByTestId('grid-batch-summary')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('grid-batch-on')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-measuring')).not.toBeInTheDocument()
   })
 
@@ -1384,6 +1408,52 @@ describe('App Engine DJ cues', () => {
     expect(screen.queryByTestId('cues-multi')).not.toBeInTheDocument()
     expect(rows[1]).toHaveAttribute('aria-selected', 'true')
     expect(rows[0]).toHaveAttribute('aria-selected', 'false')
+  })
+
+  // The DJ working through a batch of grids opens one it set aside. The selection the batch
+  // ran on was gone for good, and with it the list of the others still to look at.
+  it('goes back from a track the grid block opened to the selection it was opened from', async () => {
+    openEngine({ cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) } })
+    await openFriday()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    act(() =>
+      keepGridAdjust('engine:12', {
+        kind: 'review',
+        reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 },
+      }),
+    )
+    fireEvent.click(await screen.findByTestId('grid-batch-open-engine:12'))
+    fireEvent.click(await screen.findByTestId('editor-back-to-selection'))
+    expect(await screen.findByTestId('cues-multi')).toBeInTheDocument()
+    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
+    expect(rows[1]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('grid-batch-open-engine:12')).toBeInTheDocument()
+    expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument()
+  })
+
+  it('offers no way back once the DJ selects another track by hand', async () => {
+    openEngine({ cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) } })
+    await openFriday()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    act(() =>
+      keepGridAdjust('engine:12', {
+        kind: 'review',
+        reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 },
+      }),
+    )
+    fireEvent.click(await screen.findByTestId('grid-batch-open-engine:12'))
+    expect(await screen.findByTestId('editor-back-to-selection')).toBeInTheDocument()
+    fireEvent.click(rows[0])
+    await waitFor(() =>
+      expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument(),
+    )
+    fireEvent.click(rows[1])
+    await act(async () => {})
+    expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument()
   })
 
   it('shows on each row of an Engine DJ playlist what Auto marcar left for its Engine track', async () => {

@@ -1,26 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Grid2x2Check } from 'lucide-react'
+import { Check, ChevronRight, Grid2x2Check } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { programOf } from '../../../shared/djProgram'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
-import { adjustGrids } from '../lib/cueGridBatch'
+import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
-import {
-  type GridAdjust,
-  undoGridAdjusts,
-  useGridAdjusts,
-  useGridAdjustsUndoable,
-} from '../lib/cueSession'
+import { type GridAdjust, useGridAdjusts, useGridAdjustsUndoable } from '../lib/cueSession'
 import { formatUpTo } from '../lib/numberFormat'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { useAppSettings } from '../lib/settingsContext'
 
 const PRIMARY =
   'press inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
-const LINK = 'press text-xs text-fg-dim hover:text-fg'
+const ROW = 'flex h-8 items-center gap-2.5'
+const LINED = 'border-t border-[var(--color-line)] first:border-t-0'
+const ACTION =
+  'press shrink-0 text-xs text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40'
 
 export function GridBatchBlock({
   targets,
@@ -39,31 +37,29 @@ export function GridBatchBlock({
   const adjusts = useGridAdjusts()
   const undoable = useGridAdjustsUndoable(targets.map((t) => t.contentId))
   const [busy, setBusy] = useState(false)
+  const [at, setAt] = useState<{ index: number; label: string } | null>(null)
+  const [saveFailed, setSaveFailed] = useState(false)
   if (targets.every((t) => cueProgramOf(t.contentId).fixedGrid !== null)) return null
+  const adjustOf = (contentId: string) => adjusts.get(contentId)
   const checks = targets.map((t) => checkOf(t.contentId))
   const done = checks.filter((c) => c !== undefined).length
   const measuring = done < targets.length
-  const count = checks.filter((c) => c && needsGridFix(c, settings.cueGridTolerance)).length
-  const unmeasurable = checks.filter((c) => c === null).length
-  const rest = targets.length - count - unmeasurable
-  const summary =
-    count === 0 && unmeasurable === 0
-      ? tr('editor.cues.gridBatch.allFine')
-      : [
-          ...(count > 0
-            ? [tr('editor.cues.gridBatch.needs', { count, total: targets.length })]
-            : []),
-          ...(rest > 0 ? [tr('editor.cues.gridBatch.alreadyFine', { count: rest })] : []),
-        ].join(' ')
-  const adjustOf = (contentId: string) => adjusts.get(contentId)
-  const ofKind = (kind: GridAdjust['kind']) =>
-    targets.filter((t) => adjustOf(t.contentId)?.kind === kind).length
-  const tally = [
-    ['adjusted', tr('editor.cues.gridBatch.adjusted'), ofKind('adjusted')],
-    ['fine', tr('editor.cues.gridBatch.fine'), ofKind('fine')],
-    ['unmeasured', tr('editor.cues.gridBatch.unmeasured'), ofKind('unmeasured')],
-    ['review', tr('editor.cues.gridBatch.review'), ofKind('review')],
-  ] as const
+  // One count, each track in one row: the rows add up to the selection, so the DJ never
+  // reconciles what the grids are with what a past run did.
+  const rowOf = (target: AutoMarkTarget, check: GridCheck | null | undefined) => {
+    if (adjustOf(target.contentId)?.kind === 'review') return 'review'
+    if (check === null) return 'unmeasured'
+    return check && needsGridFix(check, settings.cueGridTolerance) ? 'off' : 'on'
+  }
+  const rows = targets.map((t, i) => rowOf(t, checks[i]))
+  const inRow = (row: ReturnType<typeof rowOf>) => rows.filter((r) => r === row).length
+  const count = inRow('off')
+  const adjusted = targets.flatMap((t) => {
+    const adjust = adjustOf(t.contentId)
+    return adjust?.kind === 'adjusted' ? [adjust] : []
+  })
+  const saved = adjusted.filter((a) => a.saved).length
+  const pending = adjusted.length - saved
   const bpm = (value: number) => formatUpTo(value, 1, i18n.language)
   const reasonOf = (contentId: string, adjust: GridAdjust & { kind: 'review' }) => {
     const { reason } = adjust
@@ -85,34 +81,99 @@ export function GridBatchBlock({
   const adjust = async () => {
     setBusy(true)
     try {
-      await adjustGrids(queryClient, targets, settings)
+      await adjustGrids(queryClient, targets, settings, (index, target) =>
+        setAt({ index, label: target.label }),
+      )
+      setAt(null)
+      setSaveFailed((await saveAdjustedGrids(queryClient, targets, settings)) === false)
+    } finally {
+      setBusy(false)
+      setAt(null)
+    }
+  }
+  const undo = async () => {
+    setBusy(true)
+    try {
+      const ids = targets.map((t) => t.contentId)
+      setSaveFailed(!(await undoAdjustedGrids(queryClient, ids, settings)))
     } finally {
       setBusy(false)
     }
   }
   return (
     <div data-testid="grid-batch" className="mt-5 border-t border-[var(--color-line)] pt-4">
-      <div className="flex items-baseline justify-between gap-4">
-        <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.gridBatch.title')}</p>
-        <button type="button" data-testid="grid-batch-show" onClick={onShowInList} className={LINK}>
-          {tr('editor.cues.gridBatch.show')}
-        </button>
-      </div>
+      <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.gridBatch.title')}</p>
       {measuring ? (
         <p data-testid="grid-batch-measuring" className="mt-2 text-xs text-fg-dim">
           {tr('editor.cues.gridBatch.measuring', { done, total: targets.length })}
         </p>
       ) : (
-        summary && (
-          <p data-testid="grid-batch-summary" className="mt-2 text-xs text-fg-dim">
-            {summary}
-          </p>
-        )
-      )}
-      {!measuring && unmeasurable > 0 && (
-        <p data-testid="grid-batch-unmeasurable" className="mt-1 text-xs text-fg-dim">
-          {tr('editor.cues.gridBatch.unmeasurable', { count: unmeasurable })}
-        </p>
+        <div className="mt-1 text-xs">
+          {count > 0 && (
+            <button
+              type="button"
+              data-testid="grid-batch-show"
+              onClick={onShowInList}
+              className={`${ROW} press w-full text-left text-warn hover:text-fg`}
+            >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden="true" />
+              {tr('editor.cues.gridBatch.off')}
+              <span className="ml-auto tabular-nums">{count}</span>
+              <ChevronRight className="h-3 w-3 text-fg-faint" aria-hidden="true" />
+            </button>
+          )}
+          {review.length > 0 && (
+            <div data-testid="grid-batch-review" className={LINED}>
+              <p className={`${ROW} text-warn`}>
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden="true" />
+                {tr('editor.cues.gridBatch.review')}
+                <span className="ml-auto tabular-nums">{review.length}</span>
+                <span className="w-3" />
+              </p>
+              <ul className="pl-3.5">
+                {review.map(({ target, reason }) => (
+                  <li
+                    key={target.contentId}
+                    data-testid={`grid-batch-review-${target.contentId}`}
+                    className="flex items-center gap-3 border-t border-[var(--color-line)] py-1.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-fg">{target.label}</p>
+                      <p className="truncate text-fg-dim">{reason}</p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid={`grid-batch-open-${target.contentId}`}
+                      onClick={() => onOpen(target.contentId)}
+                      className={ACTION}
+                    >
+                      {tr('editor.cues.gridBatch.open')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {inRow('on') > 0 && (
+            <p data-testid="grid-batch-on" className={`${ROW} ${LINED} text-fg-muted`}>
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-good" aria-hidden="true" />
+              {tr('editor.cues.gridBatch.on')}
+              <span className="ml-auto text-fg tabular-nums">{inRow('on')}</span>
+              <span className="w-3" />
+            </p>
+          )}
+          {inRow('unmeasured') > 0 && (
+            <p data-testid="grid-batch-unmeasurable" className={`${ROW} ${LINED} text-fg-muted`}>
+              <span
+                className="h-1.5 w-1.5 shrink-0 rounded-full border border-[var(--color-fg-faint)]"
+                aria-hidden="true"
+              />
+              {tr('editor.cues.gridBatch.unmeasured')}
+              <span className="ml-auto text-fg tabular-nums">{inRow('unmeasured')}</span>
+              <span className="w-3" />
+            </p>
+          )}
+        </div>
       )}
       {(measuring || count > 0) && (
         <div className="mt-3">
@@ -128,64 +189,62 @@ export function GridBatchBlock({
           </button>
         </div>
       )}
-      {tally.some(([, , n]) => n > 0) && (
-        <dl data-testid="grid-batch-tally" className="mt-3 grid gap-1 text-xs">
-          {tally
-            .filter(([, , n]) => n > 0)
-            .map(([kind, label, n]) => (
-              <div
-                key={kind}
-                className={`flex justify-between gap-4 ${kind === 'review' ? 'text-warn' : 'text-fg-dim'}`}
-              >
-                <dt>{label}</dt>
-                <dd className={`tabular-nums ${kind === 'review' ? 'text-warn' : 'text-fg'}`}>
-                  {n}
-                </dd>
-              </div>
-            ))}
-        </dl>
-      )}
-      {review.length > 0 && (
-        <div
-          data-testid="grid-batch-review"
-          className="mt-3 rounded-lg border border-[var(--color-line)] text-xs"
-        >
-          <p className="px-3 pt-2.5 pb-1.5 text-fg-dim">
-            {tr('editor.cues.gridBatch.reviewTitle')}
+      {/* A playlist read off a NAS takes minutes a hundred tracks: the button alone, greyed, read
+          as a press that did nothing. */}
+      {at && (
+        <div data-testid="grid-batch-progress" className="mt-3 text-xs text-fg-dim">
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={targets.length}
+            aria-valuenow={at.index}
+            className="h-0.5 overflow-hidden rounded-full bg-[var(--color-line)]"
+          >
+            <div
+              className="h-full origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard motion-reduce:transition-none"
+              style={{ transform: `scaleX(${at.index / targets.length})` }}
+            />
+          </div>
+          <p className="mt-1.5 flex gap-1.5">
+            <span className="shrink-0 tabular-nums">
+              {tr('editor.cues.gridBatch.progress', { done: at.index + 1, total: targets.length })}
+            </span>
+            <span data-testid="grid-batch-progress-track" className="min-w-0 truncate text-fg">
+              {at.label}
+            </span>
           </p>
-          <ul>
-            {review.map(({ target, reason }) => (
-              <li
-                key={target.contentId}
-                data-testid={`grid-batch-review-${target.contentId}`}
-                className="flex items-center gap-3 border-t border-[var(--color-line)] px-3 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-fg">{target.label}</p>
-                  <p className="text-fg-dim">{reason}</p>
-                </div>
-                <button
-                  type="button"
-                  data-testid={`grid-batch-open-${target.contentId}`}
-                  onClick={() => onOpen(target.contentId)}
-                  className="press shrink-0 rounded-lg border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted transition-colors hover:text-fg"
-                >
-                  {tr('editor.cues.gridBatch.open')}
-                </button>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
-      {undoable && (
-        <button
-          type="button"
-          data-testid="grid-batch-undo"
-          onClick={() => undoGridAdjusts(targets.map((t) => t.contentId))}
-          className={`mt-3 ${LINK}`}
-        >
-          {tr('editor.cues.gridBatch.undo')}
-        </button>
+      {saveFailed && (
+        <p data-testid="grid-batch-save-failed" className="mt-3 text-xs text-warn">
+          {tr('editor.cues.saveFailed')}
+        </p>
+      )}
+      {(adjusted.length > 0 || undoable) && (
+        <p data-testid="grid-batch-result" className="mt-3 flex items-center gap-3 text-xs">
+          {saved > 0 && (
+            <span className="flex items-center gap-1.5 text-fg-dim">
+              <Check className="h-3 w-3 text-good" aria-hidden="true" />
+              {tr('editor.cues.gridBatch.savedLine', { count: saved })}
+            </span>
+          )}
+          {pending > 0 && (
+            <span className="text-fg-dim">
+              {tr('editor.cues.gridBatch.pendingLine', { count: pending })}
+            </span>
+          )}
+          {undoable && (
+            <button
+              type="button"
+              data-testid="grid-batch-undo"
+              disabled={busy}
+              onClick={() => void undo()}
+              className={ACTION}
+            >
+              {tr('editor.cues.gridBatch.undo')}
+            </button>
+          )}
+        </p>
       )}
     </div>
   )
