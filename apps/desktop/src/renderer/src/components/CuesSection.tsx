@@ -165,7 +165,7 @@ import {
   takeHeldFocus,
 } from '../lib/focusHold'
 import { forgetGridReviews } from '../lib/forgetGridReviews'
-import { type GridAdjustResult, judgeAuto } from '../lib/gridAdjust'
+import { type GridAdjustResult, judgeAuto, leftForTempo } from '../lib/gridAdjust'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { gridRefIn } from '../lib/gridCollection'
@@ -1143,6 +1143,8 @@ function Editing({
     [manual],
   )
   const acceptAll = useMemo(() => batchOf(proposals.map((p) => p.ms)), [proposals, batchOf])
+  const proposalsNow = useRef(proposals)
+  proposalsNow.current = proposals
   const proposalGhost = useMemo<DraftGhost | null>(
     () => (proposals.length > 0 ? ghostOf(state, acceptAll, ctx) : null),
     [proposals, acceptAll, state, ctx],
@@ -1269,11 +1271,21 @@ function Editing({
     setFitThenAccept(null)
     dispatch(batchOf(ms.map((at) => carriedMs(from, to, at, beats))))
     setProposed(null)
+    settleAccept()
   })
+  // Accept that waits for the judgement stays taken until what it places is drawn: a Return
+  // in between runs the Accept of the last render, which knew of no judgement under way.
+  const acceptingRef = useRef(false)
+  const [accepting, setAccepting] = useState(false)
+  const settleAccept = () => {
+    if (!acceptingRef.current) return
+    acceptingRef.current = false
+    setAccepting(false)
+  }
   // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
   // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
   const acceptProposals = () => {
-    if (fitThenAccept || gridDragStart.current || judgingRef.current) return
+    if (fitThenAccept || acceptingRef.current || gridDragStart.current || judgingRef.current) return
     if (reduceDraft(state, acceptAll, ctx).cues === state.cues) return
     keepAutoMarkAnswered(cue.contentId)
     // Any step stops a jump where it is, so one in flight lands on its kick first, as a save
@@ -1289,8 +1301,14 @@ function Editing({
         rekordboxGrid,
         programGrid,
       )
-      void acceptOnFit(landed, fitted, gridFit.bpm, ms)
-      return
+      // A fit that lands on the grid already there tries nothing, so nothing is judged. Only a
+      // tempo heard that has nothing to do with the grid's is told: it is why the toggle did nothing.
+      if (!sameGrid(fitted, landed)) {
+        void acceptOnFit(landed, fitted, gridFit.bpm)
+        return
+      }
+      const left = leftForTempo(landed, fitted, gridFit.bpm)
+      if (left) setAutoSaid({ contentId: cue.contentId, grid: landed, result: left })
     }
     if (state.grid && landed && landed !== state.grid) {
       setFitThenAccept({ from: state.grid, to: landed, ms, fit: false })
@@ -1302,21 +1320,25 @@ function Editing({
   // The fit Accept lays first goes through Auto's own judgement: the suggestions land on the
   // fitted grid only when it is an adjustment. Otherwise Accept still accepts, on the grid on
   // screen, and the Auto button says why the grid stayed.
-  const acceptOnFit = async (
-    was: EditableGrid,
-    fitted: EditableGrid,
-    heardBpm: number,
-    ms: number[],
-  ) => {
+  // What is placed is what is on the bar once the verdict is in: a suggestion removed, a
+  // Discard or a save while Surco measured are answers given after the press, and they stand.
+  const acceptOnFit = async (was: EditableGrid, fitted: EditableGrid, heardBpm: number) => {
     const fittedOn = cue.contentId
+    acceptingRef.current = true
+    setAccepting(true)
     const verdict = await judgeOnScreen(was, fitted, heardBpm)
-    if (shownTrack.current !== fittedOn) return
-    if (verdict?.kind === 'adjusted') {
-      fitGridTo(fitted)
-      setFitThenAccept({ from: was, to: fitted, ms, fit: true })
+    const now = latest.current.grid
+    const ms = proposalsNow.current.map((p) => p.ms)
+    if (shownTrack.current !== fittedOn || !now || ms.length === 0) {
+      settleAccept()
       return
     }
-    setFitThenAccept({ from: was, to: latest.current.grid ?? was, ms, fit: false })
+    if (verdict?.kind === 'adjusted') {
+      fitGridTo(fitted)
+      setFitThenAccept({ from: now, to: fitted, ms, fit: true })
+      return
+    }
+    setFitThenAccept({ from: now, to: now, ms, fit: false })
   }
   const dropProposal = (ms: number) => {
     setProposed((all) => (all ?? []).filter((p) => onDraftGrid(p).ms !== ms))
@@ -2400,14 +2422,27 @@ function Editing({
       data-testid="cues-auto-accept"
       aria-label={acceptLabel}
       aria-disabled={!acceptFits || undefined}
+      aria-busy={accepting || undefined}
       onClick={() => {
         acceptProposals()
         focusEditor()
       }}
-      className="press flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
+      className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
     >
       <Tooltip label={acceptLabel} hint={formatShortcut(['enter'], isMacOS())} />
-      {tr('editor.cues.auto.acceptOne')}
+      {accepting && (
+        <Loader2
+          data-testid="cues-auto-accept-spinner"
+          className="absolute inset-0 m-auto h-3 w-3 animate-spin"
+          aria-hidden="true"
+        />
+      )}
+      <span
+        data-testid="cues-auto-accept-label"
+        style={accepting ? { visibility: 'hidden' } : undefined}
+      >
+        {tr('editor.cues.auto.acceptOne')}
+      </span>
     </button>
   )
   const discardProposals = () => {

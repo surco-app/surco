@@ -12,8 +12,8 @@ import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
-import { judgeAuto } from '../lib/gridAdjust'
 import { autoMarkAnswered, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
+import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
@@ -685,6 +685,10 @@ describe('Auto judging the fit before it touches the grid', () => {
       for (const release of held.splice(0)) release()
       await new Promise((r) => setTimeout(r, 20))
     }
+    await expect(vi.mocked(judgeAuto).mock.results.at(-1)?.value).resolves.toMatchObject({
+      kind: 'same',
+    })
+    await waitFor(() => expect(fitButton()).not.toHaveAttribute('aria-busy'))
     expect(accept).not.toHaveBeenCalled()
   })
 

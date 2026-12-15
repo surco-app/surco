@@ -72,6 +72,20 @@ export async function adjustGrid(input: {
   })
 }
 
+const hearsOtherTempo = (heardBpm: number, programBpm: number) =>
+  Math.abs(heardBpm - programBpm) / programBpm >= SAME_TEMPO_RATIO
+
+// Auto hands back the grid it was given when the tempo heard has nothing to do with it. That
+// needs no reading of the grid, so Accept tells it without waiting for one.
+export function leftForTempo(
+  was: EditableGrid,
+  fitted: EditableGrid,
+  heardBpm: number,
+): GridAdjustResult | null {
+  if (fitted !== was || !hearsOtherTempo(heardBpm, was.bpm)) return null
+  return { kind: 'review', reason: { kind: 'tempo', heardBpm, programBpm: was.bpm } }
+}
+
 // The one judgement of Auto, for the batch and for the editor's button, which lays its fit
 // its own way: a grid that reads on the kicks is never touched, and a fit is handed back to
 // be applied only when it is safe to save with nobody looking at it.
@@ -94,11 +108,9 @@ export async function judgeAuto(input: {
   const fit = await fitted()
   if (!fit) return { kind: 'unmeasured' }
   const { grid, heardBpm } = fit
-  const programBpm = draft.grid.bpm
-  const otherTempo = Math.abs(heardBpm - programBpm) / programBpm >= SAME_TEMPO_RATIO
-  // Auto hands back the grid it was given when the tempo heard has nothing to do with it.
-  if (grid === draft.grid && otherTempo)
-    return { kind: 'review', reason: { kind: 'tempo', heardBpm, programBpm } }
+  const left = leftForTempo(draft.grid, grid, heardBpm)
+  if (left) return left
+  const otherTempo = hearsOtherTempo(heardBpm, draft.grid.bpm)
   return judgeFitted({
     draft,
     ctx,

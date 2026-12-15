@@ -13,6 +13,7 @@ import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { acceptAutoMarks } from '../lib/cueAutoMark'
 import { resetCueSession } from '../lib/cueSession'
+import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
@@ -24,6 +25,10 @@ const dropProposals = vi.hoisted(() =>
 vi.mock('../../../shared/autoCue', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
   return { ...actual, autoCue: { ...actual.autoCue, dropProposals } }
+})
+vi.mock('../lib/gridAdjust', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/gridAdjust')>()
+  return { ...real, judgeAuto: vi.fn(real.judgeAuto) }
 })
 
 const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32]
@@ -98,11 +103,11 @@ function setup(
   const save = vi.fn<Api['cues']['save']>(async () => {})
   installApi({
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async () => ({
+      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
         ...READ,
         grid,
         cues,
-        contentId,
+        contentId: id,
         clockLeadMs: 0,
       })),
       dropInput,
@@ -114,20 +119,22 @@ function setup(
     },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  const tree = (id: string) => (
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', cueQuantize }}>
         <CuesSection
-          cue={{ contentId, path: '/m/g.wav', label: 'Gowan' }}
+          cue={{ contentId: id, path: '/m/g.wav', label: 'Gowan' }}
           open
           onToggle={vi.fn()}
         />
       </SettingsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const { rerender } = render(tree(contentId))
   return {
     save,
     dropInput,
+    show: (id: string) => rerender(tree(id)),
     gridAudit: window.api.cues.gridAudit as ReturnType<typeof vi.fn<Api['cues']['gridAudit']>>,
   }
 }
@@ -403,12 +410,19 @@ describe('Accept judging the grid fit it lays first', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  // A tempo heard that has nothing to do with the grid's leaves Auto nothing to lay, so Accept
+  // places the suggestions at once on the grid as it is, and says why the toggle did nothing.
   it('places the suggestions on the grid as it is when Surco hears another tempo', async () => {
     const { save } = setup({ bpm: 121.5, firstMs: 46 }, '103', LATE, GRID, 'bar', [
       { id: 'c1', ms: 300000, kind: 1, color: 0 },
     ])
-    await accepted()
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const judged = vi.mocked(judgeAuto).mock.calls.length
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged)
     expect(said()).toHaveTextContent('Surco hears 121.5 BPM and rekordbox says 120')
     expect(save).not.toHaveBeenCalled()
   })
@@ -425,6 +439,188 @@ describe('Accept judging the grid fit it lays first', () => {
     expect(said()).toHaveTextContent('No beats to measure')
     expect(save).not.toHaveBeenCalled()
   })
+
+  it('places the suggestions on the grid as it is when the fresh reading hears it on the beats', async () => {
+    const { save, gridAudit } = setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    gridAudit.mockImplementation(async (_id, beats) => auditHeard(ON_BEAT, beats))
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(said()).toHaveTextContent('On the beats')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  // Fitting that lands on the grid already there tries nothing, so there is nothing to judge
+  // and nothing to say: the suggestions go down at once, as a plain accept.
+  it('places at once with no judgement and no reason when the fit is the grid as it is', async () => {
+    setup(ON_BEAT, '103', LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const judged = vi.mocked(judgeAuto).mock.calls.length
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged)
+    expect(screen.queryByTestId('cues-fit-grid-said')).toBeNull()
+  })
+})
+
+// The judgement waits for a fresh reading of the grid, and the DJ goes on meanwhile. What
+// Accept places is what is on the bar once the verdict is in: a suggestion they removed, a
+// Discard or a save in between are answers given after the press, and they stand.
+describe('Accept while it judges', () => {
+  const holdAudit = (gridAudit: ReturnType<typeof setup>['gridAudit'], heard = LATE) => {
+    const held: (() => void)[] = []
+    gridAudit.mockImplementation(
+      (_id, beats) => new Promise((resolve) => held.push(() => resolve(auditHeard(heard, beats)))),
+    )
+    return async () => {
+      await waitFor(() => expect(held.length).toBeGreaterThan(0))
+      for (let round = 0; round < 4; round++) {
+        for (const release of held.splice(0)) release()
+        await new Promise((r) => setTimeout(r, 20))
+      }
+    }
+  }
+  const accept = () => screen.getByTestId('cues-auto-accept')
+  const judgedOnce = async (judged: number) => {
+    await waitFor(() => expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged + 1))
+    await vi.mocked(judgeAuto).mock.results.at(-1)?.value
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid')).not.toHaveAttribute('aria-busy'),
+    )
+  }
+  const pressed = async (cues: TrackCues['cues'] = []) => {
+    const api = setup(LATE, '103', LATE, GRID, 'bar', cues)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const judged = vi.mocked(judgeAuto).mock.calls.length
+    const release = holdAudit(api.gridAudit)
+    fireEvent.click(accept())
+    await waitFor(() => expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged + 1))
+    return { ...api, judged, release }
+  }
+
+  it('spins over its hidden label while it judges, holding its width, and takes the next Accept', async () => {
+    const { release, gridAudit } = await pressed()
+    await waitFor(() => expect(accept()).toHaveAttribute('aria-busy', 'true'))
+    const spinner = screen.getByTestId('cues-auto-accept-spinner')
+    expect(spinner.parentElement).toBe(accept())
+    expect(spinner).toHaveClass('absolute')
+    expect(screen.getByTestId('cues-auto-accept-label')).not.toBeVisible()
+    await release()
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    undo()
+    undo()
+    gridAudit.mockImplementation(async (_id, beats) => auditHeard(LATE, beats))
+    await suggest()
+    expect(accept()).not.toHaveAttribute('aria-busy')
+    expect(screen.queryByTestId('cues-auto-accept-spinner')).toBeNull()
+    expect(screen.getByTestId('cues-auto-accept-label')).toBeVisible()
+    fireEvent.click(accept())
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+  })
+
+  it('does not bring back a suggestion the DJ removed meanwhile, and places the rest', async () => {
+    const { release } = await pressed()
+    fireEvent.mouseEnter(screen.getByTestId('cue-wave-suggestion-hit-128000'))
+    fireEvent.click(screen.getByTestId('cue-wave-suggestion-drop-128000'))
+    await release()
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toContain(256046)
+    expect(placed()).not.toContain(128046)
+    expect(placed()).not.toContain(128000)
+  })
+
+  it('places nothing once the DJ discarded the suggestions meanwhile', async () => {
+    const { release, judged } = await pressed()
+    fireEvent.click(screen.getByTestId('cues-auto-discard'))
+    await release()
+    await judgedOnce(judged)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(placed()).toEqual([])
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+  })
+
+  it('leaves the draft the DJ saved meanwhile as it was saved, with nothing placed on it', async () => {
+    const { release, judged, save } = await pressed([{ id: 'c1', ms: 300000, kind: 1, color: 0 }])
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    await release()
+    await judgedOnce(judged)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(placed()).toEqual([])
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+  })
+
+  it('places nothing and says nothing once the DJ moved to another track', async () => {
+    const { release, judged, show } = await pressed()
+    show('104')
+    await suggest()
+    await release()
+    await vi.mocked(judgeAuto).mock.results[judged]?.value
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid')).not.toHaveAttribute('aria-busy'),
+    )
+    await new Promise((r) => setTimeout(r, 20))
+    expect(placed()).toEqual([])
+    expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-fit-grid-said')).toBeNull()
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+  })
+
+  it('places the suggestions on the fitted grid after a cue marked by hand and undone', async () => {
+    const api = setup(LATE)
+    await ready()
+    await suggest()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const judged = vi.mocked(judgeAuto).mock.calls.length
+    const release = holdAudit(api.gridAudit)
+    fireEvent.click(accept())
+    await waitFor(() => expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged + 1))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'm' })
+    await waitFor(() => expect(placed()).toEqual([0]))
+    undo()
+    expect(placed()).toEqual([])
+    await release()
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + 46)))
+    expect(placed().every((ms) => ms % 500 === 46)).toBe(true)
+  })
+
+  // Between the verdict and the render that places the suggestions, a Return still runs the
+  // Accept of the last render, which knew of no judgement under way.
+  it('places once and judges once when Return comes again right as the verdict lands', async () => {
+    setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const judged = vi.mocked(judgeAuto).mock.calls.length
+    const real = vi.mocked(judgeAuto).getMockImplementation()
+    const editor = screen.getByTestId('cues-editor')
+    vi.mocked(judgeAuto).mockImplementationOnce(async (input) => {
+      const verdict = await real?.(input)
+      let after = Promise.resolve()
+      for (let i = 0; i < 6; i++) after = after.then(() => {})
+      void after.then(() => fireEvent.keyDown(editor, { key: 'Enter' }))
+      return verdict as Awaited<ReturnType<typeof judgeAuto>>
+    })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(vi.mocked(judgeAuto).mock.calls.length - judged).toBe(1)
+    expect(placed()).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + 46)))
+    undo()
+    expect(placed()).toEqual([])
+  })
 })
 
 // Suggestions on screen wait for the grid: Auto never saves over them, and a fit it does not
@@ -437,7 +633,10 @@ describe('Auto with suggestions on screen', () => {
     await waitFor(() => expect(screen.getByTestId('cues-fit-grid')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-fit-grid'))
     await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
-    await new Promise((r) => setTimeout(r, 50))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid')).not.toHaveAttribute('aria-busy'),
+    )
+    expect(screen.getByTestId('cues-save')).toBeEnabled()
     expect(save).not.toHaveBeenCalled()
     expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
   })
