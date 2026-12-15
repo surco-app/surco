@@ -1410,6 +1410,7 @@
         "undo": "Annuler",
         "undoSkipped_one": "{{count}} a changé depuis et reste tel quel",
         "undoSkipped_other": "{{count}} ont changé depuis et restent tels quels",
+        "undoFailed": "Impossible d’annuler. Les cues restent enregistrés",
         "programs_one": "{{count}} logiciel",
         "programs_other": "{{count}} logiciels"
       },

@@ -1410,6 +1410,7 @@
         "undo": "Rückgängig",
         "undoSkipped_one": "{{count}} hat sich seitdem geändert und bleibt so",
         "undoSkipped_other": "{{count}} haben sich seitdem geändert und bleiben so",
+        "undoFailed": "Rückgängig fehlgeschlagen. Die Cues bleiben gespeichert",
         "programs_one": "{{count}} Programm",
         "programs_other": "{{count}} Programme"
       },

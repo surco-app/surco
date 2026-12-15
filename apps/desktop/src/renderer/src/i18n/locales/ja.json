@@ -1410,6 +1410,7 @@
         "undo": "元に戻す",
         "undoSkipped_one": "{{count}} 件はその後変わったため、そのままにします",
         "undoSkipped_other": "{{count}} 件はその後変わったため、そのままにします",
+        "undoFailed": "元に戻せませんでした。cue は保存されたままです",
         "programs_one": "{{count}} 本のソフト",
         "programs_other": "{{count}} 本のソフト"
       },

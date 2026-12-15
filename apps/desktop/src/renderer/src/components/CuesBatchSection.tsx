@@ -26,7 +26,7 @@ import {
   useAutoMarkRun,
 } from '../lib/cueAutoMark'
 import { flowName } from '../lib/cueFlowName'
-import { cueProgramOf } from '../lib/cuePrograms'
+import { cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import {
   forgetDrafts,
   keepAutoMark,
@@ -51,6 +51,7 @@ import { BatchProgress } from './BatchProgress'
 import { ACTION, LINED, ROW } from './batchRows'
 import { saveAllKey } from './CuesSection'
 import { GridBatchBlock } from './GridBatchBlock'
+import { SAVE_FAILED, type SaveFailure } from './QuitConfirm'
 import { Select } from './Select'
 import { useSplitMenu } from './SplitButton'
 
@@ -118,8 +119,12 @@ export function CuesBatchSection({
   const unsavedAll = useUnsavedCueTracks()
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
-  const [saveFailed, setSaveFailed] = useState(false)
-  const [undoSkipped, setUndoSkipped] = useState<{ count: number; forIds: string } | null>(null)
+  const [saveFailed, setSaveFailed] = useState<SaveFailure | null>(null)
+  const [undoNote, setUndoNote] = useState<{
+    skipped: number
+    failed: boolean
+    forIds: string
+  } | null>(null)
   const [phrasing, setPhrasing] = useState(false)
   const [cleared, setCleared] = useState<{ result: ClearedCues; forIds: string } | null>(null)
   const [phrased, setPhrased] = useState<{ done: number; skipped: number } | null>(null)
@@ -233,6 +238,8 @@ export function CuesBatchSection({
   const idsKey = [...ids].sort().join('\n')
   const shown = cleared?.forIds === idsKey ? cleared.result : null
   const marksDone = useMarksDone(idsKey)
+  // Said about the selection Deshacer ran on, and gone for good once the DJ moves on from it.
+  if (undoNote && undoNote.forIds !== idsKey) setUndoNote(null)
   const clearDiscardable = !!shown && shown.cleared.length > 0
   const gated = ids.some((id) => cueProgramOf(id).collectionGate !== null)
   const { data: canSave = true } = useQuery({
@@ -348,12 +355,20 @@ export function CuesBatchSection({
       : new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
           LIBRARIES.filter((l) => programs.includes(l)).map((l) => LIBRARY_NAME[l]),
         )
+  const savedCues = Object.values(marksDone?.saved ?? {})
   const doneText = marksDone
     ? [
-        tr('editor.cues.marks.savedIn', {
-          cues: tr('editor.cues.marks.saved', { count: marksDone.cues }),
-          count: marksDone.tracks,
-        }),
+        // Nothing of the selection left to name when only a twin is still to put back.
+        ...(savedCues.length > 0
+          ? [
+              tr('editor.cues.marks.savedIn', {
+                cues: tr('editor.cues.marks.saved', {
+                  count: savedCues.reduce((sum, n) => sum + n, 0),
+                }),
+                count: savedCues.length,
+              }),
+            ]
+          : []),
         programsReached(marksDone.programs),
         ...(marksDone.pending > 0
           ? [tr('editor.cues.marks.pending', { count: marksDone.pending })]
@@ -377,14 +392,23 @@ export function CuesBatchSection({
     try {
       const accepted = await acceptAutoMarks(queryClient, targets, settings, { onlySure })
       const result = await saveAcceptedMarks(queryClient, accepted, settings, savable)
-      if (!result) return
-      setSaveFailed(!result.ok)
-      if (!result.ok) return
-      setUndoSkipped(null)
+      setUndoNote(null)
+      setSaveFailed(result?.ok === false ? (result.program ?? 'unknown') : null)
+      if (!result?.ok) {
+        // An earlier line would read as this accept's result.
+        if (!result) keepMarksDone(null)
+        return
+      }
       keepMarksDone({
         forIds: idsKey,
-        cues: result.saved.reduce((sum, a) => sum + a.cues, 0),
-        tracks: result.saved.length,
+        // Every selected track the program got, even one the DJ edited while the save ran.
+        saved: Object.fromEntries(
+          accepted.flatMap((a) =>
+            result.done.mine.some((r) => r.contentId === a.contentId)
+              ? [[a.contentId, a.cues]]
+              : [],
+          ),
+        ),
         pending: result.pending,
         programs: result.programs,
         befores: result.befores,
@@ -398,9 +422,29 @@ export function CuesBatchSection({
     setBusy(true)
     try {
       const back = await undoAcceptedMarks(queryClient, done.befores, settings, savable)
-      setUndoSkipped(back.skipped > 0 ? { count: back.skipped, forIds: idsKey } : null)
-      setSaveFailed(!back.ok)
-      if (back.ok) keepMarksDone(null)
+      setUndoNote(
+        back.skipped > 0 || !back.ok
+          ? { skipped: back.skipped, failed: !back.ok, forIds: idsKey }
+          : null,
+      )
+      // What failed is still in the program and a retry writes the same back; the rest is
+      // back already or left alone, so the line keeps only the failed ones.
+      const failed = new Set(
+        back.tracks.flatMap((t) => (t.outcome === 'failed' ? [t.contentId] : [])),
+      )
+      const left = done.befores.filter((b) => failed.has(b.contentId))
+      keepMarksDone(
+        left.length > 0
+          ? {
+              ...done,
+              saved: Object.fromEntries(
+                Object.entries(done.saved).filter(([id]) => failed.has(id)),
+              ),
+              programs: programsOfSave(left),
+              befores: left,
+            }
+          : null,
+      )
     } finally {
       setBusy(false)
     }
@@ -449,7 +493,7 @@ export function CuesBatchSection({
         savable,
       )
       if (!done) return
-      setSaveFailed(!done.ok)
+      setSaveFailed(done.ok ? null : (done.program ?? 'unknown'))
       if (!done.ok) return
       await handOverSaved(done)
     } finally {
@@ -663,9 +707,14 @@ export function CuesBatchSection({
           </div>
         )}
         {proposals > 0 && doneLine && <div className="mt-2">{doneLine}</div>}
-        {undoSkipped?.forIds === idsKey && (
+        {undoNote?.failed && (
+          <p data-testid="cues-marks-undo-failed" className="mt-2 text-xs text-warn">
+            {tr('editor.cues.marks.undoFailed')}
+          </p>
+        )}
+        {!!undoNote?.skipped && (
           <p data-testid="cues-marks-undo-skipped" className="mt-2 text-xs text-warn">
-            {tr('editor.cues.marks.undoSkipped', { count: undoSkipped.count })}
+            {tr('editor.cues.marks.undoSkipped', { count: undoNote.skipped })}
           </p>
         )}
       </div>
@@ -890,10 +939,11 @@ export function CuesBatchSection({
           </div>
         </div>
       )}
-      {/* Outside the drafts row: a refused Deshacer leaves no draft behind to show it there. */}
+      {/* Outside the drafts row: an accept held back for a Traktor collection not confirmed
+          leaves drafts that row does not count. */}
       {saveFailed && (
         <p data-testid="cues-batch-save-failed" className="mt-2 text-xs text-warn">
-          {tr('editor.cues.saveFailed')}
+          {tr(saveFailed === 'unknown' ? 'quit.saveFailed' : SAVE_FAILED[saveFailed])}
         </p>
       )}
     </div>

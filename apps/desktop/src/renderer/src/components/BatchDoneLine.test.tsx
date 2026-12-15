@@ -30,6 +30,11 @@ describe('BatchDoneLine', () => {
     expect(onUndo).toHaveBeenCalledOnce()
   })
 
+  it('takes no Deshacer without its label, so the button is never empty', () => {
+    // @ts-expect-error an onUndo with no undoLabel would draw an empty button
+    render(<BatchDoneLine testid="done" text="Hecho" onUndo={() => {}} />)
+  })
+
   it('turns Deshacer off while busy, so a second click does not undo twice', () => {
     const onUndo = vi.fn()
     render(<BatchDoneLine testid="done" text="Hecho" undoLabel="Deshacer" onUndo={onUndo} busy />)

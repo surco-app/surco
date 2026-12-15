@@ -11,10 +11,11 @@ export function BatchDoneLine({
 }: {
   testid: string
   text: string
-  undoLabel?: string
-  onUndo?: () => void
   busy?: boolean
-}): React.JSX.Element {
+} & (
+  | { undoLabel: string; onUndo: () => void }
+  | { undoLabel?: undefined; onUndo?: undefined }
+)): React.JSX.Element {
   return (
     <p data-testid={testid} role="status" className="flex items-center gap-3 text-xs">
       <span className="flex items-center gap-1.5 text-fg-dim">

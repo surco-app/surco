@@ -9,7 +9,7 @@ import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type CommentMode, phrasedComment } from '../../../shared/phraseCount'
-import type { LibraryTracks, Settings, TrackCues } from '../../../shared/types'
+import type { LibraryTracks, QueuedCues, Settings, TrackCues } from '../../../shared/types'
 import i18n from '../i18n'
 import { keepMarksDone } from '../lib/acceptedMarks'
 import { keepAutoMarkRun } from '../lib/cueAutoMark'
@@ -977,7 +977,9 @@ describe('Cues over several selected tracks', () => {
     expect(saveRekordboxCues.mock.calls[1][0].map((r) => r.contentId)).toEqual(['104'])
   })
 
-  it('says the undo failed and keeps the line with Deshacer, so the DJ can try again', async () => {
+  // The accepted cues are still in the program after a failed Deshacer, so saying they are
+  // not saved would contradict the ✓ line above it.
+  it('says the undo failed and the cues are still saved, keeping the line with Deshacer so the DJ can try again', async () => {
     const cues: Record<string, TrackCues['cues']> = {}
     const { saveRekordboxCues } = setup({}, TARGETS, cues)
     readBackWrites(saveRekordboxCues, cues)
@@ -986,10 +988,150 @@ describe('Cues over several selected tracks', () => {
     const undo = await screen.findByTestId('cues-marks-done-undo')
     saveRekordboxCues.mockRejectedValueOnce(new Error('closed'))
     fireEvent.click(undo)
-    expect(await screen.findByTestId('cues-batch-save-failed')).toHaveTextContent(
-      i18n.t('editor.cues.saveFailed'),
+    expect(await screen.findByTestId('cues-marks-undo-failed')).toHaveTextContent(
+      i18n.t('editor.cues.marks.undoFailed'),
     )
+    expect(screen.queryByTestId('cues-batch-save-failed')).toBeNull()
     expect(screen.getByTestId('cues-marks-done-undo')).toBeEnabled()
+  })
+
+  // rekordbox open keeps a save waiting in its queue, and Deshacer takes it out from there.
+  const queueWritesOf = (
+    save: ReturnType<typeof setup>['saveRekordboxCues'],
+    cues: Record<string, TrackCues['cues']>,
+    waiting: string,
+  ) => {
+    const queue: Record<string, QueuedCues> = {}
+    vi.mocked(window.api.cues.queued).mockImplementation(async (id) => queue[id] ?? null)
+    window.api.cues.undo = vi.fn(async () => {
+      throw new Error('locked')
+    })
+    save.mockImplementation(async (reqs) => {
+      for (const r of reqs)
+        if (r.contentId === waiting) queue[r.contentId] = { wanted: r.wanted, fingerprint: 'f0' }
+        else cues[r.contentId] = r.wanted.map((w, i) => ({ ...w, id: `n${i}` }))
+    })
+  }
+
+  it('counts on the line only what Deshacer could not put back, so it never names tracks already back', async () => {
+    const cues: Record<string, TrackCues['cues']> = {}
+    const { saveRekordboxCues } = setup({}, TARGETS, cues)
+    queueWritesOf(saveRekordboxCues, cues, '103')
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    fireEvent.click(await screen.findByTestId('cues-marks-done-undo'))
+    await screen.findByTestId('cues-marks-undo-failed')
+    expect(screen.getByTestId('cues-marks-done')).toHaveTextContent(
+      i18n.t('editor.cues.marks.savedIn', {
+        cues: i18n.t('editor.cues.marks.saved', { count: 2 }),
+        count: 1,
+      }),
+    )
+  })
+
+  it('names only the program when Deshacer could not put back just a twin, since no selected track keeps saved cues', async () => {
+    const T1 = 'traktor:M/:m/:a.wav'
+    const cues: Record<string, TrackCues['cues']> = {}
+    const { saveRekordboxCues } = setup({ '/m/a.wav': { traktor: T1 } }, TARGETS, cues)
+    queueWritesOf(saveRekordboxCues, cues, T1)
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    fireEvent.click(await screen.findByTestId('cues-marks-done-undo'))
+    await screen.findByTestId('cues-marks-undo-failed')
+    expect(screen.getByTestId('cues-marks-done').textContent).toBe(
+      `Traktor${i18n.t('editor.cues.marks.undo')}`,
+    )
+  })
+
+  it('counts a track edited while its save ran among the saved ones, since the program has its cues', async () => {
+    const { saveRekordboxCues } = setup()
+    saveRekordboxCues.mockImplementation(async () => {
+      keepDraft(
+        '103',
+        cueDraftKey('103', 'f0', null),
+        startDraft([{ ms: bar(8), kind: 1, color: 1 }], 'mine'),
+        { path: '/m/a.wav', label: 'Maniac', fingerprint: 'f0' },
+      )
+    })
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    expect(await screen.findByTestId('cues-marks-done')).toHaveTextContent(
+      i18n.t('editor.cues.marks.savedIn', {
+        cues: i18n.t('editor.cues.marks.saved', { count: 3 }),
+        count: 2,
+      }),
+    )
+  })
+
+  it('drops an earlier line when the next accept saves nothing, so the line never describes another accept', async () => {
+    setup()
+    act(() =>
+      keepAutoMark('104', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(32), sure: true, quietBars: 8 }],
+      }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-marks-done')
+    act(() => {
+      keepDraft(
+        '103',
+        cueDraftKey('103', 'old', null),
+        startDraft([{ ms: bar(8), kind: 1, color: 1 }], 'mine'),
+        { path: '/m/a.wav', label: 'Maniac', fingerprint: 'old' },
+      )
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+      })
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await waitFor(() => expect(screen.queryByTestId('cues-marks-done')).toBeNull())
+  })
+
+  it('drops the undo warning once the selection changes, so it does not stay under the section', async () => {
+    const cues: Record<string, TrackCues['cues']> = {}
+    const { saveRekordboxCues, changeTargets } = setup({}, TARGETS, cues)
+    readBackWrites(saveRekordboxCues, cues)
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    const undo = await screen.findByTestId('cues-marks-done-undo')
+    act(() =>
+      keepDraft(
+        '103',
+        cueDraftKey('103', 'f0', null),
+        startDraft([{ ms: bar(8), kind: 1, color: 1 }], 'mine'),
+        { path: '/m/a.wav', label: 'Maniac', fingerprint: 'f0' },
+      ),
+    )
+    fireEvent.click(undo)
+    await screen.findByTestId('cues-marks-undo-skipped')
+    changeTargets([TARGETS[0]])
+    changeTargets(TARGETS)
+    expect(screen.queryByTestId('cues-marks-undo-skipped')).toBeNull()
+  })
+
+  it('names the program that refused the accept, so a Traktor track is not said to fail in rekordbox', async () => {
+    const T = 'traktor:M/:m/:a.wav'
+    const { saveRekordboxCues } = setup({}, [{ contentId: T, path: '/m/a.wav', label: 'Maniac' }])
+    saveRekordboxCues.mockRejectedValueOnce(new Error('closed'))
+    act(() =>
+      keepAutoMark(T, { kind: 'proposed', proposals: [{ ms: bar(64), sure: true, quietBars: 8 }] }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    expect(await screen.findByTestId('cues-batch-save-failed')).toHaveTextContent(
+      i18n.t('editor.cues.traktor.saveFailed'),
+    )
+  })
+
+  it('names no program when the refused save went to several, since any of them may have refused', async () => {
+    const { saveRekordboxCues } = setup({ '/m/a.wav': { traktor: 'traktor:M/:m/:a.wav' } })
+    saveRekordboxCues.mockRejectedValueOnce(new Error('closed'))
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    expect(await screen.findByTestId('cues-batch-save-failed')).toHaveTextContent(
+      i18n.t('quit.saveFailed'),
+    )
   })
 
   it('keeps the line for the same selection only, and brings it back with that selection', async () => {

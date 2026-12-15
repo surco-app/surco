@@ -1410,6 +1410,7 @@
         "undo": "Desfer",
         "undoSkipped_one": "{{count}} ha canviat des d'aleshores i no es toca",
         "undoSkipped_other": "{{count}} han canviat des d'aleshores i no es toquen",
+        "undoFailed": "No s'ha pogut desfer. Els cues continuen desats",
         "programs_one": "{{count}} programa",
         "programs_other": "{{count}} programes"
       },

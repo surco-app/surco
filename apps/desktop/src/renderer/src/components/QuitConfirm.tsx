@@ -27,11 +27,11 @@ interface Question {
   failed?: SaveFailure
 }
 
-type SaveFailure = DjProgram | 'unknown'
+export type SaveFailure = DjProgram | 'unknown'
 
 const SHOWN_TRACKS = 5
 
-const SAVE_FAILED: Record<DjProgram, string> = {
+export const SAVE_FAILED: Record<DjProgram, string> = {
   rekordbox: 'editor.cues.saveFailed',
   engine: 'editor.cues.engine.saveFailed',
   traktor: 'editor.cues.traktor.saveFailed',

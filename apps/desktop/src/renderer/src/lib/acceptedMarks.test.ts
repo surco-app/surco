@@ -589,8 +589,7 @@ describe('undoing the marks accepted over a selection', () => {
 describe('the last result of accepting over a selection', () => {
   const done: MarksDone = {
     forIds: '103,104',
-    cues: 3,
-    tracks: 2,
+    saved: { '103': 2, '104': 1 },
     pending: 0,
     programs: ['rekordbox'],
     befores: [],

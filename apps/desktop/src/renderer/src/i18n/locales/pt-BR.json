@@ -1410,6 +1410,7 @@
         "undo": "Desfazer",
         "undoSkipped_one": "{{count}} mudou desde então e fica como está",
         "undoSkipped_other": "{{count}} mudaram desde então e ficam como estão",
+        "undoFailed": "Não foi possível desfazer. Os cues continuam salvos",
         "programs_one": "{{count}} programa",
         "programs_other": "{{count}} programas"
       },

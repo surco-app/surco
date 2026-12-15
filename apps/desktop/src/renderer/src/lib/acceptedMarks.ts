@@ -294,8 +294,9 @@ export async function undoAcceptedMarks(
 
 export interface MarksDone {
   forIds: string
-  cues: number
-  tracks: number
+  // Cues accept put on each selected track the program got, so a partly failed Deshacer can
+  // count only the tracks it left.
+  saved: Record<string, number>
   pending: number
   programs: DjProgram[]
   befores: MarksBefore[]
