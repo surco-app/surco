@@ -1813,6 +1813,7 @@
   },
   "normalize": {
     "title": "Igualar volumen",
+    "modeGroup": "Igualar volumen",
     "hint": "Iguala cada pista a una sonoridad o un pico objetivo.",
     "editorHint": "Iguala cada pista a una sonoridad o un pico objetivo.",
     "fadeValue": "Después al {{pct}} %",

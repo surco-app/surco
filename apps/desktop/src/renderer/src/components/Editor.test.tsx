@@ -3370,7 +3370,8 @@ describe('Editor multi-select', () => {
       fireEvent.click(screen.getByTestId('normalize-mode-peak'))
       const staged = onChangeSelection.mock.calls[0][0].normalize
       rerenderTracks({ normalizeA: staged, normalizeB: staged })
-      fireEvent.click(screen.getByRole('button', { name: i18n.t('normalize.title') }))
+      // The English title and its Loudness mode button share a name, the header coming first.
+      fireEvent.click(screen.getAllByRole('button', { name: i18n.t('normalize.title') })[0])
       expect(screen.getByTestId('normalize-row-sentence')).not.toHaveTextContent(
         i18n.t('normalize.row.mixed'),
       )

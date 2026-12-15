@@ -1813,6 +1813,7 @@
   },
   "normalize": {
     "title": "Volume",
+    "modeGroup": "Normalização de volume",
     "hint": "Iguala cada faixa a um volume ou pico alvo.",
     "editorHint": "Iguala cada faixa a um volume ou pico alvo.",
     "fadeValue": "Depois em {{pct}}%",

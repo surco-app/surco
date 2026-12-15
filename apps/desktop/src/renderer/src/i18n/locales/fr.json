@@ -1813,6 +1813,7 @@
   },
   "normalize": {
     "title": "Loudness",
+    "modeGroup": "Normalisation du loudness",
     "hint": "Aligne chaque morceau sur un loudness ou un pic cible.",
     "editorHint": "Aligne chaque morceau sur un loudness ou un pic cible.",
     "fadeValue": "Après à {{pct}} %",

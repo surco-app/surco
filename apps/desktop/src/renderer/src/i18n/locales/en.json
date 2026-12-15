@@ -1813,6 +1813,7 @@
   },
   "normalize": {
     "title": "Loudness",
+    "modeGroup": "Loudness normalization",
     "hint": "Match every track to a target loudness or peak.",
     "editorHint": "Match every track to a target loudness or peak.",
     "fadeValue": "After at {{pct}}%",
