@@ -1110,7 +1110,7 @@ describe('pending proposals', () => {
     })
   })
 
-    it('leaves the track as already marked once its suggestions are accepted, as accepting over a selection does', async () => {
+  it('leaves the track as already marked once its suggestions are accepted, as accepting over a selection does', async () => {
     setup()
     await ready()
     await autoMark()
