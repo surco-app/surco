@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
@@ -1205,6 +1205,28 @@ describe('pending proposals', () => {
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(settle).toHaveBeenCalledWith('103'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(autoMarkOf('103')?.kind).not.toBe('marked')
+  })
+
+  // The program confirms the save after it returned, and the DJ may go on editing meanwhile:
+  // their new cues are not saved, so the track is not yet «Ya marcada».
+  it('leaves the track unmarked when the DJ edits its cues while the program confirms the save', async () => {
+    const { saveRekordboxCues, settle } = setup()
+    let confirm = () => {}
+    settle.mockImplementationOnce(() => new Promise<void>((done) => (confirm = done)))
+    await ready()
+    await openFull()
+    await autoMark()
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('103'))
+    await waitFor(() => expect(unsavedCueTracks().size).toBe(0))
+    seekStrip(bar(40))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'm' })
+    await waitFor(() => expect(unsavedCueTracks().has('103')).toBe(true))
+    await act(async () => confirm())
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(autoMarkOf('103')?.kind).not.toBe('marked')
   })

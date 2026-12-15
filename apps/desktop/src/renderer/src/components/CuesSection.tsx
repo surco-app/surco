@@ -152,6 +152,7 @@ import {
   keptOnSurcoGrid,
   keptPlayhead,
   settleCueFocus,
+  unsavedCueTracks,
   useCueFocus,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
@@ -1799,7 +1800,8 @@ function Editing({
       for (const r of reqs) keepAutoMarkAnswered(r.contentId)
       const mine = reqs.find((r) => r.contentId === cue.contentId)
       // Marked only once the program applied the save and kept it: a refusal comes later, with
-      // only a notice. Not awaited, so the save is not held up by the program's queue.
+      // only a notice. Not awaited, so the save is not held up by the program's queue, and so
+      // not if the DJ edited the track meanwhile: their new cues are not saved yet.
       if (
         mine &&
         proposed &&
@@ -1807,7 +1809,8 @@ function Editing({
         withoutCallInBar(carriedProposals, draft.cues, barGrid).length === 0
       )
         void saveEntered(queryClient, mine).then((entered) => {
-          if (entered) keepAutoMark(mine.contentId, { kind: 'marked' })
+          if (entered && !unsavedCueTracks().has(mine.contentId))
+            keepAutoMark(mine.contentId, { kind: 'marked' })
         })
     }
     // A track the DJ just fixed in a program stops being asked about there. Not awaited and
