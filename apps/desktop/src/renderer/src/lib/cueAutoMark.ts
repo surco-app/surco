@@ -6,6 +6,7 @@ import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import {
   beatsOfDraft,
   carriedMs,
+  gridRequestOf,
   reduceDraft,
   startDraft,
   wantedOfDraft,
@@ -13,6 +14,7 @@ import {
 import type { CueFlow } from '../../../shared/cueFlows'
 import { MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
+import { editableGridOf } from '../../../shared/gridEdit'
 import {
   cueDropInputQuery,
   cueProfileQuery,
@@ -149,7 +151,19 @@ async function acceptOne(
   const draftKey = cueDraftKey(target.contentId, read.fingerprint, queued)
   const manual = settings.activeCueFlow === MANUAL_CUE_FLOW
   const loopIds = read.cues.filter((c) => c.loop).map((c) => c.id)
-  const kept = own ?? startDraft(baseline, settings.activeCueFlow, loopIds)
+  // On a waiting save that moved the grid, as the editor opens it: started without it, our
+  // save would replace that one in the queue and the grid would be lost.
+  const programGrid = editableGridOf(read.grid)
+  const kept =
+    own ??
+    startDraft(
+      baseline,
+      settings.activeCueFlow,
+      loopIds,
+      fresh && queued.grid ? queued.grid : programGrid,
+      fresh && queued.grid ? (queued.gridFingerprint ?? read.gridFingerprint) : read.gridFingerprint,
+      programGrid,
+    )
   const grid = beatsOfDraft(kept, read)
   const ctx = {
     beats: grid.map((b) => b.ms),
@@ -213,9 +227,9 @@ async function acceptOne(
           flowId: settings.activeCueFlow,
           cues: baseline,
           loopIds,
-          fromQueue: fresh,
+          fromQueue: fresh ? queued : null,
           mark,
-          wrote,
+          wrote: { wanted: wrote, fingerprint: read.fingerprint, ...gridRequestOf(accepted) },
         },
   }
 }

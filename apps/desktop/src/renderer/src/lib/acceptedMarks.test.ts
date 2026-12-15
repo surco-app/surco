@@ -168,7 +168,11 @@ function setup({
         duringSave(client)
         for (const r of reqs)
           if (waiting.has(r.contentId))
-            queue.set(r.contentId, { wanted: r.wanted, fingerprint: r.fingerprint })
+            queue.set(r.contentId, {
+              wanted: r.wanted,
+              fingerprint: r.fingerprint,
+              ...(r.grid && { grid: r.grid, gridFingerprint: r.gridFingerprint }),
+            })
           else write(r.contentId, r.wanted)
       }),
     },
@@ -377,7 +381,7 @@ describe('undoing the marks accepted over a selection', () => {
     }
     const { api, client, savedOf } = setup({ open: ['103'], queued: { '103': earlier } })
     const { accepted, result } = await acceptAndSave(client, ['103'])
-    expect(accepted[0].before?.fromQueue).toBe(true)
+    expect(accepted[0].before?.fromQueue).toEqual(earlier)
     const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
     expect(api.cues.undo).not.toHaveBeenCalled()
     expect(savedOf(1, '103')?.wanted).toEqual(earlier.wanted)
@@ -397,6 +401,42 @@ describe('undoing the marks accepted over a selection', () => {
       ok: true,
       skipped: 1,
       tracks: [{ contentId: '103', outcome: 'changed' }],
+    })
+  })
+
+  // The Rejilla block below, or the editor, saves the grid with the cues it found waiting: that
+  // save replaces ours in the queue though its cues are ours, and dropping it loses the grid.
+  it('leaves alone a newer waiting save that kept our cues but moved the grid', async () => {
+    const { api, client, queue } = setup({ open: ['103'] })
+    const { result } = await acceptAndSave(client, ['103'])
+    const ours = queue.get('103') as QueuedCues
+    queue.set('103', { ...ours, grid: { bpm: 120, anchorMs: 20 }, gridFingerprint: 'g0' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(api.cues.undo).not.toHaveBeenCalled()
+    expect(api.cues.save).toHaveBeenCalledTimes(1)
+    expect(undone).toEqual({
+      ok: true,
+      skipped: 1,
+      tracks: [{ contentId: '103', outcome: 'changed' }],
+    })
+  })
+
+  it('keeps the grid of a save already waiting when accepting on it, and puts it back with it', async () => {
+    const earlier: QueuedCues = {
+      wanted: [{ ms: bar(8), kind: 0, color: null }],
+      fingerprint: 'f0',
+      grid: { bpm: 120, anchorMs: 20 },
+      gridFingerprint: 'g0',
+    }
+    const { client, savedOf } = setup({ open: ['103'], queued: { '103': earlier } })
+    const { result } = await acceptAndSave(client, ['103'])
+    expect(savedOf(0, '103')).toMatchObject({ grid: earlier.grid, gridFingerprint: 'g0' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ ok: true, skipped: 0 })
+    expect(savedOf(1, '103')).toMatchObject({
+      wanted: earlier.wanted,
+      grid: earlier.grid,
+      gridFingerprint: 'g0',
     })
   })
 

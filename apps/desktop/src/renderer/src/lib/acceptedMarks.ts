@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { type CueDraft, startDraft } from '../../../shared/cueDraft'
 import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
+import { editableGridOf } from '../../../shared/gridEdit'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import {
@@ -26,12 +27,15 @@ export interface MarksBefore {
   // guessing and writing over it.
   cues: WantedCue[] | null
   loopIds: string[]
-  // A queued save replaced by ours is lost if the queue is dropped, so undo writes it back.
-  fromQueue: boolean
+  // A queued save replaced by ours is lost if the queue is dropped, so undo writes it back,
+  // grid included.
+  fromQueue: QueuedCues | null
   // Undo gives the proposals back. A twin had none.
   mark: AutoMark | null
-  // Tells our own waiting save from a newer one, and the cues we added from the DJ's.
-  wrote: WantedCue[]
+  // Tells our own waiting save from a newer one, and the cues we added from the DJ's. The
+  // whole save, grid included: a later save that kept our cues but moved the grid replaced
+  // ours in the queue, and dropping it would lose that grid.
+  wrote: QueuedCues
 }
 
 export interface AcceptedMarks {
@@ -68,6 +72,10 @@ export interface MarksBack {
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
 
+const sameSave = (a: QueuedCues, b: QueuedCues): boolean =>
+  JSON.stringify([a.wanted, a.fingerprint, a.grid ?? null, a.gridFingerprint ?? null]) ===
+  JSON.stringify([b.wanted, b.fingerprint, b.grid ?? null, b.gridFingerprint ?? null])
+
 // The twin's cues as the save planned on them: the flow only adds after what the twin held, and
 // the plan read it through the same queries, so the cache holds what it started from. The
 // program has the save by now, so reading it again would give our cues: when the cache no
@@ -75,10 +83,10 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION
 function twinBefore(client: QueryClient, req: SaveCuesRequest, flowId: string): MarksBefore {
   const read = client.getQueryData<TrackCues | null>(trackCuesQuery(req.contentId).queryKey)
   const queued = client.getQueryData<QueuedCues | null>(queuedCuesQuery(req.contentId).queryKey)
-  const fromQueue = !!read && !!queued && queued.fingerprint === read.fingerprint
+  const fresh = !!read && !!queued && queued.fingerprint === read.fingerprint
   const had = !read
     ? null
-    : fromQueue && queued
+    : fresh && queued
       ? queued.wanted
       : read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
   const cues =
@@ -90,9 +98,9 @@ function twinBefore(client: QueryClient, req: SaveCuesRequest, flowId: string): 
     flowId,
     cues,
     loopIds: read?.cues.filter((c) => c.loop).map((c) => c.id) ?? [],
-    fromQueue,
+    fromQueue: fresh ? queued : null,
     mark: null,
-    wrote: req.wanted,
+    wrote: req,
   }
 }
 
@@ -217,7 +225,7 @@ export async function undoAcceptedMarks(
       continue
     }
     const [queued, read] = reads[at]
-    const ours = queued !== null && JSON.stringify(queued.wanted) === JSON.stringify(before.wrote)
+    const ours = queued !== null && sameSave(queued, before.wrote)
     if (queued !== null && !ours) {
       outcomes.set(contentId, 'changed')
       continue
@@ -242,16 +250,23 @@ export async function undoAcceptedMarks(
       ? null
       : ours
         ? had
-        : cuesBack(read.cues, had, before.wrote, programOf(contentId) === 'rekordbox')
+        : cuesBack(read.cues, had, before.wrote.wanted, programOf(contentId) === 'rekordbox')
     if (!read || !back) {
       outcomes.set(contentId, 'changed')
       continue
     }
-    const draft = startDraft(
-      back,
-      before.flowId,
-      ours ? before.loopIds : loopIdsOf(before, had, back),
-    )
+    const earlier = ours ? before.fromQueue : null
+    const programGrid = earlier ? editableGridOf(read.grid) : null
+    const draft = earlier
+      ? startDraft(
+          back,
+          before.flowId,
+          before.loopIds,
+          earlier.grid ?? programGrid,
+          earlier.gridFingerprint ?? read.gridFingerprint,
+          programGrid,
+        )
+      : startDraft(back, before.flowId, loopIdsOf(before, had, back))
     keepDraft(
       contentId,
       cueDraftKey(contentId, read.fingerprint, queued),
