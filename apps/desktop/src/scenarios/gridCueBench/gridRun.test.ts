@@ -25,6 +25,11 @@ const late = recipe({ kind: 'shifted', ms: 15 })
 const halfBeat = recipe({ kind: 'halfBeat' })
 const halfTempo = recipe({ kind: 'tempoTimes', factor: 0.5 })
 const padsOnly = recipe({ kind: 'exact' }, { sections: [{ kind: 'pads', bars: 64 }] })
+// The program's grid at 140 over a track that plays at 110 throughout.
+const unrelated = recipe(
+  { kind: 'nominalTempo' },
+  { tempo: [{ kind: 'zone', fromBar: 0, bpm: 110 }] },
+)
 const twentySeconds = recipe({ kind: 'exact' }, { sections: [{ kind: 'kicks', bars: 11 }] })
 
 const cleanTrack = synthTrack(clean)
@@ -130,14 +135,13 @@ describe('runGrid', () => {
   })
 
   // The editor's Auto keeps the program's half too (its kicks and bars are the program's own
-  // lines), so the grid it fits is still half a beat off; the judge sends it back as no better and
-  // the program keeps its grid. Had it saved, neither direction would call it worse: it misses
-  // the truth by the same half beat both ways, before and after.
-  it('fits a half-beat grid in the editor without finding the beat', async () => {
+  // lines), so the grid it fits is still half a beat off, and the judge, whose check folds half a
+  // beat onto the beat, saves it. Neither direction calls it worse: it misses the truth by the
+  // same half beat both ways, before and after, so only the error after shows the save is wrong.
+  it('saves a half-beat grid in the editor without finding the beat', async () => {
     const metrics = await runGrid(halfBeatTrack, halfBeat, { zones: true, caller: 'editor' })
-    expect(metrics.outcome).toBe('review')
-    expect(metrics.review).toBe('noBetter')
-    expect(metrics.kept).toBe(true)
+    expect(metrics.outcome).toBe('saved')
+    expect(metrics.kept).toBe(false)
     expect(metrics.errorAfterMs?.p90).toBeGreaterThan(PERIOD_MS / 2 - 5)
     expect(metrics.missAfterMs?.p90).toBeGreaterThan(PERIOD_MS / 2 - 5)
     expect(metrics.savedWorse).toBe(false)
@@ -187,10 +191,14 @@ describe('runGrid', () => {
   })
 
   // A press of Auto that gives back the grid it was handed changes nothing on screen, whatever
-  // the check says, so it reads as untouched rather than unmeasured.
+  // the check says, so it reads as untouched rather than unmeasured. Auto hands back a grid whose
+  // tempo is unrelated to the one it hears (autoFitGrid, kin 'none').
   it('reads an editor press that moves nothing as untouched', async () => {
-    const metrics = await runGrid(padsTrack, padsOnly, { zones: true, caller: 'editor' })
-    expect(metrics.before).toBe('unmeasured')
+    const metrics = await runGrid(synthTrack(unrelated), unrelated, {
+      zones: true,
+      caller: 'editor',
+    })
+    expect(metrics.before).toBe('tempo')
     expect(metrics.outcome).toBe('untouched')
     expect(metrics.kept).toBe(true)
   })

@@ -16,15 +16,37 @@ const PAD_GAIN: Record<SectionKind, number> = {
   outro: 0,
 }
 
-// Integer frequencies make one second of the chord an exact period, so the pad is a table lookup
-// instead of three sines per sample.
+// Three notes of a few voices each beat together on a short common period, a pulse the grid
+// detector locks onto in every kickless stretch (220/262/330 Hz repeated every half second).
+// Eight voices a note, detuned by up to 3 Hz with random phases, beat on no period a beat or a
+// bar could have. Every voice is a whole number of cycles in PAD_SECONDS, so the pad is still a
+// table lookup and the same for every seed.
+const PAD_SECONDS = 16
+const PAD_NOTES = [220, 261.625, 329.625]
+const PAD_VOICES = 8
+const PAD_DETUNE_HZ = 3
 const PAD_TABLE = (() => {
-  const table = new Float32Array(SR)
-  for (let i = 0; i < SR; i++) {
-    const t = (2 * Math.PI * i) / SR
-    table[i] = Math.sin(220 * t) + Math.sin(262 * t) + Math.sin(330 * t)
-  }
-  return table
+  const table = new Float64Array(SR * PAD_SECONDS)
+  const rnd = noiseSource(7)
+  const scale = Math.sqrt(1 / PAD_VOICES)
+  for (const note of PAD_NOTES)
+    for (let v = 0; v < PAD_VOICES; v++) {
+      const hz = note + Math.round(rnd() * PAD_DETUNE_HZ * PAD_SECONDS) / PAD_SECONDS
+      const step = (2 * Math.PI * hz) / SR
+      const phase = Math.PI * (rnd() + 1)
+      // A rotating phasor instead of a sine per sample: the table builds once per process.
+      let re = Math.cos(phase)
+      let im = Math.sin(phase)
+      const cos = Math.cos(step)
+      const sin = Math.sin(step)
+      for (let i = 0; i < table.length; i++) {
+        table[i] += scale * im
+        const next = re * cos - im * sin
+        im = re * sin + im * cos
+        re = next
+      }
+    }
+  return Float32Array.from(table)
 })()
 
 const sample = (ms: number) => Math.round((ms * SR) / 1000)
@@ -74,7 +96,7 @@ function addPad(out: Float32Array, from: number, to: number, gain: number): void
   const end = Math.min(to, out.length)
   for (let i = from; i < end; i++) {
     const edge = Math.min(i - from, end - 1 - i, ramp) / ramp
-    out[i] += gain * edge * PAD_TABLE[i % SR]
+    out[i] += gain * edge * PAD_TABLE[i % PAD_TABLE.length]
   }
 }
 

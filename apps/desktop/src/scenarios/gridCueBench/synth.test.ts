@@ -156,6 +156,32 @@ describe('synthTrack', () => {
     ).toBe(true)
   })
 
+  // A pad of a few voices whose beating repeats every half second is a metronome: in every
+  // kickless stretch it hands the grid detector a pulse no real pad has. The rises of its energy
+  // in 10 ms windows must not repeat at any lag a beat or a bar could have. The old chord of
+  // 220/262/330 Hz peaked at 0.99 (lag 500 ms); the detuned pad stays near 0.2.
+  it('gives a pad no pulse a grid detector could lock on', () => {
+    const { pcm } = synthTrack(recipe({ sections: [{ kind: 'pads', bars: 35 }] }))
+    const window = 441
+    const energies: number[] = []
+    for (let i = 0; i + window <= pcm.length; i += window) {
+      let sum = 0
+      for (let j = i; j < i + window; j++) sum += pcm[j] * pcm[j]
+      energies.push(sum)
+    }
+    const rises = energies.slice(1).map((e, i) => Math.max(0, e - energies[i]))
+    const mean = rises.reduce((a, b) => a + b, 0) / rises.length
+    const centred = rises.map((r) => r - mean)
+    const variance = centred.reduce((a, b) => a + b * b, 0)
+    let peak = 0
+    for (let lag = 20; lag <= 200; lag++) {
+      let sum = 0
+      for (let i = 0; i + lag < centred.length; i++) sum += centred[i] * centred[i + lag]
+      peak = Math.max(peak, sum / variance)
+    }
+    expect(peak).toBeLessThan(0.4)
+  })
+
   it('marks a drop on beat 1 of each drop section', () => {
     const track = synthTrack(
       recipe({
