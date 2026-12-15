@@ -988,8 +988,8 @@ describe('a cue the DJ deleted', () => {
   // A track marked by an earlier version keeps its start cue on the silent first beat, since
   // nothing tells it from one the DJ placed there. Marking the next point, whether or not the DJ
   // recoloured it first, leaves it and its CALL on that beat, draws no second start where the
-  // sound begins, keeps every letter and counts down to the new point. Past the first seconds
-  // the plan has to take that cue as its start, or it gives up and adds no countdown.
+  // sound begins, keeps every letter and counts down to the new point, on a grid from the top
+  // of the file and on one that starts past the first seconds.
   it.each([
     [0, 'as it came', [] as DraftAction[]],
     [0, 'after the DJ recolours it', [{ type: 'recolour', key: 'A', color: 5 }] as DraftAction[]],
