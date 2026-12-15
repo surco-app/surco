@@ -40,7 +40,7 @@ import { saveCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
 import { BatchProgress } from './BatchProgress'
-import { LINED, ROW } from './batchRows'
+import { ACTION, LINED, ROW } from './batchRows'
 import { saveAllKey } from './CuesSection'
 import { GridBatchBlock } from './GridBatchBlock'
 import { Select } from './Select'
@@ -451,7 +451,7 @@ export function CuesBatchSection({
                       data-testid="cues-marks-mark-rest"
                       aria-label={tr('editor.cues.marks.mark', { count: unmarkedIds.length })}
                       onClick={() => onMark(unmarkedIds)}
-                      className="press ml-3 text-xs text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]"
+                      className={`${ACTION} ml-3`}
                     >
                       {tr('editor.cues.marks.markRest')}
                     </button>
