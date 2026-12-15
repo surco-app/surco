@@ -579,4 +579,70 @@ describe('flowOutcome on a grid that starts in silence', () => {
     expect(out.status).toBe('manual')
     expect(hotOf(out)).toContainEqual(own)
   })
+
+  // Pins what a track marked by an earlier version gets today: its start cue sits on the silent
+  // first beat of the grid. The next task leaves a single start cue on the first beat that sounds.
+  describe('with the start cue an earlier version left on the silent first beat', () => {
+    const opener: CueFlow = {
+      id: 'opener',
+      name: '',
+      markPoint: true,
+      rules: [
+        { ...MY_FLOW.rules[0] },
+        {
+          from: 'first-beat',
+          direction: 'back',
+          bars: 0,
+          repeat: 1,
+          when: 'always',
+          place: 'both',
+          color: { fixed: 32 },
+        },
+      ],
+    }
+    const marked = (from: number) => {
+      const at = (bars: number) => from + beat(bars)
+      const hotAndCall = (id: string, bars: number, kind: number, color: number): ExistingCue[] => [
+        { id, ms: at(bars), kind, color },
+        { id: `${id}-call`, ms: at(bars), kind: 0, color: null },
+      ]
+      return flowOutcome({
+        existing: [
+          ...hotAndCall('A', 0, 1, 32),
+          ...hotAndCall('B', 16, 2, 42),
+          ...hotAndCall('C', 32, 3, 22),
+          ...hotAndCall('D', 48, 5, 1),
+          { id: 'drop', ms: at(64), kind: 0, color: null },
+        ],
+        drops: [at(64), at(128)],
+        previousDrops: [at(64)],
+        beats: grid(400).map((ms) => from + ms),
+        strong: [],
+        phrases: [],
+        flow: opener,
+        soundFromMs: at(1),
+      })
+    }
+
+    it('gets a second start cue on the first beat that sounds and the letters after it move on, on a grid from the top of the file', () => {
+      const out = marked(0)
+      expect(out.status).toBe('plan')
+      expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([
+        ['A', 0, 1],
+        [undefined, beat(1), 2],
+        ['B', beat(16), 3],
+        ['C', beat(32), 5],
+        ['D', beat(48), 6],
+        [undefined, beat(80), 7],
+        [undefined, beat(96), 8],
+        [undefined, beat(112), 9],
+      ])
+    })
+
+    it('falls back to leaving every cue as it was, without the new countdown, when the grid starts past the first seconds', () => {
+      const out = marked(4000)
+      expect(out.status).toBe('manual')
+      expect(hotOf(out).map((c) => c.id)).toEqual(['A', 'B', 'C', 'D'])
+    })
+  })
 })
