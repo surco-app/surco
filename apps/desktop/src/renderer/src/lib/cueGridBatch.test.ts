@@ -266,6 +266,16 @@ describe('Ajustar rejilla over several tracks', () => {
     expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
   })
 
+  // The lock is the DJ's own word on the grid, the more telling reason to give.
+  it('says the grid is locked when the batch would also split it', async () => {
+    const client = setup({
+      reads: { '201': { ...readOn('201', ONE_TEMPO_RIP), gridLockedByDj: true } },
+      fits: { '201': SPEEDS_UP },
+    })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'locked' } })
+  })
+
   it('leaves alone a locked grid that is already on the beats', async () => {
     const client = setup({ reads: { '201': { ...readOn('201', ON_TIME), gridLockedByDj: true } } })
     await adjustGrids(client, [targetOf('201')], settings)

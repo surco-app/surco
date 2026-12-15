@@ -103,7 +103,9 @@ async function adjustOne(
     await window.api.gridReviews.accept(gridRefIn(settings, contentId), read.gridFingerprint)
     return { kind: 'fine' }
   }
-  if (result.kind !== 'adjusted') return result
+  // A split the batch leaves is still told as locked first: the lock is the DJ's own word.
+  const split = result.kind === 'review' && result.reason.kind === 'split'
+  if (result.kind !== 'adjusted' && !split) return result
   // A lock the DJ put is their word that the grid stays. The editor's Auto is pressed on one
   // track in front of them; the batch would write over it among many others.
   // What the DJ is changing on that track in Surco is their own work, lock or no lock. The
@@ -114,6 +116,7 @@ async function adjustOne(
     ? read
     : await client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }).catch(() => read)
   if (!theirs && now?.gridLockedByDj) return { kind: 'review', reason: { kind: 'locked' } }
+  if (result.kind !== 'adjusted') return result
   keepDraft(
     contentId,
     cueDraftKey(contentId, read.fingerprint, queued),
