@@ -195,7 +195,7 @@ describe('Ajustar rejilla over several tracks', () => {
   // adjusted and saved a grid that never moved, and the track went on reading as off.
   it('takes as good, with nothing to save, a grid the fit would store exactly as it is', async () => {
     const stored = readOn('201', FITTED)
-    stored.grid = stored.grid.map((b) => ({ ...b, ms: Math.round(b.ms) }))
+    stored.grid = stored.grid.map((b) => ({ ...b, ms: Math.floor(b.ms) }))
     const client = setup({ reads: { '201': stored } })
     const onKicks = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
     vi.mocked(window.api.cues.gridAudit).mockImplementation(async (id, beats, priority) => {

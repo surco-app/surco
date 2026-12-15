@@ -22,13 +22,16 @@ export type GridAdjustResult = { kind: 'fine' } | { kind: 'unmeasured' } | Fitte
 // The fit runs to the end of the audio, and the stored grid may stop a beat sooner or later.
 const TAIL_BEATS = 2
 
-// rekordbox stores a beat in whole milliseconds: a fit that rounds to the very beats it holds
-// would be written as the file the track has. A program that keeps the decimals stores every
-// fit as something new, so this never matches there.
+// rekordbox keeps a beat as the whole millisecond below it, which is how Surco writes one
+// too (splitMs in main/anlzWrite.ts, epsilon and all). A fit whose beats fall on the very
+// milliseconds the program holds would be written as the file the track has. A program that
+// keeps the decimals stores every fit as something new, so this never matches there.
+const storedMs = (ms: number): number => Math.floor(Math.floor(ms * 1000 + 1e-6) / 1000)
+
 const storesTheSame = (stored: number[], beats: number[]): boolean => {
   if (Math.abs(stored.length - beats.length) > TAIL_BEATS) return false
   const shared = Math.min(stored.length, beats.length)
-  for (let i = 0; i < shared; i++) if (Math.round(beats[i]) !== stored[i]) return false
+  for (let i = 0; i < shared; i++) if (storedMs(beats[i]) !== stored[i]) return false
   return shared > 0
 }
 
