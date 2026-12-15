@@ -11,6 +11,7 @@ import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import {
   keepMarksDone,
+  type MarksBackOutcome,
   type MarksDone,
   saveAcceptedMarks,
   undoAcceptedMarks,
@@ -123,6 +124,7 @@ export function CuesBatchSection({
   const [undoNote, setUndoNote] = useState<{
     skipped: number
     failed: boolean
+    locked: boolean
     forIds: string
   } | null>(null)
   const [phrasing, setPhrasing] = useState(false)
@@ -422,24 +424,25 @@ export function CuesBatchSection({
     setBusy(true)
     try {
       const back = await undoAcceptedMarks(queryClient, done.befores, settings, savable)
-      setUndoNote(
-        back.skipped > 0 || !back.ok
-          ? { skipped: back.skipped, failed: !back.ok, forIds: idsKey }
-          : null,
-      )
-      // What failed is still in the program and a retry writes the same back; the rest is
-      // back already or left alone, so the line keeps only the failed ones.
-      const failed = new Set(
-        back.tracks.flatMap((t) => (t.outcome === 'failed' ? [t.contentId] : [])),
-      )
-      const left = done.befores.filter((b) => failed.has(b.contentId))
+      const outcomes = new Map(back.tracks.map((t) => [t.contentId, t.outcome]))
+      const count = (outcome: MarksBackOutcome) =>
+        back.tracks.filter((t) => t.outcome === outcome).length
+      // A failed track still has the accepted cues and a locked one waits for the Traktor
+      // collection, so Deshacer stays for both. Changed and unknown ones are left as they are.
+      const note = {
+        skipped: count('changed') + count('unknown'),
+        failed: count('failed') > 0,
+        locked: count('locked') > 0,
+        forIds: idsKey,
+      }
+      setUndoNote(note.skipped > 0 || note.failed || note.locked ? note : null)
+      const kept = (id: string) => ['failed', 'locked'].includes(outcomes.get(id) ?? '')
+      const left = done.befores.filter((b) => kept(b.contentId))
       keepMarksDone(
         left.length > 0
           ? {
               ...done,
-              saved: Object.fromEntries(
-                Object.entries(done.saved).filter(([id]) => failed.has(id)),
-              ),
+              saved: Object.fromEntries(Object.entries(done.saved).filter(([id]) => kept(id))),
               programs: programsOfSave(left),
               befores: left,
             }
@@ -710,6 +713,11 @@ export function CuesBatchSection({
         {undoNote?.failed && (
           <p data-testid="cues-marks-undo-failed" className="mt-2 text-xs text-warn">
             {tr('editor.cues.marks.undoFailed')}
+          </p>
+        )}
+        {undoNote?.locked && (
+          <p data-testid="cues-marks-undo-locked" className="mt-2 text-xs text-warn">
+            {tr('editor.playlists.unconfirmed')}
           </p>
         )}
         {!!undoNote?.skipped && (

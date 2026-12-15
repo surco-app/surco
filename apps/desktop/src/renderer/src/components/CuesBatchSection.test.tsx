@@ -995,6 +995,35 @@ describe('Cues over several selected tracks', () => {
     expect(screen.getByTestId('cues-marks-done-undo')).toBeEnabled()
   })
 
+  // A Traktor track waits for the collection to be confirmed, not changed: Deshacer stays for it.
+  it('keeps the line with Deshacer for a Traktor track it could not undo yet and says to confirm the collection', async () => {
+    const T = 'traktor:M/:m/:a.wav'
+    const cues: Record<string, TrackCues['cues']> = {}
+    const { saveRekordboxCues, changeSettings } = setup(
+      {},
+      [{ contentId: T, path: '/m/a.wav', label: 'Maniac' }],
+      cues,
+    )
+    readBackWrites(saveRekordboxCues, cues)
+    act(() =>
+      keepAutoMark(T, { kind: 'proposed', proposals: [{ ms: bar(64), sure: true, quietBars: 8 }] }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-marks-done-undo')
+    const canSave = vi.fn(async () => false)
+    window.api.traktorCanSave = canSave
+    changeSettings({ traktorNmlPath: '/other/collection.nml' })
+    await waitFor(() => expect(canSave).toHaveBeenCalled())
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    fireEvent.click(screen.getByTestId('cues-marks-done-undo'))
+    expect(await screen.findByTestId('cues-marks-undo-locked')).toHaveTextContent(
+      i18n.t('editor.playlists.unconfirmed'),
+    )
+    expect(screen.getByTestId('cues-marks-done-undo')).toBeEnabled()
+    expect(screen.queryByTestId('cues-marks-undo-skipped')).toBeNull()
+    expect(screen.queryByTestId('cues-marks-undo-failed')).toBeNull()
+  })
+
   // rekordbox open keeps a save waiting in its queue, and Deshacer takes it out from there.
   const queueWritesOf = (
     save: ReturnType<typeof setup>['saveRekordboxCues'],
