@@ -8,7 +8,8 @@ import {
   phraseKindOf,
   phraseLabelOf,
 } from '../shared/cueFlows'
-import { type CueChangeSet, type StrongPart, strongParts } from '../shared/cueRules'
+import { CUE_GRID_TOLERANCE } from '../shared/cueGrid'
+import { type CueChangeSet, firstBeatOf, type StrongPart, strongParts } from '../shared/cueRules'
 import { gridFingerprint } from '../shared/gridEdit'
 import type { CueWaveColumn, TrackCueRow, TrackCues } from '../shared/types'
 import {
@@ -70,6 +71,34 @@ export function readLiveCues(
   if (!row) return null
   const cues = liveCues(db, contentId)
   return { cues, fingerprint: cueFingerprint(cues) }
+}
+
+// A cue this close to a beat is a cue on that beat, whatever tolerance the DJ picked.
+const ON_BEAT_MS = Math.max(...CUE_GRID_TOLERANCE)
+
+export function silentCues(db: Db, shareDir: string, contentIds: string[]): Record<string, number> {
+  const pathOf = db.prepare(
+    `SELECT AnalysisDataPath FROM djmdContent WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
+  )
+  const cuesOf = liveCuesQuery(db)
+  const out: Record<string, number> = {}
+  for (const id of contentIds) {
+    const cues = cuesOf(id).filter((c) => !c.loop)
+    const path = (pathOf.get(id) as { AnalysisDataPath: string | null } | undefined)
+      ?.AnalysisDataPath
+    if (cues.length === 0 || !path) continue
+    const dat = resolve(shareDir, `.${path}`)
+    if (!insideShare(shareDir, dat)) continue
+    const ext = read(dat.replace(/\.DAT$/, '.EXT'))
+    const soundFromMs = (ext && soundStartMs(ext)) ?? undefined
+    const file = soundFromMs === undefined ? null : read(dat)
+    if (!file) continue
+    const beats = beatGrid(file).map((b) => b.ms)
+    if (beats.length === 0) continue
+    const before = firstBeatOf({ beats, soundFromMs }) - Math.min(...cues.map((c) => c.ms))
+    if (before > ON_BEAT_MS) out[id] = before
+  }
+  return out
 }
 
 function read(path: string): Buffer | null {

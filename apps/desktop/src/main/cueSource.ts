@@ -14,6 +14,8 @@ export interface CueReader {
   trackCues(contentId: string): Promise<TrackCues | null>
   djCues?(contentId: string): Promise<boolean>
   liveCues?(contentIds: string[]): Promise<Record<string, LiveCues>>
+  // The tracks with a cue before their music starts, and by how many ms.
+  silentCues?(contentIds: string[]): Promise<Record<string, number>>
   waveDetail(contentId: string): Promise<Uint16Array | null>
   fineWave(contentId: string): Promise<FineWave | null>
   dropInput(contentId: string, priority?: 'high' | 'low'): Promise<DropInput | null>

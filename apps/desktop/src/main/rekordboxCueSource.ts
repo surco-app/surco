@@ -7,7 +7,13 @@ import { CUE_WAVE_FINE_PER_SECOND } from './cueWaveFine'
 import { shiftedWords } from './cueWords'
 import { backupOf } from './libraryBackups'
 import { rekordboxShareDir } from './rekordboxArtwork'
-import { cueFingerprint, liveCuesQuery, readCueWaveDetail, readTrackCues } from './rekordboxCues'
+import {
+  cueFingerprint,
+  liveCuesQuery,
+  readCueWaveDetail,
+  readTrackCues,
+  silentCues,
+} from './rekordboxCues'
 import { keyOf, withCollection } from './rekordboxPlaylistsIpc'
 import { queuedWanted } from './rekordboxPlaylistWrite'
 import { rekordboxLeadOfFile, rekordboxShiftOfFile } from './rekordboxTimeline'
@@ -90,6 +96,15 @@ export function rekordboxCueSource(host: {
           }
           return out
         },
+        {},
+        await keyOf(path),
+      )
+    },
+    silentCues: async (contentIds) => {
+      const path = host.collection()
+      return withCollection(
+        path,
+        (db) => silentCues(db, rekordboxShareDir(path), contentIds),
         {},
         await keyOf(path),
       )
