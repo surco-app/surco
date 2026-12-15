@@ -1392,7 +1392,7 @@ describe('ExportButton batch label fit', () => {
 
   it('falls back to the verb alone when the full label does not fit, keeping the count in its name', () => {
     const fire = stubTextMeasure(100)
-    render(<ExportButton {...baseProps} label="Convert 3 tracks" />)
+    render(<ExportButton {...baseProps} incomplete={false} label="Convert 3 tracks" />)
     fire()
 
     const button = screen.getByTestId('process-btn')
@@ -1402,7 +1402,7 @@ describe('ExportButton batch label fit', () => {
 
   it('keeps the full label when it fits', () => {
     const fire = stubTextMeasure(200)
-    render(<ExportButton {...baseProps} label="Convert 3 tracks" />)
+    render(<ExportButton {...baseProps} incomplete={false} label="Convert 3 tracks" />)
     fire()
 
     expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert 3 tracks$/)
