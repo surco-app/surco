@@ -155,3 +155,11 @@ En su captura, la fila reapareció segundos después de ajustar. Antes de constr
 - el filtro «Rejilla mal» de la lista no la saca.
 
 Si la rejilla cambia, la huella deja de casar y la pista vuelve a juzgarse. Lo mismo vale para una ajustada que él da por revisada: no hace falta guardar nada, ya mide bien.
+
+## Reparto con el hilo de selección múltiple (15/12)
+
+Ese hilo lleva `CuesBatchSection` (Marcas, Flujo, Aceptar, Descartadas) y lo de fuera. Este lleva `GridBatchBlock`, `cueGridBatch`, `autoSavedGrid`, `useGridChecks`, `toReview` y `replacedStore`.
+
+- Va a crear `components/batchRows.ts` (`ROW`, `LINED`, `ACTION`) y `components/BatchDoneLine.tsx` (línea «✓ texto · Deshacer»). Cuando existan en main, este bloque las importa y borra sus constantes locales. No duplicar.
+- No usa `onOpen` ni «Volver a N pistas»: se pueden borrar si el bloque deja de abrir pistas.
+- `cueSession.ts` lo evita; si necesita algo ahí avisa antes.
