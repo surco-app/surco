@@ -121,6 +121,7 @@ export function CuesBatchSection({
   unsavedNow.current = unsavedComments
   const [commentsFailed, setCommentsFailed] = useState<'rekordbox' | number | null>(null)
   const commentsMenu = useSplitMenu()
+  const acceptMenu = useSplitMenu()
   const savingNow = useRef(false)
   const progressId = useId()
   useEffect(
@@ -323,16 +324,9 @@ export function CuesBatchSection({
     ...settings.cueFlows.map((f) => ({ value: f.id, label: flowName(f, tr) })),
     { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
   ]
-  const confidence = ids.reduce(
-    (sum, id) => {
-      const mark = marks.get(id)
-      if (mark?.kind !== 'proposed') return sum
-      const sure = mark.proposals.filter((p) => p.sure).length
-      return { sure: sum.sure + sure, doubtful: sum.doubtful + mark.proposals.length - sure }
-    },
-    { sure: 0, doubtful: 0 },
-  )
+  const splitAccept = sureProposals > 0 && sureProposals < proposals
   const accept = async (onlySure = false) => {
+    acceptMenu.setOpen(false)
     setBusy(true)
     try {
       await acceptAutoMarks(queryClient, targets, settings, { onlySure })
@@ -449,6 +443,17 @@ export function CuesBatchSection({
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.dot}`}
                   />
                   <span className="text-fg-dim">{r.label}</span>
+                  {r.kind === 'unmarked' && proposals > 0 && !run && (
+                    <button
+                      type="button"
+                      data-testid="cues-marks-mark-rest"
+                      aria-label={tr('editor.cues.marks.mark', { count: unmarkedIds.length })}
+                      onClick={() => onMark(unmarkedIds)}
+                      className="press ml-3 text-xs text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]"
+                    >
+                      {tr('editor.cues.marks.markRest')}
+                    </button>
+                  )}
                   {r.detail && (
                     <span data-testid="cues-marks-detail" className="text-fg-dim">
                       {r.detail}
@@ -512,17 +517,90 @@ export function CuesBatchSection({
             </p>
           </div>
         )}
-        {!run && unmarkedIds.length > 0 && proposals === 0 && (
-          <div className="mt-3 flex min-h-7 flex-wrap items-center gap-3.5 text-xs">
-            <button
-              type="button"
-              data-testid="cues-auto-mark-all"
-              onClick={() => onMark(unmarkedIds)}
-              className={PRIMARY}
-            >
-              <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
-              {tr('editor.cues.marks.mark', { count: unmarkedIds.length })}
-            </button>
+        {(proposals > 0 || (!run && unmarkedIds.length > 0)) && (
+          <div
+            data-testid="cues-marks-footer"
+            className="mt-3 flex min-h-7 flex-wrap items-center gap-3.5 text-xs"
+          >
+            {proposals === 0 ? (
+              <button
+                type="button"
+                data-testid="cues-auto-mark-all"
+                onClick={() => onMark(unmarkedIds)}
+                className={PRIMARY}
+              >
+                <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
+                {tr('editor.cues.marks.mark', { count: unmarkedIds.length })}
+              </button>
+            ) : (
+              <>
+                <div ref={acceptMenu.ref} className="relative flex">
+                  <button
+                    type="button"
+                    data-testid="cues-batch-accept"
+                    disabled={busy}
+                    onClick={() => void accept()}
+                    className={splitAccept ? PRIMARY_BODY : PRIMARY}
+                  >
+                    {tr('editor.cues.marks.accept', { count: proposals })}
+                  </button>
+                  {splitAccept && (
+                    <button
+                      type="button"
+                      data-testid="cues-batch-accept-options"
+                      ref={acceptMenu.toggleRef}
+                      disabled={busy}
+                      aria-label={tr('editor.cues.marks.acceptOptions')}
+                      aria-haspopup="menu"
+                      aria-expanded={acceptMenu.open}
+                      onClick={() => acceptMenu.setOpen((v) => !v)}
+                      className={PRIMARY_TOGGLE}
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                  {splitAccept && acceptMenu.open && (
+                    <div
+                      ref={acceptMenu.menuRef}
+                      data-bare={acceptMenu.keyed}
+                      role="menu"
+                      aria-label={tr('editor.cues.marks.acceptOptions')}
+                      onKeyDown={acceptMenu.onMenuKeyDown}
+                      className={OPTIONS_MENU}
+                    >
+                      <button
+                        type="button"
+                        data-testid="cues-batch-accept-all"
+                        role="menuitem"
+                        onClick={() => void accept()}
+                        className={OPTIONS_ITEM}
+                      >
+                        {tr('editor.cues.marks.acceptAll', { count: proposals })}
+                        <span className="ml-auto tabular-nums text-fg-faint">{proposals}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="cues-batch-accept-sure"
+                        role="menuitem"
+                        onClick={() => void accept(true)}
+                        className={OPTIONS_ITEM}
+                      >
+                        {tr('editor.cues.marks.acceptSure', { count: sureProposals })}
+                        <span className="ml-auto tabular-nums text-fg-faint">{sureProposals}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  data-testid="cues-batch-discard"
+                  onClick={discard}
+                  className="press text-xs text-fg-dim hover:text-fg"
+                >
+                  {tr('editor.cues.auto.drop')}
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -699,46 +777,6 @@ export function CuesBatchSection({
             </div>
           ))}
         </dl>
-      )}
-      {confidence.sure > 0 && confidence.doubtful > 0 && (
-        <p data-testid="cues-batch-confidence" className="mt-2 text-xs text-fg-dim">
-          {tr('editor.cues.batch.confidence', {
-            sure: tr('editor.cues.batch.sure', { count: confidence.sure }),
-            doubtful: tr('editor.cues.batch.doubtful', { count: confidence.doubtful }),
-          })}
-        </p>
-      )}
-      {proposals > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            data-testid="cues-batch-accept"
-            disabled={busy}
-            onClick={() => void accept()}
-            className={PRIMARY}
-          >
-            {tr('editor.cues.auto.accept', { count: proposals })}
-          </button>
-          {confidence.sure > 0 && confidence.doubtful > 0 && (
-            <button
-              type="button"
-              data-testid="cues-batch-accept-sure"
-              disabled={busy}
-              onClick={() => void accept(true)}
-              className="press rounded-lg border border-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40"
-            >
-              {tr('editor.cues.batch.acceptSure', { count: confidence.sure })}
-            </button>
-          )}
-          <button
-            type="button"
-            data-testid="cues-batch-discard"
-            onClick={discard}
-            className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg"
-          >
-            {tr('editor.cues.auto.discard', { count: proposals })}
-          </button>
-        </div>
       )}
       {reachesOthers && (
         <div

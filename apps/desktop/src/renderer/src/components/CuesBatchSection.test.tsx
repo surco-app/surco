@@ -863,7 +863,7 @@ describe('Cues over several selected tracks', () => {
     expect(autoMarkAnswered('104')).toBe(false)
   })
 
-  it('accepts only the sure proposals on request and leaves the doubtful ones to review by hand', async () => {
+  it('offers only the sure ones from the button menu and leaves the doubtful ones to review by hand', async () => {
     setup()
     act(() => {
       keepAutoMark('103', {
@@ -878,9 +878,12 @@ describe('Cues over several selected tracks', () => {
         proposals: [{ ms: bar(32), sure: false, quietBars: 0 }],
       })
     })
-    expect(screen.getByTestId('cues-batch-confidence')).toHaveTextContent('1 sure, 2 doubtful')
+    fireEvent.click(screen.getByTestId('cues-batch-accept-options'))
+    expect(screen.getByTestId('cues-batch-accept-all')).toHaveTextContent(
+      i18n.t('editor.cues.marks.acceptAll', { count: 3 }),
+    )
     expect(screen.getByTestId('cues-batch-accept-sure')).toHaveTextContent(
-      i18n.t('editor.cues.batch.acceptSure', { count: 1 }),
+      i18n.t('editor.cues.marks.acceptSure', { count: 1 }),
     )
     fireEvent.click(screen.getByTestId('cues-batch-accept-sure'))
     await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
@@ -890,7 +893,24 @@ describe('Cues over several selected tracks', () => {
     })
   })
 
-  it('offers no separate accept for the sure ones when every proposal is sure', () => {
+  it('accepts every proposal from the menu entry for all of them', async () => {
+    setup()
+    act(() => {
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [
+          { ms: bar(64), sure: true, quietBars: 8 },
+          { ms: bar(128), sure: false, quietBars: 1 },
+        ],
+      })
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-accept-options'))
+    fireEvent.click(screen.getByTestId('cues-batch-accept-all'))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
+    expect(autoMarkOf('103')).toBeUndefined()
+  })
+
+  it('draws no menu toggle when every proposal is sure, since there is nothing to choose', () => {
     setup()
     act(() => {
       keepAutoMark('103', {
@@ -898,11 +918,10 @@ describe('Cues over several selected tracks', () => {
         proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
       })
     })
-    expect(screen.queryByTestId('cues-batch-accept-sure')).toBeNull()
-    expect(screen.queryByTestId('cues-batch-confidence')).toBeNull()
+    expect(screen.queryByTestId('cues-batch-accept-options')).toBeNull()
   })
 
-  it('names the accept button by the proposals it accepts', () => {
+  it('names the one boxed control by the cues it accepts', () => {
     setup()
     act(() => {
       keepAutoMark('103', {
@@ -915,8 +934,55 @@ describe('Cues over several selected tracks', () => {
       })
     })
     expect(screen.getByTestId('cues-batch-accept')).toHaveTextContent(
-      i18n.t('editor.cues.auto.accept', { count: 3 }),
+      i18n.t('editor.cues.marks.accept', { count: 3 }),
     )
+    expect(screen.queryByTestId('cues-batch-accept-options')).toBeNull()
+    expect(screen.queryByTestId('cues-auto-mark-all')).toBeNull()
+  })
+
+  it('offers marking the rest as a word on the Sin marcar row while proposals wait, so the section keeps one boxed button', () => {
+    const { onMark } = setup()
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+      }),
+    )
+    fireEvent.click(
+      within(screen.getByTestId('cues-marks-row-unmarked')).getByTestId('cues-marks-mark-rest'),
+    )
+    expect(onMark).toHaveBeenCalledExactlyOnceWith(['104'])
+  })
+
+  it('has no Marcar word on the Sin marcar row while nothing waits, where the boxed Marcar button does the job', () => {
+    setup()
+    expect(screen.queryByTestId('cues-marks-mark-rest')).toBeNull()
+    expect(screen.getByTestId('cues-auto-mark-all')).toBeInTheDocument()
+  })
+
+  it('draws no boxed Marcar button beside the proposals, even with tracks left to mark', () => {
+    setup()
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+      }),
+    )
+    expect(screen.getByTestId('cues-marks-count-unmarked')).toHaveTextContent('1')
+    expect(screen.queryByTestId('cues-auto-mark-all')).toBeNull()
+  })
+
+  it('keeps the footer as tall with proposals as with the Marcar button, so nothing jumps between states', () => {
+    setup()
+    const footer = screen.getByTestId('cues-marks-footer')
+    expect(footer.className).toContain('min-h-7')
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+      }),
+    )
+    expect(screen.getByTestId('cues-marks-footer')).toBe(footer)
   })
 
   it('counts every selected track in one row, so the rows add up to the selection', () => {
@@ -990,7 +1056,7 @@ describe('Cues over several selected tracks', () => {
     expect(screen.queryByTestId('cues-marks-row-unmarked')).toBeNull()
   })
 
-  it('throws the proposals away on Descartar without placing anything', () => {
+  it('throws the proposals away on Quitar without placing anything', () => {
     setup()
     act(() =>
       keepAutoMark('103', {
@@ -998,14 +1064,16 @@ describe('Cues over several selected tracks', () => {
         proposals: [bar(64)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
       }),
     )
-    fireEvent.click(screen.getByTestId('cues-batch-discard'))
+    const quit = screen.getByTestId('cues-batch-discard')
+    expect(quit).toHaveTextContent(i18n.t('editor.cues.auto.drop'))
+    fireEvent.click(quit)
     expect(autoMarkOf('103')).toBeUndefined()
     expect([...unsavedCueTracks()]).toEqual([])
   })
 
-  // Descartar is the DJ's no to these suggestions: without remembering it, opening one of
+  // Quitar is the DJ's no to these suggestions: without remembering it, opening one of
   // these tracks in the full-screen editor would bring them back on its own.
-  it('keeps the tracks whose suggestions Descartar threw away from proposing on their own again', () => {
+  it('keeps the tracks whose suggestions Quitar threw away from proposing on their own again', () => {
     setup()
     act(() =>
       keepAutoMark('103', {
