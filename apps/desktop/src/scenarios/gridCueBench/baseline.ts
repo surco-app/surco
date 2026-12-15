@@ -331,23 +331,14 @@ export function driftsByRecipe(drifts: Drift[]): string {
     .join('\n')
 }
 
-// A regression can read as an improvement or a mere change: a looser audit flips a known gap
-// and every other figure it moves reads better. On a recipe whose mark does not explain the
-// move, such a figure must be accepted on purpose. A new recipe or metric is not held back, and
-// the summary only adds up the recipes.
-export function unexplainedDrifts(
-  drifts: Drift[],
-  recipes: Recipe[],
-  privateGaps: Record<string, string> = {},
-): Drift[] {
-  const marked = (id: string) => {
-    const gap = recipes.find((r) => r.id === id)?.knownGap
-    return Boolean(gap?.grid || gap?.cuesBasic || privateGaps[id])
-  }
-  return drifts.filter(
-    (d) =>
-      (d.kind === 'better' || d.kind === 'changed') && d.recipe !== 'summary' && !marked(d.recipe),
-  )
+// The gate does not make anyone explain a worse figure on a recipe that still meets its
+// expectation or is already marked, and a regression can read as better or changed: a looser
+// audit flips a known gap and every other figure it moves reads better. So an update holds every
+// figure that moved, mark or not, until it is accepted on purpose. A recipe or figure the
+// baseline has never seen is new, and the summary may move with it as long as nothing else did.
+export function heldDrifts(drifts: Drift[]): Drift[] {
+  const onlyNew = drifts.every((d) => d.recipe === 'summary' || d.kind === 'missing')
+  return drifts.filter((d) => d.kind !== 'missing' && (d.recipe !== 'summary' || !onlyNew))
 }
 
 function gridVerdict(recipe: Recipe, variants: Record<string, GridMetrics>): Verdict {

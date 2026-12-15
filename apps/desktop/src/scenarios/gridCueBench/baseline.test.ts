@@ -9,11 +9,11 @@ import {
   driftMessage,
   driftsByRecipe,
   gapProblems,
+  heldDrifts,
   meetsExpectation,
   type RecipeRun,
   readBaseline,
   readPrivateGaps,
-  unexplainedDrifts,
 } from './baseline'
 import type { CueMetrics } from './cueRun'
 import type { GridMetrics } from './gridRun'
@@ -238,27 +238,30 @@ describe('before an update', () => {
     ])
   })
 
-  // A regression can read as an improvement (a stricter audit flips a known gap and moves the
-  // rest the other way), so a move that looks fine on a recipe with no known gap to explain it
-  // must be accepted on purpose.
-  it('holds back a better or changed figure on a recipe with no known gap', () => {
-    const marked = recipe('m', { knownGap: { grid: 'a reason (beatGrid.ts:1)' } })
-    const recipes = [recipe('a'), marked, recipe('p')]
-    const drifts = [
-      drift('a', 'better'),
-      drift('a', 'changed'),
-      drift('a', 'worse'),
-      drift('a', 'missing'),
-      drift('m', 'better'),
-      drift('p', 'better'),
-      drift('summary', 'better', 'perfectTracks'),
-      drift('new', 'missing', 'recipe'),
-    ]
+  // The gate cannot make anyone explain a worse figure on a recipe that still meets its
+  // expectation or is already marked, and a regression can read as better or changed (a looser
+  // audit flips a known gap and moves the rest the other way), so every figure that moved is
+  // accepted on purpose, mark or not. Only a recipe or figure the baseline has never seen is new
+  // and nothing to compare.
+  it.each([['worse'], ['better'], ['changed'], ['orphan']] as const)(
+    'holds back a %s figure',
+    (kind) => {
+      expect(heldDrifts([drift('a', kind), drift('new', 'missing', 'recipe')])).toEqual([
+        drift('a', kind),
+      ])
+    },
+  )
 
-    expect(unexplainedDrifts(drifts, recipes, { p: 'misses a drop (engine.rs:1)' })).toEqual([
-      drift('a', 'better'),
-      drift('a', 'changed'),
-    ])
+  it('lets through a recipe or figure the baseline does not have yet', () => {
+    expect(heldDrifts([drift('new', 'missing', 'recipe'), drift('a', 'missing')])).toEqual([])
+  })
+
+  it('lets the summary move when only new recipes or figures moved it', () => {
+    const summary = drift('summary', 'better', 'perfectTracks')
+    expect(heldDrifts([summary, drift('new', 'missing', 'recipe')])).toEqual([])
+    expect(heldDrifts([summary, drift('new', 'missing', 'recipe'), drift('a', 'changed')])).toEqual(
+      [summary, drift('a', 'changed')],
+    )
   })
 })
 
