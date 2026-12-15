@@ -30,6 +30,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { camelotOf, keyIn } from '../../../shared/camelot'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import { keysFit } from '../../../shared/mixable'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { matchChord } from '../../../shared/shortcutDefaults'
@@ -82,6 +83,7 @@ import { bpmOf, sourceFormat, type TrackQuality, trackQuality, unanalysedIn } fr
 import type { TrackItem } from '../types'
 import { CleanSpark } from './CleanSpark'
 import { FitMark, TypeMark } from './FitCells'
+import { GridReviewPill } from './GridReviewPill'
 import {
   COLUMN_ROW,
   COVER_SIZE,
@@ -170,6 +172,8 @@ interface Props {
   matchingIds?: ReadonlySet<string>
   // Only in the To review list: what Surco did to each replaced track's cues, by track id.
   replacedShifts?: ReadonlyMap<string, ReplaceShift>
+  // Only in the To review list: the grids Surco adjusted or set aside, by track id.
+  gridReviews?: ReadonlyMap<string, GridReviewEntry['state']>
   unsavedCueIds?: ReadonlySet<string>
   // The tracks played long enough to count as heard, by path.
   playedPaths?: ReadonlySet<string>
@@ -460,6 +464,7 @@ interface RowProps {
   matched: boolean
   fits: boolean
   replaced?: ReplaceShift
+  gridReview?: GridReviewEntry['state']
   note?: GridNote
   // Where a reorder drop would land on this row's edge, while a drag hovers.
   insertion?: 'top' | 'bottom'
@@ -589,6 +594,7 @@ const TrackRow = memo(function TrackRow({
   matched,
   fits,
   replaced,
+  gridReview,
   cuesUnsaved,
   autoMark,
   onOpenBackup,
@@ -956,6 +962,7 @@ const TrackRow = memo(function TrackRow({
       {note.text}
     </span>
   )
+  const gridMark = gridReview && <GridReviewPill state={gridReview} />
   const fitSlot = columns && (
     <span className="flex w-1.5 shrink-0 items-center">
       {keyFit && (
@@ -1262,6 +1269,7 @@ const TrackRow = memo(function TrackRow({
                 its room. */}
             <span className="flex min-w-0 max-w-[50%] items-center gap-2">
               {noteMark}
+              {gridMark}
               {marks}
               {reviewPending && <span className="w-3 shrink-0" />}
             </span>
@@ -1629,6 +1637,7 @@ const TrackRow = memo(function TrackRow({
                     <span className={ROW_DETAIL.replace('min-w-0', 'min-w-12')}>{artistText}</span>
                     {lineMarks}
                     {noteMark}
+                    {gridMark}
                     {marks}
                     {keyPill}
                     {formatSlot}
@@ -1899,6 +1908,7 @@ export const TrackList = memo(function TrackList({
   pendingCuePaths,
   matchingIds,
   replacedShifts,
+  gridReviews,
   unsavedCueIds,
   playedPaths,
   autoMarkById,
@@ -2314,6 +2324,7 @@ export const TrackList = memo(function TrackList({
         matched={matchingIds?.has(t.id) ?? false}
         fits={fitsKey !== undefined && keysFit(t.meta.key, fitsKey)}
         replaced={replacedShifts?.get(t.id)}
+        gridReview={gridReviews?.get(t.id)}
         cuesUnsaved={unsavedCueIds?.has(t.id) ?? false}
         autoMark={autoMarkById?.get(t.id)}
         onOpenBackup={onOpenBackup}

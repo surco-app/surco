@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DjApi } from '../../../shared/djApi'
 import type { DjProgram } from '../../../shared/djProgram'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import { MATCHING_ID } from '../../../shared/matching'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { type ReplacedEntry, TO_REVIEW_ID } from '../../../shared/toReview'
@@ -113,6 +114,7 @@ function setup(
   hiddenSources: PlaylistSource[] = [],
   matchingPathPairs: [string, string][] = [],
   replacedEntries: ReplacedEntry[] = [],
+  gridReviews: GridReviewEntry[] = [],
 ) {
   let focus: (focused: boolean) => void = () => {}
   const state: {
@@ -150,6 +152,7 @@ function setup(
         matchingPathPairs,
         libraryFolders: state.folders,
         replacedEntries: state.replaced,
+        gridReviews,
       }),
     {
       wrapper,
@@ -559,6 +562,58 @@ describe('useSourceBrowser', () => {
       expect(wholeReads()).toBe(1)
       act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
       await waitFor(() => expect(wholeReads()).toBe(2))
+    })
+
+    // A grid Surco saved on its own is in the DJ's library with nothing else to say so: with
+    // no conversion waiting, the list still has to be there.
+    it('adds To review for a grid Surco adjusted or set aside, with no conversion waiting', async () => {
+      const grid = { bpm: 120, anchorMs: 0 }
+      const aside: GridReviewEntry = {
+        collection: '',
+        contentId: '7',
+        path: '/m/c.flac',
+        label: 'c',
+        at: 1,
+        state: { kind: 'aside', reason: { kind: 'cueJump', ms: 40 } },
+      }
+      const adjusted: GridReviewEntry = {
+        collection: '',
+        contentId: '8',
+        path: '/m/a.flac',
+        label: 'a',
+        at: 1,
+        state: {
+          kind: 'adjusted',
+          beforeMs: 38,
+          afterMs: 3,
+          zones: 1,
+          was: { grid, cues: [], flowId: '' },
+          left: { grid, cues: [] },
+        },
+      }
+      // The rows are told by the handle rekordbox gives each track, not by where its file is.
+      const rows = [
+        { ...row('/out/a.aiff'), contentId: '8' },
+        row('/m/b.flac'),
+        { ...row('/m/c.flac'), contentId: '7' },
+      ]
+      const playlist = vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? rows : []))
+      const { result } = setup(
+        rekordbox(playlist),
+        'darwin',
+        () => {},
+        [],
+        [],
+        [],
+        [adjusted, aside],
+      )
+      act(() => result.current.selectSource('rekordbox'))
+      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
+      expect(result.current.tree?.[1]?.count).toBe(2)
+      act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
+      await waitFor(() =>
+        expect(result.current.entries?.map((e) => e.path)).toEqual(['/m/c.flac', '/out/a.aiff']),
+      )
     })
 
     // Reviewing the last track is the DJ finishing the job; telling them the list went

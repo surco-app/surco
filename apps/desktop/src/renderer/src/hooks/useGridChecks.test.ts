@@ -10,7 +10,7 @@ import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gr
 import type { TrackCues } from '../../../shared/types'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import { installApi } from '../test/api'
-import { resetGridChecks, useGridChecks } from './useGridChecks'
+import { gridFingerprintOf, resetGridChecks, useGridChecks } from './useGridChecks'
 import { gridAuditQuery, trackCuesQuery } from './useTrackCues'
 
 // A burst of measures is told at most once a second, so the counts land within two.
@@ -375,6 +375,28 @@ describe('useGridChecks', () => {
     await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(false))
     expect(gridAudit).toHaveBeenCalledTimes(4)
   })
+
+  // A grid the DJ accepted is known by its fingerprint: the filter and the batch ask for the
+  // one the sweep read, and must get the new one as soon as the grid changes.
+  it('tells the fingerprint of the grid it read for each track, and the new one once the grid changes', async () => {
+    const reads: Record<string, TrackCues> = {
+      '101': readOn('101', 0),
+      '102': { ...readOn('102', 102), gridFingerprint: 'g-late' },
+      '103': readOn('103', 0),
+    }
+    const { client, wrapper } = setup(vi.fn<Api['cues']['trackCues']>(async (id) => reads[id]))
+    expect(gridFingerprintOf('102')).toBeUndefined()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    expect(gridFingerprintOf('102')).toBe('g-late')
+    expect(gridFingerprintOf('101')).toBe('g0')
+    reads['102'] = { ...readOn('102', 0), gridFingerprint: 'g-fixed' }
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: trackCuesQuery('102').queryKey.slice(0, 1) })
+    })
+    await waitFor(() => expect(gridFingerprintOf('102')).toBe('g-fixed'))
+  })
+
   // A save tells the list twice: when it is queued and when the program has it. The second
   // word arrived while the first reading was still on its way and was dropped, so a grid
   // saved 40 ms off its kicks stayed "fine" in the filter and in the batch until a restart.

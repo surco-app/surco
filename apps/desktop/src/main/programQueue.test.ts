@@ -207,6 +207,44 @@ describe('createProgramQueue', () => {
     expect(deps.settled).toHaveBeenCalledTimes(1)
   })
 
+  // A cue save only starts its apply. Read right after it, a save the program is about to
+  // refuse still sits in the queue and passes for one waiting for the program to close.
+  it('lets a caller wait for the quiet apply going on, without starting another', async () => {
+    const { pq, running, repoint } = setup()
+    running.now = false
+    let written = (): void => {}
+    repoint.mockImplementationOnce(
+      (_c, list) =>
+        new Promise((resolve) => {
+          written = () => resolve(list.map(() => ({ written: true })))
+        }),
+    )
+    pq.queue.enqueue([], [REPOINT])
+    pq.applyQuietly()
+    let settled = false
+    void pq.settle().then(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+    written()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(true)
+    expect(repoint).toHaveBeenCalledTimes(1)
+  })
+
+  it('settles after an apply that threw too, and at once when none is going on', async () => {
+    const { pq, running, repoint } = setup()
+    await expect(pq.settle()).resolves.toBeUndefined()
+    running.now = false
+    repoint.mockRejectedValueOnce(new Error('disk gone'))
+    pq.queue.enqueue([], [REPOINT])
+    pq.applyQuietly()
+    const settling = pq.settle()
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(settling).resolves.toBeUndefined()
+  })
+
   it("announces on the shared channel under the program's name and settles the program's checks with the result", () => {
     const { pq, deps } = setup()
     const result = { status: 'refused', reason: 'write-failed' } as const

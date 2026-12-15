@@ -53,6 +53,9 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
       () => inFlight.delete(work),
     )
   }
+  const settled = async (): Promise<void> => {
+    while (inFlight.size > 0) await Promise.allSettled([...inFlight])
+  }
   const engineDir = () => getSettings().engineLibraryDir
   const traktorNml = () => getSettings().traktorNmlPath
   const section = { isClosed: closed, onWaiting: () => {}, onReady: () => {} }
@@ -164,10 +167,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
     twins: async () => ({}),
     writeCommentToFile: async () => true,
     sources,
+    settle: settled,
   })
-  return {
-    settled: async () => {
-      while (inFlight.size > 0) await Promise.allSettled([...inFlight])
-    },
-  }
+  return { settled }
 }

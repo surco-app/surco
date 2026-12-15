@@ -1,4 +1,5 @@
 import { type DjProgram, programOf } from '../../../shared/djProgram'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { isMarked, type ToReviewEntry } from '../../../shared/toReview'
 import type { SaveCuesRequest, SourcePlaylistEntry } from '../../../shared/types'
@@ -45,12 +46,43 @@ function reviewableByPath(all: readonly SourcePlaylistEntry[]): Map<string, Sour
   return byPath
 }
 
+const NO_GRIDS: readonly GridReviewEntry[] = []
+
+// A grid is a track's in one program: the same file in another program has a grid of its own.
+const gridsHere = (grids: readonly GridReviewEntry[], program: DjProgram): GridReviewEntry[] =>
+  grids.filter((entry) => programOf(entry.contentId) === program)
+
+// By the program's own handle and not by path: the entry was written with the path of the
+// file in Surco's list, which a converted or renamed track does not share with its row.
+function rowsByContent(all: readonly SourcePlaylistEntry[]): Map<string, SourcePlaylistEntry> {
+  const byContent = new Map<string, SourcePlaylistEntry>()
+  for (const row of all) {
+    if (row.separator || row.path === null || row.contentId === undefined) continue
+    if (!byContent.has(row.contentId)) byContent.set(row.contentId, row)
+  }
+  return byContent
+}
+
+// The grids Surco would not touch are the DJ's to judge, so they come first; of the ones it
+// adjusted, the further a grid moved the more there is to check.
+const adjustedLast = ({ state }: GridReviewEntry): number => (state.kind === 'aside' ? 0 : 1)
+const movedMs = ({ state }: GridReviewEntry): number =>
+  state.kind === 'aside' || state.beforeMs === null || state.afterMs === null
+    ? 0
+    : state.beforeMs - state.afterMs
+
 export function toReviewEntriesFor(
   all: readonly SourcePlaylistEntry[],
   replaced: readonly ToReviewEntry[],
   program: DjProgram,
+  grids: readonly GridReviewEntry[] = NO_GRIDS,
 ): SourcePlaylistEntry[] {
   const byPath = reviewableByPath(all)
+  const ofProgram = gridsHere(grids, program)
+  const byContent = ofProgram.length > 0 ? rowsByContent(all) : null
+  const gridRows = ofProgram
+    .sort((a, b) => adjustedLast(a) - adjustedLast(b) || movedMs(b) - movedMs(a))
+    .flatMap((entry) => byContent?.get(entry.contentId) ?? [])
   const here = replaced
     .filter((entry) => pendingHere(entry, program))
     .map((entry) => ({
@@ -75,9 +107,11 @@ export function toReviewEntriesFor(
     const shift = shiftShownIn(entry, program)
     return shift && ('unmoved' in shift || 'offBy' in shift) ? 0 : 1
   }
-  return listed
+  const converted = listed
     .sort((a, b) => unmoved(a.entry) - unmoved(b.entry) || b.entry.replacedAt - a.entry.replacedAt)
     .map(({ row }) => row)
+  // A track that was converted and had its grid adjusted is one row, where its grid puts it.
+  return [...new Set([...gridRows, ...converted])]
 }
 
 // Vicent's call (option B): a track that leaves To review while the DJ has it selected keeps

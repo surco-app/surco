@@ -2,7 +2,8 @@ import { type QueryClient, skipToken, useQuery, useQueryClient } from '@tanstack
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
-import { DJ_PROGRAMS, type DjProgram, RAIL_PROGRAMS } from '../../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram, programOf, RAIL_PROGRAMS } from '../../../shared/djProgram'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import { MATCHING_ID } from '../../../shared/matching'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID, type ToReviewEntry } from '../../../shared/toReview'
@@ -23,6 +24,7 @@ import { useRekordboxMatching } from './useRekordboxMatching'
 
 const NO_PAIRS: readonly (readonly [string, string])[] = []
 const NO_REPLACED: readonly ToReviewEntry[] = []
+const NO_GRIDS: readonly GridReviewEntry[] = []
 const NO_PATHS: ReadonlySet<string> = new Set()
 
 import { useStableCallback } from './useStableCallback'
@@ -168,6 +170,7 @@ export function useSourceBrowser({
   matchingPathPairs = NO_PAIRS,
   libraryFolders = null,
   replacedEntries = NO_REPLACED,
+  gridReviews = NO_GRIDS,
   selectedPaths = NO_PATHS,
   toReviewShown = true,
   player = false,
@@ -177,6 +180,7 @@ export function useSourceBrowser({
   matchingPathPairs?: readonly (readonly [string, string])[]
   libraryFolders?: readonly string[] | null
   replacedEntries?: readonly ToReviewEntry[]
+  gridReviews?: readonly GridReviewEntry[]
   selectedPaths?: ReadonlySet<string>
   toReviewShown?: boolean
   // The decks are on screen: they draw no To review row, nor read the collection to count it,
@@ -229,12 +233,14 @@ export function useSourceBrowser({
   const matching = useRekordboxMatching(program === 'rekordbox')
   const otherProgram = program !== null && program !== 'rekordbox'
   // To review lists rows of All tracks, so the collection is read once for both lists, and
-  // only while a replaced track is still to review in this program and the row is shown.
+  // only while a replaced track or a grid is still to review in this program and the row is
+  // shown.
   const reviewHere =
     toReviewShown &&
     !player &&
     program !== null &&
-    replacedEntries.some((entry) => entry.pending.includes(program))
+    (replacedEntries.some((entry) => entry.pending.includes(program)) ||
+      gridReviews.some((entry) => programOf(entry.contentId) === program))
   const allForMatching = useQuery({
     queryKey: ['source-playlist', source, ALL_TRACKS_ID],
     queryFn: readAllTracksOf(source as PlaylistSource),
@@ -257,8 +263,8 @@ export function useSourceBrowser({
         : !reviewHere
           ? []
           : allForMatching.data &&
-            toReviewEntriesFor(allForMatching.data, replacedEntries, program),
-    [program, reviewHere, replacedEntries, allForMatching.data],
+            toReviewEntriesFor(allForMatching.data, replacedEntries, program, gridReviews),
+    [program, reviewHere, replacedEntries, gridReviews, allForMatching.data],
   )
   const reviewCount = toReviewEntries?.length ?? 0
   const otherCount = otherMatchingEntries?.filter((e) => !e.separator).length

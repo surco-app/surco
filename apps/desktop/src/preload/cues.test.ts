@@ -33,6 +33,7 @@ describe('createCuesApi', () => {
     ['gridFit', 'cues:gridFit', ['engine:4', 'low']],
     ['queued', 'cues:queued', ['engine:4']],
     ['undo', 'cues:undo', ['engine:4']],
+    ['settle', 'cues:settle', ['engine:4']],
     ['save', 'cues:save', [REQUESTS]],
     ['saveComments', 'cues:saveComments', [COMMENTS, true]],
     ['cancelComments', 'cues:cancelComments', []],

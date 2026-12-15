@@ -3,7 +3,10 @@ import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { ReplacedEntry } from '../../../shared/toReview'
+import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { createAppStore } from '../lib/appStore'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
@@ -26,20 +29,65 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function setup() {
+const GRID = { bpm: 120, anchorMs: 0 }
+const REF = { collection: '', contentId: '103' }
+const ASIDE: GridReviewEntry = {
+  ...REF,
+  path: '/m/new.flac',
+  label: 'Name',
+  at: 1,
+  state: { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } },
+}
+const ADJUSTED: GridReviewEntry = {
+  ...ASIDE,
+  state: {
+    kind: 'adjusted',
+    beforeMs: 38,
+    afterMs: 3,
+    zones: 1,
+    was: { grid: GRID, cues: [], flowId: '' },
+    left: { grid: GRID, cues: [] },
+  },
+}
+const READ: TrackCues = {
+  contentId: '103',
+  analysed: true,
+  grid: [],
+  strong: [],
+  phrases: [],
+  cues: [],
+  wave: null,
+  durationMs: 1000,
+  fingerprint: 'f0',
+  gridFingerprint: 'g-now',
+}
+
+function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
   const reviewReplaced = vi.fn(async () => ENTRY)
   const restoreReplaced = vi.fn(async () => {})
-  installApi({ reviewReplaced, restoreReplaced })
+  const gridReviews = {
+    list: async () => ({ entries: grid ? [grid] : [], accepted: {} }),
+    add: vi.fn<Api['gridReviews']['add']>(async () => true),
+    remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
+    accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
+    onChanged: () => () => {},
+  }
+  installApi({
+    reviewReplaced,
+    restoreReplaced,
+    gridReviews,
+    cues: { trackCues: vi.fn<Api['cues']['trackCues']>(async () => read) },
+  })
   const dismiss = vi.fn()
   const reportUndo = vi.fn((_message: string, _onUndo: () => void) => dismiss)
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
-        <ReviewedButton path="/m/new.flac" name="Name" />
+        <ReviewedButton path="/m/new.flac" name="Name" grid={grid} />
       </ToastProvider>
     </QueryClientProvider>,
   )
-  return { reviewReplaced, restoreReplaced, reportUndo, dismiss }
+  return { reviewReplaced, restoreReplaced, reportUndo, dismiss, gridReviews }
 }
 
 describe('ReviewedButton', () => {
@@ -74,6 +122,47 @@ describe('ReviewedButton', () => {
     undo?.()
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
     expect(dismiss).toHaveBeenCalled()
+  })
+
+  // Reviewed means the same on either notice of the track: a grid Surco set aside is taken
+  // as it is. Only closed, the next batch and the bad grid filter would flag it again.
+  it('accepts the grid the track holds when the track also had a grid set aside', async () => {
+    const { reportUndo, gridReviews } = setup(ASIDE)
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-now')
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+  })
+
+  it('only closes the entry of a grid Surco adjusted', async () => {
+    const { reportUndo, gridReviews } = setup(ADJUSTED)
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    expect(gridReviews.remove).toHaveBeenCalledWith([REF])
+    expect(gridReviews.accept).not.toHaveBeenCalled()
+  })
+
+  // The store stops holding a grid as accepted when its entry comes back, so putting the
+  // entry back is the whole undo.
+  it('puts the grid entry back with Undo', async () => {
+    const { reportUndo, gridReviews } = setup(ASIDE)
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    reportUndo.mock.calls[0][1]()
+    await waitFor(() => expect(gridReviews.add).toHaveBeenCalledWith([ASIDE]))
+  })
+
+  // Taking a grid as it is needs to know which grid: unread, it stays to review, and Undo
+  // has no entry of it to put back.
+  it('leaves the grid to review when the track cannot be read, and still closes the conversion', async () => {
+    const { reportUndo, restoreReplaced, gridReviews } = setup(ASIDE, null)
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    expect(gridReviews.accept).not.toHaveBeenCalled()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+    reportUndo.mock.calls[0][1]()
+    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
+    expect(gridReviews.add).not.toHaveBeenCalled()
   })
 
   // Two tracks closed one after the other are two steps: the second notice must not

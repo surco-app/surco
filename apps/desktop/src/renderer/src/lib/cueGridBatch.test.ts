@@ -10,10 +10,12 @@ import {
   type GridFit,
   gridBeats,
 } from '../../../shared/gridEdit'
-import type { TrackCues } from '../../../shared/types'
+import { type GridRef, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
+import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
 import {
+  autoMarkAnswered,
   cueDraftKey,
   gridAdjusts,
   keepDraft,
@@ -22,6 +24,7 @@ import {
   undoGridAdjusts,
   unsavedCueTracks,
 } from './cueSession'
+import { runGridBatch } from './gridBatchRun'
 
 const BPM = 145
 const DURATION_MS = 300000
@@ -82,6 +85,11 @@ const targetOf = (contentId: string) => ({
 
 afterEach(resetCueSession)
 
+// The store of the main process, kept here for as long as a test runs.
+let reviews: GridReviews = { entries: [], accepted: {} }
+const entryOf = (contentId: string) => reviews.entries.find((e) => e.contentId === contentId)
+const ref = (contentId: string, collection = ''): GridRef => ({ collection, contentId })
+
 function setup({
   reads,
   fits = {},
@@ -89,7 +97,25 @@ function setup({
   reads: Record<string, TrackCues>
   fits?: Record<string, GridFit | null | Error>
 }) {
+  reviews = { entries: [], accepted: {} }
+  const without = (refs: GridRef[]) => {
+    const keys = refs.map(gridReviewKey)
+    return reviews.entries.filter((e) => !keys.includes(gridReviewKey(e)))
+  }
   installApi({
+    gridReviews: {
+      list: async () => structuredClone(reviews),
+      add: vi.fn<Api['gridReviews']['add']>(async (entries) => {
+        reviews.entries = [...without(entries), ...entries]
+        return true
+      }),
+      remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
+        reviews.entries = without(refs)
+        return true
+      }),
+      accept: async () => true,
+      onChanged: () => () => {},
+    },
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => reads[id] ?? null),
       queued: vi.fn<Api['cues']['queued']>(async () => null),
@@ -273,9 +299,21 @@ describe('Ajustar rejilla over several tracks', () => {
 
 // Adjusting in one section and saving with a button of another read as two unrelated things.
 describe('Ajustar rejilla saving what it adjusted', () => {
-  const saving = (reads: Record<string, TrackCues>) => {
+  // The program now reads what was written, the cues under ids of its own.
+  const tookIt = (read: TrackCues, written: SaveCuesRequest): TrackCues => ({
+    ...read,
+    grid: gridBeats(written.grid as EditableGrid, read.durationMs),
+    cues: written.wanted.map((w, i) => ({ id: `n${i}`, ms: w.ms, kind: w.kind, color: w.color })),
+    fingerprint: 'f-after',
+    gridFingerprint: 'g-after',
+  })
+
+  // rekordbox answers a save it refuses with a notice: the save resolves and nothing changed.
+  const saving = (reads: Record<string, TrackCues>, { refuses = false } = {}) => {
     const client = setup({ reads })
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async (reqs) => {
+      if (!refuses) for (const req of reqs) reads[req.contentId] = tookIt(reads[req.contentId], req)
+    })
     window.api.cues.save = save
     window.api.cues.liveCues = vi.fn<Api['cues']['liveCues']>(async (ids) =>
       Object.fromEntries(
@@ -289,7 +327,10 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const { client, save } = saving({ '201': readOn('201', LATE), '202': readOn('202', ON_TIME) })
     const targets = ['201', '202'].map(targetOf)
     await adjustGrids(client, targets, settings)
-    expect(await saveAdjustedGrids(client, targets, settings)).toBe(true)
+    expect(await saveAdjustedGrids(client, targets, settings)).toEqual({
+      saved: true,
+      notListed: 0,
+    })
     expect(save).toHaveBeenCalledTimes(1)
     const reqs = save.mock.calls[0][0]
     expect(reqs.map((r) => r.contentId)).toEqual(['201'])
@@ -297,12 +338,29 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect([...unsavedCueTracks()]).toEqual([])
   })
 
+  // Pressed again from a block mounted anew, a second run adjusted and saved the same tracks
+  // on top of the first.
+  it('answers a second press with the run already going instead of starting another', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    const first = runGridBatch(client, [targetOf('201')], settings)
+    const second = runGridBatch(client, [targetOf('201')], settings)
+    expect(second).toBe(first)
+    expect(await first).toEqual({ saved: true })
+    expect(save).toHaveBeenCalledTimes(1)
+    const third = runGridBatch(client, [targetOf('201')], settings)
+    expect(third).not.toBe(first)
+    await third
+  })
+
   it('leaves a track that already had changes waiting as pending, which are the DJ to save', async () => {
     const read = readOn('201', LATE)
     const { client, save } = saving({ '201': read })
     keepHandDraft(read, read.cues[0].ms + 40)
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBeNull()
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: null,
+      notListed: 0,
+    })
     expect(save).not.toHaveBeenCalled()
     expect([...unsavedCueTracks()]).toEqual(['201'])
   })
@@ -313,16 +371,12 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const { client, save } = saving(reads)
     await adjustGrids(client, [targetOf('201')], settings)
     await saveAdjustedGrids(client, [targetOf('201')], settings)
-    const written = save.mock.calls[0][0][0]
-    // The program now reads what was written, the cues under ids of its own.
-    reads['201'] = {
-      ...read,
-      grid: gridBeats(written.grid as EditableGrid, read.durationMs),
-      cues: written.wanted.map((w, i) => ({ id: `n${i}`, ms: w.ms, kind: w.kind, color: w.color })),
-      fingerprint: 'f-after',
-      gridFingerprint: 'g-after',
-    }
-    expect(await undoAdjustedGrids(client, ['201'], settings)).toBe(true)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    expect(await undoAdjustedGrids(client, ['201'], settings)).toEqual({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+    })
     expect(save).toHaveBeenCalledTimes(2)
     const back = save.mock.calls[1][0][0]
     expect(back.grid?.anchorMs).toBeCloseTo(editableGridOf(read.grid)?.anchorMs ?? Number.NaN, 3)
@@ -332,5 +386,431 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     )
     expect(gridAdjusts().has('201')).toBe(false)
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // The DJ decided nothing about the cues of a track whose grid the batch moved by itself, so
+  // the suggested cues must still come when they open it.
+  it('does not count its save as the DJ answering the suggested cues', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(autoMarkAnswered('201')).toBe(false)
+  })
+
+  // The program's queue keeps one save per track. Saved on top of a save of the DJ's that
+  // still waits there, the two become one, and taking the grid back would take their cues too.
+  it('leaves pending a track adjusted on top of a save of the DJ still waiting in the queue', async () => {
+    const read = readOn('201', LATE)
+    const { client, save } = saving({ '201': read })
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => ({
+      wanted: read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color })),
+      fingerprint: read.fingerprint,
+    }))
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: null,
+      notListed: 0,
+    })
+    expect(save).not.toHaveBeenCalled()
+    expect([...unsavedCueTracks()]).toEqual(['201'])
+  })
+
+  // Measured again, a grid already on the kicks reads as fine, and that verdict replaced the
+  // one holding the grid to go back to: the undo was gone after pressing Adjust twice.
+  it('keeps the way back of a track it already saved when the batch runs again', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read }
+    const { client, save } = saving(reads)
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    await client.invalidateQueries()
+    const first = gridAdjusts().get('201')
+    await adjustGrids(client, [targetOf('201')], settings)
+    const second = gridAdjusts().get('201')
+    expect(second).toBe(first)
+    expect(second?.kind === 'adjusted' && second.saved).toBe(true)
+    expect(second?.kind === 'adjusted' && second.was?.grid).toEqual(editableGridOf(read.grid))
+  })
+
+  // A track the DJ changed after the batch is not put back, so its adjustment stays to be
+  // undone later; the ones that went back and the ones never saved are done with.
+  it('forgets only the tracks that went back and still takes back the pending ones', async () => {
+    const reads: Record<string, TrackCues> = {
+      '201': readOn('201', LATE),
+      '207': readOn('207', LATE),
+      '208': readOn('208', LATE),
+    }
+    const { client, save } = saving(reads)
+    const hand = keepHandDraft(reads['208'], reads['208'].cues[0].ms + 40)
+    const targets = ['201', '207', '208'].map(targetOf)
+    await adjustGrids(client, targets, settings)
+    await saveAdjustedGrids(client, targets, settings)
+    const written = save.mock.calls[0][0]
+    expect(written.map((r) => r.contentId)).toEqual(['201', '207'])
+    reads['201'] = tookIt(reads['201'], written[0])
+    const theirs = tookIt(reads['207'], written[1])
+    reads['207'] = {
+      ...theirs,
+      cues: theirs.cues.map((c, n) => (n === 0 ? { ...c, ms: c.ms + 20 } : c)),
+    }
+    expect(await undoAdjustedGrids(client, ['201', '207', '208'], settings)).toEqual({
+      back: ['201'],
+      skipped: ['207'],
+      failed: false,
+    })
+    expect(save.mock.calls[1][0].map((r) => r.contentId)).toEqual(['201'])
+    expect([...gridAdjusts().keys()]).toEqual(['207'])
+    expect(draftOf('208')).toBe(hand)
+    expect([...unsavedCueTracks()]).toEqual(['208'])
+  })
+
+  it('keeps every saved adjustment when the save back fails, so undo can be pressed again', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read }
+    const { client, save } = saving(reads)
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    save.mockRejectedValueOnce(new Error('locked'))
+    expect(await undoAdjustedGrids(client, ['201'], settings)).toEqual({
+      back: [],
+      skipped: [],
+      failed: true,
+    })
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Every grid Surco changed with nobody looking has to be findable afterwards, with what was
+  // measured and the grid to go back to.
+  it('leaves an entry for each grid it saved, with how far off it was and is, and none for one left pending', async () => {
+    const reads: Record<string, TrackCues> = {
+      '201': readOn('201', LATE),
+      '207': readOn('207', LATE),
+      '208': readOn('208', LATE),
+    }
+    const { client, save } = saving(reads)
+    const was = editableGridOf(reads['201'].grid)
+    keepHandDraft(reads['208'], reads['208'].cues[0].ms + 40)
+    const targets = ['201', '207', '208'].map(targetOf)
+    await adjustGrids(client, targets, settings)
+    expect(await saveAdjustedGrids(client, targets, settings)).toEqual({
+      saved: true,
+      notListed: 0,
+    })
+    expect(reviews.entries.map((e) => e.contentId)).toEqual(['201', '207'])
+    const written = save.mock.calls[0][0][0]
+    expect(entryOf('201')).toMatchObject({
+      path: '/m/201.mp3',
+      label: '201',
+      state: {
+        kind: 'adjusted',
+        beforeMs: 102,
+        afterMs: 0,
+        zones: 1,
+        was: { grid: was, flowId: settings.activeCueFlow },
+        left: { grid: written.grid, cues: written.wanted.map(({ ms, kind }) => ({ ms, kind })) },
+      },
+    })
+    expect(entryOf('201')?.at).toBeGreaterThan(0)
+  })
+
+  it('leaves no entry when the save fails, since no grid was changed', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    save.mockRejectedValueOnce(new Error('locked'))
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: false,
+      notListed: 0,
+    })
+    expect(reviews.entries).toEqual([])
+    expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+  })
+
+  // The grids are in the program by then. A store that could not keep their entries, told as
+  // if it had, left grids changed with no trace in To review and no way back.
+  it('says how many grids it saved could not be written down in To review', async () => {
+    const { client } = saving({
+      '201': readOn('201', LATE),
+      '207': readOn('207', LATE),
+    })
+    const targets = ['201', '207'].map(targetOf)
+    await adjustGrids(client, targets, settings)
+    vi.mocked(window.api.gridReviews.add).mockResolvedValueOnce(false)
+    expect(await saveAdjustedGrids(client, targets, settings)).toEqual({
+      saved: true,
+      notListed: 2,
+    })
+    expect(reviews.entries).toEqual([])
+  })
+
+  // A grid the program refused was not saved: not written down, there is no saved grid lost.
+  it('does not count among them a grid the program did not take', async () => {
+    const { client } = saving({ '201': readOn('201', LATE) }, { refuses: true })
+    await adjustGrids(client, [targetOf('201')], settings)
+    vi.mocked(window.api.gridReviews.add).mockResolvedValueOnce(false)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: true,
+      notListed: 0,
+    })
+  })
+
+  // Nobody waits for the run of a batch whose block was left: a rejection there was heard
+  // by no one.
+  it('never rejects: a run that breaks is told as a save that failed, and logged', async () => {
+    const { client } = saving({ '201': readOn('201', LATE) })
+    const logError = vi.fn()
+    window.api.logError = logError
+    vi.mocked(window.api.gridReviews.add).mockRejectedValueOnce(new Error('ipc gone'))
+    expect(await runGridBatch(client, [targetOf('201')], settings)).toEqual({ saved: false })
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining('ipc gone'))
+    expect(await runGridBatch(client, [], settings)).toEqual({ saved: null })
+  })
+
+  // Track 209918178, 15/12: more than 8 hot cues, so rekordbox refused the write with a
+  // notice. The save resolved, the batch said «1 ajustada y guardada» and the row came back.
+  it('does not count as saved a grid the program did not take, and sets it aside saying so', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) }, { refuses: true })
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'unsaved' } })
+    expect(reviews.entries).toHaveLength(1)
+    expect(entryOf('201')).toMatchObject({
+      path: '/m/201.mp3',
+      state: { kind: 'aside', reason: { kind: 'unsaved' } },
+    })
+  })
+
+  it('leaves an entry for each track the batch set aside, with its reason', async () => {
+    const { client } = saving({ '201': readOn('201', LATE), '203': readOn('203', CLUB_ROBBERS) })
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async (id) =>
+      id === '203' ? { bpm: 137.9, firstMs: 0 } : ON_KICKS,
+    )
+    await runGridBatch(client, ['201', '203'].map(targetOf), settings)
+    expect(entryOf('203')).toMatchObject({
+      path: '/m/203.mp3',
+      label: '203',
+      state: { kind: 'aside', reason: { kind: 'tempo', heardBpm: 137.9, programBpm: BPM } },
+    })
+    expect(entryOf('201')?.state.kind).toBe('adjusted')
+  })
+
+  // After a restart nothing is left in the session. Measured again, a grid Surco saved reads
+  // as fine, and its entry, the only way back to the grid it had, would be taken for stale.
+  it('leaves alone a track whose entry says Surco adjusted it and that still reads so', async () => {
+    const { client } = saving({ '201': readOn('201', LATE) })
+    await runGridBatch(client, [targetOf('201')], settings)
+    const entry = entryOf('201')
+    resetCueSession()
+    vi.mocked(window.api.cues.gridAudit).mockClear()
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(window.api.cues.gridAudit).not.toHaveBeenCalled()
+    expect(gridAdjusts().has('201')).toBe(false)
+    expect(entryOf('201')).toEqual(entry)
+  })
+
+  it('adjusts as new a track changed since Surco adjusted it, and retires the entry that no longer describes it', async () => {
+    const reads = { '201': readOn('201', LATE) }
+    const { client } = saving(reads)
+    await runGridBatch(client, [targetOf('201')], settings)
+    resetCueSession()
+    reads['201'] = { ...readOn('201', LATE), fingerprint: 'f-theirs', gridFingerprint: 'g-theirs' }
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(window.api.gridReviews.remove).toHaveBeenCalledWith([ref('201')])
+    expect(entryOf('201')).toBeUndefined()
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+  })
+
+  // Content id 201 of another rekordbox database is another track. Its entry, taken for this
+  // one's, would leave this grid unadjusted or be retired for a track it does not describe.
+  it("adjusts a track as new whatever another collection's entry and accepted grid say of its content id", async () => {
+    const reads = { '201': readOn('201', LATE), '203': readOn('203', CLUB_ROBBERS) }
+    const { client } = saving(reads)
+    const theirDb = { ...settings, rekordboxDbPath: '/db/theirs/master.db' }
+    await runGridBatch(client, [targetOf('201')], theirDb)
+    const theirs = entryOf('201')
+    expect(theirs).toMatchObject({ collection: '/db/theirs/master.db' })
+    resetCueSession()
+    reads['201'] = { ...readOn('201', ON_TIME), gridFingerprint: 'g-mine' }
+    reviews.accepted = { [gridReviewKey(ref('201', '/db/theirs/master.db'))]: 'g-mine' }
+    await client.invalidateQueries()
+    vi.mocked(window.api.gridReviews.remove).mockClear()
+    vi.mocked(window.api.cues.gridAudit).mockClear()
+    await runGridBatch(client, [targetOf('201')], settings)
+    expect(window.api.cues.gridAudit).toHaveBeenCalled()
+    expect(window.api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect(reviews.entries).toEqual([theirs])
+  })
+
+  // rekordbox locked for a moment is not the DJ changing the grid: retired on a failed read,
+  // the entry would take with it the only way back to the grid the track had.
+  it('leaves alone, entry and all, a track Surco adjusted that cannot be read this time', async () => {
+    const { client } = saving({ '201': readOn('201', LATE) })
+    await runGridBatch(client, [targetOf('201')], settings)
+    const entry = entryOf('201')
+    resetCueSession()
+    await client.invalidateQueries()
+    window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => {
+      throw new Error('locked')
+    })
+    vi.mocked(window.api.cues.gridAudit).mockClear()
+    vi.mocked(window.api.gridReviews.remove).mockClear()
+    await runGridBatch(client, [targetOf('201')], settings)
+    expect(window.api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(window.api.cues.gridAudit).not.toHaveBeenCalled()
+    expect(gridAdjusts().has('201')).toBe(false)
+    expect(reviews.entries).toEqual([entry])
+  })
+
+  // The save resolved and the track cannot be read back. Without its entry a grid that did
+  // reach the program would have no way back; an entry that turns out untrue is retired
+  // when the track is opened.
+  it('keeps the entry and the way back of a saved grid it could not read back', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    await adjustGrids(client, [targetOf('201')], settings)
+    save.mockImplementationOnce(async () => {
+      window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+    })
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: true,
+      notListed: 0,
+    })
+    expect(entryOf('201')?.state.kind).toBe('adjusted')
+  })
+
+  // The DJ looked at a grid Surco set aside and said it is right as it is.
+  it('counts as fine a grid the DJ accepted as it is, until the grid changes', async () => {
+    const reads = { '201': readOn('201', LATE) }
+    const { client } = saving(reads)
+    reviews.accepted = { [gridReviewKey(ref('201'))]: 'g0' }
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect(window.api.cues.gridAudit).not.toHaveBeenCalled()
+    reads['201'] = { ...reads['201'], gridFingerprint: 'g1' }
+    await client.invalidateQueries()
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+  })
+
+  // The entry said «for you to review by hand» of a grid that has since been put right: the
+  // list went on asking the DJ to look at a track with nothing left to look at.
+  it('takes out of To review a track it had set aside and now finds on the beats or adjusts', async () => {
+    const reads = { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) }
+    const { client } = saving(reads)
+    keepHandDraft(reads['201'], reads['201'].cues[0].ms + 40)
+    const aside = (contentId: string) => ({
+      collection: '',
+      ...targetOf(contentId),
+      at: 1,
+      state: { kind: 'aside' as const, reason: { kind: 'cueJump' as const, ms: 41 } },
+    })
+    reviews.entries = [aside('201'), aside('202')]
+    await adjustGrids(client, ['201', '202'].map(targetOf), settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+    expect(gridAdjusts().get('202')?.kind).toBe('fine')
+    expect(reviews.entries).toEqual([])
+  })
+
+  it('keeps in To review a track it sets aside again', async () => {
+    const { client } = saving({ '203': readOn('203', CLUB_ROBBERS) })
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async () => ({
+      bpm: 137.9,
+      firstMs: 0,
+    }))
+    reviews.entries = [
+      {
+        collection: '',
+        ...targetOf('203'),
+        at: 1,
+        state: { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } },
+      },
+    ]
+    await runGridBatch(client, [targetOf('203')], settings)
+    expect(entryOf('203')).toMatchObject({ state: { kind: 'aside', reason: { kind: 'tempo' } } })
+  })
+
+  // Left pending because the track had changes of the DJ waiting, the adjustment is theirs to
+  // save, and saved on their word it is their save: an entry would offer a way back that
+  // writes the grid and the cues of before over the cues they had moved.
+  it('saves the pending ones when the DJ asks, and leaves no entry for a track that held changes of theirs', async () => {
+    const read = readOn('201', LATE)
+    const { client, save } = saving({ '201': read })
+    keepHandDraft(read, read.cues[0].ms + 40)
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: null,
+      notListed: 0,
+    })
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toEqual({
+      saved: true,
+      notListed: 0,
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect([...unsavedCueTracks()]).toEqual([])
+    expect(reviews.entries).toEqual([])
+    expect(gridAdjusts().has('201')).toBe(false)
+  })
+
+  // The queue keeps one save per track: this one became one with the DJ's waiting save, and
+  // undoing an entry for it would take that whole operation, their cues included, out of
+  // the queue.
+  it('leaves no entry either for a pending one saved on top of a save of the DJ still in the queue', async () => {
+    const read = readOn('201', LATE)
+    const { client, save } = saving({ '201': read })
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => ({
+      wanted: read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color })),
+      fingerprint: read.fingerprint,
+    }))
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toEqual({
+      saved: true,
+      notListed: 0,
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(reviews.entries).toEqual([])
+    expect(gridAdjusts().has('201')).toBe(false)
+  })
+
+  // Pending only because the first save failed, the grid is still Surco's alone: saved on
+  // the second try it gets the entry any grid Surco saved gets.
+  it('leaves its entry for a pending one that was Surco’s alone, saved on a second try', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    save.mockRejectedValueOnce(new Error('locked'))
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
+      saved: false,
+      notListed: 0,
+    })
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toEqual({
+      saved: true,
+      notListed: 0,
+    })
+    expect(entryOf('201')?.state.kind).toBe('adjusted')
+  })
+
+  // The way back lived in the session only, so closing Surco made every batch permanent.
+  it('undoes from the entries alone, after a restart, and takes the set-aside ones out too', async () => {
+    const read = readOn('201', LATE)
+    const { client, save } = saving({ '201': read, '203': readOn('203', CLUB_ROBBERS) })
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async (id) =>
+      id === '203' ? { bpm: 137.9, firstMs: 0 } : ON_KICKS,
+    )
+    await runGridBatch(client, ['201', '203'].map(targetOf), settings)
+    expect(reviews.entries).toHaveLength(2)
+    resetCueSession()
+    expect(await undoAdjustedGrids(client, ['201', '203'], settings)).toEqual({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+    })
+    const back = save.mock.calls[1][0][0]
+    expect(back.contentId).toBe('201')
+    expect(back.grid?.anchorMs).toBeCloseTo(editableGridOf(read.grid)?.anchorMs ?? Number.NaN, 3)
+    expect(reviews.entries).toEqual([])
   })
 })

@@ -1,0 +1,217 @@
+import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import log from 'electron-log/main'
+import { describe, expect, it, vi } from 'vitest'
+import { type GridReviewEntry, gridReviewKey } from '../shared/gridReview'
+import { createGridReviewStore } from './gridReviewStore'
+
+vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
+
+async function fileIn(): Promise<string> {
+  return join(await mkdtemp(join(tmpdir(), 'surco-gridreviewstore-')), 'grid-reviews.json')
+}
+
+const DB = '/db/master.db'
+const ref = (contentId: string, collection = DB) => ({ collection, contentId })
+const key = (contentId: string, collection = DB) => gridReviewKey(ref(contentId, collection))
+
+const entry = (over: Partial<GridReviewEntry> = {}): GridReviewEntry => ({
+  collection: DB,
+  contentId: 'rb:1',
+  path: '/m/a.flac',
+  label: 'A',
+  at: 1,
+  state: { kind: 'aside', reason: { kind: 'cueJump', ms: 900 } },
+  ...over,
+})
+
+const adjusted = (over: Partial<GridReviewEntry> = {}): GridReviewEntry =>
+  entry({
+    state: {
+      kind: 'adjusted',
+      beforeMs: 31,
+      afterMs: 2,
+      zones: 1,
+      was: { grid: { bpm: 128, anchorMs: 40 }, cues: [{ ms: 40, kind: 0, color: 3 }], flowId: 'f' },
+      left: { grid: { bpm: 128.02, anchorMs: 12 }, cues: [{ ms: 12, kind: 0 }] },
+    },
+    ...over,
+  })
+
+const copiesOf = async (file: string): Promise<string[]> =>
+  (await readdir(dirname(file))).filter((f) => f.startsWith(`${basename(file)}.corrupt`))
+
+describe('createGridReviewStore', () => {
+  it('keeps the grids of a batch across restarts, so none slips out of the list unreviewed', async () => {
+    const file = await fileIn()
+    createGridReviewStore(file).add([adjusted(), entry({ contentId: 'rb:2' })])
+    expect(createGridReviewStore(file).list()).toEqual({
+      entries: [adjusted(), entry({ contentId: 'rb:2' })],
+      accepted: {},
+    })
+  })
+
+  it('starts empty before any batch has run', async () => {
+    expect(createGridReviewStore(await fileIn()).list()).toEqual({ entries: [], accepted: {} })
+  })
+
+  it('keeps one entry per track, the newest, since a second batch measured it again', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.add([entry(), entry({ contentId: 'rb:2' })])
+    store.add([adjusted({ at: 9 })])
+    expect(store.list().entries).toEqual([entry({ contentId: 'rb:2' }), adjusted({ at: 9 })])
+  })
+
+  it('keeps one entry when the same track comes twice in one batch', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.add([entry(), adjusted({ at: 9 })])
+    expect(store.list().entries).toEqual([adjusted({ at: 9 })])
+  })
+
+  it('takes the reviewed tracks out and leaves the rest waiting', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.add([entry(), entry({ contentId: 'rb:2' }), entry({ contentId: 'rb:3' })])
+    store.remove([ref('rb:1'), ref('rb:3'), ref('rb:none')])
+    expect(store.list().entries).toEqual([entry({ contentId: 'rb:2' })])
+  })
+
+  // A content id is a row number of one database: in another it is another track.
+  it('keeps apart the same content id in two collections, entry and accepted grid', async () => {
+    const store = createGridReviewStore(await fileIn())
+    const other = '/db/other/master.db'
+    store.add([entry(), entry({ collection: other, label: 'Other' })])
+    expect(store.list().entries).toEqual([entry(), entry({ collection: other, label: 'Other' })])
+    store.remove([ref('rb:1', other)])
+    expect(store.list().entries).toEqual([entry()])
+    store.accept(ref('rb:1', other), 'fp-other')
+    expect(store.list()).toEqual({
+      entries: [entry()],
+      accepted: { [key('rb:1', other)]: 'fp-other' },
+    })
+  })
+
+  it('remembers the grid the DJ accepted and takes its entry out, so the same grid is not offered again', async () => {
+    const file = await fileIn()
+    const store = createGridReviewStore(file)
+    store.add([entry(), entry({ contentId: 'rb:2' })])
+    store.accept(ref('rb:1'), 'fp-1')
+    expect(createGridReviewStore(file).list()).toEqual({
+      entries: [entry({ contentId: 'rb:2' })],
+      accepted: { [key('rb:1')]: 'fp-1' },
+    })
+  })
+
+  it('remembers only the last grid accepted for a track', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.accept(ref('rb:1'), 'fp-1')
+    store.accept(ref('rb:2'), 'fp-2')
+    store.accept(ref('rb:1'), 'fp-3')
+    expect(store.list().accepted).toEqual({ [key('rb:1')]: 'fp-3', [key('rb:2')]: 'fp-2' })
+  })
+
+  // Set aside again, or put back by the Undo of a Reviewed, the grid is once more a question
+  // to the DJ: left as accepted it would be flagged in the list and waved through everywhere else.
+  it('stops holding as accepted the grid of a track that is put up for review again', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.accept(ref('rb:1'), 'fp-1')
+    store.accept(ref('rb:2'), 'fp-2')
+    store.add([entry()])
+    expect(store.list()).toEqual({ entries: [entry()], accepted: { [key('rb:2')]: 'fp-2' } })
+  })
+
+  it('keeps what was accepted when entries come and go', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.accept(ref('rb:1'), 'fp-1')
+    store.add([entry({ contentId: 'rb:2' })])
+    store.remove([ref('rb:2')])
+    expect(store.list()).toEqual({ entries: [], accepted: { [key('rb:1')]: 'fp-1' } })
+  })
+
+  it('drops an entry or an accepted grid the file holds in a shape nothing could draw', async () => {
+    const file = await fileIn()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        entries: [entry(), { contentId: 'rb:9' }, null, { ...entry(), state: { kind: 'aside' } }],
+        accepted: { [key('rb:1')]: 'fp-1', [key('rb:2')]: 7 },
+      }),
+    )
+    expect(createGridReviewStore(file).list()).toEqual({
+      entries: [entry()],
+      accepted: { [key('rb:1')]: 'fp-1' },
+    })
+  })
+
+  it('reads a corrupt file as an empty store instead of failing every call', async () => {
+    const file = await fileIn()
+    await writeFile(file, '{not json')
+    expect(createGridReviewStore(file).list()).toEqual({ entries: [], accepted: {} })
+    expect(await copiesOf(file)).toEqual([])
+  })
+
+  it('keeps the unreadable content as a .corrupt copy before the next change, so no pending review is erased', async () => {
+    const file = await fileIn()
+    await writeFile(file, '{not json')
+    createGridReviewStore(file).add([entry()])
+    const copies = await copiesOf(file)
+    expect(copies).toHaveLength(1)
+    expect(await readFile(join(dirname(file), copies[0]), 'utf8')).toBe('{not json')
+    expect(createGridReviewStore(file).list().entries).toEqual([entry()])
+  })
+
+  it.each([
+    ['entries is not a list', { version: 1, entries: 'x', accepted: {} }],
+    ['accepted is not a map', { version: 1, entries: [], accepted: ['fp'] }],
+    ['accepted is missing', { version: 1, entries: [] }],
+    ['the file is a bare value', null],
+  ])('treats a file where %s as corrupt and keeps it aside', async (_name, content) => {
+    const file = await fileIn()
+    await writeFile(file, JSON.stringify(content))
+    createGridReviewStore(file).accept(ref('rb:1'), 'fp-1')
+    expect(await copiesOf(file)).toHaveLength(1)
+    expect(createGridReviewStore(file).list().accepted).toEqual({ [key('rb:1')]: 'fp-1' })
+  })
+
+  it.each([
+    ['add', (s: ReturnType<typeof createGridReviewStore>) => s.add([entry()])],
+    ['remove', (s: ReturnType<typeof createGridReviewStore>) => s.remove([ref('rb:1')])],
+    ['accept', (s: ReturnType<typeof createGridReviewStore>) => s.accept(ref('rb:1'), 'fp-1')],
+  ])(
+    'does not write on %s when the file cannot be read, since a transient failure must not wipe the list',
+    async (_name, change) => {
+      const file = await fileIn()
+      await mkdir(file)
+      vi.mocked(log.warn).mockClear()
+      const store = createGridReviewStore(file)
+      expect(change(store)).toBe(false)
+      expect(store.list()).toEqual({ entries: [], accepted: {} })
+      expect((await stat(file)).isDirectory()).toBe(true)
+      expect(await readdir(dirname(file))).toEqual([basename(file)])
+      expect(log.warn).toHaveBeenCalled()
+    },
+  )
+
+  // The batch has just saved these grids in the program. Told the entry was kept when it was
+  // not, it would say nothing, and the DJ would have grids changed with no trace of them.
+  it('answers whether the change was written, and does not throw when it could not be', async () => {
+    const file = await fileIn()
+    const store = createGridReviewStore(file)
+    expect(store.add([entry()])).toBe(true)
+    expect(store.accept(ref('rb:2'), 'fp-2')).toBe(true)
+    expect(store.remove([ref('rb:1')])).toBe(true)
+    const nowhere = createGridReviewStore(join(dirname(file), 'gone', 'grid-reviews.json'))
+    vi.mocked(log.error).mockClear()
+    expect(nowhere.add([entry()])).toBe(false)
+    expect(nowhere.remove([ref('rb:1')])).toBe(false)
+    expect(nowhere.accept(ref('rb:1'), 'fp-1')).toBe(false)
+    expect(log.error).toHaveBeenCalledTimes(3)
+  })
+
+  it('leaves no temporary file beside the store after a change', async () => {
+    const file = await fileIn()
+    createGridReviewStore(file).add([entry()])
+    expect(await readdir(dirname(file))).toEqual([basename(file)])
+  })
+})
