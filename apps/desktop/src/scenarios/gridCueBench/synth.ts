@@ -91,11 +91,21 @@ function addBass(out: Float32Array, at: number, limit: number, gain: number, att
   }
 }
 
-function addPad(out: Float32Array, from: number, to: number, gain: number): void {
+// The pad fades only where it really starts or stops: between two sections that both carry it,
+// a fade out and in would notch the downbeat, an onset no real pad has.
+function addPad(
+  out: Float32Array,
+  from: number,
+  to: number,
+  gain: number,
+  fades: { in: boolean; out: boolean },
+): void {
   const ramp = Math.floor(SR * 0.01)
   const end = Math.min(to, out.length)
   for (let i = from; i < end; i++) {
-    const edge = Math.min(i - from, end - 1 - i, ramp) / ramp
+    const rise = fades.in ? i - from : ramp
+    const fall = fades.out ? end - 1 - i : ramp
+    const edge = Math.min(rise, fall, ramp) / ramp
     out[i] += gain * edge * PAD_TABLE[i % PAD_TABLE.length]
   }
 }
@@ -216,7 +226,12 @@ export function synthTrack(recipe: Recipe): SynthTrack {
     soundFrom ??= ms[from]
     soundUntil = ms[to]
     const limit = sample(ms[to])
-    if (HAS_PAD.has(section.kind)) addPad(pcm, sample(ms[from]), limit, PAD_GAIN[section.kind])
+    const padded = (i: number) => HAS_PAD.has(recipe.sections[i]?.kind)
+    if (padded(index))
+      addPad(pcm, sample(ms[from]), limit, PAD_GAIN[section.kind], {
+        in: !padded(index - 1),
+        out: !padded(index + 1),
+      })
     const kicking = HAS_KICK.has(section.kind)
     const growth = (beat: number) => 0.3 + (0.7 * (beat - from)) / (to - from)
     for (let beat = from; beat < to; beat++) {

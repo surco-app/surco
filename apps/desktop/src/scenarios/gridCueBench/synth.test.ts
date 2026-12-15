@@ -182,6 +182,24 @@ describe('synthTrack', () => {
     expect(peak).toBeLessThan(0.4)
   })
 
+  // Each section used to fade its pad in and out on its own, leaving a 20 ms notch on the
+  // downbeat between two pad sections: an onset on the 1 that no real pad has. Two sections at
+  // the same pad level must sound as one.
+  it('runs the pad through a boundary between pad sections without a dip', () => {
+    const split = synthTrack(
+      recipe({
+        sections: [
+          { kind: 'pads', bars: 4 },
+          { kind: 'break', bars: 4 },
+        ],
+      }),
+    )
+    const whole = synthTrack(recipe({ sections: [{ kind: 'pads', bars: 8 }] }))
+    const at = Math.round((split.truth.sections[1].fromMs * 44100) / 1000)
+    const around = (pcm: Float32Array) => Array.from(pcm.slice(at - 2205, at + 2205))
+    expect(around(split.pcm)).toEqual(around(whole.pcm))
+  })
+
   it('marks a drop on beat 1 of each drop section', () => {
     const track = synthTrack(
       recipe({
