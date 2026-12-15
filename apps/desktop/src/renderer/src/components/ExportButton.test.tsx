@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { stubTextMeasure } from '../test/measureText'
 import { hoverTooltip } from '../test/tooltip'
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -1381,5 +1382,29 @@ describe('ExportButton from the keyboard', () => {
     render(<ExportButton {...baseProps} incomplete onBlockedPress={vi.fn()} />)
     fireEvent.click(screen.getByTestId('process-btn'), { detail: 1 })
     expect(screen.getByTestId('process-btn-wrap')).toHaveAttribute('data-shaking', 'true')
+  })
+})
+
+// A label cut with an ellipsis said "Convertir 3 pi…" in every language at the narrowest editor,
+// so the count moves to the button's name and the face keeps the verb whole.
+describe('ExportButton batch label fit', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('falls back to the verb alone when the full label does not fit, keeping the count in its name', () => {
+    const fire = stubTextMeasure(100)
+    render(<ExportButton {...baseProps} label="Convert 3 tracks" />)
+    fire()
+
+    const button = screen.getByTestId('process-btn')
+    expect(button).toHaveTextContent(/^Convert$/)
+    expect(button).toHaveAccessibleName('Convert 3 tracks')
+  })
+
+  it('keeps the full label when it fits', () => {
+    const fire = stubTextMeasure(200)
+    render(<ExportButton {...baseProps} label="Convert 3 tracks" />)
+    fire()
+
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert 3 tracks$/)
   })
 })

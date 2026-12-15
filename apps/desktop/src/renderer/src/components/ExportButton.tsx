@@ -9,6 +9,7 @@ import type {
   OutputFormat,
   ProcessStage,
 } from '../../../shared/types'
+import { useFittingLabel } from '../hooks/useFittingLabel'
 import type { Destination } from '../lib/destination'
 import { exportButtonLabel } from '../lib/exportLabel'
 import type { LibraryCopyOffer } from '../lib/libraryCopy'
@@ -251,8 +252,13 @@ export function ExportButton({
   // to a library runs to the end, so offering Cancel there promised a stop that never came.
   const cancellable =
     !quiet && processing && !!onCancel && (stage === 'converting' || stage === 'tags')
+  const fitting = useFittingLabel(batchLabel ?? '', tr(labelSpec.key))
   const idleLabel = batchLabel ?? tr(labelSpec.key)
-  const label = liveStage ? tr(`trackList.stage.${liveStage}`, { format: formatLabel }) : idleLabel
+  const label = liveStage
+    ? tr(`trackList.stage.${liveStage}`, { format: formatLabel })
+    : batchLabel
+      ? fitting.text
+      : idleLabel
   // No verb while the copy is compared: the verdict may turn the action, and a dimmed Update
   // lit up as Replace under a pointer already on its way (08/12). The spinner takes the
   // verb's place in a body of the same size: the zero-width space keeps the verb's line box,
@@ -494,7 +500,7 @@ export function ExportButton({
                     ? tr('editor.libraryStateMeasuring')
                     : liveStage
                       ? undefined
-                      : (warnLabel ?? name)
+                      : (warnLabel ?? name ?? (fitting.shortened ? batchLabel : undefined))
           }
           className={
             quiet
@@ -522,7 +528,7 @@ export function ExportButton({
             swaps in "Cancel" so the press's effect is legible before it's made. Without a
             cancel handler the stage label just stays. */}
           {swapsFace ? (
-            <span className="process-face min-w-0 max-w-full px-3">
+            <span ref={fitting.slotRef} className="process-face min-w-0 max-w-full px-3">
               {lastBlocked && (
                 <span
                   data-testid={faceBlocked ? 'process-blocked-face' : undefined}
@@ -563,7 +569,7 @@ export function ExportButton({
           )}
           {progressText && <span className="sr-only">{progressText}</span>}
           {(hint || tip) && !softBlocked && !libraryHeld && (
-            <Tooltip label={tip ?? label} hint={hint} />
+            <Tooltip label={tip ?? idleLabel} hint={hint} />
           )}
           {cancellable && (
             <span className="relative hidden group-hover:inline group-focus-within:inline">
