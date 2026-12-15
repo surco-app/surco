@@ -501,6 +501,19 @@ describe('undoing the marks accepted over a selection', () => {
     expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: '103', outcome: 'changed' }] })
   })
 
+  it('keeps the colour the DJ gave since to a cue the track already had, since accept never touched it', async () => {
+    const { client, library, savedOf } = setup({
+      reads: { '103': { ...READ, cues: [hot('a', bar(8))] } },
+    })
+    const { result } = await acceptAndSave(client, ['103'])
+    const now = library.get('103') as TrackCues
+    const recoloured = now.cues.map((c) => (c.id === 'a' ? { ...c, color: 5 } : c))
+    library.set('103', { ...now, cues: recoloured, fingerprint: 'dj' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ ok: true, skipped: 0 })
+    expect(savedOf(1, '103')?.wanted).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: 5 }])
+  })
+
   it('skips a track the DJ added a cue to since, so undo does not delete it', async () => {
     const { client, library } = setup({ reads: { '103': { ...READ, cues: [hot('a', bar(8))] } } })
     const { result } = await acceptAndSave(client, ['103'])
