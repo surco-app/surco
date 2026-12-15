@@ -546,10 +546,10 @@ describe('flowOutcome on a grid that starts in silence', () => {
     out.status === 'too-many' ? [] : out.wanted.filter((c) => c.kind !== 0)
 
   // A drop that sits where the flow's own CALL from the first beat lands is that CALL, so the
-  // flow never drew a countdown for it. The earlier plan has to find the first beat where the
-  // sound starts too, or it counts down from that drop and takes a hot cue the DJ placed there
-  // for the flow's, removing it when the next point is marked.
-  it('keeps a hot cue the DJ placed where the flow drew none, as the earlier plan found the same first beat', () => {
+  // flow never drew a countdown for it. A hot cue the DJ placed where the flow drew none makes
+  // marking the next point leave every cue as it was.
+  const own: ExistingCue = { id: 'own', ms: beat(18), kind: 2, color: 22 }
+  const markedAfterTheFlowsCall = () => {
     const flow: CueFlow = {
       id: 'opener',
       name: '',
@@ -584,8 +584,7 @@ describe('flowOutcome on a grid that starts in silence', () => {
         },
       ],
     }
-    const own: ExistingCue = { id: 'own', ms: beat(18), kind: 2, color: 22 }
-    const out = flowOutcome({
+    return flowOutcome({
       existing: [
         { id: 'start', ms: beat(2), kind: 1, color: 32 },
         { id: 'call', ms: beat(34), kind: 0, color: null },
@@ -599,8 +598,28 @@ describe('flowOutcome on a grid that starts in silence', () => {
       flow,
       soundFromMs: beat(2),
     })
+  }
+
+  // The earlier plan has to find the first beat where the sound starts too, or it counts down
+  // from that drop and takes a hot cue the DJ placed there for the flow's, removing it when the
+  // next point is marked.
+  it('keeps a hot cue the DJ placed where the flow drew none, as the earlier plan found the same first beat', () => {
+    const out = markedAfterTheFlowsCall()
     expect(out.status).toBe('manual')
     expect(hotOf(out)).toContainEqual(own)
+  })
+
+  // Leaving every cue as it was keeps that CALL too: the flow draws it itself, so it is no drop
+  // the DJ took away, and deleting it would lose the cue the flow counts on.
+  it('keeps the CALL the flow draws from the first beat when it leaves every cue as it was', () => {
+    const out = markedAfterTheFlowsCall()
+    expect(out.status).toBe('manual')
+    expect(out.status === 'too-many' ? [] : out.wanted).toContainEqual({
+      id: 'call',
+      ms: beat(34),
+      kind: 0,
+      color: null,
+    })
   })
 
   // An earlier version put the start cue on the first beat of the grid, which may lie in the

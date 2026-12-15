@@ -607,11 +607,19 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
       fitsPlan([h.ms], hotOf(plan)) ||
       fitsPlan([h.ms], hotOf(oldPlan)),
   )
+  // A drop the flow's own CALL lands on was left out of the marked drops as that CALL, so it is
+  // no drop the DJ took away: leaving every cue as it was keeps it, as the plan does.
+  const flowCall = (m: ExistingCue): boolean =>
+    plan.cues.some((c) => c.place === 'call' && near(c.ms, m.ms))
   if (!fits)
     return {
       status: 'manual',
       wanted: withinCalls(
-        [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...hot.map(keep)],
+        [
+          ...memory.filter((m) => !removed.has(m.id) || flowCall(m)).map(keep),
+          ...added,
+          ...hot.map(keep),
+        ],
         (c) => c.id === undefined,
         slots,
       ),
