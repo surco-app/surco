@@ -23,6 +23,7 @@ import {
   putGridBack,
   retireIfChanged,
   reviewGrid,
+  surcoSavesGrid,
 } from './gridReviewActions'
 
 const DURATION_MS = 300000
@@ -310,6 +311,21 @@ describe('leftAnew', () => {
     const kept = reviews.entries.find((e) => e.contentId === '8')
     expect(kept?.state).toMatchObject({ kind: 'adjusted', afterMs: 1, left, was: { grid: OLD } })
     expect(reviews.entries).toHaveLength(2)
+  })
+
+  // While Surco saves a grid of its own the track stops reading as its entry says, and the
+  // entry is only told so once the save is seen taken. Retired in between, the new entry
+  // was written and then removed by a retire that had read the store before it.
+  it('is not retired while Surco is saving a grid of its own on the track', async () => {
+    const reads = { '8': readOn('8', left.grid, [{ ...OLD_CUES[0], ms: left.cues[0].ms }]) }
+    const { client, api, reviews } = setup([entry], reads)
+    if (entry.state.kind !== 'adjusted') return
+    const done = surcoSavesGrid('8')
+    await retireIfChanged(client, { ...entry, state: entry.state })
+    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+    done()
+    await retireIfChanged(client, { ...entry, state: entry.state })
+    expect(reviews.entries).toEqual([])
   })
 
   // The editor sees the track no longer reads as the entry it holds says, and goes to retire

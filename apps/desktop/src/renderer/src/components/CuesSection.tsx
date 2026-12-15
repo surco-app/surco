@@ -176,6 +176,7 @@ import {
   putGridBack,
   retireIfChanged,
   reviewGrid,
+  surcoSavesGrid,
 } from '../lib/gridReviewActions'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
@@ -1934,10 +1935,22 @@ function Editing({
     setSaving(true)
     // rekordbox refuses some saves with a notice and no error, so a save that resolved is
     // checked on the track itself before it is told as saved and offered to undo.
-    const saved = await saveDraft(shown, false)
+    // Until its entry in To review tells the grid saved here, the track does not read as that
+    // entry says, and it must not be retired for it.
+    const entryTold = surcoSavesGrid(fittedOn)
+    const saved = await saveDraft(shown, false).catch((error) => {
+      entryTold()
+      throw error
+    })
     // Only a track seen without the grid is a refused save. One that could not be read may
     // well hold it, and its way back is kept, as the batch keeps its entry.
-    const taken = saved && (await gridTaken(queryClient, fittedOn, left)) !== false
+    const taken =
+      saved && (await gridTaken(queryClient, fittedOn, left).catch(() => null)) !== false
+    if (taken && adjustedBefore)
+      await leftAnew(queryClient, adjustedBefore, left, verdict.afterMs).catch((error) =>
+        window.api.logError(String(error)),
+      )
+    entryTold()
     savingRef.current = false
     setSaving(false)
     if (saved && !taken) {
@@ -1963,10 +1976,6 @@ function Editing({
         onSaveRefused(fittedOn)
       }
     }
-    if (taken && adjustedBefore)
-      leftAnew(queryClient, adjustedBefore, left, verdict.afterMs).catch((error) =>
-        window.api.logError(String(error)),
-      )
     if (taken)
       keepAutoSavedGrid({
         contentId: fittedOn,
@@ -1976,6 +1985,7 @@ function Editing({
         grid: was,
         cues: state.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
         left,
+        review: adjustedBefore ?? undefined,
       })
   }
   // A save leaves the draft no step to go back: the editor opens again on what the program

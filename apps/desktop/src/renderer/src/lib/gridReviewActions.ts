@@ -11,7 +11,7 @@ import type { TwinSettings } from './cueTwins'
 import { type CollectionSettings, type GridReviewsHere, gridReviewsHere } from './gridCollection'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 
-type Adjusted = GridReviewEntry & { state: { kind: 'adjusted' } }
+export type Adjusted = GridReviewEntry & { state: { kind: 'adjusted' } }
 
 export const isAdjusted = (entry: GridReviewEntry): entry is Adjusted =>
   entry.state.kind === 'adjusted'
@@ -122,6 +122,22 @@ export async function restoreGridReview(
   await changed(client)
 }
 
+// While Surco saves a grid of its own on a track, or takes that save back, the track does not
+// read as its entry says and the entry is rewritten only at the end. Nothing is retired there
+// meanwhile: a retire that read the store before the rewrite would remove the entry after it.
+const saving = new Map<string, number>()
+export function surcoSavesGrid(contentId: string): () => void {
+  saving.set(contentId, (saving.get(contentId) ?? 0) + 1)
+  let done = false
+  return () => {
+    if (done) return
+    done = true
+    const left = (saving.get(contentId) ?? 1) - 1
+    if (left > 0) saving.set(contentId, left)
+    else saving.delete(contentId)
+  }
+}
+
 // The read the editor holds can be a moment behind a save the program has just taken from its
 // queue, so the track is asked once more before an entry that looks untrue is retired.
 export async function retireIfChanged(client: QueryClient, entry: Adjusted): Promise<void> {
@@ -133,7 +149,8 @@ export async function retireIfChanged(client: QueryClient, entry: Adjusted): Pro
   if (
     !now ||
     !isAdjusted(now) ||
-    JSON.stringify(now.state.left) !== JSON.stringify(entry.state.left)
+    JSON.stringify(now.state.left) !== JSON.stringify(entry.state.left) ||
+    saving.has(entry.contentId)
   )
     return
   await window.api.gridReviews.remove([refOf(entry)])

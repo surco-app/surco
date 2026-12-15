@@ -389,7 +389,7 @@ describe('Auto saving the grid it fitted', () => {
     }
     // The store as the main process keeps it: one entry a track, the last one written.
     let stored: GridReviewEntry[] = [entry]
-    setup(LATE, () => (save.mock.calls.length > 0 ? FITTED : READ), save, null, {
+    setup(LATE, () => (save.mock.calls.length % 2 === 1 ? FITTED : READ), save, null, {
       list: async () => ({ entries: structuredClone(stored), accepted: {} }),
       remove: async () => {
         stored = []
@@ -416,6 +416,14 @@ describe('Auto saving the grid it fitted', () => {
     await new Promise((r) => setTimeout(r, 100))
     expect(stored).toHaveLength(1)
     expect(stored[0].state).toMatchObject({ kind: 'adjusted', was: { grid: { anchorMs: 80 } } })
+    // Undone, the track is back on the grid the batch left: the entry has to say so again,
+    // or it is taken for a track changed since and the DJ's own grid has no way back.
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(stored[0]?.state).toMatchObject({ left: { grid: { anchorMs: 0 } } }))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(stored).toHaveLength(1)
+    expect(stored[0].state).toMatchObject({ afterMs: 46, was: { grid: { anchorMs: 80 } } })
   })
 
   // Nobody saw the track without the grid: the program may well hold it. Told as failed, the
