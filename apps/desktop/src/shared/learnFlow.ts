@@ -122,7 +122,8 @@ function hotBefore(track: LearnTrack, drop: number, after: number): HotBefore[] 
         bars: whole >= 1 && Math.abs(bars - whole) < BAR_TOLERANCE ? whole : null,
         color: h.color,
         paired: memory.some((m) => near(m.ms, h.ms)),
-        firstBeat: near(h.ms, firstBeatOf(track)),
+        // Earlier versions put the start cue on the grid's first beat, even in silence.
+        firstBeat: near(h.ms, firstBeatOf(track)) || near(h.ms, track.beats[0]),
       }
     })
 }
