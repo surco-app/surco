@@ -843,7 +843,9 @@ const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   noteSettled(program, result, awaiting, rekordboxQueueWatch)
   void analyseRekordboxAdditions(settledAdditions(program, result))
   void autoMarker.settled(program, result)
-  void reviewHandGrids(result)
+  reviewHandGrids(result).catch((err) =>
+    log.warn(`hand-saved grids could not be taken as reviewed: ${String(err)}`),
+  )
 }
 const queueDiscarded = (program: CueProgram): void => {
   queueChecks.discarded(program)

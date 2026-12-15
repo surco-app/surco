@@ -168,9 +168,10 @@ import { forgetGridReviews } from '../lib/forgetGridReviews'
 import { type GridAdjustResult, judgeAuto, leftForTempo, splitsOneTempo } from '../lib/gridAdjust'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
-import { collectionOf, gridRefIn } from '../lib/gridCollection'
+import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
+import { markHandGrids } from '../lib/handGrid'
 import {
   isAdjusted,
   leftAnew,
@@ -1865,16 +1866,11 @@ function Editing({
   ): Promise<boolean> => {
     await handingOver
     onSaveTried()
-    // A grid the DJ moved and saved himself, on a track he had changes on, is his review of
-    // it: main takes it as reviewed once the program has written it, which with the program
-    // open is only after it closes. Not a grid Auto saved by itself, nor a twin's.
-    const theirs = new Set([cue.contentId, ...keptDrafts().map((d) => d.contentId)])
+    // A grid the DJ moved, on a track he answers with this save, is his review of it. Not a
+    // grid Auto saved by itself, nor a twin's, whose grid nobody looked at.
+    const keptNow = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
     const sent = answered
-      ? reqs.map((r) =>
-          r.grid && theirs.has(r.contentId)
-            ? { ...r, handGridIn: collectionOf(settings, r.contentId) }
-            : r,
-        )
+      ? markHandGrids(reqs, settings, (id) => (id === cue.contentId ? draft : keptNow.get(id)))
       : reqs
     saveEcho.expectSave(sent)
     const saved = await askToApply(programsOfSave(sent))

@@ -16,7 +16,7 @@ import {
   resetCueSession,
   unsavedCueTracks,
 } from './cueSession'
-import { quitSaveSettled, saveAllCueDrafts } from './saveCueDrafts'
+import { quitSaveSettled, saveAllCueDrafts, saveCueDrafts } from './saveCueDrafts'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))
@@ -109,6 +109,42 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect(savedIds(save)).toEqual(['103', 'engine:7'])
     expect([...unsavedCueTracks()]).toEqual([])
     expect(recordCueEdits).toHaveBeenCalledOnce()
+  })
+
+  // Quitting with a grid he moved in the editor saves it as his review of it, as the editor
+  // would. A track of cues alone carries no grid to review.
+  it('marks for review the grid he moved, and not a track of cues alone', async () => {
+    const { save, client } = setup()
+    const program = { bpm: 120, anchorMs: 0 }
+    keep('103', '/m/a.wav', {
+      ...startDraft([{ ms: 1000, kind: 1, color: 22 }], MIX_IN.id, [], program, '', program),
+      grid: { bpm: 120, anchorMs: 5 },
+    })
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    const marked = Object.fromEntries(
+      save.mock.calls[0][0].map((r) => [r.contentId, r.handGridIn ?? null]),
+    )
+    expect(marked).toEqual({ '103': '', 'engine:7': null })
+  })
+
+  // A save Surco makes by itself, putting a grid back for one, is nobody's review.
+  it('marks nothing on a save the DJ does not answer with', async () => {
+    const { save, client } = setup()
+    const program = { bpm: 120, anchorMs: 0 }
+    keep('103', '/m/a.wav', {
+      ...startDraft([{ ms: 1000, kind: 1, color: 22 }], MIX_IN.id, [], program, '', program),
+      grid: { bpm: 120, anchorMs: 5 },
+    })
+    await saveCueDrafts(
+      client,
+      SETTINGS,
+      () => true,
+      () => true,
+      { answered: false },
+    )
+    expect(save.mock.calls[0][0][0].grid).toBeDefined()
+    expect(save.mock.calls[0][0][0].handGridIn).toBeUndefined()
   })
 
   // A saved track is the DJ's answer for it, as in the editor: next session must not

@@ -929,6 +929,7 @@ describe('Auto splitting a grid of one tempo', () => {
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(save.mock.calls[0][0][0].grid?.zones?.length).toBeGreaterThan(0)
+    expect(save.mock.calls[0][0][0].handGridIn).toBe('')
   })
 
   it('goes back to the grid of one tempo with one undo', async () => {

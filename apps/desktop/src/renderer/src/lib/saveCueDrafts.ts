@@ -17,6 +17,7 @@ import { recordCueEdits } from './cueTasteEdits'
 import { type TwinSettings, twinPlansOf } from './cueTwins'
 import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
+import { markHandGrids } from './handGrid'
 
 export type CueDraftsSaved =
   | { ok: true; mine: SaveCuesRequest[]; draftOf: (contentId: string) => CueDraft | undefined }
@@ -47,10 +48,16 @@ export async function saveCueDrafts(
     keptDrafts().filter((d) => mineIds.has(d.contentId)),
     settings,
   )
-  const reqs = [
-    ...mine,
-    ...others.flatMap((p) => (p.status === 'planned' && savable(p.contentId) ? [p.request] : [])),
-  ]
+  const { answered = true } = opts
+  const isAnswered = (id: string) => (typeof answered === 'function' ? answered(id) : answered)
+  const reqs = markHandGrids(
+    [
+      ...mine,
+      ...others.flatMap((p) => (p.status === 'planned' && savable(p.contentId) ? [p.request] : [])),
+    ],
+    settings,
+    (id) => (mineIds.has(id) && isAnswered(id) ? sent.get(id) : undefined),
+  )
   const programs = programsOfSave(reqs)
   const saved = await askToApply(programs)
     .then(() => window.api.cues.save(reqs))
@@ -72,8 +79,6 @@ export async function saveCueDrafts(
   const settled = reqs
     .map((r) => r.contentId)
     .filter((id) => !now.has(id) || now.get(id) === sent.get(id))
-  const { answered = true } = opts
-  const isAnswered = (id: string) => (typeof answered === 'function' ? answered(id) : answered)
   for (const id of settled) if (isAnswered(id)) keepAutoMarkAnswered(id)
   // The DJ's save of a track is their look at it, grid included: what Surco adjusted or set
   // aside there is answered, as from the editor. Not a twin's, written with nobody looking.

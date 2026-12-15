@@ -1,3 +1,4 @@
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { type EditableGrid, gridBeats, gridFingerprint } from '../shared/gridEdit'
 import type { GridRef } from '../shared/gridReview'
@@ -124,6 +125,34 @@ describe('a grid the DJ saved himself, taken as reviewed when the program writes
     expect(p.accept).toHaveBeenCalledWith(REF, gridFingerprint(stored(MOVED_AGAIN)))
   })
 
+  // His later save of cues alone carries the grid he queued, now with no mark of its own:
+  // replacing his save in the queue, it must not take his review away with it.
+  it('takes it when a save of his cues alone replaced his queued save of the grid', async () => {
+    const p = program()
+    const q = createRekordboxQueue(p.deps(memoryStore()))
+    q.enqueue([save(MOVED, true)])
+    q.enqueue([save(MOVED, false)])
+    await p.review(await q.apply(closed))
+    expect(p.accept).toHaveBeenCalledWith(REF, gridFingerprint(stored(MOVED)))
+  })
+
+  // Undone while a write that already holds it was in flight: he took the save back, and
+  // what the program ends up with is not his answer.
+  it('takes nothing when he took the save back while the program was writing it', async () => {
+    const p = program()
+    const q = createRekordboxQueue(p.deps(memoryStore()))
+    const mine = save(MOVED, true)
+    q.enqueue([mine])
+    const write = p.applyBatch.getMockImplementation()
+    p.applyBatch.mockImplementationOnce(async (...args) => {
+      q.drop(mine.id)
+      return write ? write(...args) : { ok: false, reason: 'write-failed' }
+    })
+    await p.review(await q.apply(closed))
+    expect(p.state.grids['103']).toEqual(stored(MOVED))
+    expect(p.accept).not.toHaveBeenCalled()
+  })
+
   it('takes nothing when the queue was discarded before it wrote', async () => {
     const p = program()
     const q = createRekordboxQueue(p.deps(memoryStore()))
@@ -178,5 +207,26 @@ describe('a grid the DJ saved himself, taken as reviewed when the program writes
     q.enqueue([save(MOVED, true)])
     await p.review(await q.apply(closed))
     expect(p.accept).not.toHaveBeenCalled()
+  })
+
+  it('says so in the log when the track cannot be read after the write', async () => {
+    const review = createHandGridReview({
+      read: async () => {
+        throw new Error('locked')
+      },
+      accept: vi.fn(() => true),
+      changed: vi.fn(),
+    })
+    vi.mocked(log.warn).mockClear()
+    await review({
+      status: 'applied',
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [],
+      outcomes: [],
+      handGrids: [{ ref: REF, grid: MOVED }],
+    })
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('locked'))
   })
 })

@@ -437,3 +437,84 @@ describe('createProgramQueue', () => {
     expect(deps.moments.begin).toHaveBeenCalledWith('queue', ['serato'])
   })
 })
+
+// The DJ's hand-saved grid is taken as reviewed where the program's write is reported. Every
+// program's queue reports it there, whether it writes at once or once the program closes.
+describe('the grids the DJ saved by hand, as a write reports them', () => {
+  const marked = (contentId: string): CuesOp => ({
+    id: `op-${contentId}`,
+    kind: 'cues',
+    contentId,
+    path: '/m/a.wav',
+    label: 'a',
+    fingerprint: 'f',
+    grid: { bpm: 128, anchorMs: 5.3 },
+    handGridIn: '/c',
+  })
+  const queueOf = (program: 'engine' | 'rekordbox', running: { now: boolean }) => {
+    const settled = vi.fn<ProgramQueueDeps['settled']>()
+    const isRunning = async () => running.now
+    const pq = createProgramQueue(
+      {
+        program,
+        queue: {
+          store: { read: () => null, write: () => {}, setAside: () => {} },
+          collection: () => '/c',
+          applyBatch: async (_c, ops, ensureClosed) =>
+            (await ensureClosed())
+              ? {
+                  ok: true,
+                  wrote: true,
+                  outcomes: ops.map((o) => ({ id: o.id, applied: true, notices: [] })),
+                }
+              : { ok: false, reason: 'rekordbox-running' },
+          repoint: async () => [],
+          nodeStamps: async () => ({}),
+          onChange: () => {},
+        },
+      },
+      {
+        broadcast: vi.fn(),
+        settled,
+        moments: { begin: vi.fn() },
+        serial: (task) => task(),
+        processes: {
+          rekordbox: { isRunning },
+          traktor: { isRunning },
+          engine: { isRunning },
+          serato: { isRunning },
+          virtualdj: { isRunning },
+        },
+      },
+    )
+    return { pq, settled }
+  }
+  const handGridsOf = (settled: ReturnType<typeof queueOf>['settled']) =>
+    settled.mock.calls.flatMap(([, result]) =>
+      result !== 'threw' && result.status === 'applied' ? (result.handGrids ?? []) : [],
+    )
+
+  it('reports the grid Engine DJ wrote at once', async () => {
+    const { pq, settled } = queueOf('engine', { now: false })
+    pq.queue.enqueue([marked('engine:1')])
+    await pq.applyNow()
+    expect(handGridsOf(settled)).toEqual([
+      { ref: { collection: '/c', contentId: 'engine:1' }, grid: { bpm: 128, anchorMs: 5.3 } },
+    ])
+  })
+
+  it('reports the grid the watcher wrote once rekordbox closed', async () => {
+    const running = { now: true }
+    const { pq, settled } = queueOf('rekordbox', running)
+    pq.queue.enqueue([marked('103')])
+    pq.applyQuietly()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(handGridsOf(settled)).toEqual([])
+    running.now = false
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(handGridsOf(settled)).toEqual([
+      { ref: { collection: '/c', contentId: '103' }, grid: { bpm: 128, anchorMs: 5.3 } },
+    ])
+    pq.watch.stop()
+  })
+})

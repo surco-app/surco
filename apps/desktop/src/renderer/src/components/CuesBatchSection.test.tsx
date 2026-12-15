@@ -17,6 +17,7 @@ import {
   cueDraftKey,
   keepAutoMark,
   keepDraft,
+  keepGridAdjust,
   keptDrafts,
   resetCueSession,
   subscribeCueDrafts,
@@ -966,6 +967,35 @@ describe('Cues over several selected tracks', () => {
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
     expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId)).toEqual(['103'])
     await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['999']))
+  })
+
+  // A grid he moved in the editor and saves from the list is his review of it, as when saved
+  // from the editor. A fit the batch kept there, untouched, is Surco's grid.
+  it('marks the grids he moved for review and not the fit the batch kept', async () => {
+    const { saveRekordboxCues } = setup()
+    const program = { bpm: 120, anchorMs: 0 }
+    const moved = (id: string) => {
+      const draft = {
+        ...startDraft([{ ms: bar(64), kind: 0, color: null }], 'mine', [], program, '', program),
+        grid: { bpm: 120, anchorMs: 5 },
+      }
+      keepDraft(id, cueDraftKey(id, 'f0', null), draft, {
+        path: `/m/${id}.wav`,
+        label: id,
+        fingerprint: 'f0',
+      })
+      return draft
+    }
+    act(() => {
+      moved('103')
+      keepGridAdjust('104', { kind: 'adjusted', before: null, after: moved('104') })
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    const marked = Object.fromEntries(
+      saveRekordboxCues.mock.calls[0][0].map((r) => [r.contentId, r.handGridIn ?? null]),
+    )
+    expect(marked).toEqual({ '103': '', '104': null })
   })
 
   it('forgets every saved draft with one notification, so saving thousands of tracks does not repaint the app once per track', async () => {

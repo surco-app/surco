@@ -1,3 +1,4 @@
+import log from 'electron-log/main'
 import { beatsAsLeft, type GridRef } from '../shared/gridReview'
 import type { QueueApply } from './rekordboxQueue'
 
@@ -22,7 +23,10 @@ export function createHandGridReview(
     if (result === 'threw' || result.status !== 'applied' || !result.handGrids) return
     let accepted = false
     for (const { ref, grid } of result.handGrids) {
-      const read = await deps.read(ref.contentId).catch(() => null)
+      const read = await deps.read(ref.contentId).catch((err) => {
+        log.warn(`hand-saved grid of ${ref.contentId} unreadable after the write: ${String(err)}`)
+        return null
+      })
       if (read && beatsAsLeft(read.grid, grid) && deps.accept(ref, read.gridFingerprint))
         accepted = true
     }
