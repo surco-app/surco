@@ -34,13 +34,11 @@
 
 ---
 
-### Task 1: Why «Fuera de los golpes» came back after a batch (controller runs this)
+### Task 1: Why «Fuera de los golpes» came back after a batch (DONE, cause found)
 
-Not for a subagent: it needs the fixture scripts in the session scratchpad. Follow superpowers:systematic-debugging.
+Reproduced 15/12 on a copy of `master.db` with track 209918178. The batch fitted the grid (52.7 ms off to 1.0 ms), called `cues.save`, got no error and said «1 ajustada y guardada». rekordbox refused the write: the track has more than 8 hot cues, which the writer answers with the queue notice `cues-too-many` (`src/main/rekordboxPlaylistWrite.ts:410`). `cues:save` only enqueues and applies quietly, so a refusal is never a failed save. The draft was forgotten, the list went back to the grid on disk, and the row came back. The list and the batch never disagreed: the batch claimed a save that did not happen.
 
-- [ ] Reproduce on a copy of `master.db` with `scratchpad/zz-batch.mjs`: after the run, wait 15 s and read the rows of `grid-batch` again. Log, per track, the batch's `before`/`after` check and the sweep's check with their `beatsKey`.
-- [ ] Name the cause from the evidence. Candidates to confirm or rule out: the batch judges the fitted beats against `kicks` of the old grid while the sweep judges against `read.kicks` of the new one; the sweep holds a `'low'` reading of an older detector.
-- [ ] Failing test in `src/renderer/src/hooks/useGridChecks.test.ts` or `src/renderer/src/lib/cueGridBatch.test.ts` that reproduces it, then the fix, no cache namespace bumped. Commit: `Judge a grid the batch saved as the batch judged it`.
+Fix, in Task 5 (batch) and Task 2 (single Auto): **a grid counts as saved only after the track reads as `left`, or its save is waiting in the queue.** A track whose save was refused becomes an aside with reason `{ kind: 'unsaved' }`.
 
 ### Task 2: One way back that never writes over the DJ
 
@@ -77,6 +75,7 @@ Rules `putGridsBack` implements, one test each in `putGridsBack.test.ts` (mock `
 Then:
 - [ ] Fill `left` where `GridBefore` is built: `cueGridBatch.ts` (from `result.draft`) and `CuesSection.tsx` `autoFit` (from the draft sent).
 - [ ] `autoSavedGrid.ts`: delete `saveGridsBack` and `cuesBack` (moved into `putGridsBack.ts`); `undoAutoSavedGrid` forgets `kept` only when `back` holds the track; register `onCueSessionReset(() => forgetAutoSavedGrid())`. Tests in `CuesSection.gridFit.test.tsx`: a failed undo leaves the undo button enabled and no unsaved mark; a collection change (`resetCueSession()`) disables it.
+- [ ] `autoFit` checks its own save the same way (read again, `readsAsLeft` or queued): when the program did not take it, no undo is kept and the existing save-failed notice shows. Test in `CuesSection.gridFit.test.tsx`: save resolves, the read is unchanged, `cues-save-failed` (the existing testid, check its name) is shown and undo stays disabled.
 - [ ] `autoFit`'s own save passes `answered: false` through `send` (new last parameter, default `true`). Test: after Auto saves by itself, `autoMarkAnswered` is false.
 - [ ] `saveAdjustedGrids` passes `answered: false`.
 - [ ] `undoAdjustedGrids`: forgets only the adjusts in `back`, always undoes the pending ones, returns `PutBack`. `GridBatchBlock` shows `editor.cues.gridBatch.notBack` with the count of `skipped` (new key, 8 locales, es «{{count}} no se pudo devolver porque la cambiaste después» / plural) when `skipped.length > 0`, and the existing save-failed line when `failed`. Tests in `cueGridBatch.test.ts` and `GridBatchBlock.test.tsx`.
@@ -111,7 +110,7 @@ export type GridReview =
   | { kind: 'tempo'; heardBpm: number; programBpm: number }
   | { kind: 'cueJump'; ms: number }
   | { kind: 'noBetter'; beforeMs: number; afterMs: number }
-export type GridAside = GridReview | { kind: 'gate'; key: string }
+export type GridAside = GridReview | { kind: 'gate'; key: string } | { kind: 'unsaved' }
 export interface GridReviewEntry {
   contentId: string; path: string; label: string; at: number
   state:
@@ -137,6 +136,7 @@ export interface GridReviews { entries: GridReviewEntry[]; accepted: Record<stri
 - [ ] `judgeFitted` returns `worstMsOf(before)` and `worstMsOf(after)` rounded to whole ms on `adjusted`. Test with a 38 → 3 case.
 - [ ] `zones` = `grid.zones?.length ?? 1` of the saved `EditableGrid` (check the field's real name in `shared/gridEdit.ts`).
 - [ ] `saveAdjustedGrids`: after a save that went through, `gridReviews.add` one `adjusted` entry per written track. Test: three tracks, two written, two entries with their figures; a failed save adds none.
+- [ ] Before an entry is written, each written track is read again (`trackCuesQuery`, `staleTime: 0`, and `queuedCuesQuery`): it is saved only if it `readsAsLeft` or a queued save matching `left` waits. Otherwise its adjust becomes `{ kind: 'review', reason: { kind: 'unsaved' } }`, it gets an `aside` entry and no `adjusted` one. Text for the reason, 8 locales, es «{{program}} no guardó el cambio». Test: `cues.save` resolves but the read still returns the old grid, so no track is reported saved.
 - [ ] `runGridBatch`: at the end, `gridReviews.add` one `aside` entry per target whose adjust is `review`. Test.
 - [ ] `adjustGrids`: a target with an `adjusted` entry that `readsAsLeft` is skipped (no `adjustOne`); one that no longer reads so has its entry removed and is adjusted as new. A target whose `accepted[contentId] === read.gridFingerprint` is skipped and gets `{ kind: 'fine' }`. Tests for the three.
 - [ ] `undoAdjustedGrids(client, contentIds, settings)`: items come from the `adjusted` entries of those ids (not from session adjusts), so it works after a restart; `gridReviews.remove(back)`. Asides of those ids are removed too. Test: entries only, no session adjust, undo puts the grid back.
