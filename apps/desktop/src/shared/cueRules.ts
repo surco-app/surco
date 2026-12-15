@@ -590,10 +590,13 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const hotOf = (p: FlowPlan) => p.cues.filter((c) => c.place !== 'call')
   // Earlier versions drew the start cue on the grid's first beat, even where it lies in the
   // silence before the music. Nothing on disk tells it from one the DJ placed there himself, so
-  // it is a start cue of the track and stays. With none where the sound begins it is the start:
-  // what the flow draws on the first beat goes there, and no second start is drawn.
+  // where the flow has a start it is a start cue of the track and stays. With none where the
+  // sound begins it is the start: what the flow draws on the first beat goes there, and no
+  // second start is drawn. A flow with no start rule draws none, so the cue is not one.
+  const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
   const firstBeat = firstBeatOf({ beats, soundFromMs })
-  const silentStart = near(beats[0], firstBeat) ? undefined : hot.find((h) => near(h.ms, beats[0]))
+  const silentStart =
+    !start || near(beats[0], firstBeat) ? undefined : hot.find((h) => near(h.ms, beats[0]))
   const startMs =
     silentStart && hot.every((h) => !near(h.ms, firstBeat)) ? silentStart.ms : undefined
   const onStart = (c: FlowCue): number =>
@@ -625,7 +628,6 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
       ),
     }
 
-  const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
   const planned = [
     ...hotOf(plan).map((c) => ({
       ms: onStart(c),

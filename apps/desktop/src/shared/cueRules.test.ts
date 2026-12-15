@@ -667,6 +667,7 @@ describe('flowOutcome on a grid that starts in silence', () => {
       letters: [number, number, number, number] = [1, 2, 3, 5],
       also: ExistingCue[] = [],
       flow: CueFlow = opener,
+      previousFlow?: CueFlow,
     ) => {
       const at = (bars: number) => from + beat(bars)
       const hotAndCall = (id: string, bars: number, kind: number, color: number): ExistingCue[] => [
@@ -688,6 +689,7 @@ describe('flowOutcome on a grid that starts in silence', () => {
         strong: [],
         phrases: [],
         flow,
+        previousFlow,
         soundFromMs: at(1),
       })
     }
@@ -794,6 +796,76 @@ describe('flowOutcome on a grid that starts in silence', () => {
         expect(hotOf(out).find((c) => c.id === 'A')?.color).toBe(32)
       },
     )
+
+    // A flow with no start rule would draw no start, so a hot cue on the silent first beat is
+    // not its start: past the first seconds it is a cue the plan cannot place, and the track is
+    // left as it was rather than losing a cue the earlier flow drew and relettering the rest.
+    const noStart: CueFlow = { ...opener, rules: [opener.rules[0]] }
+    const eightBefore: CueFlow = {
+      ...opener,
+      rules: [
+        opener.rules[0],
+        {
+          from: 'drop',
+          direction: 'back',
+          bars: 8,
+          repeat: 1,
+          when: 'always',
+          place: 'both',
+          color: { fixed: 5 },
+        },
+      ],
+    }
+    const withEarlierCue = (from: number) => {
+      const at = (bars: number) => from + beat(bars)
+      const earlier: ExistingCue[] = [
+        { id: 'X', ms: at(56), kind: 6, color: 5 },
+        { id: 'X-call', ms: at(56), kind: 0, color: null },
+      ]
+      return marked(from, 0, undefined, earlier, noStart, eightBefore)
+    }
+    const byId = (out: ReturnType<typeof flowOutcome>) =>
+      out.status === 'too-many'
+        ? []
+        : out.wanted
+            .filter((c) => c.id !== undefined)
+            .map((c) => [c.id, c.ms, c.kind])
+            .sort()
+
+    it('leaves every cue as it was when the flow has no start rule and a hot cue sits on the silent first beat past the first seconds', () => {
+      const at = (bars: number) => 4000 + beat(bars)
+      const out = withEarlierCue(4000)
+      expect(out.status).toBe('manual')
+      expect(byId(out)).toEqual(
+        [
+          ['A', 4000, 1],
+          ['A-call', 4000, 0],
+          ['B', at(16), 2],
+          ['B-call', at(16), 0],
+          ['C', at(32), 3],
+          ['C-call', at(32), 0],
+          ['D', at(48), 5],
+          ['D-call', at(48), 0],
+          ['drop', at(64), 0],
+          ['X', at(56), 6],
+          ['X-call', at(56), 0],
+        ].sort(),
+      )
+    })
+
+    // Under the first seconds any hot cue is kept as the DJ's own start, with or without a
+    // start rule, so the plan goes on: the flow changed, and the cue only the earlier flow drew
+    // goes with its CALL, as before this batch.
+    it('keeps a hot cue on the silent first beat of a grid from the top of the file as a start the flow has no rule for', () => {
+      const out = withEarlierCue(0)
+      expect(out.status).toBe('plan')
+      expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([
+        ['A', 0, 1],
+        ...rest((bars) => beat(bars)),
+      ])
+      expect(byId(out).map(([id]) => id)).not.toContain('X')
+      expect(byId(out).map(([id]) => id)).not.toContain('X-call')
+    })
 
     it('puts the start cue of a track that has none yet on the first beat that sounds', () => {
       const at = (bars: number) => 4000 + beat(bars)
