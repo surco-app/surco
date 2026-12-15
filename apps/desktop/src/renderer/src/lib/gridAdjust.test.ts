@@ -289,6 +289,20 @@ describe('adjustGrid', () => {
     expect(draft).toEqual(snapshot)
   })
 
+  // Without zones the fit takes the tempo its drift points to, and hands back the grid when
+  // that tempo is unrelated. The tempo heard is still the program's, so it is not a tempo case.
+  it('does not call it another tempo when only the drift-corrected tempo leaves the band, on a program without zones', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 102 }, [32, 160])
+    const drifting: GridFit = {
+      bpm: BPM,
+      firstMs: 0,
+      phases: Array.from({ length: 10 }, (_, i) => ({ ms: i * 1000, firstMs: -48 + i * 11 })),
+    }
+    const result = await adjust(draft, drifting, beatsOf(BPM, 0), false)
+    expect(result.kind === 'review' && result.reason.kind).not.toBe('tempo')
+    expect(result.kind).toBe('review')
+  })
+
   it('sets aside a track whose zones Auto would flatten at the same tempo, since its cues would move more than half a beat', async () => {
     const draft = draftOn(
       { bpm: BPM, anchorMs: 0, zones: [{ fromMs: 100000, bpm: BPM, anchorMs: 100300 }] },

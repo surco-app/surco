@@ -490,16 +490,19 @@ describe('Accept while it judges', () => {
     await waitFor(() => expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged + 1))
     await vi.mocked(judgeAuto).mock.results.at(-1)?.value
     await waitFor(() =>
-      expect(screen.getByTestId('cues-fit-grid')).not.toHaveAttribute('aria-busy'),
+      expect(
+        screen.queryByTestId('cues-fit-grid') ?? screen.getByTestId('cues-grid-auto'),
+      ).not.toHaveAttribute('aria-busy'),
     )
   }
-  const pressed = async (cues: TrackCues['cues'] = []) => {
-    const api = setup(LATE, '103', LATE, GRID, 'bar', cues)
+  const pressed = async (cues: TrackCues['cues'] = [], full = false, fit = LATE, heard = LATE) => {
+    const api = setup(fit, '103', heard, GRID, 'bar', cues)
     await ready()
     await suggest()
+    if (full) fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(toggle()).toBeInTheDocument())
     const judged = vi.mocked(judgeAuto).mock.calls.length
-    const release = holdAudit(api.gridAudit)
+    const release = holdAudit(api.gridAudit, heard)
     fireEvent.click(accept())
     await waitFor(() => expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged + 1))
     return { ...api, judged, release }
@@ -620,6 +623,77 @@ describe('Accept while it judges', () => {
     expect(placed()).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + 46)))
     undo()
     expect(placed()).toEqual([])
+  })
+
+  // Suggestions found after the press were never pressed: Accept answers only the ones it saw.
+  it('places nothing found after the press, leaving the new suggestions on the bar', async () => {
+    const { release, judged } = await pressed()
+    fireEvent.click(screen.getByTestId('cues-auto-discard'))
+    dropProposals.mockReturnValue(DROPS.map((ms) => ({ ms, sure: true, quietBars: 8 })))
+    await suggest()
+    await release()
+    await judgedOnce(judged)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(placed()).toEqual([])
+    expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
+    expect(accept()).not.toHaveAttribute('aria-busy')
+  })
+
+  // A drag under way is the DJ setting the grid: the fit judged before it is void, and the
+  // suggestions wait for the grid the drag leaves.
+  describe('with the grid moved by hand as the verdict lands', () => {
+    const stage = () => screen.getByTestId('cue-detail')
+    const bars = () => screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+    const dragging = async () => {
+      const run = await pressed([], true, STRETCHED)
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 120 })
+      fireEvent.mouseMove(window, { clientX: 135 })
+      await run.release()
+      await judgedOnce(run.judged)
+      return run
+    }
+
+    it('places the suggestions on the dragged grid once the drag ends, and lets Accept go', async () => {
+      await dragging()
+      expect(placed()).toEqual([])
+      fireEvent.mouseUp(window, { clientX: 135 })
+      await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+      const first = bars()[0]
+      expect(first % 500).not.toBe(0)
+      expect(bars()[1] - first).toBe(2000)
+      expect(placed().every((ms) => Math.abs((ms - first) % 2000) < 1)).toBe(true)
+      expect(screen.queryByTestId('cues-auto-accept')).toBeNull()
+    })
+
+    it('leaves the suggestions on the bar and lets Accept go when Escape cancels the drag', async () => {
+      await dragging()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      await new Promise((r) => setTimeout(r, 20))
+      expect(placed()).toEqual([])
+      expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
+      expect(accept()).not.toHaveAttribute('aria-busy')
+    })
+
+    // jsdom has no matchMedia and requestAnimationFrame never calls back here, so a jump stays
+    // in flight at its start for as long as the test needs. The fit at 121 BPM reads on the
+    // kicks, so it is an adjustment the jump makes void; the jump keeps the grid at 120.
+    it('lands a jump in flight and places the suggestions on the grid it lands on', async () => {
+      const run = await pressed([], true, STRETCHED, STRETCHED)
+      for (let i = 0; i < 2; i++) {
+        fireEvent.mouseDown(stage(), { button: 0, clientX: 200, altKey: true })
+        fireEvent.mouseUp(window, { clientX: 200 })
+      }
+      fireEvent.doubleClick(stage(), { clientX: 200, altKey: true })
+      expect(bars()[0] % 500).toBe(0)
+      await run.release()
+      await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+      const first = bars()[0]
+      expect(first % 500).not.toBe(0)
+      expect(bars()[1] - first).toBe(2000)
+      expect(placed().every((ms) => Math.abs((ms - first) % 2000) < 1)).toBe(true)
+      expect(screen.queryByTestId('cues-auto-accept')).toBeNull()
+    })
   })
 })
 

@@ -794,8 +794,13 @@ function Editing({
   )
   // Leaving the editor mid jump lands it on the kick the DJ asked for, as a save does, so the
   // kept draft never holds a grid part way that a later Save all would write.
-  const landGridJump = useRef<() => void>(() => {})
-  useEffect(() => () => landGridJump.current(), [])
+  const landGridJump = useRef<() => CueDraft | undefined>(() => undefined)
+  useEffect(
+    () => () => {
+      landGridJump.current()
+    },
+    [],
+  )
   const grid = useMemo(() => beatsOfDraft(state, read), [state, read])
   const ctx = useMemo(
     () => ({
@@ -976,6 +981,10 @@ function Editing({
     onEnd: (cancelled: boolean) => {
       const start = gridDragStart.current
       gridDragStart.current = null
+      const waiting = acceptAfterDrag.current
+      acceptAfterDrag.current = null
+      if (waiting && cancelled) settleAccept()
+      else if (waiting) placeAccepted.current(waiting)
       if (!cancelled || !start) return
       dispatch({ type: 'cancel-grid-gesture', depth: start.depth })
       setGridPressed(start.pressed)
@@ -1143,8 +1152,13 @@ function Editing({
     [manual],
   )
   const acceptAll = useMemo(() => batchOf(proposals.map((p) => p.ms)), [proposals, batchOf])
-  const proposalsNow = useRef(proposals)
-  proposalsNow.current = proposals
+  const proposalsNow = useRef({ proposals, carriedProposals, proposed })
+  proposalsNow.current = { proposals, carriedProposals, proposed }
+  // Told by what the suggestion was found as: a grid moved since carries it to another ms.
+  const foundAs = (p: DropProposal) => {
+    const now = proposalsNow.current
+    return now.proposed?.[now.carriedProposals.indexOf(p)]
+  }
   const proposalGhost = useMemo<DraftGhost | null>(
     () => (proposals.length > 0 ? ghostOf(state, acceptAll, ctx) : null),
     [proposals, acceptAll, state, ctx],
@@ -1304,12 +1318,15 @@ function Editing({
       // A fit that lands on the grid already there tries nothing, so nothing is judged. Only a
       // tempo heard that has nothing to do with the grid's is told: it is why the toggle did nothing.
       if (!sameGrid(fitted, landed)) {
-        void acceptOnFit(landed, fitted, gridFit.bpm)
+        void acceptOnFit(landed, fitted, gridFit.bpm, new Set(proposals.map(foundAs)))
         return
       }
       const left = leftForTempo(landed, fitted, gridFit.bpm)
       if (left) setAutoSaid({ contentId: cue.contentId, grid: landed, result: left })
     }
+    // A jump in flight unpresses the toggle as it starts, so the toggle is pressed here only if
+    // the DJ pressed it again mid jump: the suggestions go onto the grid the jump lands on, with
+    // no fit, as judging a grid that has not landed yet would judge the wrong beats.
     if (state.grid && landed && landed !== state.grid) {
       setFitThenAccept({ from: state.grid, to: landed, ms, fit: false })
       return
@@ -1320,25 +1337,57 @@ function Editing({
   // The fit Accept lays first goes through Auto's own judgement: the suggestions land on the
   // fitted grid only when it is an adjustment. Otherwise Accept still accepts, on the grid on
   // screen, and the Auto button says why the grid stayed.
-  // What is placed is what is on the bar once the verdict is in: a suggestion removed, a
-  // Discard or a save while Surco measured are answers given after the press, and they stand.
-  const acceptOnFit = async (was: EditableGrid, fitted: EditableGrid, heardBpm: number) => {
+  // What is placed is what was on the bar at the press and still is once the verdict is in: a
+  // suggestion removed, a Discard or a save while Surco measured are answers given after the
+  // press, and suggestions found after it were never pressed.
+  const stillOnBar = (pressed: Set<DropProposal | undefined>) =>
+    proposalsNow.current.proposals.filter((p) => pressed.has(foundAs(p))).map((p) => p.ms)
+  const acceptOnFit = async (
+    was: EditableGrid,
+    fitted: EditableGrid,
+    heardBpm: number,
+    pressed: Set<DropProposal | undefined>,
+  ) => {
     const fittedOn = cue.contentId
     acceptingRef.current = true
     setAccepting(true)
     const verdict = await judgeOnScreen(was, fitted, heardBpm)
-    const now = latest.current.grid
-    const ms = proposalsNow.current.map((p) => p.ms)
-    if (shownTrack.current !== fittedOn || !now || ms.length === 0) {
+    if (shownTrack.current !== fittedOn) {
       settleAccept()
       return
     }
-    if (verdict?.kind === 'adjusted') {
+    // A grid the DJ is moving voids the fit, as any touch does.
+    const moving = gridDragStart.current !== null || gridJump.current !== null
+    if (verdict?.kind === 'adjusted' && !moving) {
+      const now = latest.current.grid
+      const ms = stillOnBar(pressed)
+      if (!now || ms.length === 0) {
+        settleAccept()
+        return
+      }
       fitGridTo(fitted)
       setFitThenAccept({ from: now, to: fitted, ms, fit: true })
       return
     }
-    setFitThenAccept({ from: now, to: now, ms, fit: false })
+    placeAccepted.current(pressed)
+  }
+  // On the grid on screen once the DJ lets it be: a drag places when it ends on the grid it
+  // left, or not at all when Escape cancels it, and a jump lands on its kick first.
+  const acceptAfterDrag = useRef<Set<DropProposal | undefined> | null>(null)
+  const placeAccepted = useRef((_pressed: Set<DropProposal | undefined>) => {})
+  placeAccepted.current = (pressed) => {
+    if (gridDragStart.current) {
+      acceptAfterDrag.current = pressed
+      return
+    }
+    const from = latest.current.grid
+    const to = landGridJump.current()?.grid
+    const ms = stillOnBar(pressed)
+    if (!from || !to || ms.length === 0) {
+      settleAccept()
+      return
+    }
+    setFitThenAccept({ from, to, ms, fit: false })
   }
   const dropProposal = (ms: number) => {
     setProposed((all) => (all ?? []).filter((p) => onDraftGrid(p).ms !== ms))
