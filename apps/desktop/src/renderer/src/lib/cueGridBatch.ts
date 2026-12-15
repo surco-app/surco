@@ -313,13 +313,17 @@ export async function undoAdjustedGrids(
       ? { back: [], skipped: [], failed: false }
       : await putGridsBack(client, settings, await savableOf(ids), saved)
   const done = contentIds.filter((id) => !ids.includes(id) || put.back.includes(id))
-  // Of what was set aside, only what the batches now gone left: an entry from an earlier one
-  // tells a doubt that still stands.
+  // Of what was set aside, only what this session did or the batches now gone left, told
+  // after a restart by the moment they share: an older entry tells a doubt that still stands.
   const undone = new Set(
     reviews.entries.filter((e) => isAdjusted(e) && put.back.includes(e.contentId)).map((e) => e.at),
   )
   const gone = reviews.entries
-    .filter((e) => done.includes(e.contentId) && (isAdjusted(e) || undone.has(e.at)))
+    .filter(
+      (e) =>
+        done.includes(e.contentId) &&
+        (isAdjusted(e) || undone.has(e.at) || gridAdjusts().get(e.contentId)?.kind === 'review'),
+    )
     .map((e) => e.contentId)
   if (gone.length > 0)
     await window.api.gridReviews.remove(gone.map((id) => gridRefIn(settings, id)))

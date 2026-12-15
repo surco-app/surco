@@ -840,6 +840,24 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(reviews.entries.map((e) => e.contentId)).toEqual(['203'])
   })
 
+  // Pressing Adjust again on a wider selection stamps what is set aside anew, and a batch
+  // whose save failed is saved later at another moment: the moment alone left behind tracks
+  // this very session had set aside.
+  it('takes out what this session set aside, whenever the grids going back were saved', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read, '203': readOn('203', CLUB_ROBBERS) }
+    const { client, save } = saving(reads)
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async (id) =>
+      id === '203' ? { bpm: 137.9, firstMs: 0 } : ON_KICKS,
+    )
+    await runGridBatch(client, [targetOf('203')], settings)
+    await new Promise((r) => setTimeout(r, 5))
+    await runGridBatch(client, [targetOf('201')], settings)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    expect((await undoAdjustedGrids(client, ['201', '203'], settings)).back).toEqual(['201'])
+    expect(reviews.entries).toEqual([])
+  })
+
   // The way back lived in the session only, so closing Surco made every batch permanent.
   it('undoes from the entries alone, after a restart, and takes the set-aside ones out too', async () => {
     const read = readOn('201', LATE)
