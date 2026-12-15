@@ -549,7 +549,7 @@ describe('flowOutcome on a grid that starts in silence', () => {
   // flow never drew a countdown for it. A hot cue the DJ placed where the flow drew none makes
   // marking the next point leave every cue as it was.
   const own: ExistingCue = { id: 'own', ms: beat(18), kind: 2, color: 22 }
-  const markedAfterTheFlowsCall = () => {
+  const markedAfterTheFlowsCall = (extra: ExistingCue[] = []) => {
     const flow: CueFlow = {
       id: 'opener',
       name: '',
@@ -589,6 +589,7 @@ describe('flowOutcome on a grid that starts in silence', () => {
         { id: 'start', ms: beat(2), kind: 1, color: 32 },
         { id: 'call', ms: beat(34), kind: 0, color: null },
         own,
+        ...extra,
       ],
       drops: [beat(34), beat(100)],
       previousDrops: [beat(34)],
@@ -620,6 +621,14 @@ describe('flowOutcome on a grid that starts in silence', () => {
       kind: 0,
       color: null,
     })
+  })
+
+  // Only the flow's own CALLs are spared: a drop the DJ took away goes, even where the plan
+  // would draw a countdown hot cue on it.
+  it('still removes a drop the DJ took away where the plan draws a hot cue, when it leaves every other cue as it was', () => {
+    const out = markedAfterTheFlowsCall([{ id: 'gone', ms: beat(84), kind: 0, color: null }])
+    expect(out.status).toBe('manual')
+    expect(out.status === 'too-many' ? [] : out.wanted.map((c) => c.id)).not.toContain('gone')
   })
 
   // Earlier versions put the start cue on the first beat of the grid, which may lie in the
