@@ -422,6 +422,7 @@ describe('readRekordboxPlaylistWithPreview off-grid cues', () => {
         { ID: 'q4', ContentID: 'c2', InMsec: 32370, Kind: 0, ColorTableIndex: null },
         { ID: 'q5', ContentID: 'c4', InMsec: 32370, Kind: 0, ColorTableIndex: null },
         { ID: 'q6', ContentID: 'c2', InMsec: 620, Kind: 1, ColorTableIndex: 1 },
+        { ID: 'q7', ContentID: 'c1', InMsec: 1120, OutMsec: 3120, Kind: 2, ColorTableIndex: 1 },
       ],
     })
     const db = openRekordboxDb(path, { readonly: true })
@@ -429,7 +430,8 @@ describe('readRekordboxPlaylistWithPreview off-grid cues', () => {
     const rows = readRekordboxPlaylistWithPreview(db, share, 'p')
     db.close()
     expect(rows.map((r) => r.preview?.gridDriftMs)).toEqual([0, 250, undefined])
-    // The cue at 620 ms is on the second beat of its bar.
+    // The cue at 620 ms is on the second beat of its bar; the loop on c1's third beat is held
+    // wherever the DJ wants it, and says nothing.
     expect(rows.map((r) => r.preview?.cueOffBar)).toEqual([undefined, 'some', undefined])
   })
 })
@@ -701,7 +703,7 @@ describe('readEntriesOfContent', () => {
       CREATE TABLE djmdArtist (ID VARCHAR(255) PRIMARY KEY, Name VARCHAR(255));
       CREATE TABLE djmdKey (ID VARCHAR(255) PRIMARY KEY, ScaleName VARCHAR(255));
       CREATE TABLE djmdCue (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), InMsec INTEGER,
-        Kind INTEGER, ColorTableIndex INTEGER, rb_local_deleted INTEGER DEFAULT 0);
+        OutMsec INTEGER, Kind INTEGER, ColorTableIndex INTEGER, rb_local_deleted INTEGER DEFAULT 0);
       INSERT INTO djmdArtist VALUES ('a', 'Sister Nancy');
     `)
     const count = 33000
@@ -718,7 +720,7 @@ describe('readEntriesOfContent', () => {
           `2026-0${1 + (i % 9)}-01`,
           `2026-01-01 00:00:${String(i).padStart(6, '0')}`,
         )
-      db.prepare(`INSERT INTO djmdCue VALUES ('q', 'c${count - 1}', 1000, 0, 1, 0)`).run()
+      db.prepare(`INSERT INTO djmdCue VALUES ('q', 'c${count - 1}', 1000, -1, 0, 1, 0)`).run()
     })()
     const ids = Array.from({ length: count }, (_, i) => `c${i}`)
     const rows = readEntriesOfContent(db, '/share', ids, () => false)
