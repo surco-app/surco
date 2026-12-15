@@ -158,8 +158,8 @@ describe('runCues', () => {
     expect(metrics.perfect).toBe(true)
   })
 
-  // A drop 12 bars in leaves the 16-bar countdown before the first kick: the deck would start
-  // on nothing. The flow still places it today, so the bench must show it, not hide it.
+  // An engine that proposes a drop two bars before the first kick has the flow put its CALL in
+  // the silence, where the deck would start on nothing. The bench must show it, not hide it.
   it('counts a cue before the sound as in silence', () => {
     const early = recipe({
       bpm: 180,
@@ -172,8 +172,12 @@ describe('runCues', () => {
       ],
     })
     const track = synthTrack(early)
+    const beforeTheSound = (truth: Truth): DropProposal[] => [
+      { ms: truth.soundFromMs - 2 * (240000 / early.bpm), sure: true, quietBars: 0 },
+      ...sureDrops(truth),
+    ]
 
-    const metrics = runCues(track, early, engineOf(sureDrops, track.truth), {
+    const metrics = runCues(track, early, engineOf(beforeTheSound, track.truth), {
       flowId: 'mix-in',
       grid: 'truth',
       accept: 'all',
