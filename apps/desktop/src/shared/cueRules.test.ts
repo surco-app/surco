@@ -772,6 +772,19 @@ describe('flowOutcome on a grid that starts in silence', () => {
       },
     )
 
+    // The list writes what the plan wants, so the start cue kept on the silent first beat takes
+    // the colour of the flow's start rule, as a start cue on a sounding first beat always did.
+    it.each(grids)(
+      'gives the start cue kept on the silent first beat the colour of the start rule, on a grid starting %i ms in (%s)',
+      (from) => {
+        const out = marked(from, 0, undefined, [], {
+          ...opener,
+          rules: [opener.rules[0], { ...opener.rules[1], color: { fixed: 9 } }],
+        })
+        expect(hotOf(out).find((c) => c.id === 'A')?.color).toBe(9)
+      },
+    )
+
     it('puts the start cue of a track that has none yet on the first beat that sounds', () => {
       const at = (bars: number) => 4000 + beat(bars)
       const out = marked(4000, null)
