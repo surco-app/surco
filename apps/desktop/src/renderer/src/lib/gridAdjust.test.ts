@@ -116,16 +116,20 @@ describe('judgeFitted', () => {
     expect(result).toMatchObject({ kind: 'adjusted', beforeMs: null, afterMs: 3 })
   })
 
-  // «I Believe In Dreams» read as off tempo on rekordbox's whole-millisecond beats and fine on
-  // the fitted ones, 0.24 ms away. rekordbox stored the very same beats, and every run told
-  // the DJ it had adjusted and saved a grid that never changed.
-  it('calls a grid fine when the fit moves no beat by a millisecond, the least the program stores', async () => {
+  // rekordbox keeps beats in whole milliseconds. «I Believe In Dreams» read as off tempo on
+  // them and on the kicks on the fit, which was those same beats with their decimals. Saved,
+  // the file did not change, and every run told the DJ it had adjusted and saved the grid.
+  const storedOf = (anchorMs: number) =>
+    gridBeats({ bpm: BPM, anchorMs }, DURATION_MS).map((b) => Math.round(b.ms))
+
+  it('says the fit is the same grid when it rounds to the very beats the program stores', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
     const result = await judgeFitted({
       draft,
       ctx: ctxOf(draft),
-      was: ctxOf(draft).beats.map(Math.round),
-      grid: { bpm: BPM, anchorMs: 15.24 },
+      was: ctxOf(draft).beats,
+      stored: storedOf(15.2),
+      grid: { bpm: BPM, anchorMs: 15.2 },
       before: { kind: 'tempo' },
       otherTempo: false,
       heardBpm: BPM,
@@ -133,16 +137,18 @@ describe('judgeFitted', () => {
       toleranceMs: TOLERANCE_MS,
       checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -0.4 }),
     })
-    expect(result).toEqual({ kind: 'fine' })
+    expect(result).toEqual({ kind: 'same' })
   })
 
-  it('still adjusts a grid the fit moves by a single millisecond', async () => {
+  // Under a millisecond apart and still another file: the first beat would be stored at 16.
+  it('adjusts a grid when a single beat would be stored a millisecond away', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
     const result = await judgeFitted({
       draft,
       ctx: ctxOf(draft),
-      was: ctxOf(draft).beats.map(Math.round),
-      grid: { bpm: BPM, anchorMs: 16.2 },
+      was: ctxOf(draft).beats,
+      stored: storedOf(15.2),
+      grid: { bpm: BPM, anchorMs: 15.6 },
       before: { kind: 'tempo' },
       otherTempo: false,
       heardBpm: BPM,
@@ -154,13 +160,14 @@ describe('judgeFitted', () => {
   })
 
   // Beats that stay put do not make a grid good: one still off them goes to the DJ.
-  it('sets aside a grid the fit leaves where it was and still off the beats', async () => {
+  it('sets aside a grid the fit leaves as stored and still off the beats', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
     const result = await judgeFitted({
       draft,
       ctx: ctxOf(draft),
-      was: ctxOf(draft).beats.map(Math.round),
-      grid: { bpm: BPM, anchorMs: 15.24 },
+      was: ctxOf(draft).beats,
+      stored: storedOf(15.2),
+      grid: { bpm: BPM, anchorMs: 15.2 },
       before: { kind: 'tempo' },
       otherTempo: false,
       heardBpm: BPM,
@@ -169,6 +176,62 @@ describe('judgeFitted', () => {
       checkOf: async () => ({ kind: 'measured', medianMs: 25, sustainedMs: 0 }),
     })
     expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
+  // Traktor keeps the decimals, so there every fit is a grid of its own.
+  it('adjusts a grid stored with decimals, where no fit is written as it was', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      stored: gridBeats({ bpm: BPM, anchorMs: 15.2 }, DURATION_MS).map((b) => b.ms + 0.05),
+      grid: { bpm: BPM, anchorMs: 15.2 },
+      before: { kind: 'tempo' },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -0.4 }),
+    })
+    expect(result).toMatchObject({ kind: 'adjusted' })
+  })
+
+  // A grid that covers only part of the track is not the one the fit lays to its end.
+  it('adjusts a grid stored for fewer beats than the fit lays', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      stored: storedOf(15.2).slice(0, -10),
+      grid: { bpm: BPM, anchorMs: 15.2 },
+      before: { kind: 'tempo' },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -0.4 }),
+    })
+    expect(result).toMatchObject({ kind: 'adjusted' })
+  })
+
+  // In the editor the draft may hold a grid the DJ moved: nothing stored to compare with.
+  it('adjusts when it is not told what the program stores', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      grid: { bpm: BPM, anchorMs: 15.2 },
+      before: { kind: 'tempo' },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -0.4 }),
+    })
+    expect(result).toMatchObject({ kind: 'adjusted' })
   })
 
   it('hands back no figure for a fitted grid that could not be measured', async () => {

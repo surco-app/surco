@@ -114,7 +114,10 @@ function setup({
         reviews.entries = without(refs)
         return true
       }),
-      accept: async () => true,
+      accept: vi.fn<Api['gridReviews']['accept']>(async (at, gridFingerprint) => {
+        reviews.accepted = { ...reviews.accepted, [gridReviewKey(at)]: gridFingerprint }
+        return true
+      }),
       onChanged: () => () => {},
     },
     cues: {
@@ -188,9 +191,9 @@ describe('Ajustar rejilla over several tracks', () => {
   })
 
   // rekordbox keeps beats in whole milliseconds, and «I Believe In Dreams» read as off tempo
-  // on them and fine on the fit, a quarter of a millisecond away. Written, the fit was the
-  // very file the track had: every run said it had adjusted and saved a grid that never moved.
-  it('leaves a track alone when the fit is the grid it already stores, give or take the decimals', async () => {
+  // on them and fine on the fit, which rounded to those very beats. Every run said it had
+  // adjusted and saved a grid that never moved, and the track went on reading as off.
+  it('takes as good, with nothing to save, a grid the fit would store exactly as it is', async () => {
     const stored = readOn('201', FITTED)
     stored.grid = stored.grid.map((b) => ({ ...b, ms: Math.round(b.ms) }))
     const client = setup({ reads: { '201': stored } })
@@ -203,6 +206,12 @@ describe('Ajustar rejilla over several tracks', () => {
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
     expect([...unsavedCueTracks()]).toEqual([])
+    expect(reviews.accepted).toEqual({ [gridReviewKey(ref('201'))]: 'g0' })
+    // Accepted, the next run does not even ask for its fit.
+    vi.mocked(window.api.cues.gridFit).mockClear()
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect(window.api.cues.gridFit).not.toHaveBeenCalled()
   })
 
   it('names each track as it starts on it, so the panel can say how far along it is', async () => {
